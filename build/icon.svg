@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7161e9" />
+      <stop offset="1" stop-color="#37307f" />
+    </linearGradient>
+    <linearGradient id="sheet" x1="0" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#292742" />
+      <stop offset="1" stop-color="#1c1b30" />
+    </linearGradient>
+    <linearGradient id="agent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d8d1ff" />
+      <stop offset="1" stop-color="#aaa0ff" />
+    </linearGradient>
+    <filter id="shadow" x="-25%" y="-25%" width="150%" height="160%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="22" />
+      <feOffset dy="20" />
+      <feComponentTransfer>
+        <feFuncA type="linear" slope="0.32" />
+      </feComponentTransfer>
+      <feMerge>
+        <feMergeNode />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" rx="230" fill="url(#background)" />
+  <path d="M0 805C245 690 507 720 1024 492V1024H0Z" fill="#211b58" fill-opacity=".18" />
+  <g filter="url(#shadow)">
+    <rect x="112" y="184" width="800" height="650" rx="82" fill="url(#sheet)" stroke="#bfb8ff" stroke-opacity=".5" stroke-width="10" />
+    <path d="M112 266a82 82 0 0 1 82-82h636a82 82 0 0 1 82 82v80H112z" fill="#ffffff" fill-opacity=".055" />
+    <path d="M113 346h798" stroke="#d7d2ff" stroke-opacity=".24" stroke-width="8" />
+    <circle cx="174" cy="265" r="18" fill="#b8aaff" />
+    <circle cx="174" cy="265" r="8" fill="#fff" />
+    <path d="M213 265h144" stroke="#cbc5ff" stroke-opacity=".6" stroke-width="18" stroke-linecap="round" />
+    <path d="M510 386v393" stroke="#9c91ff" stroke-opacity=".32" stroke-width="8" />
+    <path d="M178 431h225M178 512h183M178 596h220M178 680h152" stroke="#c4c0e5" stroke-width="27" stroke-linecap="round" />
+    <path d="M554 431h182M554 512h123" stroke="#ff99af" stroke-width="28" stroke-linecap="round" />
+    <path d="M554 596h216M554 680h157" stroke="#72e5c0" stroke-width="29" stroke-linecap="round" />
+    <path d="M506 511h36m-36 169h36" stroke="#292742" stroke-width="18" />
+    <circle cx="512" cy="512" r="11" fill="#ff99af" />
+    <circle cx="512" cy="680" r="11" fill="#72e5c0" />
+    <path d="M800 382l18 42 42 18-42 18-18 42-18-42-42-18 42-18z" fill="url(#agent)" />
+    <circle cx="800" cy="460" r="7" fill="#fff" />
+  </g>
+</svg>
