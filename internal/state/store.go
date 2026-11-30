@@ -1,0 +1,112 @@
+package state
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"github.com/stormhop/hunklo/internal/model"
+)
+
+type Store struct {
+	Dir string
+	mu  sync.Mutex
+}
+
+func NewStore() (*Store, error) {
+	d, e := os.UserConfigDir()
+	if e != nil {
+		return nil, e
+	}
+	return &Store{Dir: filepath.Join(d, "Hunklo")}, nil
+}
+
+func ScopeKey(scope string) string {
+	h := sha256.Sum256([]byte(scope))
+	return hex.EncodeToString(h[:]) + ".json"
+}
+
+func (s *Store) WriteJSON(name string, v any) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.writeLocked(name, v)
+}
+
+func (s *Store) writeLocked(name string, v any) error {
+	if e := os.MkdirAll(s.Dir, 0700); e != nil {
+		return e
+	}
+	b, e := json.MarshalIndent(v, "", "  ")
+	if e != nil {
+		return e
+	}
+	f, e := os.CreateTemp(s.Dir, ".review-*")
+	if e != nil {
+		return e
+	}
+	defer os.Remove(f.Name())
+	if e = f.Chmod(0600); e == nil {
+		_, e = f.Write(b)
+	}
+	if closeErr := f.Close(); e == nil {
+		e = closeErr
+	}
+	if e != nil {
+		return e
+	}
+	return os.Rename(f.Name(), filepath.Join(s.Dir, name))
+}
+
+func (s *Store) LoadByKey(key string) (model.Notes, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := model.Notes{Comments: []model.Comment{}, Viewed: map[string]string{}}
+	b, e := os.ReadFile(filepath.Join(s.Dir, key))
+	if os.IsNotExist(e) {
+		return n, nil
+	}
+	if e != nil {
+		return n, e
+	}
+	e = json.Unmarshal(b, &n)
+	return n, e
+}
+
+func (s *Store) SaveByKey(key string, n model.Notes) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(n.Comments) > 5000 {
+		return errors.New("Too many comments")
+	}
+	return s.writeLocked(key, n)
+}
+
+func (s *Store) Preferences() model.Preferences {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := model.Preferences{Recent: []string{}}
+	b, e := os.ReadFile(filepath.Join(s.Dir, "preferences.json"))
+	if e == nil {
+		_ = json.Unmarshal(b, &p)
+	}
+	return p
+}
+
+func (s *Store) Remember(repo string) error {
+	p := s.Preferences()
+	p.Repo = repo
+	recent := []string{repo}
+	for _, v := range p.Recent {
+		if v != repo && len(recent) < 8 {
+			recent = append(recent, v)
+		}
+	}
+	p.Recent = recent
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.writeLocked("preferences.json", p)
+}
