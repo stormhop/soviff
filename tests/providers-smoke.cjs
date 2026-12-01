@@ -1,348 +1,157 @@
-const { chromium, webkit } = require(
-  process.env.PLAYWRIGHT_MODULE || "playwright",
-);
 const assert = require("node:assert/strict");
-const http = require("node:http");
 const fs = require("node:fs/promises");
-const { execFileSync } = require("node:child_process");
 const os = require("node:os");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+const http = require("node:http");
+const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const { startTempPreview } = require("./lib/temp-preview.cjs");
 
-(async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-provider-test-"));
-  const repo = path.join(dir, "checkout");
+async function main() {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-api-provider-smoke-"));
+  const repo = path.join(dir, "repo");
   await fs.mkdir(repo);
-  execFileSync("git", ["init", "-q", repo]);
-  const apiServer = http.createServer((request, response) => {
-    if (request.url !== "/v1/models") {
-      response.writeHead(404).end();
+  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
+  git("init", "-b", "main");
+  git("config", "user.name", "Hunklo Provider Smoke");
+  git("config", "user.email", "test@example.invalid");
+  await fs.writeFile(path.join(repo, "README.md"), "# API provider smoke\n");
+  git("add", ".");
+  git("commit", "-m", "Initial");
+
+  let modelRequests = 0;
+  const chatRequests = [];
+  const authorizationHeaders = [];
+  const apiServer = http.createServer(async (request, response) => {
+    authorizationHeaders.push(request.headers.authorization || "");
+    if (request.method === "GET" && request.url === "/v1/models") {
+      modelRequests++;
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ data: [{ id: "fixture-chat-model" }, { id: "fixture-second-model" }] }));
       return;
     }
-    response.writeHead(200, { "content-type": "application/json" });
-    response.end(JSON.stringify({
-      data: Array.from({ length: 120 }, (_, index) => ({ id: `fixture-api-model-${index}` })),
-    }));
+    if (request.method === "POST" && request.url === "/v1/chat/completions") {
+      let raw = "";
+      for await (const chunk of request) raw += chunk;
+      const body = JSON.parse(raw);
+      chatRequests.push(body);
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: "API provider fixture completed." }, finish_reason: "stop" }] }));
+      return;
+    }
+    response.writeHead(404).end();
   });
   await new Promise((resolve) => apiServer.listen(0, "127.0.0.1", resolve));
   const apiURL = `http://127.0.0.1:${apiServer.address().port}/v1`;
-  const fixtures = [
-    {
-      id: "codex",
-      name: "Codex CLI",
-      status: "login status",
-      reply: {
-        type: "item.completed",
-        item: { type: "agent_message", text: "Codex fixture finished" },
-      },
-    },
-    {
-      id: "claude",
-      name: "Claude Code",
-      status: "auth status --json",
-      reply: { type: "result", result: "Claude fixture finished" },
-    },
-  ];
-  for (const fixture of fixtures) {
-    const program = [
-      "#!/usr/bin/env node",
-      "const fs = require('node:fs');",
-      "const args = process.argv.slice(2);",
-      "if (args.length === 1 && args[0] === '--version') { process.stdout.write('1.0.0\\n'); process.exit(0); }",
-      "if (args.join(' ') === " + JSON.stringify(fixture.status) + ") {",
-      "  if (fs.existsSync(process.argv[1] + '.signed-out')) { process.stdout.write(JSON.stringify({ loggedIn: false }) + '\\n'); process.exit(1); }",
-      "  process.stdout.write(" + JSON.stringify(fixture.id === 'claude' ? '{\"loggedIn\":true}' : 'Logged in') + " + '\\n'); process.exit(0);",
-      "}",
-      "if (args[0] === 'app-server') {",
-      "  let input = ''; process.stdin.setEncoding('utf8');",
-      "  process.stdin.on('data', (chunk) => { input += chunk; let newline; while ((newline = input.indexOf('\\n')) >= 0) {",
-      "    const request = JSON.parse(input.slice(0, newline)); input = input.slice(newline + 1);",
-      "    if (request.method === 'initialize') process.stdout.write(JSON.stringify({ id: request.id, result: {} }) + '\\n');",
-      "    if (request.method === 'model/list') process.stdout.write(JSON.stringify({ id: request.id, result: { models: [{ id: 'fixture-next-model' }, ...Array.from({ length: 120 }, (_, index) => ({ id: 'fixture-codex-model-' + index }))] } }) + '\\n');",
-      "  } }); return;",
-      "}",
-      "if (args.includes('--input-format') && args.includes('stream-json')) {",
-      "  process.stdin.setEncoding('utf8');",
-      "  process.stdin.once('data', () => process.stdout.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: 'hunklo-model-discovery', response: { models: Array.from({ length: 120 }, (_, index) => ({ value: 'fixture-claude-model-' + index })) } } }) + '\\n'));",
-      "  return;",
-      "}",
-      "let prompt = ''; process.stdin.setEncoding('utf8');",
-      "process.stdin.on('data', (chunk) => { prompt += chunk; });",
-      "process.stdin.on('end', () => {",
-      "  fs.writeFileSync(process.argv[1] + '.args', args.join('\\n') + '\\n');",
-      "  fs.writeFileSync(process.argv[1] + '.prompt', prompt);",
-      "  process.stdout.write(" + JSON.stringify(JSON.stringify(fixture.reply)) + " + '\\n');",
-      "});",
-      "",
-    ].join('\n');
-    await fs.writeFile(path.join(dir, fixture.id), program, { mode: 0o700 });
-  }
-  const browser = await (
-    process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium
-  ).launch();
+  let preview;
+  let browser;
   try {
-    const page = await browser.newPage({
-      viewport: { width: 1280, height: 800 },
+    preview = await startTempPreview("hunklo-provider-preview-");
+    browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch({
+      headless: true,
+      executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
     });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
+    page.setDefaultTimeout(12000);
     const errors = [];
-    page.on("pageerror", (e) => errors.push(e.message));
-    const assertHitTarget = async (locator) => {
-      assert.equal(
-        await locator.evaluate((element) => {
-          const rect = element.getBoundingClientRect();
-          const target = document.elementFromPoint(
-            rect.left + rect.width / 2,
-            rect.top + rect.height / 2,
-          );
-          return !!target && (target === element || element.contains(target));
-        }),
-        true,
-      );
+    page.on("pageerror", (error) => errors.push(error.message));
+    const post = async (route, data = {}) => {
+      const result = await page.request.post(`${preview.url}/api/${route}`, { data });
+      assert.equal(result.status(), 200, await result.text());
+      return result.json();
     };
-    const tabs = page.getByRole("navigation", { name: "Workspace tabs" });
-    await page.goto(process.env.REVIEW_URL || "http://127.0.0.1:7421");
-    await page.locator(".branch, .modal").first().waitFor();
-    if (await page.getByRole("dialog", { name: "Open repository" }).isVisible())
-      await page
-        .getByRole("button", { name: "Configure providers", exact: true })
-        .click();
-    else
-      await tabs
-        .getByRole("button", { name: "Providers", exact: true })
-        .click();
-    let conversationID;
-    for (const [i, fixture] of fixtures.entries()) {
-      if (i)
-        await tabs
-          .getByRole("button", { name: "Providers", exact: true })
-          .click();
-      await page
-        .locator(".provider-entry")
-        .filter({ hasText: fixture.name })
-        .first()
-        .click();
-      const binary = path.join(dir, fixture.id);
-      await page.getByLabel("CLI executable").fill(binary);
-      if (fixture.id === "claude") {
-        await fs.writeFile(binary + ".signed-out", "");
-        await page
-          .getByRole("button", { name: "Test connection", exact: true })
-          .click();
-        await page
-          .getByRole("alert")
-          .filter({ hasText: "not signed in" })
-          .waitFor();
-        assert.equal(
-          await page.getByRole("button", { name: "Copy command" }).isVisible(),
-          true,
-        );
-        await fs.unlink(binary + ".signed-out");
-      }
-      const response = page.waitForResponse((r) =>
-        r.url().endsWith("/api/agent/check-provider"),
-      );
-      await page
-        .getByRole("button", { name: "Test connection", exact: true })
-        .click();
-      const probe = await (await response).json();
-      assert.equal(probe.ok, true, probe.detail);
-      assert.equal(probe.executable, binary);
-      await page.getByText(probe.detail, { exact: true }).first().waitFor();
-      await page
-        .getByRole("button", { name: "Save changes", exact: true })
-        .click();
-      const use = page.getByRole("button", {
-        name: "Use in agent",
-        exact: true,
-      });
-      await use.waitFor();
-      if (i) {
-        await page.getByRole("button", { name: "Toggle theme" }).click();
-        await page.setViewportSize({ width: 940, height: 620 });
-        assert.equal(
-          await page.evaluate(
-            () => document.documentElement.scrollWidth > innerWidth,
-          ),
-          false,
-        );
-        await page.screenshot({
-          path: "/private/tmp/hunklo-provider-claude-small.png",
-        });
-      } else {
-        await page.screenshot({
-          path: "/private/tmp/hunklo-provider-codex.png",
-        });
-      }
-      await use.click();
-      if (!i) {
-        const picker = page.getByRole("dialog", { name: "Open repository" });
-        if (!(await picker.isVisible()))
-          await page.locator(".repo-picker").click();
-        await picker.getByLabel("Repository path", { exact: true }).fill(repo);
-        await picker
-          .getByRole("button", { name: "Open repository", exact: true })
-          .click();
-        await picker.waitFor({ state: "hidden" });
-      }
-      const discovery = page.waitForResponse((r) =>
-        r.url().endsWith("/api/agent/models"),
-      );
-      const discoveredModel = page.getByRole("button", {
-        name: "Choose model",
-        exact: true,
-      });
-      await discoveredModel.click();
-      const catalog = await (await discovery).json();
-      assert.equal(catalog.ok, true, catalog.detail);
-      assert.equal(catalog.models.length, fixture.id === "codex" ? 121 : 120);
-      const modelSearch = page.getByRole("searchbox", {
-        name: "Search models",
-      });
-      await assertHitTarget(modelSearch);
-      await assertHitTarget(page.getByRole("option").nth(1));
-      const lastModel = page.getByRole("option").last();
-      await lastModel.scrollIntoViewIfNeeded();
-      await assertHitTarget(lastModel);
-      await modelSearch.fill("model-119");
-      await page
-        .getByRole("option", { name: "fixture-" + fixture.id + "-model-119" })
-        .click();
-      await page.getByLabel("Agent task").fill("Reply with the fixture result");
-      assert.equal(
-        (
-          await page
-            .getByRole("button", { name: "Choose provider", exact: true })
-            .innerText()
-        ).trim(),
-        fixture.name,
-      );
-      const started = page.waitForResponse((r) =>
-        r.url().endsWith("/api/agent/start"),
-      );
-      await page
-        .getByRole("button", { name: "Send task", exact: true })
-        .click();
-      conversationID = (await (await started).json()).id;
-      assert.ok(conversationID);
-      const reply = fixture.reply.item?.text || fixture.reply.result;
-      await page.getByText(reply, { exact: true }).waitFor();
-      await page.locator(".agent-status.completed").waitFor();
-    }
-    const provider = page.getByRole("button", {
-      name: "Choose provider",
-      exact: true,
-    });
-    const model = page.getByRole("button", {
-      name: "Choose model",
-      exact: true,
-    });
-    const task = page.getByLabel("Agent task");
-    if ((await page.locator("html").getAttribute("data-theme")) === "light")
-      await page.getByRole("button", { name: "Toggle theme" }).click();
-    await model.click();
-    await page.getByRole("searchbox", { name: "Search models" }).press("Escape");
-    assert.equal(await model.getAttribute("aria-expanded"), "false");
-    await task.fill("Continue the same conversation with the other CLI.");
-    await provider.click();
-    const menu = await page
-      .getByRole("listbox", { name: "Providers", exact: true })
-      .boundingBox();
-    await assertHitTarget(page.getByRole("option", { name: /Codex CLI/ }));
-    const toolbar = await page.locator(".agent-composer-toolbar").boundingBox();
-    assert.ok(
-      menu &&
-        toolbar &&
-        menu.y >= 0 &&
-        menu.y + menu.height <= toolbar.y + toolbar.height,
-    );
-    await page.screenshot({
-      path: "/private/tmp/hunklo-composer-switch.png",
-      animations: "disabled",
-      clip: {
-        x: toolbar.x - 10,
-        y: menu.y - 8,
-        width: toolbar.width + 20,
-        height: toolbar.y + toolbar.height - menu.y + 18,
+
+    await post("agent/configure", {
+      agent: {
+        providers: [{
+          id: "local-fixture",
+          name: "Local fixture API",
+          kind: "openai-compatible",
+          binary: "",
+          model: "fixture-chat-model",
+          baseURL: apiURL,
+          keyEnv: "",
+          ready: true,
+        }],
       },
     });
-    await page.getByRole("option", { name: /Codex CLI/ }).click();
-    await model.click();
-    await page.getByText("Enter model ID manually", { exact: true }).click();
-    await page
-      .getByRole("textbox", { name: "Custom model ID" })
-      .fill("fixture-next-model");
-    await page.getByRole("textbox", { name: "Custom model ID" }).press("Enter");
-    await tabs.getByRole("button", { name: "Providers", exact: true }).click();
-    await page.getByRole("button", { name: "Add connection", exact: true }).click();
-    await page.getByRole("button", { name: /OpenAI compatible/ }).click();
-    await page.getByLabel("API base URL").fill(apiURL);
-    const apiDiscovery = page.waitForResponse((r) =>
-      r.url().endsWith("/api/agent/models"),
-    );
-    await page.getByRole("button", { name: "Choose provider model" }).click();
-    const apiCatalog = await (await apiDiscovery).json();
-    assert.equal(apiCatalog.ok, true, apiCatalog.detail);
-    assert.equal(apiCatalog.models.length, 120);
-    await assertHitTarget(page.getByRole("searchbox", { name: "Search available models" }));
-    await page
-      .getByRole("searchbox", { name: "Search available models" })
-      .fill("fixture-api-model-119");
-    await page
-      .getByRole("option", { name: "fixture-api-model-119" })
-      .click();
-    await page.getByRole("button", { name: "Save connection", exact: true }).click();
-    await tabs.getByRole("button", { name: "Agent", exact: true }).click();
+    await post("settings/set", { patch: { provider: "local-fixture", worktree: false } });
+    await page.goto(preview.url);
+    await page.getByLabel("Project folder path").fill(repo);
+    await page.getByRole("button", { name: "Open", exact: true }).click();
+    await page.locator(".composer").waitFor();
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.locator(".set-nav").getByRole("button", { name: "Providers", exact: true }).click();
+    await page.locator(".pv-row").filter({ hasText: "Local fixture API" }).waitFor();
+    await page.getByRole("button", { name: "Add OpenAI-compatible provider", exact: true }).click();
+    await page.getByLabel("Connection preset").selectOption("Ollama");
+    assert.equal(await page.getByLabel("API base URL").inputValue(), "http://localhost:11434/v1");
+    await page.getByLabel("Connection preset").selectOption("");
+    await page.getByLabel("Name", { exact: true }).fill("UI fixture API");
+    await page.getByLabel("API base URL", { exact: true }).fill(apiURL);
+    await page.getByLabel("Default model", { exact: true }).fill("fixture-chat-model");
+    await page.getByRole("button", { name: "Save and test", exact: true }).click();
+    const providerRow = page.locator(".pv-row").filter({ hasText: "UI fixture API" });
+    await providerRow.getByText("Ready", { exact: true }).waitFor();
+    assert.ok(modelRequests > 0, "model discovery did not reach the local API fixture");
+    const details = page.locator(".pv-detail");
+    await details.getByRole("button", { name: "Use provider", exact: true }).click();
+    await page.locator(".composer").waitFor();
+    assert.match(await page.getByRole("button", { name: "Model", exact: true }).innerText(), /fixture-chat-model/);
+    const input = page.locator(".composer textarea");
+    await input.fill("Reply from the isolated API fixture");
+    const start = page.waitForResponse((response) => response.url().endsWith("/api/thread/send"));
+    await input.press("Enter");
+    const snapshot = await (await start).json();
+    assert.match(snapshot.thread.provider, /^compatible-/);
+    await page.locator(".msg-assistant", { hasText: "API provider fixture completed." }).waitFor();
     await page.reload();
-    await page.locator(".agent-status.completed").waitFor();
-    assert.equal((await provider.innerText()).trim(), "Codex CLI");
-    assert.equal((await model.innerText()).trim(), "fixture-next-model");
-    assert.equal(
-      await task.inputValue(),
-      "Continue the same conversation with the other CLI.",
-    );
-    const started = page.waitForResponse((r) =>
-      r.url().endsWith("/api/agent/start"),
-    );
-    await page.getByRole("button", { name: "Send task", exact: true }).click();
-    const switched = await (await started).json();
-    assert.equal(switched.id, conversationID);
-    assert.equal(switched.model, "fixture-next-model");
-    await page.locator(".agent-status.completed").waitFor();
-    await page
-      .locator(".agent-message.assistant")
-      .filter({ hasText: "Codex fixture finished" })
-      .waitFor();
-    assert.deepEqual(
-      await page
-        .locator(".agent-message.assistant .agent-message-label")
-        .allTextContents()
-        .then((labels) =>
-          labels.map((label) =>
-            label.startsWith("Claude Code")
-              ? "claude"
-              : label.startsWith("Codex CLI")
-                ? "codex"
-                : label,
-          ),
-        ),
-      ["claude", "codex"],
-    );
-    const args = (await fs.readFile(path.join(dir, "codex.args"), "utf8"))
-      .trim()
-      .split("\n");
-    assert.equal(args[args.indexOf("--model") + 1], "fixture-next-model");
-    const context = await fs.readFile(path.join(dir, "codex.prompt"), "utf8");
-    assert.match(context, /Claude fixture finished/);
-    assert.match(context, /Continue the same conversation with the other CLI/);
-    assert.deepEqual(errors, []);
-    console.log(
-      "PASS: configure without a repository, check both CLI sign-ins, save, switch provider, switch CLI and model inside a conversation, preserve draft and history after reload, compact light layout.",
-    );
+    await page.locator(".msg-assistant", { hasText: "API provider fixture completed." }).waitFor();
+    assert.equal(chatRequests.length, 1);
+    assert.equal(chatRequests[0].model, "fixture-chat-model");
+    assert.ok(authorizationHeaders.length >= 2);
+    assert.ok(authorizationHeaders.every((header) => header === ""));
+    const persistedProviders = await post("agent/providers");
+    assert.ok(persistedProviders.some((provider) => provider.id === snapshot.thread.provider && provider.name === "UI fixture API"));
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Add coding agent", exact: true }).click();
+    const catalog = page.getByLabel("Coding agent", { exact: true });
+    await catalog.waitFor();
+    assert.ok((await catalog.locator("option").allTextContents()).includes("Google Antigravity"));
+    await catalog.selectOption("custom");
+    await page.getByLabel("Agent name", { exact: true }).fill("Fixture CLI");
+    await page.getByLabel("Executable", { exact: true }).fill(process.execPath);
+    await page.getByLabel(/Launch arguments/).fill([path.resolve("tests/lib/acp-fixture.cjs"), dir].join("\n"));
+    await page.getByRole("button", { name: "Add and check" }).click();
+    const acpRow = page.locator(".pv-row").filter({ hasText: "Fixture CLI" });
+    await acpRow.getByText("Sign in required", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Sign in to fixture" }).click();
+    await acpRow.getByText("Connected", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Choose provider model" }).click();
+    await page.getByRole("option", { name: "large", exact: true }).click();
+    await page.getByRole("button", { name: "Choose provider model" }).filter({ hasText: "large" }).waitFor();
+    await page.getByRole("button", { name: "Use provider" }).click();
+    await input.fill("Test ACP approval");
+    await input.press("Enter");
+    const approval = page.getByRole("region", { name: "Approval request" });
+    await approval.getByRole("button", { name: /^Allow / }).click();
+    await page.locator(".msg-assistant", { hasText: "Permission granted for large" }).waitFor();
+    await page.reload();
+    await page.locator(".msg-assistant", { hasText: "Permission granted for large" }).waitFor();
+    const savedAgent = (await post("agent/providers")).find((item) => item.name === "Fixture CLI");
+    assert.equal(savedAgent.kind, "acp");
+    assert.equal(savedAgent.model, "large");
+    assert.deepEqual(errors, [], errors.join("\n"));
+    console.log("PASS: isolated OpenAI-compatible API configuration, local model discovery, provider selection, request and thread reload. ACP registration, authentication, model selection, streaming and tool approval passed.");
   } finally {
-    await browser.close();
+    if (browser) await browser.close();
+    if (preview) await preview.close();
     await new Promise((resolve) => apiServer.close(resolve));
-    await fs.rm(dir, { force: true, recursive: true });
+    await fs.rm(dir, { recursive: true, force: true });
   }
-})().catch((e) => {
-  console.error(e);
+}
+
+main().catch((error) => {
+  console.error(error);
   process.exitCode = 1;
 });
