@@ -1,0 +1,4 @@
+{"dir":"in","msg":{"id":12,"method":"thread/start","params":{"cwd":"/fixture/repo","ephemeral":true,"sandbox":"read-only","approvalPolicy":"on-request","approvalsReviewer":"user","developerInstructions":"Operate only in the temporary fixture directory. Use no external services or MCP tools. Only perform the explicitly requested test action.","model":"gpt-6.2-sol"}}}
+{"dir":"out","msg":{"id":12,"result":{"thread":{"id":"fixture-1"},"model":"gpt-6.2-sol"}}}
+{"dir":"in","msg":{"id":13,"method":"turn/interrupt","params":{"threadId":"fixture-1","turnId":"fixture-2"}}}
+{"dir":"out","msg":{"id":13,"error":{"code":-32600,"message":"no active turn to interrupt"}}}
