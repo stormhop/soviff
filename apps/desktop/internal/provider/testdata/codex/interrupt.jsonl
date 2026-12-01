@@ -1,0 +1,10 @@
+{"dir":"in","msg":{"id":14,"method":"thread/start","params":{"cwd":"/fixture/repo","ephemeral":true,"sandbox":"read-only","approvalPolicy":"on-request","approvalsReviewer":"user","developerInstructions":"Operate only in the temporary fixture directory. Use no external services or MCP tools. Only perform the explicitly requested test action.","model":"gpt-6.2-sol"}}}
+{"dir":"out","msg":{"id":14,"result":{"thread":{"id":"fixture-3"},"model":"gpt-6.2-sol"}}}
+{"dir":"in","msg":{"id":15,"method":"turn/start","params":{"threadId":"fixture-3","effort":"low","input":[{"type":"text","text":"Wait for the result of the shell command sleep 12 before replying. This run will be interrupted."}]}}}
+{"dir":"out","msg":{"id":15,"result":{"turn":{"id":"fixture-4","status":"inProgress"}}}}
+{"dir":"in","msg":{"id":16,"method":"turn/interrupt","params":{"threadId":"fixture-3","turnId":"fixture-4"}}}
+{"dir":"out","msg":{"method":"turn/started","params":{"threadId":"fixture-3","turn":{"id":"fixture-4","status":"inProgress","error":null}}}}
+{"dir":"out","msg":{"method":"item/started","params":{"item":{"type":"userMessage","id":"fixture-5","clientId":null,"content":[{"type":"text","text":"Wait for the result of the shell command sleep 12 before replying. This run will be interrupted.","text_elements":[]}],"startedAtMs":1796139453778,"completedAtMs":null},"threadId":"fixture-3","turnId":"fixture-4","startedAtMs":1796139453778}}}
+{"dir":"out","msg":{"method":"item/completed","params":{"item":{"type":"userMessage","id":"fixture-5","clientId":null,"content":[{"type":"text","text":"Wait for the result of the shell command sleep 12 before replying. This run will be interrupted.","text_elements":[]}],"startedAtMs":1796139453778,"completedAtMs":1796139453778},"threadId":"fixture-3","turnId":"fixture-4","contentTokenCount":null,"completedAtMs":1796139453778}}}
+{"dir":"out","msg":{"id":16,"result":{}}}
+{"dir":"out","msg":{"method":"turn/completed","params":{"threadId":"fixture-3","turn":{"id":"fixture-4","status":"interrupted","error":null}}}}
