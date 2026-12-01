@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../apps/desktop"
 
 if [ ! -d frontend/node_modules ]; then
     npm --prefix frontend ci --no-audit --no-fund
@@ -17,7 +17,6 @@ review_vite_pid=
 review_app_pid=
 review_pending=false
 
-# Clean up any legacy timestamped dev bundles from older runs
 rm -rf build/Hunklo\ Dev-*.app "build/Hunklo Dev Package.app" build/hunklo-dev \
        "$review_pending_bundle" "$review_candidate_bundle"
 
@@ -65,8 +64,8 @@ review_build_bundle() {
     review_target_bundle=$1
     rm -rf "$review_target_bundle"
     mkdir -p "$review_target_bundle/Contents/MacOS" "$review_target_bundle/Contents/Resources" || return $?
-    cp build/Info.plist "$review_target_bundle/Contents/Info.plist" || return $?
-    cp build/icon.icns "$review_target_bundle/Contents/Resources/icon.icns" || return $?
+    cp packaging/Info.plist "$review_target_bundle/Contents/Info.plist" || return $?
+    cp packaging/icon.icns "$review_target_bundle/Contents/Resources/icon.icns" || return $?
     /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier dev.hunklo.app.dev' "$review_target_bundle/Contents/Info.plist" || return $?
     CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_target_bundle/Contents/MacOS/hunklo" . || return $?
     codesign --force --deep --sign - "$review_target_bundle"

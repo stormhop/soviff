@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../apps/desktop"
 
 if [ ! -d frontend/node_modules ]; then
     npm --prefix frontend ci --no-audit --no-fund
@@ -13,8 +13,8 @@ review_candidate="$review_bundle.next.app"
 trap 'rm -rf "$review_candidate"' EXIT
 rm -rf "$review_candidate"
 mkdir -p "$review_candidate/Contents/MacOS" "$review_candidate/Contents/Resources"
-cp build/Info.plist "$review_candidate/Contents/Info.plist"
-cp build/icon.icns "$review_candidate/Contents/Resources/icon.icns"
+cp packaging/Info.plist "$review_candidate/Contents/Info.plist"
+cp packaging/icon.icns "$review_candidate/Contents/Resources/icon.icns"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier dev.hunklo.app.dev' "$review_candidate/Contents/Info.plist"
 CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_candidate/Contents/MacOS/hunklo" .
 codesign --force --deep --sign - "$review_candidate"
