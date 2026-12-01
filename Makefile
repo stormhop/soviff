@@ -1,43 +1,41 @@
 .PHONY: dev frontend package-dev build build-frontend test test-race run preview clean
 
-APP_BUNDLE := build/bin/Hunklo.app
+DESKTOP_DIR := apps/desktop
+APP_BUNDLE := $(DESKTOP_DIR)/build/bin/Hunklo.app
 
 dev:
 	sh scripts/dev.sh
 
 frontend:
-	cd frontend && npm run dev
+	cd $(DESKTOP_DIR)/frontend && npm run dev
 
 package-dev:
 	sh scripts/package-dev.sh
 
 build-frontend:
-	cd frontend && npm ci --no-audit --no-fund && npm run build
+	cd $(DESKTOP_DIR)/frontend && npm ci --no-audit --no-fund && npm run build
 
 build: build-frontend
 	mkdir -p "$(APP_BUNDLE)/Contents/MacOS" "$(APP_BUNDLE)/Contents/Resources"
-	cp build/Info.plist "$(APP_BUNDLE)/Contents/Info.plist"
-	cp build/icon.icns "$(APP_BUNDLE)/Contents/Resources/icon.icns"
-	CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "$(APP_BUNDLE)/Contents/MacOS/hunklo" .
+	cp $(DESKTOP_DIR)/packaging/Info.plist "$(APP_BUNDLE)/Contents/Info.plist"
+	cp $(DESKTOP_DIR)/packaging/icon.icns "$(APP_BUNDLE)/Contents/Resources/icon.icns"
+	cd $(DESKTOP_DIR) && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "build/bin/Hunklo.app/Contents/MacOS/hunklo" .
 	codesign --force --deep --sign - "$(APP_BUNDLE)"
 
 test:
-	go test -race ./...
-	cd frontend && npm run build
+	cd $(DESKTOP_DIR) && go test -race ./...
+	cd $(DESKTOP_DIR)/frontend && npm run build
 
 test-race:
-	go test -race ./...
+	cd $(DESKTOP_DIR) && go test -race ./...
 
 run:
 	open "$(APP_BUNDLE)"
 
 preview:
-	go run ./cmd/preview
+	cd $(DESKTOP_DIR) && go run ./cmd/preview
 
 clean:
-	rm -rf build/bin \
-	       build/Hunklo\ Dev-*.app \
-	       "build/Hunklo Dev Package.app" \
-	       build/hunklo-dev \
-	       frontend/dist/assets \
-	       frontend/dist/index.html
+	rm -rf $(DESKTOP_DIR)/build \
+	       $(DESKTOP_DIR)/frontend/dist/assets \
+	       $(DESKTOP_DIR)/frontend/dist/index.html
