@@ -1,0 +1,431 @@
+package provider
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	acp "github.com/coder/acp-go-sdk"
+	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+)
+
+type ACPAdapter struct{}
+
+func (ACPAdapter) ID() string { return "acp" }
+func (ACPAdapter) Capabilities(string) Capabilities {
+	return Capabilities{Modes: []string{"ask"}, Approvals: true, Interrupt: true, StreamText: true, Usage: true, ContextWindow: true, Resume: true}
+}
+
+type acpSession struct {
+	cfg         SessionConfig
+	sink        Sink
+	cmd         *exec.Cmd
+	stdin       io.WriteCloser
+	conn        *acp.ClientSideConnection
+	info        acp.InitializeResponse
+	id          acp.SessionId
+	modelOption acp.SessionConfigId
+	replay      bool
+
+	mu          sync.Mutex
+	turn        string
+	item        model.Item
+	text        strings.Builder
+	answer      strings.Builder
+	tools       map[acp.ToolCallId]*acpTool
+	permissions map[string]chan string
+	turnDone    chan struct{}
+	usage       model.Usage
+	closeOnce   sync.Once
+}
+
+func startACP(ctx context.Context, cfg SessionConfig, sink Sink) (*acpSession, error) {
+	cmd := exec.Command(cfg.Binary, cfg.Args...)
+	cmd.Dir, cmd.Env = cfg.Workspace, cfg.Env
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		stdin.Close()
+		return nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		stdin.Close()
+		stdout.Close()
+		return nil, err
+	}
+	s := &acpSession{cfg: cfg, sink: sink, cmd: cmd, stdin: stdin}
+	s.conn = acp.NewClientSideConnection(s, stdin, stdout)
+	s.info, err = s.conn.Initialize(ctx, acp.InitializeRequest{ProtocolVersion: acp.ProtocolVersionNumber, ClientInfo: &acp.Implementation{Name: "hunklo", Version: "1"}})
+	if err != nil || s.info.ProtocolVersion != acp.ProtocolVersionNumber {
+		s.Close()
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("unsupported ACP protocol version %d", s.info.ProtocolVersion)
+	}
+	return s, nil
+}
+
+func (ACPAdapter) Open(parent context.Context, cfg SessionConfig, sink Sink) (Session, error) {
+	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
+	defer cancel()
+	s, err := startACP(ctx, cfg, sink)
+	if err != nil {
+		return nil, err
+	}
+	servers := []acp.McpServer{}
+	for _, entry := range cfg.MCPServers {
+		server := acp.McpServerStdio{Name: entry.Name, Command: entry.Command, Args: append([]string{}, entry.Args...), Env: []acp.EnvVariable{}}
+		for name, value := range entry.Env {
+			server.Env = append(server.Env, acp.EnvVariable{Name: name, Value: value})
+		}
+		servers = append(servers, acp.McpServer{Stdio: &server})
+	}
+	var options []acp.SessionConfigOption
+	if cfg.RemoteID != "" && s.info.AgentCapabilities.LoadSession {
+		id := acp.SessionId(cfg.RemoteID)
+		res, loadErr := s.conn.LoadSession(ctx, acp.LoadSessionRequest{SessionId: id, Cwd: cfg.Workspace, McpServers: servers})
+		if loadErr != nil {
+			s.Close()
+			return nil, loadErr
+		}
+		s.id, options = id, res.ConfigOptions
+	} else {
+		res, newErr := s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cfg.Workspace, McpServers: servers})
+		if newErr != nil {
+			s.Close()
+			return nil, newErr
+		}
+		s.id, options = res.SessionId, res.ConfigOptions
+		s.replay = cfg.RemoteID != ""
+	}
+	s.modelOption, _ = acpModelOptions(options)
+	sink.RemoteID(string(s.id))
+	return s, nil
+}
+
+func acpModelOptions(options []acp.SessionConfigOption) (acp.SessionConfigId, []string) {
+	for _, opt := range options {
+		sel := opt.Select
+		if sel == nil || (sel.Id != "model" && (sel.Category == nil || *sel.Category != "model")) {
+			continue
+		}
+		var models []string
+		add := func(entries []acp.SessionConfigSelectOption) {
+			for _, entry := range entries {
+				models = append(models, string(entry.Value))
+			}
+		}
+		if sel.Options.Ungrouped != nil {
+			add(*sel.Options.Ungrouped)
+		}
+		if sel.Options.Grouped != nil {
+			for _, group := range *sel.Options.Grouped {
+				add(group.Options)
+			}
+		}
+		return sel.Id, models
+	}
+	return "", nil
+}
+
+func (s *acpSession) reusable(cfg SessionConfig) bool {
+	select {
+	case <-s.conn.Done():
+		return false
+	default:
+	}
+	return s.cfg.Binary == cfg.Binary && reflect.DeepEqual(s.cfg.Args, cfg.Args) && reflect.DeepEqual(s.cfg.MCPServers, cfg.MCPServers) && cfg.Model == s.cfg.Model
+}
+
+type acpHistoryEntry struct{ User, Assistant string }
+
+func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
+	if in.Model != "" {
+		if s.modelOption == "" {
+			return errors.New("This agent controls its model. Select CLI default in Providers")
+		}
+		_, err := s.conn.SetSessionConfigOption(ctx, acp.SetSessionConfigOptionRequest{ValueId: &acp.SetSessionConfigOptionValueId{
+			SessionId: s.id, ConfigId: s.modelOption, Value: acp.SessionConfigValueId(in.Model),
+		}})
+		if err != nil {
+			return err
+		}
+	}
+	prompt := FormatTurnPrompt(in.Prompt, in.Attachments)
+	var history []json.RawMessage
+	var err error
+	if !s.info.AgentCapabilities.LoadSession && s.cfg.LoadMessages != nil {
+		history, err = s.cfg.LoadMessages()
+		if err != nil {
+			return err
+		}
+	}
+	text := prompt
+	if s.replay && len(history) > 0 {
+		text = "Previous conversation:\n" + string(rawJSON(history)) + "\n\nCurrent request:\n" + prompt
+	}
+	s.mu.Lock()
+	s.turn, s.turnDone = in.TurnID, make(chan struct{})
+	s.permissions = map[string]chan string{}
+	s.tools = map[acp.ToolCallId]*acpTool{}
+	s.answer.Reset()
+	s.mu.Unlock()
+	res, err := s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: []acp.ContentBlock{acp.TextBlock(text)}})
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	close(s.turnDone)
+	s.turn = ""
+	s.finishText()
+	if err != nil {
+		return err
+	}
+	if res.StopReason != "end_turn" {
+		return fmt.Errorf("agent stopped: %s", res.StopReason)
+	}
+	if res.Usage != nil {
+		s.usage.InputTokens, s.usage.OutputTokens = int(res.Usage.InputTokens), int(res.Usage.OutputTokens)
+		s.sink.UsageUpdated(in.TurnID, s.usage)
+	}
+	s.replay = false
+	if !s.info.AgentCapabilities.LoadSession && s.cfg.SaveMessages != nil {
+		return s.cfg.SaveMessages(append(history, rawJSON(acpHistoryEntry{User: prompt, Assistant: s.answer.String()})))
+	}
+	return nil
+}
+
+func (s *acpSession) finishText() {
+	if s.item.ID == "" {
+		return
+	}
+	s.item.Status = model.ItemCompleted
+	s.item.Payload = rawJSON(model.MessagePayload{Text: s.text.String(), ProviderName: s.cfg.ProviderName})
+	s.sink.ItemCompleted(s.item)
+	s.item = model.Item{}
+	s.text.Reset()
+}
+
+func (s *acpSession) chunk(kind model.ItemKind, text string) {
+	if s.item.Kind != kind {
+		s.finishText()
+		s.item = model.Item{ID: NewID(), TurnID: s.turn, Kind: kind, Status: model.ItemInProgress, Payload: rawJSON(model.MessagePayload{})}
+		s.sink.ItemStarted(s.item)
+	}
+	s.text.WriteString(text)
+	if kind == model.ItemAssistantMessage {
+		s.answer.WriteString(text)
+	}
+	s.sink.ItemDelta(s.turn, s.item.ID, text)
+}
+
+type acpTool struct {
+	item    model.Item
+	content []acp.ToolCallContent
+	output  json.RawMessage
+}
+
+func (s *acpSession) SessionUpdate(_ context.Context, n acp.SessionNotification) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.turn == "" || n.SessionId != s.id {
+		return nil
+	}
+	u := n.Update
+	switch {
+	case u.AgentMessageChunk != nil && u.AgentMessageChunk.Content.Text != nil:
+		s.chunk(model.ItemAssistantMessage, u.AgentMessageChunk.Content.Text.Text)
+	case u.AgentThoughtChunk != nil && u.AgentThoughtChunk.Content.Text != nil:
+		s.chunk(model.ItemReasoning, u.AgentThoughtChunk.Content.Text.Text)
+	case u.ToolCall != nil:
+		s.finishText()
+		call := u.ToolCall
+		item := model.Item{ID: NewID(), TurnID: s.turn, Kind: model.ItemMCPTool, Status: model.ItemInProgress,
+			Payload: rawJSON(model.MCPToolPayload{Tool: call.Title, Input: TruncateText(string(call.RawInput))})}
+		s.tools[call.ToolCallId] = &acpTool{item: item}
+		s.sink.ItemStarted(item)
+		s.updateTool(call.ToolCallId, call.Status, call.RawOutput, call.Content)
+	case u.ToolCallUpdate != nil:
+		call := u.ToolCallUpdate
+		status, _ := call.Status.Value()
+		output, _ := call.RawOutput.Value()
+		content, _ := call.Content.Value()
+		s.updateTool(call.ToolCallId, status, output, content)
+	case u.UsageUpdate != nil:
+		s.usage.ContextTokens, s.usage.ContextWindow = int(u.UsageUpdate.Used), int(u.UsageUpdate.Size)
+		s.sink.UsageUpdated(s.turn, s.usage)
+	}
+	return nil
+}
+
+func (s *acpSession) updateTool(id acp.ToolCallId, status acp.ToolCallStatus, output json.RawMessage, content []acp.ToolCallContent) {
+	tool := s.tools[id]
+	if tool == nil {
+		return
+	}
+	if output != nil {
+		tool.output = output
+	}
+	if content != nil {
+		tool.content = content
+	}
+	if status != "completed" && status != "failed" {
+		return
+	}
+	item := tool.item
+	item.Status = model.ItemCompleted
+	if status == "failed" {
+		item.Status = model.ItemFailed
+	}
+	var files []model.FileChangeEntry
+	var text []string
+	for _, block := range tool.content {
+		if block.Content != nil && block.Content.Content.Text != nil {
+			text = append(text, block.Content.Content.Text.Text)
+		}
+		if diff := block.Diff; diff != nil && status == "completed" {
+			path := diff.Path
+			if filepath.IsAbs(path) {
+				if rel, err := filepath.Rel(s.cfg.Workspace, path); err == nil {
+					path = rel
+				}
+			}
+			kind := "edit"
+			if diff.OldText == nil {
+				kind = "add"
+			}
+			files = append(files, model.FileChangeEntry{Path: path, Kind: kind})
+		}
+	}
+	var payload model.MCPToolPayload
+	_ = json.Unmarshal(item.Payload, &payload)
+	payload.Output = TruncateText(strings.Join(text, "\n"))
+	if payload.Output == "" {
+		payload.Output = TruncateText(string(tool.output))
+	}
+	item.Payload = rawJSON(payload)
+	s.sink.ItemCompleted(item)
+	if len(files) > 0 {
+		change := model.Item{ID: NewID(), TurnID: s.turn, Kind: model.ItemFileChange, Status: model.ItemInProgress, Payload: rawJSON(model.FileChangePayload{Changes: files})}
+		s.sink.ItemStarted(change)
+		change.Status = model.ItemCompleted
+		s.sink.ItemCompleted(change)
+	}
+	delete(s.tools, id)
+}
+
+func (s *acpSession) RequestPermission(ctx context.Context, req acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
+	cancelled := acp.RequestPermissionResponse{Outcome: acp.RequestPermissionOutcome{Cancelled: &acp.RequestPermissionOutcomeCancelled{}}}
+	s.mu.Lock()
+	if s.turn == "" || req.SessionId != s.id {
+		s.mu.Unlock()
+		return cancelled, nil
+	}
+	id, reply := NewID(), make(chan string, 1)
+	s.permissions[id] = reply
+	turnID, done := s.turn, s.turnDone
+	s.mu.Unlock()
+	defer func() { s.mu.Lock(); delete(s.permissions, id); s.mu.Unlock() }()
+	title, _ := req.ToolCall.Title.Value()
+	raw, _ := req.ToolCall.RawInput.Value()
+	a := model.Approval{ID: id, TurnID: turnID, ThreadID: s.cfg.ThreadID, Summary: title, Kind: "tool", Tool: title, Options: []string{"allow", "deny"}}
+	if len(raw) > 0 {
+		a.Summary += "\n" + TruncateText(string(raw))
+	}
+	s.sink.ApprovalRequested(a)
+	var kind acp.PermissionOptionKind
+	select {
+	case <-ctx.Done():
+		return cancelled, nil
+	case <-done:
+		return cancelled, nil
+	case decision := <-reply:
+		kind = "reject_once"
+		if decision == "allow" || decision == "always" {
+			kind = "allow_once"
+		}
+	}
+	for _, option := range req.Options {
+		if option.Kind == kind {
+			return acp.RequestPermissionResponse{Outcome: acp.RequestPermissionOutcome{Selected: &acp.RequestPermissionOutcomeSelected{OptionId: option.OptionId}}}, nil
+		}
+	}
+	return cancelled, nil
+}
+
+func (s *acpSession) RespondApproval(id string, d Decision) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ch := s.permissions[id]; ch != nil {
+		select {
+		case ch <- d.Action:
+			return nil
+		default:
+		}
+	}
+	return errors.New("Permission request is no longer pending")
+}
+
+func (s *acpSession) Interrupt() error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	return s.conn.Cancel(ctx, acp.CancelNotification{SessionId: s.id})
+}
+
+func (s *acpSession) Compact() error { return ErrUnsupported }
+func (s *acpSession) Close() error {
+	s.closeOnce.Do(func() {
+		_ = s.stdin.Close()
+		_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
+		_ = s.cmd.Wait()
+	})
+	return nil
+}
+
+func (*acpSession) ReadTextFile(context.Context, acp.ReadTextFileRequest) (acp.ReadTextFileResponse, error) {
+	return acp.ReadTextFileResponse{}, acp.NewMethodNotFound("ReadTextFile")
+}
+
+func (*acpSession) WriteTextFile(context.Context, acp.WriteTextFileRequest) (acp.WriteTextFileResponse, error) {
+	return acp.WriteTextFileResponse{}, acp.NewMethodNotFound("WriteTextFile")
+}
+
+func (*acpSession) CreateTerminal(context.Context, acp.CreateTerminalRequest) (acp.CreateTerminalResponse, error) {
+	return acp.CreateTerminalResponse{}, acp.NewMethodNotFound("CreateTerminal")
+}
+
+func (*acpSession) KillTerminal(context.Context, acp.KillTerminalRequest) (acp.KillTerminalResponse, error) {
+	return acp.KillTerminalResponse{}, acp.NewMethodNotFound("KillTerminal")
+}
+
+func (*acpSession) TerminalOutput(context.Context, acp.TerminalOutputRequest) (acp.TerminalOutputResponse, error) {
+	return acp.TerminalOutputResponse{}, acp.NewMethodNotFound("TerminalOutput")
+}
+
+func (*acpSession) ReleaseTerminal(context.Context, acp.ReleaseTerminalRequest) (acp.ReleaseTerminalResponse, error) {
+	return acp.ReleaseTerminalResponse{}, acp.NewMethodNotFound("ReleaseTerminal")
+}
+
+func (*acpSession) WaitForTerminalExit(context.Context, acp.WaitForTerminalExitRequest) (acp.WaitForTerminalExitResponse, error) {
+	return acp.WaitForTerminalExitResponse{}, acp.NewMethodNotFound("WaitForTerminalExit")
+}
+
+func (*acpSession) CreateElicitation(context.Context, acp.CreateElicitationRequest) (acp.CreateElicitationResponse, error) {
+	return acp.CreateElicitationResponse{}, acp.NewMethodNotFound("CreateElicitation")
+}
+
+func (*acpSession) CompleteElicitation(context.Context, acp.CompleteElicitationNotification) error {
+	return acp.NewMethodNotFound("CompleteElicitation")
+}

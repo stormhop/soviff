@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 	"unicode/utf8"
+
+	"github.com/stormhop/hunklo/apps/desktop/internal/model"
 )
 
 var errDiffTooLarge = errors.New("Diff exceeds 4 MB. Select a smaller comparison.")
@@ -64,12 +66,43 @@ func gitWithContext(parent context.Context, timeout time.Duration, repo string, 
 	return gitCommand(parent, timeout, repo, nil, nil, args...)
 }
 
+func gitEnvironment() []string {
+	env := repositoryEnvironment()
+	home, _ := os.UserHomeDir()
+	extra := []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"}
+	if home != "" {
+		extra = append([]string{filepath.Join(home, ".local/bin")}, extra...)
+	}
+	foundPath := false
+	for i, entry := range env {
+		if strings.HasPrefix(entry, "PATH=") {
+			dirs := filepath.SplitList(strings.TrimPrefix(entry, "PATH="))
+			seen := make(map[string]bool, len(dirs))
+			for _, d := range dirs {
+				seen[d] = true
+			}
+			for _, d := range extra {
+				if !seen[d] {
+					dirs = append(dirs, d)
+					seen[d] = true
+				}
+			}
+			env[i] = "PATH=" + strings.Join(dirs, string(os.PathListSeparator))
+			foundPath = true
+			break
+		}
+	}
+	if !foundPath {
+		env = append(env, "PATH="+strings.Join(extra, string(os.PathListSeparator)))
+	}
+	return append(env, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C")
+}
+
 func gitCommand(parent context.Context, timeout time.Duration, repo string, stdin io.Reader, extraEnv []string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-pager", "--literal-pathspecs", "-c", "core.quotepath=false", "-c", "core.fsmonitor=false", "-C", repo}, args...)...)
-	cmd.Env = append(repositoryEnvironment(), "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C")
-	cmd.Env = append(cmd.Env, extraEnv...)
+	cmd.Env = append(gitEnvironment(), extraEnv...)
 	cmd.Stdin = stdin
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
@@ -139,7 +172,7 @@ func comparison(q Query) ([]string, error) {
 			return nil, e
 		}
 		return []string{strings.TrimSpace(merge), "HEAD"}, nil
-	case "commit":
+	case "turn", "commit":
 		head, err := commitRef(q.Repo, q.Head)
 		if err != nil {
 			return nil, errors.New("Choose a valid comparison commit")
@@ -180,73 +213,129 @@ func commitRef(repo, ref string) (string, error) {
 	}
 	return strings.TrimSpace(resolved), nil
 }
+
 func Status(q Query) (Snapshot, error) {
-	root, e := Root(q.Repo)
-	if e != nil {
-		return Snapshot{}, e
+	v, err := readReviewInputs(q.Repo, false)
+	if err != nil {
+		return Snapshot{}, err
 	}
-	q.Repo = root
-	args, e := comparison(q)
-	if e != nil {
-		return Snapshot{}, e
+	q.Repo = v.root
+	s, err := v.review("status", q)
+	if err != nil {
+		return Snapshot{}, err
 	}
-	s := Snapshot{Repo: root, Files: []File{}, Branches: []string{}}
-	branch, _ := git(root, "symbolic-ref", "--short", "-q", "HEAD")
-	s.Branch = strings.TrimSpace(branch)
+	return s.(Snapshot), nil
+}
+
+func snapshotForComparison(q Query, root, branch, head string, branches, args []string, files []File) Snapshot {
+	s := Snapshot{Repo: root, Branch: branch, Head: head, Branches: branches, Files: files}
 	if s.Branch == "" {
 		s.Branch = "Detached HEAD"
 	}
-	head, _ := git(root, "rev-parse", "--verify", "HEAD")
-	s.Head = strings.TrimSpace(head)
-	refs, _ := git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes")
-	for _, ref := range strings.Split(strings.TrimSpace(refs), "\n") {
-		if ref != "" {
-			s.Branches = append(s.Branches, ref)
-		}
-	}
-	if q.Mode == "branch" || q.Mode == "commit" || q.Mode == "task" {
+	if q.Mode == "branch" || q.Mode == "turn" || q.Mode == "commit" || q.Mode == "task" {
 		s.Base = args[0]
 	}
 	if q.Mode == "branch" {
-		s.Target = strings.TrimSpace(head)
-	} else if q.Mode == "commit" {
+		s.Target = head
+	} else if q.Mode == "turn" || q.Mode == "commit" {
 		s.Target = args[1]
 	}
-	diffArgs := append([]string{"diff", "--no-ext-diff", "--no-textconv", "--find-renames", "--name-status", "-z"}, args...)
-	names, e := git(root, append(diffArgs, "--")...)
-	if e != nil {
-		return s, e
+	return s
+}
+
+func comparisonFiles(root string, args []string, mode string) ([]File, error) {
+	var untracked []string
+	if mode == "" || mode == "working" || mode == "unstaged" || mode == "task" {
+		out, err := git(root, "ls-files", "--others", "--exclude-standard", "-z")
+		if err != nil {
+			return nil, err
+		}
+		untracked = strings.Split(out, "\x00")
 	}
-	parts := strings.Split(names, "\x00")
-	seen := make(map[string]bool)
-	for i := 0; i+1 < len(parts); {
-		file := File{Status: parts[i], Path: parts[i+1]}
-		i += 2
-		if strings.HasPrefix(file.Status, "R") || strings.HasPrefix(file.Status, "C") {
-			if i >= len(parts) || parts[i] == "" {
-				return s, errors.New("Git returned an incomplete rename")
+	return readComparisonFiles(root, args, untracked)
+}
+
+func readComparisonFiles(root string, args, untracked []string) ([]File, error) {
+	cmd := append([]string{"diff", "--no-ext-diff", "--no-textconv", "--find-renames", "--raw", "--numstat", "-z"}, args...)
+	out, err := git(root, append(cmd, "--")...)
+	if err != nil {
+		return nil, err
+	}
+	tokens := strings.Split(out, "\x00")
+	files := []File{}
+	indices := map[string]int{}
+	for len(tokens) > 1 && strings.HasPrefix(tokens[0], ":") {
+		fields := strings.Fields(tokens[0])
+		if len(fields) != 5 {
+			return nil, errors.New("Invalid Git diff record")
+		}
+		file := File{Status: fields[4][:1], Path: tokens[1]}
+		tokens = tokens[2:]
+		if file.Status == "R" || file.Status == "C" {
+			if len(tokens) < 2 {
+				return nil, errors.New("Incomplete Git rename")
 			}
-			file.Status = file.Status[:1]
-			file.PreviousPath, file.Path = file.Path, parts[i]
-			i++
+			file.PreviousPath, file.Path = file.Path, tokens[0]
+			tokens = tokens[1:]
 		}
-		if !seen[file.Path] {
-			s.Files = append(s.Files, file)
-			seen[file.Path] = true
+		if _, ok := indices[file.Path]; !ok {
+			indices[file.Path] = len(files)
+			files = append(files, file)
 		}
 	}
-	if q.Mode == "working" || q.Mode == "" || q.Mode == "unstaged" || q.Mode == "task" {
-		u, e := git(root, "ls-files", "--others", "--exclude-standard", "-z")
-		if e != nil {
-			return s, e
+	for len(tokens) > 1 {
+		fields := strings.SplitN(tokens[0], "\t", 3)
+		tokens = tokens[1:]
+		if len(fields) != 3 {
+			return nil, errors.New("Invalid Git line counts")
 		}
-		for _, p := range strings.Split(u, "\x00") {
-			if p != "" && !seen[p] {
-				s.Files = append(s.Files, File{Path: p, Status: "?"})
+		path := fields[2]
+		if path == "" {
+			if len(tokens) < 3 {
+				return nil, errors.New("Incomplete Git rename statistics")
+			}
+			path, tokens = tokens[1], tokens[2:]
+		}
+		if index, ok := indices[path]; ok {
+			f := &files[index]
+			f.Binary = fields[0] == "-" || fields[1] == "-"
+			if !f.Binary {
+				f.Added, _ = strconv.Atoi(fields[0])
+				f.Deleted, _ = strconv.Atoi(fields[1])
 			}
 		}
 	}
-	return s, nil
+	for _, path := range untracked {
+		if _, ok := indices[path]; path == "" || ok {
+			continue
+		}
+		added, binary := countUntrackedLines(filepath.Join(root, path))
+		files = append(files, File{Path: path, Status: "?", Added: added, Binary: binary})
+	}
+	return files, nil
+}
+
+func countUntrackedLines(path string) (int, bool) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > 2*1024*1024 {
+		return 0, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) == 0 {
+		return 0, false
+	}
+	probe := data
+	if len(probe) > 8192 {
+		probe = probe[:8192]
+	}
+	if bytes.IndexByte(probe, 0) >= 0 {
+		return 0, true
+	}
+	lines := bytes.Count(data, []byte{'\n'})
+	if data[len(data)-1] != '\n' {
+		lines++
+	}
+	return lines, false
 }
 
 func RepositoryHistory(repo string) (History, error) {
@@ -295,14 +384,14 @@ func Parse(patch string) Diff {
 			combined = true
 		}
 		if combined {
-			d.Lines = append(d.Lines, Line{Kind: "meta", Text: s})
+			d.Lines = append(d.Lines, Line{Kind: model.LineKindMeta, Text: s})
 			continue
 		}
 		if m := hunk.FindStringSubmatch(s); m != nil {
 			old, _ = strconv.Atoi(m[1])
 			new, _ = strconv.Atoi(m[2])
 			active = true
-			d.Lines = append(d.Lines, Line{Kind: "hunk", Text: s})
+			d.Lines = append(d.Lines, Line{Kind: model.LineKindHunk, Text: s})
 			continue
 		}
 		if !active {
@@ -320,23 +409,23 @@ func Parse(patch string) Diff {
 		line := Line{Text: s[1:]}
 		switch s[0] {
 		case '+':
-			line.Kind = "add"
+			line.Kind = model.LineKindAdd
 			line.New = new
 			new++
 			d.Added++
 		case '-':
-			line.Kind = "delete"
+			line.Kind = model.LineKindDelete
 			line.Old = old
 			old++
 			d.Deleted++
 		case ' ':
-			line.Kind = "context"
+			line.Kind = model.LineKindContext
 			line.Old = old
 			line.New = new
 			old++
 			new++
 		case '\\':
-			line.Kind = "meta"
+			line.Kind = model.LineKindMeta
 			line.Text = s
 		default:
 			continue
@@ -380,27 +469,28 @@ func readUntracked(repo, path string) ([]byte, error) {
 }
 
 func ReadDiff(q Query) (Diff, error) {
-	s, e := Status(q)
-	if e != nil {
-		return Diff{}, e
+	v, err := readReviewInputs(q.Repo, false)
+	if err != nil {
+		return Diff{}, err
 	}
-	q.Repo = s.Repo
-	var file *File
-	for i := range s.Files {
-		if s.Files[i].Path == q.Path {
-			file = &s.Files[i]
-			break
-		}
+	q.Repo = v.root
+	d, err := v.review("diff", q)
+	if err != nil {
+		return Diff{}, err
 	}
-	if file == nil {
-		return Diff{}, errors.New("File is no longer in this comparison. Refresh the review.")
-	}
-	diff, _, err := readDiffForFile(q, *file)
-	return diff, err
+	return d.(Diff), nil
 }
 
 func readDiffForFile(q Query, file File) (Diff, string, error) {
-	diff, patch, err := filePatch(q, file)
+	args, err := comparison(q)
+	if err != nil {
+		return Diff{}, "", err
+	}
+	return diffForComparison(q, file, args)
+}
+
+func diffForComparison(q Query, file File, args []string) (Diff, string, error) {
+	diff, patch, err := filePatch(q, file, args)
 	if err == nil && !diff.Binary && len(diff.Lines) > 0 && editableComparison(q.Mode) && file.Status != "U" && utf8.ValidString(patch) {
 		path, pathErr := agentPath(q.Repo, q.Path)
 		if pathErr == nil {
@@ -411,7 +501,7 @@ func readDiffForFile(q Query, file File) (Diff, string, error) {
 	return diff, patch, err
 }
 
-func filePatch(q Query, file File) (Diff, string, error) {
+func filePatch(q Query, file File, args []string) (Diff, string, error) {
 	if file.Status == "?" {
 		data, err := readUntracked(q.Repo, q.Path)
 		if err != nil {
@@ -437,10 +527,6 @@ func filePatch(q Query, file File) (Diff, string, error) {
 		}
 		raw := patch.String()
 		return Parse(raw), raw, nil
-	}
-	args, e := comparison(q)
-	if e != nil {
-		return Diff{}, "", e
 	}
 	args = append(append([]string{"-c", "diff.noprefix=false", "-c", "diff.mnemonicprefix=false", "-c", "color.ui=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", "--unified=5"}, args...), "--", q.Path)
 	if file.PreviousPath != "" {

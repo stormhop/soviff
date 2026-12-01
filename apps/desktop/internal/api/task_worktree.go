@@ -13,6 +13,27 @@ import (
 )
 
 func (h *Harness) createSessionWorktree(ctx context.Context, repo, sessionID string) (string, string, string, error) {
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return "", "", "", errors.New("Agent harness is shutting down")
+	}
+	if _, busy := h.gitWrites.Load(repo); busy {
+		h.mu.Unlock()
+		return "", "", "", errors.New("Wait for Git to finish before creating an isolated worktree")
+	}
+	for threadID, workspace := range h.activeWorkspaces {
+		if workspace == repo {
+			h.mu.Unlock()
+			return "", "", "", fmt.Errorf("Wait for thread %s to finish before creating an isolated worktree", threadID)
+		}
+	}
+	if _, busy := h.gitWrites.LoadOrStore(repo, true); busy {
+		h.mu.Unlock()
+		return "", "", "", errors.New("A Git operation is already in progress in this checkout")
+	}
+	h.mu.Unlock()
+	defer h.gitWrites.Delete(repo)
 	base, err := gitWithContext(ctx, 2*time.Minute, repo, "rev-parse", "--verify", "HEAD^{commit}")
 	if err != nil {
 		return "", "", "", errors.New("Isolated tasks require a repository with an existing commit")

@@ -1,0 +1,382 @@
+package model
+
+import (
+	"encoding/json"
+	"time"
+)
+
+type ThreadStatus string
+
+const (
+	ThreadIdle            ThreadStatus = "idle"
+	ThreadStarting        ThreadStatus = "starting"
+	ThreadRunning         ThreadStatus = "running"
+	ThreadWaitingApproval ThreadStatus = "waiting_approval"
+	ThreadPaused          ThreadStatus = "paused"
+	ThreadCompleted       ThreadStatus = "completed"
+	ThreadFailed          ThreadStatus = "failed"
+	ThreadStopped         ThreadStatus = "stopped"
+)
+
+type ItemKind string
+
+const (
+	ItemUserMessage      ItemKind = "user_message"
+	ItemAssistantMessage ItemKind = "assistant_message"
+	ItemReasoning        ItemKind = "reasoning"
+	ItemCommand          ItemKind = "command"
+	ItemFileChange       ItemKind = "file_change"
+	ItemRead             ItemKind = "read"
+	ItemSearch           ItemKind = "search"
+	ItemMCPTool          ItemKind = "mcp_tool"
+	ItemWeb              ItemKind = "web"
+	ItemPlan             ItemKind = "plan"
+	ItemApproval         ItemKind = "approval"
+	ItemError            ItemKind = "error"
+	ItemCheckpoint       ItemKind = "checkpoint"
+	ItemHandoff          ItemKind = "handoff"
+)
+
+type ItemStatus string
+
+const (
+	ItemInProgress ItemStatus = "in_progress"
+	ItemCompleted  ItemStatus = "completed"
+	ItemFailed     ItemStatus = "failed"
+	ItemDeclined   ItemStatus = "declined"
+)
+
+type EventType string
+
+const (
+	EventThreadCreated     EventType = "thread.created"
+	EventThreadUpdated     EventType = "thread.updated"
+	EventThreadStatus      EventType = "thread.status"
+	EventThreadDeleted     EventType = "thread.deleted"
+	EventTurnStarted       EventType = "turn.started"
+	EventTurnCompleted     EventType = "turn.completed"
+	EventItemStarted       EventType = "item.started"
+	EventItemDelta         EventType = "item.delta"
+	EventItemCompleted     EventType = "item.completed"
+	EventApprovalRequested EventType = "approval.requested"
+	EventApprovalResolved  EventType = "approval.resolved"
+	EventUsageUpdated      EventType = "usage.updated"
+	EventQueueUpdated      EventType = "queue.updated"
+	EventCheckpointCreated EventType = "checkpoint.created"
+	EventRepoChanged       EventType = "repo.changed"
+)
+
+type ProviderCapabilities struct {
+	Modes         []string `json:"modes"`
+	Effort        []string `json:"effort,omitempty"`
+	Approvals     bool     `json:"approvals"`
+	Interrupt     bool     `json:"interrupt"`
+	Resume        bool     `json:"resume"`
+	StreamText    bool     `json:"streamText"`
+	Usage         bool     `json:"usage"`
+	ContextWindow bool     `json:"contextWindow"`
+	Cost          bool     `json:"cost"`
+	Plan          bool     `json:"plan"`
+	Compact       bool     `json:"compact"`
+	Images        bool     `json:"images"`
+	Rollback      bool     `json:"rollback"`
+}
+
+type Attachment struct {
+	Kind     string `json:"kind"`
+	Path     string `json:"path,omitempty"`
+	Label    string `json:"label,omitempty"`
+	Content  string `json:"content,omitempty"`
+	MimeType string `json:"mimeType,omitempty"`
+}
+
+func TurnInputSize(prompt string, input []Attachment) int {
+	size := len(prompt)
+	for _, a := range input {
+		size += len(a.Kind) + len(a.Content) + len(a.Path) + len(a.MimeType) + len(a.Label)
+	}
+	return size
+}
+
+type TurnSettings struct {
+	ServiceTier string `json:"serviceTier,omitempty"`
+	Mode        string `json:"mode,omitempty"`
+	Effort      string `json:"effort,omitempty"`
+}
+
+type Usage struct {
+	InputTokens   int     `json:"inputTokens,omitempty"`
+	OutputTokens  int     `json:"outputTokens,omitempty"`
+	CachedTokens  int     `json:"cachedTokens,omitempty"`
+	ContextTokens int     `json:"contextTokens,omitempty"`
+	ContextWindow int     `json:"contextWindow,omitempty"`
+	CostUSD       float64 `json:"costUSD,omitempty"`
+	CostKnown     bool    `json:"costKnown,omitempty"`
+}
+
+type Thread struct {
+	Added      int          `json:"added,omitempty"`
+	Deleted    int          `json:"deleted,omitempty"`
+	ID         string       `json:"id"`
+	Repo       string       `json:"repo"`
+	Worktree   string       `json:"worktree,omitempty"`
+	Branch     string       `json:"branch,omitempty"`
+	BaseCommit string       `json:"baseCommit,omitempty"`
+	Title      string       `json:"title"`
+	Provider   string       `json:"provider"`
+	Model      string       `json:"model"`
+	Status     ThreadStatus `json:"status"`
+	Settings   TurnSettings `json:"settings"`
+	Usage      Usage        `json:"usage"`
+	CreatedAt  time.Time    `json:"createdAt"`
+	UpdatedAt  time.Time    `json:"updatedAt"`
+	Unread     bool         `json:"unread,omitempty"`
+	Archived   bool         `json:"archived,omitempty"`
+	RemoteID   string       `json:"-"`
+}
+
+type Turn struct {
+	ID               string    `json:"id"`
+	ThreadID         string    `json:"threadId"`
+	Index            int       `json:"index"`
+	Status           string    `json:"status"`
+	StartedAt        time.Time `json:"startedAt"`
+	EndedAt          time.Time `json:"endedAt,omitempty"`
+	Usage            Usage     `json:"usage"`
+	CheckpointBefore string    `json:"checkpointBefore,omitempty"`
+	CheckpointAfter  string    `json:"checkpointAfter,omitempty"`
+}
+
+type Item struct {
+	ID      string          `json:"id"`
+	TurnID  string          `json:"turnId"`
+	Kind    ItemKind        `json:"kind"`
+	Status  ItemStatus      `json:"status"`
+	Payload json.RawMessage `json:"payload"`
+}
+
+type Event struct {
+	Seq      uint64          `json:"seq"`
+	ThreadID string          `json:"threadId,omitempty"`
+	TurnID   string          `json:"turnId,omitempty"`
+	ItemID   string          `json:"itemId,omitempty"`
+	Type     EventType       `json:"type"`
+	Time     time.Time       `json:"time"`
+	Data     json.RawMessage `json:"data,omitempty"`
+}
+
+type Approval struct {
+	ID           string          `json:"id"`
+	ThreadID     string          `json:"threadId"`
+	TurnID       string          `json:"turnId"`
+	ItemID       string          `json:"itemId"`
+	Kind         string          `json:"kind"`
+	Tool         string          `json:"tool,omitempty"`
+	Summary      string          `json:"summary"`
+	Command      string          `json:"command,omitempty"`
+	Paths        []string        `json:"paths,omitempty"`
+	Options      []string        `json:"options,omitempty"`
+	AutoDecision string          `json:"autoDecision,omitempty"`
+	Rule         *PermissionRule `json:"rule,omitempty"`
+	Status       string          `json:"status"`
+	Decision     string          `json:"decision,omitempty"`
+	CreatedAt    time.Time       `json:"createdAt"`
+	ResolvedAt   time.Time       `json:"resolvedAt,omitempty"`
+}
+
+type QueuedMessage struct {
+	ID          string       `json:"id"`
+	ThreadID    string       `json:"threadId"`
+	Prompt      string       `json:"prompt"`
+	Provider    string       `json:"provider,omitempty"`
+	Model       *string      `json:"model,omitempty"`
+	Attachments []Attachment `json:"attachments,omitempty"`
+	Settings    TurnSettings `json:"settings,omitempty"`
+	CreatedAt   time.Time    `json:"createdAt"`
+}
+
+type Checkpoint struct {
+	Head      string    `json:"head,omitempty"`
+	Branch    string    `json:"branch,omitempty"`
+	IndexTree string    `json:"indexTree,omitempty"`
+	Files     []File    `json:"files,omitempty"`
+	ID        string    `json:"id"`
+	ThreadID  string    `json:"threadId"`
+	TurnID    string    `json:"turnId"`
+	Phase     string    `json:"phase"`
+	Ref       string    `json:"ref"`
+	Commit    string    `json:"commit"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+type ThreadSnapshot struct {
+	Thread      Thread          `json:"thread"`
+	Turns       []Turn          `json:"turns"`
+	Items       []Item          `json:"items"`
+	Approvals   []Approval      `json:"approvals"`
+	Queue       []QueuedMessage `json:"queue"`
+	Checkpoints []Checkpoint    `json:"checkpoints"`
+	Seq         uint64          `json:"seq"`
+}
+
+type ThreadListResponse struct {
+	Threads []Thread `json:"threads"`
+	Seq     uint64   `json:"seq"`
+}
+
+type MessagePayload struct {
+	Attachments  []Attachment `json:"attachments,omitempty"`
+	Text         string       `json:"text"`
+	ProviderName string       `json:"providerName,omitempty"`
+}
+
+type ReasoningPayload struct {
+	Text    string `json:"text"`
+	Summary string `json:"summary,omitempty"`
+}
+
+type CommandPayload struct {
+	Command  string `json:"command"`
+	Cwd      string `json:"cwd,omitempty"`
+	Output   string `json:"output,omitempty"`
+	ExitCode *int   `json:"exitCode,omitempty"`
+}
+
+type FileChangeEntry struct {
+	Path string `json:"path"`
+	Kind string `json:"kind"`
+	Diff string `json:"diff,omitempty"`
+}
+
+type FileChangePayload struct {
+	Changes []FileChangeEntry `json:"changes"`
+}
+
+type ReadPayload struct {
+	Path    string `json:"path"`
+	Summary string `json:"summary,omitempty"`
+}
+
+type SearchPayload struct {
+	Query  string `json:"query"`
+	Path   string `json:"path,omitempty"`
+	Output string `json:"output,omitempty"`
+}
+
+type MCPToolPayload struct {
+	Server string `json:"server,omitempty"`
+	Tool   string `json:"tool"`
+	Input  string `json:"input,omitempty"`
+	Output string `json:"output,omitempty"`
+}
+
+type WebPayload struct {
+	Query  string `json:"query,omitempty"`
+	URL    string `json:"url,omitempty"`
+	Output string `json:"output,omitempty"`
+}
+
+type PlanStep struct {
+	Text   string `json:"text"`
+	Status string `json:"status"`
+}
+
+type PlanPayload struct {
+	Title string     `json:"title,omitempty"`
+	Steps []PlanStep `json:"steps"`
+}
+
+type ApprovalPayload struct {
+	RequestID string   `json:"requestId"`
+	Kind      string   `json:"kind"`
+	Summary   string   `json:"summary"`
+	Command   string   `json:"command,omitempty"`
+	Paths     []string `json:"paths,omitempty"`
+	Options   []string `json:"options,omitempty"`
+	Decision  string   `json:"decision,omitempty"`
+}
+
+type ErrorPayload struct {
+	RewoundThrough string `json:"rewoundThrough,omitempty"`
+	Message        string `json:"message"`
+	Code           string `json:"code,omitempty"`
+	ResetAt        string `json:"resetAt,omitempty"`
+}
+
+type CheckpointPayload struct {
+	TurnID string `json:"turnId"`
+	Phase  string `json:"phase"`
+	Ref    string `json:"ref"`
+	Commit string `json:"commit"`
+}
+
+type HandoffPayload struct {
+	FromProvider string `json:"fromProvider"`
+	ToProvider   string `json:"toProvider"`
+	FromModel    string `json:"fromModel,omitempty"`
+	ToModel      string `json:"toModel,omitempty"`
+	Summary      string `json:"summary"`
+}
+
+type ThreadStatusEventData struct {
+	Status ThreadStatus `json:"status"`
+}
+
+type ItemDeltaEventData struct {
+	Delta string `json:"delta"`
+}
+
+type RepoChangedEventData struct {
+	HeadChanged     bool   `json:"headChanged"`
+	GitStateChanged bool   `json:"gitStateChanged"`
+	Repo            string `json:"repo"`
+	Version         uint64 `json:"version"`
+}
+
+type ThreadCreateRequest struct {
+	Repo     string       `json:"repo"`
+	Title    string       `json:"title,omitempty"`
+	Provider string       `json:"provider,omitempty"`
+	Model    string       `json:"model,omitempty"`
+	Isolated bool         `json:"isolated,omitempty"`
+	Settings TurnSettings `json:"settings,omitempty"`
+}
+
+type ThreadSendRequest struct {
+	Repo        string       `json:"repo"`
+	ID          string       `json:"id,omitempty"`
+	Provider    string       `json:"provider,omitempty"`
+	Model       *string      `json:"model,omitempty"`
+	Isolated    bool         `json:"isolated,omitempty"`
+	Prompt      string       `json:"prompt"`
+	Attachments []Attachment `json:"attachments,omitempty"`
+	Settings    TurnSettings `json:"settings,omitempty"`
+}
+
+type ThreadIDRequest struct {
+	ID string `json:"id"`
+}
+
+type ThreadRenameRequest struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+type ThreadsListRequest struct {
+	Repo            string `json:"repo,omitempty"`
+	IncludeArchived bool   `json:"includeArchived,omitempty"`
+}
+
+type ApprovalRespondRequest struct {
+	ID       string `json:"id"`
+	Decision string `json:"decision"`
+}
+
+type QueueRemoveRequest struct {
+	ID string `json:"id"`
+}
+
+type CheckpointRevertRequest struct {
+	ThreadID string `json:"threadId"`
+	TurnID   string `json:"turnId"`
+}

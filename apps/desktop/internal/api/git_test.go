@@ -506,3 +506,62 @@ func TestUnmergedDiff(t *testing.T) {
 		t.Fatalf("%+v", diff)
 	}
 }
+
+func TestStatusIncludesNumstat(t *testing.T) {
+	t.Parallel()
+	d := repo(t)
+	write(t, d, "hello.go", "package main\n\nfunc main() {\n\tprintln(1)\n\tprintln(2)\n}\n")
+	write(t, d, "notes.txt", "line one\nline two\nline three")
+	if err := os.WriteFile(filepath.Join(d, "blob.bin"), []byte{0, 1, 2, 3}, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status, err := Status(Query{Repo: d, Mode: "working"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byPath := map[string]File{}
+	for _, f := range status.Files {
+		byPath[f.Path] = f
+	}
+	if f := byPath["hello.go"]; f.Added == 0 || f.Binary {
+		t.Fatalf("expected tracked stats for hello.go, got %+v", f)
+	}
+	if f := byPath["notes.txt"]; f.Added != 3 || f.Deleted != 0 || f.Binary {
+		t.Fatalf("expected 3 lines for untracked notes.txt, got %+v", f)
+	}
+	if f := byPath["blob.bin"]; !f.Binary || f.Added != 0 || f.Deleted != 0 {
+		t.Fatalf("expected binary without counts for blob.bin, got %+v", f)
+	}
+}
+
+func TestTurnComparisonIsIndependentOfLaterChanges(t *testing.T) {
+	t.Parallel()
+	d := repo(t)
+	write(t, d, "personal.txt", "already here\n")
+	before, err := CreateCheckpoint(d, "thread", "turn", "before")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, d, "hello.go", "updated during this turn\n")
+	after, err := CreateCheckpoint(d, "thread", "turn", "after")
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, d, "later.txt", "later\n")
+	write(t, d, "hello.go", "another edit\n")
+	q := Query{Repo: d, Mode: "turn", Base: before.Commit, Head: after.Commit, Path: "hello.go"}
+	snapshot, err := Status(q)
+	if err != nil || len(snapshot.Files) != 1 || snapshot.Files[0].Path != q.Path || snapshot.Files[0].Added != 1 {
+		t.Fatalf("unexpected turn scope %+v, %v", snapshot, err)
+	}
+	diff, err := ReadDiff(q)
+	if err != nil || diff.CanEdit {
+		t.Fatalf("unexpected turn diff %+v, %v", diff, err)
+	}
+	for _, line := range diff.Lines {
+		if line.Kind == "add" && line.Text == "updated during this turn" {
+			return
+		}
+	}
+	t.Fatalf("missing checkpoint contents in %+v", diff)
+}

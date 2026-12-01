@@ -1,6 +1,6 @@
 package api
 
-import "github.com/stormhop/hunklo/internal/state"
+import "github.com/stormhop/hunklo/apps/desktop/internal/state"
 
 type Store struct {
 	Dir string
@@ -24,7 +24,7 @@ func (s *Store) key(q Query) (string, error) {
 		return "", err
 	}
 	scope := root + "\x00" + q.Mode + "\x00" + q.Base
-	if q.Mode == "commit" {
+	if q.Mode == "commit" || q.Mode == "turn" {
 		args, err := comparison(Query{Repo: root, Mode: q.Mode, Base: q.Base, Head: q.Head})
 		if err != nil {
 			return "", err

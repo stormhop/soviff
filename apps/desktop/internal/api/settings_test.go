@@ -1,0 +1,92 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"testing"
+)
+
+func TestSettingsGetSetAndMenuSync(t *testing.T) {
+	st := &Store{Dir: t.TempDir()}
+	h := NewHarness(st)
+	defer h.Close()
+
+	var synced []MenuCommand
+	srv := &API{
+		Store:   st,
+		Harness: h,
+		SyncMenu: func(cmds []MenuCommand) {
+			synced = append([]MenuCommand(nil), cmds...)
+		},
+	}
+
+	post := func(route string, body any) *httptest.ResponseRecorder {
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/api/"+route, bytes.NewReader(raw))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		return rec
+	}
+
+	res := post("settings/get", map[string]any{})
+	if res.Code != http.StatusOK {
+		t.Fatalf("settings/get status = %d %s", res.Code, res.Body.String())
+	}
+	var initial AppSettings
+	if err := json.Unmarshal(res.Body.Bytes(), &initial); err != nil {
+		t.Fatal(err)
+	}
+	if initial.Mode != "auto" || initial.ThemeMode != "dark" || initial.DefaultEditor != "goland" {
+		t.Fatalf("unexpected defaults: %+v", initial)
+	}
+
+	res = post("settings/set", map[string]any{
+		"patch": map[string]any{
+			"provider":      "codex",
+			"effort":        "ultra",
+			"mode":          "plan",
+			"themeMode":     "light",
+			"defaultEditor": "zed",
+		},
+	})
+	if res.Code != http.StatusOK {
+		t.Fatalf("settings/set status = %d %s", res.Code, res.Body.String())
+	}
+	var updated AppSettings
+	if err := json.Unmarshal(res.Body.Bytes(), &updated); err != nil {
+		t.Fatal(err)
+	}
+	if updated.Provider != "codex" || updated.Effort != "ultra" || updated.Mode != "plan" || updated.ThemeMode != "light" || updated.DefaultEditor != "zed" {
+		t.Fatalf("unexpected updated settings: %+v", updated)
+	}
+	if !updated.CollapseViewed {
+		t.Fatalf("unspecified settings were not preserved: %+v", updated)
+	}
+
+	res = post("settings/get", map[string]any{})
+	var reloaded AppSettings
+	if err := json.Unmarshal(res.Body.Bytes(), &reloaded); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(reloaded, updated) {
+		t.Fatalf("reloaded %+v != updated %+v", reloaded, updated)
+	}
+
+	menuReq := []MenuCommand{
+		{ID: "new-thread", Title: "New thread", Menu: "File", Accelerator: "CmdOrCtrl+N", Enabled: true},
+	}
+	res = post("menu/sync", map[string]any{"menu": menuReq})
+	if res.Code != http.StatusOK {
+		t.Fatalf("menu/sync status = %d %s", res.Code, res.Body.String())
+	}
+	if len(synced) != 1 || synced[0].ID != "new-thread" {
+		t.Fatalf("synced menu = %+v", synced)
+	}
+}

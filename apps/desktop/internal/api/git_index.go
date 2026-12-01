@@ -352,6 +352,10 @@ func ChangeIndex(q Query, expectedHash string, hunkIndex *int) error {
 	if err != nil {
 		return err
 	}
+	return updateReviewedIndex(q, expectedHash, hunkIndex, preview, file, patch)
+}
+
+func updateReviewedIndex(q Query, expectedHash string, hunkIndex *int, preview Diff, file File, patch string) error {
 	if expectedHash == "" || preview.Hash != expectedHash {
 		return errors.New("This diff changed. Refresh it before updating the index.")
 	}

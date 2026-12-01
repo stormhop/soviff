@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stormhop/hunklo/apps/desktop/internal/api"
 	"github.com/wailsapp/wails/v3/pkg/application"
-	"github.com/stormhop/hunklo/internal/api"
 )
 
 func TestAppHandlerKeepsAPIAndFrontendDevServerRoutesSeparate(t *testing.T) {

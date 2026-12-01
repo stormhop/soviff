@@ -49,3 +49,32 @@ func TestTerminalSignIn(t *testing.T) {
 		})
 	}
 }
+
+func TestBrowserSignInChecksSavedCLI(t *testing.T) {
+	for _, kind := range []string{"codex", "claude"} {
+		t.Run(kind, func(t *testing.T) {
+			dir := t.TempDir()
+			path := filepath.Join(dir, "test cli")
+			script := `#!/bin/sh
+case "$*" in
+  "login"|"auth login") touch "$0.connected" ;;
+  "login status") test -f "$0.connected" && echo "Logged in" ;;
+  "auth status --json") test -f "$0.connected" && echo '{"loggedIn":true}' ;;
+  *) exit 1 ;;
+esac
+`
+			if err := os.WriteFile(path, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			h := NewHarness(&Store{Dir: dir})
+			defer h.Close()
+			if err := h.Configure(AgentRequest{Providers: []Provider{{ID: kind, Name: kind, Kind: kind, Binary: path}}}); err != nil {
+				t.Fatal(err)
+			}
+			got, err := h.BrowserSignIn(context.Background(), kind, "", nil)
+			if err != nil || !got.OK || got.Executable != path {
+				t.Fatalf("check after login: %+v, %v", got, err)
+			}
+		})
+	}
+}

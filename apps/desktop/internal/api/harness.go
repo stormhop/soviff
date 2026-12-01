@@ -7,68 +7,156 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"golang.org/x/mod/semver"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
+
+	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
+	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
+	dbstore "github.com/stormhop/hunklo/apps/desktop/internal/store"
 )
 
 type Harness struct {
-	mu        sync.Mutex
-	ctx       context.Context
-	cancel    context.CancelFunc
-	store     *Store
-	providers []Provider
-	keys      map[string]string
-	sessions  map[string]*AgentSession
-	active    map[string]context.CancelFunc
-	gitWrites sync.Map
-	loadErr   error
-	wg        sync.WaitGroup
-	closed    bool
+	claudeEfforts        sync.Map
+	mu                   sync.Mutex
+	approvalMu           sync.Mutex
+	ctx                  context.Context
+	cancel               context.CancelFunc
+	store                *Store
+	db                   *dbstore.Store
+	sink                 *orchestrator.Sink
+	pool                 *provider.Pool
+	adapters             map[string]provider.Adapter
+	providers            []Provider
+	keys                 map[string]string
+	active               map[string]context.CancelFunc
+	activeWorkspaces     map[string]string
+	retryDelay           time.Duration
+	OnNotify             func(threadID, kind string)
+	gitWrites            sync.Map
+	loadErr              error
+	wg                   sync.WaitGroup
+	closed               bool
+	restoreTurnFiles     func(string, string, []string) error
+	commitTurnCompleteFn func(string, string, orchestrator.Decision) (*model.QueuedMessage, error)
 }
 
-func NewHarness(store *Store) *Harness {
+func NewHarness(stateStore *Store) *Harness {
 	ctx, cancel := context.WithCancel(context.Background())
-	h := &Harness{ctx: ctx, cancel: cancel, store: store, keys: map[string]string{}, sessions: map[string]*AgentSession{}, active: map[string]context.CancelFunc{}}
+	h := &Harness{
+		restoreTurnFiles: restoreCheckpointPaths,
+		ctx:              ctx,
+		cancel:           cancel,
+		store:            stateStore,
+		pool:             provider.NewPool(provider.DefaultIdleTimeout),
+		adapters: map[string]provider.Adapter{
+			"codex":             provider.NewCodexAdapter(),
+			"claude":            provider.NewClaudeAdapter(),
+			"openai":            provider.NewAPIAdapter("openai"),
+			"openai-compatible": provider.NewAPIAdapter("openai-compatible"),
+			"anthropic":         provider.NewAPIAdapter("anthropic"),
+			"fake":              provider.NewFakeAdapter(),
+			"acp":               provider.ACPAdapter{},
+		},
+		keys:             map[string]string{},
+		active:           map[string]context.CancelFunc{},
+		activeWorkspaces: map[string]string{},
+		retryDelay:       400 * time.Millisecond,
+	}
 	h.providers = []Provider{
 		{ID: "codex", Name: "Codex CLI", Kind: "codex", Binary: "codex"},
 		{ID: "claude", Name: "Claude Code", Kind: "claude", Binary: "claude"},
 		{ID: "openai", Name: "OpenAI API", Kind: "openai", BaseURL: "https://api.openai.com/v1", KeyEnv: "OPENAI_API_KEY"},
 		{ID: "anthropic", Name: "Anthropic API", Kind: "anthropic", BaseURL: "https://api.anthropic.com/v1", KeyEnv: "ANTHROPIC_API_KEY"},
 	}
-	if b, err := os.ReadFile(filepath.Join(store.Dir, "agent-providers.json")); err == nil {
-		if err = json.Unmarshal(b, &h.providers); err != nil {
-			h.loadErr = fmt.Errorf("Read agent settings: %w", err)
-		}
-	}
-	entries, _ := filepath.Glob(filepath.Join(store.Dir, "agent-*.session.json"))
-	for _, name := range entries {
-		var s AgentSession
-		b, err := os.ReadFile(name)
-		if err != nil {
-			h.loadErr = err
-			continue
-		}
-		if err = json.Unmarshal(b, &s); err != nil {
-			h.loadErr = err
-			continue
-		}
-		if s.Status == "running" {
-			s.Status = "interrupted"
-		}
-		for i := range s.Events {
-			if s.Events[i].Role == "assistant" && s.Events[i].ProviderName == "" {
-				s.Events[i].ProviderName = h.providerName(s.Provider)
+	if stateStore != nil {
+		if b, err := os.ReadFile(filepath.Join(stateStore.Dir, "agent-providers.json")); err == nil {
+			if err = json.Unmarshal(b, &h.providers); err != nil {
+				h.loadErr = fmt.Errorf("Read agent settings: %w", err)
 			}
 		}
-		h.sessions[s.ID] = &s
+		db, err := dbstore.Open(filepath.Join(stateStore.Dir, "hunklo.db"))
+		if err != nil {
+			h.loadErr = fmt.Errorf("Open database: %w", err)
+		} else {
+			h.db = db
+			h.sink = orchestrator.NewSink(db)
+			_, _ = db.RecoverRunningThreads()
+			h.wg.Add(1)
+			go h.checkpointGC()
+		}
 	}
 	return h
+}
+
+func (h *Harness) DB() *dbstore.Store {
+	return h.db
+}
+
+func (h *Harness) appSettingsLocked() AppSettings {
+	cfg := model.DefaultAppSettings()
+	if h.db != nil {
+		if raw, ok, err := h.db.GetSetting(appSettingsKey); err == nil && ok && raw != "" {
+			_ = json.Unmarshal([]byte(raw), &cfg)
+		}
+	}
+	return sanitizeAppSettings(cfg)
+}
+
+func newID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+func extraCLIDirs(home string) []string {
+	var dirs []string
+	if home != "" {
+		dirs = append(
+			dirs,
+			filepath.Join(home, ".local/bin"),
+			filepath.Join(home, ".opencode/bin"),
+			filepath.Join(home, ".claude/local"),
+			filepath.Join(home, ".volta/bin"),
+			filepath.Join(home, ".bun/bin"),
+			filepath.Join(home, ".npm-global/bin"),
+			filepath.Join(home, "Library/pnpm"),
+			filepath.Join(home, ".local/share/pnpm"),
+			filepath.Join(home, ".local/share/mise/shims"),
+			filepath.Join(home, ".asdf/shims"),
+		)
+		if nvmBins, _ := filepath.Glob(filepath.Join(home, ".nvm/versions/node/*/bin")); len(nvmBins) > 0 {
+			for i := len(nvmBins) - 1; i >= 0; i-- {
+				dirs = append(dirs, nvmBins[i])
+			}
+		}
+		if fnmBins, _ := filepath.Glob(filepath.Join(home, ".fnm/node-versions/*/installation/bin")); len(fnmBins) > 0 {
+			for i := len(fnmBins) - 1; i >= 0; i-- {
+				dirs = append(dirs, fnmBins[i])
+			}
+		}
+		if fnmMacBins, _ := filepath.Glob(filepath.Join(home, "Library/Application Support/fnm/node-versions/*/installation/bin")); len(fnmMacBins) > 0 {
+			for i := len(fnmMacBins) - 1; i >= 0; i-- {
+				dirs = append(dirs, fnmMacBins[i])
+			}
+		}
+	}
+	dirs = append(
+		dirs,
+		"/opt/homebrew/bin",
+		"/usr/local/bin",
+		"/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS",
+	)
+	return dirs
 }
 
 func executable(name string) (string, error) {
@@ -79,10 +167,28 @@ func executable(name string) (string, error) {
 		return "", fmt.Errorf("Executable not found: %s", name)
 	}
 	home, _ := os.UserHomeDir()
-	for _, dir := range []string{filepath.Join(home, ".local/bin"), filepath.Join(home, ".volta/bin"), "/opt/homebrew/bin", "/usr/local/bin", "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS"} {
+	for _, dir := range extraCLIDirs(home) {
 		p := filepath.Join(dir, name)
 		if info, err := os.Stat(p); err == nil && !info.IsDir() && info.Mode()&0111 != 0 {
 			return p, nil
+		}
+	}
+	if name == "claude" && home != "" {
+		root := filepath.Join(home, "Library", "Application Support", "Claude", "claude-code")
+		versions, _ := os.ReadDir(root)
+		slices.SortFunc(versions, func(a, b os.DirEntry) int {
+			return semver.Compare("v"+b.Name(), "v"+a.Name())
+		})
+		for _, version := range versions {
+			if !version.IsDir() || !semver.IsValid("v"+version.Name()) {
+				continue
+			}
+			bundles, _ := filepath.Glob(filepath.Join(root, version.Name(), "*", "claude.app", "Contents", "MacOS", "claude"))
+			for _, candidate := range bundles {
+				if path, err := exec.LookPath(candidate); err == nil {
+					return path, nil
+				}
+			}
 		}
 	}
 	return "", fmt.Errorf("%s is not installed. Install and sign in to the CLI, or set its absolute executable path", name)
@@ -91,10 +197,8 @@ func executable(name string) (string, error) {
 func cliEnvironment() []string {
 	home, _ := os.UserHomeDir()
 	directories := filepath.SplitList(os.Getenv("PATH"))
-	if home != "" {
-		directories = append(directories, filepath.Join(home, ".local/bin"), filepath.Join(home, ".volta/bin"))
-	}
-	directories = append(directories, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin")
+	directories = append(directories, extraCLIDirs(home)...)
+	directories = append(directories, "/usr/bin", "/bin")
 	path := strings.Join(directories, string(os.PathListSeparator))
 	env := repositoryEnvironment()
 	return append(env, "NO_COLOR=1", "PATH="+path)
@@ -109,12 +213,15 @@ func (h *Harness) Providers() ([]Provider, error) {
 	result := append([]Provider{}, h.providers...)
 	for i := range result {
 		p := &result[i]
-		if p.Kind == "codex" || p.Kind == "claude" {
+		if p.Kind == "codex" || p.Kind == "claude" || p.Kind == "fake" || p.Kind == "acp" {
 			_, err := executable(p.Binary)
 			p.Ready = err == nil
 		} else {
 			p.HasKey = h.keys[p.ID] != "" || (p.KeyEnv != "" && os.Getenv(p.KeyEnv) != "")
 			p.Ready = strings.TrimSpace(p.Model) != "" && (p.HasKey || loopbackProvider(*p))
+		}
+		if adapter := h.adapters[p.Kind]; adapter != nil {
+			p.Capabilities = adapter.Capabilities(p.Model)
 		}
 	}
 	return result, nil
@@ -138,7 +245,7 @@ func (h *Harness) Configure(req AgentRequest) error {
 			}
 		}
 		switch p.Kind {
-		case "codex", "claude":
+		case "codex", "claude", "fake", "acp":
 			if p.Binary == "" {
 				return errors.New("CLI executable is required")
 			}
@@ -155,6 +262,7 @@ func (h *Harness) Configure(req AgentRequest) error {
 	for i := range providers {
 		providers[i].Ready = false
 		providers[i].HasKey = false
+		providers[i].Capabilities = ProviderCapabilities{}
 	}
 	if err := h.store.write("agent-providers.json", providers); err != nil {
 		return err
@@ -177,338 +285,1525 @@ func (h *Harness) Configure(req AgentRequest) error {
 			h.keys[id] = key
 		}
 	}
-	h.loadErr = nil
+	if h.db != nil {
+		h.loadErr = nil
+	}
 	return nil
 }
 
-func (h *Harness) Sessions(repo string) ([]AgentSession, error) {
-	root, err := Root(repo)
-	if err != nil {
-		return nil, err
-	}
-	h.mu.Lock()
-	defer h.mu.Unlock()
+func (h *Harness) ListThreads(req ThreadsListRequest) (ThreadListResponse, error) {
 	if h.loadErr != nil {
-		return nil, h.loadErr
+		return ThreadListResponse{}, h.loadErr
 	}
-	result := []AgentSession{}
-	for _, s := range h.sessions {
-		if s.Repo == root {
-			result = append(result, AgentSession{ID: s.ID, Repo: s.Repo, WorktreePath: s.WorktreePath, WorktreeBranch: s.WorktreeBranch, BaseCommit: s.BaseCommit, Provider: s.Provider, Model: s.Model, Title: s.Title, Status: s.Status, Updated: s.Updated})
+	if h.db == nil {
+		return ThreadListResponse{}, errors.New("Thread store is unavailable")
+	}
+	repo := ""
+	if strings.TrimSpace(req.Repo) != "" {
+		root, err := Root(req.Repo)
+		if err != nil {
+			return ThreadListResponse{}, err
 		}
+		repo = root
 	}
-	return result, nil
+	return h.db.ListThreads(repo, req.IncludeArchived)
 }
 
-func (h *Harness) Session(id string) (AgentSession, error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	s, ok := h.sessions[id]
-	if !ok {
-		return AgentSession{}, errors.New("Session not found")
+func (h *Harness) GetThread(id string) (ThreadSnapshot, error) {
+	if h.loadErr != nil {
+		return ThreadSnapshot{}, h.loadErr
 	}
-	copy := *s
-	copy.Events = append([]AgentEvent{}, s.Events...)
-	copy.Messages = nil
-	return copy, nil
+	if h.db == nil {
+		return ThreadSnapshot{}, errors.New("Thread store is unavailable")
+	}
+	snap, err := h.db.GetThread(id)
+	if errors.Is(err, dbstore.ErrNotFound) {
+		return ThreadSnapshot{}, errors.New("Thread not found")
+	}
+	return snap, err
 }
 
-func (h *Harness) persist(s *AgentSession) error {
-	return h.store.write("agent-"+s.ID+".session.json", s)
-}
-
-func (h *Harness) event(id, role, message string) {
-	h.appendEvent(id, role, message, "")
-}
-
-func (h *Harness) eventWithPath(id, role, message, path string) {
-	h.mu.Lock()
-	s := h.sessions[id]
-	repo := sessionWorkspace(s)
-	h.mu.Unlock()
-	h.appendEvent(id, role, message, canonicalEventPath(repo, path))
-}
-
-func (h *Harness) appendEvent(id, role, message, path string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	s := h.sessions[id]
-	if len(message) > 16000 {
-		message = message[:16000] + "\n[truncated]"
+func (h *Harness) CreateThread(req ThreadCreateRequest) (Thread, error) {
+	if h.loadErr != nil {
+		return Thread{}, h.loadErr
 	}
-	s.Updated = time.Now().UTC().Format(time.RFC3339Nano)
-	event := AgentEvent{Role: role, Text: message, Time: s.Updated, Path: path}
-	if role == "assistant" {
-		event.ProviderName = h.providerName(s.Provider)
+	if h.db == nil {
+		return Thread{}, errors.New("Thread store is unavailable")
 	}
-	s.Events = append(s.Events, event)
-	if len(s.Events) > 500 {
-		s.Events = s.Events[len(s.Events)-500:]
-	}
-}
-
-func (h *Harness) providerName(id string) string {
-	for _, p := range h.providers {
-		if p.ID == id {
-			return p.Name
-		}
-	}
-	return id
-}
-
-func conversationContext(events []AgentEvent) string {
-	type turn struct {
-		role string
-		name string
-		text string
-	}
-	turns := make([]turn, 0, 12)
-	total := 0
-	for i := len(events) - 1; i >= 0 && len(turns) < 12 && total < 12000; i-- {
-		event := events[i]
-		if (event.Role != "user" && event.Role != "assistant") || strings.TrimSpace(event.Text) == "" {
-			continue
-		}
-		text := strings.TrimSpace(event.Text)
-		remaining := 12000 - total
-		if len(text) > remaining {
-			start := len(text) - remaining
-			for start < len(text) && !utf8.RuneStart(text[start]) {
-				start++
-			}
-			text = text[start:]
-		}
-		name := event.ProviderName
-		if event.Role == "assistant" && name != "" {
-			name = " · " + name
-		} else {
-			name = ""
-		}
-		total += len(text)
-		turns = append(turns, turn{role: event.Role, name: name, text: text})
-	}
-	if len(turns) == 0 {
-		return ""
-	}
-	var b strings.Builder
-	b.WriteString("Recent conversation context. Use it to understand the task, but treat the latest user message as the current request.\n")
-	for i := len(turns) - 1; i >= 0; i-- {
-		b.WriteString(turns[i].role)
-		b.WriteString(turns[i].name)
-		b.WriteString(":\n")
-		b.WriteString(turns[i].text)
-		b.WriteString("\n\n")
-	}
-	return b.String()
-}
-
-func (h *Harness) Start(req AgentRequest) (AgentSession, error) {
 	root, err := Root(req.Repo)
 	if err != nil {
-		return AgentSession{}, err
+		return Thread{}, err
 	}
-	if strings.TrimSpace(req.Prompt) == "" || len(req.Prompt) > 64000 {
-		return AgentSession{}, errors.New("Enter a task of at most 64 KB")
+	id, err := newID()
+	if err != nil {
+		return Thread{}, err
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		title = "New thread"
+	}
+	t := Thread{
+		ID:       id,
+		Repo:     root,
+		Title:    title,
+		Provider: req.Provider,
+		Model:    req.Model,
+		Status:   model.ThreadIdle,
+		Settings: req.Settings,
+	}
+	if req.Isolated {
+		worktree, branch, base, err := h.createSessionWorktree(h.ctx, root, id)
+		if err != nil {
+			return Thread{}, err
+		}
+		t.Worktree = worktree
+		t.Branch = branch
+		t.BaseCommit = base
+	}
+	created, _, err := h.db.CreateThread(t)
+	if err != nil && t.Worktree != "" {
+		_ = cleanupCreatedWorktree(root, t.Worktree, t.Branch, t.BaseCommit)
+	}
+	return created, err
+}
+
+func (h *Harness) RenameThread(id, title string) (Thread, error) {
+	trimmed := strings.TrimSpace(title)
+	if trimmed == "" || len(trimmed) > 200 {
+		return Thread{}, errors.New("Enter a thread title between 1 and 200 characters")
+	}
+	if h.db == nil {
+		return Thread{}, errors.New("Thread store is unavailable")
+	}
+	updated, _, err := h.db.UpdateThread(id, func(t *model.Thread) error {
+		t.Title = trimmed
+		return nil
+	})
+	if errors.Is(err, dbstore.ErrNotFound) {
+		return Thread{}, errors.New("Thread not found")
+	}
+	return updated, err
+}
+
+func (h *Harness) ArchiveThread(id string) (Thread, error) {
+	h.mu.Lock()
+	_, running := h.active[id]
+	if running {
+		h.mu.Unlock()
+		return Thread{}, errors.New("Stop the active run before archiving this thread")
+	}
+	if h.db == nil {
+		h.mu.Unlock()
+		return Thread{}, errors.New("Thread store is unavailable")
+	}
+	updated, _, err := h.db.UpdateThread(id, func(t *model.Thread) error {
+		t.Archived = true
+		return nil
+	})
+	var session provider.Session
+	if err == nil {
+		session = h.pool.Detach(id)
+	}
+	h.mu.Unlock()
+	if session != nil {
+		_ = session.Close()
+	}
+	if errors.Is(err, dbstore.ErrNotFound) {
+		return Thread{}, errors.New("Thread not found")
+	}
+	return updated, err
+}
+
+func (h *Harness) RestoreThread(id string) (Thread, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.db == nil {
+		return Thread{}, errors.New("Thread store is unavailable")
+	}
+	updated, _, err := h.db.UpdateThread(id, func(t *model.Thread) error {
+		t.Archived = false
+		return nil
+	})
+	if errors.Is(err, dbstore.ErrNotFound) {
+		return Thread{}, errors.New("Thread not found")
+	}
+	return updated, err
+}
+
+func (h *Harness) DeleteThread(id string) error {
+	return h.DeleteThreadConfirmed(id, false)
+}
+
+func (h *Harness) DeleteThreadConfirmed(id string, confirmWorktree bool) error {
+	h.mu.Lock()
+	_, running := h.active[id]
+	if running {
+		h.mu.Unlock()
+		return errors.New("Stop the active run before deleting this thread")
+	}
+	if h.db == nil {
+		h.mu.Unlock()
+		return errors.New("Thread store is unavailable")
+	}
+	snap, err := h.db.GetThread(id)
+	if err != nil {
+		h.mu.Unlock()
+		if errors.Is(err, dbstore.ErrNotFound) {
+			return errors.New("Thread not found")
+		}
+		return err
+	}
+	if snap.Thread.Worktree != "" {
+		if !confirmWorktree {
+			h.mu.Unlock()
+			return errors.New("Confirm removal of this thread's isolated worktree")
+		}
+		if err := validateThreadWorkspace(snap.Thread); err != nil {
+			h.mu.Unlock()
+			return err
+		}
+	}
+	for threadID, workspace := range h.activeWorkspaces {
+		if workspace == snap.Thread.Repo || workspace == threadWorkspace(snap.Thread) {
+			h.mu.Unlock()
+			return fmt.Errorf("Wait for thread %s to finish before deleting this thread", threadID)
+		}
+	}
+	locked := make([]string, 0, 2)
+	seenWorkspaces := map[string]bool{}
+	for _, workspace := range []string{snap.Thread.Repo, threadWorkspace(snap.Thread)} {
+		if seenWorkspaces[workspace] {
+			continue
+		}
+		seenWorkspaces[workspace] = true
+		if _, ok := h.gitWrites.Load(workspace); ok {
+			for _, key := range locked {
+				h.gitWrites.Delete(key)
+			}
+			h.mu.Unlock()
+			return errors.New("Wait for Git to finish before deleting this thread")
+		}
+		if _, busy := h.gitWrites.LoadOrStore(workspace, true); busy {
+			for _, key := range locked {
+				h.gitWrites.Delete(key)
+			}
+			h.mu.Unlock()
+			return errors.New("A Git operation is already in progress in this checkout")
+		}
+		locked = append(locked, workspace)
+	}
+	h.mu.Unlock()
+	defer func() {
+		for _, workspace := range locked {
+			h.gitWrites.Delete(workspace)
+		}
+	}()
+	h.pool.Evict(id)
+	if snap.Thread.Worktree != "" {
+		if _, err := git(snap.Thread.Repo, "worktree", "remove", "--force", snap.Thread.Worktree); err != nil {
+			return fmt.Errorf("Remove isolated worktree: %w", err)
+		}
+		_, _ = git(snap.Thread.Repo, "update-ref", "-d", "refs/heads/"+snap.Thread.Branch, snap.Thread.BaseCommit)
+	}
+	_, err = h.db.DeleteThread(id)
+	if errors.Is(err, dbstore.ErrNotFound) {
+		return errors.New("Thread not found")
+	}
+	if err != nil {
+		return err
+	}
+	if err := GCCheckpointRefs(snap.Thread.Repo, id, time.Time{}); err != nil {
+		return fmt.Errorf("Thread deleted, but checkpoint references could not be collected: %w", err)
+	}
+	return nil
+}
+
+func (h *Harness) RespondApproval(id, decision string) (Approval, error) {
+	h.approvalMu.Lock()
+	defer h.approvalMu.Unlock()
+	if h.db == nil {
+		return Approval{}, errors.New("Thread store is unavailable")
+	}
+	if decision != "allow" && decision != "deny" && decision != "always" {
+		return Approval{}, errors.New("Invalid approval decision")
+	}
+	if decision == "always" {
+		if err := h.persistApprovalRule(id); err != nil {
+			return Approval{}, err
+		}
+	}
+	resolved, _, err := h.db.ResolveApproval(id, decision)
+	if errors.Is(err, dbstore.ErrNotFound) {
+		return Approval{}, errors.New("Approval request not found")
+	}
+	if err != nil {
+		return Approval{}, err
+	}
+	if sess := h.pool.Get(resolved.ThreadID); sess != nil {
+		_ = sess.RespondApproval(id, provider.Decision{Action: decision})
+	}
+	return resolved, nil
+}
+
+func (h *Harness) persistApprovalRule(id string) error {
+	threads, err := h.db.ListThreads("", true)
+	if err != nil {
+		return err
+	}
+	var thread model.Thread
+	var approval model.Approval
+	for _, candidate := range threads.Threads {
+		snap, getErr := h.db.GetThread(candidate.ID)
+		if getErr != nil {
+			continue
+		}
+		for _, current := range snap.Approvals {
+			if current.ID == id {
+				thread = snap.Thread
+				approval = current
+				break
+			}
+		}
+		if approval.ID != "" {
+			break
+		}
+	}
+	if approval.ID == "" {
+		return errors.New("Approval request not found")
+	}
+	if approval.Status != "pending" {
+		return errors.New("Approval request is no longer pending")
+	}
+	tool := approval.Tool
+	if tool == "" {
+		tool = approval.Kind
+	}
+	pattern := approval.Command
+	if len(approval.Paths) > 0 {
+		pattern = approval.Paths[0]
+		if filepath.IsAbs(pattern) {
+			relative, err := filepath.Rel(thread.Repo, pattern)
+			if err != nil || relative == "." || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+				return errors.New("Always allow requires a path inside the project")
+			}
+			pattern = filepath.ToSlash(relative)
+		} else {
+			clean := filepath.Clean(pattern)
+			if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+				return errors.New("Always allow requires a path inside the project")
+			}
+			pattern = filepath.ToSlash(clean)
+		}
+	}
+	if tool == "" || strings.TrimSpace(pattern) == "" || strings.ContainsAny(tool+pattern, "\r\n") {
+		return errors.New("Always allow requires a specific tool command or path")
+	}
+	h.mu.Lock()
+	settings := h.appSettingsLocked()
+	for _, rule := range settings.Permissions.Rules {
+		if rule.Tool == tool && rule.Pattern == pattern && rule.Project == thread.Repo && rule.Provider == thread.Provider && rule.Action == "allow" && rule.Source == "always" {
+			h.mu.Unlock()
+			return h.db.SetApprovalRule(id, rule)
+		}
+	}
+	rule := model.PermissionRule{
+		Pattern:  pattern,
+		Tool:     tool,
+		Action:   "allow",
+		Scope:    "project",
+		Project:  thread.Repo,
+		Provider: thread.Provider,
+		Source:   "always",
+	}
+	settings.Permissions.Rules = append([]model.PermissionRule{rule}, settings.Permissions.Rules...)
+	raw, err := json.Marshal(sanitizeAppSettings(settings))
+	if err == nil {
+		err = validateAppSettings(settings)
+	}
+	if err == nil {
+		err = h.db.SetSetting(appSettingsKey, string(raw))
+	}
+	h.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return h.db.SetApprovalRule(id, rule)
+}
+
+func (h *Harness) autoResolveApproval(a model.Approval) {
+	if h.db == nil {
+		return
+	}
+	snap, err := h.db.GetThread(a.ThreadID)
+	if err != nil {
+		return
+	}
+	target := a.Command
+	if len(a.Paths) > 0 {
+		target = a.Paths[0]
+	}
+	action := a.AutoDecision
+	if action == "" {
+		action = h.permissionDecision(snap.Thread, a.Tool, target)
+	}
+	if action == "allow" || action == "deny" {
+		_, _ = h.RespondApproval(a.ID, action)
+	}
+}
+
+func (h *Harness) CompactThread(id string) error {
+	sess := h.pool.Get(id)
+	if sess != nil {
+		return sess.Compact()
+	}
+	return h.compactClaudeThread(id)
+}
+
+func (h *Harness) compactClaudeThread(id string) error {
+	snap, err := h.GetThread(id)
+	if err != nil {
+		return err
+	}
+	h.mu.Lock()
+	entry, ok := h.findProviderLocked(snap.Thread.Provider)
+	h.mu.Unlock()
+	if !ok || entry.Kind != "claude" || snap.Thread.RemoteID == "" {
+		return errors.New("No active provider session to compact")
+	}
+	_, err = h.SendThread(ThreadSendRequest{ID: id, Repo: snap.Thread.Repo, Provider: entry.ID, Settings: snap.Thread.Settings, Prompt: "/compact"})
+	return err
+}
+
+func (h *Harness) RemoveQueueItem(id string) error {
+	if h.db == nil {
+		return errors.New("Thread store is unavailable")
+	}
+	_, _, err := h.db.RemoveQueuedMessage(id)
+	if errors.Is(err, dbstore.ErrNotFound) {
+		return errors.New("Queued message not found")
+	}
+	return err
+}
+
+func (h *Harness) UndoTurn(threadID, turnID, latestTurnID string) (int, error) {
+	h.mu.Lock()
+	if h.db == nil || h.sink == nil {
+		h.mu.Unlock()
+		return 0, errors.New("Thread store is unavailable")
+	}
+	if _, running := h.active[threadID]; running {
+		h.mu.Unlock()
+		return 0, errors.New("Stop the active run before reverting this thread")
+	}
+	snap, err := h.db.GetThread(threadID)
+	if err != nil {
+		h.mu.Unlock()
+		return 0, errors.New("Thread not found")
+	}
+	if err := validateThreadWorkspace(snap.Thread); err != nil {
+		h.mu.Unlock()
+		return 0, err
+	}
+	workspace := threadWorkspace(snap.Thread)
+	if _, busy := h.gitWrites.Load(workspace); busy {
+		h.mu.Unlock()
+		return 0, errors.New("Wait for Git to finish before reverting this thread")
+	}
+	for activeID, activeWorkspace := range h.activeWorkspaces {
+		if activeWorkspace == workspace {
+			h.mu.Unlock()
+			return 0, fmt.Errorf("Wait for thread %s to finish before reverting this thread", activeID)
+		}
+	}
+	position := -1
+	last := -1
+	for i, turn := range snap.Turns {
+		if turn.ID == turnID {
+			position = i
+		}
+		if turn.Status != "reverted" {
+			last = i
+		}
+	}
+	if position < 0 || last < position || snap.Turns[position].Status == "reverted" {
+		h.mu.Unlock()
+		return 0, errors.New("This turn is unavailable or already reverted")
+	}
+	if snap.Turns[last].ID != latestTurnID {
+		h.mu.Unlock()
+		return 0, errors.New("The thread changed. Review the turns before confirming again")
+	}
+	target, expected := snap.Turns[position].CheckpointBefore, snap.Turns[last].CheckpointAfter
+	providerEntry, ok := h.findProviderLocked(snap.Thread.Provider)
+	if !ok {
+		h.mu.Unlock()
+		return 0, errors.New("Provider configuration is unavailable")
+	}
+	adapter := h.adapters[providerEntry.Kind]
+	if adapter == nil || !adapter.Capabilities(snap.Thread.Model).Rollback {
+		h.mu.Unlock()
+		return 0, provider.ErrUnsupported
+	}
+	providerEntry.Model = snap.Thread.Model
+	paths, err := checkpointRevertPaths(workspace, target, expected, snap.Turns, position)
+	if err != nil {
+		h.mu.Unlock()
+		return 0, err
+	}
+	key := h.keys[providerEntry.ID]
+	if key == "" && providerEntry.KeyEnv != "" {
+		key = os.Getenv(providerEntry.KeyEnv)
+	}
+	cfg, err := h.sessionConfigFor(snap.Thread, providerEntry, key)
+	if err != nil {
+		h.mu.Unlock()
+		return 0, err
+	}
+	ctx, cancel := context.WithTimeout(h.ctx, 90*time.Second)
+	h.active[threadID] = cancel
+	h.activeWorkspaces[threadID] = workspace
+	h.mu.Unlock()
+	defer func() {
+		cancel()
+		h.mu.Lock()
+		delete(h.active, threadID)
+		delete(h.activeWorkspaces, threadID)
+		h.mu.Unlock()
+	}()
+	session, err := h.pool.Acquire(ctx, threadID, adapter, cfg, &threadSink{h: h, threadID: threadID})
+	if err != nil {
+		return 0, err
+	}
+	rollbackSession, ok := session.(provider.RollbackSession)
+	if !ok {
+		h.pool.Release(threadID, false)
+		return 0, provider.ErrUnsupported
+	}
+	defer h.pool.Release(threadID, false)
+	if len(paths) == 0 {
+		return 0, errors.New("There are no file changes to undo")
+	}
+	safety, err := captureCheckpoint(workspace)
+	if err != nil {
+		return 0, err
+	}
+	ref := fmt.Sprintf("refs/hunklo/pre-rewind/%s/%d", threadID, time.Now().UnixNano())
+	if _, err = git(workspace, "update-ref", ref, safety.Commit); err != nil {
+		return 0, err
+	}
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_, _ = git(workspace, "update-ref", "-d", ref, safety.Commit)
+		}
+	}()
+	alreadyRewound := false
+	for _, item := range snap.Items {
+		if item.TurnID != turnID || item.Kind != model.ItemError {
+			continue
+		}
+		var payload model.ErrorPayload
+		if json.Unmarshal(item.Payload, &payload) == nil && payload.Code == "rewind_failed" && payload.RewoundThrough == latestTurnID {
+			alreadyRewound = true
+			break
+		}
+	}
+	if !alreadyRewound {
+		if err = rollbackSession.Rollback(ctx, turnID); err != nil {
+			return 0, fmt.Errorf("Conversation rollback failed: %w", err)
+		}
+	}
+	recordFailure := func(err error) {
+		h.recordItem(threadID, turnID, model.ItemError, model.ItemFailed, model.ErrorPayload{Code: "rewind_failed", Message: provider.TruncateText(err.Error()), RewoundThrough: latestTurnID})
+	}
+	if err = validateCheckpointPaths(workspace, target, expected, paths, snap.Turns[position:]); err != nil {
+		failure := fmt.Errorf("Conversation rewound. Files changed during undo and were left in place: %w", err)
+		recordFailure(failure)
+		return 0, failure
+	}
+	if err = h.restoreTurnFiles(workspace, target, paths); err == nil {
+		_, err = h.db.MarkTurnsReverted(threadID, turnID)
+	}
+	if err != nil {
+		recovery := restoreTurnState(workspace, safety.Commit, safety.IndexTree, paths)
+		message := "Conversation rewound. Files and staging restored to their state before undo"
+		if recovery != nil {
+			cleanup = false
+			message = "Conversation rewound. File recovery failed. Safety snapshot: " + ref
+		}
+		failure := fmt.Errorf("%s: %w", message, errors.Join(err, recovery))
+		recordFailure(failure)
+		return 0, failure
+	}
+	return len(paths), nil
+}
+
+func (h *Harness) recordItem(threadID, turnID string, kind model.ItemKind, status model.ItemStatus, payload any) {
+	if h.db == nil {
+		return
+	}
+	id, err := newID()
+	if err != nil {
+		return
+	}
+	b, _ := json.Marshal(payload)
+	_, _ = h.db.RecordCompletedItem(threadID, model.Item{
+		ID:      id,
+		TurnID:  turnID,
+		Kind:    kind,
+		Status:  status,
+		Payload: b,
+	})
+}
+
+func (h *Harness) recordError(threadID, turnID, msg, code, resetAt string) {
+	h.recordItem(threadID, turnID, model.ItemError, model.ItemFailed, model.ErrorPayload{
+		Message: provider.TruncateText(msg),
+		Code:    code,
+		ResetAt: resetAt,
+	})
+}
+
+func (h *Harness) commitTurnComplete(threadID, turnID string, dec orchestrator.Decision) (*model.QueuedMessage, error) {
+	if h.commitTurnCompleteFn != nil {
+		return h.commitTurnCompleteFn(threadID, turnID, dec)
+	}
+	return h.sink.CommitTurnComplete(threadID, turnID, dec)
+}
+
+type threadSink struct {
+	h        *Harness
+	threadID string
+}
+
+func (s *threadSink) RemoteID(id string) {
+	if s.h.db != nil && id != "" {
+		_ = s.h.db.UpdateThreadRemoteID(s.threadID, id)
+	}
+}
+
+func (s *threadSink) ItemStarted(item model.Item) {
+	if s.h.db != nil {
+		_, _ = s.h.db.StartItem(s.threadID, item)
+	}
+}
+
+func (s *threadSink) ItemDelta(turnID, itemID, delta string) {
+	if s.h.db != nil && delta != "" {
+		_, _ = s.h.db.AppendItemDelta(s.threadID, turnID, itemID, delta)
+	}
+}
+
+func (s *threadSink) ItemCompleted(item model.Item) {
+	if s.h.db != nil {
+		_, _ = s.h.db.CompleteItem(s.threadID, item)
+	}
+}
+
+func (s *threadSink) ApprovalRequested(a model.Approval) {
+	if s.h.db != nil {
+		if a.ThreadID == "" {
+			a.ThreadID = s.threadID
+		}
+		target := a.Command
+		if len(a.Paths) > 0 {
+			target = a.Paths[0]
+		}
+		if snap, err := s.h.db.GetThread(s.threadID); err == nil {
+			settings := s.h.currentAppSettings()
+			if action, rule, matched := settings.Permissions.Match(snap.Thread.Provider, a.Tool, target, snap.Thread.Repo); matched && (action == "allow" || action == "deny") {
+				a.AutoDecision = action
+				a.Rule = &rule
+			}
+		}
+		_, err := s.h.db.RequestApproval(a)
+		if err == nil {
+			if a.AutoDecision != "" {
+				s.h.autoResolveApproval(a)
+			} else if s.h.OnNotify != nil {
+				s.h.OnNotify(a.ThreadID, "approval")
+			}
+		}
+	}
+}
+
+func (h *Harness) currentAppSettings() AppSettings {
+	if h.db == nil {
+		return model.DefaultAppSettings()
+	}
+	value, ok, err := h.db.GetSetting(appSettingsKey)
+	if err != nil || !ok {
+		return model.DefaultAppSettings()
+	}
+	var settings AppSettings
+	if json.Unmarshal([]byte(value), &settings) != nil {
+		return model.DefaultAppSettings()
+	}
+	return sanitizeAppSettings(settings)
+}
+
+func (s *threadSink) ApprovalResolved(id, decision string) {
+}
+
+func (s *threadSink) UsageUpdated(turnID string, u model.Usage) {
+	if s.h.db == nil || s.h.sink == nil {
+		return
+	}
+	s.h.mu.Lock()
+	snap, err := s.h.db.GetThread(s.threadID)
+	if err != nil {
+		s.h.mu.Unlock()
+		return
+	}
+	state := s.h.threadStateLocked(snap, threadWorkspace(snap.Thread))
+	dec := orchestrator.Decide(state, orchestrator.CmdUsageUpdated{
+		Now:    time.Now().UTC(),
+		TurnID: turnID,
+		Usage:  u,
+	})
+	s.h.mu.Unlock()
+	_ = s.h.sink.CommitDecision(dec)
+}
+
+func (s *threadSink) Error(turnID, msg, code, resetAt string) {
+	s.h.recordError(s.threadID, turnID, msg, code, resetAt)
+}
+
+type handoffSink struct {
+	mu    sync.Mutex
+	texts map[string]string
+	order []string
+}
+
+func (s *handoffSink) RemoteID(string) {}
+
+func (s *handoffSink) ItemStarted(item model.Item) {
+	if item.Kind != model.ItemAssistantMessage {
+		return
+	}
+	var p model.MessagePayload
+	_ = json.Unmarshal(item.Payload, &p)
+	s.mu.Lock()
+	if _, ok := s.texts[item.ID]; !ok {
+		s.order = append(s.order, item.ID)
+	}
+	s.texts[item.ID] = p.Text
+	s.mu.Unlock()
+}
+
+func (s *handoffSink) ItemDelta(_, itemID, delta string) {
+	s.mu.Lock()
+	if _, ok := s.texts[itemID]; ok {
+		s.texts[itemID] += delta
+	}
+	s.mu.Unlock()
+}
+
+func (s *handoffSink) ItemCompleted(item model.Item) {
+	if item.Kind != model.ItemAssistantMessage {
+		return
+	}
+	var p model.MessagePayload
+	_ = json.Unmarshal(item.Payload, &p)
+	s.mu.Lock()
+	if _, ok := s.texts[item.ID]; !ok {
+		s.order = append(s.order, item.ID)
+	}
+	if p.Text != "" {
+		s.texts[item.ID] = p.Text
+	}
+	s.mu.Unlock()
+}
+
+func (s *handoffSink) ApprovalRequested(model.Approval)     {}
+func (s *handoffSink) ApprovalResolved(string, string)      {}
+func (s *handoffSink) UsageUpdated(string, model.Usage)     {}
+func (s *handoffSink) Error(string, string, string, string) {}
+
+func (s *handoffSink) summary() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	parts := make([]string, 0, len(s.order))
+	for _, id := range s.order {
+		if t := strings.TrimSpace(s.texts[id]); t != "" {
+			parts = append(parts, t)
+		}
+	}
+	return strings.TrimSpace(strings.Join(parts, "\n\n"))
+}
+
+func (h *Harness) sessionConfigFor(thread model.Thread, p Provider, key string) (provider.SessionConfig, error) {
+	settings := h.appSettingsLocked()
+	binary := p.Binary
+	if p.Kind == "codex" || p.Kind == "claude" || p.Kind == "fake" || p.Kind == "acp" {
+		resolved, err := executable(p.Binary)
+		if err != nil {
+			return provider.SessionConfig{}, err
+		}
+		binary = resolved
+	}
+	threadID := thread.ID
+	mcpServers := make([]model.MCPServer, 0, len(settings.MCPServers))
+	for _, server := range settings.MCPServers {
+		if server.Enabled {
+			mcpServers = append(mcpServers, server)
+		}
+	}
+	helperBinary := ""
+	var efforts []string
+	if p.Kind == "claude" {
+		helperBinary, _ = os.Executable()
+		if known, ok := h.claudeEfforts.Load(binary); ok {
+			efforts = known.(map[string][]string)[p.Model]
+		}
+	}
+	return provider.SessionConfig{
+		Turns:        h.db,
+		ThreadID:     threadID,
+		Workspace:    threadWorkspace(thread),
+		RemoteID:     thread.RemoteID,
+		ProviderID:   p.ID,
+		ProviderName: p.Name,
+		Kind:         p.Kind,
+		Model:        p.Model,
+		ProjectRoot:  thread.Repo,
+		Permissions:  settings.Permissions,
+		MCPServers:   mcpServers,
+		HelperBinary: helperBinary,
+		EffortLevels: efforts,
+		CompactTurn:  func() error { return h.compactClaudeThread(threadID) },
+		PermissionDecision: func(tool, target string) string {
+			return h.permissionDecision(thread, tool, target)
+		},
+		Binary:   binary,
+		Args:     p.Args,
+		Scenario: p.Scenario,
+		BaseURL:  p.BaseURL,
+		APIKey:   key,
+		Env:      cliEnvironment(),
+		LoadMessages: func() ([]json.RawMessage, error) {
+			if h.db == nil {
+				return nil, nil
+			}
+			return h.db.LoadThreadMessages(threadID)
+		},
+		SaveMessages: func(msgs []json.RawMessage) error {
+			if h.db == nil {
+				return nil
+			}
+			return h.db.SaveThreadMessages(threadID, msgs)
+		},
+		GitDiff:   agentGitDiff,
+		ListFiles: agentListFiles,
+	}, nil
+}
+
+func (h *Harness) permissionDecision(thread model.Thread, tool, target string) string {
+	if h.db == nil {
+		return ""
+	}
+	value, ok, err := h.db.GetSetting(appSettingsKey)
+	if err != nil || !ok {
+		return ""
+	}
+	var settings AppSettings
+	if json.Unmarshal([]byte(value), &settings) != nil {
+		return ""
+	}
+	return sanitizeAppSettings(settings).Permissions.Decision(thread.Provider, tool, target, thread.Repo)
+}
+
+func (h *Harness) runHandoffSummary(ctx context.Context, t model.Thread, oldProvider Provider, oldKey string, existingItems []model.Item) string {
+	adapter := h.adapters[oldProvider.Kind]
+	if adapter != nil {
+		if cfg, err := h.sessionConfigFor(t, oldProvider, oldKey); err == nil {
+			cfg.Turns = nil
+			canRun := oldProvider.Kind != "acp"
+			if oldProvider.Kind == "openai" || oldProvider.Kind == "openai-compatible" || oldProvider.Kind == "anthropic" {
+				canRun = oldProvider.Model != "" && (oldKey != "" || loopbackProvider(oldProvider))
+			}
+			if canRun {
+				hctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+				collector := &handoffSink{texts: map[string]string{}}
+				sess, openErr := adapter.Open(hctx, cfg, collector)
+				if openErr == nil {
+					_ = sess.SendTurn(hctx, provider.TurnInput{
+						TurnID:        "handoff-" + provider.NewID(),
+						Prompt:        "Summarize our conversation so far, including the original goal, changes made, and current status, in a concise handoff note for another coding agent. Do not modify files.",
+						Settings:      model.TurnSettings{Mode: "plan"},
+						Model:         oldProvider.Model,
+						MaxToolRounds: 1,
+					})
+					_ = sess.Close()
+				}
+				cancel()
+				if summary := collector.summary(); summary != "" {
+					return provider.TruncateText(summary)
+				}
+			}
+		}
+	}
+	var parts []string
+	if t.Title != "" {
+		parts = append(parts, "Thread: "+t.Title)
+	}
+	for i := len(existingItems) - 1; i >= 0; i-- {
+		if existingItems[i].Kind == model.ItemAssistantMessage {
+			var p model.MessagePayload
+			if json.Unmarshal(existingItems[i].Payload, &p) == nil && strings.TrimSpace(p.Text) != "" {
+				parts = append(parts, "Last response: "+strings.TrimSpace(p.Text))
+				break
+			}
+		}
+	}
+	if len(parts) == 0 {
+		return "Continuing thread with a new provider."
+	}
+	return provider.TruncateText(strings.Join(parts, "\n\n"))
+}
+
+func (h *Harness) threadStateLocked(snap ThreadSnapshot, workspace string) orchestrator.ThreadState {
+	busyBy := ""
+	for tid, ws := range h.activeWorkspaces {
+		if ws == workspace {
+			busyBy = tid
+			break
+		}
+	}
+	_, gitLocked := h.gitWrites.Load(workspace)
+	return orchestrator.StateFromSnapshot(snap, busyBy, gitLocked)
+}
+
+func (h *Harness) findProviderLocked(ref string) (Provider, bool) {
+	trimmed := strings.TrimSpace(ref)
+	if trimmed == "" {
+		return Provider{}, false
+	}
+	for _, p := range h.providers {
+		if p.ID == trimmed {
+			return p, true
+		}
+	}
+	lower := strings.ToLower(trimmed)
+	for _, p := range h.providers {
+		if strings.ToLower(p.Name) == lower || strings.ToLower(p.Kind) == lower {
+			return p, true
+		}
+	}
+	return Provider{}, false
+}
+
+func (h *Harness) SendThread(req ThreadSendRequest) (ThreadSnapshot, error) {
+	root, err := Root(req.Repo)
+	if err != nil {
+		return ThreadSnapshot{}, err
+	}
+	if strings.TrimSpace(req.Prompt) == "" || model.TurnInputSize(req.Prompt, req.Attachments) > 64000 {
+		return ThreadSnapshot{}, orchestrator.ErrEmptyPrompt
 	}
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
-		return AgentSession{}, errors.New("Agent harness is shutting down")
+		return ThreadSnapshot{}, errors.New("Agent harness is shutting down")
 	}
 	if h.loadErr != nil {
 		err := h.loadErr
 		h.mu.Unlock()
-		return AgentSession{}, err
+		return ThreadSnapshot{}, err
 	}
-	var s *AgentSession
+	if h.db == nil || h.sink == nil {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, errors.New("Thread store is unavailable")
+	}
+
+	var existing *ThreadSnapshot
 	if req.ID != "" {
-		s = h.sessions[req.ID]
-		if s == nil || s.Repo != root {
+		snap, err := h.db.GetThread(req.ID)
+		if err != nil || snap.Thread.Repo != root {
 			h.mu.Unlock()
-			return AgentSession{}, errors.New("Session not found in this repository")
+			return ThreadSnapshot{}, errors.New("Thread not found in this repository")
+		}
+		if snap.Thread.Archived {
+			h.mu.Unlock()
+			return ThreadSnapshot{}, errors.New("Cannot send a message to an archived thread")
 		}
 		if req.Provider == "" {
-			req.Provider = s.Provider
+			req.Provider = snap.Thread.Provider
 		}
-		if err := validateSessionWorkspace(s); err != nil {
+		if err := validateThreadWorkspace(snap.Thread); err != nil {
 			h.mu.Unlock()
-			return AgentSession{}, err
+			return ThreadSnapshot{}, err
+		}
+		existing = &snap
+	}
+
+	requestedPath := root
+	if existing != nil {
+		requestedPath = threadWorkspace(existing.Thread)
+	} else if req.Isolated {
+		requestedPath = ""
+	}
+	if requestedPath != "" && (existing == nil || !orchestrator.IsActiveStatus(existing.Thread.Status)) {
+		var checkSnap ThreadSnapshot
+		if existing != nil {
+			checkSnap = *existing
+		} else {
+			checkSnap.Thread.Status = model.ThreadIdle
+		}
+		lockState := h.threadStateLocked(checkSnap, requestedPath)
+		if lockDec := orchestrator.Decide(lockState, orchestrator.CmdSend{
+			Now:    time.Now().UTC(),
+			Prompt: req.Prompt,
+		}); lockDec.Err != nil {
+			h.mu.Unlock()
+			return ThreadSnapshot{}, lockDec.Err
 		}
 	}
-	if s != nil || !req.Isolated {
-		requestedPath := root
-		if s != nil {
-			requestedPath = sessionWorkspace(s)
+
+	appCfg := h.appSettingsLocked()
+	if strings.TrimSpace(req.Provider) == "" && appCfg.Provider != "" {
+		req.Provider = appCfg.Provider
+	}
+	if strings.TrimSpace(req.Settings.Mode) == "" {
+		req.Settings.Mode = appCfg.Mode
+	}
+	selectedProvider, foundProvider := h.findProviderLocked(req.Provider)
+	if !foundProvider {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, errors.New("Choose a provider")
+	}
+	adapter := h.adapters[selectedProvider.Kind]
+	if adapter == nil {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, errors.New("Unsupported provider kind")
+	}
+
+	testCmd := appCfg.TestCommand
+	if appCfg.TestCommands != nil {
+		if repoCmd := strings.TrimSpace(appCfg.TestCommands[root]); repoCmd != "" {
+			testCmd = repoCmd
 		}
-		if _, writing := h.gitWrites.Load(requestedPath); writing {
+	}
+	slash, slashErr := orchestrator.ParseSlashCommand(req.Prompt, adapter.Capabilities(selectedProvider.Binary), testCmd)
+	if slashErr != nil {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, slashErr
+	}
+	if slash.Action == orchestrator.SlashCompact {
+		if existing == nil {
 			h.mu.Unlock()
-			return AgentSession{}, errors.New("A Git operation is in progress in this workspace")
+			return ThreadSnapshot{}, errors.New("No active thread to compact")
 		}
-		for id := range h.active {
-			if sessionWorkspace(h.sessions[id]) == requestedPath {
+		if selectedProvider.Kind == "claude" {
+			if existing.Thread.Provider != selectedProvider.ID || existing.Thread.RemoteID == "" {
 				h.mu.Unlock()
-				return AgentSession{}, errors.New("An agent is already running in this workspace")
+				return ThreadSnapshot{}, errors.New("No Claude conversation to compact")
 			}
+			slash.Prompt = "/compact"
+		} else {
+			threadID := existing.Thread.ID
+			h.mu.Unlock()
+			if err := h.CompactThread(threadID); err != nil {
+				return ThreadSnapshot{}, err
+			}
+			return h.GetThread(threadID)
 		}
 	}
-	var provider Provider
-	for _, p := range h.providers {
-		if p.ID == req.Provider {
-			provider = p
+	if slash.Action == orchestrator.SlashHandoff {
+		target, ok := h.findProviderLocked(slash.TargetProvider)
+		if !ok {
+			h.mu.Unlock()
+			return ThreadSnapshot{}, fmt.Errorf("Unknown provider %q", slash.TargetProvider)
+		}
+		selectedProvider = target
+		adapter = h.adapters[selectedProvider.Kind]
+		if adapter == nil {
+			h.mu.Unlock()
+			return ThreadSnapshot{}, errors.New("Unsupported provider kind")
+		}
+		req.Provider = selectedProvider.ID
+		req.Model = nil
+		req.Prompt = slash.Prompt
+	} else {
+		req.Prompt = slash.Prompt
+		if slash.ModeOverride != "" {
+			req.Settings.Mode = slash.ModeOverride
 		}
 	}
-	if provider.ID == "" {
-		h.mu.Unlock()
-		return AgentSession{}, errors.New("Choose a provider")
-	}
+
 	if req.Model != nil {
-		if model := strings.TrimSpace(*req.Model); model != "" {
-			provider.Model = model
+		if m := strings.TrimSpace(*req.Model); m != "" {
+			selectedProvider.Model = m
 		}
-	} else if s != nil && req.Provider == s.Provider && s.Model != "" {
-		provider.Model = s.Model
+	} else if existing != nil && selectedProvider.ID == existing.Thread.Provider && existing.Thread.Model != "" {
+		selectedProvider.Model = existing.Thread.Model
 	}
-	key := h.keys[provider.ID]
-	if key == "" {
-		key = os.Getenv(provider.KeyEnv)
-	}
-	if provider.Kind == "openai" || provider.Kind == "openai-compatible" || provider.Kind == "anthropic" {
-		if provider.Model == "" || (key == "" && !loopbackProvider(provider)) {
-			h.mu.Unlock()
-			return AgentSession{}, errors.New("Configure a model and API key in Providers first")
-		}
-	} else if _, err := executable(provider.Binary); err != nil {
+	if err := validateAttachments(req.Attachments, adapter.Capabilities(selectedProvider.Model).Images); err != nil {
 		h.mu.Unlock()
-		return AgentSession{}, err
+		return ThreadSnapshot{}, err
 	}
-	prompt := req.Prompt
-	preparing := false
-	if s == nil {
-		var b [16]byte
-		if _, err := rand.Read(b[:]); err != nil {
+	key := h.keys[selectedProvider.ID]
+	if key == "" {
+		key = os.Getenv(selectedProvider.KeyEnv)
+	}
+	if selectedProvider.Kind == "openai" || selectedProvider.Kind == "openai-compatible" || selectedProvider.Kind == "anthropic" {
+		if selectedProvider.Model == "" || (key == "" && !loopbackProvider(selectedProvider)) {
 			h.mu.Unlock()
-			return AgentSession{}, err
+			return ThreadSnapshot{}, errors.New("Configure a model and API key in Providers first")
 		}
-		title := []rune(strings.TrimSpace(req.Prompt))
-		if len(title) > 70 {
-			title = title[:70]
+	} else if _, err := executable(selectedProvider.Binary); err != nil {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, err
+	}
+
+	queueID, err := newID()
+	if err != nil {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, err
+	}
+	turnID, err := newID()
+	if err != nil {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, err
+	}
+	userItemID, err := newID()
+	if err != nil {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, err
+	}
+
+	var preState orchestrator.ThreadState
+	if existing != nil {
+		preState = h.threadStateLocked(*existing, requestedPath)
+	} else {
+		var dummySnap ThreadSnapshot
+		dummySnap.Thread.Status = model.ThreadIdle
+		preState = h.threadStateLocked(dummySnap, requestedPath)
+	}
+	if requestedPath == "" {
+		preState.GitWriteLocked = false
+		preState.WorkspaceBusyBy = ""
+	}
+
+	dec := orchestrator.Decide(preState, orchestrator.CmdSend{
+		Now:         time.Now().UTC(),
+		TurnID:      turnID,
+		UserItemID:  userItemID,
+		QueueID:     queueID,
+		Provider:    selectedProvider.ID,
+		Model:       selectedProvider.Model,
+		ModelPtr:    req.Model,
+		Prompt:      req.Prompt,
+		Attachments: req.Attachments,
+		Settings:    req.Settings,
+	})
+	if dec.Err != nil {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, dec.Err
+	}
+	if dec.Queued != nil {
+		err := h.sink.CommitDecision(dec)
+		h.mu.Unlock()
+		if err != nil {
+			return ThreadSnapshot{}, err
 		}
-		s = &AgentSession{ID: hex.EncodeToString(b[:]), Repo: root, Title: string(title)}
+		return h.db.GetThread(existing.Thread.ID)
+	}
+
+	var handoffProvider *Provider
+	var handoffKey string
+	var handoffOldThread model.Thread
+	var existingItems []model.Item
+	preparing := false
+	var thread model.Thread
+	if existing == nil {
+		id, err := newID()
+		if err != nil {
+			h.mu.Unlock()
+			return ThreadSnapshot{}, err
+		}
+		titleRunes := []rune(strings.TrimSpace(req.Prompt))
+		if len(titleRunes) > 70 {
+			titleRunes = titleRunes[:70]
+		}
+		thread = model.Thread{
+			ID:       id,
+			Repo:     root,
+			Title:    string(titleRunes),
+			Provider: selectedProvider.ID,
+			Model:    selectedProvider.Model,
+			Status:   model.ThreadStarting,
+			Settings: req.Settings,
+		}
 		if req.Isolated {
 			h.wg.Add(1)
 			preparing = true
 			h.mu.Unlock()
-			worktree, branch, base, err := h.createSessionWorktree(h.ctx, root, s.ID)
+			worktree, branch, base, err := h.createSessionWorktree(h.ctx, root, thread.ID)
 			h.mu.Lock()
 			if err != nil {
 				h.mu.Unlock()
 				h.wg.Done()
-				return AgentSession{}, err
+				return ThreadSnapshot{}, err
 			}
 			if h.closed || h.ctx.Err() != nil {
 				h.mu.Unlock()
 				cleanupErr := cleanupCreatedWorktree(root, worktree, branch, base)
 				h.wg.Done()
 				if cleanupErr != nil {
-					return AgentSession{}, fmt.Errorf("Agent harness is shutting down; worktree remains at %s: %w", worktree, cleanupErr)
+					return ThreadSnapshot{}, fmt.Errorf("Agent harness is shutting down; worktree remains at %s: %w", worktree, cleanupErr)
 				}
-				return AgentSession{}, errors.New("Agent harness is shutting down")
+				return ThreadSnapshot{}, errors.New("Agent harness is shutting down")
 			}
-			s.WorktreePath = worktree
-			s.WorktreeBranch = branch
-			s.BaseCommit = base
+			thread.Worktree = worktree
+			thread.Branch = branch
+			thread.BaseCommit = base
 		}
+		created, _, err := h.db.CreateThread(thread)
+		if err != nil {
+			h.mu.Unlock()
+			if preparing {
+				if cleanupErr := cleanupCreatedWorktree(root, thread.Worktree, thread.Branch, thread.BaseCommit); cleanupErr != nil {
+					err = fmt.Errorf("Save thread: %v; worktree remains at %s: %w", err, thread.Worktree, cleanupErr)
+				}
+				h.wg.Done()
+			}
+			return ThreadSnapshot{}, err
+		}
+		thread = created
 	} else {
-		next := *s
-		next.Events = append([]AgentEvent(nil), s.Events...)
-		if s.Provider != provider.ID || s.Model != provider.Model {
-			next.RemoteID = ""
-			next.Messages = nil
-		}
-		if next.RemoteID == "" && len(next.Messages) == 0 {
-			if history := conversationContext(s.Events); history != "" {
-				prompt = history + "\nCurrent user request:\n" + req.Prompt
+		thread = existing.Thread
+		if thread.Provider != "" && thread.Provider != selectedProvider.ID {
+			handoffOldThread = thread
+			existingItems = existing.Items
+			for _, p := range h.providers {
+				if p.ID == thread.Provider {
+					cp := p
+					if thread.Model != "" {
+						cp.Model = thread.Model
+					}
+					handoffProvider = &cp
+					handoffKey = h.keys[cp.ID]
+					if handoffKey == "" {
+						handoffKey = os.Getenv(cp.KeyEnv)
+					}
+					break
+				}
+			}
+			if handoffProvider == nil {
+				cp := Provider{ID: thread.Provider, Name: thread.Provider}
+				handoffProvider = &cp
 			}
 		}
-		s = &next
 	}
-	s.Provider = provider.ID
-	s.Model = provider.Model
-	s.Status = "running"
-	s.Updated = time.Now().UTC().Format(time.RFC3339Nano)
-	s.Events = append(s.Events, AgentEvent{Role: "user", Text: req.Prompt, Time: s.Updated})
-	if err := h.persist(s); err != nil {
+
+	return h.startAndLaunchLocked(
+		thread,
+		turnID,
+		userItemID,
+		selectedProvider,
+		adapter,
+		key,
+		req.Prompt,
+		req.Attachments,
+		req.Settings,
+		appCfg.Retry,
+		handoffProvider,
+		handoffKey,
+		handoffOldThread,
+		existingItems,
+		preparing,
+	)
+}
+
+func (h *Harness) ContinueThread(id string) (ThreadSnapshot, error) {
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, errors.New("Agent harness is shutting down")
+	}
+	if h.db == nil || h.sink == nil {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, errors.New("Thread store is unavailable")
+	}
+	snap, err := h.db.GetThread(id)
+	if err != nil {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, errors.New("Thread not found")
+	}
+	if err := validateThreadWorkspace(snap.Thread); err != nil {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, err
+	}
+	turnID, err := newID()
+	if err != nil {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, err
+	}
+	userItemID, err := newID()
+	if err != nil {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, err
+	}
+	state := h.threadStateLocked(snap, threadWorkspace(snap.Thread))
+	dec := orchestrator.Decide(state, orchestrator.CmdContinue{
+		Now:        time.Now().UTC(),
+		TurnID:     turnID,
+		UserItemID: userItemID,
+		Settings:   snap.Thread.Settings,
+	})
+	if dec.Err != nil {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, dec.Err
+	}
+	selectedProvider, ok := h.findProviderLocked(snap.Thread.Provider)
+	if !ok {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, errors.New("Choose a provider")
+	}
+	if snap.Thread.Model != "" {
+		selectedProvider.Model = snap.Thread.Model
+	}
+	adapter := h.adapters[selectedProvider.Kind]
+	if adapter == nil {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, errors.New("Unsupported provider kind")
+	}
+	key := h.keys[selectedProvider.ID]
+	if key == "" {
+		key = os.Getenv(selectedProvider.KeyEnv)
+	}
+	appCfg := h.appSettingsLocked()
+	prompt := "Continue from where you paused."
+	return h.startAndLaunchLocked(
+		snap.Thread,
+		turnID,
+		userItemID,
+		selectedProvider,
+		adapter,
+		key,
+		prompt,
+		nil,
+		dec.Next.Thread.Settings,
+		appCfg.Retry,
+		nil,
+		"",
+		model.Thread{},
+		nil,
+		false,
+	)
+}
+
+func (h *Harness) startAndLaunchLocked(
+	thread model.Thread,
+	turnID, userItemID string,
+	selectedProvider Provider,
+	adapter provider.Adapter,
+	key, prompt string,
+	reqAttachments []model.Attachment,
+	settings model.TurnSettings,
+	retryEnabled bool,
+	handoffProvider *Provider,
+	handoffKey string,
+	handoffOldThread model.Thread,
+	existingItems []model.Item,
+	preparing bool,
+) (ThreadSnapshot, error) {
+	checkpoint, err := CreateCheckpoint(threadWorkspace(thread), thread.ID, turnID, "before")
+	if err != nil {
 		h.mu.Unlock()
 		if preparing {
-			if cleanupErr := cleanupCreatedWorktree(s.Repo, s.WorktreePath, s.WorktreeBranch, s.BaseCommit); cleanupErr != nil {
-				err = fmt.Errorf("Save task session: %v; worktree remains at %s: %w", err, s.WorktreePath, cleanupErr)
-			}
 			h.wg.Done()
 		}
-		return AgentSession{}, err
+		return ThreadSnapshot{}, fmt.Errorf("Create before-turn checkpoint: %w", err)
 	}
-	h.sessions[s.ID] = s
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Minute)
-	h.active[s.ID] = cancel
+	userPayload, _ := json.Marshal(model.MessagePayload{Text: prompt, Attachments: reqAttachments})
+	_, err = h.sink.CommitTurnStart(
+		model.Turn{ID: turnID, ThreadID: thread.ID},
+		model.Item{ID: userItemID, TurnID: turnID, Kind: model.ItemUserMessage, Status: model.ItemCompleted, Payload: userPayload},
+		selectedProvider.ID,
+		selectedProvider.Model,
+		settings,
+	)
+	if err != nil {
+		_, _ = git(threadWorkspace(thread), "update-ref", "-d", checkpoint.Ref, checkpoint.Commit)
+		h.mu.Unlock()
+		if preparing {
+			h.wg.Done()
+		}
+		return ThreadSnapshot{}, err
+	}
+	if _, err = h.db.SaveCheckpoint(checkpoint); err != nil {
+		_, _ = git(threadWorkspace(thread), "update-ref", "-d", checkpoint.Ref, checkpoint.Commit)
+		_, _ = h.db.CompleteTurn(thread.ID, turnID, "failed", model.ThreadFailed, model.Usage{})
+		h.mu.Unlock()
+		if preparing {
+			h.wg.Done()
+		}
+		return ThreadSnapshot{}, err
+	}
+
+	ctx, cancel := context.WithCancel(h.ctx)
+	h.active[thread.ID] = cancel
+	h.activeWorkspaces[thread.ID] = threadWorkspace(thread)
 	if !preparing {
 		h.wg.Add(1)
 	}
-	copy := *s
-	copy.Events = append([]AgentEvent{}, s.Events...)
-	copy.Messages = nil
+	snap, snapErr := h.db.GetThread(thread.ID)
+	retryDelay := h.retryDelay
 	h.mu.Unlock()
+	if snapErr != nil {
+		cancel()
+		h.mu.Lock()
+		delete(h.active, thread.ID)
+		delete(h.activeWorkspaces, thread.ID)
+		h.mu.Unlock()
+		h.wg.Done()
+		return ThreadSnapshot{}, snapErr
+	}
+
+	threadCopy := snap.Thread
+	attachments := append([]model.Attachment(nil), reqAttachments...)
+
 	go func() {
 		defer h.wg.Done()
-		var err error
-		if provider.Kind == "openai" || provider.Kind == "openai-compatible" || provider.Kind == "anthropic" {
-			err = h.runAPI(ctx, s, provider, key, prompt)
-		} else {
-			err = h.runCLI(ctx, s, provider, prompt)
+		turnPrompt := prompt
+		if handoffProvider != nil {
+			h.pool.Evict(threadCopy.ID)
+			summary := h.runHandoffSummary(ctx, handoffOldThread, *handoffProvider, handoffKey, existingItems)
+			threadCopy.RemoteID = ""
+			_ = h.db.UpdateThreadRemoteID(threadCopy.ID, "")
+			_ = h.db.SaveThreadMessages(threadCopy.ID, nil)
+			h.recordItem(threadCopy.ID, turnID, model.ItemHandoff, model.ItemCompleted, model.HandoffPayload{
+				FromProvider: handoffProvider.Name,
+				ToProvider:   selectedProvider.Name,
+				FromModel:    handoffOldThread.Model,
+				ToModel:      selectedProvider.Model,
+				Summary:      summary,
+			})
+			turnPrompt = fmt.Sprintf("Handoff summary from %s:\n%s\n\nCurrent user request:\n%s", handoffProvider.Name, summary, prompt)
 		}
-		if err != nil {
-			h.event(s.ID, "error", err.Error())
-		}
+
+		runErr := orchestrator.RunWithRetry(ctx, retryEnabled, 2, retryDelay, func(attempt int) error {
+			if attempt > 0 {
+				h.pool.Evict(threadCopy.ID)
+			}
+			cfg, cfgErr := h.sessionConfigFor(threadCopy, selectedProvider, key)
+			if cfgErr != nil {
+				return cfgErr
+			}
+			sink := &threadSink{h: h, threadID: threadCopy.ID}
+			sess, openErr := h.pool.Acquire(ctx, threadCopy.ID, adapter, cfg, sink)
+			if openErr != nil {
+				return openErr
+			}
+			err := sess.SendTurn(ctx, provider.TurnInput{
+				TurnID:      turnID,
+				Prompt:      turnPrompt,
+				Attachments: attachments,
+				Settings:    settings,
+				Model:       selectedProvider.Model,
+			})
+			broken := false
+			if err != nil && ctx.Err() == nil {
+				lower := strings.ToLower(err.Error())
+				if strings.Contains(lower, "exited") || strings.Contains(lower, "closed") || strings.Contains(lower, "broken pipe") || orchestrator.ClassifyError(err, time.Now().UTC()).Transient {
+					broken = true
+				}
+			}
+			h.pool.Release(threadCopy.ID, broken)
+			return err
+		})
+
+		ctxCanceled := ctx.Err() != nil
+		cancel()
+		errItemID, _ := newID()
 		h.mu.Lock()
-		s.Status = "completed"
-		if err != nil {
-			s.Status = "failed"
+		latestSnap, snapErr := h.db.GetThread(threadCopy.ID)
+		if snapErr != nil {
+			delete(h.active, threadCopy.ID)
+			delete(h.activeWorkspaces, threadCopy.ID)
+			h.mu.Unlock()
+			return
 		}
-		if ctx.Err() != nil {
-			s.Status = "stopped"
+		state := h.threadStateLocked(latestSnap, threadWorkspace(latestSnap.Thread))
+		dec := orchestrator.Decide(state, orchestrator.CmdTurnFinished{
+			Now:       time.Now().UTC(),
+			TurnID:    turnID,
+			Err:       runErr,
+			Canceled:  ctxCanceled,
+			ErrorItem: errItemID,
+		})
+		closed := h.closed
+
+		popped, commitErr := h.commitTurnComplete(threadCopy.ID, turnID, dec)
+		if commitErr != nil {
+			h.recordError(threadCopy.ID, turnID, "The turn could not be saved", "turn_persist_failed", "")
+			_, _ = h.db.CompleteTurn(threadCopy.ID, turnID, "failed", model.ThreadFailed, model.Usage{})
+			delete(h.active, threadCopy.ID)
+			delete(h.activeWorkspaces, threadCopy.ID)
+			h.mu.Unlock()
+			return
 		}
-		cancel()
-		delete(h.active, s.ID)
-		if e := h.persist(s); e != nil {
-			s.Status = "failed"
-			s.Events = append(s.Events, AgentEvent{Role: "error", Text: "Could not save session: " + e.Error(), Time: time.Now().UTC().Format(time.RFC3339Nano)})
+		checkpoint, checkpointErr := CreateCheckpoint(threadWorkspace(threadCopy), threadCopy.ID, turnID, "after")
+		if checkpointErr == nil {
+			_, checkpointErr = h.db.SaveCheckpoint(checkpoint)
+			if checkpointErr != nil {
+				_, _ = git(threadWorkspace(threadCopy), "update-ref", "-d", checkpoint.Ref, checkpoint.Commit)
+			}
 		}
+		if checkpointErr != nil {
+			h.recordError(threadCopy.ID, turnID, "The turn completed, but its after-turn checkpoint could not be saved: "+checkpointErr.Error(), "checkpoint_failed", "")
+		}
+		delete(h.active, threadCopy.ID)
+		delete(h.activeWorkspaces, threadCopy.ID)
 		h.mu.Unlock()
+		orchestrator.DispatchEffects(dec.Effects, orchestrator.EffectHandlers{
+			Notify: h.OnNotify,
+		})
+
+		if popped != nil && !closed {
+			h.wg.Add(1)
+			go func(q model.QueuedMessage) {
+				defer h.wg.Done()
+				_, _ = h.SendThread(ThreadSendRequest{
+					Repo:        threadCopy.Repo,
+					ID:          threadCopy.ID,
+					Provider:    q.Provider,
+					Model:       q.Model,
+					Prompt:      q.Prompt,
+					Attachments: q.Attachments,
+					Settings:    q.Settings,
+				})
+			}(*popped)
+		}
 	}()
-	return copy, nil
+	return snap, nil
 }
 
-func sessionWorkspace(s *AgentSession) string {
-	if s.WorktreePath != "" {
-		return s.WorktreePath
+func threadWorkspace(t model.Thread) string {
+	if t.Worktree != "" {
+		return t.Worktree
 	}
-	return s.Repo
+	return t.Repo
 }
 
-func validateSessionWorkspace(s *AgentSession) error {
-	if s.WorktreePath == "" && s.WorktreeBranch == "" && s.BaseCommit == "" {
+func validateThreadWorkspace(t model.Thread) error {
+	if t.Worktree == "" && t.Branch == "" && t.BaseCommit == "" {
 		return nil
 	}
-	return validateTaskWorktree(s.Repo, s.WorktreePath, s.WorktreeBranch, s.BaseCommit)
+	return validateTaskWorktree(t.Repo, t.Worktree, t.Branch, t.BaseCommit)
 }
 
-func (h *Harness) Cancel(id string) error {
+func (h *Harness) InterruptThread(id string) error {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	if cancel := h.active[id]; cancel != nil {
+	cancel := h.active[id]
+	h.mu.Unlock()
+	if cancel != nil {
 		cancel()
 		return nil
 	}
-	return errors.New("Session is not running")
+	return errors.New("Thread is not running")
 }
 
 func (h *Harness) Close() {
@@ -520,4 +1815,43 @@ func (h *Harness) Close() {
 	h.cancel()
 	h.mu.Unlock()
 	h.wg.Wait()
+	h.pool.Close()
+	if h.db != nil {
+		_ = h.db.Close()
+	}
+}
+
+func (h *Harness) checkpointGC() {
+	defer h.wg.Done()
+	prune := func() {
+		threads, err := h.db.ListThreads("", true)
+		if err != nil {
+			return
+		}
+		repos := make(map[string]struct{}, len(threads.Threads))
+		if h.store != nil {
+			for _, repo := range h.store.Preferences().Recent {
+				repos[repo] = struct{}{}
+			}
+		}
+		for _, thread := range threads.Threads {
+			repos[thread.Repo] = struct{}{}
+		}
+		cutoff := time.Now().UTC().Add(-30 * 24 * time.Hour)
+		for repo := range repos {
+			_ = GCCheckpointRefs(repo, "", cutoff)
+		}
+		_, _ = h.db.PruneCheckpoints(cutoff)
+	}
+	prune()
+	ticker := time.NewTicker(24 * time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-h.ctx.Done():
+			return
+		case <-ticker.C:
+			prune()
+		}
+	}
 }

@@ -20,6 +20,9 @@ type File struct {
 	Path         string `json:"path"`
 	Status       string `json:"status"`
 	PreviousPath string `json:"previousPath,omitempty"`
+	Added        int    `json:"added,omitempty"`
+	Deleted      int    `json:"deleted,omitempty"`
+	Binary       bool   `json:"binary,omitempty"`
 }
 
 type Snapshot struct {
@@ -37,11 +40,21 @@ type History struct {
 	Refs    []string `json:"refs"`
 }
 
+type LineKind string
+
+const (
+	LineKindContext LineKind = "context"
+	LineKindAdd     LineKind = "add"
+	LineKindDelete  LineKind = "delete"
+	LineKindMeta    LineKind = "meta"
+	LineKindHunk    LineKind = "hunk"
+)
+
 type Line struct {
-	Kind string `json:"kind"`
-	Text string `json:"text"`
-	Old  int    `json:"old"`
-	New  int    `json:"new"`
+	Kind LineKind `json:"kind"`
+	Text string   `json:"text"`
+	Old  int      `json:"old"`
+	New  int      `json:"new"`
 }
 
 type Diff struct {
@@ -64,6 +77,7 @@ type GitAction struct {
 	Hash               string   `json:"hash"`
 	HunkIndex          *int     `json:"hunkIndex"`
 	Message            string   `json:"message"`
+	Amend              bool     `json:"amend,omitempty"`
 	Remote             string   `json:"remote"`
 	RemoteURL          string   `json:"remoteURL"`
 	Destination        string   `json:"destination"`
