@@ -1,8 +1,13 @@
-export async function api<T>(method: string, body: object = {}): Promise<T> {
+export async function api<T>(
+  method: string,
+  body: object = {},
+  signal?: AbortSignal,
+): Promise<T> {
   const response = await fetch(`/api/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    ...(signal ? { signal } : {}),
   });
   const text = await response.text();
   if (response.status === 404 && text.trim() === "404 page not found") {

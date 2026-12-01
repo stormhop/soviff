@@ -1,0 +1,147 @@
+import type { Event, EventType } from "../../entities/session/model/generated";
+
+const EVENT_TYPES: EventType[] = [
+  "thread.created",
+  "thread.updated",
+  "thread.status",
+  "thread.deleted",
+  "turn.started",
+  "turn.completed",
+  "item.started",
+  "item.delta",
+  "item.completed",
+  "approval.requested",
+  "approval.resolved",
+  "usage.updated",
+  "queue.updated",
+  "checkpoint.created",
+  "repo.changed",
+];
+
+const SEQ_STORAGE_KEY = "hk-event-seq";
+
+export function readStoredSeq(): number {
+  try {
+    const raw = sessionStorage.getItem(SEQ_STORAGE_KEY);
+    const parsed = raw ? Number(raw) : 0;
+    return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function writeStoredSeq(seq: number) {
+  if (!Number.isFinite(seq) || seq <= 0) return;
+  try {
+    const current = readStoredSeq();
+    if (seq > current) {
+      sessionStorage.setItem(SEQ_STORAGE_KEY, String(Math.floor(seq)));
+    }
+  } catch {}
+}
+
+export type SubscribeEventsOptions = {
+  since?: number;
+  client?: string;
+  getRepos?: () => string[];
+  threadId?: string;
+  repos?: string[];
+  onEvent: (ev: Event) => void;
+  onOpen?: () => void;
+  onError?: () => void;
+};
+
+export function subscribeEvents(opts: SubscribeEventsOptions): () => void {
+  let closed = false;
+  let source: EventSource | null = null;
+  let reconnectTimer: number | null = null;
+  let lastSeq = opts.since ?? readStoredSeq();
+
+  let flushTimer: number | undefined;
+  const flush = () => {
+    window.clearTimeout(flushTimer);
+    flushTimer = undefined;
+    writeStoredSeq(lastSeq);
+  };
+  const buildURL = () => {
+    const params = new URLSearchParams();
+    if (lastSeq > 0) params.set("since", String(lastSeq));
+    if (opts.client) params.set("client", opts.client);
+    if (opts.threadId) params.set("thread", opts.threadId);
+    for (const r of opts.getRepos?.() || opts.repos || []) {
+      if (r) params.append("repo", r);
+    }
+    const qs = params.toString();
+    return qs ? `/api/events?${qs}` : "/api/events";
+  };
+
+  const handleMessage = (raw: MessageEvent) => {
+    try {
+      const ev = JSON.parse(String(raw.data)) as Event;
+      if (typeof ev.seq === "number" && ev.seq > lastSeq) {
+        lastSeq = ev.seq;
+        if (flushTimer === undefined) flushTimer = window.setTimeout(flush, 1000);
+      }
+      opts.onEvent(ev);
+    } catch {}
+  };
+
+  const cleanupSource = () => {
+    if (!source) return;
+    for (const type of EVENT_TYPES) {
+      source.removeEventListener(type, handleMessage);
+    }
+    source.close();
+    source = null;
+  };
+
+  const connect = () => {
+    if (closed) return;
+    cleanupSource();
+    const es = new EventSource(buildURL());
+    source = es;
+    for (const type of EVENT_TYPES) {
+      es.addEventListener(type, handleMessage);
+    }
+    es.onopen = () => {
+      opts.onOpen?.();
+    };
+    es.onerror = () => {
+      opts.onError?.();
+      if (closed) return;
+      cleanupSource();
+      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = null;
+        connect();
+      }, 1000);
+    };
+  };
+
+  const suspend = () => {
+    flush();
+    closed = true;
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    cleanupSource();
+  };
+  const resume = (event: PageTransitionEvent) => {
+    if (!event.persisted || !closed) return;
+    closed = false;
+    connect();
+  };
+  connect();
+  document.addEventListener("visibilitychange", flush);
+  window.addEventListener("beforeunload", flush);
+  window.addEventListener("pagehide", suspend);
+  window.addEventListener("pageshow", resume);
+  return () => {
+    document.removeEventListener("visibilitychange", flush);
+    window.removeEventListener("beforeunload", flush);
+    window.removeEventListener("pagehide", suspend);
+    window.removeEventListener("pageshow", resume);
+    suspend();
+  };
+}

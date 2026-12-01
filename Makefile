@@ -1,4 +1,4 @@
-.PHONY: dev frontend package-dev build build-frontend test test-race run preview clean
+.PHONY: dev types frontend package-dev build build-frontend test test-race run preview clean
 
 DESKTOP_DIR := apps/desktop
 APP_BUNDLE := $(DESKTOP_DIR)/build/bin/Hunklo.app
@@ -6,13 +6,16 @@ APP_BUNDLE := $(DESKTOP_DIR)/build/bin/Hunklo.app
 dev:
 	sh scripts/dev.sh
 
-frontend:
+types:
+	cd $(DESKTOP_DIR) && go tool tygo generate && awk '!/^\/\// { gsub(/ \/\*[^*]*\*\//, ""); print }' frontend/src/entities/session/model/generated.ts > frontend/src/entities/session/model/generated.ts.tmp && mv frontend/src/entities/session/model/generated.ts.tmp frontend/src/entities/session/model/generated.ts
+
+frontend: types
 	cd $(DESKTOP_DIR)/frontend && npm run dev
 
 package-dev:
 	sh scripts/package-dev.sh
 
-build-frontend:
+build-frontend: types
 	cd $(DESKTOP_DIR)/frontend && npm ci --no-audit --no-fund && npm run build
 
 build: build-frontend
@@ -24,7 +27,7 @@ build: build-frontend
 
 test:
 	cd $(DESKTOP_DIR) && go test -race ./...
-	cd $(DESKTOP_DIR)/frontend && npm run build
+	cd $(DESKTOP_DIR)/frontend && npm run check:styles && npm run test && npm run build
 
 test-race:
 	cd $(DESKTOP_DIR) && go test -race ./...

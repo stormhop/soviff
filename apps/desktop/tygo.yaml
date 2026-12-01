@@ -1,0 +1,11 @@
+packages:
+  - path: "github.com/stormhop/hunklo/apps/desktop/internal/model"
+    output_path: "frontend/src/entities/session/model/generated.ts"
+    enum_style: "union"
+    include_files:
+      - "git.go"
+      - "thread.go"
+      - "settings.go"
+    type_mappings:
+      time.Time: "string"
+      json.RawMessage: "unknown"

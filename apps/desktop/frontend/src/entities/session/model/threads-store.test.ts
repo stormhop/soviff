@@ -1,0 +1,316 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createInitialThreadsNormalizedState,
+  hydrateThreadListState,
+  hydrateThreadSnapshotState,
+  reduceThreadsEvent,
+  selectRepoThreads,
+  selectThreadSnapshot,
+  useThreadsStore,
+} from "./threads-store";
+import type { Event, Item, Thread, ThreadSnapshot, Turn } from "./types";
+
+function makeThread(overrides: Partial<Thread> = {}): Thread {
+  return {
+    id: "t1",
+    repo: "/repo/a",
+    title: "First thread",
+    provider: "codex",
+    model: "gpt-5",
+    status: "idle",
+    settings: {},
+    usage: {},
+    createdAt: "2026-12-01T10:00:00Z",
+    updatedAt: "2026-12-01T10:00:00Z",
+    ...overrides,
+  };
+}
+
+function makeTurn(overrides: Partial<Turn> = {}): Turn {
+  return {
+    id: "turn-1",
+    threadId: "t1",
+    index: 1,
+    status: "running",
+    startedAt: "2026-12-01T10:00:01Z",
+    usage: {},
+    ...overrides,
+  };
+}
+
+function makeItem(overrides: Partial<Item> = {}): Item {
+  return {
+    id: "item-1",
+    turnId: "turn-1",
+    kind: "assistant_message",
+    status: "in_progress",
+    payload: { text: "Hel" },
+    ...overrides,
+  };
+}
+
+describe("threads normalized event reducer", () => {
+  afterEach(() => {
+    useThreadsStore.getState().reset();
+    vi.restoreAllMocks();
+  });
+
+  it("applies sequential events and normalizes threads, turns, items, approvals, queue, and checkpoints", () => {
+    let state = createInitialThreadsNormalizedState();
+    const thread = makeThread();
+    const turn = makeTurn();
+    const msgItem = makeItem();
+    const cmdItem = makeItem({
+      id: "item-2",
+      kind: "command",
+      payload: { command: "go test", output: "ok " },
+    });
+
+    const events: Event[] = [
+      { seq: 1, threadId: "t1", type: "thread.created", time: "2026-12-01T10:00:00Z", data: thread },
+      { seq: 2, threadId: "t1", type: "thread.status", time: "2026-12-01T10:00:01Z", data: { status: "running" } },
+      { seq: 3, threadId: "t1", turnId: "turn-1", type: "turn.started", time: "2026-12-01T10:00:01Z", data: turn },
+      { seq: 4, threadId: "t1", turnId: "turn-1", itemId: "item-1", type: "item.started", time: "2026-12-01T10:00:02Z", data: msgItem },
+      { seq: 5, threadId: "t1", turnId: "turn-1", itemId: "item-1", type: "item.delta", time: "2026-12-01T10:00:03Z", data: { delta: "lo world" } },
+      { seq: 6, threadId: "t1", turnId: "turn-1", itemId: "item-2", type: "item.started", time: "2026-12-01T10:00:04Z", data: cmdItem },
+      { seq: 7, threadId: "t1", turnId: "turn-1", itemId: "item-2", type: "item.delta", time: "2026-12-01T10:00:05Z", data: { delta: "all pass" } },
+      {
+        seq: 8,
+        threadId: "t1",
+        type: "approval.requested",
+        time: "2026-12-01T10:00:06Z",
+        data: {
+          id: "app-1",
+          threadId: "t1",
+          turnId: "turn-1",
+          itemId: "item-2",
+          kind: "command",
+          summary: "Run tests",
+          status: "pending",
+          createdAt: "2026-12-01T10:00:06Z",
+        },
+      },
+      {
+        seq: 9,
+        threadId: "t1",
+        type: "usage.updated",
+        time: "2026-12-01T10:00:07Z",
+        data: { inputTokens: 120, outputTokens: 45 },
+      },
+      {
+        seq: 10,
+        threadId: "t1",
+        type: "queue.updated",
+        time: "2026-12-01T10:00:08Z",
+        data: [{ id: "q-1", threadId: "t1", prompt: "next", createdAt: "2026-12-01T10:00:08Z" }],
+      },
+      {
+        seq: 11,
+        threadId: "t1",
+        type: "checkpoint.created",
+        time: "2026-12-01T10:00:09Z",
+        data: {
+          id: "cp-1",
+          threadId: "t1",
+          turnId: "turn-1",
+          phase: "after",
+          ref: "refs/hunklo/1",
+          commit: "abc123",
+          createdAt: "2026-12-01T10:00:09Z",
+        },
+      },
+      {
+        seq: 12,
+        threadId: "t1",
+        turnId: "turn-1",
+        type: "turn.completed",
+        time: "2026-12-01T10:00:10Z",
+        data: { ...turn, status: "completed", endedAt: "2026-12-01T10:00:10Z" },
+      },
+    ];
+
+    for (const ev of events) {
+      state = reduceThreadsEvent(state, ev);
+    }
+
+    expect(state.lastSeq).toBe(12);
+    expect(state.seqByThread.t1).toBe(12);
+    expect(state.needsCatchUp).toEqual({});
+
+    const snap = selectThreadSnapshot(state, "t1");
+    expect(snap).not.toBeNull();
+    expect(snap!.thread.status).toBe("running");
+    expect(snap!.thread.usage).toEqual({ inputTokens: 120, outputTokens: 45 });
+    expect(snap!.turns).toHaveLength(1);
+    expect(snap!.turns[0].status).toBe("completed");
+    expect(snap!.items).toHaveLength(2);
+    expect((snap!.items[0].payload as { text: string }).text).toBe("Hello world");
+    expect((snap!.items[1].payload as { output: string }).output).toBe("ok all pass");
+    expect(snap!.approvals).toHaveLength(1);
+    expect(snap!.queue).toHaveLength(1);
+    expect(snap!.checkpoints).toHaveLength(1);
+  });
+
+  it("ignores duplicate and out-of-order events by seq", () => {
+    let state = createInitialThreadsNormalizedState();
+    state = reduceThreadsEvent(state, {
+      seq: 5,
+      threadId: "t1",
+      type: "thread.created",
+      time: "2026-12-01T10:00:00Z",
+      data: makeThread({ title: "Current" }),
+    });
+    const afterDuplicate = reduceThreadsEvent(state, {
+      seq: 5,
+      threadId: "t1",
+      type: "thread.updated",
+      time: "2026-12-01T10:00:01Z",
+      data: makeThread({ title: "Duplicate" }),
+    });
+    const afterStale = reduceThreadsEvent(state, {
+      seq: 3,
+      threadId: "t1",
+      type: "thread.updated",
+      time: "2026-12-01T10:00:02Z",
+      data: makeThread({ title: "Stale" }),
+    });
+
+    expect(afterDuplicate).toBe(state);
+    expect(afterStale).toBe(state);
+    expect(state.threadsById.t1.title).toBe("Current");
+  });
+
+  it("flags catch-up on seq gap or delta for unknown item and clears it upon snapshot hydration", () => {
+    const initialSnap: ThreadSnapshot = {
+      thread: makeThread(),
+      turns: [makeTurn()],
+      items: [makeItem({ payload: { text: "Start" } })],
+      approvals: [],
+      queue: [],
+      checkpoints: [],
+      seq: 10,
+    };
+
+    let state = hydrateThreadSnapshotState(createInitialThreadsNormalizedState(), initialSnap);
+    expect(state.needsCatchUp).toEqual({});
+
+    state = reduceThreadsEvent(state, {
+      seq: 14,
+      threadId: "t1",
+      turnId: "turn-1",
+      itemId: "item-missing",
+      type: "item.delta",
+      time: "2026-12-01T10:00:10Z",
+      data: { delta: "chunk" },
+    });
+
+    expect(state.needsCatchUp.t1).toBe(true);
+    expect(state.lastSeq).toBe(14);
+
+    const authoritativeSnap: ThreadSnapshot = {
+      ...initialSnap,
+      items: [
+        makeItem({ payload: { text: "Start" } }),
+        makeItem({ id: "item-missing", payload: { text: "full chunk" } }),
+      ],
+      seq: 15,
+    };
+    state = hydrateThreadSnapshotState(state, authoritativeSnap);
+
+    expect(state.needsCatchUp.t1).toBeUndefined();
+    expect(selectThreadSnapshot(state, "t1")?.items).toHaveLength(2);
+    expect(state.lastSeq).toBe(15);
+  });
+
+  it("removes all normalized entities when thread.deleted arrives", () => {
+    const snap: ThreadSnapshot = {
+      thread: makeThread(),
+      turns: [makeTurn()],
+      items: [makeItem()],
+      approvals: [],
+      queue: [],
+      checkpoints: [],
+      seq: 2,
+    };
+    let state = hydrateThreadSnapshotState(createInitialThreadsNormalizedState(), snap);
+    state = reduceThreadsEvent(state, {
+      seq: 3,
+      threadId: "t1",
+      type: "thread.deleted",
+      time: "2026-12-01T10:00:05Z",
+    });
+
+    expect(state.threadsById.t1).toBeUndefined();
+    expect(state.turnsById["turn-1"]).toBeUndefined();
+    expect(state.itemsById["item-1"]).toBeUndefined();
+    expect(selectRepoThreads(state, "/repo/a")).toEqual([]);
+    expect(selectThreadSnapshot(state, "t1")).toBeNull();
+  });
+
+  it("sorts repo threads by updatedAt descending on list hydration and updates", () => {
+    let state = hydrateThreadListState(createInitialThreadsNormalizedState(), "/repo/a", {
+      seq: 4,
+      threads: [
+        makeThread({ id: "t-old", updatedAt: "2026-12-01T09:00:00Z" }),
+        makeThread({ id: "t-new", updatedAt: "2026-12-01T11:00:00Z" }),
+      ],
+    });
+    expect(selectRepoThreads(state, "/repo/a").map((t) => t.id)).toEqual(["t-new", "t-old"]);
+
+    state = reduceThreadsEvent(state, {
+      seq: 5,
+      threadId: "t-old",
+      type: "thread.status",
+      time: "2026-12-01T12:00:00Z",
+      data: { status: "running" },
+    });
+    expect(selectRepoThreads(state, "/repo/a").map((t) => t.id)).toEqual(["t-old", "t-new"]);
+  });
+
+  it("triggers automatic catch-up fetch in store when event detects missing item", async () => {
+    const caughtUpSnap: ThreadSnapshot = {
+      thread: makeThread({ title: "Caught up" }),
+      turns: [makeTurn()],
+      items: [makeItem({ id: "item-99", payload: { text: "Recovered" } })],
+      approvals: [],
+      queue: [],
+      checkpoints: [],
+      seq: 20,
+    };
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify(caughtUpSnap),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const store = useThreadsStore.getState();
+    store.hydrateSnapshot({
+      thread: makeThread(),
+      turns: [makeTurn()],
+      items: [makeItem()],
+      approvals: [],
+      queue: [],
+      checkpoints: [],
+      seq: 10,
+    });
+
+    store.applyEvent({
+      seq: 15,
+      threadId: "t1",
+      turnId: "turn-1",
+      itemId: "item-99",
+      type: "item.delta",
+      time: "2026-12-01T10:05:00Z",
+      data: { delta: "missing" },
+    });
+
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(useThreadsStore.getState().threadsById.t1.title).toBe("Caught up");
+    });
+
+    expect(useThreadsStore.getState().needsCatchUp.t1).toBeUndefined();
+    expect(useThreadsStore.getState().itemsById["item-99"]).toBeDefined();
+  });
+});

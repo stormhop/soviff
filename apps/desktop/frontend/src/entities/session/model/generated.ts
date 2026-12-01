@@ -1,0 +1,449 @@
+
+
+export interface Query {
+  repo: string;
+  mode: string;
+  base: string;
+  head: string;
+  path: string;
+}
+export interface Commit {
+  hash: string;
+  shortHash: string;
+  subject: string;
+  author: string;
+  date: string;
+}
+export interface File {
+  path: string;
+  status: string;
+  previousPath?: string;
+  added?: number;
+  deleted?: number;
+  binary?: boolean;
+}
+export interface Snapshot {
+  repo: string;
+  branch: string;
+  head: string;
+  base: string;
+  target: string;
+  files: File[];
+  branches: string[];
+}
+export interface History {
+  commits: Commit[];
+  refs: string[];
+}
+export const LineKindContext = "context";
+export const LineKindAdd = "add";
+export const LineKindDelete = "delete";
+export const LineKindMeta = "meta";
+export const LineKindHunk = "hunk";
+export type LineKind = typeof LineKindContext | typeof LineKindAdd | typeof LineKindDelete | typeof LineKindMeta | typeof LineKindHunk;
+export interface Line {
+  kind: LineKind;
+  text: string;
+  old: number;
+  new: number;
+}
+export interface Diff {
+  lines: Line[];
+  metadata?: string[];
+  hash: string;
+  binary: boolean;
+  canSelectHunks?: boolean;
+  canEdit?: boolean;
+  added: number;
+  deleted: number;
+}
+export interface GitAction {
+  expectedHead?: string;
+  expectedIndex?: string;
+  expectedBranch?: string;
+  authorName: string;
+  authorEmail: string;
+  hash: string;
+  hunkIndex?: number;
+  message: string;
+  amend?: boolean;
+  remote: string;
+  remoteURL: string;
+  destination: string;
+  expectedRemoteURLs: string[];
+}
+export interface LineEdit {
+  start: number;
+  end: number;
+  fileHash: string;
+  replacement?: string;
+  stage: boolean;
+  indexPreview: boolean;
+  keepBlankLine: boolean;
+}
+
+
+export interface AppSettings {
+  provider: string;
+  mode: string;
+  effort: string;
+  worktree: boolean;
+  retry: boolean;
+  testCommand?: string;
+  testCommands?: { [key: string]: string};
+  themeMode: string;
+  frameMode: string;
+  reviewLayout: string;
+  dockLayout: string;
+  wrapLines: boolean;
+  codeFontSize: number;
+  pushAfter: boolean;
+  collapseViewed: boolean;
+  notifyApproval: boolean;
+  notifyDone: boolean;
+  defaultEditor: string;
+  permissions: PermissionSettings;
+  mcpServers: MCPServer[];
+}
+export interface PermissionSettings {
+  allowedTools: string[];
+  disallowedTools: string[];
+  rules: PermissionRule[];
+}
+export interface PermissionRule {
+  pattern: string;
+  tool: string;
+  action: string;
+  scope: string;
+  project?: string;
+  provider?: string;
+  source?: string;
+}
+export interface MCPServer {
+  name: string;
+  command: string;
+  args?: string[];
+  env?: { [key: string]: string};
+  enabled: boolean;
+}
+export interface MenuCommand {
+  id: string;
+  title: string;
+  menu: string;
+  accelerator?: string;
+  enabled: boolean;
+}
+
+
+export type ThreadStatus = string;
+export const ThreadIdle: ThreadStatus = "idle";
+export const ThreadStarting: ThreadStatus = "starting";
+export const ThreadRunning: ThreadStatus = "running";
+export const ThreadWaitingApproval: ThreadStatus = "waiting_approval";
+export const ThreadPaused: ThreadStatus = "paused";
+export const ThreadCompleted: ThreadStatus = "completed";
+export const ThreadFailed: ThreadStatus = "failed";
+export const ThreadStopped: ThreadStatus = "stopped";
+export type ItemKind = string;
+export const ItemUserMessage: ItemKind = "user_message";
+export const ItemAssistantMessage: ItemKind = "assistant_message";
+export const ItemReasoning: ItemKind = "reasoning";
+export const ItemCommand: ItemKind = "command";
+export const ItemFileChange: ItemKind = "file_change";
+export const ItemRead: ItemKind = "read";
+export const ItemSearch: ItemKind = "search";
+export const ItemMCPTool: ItemKind = "mcp_tool";
+export const ItemWeb: ItemKind = "web";
+export const ItemPlan: ItemKind = "plan";
+export const ItemApproval: ItemKind = "approval";
+export const ItemError: ItemKind = "error";
+export const ItemCheckpoint: ItemKind = "checkpoint";
+export const ItemHandoff: ItemKind = "handoff";
+export type ItemStatus = string;
+export const ItemInProgress: ItemStatus = "in_progress";
+export const ItemCompleted: ItemStatus = "completed";
+export const ItemFailed: ItemStatus = "failed";
+export const ItemDeclined: ItemStatus = "declined";
+export type EventType = string;
+export const EventThreadCreated: EventType = "thread.created";
+export const EventThreadUpdated: EventType = "thread.updated";
+export const EventThreadStatus: EventType = "thread.status";
+export const EventThreadDeleted: EventType = "thread.deleted";
+export const EventTurnStarted: EventType = "turn.started";
+export const EventTurnCompleted: EventType = "turn.completed";
+export const EventItemStarted: EventType = "item.started";
+export const EventItemDelta: EventType = "item.delta";
+export const EventItemCompleted: EventType = "item.completed";
+export const EventApprovalRequested: EventType = "approval.requested";
+export const EventApprovalResolved: EventType = "approval.resolved";
+export const EventUsageUpdated: EventType = "usage.updated";
+export const EventQueueUpdated: EventType = "queue.updated";
+export const EventCheckpointCreated: EventType = "checkpoint.created";
+export const EventRepoChanged: EventType = "repo.changed";
+export interface ProviderCapabilities {
+  modes: string[];
+  effort?: string[];
+  approvals: boolean;
+  interrupt: boolean;
+  resume: boolean;
+  streamText: boolean;
+  usage: boolean;
+  contextWindow: boolean;
+  cost: boolean;
+  plan: boolean;
+  compact: boolean;
+  images: boolean;
+  rollback: boolean;
+}
+export interface Attachment {
+  kind: string;
+  path?: string;
+  label?: string;
+  content?: string;
+  mimeType?: string;
+}
+export interface TurnSettings {
+  serviceTier?: string;
+  mode?: string;
+  effort?: string;
+}
+export interface Usage {
+  inputTokens?: number;
+  outputTokens?: number;
+  cachedTokens?: number;
+  contextTokens?: number;
+  contextWindow?: number;
+  costUSD?: number;
+  costKnown?: boolean;
+}
+export interface Thread {
+  added?: number;
+  deleted?: number;
+  id: string;
+  repo: string;
+  worktree?: string;
+  branch?: string;
+  baseCommit?: string;
+  title: string;
+  provider: string;
+  model: string;
+  status: ThreadStatus;
+  settings: TurnSettings;
+  usage: Usage;
+  createdAt: string;
+  updatedAt: string;
+  unread?: boolean;
+  archived?: boolean;
+}
+export interface Turn {
+  id: string;
+  threadId: string;
+  index: number;
+  status: string;
+  startedAt: string;
+  endedAt?: string;
+  usage: Usage;
+  checkpointBefore?: string;
+  checkpointAfter?: string;
+}
+export interface Item {
+  id: string;
+  turnId: string;
+  kind: ItemKind;
+  status: ItemStatus;
+  payload: unknown;
+}
+export interface Event {
+  seq: number;
+  threadId?: string;
+  turnId?: string;
+  itemId?: string;
+  type: EventType;
+  time: string;
+  data?: unknown;
+}
+export interface Approval {
+  id: string;
+  threadId: string;
+  turnId: string;
+  itemId: string;
+  kind: string;
+  tool?: string;
+  summary: string;
+  command?: string;
+  paths?: string[];
+  options?: string[];
+  autoDecision?: string;
+  rule?: PermissionRule;
+  status: string;
+  decision?: string;
+  createdAt: string;
+  resolvedAt?: string;
+}
+export interface QueuedMessage {
+  id: string;
+  threadId: string;
+  prompt: string;
+  provider?: string;
+  model?: string;
+  attachments?: Attachment[];
+  settings?: TurnSettings;
+  createdAt: string;
+}
+export interface Checkpoint {
+  head?: string;
+  branch?: string;
+  indexTree?: string;
+  files?: File[];
+  id: string;
+  threadId: string;
+  turnId: string;
+  phase: string;
+  ref: string;
+  commit: string;
+  createdAt: string;
+}
+export interface ThreadSnapshot {
+  thread: Thread;
+  turns: Turn[];
+  items: Item[];
+  approvals: Approval[];
+  queue: QueuedMessage[];
+  checkpoints: Checkpoint[];
+  seq: number;
+}
+export interface ThreadListResponse {
+  threads: Thread[];
+  seq: number;
+}
+export interface MessagePayload {
+  attachments?: Attachment[];
+  text: string;
+  providerName?: string;
+}
+export interface ReasoningPayload {
+  text: string;
+  summary?: string;
+}
+export interface CommandPayload {
+  command: string;
+  cwd?: string;
+  output?: string;
+  exitCode?: number;
+}
+export interface FileChangeEntry {
+  path: string;
+  kind: string;
+  diff?: string;
+}
+export interface FileChangePayload {
+  changes: FileChangeEntry[];
+}
+export interface ReadPayload {
+  path: string;
+  summary?: string;
+}
+export interface SearchPayload {
+  query: string;
+  path?: string;
+  output?: string;
+}
+export interface MCPToolPayload {
+  server?: string;
+  tool: string;
+  input?: string;
+  output?: string;
+}
+export interface WebPayload {
+  query?: string;
+  url?: string;
+  output?: string;
+}
+export interface PlanStep {
+  text: string;
+  status: string;
+}
+export interface PlanPayload {
+  title?: string;
+  steps: PlanStep[];
+}
+export interface ApprovalPayload {
+  requestId: string;
+  kind: string;
+  summary: string;
+  command?: string;
+  paths?: string[];
+  options?: string[];
+  decision?: string;
+}
+export interface ErrorPayload {
+  rewoundThrough?: string;
+  message: string;
+  code?: string;
+  resetAt?: string;
+}
+export interface CheckpointPayload {
+  turnId: string;
+  phase: string;
+  ref: string;
+  commit: string;
+}
+export interface HandoffPayload {
+  fromProvider: string;
+  toProvider: string;
+  fromModel?: string;
+  toModel?: string;
+  summary: string;
+}
+export interface ThreadStatusEventData {
+  status: ThreadStatus;
+}
+export interface ItemDeltaEventData {
+  delta: string;
+}
+export interface RepoChangedEventData {
+  headChanged: boolean;
+  gitStateChanged: boolean;
+  repo: string;
+  version: number;
+}
+export interface ThreadCreateRequest {
+  repo: string;
+  title?: string;
+  provider?: string;
+  model?: string;
+  isolated?: boolean;
+  settings?: TurnSettings;
+}
+export interface ThreadSendRequest {
+  repo: string;
+  id?: string;
+  provider?: string;
+  model?: string;
+  isolated?: boolean;
+  prompt: string;
+  attachments?: Attachment[];
+  settings?: TurnSettings;
+}
+export interface ThreadIDRequest {
+  id: string;
+}
+export interface ThreadRenameRequest {
+  id: string;
+  title: string;
+}
+export interface ThreadsListRequest {
+  repo?: string;
+  includeArchived?: boolean;
+}
+export interface ApprovalRespondRequest {
+  id: string;
+  decision: string;
+}
+export interface QueueRemoveRequest {
+  id: string;
+}
+export interface CheckpointRevertRequest {
+  threadId: string;
+  turnId: string;
+}
