@@ -221,9 +221,11 @@ IFS= read -r init
 printf '%s\n' '{"id":1,"result":{}}'
 IFS= read -r initialized
 IFS= read -r first
-printf '%s\n' '{"id":2,"result":{"data":[{"id":"preset-a","model":"gpt-a"},{"id":"gpt-hidden","hidden":true}],"nextCursor":"page-2"}}'
+printf '%s\n' '{"id":2,"result":{"data":[{"id":"preset-a","model":"gpt-a","isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"xhigh","description":"Extra depth"}]},{"id":"gpt-hidden","hidden":true}],"nextCursor":"page-2"}}'
 IFS= read -r second
-printf '%s\n' '{"id":3,"result":{"models":[{"id":"gpt-b"}]}}'
+printf '%s\n' '{"id":3,"result":{"models":[{"id":"gpt-b","defaultReasoningEffort":"ultra","supportedReasoningEfforts":[{"reasoningEffort":"ultra","description":"Deepest"}],"serviceTiers":[{"id":"priority","name":"Fast","description":"1.5x speed"}]}]}}'
+IFS= read -r config
+printf '%s\n' '{"id":22,"result":{"config":{"model":"gpt-b","service_tier":"priority"}}}'
 exec sleep 5
 `
 	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
@@ -235,6 +237,13 @@ exec sleep 5
 	result, err := h.Models(context.Background(), AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex CLI", Kind: "codex", Binary: binary}}})
 	if err != nil || !result.OK || result.Executable != binary || !reflect.DeepEqual(result.Models, []string{"gpt-a", "gpt-b"}) || time.Since(start) > time.Second {
 		t.Fatalf("%+v %v elapsed %v", result, err, time.Since(start))
+	}
+	options := result.ModelOptions["gpt-b"]
+	if result.DefaultModel != "gpt-b" || result.ConfiguredServiceTier != "priority" || options.DefaultReasoningEffort != "ultra" ||
+		!reflect.DeepEqual(options.SupportedReasoningEfforts, []reasoningOption{{Effort: "ultra", Description: "Deepest"}}) ||
+		!reflect.DeepEqual(options.ServiceTiers, []modelServiceTier{{ID: "priority", Name: "Fast", Description: "1.5x speed"}}) ||
+		len(result.ModelOptions) != 2 || result.ModelOptions["gpt-a"].SupportedReasoningEfforts[0].Effort != "xhigh" {
+		t.Fatalf("unexpected model controls: %+v", result)
 	}
 }
 

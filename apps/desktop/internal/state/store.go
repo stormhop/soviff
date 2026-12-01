@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/stormhop/hunklo/internal/model"
+	"github.com/stormhop/hunklo/apps/desktop/internal/model"
 )
 
 type Store struct {

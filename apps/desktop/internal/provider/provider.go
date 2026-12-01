@@ -1,0 +1,214 @@
+package provider
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+)
+
+type Capabilities = model.ProviderCapabilities
+type Attachment = model.Attachment
+
+type TurnInput struct {
+	TurnID        string
+	Prompt        string
+	Attachments   []Attachment
+	Settings      model.TurnSettings
+	Model         string
+	MaxToolRounds int
+}
+
+type Decision struct {
+	Action string
+}
+
+type ProviderTurns interface {
+	SaveProviderTurn(localTurn, remoteThread, remoteTurn string) error
+	ProviderTurn(localTurn, remoteThread string) (string, error)
+}
+
+type SessionConfig struct {
+	Args               []string
+	Turns              ProviderTurns
+	ThreadID           string
+	Workspace          string
+	RemoteID           string
+	ProviderID         string
+	ProviderName       string
+	Kind               string
+	Model              string
+	ProjectRoot        string
+	Permissions        model.PermissionSettings
+	MCPServers         []model.MCPServer
+	HelperBinary       string
+	EffortLevels       []string
+	CompactTurn        func() error
+	PermissionDecision func(tool, target string) string
+	Binary             string
+	Scenario           string
+	BaseURL            string
+	APIKey             string
+	Env                []string
+	LoadMessages       func() ([]json.RawMessage, error)
+	SaveMessages       func([]json.RawMessage) error
+	GitDiff            func(root, mode, base, head, path string) (string, error)
+	ListFiles          func(root, prefix string) ([]string, error)
+}
+
+type Sink interface {
+	RemoteID(id string)
+	ItemStarted(item model.Item)
+	ItemDelta(turnID, itemID, delta string)
+	ItemCompleted(item model.Item)
+	ApprovalRequested(a model.Approval)
+	ApprovalResolved(id, decision string)
+	UsageUpdated(turnID string, u model.Usage)
+	Error(turnID, message, code, resetAt string)
+}
+
+type Adapter interface {
+	ID() string
+	Capabilities(model string) Capabilities
+	Open(ctx context.Context, cfg SessionConfig, sink Sink) (Session, error)
+}
+
+type Session interface {
+	SendTurn(ctx context.Context, in TurnInput) error
+	Interrupt() error
+	RespondApproval(requestID string, d Decision) error
+	Compact() error
+	Close() error
+}
+
+type RollbackSession interface {
+	Rollback(context.Context, string) error
+}
+
+var ErrUnsupported = errors.New("Operation is not supported by this provider")
+
+func NewID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "id-fallback"
+	}
+	return hex.EncodeToString(b[:])
+}
+
+func TruncateText(text string) string {
+	if len(text) > 16000 {
+		return text[:16000] + "\n[truncated]"
+	}
+	return text
+}
+
+func FormatTurnPrompt(prompt string, attachments []Attachment) string {
+	if len(attachments) == 0 {
+		return prompt
+	}
+	var b strings.Builder
+	b.WriteString(prompt)
+	for _, a := range attachments {
+		if a.Kind == "image" {
+			continue
+		}
+		if strings.TrimSpace(a.Content) == "" && strings.TrimSpace(a.Path) == "" {
+			continue
+		}
+		b.WriteString("\n\n--- Attachment")
+		if a.Kind != "" {
+			b.WriteString(" (" + a.Kind + ")")
+		}
+		if a.Label != "" {
+			b.WriteString(": " + a.Label)
+		} else if a.Path != "" {
+			b.WriteString(": " + a.Path)
+		}
+		b.WriteString(" ---\n")
+		if a.Path != "" && a.Label != a.Path {
+			b.WriteString("Path: " + a.Path + "\n")
+		}
+		if a.Content != "" {
+			b.WriteString(a.Content)
+			if !strings.HasSuffix(a.Content, "\n") {
+				b.WriteByte('\n')
+			}
+		}
+		b.WriteString("--- End attachment ---")
+	}
+	return b.String()
+}
+
+func AgentPath(root, path string) (string, error) {
+	if path == "" || filepath.IsAbs(path) {
+		return "", errors.New("Use a relative repository path")
+	}
+	clean := filepath.Clean(path)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return "", errors.New("Path must name a file inside the repository")
+	}
+	current := root
+	for _, part := range strings.Split(clean, string(filepath.Separator)) {
+		if strings.EqualFold(part, ".git") {
+			return "", errors.New("Git metadata is protected")
+		}
+		current = filepath.Join(current, part)
+		info, err := os.Lstat(current)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", errors.New("Symbolic links are not available to API agents")
+		}
+	}
+	return current, nil
+}
+
+func CanonicalWorkspacePath(workspace, rawPath string) string {
+	if rawPath == "" || workspace == "" {
+		return ""
+	}
+	root := workspace
+	if resolvedRoot, err := filepath.EvalSymlinks(workspace); err == nil {
+		root = resolvedRoot
+	}
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return ""
+	}
+	full := rawPath
+	if !filepath.IsAbs(full) {
+		full = filepath.Join(root, full)
+	}
+	full, err = filepath.Abs(full)
+	if err != nil {
+		return ""
+	}
+	if resolved, resolveErr := filepath.EvalSymlinks(full); resolveErr == nil {
+		full = resolved
+	} else {
+		parent, parentErr := filepath.EvalSymlinks(filepath.Dir(full))
+		if parentErr != nil {
+			return ""
+		}
+		full = filepath.Join(parent, filepath.Base(full))
+	}
+	relative, err := filepath.Rel(root, full)
+	if err != nil || relative == "." || relative == ".." || filepath.IsAbs(relative) || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		return ""
+	}
+	relative = filepath.ToSlash(filepath.Clean(relative))
+	if _, err := AgentPath(root, relative); err != nil {
+		return ""
+	}
+	return relative
+}

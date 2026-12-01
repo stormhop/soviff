@@ -11,6 +11,34 @@ import (
 	"testing"
 )
 
+func gitPublishState(repo string) (publishState, error) {
+	v, err := readReviewInputs(repo, true)
+	if err != nil {
+		return publishState{}, err
+	}
+	return gitPublishStateFromInputs(v)
+}
+
+func TestReadStagedTreeWithConcurrentIndexLock(t *testing.T) {
+	t.Parallel()
+	dir := repo(t)
+	write(t, dir, "hello.go", "partially staged\n")
+	run(t, dir, "add", "hello.go")
+	expected := strings.TrimSpace(run(t, dir, "write-tree"))
+	write(t, dir, "hello.go", "later change\n")
+	lock := filepath.Join(dir, ".git", "index.lock")
+	if err := os.WriteFile(lock, []byte("another process"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	state, err := gitPublishState(dir)
+	if err != nil || state.IndexTree != expected || len(state.Staged) != 1 || len(state.Unstaged) != 1 {
+		t.Fatalf("concurrent read: %+v, %v", state, err)
+	}
+	if data, err := os.ReadFile(lock); err != nil || string(data) != "another process" {
+		t.Fatalf("changed external lock: %q, %v", data, err)
+	}
+}
+
 func publishRequest(t *testing.T, api *API, operation string, payload any, result any) (int, string) {
 	t.Helper()
 	body, err := json.Marshal(payload)
@@ -109,6 +137,10 @@ func TestPublishToArbitraryRemote(t *testing.T) {
 	run(t, foreign, "commit", "-m", "Advance remote branch")
 	advanced := run(t, foreign, "rev-parse", "HEAD")
 	run(t, foreign, "push", "team", "HEAD:refs/heads/reviews/first")
+	current, err = gitPublishState(repo)
+	if err != nil || current.Ahead == nil || current.Behind == nil || *current.Ahead != 1 || *current.Behind != 1 {
+		t.Fatalf("unexpected divergence: %+v %v", current, err)
+	}
 	if code, msg := publishRequest(t, api, "push", req, nil); code == 200 || !strings.Contains(msg, "rejected") || run(t, bare, "rev-parse", "refs/heads/reviews/first") != advanced {
 		t.Fatalf("non-fast-forward push: %d %s", code, msg)
 	}
@@ -264,17 +296,18 @@ func TestPublishDuringConflictAndAgentRun(t *testing.T) {
 	defer h.Close()
 	api := &API{Harness: h}
 	h.active["running"] = func() {}
-	h.sessions["running"] = &AgentSession{ID: "running", Repo: root}
+	h.activeWorkspaces["running"] = root
 	if _, err := api.beginGitWrite(root); err == nil {
 		t.Fatal("allowed a Git write in the active agent's checkout")
 	}
 	delete(h.active, "running")
+	delete(h.activeWorkspaces, "running")
 	done, err := api.beginGitWrite(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer done()
-	if _, err := h.Start(AgentRequest{Repo: root, Prompt: "test"}); err == nil || !strings.Contains(err.Error(), "Git operation") {
+	if _, err := h.SendThread(ThreadSendRequest{Repo: root, Prompt: "test"}); err == nil || !strings.Contains(err.Error(), "Git operation") {
 		t.Fatal("agent ignored pending Git write", err)
 	}
 }

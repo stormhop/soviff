@@ -1,0 +1,175 @@
+package api
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+)
+
+func readSSEEvents(t *testing.T, resp *http.Response, want int, timeout time.Duration) []model.Event {
+	t.Helper()
+	ch := make(chan model.Event, want+4)
+	go func() {
+		scanner := bufio.NewScanner(resp.Body)
+		var dataLine string
+		for scanner.Scan() {
+			line := scanner.Text()
+			if strings.HasPrefix(line, "data: ") {
+				dataLine = strings.TrimPrefix(line, "data: ")
+			} else if line == "" && dataLine != "" {
+				var ev model.Event
+				if json.Unmarshal([]byte(dataLine), &ev) == nil {
+					ch <- ev
+				}
+				dataLine = ""
+			}
+		}
+		close(ch)
+	}()
+	events := make([]model.Event, 0, want)
+	deadline := time.After(timeout)
+	for len(events) < want {
+		select {
+		case ev, ok := <-ch:
+			if !ok {
+				t.Fatalf("SSE stream closed after %d/%d events: %+v", len(events), want, events)
+			}
+			events = append(events, ev)
+		case <-deadline:
+			t.Fatalf("timed out waiting for %d SSE events, got %d: %+v", want, len(events), events)
+		}
+	}
+	return events
+}
+
+func TestSSEReplayAndLivePush(t *testing.T) {
+	d := repo(t)
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Store: h.store, Harness: h}
+	defer a.Close()
+
+	srv := httptest.NewServer(a)
+	defer srv.Close()
+
+	th, err := h.CreateThread(ThreadCreateRequest{Repo: d, Title: "First"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.RenameThread(th.ID, "Second"); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/events?since=1", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status=%d", resp.StatusCode)
+	}
+
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		_, _ = h.RenameThread(th.ID, "Third")
+	}()
+
+	got := readSSEEvents(t, resp, 2, 3*time.Second)
+	if got[0].Seq != 2 || got[0].Type != model.EventThreadUpdated {
+		t.Fatalf("expected replay seq=2, got %+v", got[0])
+	}
+	if got[1].Seq != 3 || got[1].Type != model.EventThreadUpdated {
+		t.Fatalf("expected live seq=3, got %+v", got[1])
+	}
+}
+
+func TestSSELastEventIDAndOrigin(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Store: h.store, Harness: h}
+	defer a.Close()
+
+	badReq := httptest.NewRequest("GET", "http://localhost/api/events", nil)
+	badReq.Header.Set("Origin", "http://evil.example")
+	rec := httptest.NewRecorder()
+	a.ServeHTTP(rec, badReq)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for untrusted origin, got %d", rec.Code)
+	}
+
+	d := repo(t)
+	th, err := h.CreateThread(ThreadCreateRequest{Repo: d, Title: "A"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.RenameThread(th.ID, "B"); err != nil {
+		t.Fatal(err)
+	}
+
+	srv := httptest.NewServer(a)
+	defer srv.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/events", nil)
+	req.Header.Set("Last-Event-ID", "1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	got := readSSEEvents(t, resp, 1, 3*time.Second)
+	if got[0].Seq != 2 {
+		t.Fatalf("expected Last-Event-ID replay seq=2, got %+v", got[0])
+	}
+}
+
+func TestSSERepoChangedEvent(t *testing.T) {
+	d := repo(t)
+	root, err := Root(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Store: h.store, Harness: h}
+	defer a.Close()
+
+	srv := httptest.NewServer(a)
+	defer srv.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/events?repo="+url.QueryEscape(d), nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		write(t, d, "sse_watch.txt", "changed\n")
+	}()
+
+	got := readSSEEvents(t, resp, 1, 5*time.Second)
+	if got[0].Type != model.EventRepoChanged {
+		t.Fatalf("expected repo.changed, got %+v", got[0])
+	}
+	var payload model.RepoChangedEventData
+	if err := json.Unmarshal(got[0].Data, &payload); err != nil || payload.Repo != root || payload.Version == 0 {
+		t.Fatalf("unexpected repo.changed payload: %s %v", string(got[0].Data), err)
+	}
+}

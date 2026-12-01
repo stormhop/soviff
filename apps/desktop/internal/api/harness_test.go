@@ -1,8 +1,10 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -14,23 +16,356 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
+	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
 )
 
-func waitAgent(t *testing.T, h *Harness, id string) AgentSession {
+type checkpointTestAdapter struct {
+	session         *checkpointTestSession
+	breakCheckpoint bool
+	opens           atomic.Int32
+}
+
+func (a *checkpointTestAdapter) ID() string { return "checkpoint-test" }
+
+func (a *checkpointTestAdapter) Capabilities(string) provider.Capabilities {
+	return provider.Capabilities{Modes: []string{"auto"}, Rollback: true}
+}
+
+func (a *checkpointTestAdapter) Open(_ context.Context, cfg provider.SessionConfig, sink provider.Sink) (provider.Session, error) {
+	a.opens.Add(1)
+	a.session = &checkpointTestSession{cfg: cfg, sink: sink, breakCheckpoint: a.breakCheckpoint}
+	return a.session, nil
+}
+
+type checkpointTestSession struct {
+	cfg             provider.SessionConfig
+	sink            provider.Sink
+	turnID          string
+	rollbacks       []string
+	breakCheckpoint bool
+}
+
+type archiveRaceAdapter struct {
+	opens        atomic.Int32
+	closeStarted chan struct{}
+	releaseClose chan struct{}
+	closeOnce    sync.Once
+	releaseOnce  sync.Once
+}
+
+func (a *archiveRaceAdapter) release() {
+	a.releaseOnce.Do(func() { close(a.releaseClose) })
+}
+
+func (a *archiveRaceAdapter) ID() string { return "archive-race" }
+
+func (a *archiveRaceAdapter) Capabilities(string) provider.Capabilities {
+	return provider.Capabilities{Modes: []string{"auto"}}
+}
+
+func (a *archiveRaceAdapter) Open(_ context.Context, _ provider.SessionConfig, _ provider.Sink) (provider.Session, error) {
+	a.opens.Add(1)
+	return &archiveRaceSession{adapter: a}, nil
+}
+
+type archiveRaceSession struct {
+	adapter *archiveRaceAdapter
+}
+
+func (s *archiveRaceSession) SendTurn(context.Context, provider.TurnInput) error { return nil }
+func (s *archiveRaceSession) Interrupt() error                                   { return nil }
+func (s *archiveRaceSession) RespondApproval(string, provider.Decision) error    { return nil }
+func (s *archiveRaceSession) Compact() error                                     { return nil }
+func (s *archiveRaceSession) Close() error {
+	s.adapter.closeOnce.Do(func() {
+		close(s.adapter.closeStarted)
+		<-s.adapter.releaseClose
+	})
+	return nil
+}
+
+func (s *checkpointTestSession) SendTurn(_ context.Context, turn provider.TurnInput) error {
+	s.turnID = turn.TurnID
+	if err := os.WriteFile(filepath.Join(s.cfg.Workspace, "agent-created.bin"), []byte{0, 1, 2, 255}, 0600); err != nil {
+		return err
+	}
+	if s.breakCheckpoint {
+		objects := filepath.Join(s.cfg.Workspace, ".git", "objects")
+		if err := os.Rename(objects, objects+"-checkpoint-test"); err != nil {
+			return err
+		}
+	}
+	s.sink.RemoteID("checkpoint-test-remote")
+	return nil
+}
+
+func (s *checkpointTestSession) Rollback(_ context.Context, beforeTurnID string) error {
+	s.rollbacks = append(s.rollbacks, beforeTurnID)
+	return nil
+}
+
+func (s *checkpointTestSession) Interrupt() error                                { return nil }
+func (s *checkpointTestSession) RespondApproval(string, provider.Decision) error { return nil }
+func (s *checkpointTestSession) Compact() error                                  { return nil }
+func (s *checkpointTestSession) Close() error                                    { return nil }
+
+func rawMessage(v any) json.RawMessage {
+	b, _ := json.Marshal(v)
+	return b
+}
+
+func waitThread(t *testing.T, h *Harness, id string) ThreadSnapshot {
 	t.Helper()
 	deadline := time.Now().Add(8 * time.Second)
 	for time.Now().Before(deadline) {
-		s, err := h.Session(id)
+		snap, err := h.GetThread(id)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if s.Status != "running" {
-			return s
+		afterCheckpointSaved := len(snap.Turns) == 0 || snap.Turns[len(snap.Turns)-1].CheckpointAfter != ""
+		if snap.Thread.Status != model.ThreadRunning && snap.Thread.Status != model.ThreadStarting && afterCheckpointSaved {
+			return snap
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("agent did not finish")
-	return AgentSession{}
+	return ThreadSnapshot{}
+}
+
+func TestThreadCheckpointsAndRevertLifecycle(t *testing.T) {
+	repoPath := repo(t)
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	adapter := &checkpointTestAdapter{}
+	h.adapters["fake"] = adapter
+	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"}}}); err != nil {
+		t.Fatal(err)
+	}
+	started, err := h.SendThread(ThreadSendRequest{Repo: repoPath, Provider: "fake", Prompt: "make a change"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	completed := waitThread(t, h, started.Thread.ID)
+	deadline := time.Now().Add(2 * time.Second)
+	for len(completed.Checkpoints) < 2 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		completed, err = h.GetThread(started.Thread.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(completed.Checkpoints) != 2 || completed.Checkpoints[0].Phase != "before" || completed.Checkpoints[1].Phase != "after" {
+		t.Fatalf("expected before and after checkpoints, got %+v", completed.Checkpoints)
+	}
+	path := filepath.Join(repoPath, "agent-created.bin")
+	if data, err := os.ReadFile(path); err != nil || len(data) != 4 || data[3] != 255 {
+		t.Fatalf("agent change missing: %v %v", data, err)
+	}
+	if _, err := h.UndoTurn(started.Thread.ID, completed.Turns[0].ID, completed.Turns[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("revert left the binary file: %v", err)
+	}
+	result, err := h.GetThread(started.Thread.ID)
+	if err != nil || len(result.Turns) != 1 || result.Turns[0].Status != "reverted" {
+		t.Fatalf("turn state was not marked reverted: %+v %v", result.Turns, err)
+	}
+	if len(adapter.session.rollbacks) != 1 || adapter.session.rollbacks[0] != result.Turns[0].ID {
+		t.Fatalf("provider rollback did not receive the before-turn ID: %+v", adapter.session.rollbacks)
+	}
+	if _, err := h.UndoTurn(started.Thread.ID, completed.Turns[0].ID, completed.Turns[0].ID); err == nil {
+		t.Fatal("already reverted turn accepted")
+	}
+	if len(adapter.session.rollbacks) != 1 {
+		t.Fatalf("repeating revert called provider again: %+v", adapter.session.rollbacks)
+	}
+}
+
+func TestArchiveSerializesWithSend(t *testing.T) {
+	repoPath := repo(t)
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	adapter := &archiveRaceAdapter{closeStarted: make(chan struct{}), releaseClose: make(chan struct{})}
+	defer adapter.release()
+	h.adapters["fake"] = adapter
+	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: os.Args[0]}}}); err != nil {
+		t.Fatal(err)
+	}
+	started, err := h.SendThread(ThreadSendRequest{Repo: repoPath, Provider: "fake", Prompt: "Initial turn"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitThread(t, h, started.Thread.ID)
+
+	archiveResult := make(chan error, 1)
+	go func() {
+		_, archiveErr := h.ArchiveThread(started.Thread.ID)
+		archiveResult <- archiveErr
+	}()
+	select {
+	case <-adapter.closeStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("archive did not evict the idle provider session")
+	}
+
+	sendResult := make(chan error, 1)
+	go func() {
+		_, sendErr := h.SendThread(ThreadSendRequest{Repo: repoPath, ID: started.Thread.ID, Provider: "fake", Prompt: "Racing turn"})
+		sendResult <- sendErr
+	}()
+	select {
+	case sendErr := <-sendResult:
+		if sendErr == nil || !strings.Contains(sendErr.Error(), "archived") {
+			t.Fatalf("expected archived-thread send to be rejected before session close completes, got %v", sendErr)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("send did not reject the archived thread while session close was blocked")
+	}
+
+	select {
+	case err := <-archiveResult:
+		t.Fatalf("archive completed before blocked session close was released: %v", err)
+	default:
+	}
+	adapter.release()
+	select {
+	case err := <-archiveResult:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("archive did not complete")
+	}
+	if got := adapter.opens.Load(); got != 1 {
+		t.Fatalf("racing send opened another provider session: %d", got)
+	}
+}
+
+func TestCheckpointSaveFailureIsRecordedWithoutRetry(t *testing.T) {
+	repoPath := repo(t)
+	adapter := &checkpointTestAdapter{breakCheckpoint: true}
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	h.adapters["fake"] = adapter
+	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"}}}); err != nil {
+		t.Fatal(err)
+	}
+	started, err := h.SendThread(ThreadSendRequest{Repo: repoPath, Provider: "fake", Prompt: "make a change"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	objects := filepath.Join(repoPath, ".git", "objects")
+	backup := objects + "-checkpoint-test"
+	defer func() {
+		if _, err := os.Stat(backup); err == nil {
+			_ = os.Rename(backup, objects)
+		}
+	}()
+	var snapshot ThreadSnapshot
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		snapshot, err = h.GetThread(started.Thread.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, item := range snapshot.Items {
+			if item.Kind == model.ItemError {
+				var payload model.ErrorPayload
+				if json.Unmarshal(item.Payload, &payload) == nil && payload.Code == "checkpoint_failed" {
+					found = true
+				}
+			}
+		}
+		if found {
+			if err := os.Rename(backup, objects); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	found := false
+	for _, item := range snapshot.Items {
+		if item.Kind == model.ItemError {
+			var payload model.ErrorPayload
+			if json.Unmarshal(item.Payload, &payload) == nil && payload.Code == "checkpoint_failed" {
+				found = true
+			}
+		}
+	}
+	if !found || len(snapshot.Turns) != 1 || snapshot.Turns[0].CheckpointAfter != "" || snapshot.Thread.Status != model.ThreadCompleted {
+		t.Fatalf("checkpoint failure was not persisted correctly: %+v", snapshot)
+	}
+	if adapter.opens.Load() != 1 {
+		t.Fatalf("checkpoint failure retried the provider turn %d times", adapter.opens.Load())
+	}
+	h.mu.Lock()
+	_, active := h.active[started.Thread.ID]
+	h.mu.Unlock()
+	if active {
+		t.Fatal("workspace lock remained active after checkpoint failure")
+	}
+}
+
+func TestTurnCompletionFailureSkipsCheckpointAndQueuedLaunch(t *testing.T) {
+	repoPath := repo(t)
+	adapter := &checkpointTestAdapter{}
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	h.adapters["fake"] = adapter
+	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"}}}); err != nil {
+		t.Fatal(err)
+	}
+	h.commitTurnCompleteFn = func(string, string, orchestrator.Decision) (*model.QueuedMessage, error) {
+		return &model.QueuedMessage{ID: "queued", Prompt: "must not run"}, errors.New("commit failed")
+	}
+	started, err := h.SendThread(ThreadSendRequest{Repo: repoPath, Provider: "fake", Prompt: "make a change"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snapshot ThreadSnapshot
+	deadline := time.Now().Add(5 * time.Second)
+	found := false
+	for time.Now().Before(deadline) {
+		snapshot, err = h.GetThread(started.Thread.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range snapshot.Items {
+			if item.Kind == model.ItemError {
+				var payload model.ErrorPayload
+				if json.Unmarshal(item.Payload, &payload) == nil && payload.Code == "turn_persist_failed" {
+					found = true
+				}
+			}
+		}
+		if found {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	snapshot, err = h.GetThread(started.Thread.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !found || len(snapshot.Turns) != 1 || snapshot.Turns[0].CheckpointAfter != "" {
+		t.Fatalf("completion persistence failure wrote an after checkpoint: %+v", snapshot)
+	}
+	if adapter.opens.Load() != 1 {
+		t.Fatalf("completion failure launched a popped queued turn: %d provider opens", adapter.opens.Load())
+	}
+	h.mu.Lock()
+	_, active := h.active[started.Thread.ID]
+	h.mu.Unlock()
+	if active {
+		t.Fatal("workspace lock remained active after completion failure")
+	}
 }
 
 func TestAPIAgentsEditAndResume(t *testing.T) {
@@ -77,11 +412,11 @@ func TestAPIAgentsEditAndResume(t *testing.T) {
 				if n == 1 {
 					args := map[string]string{"path": "hello.go", "old_text": "Value = 1", "new_text": "Value = 42"}
 					if kind == "anthropic" {
-						json.NewEncoder(w).Encode(map[string]any{"content": []any{map[string]any{"type": "tool_use", "id": "call1", "name": "edit_file", "input": args}}, "stop_reason": "tool_use"})
+						_ = json.NewEncoder(w).Encode(map[string]any{"content": []any{map[string]any{"type": "tool_use", "id": "call1", "name": "edit_file", "input": args}}, "stop_reason": "tool_use"})
 					} else if kind == "openai" {
-						json.NewEncoder(w).Encode(map[string]any{"status": "completed", "output": []any{map[string]any{"type": "reasoning", "id": "reason-1", "summary": []any{}, "encrypted_content": "encrypted-test"}, map[string]any{"type": "function_call", "id": "fc-1", "call_id": "call1", "name": "edit_file", "arguments": string(rawMessage(args))}}})
+						_ = json.NewEncoder(w).Encode(map[string]any{"status": "completed", "output": []any{map[string]any{"type": "reasoning", "id": "reason-1", "summary": []any{}, "encrypted_content": "encrypted-test"}, map[string]any{"type": "function_call", "id": "fc-1", "call_id": "call1", "name": "edit_file", "arguments": string(rawMessage(args))}}})
 					} else {
-						json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": nil, "tool_calls": []any{map[string]any{"id": "call1", "type": "function", "function": map[string]any{"name": "edit_file", "arguments": string(rawMessage(args))}}}}, "finish_reason": "tool_calls"}}})
+						_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": nil, "tool_calls": []any{map[string]any{"id": "call1", "type": "function", "function": map[string]any{"name": "edit_file", "arguments": string(rawMessage(args))}}}}, "finish_reason": "tool_calls"}}})
 					}
 					return
 				}
@@ -105,50 +440,71 @@ func TestAPIAgentsEditAndResume(t *testing.T) {
 			defer server.Close()
 			store := &Store{Dir: t.TempDir()}
 			h := NewHarness(store)
-			defer h.Close()
 			p := Provider{ID: kind, Name: kind, Kind: kind, BaseURL: server.URL + "/v1", Model: "test-model"}
 			if err := h.Configure(AgentRequest{Providers: []Provider{p}, Keys: map[string]string{kind: "test-secret"}}); err != nil {
+				h.Close()
 				t.Fatal(err)
 			}
-			s, err := h.Start(AgentRequest{Repo: d, Provider: kind, Prompt: "Change the value"})
+			started, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: kind, Prompt: "Change the value"})
 			if err != nil {
+				h.Close()
 				t.Fatal(err)
 			}
-			done := waitAgent(t, h, s.ID)
-			if done.Status != "completed" {
+			done := waitThread(t, h, started.Thread.ID)
+			if done.Thread.Status != model.ThreadCompleted {
+				h.Close()
 				t.Fatalf("%+v", done)
 			}
 			foundEditPath := false
-			for _, event := range done.Events {
-				if event.Role == "tool" && event.Path == "hello.go" && event.Text == "edit_file hello.go" {
-					foundEditPath = true
+			for _, it := range done.Items {
+				if it.Kind == model.ItemFileChange {
+					var fc model.FileChangePayload
+					if json.Unmarshal(it.Payload, &fc) == nil {
+						for _, ch := range fc.Changes {
+							if ch.Path == "hello.go" && ch.Kind == "update" {
+								foundEditPath = true
+							}
+						}
+					}
 				}
 			}
 			if !foundEditPath {
-				t.Fatalf("successful API edit path missing from events: %+v", done.Events)
+				h.Close()
+				t.Fatalf("successful API edit path missing from items: %+v", done.Items)
 			}
 			b, _ := os.ReadFile(filepath.Join(d, "hello.go"))
 			if !strings.Contains(string(b), "Value = 42") {
+				h.Close()
 				t.Fatal(string(b))
 			}
 			diff, err := ReadDiff(Query{Repo: d, Mode: "working", Path: "hello.go"})
 			if err != nil || diff.Added != 1 {
+				h.Close()
 				t.Fatalf("diff: %+v %v", diff, err)
 			}
+			h.Close()
+
 			h2 := NewHarness(store)
 			defer h2.Close()
-			persisted, err := h2.Session(s.ID)
+			persisted, err := h2.GetThread(started.Thread.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
 			foundEditPath = false
-			for _, event := range persisted.Events {
-				if event.Path == "hello.go" && event.Text == "edit_file hello.go" {
-					foundEditPath = true
+			for _, it := range persisted.Items {
+				if it.Kind == model.ItemFileChange {
+					var fc model.FileChangePayload
+					if json.Unmarshal(it.Payload, &fc) == nil {
+						for _, ch := range fc.Changes {
+							if ch.Path == "hello.go" {
+								foundEditPath = true
+							}
+						}
+					}
 				}
 			}
 			if !foundEditPath {
-				t.Fatalf("API edit path was not persisted: %+v", persisted.Events)
+				t.Fatalf("API edit path was not persisted: %+v", persisted.Items)
 			}
 			providers, _ := h2.Providers()
 			if providers[0].HasKey {
@@ -164,10 +520,10 @@ func TestAPIAgentsEditAndResume(t *testing.T) {
 			if err := h2.Configure(AgentRequest{Providers: []Provider{p}}); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := h2.Start(AgentRequest{Repo: d, ID: s.ID, Prompt: "Explain your change"}); err != nil {
+			if _, err := h2.SendThread(ThreadSendRequest{Repo: d, ID: started.Thread.ID, Prompt: "Explain your change"}); err != nil {
 				t.Fatal(err)
 			}
-			if done = waitAgent(t, h2, s.ID); done.Status != "completed" {
+			if done = waitThread(t, h2, started.Thread.ID); done.Thread.Status != model.ThreadCompleted {
 				t.Fatalf("resume: %+v", done)
 			}
 			files, _ := os.ReadDir(store.Dir)
@@ -176,9 +532,11 @@ func TestAPIAgentsEditAndResume(t *testing.T) {
 				if strings.Contains(string(b), "test-secret") {
 					t.Fatalf("secret in %s", file.Name())
 				}
-				info, _ := file.Info()
-				if info.Mode().Perm() != 0600 {
-					t.Fatal(info.Mode())
+				if strings.HasSuffix(file.Name(), ".json") || file.Name() == "hunklo.db" {
+					info, _ := file.Info()
+					if info.Mode().Perm() != 0600 {
+						t.Fatalf("%s mode=%v", file.Name(), info.Mode())
+					}
 				}
 			}
 		})
@@ -214,74 +572,68 @@ func TestSessionCanChangeProviderAndModelPerTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	modelOverride := "first-turn-model"
-	started, err := h.Start(AgentRequest{Repo: d, Provider: "first", Model: &modelOverride, Prompt: "first user request"})
+	started, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "first", Model: &modelOverride, Prompt: "first user request"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result := waitAgent(t, h, started.ID); result.Status != "completed" {
-		t.Fatal(result.Status)
+	if result := waitThread(t, h, started.Thread.ID); result.Thread.Status != model.ThreadCompleted {
+		t.Fatal(result.Thread.Status)
 	}
-	continued, err := h.Start(AgentRequest{Repo: d, ID: started.ID, Provider: "first", Prompt: "same route continuation"})
+	continued, err := h.SendThread(ThreadSendRequest{Repo: d, ID: started.Thread.ID, Provider: "first", Prompt: "same route continuation"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result := waitAgent(t, h, continued.ID); result.Status != "completed" {
-		t.Fatal(result.Status)
+	if result := waitThread(t, h, continued.Thread.ID); result.Thread.Status != model.ThreadCompleted {
+		t.Fatal(result.Thread.Status)
 	}
 	if turns[0].Model != modelOverride || turns[1].Model != modelOverride || len(turns[1].Messages) < 4 {
 		t.Fatalf("same route did not keep model and native context: %+v", turns[:2])
 	}
 	defaultModel := ""
-	switched, err := h.Start(AgentRequest{Repo: d, ID: started.ID, Provider: "second", Model: &defaultModel, Prompt: "new provider request"})
+	switched, err := h.SendThread(ThreadSendRequest{Repo: d, ID: started.Thread.ID, Provider: "second", Model: &defaultModel, Prompt: "new provider request"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	result := waitAgent(t, h, switched.ID)
-	if result.Status != "completed" {
-		t.Fatal(result.Status)
+	result := waitThread(t, h, switched.Thread.ID)
+	if result.Thread.Status != model.ThreadCompleted {
+		t.Fatal(result.Thread.Status)
 	}
-	if turns[2].Model != "second-default" || len(turns[2].Messages) != 2 {
-		t.Fatalf("provider switch did not start with bounded plain-text context: %+v", turns[2])
+	if len(turns) != 4 {
+		t.Fatalf("expected 4 requests (2 turns + 1 handoff summary + 1 switched turn), got %d", len(turns))
 	}
-	contextText := string(rawMessage(turns[2].Messages))
-	for _, expected := range []string{"first user request", "same route continuation", "answer 1", "answer 2", "new provider request"} {
-		if !strings.Contains(contextText, expected) {
-			t.Fatalf("provider switch lost %q in %s", expected, contextText)
+	if turns[3].Model != "second-default" || len(turns[3].Messages) != 2 {
+		t.Fatalf("provider switch did not start fresh remote thread with handoff summary: %+v", turns[3])
+	}
+	contextText := string(rawMessage(turns[3].Messages))
+	if !strings.Contains(contextText, "Handoff summary from First API") || !strings.Contains(contextText, "answer 3") || !strings.Contains(contextText, "new provider request") {
+		t.Fatalf("provider switch missing handoff summary in %s", contextText)
+	}
+	foundHandoff := false
+	for _, it := range result.Items {
+		if it.Kind == model.ItemHandoff {
+			var hp model.HandoffPayload
+			if json.Unmarshal(it.Payload, &hp) == nil && hp.FromProvider == "First API" && hp.ToProvider == "Second API" && strings.Contains(hp.Summary, "answer 3") {
+				foundHandoff = true
+			}
 		}
 	}
-	if result.Provider != "second" || result.Model != "second-default" {
-		t.Fatalf("provider/model were not updated: %+v", result)
+	if !foundHandoff {
+		t.Fatalf("missing visible handoff item: %+v", result.Items)
+	}
+	if result.Thread.Provider != "second" || result.Thread.Model != "second-default" {
+		t.Fatalf("provider/model were not updated: %+v", result.Thread)
 	}
 	var assistantProviders []string
-	for _, event := range result.Events {
-		if event.Role == "assistant" {
-			assistantProviders = append(assistantProviders, event.ProviderName)
+	for _, it := range result.Items {
+		if it.Kind == model.ItemAssistantMessage {
+			var payload model.MessagePayload
+			if json.Unmarshal(it.Payload, &payload) == nil {
+				assistantProviders = append(assistantProviders, payload.ProviderName)
+			}
 		}
 	}
 	if len(assistantProviders) != 3 || assistantProviders[0] != "First API" || assistantProviders[1] != "First API" || assistantProviders[2] != "Second API" {
-		t.Fatalf("assistant events lost provider attribution: %v", assistantProviders)
-	}
-}
-
-func TestLegacyAssistantEventsGetProviderNames(t *testing.T) {
-	store := &Store{Dir: t.TempDir()}
-	legacy := AgentSession{
-		ID:       "legacy-session",
-		Repo:     repo(t),
-		Provider: "codex",
-		Events:   []AgentEvent{{Role: "assistant", Text: "previous answer"}},
-	}
-	if err := store.write("agent-"+legacy.ID+".session.json", legacy); err != nil {
-		t.Fatal(err)
-	}
-	h := NewHarness(store)
-	defer h.Close()
-	session, err := h.Session(legacy.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if session.Events[0].ProviderName != "Codex CLI" {
-		t.Fatalf("legacy assistant event has no provider name: %+v", session.Events[0])
+		t.Fatalf("assistant items lost provider attribution: %v", assistantProviders)
 	}
 }
 
@@ -377,7 +729,7 @@ func TestAgentCancellationAndExclusion(t *testing.T) {
 	if err := h.Configure(AgentRequest{Providers: []Provider{p}, Keys: map[string]string{"api": "key"}}); err != nil {
 		t.Fatal(err)
 	}
-	s, err := h.Start(AgentRequest{Repo: d, Provider: "api", Prompt: "work"})
+	s, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "api", Prompt: "work"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,13 +738,13 @@ func TestAgentCancellationAndExclusion(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("API did not start")
 	}
-	if _, err := h.Start(AgentRequest{Repo: d, Provider: "api", Prompt: "second"}); err == nil {
+	if _, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "api", Prompt: "second"}); err == nil {
 		t.Fatal("concurrent writer allowed")
 	}
-	if err := h.Cancel(s.ID); err != nil {
+	if err := h.InterruptThread(s.Thread.ID); err != nil {
 		t.Fatal(err)
 	}
-	if s = waitAgent(t, h, s.ID); s.Status != "stopped" {
+	if s = waitThread(t, h, s.Thread.ID); s.Thread.Status != model.ThreadStopped {
 		t.Fatalf("%+v", s)
 	}
 }
@@ -402,9 +754,15 @@ func TestCLIStreamAndResume(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			d := repo(t)
 			bin := filepath.Join(t.TempDir(), "agent")
-			script := "#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '{\"type\":\"thread.started\",\"thread_id\":\"remote-test\"}' '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Done\"}}'\nprintf '%s\\n' \"$@\" > arguments.txt\n"
+			script := "#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\ncat >/dev/null\nprintf '%s\\n' '{\"type\":\"thread.started\",\"thread_id\":\"remote-test\"}' '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Done\"}}'\nprintf '%s\\n' \"$@\" > arguments.txt\n"
 			if kind == "claude" {
-				script = "#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"remote-test\"}' '{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Done\"}]}}' '{\"type\":\"result\",\"result\":\"Done\",\"is_error\":false}'\nprintf '%s\\n' \"$@\" > arguments.txt\n"
+				script = `#!/bin/sh
+printf '%s\n' "$@" > arguments.txt
+printf '%s\n' "$$" >> launches.txt
+while IFS= read -r frame; do
+  printf '%s\n' '{"type":"system","subtype":"init","session_id":"remote-test"}' '{"type":"assistant","message":{"content":[{"type":"text","text":"Done"}]}}' '{"type":"result","result":"Done","is_error":false}'
+done
+`
 			}
 			if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
 				t.Fatal(err)
@@ -414,38 +772,63 @@ func TestCLIStreamAndResume(t *testing.T) {
 			if err := h.Configure(AgentRequest{Providers: []Provider{{ID: kind, Name: kind, Kind: kind, Binary: bin}}}); err != nil {
 				t.Fatal(err)
 			}
-			s, err := h.Start(AgentRequest{Repo: d, Provider: kind, Prompt: "task"})
+			request := ThreadSendRequest{Repo: d, Provider: kind, Prompt: "task"}
+			if kind == "codex" {
+				request.Settings.Mode = "plan"
+			}
+			s, err := h.SendThread(request)
 			if err != nil {
 				t.Fatal(err)
 			}
-			s = waitAgent(t, h, s.ID)
-			if s.Status != "completed" || s.RemoteID != "remote-test" {
-				t.Fatalf("%+v", s)
+			s = waitThread(t, h, s.Thread.ID)
+			if s.Thread.Status != model.ThreadCompleted || s.Thread.RemoteID != "remote-test" {
+				t.Fatalf("%+v", s.Thread)
 			}
 			answers := 0
-			for _, e := range s.Events {
-				if e.Role == "assistant" && e.Text == "Done" {
-					answers++
+			for _, it := range s.Items {
+				if it.Kind == model.ItemAssistantMessage {
+					var payload model.MessagePayload
+					if json.Unmarshal(it.Payload, &payload) == nil && payload.Text == "Done" {
+						answers++
+					}
 				}
 			}
 			if answers != 1 {
 				t.Fatalf("expected one assistant answer, got %d", answers)
 			}
-			if _, err := h.Start(AgentRequest{Repo: d, ID: s.ID, Prompt: "follow up"}); err != nil {
+			followup := ThreadSendRequest{Repo: d, ID: s.Thread.ID, Prompt: "follow up"}
+			if kind == "codex" {
+				followup.Settings.Mode = "plan"
+			}
+			if _, err := h.SendThread(followup); err != nil {
 				t.Fatal(err)
 			}
-			if s = waitAgent(t, h, s.ID); s.Status != "completed" {
+			if s = waitThread(t, h, s.Thread.ID); s.Thread.Status != model.ThreadCompleted {
 				t.Fatalf("%+v", s)
 			}
 			args, _ := os.ReadFile(filepath.Join(d, "arguments.txt"))
-			if !strings.Contains(string(args), "remote-test") {
+			if kind == "codex" && !strings.Contains(string(args), "remote-test") {
 				t.Fatal(string(args))
 			}
-			if kind == "codex" && !strings.Contains(string(args), `sandbox_mode="workspace-write"`) {
+			if kind == "codex" && !strings.Contains(string(args), `sandbox_mode="read-only"`) {
 				t.Fatal(string(args))
 			}
-			if kind == "claude" && !strings.Contains(string(args), "--resume") {
-				t.Fatal(string(args))
+			if kind == "claude" {
+				launches, err := os.ReadFile(filepath.Join(d, "launches.txt"))
+				if err != nil || len(strings.Fields(string(launches))) != 1 {
+					t.Fatalf("expected one process for both turns: %q, %v", launches, err)
+				}
+				h.pool.Evict(s.Thread.ID)
+				if _, err := h.SendThread(ThreadSendRequest{Repo: d, ID: s.Thread.ID, Prompt: "resume"}); err != nil {
+					t.Fatal(err)
+				}
+				if s = waitThread(t, h, s.Thread.ID); s.Thread.Status != model.ThreadCompleted {
+					t.Fatalf("%+v", s)
+				}
+				args, err = os.ReadFile(filepath.Join(d, "arguments.txt"))
+				if err != nil || !strings.Contains(string(args), "--resume\nremote-test\n") {
+					t.Fatalf("resume args %q: %v", args, err)
+				}
 			}
 		})
 	}
@@ -459,30 +842,36 @@ func TestIsolatedTaskWorktreeAndResume(t *testing.T) {
 	}
 	base := run(t, source, "rev-parse", "HEAD")
 	bin := filepath.Join(t.TempDir(), "codex")
-	script := "#!/bin/sh\nprintf '%s\\n' \"$PWD\" >> working-directories.txt\nprintf '%s\\n' '{\"type\":\"thread.started\",\"thread_id\":\"worktree-session\"}' '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Done\"}}'\n"
+	script := "#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\nprintf '%s\\n' \"$PWD\" >> working-directories.txt\nprintf '%s\\n' '{\"type\":\"thread.started\",\"thread_id\":\"worktree-session\"}' '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Done\"}}'\n"
 	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
 	store := &Store{Dir: t.TempDir()}
 	h := NewHarness(store)
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
+		h.Close()
 		t.Fatal(err)
 	}
-	started, err := h.Start(AgentRequest{Repo: source, Provider: "codex", Prompt: "first", Isolated: true})
+	started, err := h.SendThread(ThreadSendRequest{Repo: source, Provider: "codex", Prompt: "first", Isolated: true, Settings: TurnSettings{Mode: "full"}})
 	if err != nil {
+		h.Close()
 		t.Fatal(err)
 	}
-	if started.Repo != sourceRoot || started.WorktreePath == "" || started.WorktreeBranch == "" || started.BaseCommit != base {
-		t.Fatalf("incomplete isolated session metadata: %+v", started)
+	if started.Thread.Repo != sourceRoot || started.Thread.Worktree == "" || started.Thread.Branch == "" || started.Thread.BaseCommit != base {
+		h.Close()
+		t.Fatalf("incomplete isolated thread metadata: %+v", started.Thread)
 	}
-	if done := waitAgent(t, h, started.ID); done.Status != "completed" {
+	if done := waitThread(t, h, started.Thread.ID); done.Thread.Status != model.ThreadCompleted {
+		h.Close()
 		t.Fatalf("first turn: %+v", done)
 	}
 	if _, err := os.Stat(filepath.Join(source, "working-directories.txt")); !os.IsNotExist(err) {
+		h.Close()
 		t.Fatal("CLI wrote into the source repository")
 	}
-	workdirs, err := os.ReadFile(filepath.Join(started.WorktreePath, "working-directories.txt"))
-	if err != nil || !strings.Contains(string(workdirs), started.WorktreePath) {
+	workdirs, err := os.ReadFile(filepath.Join(started.Thread.Worktree, "working-directories.txt"))
+	if err != nil || !strings.Contains(string(workdirs), started.Thread.Worktree) {
+		h.Close()
 		t.Fatalf("CLI did not run in task worktree: %q %v", workdirs, err)
 	}
 	h.Close()
@@ -492,18 +881,18 @@ func TestIsolatedTaskWorktreeAndResume(t *testing.T) {
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
 		t.Fatal(err)
 	}
-	resumed, err := h.Start(AgentRequest{Repo: source, ID: started.ID, Prompt: "second"})
+	resumed, err := h.SendThread(ThreadSendRequest{Repo: source, ID: started.Thread.ID, Prompt: "second", Settings: TurnSettings{Mode: "full"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resumed.WorktreePath != started.WorktreePath || resumed.WorktreeBranch != started.WorktreeBranch || resumed.BaseCommit != base {
-		t.Fatalf("resume changed the task worktree: %+v", resumed)
+	if resumed.Thread.Worktree != started.Thread.Worktree || resumed.Thread.Branch != started.Thread.Branch || resumed.Thread.BaseCommit != base {
+		t.Fatalf("resume changed the task worktree: %+v", resumed.Thread)
 	}
-	if done := waitAgent(t, h, resumed.ID); done.Status != "completed" {
+	if done := waitThread(t, h, resumed.Thread.ID); done.Thread.Status != model.ThreadCompleted {
 		t.Fatalf("second turn: %+v", done)
 	}
-	workdirs, err = os.ReadFile(filepath.Join(started.WorktreePath, "working-directories.txt"))
-	if err != nil || strings.Count(string(workdirs), started.WorktreePath) != 2 {
+	workdirs, err = os.ReadFile(filepath.Join(started.Thread.Worktree, "working-directories.txt"))
+	if err != nil || strings.Count(string(workdirs), started.Thread.Worktree) != 2 {
 		t.Fatalf("resume did not reuse task worktree: %q %v", workdirs, err)
 	}
 }
@@ -511,12 +900,20 @@ func TestIsolatedTaskWorktreeAndResume(t *testing.T) {
 func TestIsolatedTaskRejectsUnavailableWorktree(t *testing.T) {
 	source := repo(t)
 	store := &Store{Dir: t.TempDir()}
-	saved := AgentSession{ID: "missing-worktree", Repo: source, WorktreePath: filepath.Join(t.TempDir(), "removed"), WorktreeBranch: "hunklo/task-missing", BaseCommit: run(t, source, "rev-parse", "HEAD"), Provider: "codex", Status: "interrupted"}
-	if err := store.write("agent-"+saved.ID+".session.json", saved); err != nil {
-		t.Fatal(err)
-	}
 	h := NewHarness(store)
 	defer h.Close()
+	_, _, err := h.db.CreateThread(model.Thread{
+		ID:         "missing-worktree",
+		Repo:       source,
+		Worktree:   filepath.Join(t.TempDir(), "removed"),
+		Branch:     "hunklo/task-missing",
+		BaseCommit: run(t, source, "rev-parse", "HEAD"),
+		Provider:   "codex",
+		Status:     model.ThreadStopped,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	bin := filepath.Join(t.TempDir(), "codex")
 	if err := os.WriteFile(bin, []byte("#!/bin/sh\ntouch source-was-modified\n"), 0700); err != nil {
 		t.Fatal(err)
@@ -524,8 +921,8 @@ func TestIsolatedTaskRejectsUnavailableWorktree(t *testing.T) {
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.Start(AgentRequest{Repo: source, ID: saved.ID, Prompt: "continue"}); err == nil {
-		t.Fatal("resumed session without its worktree")
+	if _, err := h.SendThread(ThreadSendRequest{Repo: source, ID: "missing-worktree", Prompt: "continue"}); err == nil {
+		t.Fatal("resumed thread without its worktree")
 	}
 	if _, err := os.Stat(filepath.Join(source, "source-was-modified")); !os.IsNotExist(err) {
 		t.Fatal("missing worktree fell back to the source repository")
@@ -537,7 +934,7 @@ func TestIsolatedTaskUsesRepositoryWithCustomRemoteName(t *testing.T) {
 	run(t, source, "branch", "-m", "release/stable")
 	run(t, source, "remote", "add", "team-origin", "https://git.example.invalid/team/project.git")
 	bin := filepath.Join(t.TempDir(), "codex")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nprintf '%s\\n' '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Done\"}}'\n"), 0700); err != nil {
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\nprintf '%s\\n' '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Done\"}}'\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: t.TempDir()})
@@ -545,15 +942,15 @@ func TestIsolatedTaskUsesRepositoryWithCustomRemoteName(t *testing.T) {
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
 		t.Fatal(err)
 	}
-	session, err := h.Start(AgentRequest{Repo: source, Provider: "codex", Prompt: "task", Isolated: true})
+	th, err := h.SendThread(ThreadSendRequest{Repo: source, Provider: "codex", Prompt: "task", Isolated: true, Settings: TurnSettings{Mode: "plan"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if done := waitAgent(t, h, session.ID); done.Status != "completed" {
+	if done := waitThread(t, h, th.Thread.ID); done.Thread.Status != model.ThreadCompleted {
 		t.Fatalf("task with custom remote failed: %+v", done)
 	}
-	if session.WorktreePath == "" || session.Repo == "" {
-		t.Fatalf("unexpected task worktree: %+v", session)
+	if th.Thread.Worktree == "" || th.Thread.Repo == "" {
+		t.Fatalf("unexpected task worktree: %+v", th.Thread)
 	}
 	if remotes := run(t, source, "remote"); remotes != "team-origin" {
 		t.Fatalf("remote configuration changed: %q", remotes)
@@ -575,7 +972,7 @@ func TestIsolatedTaskRejectsStoreSymlinkIntoSourceRepository(t *testing.T) {
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.Start(AgentRequest{Repo: source, Provider: "codex", Prompt: "task", Isolated: true}); err == nil {
+	if _, err := h.SendThread(ThreadSendRequest{Repo: source, Provider: "codex", Prompt: "task", Isolated: true}); err == nil {
 		t.Fatal("accepted a worktree directory symlink into the source repository")
 	}
 	entries, err := os.ReadDir(source)
@@ -604,7 +1001,7 @@ func TestIsolatedTaskPreservesPostCheckoutHookChanges(t *testing.T) {
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
 		t.Fatal(err)
 	}
-	_, err := h.Start(AgentRequest{Repo: source, Provider: "codex", Prompt: "task", Isolated: true})
+	_, err := h.SendThread(ThreadSendRequest{Repo: source, Provider: "codex", Prompt: "task", Isolated: true})
 	if err == nil || !strings.Contains(err.Error(), "Create task worktree") {
 		t.Fatalf("expected post-checkout hook changes to be preserved: %v", err)
 	}
@@ -636,7 +1033,7 @@ func TestIsolatedTaskPreservesCommitFromFailedPostCheckoutHook(t *testing.T) {
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
 		t.Fatal(err)
 	}
-	_, err := h.Start(AgentRequest{Repo: source, Provider: "codex", Prompt: "task", Isolated: true})
+	_, err := h.SendThread(ThreadSendRequest{Repo: source, Provider: "codex", Prompt: "task", Isolated: true})
 	if err == nil || !strings.Contains(err.Error(), "worktree contains a commit created during checkout") {
 		t.Fatalf("expected hook commit to be preserved: %v", err)
 	}
@@ -670,17 +1067,22 @@ func TestSlowWorktreePreparationDoesNotBlockHarnessAndCloseWaits(t *testing.T) {
 	}
 	h := NewHarness(&Store{Dir: storeDir})
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
+		h.Close()
+		t.Fatal(err)
+	}
+	if _, _, err := h.db.CreateThread(model.Thread{ID: "active-session", Repo: source, Status: model.ThreadRunning}); err != nil {
+		h.Close()
 		t.Fatal(err)
 	}
 	cancelled := make(chan struct{})
 	var cancelOnce sync.Once
 	h.mu.Lock()
-	h.sessions["active-session"] = &AgentSession{ID: "active-session", Repo: source, Status: "running"}
 	h.active["active-session"] = func() { cancelOnce.Do(func() { close(cancelled) }) }
+	h.activeWorkspaces["active-session"] = source
 	h.mu.Unlock()
 	startResult := make(chan error, 1)
 	go func() {
-		_, err := h.Start(AgentRequest{Repo: source, Provider: "codex", Prompt: "task", Isolated: true})
+		_, err := h.SendThread(ThreadSendRequest{Repo: source, Provider: "codex", Prompt: "task", Isolated: true})
 		startResult <- err
 	}()
 	deadline := time.Now().Add(5 * time.Second)
@@ -694,19 +1096,19 @@ func TestSlowWorktreePreparationDoesNotBlockHarnessAndCloseWaits(t *testing.T) {
 		h.Close()
 		t.Fatal("post-checkout hook did not start")
 	}
-	if err := h.Cancel("active-session"); err != nil {
+	if err := h.InterruptThread("active-session"); err != nil {
 		h.Close()
-		t.Fatalf("cancel blocked during worktree preparation: %v", err)
+		t.Fatalf("interrupt blocked during worktree preparation: %v", err)
 	}
 	select {
 	case <-cancelled:
 	case <-time.After(time.Second):
 		h.Close()
-		t.Fatal("active session was not cancelled promptly")
+		t.Fatal("active thread was not interrupted promptly")
 	}
-	if _, err := h.Session("active-session"); err != nil {
+	if _, err := h.GetThread("active-session"); err != nil {
 		h.Close()
-		t.Fatalf("session read blocked during worktree preparation: %v", err)
+		t.Fatalf("thread read blocked during worktree preparation: %v", err)
 	}
 	closeDone := make(chan struct{})
 	closeStart := time.Now()
@@ -725,10 +1127,10 @@ func TestSlowWorktreePreparationDoesNotBlockHarnessAndCloseWaits(t *testing.T) {
 	select {
 	case err := <-startResult:
 		if err == nil {
-			t.Fatal("Start succeeded after Close")
+			t.Fatal("SendThread succeeded after Close")
 		}
 	case <-time.After(time.Second):
-		t.Fatal("Start did not return after Close")
+		t.Fatal("SendThread did not return after Close")
 	}
 	worktrees := run(t, source, "worktree", "list", "--porcelain")
 	if strings.Count(worktrees, "worktree ") != 1 {
@@ -740,13 +1142,8 @@ func TestCLIFileActivityPathsAreCanonicalAndPersisted(t *testing.T) {
 	d := repo(t)
 	store := &Store{Dir: t.TempDir()}
 	h := NewHarness(store)
-	s := &AgentSession{ID: "file-events", Repo: d, Events: []AgentEvent{}}
 	outside := filepath.Join(t.TempDir(), "outside.txt")
-	h.sessions[s.ID] = s
-	if err := h.persist(s); err != nil {
-		t.Fatal(err)
-	}
-	codex := map[string]any{
+	codexEvent := string(rawMessage(map[string]any{
 		"type": "item.completed",
 		"item": map[string]any{
 			"type": "file_change",
@@ -757,52 +1154,60 @@ func TestCLIFileActivityPathsAreCanonicalAndPersisted(t *testing.T) {
 				map[string]string{"kind": "add", "path": ".git/config"},
 			},
 		},
-	}
-	h.cliEvent(s, rawMessage(codex))
-	claude := map[string]any{
-		"type": "assistant",
-		"message": map[string]any{
-			"content": []any{
-				map[string]any{"type": "tool_use", "name": "Edit", "input": map[string]string{"file_path": filepath.Join(d, "hello.go"), "old_string": "secret", "new_string": "changed"}},
-				map[string]any{"type": "tool_use", "name": "Write", "input": map[string]string{"file_path": outside, "content": "private content"}},
-				map[string]any{"type": "tool_use", "name": "Read", "input": map[string]string{"file_path": "hello.go"}},
-			},
-		},
-	}
-	h.cliEvent(s, rawMessage(claude))
-	if err := h.persist(s); err != nil {
+	}))
+	bin := filepath.Join(t.TempDir(), "codex")
+	script := "#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\ncat >/dev/null\nprintf '%s\\n' '" + codexEvent + "'\n"
+	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+		h.Close()
 		t.Fatal(err)
 	}
+	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
+		h.Close()
+		t.Fatal(err)
+	}
+	started, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "codex", Prompt: "check paths", Settings: TurnSettings{Mode: "full"}})
+	if err != nil {
+		h.Close()
+		t.Fatal(err)
+	}
+	if done := waitThread(t, h, started.Thread.ID); done.Thread.Status != model.ThreadCompleted {
+		h.Close()
+		t.Fatalf("%+v", done)
+	}
+	h.Close()
+
 	loadedHarness := NewHarness(store)
 	defer loadedHarness.Close()
-	loaded, err := loadedHarness.Session(s.ID)
+	loaded, err := loadedHarness.GetThread(started.Thread.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	paths := map[string]int{}
-	for _, event := range loaded.Events {
-		if event.Path != "" {
-			paths[event.Path]++
+	for _, it := range loaded.Items {
+		raw := string(it.Payload)
+		if strings.Contains(raw, outside) || strings.Contains(raw, ".git/config") {
+			t.Fatalf("outside or metadata path was stored: %+v", it)
 		}
-		if strings.Contains(event.Text, "private content") || strings.Contains(event.Text, "old_string") {
-			t.Fatal("Claude Write content was stored")
-		}
-		if strings.Contains(event.Text, outside) || strings.Contains(event.Text, ".git/config") {
-			t.Fatalf("outside or metadata path was stored: %+v", event)
+		if it.Kind == model.ItemFileChange {
+			var fc model.FileChangePayload
+			if json.Unmarshal(it.Payload, &fc) == nil {
+				for _, ch := range fc.Changes {
+					if ch.Path != "" {
+						paths[ch.Path]++
+					}
+				}
+			}
 		}
 	}
-	if paths["hello.go"] != 2 || paths["deleted.txt"] != 1 || len(paths) != 2 {
-		t.Fatalf("unexpected canonical paths: %+v, events: %+v", paths, loaded.Events)
-	}
-	if len(loaded.Events) != 7 || loaded.Events[4].Text != "Edit" || loaded.Events[5].Text != "Write" || loaded.Events[6].Role != "tool" || !strings.Contains(loaded.Events[6].Text, `"file_path":"hello.go"`) {
-		t.Fatalf("unexpected persisted event payloads: %+v", loaded.Events)
+	if paths["hello.go"] != 1 || paths["deleted.txt"] != 1 || len(paths) != 2 {
+		t.Fatalf("unexpected canonical paths: %+v, items: %+v", paths, loaded.Items)
 	}
 }
 
 func TestCLICancelKillsProcessGroup(t *testing.T) {
 	d := repo(t)
 	bin := filepath.Join(t.TempDir(), "agent")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '{\"type\":\"thread.started\",\"thread_id\":\"waiting\"}'\nsleep 20\nprintf escaped > escaped.txt\n"), 0700); err != nil {
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\ncat >/dev/null\nprintf '%s\\n' '{\"type\":\"thread.started\",\"thread_id\":\"waiting\"}'\nsleep 20\nprintf escaped > escaped.txt\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: t.TempDir()})
@@ -810,25 +1215,25 @@ func TestCLICancelKillsProcessGroup(t *testing.T) {
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "cli", Name: "CLI", Kind: "codex", Binary: bin}}}); err != nil {
 		t.Fatal(err)
 	}
-	s, err := h.Start(AgentRequest{Repo: d, Provider: "cli", Prompt: "wait"})
+	s, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "cli", Prompt: "wait", Settings: TurnSettings{Mode: "plan"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		s, _ = h.Session(s.ID)
-		if s.RemoteID != "" {
+		s, _ = h.GetThread(s.Thread.ID)
+		if s.Thread.RemoteID != "" {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if s.RemoteID == "" {
+	if s.Thread.RemoteID == "" {
 		t.Fatal("CLI never started")
 	}
-	if err := h.Cancel(s.ID); err != nil {
+	if err := h.InterruptThread(s.Thread.ID); err != nil {
 		t.Fatal(err)
 	}
-	if s = waitAgent(t, h, s.ID); s.Status != "stopped" {
+	if s = waitThread(t, h, s.Thread.ID); s.Thread.Status != model.ThreadStopped {
 		t.Fatalf("%+v", s)
 	}
 	if _, err := os.Stat(filepath.Join(d, "escaped.txt")); !os.IsNotExist(err) {
@@ -840,8 +1245,8 @@ func TestAgentAPIOriginAndErrors(t *testing.T) {
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
 	a := &API{Store: h.store, Harness: h}
-	for _, endpoint := range []string{"providers", "configure", "check-provider", "models", "sessions", "session", "start", "cancel"} {
-		req := httptest.NewRequest("POST", "http://localhost/api/agent/"+endpoint, strings.NewReader(`{}`))
+	for _, endpoint := range []string{"agent/providers", "agent/configure", "agent/check-provider", "agent/models", "threads/list", "thread/get", "thread/send", "thread/interrupt", "thread/compact"} {
+		req := httptest.NewRequest("POST", "http://localhost/api/"+endpoint, strings.NewReader(`{}`))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Origin", "http://untrusted.example")
 		w := httptest.NewRecorder()
@@ -850,14 +1255,30 @@ func TestAgentAPIOriginAndErrors(t *testing.T) {
 			t.Fatalf("%s: %d", endpoint, w.Code)
 		}
 	}
+	d := repo(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(401)
 		fmt.Fprint(w, `{"error":{"message":"bad secret-key"}}`)
 	}))
 	defer server.Close()
-	_, err := agentHTTP(context.Background(), Provider{Name: "Test", Kind: "openai", BaseURL: server.URL}, "secret-key", map[string]any{})
-	if err == nil || strings.Contains(err.Error(), "secret-key") {
+	if err := h.Configure(AgentRequest{
+		Providers: []Provider{{ID: "errtest", Name: "Test", Kind: "openai", BaseURL: server.URL, Model: "m"}},
+		Keys:      map[string]string{"errtest": "secret-key"},
+	}); err != nil {
 		t.Fatal(err)
+	}
+	s, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "errtest", Prompt: "fail"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := waitThread(t, h, s.Thread.ID)
+	if done.Thread.Status != model.ThreadFailed {
+		t.Fatalf("expected failed thread: %+v", done)
+	}
+	for _, it := range done.Items {
+		if strings.Contains(string(it.Payload), "secret-key") {
+			t.Fatalf("secret leaked in item: %s", string(it.Payload))
+		}
 	}
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "bad", Name: "Bad", Kind: "openai", BaseURL: "http://external.example"}}}); err == nil {
 		t.Fatal("insecure external endpoint accepted")
@@ -903,31 +1324,140 @@ func TestAgentCheckProviderReturnsStructuredFailure(t *testing.T) {
 func TestAgentRecoveryAndReportedFailure(t *testing.T) {
 	d := repo(t)
 	store := &Store{Dir: t.TempDir()}
-	saved := AgentSession{ID: "interrupted", Repo: d, Provider: "codex", Status: "running", RemoteID: "provider-session", Events: []AgentEvent{}}
-	if err := store.write("agent-interrupted.session.json", saved); err != nil {
+	h0 := NewHarness(store)
+	if _, _, err := h0.db.CreateThread(model.Thread{
+		ID:       "interrupted",
+		Repo:     d,
+		Provider: "codex",
+		Status:   model.ThreadRunning,
+		RemoteID: "provider-session",
+	}); err != nil {
+		h0.Close()
 		t.Fatal(err)
 	}
+	h0.Close()
+
 	h := NewHarness(store)
-	s, err := h.Session(saved.ID)
-	if err != nil || s.Status != "interrupted" || s.RemoteID != "provider-session" {
+	s, err := h.GetThread("interrupted")
+	if err != nil || s.Thread.Status != model.ThreadStopped || s.Thread.RemoteID != "provider-session" {
+		h.Close()
 		t.Fatalf("%+v %v", s, err)
 	}
 	bin := filepath.Join(t.TempDir(), "agent")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '{\"type\":\"result\",\"is_error\":true,\"result\":\"Authentication failed\"}'\n"), 0700); err != nil {
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nIFS= read -r frame\nprintf '%s\\n' '{\"type\":\"result\",\"is_error\":true,\"result\":\"Authentication failed\"}'\n"), 0700); err != nil {
+		h.Close()
 		t.Fatal(err)
 	}
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "claude", Name: "Claude", Kind: "claude", Binary: bin}}}); err != nil {
+		h.Close()
 		t.Fatal(err)
 	}
-	s, err = h.Start(AgentRequest{Repo: d, Provider: "claude", Prompt: "task"})
+	s, err = h.SendThread(ThreadSendRequest{Repo: d, Provider: "claude", Prompt: "task"})
 	if err != nil {
+		h.Close()
 		t.Fatal(err)
 	}
-	if s = waitAgent(t, h, s.ID); s.Status != "failed" {
+	if s = waitThread(t, h, s.Thread.ID); s.Thread.Status != model.ThreadFailed {
+		h.Close()
 		t.Fatalf("%+v", s)
 	}
 	h.Close()
-	if _, err := h.Start(AgentRequest{Repo: d, Provider: "claude", Prompt: "task"}); err == nil {
+	if _, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "claude", Prompt: "task"}); err == nil {
 		t.Fatal("harness accepted a task after shutdown")
+	}
+}
+
+func TestCLIModeSandboxAndPermissions(t *testing.T) {
+	cases := []struct {
+		kind string
+		mode string
+		want string
+	}{
+		{"codex", "plan", `sandbox_mode="read-only"`},
+		{"codex", "full", `sandbox_mode="danger-full-access"`},
+		{"claude", "plan", "plan"},
+		{"claude", "auto", "acceptEdits"},
+		{"claude", "full", "bypassPermissions"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.kind+"_"+tc.mode, func(t *testing.T) {
+			d := repo(t)
+			bin := filepath.Join(t.TempDir(), "agent")
+			script := "#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\ncat >/dev/null\nprintf '%s\\n' '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"ok\"}}'\nprintf '%s\\n' \"$@\" > arguments.txt\n"
+			if tc.kind == "claude" {
+				script = `#!/bin/sh
+printf '%s\n' "$@" > arguments.txt
+IFS= read -r frame
+printf '%s\n' '{"type":"result","result":"ok","is_error":false}'
+`
+			}
+			if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			h := NewHarness(&Store{Dir: t.TempDir()})
+			defer h.Close()
+			if err := h.Configure(AgentRequest{Providers: []Provider{{ID: tc.kind, Name: tc.kind, Kind: tc.kind, Binary: bin}}}); err != nil {
+				t.Fatal(err)
+			}
+			s, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: tc.kind, Settings: TurnSettings{Mode: tc.mode}, Prompt: "task"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s = waitThread(t, h, s.Thread.ID); s.Thread.Status != model.ThreadCompleted {
+				t.Fatalf("%+v", s)
+			}
+			args, err := os.ReadFile(filepath.Join(d, "arguments.txt"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(args), tc.want) {
+				t.Fatalf("expected %q in CLI args, got:\n%s", tc.want, string(args))
+			}
+			if tc.kind == "claude" && tc.mode == "full" && !strings.Contains(string(args), "Bash") {
+				t.Fatalf("expected Bash tool in claude full mode, got:\n%s", string(args))
+			}
+			if tc.kind == "claude" && (!strings.Contains(string(args), "--permission-prompt-tool") || !strings.Contains(string(args), "mcp__hunklo_permission__approve") || !strings.Contains(string(args), "--mcp-config")) {
+				t.Fatalf("expected configured Claude permission prompt MCP tool, got:\n%s", string(args))
+			}
+		})
+	}
+}
+
+func TestRevertWithoutProviderRollbackPreservesFiles(t *testing.T) {
+	d := repo(t)
+	state := &Store{Dir: t.TempDir()}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := os.WriteFile(filepath.Join(d, "agent-created.bin"), []byte{0, 1, 2, 255}, 0600); err != nil {
+			t.Error(err)
+		}
+		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"Done"},"finish_reason":"stop"}]}`)
+	}))
+	defer server.Close()
+	h := NewHarness(state)
+	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "test", Name: "Test", Kind: "openai-compatible", Model: "fixture", BaseURL: server.URL + "/v1"}}}); err != nil {
+		h.Close()
+		t.Fatal(err)
+	}
+	start, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "test", Prompt: "Create binary"})
+	if err != nil {
+		h.Close()
+		t.Fatal(err)
+	}
+	waitThread(t, h, start.Thread.ID)
+	h.Close()
+	h = NewHarness(state)
+	defer h.Close()
+	snap, err := h.GetThread(start.Thread.ID)
+	if err != nil || len(snap.Checkpoints) != 2 {
+		t.Fatalf("missing checkpoints: %+v %v", snap.Checkpoints, err)
+	}
+	status := run(t, d, "status", "--porcelain=v2", "-z")
+	index := run(t, d, "ls-files", "--stage")
+	if _, err = h.UndoTurn(start.Thread.ID, snap.Turns[0].ID, snap.Turns[0].ID); !errors.Is(err, provider.ErrUnsupported) {
+		t.Fatalf("expected unsupported: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(d, "agent-created.bin"))
+	if err != nil || !bytes.Equal(data, []byte{0, 1, 2, 255}) || run(t, d, "ls-files", "--stage") != index || run(t, d, "status", "--porcelain=v2", "-z") != status {
+		t.Fatal("blocked revert modified repository", err)
 	}
 }

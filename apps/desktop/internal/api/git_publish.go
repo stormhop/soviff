@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 )
 
 type checkoutVersion struct {
@@ -32,6 +34,8 @@ type publishState struct {
 	RemoteURLs      map[string][]string `json:"remoteURLs"`
 	UpstreamRemote  string              `json:"upstreamRemote"`
 	UpstreamBranch  string              `json:"upstreamBranch"`
+	Ahead           *int                `json:"ahead,omitempty"`
+	Behind          *int                `json:"behind,omitempty"`
 	PreferredRemote string              `json:"preferredRemote"`
 }
 
@@ -42,6 +46,33 @@ func optionalGit(repo string, args ...string) (string, error) {
 		return "", nil
 	}
 	return strings.TrimSpace(out), err
+}
+
+func stagedTree(repo string) (string, error) {
+	name, err := git(repo, "rev-parse", "--path-format=absolute", "--git-path", "index")
+	if err != nil {
+		return "", err
+	}
+	return stagedTreeFromIndex(repo, strings.TrimSuffix(name, "\n"))
+}
+
+func stagedTreeFromIndex(repo, path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+	dir, err := os.MkdirTemp("", "hunklo-staged-tree-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	index := filepath.Join(dir, "index")
+	if data != nil {
+		if err := os.WriteFile(index, data, 0600); err != nil {
+			return "", err
+		}
+	}
+	return gitWithExtraEnv(repo, []string{"GIT_INDEX_FILE=" + index}, "write-tree")
 }
 
 func readCheckout(repo string, withIndex bool) (checkoutVersion, error) {
@@ -55,7 +86,7 @@ func readCheckout(repo string, withIndex bool) (checkoutVersion, error) {
 	if err != nil || !withIndex {
 		return v, err
 	}
-	tree, err := git(repo, "write-tree")
+	tree, err := stagedTree(repo)
 	if err != nil {
 		unmerged, conflictErr := git(repo, "ls-files", "--unmerged", "-z")
 		if conflictErr != nil || unmerged == "" {
@@ -113,69 +144,88 @@ func displayRemote(raw string) string {
 	return raw
 }
 
-func gitPublishState(repo string) (publishState, error) {
-	s := publishState{Repo: repo, RemoteURLs: map[string][]string{}}
-	version, err := readCheckout(repo, true)
-	if err != nil {
-		return s, err
+func gitPublishStateFromInputs(v reviewInputs) (publishState, error) {
+	s := publishState{Repo: v.root, RemoteURLs: map[string][]string{}}
+	s.Branch, s.Head = v.branch, v.head
+	config := map[string]string{}
+	for entry := range strings.SplitSeq(v.config, "\x00") {
+		key, value, _ := strings.Cut(entry, "\n")
+		config[key] = value
 	}
-	s.checkoutVersion = version
-	staged, err := Status(Query{Repo: repo, Mode: "staged"})
-	if err != nil {
-		return s, err
-	}
-	unstaged, err := Status(Query{Repo: repo, Mode: "unstaged"})
-	if err != nil {
-		return s, err
-	}
-	s.Staged, s.Unstaged = staged.Files, unstaged.Files
-	if ident, err := git(repo, "var", "GIT_AUTHOR_IDENT"); err == nil {
-		if end := strings.LastIndex(ident, "> "); end >= 0 {
-			s.Author = ident[:end+1]
-		}
-	}
-	if s.Branch != "" {
-		s.UpstreamRemote, err = optionalGit(repo, "config", "--get", "branch."+s.Branch+".remote")
-		if err != nil {
-			return s, err
-		}
-		merge, err := optionalGit(repo, "config", "--get", "branch."+s.Branch+".merge")
-		if err != nil {
-			return s, err
-		}
-		s.UpstreamBranch = strings.TrimPrefix(merge, "refs/heads/")
-		s.PreferredRemote, err = optionalGit(repo, "config", "--get", "branch."+s.Branch+".pushRemote")
-		if err != nil {
-			return s, err
-		}
-	}
+	s.UpstreamRemote = config["branch."+v.branch+".remote"]
+	s.UpstreamBranch = strings.TrimPrefix(config["branch."+v.branch+".merge"], "refs/heads/")
+	s.PreferredRemote = config["branch."+v.branch+".pushremote"]
 	if s.PreferredRemote == "" {
-		s.PreferredRemote, err = optionalGit(repo, "config", "--get", "remote.pushDefault")
-		if err != nil {
-			return s, err
-		}
+		s.PreferredRemote = config["remote.pushdefault"]
 	}
 	if s.PreferredRemote == "" {
 		s.PreferredRemote = s.UpstreamRemote
 	}
-	s.Remotes, err = remoteNames(repo)
-	if err != nil {
+	var group errgroup.Group
+	group.Go(func() error {
+		tree, err := stagedTreeFromIndex(v.root, filepath.Join(v.gitDir, "index"))
+		if err != nil {
+			current, err := readCheckout(v.root, true)
+			if err != nil {
+				return err
+			}
+			s.IndexTree, s.Conflicted = current.IndexTree, current.Conflicted
+		} else {
+			s.IndexTree = strings.TrimSpace(tree)
+		}
+		return nil
+	})
+	group.Go(func() error {
+		files, err := readComparisonFiles(v.root, []string{"--cached"}, nil)
+		s.Staged = files
+		return err
+	})
+	group.Go(func() error {
+		files, err := readComparisonFiles(v.root, nil, v.untracked)
+		s.Unstaged = files
+		return err
+	})
+	group.Go(func() error {
+		if ident, err := git(v.root, "var", "GIT_AUTHOR_IDENT"); err == nil {
+			if end := strings.LastIndex(ident, "> "); end >= 0 {
+				s.Author = ident[:end+1]
+			}
+		}
+		return nil
+	})
+	if s.UpstreamRemote != "" && s.Head != "" {
+		group.Go(func() error {
+			if counts, err := git(v.root, "rev-list", "--left-right", "--count", "HEAD...@{upstream}", "--"); err == nil {
+				var ahead, behind int
+				if _, err := fmt.Sscan(counts, &ahead, &behind); err != nil {
+					return err
+				}
+				s.Ahead, s.Behind = &ahead, &behind
+			}
+			return nil
+		})
+	}
+	group.Go(func() error {
+		remotes, err := remoteNames(v.root)
+		if err != nil {
+			return err
+		}
+		s.Remotes = remotes
+		for _, name := range remotes {
+			out, err := git(v.root, "remote", "get-url", "--push", "--all", "--", name)
+			if err != nil {
+				return err
+			}
+			for raw := range strings.SplitSeq(strings.TrimSuffix(out, "\n"), "\n") {
+				s.RemoteURLs[name] = append(s.RemoteURLs[name], displayRemote(raw))
+			}
+		}
+		return nil
+	})
+	if err := group.Wait(); err != nil {
 		return s, err
 	}
-	for _, name := range s.Remotes {
-		out, err := git(repo, "remote", "get-url", "--push", "--all", "--", name)
-		if err != nil {
-			return s, err
-		}
-		for _, raw := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
-			s.RemoteURLs[name] = append(s.RemoteURLs[name], displayRemote(raw))
-		}
-	}
-	current, err := readCheckout(repo, true)
-	if err == nil && current != version {
-		err = errors.New("The checkout changed while Git was reading it. Refresh and try again")
-	}
-	return s, err
+	return s, nil
 }
 
 func (a *API) beginGitWrite(repo string) (func(), error) {
@@ -187,8 +237,8 @@ func (a *API) beginGitWrite(repo string) (func(), error) {
 		if h.closed {
 			return nil, errors.New("The workspace is closing")
 		}
-		for id := range h.active {
-			if sessionWorkspace(h.sessions[id]) == repo {
+		for _, ws := range h.activeWorkspaces {
+			if ws == repo {
 				return nil, errors.New("Wait for the agent to finish in this checkout, or stop its run")
 			}
 		}
@@ -199,7 +249,29 @@ func (a *API) beginGitWrite(repo string) (func(), error) {
 	return func() { writes.Delete(repo) }, nil
 }
 
+func friendlyRemoteError(err error) error {
+	if err == nil {
+		return nil
+	}
+	msg := err.Error()
+	lower := strings.ToLower(msg)
+	if strings.Contains(lower, "could not read username") || strings.Contains(lower, "terminal prompts disabled") {
+		host := "this remote"
+		if idx := strings.Index(msg, "'http"); idx >= 0 {
+			rest := msg[idx+1:]
+			if end := strings.IndexByte(rest, '\''); end > 0 {
+				host = rest[:end]
+			}
+		}
+		return fmt.Errorf("Authentication required for %s. Run git fetch in Terminal once to save credentials in your keychain, or switch the remote to SSH.", host)
+	}
+	return err
+}
+
 func (a *API) handleGit(ctx context.Context, operation string, req Request) (any, error) {
+	if operation == "state" {
+		return a.readReview("git/state", Query{Repo: req.Repo})
+	}
 	repo, err := Root(req.Repo)
 	if err != nil {
 		return nil, err
@@ -213,8 +285,34 @@ func (a *API) handleGit(ctx context.Context, operation string, req Request) (any
 		return nil, errors.New("The selected checkout has moved. Reopen its Git repository")
 	}
 	req.Repo = repo
-	if operation == "state" {
-		return gitPublishState(repo)
+	if operation == "discard" || operation == "discard/undo" || operation == "index/undo" {
+		done, err := a.beginGitWrite(repo)
+		if err != nil {
+			return nil, err
+		}
+		defer done()
+		if operation == "index/undo" {
+			return nil, a.undoIndex(repo, req.UndoToken)
+		}
+		if operation == "discard/undo" {
+			if err := UndoDiscard(repo, req.UndoToken); err != nil {
+				return nil, err
+			}
+			return map[string]bool{"undone": true}, nil
+		}
+		token, err := Discard(repo, req.Mode, req.Path, req.HunkIndex, req.Hash)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]string{"undoToken": token}, nil
+	}
+
+	if operation == "fetch" {
+		_, err := gitWithContext(ctx, 2*time.Minute, repo, "fetch", "--prune")
+		if err != nil {
+			return nil, friendlyRemoteError(err)
+		}
+		return map[string]string{"message": "Fetched from remote"}, nil
 	}
 	if operation != "preview" && operation != "edit-preview" {
 		done, err := a.beginGitWrite(repo)
@@ -249,6 +347,9 @@ func (a *API) handleGit(ctx context.Context, operation string, req Request) (any
 		}
 		return preview, verifyGitAction(req.GitAction, current, true)
 	case "index":
+		if req.Undoable {
+			return a.updateIndexWithUndo(req, version)
+		}
 		err = ChangeIndex(req.Query, req.Hash, req.HunkIndex)
 		message = "Index updated"
 	case "commit":
@@ -258,6 +359,7 @@ func (a *API) handleGit(ctx context.Context, operation string, req Request) (any
 		message = "Remote added"
 	case "push":
 		message, err = pushBranch(ctx, repo, version, req.Remote, req.Destination, req.ExpectedRemoteURLs)
+		err = friendlyRemoteError(err)
 	default:
 		return nil, errors.New("Unknown Git operation")
 	}
@@ -385,6 +487,12 @@ func commitStaged(ctx context.Context, repo string, expected checkoutVersion, ac
 		return "", errors.New("Enter a commit message of up to 64 KB")
 	}
 	args := []string{"commit", "-F", "-"}
+	if action.Amend {
+		if expected.Head == "" {
+			return "", errors.New("Cannot amend without an existing commit")
+		}
+		args = append(args, "--amend")
+	}
 	if _, err := git(repo, "var", "GIT_AUTHOR_IDENT"); err != nil {
 		identity, err := validatedCommitIdentity(ctx, repo, action.AuthorName, action.AuthorEmail)
 		if err != nil {
