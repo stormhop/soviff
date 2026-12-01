@@ -1,15 +1,10 @@
+export type { Line } from "../../session/model/generated";
+import type { Line } from "../../session/model/generated";
 export type Query = {
   repo: string;
   mode: string;
   base: string;
   head?: string;
-};
-
-export type Line = {
-  kind: string;
-  text: string;
-  old: number;
-  new: number;
 };
 
 export type Diff = {
@@ -37,6 +32,9 @@ export type FileEntry = {
   path: string;
   status: string;
   previousPath?: string;
+  added?: number;
+  deleted?: number;
+  binary?: boolean;
 };
 
 export type Snapshot = {
@@ -74,6 +72,7 @@ export type LineEditTarget = {
 export const comparisons: Record<string, string> = {
   working: "Working changes",
   task: "Task changes",
+  turn: "Turn changes",
   unstaged: "Unstaged changes",
   staged: "Staged changes",
   branch: "Compare branch",

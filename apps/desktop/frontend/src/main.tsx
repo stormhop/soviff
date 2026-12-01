@@ -1,9 +1,25 @@
 import { createRoot } from "react-dom/client";
-import "./app/styles/app.css";
+import "./app/styles/tokens.css";
+import "./app/styles/base.css";
+import "./app/styles/ds.css";
 import { initPlatform } from "./app/platform";
-import { restorePanelWidths } from "./shared/ui/PanelResize";
 import { App } from "./app/App";
 
 initPlatform();
-restorePanelWidths();
+document.addEventListener(
+  "focusin",
+  (e) => {
+    const el = e.target;
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+      if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "range" || el.type === "radio")) {
+        return;
+      }
+      el.spellcheck = false;
+      el.setAttribute("autocorrect", "off");
+      el.setAttribute("autocapitalize", "off");
+      el.setAttribute("autocomplete", "off");
+    }
+  },
+  true,
+);
 createRoot(document.getElementById("root")!).render(<App />);

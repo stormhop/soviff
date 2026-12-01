@@ -1,0 +1,215 @@
+import { QueryClient, useQuery, useQueries } from "@tanstack/react-query";
+import { api } from "./client";
+import type { Provider } from "../../entities/provider/model/types";
+import type { Diff, Notes, Query, Snapshot } from "../../entities/diff/model/types";
+
+export type GitFile = { path: string; status: string };
+
+export type GitState = {
+  repo: string;
+  branch: string;
+  head: string;
+  indexTree: string;
+  author: string;
+  staged: GitFile[];
+  unstaged: GitFile[];
+  remotes: string[];
+  remoteURLs: Record<string, string[]>;
+  preferredRemote: string;
+  upstreamRemote: string;
+  upstreamBranch: string;
+  ahead?: number;
+  behind?: number;
+  conflicted: boolean;
+};
+
+export type CommitEntry = {
+  hash: string;
+  shortHash: string;
+  subject: string;
+  author: string;
+  date: string;
+};
+
+export type RepoHistory = {
+  commits: CommitEntry[];
+  refs: string[];
+};
+
+export type ReasoningOption = { reasoningEffort: string; description?: string };
+export type ServiceTier = { id: string; name: string; description?: string };
+
+type ModelOptions = {
+  supportedReasoningEfforts?: ReasoningOption[];
+  defaultReasoningEffort?: string;
+  serviceTiers?: ServiceTier[];
+  defaultServiceTier?: string;
+};
+
+export type ModelsResponse = {
+  modelOptions?: Record<string, ModelOptions>;
+  defaultModel?: string;
+  configuredServiceTier?: string;
+  effortByModel?: Record<string, string[]>;
+  ok?: boolean;
+  detail?: string;
+  models?: string[];
+  signInRequired?: boolean;
+};
+
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: false,
+      refetchOnWindowFocus: false,
+      staleTime: 10_000,
+    },
+  },
+});
+
+export const queryKeys = {
+  providers: () => ["providers"] as const,
+  models: (p: Pick<Provider, "id" | "kind" | "binary" | "args" | "baseURL" | "keyEnv">, secret = "", cwd = "") =>
+    ["models", p.id, p.kind, p.binary, p.baseURL, p.keyEnv, secret, p.args, p.kind === "codex" ? cwd : ""] as const,
+  modelsByProvider: (providerId: string) => ["models", providerId] as const,
+  status: (q: Query) => ["status", q.repo, q.mode, q.base, q.head || ""] as const,
+  diff: (q: Query, path: string) => ["diff", q.repo, q.mode, q.base, q.head || "", path] as const,
+  notes: (q: Query) => ["notes", q.repo, q.mode, q.base, q.head || ""] as const,
+  history: (repo: string) => ["history", repo] as const,
+  gitState: (repo: string) => ["git-state", repo] as const,
+};
+
+const objectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
+
+export function immutableComparison(q: Query) {
+  return q.mode === "turn" || (q.mode === "commit" && objectId.test(q.head || "") && (!q.base || objectId.test(q.base)));
+}
+
+export function invalidateRepoQueries(repo?: string, gitState = true, branchChanged = true) {
+  void queryClient.invalidateQueries({
+    predicate: ({queryKey:[type,target,mode]}) => {
+      if (repo && target !== repo) return false;
+      if (type === "git-state") return gitState;
+      if (type !== "status" && type !== "diff") return false;
+      if (mode === "branch") return branchChanged;
+      return mode === "working" || mode === "staged" || mode === "unstaged" || mode === "task";
+    },
+  });
+}
+
+export function invalidateProviderModels(providerId: string) {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.modelsByProvider(providerId) });
+}
+
+export function useProvidersQuery() {
+  return useQuery({
+    queryKey: queryKeys.providers(),
+    queryFn: ({ signal }) => api<Provider[]>("agent/providers", {}, signal),
+    staleTime: 30_000,
+  });
+}
+
+function providerModelsQuery(provider: Provider | null, cwd = "", secret = "") {
+  return {
+    queryKey: provider ? queryKeys.models(provider, secret, cwd) : ["models", "none"],
+    staleTime: 5 * 60 * 1000,
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<ModelsResponse & { models: string[] }> => {
+      if (!provider) return { models: [] };
+      const res = await api<ModelsResponse>("agent/models", {
+        agent: { providers: [provider], cwd, ...(secret ? { keys: { [provider.id]: secret } } : {}) },
+      }, signal);
+      if (res.ok === false && !res.signInRequired && res.detail) throw new Error(res.detail);
+      const models = [...new Set((res.models || []).filter(Boolean))];
+      if (provider.model && !models.includes(provider.model)) models.unshift(provider.model);
+      return { ...res, models };
+    },
+  };
+}
+
+export function useProviderModelsQuery(provider: Provider | null, enabled: boolean, secret = "", cwd = "") {
+  return useQuery({
+    ...providerModelsQuery(provider, cwd, secret),
+    enabled: Boolean(provider && enabled),
+  });
+}
+
+export function modelControls(provider: Provider | undefined, catalog: ModelsResponse | undefined, selectedModel = "", requestedEffort = "") {
+  const model = selectedModel || provider?.model || catalog?.defaultModel || "";
+  const options = catalog?.modelOptions?.[model];
+  const efforts = options?.supportedReasoningEfforts
+    ?? (catalog?.effortByModel?.[model] ?? provider?.capabilities?.effort ?? [])
+      .map((reasoningEffort) => ({ reasoningEffort }));
+  const effort = [requestedEffort, options?.defaultReasoningEffort].find((name) =>
+    efforts.some((option) => option.reasoningEffort === name)
+  ) ?? efforts[1]?.reasoningEffort ?? efforts[0]?.reasoningEffort;
+  const tiers = options?.serviceTiers || [];
+  const defaultTier = catalog?.configuredServiceTier || options?.defaultServiceTier || "default";
+  return { model, efforts, effort, tiers, defaultTier };
+}
+
+export function useReadyProvidersModelsQueries(providers: Provider[], cwd: string) {
+  const readyProviders = providers.filter((p) => p.ready);
+  const results = useQueries({ queries: readyProviders.map((p) => providerModelsQuery(p, cwd)) });
+  const modelsByProvider: Record<string, string[]> = {};
+  const catalogs: Record<string, ModelsResponse> = {};
+  const loadingModels: Record<string, boolean> = {};
+  const modelAuthNeeded: Record<string, boolean> = {};
+
+  readyProviders.forEach((p, idx) => {
+    const r = results[idx];
+    if (r?.data) {
+      modelsByProvider[p.id] = r.data.models;
+      catalogs[p.id] = r.data;
+      modelAuthNeeded[p.id] = Boolean(r.data.signInRequired);
+    } else if (r?.isError) {
+      modelsByProvider[p.id] = p.model ? [p.model] : [];
+    }
+    loadingModels[p.id] = Boolean(r?.isPending || r?.isFetching);
+  });
+
+  return { modelsByProvider, loadingModels, modelAuthNeeded, catalogs };
+}
+
+export function useStatusQuery(query: Query, enabled = true) {
+  return useQuery({
+    staleTime: immutableComparison(query) ? Infinity : 10000,
+    queryKey: queryKeys.status(query),
+    enabled: Boolean(query.repo && enabled),
+    queryFn: ({ signal }) => api<Snapshot>("status", query, signal),
+    placeholderData: (prev, previousQuery) => (prev?.repo === query.repo && previousQuery?.queryKey[2] === query.mode && previousQuery?.queryKey[3] === query.base && previousQuery?.queryKey[4] === (query.head || "") ? prev : undefined),
+  });
+}
+
+export function useDiffQuery(query: Query, path: string, enabled = true) {
+  return useQuery({
+    staleTime: immutableComparison(query) ? Infinity : 10000,
+    queryKey: queryKeys.diff(query, path),
+    enabled: Boolean(query.repo && path && enabled),
+    queryFn: ({ signal }) => api<Diff>("diff", { ...query, path }, signal),
+  });
+}
+
+export function useNotesQuery(query: Query, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.notes(query),
+    enabled: Boolean(query.repo && enabled),
+    queryFn: ({ signal }) => api<Notes>("load", query, signal),
+  });
+}
+
+export function useHistoryQuery(repo: string, enabled = true) {
+  return useQuery({
+    staleTime: Infinity,
+    queryKey: queryKeys.history(repo),
+    enabled: Boolean(repo && enabled),
+    queryFn: ({ signal }) => api<RepoHistory>("history", { repo }, signal),
+  });
+}
+
+export function useGitStateQuery(repo: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.gitState(repo),
+    enabled: Boolean(repo && enabled),
+    queryFn: ({ signal }) => api<GitState>("git/state", { repo }, signal),
+  });
+}

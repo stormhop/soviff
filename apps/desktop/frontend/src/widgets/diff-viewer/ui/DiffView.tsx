@@ -1,347 +1,386 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ChevronLeft,
-  ChevronRight,
-  ChevronsUpDown,
-  MessageSquare,
-  Pencil,
-} from "lucide-react";
+import { useMemo, useState } from "react";
+import type {
+  Comment,
+  Diff,
+  Line,
+  LineEditTarget,
+  CommentAnchor,
+  Query,
+} from "../../../entities/diff/model/types";
+import { Kbd } from "../../../shared/ui/Kbd";
+import { Button, IconButton } from "../../../shared/ui/Primitives";
+import { Icon } from "../../../shared/ui/Icon";
 import { InlineLineEditor } from "../../../features/inline-edit/ui/InlineLineEditor";
+import { buildSplitPairs, computeHunkIntraline, groupDiffHunks, renderDiffCode } from "../lib/highlight";
 
-export type Line = { kind: string; text: string; old: number; new: number };
-export type Diff = {
-  lines: Line[];
-  hash: string;
-  binary: boolean;
-  metadata?: string[];
-  added: number;
-  deleted: number;
-  canEdit?: boolean;
-};
-export type Comment = {
-  id: string;
-  path: string;
-  line: number;
-  side: string;
-  body: string;
-  quote: string;
-  hash: string;
-  resolved: boolean;
-};
-function Highlight({ text }: { text: string }) {
-  if (text.length > 12000) return <>{text}</>;
-  return (
-    <>
-      {text
-        .split(
-          /("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`|\b(?:const|let|var|func|function|return|if|else|import|from|export|type|interface|struct|package|true|false|null|nil|async|await|new|class|public|private|def|self)\b|\b\d+\b)/g,
-        )
-        .map((part, i) => (
-          <span
-            key={i}
-            className={
-              /^["'`]/.test(part)
-                ? "token-string"
-                : /^\d/.test(part)
-                  ? "token-number"
-                  : /^(const|let|var|func|function|return|if|else|import|from|export|type|interface|struct|package|true|false|null|nil|async|await|new|class|public|private|def|self)$/.test(
-                        part,
-                      )
-                    ? "token-keyword"
-                    : undefined
-            }
-          >
-            {part}
-          </span>
-        ))}
-    </>
-  );
-}
-function splitRows(
-  lines: Line[],
-): { left?: Line; right?: Line; hunk?: Line }[] {
-  const rows: { left?: Line; right?: Line; hunk?: Line }[] = [];
-  for (let i = 0; i < lines.length;) {
-    const l = lines[i];
-    if (l.kind === "hunk" || l.kind === "meta") {
-      rows.push({ hunk: l });
-      i++;
-      continue;
-    }
-    if (l.kind === "context") {
-      rows.push({ left: l, right: l });
-      i++;
-      continue;
-    }
-    const old: Line[] = [],
-      next: Line[] = [];
-    while (i < lines.length && lines[i].kind === "delete") old.push(lines[i++]);
-    while (i < lines.length && lines[i].kind === "add") next.push(lines[i++]);
-    if (!old.length && !next.length) {
-      i++;
-      continue;
-    }
-    for (let j = 0; j < Math.max(old.length, next.length); j++)
-      rows.push({ left: old[j], right: next[j] });
-  }
-  return rows;
-}
-
-const prefixes: Record<string, string> = {
-  add: "+",
-  delete: "-",
-  context: " ",
-};
-
-export function patchPreview(diff: Diff) {
-  if (diff.binary) return "Binary file changed.";
-  if (!diff.lines.length)
-    return diff.metadata?.join("\n") || "No text changes.";
-  let text = diff.metadata?.length ? diff.metadata.join("\n") + "\n" : "";
-  for (const line of diff.lines) {
-    const next = (prefixes[line.kind] || "") + line.text + "\n";
-    if (text.length + next.length > 8000)
-      return (
-        text + next.slice(0, 8000 - text.length) + "\n[Diff excerpt truncated]"
-      );
-    text += next;
-  }
-  return text.replace(/\n$/, "");
-}
-
-type Props = {
-  diff: Diff;
-  layout: string;
-  before: string;
-  after: string;
-  busy: boolean;
+export type DiffContentProps = {
+  wrapLines: boolean;
+  diffBusy: boolean;
+  diff: Diff | null;
+  lineEdit: LineEditTarget | null;
+  query: Query;
+  onSetLineEdit: (target: LineEditTarget | null) => void;
+  onLineEditSaved: (msg: string) => void;
+  layout: "unified" | "split";
   comments: Comment[];
-  startComment: (line: Line, side: string) => void;
-  showComment: (id: string) => void;
-  editContext?: {
-    repo: string;
-    mode: string;
-    base?: string;
-    head?: string;
-    path: string;
-    onSaved: (message: string) => void;
-  };
-  editTarget?: { repo: string; mode: string; path: string; start: number; rangeEnd: number; blankLine: boolean } | null;
-  setEditTarget?: (target: { repo: string; mode: string; path: string; start: number; rangeEnd: number; blankLine: boolean } | null) => void;
+  anchor: CommentAnchor | null;
+  onStartComment: (line: Line, side: "old" | "new") => void;
+  draft: string;
+  onChangeDraft: (value: string) => void;
+  onCancelAnchor: () => void;
+  onAddComment: () => void;
+  onToggleResolve: (id: string) => void;
+  onDeleteComment: (id: string) => void;
 };
 
-type Row = { left?: Line; right?: Line; hunk?: Line; unified?: Line };
-const pageSize = 240;
+type Props = DiffContentProps & {
+  repo: string;
+  selectedEntry: { path: string };
+  mutable: boolean;
+  gitBusy: boolean;
+  stageHunk: (index: number) => void;
+  discardHunk: (index: number) => void;
+  refreshGit: () => void;
+};
 
-export function DiffView({
-  diff,
-  layout,
-  before,
-  after,
-  busy,
-  comments,
-  startComment,
-  showComment,
-  editContext,
-  editTarget,
-  setEditTarget,
-}: Props) {
-  const rows: Row[] = useMemo(
-    () =>
-      layout === "split"
-        ? splitRows(diff.lines)
-        : diff.lines.map((l) =>
-            l.kind === "hunk" || l.kind === "meta"
-              ? { hunk: l }
-              : { unified: l },
-          ),
-    [diff, layout],
-  );
+export function DiffView(props: Props) {
+  const { repo, selectedEntry, mutable, gitBusy, stageHunk, discardHunk, refreshGit } = props;
+  const [page, setPage] = useState(0);
+  const pageSize = 400;
   const hunks = useMemo(
-    () => rows.flatMap((row, i) => (row.hunk?.kind === "hunk" ? [i] : [])),
-    [rows],
+    () =>
+      groupDiffHunks(props.diff?.lines || []).map((h) => ({
+        ...h,
+        pairs: props.layout === "split" ? buildSplitPairs(h.lines) : undefined,
+      })),
+    [props.diff, props.layout],
   );
-  const [offset, setOffset] = useState(0);
-  const pageCount = Math.ceil(rows.length / pageSize);
-  const page = Math.min(Math.floor(offset / pageSize), pageCount - 1);
-  const pageStart = page * pageSize;
-  const visibleRows = rows.slice(pageStart, (page + 1) * pageSize);
-  const editableRow = (row: Row) => {
-    const line = row.unified || row.right;
-    return line && line.new > 0 && (line.kind === "add" || line.kind === "context") ? line : undefined;
-  };
-  const primaryEditRow = (() => {
-    if (!editContext || !diff.canEdit) return -1;
-    const additions = visibleRows.findIndex((row) => editableRow(row)?.kind === "add");
-    if (additions >= 0) return pageStart + additions;
-    const first = visibleRows.findIndex((row) => editableRow(row));
-    return first >= 0 ? pageStart + first : -1;
-  })();
-  const table = useRef<HTMLDivElement>(null);
-  const activeHunk = hunks.reduce(
-    (found, row, i) => (row <= offset ? i : found),
-    0,
-  );
-  useEffect(() => {
-    const scroller = table.current?.closest(".diff-scroll");
-    const target = table.current?.querySelector<HTMLElement>(
-      `[data-row="${offset}"]`,
-    );
-    if (scroller && target) {
-      const toolbar = scroller.querySelector(".diff-navigator");
-      const delta =
-        target.getBoundingClientRect().top -
-        scroller.getBoundingClientRect().top -
-        (toolbar?.clientHeight || 0);
-      scroller.scrollTop = offset === 0 ? 0 : scroller.scrollTop + delta;
-    }
-  }, [offset, layout]);
-  const byLine = new Map<string, Comment[]>();
-  for (const c of comments) {
-    if (c.resolved || c.hash !== diff.hash) continue;
-    const key = c.side + c.line;
-    const list = byLine.get(key) || [];
-    list.push(c);
-    byLine.set(key, list);
-  }
-  function number(l: Line | undefined, side: "old" | "new") {
-    const n = l?.[side];
-    return (
-      <button
-        className="line-number"
-        disabled={!n || busy}
-        aria-label={n ? `Comment on ${side} line ${n}` : "No line"}
-        onClick={() => l && startComment(l, side)}
-      >
-        <span>{n || ""}</span>
-        <MessageSquare size={12} />
-      </button>
-    );
-  }
-  function rangeEnd(rowIndex: number, start: number) {
-    let end = start;
-    for (let i = rowIndex + 1; i < Math.min(rows.length, (page + 1) * pageSize); i++) {
-      const row = rows[i];
-      if (row.hunk) break;
-      const line = row.unified || row.right;
-      if (line && (line.kind === "add" || line.kind === "context") && line.new > 0)
-        end = Math.max(end, line.new);
-    }
-    return Math.min(start + 199, end);
-  }
-  function cell(l: Line | undefined, side: "old" | "new" | "both", rowIndex: number) {
-    const notes = l
-      ? [
-          ...(side !== "new" ? byLine.get("old" + l.old) || [] : []),
-          ...(side !== "old" ? byLine.get("new" + l.new) || [] : []),
-        ]
-      : [];
-    return (
-      <div className={`code-cell ${l?.kind || "blank"}`}>
-        {side !== "new" && number(l, "old")}
-        {side !== "old" && number(l, "new")}
-        <span className="sign">{l && prefixes[l.kind]}</span>
-        <code>{l && <Highlight text={l.text} />}</code>
-        {editContext && diff.canEdit && l && (l.kind === "add" || l.kind === "context") && l.new > 0 && side !== "old" && (
-          <button className={`working-line-edit ${rowIndex === primaryEditRow ? "is-primary" : ""}`} data-testid="edit-working-line" aria-label={`Edit working line ${l.new}`} disabled={busy} onClick={() => setEditTarget?.({ repo: editContext.repo, mode: editContext.mode, path: editContext.path, start: l.new, rangeEnd: rangeEnd(rowIndex, l.new), blankLine: l.text === "" || l.text === "\r" })}>
-            <Pencil size={12} />
-          </button>
-        )}
-        {notes.length > 0 && (
-          <button
-            className="inline-count"
-            aria-label="Show line comments"
-            onClick={() => showComment(notes[0].id)}
-          >
-            <MessageSquare size={11} />
-            {notes.length}
-          </button>
-        )}
-      </div>
-    );
-  }
+  const total = hunks.reduce((n, h) => n + (h.pairs?.length ?? h.lines.length), 0);
+  let offset = 0;
   return (
-    <>
-      <div className="diff-navigator">
-        <span className="revision-labels">
-          <span>{before}</span> → <span>{after}</span>
-        </span>
-        {hunks.length > 1 ? (
-          <label className="hunk-jump">
-            <ChevronsUpDown size={12} />
-            <select
-              aria-label="Jump to hunk"
-              value={hunks[activeHunk]}
-              onChange={(e) => setOffset(Number(e.target.value))}
-            >
-              {hunks.map((index, i) => (
-                <option key={index} value={index}>
-                  Hunk {i + 1} of {hunks.length}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <span className="hunk-total">
-            {hunks.length === 1 ? "1 hunk" : "File metadata"}
-          </span>
-        )}
-        {pageCount > 1 && (
-          <div className="diff-pages">
-            <button
-              className="icon-button"
-              aria-label="Previous diff page"
-              disabled={!page}
-              onClick={() => setOffset((page - 1) * pageSize)}
-            >
-              <ChevronLeft size={14} />
-            </button>
-            <span>
-              {page + 1} / {pageCount}
-            </span>
-            <button
-              className="icon-button"
-              aria-label="Next diff page"
-              disabled={page + 1 >= pageCount}
-              onClick={() => setOffset((page + 1) * pageSize)}
-            >
-              <ChevronRight size={14} />
-            </button>
+    <div
+      className={[`review-code-scroll scroll ${props.wrapLines ? "wrap" : ""}`, "fill-space"]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      {props.diffBusy && !props.diff ? (
+        <div className="skel-diff" role="status" aria-label="Loading diff">
+          {["44%", "78%", "66%", "88%", "54%", "72%", "40%"].map((w, i) => (
+            <span key={i} className="skel skel-line-height" style={{ width: w }} />
+          ))}
+        </div>
+      ) : props.diff?.binary ? (
+        <div className="faint binary-message">Binary file changed.</div>
+      ) : (
+        <div className="dtable">
+          {props.diff?.metadata?.map((line,i) => <div key={i} className="faint binary-message">{line}</div>)}
+          {total > pageSize && (
+            <nav aria-label="Diff pages">
+              <Button disabled={!page} onClick={() => setPage(page - 1)}>
+                Previous
+              </Button>{" "}
+              {page + 1} / {Math.ceil(total / pageSize)}{" "}
+              <Button disabled={(page + 1) * pageSize >= total} onClick={() => setPage(page + 1)}>
+                Next
+              </Button>
+            </nav>
+          )}
+          {hunks.map((hunk) => {
+            const rows = hunk.pairs?.length ?? hunk.lines.length;
+            const start = Math.max(0, page * pageSize - offset);
+            offset += rows;
+            const end = rows + Math.min(0, (page + 1) * pageSize - offset);
+            if (end <= start) return null;
+            const intraline = computeHunkIntraline(hunk.lines);
+            const editableLines = hunk.lines.filter(
+              (l) => l.new > 0 && (l.kind === "add" || l.kind === "context"),
+            );
+            const isEditingHunk = Boolean(
+              props.lineEdit &&
+              props.lineEdit.path === selectedEntry.path &&
+              hunk.lines.some((l) => l.new === props.lineEdit?.start),
+            );
+            return (
+              <div key={hunk.index} className="hunk">
+                <div className="hunk-head">
+                  <span className="ctx">{hunk.header}</span>
+                  <span className="acts">
+                    {props.diff?.canEdit && editableLines.length > 0 && !isEditingHunk && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          const firstNew = editableLines[0].new;
+                          const lastNew = editableLines[editableLines.length - 1].new;
+                          props.onSetLineEdit({
+                            repo,
+                            mode: props.query.mode,
+                            path: selectedEntry.path,
+                            start: firstNew,
+                            rangeEnd: lastNew,
+                            blankLine: false,
+                          });
+                        }}
+                      >
+                        <Icon name="pencil" size={12} />
+                        Edit
+                      </Button>
+                    )}
+                    {mutable && (
+                      <>
+                        <Button size="sm" disabled={gitBusy} onClick={() => void stageHunk(hunk.index)}>
+                          {props.query.mode === "staged" ? "Unstage" : "Stage"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={gitBusy || !props.diff?.hash}
+                          onClick={() => void discardHunk(hunk.index)}
+                        >
+                          Discard
+                        </Button>
+                      </>
+                    )}
+                  </span>
+                </div>
+
+                <div className={isEditingHunk ? "" : "review-lines"}>
+                  {isEditingHunk && props.lineEdit ? (
+                    <InlineLineEditor
+                      repo={repo}
+                      mode={props.query.mode}
+                      base={props.query.base}
+                      head={props.query.head}
+                      path={selectedEntry.path}
+                      hash={props.diff?.hash || ""}
+                      start={props.lineEdit.start}
+                      rangeEnd={props.lineEdit.rangeEnd}
+                      blankLine={props.lineEdit.blankLine}
+                      onCancel={() => props.onSetLineEdit(null)}
+                      onSaved={(msg) => {
+                        props.onSetLineEdit(null);
+                        props.onLineEditSaved(msg);
+                        void refreshGit();
+                      }}
+                    />
+                  ) : hunk.pairs ? (
+                    hunk.pairs.slice(start, end).map(([left, right], rIdx) => {
+                      const leftComments = left
+                        ? props.comments.filter((c) => !c.resolved && c.line === left.old && c.side === "old")
+                        : [];
+                      const rightComments = right
+                        ? props.comments.filter(
+                            (c) => !c.resolved && c.line === right.new && c.side === "new",
+                          )
+                        : [];
+                      const rowComments = [...leftComments, ...rightComments];
+                      const leftDraft = Boolean(
+                        left && props.anchor && props.anchor.line === left.old && props.anchor.side === "old",
+                      );
+                      const rightDraft = Boolean(
+                        right &&
+                        props.anchor &&
+                        props.anchor.line === right.new &&
+                        props.anchor.side === "new",
+                      );
+                      const isDraft = leftDraft || rightDraft;
+                      const isSel = rowComments.length > 0 || isDraft;
+                      return (
+                        <div key={rIdx}>
+                          <div className={`dsplit ${isSel ? "sel" : ""}`}>
+                            <div
+                              className={`side ${!left ? "e" : left.kind === "delete" ? "d" : ""} ${leftComments.length || leftDraft ? "sel-side" : ""}`}
+                            >
+                              <span className="ln" onClick={() => left && props.onStartComment(left, "old")}>
+                                {left?.old || ""}
+                              </span>
+                              <span className="sg">{left?.kind === "delete" ? "−" : ""}</span>
+                              <span className="code">
+                                {left ? renderDiffCode(left.text, left.kind, intraline.get(left)) : null}
+                              </span>
+                              {left && left.kind === "delete" && (
+                                <button
+                                  type="button"
+                                  className="add-c"
+                                  aria-label="Comment on deleted line"
+                                  onClick={() => props.onStartComment(left, "old")}
+                                >
+                                  <Icon name="plus" size={12} />
+                                </button>
+                              )}
+                            </div>
+                            <div
+                              className={`side ${!right ? "e" : right.kind === "add" ? "a" : ""} ${rightComments.length || rightDraft ? "sel-side" : ""}`}
+                            >
+                              <span
+                                className="ln"
+                                onClick={() => right && props.onStartComment(right, "new")}
+                              >
+                                {right?.new || ""}
+                              </span>
+                              <span className="sg">{right?.kind === "add" ? "+" : ""}</span>
+                              <span className="code">
+                                {right ? renderDiffCode(right.text, right.kind, intraline.get(right)) : null}
+                              </span>
+                              {right && (
+                                <button
+                                  type="button"
+                                  className="add-c"
+                                  aria-label="Comment"
+                                  onClick={() => props.onStartComment(right, "new")}
+                                >
+                                  <Icon name="plus" size={12} />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          {(rowComments.length > 0 || isDraft) && (
+                            <InlineCommentBlock
+                              comments={rowComments}
+                              isDraft={isDraft}
+                              draft={props.draft}
+                              onChangeDraft={props.onChangeDraft}
+                              onCancel={props.onCancelAnchor}
+                              onSave={props.onAddComment}
+                              onResolve={props.onToggleResolve}
+                              onDelete={props.onDeleteComment}
+                            />
+                          )}
+                        </div>
+                      );
+                    })
+                  ) : (
+                    hunk.lines.slice(start, end).map((line, lIdx) => {
+                      const cls = line.kind === "add" ? "a" : line.kind === "delete" ? "d" : "";
+                      const side: "old" | "new" = line.kind === "delete" ? "old" : "new";
+                      const lineNum = side === "old" ? line.old : line.new;
+                      const lineComments = props.comments.filter(
+                        (c) => !c.resolved && c.line === lineNum && c.side === side,
+                      );
+                      const isDraft = Boolean(
+                        props.anchor && props.anchor.line === lineNum && props.anchor.side === side,
+                      );
+                      const isSel = lineComments.length > 0 || isDraft;
+                      return (
+                        <div key={lIdx}>
+                          <div className={`dl ${cls} ${isSel ? "sel" : ""}`}>
+                            <span className="ln" onClick={() => props.onStartComment(line, side)}>
+                              {line.old || ""}
+                            </span>
+                            <span className="ln" onClick={() => props.onStartComment(line, side)}>
+                              {line.new || ""}
+                            </span>
+                            <span className="sg">
+                              {line.kind === "add" ? "+" : line.kind === "delete" ? "−" : ""}
+                            </span>
+                            <span className="code">
+                              {renderDiffCode(line.text, line.kind, intraline.get(line))}
+                            </span>
+                            <button
+                              type="button"
+                              className="add-c"
+                              aria-label="Comment"
+                              onClick={() => props.onStartComment(line, side)}
+                            >
+                              <Icon name="plus" size={12} />
+                            </button>
+                          </div>
+                          {(lineComments.length > 0 || isDraft) && (
+                            <InlineCommentBlock
+                              comments={lineComments}
+                              isDraft={isDraft}
+                              draft={props.draft}
+                              onChangeDraft={props.onChangeDraft}
+                              onCancel={props.onCancelAnchor}
+                              onSave={props.onAddComment}
+                              onResolve={props.onToggleResolve}
+                              onDelete={props.onDeleteComment}
+                            />
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function InlineCommentBlock({
+  comments,
+  isDraft,
+  draft,
+  onChangeDraft,
+  onCancel,
+  onSave,
+  onResolve,
+  onDelete,
+}: {
+  comments: Comment[];
+  isDraft: boolean;
+  draft: string;
+  onChangeDraft: (v: string) => void;
+  onCancel: () => void;
+  onSave: () => void;
+  onResolve: (id: string) => void;
+  onDelete: (id: string) => void;
+}) {
+  return (
+    <div className="comment-thread">
+      {comments.map((c) => (
+        <div key={c.id} className="comment">
+          <span className="avatar reviewer-avatar">Y</span>
+          <div className="body">
+            <div className="who">
+              <b>You</b>
+              <span className="fill-space" />
+              <Button size="sm" variant="ghost" onClick={() => onResolve(c.id)}>
+                Resolve
+              </Button>
+              <IconButton icon="trash" size="sm" tip="Delete comment" onClick={() => onDelete(c.id)} />
+            </div>
+            {c.body}
           </div>
-        )}
-      </div>
-      <div className={`diff-table ${layout}`} ref={table}>
-        {rows.slice(page * pageSize, (page + 1) * pageSize).map((row, i) => {
-          const index = page * pageSize + i;
-          const workingLine = row.unified || row.right;
-          const editor = editTarget && editContext && editTarget.repo === editContext.repo && editTarget.mode === editContext.mode && editTarget.path === editContext.path && workingLine?.new === editTarget.start && setEditTarget && (
-            <InlineLineEditor
-              key={`editor-${editTarget.start}`}
-              repo={editContext.repo}
-              mode={editContext.mode}
-              base={editContext.base}
-              head={editContext.head}
-              path={editContext.path}
-              hash={diff.hash}
-              start={editTarget.start}
-              rangeEnd={editTarget.rangeEnd}
-              blankLine={editTarget.blankLine}
-              onCancel={() => setEditTarget(null)}
-              onSaved={editContext.onSaved}
-            />
-          );
-          if (row.hunk)
-            return <div className="hunk" key={index} data-row={index}>{row.hunk.text}</div>;
-          if (row.unified)
-            return <Fragment key={index}><div className="unified-row" data-row={index}>{cell(row.unified, "both", index)}</div>{editor}</Fragment>;
-          return (
-            <Fragment key={index}><div className="split-row" data-row={index}>
-              {cell(row.left, "old", index)}
-              {cell(row.right, "new", index)}
-            </div>{editor}</Fragment>
-          );
-        })}
-      </div>
-    </>
+        </div>
+      ))}
+      {isDraft && (
+        <div className="comment-edit">
+          <textarea
+            autoFocus
+            value={draft}
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            onChange={(e) => onChangeDraft(e.target.value)}
+            placeholder="Leave a comment for the agent or yourself"
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && draft.trim()) {
+                e.preventDefault();
+                onSave();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                onCancel();
+              }
+            }}
+          />
+          <div className="row">
+            <span className="faint caption-text">Markdown supported</span>
+            <span className="grow" />
+            <Button size="sm" variant="ghost" onClick={onCancel}>
+              Cancel
+            </Button>
+            <Button size="sm" variant="primary" disabled={!draft.trim()} onClick={onSave}>
+              Comment <Kbd keys={["mod", "enter"]} />
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
