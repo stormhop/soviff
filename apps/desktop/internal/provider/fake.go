@@ -17,7 +17,7 @@ func (a *FakeAdapter) ID() string {
 
 func (a *FakeAdapter) Capabilities(modelName string) Capabilities {
 	return Capabilities{
-		Modes:         []string{"plan", "ask", "auto", "full"},
+		Modes:         []string{"ask", "accept-edits", "auto", "full-access", "own"},
 		Effort:        []string{"low", "medium", "high"},
 		Approvals:     true,
 		Interrupt:     true,

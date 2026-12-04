@@ -40,6 +40,8 @@ type claudeMessage struct {
 }
 
 type claudeFrame struct {
+	RateLimitInfo   json.RawMessage             `json:"rate_limit_info"`
+	UUID            string                      `json:"uuid"`
 	Type            string                      `json:"type"`
 	Subtype         string                      `json:"subtype"`
 	SessionID       string                      `json:"session_id"`
@@ -89,7 +91,7 @@ func newClaudeTurn(s *claudeSession, id string) *claudeTurn {
 		s: s, id: id,
 		blocks: make(map[int]*claudeTextBlock), streamed: make(map[string]int),
 		tools: make(map[string]claudeToolCall),
-		usage: model.Usage{CostKnown: s.lastUsage.CostKnown, CostUSD: s.lastUsage.CostUSD, ContextWindow: s.lastUsage.ContextWindow},
+		usage: model.Usage{ContextWindow: s.lastUsage.ContextWindow},
 	}
 }
 
@@ -247,6 +249,13 @@ func (t *claudeTurn) message(m claudeMessage) {
 				cmd.Output = claudeResultText(b.Content)
 				it.Payload, _ = json.Marshal(cmd)
 			}
+			if it.Kind == model.ItemSubagent {
+				var payload map[string]any
+				if json.Unmarshal(it.Payload, &payload) == nil {
+					payload["Result"] = claudeResultText(b.Content)
+					it.Payload, _ = json.Marshal(payload)
+				}
+			}
 			t.completed(it, status)
 		}
 	}
@@ -277,6 +286,8 @@ func (t *claudeTurn) startTool(b claudeBlock) {
 	target := permissionTarget(t.s.cfg.Workspace, b.Name, b.Input)
 	var it model.Item
 	switch b.Name {
+	case "Agent", "Task":
+		it = t.item(model.ItemSubagent, map[string]any{"Tool": b.Input["description"], "Prompt": b.Input["prompt"]})
 	case "TodoWrite":
 		data, _ := json.Marshal(b.Input["todos"])
 		var todos []struct {
@@ -370,6 +381,10 @@ func (t *claudeTurn) publishUsage() {
 
 func (t *claudeTurn) handle(f claudeFrame) (bool, error) {
 	switch f.Type {
+	case "rate_limit_event":
+		if t.s.cfg.Limits != nil {
+			t.s.cfg.Limits(f.RateLimitInfo)
+		}
 	case "stream_event":
 		t.stream(f)
 	case "assistant", "user":

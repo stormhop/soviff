@@ -70,17 +70,19 @@ func (s *Sink) CommitTurnComplete(threadID, turnID string, dec Decision) (*model
 		}
 	}
 
+	var usage model.Usage
 	turnStatus := "completed"
 	for _, ev := range dec.Events {
 		if ev.Type == model.EventTurnCompleted {
 			var tr model.Turn
 			if json.Unmarshal(ev.Data, &tr) == nil && tr.Status != "" {
 				turnStatus = tr.Status
+				usage = tr.Usage
 			}
 		}
 	}
 
-	if _, err := s.db.CompleteTurn(threadID, turnID, turnStatus, dec.Next.Thread.Status, dec.Next.Thread.Usage); err != nil {
+	if _, err := s.db.CompleteTurn(threadID, turnID, turnStatus, dec.Next.Thread.Status, usage); err != nil {
 		return nil, err
 	}
 

@@ -28,11 +28,13 @@ func TestCodexTurnStartPolicies(t *testing.T) {
 		sandbox  string
 		reviewer string
 	}{
-		{mode: "", approval: "on-request", sandbox: "workspaceWrite", reviewer: "user"},
-		{mode: "auto", approval: "on-request", sandbox: "workspaceWrite", reviewer: "user"},
-		{mode: "ask", approval: "on-request", sandbox: "workspaceWrite", reviewer: "user"},
+		{mode: "", approval: "on-request", sandbox: "readOnly", reviewer: "user"},
+		{mode: "auto", approval: "on-request", sandbox: "workspaceWrite", reviewer: "auto_review"},
+		{mode: "ask", approval: "on-request", sandbox: "readOnly", reviewer: "user"},
 		{mode: "plan", approval: "never", sandbox: "readOnly"},
-		{mode: "full", approval: "never", sandbox: "dangerFullAccess"},
+		{mode: "own"},
+		{mode: "accept-edits", approval: "on-request", sandbox: "readOnly", reviewer: "user"},
+		{mode: "full-access", approval: "never", sandbox: "dangerFullAccess"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.mode, func(t *testing.T) {
@@ -132,7 +134,7 @@ func TestCodexExecFallbackRejectsInteractiveModesBeforeCommand(t *testing.T) {
 
 func TestCodexCapabilitiesExposeThreeModes(t *testing.T) {
 	got := NewCodexAdapter().Capabilities("").Modes
-	want := []string{"auto", "plan", "full"}
+	want := []string{"ask", "auto", "full-access", "own"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("expected Codex modes %v, got %v", want, got)
 	}
@@ -641,5 +643,43 @@ func TestPoolIdleTimeoutEvictsSession(t *testing.T) {
 	time.Sleep(180 * time.Millisecond)
 	if pool.Get("t-pool") != nil {
 		t.Fatal("expected idle session to be evicted")
+	}
+}
+
+func TestFakeChatRewindAndFork(t *testing.T) {
+	ctx := context.Background()
+	cfg := SessionConfig{Binary: buildFakeAgent(t), Workspace: t.TempDir(), ThreadID: "chat", PermissionMode: "ask"}
+	adapter := NewFakeAdapter()
+	sess, err := adapter.Open(ctx, cfg, newRecordingSink())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sess.Close()
+	app := sess.(*codexAppSession)
+	for _, id := range []string{"a", "b", "c"} {
+		if err := app.SendTurn(ctx, TurnInput{TurnID: id, Prompt: id, Settings: model.TurnSettings{Mode: "ask"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fork, err := app.ForkChat(ctx, "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.RewindChat(ctx, "b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.RewindChat(ctx, "b"); err == nil {
+		t.Fatal("rewound missing turn")
+	}
+	cfg.RemoteID = fork
+	branch, err := adapter.Open(ctx, cfg, newRecordingSink())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer branch.Close()
+	var ids []string
+	err = branch.(*codexAppSession).visitChatTurns(ctx, fork, func(id string) bool { ids = append(ids, id); return false })
+	if err != nil || !slices.Equal(ids, []string{"turn-2", "turn-1"}) {
+		t.Fatal(ids, err)
 	}
 }

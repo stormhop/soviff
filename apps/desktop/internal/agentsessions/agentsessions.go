@@ -1,0 +1,633 @@
+package agentsessions
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+type Session struct {
+	ID            string    `json:"id"`
+	Agent         string    `json:"agent"`
+	Path          string    `json:"path"`
+	Cwd           string    `json:"cwd"`
+	Branch        string    `json:"branch,omitempty"`
+	Model         string    `json:"model,omitempty"`
+	Title         string    `json:"title"`
+	Preview       string    `json:"preview"`
+	LatestMessage string    `json:"latestMessage,omitempty"`
+	Evidence      string    `json:"evidence,omitempty"`
+	Messages      int       `json:"messages"`
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
+	ChatID        string    `json:"chatId,omitempty"`
+	WorkspaceID   string    `json:"workspaceId,omitempty"`
+}
+
+type Exchange struct {
+	Prompt  string
+	Answer  string
+	Started time.Time
+	Ended   time.Time
+}
+
+type Message struct {
+	Role string `json:"role"`
+	Text string `json:"text"`
+}
+
+type parsed struct {
+	session   Session
+	exchanges []Exchange
+	first     string
+	recent    []Message
+	paginated bool
+	hidden    bool
+}
+
+type cacheEntry struct {
+	mod  time.Time
+	size int64
+	p    parsed
+}
+
+type AgentScan struct {
+	Agent string `json:"agent"`
+	Files int    `json:"files"`
+	Read  int    `json:"read"`
+}
+
+type ScanStatus struct {
+	StartedAt time.Time   `json:"startedAt"`
+	SettledAt time.Time   `json:"settledAt"`
+	Agents    []AgentScan `json:"agents"`
+}
+
+type Scanner struct {
+	Home  string
+	last  ScanStatus
+	mu    sync.Mutex
+	cache map[string]cacheEntry
+}
+
+func NewScanner(home string) *Scanner {
+	return &Scanner{Home: home, cache: map[string]cacheEntry{}}
+}
+
+func (s *Scanner) List() []Session { return s.Search("") }
+
+func (s *Scanner) Status() ScanStatus {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.last
+}
+
+func (s *Scanner) Search(query string) []Session {
+	var search *regexp.Regexp
+	if trimmed := strings.TrimSpace(query); trimmed != "" {
+		var err error
+		search, err = regexp.Compile("(?i)" + regexp.QuoteMeta(trimmed))
+		if err != nil {
+			return []Session{}
+		}
+	}
+
+	started := time.Now().UTC()
+	files := s.files()
+	titles := codexTitles(filepath.Join(s.Home, ".codex", "session_index.jsonl"))
+	results := make([]parsed, len(files))
+	oks := make([]bool, len(files))
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				results[i], oks[i] = s.parse(files[i].path, files[i].agent)
+			}
+		}()
+	}
+	for i := range files {
+		jobs <- i
+	}
+	close(jobs)
+	wg.Wait()
+	status := ScanStatus{StartedAt: started, SettledAt: time.Now().UTC(), Agents: []AgentScan{{Agent: "claude"}, {Agent: "codex"}}}
+	for i, f := range files {
+		for j := range status.Agents {
+			if status.Agents[j].Agent == f.agent {
+				status.Agents[j].Files++
+				if oks[i] {
+					status.Agents[j].Read++
+				}
+			}
+		}
+	}
+	s.mu.Lock()
+	s.last = status
+	s.mu.Unlock()
+	out := make([]Session, 0, len(files))
+	for i, p := range results {
+		if !oks[i] || p.hidden || p.session.ID == "" || p.session.Cwd == "" {
+			continue
+		}
+		if t := titles[p.session.ID]; t != "" {
+			p.session.Title = t
+		}
+		if search != nil {
+			for j := len(p.exchanges) - 1; j >= 0 && p.session.Evidence == ""; j-- {
+				for _, text := range []string{p.exchanges[j].Answer, p.exchanges[j].Prompt} {
+					if match := search.FindStringIndex(text); match != nil {
+						start := match[0]
+						for i := 0; start > 0 && i < 55; i++ {
+							_, size := utf8.DecodeLastRuneInString(text[:start])
+							start -= size
+						}
+						p.session.Evidence = clip(text[start:], 240)
+						break
+					}
+				}
+			}
+			if p.session.Evidence == "" && !search.MatchString(strings.Join([]string{p.session.ID, p.session.Title, p.session.Cwd, p.session.Branch, p.session.Model, p.session.Agent}, "\n")) {
+				continue
+			}
+		}
+		out = append(out, p.session)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })
+	return out
+}
+
+func (s *Scanner) Preview(path string) (string, []Message, bool) {
+	for _, f := range s.files() {
+		if f.path != path {
+			continue
+		}
+		p, ok := s.parse(f.path, f.agent)
+		if !ok || p.hidden {
+			return "", nil, false
+		}
+		return p.first, p.recent, true
+	}
+	return "", nil, false
+}
+
+func (s *Scanner) Load(path string) (Session, []Exchange, bool) {
+	for _, f := range s.files() {
+		if f.path != path {
+			continue
+		}
+		p, ok := s.parse(f.path, f.agent)
+		if !ok || p.hidden {
+			return Session{}, nil, false
+		}
+		if t := codexTitles(filepath.Join(s.Home, ".codex", "session_index.jsonl"))[p.session.ID]; t != "" {
+			p.session.Title = t
+		}
+		return p.session, p.exchanges, true
+	}
+	return Session{}, nil, false
+}
+
+type file struct{ path, agent string }
+
+func (s *Scanner) files() []file {
+	var out []file
+	codexRoot := filepath.Join(s.Home, ".codex", "sessions")
+	_ = filepath.WalkDir(codexRoot, func(path string, d os.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".jsonl") {
+			out = append(out, file{path, "codex"})
+		}
+		return nil
+	})
+	claude, _ := filepath.Glob(filepath.Join(s.Home, ".claude", "projects", "*", "*.jsonl"))
+	for _, path := range claude {
+		out = append(out, file{path, "claude"})
+	}
+	return out
+}
+
+func (s *Scanner) parse(path, agent string) (parsed, bool) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return parsed{}, false
+	}
+	s.mu.Lock()
+	if c, ok := s.cache[path]; ok && c.mod.Equal(info.ModTime()) && c.size == info.Size() {
+		s.mu.Unlock()
+		return c.p, true
+	}
+	s.mu.Unlock()
+	f, err := os.Open(path)
+	if err != nil {
+		return parsed{}, false
+	}
+	defer f.Close()
+	var p parsed
+	if agent == "codex" {
+		p = parseCodex(f)
+	} else {
+		p = parseClaude(f, strings.TrimSuffix(filepath.Base(path), ".jsonl"))
+	}
+	p.session.Agent = agent
+	p.session.Path = path
+	if p.session.UpdatedAt.IsZero() {
+		p.session.UpdatedAt = info.ModTime().UTC()
+	}
+	if p.session.CreatedAt.IsZero() {
+		p.session.CreatedAt = p.session.UpdatedAt
+	}
+	finish(&p)
+	s.mu.Lock()
+	s.cache[path] = cacheEntry{info.ModTime(), info.Size(), p}
+	s.mu.Unlock()
+	return p, true
+}
+
+func finish(p *parsed) {
+	if p.first == "" && len(p.exchanges) > 0 {
+		p.first = p.exchanges[0].Prompt
+	}
+	p.session.Preview = clip(p.first, 240)
+	if n := len(p.recent); n > 0 {
+		last := p.recent[n-1]
+		role := "User: "
+		if last.Role == "assistant" {
+			role = "Assistant: "
+		}
+		p.session.LatestMessage = role + clip(last.Text, 240)
+	}
+	if p.session.Title == "" {
+		p.session.Title = clip(firstLine(p.first), 400)
+	}
+}
+
+func remember(p *parsed, role, text string) {
+	text = strings.TrimSpace(text)
+	if text == "" || (role == "user" && injected(text)) {
+		return
+	}
+	if role == "user" && p.first == "" {
+		p.first = text
+	}
+	p.recent = append(p.recent, Message{Role: role, Text: text})
+	if len(p.recent) > 3 {
+		p.recent = p.recent[len(p.recent)-3:]
+	}
+}
+
+func lines(r io.Reader, fn func([]byte)) {
+	br := bufio.NewReaderSize(r, 1<<16)
+	for {
+		line, err := br.ReadBytes('\n')
+		if len(line) > 0 {
+			fn(line)
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func stamp(v string) time.Time {
+	t, err := time.Parse(time.RFC3339Nano, v)
+	if err != nil {
+		return time.Time{}
+	}
+	return t.UTC()
+}
+
+func clip(s string, n int) string {
+	s = strings.TrimSpace(s)
+	count := 0
+	for end := range s {
+		if count == n {
+			return strings.TrimSpace(s[:end]) + "…"
+		}
+		count++
+	}
+	return s
+}
+
+func firstLine(s string) string {
+	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
+	return s
+}
+
+func injected(text string) bool {
+	t := strings.TrimSpace(text)
+	return t == "" || strings.HasPrefix(t, "<") || strings.HasPrefix(t, "# AGENTS.md") || strings.HasPrefix(t, "Caveat:")
+}
+
+func appendAnswer(p *parsed, text string, at time.Time) {
+	text = strings.TrimSpace(text)
+	if text == "" || len(p.exchanges) == 0 {
+		return
+	}
+	e := &p.exchanges[len(p.exchanges)-1]
+	if e.Answer != "" {
+		e.Answer += "\n\n"
+	}
+	e.Answer += text
+	if !at.IsZero() {
+		e.Ended = at
+	}
+}
+
+func appendPrompt(p *parsed, text string, at time.Time) {
+	p.exchanges = append(p.exchanges, Exchange{Prompt: strings.TrimSpace(text), Started: at, Ended: at})
+}
+
+func head(line []byte, n int) []byte {
+	if len(line) > n {
+		return line[:n]
+	}
+	return line
+}
+
+func parseCodex(r io.Reader) parsed {
+	var p parsed
+	lines(r, func(line []byte) {
+		h := head(line, 160)
+		event := bytes.Contains(h, []byte(`"event_msg"`)) && (bytes.Contains(h, []byte(`"type":"user_message"`)) || bytes.Contains(h, []byte(`"type":"agent_message"`)) || (bytes.Contains(h, []byte(`"item_completed"`)) && (bytes.Contains(line, []byte(`"type":"UserMessage"`)) || bytes.Contains(line, []byte(`"type":"AgentMessage"`)))))
+		if !event && !bytes.Contains(h, []byte(`"session_meta"`)) && !bytes.Contains(h, []byte(`"turn_context"`)) && !(bytes.Contains(h, []byte(`"response_item"`)) && bytes.Contains(h, []byte(`"type":"message"`))) {
+			return
+		}
+		var row struct {
+			Timestamp string          `json:"timestamp"`
+			Type      string          `json:"type"`
+			Payload   json.RawMessage `json:"payload"`
+		}
+		if json.Unmarshal(line, &row) != nil {
+			return
+		}
+		at := stamp(row.Timestamp)
+		if !at.IsZero() {
+			p.session.UpdatedAt = at
+		}
+		switch row.Type {
+		case "session_meta":
+			var meta struct {
+				ID        string          `json:"id"`
+				Cwd       string          `json:"cwd"`
+				Timestamp string          `json:"timestamp"`
+				Parent    string          `json:"parent_thread_id"`
+				History   string          `json:"history_mode"`
+				AgentPath string          `json:"agent_path"`
+				Source    json.RawMessage `json:"source"`
+				Git       struct {
+					Branch string `json:"branch"`
+				} `json:"git"`
+			}
+			if json.Unmarshal(row.Payload, &meta) != nil || p.session.ID != "" {
+				return
+			}
+			p.session.ID = meta.ID
+			p.session.Cwd = meta.Cwd
+			p.session.Branch = meta.Git.Branch
+			p.session.CreatedAt = stamp(meta.Timestamp)
+			p.paginated = meta.History == "paginated"
+			src := strings.ToLower(string(meta.Source))
+			p.hidden = meta.Parent != "" || meta.AgentPath != "" || strings.Contains(src, "subagent")
+		case "turn_context":
+			var tc struct {
+				Model string `json:"model"`
+			}
+			if json.Unmarshal(row.Payload, &tc) == nil && tc.Model != "" {
+				p.session.Model = tc.Model
+			}
+		case "response_item":
+			var msg struct {
+				Type    string `json:"type"`
+				Role    string `json:"role"`
+				Content []struct {
+					Type string `json:"type"`
+					Text string `json:"text"`
+				} `json:"content"`
+			}
+			if json.Unmarshal(row.Payload, &msg) != nil || msg.Type != "message" {
+				return
+			}
+			var b strings.Builder
+			for _, c := range msg.Content {
+				if c.Type == "input_text" || c.Type == "output_text" || c.Type == "text" {
+					if b.Len() > 0 {
+						b.WriteString("\n")
+					}
+					b.WriteString(c.Text)
+				}
+			}
+			text := b.String()
+			if !p.paginated {
+				p.session.Messages++
+				if msg.Role == "user" || msg.Role == "assistant" {
+					remember(&p, msg.Role, text)
+				}
+			}
+			switch msg.Role {
+			case "user":
+				if !injected(text) {
+					appendPrompt(&p, text, at)
+				}
+			case "assistant":
+				appendAnswer(&p, text, at)
+			}
+		case "event_msg":
+			var ev struct {
+				Type    string `json:"type"`
+				Message string `json:"message"`
+				Item    struct {
+					Type    string `json:"type"`
+					Content []struct {
+						Text string `json:"text"`
+					} `json:"content"`
+				} `json:"item"`
+			}
+			if json.Unmarshal(row.Payload, &ev) != nil {
+				return
+			}
+			switch {
+			case ev.Type == "item_completed" && p.paginated && (ev.Item.Type == "UserMessage" || ev.Item.Type == "AgentMessage"):
+				var b strings.Builder
+				for _, c := range ev.Item.Content {
+					if b.Len() > 0 {
+						b.WriteString("\n")
+					}
+					b.WriteString(c.Text)
+				}
+				p.session.Messages++
+				role := "assistant"
+				if ev.Item.Type == "UserMessage" {
+					role = "user"
+				}
+				remember(&p, role, b.String())
+			case ev.Type == "user_message" || ev.Type == "agent_message":
+				p.session.Messages++
+				if p.paginated {
+					role := "assistant"
+					if ev.Type == "user_message" {
+						role = "user"
+					}
+					remember(&p, role, ev.Message)
+				}
+			}
+		}
+	})
+	return p
+}
+
+func parseClaude(r io.Reader, id string) parsed {
+	var p parsed
+	p.session.ID = id
+	lines(r, func(line []byte) {
+		if bytes.Contains(line, []byte(`"type":"user"`)) || bytes.Contains(line, []byte(`"type":"assistant"`)) {
+			var kind struct {
+				Type string `json:"type"`
+			}
+			if json.Unmarshal(line, &kind) == nil && (kind.Type == "user" || kind.Type == "assistant") {
+				p.session.Messages++
+			}
+		}
+		if !bytes.Contains(line, []byte(`"type":"text"`)) && !bytes.Contains(line, []byte(`"content":"`)) && !bytes.Contains(line, []byte(`"type":"custom-title"`)) && !bytes.Contains(line, []byte(`"type":"summary"`)) {
+			return
+		}
+		var row struct {
+			Type        string          `json:"type"`
+			Timestamp   string          `json:"timestamp"`
+			Cwd         string          `json:"cwd"`
+			GitBranch   string          `json:"gitBranch"`
+			IsSidechain bool            `json:"isSidechain"`
+			IsMeta      bool            `json:"isMeta"`
+			CustomTitle string          `json:"customTitle"`
+			Summary     string          `json:"summary"`
+			Message     json.RawMessage `json:"message"`
+		}
+		if json.Unmarshal(line, &row) != nil {
+			return
+		}
+		switch row.Type {
+		case "custom-title":
+			if row.CustomTitle != "" {
+				p.session.Title = clip(row.CustomTitle, 80)
+			}
+			return
+		case "summary":
+			if row.Summary != "" && p.session.Title == "" {
+				p.session.Title = clip(row.Summary, 80)
+			}
+			return
+		case "user", "assistant":
+		default:
+			return
+		}
+		if row.IsSidechain || row.IsMeta {
+			return
+		}
+		at := stamp(row.Timestamp)
+		if !at.IsZero() {
+			if p.session.CreatedAt.IsZero() {
+				p.session.CreatedAt = at
+			}
+			p.session.UpdatedAt = at
+		}
+		if row.Cwd != "" && p.session.Cwd == "" {
+			p.session.Cwd = row.Cwd
+		}
+		if row.GitBranch != "" && row.GitBranch != "HEAD" {
+			p.session.Branch = row.GitBranch
+		}
+		var msg struct {
+			Model   string          `json:"model"`
+			Content json.RawMessage `json:"content"`
+		}
+		if json.Unmarshal(row.Message, &msg) != nil {
+			return
+		}
+		if msg.Model != "" && !strings.HasPrefix(msg.Model, "<") {
+			p.session.Model = msg.Model
+		}
+		text := ""
+		var str string
+		if json.Unmarshal(msg.Content, &str) == nil {
+			text = str
+		} else {
+			var parts []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			}
+			if json.Unmarshal(msg.Content, &parts) != nil {
+				return
+			}
+			var b strings.Builder
+			for _, c := range parts {
+				if c.Type == "text" {
+					if b.Len() > 0 {
+						b.WriteString("\n")
+					}
+					b.WriteString(c.Text)
+				}
+			}
+			text = b.String()
+		}
+		remember(&p, row.Type, text)
+		if row.Type == "user" {
+			if !injected(text) {
+				appendPrompt(&p, text, at)
+			}
+			return
+		}
+		appendAnswer(&p, text, at)
+	})
+	return p
+}
+
+func codexTitles(path string) map[string]string {
+	out := map[string]string{}
+	f, err := os.Open(path)
+	if err != nil {
+		return out
+	}
+	defer f.Close()
+	lines(f, func(line []byte) {
+		var row struct {
+			ID   string `json:"id"`
+			Name string `json:"thread_name"`
+		}
+		if json.Unmarshal(line, &row) == nil && row.ID != "" && strings.TrimSpace(row.Name) != "" {
+			out[row.ID] = clip(row.Name, 80)
+		}
+	})
+	return out
+}
+
+func Within(path, root string) bool {
+	if path == "" || root == "" {
+		return false
+	}
+	path, root = CanonicalPath(path), CanonicalPath(root)
+	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
+}
+
+func CanonicalPath(path string) string {
+	if path == "" {
+		return ""
+	}
+	return real(path)
+}
+
+func real(p string) string {
+	if r, err := filepath.EvalSymlinks(p); err == nil {
+		return filepath.Clean(r)
+	}
+	return filepath.Clean(p)
+}

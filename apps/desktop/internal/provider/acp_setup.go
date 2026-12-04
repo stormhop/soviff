@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	acp "github.com/coder/acp-go-sdk"
 )
@@ -15,7 +16,15 @@ type ACPAuthMethod struct {
 	Terminal bool   `json:"terminal,omitempty"`
 }
 
+func accountSignInMethod(id, name string) bool {
+	words := strings.NewReplacer("-", "", "_", "", " ", "").Replace(strings.ToLower(id + " " + name))
+	return !strings.Contains(words, "apikey") && id != "agent-platform"
+}
+
 type ACPSetup struct {
+	ModelNames     map[string]string
+	DefaultModel   string
+	Efforts        []string
 	Methods        []ACPAuthMethod
 	Models         []string
 	NeedsLogin     bool
@@ -24,7 +33,7 @@ type ACPSetup struct {
 
 type TerminalLogin func(context.Context, string, []string) error
 
-func InspectACP(ctx context.Context, cfg SessionConfig, method string, openTerminal TerminalLogin) (ACPSetup, error) {
+func InspectACP(ctx context.Context, cfg SessionConfig, method string, openTerminal TerminalLogin, models bool) (ACPSetup, error) {
 	var result ACPSetup
 	dir, err := os.MkdirTemp("", "hunklo-provider-check-")
 	if err != nil {
@@ -42,6 +51,9 @@ func InspectACP(ctx context.Context, cfg SessionConfig, method string, openTermi
 		switch {
 		case m.Agent != nil:
 			id := string(m.Agent.Id)
+			if !accountSignInMethod(id, m.Agent.Name) {
+				continue
+			}
 			result.Methods = append(result.Methods, ACPAuthMethod{ID: id, Name: m.Agent.Name})
 			if method != "" && method == id {
 				matched = true
@@ -49,6 +61,9 @@ func InspectACP(ctx context.Context, cfg SessionConfig, method string, openTermi
 			}
 		case m.Terminal != nil:
 			id := string(m.Terminal.Id)
+			if !accountSignInMethod(id, m.Terminal.Name) {
+				continue
+			}
 			result.Methods = append(result.Methods, ACPAuthMethod{ID: id, Name: m.Terminal.Name, Terminal: true})
 			if method != "" && method == id {
 				if openTerminal == nil || len(m.Terminal.Env) != 0 {
@@ -67,7 +82,8 @@ func InspectACP(ctx context.Context, cfg SessionConfig, method string, openTermi
 		return result, errors.New("Sign-in method is no longer available. Check the provider again")
 	}
 	caps := s.info.AgentCapabilities
-	if caps.Auth.Status != nil {
+	checkSessions := cfg.Antigravity && caps.SessionCapabilities.List != nil && !models
+	if !checkSessions && caps.Auth.Status != nil {
 		status, err := s.conn.UnstableAuthStatus(ctx, acp.UnstableAuthStatusRequest{})
 		if err != nil {
 			return result, err
@@ -78,7 +94,9 @@ func InspectACP(ctx context.Context, cfg SessionConfig, method string, openTermi
 		}
 	}
 	var options []acp.SessionConfigOption
-	if caps.SessionCapabilities.Options != nil {
+	if checkSessions {
+		_, err = s.conn.ListSessions(ctx, acp.ListSessionsRequest{Cwd: &dir})
+	} else if caps.SessionCapabilities.Options != nil {
 		res, callErr := s.conn.UnstableSessionOptions(ctx, acp.UnstableSessionOptionsRequest{Cwd: dir})
 		options, err = res.ConfigOptions, callErr
 	} else {
@@ -101,6 +119,21 @@ func InspectACP(ctx context.Context, cfg SessionConfig, method string, openTermi
 	if err != nil {
 		return result, err
 	}
-	_, result.Models = acpModelOptions(options)
+	if model := acpModelOption(options); model != nil {
+		result.DefaultModel = string(model.CurrentValue)
+		result.ModelNames = map[string]string{}
+		for _, opt := range selectOptions(model) {
+			id := string(opt.Value)
+			result.Models = append(result.Models, id)
+			result.ModelNames[id] = opt.Name
+		}
+	}
+	for _, opt := range options {
+		if sel := opt.Select; sel != nil && sel.Id == "thinking_level" {
+			for _, entry := range selectOptions(sel) {
+				result.Efforts = append(result.Efforts, string(entry.Value))
+			}
+		}
+	}
 	return result, nil
 }
