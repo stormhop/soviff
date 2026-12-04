@@ -1,0 +1,193 @@
+import { useEffect, useState } from "react";
+import { normalizeLanguage } from "./languages";
+import type {
+  HighlightLine,
+  HighlightRequest,
+  HighlightResponse,
+} from "./types";
+
+export { normalizeLanguage };
+
+const MAX_CACHE = 600;
+const cache = new Map<string, HighlightLine[]>();
+const inflight = new Map<string, Promise<HighlightLine[]>>();
+
+type PendingJob = {
+  resolve: (lines: HighlightLine[]) => void;
+  reject: (err: unknown) => void;
+};
+
+type WorkerSlot = {
+  worker: Worker;
+  pending: Map<number, PendingJob>;
+};
+
+let pool: WorkerSlot[] | null = null;
+let poolFailed = false;
+let nextRequestId = 1;
+let nextSlot = 0;
+
+function cacheKey(code: string, lang: string): string {
+  return `${lang}\0${code}`;
+}
+
+function setCached(key: string, lines: HighlightLine[]): void {
+  if (cache.has(key)) cache.delete(key);
+  cache.set(key, lines);
+  if (cache.size > MAX_CACHE) {
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
+}
+
+function getPool(): WorkerSlot[] | null {
+  if (poolFailed || typeof Worker === "undefined") return null;
+  if (pool) return pool;
+  try {
+    const count =
+      typeof navigator !== "undefined" &&
+      navigator.hardwareConcurrency &&
+      navigator.hardwareConcurrency <= 2
+        ? 1
+        : 2;
+    const slots: WorkerSlot[] = [];
+    for (let i = 0; i < count; i++) {
+      const worker = new Worker(
+        new URL("./highlight.worker.ts", import.meta.url),
+        {
+          type: "module",
+        },
+      );
+      const pending = new Map<number, PendingJob>();
+      worker.onmessage = (event: MessageEvent<HighlightResponse>) => {
+        const msg = event.data;
+        const job = pending.get(msg.id);
+        if (!job) return;
+        pending.delete(msg.id);
+        if ("error" in msg) {
+          job.reject(new Error(msg.error));
+        } else {
+          job.resolve(msg.lines);
+        }
+      };
+      worker.onerror = () => {
+        for (const job of pending.values()) {
+          job.reject(new Error("Highlight worker failed"));
+        }
+        pending.clear();
+      };
+      slots.push({ worker, pending });
+    }
+    pool = slots;
+    return pool;
+  } catch {
+    poolFailed = true;
+    return null;
+  }
+}
+
+function plainLines(code: string): HighlightLine[] {
+  return code.split("\n").map((line) => (line ? [{ content: line }] : []));
+}
+
+function runInWorker(code: string, lang: string): Promise<HighlightLine[]> {
+  const slots = getPool();
+  if (!slots || slots.length === 0) {
+    return Promise.resolve(plainLines(code));
+  }
+  const slot = slots[nextSlot % slots.length];
+  nextSlot = (nextSlot + 1) % slots.length;
+  const id = nextRequestId++;
+  return new Promise<HighlightLine[]>((resolve, reject) => {
+    slot.pending.set(id, { resolve, reject });
+    const req: HighlightRequest = { id, code, lang };
+    slot.worker.postMessage(req);
+  }).catch(() => plainLines(code));
+}
+
+function getCachedHighlight(
+  code: string,
+  rawLang: string,
+): HighlightLine[] | null {
+  const lang = normalizeLanguage(rawLang);
+  if (!code || lang === "text") return null;
+  const key = cacheKey(code, lang);
+  const hit = cache.get(key);
+  if (!hit) return null;
+  cache.delete(key);
+  cache.set(key, hit);
+  return hit;
+}
+
+function highlightLines(
+  code: string,
+  rawLang: string,
+): Promise<HighlightLine[]> {
+  const lang = normalizeLanguage(rawLang);
+  if (!code) return Promise.resolve([[]]);
+  if (lang === "text") {
+    return Promise.resolve(
+      code.split("\n").map((line) => (line ? [{ content: line }] : [])),
+    );
+  }
+  const key = cacheKey(code, lang);
+  const hit = getCachedHighlight(code, lang);
+  if (hit) return Promise.resolve(hit);
+  const existing = inflight.get(key);
+  if (existing) return existing;
+  const promise = runInWorker(code, lang)
+    .then((lines) => {
+      setCached(key, lines);
+      return lines;
+    })
+    .finally(() => {
+      inflight.delete(key);
+    });
+  inflight.set(key, promise);
+  return promise;
+}
+
+export function useHighlightedLines(
+  code: string,
+  rawLang: string,
+): HighlightLine[] | null {
+  const lang = normalizeLanguage(rawLang);
+  const key = cacheKey(code, lang);
+  const cached = getCachedHighlight(code, lang);
+  const [state, setState] = useState<{
+    key: string;
+    lang: string;
+    code: string;
+    lines: HighlightLine[];
+  } | null>(() => (cached ? { key, lang, code, lines: cached } : null));
+
+  useEffect(() => {
+    if (!code || lang === "text") {
+      setState(null);
+      return;
+    }
+    const hit = getCachedHighlight(code, lang);
+    if (hit) {
+      setState((prev) =>
+        prev?.key === key ? prev : { key, lang, code, lines: hit },
+      );
+      return;
+    }
+    let cancelled = false;
+    void highlightLines(code, lang).then((lines) => {
+      if (!cancelled) {
+        setState({ key, lang, code, lines });
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [key, code, lang]);
+
+  if (!code || lang === "text") return null;
+  if (cached) return cached;
+  if (!state) return null;
+  if (state.key === key) return state.lines;
+  if (state.lang === lang && code.startsWith(state.code)) return state.lines;
+  return null;
+}

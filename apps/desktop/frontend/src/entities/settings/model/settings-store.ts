@@ -1,11 +1,79 @@
+import type {OnboardingProgress} from "../../session/model/generated";
 import { create } from "zustand";
-import { useWorkspaceStore } from "../../workspace/model/workspace-store";
+import { useWorkspaceStore } from "../../ui-layout/model/ui-layout-store";
 import { api } from "../../../shared/api/client";
 import type { ApprovalMode } from "../../harness/model/types";
 import type { EditorTarget, FrameMode, ThemeMode } from "../../harness/model/ui-prefs";
 
 export type AppSettings = {
+  onboarding?: OnboardingProgress;
+ hostedReview:{sources:Record<string,boolean>;draft:boolean;open:boolean;template:boolean;jiraCasing:string};
+  hiddenStatusSegments: string[];
+  usageDetailed: boolean;
+  usageRemaining: boolean;
+  pollClaudeUsage: boolean;
+  promptCacheTimerEnabled: boolean;
+  promptCacheTtlMs:number;
+  checkAgentCliUpdates: boolean;
+  shareCodexHistory: boolean;
+terminalShellArgs:string;askBeforeClosingRunningTerminals:boolean;terminalLightTheme:string;terminalDarkTheme:string;
+  terminalShell: string;
+  terminalLimit: number;
+  terminalScrollback: number;
+  terminalFont: string;
+  terminalSize: number;
+  terminalWeight: string;
+  terminalLineHeight: number;
+  terminalCursor: string;
+  terminalBlink: boolean;
+  terminalGPU: boolean;
+  terminalLigatures: boolean;
+  terminalOptionAlt: boolean;
+  terminalCopySelect: boolean;
+  terminalRightPaste: boolean;
+  terminalFocusMouse: boolean;
+  terminalClipboard: boolean;
+  terminalTheme: string;
+  terminalInactiveOpacity: number;
+  terminalCursorOpacity: number;
+  terminalDarkColors: string;
+  terminalLightColors: string;
+  orchestrationEnabled: boolean;
+  maximumParallelWorkers: number;
+  workersInheritPermissions: boolean;
+  coordinatorApprovals: boolean;
+  chatQueueFollowups: boolean;
+  chatSendWithModifier: boolean;
+  chatAutoContinue: boolean;
+  agentPermissionDefault: string;
+  agentPermissionOverrides: Record<string, string>;
+  agentDefaultArgs: Record<string, string>;
+  disabledAgents: string[];
+  chatWidth: "comfortable" | "wide" | "full";
+  generatedChatTitles: boolean;
+  keepComputerAwake: string;
+  agentWorkspaceTrustEnabled: boolean;
+  shortcutOverrides: Record<string, string[][]>;
+  terminalShortcutPolicy: string;
+  autoCleanup: boolean;
+  deleteWorkspaceChats: boolean;
+  alwaysForceDelete: boolean;
+  cleanupMerged: boolean;
+  cleanupUnchanged: boolean;
+  cleanupUnchangedDays: number;
+  cleanupInactive: boolean;
+  cleanupInactiveDays: number;
+  cleanupAction: string;
+  cleanupKeepWhen: string;
+
+  newWorkspaceAgent?: string;
+  newWorkspaceMode?: ApprovalMode;
+  workspaceDirectory?: string;
+  defaultWorktreeName?: string;
+  branchPrefix?: string;
+  keepLocalMainUpToDate?: boolean;
   provider: string;
+  automaticAgent: boolean;
   mode: ApprovalMode;
   effort: string;
   worktree: boolean;
@@ -15,11 +83,35 @@ export type AppSettings = {
   themeMode: ThemeMode;
   frameMode: FrameMode;
   reviewLayout: "unified" | "split";
+  gitFileDiffLayout: "unified" | "split";
   dockLayout: "unified" | "split";
+  editorAutoSave: boolean;
+  editorAutoSaveDelayMs: number;
+  editorWordWrap: boolean;
+  editorMinimap: boolean;
+  editorFont: string;
+  editorSpellcheck: boolean;
+  editorFinalNewline: boolean;
+  markdownView: string;
+  collapseUnchanged: boolean;
   wrapLines: boolean;
   codeFontSize: number;
+  sourceControlGroupOrder?:string;
+  sourceControlCompareAgainstUpstream: boolean;
+  commitMessageRecipe?:string;
   pushAfter: boolean;
   collapseViewed: boolean;
+  notificationsEnabled: boolean;
+  suppressWhileFocused: boolean;
+  notifyBell: boolean;
+  notifyChecks: boolean;
+  browserHome:string; browserZoom:number; browserSearch:string; browserRouting:string; browserLabels:boolean;
+  showAutomations:boolean;
+  agentDashboard: boolean;
+  dashboardShowIdle: boolean;
+  notificationSound: string;
+  notificationVolume: number;
+  workspaceStatuses: string;
   notifyApproval: boolean;
   notifyDone: boolean;
   defaultEditor: EditorTarget;
@@ -51,20 +143,94 @@ export type MCPServer = {
 };
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
+  hiddenStatusSegments: [],
+  usageDetailed: false,
+  usageRemaining: false,
+  pollClaudeUsage: false,
+  promptCacheTimerEnabled: false,
+  promptCacheTtlMs: 300000,
+  checkAgentCliUpdates: true,
+  shareCodexHistory: true,
+terminalShellArgs:"-l",askBeforeClosingRunningTerminals:true,terminalLightTheme:"hunklo",terminalDarkTheme:"hunklo",
+  terminalShell: "",
+  terminalLimit: 0,
+  terminalScrollback: 10000,
+  terminalFont: "SF Mono, Menlo, Monaco, monospace",
+  terminalSize: 14,
+  terminalWeight: "500",
+  terminalLineHeight: 1.0,
+  terminalCursor: "block",
+  terminalBlink: true,
+  terminalGPU: true,
+  terminalLigatures: false,
+  terminalOptionAlt: true,
+  terminalCopySelect: false,
+  terminalRightPaste: false,
+  terminalFocusMouse: false,
+  terminalClipboard: false,
+  terminalTheme: "match",
+  terminalInactiveOpacity: 1,
+  terminalCursorOpacity: 1,
+  terminalDarkColors: "{}",
+  terminalLightColors: "{}",
+  orchestrationEnabled: false,
+  maximumParallelWorkers: 4,
+  workersInheritPermissions: true,
+  coordinatorApprovals: false,
+  chatQueueFollowups: true,
+  chatSendWithModifier: false,
+  chatAutoContinue: true,
+  agentPermissionDefault: "full-access",
+  agentPermissionOverrides: {},
+  agentDefaultArgs: {},
+  disabledAgents: [],
+  chatWidth: "comfortable",
+  sourceControlCompareAgainstUpstream: false,
+  generatedChatTitles: false,
+  keepComputerAwake: "off",
+  agentWorkspaceTrustEnabled: true,
+  shortcutOverrides: {},
+  terminalShortcutPolicy: "hunklo-first",
+  autoCleanup: false,
+  deleteWorkspaceChats: false,
+  alwaysForceDelete: false,
+  cleanupMerged: false,
+  cleanupUnchanged: false,
+  cleanupUnchangedDays: 1,
+  cleanupInactive: false,
+  cleanupInactiveDays: 30,
+  cleanupAction: "archive",
+  cleanupKeepWhen: "any-local-files",
+
   provider: "",
+  automaticAgent: false,
   mode: "auto",
   effort: "medium",
   worktree: false,
   retry: true,
   testCommand: "",
-  themeMode: "dark",
+  themeMode: "system",
   frameMode: "csd",
-  reviewLayout: "split",
+  reviewLayout: "unified",
+  gitFileDiffLayout: "unified",
   dockLayout: "unified",
+  editorAutoSave:false, editorAutoSaveDelayMs:1000, editorWordWrap:true, editorMinimap:false, editorFont:"", editorFinalNewline:false, editorSpellcheck:false, markdownView:"Rich", collapseUnchanged:false,
   wrapLines: false,
   codeFontSize: 12,
   pushAfter: false,
   collapseViewed: true,
+  notificationsEnabled: true,
+  suppressWhileFocused: true,
+  notifyBell: true,
+  notifyChecks: true,
+  hostedReview:{sources:{},draft:false,open:false,template:true,jiraCasing:"uppercase"},
+  browserHome:"",browserZoom:100,browserSearch:"Google",browserRouting:"hunklo",browserLabels:true,
+  showAutomations:true,
+  agentDashboard: true,
+  dashboardShowIdle: false,
+  notificationSound: "System Default",
+  notificationVolume: 80,
+  workspaceStatuses: "",
   notifyApproval: true,
   notifyDone: true,
   defaultEditor: "goland",
@@ -127,6 +293,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const run = pendingSave.then(async () => {
       try {
         const saved = await api<AppSettings>("settings/set", { patch });
+        if (("usageDetailed" in patch && !("usageDetailed" in saved)) ||
+            ("usageRemaining" in patch && !("usageRemaining" in saved))) {
+          throw new Error("Reopen Hunklo to use the updated usage panel.");
+        }
         confirmed = { ...DEFAULT_APP_SETTINGS, ...saved };
         return true;
       } catch (error) {

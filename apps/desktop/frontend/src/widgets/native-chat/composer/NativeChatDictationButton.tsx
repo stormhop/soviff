@@ -1,0 +1,154 @@
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Mic, Square } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { nativeWindow, osPlatform } from "../../../app/platform";
+import { api } from "../../../shared/api/client";
+
+type SpeechResult = { transcript: string };
+type SpeechRecognitionResult = {
+  isFinal: boolean;
+  readonly length: number;
+  readonly [index: number]: SpeechResult;
+};
+type SpeechRecognitionResultList = {
+  readonly length: number;
+  readonly [index: number]: SpeechRecognitionResult;
+};
+type SpeechRecognitionEvent = { resultIndex: number; results: SpeechRecognitionResultList };
+type SpeechRecognitionErrorEvent = { error: string };
+type SpeechRecognitionInstance = {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: SpeechRecognitionEvent) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEvent) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+};
+type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
+
+function speechRecognitionConstructor(): SpeechRecognitionConstructor | undefined {
+  const browserWindow = window as Window & {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  return browserWindow.SpeechRecognition || browserWindow.webkitSpeechRecognition;
+}
+
+function speechErrorMessage(error: string) {
+  if (error === "not-allowed" || error === "service-not-allowed")
+    return "Microphone access was denied. Allow microphone access and try again.";
+  if (error === "audio-capture") return "No microphone is available.";
+  if (error === "network") return "Speech recognition could not connect.";
+  if (error === "no-speech") return "No speech was recognized.";
+  return "Speech recognition stopped unexpectedly.";
+}
+
+export function NativeChatDictationButton({
+  inputRef,
+  insertTextRef,
+  disabled,
+  onError,
+}: {
+  inputRef: RefObject<HTMLElement | null>;
+  insertTextRef: RefObject<((text: string) => boolean) | null>;
+  disabled: boolean;
+  onError: (message: string) => void;
+}) {
+  const [active, setActive] = useState(false);
+  const recognition = useRef<SpeechRecognitionInstance | null>(null);
+  const native = nativeWindow && osPlatform === "mac";
+  const SpeechRecognition = native ? undefined : speechRecognitionConstructor();
+  const unavailable = !native && !SpeechRecognition;
+  const [starting, setStarting] = useState(false);
+
+  useEffect(
+    () => () => {
+      const current = recognition.current;
+      recognition.current = null;
+      if (current) {
+        current.onresult = null;
+        current.onend = null;
+        current.onerror = null;
+        current.abort();
+      }
+    },
+    [],
+  );
+
+  async function toggle() {
+    if (recognition.current) {
+      recognition.current.stop();
+      return;
+    }
+    inputRef.current?.focus();
+    if (SpeechRecognition) {
+      const current = new SpeechRecognition();
+      current.continuous = true;
+      current.interimResults = false;
+      current.lang = navigator.language || "en-US";
+      current.onresult = (event) => {
+        for (let index = event.resultIndex; index < event.results.length; index += 1) {
+          const result = event.results[index];
+          if (result.isFinal) insertTextRef.current?.(result[0].transcript);
+        }
+      };
+      current.onerror = (event) => {
+        if (recognition.current !== current) return;
+        recognition.current = null;
+        setActive(false);
+        onError(speechErrorMessage(event.error));
+      };
+      current.onend = () => {
+        if (recognition.current !== current) return;
+        recognition.current = null;
+        setActive(false);
+      };
+      try {
+        recognition.current = current;
+        current.start();
+        setActive(true);
+      } catch (error) {
+        recognition.current = null;
+        setActive(false);
+        onError(error instanceof Error ? error.message : "Could not start speech recognition.");
+      }
+      return;
+    }
+    if (!native || starting) return;
+    setStarting(true);
+    try {
+      await api("system/dictation/start");
+    } catch (error) {
+      onError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  return (
+    <Button
+      type="button"
+      variant={active ? "secondary" : "ghost"}
+      size="icon-sm"
+      aria-label={active ? "Stop dictation" : "Start dictation"}
+      aria-pressed={active}
+      title={
+        unavailable
+          ? "Dictation is unavailable in this browser"
+          : native
+            ? "Start macOS Dictation"
+            : active
+              ? "Stop dictation"
+              : "Start dictation"
+      }
+      disabled={disabled || unavailable || starting}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => void toggle()}
+    >
+      {active ? <Square className="size-3.5 fill-current" /> : <Mic className="size-4" />}
+    </Button>
+  );
+}

@@ -267,6 +267,62 @@ describe("threads normalized event reducer", () => {
     expect(selectRepoThreads(state, "/repo/a").map((t) => t.id)).toEqual(["t-old", "t-new"]);
   });
 
+  it("keeps finished archived threads in the sidebar list and event stream", () => {
+    let state = hydrateThreadListState(createInitialThreadsNormalizedState(), "/repo/a", {
+      seq: 4,
+      threads: [
+        makeThread({ id: "finished", archived: true, outcome: "merged" }),
+        makeThread({ id: "archived", archived: true }),
+      ],
+    });
+    expect(selectRepoThreads(state, "/repo/a").map((thread) => thread.id)).toEqual(["finished"]);
+
+    state = reduceThreadsEvent(state, {
+      seq: 5,
+      threadId: "finished",
+      type: "thread.updated",
+      time: "2026-12-01T12:00:00Z",
+      data: makeThread({ id: "finished", archived: true, outcome: "kept" }),
+    });
+    expect(selectRepoThreads(state, "/repo/a").map((thread) => thread.id)).toEqual(["finished"]);
+
+    state = reduceThreadsEvent(state, {
+      seq: 6,
+      threadId: "finished",
+      type: "thread.updated",
+      time: "2026-12-01T12:00:00Z",
+      data: makeThread({ id: "finished", archived: true }),
+    });
+    expect(selectRepoThreads(state, "/repo/a")).toEqual([]);
+  });
+
+  it("prunes stale deleted threads for the hydrated repo during list hydration", () => {
+    let state = reduceThreadsEvent(createInitialThreadsNormalizedState(), {
+      seq: 3,
+      threadId: "t-deleted",
+      type: "thread.created",
+      time: "2026-12-01T10:00:00Z",
+      data: makeThread({ id: "t-deleted", repo: "/repo/a", status: "running" }),
+    });
+    state = reduceThreadsEvent(state, {
+      seq: 4,
+      threadId: "t-other",
+      type: "thread.created",
+      time: "2026-12-01T10:01:00Z",
+      data: makeThread({ id: "t-other", repo: "/repo/b" }),
+    });
+
+    state = hydrateThreadListState(state, "/repo/a", {
+      seq: 10,
+      threads: [makeThread({ id: "t-alive", repo: "/repo/a" })],
+    });
+
+    expect(state.threadsById["t-deleted"]).toBeUndefined();
+    expect(state.threadsById["t-alive"]).toBeDefined();
+    expect(state.threadsById["t-other"]).toBeDefined();
+    expect(selectRepoThreads(state, "/repo/a").map((t) => t.id)).toEqual(["t-alive"]);
+  });
+
   it("triggers automatic catch-up fetch in store when event detects missing item", async () => {
     const caughtUpSnap: ThreadSnapshot = {
       thread: makeThread({ title: "Caught up" }),
@@ -312,5 +368,17 @@ describe("threads normalized event reducer", () => {
 
     expect(useThreadsStore.getState().needsCatchUp.t1).toBeUndefined();
     expect(useThreadsStore.getState().itemsById["item-99"]).toBeDefined();
+  });
+});
+
+it("reflects queue edits, ordering and delivery to the active turn",()=>{
+  const state=createInitialThreadsNormalizedState();
+  const turn=makeTurn(), thread=makeThread();
+  let next=hydrateThreadSnapshotState(state,{thread,turns:[turn],items:[],queue:[],approvals:[],checkpoints:[],seq:1});
+  const q=(id:string,prompt:string)=>({id,prompt,threadId:thread.id,createdAt:thread.createdAt});
+  const updates=[[q("a","first"),q("b","second")],[q("b","edited"),q("a","first")],[q("a","first")]];
+  updates.forEach((data,i)=>{
+    next=reduceThreadsEvent(next,{type:"queue.updated",threadId:thread.id,seq:i+2,time:thread.createdAt,data});
+    expect(next.queueByThread[thread.id]).toEqual(data);
   });
 });

@@ -1,0 +1,251 @@
+@reference "../../app/styles/main.css";
+
+.hk-window .ml-auto {
+  @apply ml-auto;
+}
+.hk-window .grow {
+  @apply flex-1 min-w-0;
+}
+.hk-window svg.i {
+  @apply flex-none w-4 h-4;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hk-window svg.i.s12 {
+  @apply w-3 h-3;
+}
+.hk-window svg.i.s14 {
+  @apply w-3.5 h-3.5;
+}
+.hk-window svg.i.s18 {
+  @apply w-4.5 h-4.5;
+}
+.hk-window .ib {
+  @apply inline-grid place-items-center flex-none relative w-7 h-7 rounded-sm text-muted-foreground;
+  transition:
+    background 120ms,
+    color 120ms;
+}
+.hk-window .ib:hover {
+  @apply bg-accent text-foreground;
+}
+.hk-window .ib.on {
+  @apply bg-worktree-sidebar-accent text-foreground;
+}
+.hk-window .ib.sm {
+  @apply w-6 h-6;
+  border-radius: 5px;
+}
+.hk-window .btn {
+  @apply inline-flex items-center justify-center font-medium whitespace-nowrap flex-none gap-1.5 h-7 rounded-sm text-foreground bg-worktree-sidebar-accent;
+  padding: 0 10px;
+  font-size: 0.75rem;
+  transition:
+    background 120ms,
+    color 120ms,
+    box-shadow 120ms;
+}
+.hk-window .btn:hover {
+  @apply bg-input;
+}
+.hk-window .btn.ghost {
+  @apply text-muted-foreground;
+  background: transparent;
+}
+.hk-window .btn.ghost:hover {
+  @apply bg-accent text-foreground;
+}
+.hk-window .btn.outline {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--input);
+}
+.hk-window .btn.outline:hover {
+  @apply bg-accent;
+}
+.hk-window .btn.primary {
+  @apply bg-primary text-primary-foreground;
+}
+.hk-window .btn.primary:hover {
+  filter: brightness(1.08);
+}
+.hk-window .btn.accent {
+  @apply bg-callout-note;
+  color: #fff;
+}
+.hk-window .btn.accent:hover {
+  filter: brightness(1.1);
+}
+.hk-window .btn.danger {
+  @apply text-destructive;
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+}
+.hk-window .btn.lg {
+  @apply h-8.5 rounded-md;
+  padding: 0 14px;
+  font-size: 0.8125rem;
+}
+.hk-window .btn.sm {
+  @apply h-6;
+  padding: 0 8px;
+  font-size: 0.75rem;
+  border-radius: 5px;
+}
+.hk-window .btn[disabled] {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.hk-window code {
+  font-variant-ligatures: none;
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0;
+}
+.hk-window .mono {
+  @apply font-mono;
+  font-variant-ligatures: none;
+  font-feature-settings:
+    "liga" 0,
+    "calt" 0;
+  font-size: 0.75rem;
+}
+.hk-window .num {
+  font-variant-numeric: tabular-nums;
+}
+.hk-window .add {
+  @apply text-status-success;
+}
+.hk-window .deletions {
+  @apply text-destructive;
+}
+.hk-window .chip {
+  @apply inline-flex items-center whitespace-nowrap overflow-hidden h-5.5 text-muted-foreground bg-accent;
+  gap: 5px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 0.75rem;
+  max-width: 100%;
+}
+.hk-window .chip.accent {
+  @apply text-accent bg-worktree-sidebar-accent;
+}
+.hk-window .chip.amber {
+  @apply text-status-warning-foreground bg-status-warning-background;
+}
+.hk-window .chip.green {
+  @apply text-status-success bg-status-success-background;
+}
+.hk-window .chip.red {
+  @apply text-destructive;
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+}
+.hk-window .chip.violet {
+  @apply text-callout-important;
+  background: color-mix(in srgb, var(--callout-important) 12%, transparent);
+}
+.hk-window .attach-chip {
+  @apply inline-flex items-center gap-1.5 h-6 bg-accent text-muted-foreground;
+  padding: 0 4px 0 8px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: 0.75rem;
+}
+.hk-window .attach-chip .ib {
+  @apply w-4.5 h-4.5;
+}
+.hk-window .shiki-tok {
+  color: var(--shiki-dark, inherit);
+}
+:root:not(.dark) .hk-window .shiki-tok {
+  color: var(--shiki-light, inherit);
+}
+.hk-window .text-input {
+  @apply min-w-0 h-7.5 rounded-sm bg-chat-composer-surface;
+  padding: 0 10px;
+  border: 1px solid var(--input);
+  outline: none;
+  font-size: 0.75rem;
+}
+.hk-window .text-input:focus {
+  @apply border-ring;
+  box-shadow: 0 0 0 3px var(--worktree-sidebar-accent);
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+}
+.hk-window .modal {
+  @apply overflow-hidden w-140 bg-popover;
+  max-width: calc(100% - 40px);
+  border-radius: 14px;
+  box-shadow: var(--shadow-floating);
+  animation: pop-in 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+.hk-window .modal-head {
+  @apply flex items-center gap-2.5;
+  padding: 16px 18px 0;
+}
+.hk-window .modal-head h2 {
+  @apply m-0 font-semibold flex-1;
+  font-size: 0.875rem;
+}
+.hk-window .modal-body {
+  @apply flex flex-col gap-3.5;
+  padding: 14px 18px;
+}
+.hk-window .modal-foot {
+  @apply flex justify-end gap-2;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+}
+.hk-window .text-input:focus-visible {
+  outline: none;
+}
+.hk-window input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.hk-window input[type="number"]::-webkit-inner-spin-button,
+.hk-window input[type="number"]::-webkit-outer-spin-button {
+  @apply m-0;
+  -webkit-appearance: none;
+}
+.hk-window .diff-stat {
+  @apply inline-flex whitespace-nowrap items-baseline gap-1;
+  font-variant-numeric: tabular-nums;
+}
+.hk-window .text-xs {
+  font-size: 0.75rem;
+}
+.hk-window .pause-strip {
+  @apply w-full;
+  padding: 0 24px 8px;
+  max-width: 720px;
+  margin: 0 auto;
+}
+.hk-window .anim-height {
+  @apply grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0s linear 220ms;
+}
+.hk-window .anim-height.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0s linear 0s;
+}
+.hk-window .anim-height-inner {
+  @apply overflow-hidden min-h-0;
+}

@@ -1,0 +1,175 @@
+import { create } from "zustand";
+
+function readStorage(key: string): string | null {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string) {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(key, value);
+  } catch {}
+}
+
+function readInitialDockOpen(): boolean {
+  const stored = readStorage("split-diff-open");
+  if (stored !== null) return stored === "true";
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    return window.matchMedia("(min-width: 1180px)").matches;
+  }
+  return true;
+}
+
+const compactReview = typeof window !== "undefined" && window.matchMedia
+  ? window.matchMedia("(max-width: 1023px)")
+  : null;
+
+function commitPanelKey() {
+  return compactReview?.matches ? "hk-rv-commit-compact" : "hk-rv-commit";
+}
+
+function readCommitPanel() {
+  const saved = readStorage(commitPanelKey());
+  return saved === null ? !compactReview?.matches : saved === "true";
+}
+
+type WorkspaceState = {
+  initializing: boolean;
+  recent: string[];
+  activeRepo: string;
+  taskSourceRepo: string;
+  sourceBranch: string;
+  sidebarOpen: boolean;
+  sidebarWidth: number;
+  dockOpen: boolean;
+  dockWidth: number;
+  treeWidth: number;
+  commitOpen: boolean;
+  paletteOpen: boolean;
+  revisionsOpen: boolean;
+  toast: string;
+  undoToasts: import("../../../shared/ui/ToastNotifications").ToastItem[];
+  addUndoToast: (item: import("../../../shared/ui/ToastNotifications").ToastItem) => void;
+  dismissUndoToast: (id: string) => void;
+  welcomePath: string;
+  initFolder: string;
+  welcomeBusy: boolean;
+  welcomeError: string;
+  setInitializing: (v: boolean) => void;
+  setRecent: (list: string[]) => void;
+  rememberRepo: (repo: string) => void;
+  setActiveRepo: (repo: string) => void;
+  setTaskSourceRepo: (repo: string) => void;
+  setSourceBranch: (branch: string) => void;
+  setSidebarOpen: (v: boolean) => void;
+  toggleSidebar: () => void;
+  setSidebarWidth: (w: number) => void;
+  setDockOpen: (v: boolean) => void;
+  toggleDock: () => void;
+  setDockWidth: (w: number) => void;
+  setTreeWidth: (w: number) => void;
+  setCommitOpen: (v: boolean) => void;
+  toggleCommitOpen: () => void;
+  setPaletteOpen: (v: boolean) => void;
+  togglePalette: () => void;
+  setRevisionsOpen: (v: boolean) => void;
+  setToast: (msg: string) => void;
+  setWelcomePath: (path: string) => void;
+  setInitFolder: (folder: string) => void;
+  setWelcomeBusy: (busy: boolean) => void;
+  setWelcomeError: (err: string) => void;
+};
+
+export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
+  initializing: true,
+  recent: [],
+  activeRepo: "",
+  taskSourceRepo: "",
+  sourceBranch: "",
+  sidebarOpen: readStorage("hk-sidebar") !== "false",
+  sidebarWidth: Number(readStorage("hk-sidebar-w")) || 280,
+  dockOpen: readInitialDockOpen(),
+  dockWidth: Number(readStorage("hk-dock-w")) || 350,
+  treeWidth: Number(readStorage("hk-tree-w")) || 280,
+  commitOpen: readCommitPanel(),
+  paletteOpen: false,
+  revisionsOpen: false,
+  toast: "",
+  undoToasts: [],
+  addUndoToast: (item) => set((state) => ({ undoToasts: [...state.undoToasts, item] })),
+  dismissUndoToast: (id) => set((state) => ({ undoToasts: state.undoToasts.filter((item) => item.id !== id) })),
+  welcomePath: "",
+  initFolder: "",
+  welcomeBusy: false,
+  welcomeError: "",
+  setInitializing: (initializing) => set({ initializing }),
+  setRecent: (recent) => set({ recent }),
+  rememberRepo: (repo) =>
+    set((state) => ({
+      recent: repo ? [repo, ...state.recent.filter((p) => p !== repo)].slice(0, 8) : state.recent,
+    })),
+  setActiveRepo: (activeRepo) => set({ activeRepo }),
+  setTaskSourceRepo: (taskSourceRepo) => set({ taskSourceRepo }),
+  setSourceBranch: (sourceBranch) => set({ sourceBranch }),
+  setSidebarOpen: (sidebarOpen) => {
+    writeStorage("hk-sidebar", String(sidebarOpen));
+    set({ sidebarOpen });
+  },
+  toggleSidebar: () => {
+    const next = !get().sidebarOpen;
+    writeStorage("hk-sidebar", String(next));
+    set({ sidebarOpen: next });
+  },
+  setSidebarWidth: (sidebarWidth) => {
+    writeStorage("hk-sidebar-w", String(sidebarWidth));
+    set({ sidebarWidth });
+  },
+  setDockOpen: (dockOpen) => {
+    writeStorage("split-diff-open", String(dockOpen));
+    set({ dockOpen });
+  },
+  toggleDock: () => {
+    get().setDockOpen(!get().dockOpen);
+  },
+  setDockWidth: (dockWidth) => {
+    writeStorage("hk-dock-w", String(dockWidth));
+    set({ dockWidth });
+  },
+  setTreeWidth: (treeWidth) => {
+    writeStorage("hk-tree-w", String(treeWidth));
+    set({ treeWidth });
+  },
+  setCommitOpen: (commitOpen) => {
+    writeStorage(commitPanelKey(), String(commitOpen));
+    set({ commitOpen });
+  },
+  toggleCommitOpen: () => {
+    const next = !get().commitOpen;
+    writeStorage(commitPanelKey(), String(next));
+    set({ commitOpen: next });
+  },
+  setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
+  togglePalette: () => set((state) => ({ paletteOpen: !state.paletteOpen })),
+  setRevisionsOpen: (revisionsOpen) => set({ revisionsOpen }),
+  setToast: (toast) => set({ toast }),
+  setWelcomePath: (welcomePath) => set({ welcomePath }),
+  setInitFolder: (initFolder) => set({ initFolder }),
+  setWelcomeBusy: (welcomeBusy) => set({ welcomeBusy }),
+  setWelcomeError: (welcomeError) => set({ welcomeError }),
+}));
+
+compactReview?.addEventListener("change", () => {
+  useWorkspaceStore.setState({ commitOpen: readCommitPanel() });
+});
+
+export function selectProjects(state: Pick<WorkspaceState, "activeRepo" | "recent">): string[] {
+  const list: string[] = [];
+  if (state.activeRepo) list.push(state.activeRepo);
+  for (const r of state.recent) {
+    if (r && !list.includes(r)) list.push(r);
+  }
+  return list;
+}

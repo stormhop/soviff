@@ -1,16 +1,27 @@
+import { showAdmission } from "../../pages/onboarding/admission";
+import { workspaceViewCommands } from "./workspace-views";
+import {
+  toggleNavigationPalette,
+  useNavigationPalette,
+} from "./navigation-palette";
+import { showRightPanel } from "../../entities/workspace/model/workspace-actions";
+import { tabCommands } from "./tab-commands";
+import { openNewWorkspace } from "./new-workspace";
 import { osPlatform } from "../../app/platform";
 import { useReviewStore } from "../../entities/diff/model/review-store";
-import { resolveLightTheme, useSettingsStore } from "../../entities/settings/model/settings-store";
+import {
+  resolveLightTheme,
+  useSettingsStore,
+} from "../../entities/settings/model/settings-store";
 import {
   attachCurrentDiffToComposer,
   openCommitPanel,
   openSettingsScreen,
-  openWelcomeScreen,
   refreshCurrentWorkspace,
   showChangesScreen,
   startNewThread,
 } from "../../entities/workspace/model/workspace-actions";
-import { useWorkspaceStore } from "../../entities/workspace/model/workspace-store";
+import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useRouterStore } from "../router/hash-router";
 import { createCommandRegistry } from "./registry";
 import type { CommandContext, CommandDefinition } from "./types";
@@ -20,10 +31,17 @@ export function readCommandContext(): CommandContext {
   const ws = useWorkspaceStore.getState();
   const rev = useReviewStore.getState();
   const settingsState = useSettingsStore.getState();
-  const light = resolveLightTheme(settingsState.settings.themeMode, settingsState.systemLight);
+  const light = resolveLightTheme(
+    settingsState.settings.themeMode,
+    settingsState.systemLight,
+  );
   const dialogOpen =
     typeof document !== "undefined" &&
-    Boolean(document.querySelector('[role="dialog"]:not(.palette), dialog[open]'));
+    Boolean(
+      document.querySelector(
+        '[role="dialog"]:not(.palette), [role="alertdialog"], [role="menu"], dialog[open]',
+      ),
+    );
   return {
     screen: route.screen,
     activeRepo: ws.activeRepo,
@@ -38,7 +56,21 @@ export function readCommandContext(): CommandContext {
   };
 }
 
-export const APP_COMMANDS: CommandDefinition[] = [
+const APP_COMMANDS: CommandDefinition[] = [
+  ...tabCommands,
+  ...workspaceViewCommands,
+  ...[
+    ["Explorer", "E"],
+    ["Source Control", "G"],
+    ["Checks", "K"],
+  ].map(([title, key]): CommandDefinition => ({
+    id: "panel-" + key.toLowerCase(),
+    title,
+    group: "View",
+    shortcut: ["mod", "shift", key],
+    enabled: (ctx) => ctx.screen === "workspaces" && !ctx.dialogOpen,
+    run: () => showRightPanel(title),
+  })),
   {
     id: "command-palette",
     title: "Command palette",
@@ -48,17 +80,35 @@ export const APP_COMMANDS: CommandDefinition[] = [
     shortcut: ["mod", "K"],
     showInPalette: false,
     enabled: () => true,
-    run: () => useWorkspaceStore.getState().togglePalette(),
+    run: () => {
+      useNavigationPalette.setState({ mode: null });
+      useWorkspaceStore.getState().togglePalette();
+    },
   },
   {
-    id: "new-thread",
-    title: "New thread",
+    id: "new-workspace",
+    title: "Create Worktree",
     group: "Actions",
     menu: "File",
     icon: "compose",
     shortcut: ["mod", "N"],
     enabled: (ctx) => !ctx.dialogOpen,
-    run: () => startNewThread(),
+    run: () => openNewWorkspace(),
+  },
+  {
+    id: "new-thread",
+    title: "New chat",
+    group: "Actions",
+    icon: "compose",
+    showInPalette: false,
+    enabled: (ctx) => !ctx.dialogOpen,
+    run: () => {
+      if (document.querySelector("[data-workspace-layout]"))
+        window.dispatchEvent(
+          new CustomEvent("workspace-tab-command", { detail: "new-chat" }),
+        );
+      else return startNewThread();
+    },
   },
   {
     id: "open-project",
@@ -68,7 +118,77 @@ export const APP_COMMANDS: CommandDefinition[] = [
     icon: "folder",
     shortcut: ["mod", "O"],
     enabled: (ctx) => !ctx.dialogOpen,
-    run: () => openWelcomeScreen(),
+    run: () => showAdmission("existing"),
+  },
+  {
+    id: "jump-palette",
+    title: "Jump to…",
+    group: "Navigation",
+    icon: "search",
+    shortcut: ["mod", "J"],
+    enabled: (ctx) =>
+      !ctx.dialogOpen ||
+      ctx.paletteOpen ||
+      !!useNavigationPalette.getState().mode,
+    run: () => toggleNavigationPalette("jump"),
+  },
+  {
+    id: "quick-open",
+    title: "Go to file…",
+    group: "Navigation",
+    shortcut: ["mod", "P"],
+    enabled: (ctx) =>
+      ctx.screen === "workspaces" &&
+      Boolean(document.querySelector("[data-workspace-layout]")) &&
+      (!ctx.dialogOpen ||
+        ctx.paletteOpen ||
+        !!useNavigationPalette.getState().mode),
+    run: () => toggleNavigationPalette("quick"),
+  },
+  ...Array.from({ length: 6 }, (_, i): CommandDefinition => ({
+    id: "jump-" + (i + 1),
+    title: "Jump to recent session " + (i + 1),
+    group: "Navigation",
+    showInPalette: false,
+    shortcut: ["mod", String(i + 1)],
+    enabled: (ctx) =>
+      !ctx.dialogOpen || useNavigationPalette.getState().mode === "jump",
+    run: () => {
+      window.dispatchEvent(new CustomEvent("jump-digit", { detail: i + 1 }));
+    },
+  })),
+  ...[
+    ["terminal", "New Terminal Tab"],
+    ["markdown", "New Markdown File"],
+    ["browser", "New Browser Tab"],
+    ["browser-right", "New Browser Tab in Right Split"],
+    ["split-down", "Split Chat Down"],
+    ["changes", "View All Changes"],
+  ].map(([id, title]): CommandDefinition => ({
+    id: "workspace-" + id,
+    title,
+    group: "Actions",
+    enabled: (ctx) =>
+      ctx.screen === "workspaces" &&
+      !ctx.dialogOpen &&
+      Boolean(document.querySelector("[data-workspace-layout]")),
+    run: () => {
+      window.dispatchEvent(
+        new CustomEvent("workspace-tab-command", { detail: id }),
+      );
+    },
+  })),
+  {
+    id: "add-quick-command",
+    title: "Add Quick Command",
+    group: "Actions",
+    enabled: (ctx) => !ctx.dialogOpen,
+    run: () =>
+      useRouterStore.getState().navigate({
+        screen: "settings",
+        settingsSection: "quick-commands",
+        target: "add-command",
+      }),
   },
   {
     id: "toggle-sidebar",
@@ -82,12 +202,12 @@ export const APP_COMMANDS: CommandDefinition[] = [
   },
   {
     id: "toggle-dock",
-    title: "Toggle session panel",
+    title: "Toggle right sidebar",
     group: "Actions",
     menu: "View",
     icon: "panelRight",
-    shortcut: ["mod", "D"],
-    enabled: (ctx) => !ctx.dialogOpen && ctx.screen === "agent",
+    shortcut: ["mod", "alt", "B"],
+    enabled: (ctx) => !ctx.dialogOpen && ctx.screen === "workspaces",
     run: () => useWorkspaceStore.getState().toggleDock(),
   },
   {
@@ -95,10 +215,10 @@ export const APP_COMMANDS: CommandDefinition[] = [
     title: "Agent workspace",
     group: "Navigation",
     icon: "compose",
-    shortcut: ["mod", "1"],
+
     showInPalette: false,
     enabled: (ctx) => !ctx.dialogOpen && Boolean(ctx.activeRepo),
-    run: () => useRouterStore.getState().navigate({ screen: "agent" }),
+    run: () => useRouterStore.getState().navigate({ screen: "workspaces" }),
   },
   {
     id: "open-review",
@@ -107,7 +227,7 @@ export const APP_COMMANDS: CommandDefinition[] = [
     menu: "View",
     icon: "diff",
     shortcut: ["shift", "mod", "D"],
-    altShortcuts: [["mod", "2"]],
+
     enabled: (ctx) => !ctx.dialogOpen && Boolean(ctx.activeRepo),
     run: () => showChangesScreen(),
   },
@@ -151,17 +271,20 @@ export const APP_COMMANDS: CommandDefinition[] = [
   },
   {
     id: "open-settings",
-    title: "Settings & Providers",
+    title: "Open Settings…",
     group: "Actions",
     menu: "File",
     icon: "settings",
     shortcut: ["mod", ","],
     enabled: (ctx) => !ctx.dialogOpen,
-    run: () => openSettingsScreen("providers"),
+    run: () => openSettingsScreen("general"),
   },
 ];
 
-export const commandRegistry = createCommandRegistry(APP_COMMANDS);
+export const commandRegistry = createCommandRegistry(
+  APP_COMMANDS,
+  () => useSettingsStore.getState().settings.shortcutOverrides,
+);
 
 export function runCommand(id: string): boolean {
   return commandRegistry.execute(id, readCommandContext());
@@ -171,22 +294,16 @@ export function getCommandShortcut(id: string): string[] | undefined {
   return commandRegistry.get(id)?.shortcut;
 }
 
-export function getCommandShortcutAttr(id: string): string | undefined {
-  return commandRegistry.get(id)?.shortcut?.join(",");
-}
-
 export function handleGlobalCommandKey(event: KeyboardEvent): boolean {
   const ctx = readCommandContext();
-  if (ctx.paletteOpen) {
-    const paletteCmd = commandRegistry.get("command-palette");
-    if (paletteCmd && commandRegistry.matchKeyEvent(event, ctx, osPlatform)?.id === "command-palette") {
-      event.preventDefault();
-      void paletteCmd.run(ctx);
-      return true;
-    }
-    return false;
-  }
   const matched = commandRegistry.matchKeyEvent(event, ctx, osPlatform);
+  if (
+    ctx.paletteOpen &&
+    !["command-palette", "jump-palette", "quick-open"].includes(
+      matched?.id ?? "",
+    )
+  )
+    return false;
   if (!matched) return false;
   event.preventDefault();
   void matched.run(ctx);

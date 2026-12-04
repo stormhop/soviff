@@ -1,0 +1,47 @@
+.terminal-pane {
+  position: relative;
+  overflow: hidden;
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.terminal-mount {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+.terminal-grid {
+  height: calc(100% - 8px);
+  width: calc(100% - 8px);
+  min-height: 0;
+  min-width: 0;
+  padding: 4px;
+  box-sizing: content-box;
+  contain: paint;
+}
+.terminal-grid .xterm {
+  height: 100%;
+}
+.terminal-grid .xterm-viewport {
+  overflow-y: scroll;
+}
+.terminal-grid .xterm:not(.allow-transparency) .xterm-viewport {
+  background-color: transparent;
+}
+.terminal-grid .xterm-screen {
+  forced-color-adjust: none;
+}
+.terminal-grid .xterm-slider {
+  border-radius: 4px;
+}
+.terminal-status,
+.terminal-context {
+  position: absolute;
+  background: var(--popover);
+  padding: 6px;
+  z-index: 2;
+  bottom: 8px;
+  right: 8px;
+}

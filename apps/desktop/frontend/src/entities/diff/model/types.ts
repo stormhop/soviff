@@ -15,6 +15,7 @@ export type Diff = {
   added: number;
   deleted: number;
   canEdit?: boolean;
+  canSelectHunks?: boolean;
 };
 
 export type Comment = {
@@ -29,6 +30,7 @@ export type Comment = {
 };
 
 export type FileEntry = {
+  submodule?: boolean;
   path: string;
   status: string;
   previousPath?: string;

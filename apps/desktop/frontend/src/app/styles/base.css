@@ -1,61 +1,102 @@
-:root {
-  --font-sans: var(--font-mac);
-  font-family: var(--font-sans);
-  font-size: var(--fs-13);
-  font-synthesis: none;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  --chrome: var(--bg-chrome);
-  --panel: var(--bg-sidebar);
-  --bg: var(--bg-canvas);
-  --surface: var(--bg-raised);
-  --elevated: var(--bg-overlay);
-  --hover-strong: var(--active);
-  --border: var(--line);
-  --border-strong: var(--line-strong);
-  --text: var(--fg);
-  --muted: var(--fg-2);
-  --subtle: var(--fg-3);
-  --blue: var(--accent);
-  --selection: var(--selected);
-  --agent-accent: var(--accent);
-  --agent-accent-soft: var(--accent-soft);
-  --cta-bg: var(--cta);
-  --cta-text: var(--cta-fg);
-  --cta-hover: var(--cta);
-  --radius-sm: var(--r-sm);
-  --radius-md: var(--r-md);
-  --radius-lg: var(--r-lg);
-  --radius-xl: var(--r-xl);
-  --shadow: var(--shadow-win);
-  --shadow-sm: var(--shadow-pop);
-  --shadow-popover: var(--shadow-pop);
-
-  color: var(--fg);
-  background: var(--bg-canvas);
-}
+@reference "./main.css";
 
 * {
-  box-sizing: border-box;
+  overscroll-behavior-y: none;
 }
 
-input,
-textarea,
-select {
-  font: inherit;
-  color: inherit;
+html,
+body,
+#root {
+  @apply h-full m-0 overflow-hidden;
 }
-
-button {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
+@media (prefers-reduced-motion: reduce) {
+  .hk-window *,
+  .hk-window *::before,
+  .hk-window *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
-
+@keyframes hk-vt-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes hk-vt-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes hk-vt-forward-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+}
+@keyframes hk-vt-forward-in {
+  from {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes hk-vt-back-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+}
+@keyframes hk-vt-back-in {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+::view-transition-old(root) {
+  animation: hk-vt-fade-out 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+::view-transition-new(root) {
+  animation: hk-vt-fade-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+[data-vt="forward"]::view-transition-old(root) {
+  animation: hk-vt-forward-out 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+[data-vt="forward"]::view-transition-new(root) {
+  animation: hk-vt-forward-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+[data-vt="back"]::view-transition-old(root) {
+  animation: hk-vt-back-out 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+[data-vt="back"]::view-transition-new(root) {
+  animation: hk-vt-back-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+}
 svg {
   flex-shrink: 0;
 }
@@ -64,50 +105,17 @@ svg {
   display: none !important;
 }
 
-.agent-stage {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-
-.agent-workspace {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-}
-
-.agent-main {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  background: var(--bg-canvas);
-}
-
-.workspace-loading {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-2);
-  color: var(--fg-2);
-  font-size: var(--fs-13);
-}
-
 .error-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin: 10px var(--sp-6) 0;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-md);
-  background: var(--red-soft);
-  color: var(--red);
-  font-size: var(--fs-12);
+  margin: 10px 24px 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+  color: var(--destructive);
+  font-size: 0.75rem;
 }
 
 .agent-active-link {
@@ -115,15 +123,15 @@ svg {
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border-radius: var(--r-md);
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: var(--fs-12);
+  border-radius: var(--radius-md);
+  background: var(--worktree-sidebar-accent);
+  color: var(--callout-note);
+  font-size: 0.75rem;
   font-weight: 500;
 }
 
 .agent-active-link:hover {
-  background: var(--selected);
+  background: var(--worktree-sidebar-accent);
 }
 
 .rotating {
@@ -134,55 +142,6 @@ svg {
   to {
     transform: rotate(360deg);
   }
-}
-
-.provider-page .button,
-.provider-settings-shell .button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: var(--ctl-h);
-  padding: 0 10px;
-  border-radius: var(--r-sm);
-  font-size: var(--fs-12);
-  font-weight: 500;
-  color: var(--fg);
-  background: var(--active);
-  white-space: nowrap;
-}
-
-.provider-page .button:hover:not(:disabled),
-.provider-settings-shell .button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.13);
-}
-
-.provider-page .button.primary,
-.provider-settings-shell .button.primary {
-  background: var(--cta);
-  color: var(--cta-fg);
-}
-
-.provider-page .button:disabled,
-.provider-settings-shell .button:disabled {
-  opacity: 0.42;
-  cursor: default;
-}
-
-.provider-page .icon-button,
-.provider-settings-shell .icon-button {
-  display: inline-grid;
-  place-items: center;
-  width: var(--ctl-h);
-  height: var(--ctl-h);
-  border-radius: var(--r-sm);
-  color: var(--fg-2);
-}
-
-.provider-page .icon-button:hover:not(:disabled),
-.provider-settings-shell .icon-button:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--fg);
 }
 
 @media (prefers-reduced-motion: reduce) {

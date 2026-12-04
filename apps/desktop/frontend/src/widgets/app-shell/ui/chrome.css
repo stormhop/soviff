@@ -1,0 +1,197 @@
+@reference "../../../app/styles/main.css";
+
+.hk-window {
+  @apply relative w-full h-full flex flex-col overflow-hidden bg-background text-foreground;
+  --tb-h: 46px;
+  --reserve-r: 0px;
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.hk-window[data-os="mac"] {
+  font-family: var(--app-font-family);
+  --tb-h: 46px;
+}
+.hk-window[data-os="win"] {
+  font-family: var(--app-font-family);
+  --tb-h: 40px;
+  --reserve-r: 138px;
+}
+.hk-window[data-os="linux"] {
+  font-family: var(--app-font-family);
+  --tb-h: 46px;
+  --reserve-r: 0px;
+}
+.hk-window[data-frame="system"] {
+  --reserve-r: 0px;
+}
+.hk-window .col {
+  @apply relative flex flex-col min-w-0 min-h-0;
+}
+.hk-window .col-side {
+  @apply flex-none w-67 bg-worktree-sidebar;
+  border-right: 1px solid var(--border);
+  transition:
+    width 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+.hk-window .col-main {
+  @apply flex-1 bg-background;
+  container-type: inline-size;
+  container-name: main;
+}
+.hk-window .col-dock {
+  @apply flex-none w-110 bg-background;
+  container-type: inline-size;
+  container-name: dock;
+  border-left: 1px solid var(--border);
+  transition:
+    width 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+.hk-window .col-inner {
+  @apply flex flex-col flex-1 min-w-0 min-h-0 h-full;
+  transition:
+    opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.hk-window .col.resizing {
+  transition: none;
+}
+.hk-window .col[data-panel-state="entering"],
+.hk-window .col[data-panel-state="closing"] {
+  @apply overflow-hidden;
+  border-color: transparent;
+  pointer-events: none;
+}
+.hk-window .col-side[data-panel-state="entering"] > .col-inner,
+.hk-window .col-side[data-panel-state="closing"] > .col-inner {
+  opacity: 0;
+  transform: translateX(-8px);
+}
+.hk-window .col-dock:not(.overlay)[data-panel-state="entering"] > .col-inner,
+.hk-window .col-dock:not(.overlay)[data-panel-state="closing"] > .col-inner {
+  opacity: 0;
+  transform: translateX(8px);
+}
+.hk-window .resizer {
+  @apply absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  z-index: 6;
+  cursor: col-resize;
+}
+.hk-window .resizer::after {
+  @apply absolute;
+  content: "";
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 1px;
+  background: transparent;
+  transition: background 120ms;
+}
+.hk-window .resizer:hover::after,
+.hk-window .resizer.dragging::after {
+  @apply bg-accent;
+}
+.hk-window .col-side > .resizer {
+  right: -4px;
+}
+.hk-window .col-dock > .resizer {
+  left: -4px;
+}
+.hk-window .tb {
+  @apply relative flex items-center flex-none min-w-0 gap-1;
+  height: var(--tb-h);
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  --wails-draggable: drag;
+  transition:
+    padding-left 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    padding-right 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.hk-window .tb .nd,
+.hk-window .tb button,
+.hk-window .tb input,
+.hk-window .tb a {
+  --wails-draggable: no-drag;
+}
+.hk-window[data-os="mac"] .col-side .tb {
+  border-bottom-color: transparent;
+}
+.hk-window .cols {
+  @apply flex-1 min-h-0 flex relative;
+}
+.hk-window .col-dock.overlay {
+  @apply absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  max-width: calc(100% - 56px);
+  box-shadow: -24px 0 60px rgba(0, 0, 0, 0.35);
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.hk-window .col-dock.overlay[data-panel-state="entering"],
+.hk-window .col-dock.overlay[data-panel-state="closing"] {
+  transform: translateX(24px);
+  opacity: 0;
+}
+.hk-window .workspace-fill {
+  @apply flex-1 min-h-0;
+}
+:is(.shell-titlebar, .shell-page-title) {
+  --wails-draggable: drag;
+  display: flex;
+  align-items: center;
+  height: var(--app-header-height);
+  flex-shrink: 0;
+  background: var(--worktree-sidebar);
+  color: var(--worktree-sidebar-foreground);
+}
+.shell-titlebar { padding: 0 12px 0 8px; }
+.shell-page-title { border-bottom: 1px solid var(--border); }
+.hk-window .col-side .tb:has(.shell-titlebar) {
+  padding: 0;
+  height: var(--app-header-height);
+  border-bottom: 1px solid var(--border);
+}
+.col-side .shell-titlebar { width: 100%; }
+:root:not([data-fullscreen="true"]) .hk-window[data-os="mac"][data-native="true"] .shell-titlebar { padding-left: 80px; }
+.shell-app-name { font-size: 0.75rem; font-weight: 600; margin: 0 4px 0 2px; padding: 0 6px; }
+.shell-history { margin-left: auto; padding-left: 8px; display: flex; }
+.shell-titlebar button, .dock-toggle {
+  --wails-draggable: no-drag;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  padding: 4px 8px;
+  color: var(--muted-foreground);
+}
+.shell-titlebar button:disabled { opacity: .45; }
+.shell-titlebar button:hover:enabled, .dock-toggle:hover { background:var(--accent); color: var(--foreground); }
+.shell-history button { padding: 4px 5px; }
+.hk-window .col-main > .tb { height: var(--app-header-height); background: var(--tab-bar, var(--card)); }
+.hk-window .col-main > .tb:has(.shell-titlebar) { padding-left: 0; }
+.workspace-tab-bar, .rs-bar { --wails-draggable: drag; }
+.workspace-tab-bar button, .workspace-tab-bar input, .workspace-tab, .rs-bar button { --wails-draggable: no-drag; }
+.shell-status { height: 24px; flex: none; }
+.shell-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: #0008;
+  z-index: 60;
+}
+.hk-window .shell-modal.modal {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  background: var(--popover);
+  z-index: 61;
+}

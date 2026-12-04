@@ -1,0 +1,81 @@
+import {useEditorCursor} from "./cursor";
+import { useEffect, useRef } from "react";
+import { chrome, editorFont, monaco, observeLayout } from "./monaco";
+import { FileDocument } from "./document";
+import { useSettingsStore } from "../../entities/settings/model/settings-store";
+const viewKey = (ws: string, id: string) => JSON.stringify([ws, id]);
+const views = new Map<string, monaco.editor.ICodeEditorViewState>();
+export function CodeView({
+  doc,
+  id,
+  line,
+}: {
+  doc: FileDocument;
+  id: string;
+  line?: number;
+}) {
+  const host = useRef<HTMLDivElement>(null),
+    editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  const settings = useSettingsStore((s) => s.settings);
+  useEffect(() => {
+    const node = host.current!;
+    const ed = monaco.editor.create(node, {
+      ...chrome,
+      model: doc.model,
+      automaticLayout: false,
+      scrollBeyondLastLine: false,
+      cursorSmoothCaretAnimation: "off",
+      tabSize: 2,
+      padding: { top: 0 },
+    });
+    editor.current = ed;
+    ed.restoreViewState(views.get(viewKey(doc.workspaceId, id)) || null);
+    const save = ed.addAction({
+      id: "save",
+      label: "Save file",
+      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+      run: () => doc.save(),
+    });
+    const wrap = ed.addAction({
+      id: "wrap",
+      label: "Word wrap",
+      keybindings: [monaco.KeyMod.Alt | monaco.KeyCode.KeyZ],
+      run: () =>
+        void useSettingsStore.getState().updateSettings({
+          editorWordWrap: !useSettingsStore.getState().settings.editorWordWrap,
+        }),
+    });
+    let timer: ReturnType<typeof setTimeout>;
+    const cursor=ed.onDidChangeCursorPosition(e=>{clearTimeout(timer);timer=setTimeout(()=>useEditorCursor.setState({tab:id,line:e.position.lineNumber}),250)});
+    const stop = observeLayout(node, ed);
+    return () => {
+      const state = ed.saveViewState();
+      if (state) views.set(viewKey(doc.workspaceId, id), state);
+      clearTimeout(timer);cursor.dispose();
+      stop();
+      save.dispose();
+      wrap.dispose();
+      ed.dispose();
+      editor.current = null;
+    };
+  }, [doc, id]);
+  useEffect(() => {
+    const large =
+      (doc.disk?.size || 0) > 5 * 1024 * 1024 ||
+      doc.model.getLineCount() > 50000;
+    editor.current?.updateOptions({
+      wordWrap: settings.editorWordWrap ? "on" : "off",
+      minimap: { enabled: !large && settings.editorMinimap },
+      folding: !large,
+      fontFamily: editorFont(settings.editorFont, settings.terminalFont),
+      fontSize: settings.codeFontSize,
+    });
+  }, [settings, doc]);
+  useEffect(() => {
+    if (line) {
+      editor.current?.setPosition({ lineNumber: line, column: 1 });
+      editor.current?.revealLineInCenter(line);
+    }
+  }, [line]);
+  return <div className="editor-surface" ref={host} />;
+}

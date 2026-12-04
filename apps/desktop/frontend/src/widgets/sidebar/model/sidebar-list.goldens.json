@@ -1,0 +1,36 @@
+{
+  "group-by-repo": [
+    "pinned feat-a 0",
+    "pinned feat-b 1",
+    "pinned feat-c 2",
+    "project:p-orca orca 0",
+    "project:p-orca Zeta 0"
+  ],
+  "scenario-hide-sleeping": [
+    "pinned feat-a 0",
+    "project:p-orca orca 0"
+  ],
+  "scenario-repo-filter": [
+    "pinned feat-a 0",
+    "pinned feat-b 1",
+    "pinned feat-c 2",
+    "project:p-orca orca 0",
+    "project:p-orca Zeta 0"
+  ],
+  "scenario-hide-default-branch": [
+    "pinned feat-a 0",
+    "pinned feat-b 1",
+    "pinned feat-c 2",
+    "project:p-orca Zeta 0"
+  ],
+  "scenario-name-order": [
+    "project:repo:r-eclair Eclair 0",
+    "project:repo:r-eclair eclair 0",
+    "project:repo:r-eclair éclair 0",
+    "project:repo:r-eclair éclair 0",
+    "project:repo:r-eclair W2 0",
+    "project:repo:r-eclair w2 0",
+    "project:repo:r-eclair w10 0",
+    "project:repo:r-eclair zebra 0"
+  ]
+}

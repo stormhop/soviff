@@ -5,13 +5,15 @@ const platformSource =
     ? `${navigator.platform || ""} ${navigator.userAgent || ""}`
     : "";
 
-export const osPlatform: OsPlatform = /Mac|iPhone|iPad|iPod/i.test(platformSource)
+export const osPlatform: OsPlatform = /Mac|iPhone|iPad|iPod/i.test(
+  platformSource,
+)
   ? "mac"
   : /Win/i.test(platformSource)
     ? "win"
     : "linux";
 
-export const isMac = osPlatform === "mac";
+const isMac = osPlatform === "mac";
 
 export const nativeWindow =
   typeof location !== "undefined" &&

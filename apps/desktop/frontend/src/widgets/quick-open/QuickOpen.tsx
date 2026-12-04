@@ -1,0 +1,130 @@
+import { useEffect, useRef, useState } from "react";
+import { useRouterStore } from "../../shared/router/hash-router";
+import { openSidebarTab } from "../right-sidebar/tabs";
+import { PaletteSurface } from "../command-palette/ui/PaletteSurface";
+import { fileQuery } from "./search";
+
+export function QuickOpen({
+  workspace,
+  active,
+  open,
+  close,
+}: {
+  workspace: string;
+  active: boolean;
+  open: boolean;
+  close: () => void;
+}) {
+  const [query, change] = useState("");
+
+  const [result, setResult] = useState<{
+    query: string;
+    matches: string[];
+    ignored: string[];
+  } | null>(null);
+  const [error, setError] = useState("");
+  const worker = useRef<Worker | null>(null);
+  const sequence = useRef(0);
+  const wasActive = useRef(active);
+  const recent = useRef<string[]>([]);
+  useEffect(() => {
+    if (!workspace) return;
+    const engine = new Worker(new URL("./files.worker.ts", import.meta.url), {
+      type: "module",
+    });
+    worker.current = engine;
+    try {
+      recent.current = JSON.parse(
+        localStorage.getItem("quick-open." + workspace) ?? "[]",
+      );
+    } catch {
+      recent.current = [];
+    }
+    engine.onmessage = ({ data }) => {
+      if (data.id === sequence.current) {
+        setError(data.error);
+        setResult(data);
+      }
+    };
+    engine.postMessage({ workspaceId: workspace });
+    function changed(e: Event) {
+      const detail = (
+        e as CustomEvent<{ workspaceId: string; paths: string[] }>
+      ).detail;
+      if (detail.workspaceId === workspace)
+        engine.postMessage({ changes: detail.paths });
+    }
+    window.addEventListener("workspace-fs-changed", changed);
+    return () => {
+      worker.current = null;
+      engine.terminate();
+      window.removeEventListener("workspace-fs-changed", changed);
+    };
+  }, [workspace]);
+  useEffect(() => {
+    const engine = worker.current;
+    if (!engine) return;
+    if (!open && query) {
+      change("");
+      return;
+    }
+    const id = ++sequence.current;
+    engine.postMessage({ query, id, recent: recent.current });
+  }, [open, query, workspace]);
+  useEffect(() => {
+    if (active && !wasActive.current)
+      worker.current?.postMessage({ changes: ["."] });
+    wasActive.current = active;
+  }, [active]);
+  if (!open) return null;
+  const found = result?.query === query ? result : null;
+  const rows = (found ? [...found.matches, ...found.ignored] : []).map(
+    (path, i) => ({
+      id: path,
+      title: path.split("/").pop()!,
+      detail: path.slice(0, Math.max(0, path.lastIndexOf("/"))),
+      icon: "file" as const,
+      hint: i >= (found?.matches.length ?? 0) ? "Ignored" : "",
+      run: async (split: boolean) => {
+        await openSidebarTab(
+          workspace,
+          "editor",
+          path,
+          path.split("/").pop()!,
+          false,
+          split,
+          { line: fileQuery(query).line },
+          split,
+        );
+        recent.current = [
+          path,
+          ...recent.current.filter((p) => p !== path),
+        ].slice(0, 80);
+        localStorage.setItem(
+          "quick-open." + workspace,
+          JSON.stringify(recent.current),
+        );
+      },
+    }),
+  );
+  return (
+    <PaletteSurface
+      kind="quick"
+      title="Go to file..."
+      query={query}
+      change={change}
+      close={close}
+      rows={rows}
+      message={
+        error ||
+        (!rows.length ? (found ? "No matching files." : "Loading files…") : "")
+      }
+    />
+  );
+}
+
+export function useCurrentWorkspace() {
+  return useRouterStore((s) =>
+    s.route.screen === "workspaces" ? (s.route.workspaceId ?? "") : "",
+  );
+}

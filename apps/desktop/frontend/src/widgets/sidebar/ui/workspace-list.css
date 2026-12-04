@@ -1,0 +1,186 @@
+.ws-sidebar header button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  min-width: 24px;
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+}
+.ws-sidebar header button:hover {
+  background: var(--worktree-sidebar-accent);
+  color: var(--worktree-sidebar-foreground);
+}
+.ws-project button:not(:first-child) {
+  opacity: 0;
+}
+:is(.ws-project:hover, .ws-project:focus-within) button {
+  opacity: 1;
+}
+.ws-card {
+  margin: 0 7px 3px;
+  padding: 5px 7px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+.ws-title { min-height: 17px; }
+.ws-chats { padding: 3px 0 1px 19px; }
+.ws-title input {
+  min-width: 0;
+  width: 100%;
+  background: var(--background);
+}
+.ws-title .diff-stat {
+  margin-left: auto;
+  flex: none;
+  font-size: var(--text-2xs);
+}
+.ws-meta small {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--radius-sm);
+  padding: 0 4px;
+  background: var(--worktree-sidebar-accent);
+  font-size: inherit;
+}
+.ws-card:hover {
+  background: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) 4.5%,
+    transparent
+  );
+}
+.ws-card[data-worktree-card-selected] {
+  background: color-mix(
+    in oklab,
+    var(--worktree-sidebar-accent) 70%,
+    transparent
+  );
+}
+.ws-card[data-worktree-card-active] {
+  border-color: var(--worktree-sidebar-active-border, transparent);
+  background: var(
+    --worktree-sidebar-active,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 7.5%, transparent)
+  );
+}
+.dark .ws-card[data-worktree-card-active] {
+  background: var(
+    --worktree-sidebar-active,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, transparent)
+  );
+}
+.ws-comment {
+  padding-left: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  font-size: var(--text-2xs);
+}
+.ws-scroll {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.ws-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.ws-state {
+  display: inline-grid;
+  place-items: center;
+  width: 12px;
+  flex: none;
+  color: var(--muted-foreground);
+}
+.ws-state i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ws-state.needs {
+  color: var(--agent-question);
+}
+.ws-state.working {
+  color: var(--agent-working);
+}
+:is(.ws-state.failed, .ws-state.blocked) {
+  color: var(--destructive);
+}
+.ws-state.done {
+  color: var(--status-success);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ws-state.working svg {
+    animation: ws-spin 1.2s linear infinite;
+  }
+}
+@keyframes ws-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+:is(.ws-empty, .ws-reveal) {
+  padding: 4px 16px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.ws-overlay {
+  border: 1px solid var(--input);
+  background: var(--card);
+  padding: 7px 10px;
+  border-radius: 6px;
+  box-shadow: 0 4px 16px #0003;
+}
+:is(.ws-form, .ws-form label) {
+  display: grid;
+  gap: 6px;
+}
+.ws-form {
+  gap: 14px;
+}
+.ws-form input {
+  padding: 6px 8px;
+  background: var(--chat-composer-surface);
+  border: 1px solid var(--input);
+  border-radius: 5px;
+}
+.ws-form button {
+  padding: 4px 8px;
+  background: var(--accent);
+  border-radius: 5px;
+}
+.ws-form footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ws-heading {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+  padding: 4px 8px;
+  min-height: 36px;
+  color: var(--muted-foreground);
+}
+.ws-heading .ws-heading-toggle {
+  justify-content: flex-start;
+  flex: 1;
+  gap: 6px;
+  padding-left: 4px;
+  font-weight: 600;
+}
+.ws-heading button { position: relative; }
+.ws-heading .activity-count { position: absolute; top: -3px; right: -3px; }
+.ws-toolbar { display: flex; padding: 6px 8px; align-items: center; border-top: 1px solid var(--worktree-sidebar-border); gap: 4px; }
+.ws-toolbar button { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 4px; color: var(--muted-foreground); }
+.ws-toolbar button:hover:enabled, .ws-toolbar button[aria-pressed=true] { background: var(--worktree-sidebar-accent); color: var(--foreground); }
+.ws-toolbar button:disabled { opacity: .4; }

@@ -1,0 +1,461 @@
+.rich-markdown-editor-shell {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  height: 100%;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  background: var(--editor-surface);
+
+  --rich-md-measure: calc(
+    var(--markdown-reading-measure-em) * (14px + var(--editor-font-zoom-level, 0) * 1px)
+  );
+  --rich-md-card-width: clamp(220px, 24%, 250px);
+
+  --rich-md-rail-reserve: max(clamp(252px, 28%, 308px), var(--rich-md-card-width) + 58px);
+  --rich-md-pad-end: 32px;
+
+  --rich-md-pad-start: max(
+    32px,
+    min(
+      (100% - var(--rich-md-measure)) / 2,
+      100% - var(--rich-md-measure) - var(--rich-md-rail-reserve)
+    )
+  );
+  --rich-md-inset-end: max(
+    0px,
+    100% - var(--rich-md-measure) - var(--rich-md-pad-start) - var(--rich-md-rail-reserve)
+  );
+}
+
+.rich-markdown-editor-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 6px 14px;
+  border-bottom: none;
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--border) 72%, transparent);
+  background: color-mix(in srgb, var(--background) 84%, transparent);
+}
+.rich-markdown-toolbar-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.rich-markdown-toolbar-separator {
+  width: 1px;
+  height: 18px;
+  background: color-mix(in srgb, var(--border) 72%, transparent);
+  flex-shrink: 0;
+}
+
+.rich-markdown-toolbar-button:hover,
+.rich-markdown-toolbar-button.is-active {
+  border-color: color-mix(in srgb, var(--border) 82%, transparent);
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.rich-markdown-editor-shell:has([aria-expanded="true"], textarea) {
+  --rich-md-pad-end: var(--rich-md-rail-reserve);
+}
+
+.rich-markdown-editor-shell .rich-markdown-editor {
+  padding-left: var(--rich-md-pad-start);
+  padding-right: max(
+    var(--rich-md-pad-end),
+    100% - var(--rich-md-measure) - var(--rich-md-pad-start)
+  );
+}
+
+.rich-markdown-editor {
+  min-height: 100%;
+  padding: 24px 32px 96px;
+  font-size: calc(var(--text-sm) + (var(--editor-font-zoom-level, 0) * 0.0625rem));
+  line-height: 1.7;
+  outline: none;
+}
+
+.rich-markdown-editor p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--muted-foreground);
+}
+
+.rich-markdown-editor summary.is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: color-mix(in srgb, var(--muted-foreground) 75%, transparent);
+}
+
+.rich-markdown-editor :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 1.5em;
+  margin-bottom: 0.5em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.rich-markdown-editor > :first-child {
+  margin-top: 0;
+}
+
+.rich-markdown-editor h1 {
+  font-size: 1.85em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.rich-markdown-editor h2 {
+  font-size: 1.4em;
+}
+
+.rich-markdown-editor h3 {
+  font-size: 1.15em;
+}
+
+.rich-markdown-editor h4 {
+  font-size: 1em;
+}
+
+.rich-markdown-editor h5 {
+  color: var(--muted-foreground);
+  font-size: 0.92em;
+}
+
+.rich-markdown-editor :is(p, ul, ol, blockquote) {
+  margin: 0.75em 0;
+}
+
+.rich-markdown-editor-shell .rich-markdown-editor p {
+  white-space: normal;
+}
+
+.rich-markdown-editor .tiptap-mathematics-render {
+  border-radius: 4px;
+}
+
+.rich-markdown-editor .tiptap-mathematics-render[data-type='inline-math'] {
+  padding: 0 2px;
+}
+
+.rich-markdown-editor .tiptap-mathematics-render[data-type='block-math'] {
+  margin: 1em 0;
+  padding: 0.75em 1em;
+  overflow-x: auto;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  background: color-mix(in srgb, var(--muted) 42%, transparent);
+}
+
+.rich-markdown-editor .tiptap-mathematics-render--editable {
+  cursor: default;
+}
+
+.rich-markdown-editor :is(ul, ol) {
+  padding-left: 1.5em;
+}
+
+.rich-markdown-editor ul {
+  list-style: disc;
+}
+
+.rich-markdown-editor ol {
+  list-style: decimal;
+}
+
+.rich-markdown-editor li > p {
+  margin: 0;
+}
+
+.rich-markdown-editor li {
+  margin: 0.15em 0;
+}
+
+.rich-markdown-editor ul[data-type='taskList'] {
+  padding-left: 0;
+  list-style: none;
+}
+
+.rich-markdown-editor ul[data-type='taskList'] ul[data-type='taskList'] {
+  padding-left: 0.75em;
+}
+
+.rich-markdown-editor ul[data-type='taskList'] > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.rich-markdown-editor ul[data-type='taskList'] > li > label {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  height: 1.55em;
+  cursor: pointer;
+  user-select: none;
+}
+
+.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox'] {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+
+  border: 1.5px solid color-mix(in srgb, var(--foreground) 55%, transparent);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.rich-markdown-editor ul[data-type='taskList'] > li > label input[type='checkbox']:checked::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 5px;
+  height: 9px;
+
+  border: solid var(--primary-foreground);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.rich-markdown-editor ul[data-type='taskList'] > li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.rich-markdown-editor ul[data-type='taskList'] > li > div > p {
+  margin: 0;
+}
+
+.rich-markdown-editor ul[data-type='taskList'] > li[data-checked='true'] > div {
+  text-decoration: line-through;
+  color: var(--muted-foreground);
+}
+
+.rich-markdown-editor blockquote {
+  padding: 0.5em 1em;
+  border-left: 3px solid var(--border);
+  border-radius: 0 6px 6px 0;
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, var(--foreground) 2%, transparent);
+}
+
+.rich-markdown-editor table {
+  width: 100%;
+  margin: 1em 0;
+  border-collapse: collapse;
+  font-size: 0.95em;
+  table-layout: auto;
+}
+
+.rich-markdown-editor :is(th, td) {
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+.dark .rich-markdown-editor th,
+.dark .rich-markdown-editor td {
+  border-color: color-mix(in srgb, var(--foreground) 8%, var(--border));
+}
+
+.rich-markdown-editor th {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+
+.rich-markdown-editor tr:nth-child(odd) td {
+  background: color-mix(in srgb, var(--foreground) 1.5%, transparent);
+}
+
+.rich-markdown-editor .selectedCell {
+  position: relative;
+}
+
+.rich-markdown-editor .selectedCell::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: color-mix(in srgb, var(--foreground) 13%, transparent);
+  pointer-events: none;
+}
+
+.rich-markdown-table-controls {
+  position: absolute;
+  inset: 0;
+
+  z-index: 10;
+  pointer-events: none;
+}
+
+.rich-markdown-table-control {
+  position: absolute;
+  z-index: 1;
+  border-radius: 0;
+  color: var(--muted-foreground);
+  pointer-events: auto;
+  backdrop-filter: blur(8px);
+}
+
+.rich-markdown-table-control::before {
+  position: absolute;
+  inset: -8px;
+  content: '';
+}
+
+.rich-markdown-table-axis-control {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  opacity: 1;
+}
+
+.rich-markdown-table-axis-control::after {
+  position: absolute;
+  content: '';
+  background: color-mix(in srgb, var(--foreground) 18%, transparent);
+  transition: background-color 120ms ease;
+}
+
+.rich-markdown-table-axis-control[data-axis='column'] {
+  height: 14px;
+}
+
+.rich-markdown-table-axis-control[data-axis='column']::after {
+  right: 4px;
+  left: 4px;
+  height: 2px;
+}
+
+.rich-markdown-table-axis-control[data-axis='row'] {
+  width: 14px;
+}
+
+.rich-markdown-table-axis-control[data-axis='row']::after {
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+}
+
+.rich-markdown-table-axis-control svg {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.rich-markdown-table-axis-control:hover,
+.rich-markdown-table-axis-control:focus-visible,
+.rich-markdown-table-axis-control[data-state='open'] {
+  border: 1px solid color-mix(in srgb, var(--border) 76%, transparent);
+  background: color-mix(in srgb, var(--background) 88%, transparent);
+  color: var(--foreground);
+  opacity: 1;
+}
+
+.rich-markdown-table-axis-control:hover::after,
+.rich-markdown-table-axis-control:focus-visible::after,
+.rich-markdown-table-axis-control[data-state='open']::after {
+  background: transparent;
+}
+
+.rich-markdown-table-axis-control:hover svg,
+.rich-markdown-table-axis-control:focus-visible svg,
+.rich-markdown-table-axis-control[data-state='open'] svg {
+  opacity: 1;
+}
+
+.rich-markdown-table-add-control {
+  border-color: color-mix(in srgb, var(--border) 76%, transparent);
+  background: transparent;
+  color: var(--muted-foreground);
+  opacity: 0.76;
+}
+
+.rich-markdown-table-add-control:hover,
+.rich-markdown-table-add-control:focus-visible {
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  color: var(--foreground);
+  opacity: 1;
+}
+
+.rich-markdown-annotation-selection {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--annotation-highlight, var(--callout-note)) 22%, transparent);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.rich-markdown-annotation-selection-active {
+  animation: rich-markdown-source-attention 900ms ease-out;
+}
+
+@keyframes rich-markdown-source-attention {
+  0% {
+    background: color-mix(in srgb, var(--annotation-highlight, var(--callout-note)) 44%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--annotation-highlight, var(--callout-note)) 16%, transparent);
+  }
+
+  42% {
+    background: color-mix(in srgb, var(--annotation-highlight, var(--callout-note)) 34%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--annotation-highlight, var(--callout-note)) 12%, transparent);
+  }
+
+  100% {
+    background: color-mix(in srgb, var(--annotation-highlight, var(--callout-note)) 22%, transparent);
+    box-shadow: none;
+  }
+}
+
+.rich-markdown-editor code {
+  padding: 0.2em 0.4em;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  font-size: 0.88em;
+  font-family: var(--markdown-code-font-family, var(--font-mono, monospace));
+}
+.rich-markdown-editor pre {
+  padding: 14px 18px;
+  font-family: var(--markdown-code-font-family, var(--font-mono, monospace));
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.55;
+  background: transparent;
+}
+
+.rich-markdown-editor pre code {
+  padding: 0;
+  background: transparent;
+}
+.rich-markdown-editor a,
+.rich-markdown-editor .ProseMirror a {
+  color: var(--text-link, #0969da);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 0.25em;
+}

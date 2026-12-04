@@ -1,0 +1,153 @@
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import type { Tab } from "../../entities/workspace-layout/model/layout";
+import { apply } from "../../entities/workspace-layout/model/tabs-store";
+import { useSettingsStore } from "../../entities/settings/model/settings-store";
+import { tabDocument } from "./document";
+import { CodeView } from "./CodeView";
+import { DiffSurface } from "./DiffSurface";
+import { Code, Eye, Pencil, Save } from "lucide-react";
+import { Hint } from "../../shared/ui/Hint";
+import { Button } from "../../shared/ui/button";
+import "./editor.css";
+const Viewers = lazy(() => import("./Viewers"));
+const Rich = lazy(() => import("./Rich"));
+export default function Editor({ tab }: { tab: Tab }) {
+  const doc = tabDocument(tab.id, tab.worktreeId, tab.entityId);
+  useSyncExternalStore(doc.subscribe, doc.snapshot);
+  const settings = useSettingsStore((s) => s.settings);
+  const ext = tab.entityId.toLowerCase().split(".").pop() || "";
+  const markdown = ["md", "markdown", "mdx"].includes(ext);
+  const preview =
+    markdown ||
+    [
+      "mmd",
+      "mermaid",
+      "csv",
+      "tsv",
+      "svg",
+      "png",
+      "jpg",
+      "jpeg",
+      "webp",
+      "gif",
+      "pdf",
+    ].includes(ext);
+  const [mode, setMode] = useState(
+    tab.location?.markdownPreview
+      ? "Preview"
+      : markdown
+        ? settings.markdownView
+        : preview
+          ? "Preview"
+          : "Source",
+  );
+  const [compare, setCompare] = useState(false);
+  useEffect(() => {
+    if (tab.location?.markdownPreview) setMode("Preview");
+  }, [tab.location?.markdownPreview]);
+  useEffect(() => {
+    if (tab.isPreview && doc.dirty)
+      apply(tab.worktreeId, {
+        type: "patch",
+        id: tab.id,
+        patch: { isPreview: false },
+      });
+  }, [tab, doc.dirty]);
+  useEffect(() => {
+    const changed = (e: Event) => {
+      const d = (e as CustomEvent).detail;
+      if (
+        d.workspaceId === tab.worktreeId &&
+        d.paths.some(
+          (p: string) =>
+            p === "." || p === tab.entityId || tab.entityId.startsWith(p + "/"),
+        )
+      )
+        void doc.refresh();
+    };
+    window.addEventListener("workspace-fs-changed", changed);
+    void doc.refresh();
+    return () => window.removeEventListener("workspace-fs-changed", changed);
+  }, [doc, tab.worktreeId, tab.entityId]);
+  useEffect(() => {
+    doc.schedule();
+  }, [settings.editorAutoSave, settings.editorAutoSaveDelayMs, doc]);
+  return (
+    <section
+      className="file-editor"
+      onKeyDown={(e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === "s") {
+          e.preventDefault();
+          void doc.save();
+        }
+      }}
+    >
+      <header className="editor-header editor-toolbar">
+        <div className="editor-header-text">
+          <button type="button" className="editor-header-path" aria-label={"Copy path " + tab.entityId}
+            onClick={() => void navigator.clipboard.writeText(tab.entityId).catch((error) => { doc.error = String(error); doc.changed(); })}>
+            <span className="editor-header-path-prefix">{tab.entityId.slice(0, tab.entityId.lastIndexOf("/") + 1)}</span>
+            <span className="editor-header-path-file">{tab.entityId.split("/").pop()}</span>
+          </button>
+        </div>
+        {preview && !doc.disk?.binary && <div role="group" aria-label="Editor view" className="flex overflow-hidden rounded-md border border-border">
+          {(markdown ? ["Rich", "Source", "Preview"] : ["Source", "Preview"]).map((v) => {
+            const Icon = v === "Rich" ? Pencil : v === "Source" ? Code : Eye;
+            return <Hint key={v} label={v}><button aria-label={v} aria-pressed={mode === v}
+              className="flex h-[23px] min-w-[24px] items-center justify-center px-2 text-muted-foreground hover:bg-accent aria-pressed:bg-foreground/10 aria-pressed:text-foreground"
+              onClick={() => setMode(v)}><Icon className="size-3.5" /></button></Hint>;
+          })}
+        </div>}
+        {doc.dirty && <Hint label="Save"><Button size="icon-xs" variant="ghost-muted" disabled={!!doc.external}
+          aria-label="Save" onClick={() => void doc.save()}><Save className="size-3.5" /></Button></Hint>}
+      </header>
+      {doc.error && <div role="alert">{doc.error}</div>}
+      {doc.external && (
+        <div className="editor-toolbar" role="alert">
+          <strong>File changed on disk</strong>
+          <button
+            onClick={() => {
+              doc.accept(doc.external!);
+              setCompare(false);
+            }}
+          >
+            Reload
+          </button>
+          <button
+            onClick={() => {
+              doc.keep();
+              setCompare(false);
+            }}
+          >
+            Keep mine
+          </button>
+          <button onClick={() => setCompare(!compare)}>Compare</button>
+        </div>
+      )}
+      <Suspense fallback={null}>
+        {doc.loading ? (
+          null
+        ) : !doc.disk ? null : compare && doc.external ? (
+          <DiffSurface
+            path={doc.path}
+            original={doc.external.content}
+            modified={doc.model.getValue()}
+            split
+          />
+        ) : mode === "Rich" && markdown ? (
+          <Rich doc={doc} />
+        ) : mode === "Preview" || doc.disk.binary ? (
+          <Viewers doc={doc} ext={ext} />
+        ) : (
+          <CodeView doc={doc} id={tab.id} line={tab.location?.line} />
+        )}
+      </Suspense>
+    </section>
+  );
+}

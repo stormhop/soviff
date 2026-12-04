@@ -1,0 +1,278 @@
+@reference "../../../app/styles/main.css";
+
+.hk-window .set-group {
+  @apply mb-6.5;
+}
+.hk-window .set-group > h2 {
+  @apply font-semibold text-muted-foreground;
+  margin: 0 0 8px;
+  font-size: 0.75rem;
+}
+.hk-window .set-list {
+  @apply overflow-hidden rounded-lg;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.hk-window .set-row {
+  @apply flex items-center gap-3.5;
+  min-height: 52px;
+  padding: 10px 14px;
+}
+.hk-window .set-row + .set-row {
+  border-top: 1px solid var(--border);
+}
+.hk-window .set-row .grow {
+  @apply flex-1 min-w-0;
+}
+.hk-window .set-row .d {
+  @apply text-muted-foreground;
+  font-size: 0.75rem;
+  margin-top: 3px;
+  line-height: 1.4;
+}
+.hk-window .pv-row {
+  @apply flex items-center gap-3;
+  padding: 12px 14px;
+}
+.hk-window .pv-row + .pv-row,
+.hk-window .pv-detail + .pv-row {
+  border-top: 1px solid var(--border);
+}
+.hk-window .pv-row .grow {
+  @apply flex-1 min-w-0;
+}
+.hk-window .pv-detail {
+  @apply flex flex-col gap-2.5;
+  padding: 4px 14px 14px 58px;
+}
+.hk-window .field label {
+  @apply block font-medium mb-1.5 text-muted-foreground;
+  font-size: 0.75rem;
+}
+.hk-window .field .text-input,
+.hk-window .field textarea {
+  @apply w-full;
+}
+.hk-window .skel {
+  @apply inline-block rounded-sm;
+  background: linear-gradient(
+    90deg,
+    var(--accent) 0%,
+    var(--worktree-sidebar-accent) 45%,
+    var(--accent) 90%
+  );
+  background-size: 220% 100%;
+  animation: hk-skel 1.4s ease-in-out infinite;
+}
+@keyframes hk-skel {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+.hk-window .skel-stack {
+  @apply flex flex-col gap-2;
+}
+.hk-window .skel-pv-detail {
+  @apply flex flex-col gap-2.5;
+}
+.hk-window .cli-waiting {
+  @apply flex items-center gap-2 rounded-md bg-worktree-sidebar-accent text-accent;
+  padding: 8px 10px;
+  font-size: 0.75rem;
+}
+.hk-window .set-error {
+  @apply mb-3.5 rounded-md text-destructive;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+  font-size: 0.75rem;
+}
+.hk-window .set-list-stack {
+  @apply grid;
+  gap: 0;
+}
+.hk-window .section-heading-row {
+  @apply flex items-center justify-between gap-2.5 mb-2;
+}
+.hk-window .section-heading-row h2 {
+  @apply m-0 font-semibold text-muted-foreground;
+  font-size: 0.75rem;
+}
+.hk-window .provider-add-field {
+  @apply grid items-center gap-3;
+  grid-template-columns: minmax(150px, 0.75fr) minmax(0, 1.5fr);
+  padding: 10px 14px;
+  font-size: 0.75rem;
+}
+.hk-window .provider-add-field + .provider-add-field {
+  border-top: 1px solid var(--border);
+}
+.hk-window .provider-add-field .text-input {
+  @apply w-full;
+}
+.hk-window .provider-add-field small {
+  @apply text-muted-foreground;
+  margin-left: 5px;
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.hk-window .provider-add-actions {
+  @apply flex justify-end;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border);
+}
+.hk-window .permission-rules {
+  overflow: visible;
+}
+@media (max-width: 760px) {
+  .hk-window .provider-add-field {
+    grid-template-columns: 1fr;
+  }
+}
+.hk-window .provider-actions {
+  @apply flex items-center justify-between gap-2;
+  padding-block: 8px;
+}
+.hk-window .cli-cmd-box code {
+  @apply flex-1 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap;
+  overflow-wrap: anywhere;
+}
+.hk-window .cli-cmd-box {
+  @apply flex items-center font-mono flex-wrap gap-2 rounded-md bg-chat-code-surface text-foreground;
+  padding: 7px 10px;
+  box-shadow: inset 0 0 0 1px var(--border);
+  font-size: 0.75rem;
+}
+.hk-window .provider-account {
+  @apply flex items-center justify-between gap-2;
+}
+.hk-window .provider-account > span {
+  @apply flex items-center gap-1.5;
+}
+.hk-window .provider-account svg {
+  @apply text-status-success;
+}
+@container main (max-width: 600px) {
+  .hk-window .set-row {
+    @apply flex-wrap;
+  }
+  .hk-window .set-row .grow {
+    flex-basis: 50%;
+  }
+  .hk-window .pv-detail {
+    @apply pl-3.5;
+  }
+}
+.hk-window .provider-guide {
+  @apply grid;
+  gap: 5px;
+  padding: 8px 12px;
+  font-size: 0.8125rem;
+}
+.hk-window .provider-guide a {
+  @apply text-accent;
+  overflow-wrap: anywhere;
+}
+.hk-window .provider-add-field textarea,
+.hk-window .pv-detail textarea {
+  resize: vertical;
+  min-height: 48px;
+}
+.hk-window .full-width {
+  @apply w-full;
+}
+.hk-window .fill-space {
+  @apply flex-1;
+}
+.hk-window .action-group {
+  @apply flex gap-1.5;
+}
+.hk-window .settings-status {
+  @apply rounded-sm;
+  padding: 8px 10px;
+  font-size: 0.75rem;
+}
+.hk-window .settings-error {
+  @apply mb-3.5 rounded-md text-destructive;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--destructive) 12%, transparent);
+  font-size: 0.75rem;
+}
+.hk-window .skel-agent-icon {
+  @apply w-8 h-8;
+  border-radius: 8px;
+}
+.hk-window .settings-field-gap {
+  @apply gap-1.5;
+}
+.hk-window .skel-agent-title {
+  @apply w-35;
+  height: 13px;
+}
+.hk-window .skel-agent-description {
+  @apply w-52.5;
+  height: 11px;
+}
+.hk-window .skel-agent-action {
+  @apply w-16 h-6;
+}
+.hk-window .section-action {
+  @apply mt-2.5;
+}
+.settings-field {
+  padding-inline: 1.25rem;
+  background: color-mix(in srgb, var(--card) 50%, transparent);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+}
+.settings-field + .settings-field {
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.settings-field:has(+ .settings-field) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.set-inner h2 {
+  margin-block: 1.5rem 0.75rem;
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+.settings-field textarea {
+  min-height: 64px;
+}
+.settings-field pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 60%;
+}
+.settings-field kbd {
+  font-family: inherit;
+  white-space: nowrap;
+}
+.settings-match {
+  display: block;
+  padding: 4px 14px;
+  text-align: left;
+  color: var(--muted-foreground);
+}
+.settings-match:hover {
+  color: var(--foreground);
+}
+.settings-target {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+.settings-editor {
+  margin-block: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 8px 12px;
+}
+.settings-editor legend {
+  font-weight: 600;
+  padding-inline: 5px;
+}

@@ -1,9 +1,23 @@
-import { QueryClient, useQuery, useQueries } from "@tanstack/react-query";
+import { useSettingsStore } from "../../entities/settings/model/settings-store";
+import { queryOptions, QueryClient, useQuery, useQueries } from "@tanstack/react-query";
 import { api } from "./client";
-import type { Provider } from "../../entities/provider/model/types";
-import type { Diff, Notes, Query, Snapshot } from "../../entities/diff/model/types";
+import { providerDisplayName, type Provider } from "../../entities/provider/model/types";
+import type {
+  Diff,
+  Notes,
+  Query,
+  Snapshot,
+} from "../../entities/diff/model/types";
 
-export type GitFile = { path: string; status: string };
+export type GitFile = {
+  previousPath?: string;
+  binary?: boolean;
+  submodule?: boolean;
+  path: string;
+  status: string;
+  added?: number;
+  deleted?: number;
+};
 
 export type GitState = {
   repo: string;
@@ -21,6 +35,8 @@ export type GitState = {
   ahead?: number;
   behind?: number;
   conflicted: boolean;
+  conflictFiles?: Record<string, { kind: string; missing: boolean }>;
+  rewriteLease?: string;
 };
 
 export type CommitEntry = {
@@ -39,7 +55,9 @@ export type RepoHistory = {
 export type ReasoningOption = { reasoningEffort: string; description?: string };
 export type ServiceTier = { id: string; name: string; description?: string };
 
-type ModelOptions = {
+export type ModelOptions = {
+  displayName?: string;
+  description?: string;
   supportedReasoningEfforts?: ReasoningOption[];
   defaultReasoningEffort?: string;
   serviceTiers?: ServiceTier[];
@@ -47,6 +65,7 @@ type ModelOptions = {
 };
 
 export type ModelsResponse = {
+  claudeAuto?: boolean;
   modelOptions?: Record<string, ModelOptions>;
   defaultModel?: string;
   configuredServiceTier?: string;
@@ -69,11 +88,24 @@ export const queryClient = new QueryClient({
 
 export const queryKeys = {
   providers: () => ["providers"] as const,
-  models: (p: Pick<Provider, "id" | "kind" | "binary" | "args" | "baseURL" | "keyEnv">, secret = "", cwd = "") =>
-    ["models", p.id, p.kind, p.binary, p.baseURL, p.keyEnv, secret, p.args, p.kind === "codex" ? cwd : ""] as const,
+  models: (
+    p: Pick<Provider, "id" | "kind" | "binary" | "args" | "extraArgs">,
+    cwd = "",
+  ) =>
+    [
+      "models",
+      p.id,
+      p.kind,
+      p.binary,
+      p.extraArgs,
+      p.args,
+      p.kind === "codex" ? cwd : "",
+    ] as const,
   modelsByProvider: (providerId: string) => ["models", providerId] as const,
-  status: (q: Query) => ["status", q.repo, q.mode, q.base, q.head || ""] as const,
-  diff: (q: Query, path: string) => ["diff", q.repo, q.mode, q.base, q.head || "", path] as const,
+  status: (q: Query) =>
+    ["status", q.repo, q.mode, q.base, q.head || ""] as const,
+  diff: (q: Query, path: string) =>
+    ["diff", q.repo, q.mode, q.base, q.head || "", path] as const,
   notes: (q: Query) => ["notes", q.repo, q.mode, q.base, q.head || ""] as const,
   history: (repo: string) => ["history", repo] as const,
   gitState: (repo: string) => ["git-state", repo] as const,
@@ -82,74 +114,158 @@ export const queryKeys = {
 const objectId = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
 
 export function immutableComparison(q: Query) {
-  return q.mode === "turn" || (q.mode === "commit" && objectId.test(q.head || "") && (!q.base || objectId.test(q.base)));
+  return (
+    q.mode === "turn" ||
+    (q.mode === "commit" &&
+      objectId.test(q.head || "") &&
+      (!q.base || objectId.test(q.base)))
+  );
 }
 
-export function invalidateRepoQueries(repo?: string, gitState = true, branchChanged = true) {
+export function invalidateRepoQueries(
+  repo?: string,
+  gitState = true,
+  branchChanged = true,
+) {
   void queryClient.invalidateQueries({
-    predicate: ({queryKey:[type,target,mode]}) => {
+    predicate: ({ queryKey: [type, target, mode] }) => {
       if (repo && target !== repo) return false;
       if (type === "git-state") return gitState;
       if (type !== "status" && type !== "diff") return false;
       if (mode === "branch") return branchChanged;
-      return mode === "working" || mode === "staged" || mode === "unstaged" || mode === "task";
+      return (
+        mode === "working" ||
+        mode === "staged" ||
+        mode === "unstaged" ||
+        mode === "task"
+      );
     },
   });
 }
 
 export function invalidateProviderModels(providerId: string) {
-  void queryClient.invalidateQueries({ queryKey: queryKeys.modelsByProvider(providerId) });
+  void queryClient.invalidateQueries({
+    queryKey: queryKeys.modelsByProvider(providerId),
+  });
 }
 
-export function useProvidersQuery() {
+export function useProvidersQuery(includeDisabled = false) {
+  const disabled = useSettingsStore((state) => state.settings.disabledAgents);
   return useQuery({
     queryKey: queryKeys.providers(),
     queryFn: ({ signal }) => api<Provider[]>("agent/providers", {}, signal),
+    select: (items: Provider[]) => items
+      .filter(p => includeDisabled || p.ready && !disabled.includes(p.id))
+      .map(p => ({ ...p, name: providerDisplayName(p.name) })),
     staleTime: 30_000,
   });
 }
 
-function providerModelsQuery(provider: Provider | null, cwd = "", secret = "") {
+export type AgentHealth = {
+  ok: boolean;
+  signInRequired?: boolean;
+  detail: string;
+  authMethods?: { id: string; name: string }[];
+  terminalOpened?: boolean;
+};
+
+export function agentHealthQuery(provider: Provider) {
+  return queryOptions({
+    queryKey: ["agent-health", provider.id, provider.binary],
+    queryFn: ({ signal }) =>
+      api<AgentHealth>("agent/check-provider", { agent: { providers: [provider] } }, signal),
+    staleTime: (query) => query.state.data?.signInRequired ? 0 : 60000,
+  });
+}
+
+export function useAgentHealth(provider: Provider, enabled: boolean, waitingForLogin = false) {
+  return useQuery({
+    ...agentHealthQuery(provider),
+    enabled: provider.ready && enabled,
+    refetchInterval: waitingForLogin ? 3000 : false,
+    refetchOnWindowFocus: true,
+  });
+}
+
+function providerModelsQuery(provider: Provider | null, cwd = "") {
   return {
-    queryKey: provider ? queryKeys.models(provider, secret, cwd) : ["models", "none"],
-    staleTime: 5 * 60 * 1000,
-    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<ModelsResponse & { models: string[] }> => {
+    queryKey: provider
+      ? queryKeys.models(provider, cwd)
+      : ["models", "none"],
+    staleTime: (query: { state: { data?: ModelsResponse } }) => query.state.data?.signInRequired ? 0 : 5 * 60 * 1000,
+    refetchOnWindowFocus: (query: { state: { data?: ModelsResponse } }) => Boolean(query.state.data?.signInRequired),
+    queryFn: async ({
+      signal,
+    }: {
+      signal: AbortSignal;
+    }): Promise<ModelsResponse & { models: string[] }> => {
       if (!provider) return { models: [] };
-      const res = await api<ModelsResponse>("agent/models", {
-        agent: { providers: [provider], cwd, ...(secret ? { keys: { [provider.id]: secret } } : {}) },
-      }, signal);
-      if (res.ok === false && !res.signInRequired && res.detail) throw new Error(res.detail);
+      const res = await api<ModelsResponse>(
+        "agent/models",
+        {
+          agent: {
+            providers: [provider],
+            cwd,
+          },
+        },
+        signal,
+      );
+      if (res.ok === false && !res.signInRequired && res.detail)
+        throw new Error(res.detail);
       const models = [...new Set((res.models || []).filter(Boolean))];
-      if (provider.model && !models.includes(provider.model)) models.unshift(provider.model);
+      if (provider.model && !models.includes(provider.model))
+        models.unshift(provider.model);
       return { ...res, models };
     },
   };
 }
 
-export function useProviderModelsQuery(provider: Provider | null, enabled: boolean, secret = "", cwd = "") {
+export function useProviderModelsQuery(
+  provider: Provider | null,
+  enabled: boolean,
+  cwd = "",
+) {
   return useQuery({
-    ...providerModelsQuery(provider, cwd, secret),
+    ...providerModelsQuery(provider, cwd),
     enabled: Boolean(provider && enabled),
   });
 }
 
-export function modelControls(provider: Provider | undefined, catalog: ModelsResponse | undefined, selectedModel = "", requestedEffort = "") {
+export function modelControls(
+  provider: Provider | undefined,
+  catalog: ModelsResponse | undefined,
+  selectedModel = "",
+  requestedEffort = "",
+) {
   const model = selectedModel || provider?.model || catalog?.defaultModel || "";
   const options = catalog?.modelOptions?.[model];
-  const efforts = options?.supportedReasoningEfforts
-    ?? (catalog?.effortByModel?.[model] ?? provider?.capabilities?.effort ?? [])
-      .map((reasoningEffort) => ({ reasoningEffort }));
-  const effort = [requestedEffort, options?.defaultReasoningEffort].find((name) =>
-    efforts.some((option) => option.reasoningEffort === name)
-  ) ?? efforts[1]?.reasoningEffort ?? efforts[0]?.reasoningEffort;
+  const efforts =
+    options?.supportedReasoningEfforts ??
+    (
+      catalog?.effortByModel?.[model] ??
+      provider?.capabilities?.effort ??
+      []
+    ).map((reasoningEffort) => ({ reasoningEffort }));
+  const effort =
+    [requestedEffort, options?.defaultReasoningEffort].find((name) =>
+      efforts.some((option) => option.reasoningEffort === name),
+    ) ??
+    efforts[1]?.reasoningEffort ??
+    efforts[0]?.reasoningEffort;
   const tiers = options?.serviceTiers || [];
-  const defaultTier = catalog?.configuredServiceTier || options?.defaultServiceTier || "default";
+  const defaultTier =
+    catalog?.configuredServiceTier || options?.defaultServiceTier || "default";
   return { model, efforts, effort, tiers, defaultTier };
 }
 
-export function useReadyProvidersModelsQueries(providers: Provider[], cwd: string) {
+export function useReadyProvidersModelsQueries(
+  providers: Provider[],
+  cwd: string,
+) {
   const readyProviders = providers.filter((p) => p.ready);
-  const results = useQueries({ queries: readyProviders.map((p) => providerModelsQuery(p, cwd)) });
+  const results = useQueries({
+    queries: readyProviders.map((p) => providerModelsQuery(p, cwd)),
+  });
   const modelsByProvider: Record<string, string[]> = {};
   const catalogs: Record<string, ModelsResponse> = {};
   const loadingModels: Record<string, boolean> = {};
@@ -176,7 +292,13 @@ export function useStatusQuery(query: Query, enabled = true) {
     queryKey: queryKeys.status(query),
     enabled: Boolean(query.repo && enabled),
     queryFn: ({ signal }) => api<Snapshot>("status", query, signal),
-    placeholderData: (prev, previousQuery) => (prev?.repo === query.repo && previousQuery?.queryKey[2] === query.mode && previousQuery?.queryKey[3] === query.base && previousQuery?.queryKey[4] === (query.head || "") ? prev : undefined),
+    placeholderData: (prev, previousQuery) =>
+      prev?.repo === query.repo &&
+      previousQuery?.queryKey[2] === query.mode &&
+      previousQuery?.queryKey[3] === query.base &&
+      previousQuery?.queryKey[4] === (query.head || "")
+        ? prev
+        : undefined,
   });
 }
 
@@ -194,15 +316,6 @@ export function useNotesQuery(query: Query, enabled = true) {
     queryKey: queryKeys.notes(query),
     enabled: Boolean(query.repo && enabled),
     queryFn: ({ signal }) => api<Notes>("load", query, signal),
-  });
-}
-
-export function useHistoryQuery(repo: string, enabled = true) {
-  return useQuery({
-    staleTime: Infinity,
-    queryKey: queryKeys.history(repo),
-    enabled: Boolean(repo && enabled),
-    queryFn: ({ signal }) => api<RepoHistory>("history", { repo }, signal),
   });
 }
 

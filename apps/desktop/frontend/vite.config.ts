@@ -1,16 +1,124 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+import tailwindcss from "@tailwindcss/vite";
+
+const chunkBudget = 500_000;
+const lazyVendorAsset =
+  /^(css-language-data|cpp-grammar|diagram-parser|elk-layout|pdf\.worker\.min|ts\.worker)-[\w-]+\.m?js$/;
+
+function checkChunkBudget(): Plugin {
+  return {
+    name: "check-chunk-budget",
+    apply: "build",
+    generateBundle: {
+      order: "post",
+      handler(_, bundle) {
+        const initial = new Set<string>();
+        const visit = (file: string) => {
+          const chunk = bundle[file];
+          if (initial.has(file) || chunk?.type !== "chunk") return;
+          initial.add(file);
+          chunk.imports.forEach(visit);
+        };
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type === "chunk" && chunk.isEntry) visit(chunk.fileName);
+        }
+        for (const asset of Object.values(bundle)) {
+          const file = asset.fileName;
+          if (!/\.m?js$/.test(file)) continue;
+          const size = Buffer.byteLength(
+            asset.type === "chunk" ? asset.code : asset.source,
+          );
+          if (size <= chunkBudget) continue;
+          if (
+            !initial.has(file) &&
+            lazyVendorAsset.test(file.split("/").pop()!)
+          )
+            continue;
+          this.error(`${file} is ${size} bytes (limit ${chunkBudget})`);
+        }
+      },
+    },
+  };
+}
 
 export default defineConfig({
+  plugins: [tailwindcss(), checkChunkBudget()],
+  resolve: {
+    alias: Object.fromEntries(
+      ["components/ui", "lib", "i18n"].map((name) => [
+        "@/" + name,
+        new URL(
+          "./src/shared/" + name.replace("components/", ""),
+          import.meta.url,
+        ).pathname,
+      ]),
+    ),
+  },
+  worker: {
+    format: "es",
+    rolldownOptions: {
+      output: {
+        strictExecutionOrder: true,
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            {
+              name: "css-language-data",
+              priority: 1,
+              test: /vscode-css-languageservice\/.*\/webCustomData\.js$/,
+            },
+            {
+              name: "language-service",
+              test: /monaco-editor\/esm\/external\//,
+              maxSize: 480_000,
+            },
+            {
+              name: "cpp-macro",
+              test: /@shikijs\/langs\/dist\/cpp-macro\.mjs$/,
+            },
+            { name: "cpp-grammar", test: /@shikijs\/langs\/dist\/cpp\.mjs$/ },
+          ],
+        },
+      },
+    },
+  },
   build: {
-    rollupOptions: {
+    chunkSizeWarningLimit: Infinity,
+    rolldownOptions: {
       onwarn(warning, warn) {
         if (
           warning.code === "MODULE_LEVEL_DIRECTIVE" &&
           warning.message.includes('"use client"')
-        ) {
+        )
           return;
-        }
         warn(warning);
+      },
+      output: {
+        strictExecutionOrder: true,
+        codeSplitting: {
+          maxSize: 900_000,
+          includeDependenciesRecursively: false,
+          groups: [
+            { name: "workspace", tags: ["$initial"], test: /\.[cm]?[jt]sx?$/ },
+            {
+              name: "monaco",
+              test: /monaco-editor\/esm\/vs\/(base|editor|platform)\//,
+            },
+            { name: "terminal", maxSize: 480_000, test: /@xterm\// },
+            {
+              name: "diagram-parser",
+              test: /@mermaid-js\/parser\//,
+              minModuleSize: 500_000,
+            },
+            { name: "elk-layout", test: /elkjs\/lib\/elk\.bundled\.js$/ },
+            {
+              debugName: "mermaid-diagram",
+              name: (id) => id.split("/").pop()!.replace(".mjs", ""),
+              test: /mermaid\/dist\/chunks\/mermaid\.core\/chunk-/,
+              minModuleSize: 150_000,
+            },
+          ],
+        },
       },
     },
   },

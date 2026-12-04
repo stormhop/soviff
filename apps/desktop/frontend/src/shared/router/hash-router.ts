@@ -1,15 +1,19 @@
 import { create } from "zustand";
-import type { SettingsTab } from "../../pages/settings/ui/SettingsScreen";
+import { sections,type SettingsTab } from "../../pages/settings/ui/settings-navigation";
+import { startScreenTransition, type TransitionDirection } from "../lib/view-transition";
 
 export type Route =
+  | { screen: "tasks" | "automations" | "activity" | "dashboard" | "workspace-board" }
   | { screen: "welcome" }
-  | { screen: "agent"; threadId?: string }
+  | { screen: "workspaces"; threadId?: string; workspaceId?: string; tabId?: string }
   | { screen: "review"; mode?: string; repo?: string; base?: string; head?: string; path?: string; sourceRepo?: string }
-  | { screen: "settings"; tab: SettingsTab; providerId?: string };
+  | { screen: "settings"; settingsSection: SettingsTab; target?: string; providerId?: string };
 
 const SETTINGS_TABS = new Set<SettingsTab>([
+  ...sections.map(([,id])=>id),
+  "agents", "shortcuts", "developer-permissions", "integrations", "workspace-cleanup", "advanced", "privacy", "mcp-servers",
   "general",
-  "appearance",
+  "accounts","appearance","terminal","quick-commands",
   "notifications",
   "keyboard",
   "providers",
@@ -20,15 +24,29 @@ const SETTINGS_TABS = new Set<SettingsTab>([
 ]);
 
 function normalizeSettingsTab(raw: string | undefined): SettingsTab {
-  if (raw && SETTINGS_TABS.has(raw as SettingsTab)) {
+  if (raw && (raw.startsWith("repo-") || SETTINGS_TABS.has(raw as SettingsTab))) {
     return raw as SettingsTab;
   }
-  return "providers";
+  return "general";
 }
 
 export function parseHash(hash: string): Route {
   const cleaned = hash.replace(/^#\/?/, "");
-  if (!cleaned) return { screen: "agent" };
+  if (!cleaned) return { screen: "workspaces" };
+  if (cleaned.includes("=") && !cleaned.includes("?")) {
+    const params = new URLSearchParams(cleaned);
+    const screen = params.get("screen");
+    if (screen === "settings") {
+      const providerId = params.get("provider");
+      const target = params.get("target");
+      return { screen, ...(target && {target}), settingsSection: normalizeSettingsTab(params.get("sec") ?? undefined), ...(providerId && { providerId }) };
+    }
+    if (screen === "tasks" || screen === "automations" || screen === "activity" || screen === "dashboard" || screen === "workspace-board") return { screen };
+    const workspaceId = params.get("ws");
+    const tabId = params.get("tab");
+    const threadId = params.get("thread");
+    return { screen: "workspaces", ...(workspaceId && { workspaceId }), ...(tabId && { tabId }), ...(threadId && { threadId }) };
+  }
   const [pathPart, queryPart] = cleaned.split("?");
   const segments = pathPart.split("/").filter(Boolean);
   const head = segments[0];
@@ -43,17 +61,17 @@ export function parseHash(hash: string): Route {
   if (head === "settings") {
     const tab = normalizeSettingsTab(segments[1]);
     const providerId = params.get("provider") || undefined;
-    return providerId ? { screen: "settings", tab, providerId } : { screen: "settings", tab };
+    return providerId ? { screen: "settings", settingsSection: tab, providerId } : { screen: "settings", settingsSection: tab };
   }
   if (head === "agent") {
     try {
       const threadId = segments[1] ? decodeURIComponent(segments[1]) : undefined;
-      return threadId ? { screen: "agent", threadId } : { screen: "agent" };
+      return threadId ? { screen: "workspaces", threadId } : { screen: "workspaces" };
     } catch {
-      return { screen: "agent" };
+      return { screen: "workspaces" };
     }
   }
-  return { screen: "agent" };
+  return { screen: "workspaces" };
 }
 
 export function formatHash(route: Route): string {
@@ -66,45 +84,105 @@ export function formatHash(route: Route): string {
     return "#/review" + (params.size ? "?" + params.toString() : "");
   }
   if (route.screen === "settings") {
-    const base = `#/settings/${route.tab}`;
-    return route.providerId ? `${base}?provider=${encodeURIComponent(route.providerId)}` : base;
+    const params = new URLSearchParams({ screen: "settings", sec: route.settingsSection });
+    if (route.target) params.set("target", route.target);
+    if (route.providerId) params.set("provider", route.providerId);
+    return "#" + params;
   }
-  return route.threadId ? `#/agent/${encodeURIComponent(route.threadId)}` : "#/agent";
+  const params = new URLSearchParams({ screen: route.screen });
+  if (route.screen === "workspaces") {
+    if (route.workspaceId) params.set("ws", route.workspaceId);
+    if (route.tabId) params.set("tab", route.tabId);
+    if (route.threadId) params.set("thread", route.threadId);
+  }
+  return "#" + params;
+}
+
+export function routedThreadId(route: Route) {
+  if (route.screen !== "workspaces") return undefined;
+  return route.threadId || (route.tabId?.startsWith("chat:") ? route.tabId.slice(5) : undefined);
 }
 
 function readWindowHash(): Route {
-  if (typeof window === "undefined") return { screen: "agent" };
-  return parseHash(window.location.hash);
+  if (typeof window === "undefined") return { screen: "workspaces" };
+  const hash = window.location.hash;
+  const route = parseHash(hash);
+  if (hash && !(route.screen === "workspaces" && route.threadId) && hash !== formatHash(route))
+    window.history.replaceState(window.history.state, "", formatHash(route));
+  return route;
+}
+
+const historyKey = "hunkloHistoryIndex";
+
+function historyIndex() {
+  return typeof window === "undefined" ? 0 : Number(window.history.state?.[historyKey]) || 0;
+}
+
+function readHistoryEnd() {
+  if (typeof window === "undefined" || window.history.state?.[historyKey] == null) return 0;
+  try {
+    return Math.max(historyIndex(), Number(sessionStorage.getItem(historyKey)) || 0);
+  } catch {
+    return historyIndex();
+  }
 }
 
 type RouterState = {
   route: Route;
   previousRoute: Route;
-  navigate: (next: Route, options?: { replace?: boolean }) => void;
+  historyIndex: number;
+  historyEnd: number;
+  navigate: (next: Route | { screen: "agent"; threadId?: string } | { screen: "settings"; tab: SettingsTab; providerId?: string }, options?: { replace?: boolean }) => void;
   goBack: (fallback?: Route) => void;
   syncFromLocation: () => void;
 };
 
+function screenDirection(from: Route["screen"], to: Route["screen"]): TransitionDirection {
+  if (from === "workspaces" && (to === "review" || to === "settings")) return "forward";
+  if ((from === "review" || from === "settings") && to === "workspaces") return "back";
+  if (from === "welcome" && to === "workspaces") return "forward";
+  if (from === "workspaces" && to === "welcome") return "back";
+  return "crossfade";
+}
+
 export const useRouterStore = create<RouterState>((set, get) => ({
   route: readWindowHash(),
-  previousRoute: { screen: "agent" },
-  navigate: (next, options) => {
+  historyIndex: historyIndex(),
+  historyEnd: readHistoryEnd(),
+  previousRoute: { screen: "workspaces" },
+  navigate: (input, options) => {
+    const next: Route = input.screen === "agent" ? { ...input, screen: "workspaces" }
+      : input.screen === "settings" && "tab" in input ? { screen: "settings", settingsSection: input.tab, providerId: input.providerId }
+      : input;
     const current = get().route;
     const prev =
       current.screen !== next.screen && current.screen !== "welcome" && current.screen !== "settings"
         ? current
         : get().previousRoute;
     const targetHash = formatHash(next);
+    let index = historyIndex();
+    let end = get().historyEnd;
     if (typeof window !== "undefined" && window.location.hash !== targetHash) {
       if (options?.replace) {
-        window.history.replaceState(null, "", targetHash);
+        window.history.replaceState({ ...window.history.state, [historyKey]: index }, "", targetHash);
       } else {
-        window.location.hash = targetHash;
+        window.history.replaceState({ ...window.history.state, [historyKey]: index }, "");
+        index += 1;
+        end = index;
+        window.history.pushState({ [historyKey]: index }, "", targetHash);
+        try {
+          sessionStorage.setItem(historyKey, String(end));
+        } catch {}
       }
     }
-    set({ route: next, previousRoute: prev });
+    const commit = () => set({ route: next, previousRoute: prev, historyIndex: index, historyEnd: end });
+    if (current.screen !== next.screen && !options?.replace) {
+      startScreenTransition(commit, screenDirection(current.screen, next.screen));
+    } else {
+      commit();
+    }
   },
-  goBack: (fallback = { screen: "agent" }) => {
+  goBack: (fallback = { screen: "workspaces" }) => {
     const prev = get().previousRoute;
     const target = prev && prev.screen !== get().route.screen ? prev : fallback;
     get().navigate(target);
@@ -112,11 +190,20 @@ export const useRouterStore = create<RouterState>((set, get) => ({
   syncFromLocation: () => {
     const next = readWindowHash();
     const current = get().route;
-    if (formatHash(next) === formatHash(current)) return;
+    const index = historyIndex();
+    if (formatHash(next) === formatHash(current)) {
+      if (index !== get().historyIndex) set({ historyIndex: index });
+      return;
+    }
     const prev =
       current.screen !== next.screen && current.screen !== "welcome" && current.screen !== "settings"
         ? current
         : get().previousRoute;
-    set({ route: next, previousRoute: prev });
+    const commit = () => set({ route: next, previousRoute: prev, historyIndex: index });
+    if (current.screen !== next.screen) {
+      startScreenTransition(commit, screenDirection(current.screen, next.screen));
+    } else {
+      commit();
+    }
   },
 }));

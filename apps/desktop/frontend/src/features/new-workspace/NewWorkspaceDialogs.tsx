@@ -1,0 +1,679 @@
+import { Switch } from "@/components/ui/switch";
+import { SelectField } from "@/components/ui/select";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { t } from "../../shared/i18n/use-translate";
+import { useSettingsStore } from "../../entities/settings/model/settings-store";
+import { WorkspaceSourceTabs } from "./WorkspaceSourceTabs";
+import { AgentIcon } from "../../shared/ui/agent-icon";
+import {
+  Select,
+  SelectTrigger,
+  SelectValue,
+  SelectItem,
+  SelectContent,
+} from "../../shared/ui/select";
+import { ProjectPicker } from "./ProjectPicker";
+import { linkedSource } from "./linked-source";
+import { useEffect, useRef, useState } from "react";
+import { ChevronDown, Monitor, Terminal } from "lucide-react";
+import { useProjectsStore } from "../../entities/project/model/projects-store";
+import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
+import type {
+  Project,
+  Workspace,
+} from "../../entities/workspace/model/generated-workspace";
+import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
+import { useRouterStore } from "../../shared/router/hash-router";
+import { useNewWorkspaceDialog } from "../../shared/commands/new-workspace";
+import { api } from "../../shared/api/client";
+import {
+  createWorkspace,
+  projectBranches,
+  projectHooks,
+  trustSetup,
+  type WorkspaceHooks,
+} from "../../shared/api/workspaces";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "../../shared/ui/dialog";
+import { SwitchIndicator } from "../../shared/ui/switch";
+import { ButtonKeyHint } from "../../shared/ui/ButtonKeyHint";
+import { formatKeys } from "../../app/platform";
+import { Button } from "../../shared/ui/button";
+import { Input } from "../../shared/ui/input";
+import { Textarea } from "../../shared/ui/textarea";
+import "./new-workspace.css";
+
+import type { Provider as Agent } from "../../entities/provider/model/types";
+import {
+  availableModes,
+  approvalModeInfo,
+  normalizeMode,
+} from "../../entities/harness/model/types";
+
+function commands(config?: WorkspaceHooks, agent = false) {
+  return [
+    config?.hooks.setup,
+    config?.hooks.issueCommand,
+    ...(config?.hooks.defaultTabs ?? [])
+      .slice(agent ? 1 : 0)
+      .map((t) => t.command),
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function TrustDialog({ workspace }: { workspace: Workspace }) {
+  const [config, setConfig] = useState<WorkspaceHooks>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let current = true;
+    projectHooks(workspace.projectId, workspace.id)
+      .then((result) => {
+        if (current) setConfig(result);
+      })
+      .catch((e) => {
+        if (current) setError(String(e));
+      });
+    return () => {
+      current = false;
+    };
+  }, [workspace.id, workspace.projectId, workspace.setupHash]);
+  async function decide(decision: string, always = false) {
+    if (!config || busy) return;
+    setBusy(true);
+    try {
+      await trustSetup(
+        workspace.projectId,
+        workspace.id,
+        config.hooks.hash || workspace.setupHash || "",
+        always,
+        decision,
+      );
+    } catch (e) {
+      setError(String(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open>
+      <DialogContent showCloseButton={false} className="nw-dialog">
+        <DialogTitle>
+          {t("newWorkspace.reviewSetup", "Run setup for {{name}}?", {
+            name: workspace.displayName,
+          })}
+        </DialogTitle>
+        <DialogDescription>
+          Review the commands from {config?.hooks.file || "the worktree"} before
+          running them.
+        </DialogDescription>
+        <pre>{commands(config, Boolean(workspace.createdWithAgent))}</pre>
+        {(error || config?.error) && (
+          <p role="alert">{error || config?.error}</p>
+        )}
+        <div className="nw-actions">
+          <Button
+            variant="ghost"
+            disabled={!config || busy}
+            onClick={() => decide("skip")}
+          >
+            {t("newWorkspace.skipForNow", "Skip for now")}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={!config || busy || !!config.error}
+            onClick={() => decide("run", true)}
+          >
+            {t("newWorkspace.trustProject", "Always run for this project")}
+          </Button>
+          <Button
+            disabled={!config || busy || !!config.error}
+            onClick={() => decide("run")}
+          >
+            {t("newWorkspace.runSetupNow", "Run setup now")}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Composer({
+  projects,
+  initial,
+  created,
+}: {
+  projects: Project[];
+  initial: string;
+  created: (workspace: Workspace) => void;
+}) {
+  const close = () => useNewWorkspaceDialog.setState({ open: false });
+  const [projectId, setProject] = useState(initial || projects[0]?.id || "");
+  const project = projects.find((p) => p.id === projectId) ?? projects[0];
+  const [source, setSource] = useState("Smart");
+  const [value, setValue] = useState(
+    useNewWorkspaceDialog.getState().initialValue,
+  );
+  const [note, setNote] = useState(
+    useNewWorkspaceDialog.getState().initialNote,
+  );
+  const [advanced, setAdvanced] = useState(false);
+  const [branch, setBranch] = useState(
+    useNewWorkspaceDialog.getState().initialBranch,
+  );
+  const [base, setBase] = useState("");
+  const [parent, setParent] = useState("");
+  const [preset, setPreset] = useState("");
+  const [more, setMore] = useState(false);
+  const [run, setRun] = useState<boolean>();
+  const [config, setConfig] = useState<WorkspaceHooks>();
+  const [branches, setBranches] = useState<string[]>([]);
+  const [detectedAgents, setAgents] = useState<Agent[]>([]);
+  const defaults = useSettingsStore((s) => s.settings);
+  const agents = detectedAgents.filter(
+    (agent) => !defaults.disabledAgents.includes(agent.id),
+  );
+  const [provider, setProvider] = useState(defaults.newWorkspaceAgent || "");
+  const [chosenPermission, setPermission] = useState<string>();
+  const permission =
+    chosenPermission ||
+    defaults.newWorkspaceMode ||
+    defaults.agentPermissionOverrides[provider] ||
+    defaults.agentPermissionDefault;
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const rows = useWorkspacesStore((s) => s.byId);
+  const connections = useQueries({
+    queries: [project?.id, "Linear", "Jira"]
+      .filter((id): id is string => Boolean(id))
+      .map((id) => ({
+        queryKey: ["hosted-source", id],
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          api<string>("hosted/source", { projectId: id }, signal),
+        staleTime: 60000,
+      })),
+  });
+  const integrations = connections.flatMap((connection) =>
+    connection.data ? [connection.data] : [],
+  );
+  const sources = ["Smart", ...integrations, "Branch", "Name"];
+  const activeSource = sources.includes(source) ? source : "Smart";
+  const external = integrations.includes(activeSource);
+  const linked = (activeSource === "Smart" || external) && linkedSource(value);
+  const [search, setSearch] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(value.trim()), 200);
+    return () => clearTimeout(timer);
+  }, [value]);
+  const sourceId = ["Jira", "Linear"].includes(activeSource)
+    ? activeSource
+    : project?.id;
+  const items = useQuery({
+    queryKey: ["workspace-source-items", sourceId, search],
+    queryFn: ({ signal }) =>
+      api<{ url: string; title: string; id: string }[]>(
+        "hosted/tasks",
+        { projectId: sourceId, query: search, offset: 1 },
+        signal,
+      ),
+    enabled: external && !linked && Boolean(sourceId),
+    staleTime: 30000,
+  });
+  const agent = agents.find((a) => a.id === provider);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    api<Agent[]>("agent/providers")
+      .then((list) =>
+        setAgents(
+          list.filter(
+            (a) => a.ready && ["codex", "claude", "fake"].includes(a.kind),
+          ),
+        ),
+      )
+      .catch((e) => setError(String(e)));
+  }, []);
+  useEffect(() => {
+    let active = true;
+    setConfig(undefined);
+    setSource("Smart");
+    setBranches([]);
+    setRun(undefined);
+    const request = useNewWorkspaceDialog.getState();
+    setParent(request.projectId === project?.id ? request.parentId : "");
+    setPreset("");
+    setBase("");
+    setBranch(useNewWorkspaceDialog.getState().initialBranch);
+    if (project)
+      Promise.all([projectHooks(project.id), projectBranches(project.id)])
+        .then(([hooks, refs]) => {
+          if (active) {
+            setConfig(hooks);
+            setBranches(refs);
+          }
+        })
+        .catch((e) => {
+          if (active) setError(String(e));
+        });
+    return () => {
+      active = false;
+    };
+  }, [project?.id]);
+  async function submit() {
+    if (!project || busy || (external && !linked)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const workspace = await createWorkspace({
+        projectId: project.id,
+        name: value,
+        source: { kind: activeSource.toLowerCase(), value },
+        note,
+        baseRef: base,
+        branchName: branch,
+        parentId: parent,
+        sparsePresetId: preset,
+        agent: agent && {
+          provider: agent.id,
+          model: agent.model,
+          permissionMode: normalizeMode(permission, agent),
+        },
+        runSetup: run === undefined ? "default" : run ? "run" : "skip",
+      });
+      if (!more) {
+        created(workspace);
+        close();
+      } else {
+        setValue("");
+        setNote("");
+        setBranch("");
+      }
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <DialogContent
+        aria-describedby={undefined}
+        onOpenAutoFocus={(e) => {
+          if (nameInput.current) {
+            e.preventDefault();
+            nameInput.current.focus();
+          }
+        }}
+        className="nw-dialog flex max-h-[min(85vh,720px)] flex-col overflow-hidden sm:max-w-lg"
+      >
+        <DialogTitle className="text-base font-semibold">
+          {t("newWorkspace.title", "New workspace")}
+        </DialogTitle>
+        <form
+          data-workspace-composer-root="true"
+          className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 rounded-md"
+          ref={form}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+          onKeyDown={(e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+              e.preventDefault();
+              form.current?.requestSubmit();
+            }
+          }}
+        >
+          <div className="scrollbar-sleek -mx-2 min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pt-3 pb-1">
+            <div className="nw-grid">
+              <ProjectPicker
+                projects={projects}
+                selected={project}
+                choose={setProject}
+                onError={setError}
+              />
+              <label>
+                {t("auto.components.NewWorkspaceComposerCard.runOn", "Run on")}
+                <span className="nw-host">
+                  <Monitor size={14} /> {t("newWorkspace.thisMac", "This Mac")}
+                </span>
+              </label>
+            </div>
+            <div className="nw-group">
+              <span>
+                Create From{" "}
+                <span className="text-muted-foreground/70">[Optional]</span>
+              </span>
+              <WorkspaceSourceTabs
+                active={activeSource}
+                sources={sources}
+                change={(s) => {
+                  setSource(s);
+                  if (external || integrations.includes(s)) setValue("");
+                }}
+              />
+              {linked ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-label={"Clear " + linked}
+                  onClick={() => setValue("")}
+                >
+                  {linked} ×
+                </Button>
+              ) : (
+                <Input
+                  ref={nameInput}
+                  aria-label="Workspace source"
+                  list={source === "Branch" ? "nw-branches" : undefined}
+                  value={value}
+                  onChange={(e) => setValue(e.target.value)}
+                  placeholder={
+                    source === "Branch"
+                      ? "Search branches"
+                      : external
+                        ? "Search " + activeSource + " or paste a URL"
+                        : activeSource === "Smart"
+                          ? "Type a name, Linear URL, or Jira URL"
+                          : "Type a workspace name"
+                  }
+                />
+              )}
+              {external && !linked && (
+                <div className="max-h-40 overflow-auto">
+                  {items.isFetching && <small>Searching…</small>}
+                  {items.error && <p role="alert">{items.error.message}</p>}
+                  {items.data?.map((item) => (
+                    <button
+                      type="button"
+                      className="block w-full truncate rounded px-2 py-1 text-left text-xs hover:bg-accent"
+                      key={item.url}
+                      onClick={() => setValue(item.url)}
+                    >
+                      {item.id} · {item.title}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {source === "Branch" && value && !branches.includes(value) && (
+                <small>Create new branch {value}</small>
+              )}
+            </div>
+            <datalist id="nw-branches">
+              {branches
+                .filter((b) =>
+                  b
+                    .toLowerCase()
+                    .includes(
+                      (source === "Branch" ? value : base).toLowerCase(),
+                    ),
+                )
+                .slice(0, 50)
+                .map((b) => (
+                  <option key={b} value={b} />
+                ))}
+            </datalist>
+            <div className={agent ? "nw-grid" : "nw-group"}>
+              <div className="nw-group">
+                Agent [Optional]
+                <Select
+                  value={agent?.id || "none"}
+                  onValueChange={(value) =>
+                    setProvider(value === "none" ? "" : value)
+                  }
+                >
+                  <SelectTrigger
+                    aria-label="Agent"
+                    className="w-full text-foreground"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">
+                      <Terminal className="size-3.5" />
+                      No agent
+                    </SelectItem>
+                    {agents.map((a) => (
+                      <SelectItem value={a.id} key={a.id}>
+                        <AgentIcon agent={a.kind} className="size-3.5" />
+                        {a.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {agent && (
+                <label>
+                  {t("newWorkspace.permissions", "Permissions")}
+                  <SelectField
+                    value={normalizeMode(permission, agent)}
+                    onValueChange={setPermission}
+                    aria-label={t("newWorkspace.permissions", "Permissions")}
+                    className="w-full min-w-0"
+                    options={availableModes(agent).map((v) => ({
+                      value: v,
+                      label: approvalModeInfo(v, agent).name,
+                    }))}
+                  />
+                </label>
+              )}
+            </div>
+            {(provider !== (defaults.newWorkspaceAgent || "") ||
+              (agent &&
+                permission !==
+                  (defaults.newWorkspaceMode ||
+                    defaults.agentPermissionOverrides[provider] ||
+                    defaults.agentPermissionDefault))) && (
+              <button
+                className="nw-default"
+                type="button"
+                onClick={() => {
+                  void useSettingsStore.getState().updateSettings({
+                    newWorkspaceAgent: provider,
+                    newWorkspaceMode: normalizeMode(permission, agent),
+                  });
+                }}
+              >
+                {t("newWorkspace.setDefault", "Set as default")}
+              </button>
+            )}
+            <Button
+              type="button"
+              variant="disclosure"
+              size="sm"
+              className="-ml-2"
+              aria-expanded={advanced}
+              onClick={() => setAdvanced(!advanced)}
+            >
+              {t(
+                "auto.components.NewWorkspaceComposerCard.f0470c7383",
+                "Advanced",
+              )}{" "}
+              <ChevronDown size={13} />
+            </Button>
+            {(advanced || agent || note) && (
+              <label>
+                {t(
+                  "auto.components.NewWorkspaceComposerCard.f8728aa4f9",
+                  "Note",
+                )}{" "}
+                <small>
+                  {t("newWorkspace.firstMessage", "First message to the agent")}
+                </small>
+                <Textarea
+                  placeholder={t(
+                    "auto.components.NewWorkspaceComposerCard.090cfedeb4",
+                    "Write a note",
+                  )}
+                  value={note}
+                  onChange={(e) => {
+                    if (new TextEncoder().encode(e.target.value).length > 65536)
+                      setError("Paste is too large for the note field");
+                    else {
+                      setNote(e.target.value);
+                      setError("");
+                    }
+                  }}
+                />
+              </label>
+            )}
+            {(advanced || config?.hooks.file) && (
+              <label className="nw-check">
+                <Switch
+                  checked={run ?? config?.policy !== "skip-by-default"}
+                  onCheckedChange={(checked) => setRun(checked)}
+                />
+                {t(
+                  "newWorkspace.runSetupCommands",
+                  "Run setup and default tab commands",
+                )}
+              </label>
+            )}
+            {config?.hooks.file && <small>{config.hooks.file}</small>}
+            {commands(config, Boolean(agent)) && (
+              <pre>{commands(config, Boolean(agent))}</pre>
+            )}
+            {advanced && (
+              <div className="nw-properties">
+                <label>
+                  {t(
+                    "auto.components.NewWorkspaceComposerCard.branchName",
+                    "Branch name",
+                  )}
+                  <Input
+                    placeholder="feature/my-branch"
+                    value={branch}
+                    onChange={(e) => setBranch(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("newWorkspace.startFrom", "Start from")}
+                  <Input
+                    list="nw-branches"
+                    placeholder={project?.worktreeBaseRef || "Current branch"}
+                    value={base}
+                    onChange={(e) => setBase(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {t("newWorkspace.parent", "Parent workspace")}
+                  <SelectField
+                    value={parent}
+                    onValueChange={setParent}
+                    aria-label={t("newWorkspace.parent", "Parent workspace")}
+                    className="w-full min-w-0"
+                    options={[
+                      { value: "", label: "None" },
+                      ...Object.values(rows)
+                        .filter((w) => w.projectId === project?.id && !w.isArchived)
+                        .map((w) => ({ value: w.id, label: w.displayName })),
+                    ]}
+                  />
+                </label>
+                {Object.keys(project?.sparsePresets || {}).length > 0 && (
+                  <label>
+                    {t(
+                      "auto.components.NewWorkspaceComposerCard.d861de981b",
+                      "Sparse checkout",
+                    )}
+                    <SelectField
+                      value={preset}
+                      onValueChange={setPreset}
+                      aria-label={t("auto.components.NewWorkspaceComposerCard.d861de981b", "Sparse checkout")}
+                      className="w-full min-w-0"
+                      options={[
+                        { value: "", label: "Full checkout" },
+                        ...Object.keys(project!.sparsePresets!).map((key) => ({ value: key, label: key })),
+                      ]}
+                    />
+                  </label>
+                )}
+              </div>
+            )}
+            {(error || config?.error) && (
+              <p role="alert">{error || config?.error}</p>
+            )}
+          </div>
+          <div className="nw-actions">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={more}
+              onClick={() => setMore(!more)}
+              className="group mr-auto flex w-fit cursor-pointer items-center gap-2 rounded-md text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              <SwitchIndicator checked={more} />
+              <span className="text-muted-foreground group-hover:text-foreground">
+                Create more
+              </span>
+            </button>
+
+            <Button
+              className="text-xs"
+              size="sm"
+              aria-label="Create workspace"
+              disabled={busy || !project || (external && !linked)}
+            >
+              {t("auto.components.NewWorkspaceComposerFooter.create", "Create")}{" "}
+              <ButtonKeyHint modifierLabel={formatKeys(["mod"])} />
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+export function NewWorkspaceDialogs() {
+  const { open, projectId } = useNewWorkspaceDialog();
+  const projects = useProjectsStore((s) => s.byId);
+  const repo = useWorkspaceStore((s) => s.activeRepo);
+  const pending = useWorkspacesStore((s) =>
+    Object.values(s.byId).find(
+      (w) => w.setupState === "needs-trust" && !w.isArchived,
+    ),
+  );
+  const [created, setCreated] = useState("");
+  const thread = useWorkspacesStore((s) => s.byId[created]?.startupThreadId);
+  useEffect(() => {
+    if (thread) {
+      useRouterStore.getState().navigate({
+        screen: "workspaces",
+        workspaceId: created,
+        threadId: thread,
+        tabId: "chat:" + thread,
+      });
+      setCreated("");
+    }
+  }, [created, thread]);
+  const gitProjects = Object.values(projects).filter((p) => p.kind === "git");
+  return (
+    <>
+      {open && (
+        <Composer
+          projects={gitProjects}
+          initial={
+            projectId || gitProjects.find((p) => p.path === repo)?.id || ""
+          }
+          created={(w) => {
+            setCreated(w.id);
+            useRouterStore
+              .getState()
+              .navigate({ screen: "workspaces", workspaceId: w.id });
+          }}
+        />
+      )}
+      {pending && (
+        <TrustDialog key={pending.id + pending.setupHash} workspace={pending} />
+      )}
+    </>
+  );
+}

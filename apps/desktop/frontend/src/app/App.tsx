@@ -1,17 +1,24 @@
+import { ShellTitlebar } from "../widgets/app-shell/ui/ShellChrome";
+import {useProjectsStore} from "../entities/project/model/projects-store";
+import {ProjectAdmission} from "../pages/onboarding/ProjectAdmission";
+import {ActivityPage} from "../pages/activity/ActivityPage";
+import {DashboardPage,WorkspaceBoard} from "../pages/dashboard/DashboardPage";
+import {useActivityNavigation} from "../pages/activity/use-activity-navigation";
+import { CleanupDialogs } from "../features/workspace-cleanup/CleanupDialog";
+import { AutomationsPage } from "../pages/automations/AutomationsPage";
+import { Tasks } from "../pages/tasks/Tasks";
+import { HostedReviews } from "../pages/tasks/HostedReviews";
+import { NewWorkspaceDialogs } from "../features/new-workspace/NewWorkspaceDialogs";
 import { AppProviders } from "./providers/AppProviders";
 import { useRouterStore } from "../shared/router/hash-router";
-import { useReviewStore } from "../entities/diff/model/review-store";
 import { useSettingsStore } from "../entities/settings/model/settings-store";
-import { navigateReview } from "../entities/workspace/model/workspace-actions";
-import { useWorkspaceStore } from "../entities/workspace/model/workspace-store";
-import { useAgentPageColumns } from "../pages/agent/ui/AgentPage";
-import { useReviewPageColumns } from "../pages/review/ui/ReviewPage";
+import { useWorkspaceStore } from "../entities/ui-layout/model/ui-layout-store";
+import { useWorkspaceColumns } from "./useWorkspaceColumns";
 import { useSettingsPageColumns } from "../pages/settings/ui/SettingsPage";
 import { useWelcomeColumns } from "../pages/welcome/ui/WelcomePage";
-import { ComparisonDialog } from "../features/revision-picker/ui/ComparisonDialog";
 import { CommandPalette } from "../widgets/command-palette/ui/CommandPalette";
-import { AppShell } from "../shared/ui/AppShell";
-import type { ToastItem } from "../shared/ui/Toast";
+import { AppShell } from "../widgets/app-shell/ui/AppShell";
+import type { ToastItem } from "../shared/ui/ToastNotifications";
 
 function dismissToast(id: string) {
   const workspace = useWorkspaceStore.getState();
@@ -25,29 +32,27 @@ function AppRoot() {
   const codeFontSize = useSettingsStore((s) => s.settings.codeFontSize);
   const undoToasts = useWorkspaceStore((s) => s.undoToasts);
   const toast = useWorkspaceStore((s) => s.toast);
-  const revisionsOpen = useWorkspaceStore((s) => s.revisionsOpen);
-  const setRevisionsOpen = useWorkspaceStore((s) => s.setRevisionsOpen);
-  const welcomeBusy = useWorkspaceStore((s) => s.welcomeBusy);
-  const query = useReviewStore((s) => s.query);
-  const reviewError = useReviewStore((s) => s.error);
-  const setReviewError = useReviewStore((s) => s.setError);
 
+  useActivityNavigation();
+  const dashboardEnabled=useSettingsStore(s=>s.settings.agentDashboard);
+  const emptyCatalog=useProjectsStore(s=>s.loaded && s.ids.length===0);
   const welcomeColumns = useWelcomeColumns();
-  const reviewColumns = useReviewPageColumns();
   const settingsColumns = useSettingsPageColumns();
-  const agentColumns = useAgentPageColumns();
+  const agentColumns = useWorkspaceColumns();
 
-  const columns =
-    screen === "welcome"
-      ? welcomeColumns
-      : screen === "review"
-        ? reviewColumns
-        : screen === "settings"
-          ? settingsColumns
-          : agentColumns;
+  const page = screen === "tasks" ? <Tasks />
+    : screen === "automations" ? <AutomationsPage />
+    : screen === "activity" ? <ActivityPage />
+    : screen === "workspace-board" ? <WorkspaceBoard />
+    : screen === "dashboard" ? (dashboardEnabled ? <DashboardPage /> : <WorkspaceBoard />) : null;
+  const columns = page
+    ? [...agentColumns, { id: screen, kind: "main" as const, toolbar: <>{agentColumns[0]?.open === false && <ShellTitlebar />}</>, body: page }]
+    : screen === "welcome" || (screen === "workspaces" && emptyCatalog) ? welcomeColumns
+    : screen === "settings" ? settingsColumns : agentColumns;
 
   const toastItems: ToastItem[] = toast ? [{ id: "main-toast", text: toast }] : [];
 
+  if(location.search.includes("popout=dashboard")&&screen==="dashboard"&&dashboardEnabled)return <div style={{height:"100vh",display:"flex"}}><DashboardPage/></div>;
   return (
     <AppShell
       columns={columns}
@@ -58,21 +63,7 @@ function AppRoot() {
       overlays={
         <>
           <CommandPalette />
-          {revisionsOpen && (
-            <ComparisonDialog
-              query={query}
-              busy={welcomeBusy}
-              error={reviewError}
-              close={() => {
-                setRevisionsOpen(false);
-                setReviewError("");
-              }}
-              apply={(base, head) => {
-                setRevisionsOpen(false);
-                navigateReview({ repo: query.repo, mode: "commit", base, head });
-              }}
-            />
-          )}
+          <ProjectAdmission/><CleanupDialogs /><NewWorkspaceDialogs /><HostedReviews/>
         </>
       }
     />

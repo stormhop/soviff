@@ -1,0 +1,48 @@
+import type { RefObject } from "react";
+import type { Attachment, Usage } from "../../../../entities/session/model/types";
+import type { ApprovalMode, AttachmentChip, QueuedPrompt } from "../../../../entities/harness/model/types";
+import type { Provider } from "../../../../entities/provider/model/types";
+import type { ReasoningOption, ServiceTier, useReadyProvidersModelsQueries } from "../../../../shared/api/query-client";
+
+export type FollowupDelivery = "queue" | "steer";
+
+export type NativeChatComposerProps = {
+  threadId: string;
+  onConversationCommand: (cmd:string, prompt?:string) => void;
+  repo: string;
+  workspaceId?:string;
+  onAttach: (value: Attachment, mentionPrompt?: string) => void;
+  onAttachmentError: (message: string) => void;
+  value: string;
+  onChange: (value: string) => void;
+  onSend: (text: string) => void;
+  onStop: () => void;
+  running: boolean;
+  disabled?: boolean;
+  hasMessages?: boolean;
+  providers: Provider[];
+  providerId: string;
+  model: string;
+  onSelectModel: (providerId: string, model: string) => void;
+  modelCatalog: ReturnType<typeof useReadyProvidersModelsQueries>;
+  supportedEfforts: ReasoningOption[];
+  tiers: ServiceTier[];
+  serviceTier: string;
+  onChangeTier: (tier: string) => void;
+  effort?: string;
+  onChangeEffort?: (effort: string) => void;
+  usage?: Usage;
+  onCompact?: () => void;
+  mode: ApprovalMode;
+  onChangeMode: (mode: ApprovalMode) => void;
+  attachments: AttachmentChip[];
+  onRemoveAttachment: (id: string) => void;
+  onAttachDiff?: () => void;
+  onAttachComments?: () => void;
+  commentCount?: number;
+  queued: QueuedPrompt[];
+  onQueue: (text: string, delivery: FollowupDelivery) => void;
+  onRemoveQueued: (id: string) => void;
+  onOpenSettings?: (providerId?: string) => void;
+  inputRef?: RefObject<HTMLElement | null>;
+};

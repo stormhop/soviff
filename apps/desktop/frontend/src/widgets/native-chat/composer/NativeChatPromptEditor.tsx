@@ -1,0 +1,99 @@
+import { useLayoutEffect, useRef, type RefObject } from "react";
+import { EditorContent, Node, ReactNodeViewRenderer, useEditor, type JSONContent } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import { promptTokens } from "./model/file-references";
+import { NativeChatFileReferencePill } from "./NativeChatFileReferencePill";
+import { NativeChatSkillPill } from "./NativeChatSkillPill";
+
+import { NativeChatHardBreakParagraphs } from "./native-chat-hard-break-paragraphs";
+
+const extensions = [
+  NativeChatHardBreakParagraphs,
+  StarterKit.configure({
+    paragraph: { HTMLAttributes: { dir: "auto" } },
+    blockquote: false, bold: false, bulletList: false, code: false, codeBlock: false,
+    dropcursor: false, gapcursor: false, heading: false, horizontalRule: false,
+    italic: false, link: false, listItem: false, orderedList: false, strike: false,
+    underline: false, trailingNode: false,
+  }),
+  Node.create({
+    name: "fileReference", group: "inline", inline: true, atom: true, selectable: true,
+    addAttributes: () => ({ token: { default: "" }, path: { default: "" } }),
+    renderHTML: ({ node }) => ["span", { "data-native-chat-file-reference": node.attrs.path }],
+    renderText: ({ node }) => node.attrs.token,
+    addNodeView: () => ReactNodeViewRenderer(NativeChatFileReferencePill),
+  }),
+  Node.create({
+    name: "skill", group: "inline", inline: true, atom: true,
+    addAttributes: () => ({ token: { default: "" } }),
+    renderHTML: ({ node }) => ["span", { "data-skill": node.attrs.token }, node.attrs.token],
+    renderText: ({ node }) => node.attrs.token,
+    addNodeView: () => ReactNodeViewRenderer(NativeChatSkillPill),
+  }),
+];
+
+function documentFor(value: string, skills: readonly string[], files: ReadonlyMap<string,string>): JSONContent {
+  return { type: "doc", content: value.split("\n").map(line => ({
+    type: "paragraph",
+    content: promptTokens(line).map(text =>
+      files.has(text) ? { type: "fileReference", attrs: {token:text, path:files.get(text)} } :
+      skills.includes(text) ? { type: "skill", attrs: { token: text } } : { type: "text", text }),
+  })) };
+}
+
+const placeholder = "Ask anything, @ to mention files, / for commands";
+
+export function NativeChatPromptEditor({ value, onChange, disabled, inputRef, insertTextRef, skills, files }: {
+  value: string; onChange: (value: string) => void; disabled: boolean;
+  inputRef: RefObject<HTMLElement | null>; skills: readonly string[]; files: ReadonlyMap<string,string>;
+  insertTextRef?: RefObject<((text: string) => boolean) | null>;
+}) {
+  const change = useRef(onChange);
+  useLayoutEffect(() => { change.current = onChange; }, [onChange]);
+  const editor = useEditor({
+    extensions,
+    content: documentFor(value, skills, files),
+    editable: !disabled,
+    enableInputRules: false,
+    enablePasteRules: false,
+    editorProps: { attributes: {
+      "data-native-chat-prompt-editor": "true", role: "textbox", "aria-multiline": "true",
+      "aria-label": placeholder, autocorrect: "off", autocapitalize: "off", spellcheck: "false",
+      class: "w-full bg-transparent px-2 py-1 text-sm outline-none min-h-12 max-h-[calc(8lh+0.5rem)] overflow-y-auto whitespace-pre-wrap break-words text-chat-foreground-strong [&_p]:m-0 select-text",
+    } },
+    onUpdate: ({ editor }) => change.current(editor.getText({ blockSeparator: "\n" })),
+  });
+  useLayoutEffect(() => {
+    if (!editor) return;
+    inputRef.current = editor.view.dom;
+    return () => { inputRef.current = null; };
+  }, [editor, inputRef]);
+  useLayoutEffect(() => {
+    if (!insertTextRef) return;
+    insertTextRef.current = text => {
+      if (!editor || disabled || !text.trim()) return false;
+      const { from, to } = editor.state.selection;
+      const before = editor.state.doc.textBetween(0, from, "\n");
+      const after = editor.state.doc.textBetween(to, editor.state.doc.content.size, "\n");
+      const leading = before && !/\s$/.test(before) ? " " : "";
+      const trailing = after && !/^\s/.test(after) ? " " : "";
+      return editor.chain().focus().insertContent(leading + text.trim() + trailing).run();
+    };
+    return () => { insertTextRef.current = null; };
+  }, [editor, disabled, insertTextRef]);
+  useLayoutEffect(() => { editor?.setEditable(!disabled, false); }, [editor, disabled]);
+  useLayoutEffect(() => {
+    if (!editor || editor.view.composing) return;
+    if (editor.getText({ blockSeparator: "\n" }) === value) {
+      const expected = documentFor(value, skills, files);
+      if (editor.state.doc.eq(editor.schema.nodeFromJSON(expected))) return;
+      if (!skills.some(token => value.includes(token)) && files.size === 0) return;
+    }
+    editor.commands.setContent(documentFor(value, skills, files), { emitUpdate: false });
+    editor.commands.setTextSelection(editor.state.doc.content.size - 1);
+  }, [editor, value, skills, files]);
+  return <div className="relative">
+    {!value && <span aria-hidden className="pointer-events-none absolute start-2 top-1 text-sm text-chat-foreground-faint">{placeholder}</span>}
+    <EditorContent editor={editor}/>
+  </div>;
+}

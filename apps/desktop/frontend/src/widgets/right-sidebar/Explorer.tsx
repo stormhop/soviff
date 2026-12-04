@@ -1,0 +1,609 @@
+import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
+import { useFileIntent } from "./useFileIntent";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "../../shared/ui/context-menu";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuCheckboxItem,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "../../shared/ui/dropdown-menu";
+import { copyText } from "../../shared/lib/clipboard";
+import { ChangeFileIcon } from "./ChangeFileIcon";
+import { osPlatform } from "../../app/platform";
+import { usePanelMemory } from "./usePanelMemory";
+import { useEffect, useState } from "react";
+import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
+import {
+  Folder,
+  FolderOpen,
+  CaseSensitive,
+  WholeWord,
+  Regex,
+  ListCollapse,
+  ListFilter,
+  X,
+  ChevronRight,
+  ChevronDown,
+  Search,
+  MoreHorizontal,
+  CircleSlash,
+} from "lucide-react";
+import { VirtualizedList } from "../../shared/ui/virtualized-list";
+import { api } from "../../shared/api/client";
+import { openSidebarTab } from "./tabs";
+import { useGitStateQuery } from "../../shared/api/query-client";
+
+type Entry = { path: string; directory: boolean; ignored: boolean };
+const name = (path: string) => path.split("/").pop() || path;
+export function Explorer({
+  ws,
+  repo,
+  revealPath = "",
+  gitWorkspace = true,
+}: {
+  ws: string;
+  repo: string;
+  revealPath?: string;
+  gitWorkspace?: boolean;
+}) {
+  const intent = useFileIntent(ws);
+  const client = useQueryClient(),
+    git = useGitStateQuery(repo, gitWorkspace);
+  const [expanded, expand] = usePanelMemory<string[]>("explorer-dirs", ws, []);
+  const [display, setDisplay] = usePanelMemory<string[]>("explorer-options", "all", []);
+  const dots = !display.includes("hide-dotfiles"),
+    ignored = !display.includes("hide-ignored");
+  const toggleOption = (key: string) =>
+    setDisplay(display.includes(key) ? display.filter((item) => item !== key) : [...display, key]);
+  const [selected, select] = useState(revealPath),
+    [action, setAction] = useState(""),
+    [value, setValue] = useState(""),
+    [error, fail] = useState(""),
+    [search, setSearch] = useState(false),
+    [query, setQuery] = useState(""),
+    [nameQuery, setNameQuery] = useState(""),
+    [scope, setScope] = useState(""),
+    [scroll, setScroll] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!revealPath) return;
+    const parents = revealPath
+      .split("/")
+      .slice(1)
+      .map((_, i) =>
+        revealPath
+          .split("/")
+          .slice(0, i + 1)
+          .join("/"),
+      );
+    if (parents.some((dir) => !expanded.includes(dir))) expand([...new Set([...expanded, ...parents])]);
+    select(revealPath);
+    setSearch(false);
+    setNameQuery("");
+  }, [ws, revealPath]);
+  const [fileSearch, setFileSearch] = useState({
+    caseSensitive: false,
+    wholeWord: false,
+    regex: false,
+    include: "",
+    exclude: "",
+  });
+  const [showFilters, setShowFilters] = useState(false);
+  const normalizedName = nameQuery.trim().toLowerCase();
+  const names = useQueries({
+    queries: (ignored && gitWorkspace ? ["files", "ignored"] : ["files"]).map((action) => ({
+      queryKey: ["explorer", ws, "file-index", action],
+      enabled: !search && !!normalizedName,
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        api<string[]>("fs/index", { workspaceId: ws, action }, signal),
+    })),
+  });
+  const dirs = ["", ...expanded],
+    lists = useQueries({
+      queries: dirs.map((dir) => ({
+        queryKey: ["explorer", ws, dir],
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          api<Entry[]>("fs/list", { workspaceId: ws, dir }, signal),
+      })),
+    });
+  const matches = useQuery({
+    queryKey: ["fs-search", ws, scope, query, fileSearch],
+    enabled: search && !!query,
+    queryFn: ({ signal }) =>
+      api<{ path: string; line: number; text: string }[]>(
+        "fs/search",
+        { workspaceId: ws, dir: scope, query, fileSearch },
+        signal,
+      ),
+  });
+  const { refresh, refreshing } = useRefresh(() => client.invalidateQueries({ queryKey: ["explorer", ws] }));
+  const rows: Entry[] = [];
+  function flatten(dir: string) {
+    for (const row of lists[dirs.indexOf(dir)]?.data ?? []) {
+      const hidden = (!dots && name(row.path).startsWith(".")) || (!ignored && row.ignored);
+      if (hidden && revealPath !== row.path && !revealPath.startsWith(row.path + "/")) continue;
+      rows.push(row);
+      if (row.directory && expanded.includes(row.path)) flatten(row.path);
+    }
+  }
+  const filtering = !search && !!normalizedName;
+  if (filtering) {
+    const seen = new Set<string>();
+    for (const list of names) {
+      for (const path of list.data ?? []) {
+        if (
+          seen.has(path) ||
+          !path.toLowerCase().includes(normalizedName) ||
+          (!dots && path.split("/").some((part) => part.startsWith(".")))
+        )
+          continue;
+        seen.add(path);
+        rows.push({ path, directory: false, ignored: list === names[1] });
+      }
+    }
+  } else flatten("");
+  const picked = rows.find((r) => r.path === selected);
+  const revealed = picked?.path === revealPath;
+  useEffect(() => {
+    if (revealed && scroll)
+      scroll
+        .querySelector('[data-path="' + CSS.escape(revealPath) + '"]')
+        ?.scrollIntoView({ block: "nearest" });
+  }, [revealed, revealPath, scroll]);
+  function toggle(path: string) {
+    expand(expanded.includes(path) ? expanded.filter((p) => p !== path) : [...new Set([...expanded, path])]);
+  }
+  function open(row: Entry, permanent = false, side = false) {
+    select(row.path);
+    if (row.directory) {
+      toggle(row.path);
+      return;
+    }
+    void openSidebarTab(ws, "editor", row.path, name(row.path), !permanent, side, undefined, side).catch(
+      (e) => fail(String(e)),
+    );
+  }
+  function start(a: string) {
+    setAction(a);
+    const dir = picked?.directory ? selected : selected.split("/").slice(0, -1).join("/");
+    setValue(a === "rename" ? selected : a === "duplicate" ? selected + ".copy" : dir ? dir + "/" : "");
+  }
+  async function mutate(a: string, path: string, dest: string) {
+    try {
+      await api("fs/" + (a === "file" || a === "folder" ? "create" : a), {
+        workspaceId: ws,
+        path: a === "file" || a === "folder" ? dest : path,
+        name: dest,
+        action: a,
+      });
+      await client.invalidateQueries({ queryKey: ["explorer", ws] });
+      setAction("");
+      fail("");
+    } catch (e) {
+      fail(String(e));
+    }
+  }
+  async function drop(e: React.DragEvent, dir: string) {
+    e.preventDefault();
+    e.stopPropagation();
+    const source = e.dataTransfer.getData("application/x-hunklo-path");
+    if (source) {
+      await mutate("rename", source, [dir, name(source)].filter(Boolean).join("/"));
+      return;
+    }
+    try {
+      for (const file of Array.from(e.dataTransfer.files)) {
+        const path = [dir, file.name].filter(Boolean).join("/");
+        const response = await fetch("/api/fs/import?" + new URLSearchParams({ workspaceId: ws, path }), {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: file,
+        });
+        if (!response.ok) throw Error((await response.json()).error);
+      }
+    } catch (e) {
+      fail(String(e));
+    } finally {
+      await client.invalidateQueries({ queryKey: ["explorer", ws] });
+    }
+  }
+  const statuses = new Map(
+    [...(git.data?.staged ?? []), ...(git.data?.unstaged ?? [])].map((f) => [f.path, f.status]),
+  );
+  const changedDirs = new Set<string>();
+  for (const path of statuses.keys()) {
+    const parts = path.split("/");
+    while (parts.length > 1) {
+      parts.pop();
+      changedDirs.add(parts.join("/"));
+    }
+  }
+  return (
+    <>
+      <header className="explorer-toolbar">
+        <b>{name(repo)}</b>
+        <button aria-label="Collapse All" disabled={!expanded.length} onClick={() => expand([])}>
+          <ListCollapse />
+        </button>
+        <button
+          aria-label="Refresh Explorer"
+          aria-busy={refreshing} disabled={refreshing} onClick={() => void refresh()}
+        >
+          <RefreshIcon busy={refreshing} />
+        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button aria-label="More Explorer Actions">
+              <MoreHorizontal />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuCheckboxItem checked={dots} onCheckedChange={() => toggleOption("hide-dotfiles")}>
+              Show Dotfiles
+            </DropdownMenuCheckboxItem>
+            {gitWorkspace && (
+              <DropdownMenuCheckboxItem checked={ignored} onCheckedChange={() => toggleOption("hide-ignored")}>
+                Show Git Ignored Files
+              </DropdownMenuCheckboxItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => start("file")}>New File</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => start("folder")}>New Folder</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </header>
+      <div className="explorer-queries">
+        <div className="explorer-switch" role="group" aria-label="Explorer search mode">
+          <button aria-label="Filter files by name" aria-pressed={!search} onClick={() => setSearch(false)}>
+            Names
+          </button>
+          <button aria-label="Search file contents" aria-pressed={search} onClick={() => setSearch(true)}>
+            Contents
+          </button>
+        </div>
+        <div className="explorer-query">
+          {search ? <Search /> : <ListFilter />}
+          <input
+            type="search"
+            aria-label={search ? "Search file contents" : "Find files"}
+            placeholder={search ? (scope ? "Find in " + scope : "Search file contents") : "Find files"}
+            value={search ? query : nameQuery}
+            onChange={(event) => (search ? setQuery(event.target.value) : setNameQuery(event.target.value))}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                if (search) {
+                  setQuery("");
+                  setScope("");
+                } else setNameQuery("");
+              }
+            }}
+          />
+          {search && (
+            <div
+              className="explorer-options"
+              data-pinned={Boolean(
+                query ||
+                showFilters ||
+                fileSearch.include ||
+                fileSearch.exclude ||
+                fileSearch.regex ||
+                fileSearch.caseSensitive ||
+                fileSearch.wholeWord,
+              )}
+            >
+              {(
+                [
+                  ["caseSensitive", "Match Case", CaseSensitive],
+                  ["wholeWord", "Match Whole Word", WholeWord],
+                  ["regex", "Use Regular Expression", Regex],
+                ] as const
+              ).map(([key, label, Icon]) => (
+                <button
+                  key={key}
+                  aria-label={label}
+                  aria-pressed={fileSearch[key]}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setFileSearch({ ...fileSearch, [key]: !fileSearch[key] })}
+                >
+                  <Icon />
+                </button>
+              ))}
+              <button
+                aria-label="Search filters"
+                aria-expanded={showFilters}
+                onClick={() => setShowFilters(!showFilters)}
+              >
+                <ListFilter />
+              </button>
+            </div>
+          )}
+          {(search ? query || scope : nameQuery) && (
+            <button
+              aria-label="Clear search"
+              onClick={() => {
+                if (search) {
+                  setQuery("");
+                  setScope("");
+                } else setNameQuery("");
+              }}
+            >
+              <X />
+            </button>
+          )}
+        </div>
+      </div>
+      {search && showFilters && (
+        <div className="explorer-globs">
+          {(["include", "exclude"] as const).map((key) => (
+            <label key={key}>
+              Files to {key}
+              <input
+                value={fileSearch[key]}
+                placeholder={key === "include" ? "*.ts, *.go" : "**/generated/**"}
+                onChange={(event) => setFileSearch({ ...fileSearch, [key]: event.target.value })}
+              />
+            </label>
+          ))}
+        </div>
+      )}
+      {action && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void mutate(action, selected, value);
+          }}
+        >
+          {action === "trash" ? (
+            <span>Move {selected} to Trash?</span>
+          ) : (
+            <input
+              aria-label="File path"
+              autoFocus
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+            />
+          )}
+          <button>{action === "trash" ? "Move to Trash" : "Save"}</button>
+          <button type="button" onClick={() => setAction("")}>
+            Cancel
+          </button>
+        </form>
+      )}
+      {(error || lists[0].error || matches.error || names.some((list) => list.error)) && (
+        <p role="alert">
+          {error || String(lists[0].error ?? matches.error ?? names.find((list) => list.error)?.error)}
+        </p>
+      )}
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <div
+            onContextMenu={(event) =>
+              select((event.target as Element).closest<HTMLElement>("[data-path]")?.dataset.path ?? "")
+            }
+            className="rs-scroll"
+            ref={setScroll}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => void drop(e, "")}
+          >
+            {search && !query ? (
+              <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">
+                Type to search in files
+              </div>
+            ) : search && matches.isSuccess && !matches.data.length ? (
+              <p>No matches</p>
+            ) : query && search ? (
+              (matches.data ?? []).map((m, i) => (
+                <div key={m.path + ":" + m.line}>
+                  {matches.data?.[i - 1]?.path !== m.path && <header>{m.path}</header>}
+                  <button
+                    className="rs-row"
+                    onClick={() =>
+                      void openSidebarTab(ws, "editor", m.path, name(m.path), true, false, { line: m.line })
+                    }
+                  >
+                    {m.line} · {m.text}
+                  </button>
+                </div>
+              ))
+            ) : (
+              <VirtualizedList
+                rows={rows}
+                activeRowKey={selected || undefined}
+                revealActiveRowOnKeyChangeOnly
+                scrollElement={scroll}
+                getRowKey={(r) => r.path}
+                renderRow={(r) => (
+                  <button
+                    className="rs-row rs-explorer-row"
+                    key={r.path}
+                    data-path={r.path}
+                    onPointerEnter={() => {
+                      if (!r.directory) intent.prepare(r.path);
+                    }}
+                    onPointerLeave={intent.cancel}
+                    onBlur={intent.cancel}
+                    data-status={statuses.get(r.path)}
+                    data-selected={selected === r.path}
+                    style={{ paddingLeft: filtering ? 8 : 8 + 16 * (r.path.split("/").length - 1) }}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.setData("text/plain", repo + "/" + r.path);
+                      e.dataTransfer.setData("application/x-hunklo-path", r.path);
+                    }}
+                    onDragOver={(e) => {
+                      if (r.directory) e.preventDefault();
+                    }}
+                    onDrop={(e) =>
+                      void drop(e, r.directory ? r.path : r.path.split("/").slice(0, -1).join("/"))
+                    }
+                    onClick={(e) => {
+                      if (e.detail > 1) return;
+                      open(
+                        r,
+                        false,
+                        !r.directory &&
+                          (e.altKey || e.shiftKey || (osPlatform === "mac" ? e.metaKey : e.ctrlKey)),
+                      );
+                    }}
+                    onDoubleClick={(e) => {
+                      if (!r.directory && !e.altKey && !e.shiftKey && !e.metaKey && !e.ctrlKey) open(r, true);
+                    }}
+                    onFocus={() => {
+                      select(r.path);
+                      if (!r.directory) intent.prepare(r.path);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                        e.preventDefault();
+                        const step = e.key === "ArrowDown" ? 1 : -1;
+                        const next = rows[rows.indexOf(r) + step];
+                        if (next) {
+                          select(next.path);
+                          requestAnimationFrame(() =>
+                            scroll
+                              ?.querySelector<HTMLButtonElement>(
+                                '[data-path="' + CSS.escape(next.path) + '"]',
+                              )
+                              ?.focus(),
+                          );
+                        }
+                      }
+                      if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && r.directory) {
+                        e.preventDefault();
+                        if (expanded.includes(r.path) !== (e.key === "ArrowRight")) toggle(r.path);
+                      }
+                      if (e.key === "Delete" || e.key === "Backspace") {
+                        e.preventDefault();
+                        start("trash");
+                      }
+                      if (e.key === "F2") {
+                        select(r.path);
+                        setValue(r.path);
+                        setAction("rename");
+                      }
+                    }}
+                  >
+                    {r.directory ? (
+                      expanded.includes(r.path) ? (
+                        <>
+                          <ChevronDown />
+                          <FolderOpen />
+                        </>
+                      ) : (
+                        <>
+                          <ChevronRight />
+                          <Folder />
+                        </>
+                      )
+                    ) : (
+                      <>
+                        <span aria-hidden="true" className="size-3 shrink-0" />
+                        <ChangeFileIcon path={r.path} />
+                      </>
+                    )}
+                    <span
+                      className={r.ignored && !statuses.has(r.path) ? "italic pr-0.5" : undefined}
+                      style={r.ignored && !statuses.has(r.path) ? { color: "var(--git-decoration-ignored)" } : undefined}
+                    >
+                      {name(r.path)}
+                      {filtering && r.path.includes("/") && (
+                        <span className="rs-dir">{r.path.slice(0, r.path.lastIndexOf("/"))}</span>
+                      )}
+                    </span>
+                    {r.ignored && !statuses.has(r.path) ? (
+                      <CircleSlash
+                        aria-label="Ignored by .gitignore"
+                        className="ml-auto mr-2 size-3 shrink-0"
+                        style={{ color: "var(--git-decoration-ignored)" }}
+                      />
+                    ) : (
+                      <small>
+                        {statuses.get(r.path) ?? (r.directory && changedDirs.has(r.path) ? "●" : "")}
+                      </small>
+                    )}
+                  </button>
+                )}
+              />
+            )}
+            {filtering && !rows.length && names.every((list) => list.isSuccess) && <p>No matching files</p>}
+          </div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          {picked && !picked.directory && (
+            <ContextMenuItem onSelect={() => open(picked, true, true)}>Open to the Side</ContextMenuItem>
+          )}
+          {picked && /\.mdx?$/i.test(selected) && (
+            <ContextMenuItem
+              onSelect={() =>
+                void openSidebarTab(ws, "editor", selected, name(selected), false, false, {
+                  markdownPreview: true,
+                }).catch((e) => fail(String(e)))
+              }
+            >
+              Open Markdown Preview
+            </ContextMenuItem>
+          )}
+          <ContextMenuItem onSelect={() => start("file")}>New File</ContextMenuItem>
+          <ContextMenuItem onSelect={() => start("folder")}>New Folder</ContextMenuItem>
+          {picked && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem onSelect={() => start("rename")}>Rename</ContextMenuItem>
+              <ContextMenuItem onSelect={() => start("duplicate")}>Duplicate</ContextMenuItem>
+              <ContextMenuItem onSelect={() => start("trash")}>Delete</ContextMenuItem>
+              <ContextMenuSeparator />
+              <ContextMenuItem
+                onSelect={() => void copyText(repo + "/" + selected).catch((e) => fail(String(e)))}
+              >
+                Copy Path
+              </ContextMenuItem>
+              <ContextMenuItem onSelect={() => void copyText(selected).catch((e) => fail(String(e)))}>
+                Copy Relative Path
+              </ContextMenuItem>
+              <ContextMenuItem
+                onSelect={() =>
+                  void api("fs/reveal", { workspaceId: ws, path: selected }).catch((e) => fail(String(e)))
+                }
+              >
+                {osPlatform === "mac" ? "Reveal in Finder" : "Reveal in file manager"}
+              </ContextMenuItem>
+            </>
+          )}
+          <ContextMenuItem
+            onSelect={() =>
+              void openSidebarTab(ws, "terminal", crypto.randomUUID(), "Terminal", false, false, {
+                cwd: [repo, picked?.directory ? selected : selected.split("/").slice(0, -1).join("/")]
+                  .filter(Boolean)
+                  .join("/"),
+              }).catch((e) => fail(String(e)))
+            }
+          >
+            Open in Terminal
+          </ContextMenuItem>
+          <ContextMenuItem
+            onSelect={() => {
+              setScope(picked?.directory ? selected : selected.split("/").slice(0, -1).join("/"));
+              setSearch(true);
+            }}
+          >
+            Find in Folder
+          </ContextMenuItem>
+          {picked?.directory && (
+            <ContextMenuItem
+              onSelect={() => expand(expanded.filter((p) => p !== selected && !p.startsWith(selected + "/")))}
+            >
+              Collapse Folder
+            </ContextMenuItem>
+          )}
+        </ContextMenuContent>
+      </ContextMenu>
+    </>
+  );
+}
