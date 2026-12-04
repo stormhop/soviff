@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
-import "./app/styles/tokens.css";
+import "./app/styles/main.css";
 import "./app/styles/base.css";
-import "./app/styles/ds.css";
+import "./shared/ui/controls.css";
 import { initPlatform } from "./app/platform";
 import { App } from "./app/App";
 
@@ -11,7 +11,10 @@ document.addEventListener(
   (e) => {
     const el = e.target;
     if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-      if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "range" || el.type === "radio")) {
+      if (
+        el instanceof HTMLInputElement &&
+        (el.type === "checkbox" || el.type === "range" || el.type === "radio")
+      ) {
         return;
       }
       el.spellcheck = false;

@@ -11,7 +11,9 @@ import {
   type Query,
   type Snapshot,
 } from "./types";
-import { shortRef } from "../../../features/revision-picker/ui/ComparisonDialog";
+function shortRef(ref: string) {
+  return /^[0-9a-f]{40,64}$/i.test(ref) ? ref.slice(0, 8) : ref;
+}
 
 export type ReviewScope = {
   repo: string;
@@ -43,7 +45,10 @@ type ReviewState = {
   saved: string;
   error: string;
   checkedHashes: Record<string, string>;
-  setQuery: (query: Query, options?: { clearFilter?: boolean; clearHashes?: boolean }) => void;
+  setQuery: (
+    query: Query,
+    options?: { clearFilter?: boolean; clearHashes?: boolean },
+  ) => void;
   setAgentScope: (scope: ReviewScope) => void;
   setSnapshot: (snapshot: Snapshot | null) => void;
   setSelected: (file: string) => void;
@@ -62,7 +67,7 @@ type ReviewState = {
   markViewed: (targetPath?: string) => void;
 };
 
-const confirmedNotes = new Map<string,Notes>();
+const confirmedNotes = new Map<string, Notes>();
 let saveQueue: Promise<unknown> = Promise.resolve();
 let saveVersion = 0;
 
@@ -89,7 +94,9 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
         (query.head || "") !== (state.query.head || "");
       return {
         query,
-        ...(changed ? { diff: null, lineEdit: null, anchor: null, draft: "" } : {}),
+        ...(changed
+          ? { diff: null, lineEdit: null, anchor: null, draft: "" }
+          : {}),
         ...(options?.clearFilter ? { filter: "" } : {}),
         ...(options?.clearHashes ? { checkedHashes: {} } : {}),
       };
@@ -99,8 +106,12 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
     set((state) => {
       if (!snapshot) return { snapshot: null };
       const current = state.selected;
-      const keepCurrent = Boolean(current && snapshot.files.some((f) => f.path === current));
-      const nextSelected = keepCurrent ? current : snapshot.files[0]?.path || "";
+      const keepCurrent = Boolean(
+        current && snapshot.files.some((f) => f.path === current),
+      );
+      const nextSelected = keepCurrent
+        ? current
+        : snapshot.files[0]?.path || "";
       const nextLineEdit =
         state.lineEdit &&
         (state.lineEdit.repo !== snapshot.repo ||
@@ -112,7 +123,9 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
         snapshot,
         selected: nextSelected,
         lineEdit: nextLineEdit,
-        ...(!nextSelected || nextSelected !== current ? { diff: null, anchor: null, draft: "" } : {}),
+        ...(!nextSelected || nextSelected !== current
+          ? { diff: null, anchor: null, draft: "" }
+          : {}),
       };
     }),
   setSelected: (file) =>
@@ -137,24 +150,28 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
           : state.checkedHashes;
       return { diff, checkedHashes };
     }),
-  hydrateNotes: (notes) => { confirmedNotes.set(JSON.stringify(get().query),notes);set({notes,saved:"Saved locally"}); },
+  hydrateNotes: (notes) => {
+    confirmedNotes.set(JSON.stringify(get().query), notes);
+    set({ notes, saved: "Saved locally" });
+  },
   changeNotes: (next) => {
     const version = ++saveVersion;
     const scope = get().query;
     const key = JSON.stringify(scope);
-    if (!confirmedNotes.has(key)) confirmedNotes.set(key,get().notes);
+    if (!confirmedNotes.has(key)) confirmedNotes.set(key, get().notes);
     set({ notes: next, saved: "Saving…" });
     saveQueue = saveQueue
       .catch(() => {})
       .then(() => api("save", { ...scope, notes: next }))
       .then(() => {
-        confirmedNotes.set(key,next);
-        if (version === saveVersion && JSON.stringify(get().query) === key) set({ saved: "Saved locally" });
+        confirmedNotes.set(key, next);
+        if (version === saveVersion && JSON.stringify(get().query) === key)
+          set({ saved: "Saved locally" });
       })
       .catch((e) => {
         if (version === saveVersion && JSON.stringify(get().query) === key) {
           set({
-            notes:confirmedNotes.get(key)!,
+            notes: confirmedNotes.get(key)!,
             saved: "Save failed",
             error: e instanceof Error ? e.message : String(e),
           });
@@ -200,7 +217,9 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
     const { notes, changeNotes } = get();
     changeNotes({
       ...notes,
-      comments: notes.comments.map((c) => (c.id === id ? { ...c, resolved: !c.resolved } : c)),
+      comments: notes.comments.map((c) =>
+        c.id === id ? { ...c, resolved: !c.resolved } : c,
+      ),
     });
   },
   deleteComment: (id) => {
@@ -221,8 +240,12 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
   },
 }));
 
-export function formatComparisonLabel(query: Query, snapshot: Snapshot | null): string {
-  if (query.mode === "turn") return `${shortRef(query.base)} → ${shortRef(query.head || "")}`;
+export function formatComparisonLabel(
+  query: Query,
+  snapshot: Snapshot | null,
+): string {
+  if (query.mode === "turn")
+    return `${shortRef(query.base)} → ${shortRef(query.head || "")}`;
   const before =
     query.mode === "task" || query.mode === "commit"
       ? shortRef(snapshot?.base || "")
@@ -244,7 +267,8 @@ export function formatComparisonLabel(query: Query, snapshot: Snapshot | null): 
             ? "Index"
             : "Working tree";
   if (query.mode === "commit") return `${snapshot?.base} → ${snapshot?.target}`;
-  if (query.mode === "branch") return `Merge base of ${query.base} (${snapshot?.base}) → HEAD`;
+  if (query.mode === "branch")
+    return `Merge base of ${query.base} (${snapshot?.base}) → HEAD`;
   return `${before} → ${after}`;
 }
 
@@ -271,32 +295,4 @@ export function buildReviewFeedback(
       : "No open comments.") +
     "\n"
   );
-}
-
-export function isFileViewed(
-  notes: Notes,
-  checkedHashes: Record<string, string>,
-  filePath: string,
-): boolean {
-  return (
-    Object.hasOwn(notes.viewed, filePath) &&
-    (!Object.hasOwn(checkedHashes, filePath) || checkedHashes[filePath] === notes.viewed[filePath])
-  );
-}
-
-export function computeFileStats(
-  snapshot: Snapshot | null,
-  selected: string,
-  diff: Diff | null,
-): Record<string, { added: number; deleted: number }> {
-  const next: Record<string, { added: number; deleted: number }> = {};
-  for (const f of snapshot?.files || []) {
-    if (!f.binary && ((f.added || 0) > 0 || (f.deleted || 0) > 0)) {
-      next[f.path] = { added: f.added || 0, deleted: f.deleted || 0 };
-    }
-  }
-  if (selected && diff && !diff.binary) {
-    next[selected] = { added: diff.added, deleted: diff.deleted };
-  }
-  return next;
 }

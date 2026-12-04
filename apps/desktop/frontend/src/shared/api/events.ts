@@ -1,6 +1,22 @@
 import type { Event, EventType } from "../../entities/session/model/generated";
 
 const EVENT_TYPES: EventType[] = [
+  "orchestration.updated",
+  "orchestration.worker.closed",
+  "automation.updated",
+  "automation.run.updated",
+  "activity.created",
+  "activity.updated",
+  "settings.updated",
+  "project.updated",
+  "project.removed",
+  "workspace.created",
+  "workspace.updated",
+  "workspace.removed",
+  "pty.cleared",
+  "pty.title",
+  "pty.bell",
+  "pty.exited",
   "thread.created",
   "thread.updated",
   "thread.status",
@@ -15,12 +31,14 @@ const EVENT_TYPES: EventType[] = [
   "usage.updated",
   "queue.updated",
   "checkpoint.created",
+  "diff.comments.changed",
+  "fs.changed",
   "repo.changed",
 ];
 
 const SEQ_STORAGE_KEY = "hk-event-seq";
 
-export function readStoredSeq(): number {
+function readStoredSeq(): number {
   try {
     const raw = sessionStorage.getItem(SEQ_STORAGE_KEY);
     const parsed = raw ? Number(raw) : 0;
@@ -80,8 +98,11 @@ export function subscribeEvents(opts: SubscribeEventsOptions): () => void {
       const ev = JSON.parse(String(raw.data)) as Event;
       if (typeof ev.seq === "number" && ev.seq > lastSeq) {
         lastSeq = ev.seq;
-        if (flushTimer === undefined) flushTimer = window.setTimeout(flush, 1000);
+        if (flushTimer === undefined)
+          flushTimer = window.setTimeout(flush, 1000);
       }
+      if (ev.type.startsWith("pty."))
+        window.dispatchEvent(new CustomEvent(ev.type, { detail: ev.data }));
       opts.onEvent(ev);
     } catch {}
   };

@@ -3,7 +3,9 @@ import { api } from "../../../shared/api/client";
 import { writeStoredSeq } from "../../../shared/api/events";
 import type { ReviewContext } from "../../diff/model/review-store";
 import type {
-  Approval, Attachment, TurnSettings,
+  Approval,
+  Attachment,
+  TurnSettings,
   Checkpoint,
   Event,
   Item,
@@ -26,7 +28,7 @@ export type SessionDraft = {
   route?: { provider: string; model?: string };
 };
 
-export const EMPTY_DRAFT: SessionDraft = { prompt: "", attachment: null };
+const EMPTY_DRAFT: SessionDraft = { prompt: "", attachment: null };
 
 export type ThreadsNormalizedState = {
   threadsById: Record<string, Thread>;
@@ -84,10 +86,26 @@ export function hydrateThreadListState(
 ): ThreadsNormalizedState {
   const threadsById = { ...state.threadsById };
   const ids: string[] = [];
+  const present = new Set<string>();
+  const listSeq = res.seq || 0;
   for (const t of res.threads || []) {
-    if (!t.archived) {
+    if (!t.archived || Boolean(t.outcome)) {
       threadsById[t.id] = t;
       ids.push(t.id);
+      present.add(t.id);
+    }
+  }
+  for (const [id, existing] of Object.entries(state.threadsById)) {
+    if (
+      existing.repo === repo &&
+      (!existing.archived || Boolean(existing.outcome)) &&
+      !present.has(id)
+    ) {
+      if ((state.seqByThread[id] || 0) <= listSeq) {
+        delete threadsById[id];
+      } else {
+        ids.push(id);
+      }
     }
   }
   const sortedIds = sortThreadIds(ids, threadsById);
@@ -96,7 +114,7 @@ export function hydrateThreadListState(
     threadsById,
     threadIdsByRepo: { ...state.threadIdsByRepo, [repo]: sortedIds },
     loadedRepos: { ...state.loadedRepos, [repo]: true },
-    lastSeq: Math.max(state.lastSeq, res.seq || 0),
+    lastSeq: Math.max(state.lastSeq, listSeq),
   };
 }
 
@@ -106,7 +124,10 @@ export function hydrateThreadSnapshotState(
 ): ThreadsNormalizedState {
   const threadId = snap.thread.id;
   const existingSeq = state.seqByThread[threadId] || 0;
-  const hasItems = Object.prototype.hasOwnProperty.call(state.itemIdsByThread, threadId);
+  const hasItems = Object.prototype.hasOwnProperty.call(
+    state.itemIdsByThread,
+    threadId,
+  );
   if (hasItems && existingSeq > snap.seq && !state.needsCatchUp[threadId]) {
     return state;
   }
@@ -114,9 +135,10 @@ export function hydrateThreadSnapshotState(
   const threadsById = { ...state.threadsById, [threadId]: snap.thread };
   const repo = snap.thread.repo;
   const prevRepoIds = state.threadIdsByRepo[repo] || [];
-  const nextRepoIds = snap.thread.archived
-    ? prevRepoIds.filter((id) => id !== threadId)
-    : sortThreadIds(upsertId(prevRepoIds, threadId), threadsById);
+  const nextRepoIds =
+    snap.thread.archived && !snap.thread.outcome
+      ? prevRepoIds.filter((id) => id !== threadId)
+      : sortThreadIds(upsertId(prevRepoIds, threadId), threadsById);
 
   const turnsById = { ...state.turnsById };
   const turnIds: string[] = [];
@@ -128,7 +150,8 @@ export function hydrateThreadSnapshotState(
   const itemsById = { ...state.itemsById };
   const itemIds: string[] = [];
   for (const item of snap.items || []) {
-    itemsById[item.id] = item;
+    if (!item.preview || !itemsById[item.id] || itemsById[item.id].preview)
+      itemsById[item.id] = item;
     itemIds.push(item.id);
   }
 
@@ -158,11 +181,20 @@ export function hydrateThreadSnapshotState(
     itemsById,
     itemIdsByThread: { ...state.itemIdsByThread, [threadId]: itemIds },
     approvalsById,
-    approvalIdsByThread: { ...state.approvalIdsByThread, [threadId]: approvalIds },
+    approvalIdsByThread: {
+      ...state.approvalIdsByThread,
+      [threadId]: approvalIds,
+    },
     queueByThread: { ...state.queueByThread, [threadId]: snap.queue || [] },
     checkpointsById,
-    checkpointIdsByThread: { ...state.checkpointIdsByThread, [threadId]: checkpointIds },
-    seqByThread: { ...state.seqByThread, [threadId]: Math.max(existingSeq, snap.seq || 0) },
+    checkpointIdsByThread: {
+      ...state.checkpointIdsByThread,
+      [threadId]: checkpointIds,
+    },
+    seqByThread: {
+      ...state.seqByThread,
+      [threadId]: Math.max(existingSeq, snap.seq || 0),
+    },
     lastSeq: Math.max(state.lastSeq, snap.seq || 0),
     needsCatchUp,
   };
@@ -174,34 +206,46 @@ export function reduceThreadsEvent(
 ): ThreadsNormalizedState {
   if (ev.type === "repo.changed") return state;
   if (ev.seq > 0 && ev.seq <= state.lastSeq) return state;
-  if (ev.threadId && ev.seq > 0 && (state.seqByThread[ev.threadId] || 0) >= ev.seq) {
+  if (
+    ev.threadId &&
+    ev.seq > 0 &&
+    (state.seqByThread[ev.threadId] || 0) >= ev.seq
+  ) {
     return state;
   }
 
   const hasSeqGap = state.lastSeq > 0 && ev.seq > state.lastSeq + 1;
-  const nextLastSeq = ev.seq > 0 ? Math.max(state.lastSeq, ev.seq) : state.lastSeq;
+  const nextLastSeq =
+    ev.seq > 0 ? Math.max(state.lastSeq, ev.seq) : state.lastSeq;
   const nextSeqByThread =
     ev.threadId && ev.seq > 0
-      ? { ...state.seqByThread, [ev.threadId]: Math.max(state.seqByThread[ev.threadId] || 0, ev.seq) }
+      ? {
+          ...state.seqByThread,
+          [ev.threadId]: Math.max(state.seqByThread[ev.threadId] || 0, ev.seq),
+        }
       : state.seqByThread;
 
   const markCatchUp = (threadId: string, base: Record<string, boolean>) =>
     threadId ? { ...base, [threadId]: true } : base;
 
   const baseCatchUp =
-    hasSeqGap && ev.threadId && Object.prototype.hasOwnProperty.call(state.itemIdsByThread, ev.threadId)
+    hasSeqGap &&
+    ev.threadId &&
+    Object.prototype.hasOwnProperty.call(state.itemIdsByThread, ev.threadId)
       ? markCatchUp(ev.threadId, state.needsCatchUp)
       : state.needsCatchUp;
 
   switch (ev.type) {
     case "thread.created": {
       const t = ev.data as Thread | undefined;
-      if (!t?.id) return { ...state, lastSeq: nextLastSeq, seqByThread: nextSeqByThread };
+      if (!t?.id)
+        return { ...state, lastSeq: nextLastSeq, seqByThread: nextSeqByThread };
       const threadsById = { ...state.threadsById, [t.id]: t };
       const prevIds = state.threadIdsByRepo[t.repo] || [];
-      const nextIds = t.archived
-        ? prevIds.filter((id) => id !== t.id)
-        : sortThreadIds(upsertId(prevIds, t.id), threadsById);
+      const nextIds =
+        t.archived && !t.outcome
+          ? prevIds.filter((id) => id !== t.id)
+          : sortThreadIds(upsertId(prevIds, t.id), threadsById);
       return {
         ...state,
         threadsById,
@@ -214,18 +258,21 @@ export function reduceThreadsEvent(
 
     case "thread.updated": {
       const t = ev.data as Thread | undefined;
-      if (!t?.id) return { ...state, lastSeq: nextLastSeq, seqByThread: nextSeqByThread };
+      if (!t?.id)
+        return { ...state, lastSeq: nextLastSeq, seqByThread: nextSeqByThread };
       const threadsById = { ...state.threadsById, [t.id]: t };
       const prevIds = state.threadIdsByRepo[t.repo] || [];
-      const nextIds = t.archived
-        ? prevIds.filter((id) => id !== t.id)
-        : sortThreadIds(upsertId(prevIds, t.id), threadsById);
+      const nextIds =
+        t.archived && !t.outcome
+          ? prevIds.filter((id) => id !== t.id)
+          : sortThreadIds(upsertId(prevIds, t.id), threadsById);
       const from = ev.turnId && state.turnsById[ev.turnId];
       const turnsById = from ? { ...state.turnsById } : state.turnsById;
       if (from) {
         for (const id of state.turnIdsByThread[t.id] || []) {
           const turn = turnsById[id];
-          if (turn && turn.index >= from.index) turnsById[id] = { ...turn, status: "reverted" };
+          if (turn && turn.index >= from.index)
+            turnsById[id] = { ...turn, status: "reverted" };
         }
       }
       return {
@@ -247,12 +294,18 @@ export function reduceThreadsEvent(
           ...state,
           seqByThread: nextSeqByThread,
           lastSeq: nextLastSeq,
-          needsCatchUp: ev.threadId && !existing ? markCatchUp(ev.threadId, baseCatchUp) : baseCatchUp,
+          needsCatchUp:
+            ev.threadId && !existing
+              ? markCatchUp(ev.threadId, baseCatchUp)
+              : baseCatchUp,
         };
       }
       const updated: Thread = {
         ...existing,
         status: data.status,
+        provider: data.provider ?? existing.provider,
+        model: data.model ?? existing.model,
+        settings: data.settings ?? existing.settings,
         updatedAt: ev.time || existing.updatedAt,
       };
       const threadsById = { ...state.threadsById, [existing.id]: updated };
@@ -279,27 +332,34 @@ export function reduceThreadsEvent(
 
       const threadIdsByRepo = { ...state.threadIdsByRepo };
       if (existing && threadIdsByRepo[existing.repo]) {
-        threadIdsByRepo[existing.repo] = threadIdsByRepo[existing.repo].filter((x) => x !== id);
+        threadIdsByRepo[existing.repo] = threadIdsByRepo[existing.repo].filter(
+          (x) => x !== id,
+        );
       } else {
         for (const repoKey of Object.keys(threadIdsByRepo)) {
           if (threadIdsByRepo[repoKey].includes(id)) {
-            threadIdsByRepo[repoKey] = threadIdsByRepo[repoKey].filter((x) => x !== id);
+            threadIdsByRepo[repoKey] = threadIdsByRepo[repoKey].filter(
+              (x) => x !== id,
+            );
           }
         }
       }
 
       const turnsById = { ...state.turnsById };
-      for (const turnId of state.turnIdsByThread[id] || []) delete turnsById[turnId];
+      for (const turnId of state.turnIdsByThread[id] || [])
+        delete turnsById[turnId];
       const turnIdsByThread = { ...state.turnIdsByThread };
       delete turnIdsByThread[id];
 
       const itemsById = { ...state.itemsById };
-      for (const itemId of state.itemIdsByThread[id] || []) delete itemsById[itemId];
+      for (const itemId of state.itemIdsByThread[id] || [])
+        delete itemsById[itemId];
       const itemIdsByThread = { ...state.itemIdsByThread };
       delete itemIdsByThread[id];
 
       const approvalsById = { ...state.approvalsById };
-      for (const appId of state.approvalIdsByThread[id] || []) delete approvalsById[appId];
+      for (const appId of state.approvalIdsByThread[id] || [])
+        delete approvalsById[appId];
       const approvalIdsByThread = { ...state.approvalIdsByThread };
       delete approvalIdsByThread[id];
 
@@ -307,7 +367,8 @@ export function reduceThreadsEvent(
       delete queueByThread[id];
 
       const checkpointsById = { ...state.checkpointsById };
-      for (const cpId of state.checkpointIdsByThread[id] || []) delete checkpointsById[cpId];
+      for (const cpId of state.checkpointIdsByThread[id] || [])
+        delete checkpointsById[cpId];
       const checkpointIdsByThread = { ...state.checkpointIdsByThread };
       delete checkpointIdsByThread[id];
 
@@ -340,9 +401,15 @@ export function reduceThreadsEvent(
     case "turn.completed": {
       const turn = ev.data as Turn | undefined;
       if (!ev.threadId || !turn?.id) {
-        return { ...state, seqByThread: nextSeqByThread, lastSeq: nextLastSeq, needsCatchUp: baseCatchUp };
+        return {
+          ...state,
+          seqByThread: nextSeqByThread,
+          lastSeq: nextLastSeq,
+          needsCatchUp: baseCatchUp,
+        };
       }
-      const missingOnComplete = ev.type === "turn.completed" && !state.turnsById[turn.id];
+      const missingOnComplete =
+        ev.type === "turn.completed" && !state.turnsById[turn.id];
       return {
         ...state,
         turnsById: { ...state.turnsById, [turn.id]: turn },
@@ -352,7 +419,9 @@ export function reduceThreadsEvent(
         },
         seqByThread: nextSeqByThread,
         lastSeq: nextLastSeq,
-        needsCatchUp: missingOnComplete ? markCatchUp(ev.threadId, baseCatchUp) : baseCatchUp,
+        needsCatchUp: missingOnComplete
+          ? markCatchUp(ev.threadId, baseCatchUp)
+          : baseCatchUp,
       };
     }
 
@@ -360,7 +429,12 @@ export function reduceThreadsEvent(
     case "item.completed": {
       const item = ev.data as Item | undefined;
       if (!ev.threadId || !item?.id) {
-        return { ...state, seqByThread: nextSeqByThread, lastSeq: nextLastSeq, needsCatchUp: baseCatchUp };
+        return {
+          ...state,
+          seqByThread: nextSeqByThread,
+          lastSeq: nextLastSeq,
+          needsCatchUp: baseCatchUp,
+        };
       }
       const existingThread = state.threadsById[ev.threadId];
       const threadsById = existingThread
@@ -389,7 +463,12 @@ export function reduceThreadsEvent(
     case "item.delta": {
       const data = ev.data as ItemDeltaEventData | undefined;
       if (!ev.threadId || !ev.itemId || !data?.delta) {
-        return { ...state, seqByThread: nextSeqByThread, lastSeq: nextLastSeq, needsCatchUp: baseCatchUp };
+        return {
+          ...state,
+          seqByThread: nextSeqByThread,
+          lastSeq: nextLastSeq,
+          needsCatchUp: baseCatchUp,
+        };
       }
       const existingItem = state.itemsById[ev.itemId];
       if (!existingItem) {
@@ -406,7 +485,8 @@ export function reduceThreadsEvent(
           : {}
       ) as Record<string, unknown>;
       const field = existingItem.kind === "command" ? "output" : "text";
-      const prev = typeof payload[field] === "string" ? (payload[field] as string) : "";
+      const prev =
+        typeof payload[field] === "string" ? (payload[field] as string) : "";
       payload[field] = prev + data.delta;
       return {
         ...state,
@@ -424,14 +504,22 @@ export function reduceThreadsEvent(
     case "approval.resolved": {
       const app = ev.data as Approval | undefined;
       if (!ev.threadId || !app?.id) {
-        return { ...state, seqByThread: nextSeqByThread, lastSeq: nextLastSeq, needsCatchUp: baseCatchUp };
+        return {
+          ...state,
+          seqByThread: nextSeqByThread,
+          lastSeq: nextLastSeq,
+          needsCatchUp: baseCatchUp,
+        };
       }
       return {
         ...state,
         approvalsById: { ...state.approvalsById, [app.id]: app },
         approvalIdsByThread: {
           ...state.approvalIdsByThread,
-          [ev.threadId]: upsertId(state.approvalIdsByThread[ev.threadId], app.id),
+          [ev.threadId]: upsertId(
+            state.approvalIdsByThread[ev.threadId],
+            app.id,
+          ),
         },
         seqByThread: nextSeqByThread,
         lastSeq: nextLastSeq,
@@ -443,7 +531,12 @@ export function reduceThreadsEvent(
       const usage = ev.data as Usage | undefined;
       const existing = ev.threadId ? state.threadsById[ev.threadId] : undefined;
       if (!existing || !usage) {
-        return { ...state, seqByThread: nextSeqByThread, lastSeq: nextLastSeq, needsCatchUp: baseCatchUp };
+        return {
+          ...state,
+          seqByThread: nextSeqByThread,
+          lastSeq: nextLastSeq,
+          needsCatchUp: baseCatchUp,
+        };
       }
       return {
         ...state,
@@ -459,7 +552,12 @@ export function reduceThreadsEvent(
 
     case "queue.updated": {
       if (!ev.threadId || !Array.isArray(ev.data)) {
-        return { ...state, seqByThread: nextSeqByThread, lastSeq: nextLastSeq, needsCatchUp: baseCatchUp };
+        return {
+          ...state,
+          seqByThread: nextSeqByThread,
+          lastSeq: nextLastSeq,
+          needsCatchUp: baseCatchUp,
+        };
       }
       return {
         ...state,
@@ -476,14 +574,22 @@ export function reduceThreadsEvent(
     case "checkpoint.created": {
       const cp = ev.data as Checkpoint | undefined;
       if (!ev.threadId || !cp?.id) {
-        return { ...state, seqByThread: nextSeqByThread, lastSeq: nextLastSeq, needsCatchUp: baseCatchUp };
+        return {
+          ...state,
+          seqByThread: nextSeqByThread,
+          lastSeq: nextLastSeq,
+          needsCatchUp: baseCatchUp,
+        };
       }
       return {
         ...state,
         checkpointsById: { ...state.checkpointsById, [cp.id]: cp },
         checkpointIdsByThread: {
           ...state.checkpointIdsByThread,
-          [ev.threadId]: upsertId(state.checkpointIdsByThread[ev.threadId], cp.id),
+          [ev.threadId]: upsertId(
+            state.checkpointIdsByThread[ev.threadId],
+            cp.id,
+          ),
         },
         seqByThread: nextSeqByThread,
         lastSeq: nextLastSeq,
@@ -492,26 +598,26 @@ export function reduceThreadsEvent(
     }
 
     default:
-      return { ...state, seqByThread: nextSeqByThread, lastSeq: nextLastSeq, needsCatchUp: baseCatchUp };
+      return {
+        ...state,
+        seqByThread: nextSeqByThread,
+        lastSeq: nextLastSeq,
+        needsCatchUp: baseCatchUp,
+      };
   }
 }
 
-export function selectRepoThreads(state: ThreadsNormalizedState, repo: string): Thread[] {
+export function selectRepoThreads(
+  state: ThreadsNormalizedState,
+  repo: string,
+): Thread[] {
   const ids = state.threadIdsByRepo[repo] || [];
   const list: Thread[] = [];
   for (const id of ids) {
     const t = state.threadsById[id];
-    if (t && !t.archived) list.push(t);
+    if (t && (!t.archived || Boolean(t.outcome))) list.push(t);
   }
   return list;
-}
-
-export function selectSessionsByRepo(state: ThreadsNormalizedState): Record<string, Thread[]> {
-  const out: Record<string, Thread[]> = {};
-  for (const repo of Object.keys(state.threadIdsByRepo)) {
-    out[repo] = selectRepoThreads(state, repo);
-  }
-  return out;
 }
 
 export function selectThreadSnapshot(
@@ -521,7 +627,8 @@ export function selectThreadSnapshot(
   if (!threadId) return null;
   const thread = state.threadsById[threadId];
   if (!thread) return null;
-  if (!Object.prototype.hasOwnProperty.call(state.itemIdsByThread, threadId)) return null;
+  if (!Object.prototype.hasOwnProperty.call(state.itemIdsByThread, threadId))
+    return null;
   const turns = (state.turnIdsByThread[threadId] || [])
     .map((id) => state.turnsById[id])
     .filter((x): x is Turn => Boolean(x));
@@ -553,8 +660,11 @@ function readSessionDraft(repo: string, threadId: string): SessionDraft {
   if (!repo) return EMPTY_DRAFT;
   try {
     const raw =
-      typeof sessionStorage !== "undefined"
-        ? sessionStorage.getItem(draftStorageKey(repo, threadId)) || ""
+      typeof localStorage !== "undefined"
+        ? localStorage.getItem(draftStorageKey(repo, threadId)) ||
+          (typeof sessionStorage !== "undefined" &&
+            sessionStorage.getItem(draftStorageKey(repo, threadId))) ||
+          ""
         : "";
     if (!raw) return EMPTY_DRAFT;
     const parsed = JSON.parse(raw) as Partial<SessionDraft>;
@@ -565,7 +675,8 @@ function readSessionDraft(repo: string, threadId: string): SessionDraft {
         attachments: parsed.attachments,
         settings: parsed.settings,
         isolated: parsed.isolated,
-        route: typeof parsed.route?.provider === "string" ? parsed.route : undefined,
+        route:
+          typeof parsed.route?.provider === "string" ? parsed.route : undefined,
       };
     }
   } catch {}
@@ -573,14 +684,22 @@ function readSessionDraft(repo: string, threadId: string): SessionDraft {
 }
 
 function writeSessionDraft(repo: string, threadId: string, next: SessionDraft) {
-  if (!repo || typeof sessionStorage === "undefined") return;
+  if (!repo || typeof localStorage === "undefined") return;
   const key = draftStorageKey(repo, threadId);
   try {
-    if (!next.prompt && !next.attachment && !next.attachments?.length && !next.settings && !next.route && next.isolated === undefined) {
-      sessionStorage.removeItem(key);
+    if (
+      !next.prompt &&
+      !next.attachment &&
+      !next.attachments?.length &&
+      !next.settings &&
+      !next.route &&
+      next.isolated === undefined
+    ) {
+      localStorage.removeItem(key);
     } else {
-      sessionStorage.setItem(key, JSON.stringify(next));
+      localStorage.setItem(key, JSON.stringify(next));
     }
+    if (typeof sessionStorage !== "undefined") sessionStorage.removeItem(key);
   } catch {}
 }
 
@@ -590,7 +709,11 @@ type ThreadsStoreState = ThreadsNormalizedState & {
   selectedByUserByRepo: Record<string, boolean>;
   drafts: Record<string, SessionDraft>;
   agentError: string;
-  setActiveThreadId: (id: string, userInitiated?: boolean, repo?: string) => void;
+  setActiveThreadId: (
+    id: string,
+    userInitiated?: boolean,
+    repo?: string,
+  ) => void;
   setActiveThreadLoading: (loading: boolean) => void;
   setAgentError: (error: string) => void;
   loadRepoThreads: (repo: string) => Promise<Thread[]>;
@@ -598,6 +721,7 @@ type ThreadsStoreState = ThreadsNormalizedState & {
   catchUpThread: (threadId: string) => Promise<ThreadSnapshot | null>;
   hydrateList: (repo: string, res: ThreadListResponse) => void;
   hydrateSnapshot: (snap: ThreadSnapshot) => void;
+  applyDeltas: (events: Event[]) => void;
   applyEvent: (ev: Event) => { previousStatus?: string; thread?: Thread };
   getDraft: (repo: string, threadId: string) => SessionDraft;
   setDraft: (repo: string, threadId: string, next: SessionDraft) => void;
@@ -619,14 +743,30 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
     set((state) => ({
       activeThreadId: id,
       ...(userInitiated && repo
-        ? { selectedByUserByRepo: { ...state.selectedByUserByRepo, [repo]: true } }
+        ? {
+            selectedByUserByRepo: {
+              ...state.selectedByUserByRepo,
+              [repo]: true,
+            },
+          }
         : {}),
     })),
   setActiveThreadLoading: (activeThreadLoading) => set({ activeThreadLoading }),
   setAgentError: (agentError) => set({ agentError }),
   hydrateList: (repo, res) => {
     writeStoredSeq(res.seq);
-    set((state) => hydrateThreadListState(state, repo, res));
+    set((state) => {
+      const next = hydrateThreadListState(state, repo, res);
+      const activeGone = Boolean(
+        state.activeThreadId && !next.threadsById[state.activeThreadId],
+      );
+      return {
+        ...next,
+        ...(activeGone
+          ? { activeThreadId: "", activeThreadLoading: false }
+          : {}),
+      };
+    });
   },
   hydrateSnapshot: (snap) => {
     writeStoredSeq(snap.seq);
@@ -645,7 +785,7 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
     }
     set({ activeThreadLoading: true, agentError: "" });
     try {
-      const snap = await api<ThreadSnapshot>("thread/get", { id: threadId });
+      const snap = await api<ThreadSnapshot>("chat/read", { id: threadId });
       get().hydrateSnapshot(snap);
       if (get().activeThreadId === threadId) {
         set({ activeThreadLoading: false });
@@ -665,7 +805,7 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
     if (!threadId || inFlightCatchUps.has(threadId)) return null;
     inFlightCatchUps.add(threadId);
     try {
-      const snap = await api<ThreadSnapshot>("thread/get", { id: threadId });
+      const snap = await api<ThreadSnapshot>("chat/read", { id: threadId });
       get().hydrateSnapshot(snap);
       return snap;
     } catch {
@@ -674,15 +814,28 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
       inFlightCatchUps.delete(threadId);
     }
   },
+  applyDeltas: (events) => {
+    if (!events.length) return;
+    set((state) =>
+      events.reduce((s, ev) => ({ ...s, ...reduceThreadsEvent(s, ev) }), state),
+    );
+    const after = get();
+    for (const thread of new Set(events.map((ev) => ev.threadId)))
+      if (thread && after.needsCatchUp[thread])
+        void after.catchUpThread(thread);
+  },
   applyEvent: (ev) => {
     const prevThread = ev.threadId ? get().threadsById[ev.threadId] : undefined;
     const previousStatus = prevThread?.status;
     set((state) => {
       const next = reduceThreadsEvent(state, ev);
-      const deletedActive = ev.type === "thread.deleted" && ev.threadId === state.activeThreadId;
+      const deletedActive =
+        ev.type === "thread.deleted" && ev.threadId === state.activeThreadId;
       return {
         ...next,
-        ...(deletedActive ? { activeThreadId: "", activeThreadLoading: false } : {}),
+        ...(deletedActive
+          ? { activeThreadId: "", activeThreadLoading: false }
+          : {}),
       };
     });
     const after = get();
@@ -691,7 +844,9 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
     }
     return {
       previousStatus,
-      thread: ev.threadId ? after.threadsById[ev.threadId] || prevThread : prevThread,
+      thread: ev.threadId
+        ? after.threadsById[ev.threadId] || prevThread
+        : prevThread,
     };
   },
   getDraft: (repo, threadId) => {
@@ -733,3 +888,32 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
       agentError: "",
     }),
 }));
+
+const loadingPages = new Set<string>();
+
+export function loadChatPages(threadId: string, keys: string[]) {
+  const state = useThreadsStore.getState();
+  const ids = state.itemIdsByThread[threadId] || [];
+  const offsets = new Set<number>();
+  for (const key of keys) {
+    if (!state.itemsById[key]?.preview) continue;
+    const i = ids.indexOf(key);
+    if (i >= 0) offsets.add(Math.floor(i / 200) * 200);
+  }
+  for (const offset of offsets) {
+    const key = threadId + ":" + offset;
+    if (loadingPages.has(key)) continue;
+    loadingPages.add(key);
+    void api<Item[]>("chat/page", { id: threadId, offset })
+      .then((page) => {
+        useThreadsStore.setState((s) => {
+          const itemsById = { ...s.itemsById };
+          for (const item of page)
+            if (itemsById[item.id]?.preview) itemsById[item.id] = item;
+          return { itemsById };
+        });
+      })
+      .catch((err) => state.setAgentError(String(err)))
+      .finally(() => loadingPages.delete(key));
+  }
+}

@@ -1,0 +1,159 @@
+.shell-status {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 0 12px;
+  gap: 16px;
+  white-space: nowrap;
+  border-top: 1px solid var(--border);
+  background: var(--bg-titlebar, var(--card));
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+:is(.shell-status > div, .shell-status > div > span, .shell-status button) {
+  display: flex;
+  align-items: center;
+}
+.shell-status > div {
+  gap: 12px;
+}
+.shell-status > div > span:empty {
+  display: none;
+}
+.shell-status button {
+  gap: 6px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.shell-status .status-attention {
+  height: 18px;
+  border-radius: 999px;
+  padding: 0 6px;
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  font-size: 0.6875rem;
+}
+.status-agent-icon {
+  width: 12px;
+  height: 12px;
+}
+.shell-status button:hover,
+.hk-status-panel button:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.hk-status-panel {
+  padding: 12px;
+  min-width: 200px;
+  max-width: 80vw;
+  max-height: 65vh;
+  overflow: auto;
+  font-size: 0.75rem;
+}
+:is(.hk-status-panel h3, .usage-details strong) {
+  font-weight: 600;
+}
+.hk-status-panel h3,
+.usage-details {
+  margin-bottom: 6px;
+}
+.usage-details p {
+  margin: 3px 0 8px;
+}
+.status-quota-window {
+  display: grid;
+  grid-template-columns: auto 48px auto auto;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.hk-status-panel button {
+  display: block;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+.hk-status-panel button[aria-pressed="true"] {
+  background: var(--accent);
+}
+.hk-proc {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) 48px 58px auto;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding-block: 4px;
+}
+.hk-proc small {
+  display: block;
+  color: var(--muted-foreground);
+}
+.hk-usage-track {
+  display: inline-flex;
+  width: 48px;
+  height: 6px;
+  background: var(--muted);
+  overflow: hidden;
+  border-radius: 4px;
+  vertical-align: middle;
+}
+.hk-usage-track > span {
+  background: var(--primary);
+}
+.hk-usage-track > [data-warning="true"] {
+  background: var(--status-warning);
+}
+.settings-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: 8px;
+}
+.settings-account button {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.hk-status-panel h4 {
+  margin-top: 8px;
+  font-weight: 600;
+}
+
+.shell-status .usage-roster-trigger {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  padding: 2px 4px;
+  gap: 14px;
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.shell-status > div:first-child {
+  min-width: 0;
+  flex: 1 1 0%;
+}
+.usage-footer-slot {
+  position: relative;
+  min-width: 0;
+}
+.shell-status .usage-roster-trigger[data-detailed="true"] {
+  gap: 12px;
+}
+.usage-footer-measures {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 0;
+  height: 0;
+  visibility: hidden;
+  overflow: hidden;
+  pointer-events: none;
+  font-size: 0.6875rem;
+}
+.usage-footer-measures > span {
+  display: inline-flex;
+  width: max-content;
+}

@@ -1,0 +1,71 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { detectLanguageFromPath, normalizeLanguage } from "./languages";
+import { tokenizeWithShiki } from "./engine";
+import { renderHighlightTokensWithRange } from "./render";
+
+describe("highlight language detection", () => {
+  it("normalizes aliases and fence classes", () => {
+    expect(normalizeLanguage("language-ts")).toBe("typescript");
+    expect(normalizeLanguage("golang")).toBe("go");
+    expect(normalizeLanguage("sh")).toBe("bash");
+    expect(normalizeLanguage("yml")).toBe("yaml");
+    expect(normalizeLanguage("Dockerfile")).toBe("docker");
+    expect(normalizeLanguage("unknown-lang")).toBe("text");
+    expect(normalizeLanguage("")).toBe("text");
+  });
+
+  it("detects languages from file paths", () => {
+    expect(detectLanguageFromPath("src/app/App.tsx")).toBe("tsx");
+    expect(detectLanguageFromPath("apps/desktop/main.go")).toBe("go");
+    expect(detectLanguageFromPath("Makefile")).toBe("make");
+    expect(detectLanguageFromPath("deploy/Dockerfile.prod")).toBe("docker");
+    expect(detectLanguageFromPath("tsconfig.json")).toBe("jsonc");
+    expect(detectLanguageFromPath(".env.local")).toBe("ini");
+    expect(detectLanguageFromPath("LICENSE")).toBe("text");
+  });
+});
+
+describe("shiki tokenization", () => {
+  it("emits dual-theme tokens for TypeScript", async () => {
+    const lines = await tokenizeWithShiki('const msg: string = "hello";', "ts");
+    expect(lines).toHaveLength(1);
+    const joined = lines[0].map((tok) => tok.content).join("");
+    expect(joined).toBe('const msg: string = "hello";');
+    const kw = lines[0].find((tok) => tok.content === "const");
+    expect(kw?.dark).toBeTruthy();
+    expect(kw?.light).toBeTruthy();
+    expect(kw?.dark).not.toBe(kw?.light);
+  });
+
+  it("preserves multiline grammar state across lines", async () => {
+    const lines = await tokenizeWithShiki("/* line one\nline two */\nconst x = 1;", "ts");
+    expect(lines).toHaveLength(3);
+    const commentLine1 = lines[0][0];
+    const commentLine2 = lines[1][0];
+    expect(commentLine2.dark).toBe(commentLine1.dark);
+    expect(commentLine2.light).toBe(commentLine1.light);
+  });
+
+  it("falls back to plain lines for text", async () => {
+    const lines = await tokenizeWithShiki("hello\nworld", "text");
+    expect(lines).toEqual([[{ content: "hello" }], [{ content: "world" }]]);
+  });
+});
+
+describe("intraline token slicing", () => {
+  it("splits tokens cleanly across intraline highlight boundaries", () => {
+    const tokens = [
+      { content: "const ", dark: "#ff7b72", light: "#cf222e" },
+      { content: "enabled", dark: "#79c0ff", light: "#0550ae" },
+      { content: " = true;", dark: "#c9d1d9", light: "#24292f" },
+    ];
+    const html = renderToStaticMarkup(
+      renderHighlightTokensWithRange(tokens, "const enabled = true;", "x-add", [8, 17]),
+    );
+    expect(html).toContain('<span class="x-add">');
+    expect(html).toContain("--shiki-dark:#79c0ff");
+    expect(html).toContain("bled</span>");
+    expect(html.replace(/<[^>]+>/g, "")).toBe("const enabled = true;");
+  });
+});

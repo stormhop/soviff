@@ -1,0 +1,52 @@
+.ob-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ob-options button span {
+  flex: 1;
+}
+.ob-options {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.ob-options button {
+  width: 100%;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  text-align: left;
+  padding: 12px 14px;
+}
+.ob-options button + button {
+  border-top: 1px solid var(--border);
+}
+.ob-options button:hover {
+  background: var(--accent);
+}
+.ob-form label:not(.ob-check) {
+  display: grid;
+  gap: 8px;
+}
+.ob-form,
+.ob-form fieldset {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.ob-found {
+  max-height: 220px;
+  overflow: auto;
+}
+.ob-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+.ob-terminal {
+  height: min(360px, 55vh);
+  position: relative;
+}

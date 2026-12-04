@@ -2,12 +2,14 @@ export async function api<T>(
   method: string,
   body: object = {},
   signal?: AbortSignal,
+  keepalive = false,
 ): Promise<T> {
   const response = await fetch(`/api/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     ...(signal ? { signal } : {}),
+    keepalive,
   });
   const text = await response.text();
   if (response.status === 404 && text.trim() === "404 page not found") {
@@ -21,14 +23,4 @@ export async function api<T>(
   }
   if (!response.ok) throw new Error(data.error || "Request failed");
   return data;
-}
-
-export function isKeylessProvider(provider: { kind: string; baseURL: string }) {
-  if (provider.kind !== "openai-compatible") return false;
-  try {
-    const host = new URL(provider.baseURL).hostname.replace(/\.$/, "");
-    return ["localhost", "127.0.0.1", "[::1]"].includes(host);
-  } catch {
-    return false;
-  }
 }

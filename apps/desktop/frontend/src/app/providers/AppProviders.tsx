@@ -1,7 +1,15 @@
+import { apply, currentLayout } from "../../entities/workspace-layout/model/tabs-store";
+import {navigateReview} from "../../entities/workspace/model/workspace-actions";
+import { useProjectsStore } from "../../entities/project/model/projects-store";
+import { useWorkspacesStore, workspaceSubscription } from "../../entities/workspace/model/workspaces-store";
+import { TooltipProvider } from "../../shared/ui/tooltip";
+import { Toaster } from "../../shared/ui/sonner";
+import { ConfirmDialogHost } from "../../shared/ui/confirm-dialog";
 import { useLayoutEffect, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { nativeWindow } from "../platform";
 import { api } from "../../shared/api/client";
+import {refreshActivity} from "../../shared/api/activity";
 import { subscribeEvents } from "../../shared/api/events";
 import {
   invalidateRepoQueries,
@@ -19,48 +27,65 @@ import {
   readCommandContext,
   runCommand,
 } from "../../shared/commands";
-import { useRouterStore } from "../../shared/router/hash-router";
+import { routedThreadId, useRouterStore } from "../../shared/router/hash-router";
 import { useReviewStore } from "../../entities/diff/model/review-store";
 import { useThreadsStore } from "../../entities/session/model/threads-store";
 import type { ThreadSnapshot } from "../../entities/session/model/types";
 import { resolveLightTheme, useSettingsStore } from "../../entities/settings/model/settings-store";
 import { openProject } from "../../entities/workspace/model/workspace-actions";
-import { selectProjects, useWorkspaceStore } from "../../entities/workspace/model/workspace-store";
+import { selectProjects, useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 
 function RouterSync() {
   const route = useRouterStore((s) => s.route);
   const initializing = useWorkspaceStore((s) => s.initializing);
+  const workspaceId = route.screen === "workspaces" ? route.workspaceId : undefined;
+  const projectId = useWorkspacesStore(s => workspaceId ? s.byId[workspaceId]?.projectId : undefined);
+  const project = useProjectsStore(s => projectId ? s.byId[projectId] : undefined);
+  const path = project?.kind==="folder" ? undefined : project?.path;
   const revision = useRef(0);
 
   useEffect(() => {
     const sync = () => useRouterStore.getState().syncFromLocation();
+    const recheckSignIn = () => {
+      void queryClient.invalidateQueries({
+        predicate: ({ queryKey: [key], state }) =>
+          (key === "agent-health" || key === "models") && Boolean((state.data as { signInRequired?: boolean })?.signInRequired),
+      }, { cancelRefetch: false });
+    };
     window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
+    window.addEventListener("focus", recheckSignIn);
+    return () => {
+      window.removeEventListener("hashchange", sync);
+      window.removeEventListener("focus", recheckSignIn);
+    };
   }, []);
 
   useEffect(() => {
     const currentRevision = ++revision.current;
-    const routeScreen = route.screen;
-    const routeThreadId = route.screen === "agent" ? route.threadId : undefined;
-    const isCurrent = () => {
-      const currentRoute = useRouterStore.getState().route;
-      return (
-        revision.current === currentRevision &&
-        currentRoute.screen === routeScreen &&
-        (routeScreen !== "agent" ||
-          (currentRoute.screen === "agent" && currentRoute.threadId === routeThreadId))
-      );
-    };
+    const isCurrent = () => revision.current === currentRevision && useRouterStore.getState().route === route;
     const threads = useThreadsStore.getState();
-
-    if (initializing) return;
-    if (route.screen !== "agent") return;
-    if (!route.threadId) {
+    if (initializing || route.screen !== "workspaces") return;
+    const targetId = routedThreadId(route);
+    if (!targetId) {
       threads.setActiveThreadLoading(false);
+      if (workspaceId && threads.activeThreadId) threads.setActiveThreadId("");
+      if (workspaceId && project?.kind==="folder"){
+        useWorkspaceStore.getState().setActiveRepo(project.path);
+        useWorkspaceStore.getState().setSourceBranch("");
+      } else if (workspaceId && path && path !== useWorkspaceStore.getState().activeRepo) {
+        void openProject(path, false, { keepRoute: true, isCurrent });
+      }
       return;
     }
-
-    const targetId = route.threadId;
+    function routeToOwner(owner: string | undefined) {
+      if (route.screen !== "workspaces" || !owner || !isCurrent() || (!route.threadId && owner === workspaceId)) return false;
+      const tabId = "chat:" + targetId;
+      if (workspaceId && owner !== workspaceId && currentLayout(workspaceId)?.tabs.some(tab => tab.id === tabId)) {
+        apply(workspaceId, { type:"close", ids:[tabId], forget:true });
+      }
+      useRouterStore.getState().navigate({ screen: "workspaces", workspaceId: owner, tabId }, { replace: true });
+      return true;
+    }
     const current = useThreadsStore.getState();
     const hasSnapshot = Object.prototype.hasOwnProperty.call(current.itemIdsByThread, targetId);
     const knownThread = current.threadsById[targetId];
@@ -70,6 +95,7 @@ function RouterSync() {
       hasSnapshot &&
       knownThread.repo === useWorkspaceStore.getState().activeRepo
     ) {
+      routeToOwner(knownThread.workspaceId);
       return;
     }
 
@@ -78,13 +104,18 @@ function RouterSync() {
     const syncThread = async () => {
       let thread = knownThread;
       if (!thread) {
-        const snapshot = await api<ThreadSnapshot>("thread/get", { id: targetId });
+        const snapshot = await api<ThreadSnapshot>("chat/read", { id: targetId });
         if (!isCurrent()) return;
         useThreadsStore.getState().hydrateSnapshot(snapshot);
         thread = snapshot.thread;
       }
-      if (!isCurrent()) return;
-      if (thread.repo !== useWorkspaceStore.getState().activeRepo) {
+      if (!isCurrent() || routeToOwner(thread.workspaceId)) return;
+      const owner = useWorkspacesStore.getState().byId[thread.workspaceId || workspaceId || ""];
+      if (!owner) return;
+      if (owner.kind === "folder") {
+        useWorkspaceStore.getState().setActiveRepo(owner.path);
+        useWorkspaceStore.getState().setSourceBranch("");
+      } else if (thread.repo !== useWorkspaceStore.getState().activeRepo) {
         await openProject(thread.repo, false, { keepRoute: true, isCurrent });
         if (!isCurrent()) return;
       }
@@ -101,7 +132,7 @@ function RouterSync() {
     return () => {
       if (revision.current === currentRevision) revision.current++;
     };
-  }, [route, initializing]);
+  }, [route, initializing, path, project?.kind, project?.path, workspaceId]);
   return null;
 }
 
@@ -109,6 +140,7 @@ function SettingsSync() {
   const themeMode = useSettingsStore((s) => s.settings.themeMode);
   const systemLight = useSettingsStore((s) => s.systemLight);
   const settingsLoaded = useSettingsStore((s) => s.loaded);
+  const automaticAgent = useSettingsStore(s=>s.settings.automaticAgent);
   const currentProvider = useSettingsStore((s) => s.settings.provider);
   const { data: providers } = useProvidersQuery();
 
@@ -119,54 +151,73 @@ function SettingsSync() {
   useEffect(() => {
     const mq = matchMedia("(prefers-color-scheme: light)");
     const sync = () => useSettingsStore.getState().setSystemLight(mq.matches);
+    sync();
     mq.addEventListener("change", sync);
     return () => mq.removeEventListener("change", sync);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!settingsLoaded) return;
     const light = resolveLightTheme(themeMode, systemLight);
-    document.documentElement.dataset.theme = light ? "light" : "dark";
-  }, [themeMode, systemLight]);
+    document.documentElement.classList.toggle("dark", !light);
+    document.documentElement.classList.toggle("light", light);
+    localStorage.setItem("hunklo.themeMode", themeMode);
+  }, [themeMode, systemLight, settingsLoaded]);
 
   useEffect(() => {
     if (!settingsLoaded || !providers || providers.length === 0) return;
-    if (providers.some((p) => p.id === currentProvider)) return;
+    if (!automaticAgent && providers.some(p=>p.id===currentProvider)) return;
     const fallback = (providers.find((p) => p.ready) || providers[0])?.id || "";
     if (fallback && fallback !== currentProvider) {
-      void useSettingsStore.getState().updateSettings({ provider: fallback });
+      void useSettingsStore.getState().updateSettings({ provider: fallback, automaticAgent: true });
     }
-  }, [settingsLoaded, providers, currentProvider]);
+  }, [settingsLoaded, providers, currentProvider, automaticAgent]);
 
   return null;
 }
 
 function WorkspaceBootstrap() {
+  const settingsReady = useSettingsStore(s => s.loaded);
   const activeRepo = useWorkspaceStore((s) => s.activeRepo);
   const recent = useWorkspaceStore((s) => s.recent);
   const projects = useMemo(() => selectProjects({ activeRepo, recent }), [activeRepo, recent]);
 
   useEffect(() => {
+    if (!settingsReady) return;
     const route = useRouterStore.getState().route;
+    const focusedWorkspaceId = localStorage.getItem("hunklo.focusedWorkspaceId");
     api<{ repo: string; recent: string[] }>("preferences")
-      .then((p) => {
+      .then(async (p) => {
         useWorkspaceStore.getState().setRecent(p.recent || []);
-        if (p.repo) {
-          return openProject(p.repo, false, { keepRoute: route.screen !== "welcome" });
+        if (route.screen === "workspaces" && !route.workspaceId && !route.threadId && !route.tabId) {
+          const progress = useSettingsStore.getState().settings.onboarding;
+          if (progress && !progress.done && useRouterStore.getState().route === route) {
+            useRouterStore.getState().navigate({screen:"welcome"},{replace:true});
+            return;
+          }
+          const workspaces = await api<{id:string;path:string;isMain:boolean;isArchived:boolean}[]>("workspaces/list");
+          if (useRouterStore.getState().route !== route) return;
+          const target=workspaces.find(w=>w.id===focusedWorkspaceId && !w.isArchived) ?? workspaces.find(w=>w.isMain && w.path===p.repo) ?? workspaces.find(w=>w.isMain);
+          if(target){
+            const tabId=target.id===focusedWorkspaceId ? localStorage.getItem("hunklo.focusedTabId") || undefined : undefined;
+            useRouterStore.getState().navigate({screen:"workspaces",workspaceId:target.id,tabId},{replace:true});
+          }else{
+            useRouterStore.getState().navigate({screen:"welcome"},{replace:true});
+          }
+          return;
         }
-        if (route.screen !== "agent" || !route.threadId) {
-          useRouterStore.getState().navigate({ screen: "welcome" }, { replace: true });
-        }
+        if (p.repo && route.screen !== "welcome" && route.screen !== "workspaces") return openProject(p.repo,false,{keepRoute:true});
       })
       .catch((e) => {
         useWorkspaceStore.getState().setWelcomeError(e instanceof Error ? e.message : String(e));
-        if (route.screen !== "agent" || !route.threadId) {
+        if (route.screen === "workspaces" && !route.threadId && !route.workspaceId && !route.tabId) {
           useRouterStore.getState().navigate({ screen: "welcome" }, { replace: true });
         }
       })
       .finally(() => {
         useWorkspaceStore.getState().setInitializing(false);
       });
-  }, []);
+  }, [settingsReady]);
 
   useEffect(() => {
     if (!projects.length) return;
@@ -181,6 +232,7 @@ function WorkspaceBootstrap() {
 
 function ReviewDataSync() {
   const route = useRouterStore((s) => s.route);
+  const catalogLoaded = useProjectsStore(s => s.loaded);
   const taskSourceRepo = useWorkspaceStore((s) => s.taskSourceRepo);
   const query = useReviewStore((s) => s.query);
   const selected = useReviewStore((s) => s.selected);
@@ -191,22 +243,14 @@ function ReviewDataSync() {
   useLayoutEffect(() => {
     if (initializing) return;
     if (route.screen === "review") {
-      const repo = route.repo || activeRepo;
-      if (!repo) return;
-      const scope = { repo, mode: route.mode || "working", base: route.base || "", head: route.head };
-      const review = useReviewStore.getState();
-      if (
-        review.query.repo !== scope.repo ||
-        review.query.mode !== scope.mode ||
-        review.query.base !== scope.base ||
-        (review.query.head || "") !== (("head" in scope && scope.head) || "")
-      ) {
-        review.setQuery(scope, { clearHashes: true, clearFilter: true });
-        review.setSnapshot(queryClient.getQueryData(queryKeys.status(scope)) || null);
-        review.setSelected(route.path || "");
-      } else if (route.path && route.path !== review.selected) review.setSelected(route.path);
-      useWorkspaceStore.getState().setTaskSourceRepo(route.sourceRepo || "");
-    } else if (route.screen === "agent" && activeRepo) {
+      if (!catalogLoaded) return;
+      const workspaces = useWorkspacesStore.getState().byId;
+      const focused = workspaces[localStorage.getItem("hunklo.focusedWorkspaceId") || ""];
+      const repo = route.repo || activeRepo || (focused && !focused.isArchived && focused.path) ||
+        Object.values(workspaces).find(w => w.isMain && !w.isArchived)?.path || "";
+      navigateReview({ repo, mode: route.mode || "working", base: route.base || "", head: route.head }, route.path, route.sourceRepo, true);
+      return;
+    } else if (route.screen === "workspaces" && activeRepo) {
       const scope = {
         repo: (threadRepo === activeRepo && worktree) || activeRepo,
         mode: "working",
@@ -224,7 +268,7 @@ function ReviewDataSync() {
         review.setSelected("");
       }
     }
-  }, [route, threadRepo, worktree, activeRepo, initializing]);
+  }, [route, threadRepo, worktree, activeRepo, initializing, catalogLoaded]);
 
   const statusQuery = useStatusQuery(query);
   const diffQuery = useDiffQuery(query, selected);
@@ -287,15 +331,18 @@ function EventStreamSync() {
 
   useEffect(() => {
     const client = crypto.randomUUID();
+    const gitRefresh=new Map<string,number>();
     let connected = false;
     let sent = "";
     let request = Promise.resolve();
-    const getRepos = () =>
-      [
+    const getRepos = () => {
+      const route=useRouterStore.getState().route;
+      const path=route.screen==="workspaces"&&route.workspaceId?useWorkspacesStore.getState().byId[route.workspaceId]?.path:"";
+      return [
         ...new Set(
-          [useReviewStore.getState().query.repo, useWorkspaceStore.getState().activeRepo].filter(Boolean),
+          [path||"",useReviewStore.getState().query.repo, useWorkspaceStore.getState().activeRepo].filter(Boolean),
         ),
-      ].sort();
+      ].sort();};
     const sync = () => {
       const repos = getRepos();
       const key = JSON.stringify(repos);
@@ -309,12 +356,25 @@ function EventStreamSync() {
           if (sent === key) sent = "";
         });
     };
+    const stopRoute=useRouterStore.subscribe(sync);
+    const stopCatalog=useWorkspacesStore.subscribe(sync);
     const stopWorkspace = useWorkspaceStore.subscribe(sync);
     const stopReview = useReviewStore.subscribe(sync);
+    const catalog = workspaceSubscription();
+    let deltaFrame = 0;
+    let deltas: Parameters<ReturnType<typeof useThreadsStore.getState>["applyDeltas"]>[0] = [];
+    function flushDeltas() {
+      cancelAnimationFrame(deltaFrame);
+      deltaFrame = 0;
+      useThreadsStore.getState().applyDeltas(deltas);
+      deltas = [];
+    }
     const unsubscribe = subscribeEvents({
       client,
       getRepos,
       onOpen: () => {
+        refreshActivity();
+        void catalog.refresh().catch(error => useWorkspaceStore.getState().setToast(String(error)));
         connected = true;
         sync();
         if (!disconnectedRef.current) return;
@@ -331,11 +391,57 @@ function EventStreamSync() {
         disconnectedRef.current = true;
       },
       onEvent: (ev) => {
+        if (ev.type === "item.delta") {
+          deltas.push(ev);
+          if (!deltaFrame) deltaFrame=requestAnimationFrame(flushDeltas);
+          return;
+        }
+        if (deltas.length) flushDeltas();
+        refreshActivity(ev.type);
+        if (ev.type === "orchestration.worker.closed") {
+          window.dispatchEvent(new CustomEvent(ev.type, {detail:ev.data}));
+        }
+        catalog.event(ev);
+        if (ev.type === "turn.completed" || (ev.type === "thread.updated" || ev.type === "thread.deleted") || ev.type === "usage.updated" && !ev.threadId || ev.type === "settings.updated" && (ev.data as {key?: string})?.key === "providerAccounts") {
+          void queryClient.invalidateQueries({queryKey: ["usage-stats"]});
+        }
+        if (ev.type === "usage.updated" && !ev.threadId) {
+          void queryClient.invalidateQueries({queryKey: ["status-usage"]});
+        }
+        if (ev.type === "settings.updated") {
+          if ((ev.data as {key?: string})?.key === "providerAccounts") {
+            for (const key of ["provider-accounts", "status-usage", "usage-poll", "agent-health", "models"]) {
+              void queryClient.invalidateQueries({queryKey: [key]});
+            }
+          } else {
+            void useSettingsStore.getState().loadSettings();
+          }
+        }
+        if (ev.type === "diff.comments.changed") {
+          const { workspaceId, entityId } = ev.data as {workspaceId: string; entityId: string};
+          void queryClient.invalidateQueries({queryKey: ["diff-comments", workspaceId, entityId]});
+          void queryClient.invalidateQueries({queryKey: ["workspace-review-notes", workspaceId]});
+          return;
+        }
+        if(ev.type==="fs.changed"){
+          const {workspaceId,paths}=ev.data as {workspaceId:string;paths:string[]};
+          window.dispatchEvent(new CustomEvent("workspace-fs-changed",{detail:{workspaceId,paths}}));
+          void queryClient.invalidateQueries({queryKey:["combined-diff",workspaceId],predicate:q=>q.queryKey[3]==="files"||paths.some(p=>p==="."||q.queryKey[3]===p||String(q.queryKey[3]).startsWith(p+"/"))});
+          const dirs=new Set(paths.flatMap(path=>[path,path.split("/").slice(0,-1).join("/")]));
+          void queryClient.invalidateQueries({queryKey:["explorer",workspaceId],predicate:q=>dirs.has(".")||dirs.has(String(q.queryKey[2]))});
+          return;
+        }
+        if(ev.type.startsWith("thread.")||ev.type==="turn.completed")void queryClient.invalidateQueries({queryKey:["sessions"]});
         if (ev.type === "repo.changed") {
           const event = ev.data as { repo: string; headChanged: boolean; gitStateChanged: boolean };
-          invalidateRepoQueries(event.repo, event.gitStateChanged, event.headChanged);
-          if (event.headChanged)
-            void queryClient.invalidateQueries({ queryKey: queryKeys.history(event.repo) });
+          clearTimeout(gitRefresh.get(event.repo));
+          gitRefresh.set(event.repo,window.setTimeout(()=>{
+            gitRefresh.delete(event.repo);
+            invalidateRepoQueries(event.repo);
+            const workspace=Object.values(useWorkspacesStore.getState().byId).find(w=>w.path===event.repo);
+            if(workspace){void queryClient.invalidateQueries({queryKey:["scm",workspace.id]});if(event.headChanged||event.gitStateChanged)void queryClient.invalidateQueries({queryKey:["combined-diff",workspace.id]})}
+          },1000));
+          if(event.headChanged)void queryClient.invalidateQueries({queryKey:queryKeys.history(event.repo)});
           return;
         }
         useThreadsStore.getState().applyEvent(ev);
@@ -350,7 +456,10 @@ function EventStreamSync() {
     });
     return () => {
       connected = false;
-      stopWorkspace();
+      flushDeltas();
+      catalog.close();
+      gitRefresh.forEach(clearTimeout);
+      stopRoute();stopCatalog();stopWorkspace();
       stopReview();
       unsubscribe();
     };
@@ -360,6 +469,7 @@ function EventStreamSync() {
 }
 
 function CommandSync() {
+  const shortcuts = useSettingsStore(s => s.settings.shortcutOverrides);
   const screen = useRouterStore((s) => s.route.screen);
   const activeRepo = useWorkspaceStore((s) => s.activeRepo);
   const themeMode = useSettingsStore((s) => s.settings.themeMode);
@@ -373,7 +483,7 @@ function CommandSync() {
         useReviewStore.getState().setAnchor(null);
         const route = useRouterStore.getState().route;
         if (route.screen === "welcome" && useWorkspaceStore.getState().activeRepo) {
-          useRouterStore.getState().goBack({ screen: "agent" });
+          useRouterStore.getState().goBack({ screen: "workspaces" });
         }
       }
     };
@@ -395,9 +505,15 @@ function CommandSync() {
     if (!nativeWindow) return;
     const menu = commandRegistry.getWailsMenuItems(readCommandContext());
     void api("menu/sync", { menu }).catch(() => {});
-  }, [screen, activeRepo, themeMode, systemLight, revisionsOpen]);
+  }, [screen, activeRepo, themeMode, systemLight, revisionsOpen, shortcuts]);
 
   return null;
+}
+
+function ThemedToaster() {
+  const mode = useSettingsStore(s => s.settings.themeMode);
+  const light = useSettingsStore(s => s.systemLight);
+  return <Toaster theme={resolveLightTheme(mode, light) ? "light" : "dark"} />;
 }
 
 export function AppProviders({ children }: { children: ReactNode }) {
@@ -409,7 +525,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
       <ReviewDataSync />
       <EventStreamSync />
       <CommandSync />
-      {children}
+      <TooltipProvider>{children}</TooltipProvider>
+      <ThemedToaster />
+      <ConfirmDialogHost />
     </QueryClientProvider>
   );
 }

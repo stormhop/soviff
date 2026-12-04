@@ -47,6 +47,9 @@ import {
   Server,
   Settings,
   Shield,
+  FilePenLine,
+  ShieldCheck,
+  ShieldAlert,
   SlidersHorizontal,
   Square,
   SquarePen,
@@ -62,6 +65,9 @@ import {
 } from "lucide-react";
 
 const ICON_MAP = {
+  filePenLine: FilePenLine,
+  shieldCheck: ShieldCheck,
+  shieldAlert: ShieldAlert,
   panelLeft: PanelLeft,
   panelRight: PanelRight,
   compose: SquarePen,
@@ -142,19 +148,6 @@ export function Icon({ name, size = 16, className = "" }: IconProps) {
       fill={filled ? "currentColor" : "none"}
       className={`i ${sizeClass} ${className}`.trim()}
       aria-hidden="true"
-    />
-  );
-}
-
-export function HunkloMark({ size = 20, className = "" }: { size?: number; className?: string }) {
-  return (
-    <img
-      src="/hunklo.png"
-      alt="Hunklo"
-      width={size}
-      height={size}
-      className={[`app-mark ${className}`.trim(), "brand-image"].filter(Boolean).join(" ")} style={{ width: size, height: size, borderRadius: size >= 32 ? 10 : 5 }}
-      draggable={false}
     />
   );
 }

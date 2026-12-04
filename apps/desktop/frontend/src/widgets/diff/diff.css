@@ -1,0 +1,129 @@
+.combined-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.combined-body > :is(.diff-tree, .diff-scroll) {
+  overflow: auto;
+  min-height: 0;
+  min-width: 0;
+}
+.diff-tree {
+  flex: none;
+  background: var(--worktree-sidebar);
+}
+.diff-tree button {
+  position: absolute;
+  height: 25px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+  text-align: left;
+  font-size: 0.75rem;
+}
+.diff-tree button:hover {
+  background: var(--accent);
+}
+.diff-divider {
+  width: 4px;
+  cursor: col-resize;
+  background: var(--border);
+}
+.diff-scroll {
+  flex: 1;
+  position: relative;
+}
+.diff-section-body {
+  display: flex;
+  min-height: 60px;
+}
+.diff-placeholder {
+  align-items: center;
+  justify-content: center;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.review-note {
+  padding: 10px 16px;
+  margin: 6px 12px;
+  background: var(--card);
+  border-left: 2px solid var(--accent);
+}
+.review-note textarea {
+  display: block;
+  width: 100%;
+  background: var(--chat-composer-surface);
+}
+.combined-diff {
+  container-type: inline-size;
+}
+.combined-toolbar {
+  white-space: nowrap;
+}
+.combined-pref {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding-inline: 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.combined-pref[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--foreground);
+}
+@container (max-width: 620px) {
+  .combined-pref span {
+    display: none;
+  }
+  .combined-pref {
+    padding-inline: 4px;
+  }
+}
+
+.diff-section-body > .editor-surface,
+[data-file-diff] > .editor-surface {
+  position: relative;
+}
+.hunk-actions {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  overflow: hidden;
+}
+.hunk-control {
+  position: absolute;
+  right: 16px;
+  pointer-events: auto;
+  font-family: var(--app-font-family);
+  font-size: 0.75rem;
+  background: var(--card);
+  color: var(--foreground);
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+.review-note-pin::before {
+  content: "●";
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.diff-section-header button {
+  border-radius: 4px;
+  padding: 2px;
+  color: var(--muted-foreground);
+}
+.diff-section-header svg {
+  width: 14px;
+  height: 14px;
+}
+.diff-section-header button:is(:hover, [aria-pressed="true"]) {
+  color: var(--foreground);
+}

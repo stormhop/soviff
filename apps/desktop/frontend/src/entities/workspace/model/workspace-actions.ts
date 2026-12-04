@@ -1,3 +1,5 @@
+import { openSidebarTab } from "../../../widgets/right-sidebar/tabs";
+import { useWorkspacesStore } from "./workspaces-store";
 import { api } from "../../../shared/api/client";
 import {
   invalidateRepoQueries,
@@ -7,26 +9,22 @@ import {
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { requestFocus } from "../../../shared/commands/ui-actions";
 import {
-  buildReviewFeedback,
   formatComparisonLabel,
   useReviewStore,
   type ReviewContext,
   type ReviewScope,
 } from "../../diff/model/review-store";
 import type { Query, Snapshot } from "../../diff/model/types";
-import { normalizeMode } from "../../harness/model/types";
-import type { Provider } from "../../provider/model/types";
-import type { ThreadSnapshot } from "../../session/model/types";
 import { useThreadsStore } from "../../session/model/threads-store";
 import { useSettingsStore } from "../../settings/model/settings-store";
-import { patchPreview } from "../../../widgets/diff-viewer/lib/patch-preview";
-import type { SettingsTab } from "../../../pages/settings/ui/SettingsScreen";
-import { useWorkspaceStore } from "./workspace-store";
+import { patchPreview } from "../../../widgets/diff/patch-preview";
+import type { SettingsTab } from "../../../pages/settings/ui/settings-navigation";
+import { useWorkspaceStore } from "../../ui-layout/model/ui-layout-store";
 
 let openProjectRevision = 0;
 let reviewRevision = 0;
 
-export async function applyReviewQuery(
+async function applyReviewQuery(
   q: Query,
   options?: {
     requestedPath?: string;
@@ -52,16 +50,26 @@ export async function applyReviewQuery(
     queryFn: ({ signal }) => api<Snapshot>("status", q, signal),
     staleTime: 0,
   });
-  if (revision !== reviewRevision || (options?.isCurrent && !options.isCurrent())) return snapshot;
+  if (
+    revision !== reviewRevision ||
+    (options?.isCurrent && !options.isCurrent())
+  )
+    return snapshot;
 
   const scope: Query =
     q.mode === "commit"
-      ? { ...q, repo: snapshot.repo, head: snapshot.target, base: q.base ? snapshot.base : "" }
+      ? {
+          ...q,
+          repo: snapshot.repo,
+          head: snapshot.target,
+          base: q.base ? snapshot.base : "",
+        }
       : { ...q, repo: snapshot.repo };
 
   queryClient.setQueryData(queryKeys.status(scope), snapshot);
 
-  const nextSourceRepo = options?.sourceRepo || (q.repo === previous.repo ? ws.taskSourceRepo : "");
+  const nextSourceRepo =
+    options?.sourceRepo || (q.repo === previous.repo ? ws.taskSourceRepo : "");
   ws.setTaskSourceRepo(nextSourceRepo);
   if (!nextSourceRepo) {
     ws.setActiveRepo(snapshot.repo);
@@ -72,7 +80,9 @@ export async function applyReviewQuery(
   }
 
   rev.setQuery(scope, {
-    clearFilter: Boolean(changingScope || options?.resetFilter || options?.requestedPath),
+    clearFilter: Boolean(
+      changingScope || options?.resetFilter || options?.requestedPath,
+    ),
     clearHashes: changingScope,
   });
 
@@ -98,7 +108,8 @@ export async function openProject(
 ) {
   const revision = ++openProjectRevision;
   const isCurrent = () =>
-    openProjectRevision === revision && (!options?.isCurrent || options.isCurrent());
+    openProjectRevision === revision &&
+    (!options?.isCurrent || options.isCurrent());
   const ws = useWorkspaceStore.getState();
   const router = useRouterStore.getState();
   ws.setWelcomeError("");
@@ -118,20 +129,24 @@ export async function openProject(
       return;
     }
     const prevRepo = ws.activeRepo;
-    if (prevRepo && prevRepo !== project.repo && !options?.keepRoute) {
-      useThreadsStore.getState().setActiveThreadId("");
-    }
     const route = useRouterStore.getState().route;
     if (options?.keepRoute && route.screen === "review") {
       ws.setActiveRepo(route.sourceRepo || route.repo || project.repo);
       ws.rememberRepo(route.sourceRepo || route.repo || project.repo);
     } else {
-      await applyReviewQuery({ repo: project.repo, mode: "working", base: "" }, { resetFilter: true, isCurrent });
+      await applyReviewQuery(
+        { repo: project.repo, mode: "working", base: "" },
+        { resetFilter: true, isCurrent },
+      );
     }
     if (!isCurrent()) return;
+    if (prevRepo && prevRepo !== project.repo && !options?.keepRoute) {
+      useThreadsStore.getState().setActiveThreadId("");
+    }
     if (!options?.keepRoute && router.route.screen === "welcome") {
       router.navigate({ screen: "agent" });
     }
+    return project.repo;
   } catch (e) {
     if (!isCurrent()) return;
     const msg = e instanceof Error ? e.message : String(e);
@@ -145,25 +160,12 @@ export async function openProject(
   }
 }
 
-export async function pickProjectFolder() {
-  const ws = useWorkspaceStore.getState();
-  try {
-    const p = await api<string>("pick");
-    if (p) await openProject(p);
-  } catch (e) {
-    ws.setWelcomeError(e instanceof Error ? e.message : String(e));
-  }
-}
-
-export function openWelcomeScreen() {
-  const ws = useWorkspaceStore.getState();
-  ws.setWelcomePath(ws.activeRepo);
-  ws.setWelcomeError("");
-  useRouterStore.getState().navigate({ screen: "welcome" });
-}
-
-export function openSettingsScreen(tab: SettingsTab = "providers", providerId?: string) {
-  const currentProvider = providerId || useSettingsStore.getState().settings.provider;
+export function openSettingsScreen(
+  tab: SettingsTab = "general",
+  providerId?: string,
+) {
+  const currentProvider =
+    providerId || useSettingsStore.getState().settings.provider;
   useRouterStore.getState().navigate({
     screen: "settings",
     tab,
@@ -171,21 +173,18 @@ export function openSettingsScreen(tab: SettingsTab = "providers", providerId?: 
   });
 }
 
-export function startNewThread(targetRepo?: string) {
+export async function startNewThread(targetRepo?: string) {
   const ws = useWorkspaceStore.getState();
   const threads = useThreadsStore.getState();
   const router = useRouterStore.getState();
   const defaultProvider = useSettingsStore.getState().settings.provider;
 
-  if (targetRepo && targetRepo !== ws.activeRepo) {
-    threads.setActiveThreadId("", true, targetRepo);
-    router.navigate({ screen: "agent" });
-    void openProject(targetRepo, false, { keepRoute: true });
-    requestFocus("composer");
-    return;
+  let repo = ws.activeRepo;
+  if (targetRepo && targetRepo !== repo) {
+    const opened = await openProject(targetRepo);
+    if (!opened || useWorkspaceStore.getState().activeRepo !== opened) return;
+    repo = opened;
   }
-
-  const repo = ws.activeRepo;
   threads.setActiveThreadId("", true, repo);
   if (repo) {
     const nextDraft = threads.getDraft(repo, "");
@@ -197,57 +196,65 @@ export function startNewThread(targetRepo?: string) {
   requestFocus("composer");
 }
 
-export function selectThread(targetRepo: string, threadId: string) {
-  const ws = useWorkspaceStore.getState();
-  const threads = useThreadsStore.getState();
-  threads.setActiveThreadId(targetRepo === ws.activeRepo ? threadId : "", true, targetRepo);
-  useRouterStore.getState().navigate({ screen: "agent", threadId });
-}
-
-export function useProviderInAgent(providerId: string) {
-  void useSettingsStore.getState().updateSettings({ provider: providerId });
-  const ws = useWorkspaceStore.getState();
-  if (!ws.activeRepo) {
-    openWelcomeScreen();
+export function navigateReview(
+  query: Query,
+  path?: string,
+  sourceRepo?: string,
+  replace = false,
+) {
+  const workspace = Object.values(useWorkspacesStore.getState().byId).find(
+    (w) => w.path === query.repo,
+  );
+  if (!workspace) {
+    useRouterStore.getState().navigate({ screen: "workspaces" }, { replace });
     return;
   }
-  startNewThread();
-}
-
-export function navigateReview(query: Query, path?: string, sourceRepo?: string, replace = false) {
-  const review = useReviewStore.getState();
-  review.setError("");
-  review.setQuery(query, { clearFilter: true, clearHashes: true });
-  const cached = queryClient.getQueryData<Snapshot>(queryKeys.status(query));
-  review.setSnapshot(cached || null);
-  review.setSelected(path || cached?.files[0]?.path || "");
-  useWorkspaceStore.getState().setTaskSourceRepo(sourceRepo || "");
-  useRouterStore.getState().navigate({ screen: "review", ...query, path, sourceRepo }, {replace});
+  let entity = "diff:" + (query.mode || "working");
+  if (query.mode === "task") entity = "diff:base:" + query.base;
+  if (query.mode === "branch") entity = "diff:branch:" + query.base;
+  if (query.mode === "commit" || query.mode === "turn") {
+    entity =
+      query.base && query.head
+        ? "diff:range:" + query.base + ".." + query.head
+        : "diff:commit:" + (query.head || "HEAD");
+  }
+  void openSidebarTab(
+    workspace.id,
+    "diff",
+    entity,
+    path || (entity === "diff:working" ? "Working changes" : entity.slice(5)),
+    true,
+    false,
+    { diffPath: path },
+    false,
+    replace,
+  );
 }
 
 export function reviewTask(filePath?: string, scope?: ReviewScope) {
   const ws = useWorkspaceStore.getState();
   const current = useReviewStore.getState().query;
   if (scope?.worktreePath && scope.baseCommit) {
-    const task: Query = { repo: scope.worktreePath, mode: "task", base: scope.baseCommit };
+    const task: Query = {
+      repo: scope.worktreePath,
+      mode: "task",
+      base: scope.baseCommit,
+    };
     navigateReview(task, filePath, scope.repo);
     return;
   }
-  const repo = scope?.repo || ws.taskSourceRepo || current.repo || ws.activeRepo;
+  const repo =
+    scope?.repo || ws.taskSourceRepo || current.repo || ws.activeRepo;
   if (repo) {
     navigateReview({ repo, mode: "working", base: "" }, filePath);
   }
 }
 
 export function showChangesScreen() {
-  const repo = useWorkspaceStore.getState().activeRepo;
-  const threads = useThreadsStore.getState();
-  const thread = threads.threadsById[threads.activeThreadId];
-  const worktree = thread?.repo === repo && thread.worktree;
-  if (repo) navigateReview({repo:worktree || repo, mode:"working", base:""}, undefined, worktree ? repo : undefined);
+  showRightPanel("Source Control");
 }
 
-export function getCurrentReviewContext(): ReviewContext | null {
+function getCurrentReviewContext(): ReviewContext | null {
   const rev = useReviewStore.getState();
   if (!rev.snapshot || !rev.diff || !rev.selected) return null;
   return {
@@ -260,7 +267,10 @@ export function getCurrentReviewContext(): ReviewContext | null {
   };
 }
 
-export function attachCurrentDiffToComposer(options?: { navigateToAgent?: boolean; toast?: string }) {
+export function attachCurrentDiffToComposer(options?: {
+  navigateToAgent?: boolean;
+  toast?: string;
+}) {
   const ctx = getCurrentReviewContext();
   const repo = useWorkspaceStore.getState().activeRepo;
   if (!ctx || !repo) return;
@@ -269,7 +279,11 @@ export function attachCurrentDiffToComposer(options?: { navigateToAgent?: boolea
     const activeThreadId = useThreadsStore.getState().activeThreadId;
     useRouterStore
       .getState()
-      .navigate(activeThreadId ? { screen: "agent", threadId: activeThreadId } : { screen: "agent" });
+      .navigate(
+        activeThreadId
+          ? { screen: "agent", threadId: activeThreadId }
+          : { screen: "agent" },
+      );
   }
   if (options?.toast) {
     useWorkspaceStore.getState().setToast(options.toast);
@@ -277,68 +291,23 @@ export function attachCurrentDiffToComposer(options?: { navigateToAgent?: boolea
   requestFocus("composer");
 }
 
-let sendingReview = false;
-
-export async function sendReviewComments() {
-  const ws = useWorkspaceStore.getState();
-  const review = useReviewStore.getState();
-  const threads = useThreadsStore.getState();
-  const repo = ws.taskSourceRepo || ws.activeRepo;
-  const id = threads.activeThreadId;
-  const current = threads.threadsById[id];
-  const target = current?.repo === repo ? current : undefined;
-  const defaults = useSettingsStore.getState().settings;
-  const draft = threads.getDraft(repo, target?.id || "");
-  const comments = review.notes.comments.filter((c) => !c.resolved);
-  if (!repo || !comments.length || sendingReview) return;
-  const providerId = draft.route?.provider || target?.provider || defaults.provider;
-  const provider = queryClient.getQueryData<Provider[]>(queryKeys.providers())?.find((p) => p.id === providerId);
-  const settings = { ...target?.settings, ...draft.settings };
-  sendingReview = true;
-  try {
-    const next = await api<ThreadSnapshot>("thread/send", {
-      repo, id: target?.id, provider: providerId,
-      model: draft.route?.model ?? target?.model,
-      isolated: !target && (draft.isolated ?? defaults.worktree) && Boolean(review.snapshot?.head),
-      prompt: "Address the review comments.",
-      attachments: [{ kind: "review_comments", label: "Review comments",
-        content: buildReviewFeedback(review.query, review.snapshot, review.notes, ws.taskSourceRepo) }],
-      settings: {
-        ...settings, mode: normalizeMode(settings.mode || defaults.mode, provider), effort: settings.effort || defaults.effort,
-      },
-    });
-    threads.hydrateSnapshot(next);
-    selectThread(repo, next.thread.id);
-  } catch (error) {
-    ws.setToast(error instanceof Error ? error.message : String(error));
-  } finally {
-    sendingReview = false;
-  }
+export function showRightPanel(panel: string) {
+  const route = useRouterStore.getState().route;
+  const ws =
+    (route.screen === "workspaces" && route.workspaceId) ||
+    Object.values(useWorkspacesStore.getState().byId).find(
+      (w) => w.path === useWorkspaceStore.getState().activeRepo,
+    )?.id ||
+    "";
+  localStorage.setItem("hunklo.right.panel." + ws, JSON.stringify(panel));
+  useWorkspaceStore.getState().setDockOpen(true);
+  window.dispatchEvent(
+    new CustomEvent("workspace-right-panel", { detail: panel }),
+  );
 }
-
-export async function copyReviewFeedback() {
-  const ws = useWorkspaceStore.getState();
-  const rev = useReviewStore.getState();
-  const text = buildReviewFeedback(rev.query, rev.snapshot, rev.notes, ws.taskSourceRepo);
-  try {
-    await api("copy", { text });
-    ws.setToast("Feedback copied");
-  } catch {
-    try {
-      await navigator.clipboard.writeText(text);
-      ws.setToast("Feedback copied");
-    } catch (e) {
-      rev.setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-}
-
 export function openCommitPanel() {
-  useWorkspaceStore.getState().setCommitOpen(true);
-  showChangesScreen();
-  requestFocus("commit");
+  showRightPanel("Source Control");
 }
-
 export function refreshCurrentWorkspace() {
   invalidateRepoQueries(useReviewStore.getState().query.repo);
 }

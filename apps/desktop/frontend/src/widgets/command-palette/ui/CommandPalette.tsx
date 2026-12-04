@@ -1,237 +1,128 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useProvidersQuery } from "../../../shared/api/query-client";
+import { useProjectsStore } from "../../../entities/project/model/projects-store";
+import { useThreadsStore } from "../../../entities/session/model/threads-store";
+import { useEffect, useMemo, useState } from "react";
 import { commandRegistry, readCommandContext } from "../../../shared/commands";
-import { useRouterStore } from "../../../shared/router/hash-router";
+import { useNavigationPalette } from "../../../shared/commands/navigation-palette";
+import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
+import { formatKeys } from "../../../app/platform";
+import { JumpPalette, initialScope } from "../../jump-palette/JumpPalette";
 import {
-  mapSessionStatus,
-  projectNameFromPath,
-  providerBadgeMeta,
-  type ProviderBrand,
-} from "../../../entities/session/model/types";
-import { selectSessionsByRepo, useThreadsStore } from "../../../entities/session/model/threads-store";
-import { useSettingsStore } from "../../../entities/settings/model/settings-store";
-import { openProject, selectThread } from "../../../entities/workspace/model/workspace-actions";
-import { selectProjects, useWorkspaceStore } from "../../../entities/workspace/model/workspace-store";
-import { Icon, type IconName } from "../../../shared/ui/Icon";
-import { Kbd } from "../../../shared/ui/Kbd";
-import { ProviderBadge, StatusDot, type ThreadStatus } from "../../../shared/ui/Primitives";
+  catalog,
+  activateTarget,
+  preloadJump,
+  recordWorkspaceFocus,
+} from "../../jump-palette/catalog";
+import { recentTargets } from "../../jump-palette/ranking";
+import { QuickOpen, useCurrentWorkspace } from "../../quick-open/QuickOpen";
+import { PaletteSurface } from "./PaletteSurface";
 
-export type PaletteCommand = {
-  id: string;
-  group: string;
-  title: string;
-  sub?: string;
-  icon?: IconName;
-  dot?: ThreadStatus;
-  badge?: { brand: ProviderBrand; mono: string; tint: string };
-  keys?: string[];
-  run: () => void;
-};
+function Commands({ close }: { close: () => void }) {
+  const [query, change] = useState("");
+  const commands = useMemo(
+    () =>
+      commandRegistry.getPaletteCommands({
+        ...readCommandContext(),
+        dialogOpen: false,
+      }),
+    [],
+  );
+  const filtered = commands.filter((c) =>
+    query
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .every((word) => (c.title + " " + c.group).toLowerCase().includes(word)),
+  );
+  const groups = [...new Set(filtered.map((command) => command.group))];
+  const rows = groups.flatMap((group) =>
+    filtered
+      .filter((command) => command.group === group)
+      .map((c, index) => ({
+        id: c.id,
+        title: c.title,
+        heading: index === 0 ? group : undefined,
+        hint: c.keys ? formatKeys(c.keys) : "",
+        run: c.run,
+      })),
+  );
+  return (
+    <PaletteSurface
+      kind="commands"
+      title="Command palette"
+      query={query}
+      change={change}
+      close={close}
+      rows={rows}
+      message={!rows.length ? "No matching commands." : ""}
+    />
+  );
+}
 
 export function CommandPalette() {
-  const open = useWorkspaceStore((s) => s.paletteOpen);
-  const setPaletteOpen = useWorkspaceStore((s) => s.setPaletteOpen);
-  const activeRepo = useWorkspaceStore((s) => s.activeRepo);
-  const recent = useWorkspaceStore((s) => s.recent);
-  const setToast = useWorkspaceStore((s) => s.setToast);
-  const screen = useRouterStore((s) => s.route.screen);
-  const themeMode = useSettingsStore((s) => s.settings.themeMode);
-  const systemLight = useSettingsStore((s) => s.systemLight);
-  const threadsById = useThreadsStore((s) => s.threadsById);
-  const threadIdsByRepo = useThreadsStore((s) => s.threadIdsByRepo);
-  const { data: providers = [] } = useProvidersQuery();
-
-  const [query, setQuery] = useState("");
-  const [index, setIndex] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const onClose = () => setPaletteOpen(false);
-
+  const commands = useWorkspaceStore((s) => s.paletteOpen),
+    mode = useNavigationPalette((s) => s.mode);
+  const workspace = useCurrentWorkspace();
+  const [indexed, setIndexed] = useState<string[]>([]);
+  if (workspace && indexed[0] !== workspace)
+    setIndexed([
+      workspace,
+      ...indexed.filter((id) => id !== workspace).slice(0, 1),
+    ]);
+  const projects = useProjectsStore((s) => s.byId);
   useEffect(() => {
-    if (open) {
-      setQuery("");
-      setIndex(0);
-      requestAnimationFrame(() => inputRef.current?.focus());
+    const store = useThreadsStore.getState();
+    for (const p of Object.values(projects)) {
+      if (!p.hiddenAt && !store.loadedRepos[p.path])
+        void store
+          .loadRepoThreads(p.path)
+          .catch((e) => useWorkspaceStore.getState().setToast(String(e)));
     }
-  }, [open]);
-
-  const projects = useMemo(() => selectProjects({ activeRepo, recent }), [activeRepo, recent]);
-  const sessionsByRepo = useMemo(
-    () => selectSessionsByRepo({ ...useThreadsStore.getState(), threadsById, threadIdsByRepo }),
-    [threadsById, threadIdsByRepo],
-  );
-
-  const commands = useMemo<PaletteCommand[]>(() => {
-    if (!open) return [];
-    const ctx = readCommandContext();
-    const list: PaletteCommand[] = commandRegistry.getPaletteCommands(ctx);
-
-    for (const repoPath of projects) {
-      list.push({
-        id: `project:${repoPath}`,
-        group: "Projects",
-        icon: "folder",
-        title: projectNameFromPath(repoPath),
-        sub: repoPath,
-        run: () => {
-          useRouterStore.getState().navigate({ screen: "agent" });
-          void openProject(repoPath);
-        },
-      });
-    }
-
-    for (const [repoPath, sessions] of Object.entries(sessionsByRepo)) {
-      const projName = projectNameFromPath(repoPath);
-      for (const s of sessions) {
-        list.push({
-          id: `thread:${s.id}`,
-          group: "Threads",
-          dot: mapSessionStatus(s.status),
-          title: s.title || "Untitled thread",
-          sub: projName,
-          run: () => selectThread(repoPath, s.id),
-        });
-      }
-    }
-
-    for (const p of providers) {
-      if (!p.ready) continue;
-      const meta = providerBadgeMeta(p);
-      list.push({
-        id: `provider:${p.id}`,
-        group: "Providers",
-        badge: { brand: meta.brand, mono: meta.mono, tint: meta.tint },
-        title: `Use ${p.name}`,
-        sub: p.model || meta.kindLabel,
-        run: () => {
-          void useSettingsStore.getState().updateSettings({ provider: p.id });
-          setToast("Provider switched");
-        },
-      });
-    }
-
-    return list;
-  }, [open, screen, activeRepo, themeMode, systemLight, projects, sessionsByRepo, providers, setToast]);
-
-  const filtered = useMemo(() => {
-    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    if (!words.length) return commands.slice(0, 40);
-    return commands
-      .filter((c) => {
-        const hay = `${c.title} ${c.group} ${c.sub || ""}`.toLowerCase();
-        return words.every((w) => hay.includes(w));
-      })
-      .slice(0, 40);
-  }, [commands, query]);
-
-  const safeIndex = Math.min(index, Math.max(0, filtered.length - 1));
-
+  }, [projects]);
   useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setPaletteOpen(false);
-      } else if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setIndex((i) => (filtered.length ? (i + 1) % filtered.length : 0));
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setIndex((i) => (filtered.length ? (i - 1 + filtered.length) % filtered.length : 0));
-      } else if (e.key === "Enter" && filtered[safeIndex]) {
-        e.preventDefault();
-        const cmd = filtered[safeIndex];
-        setPaletteOpen(false);
-        cmd.run();
-      }
+    if (workspace) recordWorkspaceFocus(workspace);
+  }, [workspace]);
+  useEffect(() => {
+    function warm() {
+      void preloadJump();
+    }
+    function digit(e: Event) {
+      if (useNavigationPalette.getState().mode === "jump") return;
+      const scope = initialScope();
+      const row = recentTargets(
+        catalog().filter((t) => !scope || scope.includes(t.project ?? "")),
+      )[(e as CustomEvent<number>).detail - 1];
+      if (row)
+        void activateTarget(row).catch((e) =>
+          useWorkspaceStore.getState().setToast(String(e)),
+        );
+    }
+    warm();
+    window.addEventListener("focus", warm);
+    window.addEventListener("pointerover", warm, { once: true });
+    window.addEventListener("jump-digit", digit);
+    return () => {
+      window.removeEventListener("focus", warm);
+      window.removeEventListener("pointerover", warm);
+      window.removeEventListener("jump-digit", digit);
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, filtered, safeIndex, setPaletteOpen]);
-
-  if (!open) return null;
-
-  let lastGroup = "";
-
+  }, []);
+  const close = () => {
+    useWorkspaceStore.getState().setPaletteOpen(false);
+    useNavigationPalette.setState({ mode: null });
+  };
   return (
-    <div className="scrim" onMouseDown={onClose}>
-      <div
-        className="palette"
-        onMouseDown={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-label="Command palette"
-      >
-        <div className="palette-input">
-          <Icon name="search" size={18} />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setIndex(0);
-            }}
-            placeholder="Search threads, projects, actions…"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-          />
-        </div>
-        <div className="palette-list scroll">
-          {filtered.length === 0 ? (
-            <div className="faint palette-empty">
-              No results
-            </div>
-          ) : (
-            filtered.map((cmd, idx) => {
-              const showGroup = cmd.group !== lastGroup;
-              lastGroup = cmd.group;
-              return (
-                <div key={cmd.id}>
-                  {showGroup && <div className="pop-title">{cmd.group}</div>}
-                  <button
-                    type="button"
-                    className={`opt ${idx === safeIndex ? "kb" : ""}`}
-                    onMouseEnter={() => setIndex(idx)}
-                    onClick={() => {
-                      onClose();
-                      cmd.run();
-                    }}
-                  >
-                    {cmd.dot ? (
-                      <StatusDot status={cmd.dot} />
-                    ) : cmd.badge ? (
-                      <ProviderBadge
-                        brand={cmd.badge.brand}
-                        mono={cmd.badge.mono}
-                        tint={cmd.badge.tint}
-                      />
-                    ) : cmd.icon ? (
-                      <Icon name={cmd.icon} size={14} />
-                    ) : null}
-                    <span className="grow">
-                      {cmd.title}
-                      {cmd.sub && <span className="faint"> · {cmd.sub}</span>}
-                    </span>
-                    {cmd.keys && <Kbd keys={cmd.keys} />}
-                  </button>
-                </div>
-              );
-            })
-          )}
-        </div>
-        <div className="palette-foot">
-          <span>
-            <Kbd keys={["up"]} /> <Kbd keys={["down"]} /> navigate
-          </span>
-          <span>
-            <Kbd keys={["enter"]} /> run
-          </span>
-          <span>
-            <Kbd keys={["esc"]} /> close
-          </span>
-        </div>
-      </div>
-    </div>
+    <>
+      {commands && <Commands close={close} />}
+      {mode === "jump" && <JumpPalette close={close} />}
+      {indexed.map((id) => (
+        <QuickOpen
+          key={id}
+          workspace={id}
+          active={id === workspace}
+          open={mode === "quick" && id === workspace}
+          close={close}
+        />
+      ))}
+    </>
   );
 }

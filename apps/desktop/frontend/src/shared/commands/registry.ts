@@ -9,6 +9,11 @@ import type {
 
 const MAC_KEY_LABELS: Record<string, string> = {
   mod: "⌘",
+  ctrl: "⌃",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
   shift: "⇧",
   alt: "⌥",
   enter: "↵",
@@ -19,6 +24,7 @@ const MAC_KEY_LABELS: Record<string, string> = {
 
 const OTHER_KEY_LABELS: Record<string, string> = {
   mod: "Ctrl",
+  ctrl: "Ctrl",
   shift: "Shift",
   alt: "Alt",
   enter: "Enter",
@@ -27,7 +33,10 @@ const OTHER_KEY_LABELS: Record<string, string> = {
   down: "↓",
 };
 
-export function formatShortcut(keys: string[], platform: CommandPlatform = "mac"): string {
+export function formatShortcut(
+  keys: string[],
+  platform: CommandPlatform = "mac",
+): string {
   const isMacPlatform = platform === "mac";
   const map = isMacPlatform ? MAC_KEY_LABELS : OTHER_KEY_LABELS;
   const parts = keys.map((k) => map[k] ?? k);
@@ -49,6 +58,7 @@ export function toWailsAccelerator(keys: string[]): string {
 
 export type KeyEventLike = {
   key: string;
+  code?: string;
   metaKey: boolean;
   ctrlKey: boolean;
   shiftKey: boolean;
@@ -61,6 +71,7 @@ export function matchesShortcut(
   platform: CommandPlatform = "mac",
 ): boolean {
   let needMod = false;
+  let needCtrl = false;
   let needShift = false;
   let needAlt = false;
   let mainKey = "";
@@ -68,27 +79,43 @@ export function matchesShortcut(
   for (const token of keys) {
     const lower = token.toLowerCase();
     if (lower === "mod") needMod = true;
+    else if (lower === "ctrl") needCtrl = true;
     else if (lower === "shift") needShift = true;
     else if (lower === "alt") needAlt = true;
     else mainKey = lower;
   }
 
   if (!mainKey) return false;
-  const hasMod = platform === "mac" ? event.metaKey || event.ctrlKey : event.ctrlKey || event.metaKey;
-  if (needMod !== hasMod) return false;
+  const hasMod =
+    platform === "mac"
+      ? event.metaKey || event.ctrlKey
+      : event.ctrlKey || event.metaKey;
+  if (needCtrl && (!event.ctrlKey || event.metaKey)) return false;
+  if (!needCtrl && needMod !== hasMod) return false;
   if (needShift !== event.shiftKey) return false;
   if (needAlt !== event.altKey) return false;
 
   const pressed = event.key.toLowerCase();
   if (mainKey === "esc") return pressed === "escape";
-  return pressed === mainKey;
+  if (
+    (mainKey === "[" && event.code === "BracketLeft") ||
+    (mainKey === "]" && event.code === "BracketRight")
+  )
+    return true;
+  return (
+    pressed === mainKey ||
+    (needAlt && event.code === "Key" + mainKey.toUpperCase())
+  );
 }
 
-export function resolveCommandTitle(cmd: CommandDefinition, ctx: CommandContext): string {
+export function resolveCommandTitle(
+  cmd: CommandDefinition,
+  ctx: CommandContext,
+): string {
   return typeof cmd.title === "function" ? cmd.title(ctx) : cmd.title;
 }
 
-export function resolveCommandIcon(
+function resolveCommandIcon(
   cmd: CommandDefinition,
   ctx: CommandContext,
 ): IconName | undefined {
@@ -111,7 +138,10 @@ export type CommandRegistry = {
   getWailsMenuItems: (ctx: CommandContext) => WailsMenuCommandDescriptor[];
 };
 
-export function createCommandRegistry(initialCommands: CommandDefinition[] = []): CommandRegistry {
+export function createCommandRegistry(
+  initialCommands: CommandDefinition[] = [],
+  overrides?: () => Record<string, string[][]>,
+): CommandRegistry {
   const map = new Map<string, CommandDefinition>();
   for (const cmd of initialCommands) {
     map.set(cmd.id, cmd);
@@ -131,8 +161,17 @@ export function createCommandRegistry(initialCommands: CommandDefinition[] = [])
     };
   };
 
-  const get = (id: string) => map.get(id);
-  const list = () => Array.from(map.values());
+  function resolved(cmd: CommandDefinition) {
+    const keys = overrides?.()[cmd.id];
+    return keys
+      ? { ...cmd, shortcut: keys[0], altShortcuts: keys.slice(1) }
+      : cmd;
+  }
+  const get = (id: string) => {
+    const cmd = map.get(id);
+    return cmd && resolved(cmd);
+  };
+  const list = () => Array.from(map.values(), resolved);
 
   const isEnabled = (id: string, ctx: CommandContext) => {
     const cmd = map.get(id);
@@ -151,21 +190,25 @@ export function createCommandRegistry(initialCommands: CommandDefinition[] = [])
     ctx: CommandContext,
     platform: CommandPlatform = "mac",
   ) => {
-    for (const cmd of map.values()) {
+    for (const cmd of list()) {
       if (!cmd.enabled(ctx)) continue;
       if (cmd.shortcut && matchesShortcut(cmd.shortcut, event, platform)) {
         return cmd;
       }
-      if (cmd.altShortcuts?.some((alt) => matchesShortcut(alt, event, platform))) {
+      if (
+        cmd.altShortcuts?.some((alt) => matchesShortcut(alt, event, platform))
+      ) {
         return cmd;
       }
     }
     return undefined;
   };
 
-  const getPaletteCommands = (ctx: CommandContext): ResolvedPaletteCommand[] => {
+  const getPaletteCommands = (
+    ctx: CommandContext,
+  ): ResolvedPaletteCommand[] => {
     const out: ResolvedPaletteCommand[] = [];
-    for (const cmd of map.values()) {
+    for (const cmd of list()) {
       if (cmd.showInPalette === false) continue;
       if (!cmd.enabled(ctx)) continue;
       out.push({
@@ -182,15 +225,19 @@ export function createCommandRegistry(initialCommands: CommandDefinition[] = [])
     return out;
   };
 
-  const getWailsMenuItems = (ctx: CommandContext): WailsMenuCommandDescriptor[] => {
+  const getWailsMenuItems = (
+    ctx: CommandContext,
+  ): WailsMenuCommandDescriptor[] => {
     const out: WailsMenuCommandDescriptor[] = [];
-    for (const cmd of map.values()) {
+    for (const cmd of list()) {
       if (!cmd.menu) continue;
       out.push({
         id: cmd.id,
         title: resolveCommandTitle(cmd, ctx),
         menu: cmd.menu,
-        accelerator: cmd.shortcut ? toWailsAccelerator(cmd.shortcut) : undefined,
+        accelerator: cmd.shortcut
+          ? toWailsAccelerator(cmd.shortcut)
+          : undefined,
         enabled: cmd.enabled(ctx),
       });
     }

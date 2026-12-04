@@ -3,7 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
+    <meta http-equiv="Content-Security-Policy" content="frame-src http://127.0.0.1:*" />
+    <meta name="color-scheme" content="dark light" />
+    <script>
+      const mode = localStorage.getItem("hunklo.themeMode");
+      const light = mode === "light" || (mode !== "dark" && matchMedia("(prefers-color-scheme: light)").matches);
+      document.documentElement.classList.add(light ? "light" : "dark");
+    </script>
+    <style>html.dark { color-scheme: dark; background: #0a0a0a } html.light { color-scheme: light; background: #fff }</style>
     <link rel="icon" type="image/png" href="/hunklo.png" />
     <title>Hunklo</title>
   </head>

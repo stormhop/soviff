@@ -1,0 +1,298 @@
+.activity-list {
+  max-width: min(100%, max(320px, 65%));
+}
+:is(
+  .activity-toolbar,
+  .activity-actions,
+  .activity-actions form,
+  .activity-toolbar label,
+  .activity-toolbar button:not([data-slot]),
+  .board-search
+) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.activity-toolbar {
+  flex-shrink: 0;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.activity-toolbar button:not([data-slot]),
+.activity-actions button,
+.activity-row > button:not([data-slot]) {
+  border-radius: var(--radius-md);
+  padding: 4px 8px;
+  color: var(--foreground);
+  font-size: 0.6875rem;
+}
+.activity-toolbar button:not([data-slot]):hover,
+.activity-actions button:hover,
+.activity-row > button:not([data-slot]):hover {
+  background: var(--accent);
+}
+.activity-search,
+.board-search {
+  flex: 1;
+  min-width: 0;
+  background: color-mix(in srgb, var(--muted) 55%, transparent);
+  padding-inline: 8px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+}
+:is(.activity-search, .board-search) input {
+  min-width: 0;
+  width: 100%;
+  color: var(--foreground);
+}
+:is(.activity-scroll, .agent-lane-scroll) {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+}
+.activity-scroll {
+  padding: 1px 6px 6px;
+}
+.activity-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 6px;
+  border-radius: var(--radius-lg);
+  border: 1px solid transparent;
+}
+.activity-row:hover,
+.activity-row[data-active="true"] {
+  background: var(--accent);
+}
+.activity-row > :is([role="checkbox"], svg) {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.activity-row[data-state="Needs you"] > svg {
+  color: var(--agent-question);
+}
+.activity-copy {
+  flex: 1;
+  min-width: 0;
+}
+.activity-title,
+.agent-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.activity-copy p,
+.agent-card p {
+  margin-block: 2px;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+}
+.activity-actions {
+  flex-wrap: wrap;
+}
+.activity-actions form {
+  flex-wrap: wrap;
+}
+.activity-actions input {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--border);
+}
+.activity-row:has(.activity-actions) {
+  flex-wrap: wrap;
+}
+.activity-row > .activity-actions {
+  flex-basis: 100%;
+  padding-left: 24px;
+}
+.activity-row .activity-actions input {
+  width: 124px;
+}
+.activity-page small,
+.agent-card small {
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+}
+.activity-empty {
+  padding: 32px 12px;
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.activity-empty svg {
+  margin: 0 auto 6px;
+}
+.board-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--background);
+  color: var(--foreground);
+}
+.board-page > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.board-page h1 {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.board-page > .activity-toolbar {
+  padding: 8px 12px;
+}
+.agent-board {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow-x: auto;
+  padding: 12px;
+  gap: 12px;
+}
+.agent-lane {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 264px;
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--muted) 30%, transparent);
+}
+.agent-lane h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.agent-lane h2 span {
+  margin-left: auto;
+  border-radius: 999px;
+  padding-inline: 6px;
+  background: var(--background);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.agent-lane-scroll {
+  padding: 0 8px 8px;
+}
+.lane-empty {
+  padding: 8px 4px;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+}
+.agent-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  margin-bottom: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+.agent-card .agent-title svg {
+  flex-shrink: 0;
+}
+.agent-card .agent-title svg:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.agent-lane[data-state="Needs You"] .agent-card,
+.agent-lane[data-state="Done"] .agent-card {
+  border-color: color-mix(in srgb, var(--lane-color) 40%, transparent);
+  background: color-mix(in srgb, var(--lane-color) 6%, transparent);
+}
+.agent-lane[data-state="Needs You"] {
+  --lane-color: var(--agent-question);
+}
+.agent-lane[data-state="Done"] {
+  --lane-color: var(--color-emerald-500);
+}
+.agent-dismiss {
+  align-self: flex-end;
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+}
+.workspace-board {
+  background: var(--worktree-sidebar);
+}
+.workspace-board > header {
+  padding: 12px 16px;
+}
+.workspace-board .board-search {
+  max-width: 280px;
+}
+.workspace-board .agent-lane {
+  flex: 0 0 308px;
+  border-radius: var(--radius-md);
+  border-top: 2px solid
+    color-mix(
+      in srgb,
+      var(--status-color, var(--muted-foreground)) 70%,
+      transparent
+    );
+  background: color-mix(
+    in srgb,
+    var(--status-color, var(--background)) 4%,
+    var(--worktree-sidebar)
+  );
+}
+.workspace-board .agent-lane h2 {
+  height: 36px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.75rem;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--foreground);
+}
+.workspace-board .agent-lane h2 span {
+  margin-left: 0;
+  font-size: 0.5625rem;
+}
+.workspace-board .agent-lane-scroll {
+  padding: 8px 6px;
+}
+.workspace-board .lane-empty {
+  display: grid;
+  place-items: center;
+  height: 80px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+}
+.workspace-board [data-state="In progress"] {
+  --status-color: #d4a300;
+}
+.workspace-board [data-state="In review"] {
+  --status-color: #16a34a;
+}
+.workspace-board [data-state="Completed"] {
+  --status-color: #c7a594;
+}
+.workspace-board .agent-lane h2 svg {
+  color: var(--status-color, var(--muted-foreground));
+}
+.activity-count {
+  font-size: 0.6875rem;
+  line-height: 1;
+  border-radius: 9px;
+  padding: 2px 4px;
+  background: var(--status-warning-foreground);
+  color: var(--background);
+}

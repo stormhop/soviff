@@ -6,6 +6,9 @@ export type Provider = {
   kind: string;
   binary: string;
   args?: string[];
+  env?: Record<string,string>;
+  effort?: string;
+  extraArgs?: string[] | null;
   loginArgs?: string[];
   model: string;
   baseURL: string;
@@ -16,6 +19,20 @@ export type Provider = {
   capabilities?: ProviderCapabilities;
 };
 
+export function isAntigravity(p: Provider) {
+  return p.kind === "acp" && (p.id === "antigravity" || p.binary.split("/").pop() === "agy" || p.name === "Google Antigravity" || p.name === "Antigravity");
+}
+
 export function isCLIProvider(p: Pick<Provider, "kind">) {
   return ["codex", "claude", "cli", "acp", "fake"].includes(p.kind);
+}
+
+export function providerDisplayName(name: string) {
+  return name.replace(/^(Codex|Claude|Gemini|Kiro|Cursor|Antigravity) CLI$/i, "$1").trim() || "Agent";
+}
+
+export function chatDisplayTitle(title: string, agent: string | undefined, id: string | undefined) {
+  if (title && title !== "New chat" && title !== "New thread") return title;
+  const name = agent || (id && id[0].toUpperCase() + id.slice(1));
+  return name ? providerDisplayName(name) + " Chat" : title || "New chat";
 }

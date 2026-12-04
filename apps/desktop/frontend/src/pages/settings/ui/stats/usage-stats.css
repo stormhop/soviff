@@ -1,0 +1,138 @@
+.usage-stats {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+}
+.usage-stats h2 {
+  font-size: 0.875rem;
+  font-weight: 600;
+  margin: 0 0 10px;
+}
+.usage-stats small {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.usage-stats section {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+  background: color-mix(in srgb, var(--card) 40%, transparent);
+  border-radius: var(--radius-lg);
+  min-width: 0;
+}
+.usage-stats :is(header, .usage-filters, .usage-window) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.usage-stats header {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.usage-stats header h2 {
+  margin: 0;
+}
+.usage-filters {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-right: 118px;
+  min-height: 32px;
+}
+.usage-share {
+  position: absolute;
+  right: 0;
+  top: 2px;
+}
+.usage-share button {
+  gap: 6px;
+}
+.usage-export {
+  position: fixed;
+  left: -10000px;
+  pointer-events: none;
+}
+.usage-export-card {
+  width: 460px;
+  padding: 32px;
+  background: var(--card);
+  color: var(--foreground);
+  font-family: system-ui, sans-serif;
+}
+.usage-export-card strong {
+  display: block;
+  font-size: 1.5rem;
+  margin-top: 20px;
+}
+.usage-breakdowns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+.usage-ranking,
+.usage-history {
+  max-height: 165px;
+  overflow: auto;
+}
+.usage-ranking > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 6px;
+  margin-bottom: 8px;
+}
+.usage-ranking span {
+  overflow-wrap: anywhere;
+}
+.usage-ranking i {
+  grid-column: 1/-1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.usage-table {
+  overflow: auto;
+}
+.usage-table table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+}
+.usage-table :is(th, td) {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.usage-table th {
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+.usage-table td small {
+  display: block;
+}
+.usage-table button {
+  color: var(--accent);
+  text-align: left;
+}
+.usage-table button:hover {
+  text-decoration: underline;
+}
+.usage-window {
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+.usage-window .hk-usage-track {
+  width: 100px;
+  height: 6px;
+}
+.usage-limits summary {
+  cursor: pointer;
+  color: var(--muted-foreground);
+  margin: 8px 0;
+}
+
+.usage-history-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}

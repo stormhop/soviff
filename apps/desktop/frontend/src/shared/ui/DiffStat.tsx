@@ -9,11 +9,8 @@ export function DiffStat({
 }) {
   return (
     <span className="diff-stat num" aria-label={label}>
-      <span className="add">+{added}</span> <span className="deletions">−{deleted}</span>
+      <span className="add">+{added}</span>{" "}
+      <span className="deletions">−{deleted}</span>
     </span>
   );
-}
-
-export function fileStatus(status: string) {
-  return status === "?" ? "A" : status.charAt(0).toUpperCase();
 }

@@ -1,0 +1,94 @@
+import { nativeWindow } from "../../app/platform";
+import { formatHash } from "../router/hash-router";
+import { api } from "./client";
+import { useQuery } from "@tanstack/react-query";
+import { queryClient } from "./query-client";
+import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
+import { useRouterStore } from "../router/hash-router";
+export type Activity = {
+  provider?:string;
+  id: string;
+  workspaceId: string;
+  threadId: string;
+  kind: string;
+  title: string;
+  body: string;
+  createdAt: string;
+  readAt: string;
+  resolvedAt: string;
+  tabId: string;
+};
+export type Agent = {
+  id: string;
+  workspaceId: string;
+  title: string;
+  provider: string;
+  status: string;
+  updatedAt: string;
+  preview: string;
+  approvalId: string;
+  approvalKind: string;
+ children:{id:string;name:string;status:string}[];
+};
+export const useActivity = () =>
+  useQuery({
+    queryKey: ["activity", "list"],
+    queryFn: () => api<Activity[]>("activity/list"),
+  });
+export const useUnread = () =>
+  useQuery({
+    queryKey: ["activity", "unread"],
+    queryFn: () => api<number>("activity/unread"),
+  }).data ?? 0;
+export const useAgents = () =>
+  useQuery({
+    queryKey: ["dashboard"],
+    queryFn: () => api<Agent[]>("dashboard/list"),
+  });
+export function reportError(error: unknown) {
+  useWorkspaceStore.getState().setToast(String(error));
+}
+export const changeActivity = (action: string, ids: string[] = []) =>
+  api("activity/change", { action, ids }).catch(reportError);
+export function openTarget(workspaceId: string, tabId?: string) {
+  const route = { screen: "workspaces" as const, workspaceId, tabId };
+  if (location.search.includes("popout=dashboard")) {
+    if (nativeWindow) {
+      void api("dashboard/open", { workspaceId, id: tabId }).catch(reportError);
+      return;
+    }
+    if (window.opener && !window.opener.closed) {
+      window.opener.location.hash = formatHash(route);
+      window.opener.focus();
+      return;
+    }
+  }
+  useRouterStore.getState().navigate(route);
+}
+const pending = new Set<string>();
+let frame = 0;
+export function refreshActivity(type?: string) {
+  if (!type || type === "orchestration.updated") { pending.add("orchestration"); pending.add("dashboard"); }
+  if (!type || type.startsWith("automation.")) pending.add("automations");
+  if (
+    !type ||
+    type.startsWith("activity.") ||
+    type === "workspace.removed" ||
+    type === "workspace.created"
+  )
+    pending.add("activity");
+  if (
+    !type ||
+    /^(thread\.|turn\.|approval\.|workspace\.removed|item\.completed)/.test(
+      type,
+    )
+  )
+    pending.add("dashboard");
+  if (!pending.size || frame) return;
+  frame = requestAnimationFrame(() => {
+    for (const key of pending)
+      void queryClient.invalidateQueries({ queryKey: [key] });
+    pending.clear();
+    frame = 0;
+  });
+}

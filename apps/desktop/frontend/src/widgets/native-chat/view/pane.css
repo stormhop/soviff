@@ -1,0 +1,33 @@
+[data-chat-width="wide"] {
+  --chat-content-max-width: 60rem;
+}
+[data-chat-width="full"] {
+  --chat-content-max-width: none;
+}
+.chat-pane-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex: none;
+  align-items: center;
+  height: 24px;
+  padding-inline: 5px;
+  gap: 1px;
+  color: var(--chat-foreground);
+}
+.chat-pane-actions button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+.chat-pane-actions button:hover {
+  background: var(--accent);
+}
+.chat-pane-actions button:disabled {
+  opacity: 0.4;
+}
+.chat-pane-actions svg {
+  width: 13px;
+  height: 13px;
+}

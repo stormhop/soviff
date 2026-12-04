@@ -15,6 +15,7 @@ export interface Commit {
   date: string;
 }
 export interface File {
+  submodule?: boolean;
   path: string;
   status: string;
   previousPath?: string;
@@ -83,7 +84,92 @@ export interface LineEdit {
 }
 
 
-export interface AppSettings {
+export interface CheckpointSettings {
+  enabled: boolean;
+}
+export interface ReviewPreferences {
+  sources: { [key: string]: boolean};
+  draft: boolean;
+  open: boolean;
+  template: boolean;
+  jiraCasing: string;
+}
+export type AppSettings = GlobalSettings;
+export interface OnboardingProgress {
+  step: number;
+  done: boolean;
+  completed: number[];
+}
+export interface GlobalSettings {
+  onboarding?: OnboardingProgress;
+  pollClaudeUsage: boolean;
+  hiddenStatusSegments: string[];
+  usageDetailed: boolean;
+  usageRemaining: boolean;
+  promptCacheTimerEnabled: boolean;
+  promptCacheTtlMs: number;
+  checkAgentCliUpdates: boolean;
+  shareCodexHistory: boolean;
+  terminalShellArgs: string;
+  askBeforeClosingRunningTerminals: boolean;
+  terminalLightTheme: string;
+  terminalDarkTheme: string;
+  terminalShell: string;
+  terminalLimit: number;
+  terminalScrollback: number;
+  terminalFont: string;
+  terminalSize: number;
+  terminalWeight: string;
+  terminalLineHeight: number;
+  terminalCursor: string;
+  terminalBlink: boolean;
+  terminalGPU: boolean;
+  terminalLigatures: boolean;
+  terminalOptionAlt: boolean;
+  terminalCopySelect: boolean;
+  terminalRightPaste: boolean;
+  terminalFocusMouse: boolean;
+  terminalClipboard: boolean;
+  terminalTheme: string;
+  terminalInactiveOpacity: number;
+  terminalCursorOpacity: number;
+  terminalDarkColors: string;
+  terminalLightColors: string;
+  orchestrationEnabled: boolean;
+  maximumParallelWorkers: number;
+  workersInheritPermissions: boolean;
+  coordinatorApprovals: boolean;
+  chatQueueFollowups: boolean;
+  chatSendWithModifier: boolean;
+  chatAutoContinue: boolean;
+  agentPermissionDefault: string;
+  agentPermissionOverrides: { [key: string]: string};
+  agentDefaultArgs: { [key: string]: string};
+  disabledAgents: string[];
+  chatWidth: string;
+  generatedChatTitles: boolean;
+  keepComputerAwake: string;
+  agentWorkspaceTrustEnabled: boolean;
+  shortcutOverrides: { [key: string]: string[][]};
+  terminalShortcutPolicy: string;
+  autoCleanup: boolean;
+  deleteWorkspaceChats: boolean;
+  alwaysForceDelete: boolean;
+  cleanupMerged: boolean;
+  cleanupUnchanged: boolean;
+  cleanupUnchangedDays: number;
+  cleanupInactive: boolean;
+  cleanupInactiveDays: number;
+  cleanupAction: string;
+  cleanupKeepWhen: string;
+  newWorkspaceAgent?: string;
+  newWorkspaceMode?: string;
+  workspaceDirectory?: string;
+  defaultWorktreeName?: string;
+  branchPrefix?: string;
+  keepLocalMainUpToDate?: boolean;
+  checkpoints: CheckpointSettings;
+  automaticAgent: boolean;
   provider: string;
   mode: string;
   effort: string;
@@ -94,11 +180,40 @@ export interface AppSettings {
   themeMode: string;
   frameMode: string;
   reviewLayout: string;
+  gitFileDiffLayout: string;
   dockLayout: string;
+  editorAutoSave: boolean;
+  editorAutoSaveDelayMs: number;
+  editorWordWrap: boolean;
+  editorMinimap: boolean;
+  editorFinalNewline: boolean;
+  editorFont: string;
+  editorSpellcheck: boolean;
+  markdownView: string;
+  collapseUnchanged: boolean;
   wrapLines: boolean;
   codeFontSize: number;
+  hostedReview: ReviewPreferences;
+  commitMessageRecipe: string;
+  sourceControlGroupOrder: string;
+  sourceControlCompareAgainstUpstream: boolean;
   pushAfter: boolean;
   collapseViewed: boolean;
+  notificationsEnabled: boolean;
+  suppressWhileFocused: boolean;
+  notifyBell: boolean;
+  notifyChecks: boolean;
+  browserHome: string;
+  browserZoom: number;
+  browserSearch: string;
+  browserRouting: string;
+  browserLabels: boolean;
+  showAutomations: boolean;
+  agentDashboard: boolean;
+  dashboardShowIdle: boolean;
+  notificationSound: string;
+  notificationVolume: number;
+  workspaceStatuses: string;
   notifyApproval: boolean;
   notifyDone: boolean;
   defaultEditor: string;
@@ -158,6 +273,7 @@ export const ItemPlan: ItemKind = "plan";
 export const ItemApproval: ItemKind = "approval";
 export const ItemError: ItemKind = "error";
 export const ItemCheckpoint: ItemKind = "checkpoint";
+export const ItemSubagent: ItemKind = "subagent";
 export const ItemHandoff: ItemKind = "handoff";
 export type ItemStatus = string;
 export const ItemInProgress: ItemStatus = "in_progress";
@@ -165,6 +281,15 @@ export const ItemCompleted: ItemStatus = "completed";
 export const ItemFailed: ItemStatus = "failed";
 export const ItemDeclined: ItemStatus = "declined";
 export type EventType = string;
+export const EventWorkerClosed: EventType = "orchestration.worker.closed";
+export const EventOrchestrationUpdated: EventType = "orchestration.updated";
+export const EventActivityCreated: EventType = "activity.created";
+export const EventActivityUpdated: EventType = "activity.updated";
+export const EventProjectUpdated: EventType = "project.updated";
+export const EventProjectRemoved: EventType = "project.removed";
+export const EventWorkspaceCreated: EventType = "workspace.created";
+export const EventWorkspaceUpdated: EventType = "workspace.updated";
+export const EventWorkspaceRemoved: EventType = "workspace.removed";
 export const EventThreadCreated: EventType = "thread.created";
 export const EventThreadUpdated: EventType = "thread.updated";
 export const EventThreadStatus: EventType = "thread.status";
@@ -179,6 +304,7 @@ export const EventApprovalResolved: EventType = "approval.resolved";
 export const EventUsageUpdated: EventType = "usage.updated";
 export const EventQueueUpdated: EventType = "queue.updated";
 export const EventCheckpointCreated: EventType = "checkpoint.created";
+export const EventSettingsUpdated: EventType = "settings.updated";
 export const EventRepoChanged: EventType = "repo.changed";
 export interface ProviderCapabilities {
   modes: string[];
@@ -203,6 +329,7 @@ export interface Attachment {
   mimeType?: string;
 }
 export interface TurnSettings {
+  plan?: boolean;
   serviceTier?: string;
   mode?: string;
   effort?: string;
@@ -217,8 +344,15 @@ export interface Usage {
   costKnown?: boolean;
 }
 export interface Thread {
+  lastTurnEndedAt?: string;
+  workspacePath?: string;
+  workspaceId?: string;
+  targetBranch?: string;
+  outcome?: string;
   added?: number;
   deleted?: number;
+  hasChanges?: boolean;
+  lastCheckoutBranch?: string;
   id: string;
   repo: string;
   worktree?: string;
@@ -247,6 +381,7 @@ export interface Turn {
   checkpointAfter?: string;
 }
 export interface Item {
+  preview?: boolean;
   id: string;
   turnId: string;
   kind: ItemKind;
@@ -304,6 +439,7 @@ export interface Checkpoint {
   createdAt: string;
 }
 export interface ThreadSnapshot {
+  queuedId?: string;
   thread: Thread;
   turns: Turn[];
   items: Item[];
@@ -397,6 +533,9 @@ export interface HandoffPayload {
 }
 export interface ThreadStatusEventData {
   status: ThreadStatus;
+  provider?: string;
+  model?: string;
+  settings?: TurnSettings;
 }
 export interface ItemDeltaEventData {
   delta: string;
@@ -408,11 +547,10 @@ export interface RepoChangedEventData {
   version: number;
 }
 export interface ThreadCreateRequest {
-  repo: string;
+  workspaceId: string;
   title?: string;
   provider?: string;
   model?: string;
-  isolated?: boolean;
   settings?: TurnSettings;
 }
 export interface ThreadSendRequest {

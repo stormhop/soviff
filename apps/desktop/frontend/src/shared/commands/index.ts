@@ -11,19 +11,16 @@ export {
   createCommandRegistry,
   formatShortcut,
   matchesShortcut,
-  resolveCommandIcon,
   resolveCommandTitle,
   toWailsAccelerator,
   type CommandRegistry,
   type KeyEventLike,
 } from "./registry";
 export {
-  APP_COMMANDS,
   commandRegistry,
   getCommandShortcut,
-  getCommandShortcutAttr,
   handleGlobalCommandKey,
   readCommandContext,
   runCommand,
 } from "./app-commands";
-export { registerFocusHandler, requestFocus } from "./ui-actions";
+export { registerFocusHandler } from "./ui-actions";

@@ -1,77 +1,128 @@
-import { useEffect, useState } from "react";
-import { formatKeys } from "../../app/platform";
+import * as React from 'react'
+import * as TooltipPrimitive from 'radix-ui/tooltip'
 
-type TipState = {
-  text: string;
-  keys: string[];
-  x: number;
-  y: number;
-  below: boolean;
-};
+import { cva, type VariantProps } from 'class-variance-authority'
+import { cn } from '@/lib/utils'
+import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
+import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 
-export function TooltipLayer() {
-  const [tip, setTip] = useState<TipState | null>(null);
-
-  useEffect(() => {
-    let timer: number | undefined;
-    let currentEl: HTMLElement | null = null;
-
-    const clear = () => {
-      if (timer) window.clearTimeout(timer);
-      timer = undefined;
-      currentEl = null;
-      setTip(null);
-    };
-
-    const onOver = (e: MouseEvent) => {
-      const target = (e.target as HTMLElement | null)?.closest<HTMLElement>("[data-tip]");
-      if (!target) {
-        if (currentEl) clear();
-        return;
-      }
-      if (target === currentEl) return;
-      clear();
-      currentEl = target;
-      const text = target.dataset.tip || "";
-      if (!text) return;
-      const keys = target.dataset.k ? target.dataset.k.split(",").filter(Boolean) : [];
-      timer = window.setTimeout(() => {
-        if (currentEl !== target) return;
-        const rect = target.getBoundingClientRect();
-        const below = rect.top < 46;
-        const x = Math.max(80, Math.min(rect.left + rect.width / 2, window.innerWidth - 80));
-        const y = below ? rect.bottom + 8 : rect.top - 8;
-        setTip({ text, keys, x, y, below });
-      }, 360);
-    };
-
-    const onOut = (e: MouseEvent) => {
-      const related = e.relatedTarget as HTMLElement | null;
-      if (currentEl && related && currentEl.contains(related)) return;
-      if (currentEl) clear();
-    };
-
-    document.addEventListener("mouseover", onOver);
-    document.addEventListener("mouseout", onOut);
-    document.addEventListener("mousedown", clear);
-    document.addEventListener("keydown", clear);
-    return () => {
-      clear();
-      document.removeEventListener("mouseover", onOver);
-      document.removeEventListener("mouseout", onOut);
-      document.removeEventListener("mousedown", clear);
-      document.removeEventListener("keydown", clear);
-    };
-  }, []);
-
-  if (!tip) return null;
+function TooltipProvider({
+  delayDuration = 600,
+  skipDelayDuration = 0,
+  disableHoverableContent = true,
+  ...props
+}: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
 
   return (
-    <div
-      className="tip floating-tooltip" style={{ left: tip.x, top: tip.y, transform: tip.below ? "translate(-50%, 0)" : "translate(-50%, -100%)" }}
-    >
-      <span>{tip.text}</span>
-      {tip.keys.length > 0 && <span className="kbd">{formatKeys(tip.keys)}</span>}
-    </div>
-  );
+    <TooltipPrimitive.Provider
+      data-slot="tooltip-provider"
+      delayDuration={delayDuration}
+      skipDelayDuration={skipDelayDuration}
+      disableHoverableContent={disableHoverableContent}
+      {...props}
+    />
+  )
 }
+
+function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
+  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+}
+
+function TooltipTrigger({
+  onFocus,
+  ...props
+}: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
+  return (
+    <TooltipPrimitive.Trigger
+      data-slot="tooltip-trigger"
+      onFocus={(event) => {
+        onFocus?.(event)
+
+        if (!isKeyboardOrVirtualFocus()) {
+          event.preventDefault()
+        }
+      }}
+      {...props}
+    />
+  )
+}
+
+const TAB_PREVIEW_CLASSES =
+  'w-64 max-w-[calc(100vw-1rem)] border border-border bg-popover p-3 text-popover-foreground shadow-floating motion-safe:animate-in motion-safe:fade-in-0 data-[state=closed]:animate-none'
+
+const tooltipContentVariants = cva('z-[90] rounded-md text-xs', {
+  variants: {
+    variant: {
+      default:
+        'pointer-events-none w-fit origin-(--radix-tooltip-content-transform-origin) animate-in bg-foreground px-3 py-1.5 text-balance text-background fade-in-0 zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
+      'tab-preview': ['pointer-events-none', TAB_PREVIEW_CLASSES],
+
+      'tab-preview-interactive': TAB_PREVIEW_CLASSES,
+
+      'notice-card':
+        'w-64 max-w-[calc(100vw-1rem)] border border-(--notice-border) bg-(--notice-surface) p-3 text-popover-foreground shadow-notice [--accent:var(--notice-accent)] [--muted-foreground:var(--notice-muted-foreground)] motion-safe:animate-in motion-safe:fade-in-0 data-[state=closed]:animate-none'
+    },
+    wrap: {
+      default: '',
+
+      normal: 'text-wrap'
+    }
+  },
+  defaultVariants: { variant: 'default', wrap: 'default' }
+})
+
+const FILLED_ARROW_CLASSES =
+  'translate-y-[calc(-50%_-_2px)] rounded-[2px] bg-foreground fill-foreground'
+
+const tooltipArrowVariants = cva('size-2.5 rotate-45', {
+  variants: {
+    variant: {
+      default: FILLED_ARROW_CLASSES,
+      'tab-preview': FILLED_ARROW_CLASSES,
+      'tab-preview-interactive': FILLED_ARROW_CLASSES,
+      'notice-card':
+        'translate-y-[calc(-50%_+_1px)] rounded-br-[2px] border-r border-b border-(--notice-border) bg-(--notice-surface) fill-transparent'
+    }
+  },
+  defaultVariants: { variant: 'default' }
+})
+
+function TooltipContent({
+  className,
+  sideOffset = 0,
+  showArrow = true,
+  portalContainer,
+  variant,
+  wrap,
+  children,
+  ...props
+}: React.ComponentProps<typeof TooltipPrimitive.Content> &
+  VariantProps<typeof tooltipContentVariants> & {
+    showArrow?: boolean
+    onPlaced?: () => void
+    portalContainer?: HTMLElement | null
+  }) {
+  const container = usePortalContainer(portalContainer)
+  return (
+    <PortalContainerContext value={container}>
+      <TooltipPrimitive.Portal container={container ?? undefined}>
+        <TooltipPrimitive.Content
+          data-slot="tooltip-content"
+          sideOffset={sideOffset}
+
+          className={cn(tooltipContentVariants({ variant, wrap }), className)}
+          {...props}
+        >
+          {children}
+          {showArrow ? (
+            <TooltipPrimitive.Arrow
+              className={tooltipArrowVariants({ variant: variant ?? 'default' })}
+            />
+          ) : null}
+        </TooltipPrimitive.Content>
+      </TooltipPrimitive.Portal>
+    </PortalContainerContext>
+  )
+}
+
+export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider }

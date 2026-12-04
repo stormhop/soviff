@@ -1,0 +1,37 @@
+import { cn } from '../../../shared/lib/utils'
+export function NativeChatQuestionConfirmButton({
+  label,
+  answered,
+  enterHint,
+  disabled,
+  onConfirm
+}: {
+  label: string
+  answered: boolean
+
+  enterHint: boolean
+  disabled: boolean
+  onConfirm: () => void
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onConfirm}
+      className={cn(
+
+        'inline-flex h-8 min-w-23 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border px-3.5 text-[length:calc(var(--chat-ui-size,var(--text-sm))*13/14)] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground/45 disabled:cursor-default disabled:opacity-50',
+        answered
+          ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90'
+          : 'border-question-option-border text-foreground hover:bg-foreground/5'
+      )}
+    >
+      {label}
+      {enterHint ? (
+        <span aria-hidden className="ml-1.5 text-2xs font-medium opacity-70">
+          ↵
+        </span>
+      ) : null}
+    </button>
+  )
+}

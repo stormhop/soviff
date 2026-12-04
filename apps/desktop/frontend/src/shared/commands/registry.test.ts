@@ -10,7 +10,7 @@ import {
 
 function makeContext(overrides: Partial<CommandContext> = {}): CommandContext {
   return {
-    screen: "agent",
+    screen: "workspaces",
     activeRepo: "/repo/demo",
     hasSnapshot: true,
     hasDiff: true,
@@ -60,7 +60,7 @@ describe("command registry", () => {
         group: "Actions",
         menu: "View",
         shortcut: ["mod", "D"],
-        enabled: (ctx) => !ctx.dialogOpen && ctx.screen === "agent",
+        enabled: (ctx) => !ctx.dialogOpen && ctx.screen === "workspaces",
         run: runDock,
       },
       {
@@ -84,7 +84,7 @@ describe("command registry", () => {
     ];
 
     const registry = createCommandRegistry(commands);
-    const agentCtx = makeContext({ screen: "agent", light: false });
+    const agentCtx = makeContext({ screen: "workspaces", light: false });
     const reviewCtx = makeContext({ screen: "review", light: true });
     const noRepoCtx = makeContext({ screen: "welcome", activeRepo: "" });
 

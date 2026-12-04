@@ -1,0 +1,53 @@
+.hk-removal p {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+.hk-cleanup-tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.hk-cleanup-tools label,
+.hk-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 4px 8px;
+}
+.hk-cleanup-tools input {
+  background: transparent;
+  min-width: 250px;
+}
+.hk-filter input {
+  min-width: 0;
+  width: 4em;
+}
+.hk-cleanup-scroll {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  font-size: 0.75rem;
+}
+.hk-loss-list {
+  overflow: auto;
+  min-height: 0;
+  max-height: 52vh;
+}
+.hk-removal section {
+  border-block: 1px solid var(--border);
+  padding: 10px 0;
+}
+.hk-loss-list section > div {
+  padding-top: 6px;
+}
+.hk-loss-list pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 160px;
+  overflow: auto;
+}

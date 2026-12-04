@@ -1,0 +1,104 @@
+import { useRef, type ReactNode } from "react";
+import { useDroppable } from "@dnd-kit/core";
+import type { TabGroupLayoutNode } from "../../entities/workspace-layout/model/layout";
+export function DropZone({ group, zone }: { group: string; zone: string }) {
+  const { setNodeRef, isOver } = useDroppable({
+    id: zone + ":" + group,
+    data: { group, zone },
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      className={"workspace-drop " + zone}
+      data-over={isOver}
+    >
+      {isOver && <div className="workspace-drop-overlay"><span>{zone === "horizontal"
+        ? "Split right"
+        : zone === "vertical"
+          ? "Split down"
+          : "Move here"}</span></div>}
+    </div>
+  );
+}
+type Props = {
+  node: TabGroupLayoutNode;
+  path?: string;
+  render: (id: string, topLeft: boolean, topRight: boolean) => ReactNode;
+  topLeft?: boolean;
+  topRight?: boolean;
+  resize: (path: string, ratio: number) => void;
+};
+export function SplitTree({ node, path = "", render, resize, topLeft = true, topRight = true }: Props) {
+  const container = useRef<HTMLDivElement>(null);
+  const grabOffset = useRef(0);
+  if (node.type === "leaf") return render(node.groupId, topLeft, topRight);
+  const horizontal = node.direction === "horizontal",
+    ratio = node.ratio ?? 0.5;
+  function adjust(x: number, y: number) {
+    const rect = container.current!.getBoundingClientRect();
+    const available = (horizontal ? rect.width : rect.height) - 1;
+    const offset = horizontal ? x - rect.left : y - rect.top;
+    if (available > 0) resize(path, (offset - grabOffset.current) / available);
+  }
+  return (
+    <div
+      ref={container}
+      className="workspace-split"
+      style={{
+        [horizontal ? "gridTemplateColumns" : "gridTemplateRows"]:
+          `minmax(0,${ratio}fr) 1px minmax(0,${1 - ratio}fr)`,
+      }}
+    >
+      <SplitTree
+        topLeft={topLeft}
+        topRight={topRight && !horizontal}
+        node={node.first}
+        path={path + "0"}
+        render={render}
+        resize={resize}
+      />
+      <div
+        role="separator"
+        aria-label="Resize split"
+        aria-orientation={horizontal ? "vertical" : "horizontal"}
+        aria-valuemin={15}
+        aria-valuemax={85}
+        aria-valuenow={Math.round(100 * ratio)}
+        tabIndex={0}
+        className="workspace-divider"
+        onDoubleClick={() => resize(path, 0.5)}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          const rect = container.current!.getBoundingClientRect();
+          const available = (horizontal ? rect.width : rect.height) - 1;
+          grabOffset.current = (horizontal ? e.clientX - rect.left : e.clientY - rect.top) - ratio * available;
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId))
+            adjust(e.clientX, e.clientY);
+        }}
+        onKeyDown={(e) => {
+          if (
+            ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key)
+          ) {
+            e.preventDefault();
+            resize(
+              path,
+              ratio +
+                (["ArrowRight", "ArrowDown"].includes(e.key) ? 0.05 : -0.05),
+            );
+          }
+        }}
+      ><span className="workspace-divider-grab" /><span className="workspace-divider-band" /></div>
+      <SplitTree
+        topLeft={false}
+        topRight={topRight && horizontal}
+        node={node.second}
+        path={path + "1"}
+        render={render}
+        resize={resize}
+      />
+    </div>
+  );
+}

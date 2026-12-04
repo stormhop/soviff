@@ -2,29 +2,38 @@ import { describe, expect, it } from "vitest";
 import { formatHash, parseHash } from "./hash-router";
 
 describe("hash router", () => {
+  it("round trips workspace, tab and future screen links", () => {
+    const route = { screen: "workspaces" as const, workspaceId: "work+1", tabId: "chat/thread" };
+    expect(parseHash(formatHash(route))).toEqual(route);
+    for (const screen of ["tasks", "automations", "activity", "dashboard"] as const)
+      expect(parseHash(formatHash({ screen }))).toEqual({ screen });
+    expect(parseHash("#thread=old")).toEqual({ screen: "workspaces", threadId: "old" });
+    expect(parseHash("#screen=review")).toEqual({ screen: "workspaces" });
+  });
+
   it("parses and formats all application routes", () => {
-    expect(parseHash("")).toEqual({ screen: "agent" });
-    expect(parseHash("#/agent")).toEqual({ screen: "agent" });
-    expect(parseHash("#/agent/thread-42")).toEqual({ screen: "agent", threadId: "thread-42" });
-    expect(parseHash("#/agent/%E0%A4%A")).toEqual({ screen: "agent" });
+    expect(parseHash("")).toEqual({ screen: "workspaces" });
+    expect(parseHash("#/agent")).toEqual({ screen: "workspaces" });
+    expect(parseHash("#/agent/thread-42")).toEqual({ screen: "workspaces", threadId: "thread-42" });
+    expect(parseHash("#/agent/%E0%A4%A")).toEqual({ screen: "workspaces" });
     expect(parseHash("#/welcome")).toEqual({ screen: "welcome" });
     expect(parseHash("#/review")).toEqual({ screen: "review" });
-    expect(parseHash("#/settings")).toEqual({ screen: "settings", tab: "providers" });
-    expect(parseHash("#/settings/harness")).toEqual({ screen: "settings", tab: "harness" });
+    expect(parseHash("#/settings")).toEqual({ screen: "settings", settingsSection: "general" });
+    expect(parseHash("#/settings/harness")).toEqual({ screen: "settings", settingsSection: "harness" });
     expect(parseHash("#/settings/providers?provider=codex")).toEqual({
       screen: "settings",
-      tab: "providers",
+      settingsSection: "providers",
       providerId: "codex",
     });
-    expect(parseHash("#/settings/unknown")).toEqual({ screen: "settings", tab: "providers" });
+    expect(parseHash("#/settings/unknown")).toEqual({ screen: "settings", settingsSection: "general" });
 
     expect(formatHash({ screen: "welcome" })).toBe("#/welcome");
     expect(formatHash({ screen: "review" })).toBe("#/review");
-    expect(formatHash({ screen: "agent" })).toBe("#/agent");
-    expect(formatHash({ screen: "agent", threadId: "abc" })).toBe("#/agent/abc");
-    expect(formatHash({ screen: "settings", tab: "git" })).toBe("#/settings/git");
-    expect(formatHash({ screen: "settings", tab: "providers", providerId: "claude" })).toBe(
-      "#/settings/providers?provider=claude",
+    expect(formatHash({ screen: "workspaces" })).toBe("#screen=workspaces");
+    expect(formatHash({ screen: "workspaces", threadId: "abc" })).toBe("#screen=workspaces&thread=abc");
+    expect(formatHash({ screen: "settings", settingsSection: "git" })).toBe("#screen=settings&sec=git");
+    expect(formatHash({ screen: "settings", settingsSection: "providers", providerId: "claude" })).toBe(
+      "#screen=settings&sec=providers&provider=claude",
     );
   });
 });
