@@ -91,14 +91,16 @@ async function stopPreview(proc, signal = "SIGTERM") {
     await post("agent/configure", {
       agent: { providers: [{ id: "fake", kind: "fake", name: "Fake agent", binary: fakeBin, scenario: queueScenario, model: "fake-pro" }] },
     });
-    await post("settings/set", { patch: { provider: "fake", worktree: false, mode: "auto" } });
-    await page.goto(url);
-    await page.getByLabel("Project folder path").fill(repo);
-    await page.getByRole("button", { name: "Open", exact: true }).click();
-    await page.locator(".composer textarea").waitFor();
+    await post("settings/set", { patch: { onboarding: { done: true }, provider: "fake", mode: "auto" } });
+    const project = await post("project/add", { path: repo });
+    const [workspace] = await post("workspaces/list", { projectId: project.id });
+    const queuedChat = await post("chat/create", { workspaceId: workspace.id, title: "Queue auto-drain", provider: "fake" });
+    await page.goto(url + "/#screen=workspaces&ws=" + workspace.id + "&tab=chat:" + queuedChat.id);
+    await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
 
     const first = await post("thread/send", {
       repo,
+      id: queuedChat.id,
       provider: "fake",
       prompt: "Start queued work",
       settings: { mode: "auto", maxTurns: 1, pauseOnLimit: true },
@@ -113,11 +115,11 @@ async function stopPreview(proc, signal = "SIGTERM") {
       settings: { mode: "auto", maxTurns: 1, pauseOnLimit: true },
     });
     assert.equal(queued.queue.length, 1);
-    await page.getByText("Queued: Run the queued step").waitFor();
+    await page.getByRole("list", { name: "Queued messages" }).getByText("Run the queued step", { exact: true }).waitFor();
     await page.getByText("Queued turn completed.").waitFor();
     await waitFor(async () => (await getThread(threadId)).thread.status === "completed", "Queued turn did not finish");
-    await page.locator(".composer textarea").fill("Run a third turn");
-    await page.locator(".composer textarea").press("Enter");
+    await page.locator("[data-native-chat-prompt-editor]:visible").fill("Run a third turn");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
     await page.getByText("Third turn completed.").waitFor();
     await waitFor(async () => {
       const snap = await getThread(threadId);
@@ -127,9 +129,10 @@ async function stopPreview(proc, signal = "SIGTERM") {
     await post("agent/configure", {
       agent: { providers: [{ id: "fake", kind: "fake", name: "Fake agent", binary: fakeBin, scenario: crashScenario, model: "fake-pro" }] },
     });
-    await page.getByRole("button", { name: "New thread" }).last().click();
-    await page.locator(".composer textarea").fill("Crash recovery run");
-    await page.locator(".composer textarea").press("Enter");
+    const crashChat = await post("chat/create", { workspaceId: workspace.id, title: "Crash recovery", provider: "fake" });
+    await page.goto(url + "/#screen=workspaces&ws=" + workspace.id + "&tab=chat:" + crashChat.id);
+    await page.locator("[data-native-chat-prompt-editor]:visible").fill("Crash recovery run");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
     await page.getByText("Crash run active.").waitFor();
     const threads = await post("threads/list", { repo });
     const active = threads.threads.find((thread) => thread.status === "running");
@@ -143,7 +146,7 @@ async function stopPreview(proc, signal = "SIGTERM") {
       return snap.thread.status === "stopped" && snap.turns.some((turn) => turn.status === "stopped") ? snap : null;
     }, "Active turn was not marked stopped after restart");
     assert.equal(recovered.queue.length, 0);
-    await page.reload();
+    await page.goto(url + "/#screen=workspaces&ws=" + workspace.id + "&tab=chat:" + active.id);
     await page.getByText("Crash run active.").waitFor();
     await page.locator(".run-strip").waitFor({ state: "hidden" });
     assert.deepEqual(errors, [], `Unexpected page errors: ${errors.join("; ")}`);

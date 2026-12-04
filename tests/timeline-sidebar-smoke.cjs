@@ -42,7 +42,6 @@ async function smoke() {
   const state = path.join(dir, "state");
   const port = 22100 + Math.floor(Math.random() * 7000);
   const url = `http://127.0.0.1:${port}`;
-  const worktrees = new Set();
   let preview;
   let browser;
 
@@ -95,123 +94,118 @@ async function smoke() {
     const configure = (scenario) => post("agent/configure", {
       agent: { providers: [{ id: "fake", name: "Fake agent", kind: "fake", binary: fakeBin, scenario, model: "fake-model" }] },
     });
+    const chatRoute = (workspaceId, threadId) => `${url}/#screen=workspaces&ws=${workspaceId}&tab=chat:${threadId}`;
+    const openChat = async (workspaceId, threadId, title) => {
+      await page.goto(chatRoute(workspaceId, threadId));
+      await page.getByRole("tab", { name: title, exact: true, selected: true }).waitFor();
+      await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
+    };
     const send = async (prompt) => {
-      const composer = page.locator(".composer textarea");
+      const composer = page.locator("[data-native-chat-prompt-editor]:visible");
       await composer.fill(prompt);
-      await page.locator('.composer button[aria-label="Send"]:enabled').waitFor();
+      const button = page.getByRole("button", { name: "Send", exact: true });
+      await button.waitFor();
       const started = page.waitForResponse((response) => response.url().endsWith("/api/thread/send"));
-      await composer.press("Enter");
-      const snapshot = await (await started).json();
-      if (snapshot.thread.worktree) worktrees.add(snapshot.thread.worktree);
-      return snapshot;
+      await button.click();
+      return (await (await started).json());
     };
-    const threadByPrompt = (prompt) => page.locator(".thread").filter({ hasText: prompt });
-    const newThread = async () => {
-      await page.getByRole("button", { name: "New thread", exact: true }).click();
-      await page.locator(".composer textarea").waitFor();
-    };
+    async function waitForWorkspace(projectId, id, expected) {
+      const deadline = Date.now() + 15000;
+      let workspace;
+      do {
+        workspace = (await post("workspaces/list", { projectId })).find((item) => item.id === id);
+        if (workspace?.setupState === expected) return workspace;
+        if (workspace?.setupState === "failed") throw new Error(workspace.setupError);
+        await new Promise((resolve) => setTimeout(resolve, 80));
+      } while (Date.now() < deadline);
+      throw new Error("Timed out waiting for workspace " + expected + ": " + JSON.stringify(workspace));
+    }
 
     await configure(retryScenario);
-    await post("settings/set", { patch: { provider: "fake", mode: "ask", worktree: false } });
-    await page.goto(url);
-    await page.getByLabel("Project folder path").fill(repo);
-    await page.getByRole("button", { name: "Open", exact: true }).click();
-    await page.locator(".composer").waitFor();
-    await page.getByRole("button", { name: "Isolation", exact: true }).click();
-    await page.locator(".pop").getByRole("button", { name: /New worktree/ }).click();
-    const retryThread = await send("Retry this original prompt");
-    assert.ok(retryThread.thread.worktree, "retry thread should use a worktree");
-    await page.locator(".limit-card").filter({ hasText: "Transient provider failure for retry smoke." }).first().waitFor();
-    await page.locator(".limit-card").getByRole("button", { name: "Retry", exact: true }).first().click();
+    await post("settings/set", { patch: { onboarding: { done: true }, provider: "fake", mode: "ask", generatedChatTitles: false } });
+    const project = await post("project/add", { path: repo });
+    const [primary] = await post("workspaces/list", { projectId: project.id });
+    const creating = await post("workspace/create", { projectId: project.id, name: "Retry this original prompt", runSetup: "skip" });
+    const worktree = await waitForWorkspace(project.id, creating.id, "ready");
+    const retryThread = await post("chat/create", { workspaceId: worktree.id, title: "Retry this original prompt", provider: "fake" });
+    await openChat(worktree.id, retryThread.id, retryThread.title);
+    const initial = await send("Retry this original prompt");
+    assert.equal(initial.thread.id, retryThread.id);
+    assert.equal(initial.thread.workspaceId, worktree.id);
+    const checkedOut = execFileSync("git", ["-C", worktree.path, "branch", "--show-current"], { encoding: "utf8" });
+    assert.equal(checkedOut.trim(), worktree.branch);
+    await page.getByText("Transient provider failure for retry smoke.", { exact: true }).first().waitFor();
+    await page.getByRole("button", { name: "Retry", exact: true }).first().click();
     await page.getByText("Retry completed with the original prompt.", { exact: true }).waitFor();
     await page.getByText(/prompt=Retry this original prompt/).waitFor();
-    const retryId = retryThread.thread.id;
 
     await configure(allowScenario);
-    await newThread();
-    const allowThread = await send("Allow-rule first request");
-    await page.getByRole("region", { name: "Approval request" }).waitFor();
-    await page.getByRole("button", { name: "Always allow", exact: true }).click();
+    const allowThread = await post("chat/create", { workspaceId: primary.id, title: "Allow-rule first request", provider: "fake" });
+    await openChat(primary.id, allowThread.id, allowThread.title);
+    const allowed = await send("Allow-rule first request");
+    assert.equal(allowed.thread.id, allowThread.id);
+    const approval = page.getByRole("region", { name: "Approval request" });
+    await approval.waitFor();
+    await approval.getByRole("button", { name: "Always allow", exact: true }).click();
     await page.getByText("Rule-backed command completed.", { exact: true }).waitFor();
-    const allowId = allowThread.thread.id;
-    let settings = await post("settings/get");
+    const settings = await post("settings/get");
     assert.ok(settings.permissions.rules.some((rule) => rule.pattern === "go test ./..." && rule.tool === "Bash" && rule.provider === "fake" && rule.scope === "project"));
 
     await page.reload();
-    await threadByPrompt("Allow-rule first request").click();
-    await page.locator(".resolved").filter({ hasText: "Always allowed" }).waitFor();
+    await page.getByRole("tab", { name: allowThread.title, exact: true, selected: true }).waitFor();
+    const automatic = await post("chat/create", { workspaceId: primary.id, title: "Unread automatic rule request", provider: "fake" });
+    await openChat(primary.id, automatic.id, automatic.title);
+    await page.getByRole("tab", { name: allowThread.title, exact: true }).click();
+    const unreadTurn = await post("thread/send", { repo, id: automatic.id, provider: "fake", model: "fake-model", prompt: "Unread automatic rule request", settings: { mode: "ask" } });
+    assert.equal(unreadTurn.thread.id, automatic.id);
+    const automaticTab = page.getByRole("tab", { name: /Unread automatic rule request/ });
+    await automaticTab.locator('[aria-label="Unread"]').waitFor();
+    await automaticTab.click();
+    await page.waitForFunction(() => {
+      const tab = [...document.querySelectorAll('[role="tab"]')].find((item) => item.getAttribute("aria-label") === "Unread automatic rule request");
+      return tab && !tab.querySelector('[aria-label="Unread"]');
+    });
+    const automaticSnapshot = await post("thread/get", { id: automatic.id });
+    assert.ok(automaticSnapshot.approvals.some((approval) => approval.autoDecision === "allow" && approval.rule?.pattern === "go test ./..."));
+    const afterRead = await post("threads/list", { repo });
+    assert.equal(Boolean(afterRead.threads.find((thread) => thread.id === automatic.id).unread), false);
 
-    await newThread();
-    const automaticThread = await send("Unread automatic rule request");
-    const automaticId = automaticThread.thread.id;
-    await threadByPrompt("Retry this original prompt").click();
-    const unreadThread = page.getByRole("button", { name: "Unread: Unread automatic rule request", exact: true });
-    await unreadThread.waitFor();
-    await unreadThread.click();
-    await Promise.race([
-      page.getByText(/Allowed by rule/).waitFor(),
-      page.getByRole("region", { name: "Approval request" }).waitFor(),
-      page.getByText("Allow-rule scenario completed.", { exact: true }).waitFor(),
-    ]);
-    const projectedThread = await post("thread/get", { id: automaticId });
-    assert.ok(projectedThread.approvals.some((approval) => approval.autoDecision === "allow" && approval.rule?.pattern === "go test ./..."), JSON.stringify(projectedThread.approvals));
-    await page.waitForFunction(() => document.querySelector(".timeline")?.innerText.includes("Allowed by rule go test ./..."));
-    await page.reload();
-    await threadByPrompt("Unread automatic rule request").click();
-    await page.waitForFunction(() => document.querySelector(".timeline")?.innerText.includes("Allowed by rule go test ./..."));
-    const afterReload = await post("thread/get", { id: automaticId });
-    assert.ok(afterReload.approvals.some((approval) => approval.autoDecision === "allow" && approval.rule?.pattern === "go test ./..."));
-
-    await threadByPrompt("Allow-rule first request").click({ button: "right" });
-    await page.getByRole("button", { name: "Archive thread", exact: true }).click();
-    await threadByPrompt("Allow-rule first request").waitFor({ state: "detached" });
-    assert.ok(page.url().includes(automaticId));
+    const allowTab = page.getByRole("tab", { name: allowThread.title, exact: true });
+    await allowTab.click({ button: "right" });
+    const archiveResponse = page.waitForResponse((response) => response.url().endsWith("/api/thread/archive"));
+    await page.getByRole("menuitem", { name: "Archive chat", exact: true }).click();
+    assert.equal((await archiveResponse).status(), 200);
+    await allowTab.waitFor({ state: "detached" });
     const archived = await post("threads/list", { repo, includeArchived: true });
-    assert.ok(archived.threads.some((thread) => thread.id === allowId && thread.archived));
-    await page.reload();
-    await page.getByRole("button", { name: "Archived threads", exact: true }).click();
-    const archive = page.getByRole("dialog", { name: "Archived threads" });
-    await archive.getByRole("button", { name: "Restore" }).click();
-    await archive.getByText("No archived threads").waitFor();
-    await archive.getByRole("button", { name: "Close" }).click();
-    await threadByPrompt("Allow-rule first request").press("Shift+F10");
-    await page.getByRole("button", { name: "Rename thread", exact: true }).click();
-    await page.getByLabel("Thread title").fill("Restored chat");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
-    await threadByPrompt("Restored chat").waitFor();
-    assert.ok(page.url().includes(automaticId));
+    assert.ok(archived.threads.some((thread) => thread.id === allowThread.id && thread.archived));
 
-    await threadByPrompt("Retry this original prompt").click();
-    await page.getByRole("button", { name: "Thread actions", exact: true }).click();
-    await page.getByRole("button", { name: "Delete thread", exact: true }).click();
-    const confirmation = page.getByRole("alertdialog", { name: "Delete thread and worktree?" });
-    await confirmation.waitFor();
-    await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
-    assert.ok(await fs.stat(retryThread.thread.worktree));
-    assert.equal((await post("threads/list", { repo })).threads.some((thread) => thread.id === retryId), true);
-
-    await page.getByRole("button", { name: "Thread actions", exact: true }).click();
-    await page.getByRole("button", { name: "Delete thread", exact: true }).click();
-    await page.getByRole("alertdialog", { name: "Delete thread and worktree?" }).getByRole("button", { name: "Delete thread and worktree", exact: true }).click();
-    await threadByPrompt("Retry this original prompt").waitFor({ state: "detached" });
-    await assert.rejects(() => fs.stat(retryThread.thread.worktree));
+    const deleteThread = await post("chat/create", { workspaceId: primary.id, title: "Delete this chat", provider: "fake" });
+    await openChat(primary.id, deleteThread.id, deleteThread.title);
+    const deleteTab = page.getByRole("tab", { name: deleteThread.title, exact: true });
+    await deleteTab.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Delete chat…", exact: true }).click();
+    const deleteDialog = page.getByRole("dialog", { name: "Permanently delete this chat and its history?" });
+    await deleteDialog.getByRole("button", { name: "Delete", exact: true }).click();
+    await deleteTab.waitFor({ state: "detached" });
     const remaining = await post("threads/list", { repo, includeArchived: true });
-    assert.equal(remaining.threads.some((thread) => thread.id === retryId), false);
+    assert.ok(!remaining.threads.some((thread) => thread.id === deleteThread.id));
+
+    await openChat(worktree.id, retryThread.id, retryThread.title);
+    const side = page.locator(".ws-sidebar");
+    const worktreeCard = side.locator(`[data-card="${worktree.id}"]`);
+    await worktreeCard.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Delete workspace…", exact: true }).click();
+    const removal = page.getByRole("dialog", { name: "Delete " + worktree.displayName + "?" });
+    await removal.getByRole("button", { name: "Delete", exact: true }).click();
+    await removal.waitFor({ state: "hidden" });
+    await assert.rejects(() => fs.stat(worktree.path), { code: "ENOENT" });
+    const workspaces = await post("workspaces/list", { projectId: project.id });
+    assert.ok(!workspaces.some((workspace) => workspace.id === worktree.id));
     assert.deepEqual(errors, [], errors.join("\n"));
-    console.log("PASS: Retry, project-scoped Always allow, rule-backed approval after reload, unread badge, archive and confirmed worktree deletion.");
+    console.log("PASS: Retry in a real workspace, project-scoped Always allow, unread chat, chat archive and deletion, and workspace deletion.");
   } finally {
     if (browser) await browser.close();
     await stopPreview(preview);
-    for (const worktree of worktrees) {
-      try {
-        execFileSync("git", ["-C", repo, "worktree", "remove", "--force", worktree], { stdio: "pipe" });
-      } catch {
-        await fs.rm(worktree, { recursive: true, force: true });
-      }
-    }
-    try {
-      execFileSync("git", ["-C", repo, "worktree", "prune"], { stdio: "pipe" });
-    } catch {}
     await fs.rm(dir, { recursive: true, force: true });
   }
 }

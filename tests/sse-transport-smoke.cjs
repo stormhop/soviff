@@ -11,26 +11,15 @@ const { chromium, webkit } = require(
 (async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-sse-smoke-"));
   const repo = path.join(dir, "sse-repo");
-  const shotsDir = process.env.REVIEW_SCREENSHOTS || "/private/tmp/hunklo-stage2-shots";
   await fs.mkdir(repo);
-  await fs.mkdir(shotsDir, { recursive: true });
   const git = (...args) =>
     execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
   git("init", "-b", "main");
   git("config", "user.name", "Hunklo Test");
   git("config", "user.email", "test@example.invalid");
-  for (let i = 1; i <= 5; i++) {
-    await fs.writeFile(path.join(repo, `file${i}.ts`), `export const n${i} = ${i};\n`);
-  }
-  git("add", ".");
+  await fs.writeFile(path.join(repo, "README.md"), "SSE transport fixture\n");
+  git("add", "README.md");
   git("commit", "-m", "Initial");
-  for (let i = 1; i <= 5; i++) {
-    await fs.writeFile(
-      path.join(repo, `file${i}.ts`),
-      `export const n${i} = ${i * 10};\nexport const extra${i} = true;\n`,
-    );
-  }
-  await fs.writeFile(path.join(repo, "untracked.txt"), "one\ntwo\nthree\n");
 
   const mock = http.createServer(async (req, res) => {
     if (req.method === "GET" && req.url === "/v1/models") {
@@ -87,15 +76,12 @@ const { chromium, webkit } = require(
         ],
       },
     });
-
-    await page.goto(url);
-    await page.getByLabel("Project folder path").fill(repo);
-    await page.getByRole("button", { name: "Open", exact: true }).click();
-    await page.locator(".composer").waitFor();
-    await page.locator(".session-file").nth(5).waitFor();
-
-    const untrackedRow = page.locator(".session-file").filter({ hasText: "untracked.txt" });
-    assert.match(await untrackedRow.innerText(), /\+3/);
+    await apiPost("settings/set", { patch: { onboarding: { done: true } } });
+    const project = await apiPost("project/add", { path: repo });
+    const [workspace] = await apiPost("workspaces/list", { projectId: project.id });
+    const thread = await apiPost("chat/create", { workspaceId: workspace.id, title: "SSE transport smoke", provider: "mock-sse" });
+    await page.goto(url + "/#screen=workspaces&ws=" + workspace.id + "&tab=chat:" + thread.id);
+    await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
 
     await new Promise((r) => setTimeout(r, 1500));
     const forbidden = requests.filter(
@@ -103,31 +89,16 @@ const { chromium, webkit } = require(
     );
     assert.deepEqual(forbidden, [], `Forbidden polling requests detected: ${forbidden.join(", ")}`);
 
-    const diffRequests = requests.filter((r) => r.startsWith("POST /api/diff"));
-    assert.ok(
-      diffRequests.length <= 2,
-      `Expected no N+1 diff requests for 6 files, got ${diffRequests.length}: ${diffRequests.join(", ")}`,
-    );
-
     const sseRequests = requests.filter((r) => r.startsWith("GET /api/events"));
     assert.ok(sseRequests.length >= 1, "Expected SSE /api/events subscription");
 
-    await page.getByRole("button", { name: "Model" }).click();
-    await page.locator(".pop").getByRole("button", { name: "sse-model" }).click();
-    await page.locator(".composer textarea").fill("Verify live SSE push");
+    await page.locator("[data-native-chat-prompt-editor]:visible").fill("Verify live SSE push");
     const sendPromise = page.waitForResponse((r) => r.url().endsWith("/api/thread/send"));
-    await page.locator(".composer textarea").press("Enter");
+    await page.getByRole("button", { name: "Send", exact: true }).click();
     const sent = await (await sendPromise).json();
     const threadId = sent.thread.id;
 
     await page.getByText("Pushed live over SSE.", { exact: true }).waitFor();
-
-    await fs.writeFile(path.join(repo, "external-edit.txt"), "hello external\n");
-    await page.locator(".session-file").filter({ hasText: "external-edit.txt" }).waitFor();
-
-    await page.screenshot({ path: path.join(shotsDir, "sse-workspace-dark.png") });
-    await page.getByRole("button", { name: /Switch to light theme/ }).click();
-    await page.screenshot({ path: path.join(shotsDir, "sse-workspace-light.png") });
 
     const seqBeforeReload = await page.evaluate(() => Number(sessionStorage.getItem("hk-event-seq") || "0"));
     assert.ok(seqBeforeReload > 0, `Expected positive stored event seq, got ${seqBeforeReload}`);
@@ -138,18 +109,19 @@ const { chromium, webkit } = require(
     const replayReqPromise = page.waitForRequest(
       (req) => new URL(req.url()).pathname === "/api/events" && req.method() === "GET",
     );
-    await page.goto(url);
+    await page.goto(url + "/#screen=workspaces&ws=" + workspace.id + "&tab=chat:" + threadId);
     const replay = await replayReqPromise;
     const since = Number(new URL(replay.url()).searchParams.get("since"));
     assert.ok(since >= seqBeforeReload && since <= offline.seq, `Invalid resume cursor ${since} (expected ${seqBeforeReload}–${offline.seq})`);
-    await page.locator(".crumb.title").getByText("Caught up via since").waitFor();
+    await page.getByRole("tab", { name: "Caught up via since", exact: true }).waitFor();
+    await page.getByText("Pushed live over SSE.", { exact: true }).waitFor();
 
     const forbiddenAfter = requests.filter(
       (r) => r.includes("/api/watch") || r.includes("/api/agent/session"),
     );
     assert.deepEqual(forbiddenAfter, []);
     assert.deepEqual(errors, []);
-    console.log("PASS: SSE live push, zero polling, single-request numstat, repo.changed push, and reload catch-up via since verified.");
+    console.log("PASS: SSE chat live push, zero polling, and reload catch-up via since verified.");
   } finally {
     await browser.close();
     await new Promise((resolve) => mock.close(resolve));

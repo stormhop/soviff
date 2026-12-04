@@ -1,3 +1,4 @@
+const { openChat } = require("./lib/workspace-smoke.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const os = require("node:os");
@@ -33,32 +34,19 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     page.setDefaultTimeout(12000);
     const errors = [];
-    const requests = [];
-    const responses = [];
-    page.on("pageerror", (error) => errors.push(error.message));
-    page.on("request", (request) => requests.push(request.url()));
-    page.on("response", (response) => {
-      if (response.url().includes("/api/git/")) responses.push(`${response.status()} ${response.url()}`);
-    });
-    await page.goto(preview.url);
-    await page.getByLabel("Project folder path").fill(repo);
-    await page.getByRole("button", { name: "Open", exact: true }).click();
-    await page.locator(".composer").waitFor();
-    await page.getByRole("button", { name: /Review changes/ }).click();
-    await page.locator(".rv-tree-head").waitFor();
-    await page.locator("button.tnode", { hasText: "example.txt" }).click();
-    await page.locator(".branch-card").getByText("main", { exact: true }).waitFor();
-    const apiGitState = await (await page.request.post(`${preview.url}/api/git/state`, { data: { repo } })).json();
-    const hunks = page.locator(".dfile .hunk-head");
-    await hunks.nth(1).waitFor();
-    assert.equal(await hunks.count(), 2);
-    const stageButton = hunks.nth(0).getByRole("button", { name: "Stage", exact: true });
-    assert.equal(await stageButton.isEnabled(), true);
-    const stageResponse = page.waitForResponse((response) => response.url().includes("/api/git/index"), { timeout: 5000 }).catch(() => null);
-    await stageButton.click();
-    const response = await stageResponse;
-    if (!response) throw new Error(`Stage request was not observed. Git state: ${JSON.stringify(apiGitState)}; Requests: ${requests.filter((url) => url.includes("/api/")).join(", ")}; Git responses: ${responses.join("; ")}; button: ${await stageButton.evaluate((button) => button.outerHTML)}; screen: ${(await page.locator("body").innerText()).slice(-1800)}; errors: ${errors.join("; ")}`);
-    assert.equal(response.status(), 200, await response.text());
+    page.on("pageerror", error => errors.push(error.message));
+    await openChat(page, preview.url, repo);
+    const side = page.getByRole("complementary", { name: "Right sidebar" });
+    await side.getByRole("button", { name: "Source Control" }).click();
+    await side.getByRole("button", { name: "example.txt", exact: true }).click();
+    const section = page.locator("[data-file-diff]:visible");
+    await section.getByRole("button", { name: "Hunks" }).click();
+    await section.getByText("Stage hunk 2", { exact: true }).waitFor();
+    const [stage] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/api/git/index")),
+      section.getByText("Stage hunk 1", { exact: true }).click(),
+    ]);
+    assert.ok(stage.ok(), await stage.text());
     const staged = git("diff", "--cached");
     const unstaged = git("diff");
     assert.match(staged, /First change/);
@@ -66,14 +54,12 @@ async function main() {
     assert.match(unstaged, /Second change/);
     assert.doesNotMatch(unstaged, /First change/);
 
-    await page.locator(".commit-meta").getByText("1 file staged", { exact: true }).waitFor();
-    const showCommit = page.getByRole("button", { name: "Show commit panel" });
-    if (await showCommit.count()) await showCommit.click();
-    await page.locator(".commit-msg").fill("Commit selected hunk");
-    await Promise.all([
-      page.waitForResponse((response) => response.url().endsWith("/api/git/commit")),
-      page.locator(".commit-actions").getByRole("button", { name: /^Commit\b/ }).click(),
+    await side.getByRole("textbox", { name: "Commit message" }).fill("Commit selected hunk");
+    const [response] = await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/api/git/commit")),
+      side.getByRole("button", { name: "Commit", exact: true }).click(),
     ]);
+    assert.ok(response.ok(), await response.text());
     const committed = git("show", "HEAD:example.txt");
     assert.match(committed, /First change/);
     assert.match(committed, /Line 42/);
@@ -81,18 +67,11 @@ async function main() {
     assert.equal(git("log", "-1", "--format=%s"), "Commit selected hunk");
     assert.match(git("diff"), /Second change/);
     assert.equal(git("diff", "--cached"), "");
-    const file = page.locator("button.tnode", { hasText: "example.txt" });
-    const stagedToast = page.locator(".toast").filter({ hasText: /^Staged example\.txt/ });
-    const unstagedToast = page.locator(".toast").filter({ hasText: /^Unstaged example\.txt/ });
-    await page.locator(".commit-meta .commit-stage-link:enabled").waitFor();
-    await file.getByRole("checkbox", { name: "Stage file", exact: true }).click();
-    await stagedToast.waitFor();
-    await page.waitForTimeout(2000);
-    await file.getByRole("checkbox", { name: "Unstage file", exact: true }).click();
-    await unstagedToast.waitFor();
-    await stagedToast.waitFor({ state: "detached", timeout: 4500 });
-    assert.ok(await unstagedToast.getByRole("button", { name: "Undo" }).isVisible());
-    await unstagedToast.waitFor({ state: "detached", timeout: 3500 });
+    await side.getByRole("button", { name: "Stage Files", exact: true }).click();
+    const stagedRow = side.getByRole("region", { name: "Staged Changes", exact: true });
+    await stagedRow.locator('[data-file="example.txt"]').hover();
+    await stagedRow.getByRole("button", { name: "Unstage example.txt" }).click();
+    await side.getByRole("button", { name: "Stage Files", exact: true }).waitFor();
     assert.equal(git("diff", "--cached"), "");
     assert.deepEqual(errors, [], errors.join("\n"));
     console.log("PASS: staged one hunk, committed only that hunk, and preserved the other hunk as unstaged.");

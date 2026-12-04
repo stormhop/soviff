@@ -15,26 +15,26 @@ async function freePort() {
   return port;
 }
 
-async function waitForServer(url, proc, timeoutMs = 15000) {
+async function waitForServer(url, proc, listening, timeoutMs = 15000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (proc.exitCode !== null) throw new Error(`Preview exited early with code ${proc.exitCode}`);
     try {
-      const response = await fetch(url);
-      if (response.ok) return;
+      if (listening() && (await fetch(url)).ok) return;
     } catch {}
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   throw new Error(`Preview did not start at ${url}`);
 }
 
-async function startTempPreview(prefix = "hunklo-smoke-") {
+async function startTempPreview(prefix = "hunklo-smoke-", env = process.env, options = {}) {
   const root = process.cwd();
   const desktop = path.join(root, "apps", "desktop");
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
   const state = path.join(dir, "state");
+  const assets = path.join(dir, "assets");
   const previewBin = path.join(dir, "preview");
-  const port = await freePort();
+  const port = options.port || await freePort();
   const address = `127.0.0.1:${port}`;
   const url = `http://${address}`;
   await fs.mkdir(state);
@@ -43,16 +43,17 @@ async function startTempPreview(prefix = "hunklo-smoke-") {
       cwd: desktop,
       stdio: "inherit",
     });
+    await fs.cp(path.join(desktop, "frontend", "dist"), assets, { recursive: true, mode: fs.constants.COPYFILE_FICLONE });
   } catch (error) {
     await fs.rm(dir, { recursive: true, force: true });
     throw error;
   }
-  const proc = spawn(previewBin, ["-listen", address, "-state", state], { cwd: desktop, stdio: "pipe" });
+  const proc = spawn(previewBin, ["-listen", address, "-state", state, "-assets", assets, ...(options.fixture ? ["-fixture", options.fixture] : [])], { cwd: desktop, stdio: "pipe", env });
   let log = "";
   proc.stdout.on("data", (chunk) => { log += chunk.toString(); });
   proc.stderr.on("data", (chunk) => { log += chunk.toString(); });
   try {
-    await waitForServer(url, proc);
+    await waitForServer(url, proc, () => log.includes("Preview listening at " + url + "\n"));
   } catch (error) {
     proc.kill("SIGTERM");
     await fs.rm(dir, { recursive: true, force: true });

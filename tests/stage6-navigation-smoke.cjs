@@ -74,7 +74,10 @@ async function stopPreview(proc) {
     });
     const createThread = async (repo, title, scenario, expectedText) => {
       await configure(scenario);
-      const thread = await post("thread/create", { repo, title, provider: "fake", model: "fake-pro", settings: { mode: "auto" } });
+      const project = await post("project/add", { path: repo });
+      const workspaces = await post("workspaces/list", { projectId: project.id });
+      const workspaceId = workspaces.find(workspace => workspace.isMain).id;
+      const thread = await post("chat/create", { repo, workspaceId, title, provider: "fake", model: "fake-pro", settings: { mode: "auto" } });
       await post("thread/send", { repo, id: thread.id, provider: "fake", prompt: title, settings: { mode: "auto" } });
       const deadline = Date.now() + 10000;
       while (Date.now() < deadline) {
@@ -96,31 +99,35 @@ async function stopPreview(proc) {
     directPage.on("pageerror", (error) => errors.push(error.message));
     await directPage.goto(`${url}/#/agent/${encodeURIComponent(betaThread.id)}`);
     await directPage.getByText("Beta thread body.").waitFor();
-    await directPage.locator(".crumb:not(.title)").filter({ hasText: "Beta" }).waitFor();
+    await directPage.locator(`[data-workspace-layout="${betaThread.workspaceId}"]`).waitFor();
+    await directPage.waitForURL(url => {
+      const route = new URLSearchParams(url.hash.slice(1));
+      return route.get("ws") === betaThread.workspaceId && route.get("tab") === "chat:" + betaThread.id;
+    });
     await directPage.close();
     await post("project/open", { repo: alpha });
 
     await page.goto(url);
-    await page.locator(".composer textarea").waitFor();
+    await page.getByRole("navigation", { name: "App navigation" }).getByRole("button", { name: "Search", exact: true }).waitFor();
 
     await page.evaluate((id) => { window.location.hash = `#/agent/${encodeURIComponent(id)}`; }, alphaThread.id);
     await page.getByText("Alpha thread body.").waitFor();
-    await page.locator(".crumb:not(.title)").filter({ hasText: "Alpha" }).waitFor();
+    await page.locator(`[data-workspace-layout="${alphaThread.workspaceId}"]`).waitFor();
 
     await page.evaluate((id) => { window.location.hash = `#/agent/${encodeURIComponent(id)}`; }, betaThread.id);
     await page.getByText("Beta thread body.").waitFor();
-    await page.locator(".crumb:not(.title)").filter({ hasText: "Beta" }).waitFor();
+    await page.locator(`[data-workspace-layout="${betaThread.workspaceId}"]`).waitFor();
 
     await page.goBack();
     await page.getByText("Alpha thread body.").waitFor();
-    await page.locator(".crumb:not(.title)").filter({ hasText: "Alpha" }).waitFor();
+    await page.locator(`[data-workspace-layout="${alphaThread.workspaceId}"]`).waitFor();
     await page.goForward();
     await page.getByText("Beta thread body.").waitFor();
-    await page.locator(".crumb:not(.title)").filter({ hasText: "Beta" }).waitFor();
+    await page.locator(`[data-workspace-layout="${betaThread.workspaceId}"]`).waitFor();
 
-    await page.locator(".thread").filter({ hasText: "Alpha thread" }).click();
+    await page.locator(".ws-chat").filter({ hasText: "Alpha thread" }).click();
     await page.getByText("Alpha thread body.").waitFor();
-    await page.locator(".crumb:not(.title)").filter({ hasText: "Alpha" }).waitFor();
+    await page.locator(`[data-workspace-layout="${alphaThread.workspaceId}"]`).waitFor();
 
     await page.route("**/api/status", async (route) => {
       const request = route.request();
@@ -135,11 +142,11 @@ async function stopPreview(proc) {
     await page.waitForTimeout(30);
     await page.evaluate((id) => { window.location.hash = `#/agent/${encodeURIComponent(id)}`; }, alphaThread.id);
     await page.getByText("Alpha thread body.").waitFor();
-    await page.locator(".crumb:not(.title)").filter({ hasText: "Alpha" }).waitFor();
+    await page.locator(`[data-workspace-layout="${alphaThread.workspaceId}"]`).waitFor();
     await page.unrouteAll();
 
     await page.evaluate(() => { window.location.hash = "#/agent/%E0%A4%A"; });
-    await page.locator(".composer textarea").waitFor();
+    await page.getByRole("navigation", { name: "App navigation" }).getByRole("button", { name: "Search", exact: true }).waitFor();
     assert.deepEqual(errors, [], `Unexpected page errors: ${errors.join("; ")}`);
 
     assert.deepEqual(errors, [], `Unexpected page errors: ${errors.join("; ")}`);
