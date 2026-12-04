@@ -1,0 +1,681 @@
+package api
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/hunklo/apps/desktop/internal/ports"
+	"github.com/stormhop/hunklo/apps/desktop/internal/store"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+	"unicode/utf8"
+)
+
+type explorerEntry struct {
+	Path      string `json:"path"`
+	Directory bool   `json:"directory"`
+	Ignored   bool   `json:"ignored"`
+}
+
+func sidebarPath(root *os.Root, path string, allowRoot bool) error {
+	if (path == "" || path == ".") && allowRoot {
+		return nil
+	}
+	if !filepath.IsLocal(path) || filepath.Clean(path) != path || path == "." {
+		return errors.New("Choose a path inside the workspace")
+	}
+	dir := ""
+	for _, part := range strings.Split(path, "/") {
+		if strings.EqualFold(part, ".git") {
+			return errors.New("Git metadata is protected")
+		}
+		dir = filepath.Join(dir, part)
+		fi, e := root.Lstat(dir)
+		if e != nil && !os.IsNotExist(e) {
+			return e
+		}
+		if fi != nil && fi.Mode()&os.ModeSymlink != 0 {
+			return errors.New("Symbolic links cannot be followed")
+		}
+	}
+	return nil
+}
+func explorerList(ctx context.Context, root *os.Root, dir string) ([]explorerEntry, error) {
+	if dir == "" {
+		dir = "."
+	}
+	if err := sidebarPath(root, dir, true); err != nil {
+		return nil, err
+	}
+	f, err := root.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	entries, err := f.ReadDir(-1)
+	if err != nil {
+		return nil, err
+	}
+	rows := []explorerEntry{}
+	var paths strings.Builder
+	for _, entry := range entries {
+		if strings.EqualFold(entry.Name(), ".git") {
+			continue
+		}
+		p := filepath.Join(dir, entry.Name())
+		rows = append(rows, explorerEntry{Path: p, Directory: entry.IsDir()})
+		paths.WriteString(p)
+		paths.WriteByte(0)
+	}
+	ignored, err := gitCommand(ctx, 5*time.Second, root.Name(), strings.NewReader(paths.String()), nil, "--no-literal-pathspecs", "check-ignore", "--stdin", "-z")
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	hidden := map[string]bool{}
+	if err == nil {
+		for _, p := range strings.Split(ignored, "\x00") {
+			hidden[p] = true
+		}
+	}
+	for i := range rows {
+		rows[i].Ignored = hidden[rows[i].Path]
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].Directory != rows[j].Directory {
+			return rows[i].Directory
+		}
+		return rows[i].Path < rows[j].Path
+	})
+	return rows, nil
+}
+
+type fileMatch struct {
+	Path string `json:"path"`
+	Line int    `json:"line"`
+	Text string `json:"text"`
+}
+
+type fileSearchOptions struct {
+	CaseSensitive bool   `json:"caseSensitive"`
+	WholeWord     bool   `json:"wholeWord"`
+	Regex         bool   `json:"regex"`
+	Include       string `json:"include"`
+	Exclude       string `json:"exclude"`
+}
+
+func (o fileSearchOptions) flags(regexFlag string) []string {
+	var flags []string
+	if o.Regex {
+		if regexFlag != "" {
+			flags = append(flags, regexFlag)
+		}
+	} else {
+		flags = append(flags, "-F")
+	}
+	if !o.CaseSensitive {
+		flags = append(flags, "-i")
+	}
+	if o.WholeWord {
+		flags = append(flags, "-w")
+	}
+	return flags
+}
+
+func searchPatterns(value string) []string {
+	var result []string
+	for part := range strings.SplitSeq(value, ",") {
+		if pattern := strings.TrimSpace(part); pattern != "" {
+			result = append(result, pattern)
+		}
+	}
+	return result
+}
+
+func matchesSearchGlob(pattern, path string) bool {
+	if !strings.Contains(pattern, "/") {
+		match, _ := filepath.Match(pattern, filepath.Base(path))
+		return match
+	}
+	patterns, segments := strings.Split(pattern, "/"), strings.Split(filepath.ToSlash(path), "/")
+	matched := make([]bool, len(segments)+1)
+	matched[0] = true
+	for _, part := range patterns {
+		if part == "**" {
+			for i := range segments {
+				matched[i+1] = matched[i+1] || matched[i]
+			}
+			continue
+		}
+		for i := len(segments) - 1; i >= 0; i-- {
+			ok, _ := filepath.Match(part, segments[i])
+			matched[i+1] = matched[i] && ok
+		}
+		matched[0] = false
+	}
+	return matched[len(segments)]
+}
+
+func grepFiles(ctx context.Context, root, dir, query string, opts fileSearchOptions) ([]fileMatch, error) {
+	common := append(opts.flags("-E"), "-e", query, "--", dir)
+	cmd := exec.CommandContext(ctx, "git", append([]string{"grep", "-n", "-I", "-z", "--no-color", "--untracked"}, common...)...)
+	gitRepo := true
+	if _, err := os.Stat(filepath.Join(root, ".git")); err != nil {
+		gitRepo = false
+		cmd = exec.CommandContext(ctx, "grep", append([]string{"--null", "-rnIH", "--exclude-dir=.git", "--exclude-dir=node_modules"}, common...)...)
+	}
+	cmd.Dir = root
+	out, err := cmd.Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		return []fileMatch{}, nil
+	}
+	if err != nil {
+		if exit != nil && len(exit.Stderr) > 0 {
+			return nil, errors.New(strings.TrimSpace(string(exit.Stderr)))
+		}
+		return nil, err
+	}
+	rows := []fileMatch{}
+	include, exclude := searchPatterns(opts.Include), searchPatterns(opts.Exclude)
+	for _, line := range strings.Split(string(out), "\n") {
+		separator := ":"
+		if gitRepo {
+			separator = "\x00"
+		}
+		path, rest, ok := strings.Cut(line, "\x00")
+		if !ok {
+			continue
+		}
+		num, text, ok := strings.Cut(rest, separator)
+		n, e := strconv.Atoi(num)
+		if !ok || e != nil {
+			continue
+		}
+		path = filepath.Clean(path)
+		matches := func(pattern string) bool { return matchesSearchGlob(pattern, path) }
+		if (len(include) != 0 && !slices.ContainsFunc(include, matches)) || slices.ContainsFunc(exclude, matches) {
+			continue
+		}
+		snippet := []rune(strings.TrimSpace(text))
+		rows = append(rows, fileMatch{filepath.Clean(strings.TrimPrefix(path, "./")), n, string(snippet[:min(len(snippet), 512)])})
+		if len(rows) >= 300 {
+			break
+		}
+	}
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Path < rows[j].Path })
+	return rows, nil
+}
+
+func searchFiles(ctx context.Context, root, dir, query string, opts fileSearchOptions) ([]fileMatch, error) {
+	rows := []fileMatch{}
+	if query == "" {
+		return rows, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if _, err := exec.LookPath("rg"); err != nil {
+		return grepFiles(ctx, root, dir, query, opts)
+	}
+	args := append([]string{"--json", "--sort", "path", "--max-filesize", "2M"}, opts.flags("")...)
+	for _, pattern := range searchPatterns(opts.Include) {
+		args = append(args, "--glob", pattern)
+	}
+	for _, pattern := range searchPatterns(opts.Exclude) {
+		args = append(args, "--glob", "!"+pattern)
+	}
+	cmd := exec.CommandContext(ctx, "rg", append(args, "--", query, dir)...)
+	cmd.Dir = root
+	var diagnostic bytes.Buffer
+	cmd.Stderr = &diagnostic
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	if err = cmd.Start(); err != nil {
+		return nil, err
+	}
+	lines := bufio.NewScanner(out)
+	lines.Buffer(make([]byte, 8192), 8<<20)
+	for lines.Scan() {
+		var v struct {
+			Type string
+			Data struct {
+				Path, Lines struct{ Text string }
+				Line        int `json:"line_number"`
+			}
+		}
+		if json.Unmarshal(lines.Bytes(), &v) == nil && v.Type == "match" {
+			snippet := []rune(strings.TrimSpace(v.Data.Lines.Text))
+			rows = append(rows, fileMatch{filepath.Clean(v.Data.Path.Text), v.Data.Line, string(snippet[:min(len(snippet), 512)])})
+			if len(rows) >= 300 {
+				cancel()
+				cmd.Wait()
+				return rows, nil
+			}
+		}
+	}
+	if err = lines.Err(); err != nil {
+		cancel()
+		cmd.Wait()
+		return nil, err
+	}
+	err = cmd.Wait()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 1 {
+		err = nil
+	} else if err != nil && diagnostic.Len() > 0 {
+		return nil, errors.New(strings.TrimSpace(diagnostic.String()))
+	}
+	return rows, err
+}
+
+type sessionPreview struct {
+	FirstPrompt string                     `json:"firstPrompt"`
+	Messages    []store.ChatPreviewMessage `json:"messages"`
+}
+
+func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, error) {
+	if a.Harness == nil || a.Harness.DB() == nil {
+		return nil, errors.New("Workspace store unavailable")
+	}
+	db := a.Harness.DB()
+	if route == "sessions/rebuild" {
+		return true, db.RebuildChatSearch()
+	}
+	w, err := a.Harness.availableWorkspace(r.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	if strings.HasPrefix(route, "diff/") {
+		return a.editorDiff(ctx, w, route, r)
+	}
+	if route == "git/submodule-changes" {
+		return submoduleChanges(w.Path, r.Path, r.Mode)
+	}
+	if route == "sessions/search" {
+		return db.SearchChatsInScope(w.ID, r.Action, r.Search)
+	}
+	if route == "sessions/scan" {
+		scanner, err := sessionScanner()
+		if err != nil {
+			return nil, err
+		}
+		return scanner.Status(), nil
+	}
+	if route == "sessions/agents" {
+		return a.agentSessions(w, r.Action, r.Search)
+	}
+	if route == "sessions/preview" {
+		if r.ID != "" {
+			messages, err := db.ChatMessages(r.ID, 0, true)
+			if err != nil {
+				return nil, err
+			}
+			first, err := db.ChatFirstPrompt(r.ID)
+			if err != nil {
+				return nil, err
+			}
+			return sessionPreview{FirstPrompt: first, Messages: messages}, nil
+		}
+		scanner, err := sessionScanner()
+		if err != nil {
+			return nil, err
+		}
+		first, recent, ok := scanner.Preview(r.Path)
+		if !ok {
+			return nil, errors.New("The original session is unavailable")
+		}
+		messages := make([]store.ChatPreviewMessage, 0, len(recent))
+		for _, m := range recent {
+			role := "Assistant"
+			if m.Role == "user" {
+				role = "User"
+			}
+			messages = append(messages, store.ChatPreviewMessage{Role: role, Text: m.Text})
+		}
+		return sessionPreview{FirstPrompt: first, Messages: messages}, nil
+	}
+	readMessages := route == "sessions/transcript"
+	if readMessages && r.ID != "" {
+		return db.ChatMessages(r.ID, r.Offset, false)
+	}
+	if route == "sessions/original-workspace" || readMessages {
+		scanner, err := sessionScanner()
+		if err != nil {
+			return nil, err
+		}
+		session, exchanges, ok := scanner.Load(r.Path)
+		if !ok {
+			return nil, errors.New("The original session is unavailable")
+		}
+		if !readMessages {
+			return a.Harness.originalSessionWorkspace(session.Cwd)
+		}
+		preview := route == "sessions/preview"
+		skip := max(0, r.Offset)
+		if preview {
+			exchanges = exchanges[max(0, len(exchanges)-3):]
+			skip = 0
+		}
+		messages := []store.ChatPreviewMessage{}
+		for _, exchange := range exchanges {
+			for _, message := range []store.ChatPreviewMessage{{Role: "User", Text: exchange.Prompt}, {Role: "Assistant", Text: exchange.Answer}} {
+				if message.Text == "" {
+					continue
+				}
+				if skip > 0 {
+					skip--
+					continue
+				}
+				if preview {
+					for count, at := 0, 0; at < len(message.Text); count++ {
+						if count == 800 {
+							message.Text = message.Text[:at]
+							break
+						}
+						_, size := utf8.DecodeRuneInString(message.Text[at:])
+						at += size
+					}
+				}
+				messages = append(messages, message)
+				if len(messages) == 50 {
+					return messages, nil
+				}
+			}
+		}
+		if preview {
+			messages = messages[max(0, len(messages)-3):]
+		}
+		return messages, nil
+	}
+	if route == "sessions/import" {
+		return a.importAgentSession(w, r.Path)
+	}
+	if route == "ports/open" {
+		port, e := strconv.ParseUint(r.Text, 10, 16)
+		if e != nil || port == 0 {
+			return nil, errors.New("Invalid port")
+		}
+		return true, exec.CommandContext(ctx, "open", "http://127.0.0.1:"+strconv.Itoa(int(port))).Run()
+	}
+	if route == "ports/list" {
+		return ports.Scan(ctx, w.Path)
+	}
+	if route == "ports/stop" {
+		rows, e := ports.Scan(ctx, w.Path)
+		if e != nil {
+			return nil, e
+		}
+		pid, e := ports.Stoppable(rows, r.Text, r.Offset)
+		if e != nil {
+			return nil, e
+		}
+		return true, syscall.Kill(pid, syscall.SIGTERM)
+	}
+	if strings.HasPrefix(route, "git/") {
+		if w.Kind == "folder" {
+			return nil, errors.New("This workspace is a folder")
+		}
+		actual, e := Root(w.Path)
+		if e != nil || resolveRealPath(actual) != resolveRealPath(w.Path) {
+			return nil, errors.New("Workspace checkout has moved")
+		}
+		return a.sidebarGit(ctx, w.Path, route, r)
+	}
+	root, err := os.OpenRoot(w.Path)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	if route == "fs/index" {
+		return workspaceFiles(ctx, root, w.Kind == "folder", r.Action == "ignored", r.Dir)
+	}
+	if route == "fs/list" {
+		return explorerList(ctx, root, r.Dir)
+	}
+	if route == "fs/search" {
+		dir := r.Dir
+		if dir == "" {
+			dir = "."
+		}
+		if err = sidebarPath(root, dir, true); err != nil {
+			return nil, err
+		}
+		return searchFiles(ctx, w.Path, dir, r.Search, r.FileSearch)
+	}
+	if err = sidebarPath(root, r.Path, false); err != nil {
+		return nil, err
+	}
+	switch route {
+	case "fs/read":
+		if r.Mode == "prefetch" {
+			info, err := root.Stat(r.Path)
+			if err != nil {
+				return nil, err
+			}
+			if !info.Mode().IsRegular() || info.Size() > 2<<20 {
+				return nil, nil
+			}
+		}
+		return readEditorFile(root, r.Path)
+	case "fs/write":
+		return a.writeEditorFile(root, r)
+	case "fs/create":
+		if r.Action == "folder" {
+			return true, root.Mkdir(r.Path, 0755)
+		}
+		f, e := root.OpenFile(r.Path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+		if e != nil {
+			return nil, e
+		}
+		return true, f.Close()
+	case "fs/rename", "fs/duplicate":
+		if err = sidebarPath(root, r.Name, false); err != nil {
+			return nil, err
+		}
+		if _, e := root.Lstat(r.Name); !os.IsNotExist(e) {
+			return nil, errors.New("Destination already exists")
+		}
+		if route == "fs/rename" {
+			return true, root.Rename(r.Path, r.Name)
+		}
+		src, e := root.Open(r.Path)
+		if e != nil {
+			return nil, e
+		}
+		defer src.Close()
+		info, e := src.Stat()
+		if e == nil && info.IsDir() {
+			if isSubpath(r.Path, r.Name) {
+				return nil, errors.New("Choose a destination outside the source directory")
+			}
+			source, e := root.OpenRoot(r.Path)
+			if e != nil {
+				return nil, e
+			}
+			defer source.Close()
+			if e = root.Mkdir(r.Name, info.Mode().Perm()); e != nil {
+				return nil, e
+			}
+			target, e := root.OpenRoot(r.Name)
+			if e != nil {
+				return nil, e
+			}
+			defer target.Close()
+			e = fs.WalkDir(source.FS(), ".", func(path string, d fs.DirEntry, walkErr error) error {
+				if walkErr != nil {
+					return walkErr
+				}
+				if path == "." {
+					return nil
+				}
+				if strings.EqualFold(d.Name(), ".git") {
+					if d.IsDir() {
+						return fs.SkipDir
+					}
+					return nil
+				}
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if d.IsDir() {
+					return target.Mkdir(path, 0755)
+				}
+				if !d.Type().IsRegular() {
+					return errors.New("Only regular files and folders can be duplicated")
+				}
+				input, e := source.Open(path)
+				if e != nil {
+					return e
+				}
+				defer input.Close()
+				info, e := input.Stat()
+				if e != nil {
+					return e
+				}
+				output, e := target.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
+				if e != nil {
+					return e
+				}
+				_, e = io.Copy(output, input)
+				return errors.Join(e, output.Close())
+			})
+			if e != nil {
+				return nil, e
+			}
+			return true, nil
+		}
+		if e != nil || !info.Mode().IsRegular() {
+			return nil, errors.New("Choose a regular file")
+		}
+		dst, e := root.OpenFile(r.Name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())
+		if e != nil {
+			return nil, e
+		}
+		_, e = io.Copy(dst, src)
+		closeErr := dst.Close()
+		if e != nil {
+			root.Remove(r.Name)
+			return nil, e
+		}
+		return true, closeErr
+	case "fs/trash":
+		return true, exec.CommandContext(ctx, "osascript", "-l", "JavaScript", "-e", `ObjC.import('Foundation'); function run(argv){const error=Ref();if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(argv[0]),null,error))throw Error(ObjC.unwrap(error[0].localizedDescription))}`, filepath.Join(w.Path, r.Path)).Run()
+	case "fs/reveal":
+		return true, openLocalFile(w.Path, r.Path, "finder")
+	}
+	return nil, errors.New("Unknown workspace action")
+}
+
+func (a *API) importFile(r *http.Request) error {
+	if a.Harness == nil || a.Harness.DB() == nil {
+		return errors.New("Workspace store unavailable")
+	}
+	w, e := a.Harness.availableWorkspace(r.URL.Query().Get("workspaceId"))
+	if e != nil {
+		return e
+	}
+	root, e := os.OpenRoot(w.Path)
+	if e != nil {
+		return e
+	}
+	defer root.Close()
+	dest := r.URL.Query().Get("path")
+	if e = sidebarPath(root, dest, false); e != nil {
+		return e
+	}
+	id, e := newID()
+	if e != nil {
+		return e
+	}
+	tmp := filepath.Join(filepath.Dir(dest), ".hunklo-import-"+id)
+	f, e := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if e != nil {
+		return e
+	}
+	defer root.Remove(tmp)
+	_, e = io.Copy(f, r.Body)
+	closeErr := f.Close()
+	if e != nil {
+		return e
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return root.Link(tmp, dest)
+}
+
+func watchFolderEvents(ctx context.Context, w model.Workspace, out chan<- model.Event) {
+	root := resolveRealPath(w.Path)
+	var mu sync.Mutex
+	pending := map[string]bool{}
+	signal := make(chan struct{}, 1)
+	watcher, e := startPlatformWatch([]string{root}, func(paths []string) {
+		mu.Lock()
+		if len(paths) == 0 {
+			pending["."] = true
+		}
+		for _, p := range paths {
+			rel, e := filepath.Rel(root, p)
+			if e == nil && filepath.IsLocal(rel) && !shouldIgnoreWorktreePath(rel) {
+				pending[rel] = true
+			}
+		}
+		send := len(pending) > 0
+		mu.Unlock()
+		if send {
+			select {
+			case signal <- struct{}{}:
+			default:
+			}
+		}
+	})
+	if e != nil {
+		return
+	}
+	defer watcher.Close()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-signal:
+		}
+		timer := time.NewTimer(watchDebounce)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		mu.Lock()
+		paths := make([]string, 0, len(pending))
+		for p := range pending {
+			paths = append(paths, p)
+		}
+		pending = map[string]bool{}
+		mu.Unlock()
+		if len(paths) == 0 {
+			continue
+		}
+		data, _ := json.Marshal(map[string]any{"workspaceId": w.ID, "paths": paths})
+		select {
+		case out <- model.Event{Type: "fs.changed", Data: data, Time: time.Now().UTC()}:
+		case <-ctx.Done():
+			return
+		}
+	}
+}

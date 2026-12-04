@@ -1,13 +1,23 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"github.com/stormhop/hunklo/apps/desktop/internal/browser"
+	"github.com/stormhop/hunklo/apps/desktop/internal/orchestration"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"runtime/debug"
+	"slices"
 	"strings"
+	"time"
 
+	"github.com/kballard/go-shellquote"
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
 )
 
@@ -17,6 +27,27 @@ var settingNamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 func sanitizeAppSettings(s AppSettings) AppSettings {
 	def := model.DefaultAppSettings()
+	if progress := s.Onboarding; progress != nil {
+		progress.Step = min(4, max(0, progress.Step))
+		if progress.Completed == nil {
+			progress.Completed = []int{}
+		}
+	}
+	if s.PromptCacheTtlMs != 3600000 {
+		s.PromptCacheTtlMs = 300000
+	}
+	if s.DisabledAgents == nil {
+		s.DisabledAgents = def.DisabledAgents
+	}
+	if s.ShortcutOverrides == nil {
+		s.ShortcutOverrides = def.ShortcutOverrides
+	}
+	if s.AgentDefaultArgs == nil {
+		s.AgentDefaultArgs = def.AgentDefaultArgs
+	}
+	if s.AgentPermissionOverrides == nil {
+		s.AgentPermissionOverrides = def.AgentPermissionOverrides
+	}
 	switch s.Mode {
 	case "plan", "ask", "auto", "full":
 	default:
@@ -36,8 +67,22 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	if s.ReviewLayout != "split" && s.ReviewLayout != "unified" {
 		s.ReviewLayout = def.ReviewLayout
 	}
+	if s.ChatWidth != "full" && s.ChatWidth != "wide" && s.ChatWidth != "comfortable" {
+		s.ChatWidth = def.ChatWidth
+	}
+	if s.GitFileDiffLayout != "split" && s.GitFileDiffLayout != "unified" {
+		s.GitFileDiffLayout = def.GitFileDiffLayout
+	}
 	if s.DockLayout != "split" && s.DockLayout != "unified" {
 		s.DockLayout = def.DockLayout
+	}
+	if s.EditorAutoSaveDelayMs < 100 || s.EditorAutoSaveDelayMs > 60000 {
+		s.EditorAutoSaveDelayMs = def.EditorAutoSaveDelayMs
+	}
+	switch s.MarkdownView {
+	case "Rich", "Source", "Preview":
+	default:
+		s.MarkdownView = def.MarkdownView
 	}
 	if s.CodeFontSize < 10 || s.CodeFontSize > 18 {
 		s.CodeFontSize = def.CodeFontSize
@@ -63,6 +108,52 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 }
 
 func validateAppSettings(s AppSettings) error {
+	if !slices.Contains([]int{75, 90, 100, 110, 125, 150, 175, 200}, s.BrowserZoom) || !slices.Contains([]string{"Google", "DuckDuckGo", "Bing"}, s.BrowserSearch) || !slices.Contains([]string{"hunklo", "system"}, s.BrowserRouting) {
+		return errors.New("Unknown browser setting")
+	}
+	if s.BrowserHome != "" {
+		if _, e := browser.ParseAddress(s.BrowserHome); e != nil {
+			return errors.New("Enter a localhost HTTP or HTTPS home page")
+		}
+	}
+	if s.MaximumParallelWorkers < 1 || s.MaximumParallelWorkers > 64 {
+		return errors.New("Maximum parallel workers must be between 1 and 64")
+	}
+	if s.NotificationVolume < 0 || s.NotificationVolume > 100 {
+		return errors.New("Notification volume must be between 0 and 100")
+	}
+	if _, err := shellquote.Split(s.TerminalShellArgs); err != nil {
+		return errors.New("Invalid shell arguments")
+	}
+	if s.TerminalShell != "" && !filepath.IsAbs(s.TerminalShell) {
+		return errors.New("Enter an absolute shell path")
+	}
+	if s.TerminalLimit < 0 || s.TerminalLimit > 4096 || s.TerminalScrollback < 1 || s.TerminalScrollback > 100000 || s.TerminalSize < 6 || s.TerminalSize > 96 || s.TerminalLineHeight < 1 || s.TerminalLineHeight > 4 || s.TerminalCursorOpacity < 0 || s.TerminalCursorOpacity > 1 || s.TerminalInactiveOpacity < 0.1 || s.TerminalInactiveOpacity > 1 {
+		return errors.New("Terminal setting is outside the supported range")
+	}
+	for _, v := range []string{s.TerminalDarkColors, s.TerminalLightColors} {
+		var colors map[string]string
+		if json.Unmarshal([]byte(v), &colors) != nil || colors == nil {
+			return errors.New("Enter a JSON object of terminal colors")
+		}
+	}
+
+	modes := []string{"ask", "accept-edits", "auto", "full-access"}
+	if !slices.Contains(modes, s.AgentPermissionDefault) {
+		return errors.New("Unknown agent permission mode")
+	}
+	for _, mode := range s.AgentPermissionOverrides {
+		if mode != "" && mode != "own" && !slices.Contains(modes, mode) {
+			return errors.New("Unknown permission override")
+		}
+	}
+	if s.CleanupInactiveDays < 1 || s.CleanupInactiveDays > 3650 || s.CleanupUnchangedDays < 1 || s.CleanupUnchangedDays > 3650 {
+		return errors.New("Cleanup interval must be between 1 and 3650 days")
+	}
+	if !slices.Contains([]string{"off", "agent", "on"}, s.KeepComputerAwake) || !slices.Contains([]string{"hunklo-first", "terminal-first"}, s.TerminalShortcutPolicy) || !slices.Contains([]string{"archive", "delete"}, s.CleanupAction) || !slices.Contains([]string{"any-local-files", "uncommitted"}, s.CleanupKeepWhen) {
+		return errors.New("Unknown settings option")
+	}
+
 	if len(s.Permissions.AllowedTools) > 128 || len(s.Permissions.DisallowedTools) > 128 || len(s.Permissions.Rules) > 256 || len(s.MCPServers) > 64 {
 		return errors.New("Settings contain too many permission entries or MCP servers")
 	}
@@ -128,14 +219,39 @@ func (a *API) GetSettings() (AppSettings, error) {
 }
 
 func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
+	a.settingsMu.Lock()
+	defer a.settingsMu.Unlock()
 	current, err := a.GetSettings()
 	if err != nil {
 		return current, err
 	}
 	if len(patch) > 0 {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(patch, &fields); err != nil {
+			return current, err
+		}
+		if fields["provider"] != nil && fields["automaticAgent"] == nil {
+			current.AutomaticAgent = false
+		}
+		if fields["shortcutOverrides"] != nil {
+			current.ShortcutOverrides = map[string][][]string{}
+		}
+		if fields["agentPermissionOverrides"] != nil {
+			current.AgentPermissionOverrides = map[string]string{}
+		}
+		if fields["agentDefaultArgs"] != nil {
+			current.AgentDefaultArgs = map[string]string{}
+		}
 		if err := json.Unmarshal(patch, &current); err != nil {
 			return current, err
 		}
+	}
+	for id, text := range current.AgentDefaultArgs {
+		args, err := cleanAgentArguments(id, text)
+		if err != nil {
+			return current, err
+		}
+		current.AgentDefaultArgs[id] = shellquote.Join(args...)
 	}
 	current = sanitizeAppSettings(current)
 	if err := validateAppSettings(current); err != nil {
@@ -146,9 +262,13 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 		return current, err
 	}
 	if a.Harness != nil && a.Harness.DB() != nil {
-		if err := a.Harness.DB().SetSetting(appSettingsKey, string(raw)); err != nil {
+		if err := a.Harness.DB().SetAppSettings(appSettingsKey, string(raw)); err != nil {
 			return current, err
 		}
+		a.Harness.mu.Lock()
+		a.Harness.awakeMode = current.KeepComputerAwake
+		a.Harness.syncAwakeLocked()
+		a.Harness.mu.Unlock()
 		return current, nil
 	}
 	if a.Store != nil {
@@ -157,4 +277,208 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 		}
 	}
 	return current, nil
+}
+
+func openPrivacySettings(ctx context.Context) error {
+	if runtime.GOOS != "darwin" {
+		return errors.New("System Settings requires macOS")
+	}
+	return exec.CommandContext(ctx, "/usr/bin/open", "x-apple.systempreferences:com.apple.preference.security?Privacy").Run()
+}
+
+func settingsDiagnostics() map[string]string {
+	version := "development"
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+		version = info.Main.Version
+	}
+	return map[string]string{"app": "Hunklo", "version": version, "platform": runtime.GOOS, "architecture": runtime.GOARCH, "runtime": runtime.Version()}
+}
+
+func githubStatus(ctx context.Context) string {
+	path, err := executable("gh")
+	if err != nil {
+		return "Not installed"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := exec.CommandContext(ctx, path, "--version").Run(); err != nil {
+		return "GitHub CLI unavailable"
+	}
+	data, err := exec.CommandContext(ctx, path, "auth", "status", "--hostname", "github.com").CombinedOutput()
+	if err != nil {
+		return "Sign in with gh auth login"
+	}
+	login := regexp.MustCompile(`(?i)github.com (?:account |as )?([a-z0-9][a-z0-9-]*)`).FindStringSubmatch(string(data))
+	if len(login) > 1 {
+		return "Connected as " + login[1]
+	}
+	return "Authenticated"
+}
+
+func (h *Harness) installedAgentVersions(ctx context.Context) map[string]string {
+	result := map[string]string{}
+	providers := []Provider{{ID: "codex", Binary: "codex"}, {ID: "claude", Binary: "claude"}}
+	if h != nil {
+		if p, ok := h.antigravityProvider(); ok {
+			providers = append(providers, p)
+		}
+	}
+	for _, p := range providers {
+		ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		path, err := executable(p.Binary)
+		if err != nil {
+			cancel()
+			continue
+		}
+		cmd := exec.CommandContext(ctx, path, "--version")
+		cmd.Env = providerCLIEnvironment(p)
+		data, err := cmd.Output()
+		cancel()
+		if err == nil {
+			result[p.ID] = strings.TrimSpace(string(data))
+		}
+	}
+	return result
+}
+
+func settingsCLI(route string) (map[string]any, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	exe := orchestration.Command()
+	if route == "settings/cli/register" {
+		if _, err = os.Stat(exe); err != nil {
+			return nil, errors.New("The bundled Hunklo CLI is unavailable")
+		}
+	}
+	return settingsCLILink(route, exe, home, filepath.SplitList(os.Getenv("PATH")))
+}
+
+func settingsCLILink(route, exe, home string, search []string) (map[string]any, error) {
+	var err error
+	dir := filepath.Join(home, ".local", "bin")
+	systemBin := "/usr/local/bin"
+	localTarget, _ := os.Readlink(filepath.Join(dir, "hunklo"))
+	systemTarget, _ := os.Readlink(filepath.Join(systemBin, "hunklo"))
+	if localTarget != exe && (systemTarget == exe || (!slices.Contains(search, dir) && slices.Contains(search, systemBin))) {
+		dir = systemBin
+	}
+	path := filepath.Join(dir, "hunklo")
+	target, _ := os.Readlink(path)
+	installed := target == exe
+	if route == "settings/cli/register" && !installed {
+		if filepath.Base(exe) == "preview" {
+			return nil, errors.New("Open Hunklo desktop to register its executable")
+		}
+		if err = os.MkdirAll(dir, 0755); err == nil {
+			err = os.Symlink(exe, path)
+		}
+		installed = err == nil
+	}
+	if route == "settings/cli/remove" && installed {
+		err = os.Remove(path)
+		installed = err != nil
+	}
+	return map[string]any{"installed": installed, "path": path, "inPath": slices.Contains(search, dir)}, err
+}
+
+func (a *API) settingsProjectFiles(id string) (map[string]any, error) {
+	if a.Harness == nil || a.Harness.DB() == nil {
+		return nil, errors.New("Project catalog unavailable")
+	}
+	p, err := a.Harness.DB().Project(id)
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(p.Path)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	configs := []string{}
+	for _, name := range []string{".mcp.json", ".claude/mcp.json", ".cursor/mcp.json"} {
+		if info, e := root.Stat(name); e == nil && info.Mode().IsRegular() {
+			configs = append(configs, name)
+		}
+	}
+	var yaml, filename string
+	for _, name := range []string{"hunklo.yaml", "orca.yaml"} {
+		info, e := root.Stat(name)
+		if os.IsNotExist(e) {
+			continue
+		}
+		if e != nil {
+			return nil, e
+		}
+		if !info.Mode().IsRegular() || info.Size() > 256<<10 {
+			return nil, errors.New("Invalid project configuration file")
+		}
+		f, e := root.Open(name)
+		if e != nil {
+			return nil, e
+		}
+		b, e := io.ReadAll(io.LimitReader(f, 256<<10))
+		f.Close()
+		if e != nil {
+			return nil, e
+		}
+		filename = name
+		yaml = string(b)
+		break
+	}
+	return map[string]any{"yaml": yaml, "filename": filename, "configs": configs}, nil
+}
+
+func cleanAgentArguments(agent, text string) ([]string, error) {
+	words, err := shellquote.Split(text)
+	if err != nil {
+		return nil, err
+	}
+	var kept []string
+	for i := 0; i < len(words); i++ {
+		word := words[i]
+		name, value, inline := strings.Cut(word, "=")
+		if agent == "codex" && len(word) > 2 && (word[:2] == "-a" || word[:2] == "-s" || word[:2] == "-c") {
+			name, value, inline = word[:2], strings.TrimPrefix(word[2:], "="), true
+		}
+		if slices.Contains([]string{"--model", "-m", "--effort", "--profile", "--add-dir", "--append-system-prompt"}, name) && !inline && i+1 < len(words) {
+			kept = append(kept, word, words[i+1])
+			i++
+			continue
+		}
+		switch name {
+		case "--full-auto", "--yolo", "--not-so-yolo", "--dangerously-bypass-approvals-and-sandbox", "--dangerously-skip-permissions", "--allow-dangerously-skip-permissions":
+			continue
+		case "-s", "--sandbox", "-a", "--ask-for-approval", "--permission-mode", "--permission-prompt-tool", "--permission-prompts":
+			if !inline && i+1 < len(words) {
+				i++
+			}
+			continue
+		case "--allowedTools", "--allowed-tools", "--disallowedTools", "--disallowed-tools":
+			for !inline && i+1 < len(words) && !strings.HasPrefix(words[i+1], "-") {
+				i++
+			}
+			continue
+		case "-c", "--config":
+			if agent == "claude" && name == "-c" {
+				kept = append(kept, word)
+				continue
+			}
+			if !inline && i+1 < len(words) {
+				value = words[i+1]
+			}
+			root, _, _ := strings.Cut(strings.TrimSpace(value), "=")
+			root, _, _ = strings.Cut(root, ".")
+			switch strings.Trim(strings.TrimSpace(root), "\"'") {
+			case "approval_policy", "sandbox_mode", "approvals_reviewer", "sandbox_workspace_write":
+				if !inline && i+1 < len(words) {
+					i++
+				}
+				continue
+			}
+		}
+		kept = append(kept, word)
+	}
+	return kept, nil
 }

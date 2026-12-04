@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -221,7 +222,7 @@ IFS= read -r init
 printf '%s\n' '{"id":1,"result":{}}'
 IFS= read -r initialized
 IFS= read -r first
-printf '%s\n' '{"id":2,"result":{"data":[{"id":"preset-a","model":"gpt-a","isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"xhigh","description":"Extra depth"}]},{"id":"gpt-hidden","hidden":true}],"nextCursor":"page-2"}}'
+printf '%s\n' '{"id":2,"result":{"data":[{"id":"preset-a","model":"gpt-a","displayName":"GPT-A","description":"A test model.","isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"xhigh","description":"Extra depth"}]},{"id":"gpt-hidden","hidden":true}],"nextCursor":"page-2"}}'
 IFS= read -r second
 printf '%s\n' '{"id":3,"result":{"models":[{"id":"gpt-b","defaultReasoningEffort":"ultra","supportedReasoningEfforts":[{"reasoningEffort":"ultra","description":"Deepest"}],"serviceTiers":[{"id":"priority","name":"Fast","description":"1.5x speed"}]}]}}'
 IFS= read -r config
@@ -242,7 +243,7 @@ exec sleep 5
 	if result.DefaultModel != "gpt-b" || result.ConfiguredServiceTier != "priority" || options.DefaultReasoningEffort != "ultra" ||
 		!reflect.DeepEqual(options.SupportedReasoningEfforts, []reasoningOption{{Effort: "ultra", Description: "Deepest"}}) ||
 		!reflect.DeepEqual(options.ServiceTiers, []modelServiceTier{{ID: "priority", Name: "Fast", Description: "1.5x speed"}}) ||
-		len(result.ModelOptions) != 2 || result.ModelOptions["gpt-a"].SupportedReasoningEfforts[0].Effort != "xhigh" {
+		len(result.ModelOptions) != 2 || result.ModelOptions["gpt-a"].DisplayName != "GPT-A" || result.ModelOptions["gpt-a"].Description != "A test model." || result.ModelOptions["gpt-a"].SupportedReasoningEfforts[0].Effort != "xhigh" {
 		t.Fatalf("unexpected model controls: %+v", result)
 	}
 }
@@ -290,25 +291,15 @@ func TestLoadAPIModelsFollowsPaginationAndModelShapes(t *testing.T) {
 	}
 }
 
-func TestLoadModelsResolvesSavedProviderIDAndEnvironmentKey(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer env-fixture-key" {
-			t.Errorf("authorization = %q", r.Header.Get("Authorization"))
-		}
-		fmt.Fprint(w, `{"data":[{"id":"model-from-env"}]}`)
-	}))
-	defer server.Close()
-	t.Setenv("PROVIDER_MODELS_KEY", "env-fixture-key")
+func TestRetiredProfileCannotDiscoverModels(t *testing.T) {
 	dir := t.TempDir()
-	profiles := fmt.Sprintf(`[{"id":"saved","name":"Saved API","kind":"openai","baseURL":%q,"keyEnv":"PROVIDER_MODELS_KEY"}]`, server.URL)
-	if err := os.WriteFile(filepath.Join(dir, "agent-providers.json"), []byte(profiles), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "agent-providers.json"), []byte(`[{"id":"saved","kind":"openai","keyEnv":"OLD_API_KEY"}]`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: dir})
 	defer h.Close()
-	result, err := h.Models(context.Background(), AgentRequest{Provider: "saved"})
-	if err != nil || !result.OK || !reflect.DeepEqual(result.Models, []string{"model-from-env"}) {
-		t.Fatalf("%+v %v", result, err)
+	if _, err := h.Models(context.Background(), AgentRequest{Provider: "saved"}); err == nil {
+		t.Fatal("retired provider still available")
 	}
 }
 
@@ -400,5 +391,58 @@ func TestCheckProviderAcceptsBoundedLargeModelCatalog(t *testing.T) {
 	result, err := h.CheckProvider(context.Background(), AgentRequest{Providers: []Provider{{ID: "fixture", Name: "Fixture", Kind: "openai", BaseURL: server.URL + "/v1", Model: "model-a"}}, Keys: map[string]string{"fixture": "fixture-secret"}})
 	if err != nil || !result.OK || len(result.Models) != 1 || result.Models[0] != "model-a" {
 		t.Fatalf("%+v %v", result, err)
+	}
+}
+
+func TestAntigravityProviderDiscovery(t *testing.T) {
+	for _, tc := range []struct{ config, id, binary string }{
+		{"", "antigravity", "agy"},
+		{`[{"id":"local","kind":"openai-compatible","name":"Local"}]`, "antigravity", "agy"},
+		{`[{"id":"acp-existing","kind":"acp","name":"My agent","binary":"/opt/bin/agy","args":["acp"],"loginArgs":["acp","--login"]}]`, "acp-existing", "/opt/bin/agy"},
+	} {
+		dir := t.TempDir()
+		if tc.config != "" {
+			if err := os.WriteFile(filepath.Join(dir, "agent-providers.json"), []byte(tc.config), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h := NewHarness(&Store{Dir: dir})
+		providers, err := h.Providers()
+		h.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var matches []Provider
+		for _, p := range providers {
+			if isAntigravity(p) {
+				matches = append(matches, p)
+			}
+		}
+		if len(matches) != 1 || matches[0].Effort != "medium" || matches[0].ID != tc.id || matches[0].Binary != tc.binary || !reflect.DeepEqual(matches[0].Args, []string{"acp"}) || !reflect.DeepEqual(matches[0].LoginArgs, []string{"acp", "--login"}) {
+			t.Fatalf("unexpected Antigravity configurations: %+v", matches)
+		}
+	}
+}
+
+func TestAgentLaunchOptionsSurviveRestart(t *testing.T) {
+	state := &Store{Dir: t.TempDir()}
+	h := NewHarness(state)
+	patch := json.RawMessage(`{"effort":"","model":"selected","environmentText":"A='two words' B=a=b","addArgument":"--flag 'one value'"}`)
+	err := h.updateAgent("antigravity", patch)
+	h.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	h = NewHarness(state)
+	defer h.Close()
+	p, err := h.savedProvider("antigravity")
+	if err != nil || p.Effort != "" || p.Model != "selected" || p.Env["A"] != "two words" || p.Env["B"] != "a=b" || !reflect.DeepEqual(p.ExtraArgs, []string{"--flag", "one value"}) {
+		t.Fatalf("saved options: %+v, error %v", p, err)
+	}
+	if err := h.updateAgent(p.ID, json.RawMessage(`{"environmentText":"A=one invalid"}`)); err == nil {
+		t.Fatal("invalid environment accepted")
+	}
+	if saved, _ := h.savedProvider(p.ID); !reflect.DeepEqual(p.Env, saved.Env) {
+		t.Fatal("partial environment update")
 	}
 }

@@ -57,14 +57,19 @@ func (a *API) handleEventsSSE(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var since uint64
+	hasSince := false
 	if raw := strings.TrimSpace(r.URL.Query().Get("since")); raw != "" {
 		if parsed, err := strconv.ParseUint(raw, 10, 64); err == nil {
 			since = parsed
+			hasSince = true
 		}
 	}
 	if lastID := strings.TrimSpace(r.Header.Get("Last-Event-ID")); lastID != "" {
-		if parsed, err := strconv.ParseUint(lastID, 10, 64); err == nil && parsed > since {
-			since = parsed
+		if parsed, err := strconv.ParseUint(lastID, 10, 64); err == nil {
+			if !hasSince || parsed > since {
+				since = parsed
+			}
+			hasSince = true
 		}
 	}
 	threadFilter := strings.TrimSpace(r.URL.Query().Get("thread"))
@@ -97,16 +102,20 @@ func (a *API) handleEventsSSE(w http.ResponseWriter, r *http.Request) {
 		db := a.Harness.DB()
 		sub, unsub = db.Hub().Subscribe(128)
 		defer unsub()
-		if replayed, err := db.Replay(since, threadFilter, 2000); err == nil {
-			for _, ev := range replayed {
-				if ev.Seq <= lastSeq {
-					continue
+		if hasSince {
+			if replayed, err := db.Replay(since, threadFilter, 2000); err == nil {
+				for _, ev := range replayed {
+					if ev.Seq <= lastSeq {
+						continue
+					}
+					if err := writeSSEEvent(w, flusher, ev.Seq, string(ev.Type), ev); err != nil {
+						return
+					}
+					lastSeq = ev.Seq
 				}
-				if err := writeSSEEvent(w, flusher, ev.Seq, string(ev.Type), ev); err != nil {
-					return
-				}
-				lastSeq = ev.Seq
 			}
+		} else if latest, err := db.LatestSeq(); err == nil {
+			lastSeq = latest
 		}
 	}
 
@@ -118,9 +127,20 @@ func (a *API) handleEventsSSE(w http.ResponseWriter, r *http.Request) {
 	setRepos := func(repos []string) {
 		wanted := map[string]bool{}
 		for _, path := range repos {
-			repo, err := Root(path)
-			if path == "" || err != nil {
+			if path == "" {
 				continue
+			}
+			var workspace model.Workspace
+			if a.Harness != nil && a.Harness.DB() != nil {
+				workspace, _ = a.Harness.DB().WorkspaceAtPath(path)
+			}
+			repo := path
+			if workspace.Kind != "folder" {
+				var e error
+				repo, e = Root(path)
+				if e != nil {
+					continue
+				}
 			}
 			wanted[repo] = true
 			if _, exists := watched[repo]; exists {
@@ -128,7 +148,11 @@ func (a *API) handleEventsSSE(w http.ResponseWriter, r *http.Request) {
 			}
 			child, stop := context.WithCancel(ctx)
 			watched[repo] = stop
-			go a.watchEventsRepo(child, repo, repoCh)
+			if workspace.Kind == "folder" {
+				go watchFolderEvents(child, workspace, repoCh)
+			} else {
+				go a.watchEventsRepo(child, repo, repoCh)
+			}
 		}
 		for repo, stop := range watched {
 			if !wanted[repo] {
@@ -181,6 +205,29 @@ func (a *API) watchEventsRepo(ctx context.Context, repoRoot string, repoCh chan<
 	if err != nil {
 		return
 	}
+	changes := make(chan struct{}, 1)
+	if a.Harness != nil && a.Harness.db != nil {
+		done := make(chan struct{})
+		defer func() { close(changes); <-done }()
+		go func() {
+			defer close(done)
+			timer := time.NewTimer(time.Second)
+			defer timer.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case _, open := <-changes:
+					if !open {
+						return
+					}
+					timer.Reset(time.Second)
+				case <-timer.C:
+					a.Harness.refreshNumstat(repoRoot)
+				}
+			}
+		}()
+	}
 	version := res.Version
 	head, _ := optionalGit(repoRoot, "rev-parse", "--verify", "HEAD")
 	previousStatus, _ := git(repoRoot, "status", "--porcelain=v1", "-z", "--untracked-files=all")
@@ -193,6 +240,20 @@ func (a *API) watchEventsRepo(ctx context.Context, repoRoot string, repoCh chan<
 		if next.Version != version {
 			version = next.Version
 			if next.Changed {
+				if len(next.Paths) > 0 && a.Harness != nil && a.Harness.DB() != nil {
+					if workspace, e := a.Harness.DB().WorkspaceAtPath(repoRoot); e == nil {
+						data, _ := json.Marshal(map[string]any{"workspaceId": workspace.ID, "paths": next.Paths})
+						select {
+						case repoCh <- model.Event{Type: "fs.changed", Time: time.Now().UTC(), Data: data}:
+						case <-ctx.Done():
+							return
+						}
+					}
+				}
+				select {
+				case changes <- struct{}{}:
+				default:
+				}
 				newHead, _ := optionalGit(repoRoot, "rev-parse", "--verify", "HEAD")
 				newStatus, _ := git(repoRoot, "status", "--porcelain=v1", "-z", "--untracked-files=all")
 				newIndex, _ := stagedTree(repoRoot)

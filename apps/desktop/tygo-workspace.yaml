@@ -1,0 +1,7 @@
+packages:
+  - path: "github.com/stormhop/hunklo/apps/desktop/internal/model"
+    output_path: "frontend/src/entities/workspace/model/generated-workspace.ts"
+    include_files:
+      - "workspace.go"
+    type_mappings:
+      time.Time: "string"

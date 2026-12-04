@@ -1,0 +1,90 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/stormhop/hunklo/apps/desktop/internal/orchestration"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+func run(args []string) orchestration.Receipt {
+	var words []string
+	flags := orchestration.Flags{}
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if !strings.HasPrefix(arg, "--") {
+			words = append(words, arg)
+			continue
+		}
+		key, value, has := strings.Cut(arg[2:], "=")
+		if !has {
+			if orchestration.BooleanFlag(key) {
+				value = "true"
+			} else {
+				if i+1 >= len(args) || strings.HasPrefix(args[i+1], "--") {
+					return orchestration.Failed(orchestration.Fail("invalid_argument", "Missing value for --"+key))
+				}
+				i++
+				value = args[i]
+			}
+		}
+		if key == "body-file" || key == "spec-file" {
+			b, err := os.ReadFile(value)
+			if err != nil {
+				return orchestration.Failed(err)
+			}
+			key = strings.TrimSuffix(key, "-file")
+			value = string(b)
+		}
+		if _, exists := flags[key]; exists {
+			return orchestration.Failed(orchestration.Fail("invalid_argument", "Duplicate --"+key))
+		}
+		flags[key] = value
+	}
+	method := strings.Join(words, ".")
+	if err := orchestration.Validate(method, flags); err != nil {
+		return orchestration.Failed(err)
+	}
+	if method == "skills.get.orchestration" {
+		s, err := orchestration.Guide(flags)
+		if err != nil {
+			return orchestration.Failed(err)
+		}
+		return orchestration.Receipt{OK: true, Result: s}
+	}
+	flags["cwd"], _ = os.Getwd()
+	path := os.Getenv("HUNKLO_RUNTIME_SOCKET")
+	if path == "" {
+		home, _ := os.UserHomeDir()
+		path = filepath.Join(home, "Library", "Application Support", "Hunklo", "runtime.sock")
+	}
+	return orchestration.Call(context.Background(), path, os.Getenv("HUNKLO_CALLER_TOKEN"), strings.Join(words, "."), flags)
+}
+func main() {
+	r := run(os.Args[1:])
+	jsonMode := false
+	for _, arg := range os.Args[1:] {
+		if arg == "--json" {
+			jsonMode = true
+		}
+	}
+	if jsonMode {
+		json.NewEncoder(os.Stdout).Encode(r)
+	} else if r.Error != nil {
+		fmt.Fprintln(os.Stderr, r.Error.Code+": "+safeText(r.Error.Message))
+		if r.Next != "" {
+			fmt.Fprintln(os.Stderr, "Next:", r.Next)
+		}
+	} else {
+		printValue(os.Stdout, r.Result, "")
+		if r.Next != "" {
+			fmt.Println("Next:", r.Next)
+		}
+	}
+	if !r.OK {
+		os.Exit(1)
+	}
+}

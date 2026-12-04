@@ -1,0 +1,442 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+)
+
+func TestSidebarExplorerIgnoreAndBoundaries(t *testing.T) {
+	r := repo(t)
+	if err := os.WriteFile(filepath.Join(r, ".gitignore"), []byte("cache\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(r, "cache"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	rows, err := explorerList(context.Background(), root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ignored := false
+	for _, row := range rows {
+		if row.Path == "cache" {
+			ignored = row.Ignored
+		}
+		if row.Path == ".git" {
+			t.Fatal(row)
+		}
+	}
+	if !ignored {
+		t.Fatal(rows)
+	}
+	if err = os.Symlink(t.TempDir(), filepath.Join(r, "link")); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"../other", ".git/config", "link/file"} {
+		if sidebarPath(root, p, false) == nil {
+			t.Fatal(p)
+		}
+	}
+}
+func TestSidebarOperationAndNumstat(t *testing.T) {
+	r := repo(t)
+	dir, err := resolveGitDir(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := os.WriteFile(filepath.Join(dir, "MERGE_HEAD"), nil, 0600); e != nil {
+		t.Fatal(e)
+	}
+	op, e := operationName(r)
+	if e != nil || op != "merge" {
+		t.Fatal(op, e)
+	}
+	if e = os.Mkdir(filepath.Join(dir, "rebase-merge"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	op, e = operationName(r)
+	if e != nil || op != "rebase" {
+		t.Fatal(op, e)
+	}
+}
+
+func TestSidebarForkPointCounts(t *testing.T) {
+	r := repo(t)
+	run(t, r, "switch", "-c", "feature")
+	write(t, r, "hello.go", "package hello\n")
+	run(t, r, "commit", "-am", "Shorten source")
+	write(t, r, "staged.go", "one\n")
+	run(t, r, "add", "staged.go")
+	write(t, r, "new_test.go", "one\ntwo")
+	write(t, r, "schema.generated.ts", "generated\n")
+	write(t, r, "binary", "a\x00b")
+	write(t, r, ".git/info/exclude", "ignored\n")
+	write(t, r, "ignored", "ignored\n")
+	result, err := (&API{}).sidebarGit(context.Background(), r, "git/numstat-breakdown", Request{Query: Query{Base: "main"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := result.(map[string]lineCounts)
+	if counts["Source"] != (lineCounts{Added: 1, Deleted: 2}) || counts["Tests"].Added != 2 || counts["Generated"].Added != 1 {
+		t.Fatal(counts)
+	}
+}
+
+func TestSidebarOneShotDefaultAgent(t *testing.T) {
+	r := repo(t)
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Harness: h, Store: h.store}
+	req := Request{}
+	req.Path = r
+	result, e := a.workspaceRoute("project/add", req)
+	if e != nil {
+		t.Fatal(e)
+	}
+	ws, e := h.workspaceList(result.(model.Project).ID)
+	if e != nil {
+		t.Fatal(e)
+	}
+	bin := filepath.Join(t.TempDir(), "fakeagent")
+	if out, e := exec.Command("go", "build", "-o", bin, "../../cmd/fakeagent").CombinedOutput(); e != nil {
+		t.Fatal(e, string(out))
+	}
+	scenario := filepath.Join(t.TempDir(), "steps.jsonl")
+	if e = os.WriteFile(scenario, []byte(`{"op":"text_delta","text":"Update notebook"}`), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e = h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: bin, Scenario: scenario}}}); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = a.SetSettings(json.RawMessage(`{"provider":"fake"}`)); e != nil {
+		t.Fatal(e)
+	}
+	for _, action := range []string{"generate", "fix"} {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		text, e := a.gitAgentAction(ctx, r, Request{WorkspaceID: ws[0].ID, Action: action, Prompt: "Fix failed tests"})
+		cancel()
+		if e != nil || text != "Update notebook" {
+			t.Fatal(text, e)
+		}
+	}
+}
+
+func TestSidebarDeleteModifyConflict(t *testing.T) {
+	r := repo(t)
+	run(t, r, "switch", "-c", "feature")
+	run(t, r, "rm", "hello.go")
+	run(t, r, "commit", "-m", "Remove source")
+	run(t, r, "switch", "main")
+	write(t, r, "hello.go", "locally changed\n")
+	run(t, r, "commit", "-am", "Edit source")
+	if _, err := git(r, "merge", "feature"); err == nil {
+		t.Fatal("expected a delete/modify conflict")
+	}
+	state, err := gitPublishState(r)
+	if err != nil || state.ConflictFiles["hello.go"].Kind != "UD" || state.ConflictFiles["hello.go"].Missing {
+		t.Fatal(state.ConflictFiles, err)
+	}
+	action := GitAction{ExpectedBranch: &state.Branch, ExpectedHead: &state.Head, ExpectedIndex: &state.IndexTree}
+	request := Request{Query: Query{Path: "hello.go"}, GitAction: action, Action: "preview"}
+	hash, err := reviewConflictDeletion(t.Context(), r, request)
+	if err != nil || hash == "" {
+		t.Fatal(hash, err)
+	}
+	request.Action, request.Hash = "resolve", hash
+	write(t, r, "hello.go", "changed since preview\n")
+	if _, err := reviewConflictDeletion(t.Context(), r, request); err == nil {
+		t.Fatal("removed a file changed since the preview")
+	}
+	request.Action = "preview"
+	request.Hash, err = reviewConflictDeletion(t.Context(), r, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Action = "resolve"
+	if _, err := reviewConflictDeletion(t.Context(), r, request); err != nil {
+		t.Fatal(err)
+	}
+	if run(t, r, "ls-files", "--unmerged") != "" || run(t, r, "diff", "--cached", "--name-status") != "D\thello.go" {
+		t.Fatal("expected a staged deletion")
+	}
+}
+
+func TestSidebarWatchPaths(t *testing.T) {
+	r := repo(t)
+	w, err := newRepoWatcher(r, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.stop()
+	initial, e := w.wait(context.Background(), 0)
+	if e != nil {
+		t.Fatal(e)
+	}
+	write(t, r, "changed.md", "text")
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	next, e := w.wait(ctx, initial.Version)
+	if e != nil || !slices.Contains(next.Paths, "changed.md") {
+		t.Fatalf("expected changed.md: %+v %v", next, e)
+	}
+}
+
+func TestSidebarContentSearchFallback(t *testing.T) {
+	r := repo(t)
+	write(t, r, "notes.md", "Searchable notes\nother\n")
+	write(t, r, "docs/more.txt", "nothing\nSearchable again\n")
+	rows, err := grepFiles(context.Background(), r, ".", "Searchable", fileSearchOptions{})
+	if err != nil || len(rows) != 2 || rows[0].Path != "docs/more.txt" || rows[0].Line != 2 || rows[1].Path != "notes.md" || rows[1].Text != "Searchable notes" {
+		t.Fatalf("%+v %v", rows, err)
+	}
+	none, err := grepFiles(context.Background(), r, ".", "absent-text", fileSearchOptions{})
+	if err != nil || len(none) != 0 {
+		t.Fatalf("%+v %v", none, err)
+	}
+	folder := t.TempDir()
+	write(t, folder, "a.txt", "Searchable here\n")
+	plain, err := grepFiles(context.Background(), folder, ".", "Searchable", fileSearchOptions{})
+	if err != nil || len(plain) != 1 || plain[0].Path != "a.txt" {
+		t.Fatalf("%+v %v", plain, err)
+	}
+}
+
+func TestSidebarSearchOptions(t *testing.T) {
+	for _, root := range []string{repo(t), t.TempDir()} {
+		write(t, root, "docs/sub/part:1.txt", "Token_1 token2\nTOKEN42\ntoken42 suffix\n")
+		write(t, root, "docs/skip/part.txt", "token42\n")
+		write(t, root, "docs/note.md", "token42\n")
+		for _, search := range []func(context.Context, string, string, string, fileSearchOptions) ([]fileMatch, error){grepFiles, searchFiles} {
+			opts := fileSearchOptions{Include: "docs/**/*.txt", Exclude: "**/skip/**", Regex: true, WholeWord: true, CaseSensitive: true}
+			rows, err := search(t.Context(), root, ".", "token[0-9]{2}", opts)
+			if err != nil || len(rows) != 1 || rows[0].Path != "docs/sub/part:1.txt" || rows[0].Line != 3 {
+				t.Fatalf("case-sensitive search: %+v %v", rows, err)
+			}
+			opts.CaseSensitive = false
+			rows, err = search(t.Context(), root, ".", "token[0-9]{2}", opts)
+			if err != nil || len(rows) != 2 || rows[0].Line != 2 {
+				t.Fatalf("case-insensitive search: %+v %v", rows, err)
+			}
+			if _, err := search(t.Context(), root, ".", "[", opts); err == nil {
+				t.Fatal("invalid regex succeeded")
+			}
+		}
+	}
+}
+
+func TestSidebarDiscardSelectionValidatesEveryPath(t *testing.T) {
+	r := repo(t)
+	write(t, r, "hello.go", "staged version\n")
+	run(t, r, "add", "hello.go")
+	write(t, r, "hello.go", "unstaged version\n")
+	write(t, r, "tmp[1].txt", "original\n")
+	write(t, r, "tmp1.txt", "retain\n")
+	current, err := readCheckout(r, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := Request{Paths: []string{"hello.go", "tmp[1].txt"}, Action: "preview", GitAction: GitAction{ExpectedBranch: &current.Branch, ExpectedHead: &current.Head, ExpectedIndex: &current.IndexTree}}
+	req.Hash, err = discardSelection(t.Context(), r, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, r, "tmp[1].txt", "later edit\n")
+	req.Action = "discard"
+	if _, err := discardSelection(t.Context(), r, req); err == nil {
+		t.Fatal("discarded after external edit")
+	}
+	first, err := os.ReadFile(filepath.Join(r, "hello.go"))
+	if err != nil || string(first) != "unstaged version\n" {
+		t.Fatal(string(first), err)
+	}
+	req.Action = "preview"
+	req.Hash, err = discardSelection(t.Context(), r, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Action = "discard"
+	if _, err := discardSelection(t.Context(), r, req); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(r, "hello.go"))
+	if err != nil || string(got) != "staged version\n" {
+		t.Fatal(string(got), err)
+	}
+	if _, err := os.Stat(filepath.Join(r, "tmp[1].txt")); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(r, "tmp1.txt")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSidebarIndexSelection(t *testing.T) {
+	r := t.TempDir()
+	run(t, r, "init", "-b", "main")
+	write(t, r, "x[1]", "literal path\n")
+	write(t, r, "x1", "other file\n")
+	ctx := t.Context()
+	update := func(unstage bool, paths ...string) error {
+		_, err := updateListedIndexPaths(ctx, r, unstage, paths)
+		return err
+	}
+	if err := update(false, "x[1]"); err != nil || run(t, r, "ls-files") != "x[1]" {
+		t.Fatal("expected only the selected literal path", err)
+	}
+	if err := update(true, "x[1]"); err != nil || run(t, r, "ls-files") != "" {
+		t.Fatal("could not unstage a new file from an unborn branch", err)
+	}
+	if err := update(false); err == nil {
+		t.Fatal("empty selection staged files")
+	}
+	if err := update(false, "x1", "missing"); err == nil || run(t, r, "ls-files") != "" {
+		t.Fatal("partial selection staged files", err)
+	}
+	run(t, r, "add", ".")
+	run(t, r, "commit", "-m", "Record files")
+	run(t, r, "mv", "x1", "renamed")
+	if err := update(true, "renamed"); err != nil || run(t, r, "diff", "--cached", "--name-only") != "" {
+		t.Fatal("expected both sides of the rename to be unstaged", err)
+	}
+}
+
+func TestSidebarHistoryScopesToBranch(t *testing.T) {
+	t.Parallel()
+	r := repo(t)
+	result, err := (&API{}).sidebarGit(context.Background(), r, "git/history", Request{Query: Query{Base: "main"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recent := result.(gitHistory)
+	if recent.Branch || len(recent.Items) != 1 || recent.Items[0].Subject != "Initial" || recent.Items[0].Author != "Review Tests" || recent.Items[0].Timestamp == 0 {
+		t.Fatal(recent)
+	}
+	run(t, r, "switch", "-c", "feature")
+	write(t, r, "a.go", "a\n")
+	run(t, r, "add", "a.go")
+	run(t, r, "commit", "-m", "Add a | with\ttab")
+	run(t, r, "switch", "main")
+	run(t, r, "commit", "--allow-empty", "-m", "Independent work")
+	run(t, r, "switch", "feature")
+	result, err = (&API{}).sidebarGit(context.Background(), r, "git/history", Request{Query: Query{Base: "main"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	branch := result.(gitHistory)
+	if !branch.Branch || branch.Ahead != 1 || branch.Behind != 1 || len(branch.Items) != 1 || branch.Items[0].Subject != "Add a | with\ttab" || len(branch.Items[0].ID) != 40 {
+		t.Fatal(branch)
+	}
+	result, err = (&API{}).sidebarGit(context.Background(), r, "git/history", Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all := result.(gitHistory); all.Branch || len(all.Items) != 2 {
+		t.Fatal(all)
+	}
+	empty := t.TempDir()
+	run(t, empty, "init", "-b", "main")
+	result, err = (&API{}).sidebarGit(context.Background(), empty, "git/history", Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if unborn := result.(gitHistory); len(unborn.Items) != 0 || unborn.Items == nil {
+		t.Fatal(unborn)
+	}
+}
+
+func TestSidebarCompareRemoteAndRebase(t *testing.T) {
+	r := repo(t)
+	origin := t.TempDir()
+	run(t, origin, "init", "--bare", "-b", "trunk")
+	run(t, r, "remote", "add", "upstream", origin)
+	run(t, r, "push", "upstream", "main:trunk")
+	run(t, r, "remote", "set-head", "upstream", "trunk")
+	run(t, r, "switch", "-c", "topic")
+	write(t, r, "topic.txt", "local\n")
+	run(t, r, "add", "topic.txt")
+	run(t, r, "commit", "-m", "Local work")
+	api := &API{}
+	result, err := api.sidebarGit(t.Context(), r, "git/branches", Request{Action: "compare", GitAction: GitAction{Remote: "upstream"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	options := result.(branchChoices)
+	if options.Primary != "upstream/trunk" || !slices.Contains(options.Refs, "topic") || slices.Contains(options.Refs, "upstream/HEAD") {
+		t.Fatal(options)
+	}
+	run(t, r, "switch", "main")
+	write(t, r, "main.txt", "upstream change\n")
+	run(t, r, "add", "main.txt")
+	run(t, r, "commit", "-m", "Update trunk")
+	run(t, r, "push", "upstream", "main:trunk")
+	run(t, r, "switch", "topic")
+	current, err := readCheckout(r, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := Request{Query: Query{Base: "upstream/trunk"}, GitAction: GitAction{Remote: "upstream", ExpectedBranch: &current.Branch, ExpectedHead: &current.Head, ExpectedIndex: &current.IndexTree}}
+	if _, err = api.sidebarGit(t.Context(), r, "git/rebase", request); err != nil {
+		t.Fatal(err)
+	}
+	if run(t, r, "branch", "--show-current") != "topic" || run(t, r, "rev-list", "--count", "upstream/trunk..HEAD") != "1" || run(t, r, "show", "HEAD:main.txt") != "upstream change" {
+		t.Fatal("unexpected working branch or fork point")
+	}
+	if _, err = api.sidebarGit(t.Context(), r, "git/rebase", request); err == nil {
+		t.Fatal("accepted a stale checkout")
+	}
+}
+
+func TestGraphCommitDetails(t *testing.T) {
+	repo := t.TempDir()
+	run(t, repo, "init", "-b", "main")
+	run(t, repo, "commit", "--allow-empty", "-m", "Subject", "-m", "First paragraph.\n\nLast paragraph.")
+	hash := run(t, repo, "rev-parse", "HEAD")
+	run(t, repo, "remote", "add", "origin", repo)
+	api := &API{}
+	for _, entry := range []struct{ remote, url string }{
+		{repo, ""},
+		{"git@github.com:team/demo.git", "https://github.com/team/demo/commit/" + hash},
+		{"https://gitlab.com/group/team/demo.git", "https://gitlab.com/group/team/demo/-/commit/" + hash},
+		{"git@bitbucket.org:team/demo.git", "https://bitbucket.org/team/demo/commits/" + hash},
+	} {
+		run(t, repo, "remote", "set-url", "origin", entry.remote)
+		got, err := api.sidebarGit(t.Context(), repo, "git/graph", Request{Action: "details", Query: Query{Head: hash}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		details := got.(map[string]string)
+		if details["message"] != "Subject\n\nFirst paragraph.\n\nLast paragraph." || details["url"] != entry.url {
+			t.Fatal(details)
+		}
+	}
+}
+
+func TestSidebarUnstageAllBeforeFirstCommit(t *testing.T) {
+	r := t.TempDir()
+	run(t, r, "init", "-b", "main")
+	write(t, r, "new.txt", "first\n")
+	run(t, r, "add", "new.txt")
+	current, err := readCheckout(r, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := &API{}
+	if _, err = api.sidebarGit(t.Context(), r, "git/unstage-all", Request{GitAction: GitAction{ExpectedBranch: &current.Branch, ExpectedHead: &current.Head, ExpectedIndex: &current.IndexTree}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(t, r, "status", "--porcelain"); got != "?? new.txt" {
+		t.Fatal(got)
+	}
+}

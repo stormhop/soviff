@@ -16,9 +16,10 @@ mkdir -p "$review_candidate/Contents/MacOS" "$review_candidate/Contents/Resource
 cp packaging/Info.plist "$review_candidate/Contents/Info.plist"
 cp packaging/icon.icns "$review_candidate/Contents/Resources/icon.icns"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier dev.hunklo.app.dev' "$review_candidate/Contents/Info.plist"
-CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_candidate/Contents/MacOS/hunklo" .
+CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_candidate/Contents/MacOS/hunklo-desktop" .
+CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_candidate/Contents/MacOS/hunklo" ./cmd/hunklo
 codesign --force --deep --sign - "$review_candidate"
-if [ -e "$review_bundle" ] && lsof -t "$review_bundle/Contents/MacOS/hunklo" >/dev/null 2>&1; then
+if [ -e "$review_bundle" ] && lsof -t "$review_bundle/Contents/MacOS/hunklo-desktop" >/dev/null 2>&1; then
     printf '%s\n' 'The packaged dev app is open. Close it before rebuilding this bundle.' >&2
     exit 1
 fi

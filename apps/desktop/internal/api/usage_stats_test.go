@@ -1,0 +1,29 @@
+package api
+
+import (
+	"encoding/base64"
+	"testing"
+)
+
+func TestUsageCardNativeSave(t *testing.T) {
+	a := API{}
+	image := "\x89PNG\r\n\x1a\n\x00\xff"
+	content := "data:image/png;base64," + base64.StdEncoding.EncodeToString([]byte(image))
+	if got, err := a.saveUsageImage(content); err != nil || got != "download" {
+		t.Fatal(got, err)
+	}
+	for _, save := range []bool{false, true} {
+		called := false
+		a.Export = func(name, data string) (bool, error) {
+			called = true
+			if name != "hunklo-usage.png" || data != image {
+				t.Fatal(name, data)
+			}
+			return save, nil
+		}
+		result, err := a.saveUsageImage(content)
+		if err != nil || !called || (result == "saved") != save {
+			t.Fatal(result, err)
+		}
+	}
+}

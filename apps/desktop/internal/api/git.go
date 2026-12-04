@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 	"unicode/utf8"
@@ -25,12 +26,13 @@ var errDiffTooLarge = errors.New("Diff exceeds 4 MB. Select a smaller comparison
 var errUntrackedTooLarge = errors.New("File exceeds the 2 MB preview limit")
 
 type limitedBuffer struct {
-	data bytes.Buffer
-	err  error
+	limit int
+	data  bytes.Buffer
+	err   error
 }
 
 func (b *limitedBuffer) Write(p []byte) (int, error) {
-	if b.data.Len()+len(p) > 4*1024*1024 {
+	if b.data.Len()+len(p) > b.limit {
 		b.err = errDiffTooLarge
 		return 0, b.err
 	}
@@ -98,9 +100,54 @@ func gitEnvironment() []string {
 	return append(env, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C")
 }
 
+type repoGitSlots struct {
+	active int
+	slots  chan struct{}
+}
+
+var gitConcurrency = struct {
+	sync.Mutex
+	repos map[string]*repoGitSlots
+}{repos: map[string]*repoGitSlots{}}
+
+func acquireGitSlot(ctx context.Context, repo string) (func(), error) {
+	gitConcurrency.Lock()
+	entry := gitConcurrency.repos[repo]
+	if entry == nil {
+		entry = &repoGitSlots{slots: make(chan struct{}, 4)}
+		gitConcurrency.repos[repo] = entry
+	}
+	entry.active++
+	gitConcurrency.Unlock()
+	release := func() {
+		gitConcurrency.Lock()
+		entry.active--
+		if entry.active == 0 {
+			delete(gitConcurrency.repos, repo)
+		}
+		gitConcurrency.Unlock()
+	}
+	select {
+	case entry.slots <- struct{}{}:
+		return func() { <-entry.slots; release() }, nil
+	case <-ctx.Done():
+		release()
+		return nil, ctx.Err()
+	}
+}
+
 func gitCommand(parent context.Context, timeout time.Duration, repo string, stdin io.Reader, extraEnv []string, args ...string) (string, error) {
+	return gitCommandLimit(parent, timeout, repo, stdin, extraEnv, 4<<20, args...)
+}
+
+func gitCommandLimit(parent context.Context, timeout time.Duration, repo string, stdin io.Reader, extraEnv []string, limit int, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
+	release, e := acquireGitSlot(ctx, repo)
+	if e != nil {
+		return "", e
+	}
+	defer release()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-pager", "--literal-pathspecs", "-c", "core.quotepath=false", "-c", "core.fsmonitor=false", "-C", repo}, args...)...)
 	cmd.Env = append(gitEnvironment(), extraEnv...)
 	cmd.Stdin = stdin
@@ -112,7 +159,7 @@ func gitCommand(parent context.Context, timeout time.Duration, repo string, stdi
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
 	cmd.WaitDelay = 3 * time.Second
-	var out limitedBuffer
+	out := limitedBuffer{limit: limit}
 	var stderr bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &stderr
@@ -269,7 +316,7 @@ func readComparisonFiles(root string, args, untracked []string) ([]File, error) 
 		if len(fields) != 5 {
 			return nil, errors.New("Invalid Git diff record")
 		}
-		file := File{Status: fields[4][:1], Path: tokens[1]}
+		file := File{Status: fields[4][:1], Path: tokens[1], Submodule: fields[0] == ":160000" || fields[1] == "160000"}
 		tokens = tokens[2:]
 		if file.Status == "R" || file.Status == "C" {
 			if len(tokens) < 2 {

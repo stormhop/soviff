@@ -2,11 +2,14 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"errors"
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -18,11 +21,18 @@ func projectAttachment(repo, path string) (model.Attachment, error) {
 	if err != nil {
 		return model.Attachment{}, err
 	}
+	return chatAttachment(root, path)
+}
+
+func chatAttachment(root, path string) (model.Attachment, error) {
 	filename, err := agentPath(root, path)
 	if err != nil {
 		return model.Attachment{}, err
 	}
 	info, err := os.Lstat(filename)
+	if err == nil && info.IsDir() {
+		return model.Attachment{Kind: "folder", Path: filepath.Clean(path)}, nil
+	}
 	if err != nil || !info.Mode().IsRegular() {
 		return model.Attachment{}, errors.New("Choose a regular file in this project")
 	}
@@ -49,7 +59,7 @@ func projectAttachment(repo, path string) (model.Attachment, error) {
 func validateAttachments(input []model.Attachment, images bool) error {
 	for _, a := range input {
 		switch a.Kind {
-		case "file", "review_comments", "diff":
+		case "file", "folder", "review_comments", "diff", "browser_element":
 		case "image":
 			if !images {
 				return errors.New("This provider does not accept images")
@@ -63,4 +73,81 @@ func validateAttachments(input []model.Attachment, images bool) error {
 		}
 	}
 	return nil
+}
+
+func (a *API) composerPaths(ctx context.Context, req Request, attachment bool) (any, error) {
+	if req.WorkspaceID == "" {
+		if attachment {
+			return projectAttachment(req.Repo, req.Path)
+		}
+		root, err := Root(req.Repo)
+		if err != nil {
+			return nil, err
+		}
+		files, err := agentListFiles(root, req.Path)
+		return files[:min(30, len(files))], err
+	}
+	w, err := a.Harness.availableWorkspace(req.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	if attachment {
+		return chatAttachment(w.Path, req.Path)
+	}
+	if w.Kind == "folder" {
+		dir := filepath.Dir(req.Path + "x")
+		root, err := os.OpenRoot(w.Path)
+		if err != nil {
+			return nil, err
+		}
+		defer root.Close()
+		if err = sidebarPath(root, dir, true); err != nil {
+			return nil, err
+		}
+		entries, err := explorerList(ctx, root, dir)
+		if err != nil {
+			return nil, err
+		}
+		matches := []string{}
+		for _, e := range entries {
+			if strings.HasPrefix(e.Path, req.Path) {
+				p := e.Path
+				if e.Directory {
+					p += "/"
+				}
+				matches = append(matches, p)
+			}
+			if len(matches) == 30 {
+				break
+			}
+		}
+		return matches, nil
+	}
+	files, err := agentListFiles(w.Path, req.Path)
+	if err != nil {
+		return nil, err
+	}
+	found := map[string]bool{}
+	for _, file := range files {
+		found[file] = true
+		for i := strings.IndexByte(file, '/'); i >= 0 && i < len(file); {
+			if strings.HasPrefix(file[:i+1], req.Path) {
+				found[file[:i+1]] = true
+			}
+			next := strings.IndexByte(file[i+1:], '/')
+			if next < 0 {
+				break
+			}
+			i += next + 1
+		}
+		if len(found) >= 30 {
+			break
+		}
+	}
+	matches := make([]string, 0, len(found))
+	for path := range found {
+		matches = append(matches, path)
+	}
+	sort.Strings(matches)
+	return matches[:min(30, len(matches))], nil
 }

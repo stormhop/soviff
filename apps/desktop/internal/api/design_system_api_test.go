@@ -32,7 +32,7 @@ func TestHarnessRenameAndArchiveSession(t *testing.T) {
 	h := NewHarness(store)
 	defer h.Close()
 
-	th, err := h.CreateThread(ThreadCreateRequest{
+	th, err := h.createLegacyTestThread(legacyThreadFixture{
 		Repo:     repo,
 		Provider: "codex",
 		Model:    "gpt-5",

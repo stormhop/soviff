@@ -29,12 +29,12 @@ func TestAppHandlerKeepsAPIAndFrontendDevServerRoutesSeparate(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/api/agent/providers", strings.NewReader(`{"agent":{}}`))
 	request.Header.Set("Content-Type", "application/json")
 	handler.ServeHTTP(providers, request)
-	if providers.Code != http.StatusOK || !strings.Contains(providers.Body.String(), `"Codex CLI"`) {
+	if providers.Code != http.StatusOK || !strings.Contains(providers.Body.String(), `"Codex"`) {
 		t.Fatalf("providers response = %d %q", providers.Code, providers.Body.String())
 	}
 
 	models := httptest.NewRecorder()
-	request = httptest.NewRequest(http.MethodPost, "/api/agent/models", strings.NewReader(`{"agent":{"providers":[{"id":"fixture","name":"Codex CLI","kind":"codex","binary":"/nonexistent-hunklo-fixture"}]}}`))
+	request = httptest.NewRequest(http.MethodPost, "/api/agent/models", strings.NewReader(`{"agent":{"providers":[{"id":"fixture","name":"Codex","kind":"codex","binary":"/nonexistent-hunklo-fixture"}]}}`))
 	request.Header.Set("Content-Type", "application/json")
 	handler.ServeHTTP(models, request)
 	if models.Code != http.StatusOK || !strings.Contains(models.Body.String(), `"ok":false`) || !strings.Contains(models.Body.String(), "not found") {

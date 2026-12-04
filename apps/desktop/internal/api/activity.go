@@ -1,0 +1,91 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"github.com/stormhop/hunklo/apps/desktop/internal/store"
+	"log"
+)
+
+func (a *API) WatchActivity(ctx context.Context, focused func() bool) {
+	db := a.Harness.DB()
+	if db == nil {
+		return
+	}
+	events, unsubscribe := db.Hub().Subscribe(512)
+	refreshBadge := func() {
+		if a.Badge != nil {
+			if n, e := db.UnreadActivity(); e == nil {
+				a.Badge(n)
+			}
+		}
+	}
+	go func() {
+		defer func() { unsubscribe() }()
+		refreshBadge()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case ev, ok := <-events:
+				if !ok {
+					if ctx.Err() != nil {
+						return
+					}
+					unsubscribe()
+					events, unsubscribe = db.Hub().Subscribe(512)
+					refreshBadge()
+					continue
+				}
+				if ev.Type != "activity.created" && ev.Type != "activity.updated" && ev.Type != "workspace.removed" && ev.Type != "workspace.created" {
+					continue
+				}
+				refreshBadge()
+				if ev.Type != "activity.created" {
+					continue
+				}
+				var row store.Activity
+				if json.Unmarshal(ev.Data, &row) != nil {
+					continue
+				}
+				active, _ := a.focusedWorkspace.Load().(string)
+				viewing := active == row.WorkspaceID && focused()
+				if viewing {
+					if e := db.ChangeActivity("visit", nil, row.WorkspaceID); e != nil {
+						log.Print(e)
+					}
+				}
+				settings, err := a.GetSettings()
+				if err != nil {
+					continue
+				}
+				workspace, err := db.Workspace(row.WorkspaceID)
+				if err != nil || !shouldNotify(settings, row.Kind, workspace.IsMuted, viewing) {
+					continue
+				}
+				if a.DeliverActivity != nil {
+					if e := a.DeliverActivity(row, settings); e != nil {
+						log.Printf("send desktop notification: %v", e)
+					}
+				}
+			}
+		}
+	}()
+}
+
+func shouldNotify(s AppSettings, kind string, muted, viewing bool) bool {
+	if !s.NotificationsEnabled || muted || s.SuppressWhileFocused && viewing {
+		return false
+	}
+	switch kind {
+	case "question", "approval":
+		return s.NotifyApproval
+	case "completed":
+		return s.NotifyDone
+	case "checks.failed":
+		return s.NotifyChecks
+	case "bell":
+		return s.NotifyBell
+	}
+	return false
+}

@@ -10,33 +10,86 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode"
 )
 
-func (h *Harness) createSessionWorktree(ctx context.Context, repo, sessionID string) (string, string, string, error) {
+var taskTitleTransliteration = map[rune]string{
+	'а': "a", 'б': "b", 'в': "v", 'г': "g", 'д': "d", 'е': "e", 'ё': "yo",
+	'ж': "zh", 'з': "z", 'и': "i", 'й': "y", 'к': "k", 'л': "l", 'м': "m", 'н': "n",
+	'о': "o", 'п': "p", 'р': "r", 'с': "s", 'т': "t", 'у': "u", 'ф': "f", 'х': "kh",
+	'ц': "ts", 'ч': "ch", 'ш': "sh", 'щ': "shch", 'ъ': "", 'ы': "y", 'ь': "", 'э': "e",
+	'ю': "yu", 'я': "ya",
+	'є': "ye", 'і': "i", 'ї': "yi", 'ґ': "g", 'ў': "u",
+	'ђ': "dj", 'ј': "j", 'љ': "lj", 'њ': "nj", 'ћ': "c", 'џ': "dz", 'ѓ': "gj", 'ќ': "kj", 'ѕ': "dz",
+	'ә': "a", 'ғ': "gh", 'қ': "q", 'ң': "ng", 'ө': "o", 'ұ': "u", 'ү': "u", 'һ': "h",
+}
+
+func taskBranchSlug(title string) string {
+	const maxLength = 40
+	var slug strings.Builder
+	separator := false
+	for _, char := range title {
+		char = unicode.ToLower(char)
+		part, known := taskTitleTransliteration[char]
+		if char >= 'a' && char <= 'z' || char >= '0' && char <= '9' {
+			part = string(char)
+		} else if !known {
+			separator = slug.Len() > 0
+			continue
+		}
+		if part == "" {
+			continue
+		}
+		if separator {
+			slug.WriteByte('-')
+			separator = false
+		}
+		slug.WriteString(part)
+		if slug.Len() >= maxLength {
+			break
+		}
+	}
+	return strings.TrimSuffix(slug.String()[:min(slug.Len(), maxLength)], "-")
+}
+
+type taskWorktree struct {
+	path, branch, base, target string
+}
+
+func (h *Harness) createSessionWorktree(ctx context.Context, repo, sessionID, title string) (taskWorktree, error) {
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
-		return "", "", "", errors.New("Agent harness is shutting down")
+		return taskWorktree{}, errors.New("Agent harness is shutting down")
 	}
 	if _, busy := h.gitWrites.Load(repo); busy {
 		h.mu.Unlock()
-		return "", "", "", errors.New("Wait for Git to finish before creating an isolated worktree")
+		return taskWorktree{}, errors.New("Wait for Git to finish before creating an isolated worktree")
 	}
 	for threadID, workspace := range h.activeWorkspaces {
 		if workspace == repo {
 			h.mu.Unlock()
-			return "", "", "", fmt.Errorf("Wait for thread %s to finish before creating an isolated worktree", threadID)
+			return taskWorktree{}, fmt.Errorf("Wait for thread %s to finish before creating an isolated worktree", threadID)
 		}
 	}
 	if _, busy := h.gitWrites.LoadOrStore(repo, true); busy {
 		h.mu.Unlock()
-		return "", "", "", errors.New("A Git operation is already in progress in this checkout")
+		return taskWorktree{}, errors.New("A Git operation is already in progress in this checkout")
 	}
 	h.mu.Unlock()
 	defer h.gitWrites.Delete(repo)
-	base, err := gitWithContext(ctx, 2*time.Minute, repo, "rev-parse", "--verify", "HEAD^{commit}")
+	target, err := gitWithContext(ctx, 2*time.Minute, repo, "branch", "--show-current")
 	if err != nil {
-		return "", "", "", errors.New("Isolated tasks require a repository with an existing commit")
+		return taskWorktree{}, err
+	}
+	target = strings.TrimSpace(target)
+	revision := "HEAD"
+	if target != "" {
+		revision = "refs/heads/" + target
+	}
+	base, err := gitWithContext(ctx, 2*time.Minute, repo, "rev-parse", "--verify", revision+"^{commit}")
+	if err != nil {
+		return taskWorktree{}, errors.New("Isolated tasks require a repository with an existing commit")
 	}
 	base = strings.TrimSpace(base)
 	repoHash := sha256.Sum256([]byte(repo))
@@ -44,48 +97,85 @@ func (h *Harness) createSessionWorktree(ctx context.Context, repo, sessionID str
 	path := filepath.Join(parent, sessionID)
 	prospective, err := resolveProspectivePath(path)
 	if err != nil {
-		return "", "", "", err
+		return taskWorktree{}, err
 	}
 	if err := ensureOutsideRepository(repo, prospective); err != nil {
-		return "", "", "", err
+		return taskWorktree{}, err
 	}
 	if err := os.MkdirAll(parent, 0700); err != nil {
-		return "", "", "", fmt.Errorf("Create task worktree directory: %w", err)
+		return taskWorktree{}, fmt.Errorf("Create task worktree directory: %w", err)
 	}
 	parent, err = filepath.EvalSymlinks(parent)
 	if err != nil {
-		return "", "", "", fmt.Errorf("Resolve task worktree directory: %w", err)
+		return taskWorktree{}, fmt.Errorf("Resolve task worktree directory: %w", err)
 	}
 	path = filepath.Join(parent, sessionID)
 	if err := ensureOutsideRepository(repo, path); err != nil {
-		return "", "", "", err
+		return taskWorktree{}, err
 	}
 	if _, err := os.Lstat(path); err == nil {
-		return "", "", "", errors.New("Task worktree path already exists")
+		return taskWorktree{}, errors.New("Task worktree path already exists")
 	} else if !os.IsNotExist(err) {
-		return "", "", "", err
+		return taskWorktree{}, err
 	}
-	branch := "hunklo/task-" + sessionID[:12]
-	branches, err := gitWithContext(ctx, 2*time.Minute, repo, "for-each-ref", "--format=%(refname)", "refs/heads/"+branch)
+	branch, err := createTaskBranch(ctx, repo, title, sessionID, base)
 	if err != nil {
-		return "", "", "", err
+		return taskWorktree{}, err
 	}
-	if strings.TrimSpace(branches) != "" {
-		return "", "", "", errors.New("Task branch already exists")
-	}
-	if _, err := gitWithContext(ctx, 2*time.Minute, repo, "worktree", "add", "-b", branch, path, base); err != nil {
+	if _, err := gitWithContext(ctx, 2*time.Minute, repo, "worktree", "add", path, branch); err != nil {
 		if cleanupErr := cleanupCreatedWorktree(repo, path, branch, base); cleanupErr != nil {
-			return "", "", "", fmt.Errorf("Create task worktree: %v; task files remain at %s: %w", err, path, cleanupErr)
+			return taskWorktree{}, fmt.Errorf("Create task worktree: %v; task files remain at %s: %w", err, path, cleanupErr)
 		}
-		return "", "", "", fmt.Errorf("Create task worktree: %w", err)
+		return taskWorktree{}, fmt.Errorf("Create task worktree: %w", err)
 	}
 	if err := validateTaskWorktreeContext(ctx, repo, path, branch, base); err != nil {
 		if cleanupErr := cleanupCreatedWorktree(repo, path, branch, base); cleanupErr != nil {
-			return "", "", "", fmt.Errorf("%v; task files remain at %s: %w", err, path, cleanupErr)
+			return taskWorktree{}, fmt.Errorf("%v; task files remain at %s: %w", err, path, cleanupErr)
 		}
-		return "", "", "", err
+		return taskWorktree{}, err
 	}
-	return path, branch, base, nil
+	return taskWorktree{path, branch, base, target}, nil
+}
+
+func createTaskBranch(ctx context.Context, repo, title, sessionID, base string) (string, error) {
+	slug := taskBranchSlug(title)
+	startLength := 4
+	if slug == "" {
+		slug = "task"
+		startLength = 12
+	}
+	if len(sessionID) < startLength {
+		return "", errors.New("Task ID is too short to create a branch")
+	}
+	worktrees, err := gitWithContext(ctx, 2*time.Minute, repo, "worktree", "list", "--porcelain", "-z")
+	if err != nil {
+		return "", err
+	}
+	for idLength := startLength; idLength <= len(sessionID); idLength++ {
+		branch := "hunklo/" + slug + "-" + sessionID[:idLength]
+		ref := "refs/heads/" + branch
+		if strings.Contains(worktrees, "\x00branch "+ref+"\x00") {
+			continue
+		}
+		if _, err := gitWithContext(ctx, 2*time.Minute, repo, "check-ref-format", "--branch", branch); err != nil {
+			return "", fmt.Errorf("Invalid task branch name: %w", err)
+		}
+		if _, err := gitWithContext(ctx, 2*time.Minute, repo, "symbolic-ref", "--quiet", ref); err == nil {
+			continue
+		}
+		_, reserveErr := gitWithContext(ctx, 2*time.Minute, repo, "update-ref", "--no-deref", ref, base, "")
+		if reserveErr == nil {
+			return branch, nil
+		}
+		branches, err := gitWithContext(ctx, 2*time.Minute, repo, "for-each-ref", "--format=%(refname)", ref)
+		if err != nil {
+			return "", err
+		}
+		if strings.TrimSpace(branches) == "" {
+			return "", fmt.Errorf("Create task branch: %w", reserveErr)
+		}
+	}
+	return "", errors.New("Could not find an available task branch name")
 }
 
 func validateTaskWorktree(repo, path, branch, base string) error {

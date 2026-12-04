@@ -28,6 +28,7 @@ type reviewReadCache struct {
 }
 
 type reviewInputs struct {
+	conflicts map[string]conflictFile
 	root      string
 	gitDir    string
 	branch    string
@@ -116,6 +117,12 @@ func readReviewInputs(repo string, publish bool) (reviewInputs, error) {
 			}
 			if parts := strings.SplitN(line, " ", fields); len(parts) == fields {
 				path = parts[fields-1]
+				if publish && line[0] == 'u' {
+					if v.conflicts == nil {
+						v.conflicts = make(map[string]conflictFile)
+					}
+					v.conflicts[path] = conflictFromStatus(parts)
+				}
 			}
 		}
 		if path != "" {
