@@ -1,0 +1,140 @@
+package usage
+
+import (
+	"encoding/json"
+	"slices"
+	"sync"
+	"time"
+)
+
+type Window struct {
+	Plan       string  `json:"-"`
+	Label      string  `json:"label,omitempty"`
+	Group      string  `json:"group,omitempty"`
+	WindowName string  `json:"windowName,omitempty"`
+	Used       float64 `json:"usedPercent"`
+	Minutes    int     `json:"windowDurationMins"`
+	Reset      int64   `json:"resetsAt"`
+}
+type Cache struct {
+	lastPoll map[string]time.Time
+	mu       sync.Mutex
+	entries  map[string]cachedUsage
+}
+
+type cachedUsage struct {
+	windows   []Window
+	updatedAt int64
+}
+
+func (c *Cache) Get(key string) []Window {
+	windows, _ := c.Snapshot(key)
+	return windows
+}
+func (c *Cache) Snapshot(key string) ([]Window, int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entry := c.entries[key]
+	return slices.Clone(entry.windows), entry.updatedAt
+}
+func (c *Cache) Put(key string, windows []Window) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = map[string]cachedUsage{}
+	}
+	changed := !slices.Equal(c.entries[key].windows, windows)
+	c.entries[key] = cachedUsage{windows: slices.Clone(windows), updatedAt: time.Now().UnixMilli()}
+	return changed
+}
+func ParseCodex(raw json.RawMessage) []Window {
+	var p struct {
+		RateLimits struct {
+			Primary, Secondary *Window
+			PlanType           string
+		}
+	}
+	if json.Unmarshal(raw, &p) != nil {
+		return nil
+	}
+	var windows []Window
+	for _, w := range []*Window{p.RateLimits.Primary, p.RateLimits.Secondary} {
+		if w != nil && w.Used >= 0 && w.Used <= 100 {
+			w.Plan = p.RateLimits.PlanType
+			windows = append(windows, *w)
+		}
+	}
+	return windows
+}
+func ParseClaude(raw json.RawMessage) []Window {
+	var info struct {
+		RateLimitType string
+		Utilization   *float64
+		ResetsAt      int64
+		Status        string
+	}
+	if json.Unmarshal(raw, &info) != nil {
+		return nil
+	}
+	minutes := map[string]int{"five_hour": 300, "seven_day": 10080}[info.RateLimitType]
+	if minutes == 0 {
+		return nil
+	}
+	used := 100.
+	if info.Utilization != nil {
+		if *info.Utilization < 0 || *info.Utilization > 1 {
+			return nil
+		}
+		used = *info.Utilization * 100
+	} else if info.Status != "rejected" {
+		return nil
+	}
+	return []Window{{Used: used, Minutes: minutes, Reset: info.ResetsAt}}
+}
+
+func (c *Cache) MergeClaude(key string, window Window) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = map[string]cachedUsage{}
+	}
+	entry := c.entries[key]
+	entry.updatedAt = time.Now().UnixMilli()
+	windows := entry.windows
+	i := slices.IndexFunc(windows, func(w Window) bool { return w.Minutes == window.Minutes })
+	if i < 0 {
+		windows = append(windows, window)
+	} else {
+		if windows[i] == window {
+			c.entries[key] = entry
+			return false
+		}
+		windows[i] = window
+	}
+	slices.SortFunc(windows, func(a, b Window) int { return a.Minutes - b.Minutes })
+	entry.windows = windows
+	c.entries[key] = entry
+	return true
+}
+func (c *Cache) Reset(key string) int64 {
+	var reset int64
+	for _, w := range c.Get(key) {
+		if w.Used >= 100 {
+			reset = max(reset, w.Reset)
+		}
+	}
+	return reset
+}
+
+func (c *Cache) StartPoll(key string, interval time.Duration) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if time.Since(c.lastPoll[key]) < interval {
+		return false
+	}
+	if c.lastPoll == nil {
+		c.lastPoll = map[string]time.Time{}
+	}
+	c.lastPoll[key] = time.Now()
+	return true
+}

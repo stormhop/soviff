@@ -1,6 +1,9 @@
 package model
 
 type Provider struct {
+	ExtraArgs    []string             `json:"extraArgs"`
+	Env          map[string]string    `json:"env,omitempty"`
+	Effort       string               `json:"effort"`
 	Args         []string             `json:"args,omitempty"`
 	LoginArgs    []string             `json:"loginArgs,omitempty"`
 	ID           string               `json:"id"`
@@ -17,8 +20,10 @@ type Provider struct {
 }
 
 type AgentRequest struct {
-	Cwd       string            `json:"cwd,omitempty"`
-	Provider  string            `json:"provider"`
-	Providers []Provider        `json:"providers"`
-	Keys      map[string]string `json:"keys"`
+	Model          string            `json:"model,omitempty"`
+	PermissionMode string            `json:"permissionMode,omitempty"`
+	Cwd            string            `json:"cwd,omitempty"`
+	Provider       string            `json:"provider"`
+	Providers      []Provider        `json:"providers"`
+	Keys           map[string]string `json:"keys"`
 }
