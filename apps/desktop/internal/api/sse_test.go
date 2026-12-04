@@ -60,7 +60,7 @@ func TestSSEReplayAndLivePush(t *testing.T) {
 	srv := httptest.NewServer(a)
 	defer srv.Close()
 
-	th, err := h.CreateThread(ThreadCreateRequest{Repo: d, Title: "First"})
+	th, err := h.createLegacyTestThread(legacyThreadFixture{Repo: d, Title: "First"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestSSELastEventIDAndOrigin(t *testing.T) {
 	}
 
 	d := repo(t)
-	th, err := h.CreateThread(ThreadCreateRequest{Repo: d, Title: "A"})
+	th, err := h.createLegacyTestThread(legacyThreadFixture{Repo: d, Title: "A"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,6 +133,48 @@ func TestSSELastEventIDAndOrigin(t *testing.T) {
 	got := readSSEEvents(t, resp, 1, 3*time.Second)
 	if got[0].Seq != 2 {
 		t.Fatalf("expected Last-Event-ID replay seq=2, got %+v", got[0])
+	}
+}
+
+func TestSSENoSinceStartsAtLatestSeq(t *testing.T) {
+	d := repo(t)
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Store: h.store, Harness: h}
+	defer a.Close()
+
+	deleted, err := h.createLegacyTestThread(legacyThreadFixture{Repo: d, Title: "Deleted"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.DeleteThread(deleted.ID); err != nil {
+		t.Fatal(err)
+	}
+	live, err := h.createLegacyTestThread(legacyThreadFixture{Repo: d, Title: "Before"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	srv := httptest.NewServer(a)
+	defer srv.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/events", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		_, _ = h.RenameThread(live.ID, "After")
+	}()
+
+	got := readSSEEvents(t, resp, 1, 3*time.Second)
+	if got[0].ThreadID != live.ID || got[0].Type != model.EventThreadUpdated {
+		t.Fatalf("expected only live event for %s, got %+v", live.ID, got[0])
 	}
 }
 

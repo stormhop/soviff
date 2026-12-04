@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stormhop/hunklo/apps/desktop/internal/workspaces"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -125,7 +126,7 @@ func waitThread(t *testing.T, h *Harness, id string) ThreadSnapshot {
 		if err != nil {
 			t.Fatal(err)
 		}
-		afterCheckpointSaved := len(snap.Turns) == 0 || snap.Turns[len(snap.Turns)-1].CheckpointAfter != ""
+		afterCheckpointSaved := !h.currentAppSettings().Checkpoints.Enabled || len(snap.Turns) == 0 || snap.Turns[len(snap.Turns)-1].CheckpointAfter != ""
 		if snap.Thread.Status != model.ThreadRunning && snap.Thread.Status != model.ThreadStarting && afterCheckpointSaved {
 			return snap
 		}
@@ -138,6 +139,7 @@ func waitThread(t *testing.T, h *Harness, id string) ThreadSnapshot {
 func TestThreadCheckpointsAndRevertLifecycle(t *testing.T) {
 	repoPath := repo(t)
 	h := NewHarness(&Store{Dir: t.TempDir()})
+	enableTestCheckpoints(t, h)
 	defer h.Close()
 	adapter := &checkpointTestAdapter{}
 	h.adapters["fake"] = adapter
@@ -249,6 +251,7 @@ func TestCheckpointSaveFailureIsRecordedWithoutRetry(t *testing.T) {
 	repoPath := repo(t)
 	adapter := &checkpointTestAdapter{breakCheckpoint: true}
 	h := NewHarness(&Store{Dir: t.TempDir()})
+	enableTestCheckpoints(t, h)
 	defer h.Close()
 	h.adapters["fake"] = adapter
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"}}}); err != nil {
@@ -316,6 +319,7 @@ func TestTurnCompletionFailureSkipsCheckpointAndQueuedLaunch(t *testing.T) {
 	repoPath := repo(t)
 	adapter := &checkpointTestAdapter{}
 	h := NewHarness(&Store{Dir: t.TempDir()})
+	enableTestCheckpoints(t, h)
 	defer h.Close()
 	h.adapters["fake"] = adapter
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"}}}); err != nil {
@@ -507,11 +511,10 @@ func TestAPIAgentsEditAndResume(t *testing.T) {
 				t.Fatalf("API edit path was not persisted: %+v", persisted.Items)
 			}
 			providers, _ := h2.Providers()
-			if providers[0].HasKey {
-				t.Fatal("API key survived restart")
-			}
-			if providers[0].Ready != (kind == "openai-compatible") {
-				t.Fatalf("unexpected readiness after restart: %+v", providers[0])
+			for _, restored := range providers {
+				if !localAgent(restored) || restored.HasKey {
+					t.Fatalf("restored retired provider: %+v", restored)
+				}
 			}
 			if err := h2.Configure(AgentRequest{Providers: []Provider{p}, Keys: map[string]string{kind: "test-secret"}}); err != nil {
 				t.Fatal(err)
@@ -768,6 +771,7 @@ done
 				t.Fatal(err)
 			}
 			h := NewHarness(&Store{Dir: t.TempDir()})
+			trustTestProject(t, h, d)
 			defer h.Close()
 			if err := h.Configure(AgentRequest{Providers: []Provider{{ID: kind, Name: kind, Kind: kind, Binary: bin}}}); err != nil {
 				t.Fatal(err)
@@ -848,6 +852,7 @@ func TestIsolatedTaskWorktreeAndResume(t *testing.T) {
 	}
 	store := &Store{Dir: t.TempDir()}
 	h := NewHarness(store)
+	trustTestProject(t, h, source)
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
 		h.Close()
 		t.Fatal(err)
@@ -857,7 +862,7 @@ func TestIsolatedTaskWorktreeAndResume(t *testing.T) {
 		h.Close()
 		t.Fatal(err)
 	}
-	if started.Thread.Repo != sourceRoot || started.Thread.Worktree == "" || started.Thread.Branch == "" || started.Thread.BaseCommit != base {
+	if started.Thread.Repo != sourceRoot || started.Thread.Worktree == "" || started.Thread.Branch == "" || started.Thread.BaseCommit != base || started.Thread.TargetBranch != "main" {
 		h.Close()
 		t.Fatalf("incomplete isolated thread metadata: %+v", started.Thread)
 	}
@@ -938,6 +943,7 @@ func TestIsolatedTaskUsesRepositoryWithCustomRemoteName(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: t.TempDir()})
+	trustTestProject(t, h, source)
 	defer h.Close()
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
 		t.Fatal(err)
@@ -968,6 +974,7 @@ func TestIsolatedTaskRejectsStoreSymlinkIntoSourceRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: storeDir})
+	trustTestProject(t, h, source)
 	defer h.Close()
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
 		t.Fatal(err)
@@ -997,6 +1004,7 @@ func TestIsolatedTaskPreservesPostCheckoutHookChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: t.TempDir()})
+	trustTestProject(t, h, source)
 	defer h.Close()
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
 		t.Fatal(err)
@@ -1029,6 +1037,7 @@ func TestIsolatedTaskPreservesCommitFromFailedPostCheckoutHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: t.TempDir()})
+	trustTestProject(t, h, source)
 	defer h.Close()
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
 		t.Fatal(err)
@@ -1066,6 +1075,7 @@ func TestSlowWorktreePreparationDoesNotBlockHarnessAndCloseWaits(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: storeDir})
+	trustTestProject(t, h, source)
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
 		h.Close()
 		t.Fatal(err)
@@ -1142,6 +1152,7 @@ func TestCLIFileActivityPathsAreCanonicalAndPersisted(t *testing.T) {
 	d := repo(t)
 	store := &Store{Dir: t.TempDir()}
 	h := NewHarness(store)
+	trustTestProject(t, h, d)
 	outside := filepath.Join(t.TempDir(), "outside.txt")
 	codexEvent := string(rawMessage(map[string]any{
 		"type": "item.completed",
@@ -1211,6 +1222,7 @@ func TestCLICancelKillsProcessGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := NewHarness(&Store{Dir: t.TempDir()})
+	trustTestProject(t, h, d)
 	defer h.Close()
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "cli", Name: "CLI", Kind: "codex", Binary: bin}}}); err != nil {
 		t.Fatal(err)
@@ -1298,7 +1310,7 @@ func TestAgentModelsReturnsStructuredProviderFailure(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if recorder.Code != http.StatusOK || result.OK || !strings.Contains(result.Detail, "Enter an API key") || result.Models == nil {
+	if recorder.Code == http.StatusOK || !strings.Contains(recorder.Body.String(), "Choose an installed coding agent") {
 		t.Fatalf("status %d result %+v", recorder.Code, result)
 	}
 }
@@ -1316,7 +1328,7 @@ func TestAgentCheckProviderReturnsStructuredFailure(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if recorder.Code != http.StatusOK || result.OK || !strings.Contains(result.Detail, "Enter an API key") || result.Models == nil {
+	if recorder.Code == http.StatusOK || !strings.Contains(recorder.Body.String(), "Choose an installed coding agent") {
 		t.Fatalf("status %d result %+v", recorder.Code, result)
 	}
 }
@@ -1338,6 +1350,7 @@ func TestAgentRecoveryAndReportedFailure(t *testing.T) {
 	h0.Close()
 
 	h := NewHarness(store)
+	trustTestProject(t, h, d)
 	s, err := h.GetThread("interrupted")
 	if err != nil || s.Thread.Status != model.ThreadStopped || s.Thread.RemoteID != "provider-session" {
 		h.Close()
@@ -1376,8 +1389,11 @@ func TestCLIModeSandboxAndPermissions(t *testing.T) {
 		{"codex", "plan", `sandbox_mode="read-only"`},
 		{"codex", "full", `sandbox_mode="danger-full-access"`},
 		{"claude", "plan", "plan"},
-		{"claude", "auto", "acceptEdits"},
-		{"claude", "full", "bypassPermissions"},
+		{"claude", "auto", "auto"},
+		{"claude", "ask", "--permission-mode\ndefault"},
+		{"claude", "own", "--input-format"},
+		{"claude", "accept-edits", "acceptEdits"},
+		{"claude", "full-access", "--dangerously-skip-permissions"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.kind+"_"+tc.mode, func(t *testing.T) {
@@ -1395,6 +1411,7 @@ printf '%s\n' '{"type":"result","result":"ok","is_error":false}'
 				t.Fatal(err)
 			}
 			h := NewHarness(&Store{Dir: t.TempDir()})
+			trustTestProject(t, h, d)
 			defer h.Close()
 			if err := h.Configure(AgentRequest{Providers: []Provider{{ID: tc.kind, Name: tc.kind, Kind: tc.kind, Binary: bin}}}); err != nil {
 				t.Fatal(err)
@@ -1413,7 +1430,10 @@ printf '%s\n' '{"type":"result","result":"ok","is_error":false}'
 			if !strings.Contains(string(args), tc.want) {
 				t.Fatalf("expected %q in CLI args, got:\n%s", tc.want, string(args))
 			}
-			if tc.kind == "claude" && tc.mode == "full" && !strings.Contains(string(args), "Bash") {
+			if tc.mode == "own" && (strings.Contains(string(args), "--permission-mode") || strings.Contains(string(args), "--dangerously-skip-permissions")) {
+				t.Fatal(string(args))
+			}
+			if tc.kind == "claude" && tc.mode == "full-access" && !strings.Contains(string(args), "Bash") {
 				t.Fatalf("expected Bash tool in claude full mode, got:\n%s", string(args))
 			}
 			if tc.kind == "claude" && (!strings.Contains(string(args), "--permission-prompt-tool") || !strings.Contains(string(args), "mcp__hunklo_permission__approve") || !strings.Contains(string(args), "--mcp-config")) {
@@ -1434,6 +1454,7 @@ func TestRevertWithoutProviderRollbackPreservesFiles(t *testing.T) {
 	}))
 	defer server.Close()
 	h := NewHarness(state)
+	enableTestCheckpoints(t, h)
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "test", Name: "Test", Kind: "openai-compatible", Model: "fixture", BaseURL: server.URL + "/v1"}}}); err != nil {
 		h.Close()
 		t.Fatal(err)
@@ -1459,5 +1480,50 @@ func TestRevertWithoutProviderRollbackPreservesFiles(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(d, "agent-created.bin"))
 	if err != nil || !bytes.Equal(data, []byte{0, 1, 2, 255}) || run(t, d, "ls-files", "--stage") != index || run(t, d, "status", "--porcelain=v2", "-z") != status {
 		t.Fatal("blocked revert modified repository", err)
+	}
+}
+
+func enableTestCheckpoints(t *testing.T, h *Harness) {
+	t.Helper()
+	if _, err := (&API{Harness: h}).SetSettings(rawMessage(map[string]any{"checkpoints": map[string]bool{"enabled": true}})); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func trustTestProject(t *testing.T, h *Harness, repo string) {
+	t.Helper()
+	root, err := Root(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := workspaces.Project(root, "git", time.Now())
+	if _, err := h.db.Project(p.ID); err != nil {
+		if err = h.db.AddProject(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := h.db.UpdateProject(p.ID, func(p *model.Project) error { p.AgentTrust = "trusted"; return nil }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNativeChatRequiresFolderTrust(t *testing.T) {
+	dir := repo(t)
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	root, err := Root(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"claude", "codex"} {
+		if err := h.checkChatTrust(kind, root, true); err == nil {
+			t.Fatal("untrusted", kind)
+		}
+	}
+	trustTestProject(t, h, dir)
+	for _, kind := range []string{"claude", "codex"} {
+		if err := h.checkChatTrust(kind, root, true); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

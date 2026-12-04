@@ -105,6 +105,7 @@ func TestAuditRollbackRestoresSafetySnapshot(t *testing.T) {
 	dir := repo(t)
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
+	enableTestCheckpoints(t, h)
 	adapter := &checkpointTestAdapter{}
 	h.adapters["fake"] = adapter
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"}}}); err != nil {
@@ -149,6 +150,7 @@ func TestAuditCheckpointExpiryPreservesTurnStats(t *testing.T) {
 	dir := repo(t)
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
+	enableTestCheckpoints(t, h)
 	h.adapters["fake"] = &checkpointTestAdapter{}
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"}}}); err != nil {
 		t.Fatal(err)

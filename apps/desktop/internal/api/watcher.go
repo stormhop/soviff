@@ -17,15 +17,16 @@ import (
 var watchVersionSeq atomic.Uint64
 
 const (
-	watchDebounce    = 120 * time.Millisecond
+	watchDebounce    = 150 * time.Millisecond
 	watchMaxDebounce = 400 * time.Millisecond
 	watchPollTimeout = 15 * time.Second
 	watchIdleExpiry  = 60 * time.Second
 )
 
 type WatchResult struct {
-	Version uint64 `json:"version"`
-	Changed bool   `json:"changed"`
+	Paths   []string `json:"paths,omitempty"`
+	Version uint64   `json:"version"`
+	Changed bool     `json:"changed"`
 }
 
 type platformWatch interface {
@@ -105,6 +106,9 @@ type repoWatcher struct {
 	watchRoot   string
 	watchGitDir string
 	onStop      func()
+	pending     map[string]bool
+	paths       []string
+	previous    uint64
 	rawCh       chan struct{}
 	stopCh      chan struct{}
 	doneCh      chan struct{}
@@ -157,6 +161,17 @@ func newRepoWatcher(root string, onStop func()) (*repoWatcher, error) {
 	}
 	osWatch, err := startPlatformWatch(paths, func(eventPaths []string) {
 		if w.hasRelevantEvent(eventPaths) {
+			w.mu.Lock()
+			if w.pending == nil {
+				w.pending = map[string]bool{}
+			}
+			for _, p := range eventPaths {
+				rel, e := filepath.Rel(w.watchRoot, p)
+				if e == nil && filepath.IsLocal(rel) && !shouldIgnoreWorktreePath(rel) && !strings.HasPrefix(rel, ".git/") {
+					w.pending[rel] = true
+				}
+			}
+			w.mu.Unlock()
 			w.signalRaw()
 		}
 	})
@@ -361,12 +376,33 @@ func (w *repoWatcher) loop() {
 }
 
 func (w *repoWatcher) checkAndNotify() {
+	w.mu.Lock()
+	pending := w.pending
+	w.pending = nil
+	w.mu.Unlock()
+	names := make([]string, 0, len(pending))
+	for name := range pending {
+		names = append(names, name)
+	}
+	if len(names) > 0 {
+		ignored, e := gitCommand(context.Background(), 3*time.Second, w.root, strings.NewReader(strings.Join(names, "\x00")+"\x00"), nil, "--no-literal-pathspecs", "check-ignore", "--stdin", "-z")
+		if e == nil {
+			for _, p := range strings.Split(ignored, "\x00") {
+				delete(pending, p)
+			}
+		}
+	}
 	fp := computeRepoFingerprint(w.root, w.gitDir)
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.stopped || fp == "" || fp == w.fingerprint {
+	if w.stopped || fp == "" || (fp == w.fingerprint && len(pending) == 0) {
 		return
 	}
+	w.paths = nil
+	for p := range pending {
+		w.paths = append(w.paths, p)
+	}
+	w.previous = w.version
 	w.fingerprint = fp
 	w.version = watchVersionSeq.Add(1)
 	close(w.notifyCh)
@@ -387,8 +423,12 @@ func (w *repoWatcher) wait(ctx context.Context, since uint64) (WatchResult, erro
 	}
 	if w.version != since {
 		v := w.version
+		paths := w.paths
+		if since != w.previous {
+			paths = []string{"."}
+		}
 		w.mu.Unlock()
-		return WatchResult{Version: v, Changed: true}, nil
+		return WatchResult{Version: v, Changed: true, Paths: paths}, nil
 	}
 	ch := w.notifyCh
 	w.activeWait++
@@ -408,12 +448,16 @@ func (w *repoWatcher) wait(ctx context.Context, since uint64) (WatchResult, erro
 	case <-ch:
 		w.mu.Lock()
 		v := w.version
+		paths := w.paths
+		if since != w.previous {
+			paths = []string{"."}
+		}
 		stopped := w.stopped
 		w.mu.Unlock()
 		if stopped {
 			return WatchResult{Version: v, Changed: false}, nil
 		}
-		return WatchResult{Version: v, Changed: v != since}, nil
+		return WatchResult{Version: v, Changed: v != since, Paths: paths}, nil
 	case <-timer.C:
 		w.mu.Lock()
 		v := w.version

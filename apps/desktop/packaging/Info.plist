@@ -3,7 +3,7 @@
 <plist version="1.0"><dict>
 <key>CFBundleName</key><string>Hunklo</string>
 <key>CFBundleDisplayName</key><string>Hunklo</string>
-<key>CFBundleExecutable</key><string>hunklo</string>
+<key>CFBundleExecutable</key><string>hunklo-desktop</string>
 <key>CFBundleIdentifier</key><string>dev.hunklo.app</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>

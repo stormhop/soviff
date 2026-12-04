@@ -1,0 +1,219 @@
+package api
+
+import (
+	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/hunklo/apps/desktop/internal/workspaces"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
+
+func TestRemovalLifecycle(t *testing.T) {
+	h, p := stageFourFixture(t)
+	makeTree := func(name, parent string) model.Workspace {
+		path := filepath.Join(t.TempDir(), name)
+		run(t, p.Path, "worktree", "add", "-b", name, path)
+		w := workspaces.Checkout(p, model.Thread{Worktree: path, Branch: name, Title: name})
+		w.ParentID = parent
+		if err := h.db.InsertWorkspace(w); err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	preview := func(ids []string, children bool) (Request, removalPlan) {
+		req := Request{IDs: ids, WithChildren: children}
+		value, err := h.removalRoute("workspace/delete/preview", req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan := value.(removalPlan)
+		req.LossToken = plan.Token
+		return req, plan
+	}
+	w := makeTree("losses", "")
+	run(t, w.Path, "commit", "--allow-empty", "-m", "unmerged")
+	write(t, w.Path, ".gitignore", "private\n")
+	write(t, w.Path, "private", "local secret")
+	req, plan := preview([]string{w.ID}, false)
+	row := plan.Rows[0]
+	if row.Ahead != 1 || len(row.Changes) != 1 || len(row.Ignored) != 1 || row.Unknown != "" {
+		t.Fatal(row)
+	}
+	if _, err := h.removalRoute("workspace/delete", req); err == nil {
+		t.Fatal("dirty checkout removed")
+	}
+	req, _ = preview(req.IDs, false)
+	req.ForceRemoval = true
+	value, err := h.removalRoute("workspace/delete", req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	branches := value.(map[string]any)["branches"].([]string)
+	if len(branches) != 1 || branches[0] != w.Branch {
+		t.Fatal(branches)
+	}
+	run(t, p.Path, "rev-parse", "--verify", "refs/heads/"+w.Branch)
+	if _, err = os.Stat(w.Path); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	w = makeTree("archive-test", "")
+	write(t, p.Path, "hunklo.yaml", "scripts: {archive: 'exit 1'}\n")
+	req, _ = preview([]string{w.ID}, false)
+	if _, err = h.removalRoute("workspace/archive", req); err == nil {
+		t.Fatal("failed script ignored")
+	}
+	if _, err = os.Stat(w.Path); err != nil {
+		t.Fatal(err)
+	}
+	write(t, p.Path, "hunklo.yaml", "scripts: {archive: 'test -f hello.go'}\n")
+	if _, err = h.removalRoute("workspace/archive", req); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.removalRoute("workspace/restore", Request{ID: w.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(filepath.Join(w.Path, "hello.go")); err != nil {
+		t.Fatal(err)
+	}
+	primary := workspaces.Checkout(p, model.Thread{})
+	chat, _, err := h.db.CreateThread(model.Thread{ID: "archive-history", Repo: p.Path, WorkspaceID: w.ID, Title: "History", Worktree: w.Path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, _ = preview([]string{w.ID}, false)
+	write(t, p.Path, "hunklo.yaml", "scripts: {archive: 'exit 1'}\n")
+	req.SkipHook = true
+	req.ID = w.ID
+	if _, err = h.removalRoute("workspace/archive", req); err != nil {
+		t.Fatal(err)
+	}
+	history, err := h.db.SearchChatsInScope(primary.ID, "project", "")
+	if err != nil || len(history) != 1 || history[0].ID != chat.ID || history[0].WorkspaceID != w.ID {
+		t.Fatal(history, err)
+	}
+	req, _ = preview([]string{w.ID}, false)
+	if _, err = h.removalRoute("workspace/delete", req); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := h.db.GetThread(chat.ID)
+	if err != nil || !snapshot.Thread.Archived {
+		t.Fatal(snapshot.Thread, err)
+	}
+	history, err = h.db.SearchChatsInScope(primary.ID, "project", "")
+	if err != nil || len(history) != 1 || history[0].ID != chat.ID || history[0].Folder != w.Path || history[0].WorkspaceID != "" {
+		t.Fatal(history, err)
+	}
+	private := makeTree("delete-chats", "")
+	_, _, err = h.db.CreateThread(model.Thread{ID: "deleted-chat", Repo: p.Path, WorkspaceID: private.ID, Worktree: private.Path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = (&API{Harness: h}).SetSettings([]byte(`{"deleteWorkspaceChats":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	req, _ = preview([]string{private.ID}, false)
+	if _, err = h.removalRoute("workspace/delete", req); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = h.db.GetThread("deleted-chat"); err == nil {
+		t.Fatal("chat still exists")
+	}
+	for _, cascade := range []bool{false, true} {
+		name := "keep"
+		if cascade {
+			name = "cascade"
+		}
+		parent := makeTree(name, "")
+		child := makeTree(name+"-child", parent.ID)
+		req, plan = preview([]string{parent.ID}, cascade)
+		if len(plan.Rows[len(plan.Rows)-1].Children) != 1 {
+			t.Fatal(plan)
+		}
+		if _, err = h.removalRoute("workspace/delete", req); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := h.db.Workspace(child.ID)
+		if cascade && err == nil || !cascade && (err != nil || saved.ParentID != "") {
+			t.Fatal(saved, err)
+		}
+	}
+	req, _ = preview([]string{primary.ID}, false)
+	for _, route := range []string{"workspace/delete", "workspace/archive"} {
+		if _, err = h.removalRoute(route, req); err == nil {
+			t.Fatal(route)
+		}
+	}
+}
+func TestCleanupRules(t *testing.T) {
+	now := time.Now()
+	r := workspaces.RemovalPreview{Workspace: model.Workspace{Kind: "worktree", LastActivityAt: now.AddDate(0, 0, -30), Review: &model.HostedReview{State: "MERGED"}}}
+	if !r.Eligible(30, now) || r.Eligible(31, now) {
+		t.Fatal(r)
+	}
+	for _, change := range []func(*workspaces.RemovalPreview){
+		func(r *workspaces.RemovalPreview) { r.Blockers = []string{"Unsaved editor buffer"} },
+		func(r *workspaces.RemovalPreview) { r.Ignored = []string{".env"} },
+		func(r *workspaces.RemovalPreview) { r.Workspace.Review = nil },
+		func(r *workspaces.RemovalPreview) { r.Unknown = "Git unknown" },
+		func(r *workspaces.RemovalPreview) { r.Ahead = 1 },
+		func(r *workspaces.RemovalPreview) { r.Children = []string{"child"} },
+	} {
+		candidate := r
+		change(&candidate)
+		if candidate.Eligible(7, now) {
+			t.Fatal(candidate)
+		}
+	}
+}
+
+func TestCleanupPreviewAndStartup(t *testing.T) {
+	h, p := stageFourFixture(t)
+	old := time.Now().UTC().AddDate(0, 0, -45)
+	makeCandidate := func(name string) model.Workspace {
+		path := filepath.Join(t.TempDir(), name)
+		run(t, p.Path, "worktree", "add", "-b", name, path)
+		w := workspaces.Checkout(p, model.Thread{Worktree: path, Branch: name, Title: name, CreatedAt: old, UpdatedAt: old})
+		w.Review = &model.HostedReview{State: "Merged", Number: 1}
+		if err := h.db.InsertWorkspace(w); err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	eligible := makeCandidate("eligible")
+	pinned := makeCandidate("pinned")
+	if _, err := h.db.UpdateWorkspace(pinned.ID, func(w *model.Workspace) error { w.IsPinned = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	blocked := makeCandidate("local-files")
+	write(t, blocked.Path, "notes", "local")
+	result, err := h.removalRoute("workspace/cleanup/preview", Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := result.(removalPlan).Rows
+	if len(rows) != 1 || rows[0].Workspace.ID != eligible.ID {
+		t.Fatal(rows)
+	}
+	if _, err = (&API{Harness: h}).SetSettings([]byte(`{"autoCleanup":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	h.Close()
+	reopened := NewHarness(h.store)
+	defer reopened.Close()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err = reopened.db.Workspace(eligible.ID); err != nil {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if _, err = os.Stat(eligible.Path); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	for _, w := range []model.Workspace{pinned, blocked} {
+		if _, err = os.Stat(w.Path); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

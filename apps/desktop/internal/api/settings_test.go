@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 )
@@ -43,7 +45,7 @@ func TestSettingsGetSetAndMenuSync(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &initial); err != nil {
 		t.Fatal(err)
 	}
-	if initial.Mode != "auto" || initial.ThemeMode != "dark" || initial.DefaultEditor != "goland" {
+	if initial.Mode != "auto" || initial.ThemeMode != "system" || initial.DefaultEditor != "goland" {
 		t.Fatalf("unexpected defaults: %+v", initial)
 	}
 
@@ -88,5 +90,65 @@ func TestSettingsGetSetAndMenuSync(t *testing.T) {
 	}
 	if len(synced) != 1 || synced[0].ID != "new-thread" {
 		t.Fatalf("synced menu = %+v", synced)
+	}
+}
+
+func TestGlobalSettingsStoredBeforeSettingsScreen(t *testing.T) {
+	st := &Store{Dir: t.TempDir()}
+	h := NewHarness(st)
+	defer h.Close()
+	a := &API{Store: st, Harness: h}
+	if err := h.DB().SetSetting(appSettingsKey, `{"themeMode":"light","worktree":true}`); err != nil {
+		t.Fatal(err)
+	}
+	s, err := a.GetSettings()
+	if err != nil || s.ThemeMode != "light" || !s.Worktree || s.AgentPermissionDefault != "full-access" || !s.AgentWorkspaceTrustEnabled || s.GeneratedChatTitles || s.CleanupMerged || s.CleanupInactiveDays != 30 || s.CleanupUnchangedDays != 1 || s.TerminalShortcutPolicy != "hunklo-first" {
+		t.Fatalf("Read settings: %+v %v", s, err)
+	}
+	s, err = a.SetSettings(json.RawMessage(`{"agentDefaultArgs":{"codex":"--sandbox danger-full-access --model 'one two' -c approval_policy=never --full-auto -sread-only -capprovals_reviewer=user"},"shortcutOverrides":{"test":[["mod","r"]]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	words, err := cleanAgentArguments("codex", s.AgentDefaultArgs["codex"])
+	if err != nil || !reflect.DeepEqual(words, []string{"--model", "one two"}) {
+		t.Fatalf("Arguments: %v %v", words, err)
+	}
+	s, err = a.SetSettings(json.RawMessage(`{"shortcutOverrides":{}}`))
+	if err != nil || len(s.ShortcutOverrides) != 0 || !s.Worktree {
+		t.Fatalf("Reset: %+v %v", s, err)
+	}
+	if _, err = a.SetSettings(json.RawMessage(`{"cleanupInactiveDays":0}`)); err == nil {
+		t.Fatal("Accepted invalid interval")
+	}
+}
+
+func TestSettingsCLILinkOwnership(t *testing.T) {
+	home := t.TempDir()
+	bin := filepath.Join(home, ".local", "bin")
+	exe := filepath.Join(home, "Hunklo")
+	call := func(route string) (map[string]any, error) {
+		return settingsCLILink("settings/cli/"+route, exe, home, []string{bin})
+	}
+	for range 2 {
+		state, err := call("register")
+		if err != nil || state["installed"] != true || state["inPath"] != true {
+			t.Fatalf("register: %v %v", state, err)
+		}
+	}
+	if _, err := call("remove"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(bin, "hunklo")
+	if err := os.WriteFile(path, []byte("existing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call("register"); err == nil {
+		t.Fatal("Replaced existing command")
+	}
+	if _, err := call("remove"); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "existing" {
+		t.Fatal("Foreign command changed")
 	}
 }

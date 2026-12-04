@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -31,7 +32,7 @@ func loginCommand(provider Provider) (string, []string, error) {
 	case "claude":
 		args = []string{"auth", "login"}
 	default:
-		return "", nil, errors.New("Select Codex CLI or Claude Code to sign in")
+		return "", nil, errors.New("Select a coding agent to sign in")
 	}
 	binary, err := executable(provider.Binary)
 	if err != nil {
@@ -52,6 +53,37 @@ func (h *Harness) savedProvider(id string) (Provider, error) {
 	return Provider{}, errors.New("Choose a saved provider")
 }
 
+func (h *Harness) profileEnvironment(p Provider) ([]string, error) {
+	kind := p.Kind
+	if isAntigravity(p) {
+		kind = "antigravity"
+	}
+	if h.db == nil || kind != "codex" && kind != "claude" && kind != "antigravity" {
+		return nil, nil
+	}
+	c, err := h.accountCatalog()
+	if err != nil {
+		return nil, err
+	}
+	env, _, err := c.Environment(h.store.Dir, kind, nil)
+	return env, err
+}
+
+func (h *Harness) withProfileEnvironment(p Provider) (Provider, error) {
+	overrides, err := h.profileEnvironment(p)
+	if err != nil || len(overrides) == 0 {
+		return p, err
+	}
+	env := map[string]string{}
+	maps.Copy(env, p.Env)
+	for _, v := range overrides {
+		key, value, _ := strings.Cut(v, "=")
+		env[key] = value
+	}
+	p.Env = env
+	return p, nil
+}
+
 func (h *Harness) BrowserSignIn(parent context.Context, id, method string, terminal provider.TerminalLogin) (ProviderCheck, error) {
 	selected, err := h.savedProvider(id)
 	if err != nil {
@@ -65,7 +97,11 @@ func (h *Harness) BrowserSignIn(parent context.Context, id, method string, termi
 		defer cancel()
 		stop := context.AfterFunc(h.ctx, cancel)
 		defer stop()
-		return checkACP(ctx, selected, method, terminal)
+		return h.checkACP(ctx, selected, method, terminal, false)
+	}
+	selected, err = h.withProfileEnvironment(selected)
+	if err != nil {
+		return ProviderCheck{}, err
 	}
 	binary, args, err := loginCommand(selected)
 	if err != nil {
@@ -76,7 +112,7 @@ func (h *Harness) BrowserSignIn(parent context.Context, id, method string, termi
 	stop := context.AfterFunc(h.ctx, cancel)
 	defer stop()
 	cmd := exec.CommandContext(ctx, binary, args...)
-	cmd.Env = cliEnvironment()
+	cmd.Env = providerCLIEnvironment(selected)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	if err := cmd.Run(); err != nil {
@@ -100,6 +136,8 @@ type modelServiceTier struct {
 }
 
 type modelOptions struct {
+	DisplayName               string             `json:"displayName,omitempty"`
+	Description               string             `json:"description,omitempty"`
 	SupportedReasoningEfforts []reasoningOption  `json:"supportedReasoningEfforts,omitempty"`
 	DefaultReasoningEffort    string             `json:"defaultReasoningEffort,omitempty"`
 	ServiceTiers              []modelServiceTier `json:"serviceTiers,omitempty"`
@@ -107,6 +145,7 @@ type modelOptions struct {
 }
 
 type ProviderCheck struct {
+	ClaudeAuto            bool                     `json:"claudeAuto,omitempty"`
 	ModelOptions          map[string]modelOptions  `json:"modelOptions,omitempty"`
 	DefaultModel          string                   `json:"defaultModel,omitempty"`
 	ConfiguredServiceTier string                   `json:"configuredServiceTier,omitempty"`
@@ -169,13 +208,32 @@ func providerModelsURL(base string) (string, error) {
 	return u.String(), nil
 }
 
-func checkACP(ctx context.Context, p Provider, method string, terminal provider.TerminalLogin) (ProviderCheck, error) {
+func (h *Harness) checkACP(ctx context.Context, p Provider, method string, terminal provider.TerminalLogin, models bool) (ProviderCheck, error) {
 	path, err := executable(p.Binary)
 	if err != nil {
 		return ProviderCheck{Detail: err.Error()}, nil
 	}
-	setup, err := provider.InspectACP(ctx, provider.SessionConfig{Binary: path, Args: p.Args, Env: cliEnvironment()}, method, terminal)
+	overrides, err := h.profileEnvironment(p)
+	if err != nil {
+		return ProviderCheck{}, err
+	}
+	env := append(providerCLIEnvironment(p), overrides...)
+	if len(overrides) > 0 && terminal != nil {
+		open := terminal
+		terminal = func(ctx context.Context, binary string, args []string) error {
+			return open(ctx, "/usr/bin/env", append(append(overrides, binary), args...))
+		}
+	}
+	setup, err := provider.InspectACP(ctx, provider.SessionConfig{Binary: path, Args: append(append([]string{}, p.Args...), p.ExtraArgs...), Env: env, Antigravity: isAntigravity(p)}, method, terminal, models)
 	result := ProviderCheck{Executable: path, AuthMethods: setup.Methods, Models: setup.Models, SignInRequired: setup.NeedsLogin, TerminalOpened: setup.TerminalOpened}
+	result.DefaultModel = setup.DefaultModel
+	result.ModelOptions = map[string]modelOptions{}
+	for id, name := range setup.ModelNames {
+		result.ModelOptions[id] = modelOptions{DisplayName: name}
+	}
+	if len(setup.Efforts) > 0 {
+		result.EffortByModel = map[string][]string{setup.DefaultModel: setup.Efforts}
+	}
 	switch {
 	case err != nil:
 		result.Detail = err.Error()
@@ -216,7 +274,7 @@ func (h *Harness) CheckProvider(parent context.Context, req AgentRequest) (Provi
 		if err != nil || saved.Kind != "acp" {
 			return ProviderCheck{}, errors.New("Save this ACP provider before checking it")
 		}
-		return checkACP(ctx, saved, "", nil)
+		return h.checkACP(ctx, saved, "", nil, false)
 	}
 	if p.Kind == "fake" {
 		path, err := executable(p.Binary)
@@ -226,6 +284,11 @@ func (h *Harness) CheckProvider(parent context.Context, req AgentRequest) (Provi
 		return ProviderCheck{OK: true, Detail: fmt.Sprintf("%s is ready.", p.Name), Models: []string{"fake-pro"}, Executable: path}, nil
 	}
 	if p.Kind == "codex" || p.Kind == "claude" {
+		var err error
+		p, err = h.withProfileEnvironment(p)
+		if err != nil {
+			return ProviderCheck{}, err
+		}
 		path, err := executable(p.Binary)
 		if err != nil {
 			return ProviderCheck{Detail: err.Error(), Models: []string{}}, nil
@@ -241,7 +304,7 @@ func (h *Harness) CheckProvider(parent context.Context, req AgentRequest) (Provi
 		cmd.Stdout = &output
 		cmd.Stderr = &diagnostic
 		cmd.WaitDelay = time.Second
-		cmd.Env = cliEnvironment()
+		cmd.Env = providerCLIEnvironment(p)
 		runErr := cmd.Run()
 		var claudeSignedIn *bool
 		claudeStatusSupported := false
@@ -253,19 +316,19 @@ func (h *Harness) CheckProvider(parent context.Context, req AgentRequest) (Provi
 				if parent.Err() != nil {
 					return ProviderCheck{Detail: "The sign-in check was cancelled.", Models: []string{}, Executable: path}, nil
 				}
-				return ProviderCheck{Detail: fmt.Sprintf("%s sign-in check timed out. Verify the CLI version and sign-in.", p.Name), Models: []string{}, Executable: path}, nil
+				return ProviderCheck{Detail: fmt.Sprintf("%s sign-in check timed out. Check your installed version and sign-in.", p.Name), Models: []string{}, Executable: path}, nil
 			}
 			if p.Kind == "claude" && claudeStatusSupported && claudeSignedIn != nil && !*claudeSignedIn {
 				return ProviderCheck{SignInRequired: true, Detail: "Claude Code is not signed in. Run claude auth login and check again.", Models: []string{}, Executable: path}, nil
 			}
 			if p.Kind == "codex" && (strings.EqualFold(strings.TrimSpace(string(output.data)), "Not logged in") || strings.EqualFold(strings.TrimSpace(string(diagnostic.data)), "Not logged in")) {
-				return ProviderCheck{SignInRequired: true, Detail: "Codex CLI is not signed in. Run codex login and check again.", Models: []string{}, Executable: path}, nil
+				return ProviderCheck{SignInRequired: true, Detail: "Codex is not signed in. Run codex login and check again.", Models: []string{}, Executable: path}, nil
 			}
-			return ProviderCheck{Detail: fmt.Sprintf("%s sign-in check failed. Verify the CLI version and sign-in.", p.Name), Models: []string{}, Executable: path}, nil
+			return ProviderCheck{Detail: fmt.Sprintf("%s sign-in check failed. Check your installed version and sign-in.", p.Name), Models: []string{}, Executable: path}, nil
 		}
 		if p.Kind == "claude" {
 			if !claudeStatusSupported || claudeSignedIn == nil {
-				return ProviderCheck{Detail: "Claude Code returned an unsupported sign-in status. Update the CLI and check again.", Models: []string{}, Executable: path}, nil
+				return ProviderCheck{Detail: "Claude Code returned an unsupported sign-in status. Update Claude Code and check again.", Models: []string{}, Executable: path}, nil
 			}
 			if !*claudeSignedIn {
 				return ProviderCheck{SignInRequired: true, Detail: "Claude Code is not signed in. Run claude auth login and check again.", Models: []string{}, Executable: path}, nil
@@ -319,6 +382,13 @@ func (h *Harness) Models(parent context.Context, req AgentRequest) (ProviderChec
 	if strings.TrimSpace(p.ID) == "" || strings.TrimSpace(p.Name) == "" {
 		return ProviderCheck{}, errors.New("Provider name and ID are required")
 	}
+	if p.Kind == "codex" || p.Kind == "claude" {
+		var err error
+		p, err = h.withProfileEnvironment(p)
+		if err != nil {
+			return ProviderCheck{}, err
+		}
+	}
 	switch p.Kind {
 	case "acp":
 		ctx, cancel := context.WithTimeout(parent, 20*time.Second)
@@ -327,13 +397,22 @@ func (h *Harness) Models(parent context.Context, req AgentRequest) (ProviderChec
 		if err != nil || saved.Kind != "acp" {
 			return ProviderCheck{}, errors.New("Save this ACP provider before checking it")
 		}
-		return checkACP(ctx, saved, "", nil)
+		return h.checkACP(ctx, saved, "", nil, true)
 	case "codex", "fake":
 		return discoverCodexModels(parent, p, req.Cwd)
 	case "claude":
 		found, err := discoverClaudeModels(parent, p)
 		if err == nil && found.OK {
 			h.claudeEfforts.Store(found.Executable, found.EffortByModel)
+			ctx, cancel := context.WithTimeout(parent, time.Second)
+			defer cancel()
+			help, _ := exec.CommandContext(ctx, found.Executable, "--help").Output()
+			for _, line := range strings.Split(string(help), "\n") {
+				if strings.Contains(line, "--permission-mode") && strings.Contains(line, "\"auto\"") {
+					found.ClaudeAuto = true
+					break
+				}
+			}
 		}
 		return found, err
 	case "openai", "openai-compatible", "anthropic":
@@ -356,9 +435,9 @@ type providerCLIProcess struct {
 	lines *bufio.Scanner
 }
 
-func startModelCLI(ctx context.Context, path string, args ...string) (*providerCLIProcess, error) {
+func startModelCLI(ctx context.Context, path string, env []string, args ...string) (*providerCLIProcess, error) {
 	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Env = cliEnvironment()
+	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = time.Second
@@ -394,7 +473,7 @@ func discoverCodexModels(parent context.Context, p Provider, cwd string) (Provid
 	}
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
-	process, err := startModelCLI(ctx, path, "app-server")
+	process, err := startModelCLI(ctx, path, providerCLIEnvironment(p), "app-server")
 	if err != nil {
 		return ProviderCheck{Detail: "Unable to start Codex app-server model discovery.", Models: []string{}, Executable: path}, nil
 	}
@@ -434,7 +513,7 @@ func discoverCodexModels(parent context.Context, p Provider, cwd string) (Provid
 		return ProviderCheck{Detail: "Unable to initialize Codex model discovery.", Models: []string{}, Executable: path}, nil
 	}
 	if _, err := readResponse(1); err != nil {
-		return providerCLIResult(ctx, parent, p.Name, path, "Codex app-server model discovery failed. Verify the CLI version and sign-in.")
+		return providerCLIResult(ctx, parent, p.Name, path, "Codex app-server model discovery failed. Check your installed version and sign-in.")
 	}
 	if err := write(map[string]any{"method": "initialized", "params": map[string]any{}}); err != nil {
 		return ProviderCheck{Detail: "Unable to initialize Codex model discovery.", Models: []string{}, Executable: path}, nil
@@ -455,7 +534,7 @@ func discoverCodexModels(parent context.Context, p Provider, cwd string) (Provid
 		}
 		result, readErr := readResponse(id)
 		if readErr != nil {
-			return providerCLIResult(ctx, parent, p.Name, path, "Codex app-server model discovery failed. Verify the CLI version and sign-in.")
+			return providerCLIResult(ctx, parent, p.Name, path, "Codex app-server model discovery failed. Check your installed version and sign-in.")
 		}
 		type modelEntry struct {
 			modelOptions
@@ -477,7 +556,7 @@ func discoverCodexModels(parent context.Context, p Provider, cwd string) (Provid
 			return ProviderCheck{Detail: "Codex returned an unsupported model list.", Models: []string{}, Executable: path}, nil
 		}
 		for _, entry := range append(catalog.Models, catalog.Items...) {
-			if entry.Hidden || entry.IsHidden || strings.EqualFold(entry.Visibility, "hidden") {
+			if entry.Hidden || entry.IsHidden || (strings.EqualFold(entry.Visibility, "hidden") || strings.EqualFold(entry.Visibility, "hide")) {
 				continue
 			}
 			model := strings.TrimSpace(entry.Model)
@@ -530,7 +609,7 @@ func discoverCodexModels(parent context.Context, p Provider, cwd string) (Provid
 		}
 	}
 	found.OK, found.Models = true, models
-	found.Detail = fmt.Sprintf("Found %d models in Codex CLI.", len(models))
+	found.Detail = fmt.Sprintf("Found %d models in Codex.", len(models))
 	return found, nil
 }
 
@@ -541,7 +620,7 @@ func discoverClaudeModels(parent context.Context, p Provider) (ProviderCheck, er
 	}
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
-	process, err := startModelCLI(ctx, path, "--output-format", "stream-json", "--verbose", "--system-prompt", "", "--tools", "", "--input-format", "stream-json")
+	process, err := startModelCLI(ctx, path, providerCLIEnvironment(p), "--output-format", "stream-json", "--verbose", "--system-prompt", "", "--tools", "", "--input-format", "stream-json")
 	if err != nil {
 		return ProviderCheck{Detail: "Unable to start Claude model discovery.", Models: []string{}, Executable: path}, nil
 	}
@@ -550,7 +629,7 @@ func discoverClaudeModels(parent context.Context, p Provider) (ProviderCheck, er
 	b, _ := json.Marshal(request)
 	b = append(b, '\n')
 	if _, err := process.stdin.Write(b); err != nil {
-		return ProviderCheck{Detail: "Claude model discovery failed. Verify the CLI version and sign-in.", Models: []string{}, Executable: path}, nil
+		return ProviderCheck{Detail: "Claude model discovery failed. Check your installed version and sign-in.", Models: []string{}, Executable: path}, nil
 	}
 	scanner := process.lines
 	for scanner.Scan() {
@@ -577,7 +656,7 @@ func discoverClaudeModels(parent context.Context, p Provider) (ProviderCheck, er
 			continue
 		}
 		if event.Response.Subtype == "error" || event.Response.Error != "" {
-			return ProviderCheck{Detail: "Claude rejected model discovery. Verify the CLI version and sign-in.", Models: []string{}, Executable: path}, nil
+			return ProviderCheck{Detail: "Claude rejected model discovery. Check your installed version and sign-in.", Models: []string{}, Executable: path}, nil
 		}
 		models := []string{}
 		seen := map[string]bool{}
@@ -597,7 +676,7 @@ func discoverClaudeModels(parent context.Context, p Provider) (ProviderCheck, er
 		}
 		return ProviderCheck{OK: true, Detail: fmt.Sprintf("Found %d models in Claude Code.", len(models)), Models: models, EffortByModel: efforts, Executable: path}, nil
 	}
-	return providerCLIResult(ctx, parent, p.Name, path, "Claude model discovery failed. Verify the CLI version and sign-in.")
+	return providerCLIResult(ctx, parent, p.Name, path, "Claude model discovery failed. Check your installed version and sign-in.")
 }
 
 func providerCLIResult(ctx context.Context, parent context.Context, name, path, failure string) (ProviderCheck, error) {

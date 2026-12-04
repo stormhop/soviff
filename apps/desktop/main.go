@@ -1,17 +1,18 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/stormhop/hunklo/apps/desktop/internal/pty"
 	"io/fs"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 
 	"github.com/stormhop/hunklo/apps/desktop/internal/api"
 	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
@@ -24,6 +25,12 @@ import (
 var assets embed.FS
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--ptyd" {
+		if err := pty.Serve(os.Args[2]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) == 4 && os.Args[1] == "permission-mcp" {
 		if err := provider.RunPermissionMCP(os.Args[2], os.Args[3]); err != nil {
 			log.Print(err)
@@ -37,7 +44,11 @@ func main() {
 	}
 	harness := api.NewHarness(store)
 	defer harness.Close()
+	if e = harness.StartRuntime(); e != nil {
+		log.Fatal(e)
+	}
 	srv := &api.API{Store: store, Harness: harness, SignIn: openCLILogin}
+	srv.StartSystemDictation = startSystemDictation
 	defer srv.Close()
 	notificationService := notifications.New()
 	srv.NotifyAuthorization = notificationService.RequestNotificationAuthorization
@@ -45,41 +56,17 @@ func main() {
 		srv.Initial = os.Args[1]
 	}
 	app := application.New(application.Options{Name: "Hunklo", Description: "Local Git diff and review", Assets: application.AssetOptions{Handler: appHandler(srv, assets)}, Services: []application.Service{application.NewService(notificationService)}})
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{Title: "Hunklo", Width: 1440, Height: 940, MinWidth: 940, MinHeight: 620, URL: "/", BackgroundColour: application.NewRGB(11, 12, 14), Mac: application.MacWindow{TitleBar: application.MacTitleBarHiddenInset, InvisibleTitleBarHeight: 46}})
-	var windowFocused atomic.Bool
-	windowFocused.Store(true)
-	window.RegisterHook(events.Common.WindowFocus, func(*application.WindowEvent) {
-		windowFocused.Store(true)
-	})
-	window.RegisterHook(events.Common.WindowLostFocus, func(*application.WindowEvent) {
-		windowFocused.Store(false)
-	})
-	harness.OnNotify = newNotificationDispatcher(
-		func() bool { return windowFocused.Load() },
-		srv.GetSettings,
-		func(threadID string) string {
-			snapshot, err := harness.GetThread(threadID)
-			if err != nil {
-				return ""
-			}
-			return snapshot.Thread.Title
-		},
-		func(options notifications.NotificationOptions) error {
-			go func() {
-				granted, err := notificationService.RequestNotificationAuthorization()
-				if err != nil {
-					log.Printf("request notification authorization: %v", err)
-					return
-				}
-				if granted && !windowFocused.Load() {
-					if err = notificationService.SendNotification(options); err != nil {
-						log.Printf("send desktop notification: %v", err)
-					}
-				}
-			}()
-			return nil
-		},
-	)
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{Title: "Hunklo", Width: 1440, Height: 940, MinWidth: 940, MinHeight: 620, URL: "/", BackgroundColour: application.NewRGB(11, 12, 14), Mac: application.MacWindow{TitleBar: application.MacTitleBarHiddenInset}})
+	syncFullscreen := func(*application.WindowEvent) {
+		window.ExecJS(fmt.Sprintf("document.documentElement.dataset.fullscreen = '%t'", window.IsFullscreen()))
+	}
+	for _, event := range []events.WindowEventType{events.Common.WindowRuntimeReady, events.Common.WindowFullscreen, events.Common.WindowUnFullscreen} {
+		window.OnWindowEvent(event, syncFullscreen)
+	}
+	configureNotifications(srv, app, window, notificationService)
+	activityCtx, stopActivity := context.WithCancel(context.Background())
+	defer stopActivity()
+	srv.WatchActivity(activityCtx, window.IsFocused)
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		window.Hide()
 		e.Cancel()
@@ -108,6 +95,21 @@ func main() {
 	applyMenu := func(commands []api.MenuCommand) {
 		menu := app.NewMenu()
 		menu.AddRole(application.AppMenu)
+		appMenu := menu.ItemAt(0).GetSubmenu()
+		appMenu.Add("Quit Completely…").OnClick(func(*application.Context) {
+			d := app.Dialog.Question().SetTitle("Quit completely?").SetMessage("Close all terminal sessions and quit Hunklo?")
+			d.AddButton("Cancel").SetAsCancel()
+			d.AddButton("Quit Completely").OnClick(func() {
+				go func() {
+					if err := srv.QuitTerminals(context.Background()); err != nil {
+						log.Print(err)
+						return
+					}
+					app.Quit()
+				}()
+			})
+			d.Show()
+		})
 		byGroup := map[string][]api.MenuCommand{}
 		for _, cmd := range commands {
 			if cmd.Menu != "" {

@@ -25,6 +25,8 @@ type checkoutVersion struct {
 }
 
 type publishState struct {
+	ConflictFiles map[string]conflictFile `json:"conflictFiles,omitempty"`
+	RewriteLease  string                  `json:"rewriteLease,omitempty"`
 	checkoutVersion
 	Repo            string              `json:"repo"`
 	Author          string              `json:"author"`
@@ -145,7 +147,7 @@ func displayRemote(raw string) string {
 }
 
 func gitPublishStateFromInputs(v reviewInputs) (publishState, error) {
-	s := publishState{Repo: v.root, RemoteURLs: map[string][]string{}}
+	s := publishState{Repo: v.root, ConflictFiles: v.conflicts, RemoteURLs: map[string][]string{}}
 	s.Branch, s.Head = v.branch, v.head
 	config := map[string]string{}
 	for entry := range strings.SplitSeq(v.config, "\x00") {
@@ -201,6 +203,9 @@ func gitPublishStateFromInputs(v reviewInputs) (publishState, error) {
 					return err
 				}
 				s.Ahead, s.Behind = &ahead, &behind
+				if ahead > 0 && behind > 0 {
+					s.RewriteLease = rewrittenUpstream(v.root)
+				}
 			}
 			return nil
 		})
@@ -307,19 +312,19 @@ func (a *API) handleGit(ctx context.Context, operation string, req Request) (any
 		return map[string]string{"undoToken": token}, nil
 	}
 
-	if operation == "fetch" {
-		_, err := gitWithContext(ctx, 2*time.Minute, repo, "fetch", "--prune")
-		if err != nil {
-			return nil, friendlyRemoteError(err)
-		}
-		return map[string]string{"message": "Fetched from remote"}, nil
-	}
 	if operation != "preview" && operation != "edit-preview" {
 		done, err := a.beginGitWrite(repo)
 		if err != nil {
 			return nil, err
 		}
 		defer done()
+	}
+	if operation == "fetch" {
+		_, err := gitWithContext(ctx, 2*time.Minute, repo, "fetch", "--prune")
+		if err != nil {
+			return nil, friendlyRemoteError(err)
+		}
+		return map[string]string{"message": "Fetched from remote"}, nil
 	}
 	withIndex := operation != "push"
 	version, err := readCheckout(repo, withIndex)
@@ -541,7 +546,7 @@ func validatedCommitIdentity(ctx context.Context, repo, name, email string) ([2]
 	return identity, nil
 }
 
-func pushBranch(ctx context.Context, repo string, version checkoutVersion, remote, destination string, expectedURLs []string) (string, error) {
+func pushBranch(ctx context.Context, repo string, version checkoutVersion, remote, destination string, expectedURLs []string, lease ...string) (string, error) {
 	if version.Head == "" || version.Branch == "" {
 		return "", errors.New("Check out a branch with a commit before pushing")
 	}
@@ -568,7 +573,12 @@ func pushBranch(ctx context.Context, repo string, version checkoutVersion, remot
 	if !slices.Equal(displayURLs, expectedURLs) {
 		return "", errors.New("The remote destination has changed. Refresh before pushing")
 	}
-	_, err = gitWithContext(ctx, 5*time.Minute, repo, "-c", "remote."+remote+".mirror=false", "push", "--no-follow-tags", "--recurse-submodules=no", "--", remote, version.Head+":"+destRef)
+	args := []string{"-c", "remote." + remote + ".mirror=false", "push", "--no-follow-tags", "--recurse-submodules=no"}
+	if len(lease) > 0 {
+		args = append(args, "--force-with-lease="+destRef+":"+lease[0])
+	}
+	args = append(args, "--", remote, version.Head+":"+destRef)
+	_, err = gitWithContext(ctx, 5*time.Minute, repo, args...)
 	if err != nil {
 		detail := err.Error()
 		for _, raw := range rawURLs {

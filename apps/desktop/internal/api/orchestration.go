@@ -1,0 +1,390 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/hunklo/apps/desktop/internal/orchestration"
+)
+
+func (h *Harness) StartRuntime() error {
+	if h.loadErr != nil {
+		return h.loadErr
+	}
+	if h.db == nil {
+		return errors.New("Runtime store unavailable")
+	}
+	r, e := orchestration.Listen(h.store.Dir, func(ctx context.Context, caller, method string, flags orchestration.Flags) (any, string, error) {
+		if caller != "" {
+			h.mu.Lock()
+			active := h.active[caller] != nil
+			h.mu.Unlock()
+			if !active {
+				return nil, "", orchestration.Fail("invalid_caller", "The caller chat is no longer executing")
+			}
+		}
+		return h.orchestration.Run(ctx, caller, method, flags)
+	})
+	if e == nil {
+		h.runtime.Store(r)
+		if e = h.orchestration.Recover(); e != nil {
+			r.Close()
+			return e
+		}
+		h.wg.Go(func() { h.orchestration.RetryMail(h.ctx) })
+	}
+	return e
+}
+func (h *Harness) orchestrationHost() orchestration.Host {
+	return orchestration.Host{
+		Liveness: func(thread string) string {
+			if s, ok := h.pool.Get(thread).(interface{ ProcessLiveness() string }); ok {
+				return s.ProcessLiveness()
+			}
+			return "unverifiable"
+		},
+		Options: func() orchestration.Options {
+			s := h.currentAppSettings()
+			return orchestration.Options{Enabled: s.OrchestrationEnabled, Approve: s.CoordinatorApprovals, Maximum: s.MaximumParallelWorkers}
+		},
+		Delivered: h.db.MailInChat, Launch: h.launchWorker, Create: h.createWorker, Deliver: h.deliverWorkerMail, Worktree: h.cliWorktree,
+		Inspect: func(thread string, limit int) (any, error) {
+			snap, e := h.GetThread(thread)
+			if e != nil {
+				return nil, e
+			}
+			return snap.Items[max(0, len(snap.Items)-limit):], nil
+		},
+		Stop: func(thread string) error {
+			h.mu.Lock()
+			cancel := h.active[thread]
+			if cancel != nil {
+				cancel()
+			}
+			h.mu.Unlock()
+			if cancel == nil {
+				return h.releaseWorker(thread)
+			}
+			deadline := time.NewTimer(5 * time.Second)
+			defer deadline.Stop()
+			ticker := time.NewTicker(25 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-deadline.C:
+					return errors.New("Worker is still stopping")
+				case <-ticker.C:
+					h.mu.Lock()
+					active := h.active[thread] != nil
+					h.mu.Unlock()
+					if !active {
+						return h.releaseWorker(thread)
+					}
+				}
+			}
+		},
+		Release: func(thread string) error { return h.releaseWorker(thread) },
+		Approve: func(thread, prompt, action string) error {
+			snap, e := h.GetThread(thread)
+			if e != nil {
+				return e
+			}
+			for _, a := range snap.Approvals {
+				if a.ID == prompt && a.Status == "pending" && a.Kind != "question" {
+					if action == "approve" {
+						action = "allow"
+					}
+					_, e = h.RespondApproval(prompt, action)
+					return e
+				}
+			}
+			return errors.New("No pending permission prompt for this worker")
+		},
+		Changed: func() { h.db.TerminalEvent("orchestration.updated", map[string]string{}) },
+	}
+}
+func (h *Harness) deliverWorkerMail(id, prompt string, interrupt bool) error {
+	snap, e := h.GetThread(id)
+	if e != nil {
+		return e
+	}
+	updated, e := h.SendThread(ThreadSendRequest{ID: id, Repo: snap.Thread.Repo, Prompt: prompt, Settings: snap.Thread.Settings})
+	if e == nil && interrupt && updated.QueuedID != "" && len(updated.Queue) > 0 {
+		h.mu.Lock()
+		if cancel := h.active[id]; cancel != nil && len(updated.Turns) > 0 {
+			current, err := h.db.GetThread(id)
+			if err == nil && len(current.Turns) > 0 && current.Turns[len(current.Turns)-1].ID == updated.Turns[len(updated.Turns)-1].ID && len(current.Queue) > 0 {
+				h.steerNext[id] = current.Queue[0].ID
+				cancel()
+			}
+		}
+		h.mu.Unlock()
+	}
+	return e
+}
+func (h *Harness) createWorker(ctx context.Context, caller string, f orchestration.Flags) (string, string, error) {
+	parent, e := h.GetThread(caller)
+	if e != nil {
+		return "", "", e
+	}
+	agent := f["agent"]
+	if agent == "" {
+		agent = parent.Thread.Provider
+	}
+	h.mu.Lock()
+	provider, ok := h.findProviderLocked(agent)
+	h.mu.Unlock()
+	if !ok || (provider.Kind != "codex" && provider.Kind != "claude" && provider.Kind != "fake") {
+		return "", "", errors.New("Choose a Codex or Claude chat agent")
+	}
+	f["agent"] = provider.ID
+	if slices.Contains(h.currentAppSettings().DisabledAgents, provider.ID) {
+		return "", "", errors.New("Worker agent is disabled")
+	}
+	if _, err := executable(provider.Binary); err != nil {
+		return "", "", err
+	}
+	settings := model.TurnSettings{Effort: f["effort"]}
+	if h.currentAppSettings().WorkersInheritPermissions {
+		settings.Mode = parent.Thread.Settings.Mode
+	}
+	selector := f["worktree"]
+	ws := parent.Thread.WorkspaceID
+	if selector == "new-child" || selector == "new-top-level" {
+		flags := orchestration.Flags{"name": f["name"], "parent": "current", "setup": f["setup"]}
+		if selector == "new-top-level" {
+			flags["parent"] = "none"
+		}
+		result, err := h.cliWorktree(ctx, caller, "create", flags)
+		if err != nil {
+			return "", "", err
+		}
+		w := result.(model.Workspace)
+		ws = w.ID
+		ticker := time.NewTicker(40 * time.Millisecond)
+		defer ticker.Stop()
+		timer := time.NewTimer(60 * time.Second)
+		defer timer.Stop()
+		for w.SetupState != "ready" {
+			if w.SetupState == "failed" || w.SetupState == "needs-trust" {
+				return "", ws, fmt.Errorf("Workspace %s: %s %s", ws, w.SetupState, w.SetupError)
+			}
+			select {
+			case <-ctx.Done():
+				return "", ws, ctx.Err()
+			case <-h.ctx.Done():
+				return "", ws, h.ctx.Err()
+			case <-timer.C:
+				return "", ws, errors.New("Workspace setup is still pending")
+			case <-ticker.C:
+				w, e = h.db.Workspace(ws)
+				if e != nil {
+					return "", ws, e
+				}
+			}
+		}
+	} else if selector != "" && selector != "current" {
+		result, err := h.cliWorktree(ctx, caller, "show", f)
+		if err != nil {
+			return "", "", err
+		}
+		ws = result.(model.Workspace).ID
+	}
+	thread, e := h.CreateThread(ThreadCreateRequest{WorkspaceID: ws, Provider: provider.ID, Title: f["name"], Model: f["model"], Settings: settings})
+	return thread.ID, ws, e
+}
+func (h *Harness) cliWorktree(ctx context.Context, caller, cmd string, f orchestration.Flags) (any, error) {
+	rows, e := h.db.Workspaces("")
+	if e != nil {
+		return nil, e
+	}
+	var current model.Workspace
+	if caller != "" {
+		snap, e := h.GetThread(caller)
+		if e != nil {
+			return nil, e
+		}
+		current, e = h.db.Workspace(snap.Thread.WorkspaceID)
+		if e != nil {
+			return nil, e
+		}
+	} else {
+		cwd := filepath.Clean(f["cwd"])
+		for _, w := range rows {
+			if (cwd == w.Path || strings.HasPrefix(cwd, w.Path+string(filepath.Separator))) && len(w.Path) > len(current.Path) {
+				current = w
+			}
+		}
+	}
+	if cmd == "list" || cmd == "ps" {
+		out := []model.Workspace{}
+		for _, w := range rows {
+			if (f["repo"] == "" || w.ProjectID == strings.TrimPrefix(f["repo"], "id:")) && (current.ProjectID == "" || w.ProjectID == current.ProjectID) {
+				out = append(out, w)
+			}
+		}
+		if cmd == "ps" {
+			sessions, e := h.db.ListThreads("", false)
+			if e != nil {
+				return nil, e
+			}
+			chats := map[string][]model.Thread{}
+			for _, thread := range sessions.Threads {
+				chats[thread.WorkspaceID] = append(chats[thread.WorkspaceID], thread)
+			}
+			type processRow struct {
+				model.Workspace
+				Chats []model.Thread `json:"chats"`
+			}
+			result := make([]processRow, 0, len(out))
+			for _, ws := range out {
+				result = append(result, processRow{ws, chats[ws.ID]})
+			}
+			return result, nil
+		}
+		return out, nil
+	}
+	selected := current
+	if sel := strings.TrimPrefix(f["worktree"], "id:"); sel != "" && sel != "current" && sel != "active" {
+		selected = model.Workspace{}
+		for _, w := range rows {
+			if (w.ID == sel || w.Path == sel || w.Branch == sel) && (caller == "" || w.ProjectID == current.ProjectID) {
+				if selected.ID != "" {
+					return nil, errors.New("Ambiguous workspace selector")
+				}
+				selected = w
+			}
+		}
+	}
+	if selected.ID == "" {
+		return nil, errors.New("Workspace not found")
+	}
+	switch cmd {
+	case "current", "show":
+		return selected, nil
+	case "create":
+		p, e := h.db.Project(selected.ProjectID)
+		if e != nil {
+			return nil, e
+		}
+		req := Request{Name: f["name"], RunSetup: f["setup"], Note: f["prompt"]}
+		req.Source.Kind = "orchestration"
+		if parent := f["parent"]; parent == "" || parent == "current" {
+			req.ParentID = selected.ID
+		} else if parent != "none" {
+			return nil, errors.New("Expected parent current or none")
+		}
+		if agent := f["agent"]; agent != "" {
+			h.mu.Lock()
+			p, ok := h.findProviderLocked(agent)
+			h.mu.Unlock()
+			if !ok || (p.Kind != "codex" && p.Kind != "claude" && p.Kind != "fake") {
+				return nil, errors.New("Choose a Codex or Claude chat agent")
+			}
+			req.Agent.Provider = p.ID
+		}
+		req.ProjectID = p.ID
+		return h.creationRoute("workspace/create", req)
+	case "set":
+		return h.db.UpdateWorkspace(selected.ID, func(w *model.Workspace) error {
+			if c, ok := f["comment"]; ok {
+				w.Comment = c
+			}
+			if v, ok := f["workspace-status"]; ok {
+				w.WorkspaceStatus = v
+			}
+			return nil
+		})
+	case "rm":
+		if f["worktree"] == "" {
+			return nil, errors.New("Select a workspace with --worktree")
+		}
+		req := Request{IDs: []string{selected.ID}, ForceRemoval: f["force"] == "true"}
+		plan, err := h.removalPlan(ctx, req, false)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range plan.Rows {
+			if !req.ForceRemoval && len(r.Changes)+len(r.Ignored)+len(r.Submodules) > 0 {
+				return nil, errors.New("Workspace has local changes. Use --force to remove it.")
+			}
+		}
+		req.LossToken = plan.Token
+		return h.removalRequest(ctx, "workspace/delete", req)
+	}
+	return nil, errors.New("Unknown worktree command")
+}
+func (h *Harness) orchestrationUI(route string, req Request) (any, error) {
+	if route == "orchestration/workers" {
+		return h.orchestration.Workers(req.ThreadID)
+	}
+	home, e := os.UserHomeDir()
+	if e != nil {
+		return nil, e
+	}
+	return orchestration.Coverage(home, route == "orchestration/install")
+}
+
+func (h *Harness) releaseWorker(thread string) error {
+	h.mu.Lock()
+	if h.active[thread] != nil {
+		h.mu.Unlock()
+		return errors.New("Worker chat is still busy")
+	}
+	session := h.pool.Detach(thread)
+	h.mu.Unlock()
+	if session != nil {
+		if err := session.Close(); err != nil {
+			return err
+		}
+	}
+	return h.db.RemoveWorkerTabs(thread)
+}
+
+func (h *Harness) workerExited(thread string) {
+	h.mu.Lock()
+	if h.closed || h.runtime.Load() == nil {
+		h.mu.Unlock()
+		return
+	}
+	h.wg.Add(1)
+	h.mu.Unlock()
+	defer h.wg.Done()
+	h.orchestration.WorkerEvent(thread, "exited", "The worker process exited without reporting a result.")
+}
+
+func (h *Harness) launchWorker(ctx context.Context, thread, prompt string) error {
+	ch := make(chan error, 1)
+	if _, loaded := h.workerStarts.LoadOrStore(thread, ch); loaded {
+		return errors.New("Worker chat is already starting")
+	}
+	defer h.workerStarts.Delete(thread)
+	if err := h.deliverWorkerMail(thread, prompt, false); err != nil {
+		return err
+	}
+	timer := time.NewTimer(60 * time.Second)
+	defer timer.Stop()
+	select {
+	case e := <-ch:
+		return e
+	case <-ctx.Done():
+	case <-h.ctx.Done():
+	case <-timer.C:
+	}
+	return orchestration.Fail("start_unknown", "Worker readiness is unconfirmed. Inspect worker-show before acting.")
+}
+func (h *Harness) workerReady(thread string, e error) {
+	if value, ok := h.workerStarts.Load(thread); ok {
+		select {
+		case value.(chan error) <- e:
+		default:
+		}
+	}
+}

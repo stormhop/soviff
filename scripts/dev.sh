@@ -67,15 +67,16 @@ review_build_bundle() {
     cp packaging/Info.plist "$review_target_bundle/Contents/Info.plist" || return $?
     cp packaging/icon.icns "$review_target_bundle/Contents/Resources/icon.icns" || return $?
     /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier dev.hunklo.app.dev' "$review_target_bundle/Contents/Info.plist" || return $?
-    CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_target_bundle/Contents/MacOS/hunklo" . || return $?
+    CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_target_bundle/Contents/MacOS/hunklo-desktop" . || return $?
+    CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_target_bundle/Contents/MacOS/hunklo" ./cmd/hunklo || return $?
     codesign --force --deep --sign - "$review_target_bundle"
 }
 
 review_launch_app() {
     if [ -n "$review_vite_pid" ]; then
-        FRONTEND_DEVSERVER_URL="http://127.0.0.1:$review_port" "$review_bundle/Contents/MacOS/hunklo" "$@" &
+        FRONTEND_DEVSERVER_URL="http://127.0.0.1:$review_port" "$review_bundle/Contents/MacOS/hunklo-desktop" "$@" &
     else
-        "$review_bundle/Contents/MacOS/hunklo" "$@" &
+        "$review_bundle/Contents/MacOS/hunklo-desktop" "$@" &
     fi
     review_app_pid=$!
 }
