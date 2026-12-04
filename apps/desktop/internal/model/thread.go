@@ -34,6 +34,7 @@ const (
 	ItemApproval         ItemKind = "approval"
 	ItemError            ItemKind = "error"
 	ItemCheckpoint       ItemKind = "checkpoint"
+	ItemSubagent         ItemKind = "subagent"
 	ItemHandoff          ItemKind = "handoff"
 )
 
@@ -49,21 +50,31 @@ const (
 type EventType string
 
 const (
-	EventThreadCreated     EventType = "thread.created"
-	EventThreadUpdated     EventType = "thread.updated"
-	EventThreadStatus      EventType = "thread.status"
-	EventThreadDeleted     EventType = "thread.deleted"
-	EventTurnStarted       EventType = "turn.started"
-	EventTurnCompleted     EventType = "turn.completed"
-	EventItemStarted       EventType = "item.started"
-	EventItemDelta         EventType = "item.delta"
-	EventItemCompleted     EventType = "item.completed"
-	EventApprovalRequested EventType = "approval.requested"
-	EventApprovalResolved  EventType = "approval.resolved"
-	EventUsageUpdated      EventType = "usage.updated"
-	EventQueueUpdated      EventType = "queue.updated"
-	EventCheckpointCreated EventType = "checkpoint.created"
-	EventRepoChanged       EventType = "repo.changed"
+	EventWorkerClosed         EventType = "orchestration.worker.closed"
+	EventOrchestrationUpdated EventType = "orchestration.updated"
+	EventActivityCreated      EventType = "activity.created"
+	EventActivityUpdated      EventType = "activity.updated"
+	EventProjectUpdated       EventType = "project.updated"
+	EventProjectRemoved       EventType = "project.removed"
+	EventWorkspaceCreated     EventType = "workspace.created"
+	EventWorkspaceUpdated     EventType = "workspace.updated"
+	EventWorkspaceRemoved     EventType = "workspace.removed"
+	EventThreadCreated        EventType = "thread.created"
+	EventThreadUpdated        EventType = "thread.updated"
+	EventThreadStatus         EventType = "thread.status"
+	EventThreadDeleted        EventType = "thread.deleted"
+	EventTurnStarted          EventType = "turn.started"
+	EventTurnCompleted        EventType = "turn.completed"
+	EventItemStarted          EventType = "item.started"
+	EventItemDelta            EventType = "item.delta"
+	EventItemCompleted        EventType = "item.completed"
+	EventApprovalRequested    EventType = "approval.requested"
+	EventApprovalResolved     EventType = "approval.resolved"
+	EventUsageUpdated         EventType = "usage.updated"
+	EventQueueUpdated         EventType = "queue.updated"
+	EventCheckpointCreated    EventType = "checkpoint.created"
+	EventSettingsUpdated      EventType = "settings.updated"
+	EventRepoChanged          EventType = "repo.changed"
 )
 
 type ProviderCapabilities struct {
@@ -99,6 +110,7 @@ func TurnInputSize(prompt string, input []Attachment) int {
 }
 
 type TurnSettings struct {
+	Plan        bool   `json:"plan,omitempty"`
 	ServiceTier string `json:"serviceTier,omitempty"`
 	Mode        string `json:"mode,omitempty"`
 	Effort      string `json:"effort,omitempty"`
@@ -115,24 +127,32 @@ type Usage struct {
 }
 
 type Thread struct {
-	Added      int          `json:"added,omitempty"`
-	Deleted    int          `json:"deleted,omitempty"`
-	ID         string       `json:"id"`
-	Repo       string       `json:"repo"`
-	Worktree   string       `json:"worktree,omitempty"`
-	Branch     string       `json:"branch,omitempty"`
-	BaseCommit string       `json:"baseCommit,omitempty"`
-	Title      string       `json:"title"`
-	Provider   string       `json:"provider"`
-	Model      string       `json:"model"`
-	Status     ThreadStatus `json:"status"`
-	Settings   TurnSettings `json:"settings"`
-	Usage      Usage        `json:"usage"`
-	CreatedAt  time.Time    `json:"createdAt"`
-	UpdatedAt  time.Time    `json:"updatedAt"`
-	Unread     bool         `json:"unread,omitempty"`
-	Archived   bool         `json:"archived,omitempty"`
-	RemoteID   string       `json:"-"`
+	LastTurnEndedAt    string         `json:"lastTurnEndedAt,omitempty"`
+	WorkspacePath      string         `json:"workspacePath,omitempty"`
+	WorkspaceID        string         `json:"workspaceId,omitempty"`
+	TargetBranch       string         `json:"targetBranch,omitempty"`
+	Outcome            string         `json:"outcome,omitempty"`
+	FinishCleanup      *FinishCleanup `json:"-"`
+	Added              int            `json:"added,omitempty"`
+	Deleted            int            `json:"deleted,omitempty"`
+	HasChanges         bool           `json:"hasChanges,omitempty"`
+	LastCheckoutBranch string         `json:"lastCheckoutBranch,omitempty"`
+	ID                 string         `json:"id"`
+	Repo               string         `json:"repo"`
+	Worktree           string         `json:"worktree,omitempty"`
+	Branch             string         `json:"branch,omitempty"`
+	BaseCommit         string         `json:"baseCommit,omitempty"`
+	Title              string         `json:"title"`
+	Provider           string         `json:"provider"`
+	Model              string         `json:"model"`
+	Status             ThreadStatus   `json:"status"`
+	Settings           TurnSettings   `json:"settings"`
+	Usage              Usage          `json:"usage"`
+	CreatedAt          time.Time      `json:"createdAt"`
+	UpdatedAt          time.Time      `json:"updatedAt"`
+	Unread             bool           `json:"unread,omitempty"`
+	Archived           bool           `json:"archived,omitempty"`
+	RemoteID           string         `json:"-"`
 }
 
 type Turn struct {
@@ -148,6 +168,7 @@ type Turn struct {
 }
 
 type Item struct {
+	Preview bool            `json:"preview,omitempty"`
 	ID      string          `json:"id"`
 	TurnID  string          `json:"turnId"`
 	Kind    ItemKind        `json:"kind"`
@@ -210,6 +231,7 @@ type Checkpoint struct {
 }
 
 type ThreadSnapshot struct {
+	QueuedID    string          `json:"queuedId,omitempty"`
 	Thread      Thread          `json:"thread"`
 	Turns       []Turn          `json:"turns"`
 	Items       []Item          `json:"items"`
@@ -319,7 +341,10 @@ type HandoffPayload struct {
 }
 
 type ThreadStatusEventData struct {
-	Status ThreadStatus `json:"status"`
+	Status   ThreadStatus  `json:"status"`
+	Provider string        `json:"provider,omitempty"`
+	Model    *string       `json:"model,omitempty"`
+	Settings *TurnSettings `json:"settings,omitempty"`
 }
 
 type ItemDeltaEventData struct {
@@ -334,12 +359,11 @@ type RepoChangedEventData struct {
 }
 
 type ThreadCreateRequest struct {
-	Repo     string       `json:"repo"`
-	Title    string       `json:"title,omitempty"`
-	Provider string       `json:"provider,omitempty"`
-	Model    string       `json:"model,omitempty"`
-	Isolated bool         `json:"isolated,omitempty"`
-	Settings TurnSettings `json:"settings,omitempty"`
+	WorkspaceID string       `json:"workspaceId"`
+	Title       string       `json:"title,omitempty"`
+	Provider    string       `json:"provider,omitempty"`
+	Model       string       `json:"model,omitempty"`
+	Settings    TurnSettings `json:"settings,omitempty"`
 }
 
 type ThreadSendRequest struct {

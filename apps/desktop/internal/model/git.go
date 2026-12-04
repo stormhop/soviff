@@ -17,6 +17,7 @@ type Commit struct {
 }
 
 type File struct {
+	Submodule    bool   `json:"submodule,omitempty"`
 	Path         string `json:"path"`
 	Status       string `json:"status"`
 	PreviousPath string `json:"previousPath,omitempty"`

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
 )
@@ -311,5 +312,134 @@ func TestLateApprovalCannotReopenCompletedTurn(t *testing.T) {
 	}
 	if len(snapshot.Approvals) != 0 || snapshot.Thread.Status != model.ThreadCompleted {
 		t.Fatalf("late approval changed the completed thread: %+v", snapshot)
+	}
+}
+
+func TestListThreadsIncludesFinishedArchivedThreads(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	for _, thread := range []model.Thread{
+		{ID: "live", Repo: "/repo", Title: "Live"},
+		{ID: "archived", Repo: "/repo", Title: "Archived"},
+		{ID: "finished", Repo: "/repo", Title: "Finished"},
+	} {
+		if _, _, err := s.CreateThread(thread); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, outcome := range map[string]string{"archived": "", "finished": "merged"} {
+		if _, _, err := s.UpdateThread(id, func(thread *model.Thread) error {
+			thread.Archived = true
+			thread.Outcome = outcome
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	visible, err := s.ListThreads("/repo", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, thread := range visible.Threads {
+		got[thread.ID] = true
+	}
+	if !got["live"] || !got["finished"] || got["archived"] {
+		t.Fatalf("default list did not include live and finished threads only: %+v", visible.Threads)
+	}
+	all, err := s.ListThreads("/repo", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all.Threads) != 3 {
+		t.Fatalf("archive list returned %d threads, want 3", len(all.Threads))
+	}
+}
+
+func TestListThreadsMarksBinaryCheckpointChanges(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	thread, _, err := s.CreateThread(model.Thread{ID: "binary", Repo: "/repo", Title: "Binary change"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	turn, _, err := s.StartTurn(model.Turn{ID: "binary-turn", ThreadID: thread.ID}, model.Item{}, "codex", "gpt-5", model.TurnSettings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkpointTime := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	if _, err := s.SaveCheckpoint(model.Checkpoint{
+		ID:        "older-checkpoint",
+		ThreadID:  thread.ID,
+		TurnID:    turn.ID,
+		Phase:     "after",
+		Ref:       "refs/hunklo/older",
+		Commit:    "older",
+		Branch:    "feature/older",
+		CreatedAt: checkpointTime,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveCheckpoint(model.Checkpoint{
+		ID:        "binary-checkpoint",
+		ThreadID:  thread.ID,
+		TurnID:    turn.ID,
+		Phase:     "after",
+		Ref:       "refs/hunklo/binary",
+		Commit:    "checkpoint",
+		Branch:    "feature/binary-change",
+		CreatedAt: checkpointTime.Add(time.Minute),
+		Files:     []model.File{{Path: "asset.png", Status: "M", Binary: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CompleteTurn(thread.ID, turn.ID, "completed", model.ThreadCompleted, model.Usage{}); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := s.ListThreads("/repo", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Threads) != 1 || !listed.Threads[0].HasChanges || listed.Threads[0].Added != 0 || listed.Threads[0].Deleted != 0 || listed.Threads[0].LastCheckoutBranch != "feature/binary-change" {
+		t.Fatalf("binary checkpoint changes were not preserved: %+v", listed.Threads)
+	}
+}
+
+func TestWorktreeFinishMigrationKeepsExistingThread(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "threads.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy := model.Thread{ID: "previous", Repo: "/project", Title: "Earlier task", Branch: "hunklo/task-123456abcdef", Worktree: "/worktrees/previous", BaseCommit: "base"}
+	if _, _, err := s.CreateThread(legacy); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"target_branch", "outcome", "finish_cleanup"} {
+		if _, err := s.db.Exec("ALTER TABLE threads DROP COLUMN " + name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	snap, err := s.GetThread(legacy.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := snap.Thread
+	if got.TargetBranch != "" || got.Outcome != "" || got.FinishCleanup != nil || got.Branch != legacy.Branch || got.Worktree != legacy.Worktree || got.BaseCommit != legacy.BaseCommit || got.Title != legacy.Title {
+		t.Fatalf("migrated thread = %+v", got)
 	}
 }
