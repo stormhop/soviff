@@ -7,7 +7,7 @@ dev:
 	sh scripts/dev.sh
 
 types:
-	cd $(DESKTOP_DIR) && go tool tygo generate && awk '!/^\/\// { gsub(/ \/\*[^*]*\*\//, ""); print }' frontend/src/entities/session/model/generated.ts > frontend/src/entities/session/model/generated.ts.tmp && mv frontend/src/entities/session/model/generated.ts.tmp frontend/src/entities/session/model/generated.ts
+	cd $(DESKTOP_DIR) && go tool tygo generate && go tool tygo generate --config tygo-workspace.yaml && for file in frontend/src/entities/automation/model/generated-automations.ts frontend/src/entities/session/model/generated.ts frontend/src/entities/workspace/model/generated-workspace.ts; do awk '!/^\/\// { gsub(/ \/\*[^*]*\*\//, ""); print }' "$$file" > "$$file.tmp" && mv "$$file.tmp" "$$file" || exit 1; done
 
 frontend: types
 	cd $(DESKTOP_DIR)/frontend && npm run dev
@@ -22,7 +22,8 @@ build: build-frontend
 	mkdir -p "$(APP_BUNDLE)/Contents/MacOS" "$(APP_BUNDLE)/Contents/Resources"
 	cp $(DESKTOP_DIR)/packaging/Info.plist "$(APP_BUNDLE)/Contents/Info.plist"
 	cp $(DESKTOP_DIR)/packaging/icon.icns "$(APP_BUNDLE)/Contents/Resources/icon.icns"
-	cd $(DESKTOP_DIR) && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "build/bin/Hunklo.app/Contents/MacOS/hunklo" .
+	cd $(DESKTOP_DIR) && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "build/bin/Hunklo.app/Contents/MacOS/hunklo-desktop" .
+	cd $(DESKTOP_DIR) && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "build/bin/Hunklo.app/Contents/MacOS/hunklo" ./cmd/hunklo
 	codesign --force --deep --sign - "$(APP_BUNDLE)"
 
 test:
@@ -42,3 +43,15 @@ clean:
 	rm -rf $(DESKTOP_DIR)/build \
 	       $(DESKTOP_DIR)/frontend/dist/assets \
 	       $(DESKTOP_DIR)/frontend/dist/index.html
+
+.PHONY: parity
+parity: export SCREENS := $(SCREENS)
+parity: export PORT := $(PORT)
+parity: export STATE := $(STATE)
+parity: export RUN := $(RUN)
+parity:
+	node tests/orca-parity.cjs --screens "$$SCREENS" --port "$$PORT" --state "$$STATE" --run "$$RUN"
+
+.PHONY: smoke-vite-dev
+smoke-vite-dev:
+	node tests/vite-dev-smoke.cjs

@@ -31,26 +31,26 @@ function installRenderProfile() {
   };
   window.profileDeltas = async (item, threadId) => {
     const selectors = {
-      composer: ".composer-dock",
-      sidebar: ".side-foot",
-      header: ".diff-toggle",
-      timeline: ".timeline",
-      firstMessage: ".msg-assistant",
-      streamed: ".msg-assistant:last-of-type",
+      composer: "[data-native-chat-prompt-editor]",
+      sidebar: '[aria-label="Workspace sidebar"]',
+      header: '[aria-label="Toggle sidebar"]',
+      timeline: "[data-native-chat-scroll]",
+      firstMessage: '[data-native-chat-message-author="agent"] .native-chat-markdown',
+      streamed: '[data-native-chat-message-author="agent"] .native-chat-markdown',
     };
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     counters = {};
     for (const [name, selector] of Object.entries(selectors)) {
       const element =
         name === "streamed"
-          ? [...document.querySelectorAll(".msg-assistant")].at(-1)
+          ? [...document.querySelectorAll(selector)].at(-1)
           : document.querySelector(selector);
       let found;
-      visit(root.current, (n) => {
-        if (element && n.stateNode === element) found = n;
-      });
+      for (let target = element; target && !found; target = target.parentElement) {
+        visit(root.current, n => { if (n.stateNode === target) found = n; });
+      }
       if (!found) throw Error("Profile target missing: " + name);
-      if (name === "streamed" || name === "firstMessage") found = found.child;
+
       while (found && ![0, 1, 14, 15].includes(found.tag)) found = found.return;
       if (!found) throw Error("Profile owner missing: " + name);
       counters[name] = { fiber: found, count: 0 };
@@ -70,6 +70,12 @@ function installRenderProfile() {
         }),
       );
       await Promise.resolve();
+    }
+    const rendered = document.querySelector('[data-native-chat-message-id="' + item.id + '"]');
+    const deadline = performance.now() + 3000;
+    while (!rendered.textContent.includes(".".repeat(100))) {
+      if (performance.now() > deadline) throw Error("The transcript did not render all 100 deltas");
+      await new Promise(resolve => requestAnimationFrame(resolve));
     }
     const result = Object.fromEntries(Object.entries(counters).map(([name, entry]) => [name, entry.count]));
     counters = null;

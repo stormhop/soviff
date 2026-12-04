@@ -1,0 +1,128 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const { startTempPreview } = require("./lib/temp-preview.cjs");
+
+async function smoke() {
+  const preview = await startTempPreview("hunklo-shell-", process.env, { fixture: "orca-parity" });
+  let browser;
+  try {
+    browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();
+    const page = await browser.newPage({ reducedMotion: "reduce", viewport: { width: 1440, height: 900 } });
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(preview.url);
+    page.setDefaultTimeout(10000);
+    const permissions = page.getByRole("button", { name: /^Permissions:/ });
+    await permissions.click();
+    const menu = page.getByRole("menu");
+    const popup = await menu.boundingBox();
+    assert.ok(popup.width > 0 && popup.x >= 0 && popup.x + popup.width <= 1440);
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+    const newWorkspace = page.getByRole("button", { name: "New workspace", exact: true });
+    await newWorkspace.focus();
+    await newWorkspace.press("Enter");
+    await page.getByRole("dialog").waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    const side = page.getByRole("complementary", { name: "Workspace sidebar" });
+    const dock = page.getByRole("complementary", { name: "Right sidebar" });
+    await side.waitFor();
+    await page.keyboard.press("Meta+b");
+    await side.waitFor({ state: "hidden" });
+    await page.keyboard.press("Meta+b");
+    await side.waitFor();
+    const initialWidth = (await side.boundingBox()).width;
+    const start = await page.locator(".col-side .resizer").boundingBox();
+    await page.mouse.move(start.x + start.width / 2, start.y + 100);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 52, start.y + 100);
+    await page.mouse.up();
+    const width = (await side.boundingBox()).width;
+    assert.ok(width > initialWidth);
+    await page.reload();
+    await side.waitFor();
+    assert.equal((await side.boundingBox()).width, width);
+    await page.keyboard.press("Meta+Alt+b");
+    await dock.waitFor({ state: "hidden" });
+    await page.keyboard.press("Meta+Alt+b");
+    await dock.waitFor();
+    const nav = side.getByRole("navigation", { name: "App navigation" });
+    const titlebar = page.locator(".shell-titlebar").first();
+    const tabs = page.locator(".workspace-tab-bar").first();
+    assert.ok(Math.abs((await titlebar.boundingBox()).y - (await tabs.boundingBox()).y) <= 1);
+    assert.equal(await titlebar.getByRole("button", {name: "Search"}).count(), 0);
+    await nav.getByRole("button", { name: "Search", exact: true }).click();
+    await page.getByRole("dialog", {name:"Jump to..."}).waitFor();
+    await page.keyboard.press("Escape");
+    await nav.getByRole("button", { name: "Tasks" }).click();
+    await page.waitForURL(/screen=tasks/);
+    await nav.getByRole("button", { name: "Automations" }).click();
+    await page.waitForURL(/screen=automations/);
+    await page.getByRole("button", {name:"Go back"}).click();
+    await page.waitForURL(/screen=tasks/);
+    await page.getByRole("button", {name:"Go forward"}).click();
+    await page.waitForURL(/screen=automations/);
+    await side.getByRole("button", { name: "Settings", exact: true }).click();
+    await page.waitForURL(/screen=settings/);
+    await page.getByRole("button", { name: "Back to app" }).click();
+    await side.waitFor();
+    await side.getByRole("button", { name: /Paginate search results/ }).click();
+    const chatActions = page.getByRole("toolbar", { name: "Chat actions" });
+    await chatActions.getByRole("button", { name: "Chat settings" }).click();
+    await page.getByRole("menuitemradio", { name: "Wide" }).click();
+    await page.locator('[data-chat-width="wide"]').waitFor();
+    await page.reload();
+    await page.locator('[data-chat-width="wide"]').waitFor();
+    await chatActions.getByRole("button", { name: "Chat settings" }).click();
+    await page.getByRole("menuitemradio", { name: "Comfortable" }).click();
+    await chatActions.getByRole("button", { name: "Split right" }).click();
+    await page.getByRole("button", { name: "Close split pane" }).click();
+    await chatActions.waitFor();
+    for (const [width, height] of [[1440,900], [1180,800]]) {
+      await page.setViewportSize({ width, height });
+      for (const theme of ["dark", "light"]) {
+        await page.request.post(preview.url + "/api/settings/set", { data: { patch: { themeMode: theme } } });
+        await page.reload();
+        await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
+        await side.getByRole("button", { name: /Paginate search results/ }).waitFor();
+        await page.locator(".workspace-tab-bar").first().waitFor();
+        if (!await dock.isVisible()) await page.keyboard.press("Meta+Alt+b");
+        await dock.waitFor();
+        await page.waitForFunction(dark => document.documentElement.classList.contains("dark") === dark, theme === "dark");
+        assert.ok((await page.locator(".col-main").boundingBox()).width >= 420);
+        if (process.env.REVIEW_SCREENSHOTS) {
+          await fs.mkdir(process.env.REVIEW_SCREENSHOTS, { recursive: true });
+          await page.screenshot({ animations: "disabled", path: path.join(process.env.REVIEW_SCREENSHOTS, theme + "-" + width + "x" + height + ".png")});
+        }
+      }
+    }
+    await page.route("**/wails/runtime.js", route => route.fulfill({ contentType: "application/javascript", body: "" }));
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "platform", { value: "MacIntel" });
+      Object.defineProperty(window, "webkit", { value: { messageHandlers: { external: {} } }, configurable: true });
+    });
+    await page.reload();
+    const nativeTitlebar = page.locator('.hk-window[data-native="true"][data-os="mac"] .shell-titlebar:visible');
+    await nativeTitlebar.waitFor();
+    const waitForInset = width => page.waitForFunction(expected => [...document.querySelectorAll(".shell-titlebar")].some(
+      el => el.getBoundingClientRect().width > 0 && getComputedStyle(el).paddingLeft === expected,
+    ), width);
+    await waitForInset("80px");
+    await page.keyboard.press("Meta+b");
+    await side.waitFor({state: "hidden"});
+    await waitForInset("80px");
+    await page.evaluate(() => { document.documentElement.dataset.fullscreen = "true"; });
+    await waitForInset("8px");
+    await page.evaluate(() => { document.documentElement.dataset.fullscreen = "false"; });
+    await waitForInset("80px");
+    assert.deepEqual(errors, []);
+    console.log("Shell smoke passed");
+  } finally {
+    await browser?.close();
+    await preview.close();
+  }
+}
+smoke().catch(error => { console.error(error); process.exitCode = 1; });

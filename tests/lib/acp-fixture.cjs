@@ -3,7 +3,31 @@ const path = require("node:path");
 const readline = require("node:readline");
 const state = process.argv[2];
 const account = path.join(state, "fixture-account");
-const configOptions = [{ type: "select", id: "model", category: "model", name: "Model", currentValue: "small", options: ["small", "large"].map((value) => ({ value, name: value })) }];
+const configOptions = [
+  {
+    type: "select",
+    id: "model",
+    category: "model",
+    name: "Model",
+    currentValue: "small",
+    options: ["small", "large"].map((value) => ({ value, name: value })),
+  },
+];
+if (process.env.FIXTURE_AGY) {
+  for (const [id, category, values] of [
+    ["mode", "mode", ["default", "auto_edit", "yolo"]],
+    ["thinking_level", "thought_level", ["low", "medium", "high"]],
+  ]) {
+    configOptions.push({
+      type: "select",
+      id,
+      category,
+      name: id,
+      currentValue: values[0],
+      options: values.map((value) => ({ value, name: value })),
+    });
+  }
+}
 let prompt;
 let model;
 function send(message) {
@@ -11,30 +35,89 @@ function send(message) {
 }
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, method, params, result } = JSON.parse(line);
-  if (method === "initialize") return send({ id, result: { protocolVersion: 1, agentCapabilities: { loadSession: true }, authMethods: [{ id: "test", name: "Sign in to fixture" }] } });
+  if (method === "initialize")
+    return send({
+      id,
+      result: {
+        protocolVersion: 1,
+        agentCapabilities: { loadSession: true, ...(process.env.FIXTURE_AGY ? { sessionCapabilities: { list: {} } } : {}) },
+        authMethods: [{ id: "test", name: "Sign in to fixture" }],
+      },
+    });
   if (method === "authenticate" && params.methodId === "test") {
     fs.writeFileSync(account, "connected");
     return send({ id, result: {} });
   }
+  if (method === "session/list" && process.env.FIXTURE_AGY) {
+    return fs.existsSync(account)
+      ? send({ id, result: { sessions: [] } })
+      : send({ id, error: { code: -32000, message: "Authentication required" } });
+  }
   if (method === "session/new" || method === "session/load") {
-    if (!fs.existsSync(account)) return send({ id, error: { code: -32000, message: "Sign in required" } });
-    return send({ id, result: { sessionId: params.sessionId || "fixture-session", configOptions } });
+    if (!fs.existsSync(account))
+      return send({ id, error: { code: -32000, message: "Sign in required" } });
+    return send({
+      id,
+      result: {
+        sessionId: params.sessionId || "fixture-session",
+        configOptions,
+      },
+    });
   }
   if (method === "session/set_config_option") {
-    model = params.value;
+    const option = configOptions.find(
+      (option) => option.id === params.configId,
+    );
+    if (!option || !option.options.some(({ value }) => value === params.value))
+      return send({ id, error: { code: -32602, message: "Unknown option" } });
+    option.currentValue = params.value;
+    if (option.id === "model") model = params.value;
     return send({ id, result: { configOptions } });
   }
   if (method === "session/prompt") {
     prompt = id;
-    return send({ id: "ask", method: "session/request_permission", params: {
-      sessionId: "fixture-session", toolCall: { toolCallId: "review", title: "Check fixture permission" },
-      options: [{ kind: "allow_once", optionId: "yes", name: "Allow" }, { kind: "reject_once", optionId: "no", name: "Deny" }],
-    } });
+    if (process.env.FIXTURE_AGY)
+      fs.writeFileSync(
+        path.join(state, "turn-options.json"),
+        JSON.stringify({
+          options: configOptions.map(({ id, currentValue }) => [
+            id,
+            currentValue,
+          ]),
+          environment: process.env.EDITOR_PROFILE,
+          args: process.argv.slice(3),
+        }),
+      );
+    return send({
+      id: "ask",
+      method: "session/request_permission",
+      params: {
+        sessionId: "fixture-session",
+        toolCall: { toolCallId: "review", title: "Check fixture permission" },
+        options: [
+          { kind: "allow_once", optionId: "yes", name: "Allow" },
+          { kind: "reject_once", optionId: "no", name: "Deny" },
+        ],
+      },
+    });
   }
   if (!method && id === "ask") {
-    const text = result?.outcome?.optionId === "yes" ? "Permission granted for " + model : "Permission declined";
-    send({ method: "session/update", params: { sessionId: "fixture-session", update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } } } });
+    const text =
+      result?.outcome?.optionId === "yes"
+        ? "Permission granted for " + model
+        : "Permission declined";
+    send({
+      method: "session/update",
+      params: {
+        sessionId: "fixture-session",
+        update: {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text },
+        },
+      },
+    });
     return send({ id: prompt, result: { stopReason: "end_turn" } });
   }
-  if (id !== undefined) send({ id, error: { code: -32601, message: "Unknown method" } });
+  if (id !== undefined)
+    send({ id, error: { code: -32601, message: "Unknown method" } });
 });

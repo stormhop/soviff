@@ -3,11 +3,14 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -24,28 +27,30 @@ type rpcMsg struct {
 }
 
 type scenarioStep struct {
-	Op           string `json:"op"`
-	MS           int    `json:"ms,omitempty"`
-	Text         string `json:"text,omitempty"`
-	Kind         string `json:"kind,omitempty"`
-	Command      string `json:"command,omitempty"`
-	Output       string `json:"output,omitempty"`
-	ExitCode     int    `json:"exitCode,omitempty"`
-	Path         string `json:"path,omitempty"`
-	Content      string `json:"content,omitempty"`
-	Write        bool   `json:"write,omitempty"`
-	Reason       string `json:"reason,omitempty"`
-	AlwaysAsk    bool   `json:"always_ask,omitempty"`
-	AfterAccept  string `json:"after_accept,omitempty"`
-	AfterDecline string `json:"after_decline,omitempty"`
-	Input        int    `json:"input,omitempty"`
-	OutputTok    int    `json:"output_tokens,omitempty"`
-	Cached       int    `json:"cached,omitempty"`
-	Context      int    `json:"context,omitempty"`
-	Window       int    `json:"window,omitempty"`
-	Message      string `json:"message,omitempty"`
-	Code         string `json:"code,omitempty"`
-	Explanation  string `json:"explanation,omitempty"`
+	Args         []string `json:"args,omitempty"`
+	When         string   `json:"when,omitempty"`
+	Op           string   `json:"op"`
+	MS           int      `json:"ms,omitempty"`
+	Text         string   `json:"text,omitempty"`
+	Kind         string   `json:"kind,omitempty"`
+	Command      string   `json:"command,omitempty"`
+	Output       string   `json:"output,omitempty"`
+	ExitCode     int      `json:"exitCode,omitempty"`
+	Path         string   `json:"path,omitempty"`
+	Content      string   `json:"content,omitempty"`
+	Write        bool     `json:"write,omitempty"`
+	Reason       string   `json:"reason,omitempty"`
+	AlwaysAsk    bool     `json:"always_ask,omitempty"`
+	AfterAccept  string   `json:"after_accept,omitempty"`
+	AfterDecline string   `json:"after_decline,omitempty"`
+	Input        int      `json:"input,omitempty"`
+	OutputTok    int      `json:"output_tokens,omitempty"`
+	Cached       int      `json:"cached,omitempty"`
+	Context      int      `json:"context,omitempty"`
+	Window       int      `json:"window,omitempty"`
+	Message      string   `json:"message,omitempty"`
+	Code         string   `json:"code,omitempty"`
+	Explanation  string   `json:"explanation,omitempty"`
 	Steps        []struct {
 		Step   string `json:"step"`
 		Status string `json:"status"`
@@ -56,6 +61,7 @@ type server struct {
 	writeMu      sync.Mutex
 	mu           sync.Mutex
 	turns        [][]scenarioStep
+	history      []string
 	turnCount    int
 	threadID     string
 	resumed      bool
@@ -148,6 +154,14 @@ func loadScenario(path string) [][]scenarioStep {
 
 func main() {
 	args := os.Args[1:]
+	name := filepath.Base(os.Args[0])
+	if parityCLI(name, args) {
+		return
+	}
+	modelName := "fake-pro"
+	if name == "codex" {
+		modelName = "gpt-5.5"
+	}
 	if len(args) > 0 && args[0] == "app-server" {
 		args = args[1:]
 	}
@@ -198,7 +212,7 @@ func main() {
 			srv.reply(msg.ID, map[string]any{"userAgent": "fakeagent/1.0"})
 		case "initialized":
 		case "config/read":
-			srv.reply(msg.ID, map[string]any{"config": map[string]string{"model": "fake-pro"}})
+			srv.reply(msg.ID, map[string]any{"config": map[string]string{"model": modelName}})
 		case "model/list":
 			efforts := []map[string]string{}
 			for _, level := range []string{"low", "medium", "high", "xhigh", "max", "ultra"} {
@@ -207,11 +221,15 @@ func main() {
 			srv.reply(msg.ID, map[string]any{
 				"data": []map[string]any{
 					{
-						"id": "fake-pro", "model": "fake-pro", "isDefault": true,
+						"id": modelName, "model": modelName, "displayName": "Fake Agent Model", "description": "A fixture model with configurable reasoning and service tiers.", "isDefault": true,
 						"defaultReasoningEffort": "medium", "supportedReasoningEfforts": efforts,
 						"serviceTiers": []map[string]string{{"id": "priority", "name": "Fast", "description": "1.5x speed"}},
 					},
-					{"id": "fake-mini", "supportedReasoningEfforts": efforts[:2], "defaultReasoningEffort": "low"},
+					{"id": "fake-mini", "displayName": "Fake Mini", "description": "A lighter model for quick tasks.", "supportedReasoningEfforts": efforts[:2], "defaultReasoningEffort": "low", "serviceTiers": []map[string]string{{"id": "priority", "name": "Fast", "description": "1.5x speed"}}},
+					{"id": "fake-pro", "displayName": "Fake Pro", "description": "A fixture model for complex tasks.", "supportedReasoningEfforts": efforts, "serviceTiers": []map[string]string{{"id": "priority", "name": "Fast", "description": "1.5x speed"}}},
+					{"id": "fake-fast", "displayName": "Fake Fast", "description": "A fixture model optimized for speed.", "supportedReasoningEfforts": efforts[:2], "serviceTiers": []map[string]string{{"id": "priority", "name": "Fast", "description": "1.5x speed"}}},
+					{"id": "fake-archive", "displayName": "Fake Archive", "description": "A fixture model shown under Other models.", "supportedReasoningEfforts": efforts, "serviceTiers": []map[string]string{{"id": "priority", "name": "Fast", "description": "1.5x speed"}}},
+					{"id": "fake-legacy", "displayName": "Fake Legacy", "description": "A fixture legacy model.", "supportedReasoningEfforts": efforts[:2], "serviceTiers": []map[string]string{{"id": "priority", "name": "Fast", "description": "1.5x speed"}}},
 				},
 			})
 		case "thread/start":
@@ -240,6 +258,15 @@ func main() {
 			}
 			if p.ThreadID != "" {
 				srv.threadID = p.ThreadID
+				if _, cursor, ok := strings.Cut(p.ThreadID, "."); ok && strings.HasPrefix(p.ThreadID, "fork-") {
+					raw, _ := base64.RawURLEncoding.DecodeString(cursor)
+					_ = json.Unmarshal(raw, &srv.history)
+					for _, id := range srv.history {
+						var n int
+						fmt.Sscanf(id, "turn-%d", &n)
+						srv.turnCount = max(srv.turnCount, n)
+					}
+				}
 			} else if srv.threadID == "" {
 				srv.threadID = "fake-thread-resumed"
 			}
@@ -247,6 +274,24 @@ func main() {
 			tid := srv.threadID
 			srv.mu.Unlock()
 			srv.reply(msg.ID, map[string]any{"thread": map[string]any{"id": tid}})
+		case "thread/read":
+			srv.reply(msg.ID, map[string]any{"thread": map[string]any{"id": srv.threadID, "status": map[string]string{"type": "idle"}}})
+		case "thread/turns/list":
+			list := []map[string]string{}
+			for i := len(srv.history) - 1; i >= 0; i-- {
+				list = append(list, map[string]string{"id": srv.history[i]})
+			}
+			srv.reply(msg.ID, map[string]any{"data": list})
+		case "thread/fork":
+			var p struct{ ThreadID, LastTurnID string }
+			_ = json.Unmarshal(msg.Params, &p)
+			idx := slices.Index(srv.history, p.LastTurnID)
+			if idx < 0 || p.ThreadID != srv.threadID {
+				srv.send(map[string]any{"id": msg.ID, "error": map[string]any{"code": -32602, "message": "Unknown fork point"}})
+				continue
+			}
+			cursor, _ := json.Marshal(srv.history[:idx+1])
+			srv.reply(msg.ID, map[string]any{"thread": map[string]string{"id": fmt.Sprintf("fork-%d.%s", time.Now().UnixNano(), base64.RawURLEncoding.EncodeToString(cursor))}})
 		case "thread/revert":
 			var p struct {
 				BeforeTurnID string `json:"beforeTurnId"`
@@ -259,6 +304,12 @@ func main() {
 				srv.send(map[string]any{"jsonrpc": "2.0", "id": msg.ID, "error": map[string]any{"code": -32602, "message": "Unknown provider turn"}})
 				continue
 			}
+			for i, id := range srv.history {
+				if id == p.BeforeTurnID {
+					srv.history = srv.history[:i]
+					break
+				}
+			}
 			srv.reply(msg.ID, map[string]any{"thread": map[string]any{"id": srv.threadID}})
 		case "thread/compact/start":
 			srv.mu.Lock()
@@ -266,6 +317,19 @@ func main() {
 			srv.mu.Unlock()
 			srv.notify("thread/compacted", map[string]any{"threadId": tid})
 			srv.reply(msg.ID, map[string]any{})
+		case "turn/steer":
+			var p struct {
+				ExpectedTurnID string `json:"expectedTurnId"`
+			}
+			_ = json.Unmarshal(msg.Params, &p)
+			srv.mu.Lock()
+			current := fmt.Sprintf("turn-%d", srv.turnCount)
+			srv.mu.Unlock()
+			if p.ExpectedTurnID != current {
+				srv.send(map[string]any{"id": msg.ID, "error": map[string]any{"code": -32602, "message": "Turn changed"}})
+				continue
+			}
+			srv.reply(msg.ID, map[string]any{"turnId": current})
 		case "turn/interrupt":
 			srv.mu.Lock()
 			ch := srv.interruptCh
@@ -313,6 +377,7 @@ func main() {
 			srv.mu.Unlock()
 
 			turnID := fmt.Sprintf("turn-%d", turnIdx)
+			srv.history = append(srv.history, turnID)
 			srv.reply(msg.ID, map[string]any{
 				"turn": map[string]any{"id": turnID, "status": "inProgress"},
 			})
@@ -376,7 +441,19 @@ func (s *server) runTurn(tid, turnID string, turnIdx int, prompt, modelName, eff
 	status := "completed"
 	var turnErrMsg string
 
+	values := map[string]string{}
+	for _, word := range strings.Fields(prompt) {
+		if strings.HasPrefix(word, "dispatch_") {
+			values["dispatchId"] = word
+		}
+		if strings.HasPrefix(word, "task_") {
+			values["taskId"] = word
+		}
+	}
 	for i, step := range steps {
+		if step.When != "" && !strings.HasPrefix(prompt, step.When) {
+			continue
+		}
 		select {
 		case <-interruptCh:
 			status = "interrupted"
@@ -386,6 +463,34 @@ func (s *server) runTurn(tid, turnID string, turnIdx int, prompt, modelName, eff
 			break
 		}
 
+		if step.Op == "hunklo" {
+			args := make([]string, 0, len(step.Args)+1)
+			for _, arg := range step.Args {
+				args = append(args, os.Expand(arg, func(key string) string { return values[key] }))
+			}
+			args = append(args, "--json")
+			command := exec.Command(os.Getenv("HUNKLO_CLI_COMMAND"), args...)
+			command.Dir = s.cwd
+			data, e := command.CombinedOutput()
+			var reply struct {
+				OK     bool            `json:"ok"`
+				Result json.RawMessage `json:"result"`
+			}
+			if e != nil || json.Unmarshal(data, &reply) != nil || !reply.OK {
+				status = "failed"
+				turnErrMsg = fmt.Sprintf("hunklo %s: %s (%v)", step.Args[0], data, e)
+				break
+			}
+			var fields map[string]any
+			if json.Unmarshal(reply.Result, &fields) == nil {
+				for k, v := range fields {
+					if value, ok := v.(string); ok {
+						values[k] = value
+					}
+				}
+			}
+			continue
+		}
 		switch step.Op {
 		case "sleep":
 			ms := step.MS
@@ -491,6 +596,10 @@ func (s *server) runTurn(tid, turnID string, turnIdx int, prompt, modelName, eff
 				},
 			})
 
+		case "subagent":
+			flushReason()
+			flushText()
+			s.notify("item/completed", map[string]any{"threadId": tid, "turnId": turnID, "item": map[string]any{"id": fmt.Sprintf("%s-agent-%d", turnID, i), "type": "collabAgentToolCall", "tool": "Review release tags", "prompt": step.Text, "agentsStates": map[string]any{"reviewer": map[string]string{"status": "completed", "message": "Tag metadata verified."}}}})
 		case "file_change":
 			flushReason()
 			flushText()
@@ -557,6 +666,13 @@ func (s *server) runTurn(tid, turnID string, turnIdx int, prompt, modelName, eff
 				},
 			})
 
+		case "question":
+			flushReason()
+			flushText()
+			_, ok := s.serverRequest("item/tool/requestUserInput", map[string]any{"threadId": tid, "turnId": turnID, "questions": []any{map[string]any{"id": "choice", "question": step.Text, "options": []any{map[string]string{"label": "Yes"}, map[string]string{"label": "No"}}}}}, interruptCh)
+			if !ok {
+				status = "interrupted"
+			}
 		case "approval":
 			flushReason()
 			flushText()

@@ -1,3 +1,4 @@
+const { openChat } = require("./lib/workspace-smoke.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const os = require("node:os");
@@ -102,6 +103,7 @@ async function stopPreview(proc) {
       JSON.stringify({
         op: "approval",
         kind: "file_change",
+        always_ask: true,
         path: "blocked.txt",
         content: "must-not-exist\n",
         write: true,
@@ -168,83 +170,83 @@ async function stopPreview(proc) {
     const catalog = await apiPost("agent/models", {agent: {provider: "fake-codex"}});
     assert.ok(catalog.ok, catalog.detail);
     assert.ok(catalog.modelOptions["fake-pro"].serviceTiers.some((tier) => tier.id === "priority"));
-    await page.goto(url);
-    await page.getByLabel("Project folder path").fill(repo);
-    await page.getByRole("button", { name: "Open", exact: true }).click();
-    await page.locator(".composer").waitFor();
-
-    await page.getByRole("button", { name: "Model" }).click();
-    await page.locator(".pop").getByRole("button", { name: "fake-pro" }).click();
-
-    const effort = page.getByRole("button", { name: "Reasoning effort" });
-    await page.getByRole("button", { name: "Speed: Standard" }).waitFor();
-    await effort.click();
-    assert.deepEqual(await page.locator(".menu-effort .grow").allTextContents(), ["Low", "Medium", "High", "Extra high", "Max", "Ultra"]);
-    await page.locator(".pop").getByRole("button", { name: "Ultra", exact: true }).click();
-    await page.getByRole("button", { name: "Speed: Standard" }).click();
-    await page.locator(".pop").getByRole("button", { name: "Fast 1.5x speed" }).click();
-    await page.getByRole("button", { name: "Model", exact: true }).click();
-    await page.locator(".pop").getByRole("button", { name: "fake-mini" }).click();
-    assert.equal(await page.getByRole("button", {name: /^Speed:/}).count(), 0);
-    assert.equal(await effort.innerText(), "Low");
-    await effort.click();
-    assert.deepEqual(await page.locator(".menu-effort .grow").allTextContents(), ["Low", "Medium"]);
-    await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Model", exact: true }).click();
-    await page.locator(".pop").getByRole("button", { name: "fake-pro" }).click();
-    await page.getByRole("button", {name: "Speed: Fast"}).waitFor();
+    page.setDefaultTimeout(12000);
+    const { composer, thread } = await openChat(page, url, repo, { provider: "fake-codex", model: "fake-pro" });
+    const model = page.getByRole("button", { name: "Model", exact: true });
+    const efforts = page.getByRole("group", { name: "Reasoning effort" }).getByRole("button");
+    await model.click();
+    await page.getByRole("button", { name: "Ultra", exact: true }).waitFor();
+    assert.deepEqual(await efforts.allTextContents(), ["Low", "Medium", "High", "Extra high", "Max", "Ultra"]);
+    await page.getByRole("button", { name: "Ultra", exact: true }).click();
+    await model.click();
+    const fast = page.getByRole("button", { name: "Fast", exact: true });
+    await fast.click();
+    await page.getByRole("option", { name: "fake-mini" }).click();
+    await model.click();
+    assert.deepEqual(await efforts.allTextContents(), ["Low", "Medium"]);
+    assert.equal(await fast.count(), 0);
+    await page.getByRole("option", { name: "fake-pro" }).click();
+    await model.click();
+    await page.getByRole("button", { name: "Ultra", exact: true }).click();
     await page.getByRole("button", { name: /^Permissions:/ }).click();
-    await page.locator(".pop").getByRole("button", { name: /Ask/i }).click();
+    await page.getByRole("menuitemradio", { name: "Ask", exact: true }).click();
+    await composer.fill("Create hello.txt with approval");
+    await composer.press("Enter");
 
-    await page.locator(".composer textarea").fill("Create hello.txt with approval");
-    await page.locator(".composer textarea").press("Enter");
-
-    await page.locator(".msg-assistant", { hasText: "Streaming part one." }).waitFor({ timeout: 5000 });
-    await page.locator(".msg-assistant", { hasText: "effort=ultra model=fake-pro tier=priority" }).waitFor();
-    const approvalCard = page.locator(".card.approval");
+    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "Streaming part one." }).waitFor({ timeout: 5000 });
+    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "effort=ultra model=fake-pro tier=priority" }).waitFor();
+    const approvalCard = page.getByRole("region", { name: "Approval request" });
     await approvalCard.waitFor({ timeout: 5000 });
-    assert.match(await page.locator(".run-strip").innerText(), /Waiting for approval/);
 
     await page.screenshot({ path: path.join(shotsDir, "provider-approval-dark.png") });
-    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+    await page.evaluate(() => document.documentElement.classList.remove("dark"));
     await page.screenshot({ path: path.join(shotsDir, "provider-approval-light.png") });
-    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
 
     await approvalCard.getByRole("button", { name: /Allow/i }).first().click();
-    await page.locator(".msg-assistant", { hasText: "File hello.txt created after approval." }).waitFor({ timeout: 5000 });
+    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "File hello.txt created after approval." }).waitFor({ timeout: 5000 });
 
     const written = await fs.readFile(path.join(repo, "hello.txt"), "utf8");
     assert.equal(written, "approved-content\n");
 
-    const ctxRing = page.locator(".ctx-ring");
+    const ctxRing = page.getByRole("button", { name: /^Context .*% used/ });
     await ctxRing.waitFor({ timeout: 5000 });
-    assert.match(await ctxRing.innerText(), /20%/);
+    assert.match(await ctxRing.getAttribute("aria-label"), /20%/);
 
     await page.screenshot({ path: path.join(shotsDir, "provider-complete-dark.png") });
-    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+    await page.evaluate(() => document.documentElement.classList.remove("dark"));
     await page.screenshot({ path: path.join(shotsDir, "provider-complete-light.png") });
-    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await page.evaluate(() => document.documentElement.classList.add("dark"));
 
-    await page.locator(".composer textarea").fill("Try blocked.txt");
-    await page.locator(".composer textarea").press("Enter");
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden" });
+    await composer.fill("Try blocked.txt");
+    await composer.press("Enter");
     await approvalCard.waitFor({ timeout: 5000 });
     await approvalCard.getByRole("button", { name: /Deny/i }).click();
-    await page.locator(".msg-assistant", { hasText: "Understood, blocked.txt was not created." }).waitFor({ timeout: 5000 });
+    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "Understood, blocked.txt was not created." }).waitFor({ timeout: 5000 });
     await assert.rejects(() => fs.stat(path.join(repo, "blocked.txt")));
 
-    await page.locator(".composer textarea").fill("Start long task");
-    await page.locator(".composer textarea").press("Enter");
-    await page.locator(".msg-assistant", { hasText: "Starting interruptible task..." }).waitFor({ timeout: 5000 });
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden" });
+    await composer.fill("Start long task");
+    await composer.press("Enter");
+    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "Starting interruptible task..." }).waitFor({ timeout: 5000 });
     const interrupt = page.waitForResponse((response) => response.url().endsWith("/api/thread/interrupt"));
-    await page.locator(".run-strip").getByRole("button", { name: "Stop" }).click();
+    await page.getByRole("button", { name: "Stop" }).click();
     const stopped = await interrupt;
     assert.equal(stopped.status(), 200, await stopped.text());
-    await page.locator(".run-strip").waitFor({ state: "hidden", timeout: 5000 });
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden", timeout: 5000 });
 
-    await page.locator(".composer textarea").fill("Follow up after stop");
-    await page.locator(".composer textarea").press("Enter");
-    await page.locator(".msg-assistant", { hasText: "Recovered cleanly on the same thread." }).waitFor({ timeout: 5000 });
+    await model.click();
+    await page.getByRole("button", { name: "Ultra", exact: true }).click();
+    await model.click();
+    await fast.waitFor();
+    if (await fast.getAttribute("aria-pressed") === "false") await fast.click();
+    await page.keyboard.press("Escape");
+    await composer.fill("Follow up after stop");
+    await composer.press("Enter");
+    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "Recovered cleanly on the same thread." }).waitFor({ timeout: 5000 });
 
+    await page.getByRole("button", { name: "Send", exact: true }).waitFor();
     await apiPost("agent/configure", {
       agent: {
         providers: [
@@ -260,18 +262,23 @@ async function stopPreview(proc) {
       },
     });
 
+    const saved = (await apiPost("thread/get", { id: thread.id })).thread.settings;
+    assert.equal(saved.effort, "ultra");
+    assert.equal(saved.serviceTier, "priority");
     await stopPreview(preview);
     preview = startPreview(previewBin, listen, stateDir, desktopDir);
     await waitForServer(url);
 
     await page.reload();
-    await page.locator(".msg-assistant", { hasText: "Recovered cleanly on the same thread." }).waitFor({ timeout: 5000 });
-    await page.getByRole("button", {name: "Speed: Fast"}).click();
-    await page.locator(".pop").getByRole("button", {name: "Standard", exact: true}).click();
-    await page.locator(".composer textarea").fill("After restart resume");
-    await page.locator(".composer textarea").press("Enter");
-    await page.locator(".msg-assistant", { hasText: "effort=ultra model=fake-pro tier=default resumed=true" }).waitFor({ timeout: 5000 });
-    assert.match(await ctxRing.innerText(), /26%/);
+    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "Recovered cleanly on the same thread." }).waitFor({ timeout: 5000 });
+    await model.click();
+    await page.getByRole("button", { name: "Ultra", exact: true, pressed: true }).waitFor().catch(async error => { throw Error(error.message + "\n" + await page.locator("body").ariaSnapshot()); });
+    await page.getByRole("button", { name: "Fast", exact: true, pressed: true }).click();
+    await page.keyboard.press("Escape");
+    await composer.fill("After restart resume");
+    await composer.press("Enter");
+    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "effort=ultra model=fake-pro tier=default resumed=true" }).waitFor({ timeout: 5000 });
+    await page.getByRole("button", { name: /26% used/ }).waitFor();
 
     assert.deepEqual(errors, [], `Unexpected page errors: ${errors.join("; ")}`);
     console.log("PASS provider-runtime-smoke");
