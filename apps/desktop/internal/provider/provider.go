@@ -35,6 +35,12 @@ type ProviderTurns interface {
 }
 
 type SessionConfig struct {
+	LaunchEnv          map[string]string
+	Antigravity        bool
+	Account            string
+	Limits             func(json.RawMessage)
+	TrustedProject     bool
+	PermissionMode     string
 	Args               []string
 	Turns              ProviderTurns
 	ThreadID           string
@@ -55,6 +61,9 @@ type SessionConfig struct {
 	Scenario           string
 	BaseURL            string
 	APIKey             string
+	SessionEnvironment func() []string
+	OnIdleExit         func()
+	OnSessionReady     func()
 	Env                []string
 	LoadMessages       func() ([]json.RawMessage, error)
 	SaveMessages       func([]json.RawMessage) error

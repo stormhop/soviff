@@ -53,6 +53,57 @@ func startPermissionPrompt(session *claudeSession) (*permissionPromptServer, err
 		}
 		var input map[string]any
 		_ = json.Unmarshal(request.ToolInput, &input)
+		if request.ToolName == "AskUserQuestion" {
+			var data struct {
+				Questions []struct {
+					Question string
+					Options  []struct{ Label string }
+				}
+			}
+			if json.Unmarshal(request.ToolInput, &data) != nil || len(data.Questions) == 0 {
+				http.Error(w, "Invalid agent question", 400)
+				return
+			}
+			answers := map[string]string{}
+			for _, q := range data.Questions {
+				id := NewID()
+				reply := make(chan Decision, 1)
+				session.mu.Lock()
+				turn := session.turnID
+				if turn == "" || session.sink == nil {
+					session.mu.Unlock()
+					http.Error(w, "No active turn", 409)
+					return
+				}
+				if session.approvals == nil {
+					session.approvals = map[string]chan Decision{}
+				}
+				session.approvals[id] = reply
+				session.mu.Unlock()
+				options := []string{}
+				for _, o := range q.Options {
+					options = append(options, o.Label)
+				}
+				session.sink.ApprovalRequested(model.Approval{ID: id, ThreadID: session.cfg.ThreadID, TurnID: turn, Kind: "question", Summary: q.Question, Options: options, Status: "pending"})
+				select {
+				case d := <-reply:
+					answer, ok := strings.CutPrefix(d.Action, "answer:")
+					if !ok {
+						_ = json.NewEncoder(w).Encode(map[string]any{"behavior": "deny", "message": "Question skipped"})
+						return
+					}
+					answers[q.Question] = answer
+				case <-r.Context().Done():
+					session.mu.Lock()
+					delete(session.approvals, id)
+					session.mu.Unlock()
+					return
+				}
+			}
+			input["answers"] = answers
+			_ = json.NewEncoder(w).Encode(map[string]any{"behavior": "allow", "updatedInput": input})
+			return
+		}
 		target := permissionTarget(session.cfg.Workspace, request.ToolName, input)
 		id := NewID()
 		decision := make(chan Decision, 1)

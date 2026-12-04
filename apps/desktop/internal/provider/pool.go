@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync"
 	"time"
@@ -11,6 +12,7 @@ const DefaultIdleTimeout = 10 * time.Minute
 
 type poolEntry struct {
 	session    Session
+	account    string
 	providerID string
 	workspace  string
 	busy       bool
@@ -46,7 +48,7 @@ func (p *Pool) Acquire(ctx context.Context, threadID string, adapter Adapter, cf
 			p.mu.Unlock()
 			return nil, errors.New("Provider session is busy")
 		}
-		fits := existing.providerID == cfg.ProviderID && existing.workspace == cfg.Workspace
+		fits := existing.account == cfg.Account && existing.providerID == cfg.ProviderID && existing.workspace == cfg.Workspace
 		if session, ok := existing.session.(interface{ reusable(SessionConfig) bool }); ok {
 			fits = fits && session.reusable(cfg)
 		}
@@ -73,6 +75,9 @@ func (p *Pool) Acquire(ctx context.Context, threadID string, adapter Adapter, cf
 		_ = stale.Close()
 	}
 
+	if cfg.SessionEnvironment != nil {
+		cfg.Env = append(cfg.Env, cfg.SessionEnvironment()...)
+	}
 	sess, err := adapter.Open(ctx, cfg, sink)
 	if err != nil {
 		return nil, err
@@ -90,10 +95,10 @@ func (p *Pool) Acquire(ctx context.Context, threadID string, adapter Adapter, cf
 		return nil, errors.New("Provider session is busy")
 	}
 	p.entries[threadID] = &poolEntry{
-		session:    sess,
-		providerID: cfg.ProviderID,
-		workspace:  cfg.Workspace,
-		busy:       true,
+		session: sess,
+		account: cfg.Account, providerID: cfg.ProviderID,
+		workspace: cfg.Workspace,
+		busy:      true,
 	}
 	p.mu.Unlock()
 	return sess, nil
@@ -183,4 +188,37 @@ func (p *Pool) Close() {
 	for _, sess := range sessions {
 		_ = sess.Close()
 	}
+}
+
+func (p *Pool) ReadLimits(ctx context.Context, account string) (json.RawMessage, bool, error) {
+	p.mu.Lock()
+	var live *codexAppSession
+	for _, e := range p.entries {
+		if s, ok := e.session.(*codexAppSession); ok && s.cfg.Kind == "codex" && s.cfg.Account == account {
+			live = s
+			break
+		}
+	}
+	p.mu.Unlock()
+	if live == nil {
+		return nil, false, nil
+	}
+	raw, err := live.call(ctx, "account/rateLimits/read", map[string]any{})
+	return raw, true, err
+}
+func (p *Pool) Processes() map[int]string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	result := map[int]string{}
+	for id, e := range p.entries {
+		switch s := e.session.(type) {
+		case *codexAppSession:
+			result[s.cmd.Process.Pid] = id
+		case *claudeSession:
+			if pid := s.pid.Load(); pid > 0 {
+				result[int(pid)] = id
+			}
+		}
+	}
+	return result
 }

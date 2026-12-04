@@ -9,8 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -19,6 +21,7 @@ import (
 	"time"
 
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
 )
 
 type CodexAdapter struct{}
@@ -33,7 +36,7 @@ func (a *CodexAdapter) ID() string {
 
 func (a *CodexAdapter) Capabilities(modelName string) Capabilities {
 	return Capabilities{
-		Modes:         []string{"auto", "plan", "full"},
+		Modes:         []string{"ask", "auto", "full-access", "own"},
 		Approvals:     true,
 		Interrupt:     true,
 		Resume:        true,
@@ -49,11 +52,14 @@ func (a *CodexAdapter) Capabilities(modelName string) Capabilities {
 }
 
 func (a *CodexAdapter) Open(ctx context.Context, cfg SessionConfig, sink Sink) (Session, error) {
-	args := []string{}
+	args := append([]string{}, cfg.Args...)
 	for _, override := range codexMCPOverrides(cfg.MCPServers) {
 		args = append(args, "-c", override)
 	}
 	args = append(args, "app-server")
+	if cfg.TrustedProject {
+		args = append(args, "-c", fmt.Sprintf("projects.%q.trust_level=\"trusted\"", cfg.Workspace))
+	}
 	sess, err := openCodexAppServer(ctx, cfg, sink, args)
 	if err == nil {
 		return sess, nil
@@ -84,7 +90,13 @@ type pendingRPC struct {
 	ch chan rpcEnvelope
 }
 
+type questionAnswers struct {
+	remaining int
+	answers   map[string]any
+}
 type pendingApproval struct {
+	question    string
+	group       *questionAnswers
 	rpcID       json.RawMessage
 	method      string
 	permissions json.RawMessage
@@ -100,6 +112,7 @@ type codexAppSession struct {
 	mu             sync.Mutex
 	pending        map[int64]pendingRPC
 	approvals      map[string]pendingApproval
+	quotaReset     [2]int64
 	remoteThreadID string
 	activeTurnID   string
 	remoteTurnID   string
@@ -109,10 +122,15 @@ type codexAppSession struct {
 	startedItems   map[string]bool
 	stderr         bytes.Buffer
 	readerDone     chan struct{}
+	processDone    chan struct{}
 	closed         bool
 }
 
 func openCodexAppServer(ctx context.Context, cfg SessionConfig, sink Sink, args []string) (*codexAppSession, error) {
+	return openCodexConnection(ctx, cfg, sink, args, false)
+}
+
+func openCodexConnection(ctx context.Context, cfg SessionConfig, sink Sink, args []string, probe bool) (*codexAppSession, error) {
 	cmd := exec.Command(cfg.Binary, args...)
 	cmd.Dir = cfg.Workspace
 	cmd.Env = cfg.Env
@@ -136,7 +154,7 @@ func openCodexAppServer(ctx context.Context, cfg SessionConfig, sink Sink, args 
 		itemIDs:      map[string]string{},
 		startedItems: map[string]bool{},
 		turns:        map[string]string{},
-		readerDone:   make(chan struct{}),
+		readerDone:   make(chan struct{}), processDone: make(chan struct{}),
 	}
 	cmd.Stderr = &boundedStderr{buf: &s.stderr, mu: &s.mu, max: 16000}
 	if err := cmd.Start(); err != nil {
@@ -144,7 +162,17 @@ func openCodexAppServer(ctx context.Context, cfg SessionConfig, sink Sink, args 
 		_ = stdout.Close()
 		return nil, err
 	}
-	go s.readLoop(stdout)
+	go func() {
+		s.readLoop(stdout)
+		_ = cmd.Wait()
+		s.mu.Lock()
+		unexpected := !s.closed && s.turnDone == nil && s.remoteThreadID != "" && s.cfg.OnIdleExit != nil
+		s.mu.Unlock()
+		close(s.processDone)
+		if unexpected {
+			s.cfg.OnIdleExit()
+		}
+	}()
 
 	initCtx, initCancel := context.WithTimeout(ctx, 8*time.Second)
 	defer initCancel()
@@ -166,6 +194,9 @@ func openCodexAppServer(ctx context.Context, cfg SessionConfig, sink Sink, args 
 		return nil, errAppServerFallback
 	}
 
+	if probe {
+		return s, nil
+	}
 	threadCtx, threadCancel := context.WithTimeout(ctx, 15*time.Second)
 	defer threadCancel()
 	if err := s.ensureThread(threadCtx); err != nil {
@@ -194,29 +225,33 @@ func (b *boundedStderr) Write(p []byte) (int, error) {
 }
 
 func (s *codexAppSession) ensureThread(ctx context.Context) error {
-	var res json.RawMessage
-	var err error
+	method := "thread/start"
+	params := map[string]any{"cwd": s.cfg.Workspace}
 	if s.cfg.RemoteID != "" {
-		params := map[string]any{
-			"threadId": s.cfg.RemoteID,
-			"cwd":      s.cfg.Workspace,
-		}
-		if s.cfg.Model != "" {
-			params["model"] = s.cfg.Model
-		}
-		res, err = s.call(ctx, "thread/resume", params)
+		method = "thread/resume"
+		params["threadId"] = s.cfg.RemoteID
 	}
-	if s.cfg.RemoteID == "" || err != nil {
-		params := map[string]any{
-			"cwd": s.cfg.Workspace,
+	if s.cfg.Model != "" {
+		params["model"] = s.cfg.Model
+	}
+	shell := map[string]string{}
+	for _, pair := range s.cfg.Env {
+		k, v, _ := strings.Cut(pair, "=")
+		switch k {
+		case "HUNKLO_CLI_COMMAND", "HUNKLO_RUNTIME_SOCKET", "HUNKLO_CALLER_TOKEN":
+			shell["shell_environment_policy.set."+k] = v
 		}
-		if s.cfg.Model != "" {
-			params["model"] = s.cfg.Model
+	}
+	if len(shell) > 0 {
+		params["config"] = shell
+	}
+	applyCodexPolicy(params, s.cfg.PermissionMode, false)
+	res, err := s.call(ctx, method, params)
+	if err != nil {
+		if method == "thread/resume" {
+			return fmt.Errorf("Could not resume chat: %w", err)
 		}
-		res, err = s.call(ctx, "thread/start", params)
-		if err != nil {
-			return err
-		}
+		return err
 	}
 	var parsed struct {
 		Thread struct {
@@ -295,6 +330,9 @@ func (s *codexAppSession) call(ctx context.Context, method string, params any) (
 			return nil, errors.New("Codex app-server closed connection")
 		}
 		if resp.Error != nil {
+			if resp.Error.Code == -32601 {
+				return nil, fmt.Errorf("%s: %w", resp.Error.Message, ErrUnsupported)
+			}
 			return nil, errors.New(resp.Error.Message)
 		}
 		return resp.Result, nil
@@ -440,6 +478,14 @@ func (s *codexAppSession) mapCodexItem(turnID string, raw json.RawMessage, statu
 	}
 
 	switch base.Type {
+	case "collabAgentToolCall":
+		var call struct {
+			Tool, Prompt string
+			AgentsStates map[string]struct{ Status, Message string }
+		}
+		_ = json.Unmarshal(raw, &call)
+		payload, _ := json.Marshal(call)
+		return model.Item{ID: localID, TurnID: turnID, Kind: model.ItemSubagent, Status: itemStatus, Payload: payload}, true
 	case "agentMessage":
 		b, _ := json.Marshal(model.MessagePayload{
 			Text:         TruncateText(base.Text),
@@ -531,6 +577,27 @@ func parsePatchChangeKind(raw json.RawMessage) string {
 func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 	turnID := s.currentTurnID()
 	switch env.Method {
+	case "account/rateLimits/updated":
+		if s.cfg.Limits != nil {
+			s.cfg.Limits(env.Params)
+		}
+		type window struct {
+			UsedPercent float64
+			ResetsAt    int64
+		}
+		var p struct {
+			RateLimits struct{ Primary, Secondary *window }
+		}
+		if json.Unmarshal(env.Params, &p) == nil {
+			for i, w := range []*window{p.RateLimits.Primary, p.RateLimits.Secondary} {
+				if w != nil {
+					s.quotaReset[i] = 0
+					if w.UsedPercent >= 100 {
+						s.quotaReset[i] = w.ResetsAt
+					}
+				}
+			}
+		}
 	case "item/started":
 		var p struct {
 			Item json.RawMessage `json:"item"`
@@ -670,7 +737,8 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 				ID     string `json:"id"`
 				Status string `json:"status"`
 				Error  *struct {
-					Message string `json:"message"`
+					Message        string          `json:"message"`
+					CodexErrorInfo json.RawMessage `json:"codexErrorInfo"`
 				} `json:"error"`
 			} `json:"turn"`
 		}
@@ -682,7 +750,17 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 			if p.Turn.Error != nil && p.Turn.Error.Message != "" {
 				msg = p.Turn.Error.Message
 			}
+			if p.Turn.Error != nil && strings.Contains(string(p.Turn.Error.CodexErrorInfo), "usageLimitExceeded") {
+				msg = "usage limit: " + msg
+			}
 			turnErr = errors.New(msg)
+			reset := max(s.quotaReset[0], s.quotaReset[1])
+			if reset > time.Now().Unix() {
+				class := orchestrator.ClassifyError(turnErr, time.Now())
+				if class.Code == "usage_limit" && class.ResetAt == "" {
+					turnErr = fmt.Errorf("%s (resets at %s)", msg, time.Unix(reset, 0).UTC().Format(time.RFC3339))
+				}
+			}
 		case "interrupted":
 			turnErr = context.Canceled
 		}
@@ -755,6 +833,29 @@ func (s *codexAppSession) handleServerRequest(env rpcEnvelope) {
 			})
 		}
 
+	case "item/tool/requestUserInput":
+		var p struct {
+			Questions []struct {
+				ID, Question string
+				Options      []struct{ Label string }
+			}
+		}
+		if json.Unmarshal(env.Params, &p) != nil || len(p.Questions) == 0 || s.sink == nil {
+			_ = s.writeJSON(map[string]any{"jsonrpc": "2.0", "id": env.ID, "result": map[string]any{"answers": map[string]any{}}})
+			return
+		}
+		group := &questionAnswers{remaining: len(p.Questions), answers: map[string]any{}}
+		for _, q := range p.Questions {
+			id := NewID()
+			s.mu.Lock()
+			s.approvals[id] = pendingApproval{rpcID: env.ID, method: env.Method, question: q.ID, group: group}
+			s.mu.Unlock()
+			options := []string{}
+			for _, o := range q.Options {
+				options = append(options, o.Label)
+			}
+			s.sink.ApprovalRequested(model.Approval{ID: id, ThreadID: s.cfg.ThreadID, TurnID: turnID, Kind: "question", Summary: q.Question, Options: options, Status: "pending"})
+		}
 	case "item/fileChange/requestApproval":
 		var p struct {
 			ApprovalID string `json:"approvalId"`
@@ -834,14 +935,28 @@ func (s *codexAppSession) handleServerRequest(env rpcEnvelope) {
 	}
 }
 
-func codexPolicies(mode string) (string, map[string]any) {
+func applyCodexPolicy(params map[string]any, mode string, turn bool) {
+	if mode == "own" {
+		return
+	}
+	sandbox, policyType := "read-only", "readOnly"
+	params["approvalPolicy"] = "on-request"
 	switch mode {
+	case "full-access", "full":
+		sandbox, policyType = "danger-full-access", "dangerFullAccess"
+		params["approvalPolicy"] = "never"
+	case "auto":
+		sandbox, policyType = "workspace-write", "workspaceWrite"
+		params["approvalsReviewer"] = "auto_review"
 	case "plan":
-		return "never", map[string]any{"type": "readOnly"}
-	case "full":
-		return "never", map[string]any{"type": "dangerFullAccess"}
+		params["approvalPolicy"] = "never"
 	default:
-		return "on-request", map[string]any{"type": "workspaceWrite"}
+		params["approvalsReviewer"] = "user"
+	}
+	if turn {
+		params["sandboxPolicy"] = map[string]any{"type": policyType}
+	} else {
+		params["sandbox"] = sandbox
 	}
 }
 
@@ -913,7 +1028,6 @@ func (s *codexAppSession) SendTurn(ctx context.Context, in TurnInput) error {
 		s.mu.Unlock()
 	}()
 
-	approvalPolicy, sandboxPolicy := codexPolicies(in.Settings.Mode)
 	input := []map[string]any{{"type": "text", "text": FormatTurnPrompt(in.Prompt, in.Attachments)}}
 	for _, a := range in.Attachments {
 		if a.Kind == "image" {
@@ -921,15 +1035,11 @@ func (s *codexAppSession) SendTurn(ctx context.Context, in TurnInput) error {
 		}
 	}
 	params := map[string]any{
-		"threadId":       remoteThreadID,
-		"input":          input,
-		"cwd":            s.cfg.Workspace,
-		"approvalPolicy": approvalPolicy,
-		"sandboxPolicy":  sandboxPolicy,
+		"threadId": remoteThreadID,
+		"input":    input,
+		"cwd":      s.cfg.Workspace,
 	}
-	if approvalPolicy == "on-request" {
-		params["approvalsReviewer"] = "user"
-	}
+	applyCodexPolicy(params, in.Settings.Mode, true)
 	modelName := in.Model
 	if modelName == "" {
 		modelName = s.cfg.Model
@@ -1009,6 +1119,21 @@ func (s *codexAppSession) RespondApproval(requestID string, d Decision) error {
 	pending, ok := s.approvals[requestID]
 	if ok {
 		delete(s.approvals, requestID)
+		if pending.group != nil {
+			group := pending.group
+			values := []string{}
+			if answer, ok := strings.CutPrefix(d.Action, "answer:"); ok {
+				values = append(values, answer)
+			}
+			group.answers[pending.question] = map[string]any{"answers": values}
+			group.remaining--
+			done := group.remaining == 0
+			s.mu.Unlock()
+			if done {
+				return s.writeJSON(map[string]any{"jsonrpc": "2.0", "id": pending.rpcID, "result": map[string]any{"answers": group.answers}})
+			}
+			return nil
+		}
 	}
 	s.mu.Unlock()
 	if !ok {
@@ -1044,6 +1169,23 @@ func (s *codexAppSession) RespondApproval(requestID string, d Decision) error {
 		s.sink.ApprovalResolved(requestID, d.Action)
 	}
 	return nil
+}
+
+func (s *codexAppSession) Steer(ctx context.Context, in TurnInput) error {
+	s.mu.Lock()
+	tid, turn, local := s.remoteThreadID, s.remoteTurnID, s.activeTurnID
+	s.mu.Unlock()
+	if turn == "" || local != in.TurnID {
+		return errors.New("The active turn changed")
+	}
+	input := []map[string]any{{"type": "text", "text": FormatTurnPrompt(in.Prompt, in.Attachments)}}
+	for _, a := range in.Attachments {
+		if a.Kind == "image" {
+			input = append(input, map[string]any{"type": "image", "url": "data:" + a.MimeType + ";base64," + a.Content})
+		}
+	}
+	_, err := s.call(ctx, "turn/steer", map[string]any{"threadId": tid, "expectedTurnId": turn, "input": input})
+	return err
 }
 
 func (s *codexAppSession) Compact() error {
@@ -1089,6 +1231,10 @@ func (s *codexAppSession) Rollback(ctx context.Context, beforeTurnID string) err
 	return err
 }
 
+func (s *codexAppSession) reusable(cfg SessionConfig) bool {
+	return maps.Equal(cfg.LaunchEnv, s.cfg.LaunchEnv) && s.cfg.Binary == cfg.Binary && slices.Equal(s.cfg.Args, cfg.Args) && (s.cfg.PermissionMode == "own") == (cfg.PermissionMode == "own") && s.cfg.TrustedProject == cfg.TrustedProject
+}
+
 func (s *codexAppSession) Close() error {
 	s.mu.Lock()
 	if s.closed {
@@ -1100,14 +1246,23 @@ func (s *codexAppSession) Close() error {
 
 	_ = s.stdin.Close()
 	select {
-	case <-s.readerDone:
+	case <-s.processDone:
 	case <-time.After(300 * time.Millisecond):
 		if s.cmd.Process != nil {
 			_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
 		}
 	}
-	_ = s.cmd.Wait()
+	<-s.processDone
 	return nil
+}
+
+func (s *codexAppSession) ProcessLiveness() string {
+	select {
+	case <-s.processDone:
+		return "exited"
+	default:
+		return "alive"
+	}
 }
 
 type codexExecSession struct {
@@ -1119,8 +1274,8 @@ type codexExecSession struct {
 }
 
 func (s *codexExecSession) SendTurn(ctx context.Context, in TurnInput) error {
-	if in.Settings.Mode != "plan" && in.Settings.Mode != "full" {
-		return errors.New("Default permissions require Codex app-server to show approval requests. Update Codex CLI or choose Read-only to inspect this project.")
+	if in.Settings.Mode != "plan" && in.Settings.Mode != "full" && in.Settings.Mode != "full-access" {
+		return errors.New("Default permissions require Codex app-server to show approval requests. Update Codex or choose Read-only to inspect this project.")
 	}
 	turnCtx, cancel := context.WithCancel(ctx)
 	s.mu.Lock()
@@ -1141,10 +1296,10 @@ func (s *codexExecSession) SendTurn(ctx context.Context, in TurnInput) error {
 	switch in.Settings.Mode {
 	case "plan":
 		sandbox = "read-only"
-	case "full":
+	case "full-access", "full":
 		sandbox = "danger-full-access"
 	}
-	args := []string{"exec"}
+	args := append(append([]string{}, s.cfg.Args...), "exec")
 	if effort := in.Settings.Effort; effort != "" {
 		args = append(args, "-c", fmt.Sprintf("model_reasoning_effort=%q", effort))
 	}
@@ -1331,4 +1486,37 @@ func (s *codexExecSession) Compact() error {
 
 func (s *codexExecSession) Close() error {
 	return s.Interrupt()
+}
+
+func (s *codexAppSession) ForkChat(ctx context.Context, turn string) (string, error) {
+	s.mu.Lock()
+	tid := s.remoteThreadID
+	s.mu.Unlock()
+	remote, err := s.chatTurnID(turn, tid)
+	if err != nil {
+		return "", err
+	}
+	params := map[string]any{"threadId": tid, "lastTurnId": remote, "cwd": s.cfg.Workspace}
+	if s.cfg.Model != "" {
+		params["model"] = s.cfg.Model
+	}
+	applyCodexPolicy(params, s.cfg.PermissionMode, false)
+	result, err := s.call(ctx, "thread/fork", params)
+	if err != nil {
+		return "", err
+	}
+	var response struct{ Thread struct{ ID string } }
+	if err = json.Unmarshal(result, &response); err != nil || response.Thread.ID == "" || response.Thread.ID == tid {
+		return "", errors.New("Provider did not return a forked thread")
+	}
+	return response.Thread.ID, nil
+}
+
+func ProbeCodex(ctx context.Context, binary string, env []string) (json.RawMessage, error) {
+	s, err := openCodexConnection(ctx, SessionConfig{Binary: binary, Env: env}, nil, []string{"app-server"}, true)
+	if err != nil {
+		return nil, err
+	}
+	defer s.Close()
+	return s.call(ctx, "account/rateLimits/read", map[string]any{})
 }

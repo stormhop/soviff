@@ -1,0 +1,1 @@
+{"data":{"project":{"b0":{"nodes":[{"iid":"7","title":"Fix filter","state":"opened","sourceBranch":"feat","webUrl":"https://gitlab.com/example/sample/-/merge_requests/7","headPipeline":{"id":"gid://gitlab/Ci::Pipeline/21","status":"FAILED","path":"/example/sample/-/pipelines/21"}}]}}}}

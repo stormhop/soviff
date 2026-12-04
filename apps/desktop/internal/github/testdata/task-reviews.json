@@ -1,0 +1,29 @@
+{
+  "data": {
+    "repository": {
+      "p1": {
+        "state": "OPEN",
+        "reviewRequests": {
+          "nodes": [
+            {
+              "requestedReviewer": {
+                "login": "dev"
+              }
+            }
+          ]
+        },
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "statusCheckRollup": {
+                  "state": "FAILURE"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

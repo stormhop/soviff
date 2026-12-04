@@ -1,0 +1,118 @@
+package agentsessions
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func write(t *testing.T, path string, rows ...string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Join(rows, "\n")+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestScannerReadsCodexAndClaudeTranscripts(t *testing.T) {
+	home := t.TempDir()
+	write(t, filepath.Join(home, ".codex", "sessions", "2026", "12", "04", "rollout-a.jsonl"),
+		`{"timestamp":"2026-12-04T10:00:00Z","type":"session_meta","payload":{"id":"cx-1","cwd":"/work/app","timestamp":"2026-12-04T10:00:00Z","git":{"branch":"feature"}}}`,
+		`{"timestamp":"2026-12-04T10:00:01Z","type":"turn_context","payload":{"model":"gpt-5.5"}}`,
+		`{"timestamp":"2026-12-04T10:00:01Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"<environment_context>x</environment_context>"}]}}`,
+		`{"timestamp":"2026-12-04T10:00:02Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Fix the login bug"}]}}`,
+		`{"timestamp":"2026-12-04T10:00:05Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Fixed it."}]}}`,
+		`not json`,
+	)
+	write(t, filepath.Join(home, ".codex", "sessions", "2026", "12", "04", "rollout-sub.jsonl"),
+		`{"timestamp":"2026-12-04T11:00:00Z","type":"session_meta","payload":{"id":"cx-sub","cwd":"/work/app","parent_thread_id":"cx-1"}}`,
+		`{"timestamp":"2026-12-04T11:00:02Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"worker"}]}}`,
+	)
+	write(t, filepath.Join(home, ".codex", "session_index.jsonl"), `{"id":"cx-1","thread_name":"Login fix","updated_at":"2026-12-04T10:00:05Z"}`)
+	write(t, filepath.Join(home, ".claude", "projects", "-work-app", "cl-1.jsonl"),
+		`{"type":"user","timestamp":"2026-12-04T09:00:00Z","cwd":"/work/app","gitBranch":"main","message":{"role":"user","content":"Explain SSE reconnect"}}`,
+		`{"type":"assistant","timestamp":"2026-12-04T09:00:03Z","message":{"model":"claude-opus-5-5","content":[{"type":"thinking","thinking":"..."},{"type":"text","text":"It retries with since."}]}}`,
+		`{"type":"user","timestamp":"2026-12-04T09:00:04Z","isSidechain":true,"message":{"role":"user","content":"side"}}`,
+		`{"type":"user","timestamp":"2026-12-04T09:00:05Z","message":{"role":"user","content":[{"type":"tool_result","content":"ok"}]}}`,
+		`{"type":"custom-title","customTitle":"SSE notes","sessionId":"cl-1"}`,
+	)
+	s := NewScanner(home)
+	list := s.List()
+	if st := s.Status(); len(st.Agents) != 2 || st.Agents[0] != (AgentScan{"claude", 1, 1}) || st.Agents[1] != (AgentScan{"codex", 2, 2}) || st.SettledAt.IsZero() {
+		t.Fatalf("scan status %+v", st)
+	}
+	if len(list) != 2 {
+		t.Fatalf("got %d sessions: %+v", len(list), list)
+	}
+	matched := s.Search("RETRIES")
+	if len(matched) != 1 || matched[0].ID != "cl-1" || matched[0].Evidence != "It retries with since." {
+		t.Fatalf("assistant search %+v", matched)
+	}
+	cx, cl := list[0], list[1]
+	if cx.ID != "cx-1" || cx.Agent != "codex" || cx.Title != "Login fix" || cx.Branch != "feature" || cx.Model != "gpt-5.5" || cx.Messages != 3 || cx.Preview != "Fix the login bug" {
+		t.Fatalf("codex session %+v", cx)
+	}
+	if cl.ID != "cl-1" || cl.Agent != "claude" || cl.Title != "SSE notes" || cl.Cwd != "/work/app" || cl.Model != "claude-opus-5-5" || cl.Messages != 4 {
+		t.Fatalf("claude session %+v", cl)
+	}
+	_, ex, ok := s.Load(cl.Path)
+	if !ok || len(ex) != 1 || ex[0].Prompt != "Explain SSE reconnect" || ex[0].Answer != "It retries with since." {
+		t.Fatalf("claude exchanges %+v", ex)
+	}
+	if _, _, ok := s.Load(filepath.Join(home, "elsewhere.jsonl")); ok {
+		t.Fatal("loaded a path outside the session stores")
+	}
+}
+
+func TestWithin(t *testing.T) {
+	if !Within("/a/b/c", "/a/b") || !Within("/a/b", "/a/b") || Within("/a/bc", "/a/b") || Within("", "/a") {
+		t.Fatal("Within")
+	}
+}
+
+func TestScannerIncludesValidEmptySessions(t *testing.T) {
+	home := t.TempDir()
+	valid := filepath.Join(home, ".codex", "sessions", "empty.jsonl")
+	write(t, valid, `{"timestamp":"2026-12-04T10:00:00Z","type":"session_meta","payload":{"id":"cx-empty","cwd":"/work/empty","timestamp":"2026-12-04T10:00:00Z"}}`)
+	write(t, filepath.Join(home, ".codex", "sessions", "invalid.jsonl"), `{"timestamp":"2026-12-04T10:00:00Z","type":"session_meta","payload":{"id":"cx-invalid","timestamp":"2026-12-04T10:00:00Z"}}`)
+	scanner := NewScanner(home)
+	list := scanner.List()
+	if len(list) != 1 || list[0].ID != "cx-empty" || list[0].Cwd != "/work/empty" || list[0].Messages != 0 {
+		t.Fatalf("empty sessions %+v", list)
+	}
+	session, exchanges, ok := scanner.Load(list[0].Path)
+	if !ok || session.ID != list[0].ID || len(exchanges) != 0 {
+		t.Fatalf("empty load %+v %+v %v", session, exchanges, ok)
+	}
+}
+
+func TestScannerCountsPaginatedCodexMessagesLikeOrca(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, ".codex", "sessions", "2026", "12", "04", "rollout-p.jsonl")
+	long := strings.Repeat("Long first prompt. ", 40)
+	write(t, path,
+		`{"timestamp":"2026-12-04T10:00:00Z","type":"session_meta","payload":{"id":"cx-p","cwd":"/work/app","history_mode":"paginated"}}`,
+		`{"timestamp":"2026-12-04T10:00:01Z","type":"response_item","payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"rules"}]}}`,
+		`{"timestamp":"2026-12-04T10:00:01Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"`+long+`"}]}}`,
+		`{"timestamp":"2026-12-04T10:00:02Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"`+long+`"}]}}}`,
+		`{"timestamp":"2026-12-04T10:00:03Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"Reasoning","content":[]}}}`,
+		`{"timestamp":"2026-12-04T10:00:04Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"Reading files"}],"phase":"commentary"}}}`,
+		`{"timestamp":"2026-12-04T10:00:05Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"AgentMessage","content":[{"type":"Text","text":"Done"}],"phase":"final_answer"}}}`,
+		`{"timestamp":"2026-12-04T10:00:06Z","type":"event_msg","payload":{"type":"item_completed","item":{"type":"UserMessage","content":[{"type":"text","text":"Thanks"}]}}}`,
+	)
+	s := NewScanner(home)
+	list := s.List()
+	if len(list) != 1 || list[0].Messages != 4 || list[0].LatestMessage != "User: Thanks" {
+		t.Fatalf("paginated session %+v", list)
+	}
+	first, recent, ok := s.Preview(path)
+	if !ok || first != strings.TrimSpace(long) {
+		t.Fatalf("first prompt %q", first)
+	}
+	if len(recent) != 3 || recent[0].Text != "Reading files" || recent[1] != (Message{"assistant", "Done"}) || recent[2] != (Message{"user", "Thanks"}) {
+		t.Fatalf("recent %+v", recent)
+	}
+}

@@ -7,12 +7,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/google/uuid"
 	"io"
+	"maps"
 	"os/exec"
 	"reflect"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -26,7 +29,7 @@ func NewClaudeAdapter() *ClaudeAdapter { return &ClaudeAdapter{} }
 func (*ClaudeAdapter) ID() string { return "claude" }
 
 func (*ClaudeAdapter) Capabilities(string) Capabilities {
-	return Capabilities{Modes: []string{"plan", "ask", "auto", "full"}, Approvals: true, Interrupt: true, Resume: true, StreamText: true, Usage: true, ContextWindow: true, Cost: true, Plan: true, Compact: true, Images: true}
+	return Capabilities{Modes: []string{"ask", "accept-edits", "full-access", "own"}, Approvals: true, Interrupt: true, Resume: true, StreamText: true, Usage: true, ContextWindow: true, Cost: true, Plan: true, Compact: true, Images: true}
 }
 
 func (*ClaudeAdapter) Open(_ context.Context, cfg SessionConfig, sink Sink) (Session, error) {
@@ -34,27 +37,37 @@ func (*ClaudeAdapter) Open(_ context.Context, cfg SessionConfig, sink Sink) (Ses
 }
 
 type claudeSession struct {
-	lastUsage model.Usage
-	cfg       SessionConfig
-	sink      Sink
-	runMu     sync.Mutex
-	mu        sync.Mutex
-	turnID    string
-	remoteID  string
-	cancel    context.CancelFunc
-	closed    bool
-	approvals map[string]chan Decision
-	prompted  map[claudePermission]int
-	proc      *claudeProcess
+	pid          atomic.Int64
+	steerProcess *claudeProcess
+	lastUsage    model.Usage
+	cfg          SessionConfig
+	sink         Sink
+	runMu        sync.Mutex
+	mu           sync.Mutex
+	turnID       string
+	remoteID     string
+	cancel       context.CancelFunc
+	closed       bool
+	approvals    map[string]chan Decision
+	prompted     map[claudePermission]int
+	proc         *claudeProcess
+}
+
+func (s *claudeSession) ProcessLiveness() string {
+	if s.pid.Load() > 0 {
+		return "alive"
+	}
+	return "unverifiable"
 }
 
 func (s *claudeSession) reusable(cfg SessionConfig) bool {
-	return cfg.Binary == s.cfg.Binary && cfg.Model == s.cfg.Model && slices.Equal(cfg.EffortLevels, s.cfg.EffortLevels) && reflect.DeepEqual(cfg.Permissions, s.cfg.Permissions) && reflect.DeepEqual(cfg.MCPServers, s.cfg.MCPServers)
+	return maps.Equal(cfg.LaunchEnv, s.cfg.LaunchEnv) && cfg.Binary == s.cfg.Binary && slices.Equal(cfg.Args, s.cfg.Args) && cfg.Model == s.cfg.Model && slices.Equal(cfg.EffortLevels, s.cfg.EffortLevels) && reflect.DeepEqual(cfg.Permissions, s.cfg.Permissions) && reflect.DeepEqual(cfg.MCPServers, s.cfg.MCPServers)
 }
 
 type claudeProfile struct{ mode, model, effort string }
 
 type claudeProcess struct {
+	closing atomic.Bool
 	profile claudeProfile
 	stdin   io.WriteCloser
 	cancel  context.CancelFunc
@@ -64,6 +77,7 @@ type claudeProcess struct {
 }
 
 func (p *claudeProcess) close() {
+	p.closing.Store(true)
 	_ = p.stdin.Close()
 	select {
 	case <-p.done:
@@ -74,20 +88,22 @@ func (p *claudeProcess) close() {
 }
 
 func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
-	mode := "acceptEdits"
-	tools := "Read,Edit,Write,Glob,Grep,TodoWrite"
+	tools := "Read,Edit,Write,Glob,Grep,TodoWrite,Bash,AskUserQuestion,Agent,Task"
+	args := append(append([]string{}, s.cfg.Args...), "--print", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages")
 	switch profile.mode {
 	case "plan":
-		mode = "plan"
 		tools = "Read,Glob,Grep,TodoWrite"
-	case "ask":
-		mode = "default"
-		tools += ",Bash"
-	case "full":
-		mode = "bypassPermissions"
-		tools += ",Bash"
+		args = append(args, "--permission-mode", "plan")
+	case "accept-edits":
+		args = append(args, "--permission-mode", "acceptEdits")
+	case "auto":
+		args = append(args, "--permission-mode", "auto")
+	case "full", "full-access":
+		args = append(args, "--dangerously-skip-permissions")
+	case "own":
+	default:
+		args = append(args, "--permission-mode", "default")
 	}
-	args := []string{"--print", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages", "--permission-mode", mode}
 	allowed, disallowed := claudeToolRules(s.cfg)
 	if len(allowed) > 0 {
 		args = append(args, "--allowedTools", strings.Join(allowed, ","))
@@ -131,9 +147,11 @@ func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 	if profile.effort != "" {
 		args = append(args, "--effort", profile.effort)
 	}
-	if s.remoteID != "" {
-		args = append(args, "--resume", s.remoteID)
+	resumeArgs, err := claudeResumeArgs(s.remoteID)
+	if err != nil {
+		return nil, err
 	}
+	args = append(args, resumeArgs...)
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, s.cfg.Binary, args...)
 	cmd.Dir = s.cfg.Workspace
@@ -160,10 +178,20 @@ func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 		_ = stdout.Close()
 		return nil, err
 	}
+	s.pid.Store(int64(cmd.Process.Pid))
 	started = true
 	p := &claudeProcess{profile: profile, stdin: stdin, cancel: cancel, frames: make(chan claudeFrame, 8), done: make(chan struct{})}
 	go func() {
-		defer close(p.done)
+		defer func() {
+			s.mu.Lock()
+			unexpected := !p.closing.Load() && !s.closed && s.turnID == "" && s.cfg.OnIdleExit != nil
+			s.mu.Unlock()
+			close(p.done)
+			if unexpected {
+				s.cfg.OnIdleExit()
+			}
+		}()
+		defer s.pid.CompareAndSwap(int64(cmd.Process.Pid), 0)
 		defer close(p.frames)
 		defer cancel()
 		defer cleanup()
@@ -255,12 +283,20 @@ func (s *claudeSession) SendTurn(ctx context.Context, in TurnInput) error {
 	}
 	p := s.proc
 	content := claudeUserContent(in)
-	frame := map[string]any{"type": "user", "session_id": "default", "parent_tool_use_id": nil, "message": map[string]any{"role": "user", "content": content}}
+	promptID := uuid.NewString()
+	frame := map[string]any{"uuid": promptID, "type": "user", "session_id": "default", "parent_tool_use_id": nil, "message": map[string]any{"role": "user", "content": content}}
 	if err := p.write(ctx, frame); err != nil {
 		p.close()
 		s.proc = nil
 		return err
 	}
+	if s.cfg.OnSessionReady != nil {
+		s.cfg.OnSessionReady()
+	}
+	s.mu.Lock()
+	s.steerProcess = p
+	s.mu.Unlock()
+	defer func() { s.mu.Lock(); s.steerProcess = nil; s.mu.Unlock() }()
 	turn := newClaudeTurn(s, in.TurnID)
 	defer turn.finishOpenItems()
 	for {
@@ -281,6 +317,19 @@ func (s *claudeSession) SendTurn(ctx context.Context, in TurnInput) error {
 				continue
 			}
 			s.remember(f.SessionID)
+			if promptID != "" && f.SessionID != "" && s.cfg.Turns != nil {
+				data, _ := json.Marshal(claudeCursor{Session: f.SessionID, Entry: promptID})
+				if err := s.cfg.Turns.SaveProviderTurn(in.TurnID, ClaudePromptKey, string(data)); err != nil {
+					return err
+				}
+				promptID = ""
+			}
+			if f.Type == "assistant" && f.UUID != "" && f.SessionID != "" && s.cfg.Turns != nil {
+				cursor, _ := json.Marshal(claudeCursor{Session: f.SessionID, Entry: f.UUID})
+				if err := s.cfg.Turns.SaveProviderTurn(in.TurnID, ClaudeHistoryKey, string(cursor)); err != nil {
+					return err
+				}
+			}
 			done, err := turn.handle(f)
 			if done {
 				if f.Type != "result" {
@@ -332,6 +381,16 @@ func (p *claudeProcess) write(ctx context.Context, value any) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+func (s *claudeSession) Steer(ctx context.Context, in TurnInput) error {
+	s.mu.Lock()
+	p, turn := s.steerProcess, s.turnID
+	s.mu.Unlock()
+	if p == nil || turn != in.TurnID {
+		return errors.New("The active turn changed")
+	}
+	return p.write(ctx, map[string]any{"type": "user", "session_id": "default", "parent_tool_use_id": nil, "message": map[string]any{"role": "user", "content": claudeUserContent(in)}})
 }
 
 func claudeUserContent(in TurnInput) any {

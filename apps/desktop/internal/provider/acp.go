@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os/exec"
 	"path/filepath"
 	"reflect"
@@ -33,6 +34,7 @@ type acpSession struct {
 	conn        *acp.ClientSideConnection
 	info        acp.InitializeResponse
 	id          acp.SessionId
+	options     []acp.SessionConfigOption
 	modelOption acp.SessionConfigId
 	replay      bool
 
@@ -112,34 +114,34 @@ func (ACPAdapter) Open(parent context.Context, cfg SessionConfig, sink Sink) (Se
 		s.id, options = res.SessionId, res.ConfigOptions
 		s.replay = cfg.RemoteID != ""
 	}
-	s.modelOption, _ = acpModelOptions(options)
+	s.options = options
+	if opt := acpModelOption(options); opt != nil {
+		s.modelOption = opt.Id
+	}
 	sink.RemoteID(string(s.id))
 	return s, nil
 }
 
-func acpModelOptions(options []acp.SessionConfigOption) (acp.SessionConfigId, []string) {
+func acpModelOption(options []acp.SessionConfigOption) *acp.SessionConfigOptionSelect {
 	for _, opt := range options {
-		sel := opt.Select
-		if sel == nil || (sel.Id != "model" && (sel.Category == nil || *sel.Category != "model")) {
-			continue
+		if sel := opt.Select; sel != nil && (sel.Id == "model" || sel.Category != nil && *sel.Category == "model") {
+			return sel
 		}
-		var models []string
-		add := func(entries []acp.SessionConfigSelectOption) {
-			for _, entry := range entries {
-				models = append(models, string(entry.Value))
-			}
-		}
-		if sel.Options.Ungrouped != nil {
-			add(*sel.Options.Ungrouped)
-		}
-		if sel.Options.Grouped != nil {
-			for _, group := range *sel.Options.Grouped {
-				add(group.Options)
-			}
-		}
-		return sel.Id, models
 	}
-	return "", nil
+	return nil
+}
+
+func selectOptions(sel *acp.SessionConfigOptionSelect) []acp.SessionConfigSelectOption {
+	if sel.Options.Ungrouped != nil {
+		return *sel.Options.Ungrouped
+	}
+	var options []acp.SessionConfigSelectOption
+	if sel.Options.Grouped != nil {
+		for _, group := range *sel.Options.Grouped {
+			options = append(options, group.Options...)
+		}
+	}
+	return options
 }
 
 func (s *acpSession) reusable(cfg SessionConfig) bool {
@@ -148,7 +150,7 @@ func (s *acpSession) reusable(cfg SessionConfig) bool {
 		return false
 	default:
 	}
-	return s.cfg.Binary == cfg.Binary && reflect.DeepEqual(s.cfg.Args, cfg.Args) && reflect.DeepEqual(s.cfg.MCPServers, cfg.MCPServers) && cfg.Model == s.cfg.Model
+	return cfg.Account == s.cfg.Account && cfg.PermissionMode == s.cfg.PermissionMode && maps.Equal(cfg.LaunchEnv, s.cfg.LaunchEnv) && s.cfg.Binary == cfg.Binary && reflect.DeepEqual(s.cfg.Args, cfg.Args) && reflect.DeepEqual(s.cfg.MCPServers, cfg.MCPServers) && cfg.Model == s.cfg.Model
 }
 
 type acpHistoryEntry struct{ User, Assistant string }
@@ -156,13 +158,33 @@ type acpHistoryEntry struct{ User, Assistant string }
 func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 	if in.Model != "" {
 		if s.modelOption == "" {
-			return errors.New("This agent controls its model. Select CLI default in Providers")
+			return errors.New("This agent controls its model. Select the default model in Providers")
 		}
-		_, err := s.conn.SetSessionConfigOption(ctx, acp.SetSessionConfigOptionRequest{ValueId: &acp.SetSessionConfigOptionValueId{
+		res, err := s.conn.SetSessionConfigOption(ctx, acp.SetSessionConfigOptionRequest{ValueId: &acp.SetSessionConfigOptionValueId{
 			SessionId: s.id, ConfigId: s.modelOption, Value: acp.SessionConfigValueId(in.Model),
 		}})
 		if err != nil {
 			return err
+		}
+		if len(res.ConfigOptions) > 0 {
+			s.options = res.ConfigOptions
+		}
+	}
+	if s.cfg.Antigravity {
+		values := map[string]string{"thinking_level": in.Settings.Effort, "mode": map[string]string{"ask": "default", "accept-edits": "auto_edit", "full-access": "yolo"}[in.Settings.Mode]}
+		for _, opt := range s.options {
+			if opt.Select == nil {
+				continue
+			}
+			value := values[string(opt.Select.Id)]
+			if value == "" || value == string(opt.Select.CurrentValue) {
+				continue
+			}
+			_, err := s.conn.SetSessionConfigOption(ctx, acp.SetSessionConfigOptionRequest{ValueId: &acp.SetSessionConfigOptionValueId{SessionId: s.id, ConfigId: opt.Select.Id, Value: acp.SessionConfigValueId(value)}})
+			if err != nil {
+				return err
+			}
+			opt.Select.CurrentValue = acp.SessionConfigValueId(value)
 		}
 	}
 	prompt := FormatTurnPrompt(in.Prompt, in.Attachments)

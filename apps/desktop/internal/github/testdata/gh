@@ -1,0 +1,14 @@
+#!/bin/sh
+case "$1 $2" in
+ "api graphql")
+ if [ "$RATE_LIMIT" = true ];then echo 'API rate limit exceeded' >&2;exit 1;fi
+ case "$*" in *TaskReviews*) cat "$FIXTURES/task-reviews.json";; *mutation*) echo '{}';; *'If-None-Match:'*) printf 'HTTP/1.1 304 Not Modified\r\n\r\n';; *) printf 'HTTP/1.1 200 OK\r\nETag: "abc"\r\n\r\n';cat "$FIXTURES/reviews.json";; esac;;
+ "api search/issues"*) cat "$FIXTURES/tasks.json";;
+ "api repos/"*) echo '[{"body":"Ready for review","user":{"login":"sam"}}]';;
+ "run view") echo 'TestSearch failed: empty result';;
+ "pr create"|"issue create") echo https://github.com/example/notebook/pull/42;;
+ "auth status") echo 'Logged in to github.com account dev';;
+ "--version " ) echo 'gh version 2.85';;
+ "api rate_limit") echo '{"resources":{"core":{"remaining":4999,"limit":5000}}}';;
+ *) exit 1;;
+esac
