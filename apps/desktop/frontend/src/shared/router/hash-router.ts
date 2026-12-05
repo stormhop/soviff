@@ -103,12 +103,36 @@ export function routedThreadId(route: Route) {
   return route.threadId || (route.tabId?.startsWith("chat:") ? route.tabId.slice(5) : undefined);
 }
 
-function readWindowHash(): Route {
+const startupRouteKey = "hunklo.startupRoute";
+
+function startupHash(route: Route): string {
+  if (route.screen === "workspaces" || route.screen === "review" || route.screen === "welcome") {
+    return formatHash({ screen: "workspaces" });
+  }
+  return formatHash(route);
+}
+
+function rememberStartupHash(hash: string) {
+  if (typeof window === "undefined" || new URLSearchParams(window.location.search).has("popout")) return;
+  try {
+    localStorage.setItem(startupRouteKey, hash);
+  } catch {}
+}
+
+function readWindowHash(restore = false): Route {
   if (typeof window === "undefined") return { screen: "workspaces" };
-  const hash = window.location.hash;
+  const explicitHash = window.location.hash;
+  let hash = explicitHash;
+  if (restore && !hash && !new URLSearchParams(window.location.search).has("popout")) {
+    try {
+      const saved = localStorage.getItem(startupRouteKey);
+      if (saved && parseHash(saved).screen !== "workspaces") hash = saved;
+    } catch {}
+  }
   const route = parseHash(hash);
-  if (hash && !(route.screen === "workspaces" && route.threadId) && hash !== formatHash(route))
+  if (hash && !(route.screen === "workspaces" && route.threadId) && explicitHash !== formatHash(route))
     window.history.replaceState(window.history.state, "", formatHash(route));
+  if (restore && explicitHash) rememberStartupHash(startupHash(route));
   return route;
 }
 
@@ -146,7 +170,7 @@ function screenDirection(from: Route["screen"], to: Route["screen"]): Transition
 }
 
 export const useRouterStore = create<RouterState>((set, get) => ({
-  route: readWindowHash(),
+  route: readWindowHash(true),
   historyIndex: historyIndex(),
   historyEnd: readHistoryEnd(),
   previousRoute: { screen: "workspaces" },
@@ -207,3 +231,9 @@ export const useRouterStore = create<RouterState>((set, get) => ({
     }
   },
 }));
+
+useRouterStore.subscribe((state, previous) => {
+  if (state.route === previous.route) return;
+  const hash = startupHash(state.route);
+  if (hash !== startupHash(previous.route)) rememberStartupHash(hash);
+});

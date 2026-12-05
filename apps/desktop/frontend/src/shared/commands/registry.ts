@@ -1,3 +1,4 @@
+import { msg } from "../i18n/use-translate";
 import type { IconName } from "../ui/Icon";
 import type {
   CommandContext,
@@ -112,7 +113,7 @@ export function resolveCommandTitle(
   cmd: CommandDefinition,
   ctx: CommandContext,
 ): string {
-  return typeof cmd.title === "function" ? cmd.title(ctx) : cmd.title;
+  return msg(typeof cmd.title === "function" ? cmd.title(ctx) : cmd.title);
 }
 
 function resolveCommandIcon(

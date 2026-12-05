@@ -1,3 +1,4 @@
+import { msg } from "../i18n/use-translate";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./client";
 
@@ -20,8 +21,8 @@ export function useNotificationSoundOptions(current: string): string[][] {
     queryFn: () => api<string[]>("notifications/system-sounds"),
   });
   return [
-    ...sounds.map((x) => [x, x]),
-    ...(system.data ?? []).map((x) => ["system:" + x, "System · " + x]),
+    ...sounds.map((x) => [x, msg(x)]),
+    ...(system.data ?? []).map((x) => ["system:" + x, msg("System · ") + x]),
     ...(current.startsWith("custom:") ? [[current, "Custom audio"]] : []),
   ];
 }

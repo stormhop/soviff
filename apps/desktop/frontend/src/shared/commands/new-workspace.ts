@@ -7,6 +7,7 @@ export const useNewWorkspaceDialog = create(() => ({
   initialValue: "",
   initialBranch: "",
   initialNote: "",
+  workspaceStatus: "",
 }));
 
 export function openNewWorkspace(
@@ -15,6 +16,7 @@ export function openNewWorkspace(
   initialBranch = "",
   initialNote = "",
   parentId = "",
+  workspaceStatus = "",
 ) {
   useNewWorkspaceDialog.setState({
     open: true,
@@ -23,5 +25,6 @@ export function openNewWorkspace(
     initialValue,
     initialBranch,
     initialNote,
+    workspaceStatus,
   });
 }

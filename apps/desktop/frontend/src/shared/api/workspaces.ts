@@ -10,6 +10,7 @@ type ProjectPatch = Partial<
     | "displayName"
     | "icon"
     | "badgeColor"
+    | "agentTrust"
     | "projectGroupName"
     | "projectGroupId"
     | "sortOrder"
@@ -75,6 +76,7 @@ export const projectBranches = (projectId: string, query = "") =>
   api<string[]>("project/branches", { projectId, query });
 export const createWorkspace = (body: {
   projectId: string;
+  workspaceStatus?: string;
   name: string;
   source: { kind: string; value: string };
   baseRef: string;

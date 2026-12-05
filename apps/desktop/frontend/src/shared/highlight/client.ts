@@ -1,3 +1,4 @@
+import { msg } from "../i18n/use-translate";
 import { useEffect, useState } from "react";
 import { normalizeLanguage } from "./languages";
 import type {
@@ -72,7 +73,7 @@ function getPool(): WorkerSlot[] | null {
       };
       worker.onerror = () => {
         for (const job of pending.values()) {
-          job.reject(new Error("Highlight worker failed"));
+          job.reject(new Error(msg("Highlight worker failed")));
         }
         pending.clear();
       };

@@ -23,6 +23,7 @@ export type Agent = {
   workspaceId: string;
   title: string;
   provider: string;
+  model: string;
   status: string;
   updatedAt: string;
   preview: string;

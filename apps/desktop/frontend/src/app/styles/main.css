@@ -252,6 +252,11 @@
   :where(button:disabled) {
     cursor: default;
   }
+
+  :where(button, a[href]):focus-visible {
+    outline: 1px solid var(--ring);
+    outline-offset: -1px;
+  }
 }
 
 [data-slot='dialog-footer'] [data-slot='button']:not(:disabled, [aria-disabled='true']) {

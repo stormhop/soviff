@@ -1,3 +1,5 @@
+import { useLanguage } from "../i18n/language";
+import { msg } from "../i18n/use-translate";
 import { memo } from "react";
 import { CircleCheck, CircleHelp, LoaderCircle } from "lucide-react";
 
@@ -32,10 +34,11 @@ export function agentState(status: string): keyof typeof labels {
   }
 }
 export const AgentStateDot = memo(function AgentStateDot({ status }: { status?: string }) {
+  useLanguage();
   if (!status) return null;
   const state = agentState(status);
   return (
-    <span role="img" aria-label={labels[state]} className={"ws-state " + state}>
+    <span role="img" aria-label={msg(labels[state])} className={"ws-state " + state}>
       {state === "working" ? (
         <LoaderCircle size={12} />
       ) : state === "needs" ? (

@@ -1,3 +1,4 @@
+import { msg } from "../../../shared/i18n/use-translate";
 import type { IconName } from "../../../shared/ui/Icon";
 import type { Provider } from "../../provider/model/types";
 
@@ -11,16 +12,20 @@ export type AttachmentChip = {
   kind: "file" | "folder" | "diff" | "comments" | "browser_element" | "image";
   icon: IconName;
   label: string;
+  previewUrl?: string;
 };
 
 export type QueuedPrompt = {
   id: string;
   text: string;
+  state?: string;
+  returnError?: string;
+  fromOrchestration?: boolean;
 };
 
 export function effortLabel(value: string) {
-  if (value === "xhigh") return "Extra high";
-  if (value === "none") return "Off";
+  if (value === "xhigh") return msg("Extra high");
+  if (value === "none") return msg("Off");
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
@@ -61,7 +66,8 @@ export function approvalModeInfo(
   mode: ApprovalMode,
   _provider?: ModeProvider | null,
 ): ModeInfo {
-  return approvalModes[mode];
+  const info = approvalModes[mode];
+  return { ...info, name: msg(info.name), desc: msg(info.desc) };
 }
 
 export function availableModes(provider?: ModeProvider | null): ApprovalMode[] {
@@ -91,7 +97,7 @@ export function normalizeMode(
 }
 
 export const SLASH_COMMANDS: Array<{ cmd: string; desc: string }> = [
-  { cmd: "/orchestration", desc: "Coordinate worker chats" },
+  { cmd: "/hunklo-orchestration", desc: "Coordinate worker chats" },
   { cmd: "/review", desc: "Review current git changes" },
   { cmd: "/test", desc: "Run project tests and report failures" },
   { cmd: "/commit-msg", desc: "Draft a commit message from current changes" },

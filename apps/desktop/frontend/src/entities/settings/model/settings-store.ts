@@ -1,9 +1,10 @@
+import { msg } from "../../../shared/i18n/use-translate";
 import type {OnboardingProgress} from "../../session/model/generated";
 import { create } from "zustand";
 import { useWorkspaceStore } from "../../ui-layout/model/ui-layout-store";
 import { api } from "../../../shared/api/client";
 import type { ApprovalMode } from "../../harness/model/types";
-import type { EditorTarget, FrameMode, ThemeMode } from "../../harness/model/ui-prefs";
+import type { DarkTheme, AppTheme, EditorTarget, FrameMode, ThemeMode } from "../../harness/model/ui-prefs";
 
 export type AppSettings = {
   onboarding?: OnboardingProgress;
@@ -27,6 +28,9 @@ terminalShellArgs:string;askBeforeClosingRunningTerminals:boolean;terminalLightT
   terminalCursor: string;
   terminalBlink: boolean;
   terminalGPU: boolean;
+  terminalBoldBright: boolean;
+  terminalMinimumContrast: number;
+  terminalInlineImages: boolean;
   terminalLigatures: boolean;
   terminalOptionAlt: boolean;
   terminalCopySelect: boolean;
@@ -40,11 +44,14 @@ terminalShellArgs:string;askBeforeClosingRunningTerminals:boolean;terminalLightT
   terminalLightColors: string;
   orchestrationEnabled: boolean;
   maximumParallelWorkers: number;
+  nestedWorkerMaxDepth: number;
+  orchestrationAutoCloseWorkers: boolean;
   workersInheritPermissions: boolean;
   coordinatorApprovals: boolean;
   chatQueueFollowups: boolean;
   chatSendWithModifier: boolean;
   chatAutoContinue: boolean;
+  skipCodexResetConfirmation: boolean;
   agentPermissionDefault: string;
   agentPermissionOverrides: Record<string, string>;
   agentDefaultArgs: Record<string, string>;
@@ -80,11 +87,17 @@ terminalShellArgs:string;askBeforeClosingRunningTerminals:boolean;terminalLightT
   retry: boolean;
   testCommand?: string;
   testCommands?: Record<string, string>;
+  uiLanguage: import("../../../shared/i18n/language").LanguagePreference;
   themeMode: ThemeMode;
+  darkTheme: DarkTheme;
   frameMode: FrameMode;
   reviewLayout: "unified" | "split";
   gitFileDiffLayout: "unified" | "split";
   dockLayout: "unified" | "split";
+  editorPreviewTabsEnabled: boolean;
+  ctrlTabOrderMode: "mru" | "visual";
+  confirmClosePinnedTab: boolean;
+  diffShowWhitespace: boolean;
   editorAutoSave: boolean;
   editorAutoSaveDelayMs: number;
   editorWordWrap: boolean;
@@ -105,6 +118,8 @@ terminalShellArgs:string;askBeforeClosingRunningTerminals:boolean;terminalLightT
   suppressWhileFocused: boolean;
   notifyBell: boolean;
   notifyChecks: boolean;
+  terminalMiddleClickBehavior: string;
+  chatLinkClickBehavior: string;
   browserHome:string; browserZoom:number; browserSearch:string; browserRouting:string; browserLabels:boolean;
   showAutomations:boolean;
   agentDashboard: boolean;
@@ -112,6 +127,8 @@ terminalShellArgs:string;askBeforeClosingRunningTerminals:boolean;terminalLightT
   notificationSound: string;
   notificationVolume: number;
   workspaceStatuses: string;
+  workspaceBoardStatuses?: import("../../workspace/model/workspace-statuses").WorkspaceBoardStatus[];
+  workspaceBoardColumnWidth?: number;
   notifyApproval: boolean;
   notifyDone: boolean;
   defaultEditor: EditorTarget;
@@ -162,6 +179,9 @@ terminalShellArgs:"-l",askBeforeClosingRunningTerminals:true,terminalLightTheme:
   terminalCursor: "block",
   terminalBlink: true,
   terminalGPU: true,
+  terminalBoldBright: true,
+  terminalMinimumContrast: 0,
+  terminalInlineImages: true,
   terminalLigatures: false,
   terminalOptionAlt: true,
   terminalCopySelect: false,
@@ -175,11 +195,14 @@ terminalShellArgs:"-l",askBeforeClosingRunningTerminals:true,terminalLightTheme:
   terminalLightColors: "{}",
   orchestrationEnabled: false,
   maximumParallelWorkers: 4,
+  nestedWorkerMaxDepth: 4,
+  orchestrationAutoCloseWorkers: true,
   workersInheritPermissions: true,
   coordinatorApprovals: false,
   chatQueueFollowups: true,
   chatSendWithModifier: false,
   chatAutoContinue: true,
+  skipCodexResetConfirmation: false,
   agentPermissionDefault: "full-access",
   agentPermissionOverrides: {},
   agentDefaultArgs: {},
@@ -209,11 +232,17 @@ terminalShellArgs:"-l",askBeforeClosingRunningTerminals:true,terminalLightTheme:
   worktree: false,
   retry: true,
   testCommand: "",
+  uiLanguage: "system",
   themeMode: "system",
+  darkTheme: "catppuccin-mocha",
   frameMode: "csd",
   reviewLayout: "unified",
   gitFileDiffLayout: "unified",
   dockLayout: "unified",
+  editorPreviewTabsEnabled: true,
+  ctrlTabOrderMode: "mru",
+  confirmClosePinnedTab: true,
+  diffShowWhitespace: false,
   editorAutoSave:false, editorAutoSaveDelayMs:1000, editorWordWrap:true, editorMinimap:false, editorFont:"", editorFinalNewline:false, editorSpellcheck:false, markdownView:"Rich", collapseUnchanged:false,
   wrapLines: false,
   codeFontSize: 12,
@@ -224,6 +253,8 @@ terminalShellArgs:"-l",askBeforeClosingRunningTerminals:true,terminalLightTheme:
   notifyBell: true,
   notifyChecks: true,
   hostedReview:{sources:{},draft:false,open:false,template:true,jiraCasing:"uppercase"},
+  terminalMiddleClickBehavior: "open",
+  chatLinkClickBehavior: "actions",
   browserHome:"",browserZoom:100,browserSearch:"Google",browserRouting:"hunklo",browserLabels:true,
   showAutomations:true,
   agentDashboard: true,
@@ -247,6 +278,15 @@ export function resolveLightTheme(mode: ThemeMode, systemLight: boolean): boolea
   if (mode === "light") return true;
   if (mode === "dark") return false;
   return systemLight;
+}
+
+export function resolveAppTheme(
+  mode: ThemeMode,
+  darkTheme: DarkTheme | string | undefined,
+  systemLight: boolean,
+): AppTheme {
+  if (resolveLightTheme(mode, systemLight)) return "light";
+  return darkTheme === "dark" ? "dark" : "catppuccin-mocha";
 }
 
 type SettingsState = {
@@ -295,7 +335,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         const saved = await api<AppSettings>("settings/set", { patch });
         if (("usageDetailed" in patch && !("usageDetailed" in saved)) ||
             ("usageRemaining" in patch && !("usageRemaining" in saved))) {
-          throw new Error("Reopen Hunklo to use the updated usage panel.");
+          throw new Error(msg("Reopen Hunklo to use the updated usage panel."));
         }
         confirmed = { ...DEFAULT_APP_SETTINGS, ...saved };
         return true;

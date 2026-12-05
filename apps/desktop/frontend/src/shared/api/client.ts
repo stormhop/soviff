@@ -1,3 +1,4 @@
+import { msg } from "../i18n/use-translate";
 export async function api<T>(
   method: string,
   body: object = {},
@@ -13,14 +14,17 @@ export async function api<T>(
   });
   const text = await response.text();
   if (response.status === 404 && text.trim() === "404 page not found") {
-    throw new Error("The running version of Hunklo does not have this API. Reopen the updated app, or restart make dev.");
+    throw new Error(msg("The running version of Hunklo does not have this API. Reopen the updated app, or restart make dev."));
   }
   let data;
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error(text || `HTTP ${response.status}`);
+    throw new Error(text || msg("HTTP {{v0}}", { v0: response.status }));
   }
-  if (!response.ok) throw new Error(data.error || "Request failed");
+  if (!response.ok) {
+    const error = new Error(data.error || msg("Request failed"));
+    throw typeof data.code === "string" ? Object.assign(error, { code: data.code }) : error;
+  }
   return data;
 }

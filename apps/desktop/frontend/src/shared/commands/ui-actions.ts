@@ -1,4 +1,4 @@
-type FocusTarget = "composer" | "commit";
+type FocusTarget = "composer" | "commit" | "settings-search";
 
 const handlers = new Map<FocusTarget, () => void>();
 const pending = new Set<FocusTarget>();

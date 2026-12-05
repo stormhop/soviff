@@ -7,10 +7,12 @@
     <meta name="color-scheme" content="dark light" />
     <script>
       const mode = localStorage.getItem("hunklo.themeMode");
+      const darkTheme = localStorage.getItem("hunklo.darkTheme") === "dark" ? "dark" : "catppuccin-mocha";
       const light = mode === "light" || (mode !== "dark" && matchMedia("(prefers-color-scheme: light)").matches);
       document.documentElement.classList.add(light ? "light" : "dark");
+      document.documentElement.dataset.theme = light ? "light" : darkTheme;
     </script>
-    <style>html.dark { color-scheme: dark; background: #0a0a0a } html.light { color-scheme: light; background: #fff }</style>
+    <style>html.dark { color-scheme: dark; background: #0a0a0a } html.dark[data-theme="catppuccin-mocha"] { background: #1e1e2d } html.light { color-scheme: light; background: #fff }</style>
     <link rel="icon" type="image/png" href="/hunklo.png" />
     <title>Hunklo</title>
   </head>
