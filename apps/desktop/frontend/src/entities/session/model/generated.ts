@@ -95,17 +95,17 @@ export interface ReviewPreferences {
   jiraCasing: string;
 }
 export type AppSettings = GlobalSettings;
-export interface OnboardingProgress {
-  step: number;
-  done: boolean;
-  completed: number[];
-}
 export interface BoardStatus {
   id: string;
   label: string;
   color: string;
   icon: string;
   hidden?: boolean;
+}
+export interface OnboardingProgress {
+  step: number;
+  done: boolean;
+  completed: number[];
 }
 export interface GlobalSettings {
   onboarding?: OnboardingProgress;
@@ -191,6 +191,7 @@ export interface GlobalSettings {
   retry: boolean;
   testCommand?: string;
   testCommands?: { [key: string]: string};
+  uiLanguage: string;
   themeMode: string;
   darkTheme: string;
   frameMode: string;

@@ -104,7 +104,7 @@ function ShellColumnView({
   covered: boolean;
   onStartResize: (col: ShellColumn, event: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
-  const isAnimatedPanel = (col.kind === "side" && col.id !== "sidebar") || col.kind === "dock";
+  const isAnimatedPanel = (col.kind === "side" && col.id !== "sidebar" && col.id !== "settings-nav") || col.kind === "dock";
   const isOpen = col.open !== false;
   const phase = usePanelPhase(isAnimatedPanel ? isOpen : true);
 
