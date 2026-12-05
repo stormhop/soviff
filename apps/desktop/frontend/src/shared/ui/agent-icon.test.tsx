@@ -17,8 +17,6 @@ it("renders antigravity image for antigravity, agy, acp, and cached acp provider
       kind: "acp",
       binary: "/usr/local/bin/agy",
       model: "",
-      baseURL: "",
-      keyEnv: "",
       ready: true,
     },
   ]);

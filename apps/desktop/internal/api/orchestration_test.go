@@ -105,6 +105,8 @@ func TestOrchestrationMailboxAdmissionAndProcessExit(t *testing.T) {
 	interrupted := turn(id, "Urgent")
 	interrupted.finish <- nil
 	waitThread(t, h, id)
+	turn(owner.ID, "without sending worker_done").finish <- nil
+	waitThread(t, h, owner.ID)
 	call(id, "ask", orchestration.Flags{"question": "Continue?"})
 	wake := turn(owner.ID, "Continue?")
 	if _, e = h.SendThread(ThreadSendRequest{ID: owner.ID, Repo: project.Path, Prompt: "A queued user turn"}); e != nil {

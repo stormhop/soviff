@@ -310,7 +310,7 @@ func TestClassifyErrorAndRetry(t *testing.T) {
 			return errors.New("503 service unavailable")
 		}
 		return nil
-	})
+	}, nil)
 	if err != nil || attempts != 3 {
 		t.Fatalf("expected success on 3rd attempt, got err=%v attempts=%d", err, attempts)
 	}
@@ -319,9 +319,32 @@ func TestClassifyErrorAndRetry(t *testing.T) {
 	err = RunWithRetry(context.Background(), true, 2, time.Millisecond, func(int) error {
 		quotaAttempts++
 		return errors.New("429 rate limit exceeded")
-	})
+	}, nil)
 	if err == nil || quotaAttempts != 1 {
 		t.Fatalf("expected no retry on usage_limit, got err=%v attempts=%d", err, quotaAttempts)
+	}
+
+	partialAttempts := 0
+	cause := errors.New("read tcp: connection reset by peer")
+	err = RunWithRetry(context.Background(), true, 2, time.Millisecond, func(int) error {
+		partialAttempts++
+		return cause
+	}, func() bool { return false })
+	if err != cause || partialAttempts != 1 {
+		t.Fatalf("expected the original error without retry after partial output, got err=%v attempts=%d", err, partialAttempts)
+	}
+
+	for _, msg := range []string{
+		"dial tcp 127.0.0.1:443: connect: connection refused",
+		"stream disconnected before completion: error sending request",
+		"Anthropic stream ended before the response completed",
+		"dial tcp: lookup api.example.com: no such host",
+		"OpenAI returned HTTP 500: internal server error",
+		"http2: server sent GOAWAY and closed the connection",
+	} {
+		if cls := ClassifyError(errors.New(msg), now); !cls.Transient {
+			t.Fatalf("expected %q to be transient, got %+v", msg, cls)
+		}
 	}
 }
 

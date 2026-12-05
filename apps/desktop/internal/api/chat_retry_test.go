@@ -53,3 +53,33 @@ func TestChatRetryTimer(t *testing.T) {
 		}
 	})
 }
+
+func TestChatRetryReplacementStaysCancellable(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := NewHarness(nil)
+		start := time.Now()
+		payload, _ := json.Marshal(model.ErrorPayload{Code: "usage_limit", ResetAt: start.Add(time.Hour).UTC().Format(time.RFC3339)})
+		snap := ThreadSnapshot{
+			Thread: Thread{ID: "chat", Status: model.ThreadFailed},
+			Turns:  []model.Turn{{ID: "one", StartedAt: start}},
+			Items:  []model.Item{{TurnID: "one", Kind: model.ItemError, Payload: payload}},
+		}
+		h.mu.Lock()
+		h.scheduleChatRetry(snap)
+		h.scheduleChatRetry(snap)
+		h.mu.Unlock()
+		synctest.Wait()
+		h.mu.Lock()
+		_, pending := h.retryCancels["chat"]
+		h.mu.Unlock()
+		if !pending {
+			t.Fatal("the replacement auto-continue lost its cancel handle")
+		}
+		h.mu.Lock()
+		h.cancelChatRetryLocked("chat")
+		h.mu.Unlock()
+		synctest.Wait()
+		h.cancel()
+		h.wg.Wait()
+	})
+}

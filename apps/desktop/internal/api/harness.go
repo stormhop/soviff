@@ -15,7 +15,6 @@ import (
 	"github.com/stormhop/hunklo/apps/desktop/internal/pty"
 	"github.com/stormhop/hunklo/apps/desktop/internal/usage"
 	"maps"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -71,7 +70,6 @@ type Harness struct {
 	pool                 *provider.Pool
 	adapters             map[string]provider.Adapter
 	providers            []Provider
-	keys                 map[string]string
 	active               map[string]context.CancelFunc
 	activeWorkspaces     map[string]string
 	retryDelay           time.Duration
@@ -125,18 +123,14 @@ func NewHarness(stateStore *Store) *Harness {
 		adapters: map[string]provider.Adapter{
 			"codex":             provider.NewCodexAdapter(),
 			"claude":            provider.NewClaudeAdapter(),
-			"openai":            provider.NewAPIAdapter("openai"),
-			"openai-compatible": provider.NewAPIAdapter("openai-compatible"),
-			"anthropic":         provider.NewAPIAdapter("anthropic"),
 			"fake":              provider.NewFakeAdapter(),
 			"acp":               provider.ACPAdapter{},
 		},
-		keys:             map[string]string{},
 		active:           map[string]context.CancelFunc{},
 		activeWorkspaces: map[string]string{},
 		steerNext:        map[string]string{},
 		retryCancels:     map[string]context.CancelFunc{},
-		retryDelay:       400 * time.Millisecond,
+		retryDelay:       time.Second,
 	}
 	h.providers = loadCodingAgents(nil)
 	if stateStore != nil {
@@ -336,13 +330,8 @@ func (h *Harness) Providers() ([]Provider, error) {
 		if p.ExtraArgs == nil && defaults[p.ID] != "" {
 			p.ExtraArgs, _ = cleanAgentArguments(p.Kind, defaults[p.ID])
 		}
-		if p.Kind == "codex" || p.Kind == "claude" || p.Kind == "fake" || p.Kind == "acp" {
-			_, err := h.agentExecutable(*p)
-			p.Ready = err == nil
-		} else {
-			p.HasKey = h.keys[p.ID] != "" || (p.KeyEnv != "" && os.Getenv(p.KeyEnv) != "")
-			p.Ready = strings.TrimSpace(p.Model) != "" && (p.HasKey || loopbackProvider(*p))
-		}
+		_, err := h.agentExecutable(*p)
+		p.Ready = err == nil
 		if adapter := h.adapters[p.Kind]; adapter != nil {
 			p.Capabilities = adapter.Capabilities(p.Model)
 			if isAntigravity(*p) {
@@ -379,11 +368,6 @@ func (h *Harness) Configure(req AgentRequest) error {
 			if p.Binary == "" {
 				return errors.New("CLI executable is required")
 			}
-		case "openai", "openai-compatible", "anthropic":
-			u, err := url.Parse(p.BaseURL)
-			if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && !(u.Scheme == "http" && loopbackURL(p.BaseURL))) {
-				return errors.New("Use an HTTPS API base URL, or HTTP on localhost")
-			}
 		default:
 			return errors.New("Unknown provider kind")
 		}
@@ -391,30 +375,12 @@ func (h *Harness) Configure(req AgentRequest) error {
 	providers := append([]Provider(nil), req.Providers...)
 	for i := range providers {
 		providers[i].Ready = false
-		providers[i].HasKey = false
 		providers[i].Capabilities = ProviderCapabilities{}
 	}
 	if err := h.store.write("agent-providers.json", providers); err != nil {
 		return err
 	}
-	for id := range h.keys {
-		if !ids[id] {
-			delete(h.keys, id)
-		}
-	}
-	for _, p := range providers {
-		for _, old := range h.providers {
-			if old.ID == p.ID && (old.BaseURL != p.BaseURL || old.KeyEnv != p.KeyEnv || old.Kind != p.Kind) {
-				delete(h.keys, p.ID)
-			}
-		}
-	}
 	h.providers = providers
-	for id, key := range req.Keys {
-		if key != "" && ids[id] {
-			h.keys[id] = key
-		}
-	}
 	if h.db != nil {
 		h.loadErr = nil
 	}
@@ -1148,11 +1114,7 @@ func (h *Harness) UndoTurn(threadID, turnID, latestTurnID string) (int, error) {
 		h.mu.Unlock()
 		return 0, err
 	}
-	key := h.keys[providerEntry.ID]
-	if key == "" && providerEntry.KeyEnv != "" {
-		key = os.Getenv(providerEntry.KeyEnv)
-	}
-	cfg, err := h.sessionConfigFor(snap.Thread, providerEntry, key)
+	cfg, err := h.sessionConfigFor(snap.Thread, providerEntry)
 	if err != nil {
 		h.mu.Unlock()
 		return 0, err
@@ -1425,7 +1387,7 @@ func normalizeChatPermission(kind string, settings *model.TurnSettings) error {
 	return nil
 }
 
-func (h *Harness) sessionConfigFor(thread model.Thread, p Provider, key string) (provider.SessionConfig, error) {
+func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.SessionConfig, error) {
 	settings := h.appSettingsLocked()
 	if err := h.checkChatTrust(p, thread.Repo, threadWorkspace(thread), settings.AgentWorkspaceTrustEnabled); err != nil {
 		return provider.SessionConfig{}, err
@@ -1542,8 +1504,6 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider, key string) 
 		Binary:   binary,
 		Args:     args,
 		Scenario: p.Scenario,
-		BaseURL:  p.BaseURL,
-		APIKey:   key,
 		Env:      env, SessionEnvironment: sessionEnvironment, OnIdleExit: func() { h.workerExited(threadID) }, OnSessionReady: func() { h.workerReady(threadID, nil) },
 		LoadMessages: func() ([]json.RawMessage, error) {
 			if h.db == nil {
@@ -1557,8 +1517,6 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider, key string) 
 			}
 			return h.db.SaveThreadMessages(threadID, msgs)
 		},
-		GitDiff:   agentGitDiff,
-		ListFiles: agentListFiles,
 	}, nil
 }
 
@@ -1867,16 +1825,7 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 		h.mu.Unlock()
 		return ThreadSnapshot{}, err
 	}
-	key := h.keys[selectedProvider.ID]
-	if key == "" {
-		key = os.Getenv(selectedProvider.KeyEnv)
-	}
-	if selectedProvider.Kind == "openai" || selectedProvider.Kind == "openai-compatible" || selectedProvider.Kind == "anthropic" {
-		if selectedProvider.Model == "" || (key == "" && !loopbackProvider(selectedProvider)) {
-			h.mu.Unlock()
-			return ThreadSnapshot{}, errors.New("Configure a model and API key in Providers first")
-		}
-	} else if _, err := h.agentExecutable(selectedProvider); err != nil {
+	if _, err := h.agentExecutable(selectedProvider); err != nil {
 		h.mu.Unlock()
 		return ThreadSnapshot{}, err
 	}
@@ -2051,7 +2000,6 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 		userItemID,
 		selectedProvider,
 		adapter,
-		key,
 		req.Prompt,
 		req.Attachments,
 		req.Settings,
@@ -2119,10 +2067,6 @@ func (h *Harness) ContinueThread(id string) (ThreadSnapshot, error) {
 		h.mu.Unlock()
 		return ThreadSnapshot{}, errors.New("Unsupported provider kind")
 	}
-	key := h.keys[selectedProvider.ID]
-	if key == "" {
-		key = os.Getenv(selectedProvider.KeyEnv)
-	}
 	appCfg := h.appSettingsLocked()
 	prompt := "Continue from where you paused."
 	return h.startAndLaunchLocked(
@@ -2131,7 +2075,6 @@ func (h *Harness) ContinueThread(id string) (ThreadSnapshot, error) {
 		userItemID,
 		selectedProvider,
 		adapter,
-		key,
 		prompt,
 		nil,
 		dec.Next.Thread.Settings,
@@ -2145,7 +2088,7 @@ func (h *Harness) startAndLaunchLocked(
 	turnID, userItemID string,
 	selectedProvider Provider,
 	adapter provider.Adapter,
-	key, prompt string,
+	prompt string,
 	reqAttachments []model.Attachment,
 	settings model.TurnSettings,
 	retryEnabled bool,
@@ -2224,7 +2167,7 @@ func (h *Harness) startAndLaunchLocked(
 	go func() {
 		defer h.wg.Done()
 		turnPrompt := prompt
-		cfg, cfgErr := h.sessionConfigFor(threadCopy, selectedProvider, key)
+		cfg, cfgErr := h.sessionConfigFor(threadCopy, selectedProvider)
 		accountKey := "thread-account/" + threadCopy.ID + "/" + selectedProvider.Kind
 		changedAccount := false
 		if cfgErr == nil && (selectedProvider.Kind == "codex" || selectedProvider.Kind == "claude") {
@@ -2240,14 +2183,11 @@ func (h *Harness) startAndLaunchLocked(
 			}
 		}
 		sink := &threadSink{h: h, threadID: threadCopy.ID}
-		runErr := orchestrator.RunWithRetry(ctx, retryEnabled, 2, retryDelay, func(attempt int) error {
+		runErr := orchestrator.RunWithRetry(ctx, retryEnabled, 3, retryDelay, func(attempt int) error {
 			if cfgErr != nil {
 				return cfgErr
 			}
 			if attempt > 0 {
-				if sink.emittedItems.Load() {
-					return errors.New("Aborted retry after partial output")
-				}
 				h.pool.Evict(threadCopy.ID)
 			}
 			sess, openErr := h.pool.Acquire(ctx, threadCopy.ID, adapter, cfg, sink)
@@ -2287,7 +2227,7 @@ func (h *Harness) startAndLaunchLocked(
 			}
 			h.pool.Release(threadCopy.ID, broken)
 			return err
-		})
+		}, func() bool { return !sink.emittedItems.Load() })
 
 		if runErr != nil {
 			h.workerReady(threadCopy.ID, runErr)
@@ -2368,11 +2308,14 @@ func (h *Harness) startAndLaunchLocked(
 		if !closed && popped == nil && h.runtime.Load() != nil {
 			reason := "idle"
 			detail := ""
+			if runErr == nil && !ctxCanceled && h.orchestration.HasActiveDispatch(threadCopy.ID) {
+				detail = h.turnOutput(threadCopy.ID, turnID)
+			}
 			if ctxCanceled {
 				reason = "stopped"
 				detail = "Stopped by user"
 			} else if runErr != nil {
-				reason = "lost"
+				reason = "errored"
 				detail = runErr.Error()
 				if strings.Contains(strings.ToLower(detail), "exited") || strings.Contains(detail, "exit status") {
 					reason = "exited"
@@ -2409,6 +2352,29 @@ func (h *Harness) startAndLaunchLocked(
 		}
 	}()
 	return snap, nil
+}
+
+func (h *Harness) turnOutput(threadID, turnID string) string {
+	snap, err := h.db.GetThread(threadID)
+	if err != nil {
+		return ""
+	}
+	for i := len(snap.Items) - 1; i >= 0; i-- {
+		it := snap.Items[i]
+		if it.TurnID != turnID || it.Kind != model.ItemAssistantMessage {
+			continue
+		}
+		var payload model.MessagePayload
+		if json.Unmarshal(it.Payload, &payload) != nil {
+			return ""
+		}
+		text := []rune(strings.TrimSpace(payload.Text))
+		if len(text) > 2000 {
+			text = append([]rune("…"), text[len(text)-2000:]...)
+		}
+		return string(text)
+	}
+	return ""
 }
 
 func threadWorkspace(t model.Thread) string {

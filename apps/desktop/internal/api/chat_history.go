@@ -50,7 +50,7 @@ func (h *Harness) ChangeChatHistory(id, turnID, latest string, fork bool) (Threa
 		return ThreadSnapshot{}, provider.ErrUnsupported
 	}
 	p.Model = snap.Thread.Model
-	cfg, err := h.sessionConfigFor(snap.Thread, p, h.keys[p.ID])
+	cfg, err := h.sessionConfigFor(snap.Thread, p)
 	if err != nil {
 		h.mu.Unlock()
 		return ThreadSnapshot{}, err

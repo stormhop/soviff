@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -49,6 +50,9 @@ type acpSession struct {
 	turnDone    chan struct{}
 	usage       model.Usage
 	closeOnce   sync.Once
+	retries     retryNotice
+	stderrMu    sync.Mutex
+	stderr      bytes.Buffer
 }
 
 func startACP(ctx context.Context, cfg SessionConfig, sink Sink) (*acpSession, error) {
@@ -64,12 +68,13 @@ func startACP(ctx context.Context, cfg SessionConfig, sink Sink) (*acpSession, e
 		stdin.Close()
 		return nil, err
 	}
+	s := &acpSession{cfg: cfg, sink: sink, cmd: cmd, stdin: stdin}
+	cmd.Stderr = &boundedStderr{buf: &s.stderr, mu: &s.stderrMu, max: 16000}
 	if err := cmd.Start(); err != nil {
 		stdin.Close()
 		stdout.Close()
 		return nil, err
 	}
-	s := &acpSession{cfg: cfg, sink: sink, cmd: cmd, stdin: stdin}
 	s.conn = acp.NewClientSideConnection(s, stdin, stdout)
 	s.info, err = s.conn.Initialize(ctx, acp.InitializeRequest{ProtocolVersion: acp.ProtocolVersionNumber, ClientInfo: &acp.Implementation{Name: "hunklo", Version: "1"}})
 	if err != nil || s.info.ProtocolVersion != acp.ProtocolVersionNumber {
@@ -239,7 +244,7 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 		case <-doneWatch:
 		}
 	}()
-	res, err := s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: []acp.ContentBlock{acp.TextBlock(text)}})
+	res, err := s.prompt(ctx, in.TurnID, text)
 	close(doneWatch)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -253,7 +258,7 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 		delete(s.tools, id)
 	}
 	if err != nil {
-		return err
+		return s.turnError(ctx, err)
 	}
 	if res.StopReason != "end_turn" {
 		return fmt.Errorf("agent stopped: %s", res.StopReason)
@@ -271,6 +276,77 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 		return s.cfg.SaveMessages(updated)
 	}
 	return nil
+}
+
+func (s *acpSession) prompt(ctx context.Context, turnID, text string) (acp.PromptResponse, error) {
+	delay := time.Second
+	for attempt := 1; ; attempt++ {
+		res, err := s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: []acp.ContentBlock{acp.TextBlock(text)}})
+		if err == nil || !acpSessionBusy(err) || ctx.Err() != nil {
+			return res, err
+		}
+		s.retries.show(s.sink, turnID, attempt, 0, "the agent is still busy with the previous request")
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
+		case <-s.conn.Done():
+			timer.Stop()
+			return res, err
+		case <-timer.C:
+		}
+		delay = min(delay*2, 5*time.Second)
+	}
+}
+
+func acpSessionBusy(err error) bool {
+	var reqErr *acp.RequestError
+	if !errors.As(err, &reqErr) || reqErr.Code != -32003 {
+		return false
+	}
+	var data struct {
+		Reason string `json:"reason"`
+	}
+	return json.Unmarshal(reqErr.Data, &data) == nil && data.Reason == "session_busy"
+}
+
+func (s *acpSession) turnError(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	select {
+	case <-s.conn.Done():
+		s.stderrMu.Lock()
+		detail := strings.TrimSpace(s.stderr.String())
+		s.stderrMu.Unlock()
+		if detail != "" {
+			return fmt.Errorf("%s process exited unexpectedly: %s", s.cfg.ProviderName, detail)
+		}
+		return fmt.Errorf("%s process exited unexpectedly", s.cfg.ProviderName)
+	default:
+	}
+	var reqErr *acp.RequestError
+	if !errors.As(err, &reqErr) {
+		return err
+	}
+	msg := strings.TrimSpace(reqErr.Message)
+	var data struct {
+		Details string `json:"details"`
+		Error   string `json:"error"`
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(reqErr.Data, &data) == nil {
+		for _, extra := range []string{data.Message, data.Details, data.Error} {
+			if extra = strings.TrimSpace(extra); extra != "" && !strings.Contains(msg, extra) {
+				msg += ": " + extra
+			}
+		}
+	}
+	if msg == "" {
+		return err
+	}
+	return errors.New(msg)
 }
 
 func (s *acpSession) finishText() {

@@ -1,11 +1,10 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
-	"net/http"
-	"net/http/httptest"
+	"errors"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
 )
 
 func TestOrchestratorQueueAutoDrainAndPersistenceAcrossRestart(t *testing.T) {
@@ -21,28 +21,22 @@ func TestOrchestratorQueueAutoDrainAndPersistenceAcrossRestart(t *testing.T) {
 	releaseFirst := make(chan struct{})
 	var calls atomic.Int32
 
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		n := calls.Add(1)
-		if n == 1 {
-			close(firstEntered)
-			<-releaseFirst
-			fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"First done."},"finish_reason":"stop"}]}`)
-			return
-		}
-		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"Queued done."},"finish_reason":"stop"}]}`)
-	}))
-	defer server.Close()
-
 	st := &Store{Dir: t.TempDir()}
 	h := NewHarness(st)
 	defer h.Close()
 
-	p := Provider{ID: "api", Name: "API", Kind: "openai-compatible", BaseURL: server.URL + "/v1", Model: "test-model"}
-	if err := h.Configure(AgentRequest{Providers: []Provider{p}, Keys: map[string]string{"api": "k"}}); err != nil {
-		t.Fatal(err)
-	}
+	p := installScriptAgent(t, h, func(ctx context.Context, _ provider.SessionConfig, in provider.TurnInput, sink provider.Sink) error {
+		if calls.Add(1) == 1 {
+			close(firstEntered)
+			<-releaseFirst
+			scriptReply(sink, in.TurnID, "First done.")
+			return nil
+		}
+		scriptReply(sink, in.TurnID, "Queued done.")
+		return nil
+	})
 
-	started, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "api", Prompt: "First prompt"})
+	started, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: p.ID, Prompt: "First prompt"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +46,7 @@ func TestOrchestratorQueueAutoDrainAndPersistenceAcrossRestart(t *testing.T) {
 		t.Fatal("first turn did not start")
 	}
 
-	queuedSnap, err := h.SendThread(ThreadSendRequest{Repo: d, ID: started.Thread.ID, Provider: "api", Prompt: "Second queued prompt"})
+	queuedSnap, err := h.SendThread(ThreadSendRequest{Repo: d, ID: started.Thread.ID, Provider: p.ID, Prompt: "Second queued prompt", Delivery: "queue"})
 	if err != nil {
 		t.Fatalf("expected enqueue during active turn, got error: %v", err)
 	}
@@ -150,21 +144,14 @@ func TestOrchestratorRestartRecoveryPreservesQueueAndMarksStopped(t *testing.T) 
 func TestContinueThreadWithLegacyLimits(t *testing.T) {
 	d := repo(t)
 	var calls atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if n := calls.Add(1); n <= 31 {
-			fmt.Fprintf(w, `{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"call-%d","type":"function","function":{"name":"list_files","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}`, n)
-			return
-		}
-		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"Done."},"finish_reason":"stop"}]}`)
-	}))
-	defer server.Close()
 	st := &Store{Dir: t.TempDir()}
 	h := NewHarness(st)
 	defer h.Close()
-	p := Provider{ID: "api", Name: "API", Kind: "openai-compatible", BaseURL: server.URL + "/v1", Model: "test-model"}
-	if err := h.Configure(AgentRequest{Providers: []Provider{p}}); err != nil {
-		t.Fatal(err)
-	}
+	p := installScriptAgent(t, h, func(_ context.Context, _ provider.SessionConfig, in provider.TurnInput, sink provider.Sink) error {
+		calls.Add(1)
+		scriptReply(sink, in.TurnID, "Done.")
+		return nil
+	})
 	thread, _, err := h.DB().CreateThread(model.Thread{ID: "legacy", Repo: d, Provider: p.ID, Model: p.Model, Status: model.ThreadPaused})
 	if err != nil {
 		t.Fatal(err)
@@ -174,58 +161,42 @@ func TestContinueThreadWithLegacyLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec("UPDATE threads SET settings_json=? WHERE id=?", `{"mode":"plan","maxTurns":1,"maxMinutes":1,"budgetUSD":0.01,"pauseOnLimit":true}`, thread.ID); err != nil {
+	if _, err := db.Exec("UPDATE threads SET settings_json=? WHERE id=?", `{"mode":"ask","maxTurns":1,"maxMinutes":1,"budgetUSD":0.01,"pauseOnLimit":true}`, thread.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.ContinueThread(thread.ID); err != nil {
 		t.Fatal(err)
 	}
 	snap := waitThread(t, h, thread.ID)
-	if snap.Thread.Status != model.ThreadCompleted || calls.Load() != 32 {
-		t.Fatalf("status %s after %d requests", snap.Thread.Status, calls.Load())
+	if snap.Thread.Status != model.ThreadCompleted || calls.Load() != 1 {
+		t.Fatalf("status %s after %d turns", snap.Thread.Status, calls.Load())
 	}
 }
 
 func TestOrchestratorTransientRetryAndQuotaClassification(t *testing.T) {
 	d := repo(t)
 	var transientCalls atomic.Int32
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Messages []struct {
-				Content string `json:"content"`
-			} `json:"messages"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		last := ""
-		if len(body.Messages) > 0 {
-			last = body.Messages[len(body.Messages)-1].Content
-		}
-		if strings.Contains(last, "quota-test") {
-			w.WriteHeader(http.StatusTooManyRequests)
-			fmt.Fprint(w, `{"error":{"message":"429 rate limit exceeded, retry-after: 60s"}}`)
-			return
-		}
-		n := transientCalls.Add(1)
-		if n <= 2 {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			fmt.Fprint(w, `{"error":{"message":"503 service unavailable"}}`)
-			return
-		}
-		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"Recovered after retry."},"finish_reason":"stop"}]}`)
-	}))
-	defer server.Close()
-
 	st := &Store{Dir: t.TempDir()}
 	h := NewHarness(st)
 	h.retryDelay = 2 * time.Millisecond
 	defer h.Close()
 
-	p := Provider{ID: "api", Name: "API", Kind: "openai-compatible", BaseURL: server.URL + "/v1", Model: "test-model"}
-	if err := h.Configure(AgentRequest{Providers: []Provider{p}, Keys: map[string]string{"api": "k"}}); err != nil {
-		t.Fatal(err)
-	}
+	p := installScriptAgent(t, h, func(_ context.Context, _ provider.SessionConfig, in provider.TurnInput, sink provider.Sink) error {
+		if strings.Contains(in.Prompt, "quota-test") {
+			return errors.New("429 rate limit exceeded, retry-after: 60s")
+		}
+		if strings.Contains(in.Prompt, "partial-test") {
+			scriptReply(sink, in.TurnID, "Half an answer")
+			return errors.New("stream disconnected before completion: connection reset by peer")
+		}
+		if transientCalls.Add(1) <= 2 {
+			return errors.New("503 service unavailable")
+		}
+		scriptReply(sink, in.TurnID, "Recovered after retry.")
+		return nil
+	})
 
-	retryStart, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "api", Prompt: "transient-test"})
+	retryStart, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: p.ID, Prompt: "transient-test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,7 +208,7 @@ func TestOrchestratorTransientRetryAndQuotaClassification(t *testing.T) {
 		t.Fatalf("expected 3 attempts, got %d", transientCalls.Load())
 	}
 
-	quotaStart, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "api", Prompt: "quota-test"})
+	quotaStart, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: p.ID, Prompt: "quota-test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,28 +228,27 @@ func TestOrchestratorTransientRetryAndQuotaClassification(t *testing.T) {
 	if !foundQuota {
 		t.Fatalf("expected usage_limit error item with resetAt, got items: %+v", quotaDone.Items)
 	}
+
+	partialStart, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: p.ID, Prompt: "partial-test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	partialDone := waitThread(t, h, partialStart.Thread.ID)
+	shownCause := false
+	for _, it := range partialDone.Items {
+		var ep model.ErrorPayload
+		if it.Kind == model.ItemError && json.Unmarshal(it.Payload, &ep) == nil && strings.Contains(ep.Message, "connection reset by peer") && ep.Code == "transient" {
+			shownCause = true
+		}
+	}
+	if partialDone.Thread.Status != model.ThreadFailed || len(partialDone.Turns) != 1 || !shownCause {
+		t.Fatalf("a turn with partial output must fail once with its real cause, got %s %+v", partialDone.Thread.Status, partialDone.Items)
+	}
 }
 
 func TestOrchestratorSlashCommandsOnServer(t *testing.T) {
 	d := repo(t)
-	var seenPrompt atomic.Value
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Messages []struct {
-				Role    string `json:"role"`
-				Content string `json:"content"`
-			} `json:"messages"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		for _, m := range body.Messages {
-			if m.Role == "user" {
-				seenPrompt.Store(m.Content)
-			}
-		}
-		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"Done."},"finish_reason":"stop"}]}`)
-	}))
-	defer server.Close()
-
+	var seenPrompt, seenMode atomic.Value
 	st := &Store{Dir: t.TempDir()}
 	h := NewHarness(st)
 	defer h.Close()
@@ -286,22 +256,23 @@ func TestOrchestratorSlashCommandsOnServer(t *testing.T) {
 	if _, err := srv.SetSettings(json.RawMessage(`{"testCommand":"go test ./internal/orchestrator"}`)); err != nil {
 		t.Fatal(err)
 	}
+	p := installScriptAgent(t, h, func(_ context.Context, _ provider.SessionConfig, in provider.TurnInput, sink provider.Sink) error {
+		seenPrompt.Store(in.Prompt)
+		seenMode.Store(in.Settings.Mode)
+		scriptReply(sink, in.TurnID, "Done.")
+		return nil
+	})
 
-	p := Provider{ID: "api", Name: "API", Kind: "openai-compatible", BaseURL: server.URL + "/v1", Model: "test-model"}
-	if err := h.Configure(AgentRequest{Providers: []Provider{p}, Keys: map[string]string{"api": "k"}}); err != nil {
-		t.Fatal(err)
-	}
-
-	s1, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "api", Prompt: "/plan inspect architecture"})
+	s1, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: p.ID, Prompt: "/plan inspect architecture"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	d1 := waitThread(t, h, s1.Thread.ID)
-	if d1.Thread.Settings.Mode != "plan" {
-		t.Fatalf("expected /plan to set mode=plan, got %s", d1.Thread.Settings.Mode)
+	waitThread(t, h, s1.Thread.ID)
+	if mode, _ := seenMode.Load().(string); mode != "plan" {
+		t.Fatalf("expected /plan to run the turn in plan mode, got %q", mode)
 	}
 
-	s2, err := h.SendThread(ThreadSendRequest{Repo: d, ID: s1.Thread.ID, Provider: "api", Prompt: "/test"})
+	s2, err := h.SendThread(ThreadSendRequest{Repo: d, ID: s1.Thread.ID, Provider: p.ID, Prompt: "/test"})
 	if err != nil {
 		t.Fatal(err)
 	}

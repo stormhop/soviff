@@ -57,6 +57,10 @@ type claudeFrame struct {
 	Cost            *float64                    `json:"total_cost_usd"`
 	ModelUsage      map[string]claudeModelUsage `json:"modelUsage"`
 	Message         json.RawMessage             `json:"message"`
+	Attempt         int                         `json:"attempt"`
+	MaxRetries      int                         `json:"max_retries"`
+	ErrorStatus     int                         `json:"error_status"`
+	Error           json.RawMessage             `json:"error"`
 	Event           struct {
 		Type    string        `json:"type"`
 		Index   int           `json:"index"`
@@ -587,6 +591,10 @@ func (t *claudeTurn) handle(f claudeFrame) (bool, error) {
 		return true, claudeFrameError(f)
 	case "system":
 		sub := strings.ToLower(f.Subtype)
+		if sub == "api_retry" {
+			t.s.retries.show(t.s.sink, t.id, f.Attempt, f.MaxRetries, claudeRetryReason(f))
+			return false, nil
+		}
 		if sub == "compact_boundary" {
 			it := t.item(model.ItemStatusNotice, model.StatusPayload{Kind: "compacted", Label: "Context compacted"})
 			t.started(it)
@@ -609,6 +617,27 @@ func (t *claudeTurn) handle(f claudeFrame) (bool, error) {
 		return true, nil
 	}
 	return false, nil
+}
+
+func claudeRetryReason(f claudeFrame) string {
+	var reason string
+	if json.Unmarshal(f.Error, &reason) != nil {
+		var details struct {
+			Message string `json:"message"`
+			Type    string `json:"type"`
+		}
+		if json.Unmarshal(f.Error, &details) == nil {
+			reason = details.Message
+			if reason == "" {
+				reason = details.Type
+			}
+		}
+	}
+	reason = strings.ReplaceAll(strings.TrimSpace(reason), "_", " ")
+	if f.ErrorStatus > 0 {
+		reason = strings.TrimSpace(reason + " (HTTP " + strconv.Itoa(f.ErrorStatus) + ")")
+	}
+	return reason
 }
 
 func claudeFrameError(f claudeFrame) error {

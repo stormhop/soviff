@@ -22,7 +22,7 @@ func (s *Service) deliver(message string, interrupt bool) error {
 	if err != nil {
 		return err
 	}
-	envelope := fmt.Sprintf("[Hunklo mail · %s] %s\nRun: %s · Message: %s · Dispatch: %s\n\n%s", m.str("type"), m.str("subject"), m.str("runId"), message, m.str("dispatchId"), m.str("body"))
+	envelope := fmt.Sprintf("[Hunklo mail · %s] %s\nFrom: %s · Run: %s · Message: %s · Dispatch: %s\n\n%s", m.str("type"), m.str("subject"), m.str("sender"), m.str("runId"), message, m.str("dispatchId"), m.str("body"))
 	if len(envelope) > 64000 {
 		envelope = fmt.Sprintf("[Hunklo mail · %s] Message exceeds the chat limit\nMessage: %s · Run hunklo orchestration check --run %s", m.str("type"), message, m.str("runId"))
 	}
@@ -415,16 +415,32 @@ func (s *Service) WorkerEvent(thread, reason, detail string) {
 		return
 	}
 	if reason == "idle" {
-		tx.Rollback()
-		if s.host.Changed != nil {
-			s.host.Changed()
+		var reported bool
+		if e = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM orch_messages WHERE dispatchId=? AND sender=? AND stopReason='finished'
+			AND rowid>COALESCE((SELECT max(rowid) FROM orch_messages WHERE dispatchId=? AND recipient=?),0))`, d.str("id"), thread, d.str("id"), thread).Scan(&reported); e != nil || reported {
+			tx.Rollback()
+			if s.host.Changed != nil {
+				s.host.Changed()
+			}
+			return
+		}
+		body := "The worker ended its turn without sending worker_done. If it is idle on purpose, leave it: its later idle turns are not reported until you write to it."
+		if detail = strings.TrimSpace(detail); detail != "" {
+			body += "\n\nLast output:\n" + detail
+		}
+		msg, e := insertMail(tx, d.str("runId"), thread, d.str("coordinator"), "escalation", "Worker finished its turn without a report", body, d.str("taskId"), d.str("id"), "finished", "")
+		if e == nil && tx.Commit() == nil {
+			s.deliver(msg, false)
+			if s.host.Changed != nil {
+				s.host.Changed()
+			}
 		}
 		return
 	}
 	if reason != "permission" {
 		dispatchStatus, taskStatus := "failed", "ready"
 		if reason == "lost" {
-			dispatchStatus, taskStatus = "lost", "blocked"
+			dispatchStatus, taskStatus = "lost", "ready"
 		} else if reason == "stopped" {
 			dispatchStatus, taskStatus = "stopped", "ready"
 		}

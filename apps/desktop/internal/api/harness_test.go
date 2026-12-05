@@ -372,206 +372,21 @@ func TestTurnCompletionFailureSkipsCheckpointAndQueuedLaunch(t *testing.T) {
 	}
 }
 
-func TestAPIAgentsEditAndResume(t *testing.T) {
-	for _, kind := range []string{"openai", "openai-compatible", "anthropic"} {
-		t.Run(kind, func(t *testing.T) {
-			d := repo(t)
-			var requests atomic.Int32
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				var body struct {
-					Messages []json.RawMessage `json:"messages"`
-					Input    []json.RawMessage `json:"input"`
-					Tools    []json.RawMessage `json:"tools"`
-				}
-				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-					t.Error(err)
-				}
-				if len(body.Tools) != 5 {
-					t.Errorf("missing tools: %d", len(body.Tools))
-				}
-				foundGitDiff := false
-				for _, tool := range body.Tools {
-					if strings.Contains(string(tool), `"git_diff"`) {
-						foundGitDiff = true
-					}
-				}
-				if !foundGitDiff {
-					t.Error("git_diff tool missing")
-				}
-				if kind == "openai" {
-					body.Messages = body.Input
-				}
-				if kind == "anthropic" {
-					if r.URL.Path != "/v1/messages" || r.Header.Get("x-api-key") != "test-secret" {
-						t.Error("invalid Anthropic request")
-					}
-				} else if kind == "openai" && r.URL.Path != "/v1/responses" {
-					t.Error("invalid Responses endpoint")
-				} else if kind == "openai-compatible" && r.URL.Path != "/v1/chat/completions" {
-					t.Error("invalid Chat Completions endpoint")
-				} else if r.Header.Get("Authorization") != "Bearer test-secret" {
-					t.Error("invalid OpenAI request")
-				}
-				n := requests.Add(1)
-				if n == 1 {
-					args := map[string]string{"path": "hello.go", "old_text": "Value = 1", "new_text": "Value = 42"}
-					if kind == "anthropic" {
-						_ = json.NewEncoder(w).Encode(map[string]any{"content": []any{map[string]any{"type": "tool_use", "id": "call1", "name": "edit_file", "input": args}}, "stop_reason": "tool_use"})
-					} else if kind == "openai" {
-						_ = json.NewEncoder(w).Encode(map[string]any{"status": "completed", "output": []any{map[string]any{"type": "reasoning", "id": "reason-1", "summary": []any{}, "encrypted_content": "encrypted-test"}, map[string]any{"type": "function_call", "id": "fc-1", "call_id": "call1", "name": "edit_file", "arguments": string(rawMessage(args))}}})
-					} else {
-						_ = json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": nil, "tool_calls": []any{map[string]any{"id": "call1", "type": "function", "function": map[string]any{"name": "edit_file", "arguments": string(rawMessage(args))}}}}, "finish_reason": "tool_calls"}}})
-					}
-					return
-				}
-				if n == 2 && !strings.Contains(string(body.Messages[len(body.Messages)-1]), "Updated hello.go") {
-					t.Error("tool result missing")
-				}
-				if n == 2 && kind == "openai" && !strings.Contains(string(rawMessage(body.Input)), "encrypted-test") {
-					t.Error("reasoning context lost")
-				}
-				if n == 3 && len(body.Messages) < 5 {
-					t.Error("continuation lost conversation")
-				}
-				if kind == "anthropic" {
-					fmt.Fprint(w, `{"content":[{"type":"text","text":"Updated the value."}],"stop_reason":"end_turn"}`)
-				} else if kind == "openai" {
-					fmt.Fprint(w, `{"status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Updated the value."}]}]}`)
-				} else {
-					fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"Updated the value."},"finish_reason":"stop"}]}`)
-				}
-			}))
-			defer server.Close()
-			store := &Store{Dir: t.TempDir()}
-			h := NewHarness(store)
-			p := Provider{ID: kind, Name: kind, Kind: kind, BaseURL: server.URL + "/v1", Model: "test-model"}
-			if err := h.Configure(AgentRequest{Providers: []Provider{p}, Keys: map[string]string{kind: "test-secret"}}); err != nil {
-				h.Close()
-				t.Fatal(err)
-			}
-			started, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: kind, Prompt: "Change the value"})
-			if err != nil {
-				h.Close()
-				t.Fatal(err)
-			}
-			done := waitThread(t, h, started.Thread.ID)
-			if done.Thread.Status != model.ThreadCompleted {
-				h.Close()
-				t.Fatalf("%+v", done)
-			}
-			foundEditPath := false
-			for _, it := range done.Items {
-				if it.Kind == model.ItemFileChange {
-					var fc model.FileChangePayload
-					if json.Unmarshal(it.Payload, &fc) == nil {
-						for _, ch := range fc.Changes {
-							if ch.Path == "hello.go" && ch.Kind == "update" {
-								foundEditPath = true
-							}
-						}
-					}
-				}
-			}
-			if !foundEditPath {
-				h.Close()
-				t.Fatalf("successful API edit path missing from items: %+v", done.Items)
-			}
-			b, _ := os.ReadFile(filepath.Join(d, "hello.go"))
-			if !strings.Contains(string(b), "Value = 42") {
-				h.Close()
-				t.Fatal(string(b))
-			}
-			diff, err := ReadDiff(Query{Repo: d, Mode: "working", Path: "hello.go"})
-			if err != nil || diff.Added != 1 {
-				h.Close()
-				t.Fatalf("diff: %+v %v", diff, err)
-			}
-			h.Close()
-
-			h2 := NewHarness(store)
-			defer h2.Close()
-			persisted, err := h2.GetThread(started.Thread.ID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			foundEditPath = false
-			for _, it := range persisted.Items {
-				if it.Kind == model.ItemFileChange {
-					var fc model.FileChangePayload
-					if json.Unmarshal(it.Payload, &fc) == nil {
-						for _, ch := range fc.Changes {
-							if ch.Path == "hello.go" {
-								foundEditPath = true
-							}
-						}
-					}
-				}
-			}
-			if !foundEditPath {
-				t.Fatalf("API edit path was not persisted: %+v", persisted.Items)
-			}
-			providers, _ := h2.Providers()
-			for _, restored := range providers {
-				if !localAgent(restored) || restored.HasKey {
-					t.Fatalf("restored retired provider: %+v", restored)
-				}
-			}
-			if err := h2.Configure(AgentRequest{Providers: []Provider{p}, Keys: map[string]string{kind: "test-secret"}}); err != nil {
-				t.Fatal(err)
-			}
-			p.Model = ""
-			if err := h2.Configure(AgentRequest{Providers: []Provider{p}}); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := h2.SendThread(ThreadSendRequest{Repo: d, ID: started.Thread.ID, Prompt: "Explain your change"}); err != nil {
-				t.Fatal(err)
-			}
-			if done = waitThread(t, h2, started.Thread.ID); done.Thread.Status != model.ThreadCompleted {
-				t.Fatalf("resume: %+v", done)
-			}
-			files, _ := os.ReadDir(store.Dir)
-			for _, file := range files {
-				b, _ := os.ReadFile(filepath.Join(store.Dir, file.Name()))
-				if strings.Contains(string(b), "test-secret") {
-					t.Fatalf("secret in %s", file.Name())
-				}
-				if strings.HasSuffix(file.Name(), ".json") || file.Name() == "hunklo.db" {
-					info, _ := file.Info()
-					if info.Mode().Perm() != 0600 {
-						t.Fatalf("%s mode=%v", file.Name(), info.Mode())
-					}
-				}
-			}
-		})
-	}
-}
-
 func TestSessionKeepsProviderAndCanChangeModelPerTurn(t *testing.T) {
 	d := repo(t)
-	type apiTurn struct {
-		Model    string            `json:"model"`
-		Messages []json.RawMessage `json:"messages"`
-	}
-	var turns []apiTurn
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var request apiTurn
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-			t.Error(err)
-			return
-		}
-		turns = append(turns, request)
-		text := fmt.Sprintf("answer %d", len(turns))
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"choices":[{"message":{"role":"assistant","content":%q},"finish_reason":"stop"}]}`, text)
-	}))
-	defer server.Close()
+	var models []string
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
+	h.adapters["fake"] = &scriptAgent{turn: func(_ context.Context, _ provider.SessionConfig, in provider.TurnInput, sink provider.Sink) error {
+		models = append(models, in.Model)
+		scriptReply(sink, in.TurnID, fmt.Sprintf("answer %d", len(models)))
+		return nil
+	}}
 	providers := []Provider{
-		{ID: "first", Name: "First API", Kind: "openai-compatible", BaseURL: server.URL + "/v1", Model: "first-default"},
-		{ID: "second", Name: "Second API", Kind: "openai-compatible", BaseURL: server.URL + "/v1", Model: "second-default"},
+		{ID: "first", Name: "First", Kind: "fake", Binary: "/bin/sh", Model: "first-default"},
+		{ID: "second", Name: "Second", Kind: "fake", Binary: "/bin/sh", Model: "second-default"},
 	}
-	if err := h.Configure(AgentRequest{Providers: providers, Keys: map[string]string{"first": "test-key", "second": "test-key"}}); err != nil {
+	if err := h.Configure(AgentRequest{Providers: providers}); err != nil {
 		t.Fatal(err)
 	}
 	modelOverride := "first-turn-model"
@@ -589,8 +404,8 @@ func TestSessionKeepsProviderAndCanChangeModelPerTurn(t *testing.T) {
 	if result := waitThread(t, h, continued.Thread.ID); result.Thread.Status != model.ThreadCompleted {
 		t.Fatal(result.Thread.Status)
 	}
-	if turns[0].Model != modelOverride || turns[1].Model != modelOverride || len(turns[1].Messages) < 4 {
-		t.Fatalf("same route did not keep model and native context: %+v", turns[:2])
+	if len(models) != 2 || models[0] != modelOverride || models[1] != modelOverride {
+		t.Fatalf("same route did not keep the chosen model: %v", models)
 	}
 	for _, request := range []ThreadSendRequest{
 		{Repo: d, ID: started.Thread.ID, Provider: "second", Prompt: "new provider request"},
@@ -609,113 +424,35 @@ func TestSessionKeepsProviderAndCanChangeModelPerTurn(t *testing.T) {
 	if result.Thread.Status != model.ThreadCompleted || result.Thread.Provider != "first" || result.Thread.Model != updatedModel {
 		t.Fatalf("expected the original provider and the new model: %+v", result.Thread)
 	}
-	if len(turns) != 3 || turns[2].Model != updatedModel || len(turns[2].Messages) < 6 {
-		t.Fatalf("same-provider model change did not keep native context: %+v", turns)
-	}
-}
-
-func TestAgentToolsBoundaries(t *testing.T) {
-	d := repo(t)
-	outside := t.TempDir()
-	write(t, outside, "private.txt", "secret")
-	if err := os.Symlink(outside, filepath.Join(d, "linked")); err != nil {
-		t.Fatal(err)
-	}
-	for _, path := range []string{"../private.txt", "/etc/passwd", ".git/config", "a/../.git/config", "linked/private.txt"} {
-		if _, err := agentTool(d, "read_file", rawMessage(map[string]string{"path": path})); err == nil {
-			t.Fatalf("read allowed: %s", path)
-		}
-		if _, err := agentTool(d, "write_file", rawMessage(map[string]string{"path": path, "content": "changed"})); err == nil {
-			t.Fatalf("write allowed: %s", path)
-		}
-	}
-	if _, err := agentTool(d, "write_file", rawMessage(map[string]string{"path": "hello.go", "content": "overwrite"})); err == nil {
-		t.Fatal("overwrote existing file")
-	}
-	if _, err := agentTool(d, "edit_file", rawMessage(map[string]string{"path": "hello.go", "old_text": "missing", "new_text": "overwrite"})); err == nil {
-		t.Fatal("accepted stale edit")
-	}
-	if _, err := agentTool(d, "write_file", rawMessage(map[string]string{"path": "new/created.txt", "content": "created"})); err != nil {
-		t.Fatal(err)
-	}
-	result, err := agentTool(d, "list_files", rawMessage(map[string]string{"path": "new/"}))
-	if err != nil || !strings.Contains(result, "created.txt") {
-		t.Fatalf("%s %v", result, err)
-	}
-	if _, err := agentTool(d, "run_command", rawMessage(map[string]string{"path": "hello.go"})); err == nil {
-		t.Fatal("unknown tool accepted")
-	}
-	for _, path := range []string{"../private.txt", ".git/config", "linked/private.txt"} {
-		if _, err := agentTool(d, "git_diff", rawMessage(map[string]string{"mode": "working", "path": path})); err == nil {
-			t.Fatalf("Git diff allowed: %s", path)
-		}
-	}
-}
-
-func TestAgentGitDiffComparisons(t *testing.T) {
-	d := repo(t)
-	base := run(t, d, "rev-parse", "HEAD")
-	write(t, d, "hello.go", "package hello\n\nvar Value = 2\n")
-	run(t, d, "add", "hello.go")
-	write(t, d, "hello.go", "package hello\n\nvar Value = 3\n")
-	write(t, d, "untracked.txt", "new\n")
-	staged, err := agentTool(d, "git_diff", rawMessage(map[string]string{"mode": "staged"}))
-	if err != nil || !strings.Contains(staged, "hello.go") || strings.Contains(staged, "untracked.txt") {
-		t.Fatalf("staged paths: %s %v", staged, err)
-	}
-	unstaged, err := agentTool(d, "git_diff", rawMessage(map[string]string{"mode": "unstaged"}))
-	if err != nil || !strings.Contains(unstaged, "hello.go") || !strings.Contains(unstaged, "untracked.txt") {
-		t.Fatalf("unstaged paths: %s %v", unstaged, err)
-	}
-	fileDiff, err := agentTool(d, "git_diff", rawMessage(map[string]string{"mode": "unstaged", "path": "hello.go"}))
-	if err != nil || !strings.Contains(fileDiff, "+var Value = 3") || !strings.Contains(fileDiff, "-var Value = 2") {
-		t.Fatalf("unstaged diff: %s %v", fileDiff, err)
-	}
-	run(t, d, "commit", "-m", "Second")
-	head := run(t, d, "rev-parse", "HEAD")
-	historyDiff, err := agentTool(d, "git_diff", rawMessage(map[string]string{"mode": "commit", "base": base, "head": head, "path": "hello.go"}))
-	if err != nil || !strings.Contains(historyDiff, "+var Value = 2") || !strings.Contains(historyDiff, "-var Value = 1") {
-		t.Fatalf("historical diff: %s %v", historyDiff, err)
-	}
-	write(t, d, "empty.txt", "")
-	emptyDiff, err := agentTool(d, "git_diff", rawMessage(map[string]string{"mode": "working", "path": "empty.txt"}))
-	if err != nil || !strings.Contains(emptyDiff, "file is empty") {
-		t.Fatalf("empty diff: %s %v", emptyDiff, err)
-	}
-	write(t, d, "binary.bin", "\x00\x01")
-	binaryDiff, err := agentTool(d, "git_diff", rawMessage(map[string]string{"mode": "working", "path": "binary.bin"}))
-	if err != nil || !strings.Contains(binaryDiff, "Binary file") {
-		t.Fatalf("binary diff: %s %v", binaryDiff, err)
+	if len(models) != 3 || models[2] != updatedModel {
+		t.Fatalf("same-provider model change was not applied: %v", models)
 	}
 }
 
 func TestAgentCancellationAndExclusion(t *testing.T) {
 	d := repo(t)
 	entered := make(chan struct{})
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		close(entered)
-		select {
-		case <-r.Context().Done():
-		case <-time.After(5 * time.Second):
-		}
-	}))
-	defer server.Close()
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
-	p := Provider{ID: "api", Name: "API", Kind: "openai", BaseURL: server.URL, Model: "test"}
-	if err := h.Configure(AgentRequest{Providers: []Provider{p}, Keys: map[string]string{"api": "key"}}); err != nil {
-		t.Fatal(err)
-	}
-	s, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "api", Prompt: "work"})
+	p := installScriptAgent(t, h, func(ctx context.Context, _ provider.SessionConfig, _ provider.TurnInput, _ provider.Sink) error {
+		close(entered)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Second):
+			return nil
+		}
+	})
+	s, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: p.ID, Prompt: "work"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case <-entered:
 	case <-time.After(3 * time.Second):
-		t.Fatal("API did not start")
+		t.Fatal("agent did not start")
 	}
-	if _, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "api", Prompt: "second"}); err == nil {
+	if _, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: p.ID, Prompt: "second"}); err == nil {
 		t.Fatal("concurrent writer allowed")
 	}
 	if err := h.InterruptThread(s.Thread.ID); err != nil {
@@ -1241,33 +978,10 @@ func TestAgentAPIOriginAndErrors(t *testing.T) {
 			t.Fatalf("%s: %d", endpoint, w.Code)
 		}
 	}
-	d := repo(t)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(401)
-		fmt.Fprint(w, `{"error":{"message":"bad secret-key"}}`)
-	}))
-	defer server.Close()
-	if err := h.Configure(AgentRequest{
-		Providers: []Provider{{ID: "errtest", Name: "Test", Kind: "openai", BaseURL: server.URL, Model: "m"}},
-		Keys:      map[string]string{"errtest": "secret-key"},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	s, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "errtest", Prompt: "fail"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	done := waitThread(t, h, s.Thread.ID)
-	if done.Thread.Status != model.ThreadFailed {
-		t.Fatalf("expected failed thread: %+v", done)
-	}
-	for _, it := range done.Items {
-		if strings.Contains(string(it.Payload), "secret-key") {
-			t.Fatalf("secret leaked in item: %s", string(it.Payload))
+	for _, kind := range []string{"openai", "openai-compatible", "anthropic"} {
+		if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "api", Name: "API", Kind: kind, Binary: "/bin/sh"}}}); err == nil || !strings.Contains(err.Error(), "Unknown provider kind") {
+			t.Fatalf("%s provider was accepted: %v", kind, err)
 		}
-	}
-	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "bad", Name: "Bad", Kind: "openai", BaseURL: "http://external.example"}}}); err == nil {
-		t.Fatal("insecure external endpoint accepted")
 	}
 }
 
@@ -1420,20 +1134,17 @@ printf '%s\n' '{"type":"result","result":"ok","is_error":false}'
 func TestRevertWithoutProviderRollbackPreservesFiles(t *testing.T) {
 	d := repo(t)
 	state := &Store{Dir: t.TempDir()}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	create := func(_ context.Context, _ provider.SessionConfig, in provider.TurnInput, sink provider.Sink) error {
 		if err := os.WriteFile(filepath.Join(d, "agent-created.bin"), []byte{0, 1, 2, 255}, 0600); err != nil {
-			t.Error(err)
+			return err
 		}
-		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"Done"},"finish_reason":"stop"}]}`)
-	}))
-	defer server.Close()
+		scriptReply(sink, in.TurnID, "Done")
+		return nil
+	}
 	h := NewHarness(state)
 	enableTestCheckpoints(t, h)
-	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "test", Name: "Test", Kind: "openai-compatible", Model: "fixture", BaseURL: server.URL + "/v1"}}}); err != nil {
-		h.Close()
-		t.Fatal(err)
-	}
-	start, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "test", Prompt: "Create binary"})
+	installScriptAgent(t, h, create)
+	start, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: "script", Prompt: "Create binary"})
 	if err != nil {
 		h.Close()
 		t.Fatal(err)
@@ -1442,6 +1153,7 @@ func TestRevertWithoutProviderRollbackPreservesFiles(t *testing.T) {
 	h.Close()
 	h = NewHarness(state)
 	defer h.Close()
+	h.adapters["fake"] = &scriptAgent{turn: create}
 	snap, err := h.GetThread(start.Thread.ID)
 	if err != nil || len(snap.Checkpoints) != 2 {
 		t.Fatalf("missing checkpoints: %+v %v", snap.Checkpoints, err)

@@ -41,6 +41,7 @@ func RunWithRetry(
 	maxRetries int,
 	baseDelay time.Duration,
 	fn func(attempt int) error,
+	canRetry func() bool,
 ) error {
 	if !enabled || maxRetries <= 0 {
 		return fn(0)
@@ -52,7 +53,7 @@ func RunWithRetry(
 			return err
 		}
 		cls := ClassifyError(err, time.Now().UTC())
-		if !cls.Transient || attempt == maxRetries {
+		if !cls.Transient || attempt == maxRetries || (canRetry != nil && !canRetry()) {
 			return err
 		}
 		delay := baseDelay * time.Duration(1<<attempt)

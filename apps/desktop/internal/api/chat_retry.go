@@ -133,8 +133,11 @@ func (h *Harness) scheduleChatRetry(snap ThreadSnapshot) {
 		defer h.wg.Done()
 		defer func() {
 			h.mu.Lock()
-			delete(h.retryCancels, snap.Thread.ID)
+			if retryCtx.Err() == nil {
+				delete(h.retryCancels, snap.Thread.ID)
+			}
 			h.mu.Unlock()
+			cancel()
 		}()
 		waitForChatRetry(retryCtx, targetAt, func() {
 			h.dispatchAutoContinue(retryCtx, snap.Thread.ID, snap.Thread.Repo, turn)

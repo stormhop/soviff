@@ -53,6 +53,7 @@ type claudeSession struct {
 	approvals    map[string]chan Decision
 	prompted     map[claudePermission]int
 	proc         *claudeProcess
+	retries      retryNotice
 }
 
 func (s *claudeSession) ProcessLiveness() string {

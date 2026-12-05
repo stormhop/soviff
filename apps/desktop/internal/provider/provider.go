@@ -17,12 +17,11 @@ type Capabilities = model.ProviderCapabilities
 type Attachment = model.Attachment
 
 type TurnInput struct {
-	TurnID        string
-	Prompt        string
-	Attachments   []Attachment
-	Settings      model.TurnSettings
-	Model         string
-	MaxToolRounds int
+	TurnID      string
+	Prompt      string
+	Attachments []Attachment
+	Settings    model.TurnSettings
+	Model       string
 }
 
 type Decision struct {
@@ -61,16 +60,12 @@ type SessionConfig struct {
 	PermissionDecision func(tool, target string) string
 	Binary             string
 	Scenario           string
-	BaseURL            string
-	APIKey             string
 	SessionEnvironment func() []string
 	OnIdleExit         func()
 	OnSessionReady     func()
 	Env                []string
 	LoadMessages       func() ([]json.RawMessage, error)
 	SaveMessages       func([]json.RawMessage) error
-	GitDiff            func(root, mode, base, head, path string) (string, error)
-	ListFiles          func(root, prefix string) ([]string, error)
 }
 
 type Sink interface {
@@ -222,4 +217,9 @@ func CanonicalWorkspacePath(workspace, rawPath string) string {
 		return ""
 	}
 	return relative
+}
+
+func rawJSON(v any) json.RawMessage {
+	b, _ := json.Marshal(v)
+	return b
 }
