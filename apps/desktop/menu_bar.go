@@ -1,0 +1,38 @@
+package main
+
+import (
+	_ "embed"
+	"log"
+	"runtime"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+//go:embed packaging/menu-bar.png
+var menuBarIcon []byte
+
+func configureMenuBar(app *application.App, showWindow, openSettings func(), quitCompletely func(*application.Context)) func() {
+	if runtime.GOOS != "darwin" {
+		return func() {}
+	}
+	tray := app.SystemTray.New().SetIcon(menuBarIcon)
+	update := func() {
+
+		menu := app.NewMenu()
+		menu.Add(nativeText("Open Hunklo")).OnClick(func(*application.Context) { showWindow() })
+		menu.AddSeparator()
+		menu.Add(nativeText("Settings")).OnClick(func(*application.Context) { openSettings() })
+		menu.Add(nativeText("Check for Updates…")).OnClick(func(*application.Context) {
+			if err := app.Browser.OpenURL("https://github.com/stormhop/hunklo/releases"); err != nil {
+				log.Print(err)
+				app.Dialog.Error().SetTitle(nativeText("Could not open Hunklo releases")).SetMessage(err.Error()).Show()
+			}
+		})
+		menu.AddSeparator()
+		menu.Add(nativeText("Quit Completely…")).OnClick(quitCompletely)
+		menu.Add(nativeText("Quit")).OnClick(func(*application.Context) { app.Quit() })
+		tray.SetMenu(menu)
+	}
+	update()
+	return update
+}

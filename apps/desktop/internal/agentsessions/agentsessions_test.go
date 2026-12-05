@@ -1,10 +1,14 @@
 package agentsessions
 
 import (
+	"context"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	_ "modernc.org/sqlite"
 )
 
 func write(t *testing.T, path string, rows ...string) {
@@ -41,7 +45,7 @@ func TestScannerReadsCodexAndClaudeTranscripts(t *testing.T) {
 	)
 	s := NewScanner(home)
 	list := s.List()
-	if st := s.Status(); len(st.Agents) != 2 || st.Agents[0] != (AgentScan{"claude", 1, 1}) || st.Agents[1] != (AgentScan{"codex", 2, 2}) || st.SettledAt.IsZero() {
+	if st := s.Status(); len(st.Agents) != 3 || st.Agents[0] != (AgentScan{"claude", 1, 1}) || st.Agents[1] != (AgentScan{"codex", 2, 2}) || st.Agents[2] != (AgentScan{"antigravity", 0, 0}) || st.SettledAt.IsZero() {
 		t.Fatalf("scan status %+v", st)
 	}
 	if len(list) != 2 {
@@ -114,5 +118,63 @@ func TestScannerCountsPaginatedCodexMessagesLikeOrca(t *testing.T) {
 	}
 	if len(recent) != 3 || recent[0].Text != "Reading files" || recent[1] != (Message{"assistant", "Done"}) || recent[2] != (Message{"user", "Thanks"}) {
 		t.Fatalf("recent %+v", recent)
+	}
+}
+
+func TestScannerReadsAntigravityTranscripts(t *testing.T) {
+	home := t.TempDir()
+	agyRoot := filepath.Join(home, ".gemini", "antigravity-cli")
+	if err := os.MkdirAll(agyRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dbPath := filepath.Join(agyRoot, "conversation_summaries.db")
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`CREATE TABLE conversation_summaries (
+		conversation_id text PRIMARY KEY,
+		title text NOT NULL DEFAULT "",
+		preview text NOT NULL DEFAULT "",
+		last_modified_time datetime NOT NULL,
+		workspace_uris text NOT NULL,
+		parent_conversation_id text NOT NULL DEFAULT ""
+	)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(
+		`INSERT INTO conversation_summaries VALUES
+			('agy-1', 'Fix sidebar parity', 'Fix sidebar parity', '2026-12-05 13:12:00+00:00', '["file:///work/app%20one","file:///work"]', ''),
+			('agy-sub', 'Worker', 'Worker', '2026-12-05 13:13:00+00:00', '["file:///work/app%20one"]', 'agy-1')`,
+	); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(agyRoot, "brain", "agy-1", ".system_generated", "logs", "transcript.jsonl"),
+		`{"step_index":0,"type":"USER_INPUT","created_at":"2026-12-05T13:10:00Z","content":"<USER_REQUEST>\nFix the editor theme\n</USER_REQUEST>"}`,
+		`{"step_index":1,"type":"PLANNER_RESPONSE","created_at":"2026-12-05T13:11:00Z","model":"gemini-4-neon-medium","thinking":"checking"}`,
+		`{"step_index":2,"type":"PLANNER_RESPONSE","created_at":"2026-12-05T13:11:30Z","model":"gemini-4-neon-medium","content":"Updated the editor theme."}`,
+	)
+	write(t, filepath.Join(agyRoot, "brain", "agy-sub", ".system_generated", "logs", "transcript.jsonl"),
+		`{"step_index":0,"type":"USER_INPUT","created_at":"2026-12-05T13:12:00Z","content":"subagent prompt"}`,
+	)
+
+	s := NewScanner(home)
+	list := s.List()
+	if len(list) != 1 {
+		t.Fatalf("got %d sessions: %+v", len(list), list)
+	}
+	got := list[0]
+	if got.ID != "agy-1" || got.Agent != "antigravity" || got.Title != "Fix sidebar parity" || got.Cwd != "/work/app one" || got.Model != "gemini-4-neon-medium" || got.Messages != 2 || got.Preview != "Fix the editor theme" {
+		t.Fatalf("antigravity session %+v", got)
+	}
+	loaded, exchanges, ok := s.Load(got.Path)
+	if !ok || loaded.Cwd != "/work/app one" || len(exchanges) != 1 || exchanges[0].Prompt != "Fix the editor theme" || exchanges[0].Answer != "Updated the editor theme." {
+		t.Fatalf("antigravity load %+v %+v %v", loaded, exchanges, ok)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if canceled := s.SearchContext(ctx, ""); len(canceled) != 0 {
+		t.Fatalf("expected empty result for canceled context, got %+v", canceled)
 	}
 }

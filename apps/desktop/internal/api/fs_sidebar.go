@@ -300,6 +300,9 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 	if err != nil {
 		return nil, err
 	}
+	if route == "fs/link-target" || route == "fs/read-linked" {
+		return a.chatFile(w, r, route == "fs/read-linked")
+	}
 	if strings.HasPrefix(route, "diff/") {
 		return a.editorDiff(ctx, w, route, r)
 	}
@@ -310,14 +313,14 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		return db.SearchChatsInScope(w.ID, r.Action, r.Search)
 	}
 	if route == "sessions/scan" {
-		scanner, err := sessionScanner()
+		scanner, err := a.sessionScanner()
 		if err != nil {
 			return nil, err
 		}
 		return scanner.Status(), nil
 	}
 	if route == "sessions/agents" {
-		return a.agentSessions(w, r.Action, r.Search)
+		return a.agentSessions(ctx, w, r.Action, r.Search)
 	}
 	if route == "sessions/preview" {
 		if r.ID != "" {
@@ -331,7 +334,7 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 			}
 			return sessionPreview{FirstPrompt: first, Messages: messages}, nil
 		}
-		scanner, err := sessionScanner()
+		scanner, err := a.sessionScanner()
 		if err != nil {
 			return nil, err
 		}
@@ -354,7 +357,7 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		return db.ChatMessages(r.ID, r.Offset, false)
 	}
 	if route == "sessions/original-workspace" || readMessages {
-		scanner, err := sessionScanner()
+		scanner, err := a.sessionScanner()
 		if err != nil {
 			return nil, err
 		}
@@ -403,7 +406,7 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		return messages, nil
 	}
 	if route == "sessions/import" {
-		return a.importAgentSession(w, r.Path)
+		return a.importAgentSession(w, r.Path, r.ImportIntoCurrent)
 	}
 	if route == "ports/open" {
 		port, e := strconv.ParseUint(r.Text, 10, 16)

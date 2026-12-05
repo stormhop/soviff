@@ -1,6 +1,25 @@
 #!/bin/sh
 set -eu
 
+if [ -n "${ORCA_MANAGED_AGENT_PATH:-}" ]; then
+    PATH=$(awk -v path="$PATH" -v drop="$ORCA_MANAGED_AGENT_PATH" 'BEGIN {
+        n = split(drop, d, ":"); for (i = 1; i <= n; i++) skip[d[i]] = 1
+        m = split(path, p, ":"); out = ""
+        for (i = 1; i <= m; i++) if (p[i] != "" && !(p[i] in skip)) out = out (out == "" ? "" : ":") p[i]
+        print out
+    }')
+    export PATH
+fi
+for review_orca_var in $(env | sed -n 's/^\(ORCA_[A-Za-z0-9_]*\)=.*/\1/p'); do
+    unset "$review_orca_var"
+done
+if [ "${TERM_PROGRAM:-}" = Orca ]; then
+    unset TERM_PROGRAM TERM_PROGRAM_VERSION
+fi
+if [ "${__CFBundleIdentifier:-}" = com.stablyai.orca ]; then
+    unset __CFBundleIdentifier
+fi
+
 cd "$(dirname "$0")/../apps/desktop"
 
 if [ ! -d frontend/node_modules ]; then

@@ -38,7 +38,6 @@ func TestPlanFor(t *testing.T) {
 		{"codex", "0.120.0", "/usr/local/bin/codex", Plan{Command: "npm install -g @openai/codex@latest"}},
 		{"codex", "0.130.0", "/usr/local/lib/node_modules/@openai/codex/bin/codex.js", Plan{Command: "npm install -g @openai/codex@latest"}},
 		{"codex", "0.130.0", "/opt/homebrew/Cellar/codex/0.130.0/bin/codex", Plan{Command: "brew upgrade codex"}},
-		{"codex", "0.174.0", "/Users/test/Library/Application Support/orca/agent-runtimes/codex/0.174.0/bin/codex", Plan{}},
 	}
 	for _, c := range cases {
 		got := PlanFor(c.kind, c.installed, c.path)

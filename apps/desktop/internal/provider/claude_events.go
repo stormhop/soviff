@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
 )
@@ -65,13 +68,15 @@ type claudeFrame struct {
 }
 
 type claudeTextBlock struct {
-	item model.Item
-	text strings.Builder
+	item      model.Item
+	text      strings.Builder
+	startedAt time.Time
 }
 
 type claudeToolCall struct {
 	item       model.Item
 	permission claudePermission
+	startedAt  time.Time
 }
 
 type claudeTurn struct {
@@ -86,6 +91,8 @@ type claudeTurn struct {
 	answered  bool
 }
 
+var reExitCode = regexp.MustCompile(`(?i)(?:^|\n)\s*exit(?:ed with)? code[: ]+(-?\d+)`)
+
 func newClaudeTurn(s *claudeSession, id string) *claudeTurn {
 	return &claudeTurn{
 		s: s, id: id,
@@ -97,7 +104,7 @@ func newClaudeTurn(s *claudeSession, id string) *claudeTurn {
 
 func (t *claudeTurn) item(kind model.ItemKind, payload any) model.Item {
 	data, _ := json.Marshal(payload)
-	return model.Item{ID: NewID(), TurnID: t.id, Kind: kind, Status: model.ItemInProgress, Payload: data}
+	return model.Item{ID: NewID(), TurnID: t.id, Kind: kind, Status: model.ItemInProgress, CreatedAt: time.Now().UTC(), Payload: data}
 }
 
 func (t *claudeTurn) started(it model.Item) {
@@ -108,14 +115,15 @@ func (t *claudeTurn) started(it model.Item) {
 
 func (t *claudeTurn) completed(it model.Item, status model.ItemStatus) {
 	it.Status = status
+	it.CompletedAt = time.Now().UTC()
 	if t.s.sink != nil {
 		t.s.sink.ItemCompleted(it)
 	}
 }
 
-func (t *claudeTurn) textPayload(kind model.ItemKind, text string) any {
+func (t *claudeTurn) textPayload(kind model.ItemKind, text string, durationMS int64) any {
 	if kind == model.ItemReasoning {
-		return model.ReasoningPayload{Text: TruncateText(text)}
+		return model.ReasoningPayload{Text: TruncateText(text), DurationMS: durationMS}
 	}
 	return model.MessagePayload{Text: TruncateText(text), ProviderName: t.s.cfg.ProviderName}
 }
@@ -133,7 +141,11 @@ func (t *claudeTurn) finishBlock(index int) {
 			t.answered = true
 		}
 	}
-	b.item.Payload, _ = json.Marshal(t.textPayload(b.item.Kind, text))
+	var dur int64
+	if !b.startedAt.IsZero() {
+		dur = time.Since(b.startedAt).Milliseconds()
+	}
+	b.item.Payload, _ = json.Marshal(t.textPayload(b.item.Kind, text, dur))
 	t.completed(b.item, model.ItemCompleted)
 }
 
@@ -165,7 +177,7 @@ func (t *claudeTurn) stream(f claudeFrame) {
 		default:
 			return
 		}
-		b := &claudeTextBlock{item: t.item(kind, t.textPayload(kind, initial))}
+		b := &claudeTextBlock{item: t.item(kind, t.textPayload(kind, initial, 0)), startedAt: time.Now().UTC()}
 		b.text.WriteString(initial)
 		t.blocks[e.Index] = b
 		t.started(b.item)
@@ -187,6 +199,39 @@ func (t *claudeTurn) stream(f claudeFrame) {
 	case "content_block_stop":
 		t.finishBlock(e.Index)
 	}
+}
+
+func (t *claudeTurn) handleSubagentFrame(f claudeFrame) {
+	call, ok := t.tools[f.ParentToolUseID]
+	if !ok || call.item.Kind != model.ItemSubagent {
+		return
+	}
+	var payload model.SubagentPayload
+	if json.Unmarshal(call.item.Payload, &payload) != nil {
+		return
+	}
+	if f.Usage != nil {
+		payload.TokenCount += f.Usage.Input + f.Usage.Output
+	}
+	if f.Type == "assistant" {
+		var msg claudeMessage
+		if json.Unmarshal(f.Message, &msg) == nil {
+			if msg.Usage != nil {
+				payload.TokenCount += msg.Usage.Input + msg.Usage.Output
+			}
+			var content []claudeBlock
+			if json.Unmarshal(msg.Content, &content) == nil {
+				for _, b := range content {
+					if b.Type == "tool_use" && b.Name != "" {
+						payload.Label = b.Name
+					}
+				}
+			}
+		}
+	}
+	payload.DurationMS = time.Since(call.startedAt).Milliseconds()
+	call.item.Payload, _ = json.Marshal(payload)
+	t.tools[f.ParentToolUseID] = call
 }
 
 func (t *claudeTurn) message(m claudeMessage) {
@@ -226,7 +271,7 @@ func (t *claudeTurn) message(m claudeMessage) {
 				t.streamed[key]--
 				continue
 			}
-			it := t.item(kind, t.textPayload(kind, text))
+			it := t.item(kind, t.textPayload(kind, text, 0))
 			t.started(it)
 			t.completed(it, model.ItemCompleted)
 		case "tool_use":
@@ -238,21 +283,68 @@ func (t *claudeTurn) message(m claudeMessage) {
 			}
 			delete(t.tools, b.ToolUseID)
 			it := call.item
+			dur := time.Since(call.startedAt).Milliseconds()
 			t.recordImplicitDecision(call)
 			status := model.ItemCompleted
 			if b.IsError {
 				status = model.ItemFailed
 			}
-			if it.Kind == model.ItemCommand {
+			resultText := claudeResultText(b.Content)
+			switch it.Kind {
+			case model.ItemCommand:
 				var cmd model.CommandPayload
 				_ = json.Unmarshal(it.Payload, &cmd)
-				cmd.Output = claudeResultText(b.Content)
+				cmd.Output = resultText
+				cmd.DurationMS = dur
+				if b.IsError {
+					code := 1
+					if sub := reExitCode.FindStringSubmatch(resultText); len(sub) == 2 {
+						if parsed, err := strconv.Atoi(sub[1]); err == nil {
+							code = parsed
+						}
+					}
+					cmd.ExitCode = &code
+				} else {
+					zero := 0
+					cmd.ExitCode = &zero
+				}
 				it.Payload, _ = json.Marshal(cmd)
-			}
-			if it.Kind == model.ItemSubagent {
-				var payload map[string]any
+			case model.ItemRead:
+				var rd model.ReadPayload
+				_ = json.Unmarshal(it.Payload, &rd)
+				rd.Output = resultText
+				rd.DurationMS = dur
+				it.Payload, _ = json.Marshal(rd)
+			case model.ItemSearch:
+				var sr model.SearchPayload
+				_ = json.Unmarshal(it.Payload, &sr)
+				sr.Output = resultText
+				sr.DurationMS = dur
+				it.Payload, _ = json.Marshal(sr)
+			case model.ItemMCPTool:
+				var mcp model.MCPToolPayload
+				_ = json.Unmarshal(it.Payload, &mcp)
+				mcp.Output = resultText
+				mcp.DurationMS = dur
+				it.Payload, _ = json.Marshal(mcp)
+			case model.ItemWeb:
+				var wp model.WebPayload
+				_ = json.Unmarshal(it.Payload, &wp)
+				wp.Output = resultText
+				wp.DurationMS = dur
+				wp.Results = extractWebResults(resultText)
+				it.Payload, _ = json.Marshal(wp)
+			case model.ItemSubagent:
+				var payload model.SubagentPayload
 				if json.Unmarshal(it.Payload, &payload) == nil {
-					payload["Result"] = claudeResultText(b.Content)
+					payload.Result = resultText
+					payload.CompletedAt = time.Now().UTC().Format(time.RFC3339)
+					payload.DurationMS = dur
+					if b.IsError {
+						payload.Status = "failed"
+					} else {
+						payload.Status = "completed"
+					}
 					it.Payload, _ = json.Marshal(payload)
 				}
 			}
@@ -279,15 +371,75 @@ func claudeResultText(raw json.RawMessage) string {
 	return TruncateText(strings.Join(lines, "\n"))
 }
 
+var reMarkdownLink = regexp.MustCompile(`\[([^\]]+)\]\((https?://[^)\s]+)\)`)
+
+func extractWebResults(text string) []model.WebSearchResult {
+	matches := reMarkdownLink.FindAllStringSubmatch(text, 8)
+	if len(matches) == 0 {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []model.WebSearchResult
+	for _, m := range matches {
+		url := strings.TrimSpace(m[2])
+		if url == "" || seen[url] {
+			continue
+		}
+		seen[url] = true
+		out = append(out, model.WebSearchResult{Title: strings.TrimSpace(m[1]), URL: url})
+		if len(out) >= 5 {
+			break
+		}
+	}
+	return out
+}
+
+func buildEditDiff(oldStr, newStr string) (string, int, int) {
+	var b strings.Builder
+	added, deleted := 0, 0
+	if oldStr != "" {
+		for _, line := range strings.Split(oldStr, "\n") {
+			b.WriteString("-" + line + "\n")
+			deleted++
+		}
+	}
+	if newStr != "" {
+		for _, line := range strings.Split(newStr, "\n") {
+			b.WriteString("+" + line + "\n")
+			added++
+		}
+	}
+	return TruncateText(strings.TrimSuffix(b.String(), "\n")), added, deleted
+}
+
 func (t *claudeTurn) startTool(b claudeBlock) {
 	if _, ok := t.tools[b.ID]; ok {
 		return
 	}
 	target := permissionTarget(t.s.cfg.Workspace, b.Name, b.Input)
+	now := time.Now().UTC()
 	var it model.Item
 	switch b.Name {
 	case "Agent", "Task":
-		it = t.item(model.ItemSubagent, map[string]any{"Tool": b.Input["description"], "Prompt": b.Input["prompt"]})
+		desc, _ := b.Input["description"].(string)
+		prompt, _ := b.Input["prompt"].(string)
+		subType, _ := b.Input["subagent_type"].(string)
+		name := desc
+		if name == "" {
+			name = subType
+		}
+		if name == "" {
+			name = b.Name
+		}
+		it = t.item(model.ItemSubagent, model.SubagentPayload{
+			ID:        b.ID,
+			Tool:      name,
+			Name:      name,
+			GroupID:   t.id,
+			Prompt:    TruncateText(prompt),
+			Status:    "working",
+			StartedAt: now.Format(time.RFC3339),
+		})
 	case "TodoWrite":
 		data, _ := json.Marshal(b.Input["todos"])
 		var todos []struct {
@@ -301,16 +453,30 @@ func (t *claudeTurn) startTool(b claudeBlock) {
 		for _, todo := range todos {
 			steps = append(steps, model.PlanStep{Text: todo.Content, Status: todo.Status})
 		}
-		it = t.item(model.ItemPlan, model.PlanPayload{Title: "Plan", Steps: steps})
-	case "Edit", "Write", "Read":
+		it = t.item(model.ItemPlan, model.PlanPayload{Title: "Tasks", Steps: steps})
+	case "Edit", "Write", "Read", "NotebookEdit":
 		path := CanonicalWorkspacePath(t.s.cfg.Workspace, target)
 		if path == "" {
-			return
+			path = target
 		}
 		if b.Name == "Read" {
 			it = t.item(model.ItemRead, model.ReadPayload{Path: path})
 		} else {
-			it = t.item(model.ItemFileChange, model.FileChangePayload{Changes: []model.FileChangeEntry{{Path: path, Kind: strings.ToLower(b.Name)}}})
+			entry := model.FileChangeEntry{Path: path, Kind: strings.ToLower(b.Name)}
+			if b.Name == "Edit" {
+				oldStr, _ := b.Input["old_string"].(string)
+				newStr, _ := b.Input["new_string"].(string)
+				entry.Diff, entry.Added, entry.Deleted = buildEditDiff(oldStr, newStr)
+			} else if b.Name == "Write" {
+				content, _ := b.Input["content"].(string)
+				entry.Diff, entry.Added, entry.Deleted = buildEditDiff("", content)
+				entry.Kind = "add"
+			} else if b.Name == "NotebookEdit" {
+				newSource, _ := b.Input["new_source"].(string)
+				entry.Diff, entry.Added, entry.Deleted = buildEditDiff("", newSource)
+				entry.Kind = "edit"
+			}
+			it = t.item(model.ItemFileChange, model.FileChangePayload{Changes: []model.FileChangeEntry{entry}})
 		}
 	case "Bash":
 		it = t.item(model.ItemCommand, model.CommandPayload{Command: target, Cwd: t.s.cfg.Workspace})
@@ -318,14 +484,25 @@ func (t *claudeTurn) startTool(b claudeBlock) {
 		pattern, _ := b.Input["pattern"].(string)
 		path, _ := b.Input["path"].(string)
 		it = t.item(model.ItemSearch, model.SearchPayload{Query: pattern, Path: path})
+	case "WebSearch":
+		query, _ := b.Input["query"].(string)
+		it = t.item(model.ItemWeb, model.WebPayload{Query: query})
+	case "WebFetch":
+		rawURL, _ := b.Input["url"].(string)
+		it = t.item(model.ItemWeb, model.WebPayload{URL: rawURL})
+	case "Skill":
+		skillName, _ := b.Input["skill"].(string)
+		args, _ := b.Input["args"].(string)
+		it = t.item(model.ItemMCPTool, model.MCPToolPayload{Server: "Skill", Tool: skillName, Input: args})
 	default:
 		if !strings.HasPrefix(b.Name, "mcp__") {
 			return
 		}
 		server, tool, _ := strings.Cut(strings.TrimPrefix(b.Name, "mcp__"), "__")
-		it = t.item(model.ItemMCPTool, model.MCPToolPayload{Server: server, Tool: tool})
+		rawInput, _ := json.MarshalIndent(b.Input, "", "  ")
+		it = t.item(model.ItemMCPTool, model.MCPToolPayload{Server: server, Tool: tool, Input: TruncateText(string(rawInput))})
 	}
-	t.tools[b.ID] = claudeToolCall{item: it, permission: claudePermission{b.Name, target}}
+	t.tools[b.ID] = claudeToolCall{item: it, permission: claudePermission{b.Name, target}, startedAt: now}
 	t.started(it)
 }
 
@@ -342,7 +519,20 @@ func (t *claudeTurn) recordImplicitDecision(call claudeToolCall) {
 	}
 	tool, target := call.permission.tool, call.permission.target
 	if action := s.cfg.PermissionDecision(tool, target); action == "allow" || action == "deny" {
-		s.sink.ApprovalRequested(model.Approval{ID: NewID(), ThreadID: s.cfg.ThreadID, TurnID: t.id, ItemID: call.item.ID, Kind: "permission_rule", Tool: tool, Summary: "Permission rule matched for " + tool, Command: target, Options: []string{"allow", "deny"}, Status: "pending"})
+		s.sink.ApprovalRequested(model.Approval{
+			ID:           NewID(),
+			ThreadID:     s.cfg.ThreadID,
+			TurnID:       t.id,
+			ItemID:       call.item.ID,
+			Kind:         "permission_rule",
+			Tool:         tool,
+			Summary:      "Permission rule matched for " + tool,
+			Command:      target,
+			Options:      []string{"allow", "deny"},
+			AutoDecision: action,
+			ResolvedBy:   "rule",
+			Status:       "pending",
+		})
 	}
 }
 
@@ -396,7 +586,14 @@ func (t *claudeTurn) handle(f claudeFrame) (bool, error) {
 	case "error":
 		return true, claudeFrameError(f)
 	case "system":
-		if strings.Contains(strings.ToLower(f.Subtype), "error") {
+		sub := strings.ToLower(f.Subtype)
+		if sub == "compact_boundary" {
+			it := t.item(model.ItemStatusNotice, model.StatusPayload{Kind: "compacted", Label: "Context compacted"})
+			t.started(it)
+			t.completed(it, model.ItemCompleted)
+			return false, nil
+		}
+		if strings.Contains(sub, "error") {
 			return true, claudeFrameError(f)
 		}
 	case "result":
@@ -405,7 +602,7 @@ func (t *claudeTurn) handle(f claudeFrame) (bool, error) {
 			return true, claudeFrameError(f)
 		}
 		if f.Result != "" && !t.answered {
-			it := t.item(model.ItemAssistantMessage, t.textPayload(model.ItemAssistantMessage, f.Result))
+			it := t.item(model.ItemAssistantMessage, t.textPayload(model.ItemAssistantMessage, f.Result, 0))
 			t.started(it)
 			t.completed(it, model.ItemCompleted)
 		}
@@ -444,6 +641,7 @@ func (t *claudeTurn) finishOpenItems() {
 		t.finishBlock(index)
 	}
 	for _, call := range t.tools {
+		call.item.EndedAs = "interrupted"
 		t.completed(call.item, model.ItemFailed)
 	}
 }

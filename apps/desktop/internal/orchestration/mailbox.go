@@ -99,7 +99,7 @@ func (s *Service) send(ctx context.Context, cmd, caller string, run Record, f Fl
 			return nil, err
 		}
 		if d.str("status") != "running" {
-			if !slices.Contains([]string{"succeeded", "failed", "released"}, d.str("status")) {
+			if !slices.Contains([]string{"succeeded", "failed", "stopped", "abandoned", "lost"}, d.str("status")) {
 				return nil, Fail("dispatch_inactive", "Dispatch is not available for follow-up")
 			}
 			tx.Rollback()
@@ -153,13 +153,19 @@ func (s *Service) send(ctx context.Context, cmd, caller string, run Record, f Fl
 	} else {
 		receipt["delivery"] = "accepted"
 	}
-	if cmd == "ask" && f["wait"] == "true" {
+	if cmd == "ask" && f["wait"] == "true" && receipt["delivery"] == "accepted" {
+		waitTimeout := 10 * time.Minute
+		deadline := time.NewTimer(waitTimeout)
+		defer deadline.Stop()
 		ticker := time.NewTicker(150 * time.Millisecond)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return receipt, ctx.Err()
+			case <-deadline.C:
+				receipt["timedOut"] = true
+				return receipt, Fail("timeout", "Timed out waiting for coordinator answer")
 			case <-ticker.C:
 				r, err := one(s.db, "SELECT body FROM orch_messages WHERE replyTo=?", msg)
 				if err == nil {
@@ -197,8 +203,8 @@ func (s *Service) inbox(cmd, run, caller string, limit int) (any, error) {
 	return rows, tx.Commit()
 }
 func (s *Service) gate(cmd, run, caller, coordinator string, f Flags) (Record, error) {
-	if caller != coordinator {
-		return nil, Fail("invalid_caller", "Only the coordinator can manage decision gates")
+	if cmd != "gate-create" && caller != coordinator {
+		return nil, Fail("invalid_caller", "Only the coordinator can resolve decision gates")
 	}
 	tx, e := s.db.Begin()
 	if e != nil {
@@ -293,7 +299,12 @@ func (s *Service) worker(cmd, caller string, run Record, f Flags, limit int) (an
 	case "worker-read":
 		return s.host.Inspect(thread, limit)
 	case "worker-keep-open":
-		_, e = s.db.Exec("UPDATE orch_dispatches SET keepOpen=1 WHERE id=?", dispatch)
+		s.workerClose.Lock()
+		defer s.workerClose.Unlock()
+		res, err := s.db.Exec("UPDATE orch_dispatches SET keepOpen=1 WHERE id=? AND releasedAt IS NULL", dispatch)
+		if e = affected(res, err); e == nil {
+			s.closeAfter.Delete(dispatch)
+		}
 	case "worker-stop", "worker-abandon":
 		if d.str("status") != "running" && !(cmd == "worker-abandon" && d.str("status") == "lost") {
 			return nil, Fail("dispatch_inactive", "Dispatch is not running")
@@ -326,7 +337,9 @@ func (s *Service) worker(cmd, caller string, run Record, f Flags, limit int) (an
 		}
 		e = tx.Commit()
 	case "worker-release":
-		if !slices.Contains([]string{"succeeded", "failed", "stopped"}, d.str("status")) {
+		s.workerClose.Lock()
+		defer s.workerClose.Unlock()
+		if !slices.Contains([]string{"succeeded", "failed", "stopped", "abandoned", "lost"}, d.str("status")) {
 			return nil, Fail("dispatch_inactive", "Settle the dispatch before release")
 		}
 		var current bool
@@ -337,6 +350,7 @@ func (s *Service) worker(cmd, caller string, run Record, f Flags, limit int) (an
 			return nil, Fail("dispatch_inactive", "The chat now belongs to a newer dispatch")
 		}
 		if e = s.host.Release(thread); e == nil {
+			s.closeAfter.Delete(dispatch)
 			_, e = s.db.Exec("UPDATE orch_dispatches SET releasedAt=? WHERE id=?", now(), dispatch)
 		}
 	case "approve", "deny":
@@ -360,14 +374,18 @@ func (s *Service) worker(cmd, caller string, run Record, f Flags, limit int) (an
 			if err != nil {
 				return nil, err
 			}
+			ts := now()
+			if _, err = tx.Exec("UPDATE orch_messages SET deliveredAt=?, readAt=? WHERE id=?", ts, ts, msg); err != nil {
+				return nil, err
+			}
 			if err = tx.Commit(); err != nil {
 				return nil, err
 			}
 			d["reasonMessageId"] = msg
-			if err = s.deliver(msg, false); err != nil {
-				d["delivery"] = "pending"
-			}
 			d["approvalId"] = f["prompt"]
+			if s.host.Changed != nil {
+				s.host.Changed()
+			}
 			return d, nil
 		}
 	}
@@ -392,19 +410,23 @@ func (s *Service) WorkerEvent(thread, reason, detail string) {
 	if d.str("status") != "running" {
 		tx.Rollback()
 		if reason == "idle" && (d.str("status") == "succeeded" || d.str("status") == "failed") && d["keepOpen"] != true && d["releasedAt"] == nil {
-			if s.host.Release(thread) == nil {
-				_, _ = s.db.Exec("UPDATE orch_dispatches SET releasedAt=? WHERE id=?", now(), d.str("id"))
-			}
+			s.closeAfter.Store(d.str("id"), time.Now().Add(2*time.Minute))
 		}
 		return
 	}
 	if reason == "idle" {
+		tx.Rollback()
+		if s.host.Changed != nil {
+			s.host.Changed()
+		}
 		return
 	}
 	if reason != "permission" {
 		dispatchStatus, taskStatus := "failed", "ready"
 		if reason == "lost" {
 			dispatchStatus, taskStatus = "lost", "blocked"
+		} else if reason == "stopped" {
+			dispatchStatus, taskStatus = "stopped", "ready"
 		}
 		if _, e = tx.Exec("UPDATE orch_dispatches SET status=? WHERE id=?", dispatchStatus, d.str("id")); e != nil {
 			return

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
 	"github.com/stormhop/hunklo/apps/desktop/internal/orchestration"
 )
@@ -35,6 +36,7 @@ func (h *Harness) StartRuntime() error {
 	if e == nil {
 		h.runtime.Store(r)
 		if e = h.orchestration.Recover(); e != nil {
+			h.runtime.Store(nil)
 			r.Close()
 			return e
 		}
@@ -52,7 +54,7 @@ func (h *Harness) orchestrationHost() orchestration.Host {
 		},
 		Options: func() orchestration.Options {
 			s := h.currentAppSettings()
-			return orchestration.Options{Enabled: s.OrchestrationEnabled, Approve: s.CoordinatorApprovals, Maximum: s.MaximumParallelWorkers}
+			return orchestration.Options{Enabled: s.OrchestrationEnabled, Approve: s.CoordinatorApprovals, Maximum: s.MaximumParallelWorkers, NestedDepth: s.NestedWorkerMaxDepth, AutoClose: s.OrchestrationAutoCloseWorkers}
 		},
 		Delivered: h.db.MailInChat, Launch: h.launchWorker, Create: h.createWorker, Deliver: h.deliverWorkerMail, Worktree: h.cliWorktree,
 		Inspect: func(thread string, limit int) (any, error) {
@@ -97,11 +99,11 @@ func (h *Harness) orchestrationHost() orchestration.Host {
 				return e
 			}
 			for _, a := range snap.Approvals {
-				if a.ID == prompt && a.Status == "pending" && a.Kind != "question" {
+				if a.ID == prompt && a.Status == "pending" && a.Kind != "question" && !a.PersonOnly {
 					if action == "approve" {
 						action = "allow"
 					}
-					_, e = h.RespondApproval(prompt, action)
+					_, e = h.RespondApprovalWithDetails(prompt, action, "", nil, "coordinator")
 					return e
 				}
 			}
@@ -115,13 +117,13 @@ func (h *Harness) deliverWorkerMail(id, prompt string, interrupt bool) error {
 	if e != nil {
 		return e
 	}
-	updated, e := h.SendThread(ThreadSendRequest{ID: id, Repo: snap.Thread.Repo, Prompt: prompt, Settings: snap.Thread.Settings})
-	if e == nil && interrupt && updated.QueuedID != "" && len(updated.Queue) > 0 {
+	updated, e := h.sendThreadInternal(ThreadSendRequest{ID: id, Repo: snap.Thread.Repo, Prompt: prompt, Settings: snap.Thread.Settings}, "", true, "orchestration")
+	if e == nil && interrupt && updated.QueuedID != "" {
 		h.mu.Lock()
 		if cancel := h.active[id]; cancel != nil && len(updated.Turns) > 0 {
 			current, err := h.db.GetThread(id)
-			if err == nil && len(current.Turns) > 0 && current.Turns[len(current.Turns)-1].ID == updated.Turns[len(updated.Turns)-1].ID && len(current.Queue) > 0 {
-				h.steerNext[id] = current.Queue[0].ID
+			if err == nil && len(current.Turns) > 0 && current.Turns[len(current.Turns)-1].ID == updated.Turns[len(updated.Turns)-1].ID {
+				h.steerNext[id] = updated.QueuedID
 				cancel()
 			}
 		}
@@ -141,14 +143,14 @@ func (h *Harness) createWorker(ctx context.Context, caller string, f orchestrati
 	h.mu.Lock()
 	provider, ok := h.findProviderLocked(agent)
 	h.mu.Unlock()
-	if !ok || (provider.Kind != "codex" && provider.Kind != "claude" && provider.Kind != "fake") {
-		return "", "", errors.New("Choose a Codex or Claude chat agent")
+	if !ok || (provider.Kind != "codex" && provider.Kind != "claude" && provider.Kind != "fake" && provider.Kind != "acp") {
+		return "", "", errors.New("Choose a Codex, Claude, or Antigravity chat agent")
 	}
 	f["agent"] = provider.ID
 	if slices.Contains(h.currentAppSettings().DisabledAgents, provider.ID) {
 		return "", "", errors.New("Worker agent is disabled")
 	}
-	if _, err := executable(provider.Binary); err != nil {
+	if _, err := h.agentExecutable(provider); err != nil {
 		return "", "", err
 	}
 	settings := model.TurnSettings{Effort: f["effort"]}
@@ -285,8 +287,8 @@ func (h *Harness) cliWorktree(ctx context.Context, caller, cmd string, f orchest
 			h.mu.Lock()
 			p, ok := h.findProviderLocked(agent)
 			h.mu.Unlock()
-			if !ok || (p.Kind != "codex" && p.Kind != "claude" && p.Kind != "fake") {
-				return nil, errors.New("Choose a Codex or Claude chat agent")
+			if !ok || (p.Kind != "codex" && p.Kind != "claude" && p.Kind != "fake" && p.Kind != "acp") {
+				return nil, errors.New("Choose a Codex, Claude, or Antigravity chat agent")
 			}
 			req.Agent.Provider = p.ID
 		}
@@ -322,14 +324,78 @@ func (h *Harness) cliWorktree(ctx context.Context, caller, cmd string, f orchest
 	return nil, errors.New("Unknown worktree command")
 }
 func (h *Harness) orchestrationUI(route string, req Request) (any, error) {
-	if route == "orchestration/workers" {
-		return h.orchestration.Workers(req.ThreadID)
+	switch route {
+	case "orchestration/workers":
+		rows, err := h.orchestration.Workers(req.ThreadID)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			threadID, _ := row["threadId"].(string)
+			if threadID == "" {
+				continue
+			}
+			if snap, err := h.db.GetThread(threadID); err == nil {
+				row["threadStatus"] = snap.Thread.Status
+				row["updatedAt"] = snap.Thread.UpdatedAt
+				row["model"] = snap.Thread.Model
+				var pending []model.Approval
+				for _, a := range snap.Approvals {
+					if a.Status == "pending" {
+						pending = append(pending, a)
+					}
+				}
+				if len(pending) > 0 {
+					row["pendingApprovals"] = pending
+				}
+			}
+		}
+		return rows, nil
+	case "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open":
+		if req.ID == "" {
+			return nil, errors.New("Dispatch ID is required")
+		}
+		err := h.orchestration.DispatchActionUI(req.ID, strings.TrimPrefix(route, "orchestration/"))
+		return err == nil, err
+	case "orchestration/worker-clear-failed":
+		count, err := h.orchestration.ClearFailedUI(req.ThreadID)
+		return map[string]int{"cleared": count}, err
+	case "orchestration/worker-approve":
+		if req.ID == "" {
+			return nil, errors.New("Approval ID is required")
+		}
+		res, err := h.RespondApprovalWithDetails(req.ID, req.Decision, req.Feedback, req.Answers, "user")
+		if err == nil && h.db != nil {
+			_ = h.db.TerminalEvent("orchestration.updated", map[string]string{})
+		}
+		return res, err
 	}
 	home, e := os.UserHomeDir()
 	if e != nil {
 		return nil, e
 	}
-	return orchestration.Coverage(home, route == "orchestration/install")
+	catalog, err := h.accountCatalog()
+	if err != nil {
+		return nil, err
+	}
+	roots := map[string]string{}
+	for kind, key := range map[string]string{"codex": "CODEX_HOME", "claude": "CLAUDE_CONFIG_DIR"} {
+		root := os.Getenv(key)
+		if agent, err := h.accountProvider(kind); err == nil && agent.Env[key] != "" {
+			root = agent.Env[key]
+		}
+		if id := catalog.Active[kind]; id != "" {
+			root, _, err = accounts.Path(h.store.Dir, kind, id)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if root == "" {
+			root = filepath.Join(home, "."+kind)
+		}
+		roots[kind] = root
+	}
+	return orchestration.Coverage(roots, route == "orchestration/install")
 }
 
 func (h *Harness) releaseWorker(thread string) error {
@@ -344,6 +410,11 @@ func (h *Harness) releaseWorker(thread string) error {
 		if err := session.Close(); err != nil {
 			return err
 		}
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.active[thread] != nil {
+		return errors.New("Worker chat is still busy")
 	}
 	return h.db.RemoveWorkerTabs(thread)
 }

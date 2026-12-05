@@ -26,7 +26,9 @@ type TurnInput struct {
 }
 
 type Decision struct {
-	Action string
+	Action   string
+	Feedback string
+	Answers  []model.QuestionAnswer
 }
 
 type ProviderTurns interface {

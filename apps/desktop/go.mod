@@ -6,6 +6,8 @@ toolchain go1.26.11
 
 require github.com/wailsapp/wails/v3 v3.1.0
 
+require github.com/yuin/goldmark v1.7.17
+
 require github.com/coder/acp-go-sdk v0.20.0
 
 require github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51
@@ -14,7 +16,7 @@ require (
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/creack/pty v1.1.24
 	github.com/dustin/go-humanize v1.1.0 // indirect
-	github.com/ebitengine/purego v0.11.1 // indirect
+	github.com/ebitengine/purego v0.11.1
 	github.com/fatih/structtag v1.2.0 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect

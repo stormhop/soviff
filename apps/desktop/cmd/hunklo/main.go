@@ -45,6 +45,9 @@ func run(args []string) orchestration.Receipt {
 		flags[key] = value
 	}
 	method := strings.Join(words, ".")
+	if method == "skills.get.hunklo-orchestration" {
+		method = "skills.get.orchestration"
+	}
 	if err := orchestration.Validate(method, flags); err != nil {
 		return orchestration.Failed(err)
 	}

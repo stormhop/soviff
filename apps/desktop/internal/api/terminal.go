@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/kballard/go-shellquote"
 	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
+	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
 	"github.com/stormhop/hunklo/apps/desktop/internal/pty"
 	"net/http"
 	"net/http/httputil"
@@ -105,6 +106,7 @@ func (a *API) terminalHTTP(w http.ResponseWriter, r *http.Request, op string) {
 					return
 				}
 			}
+			req.Env = append(req.Env, managedPathEnvironment(os.Getenv("PATH"), a.Harness.managedCLIPath())...)
 		}
 		json.NewEncoder(&b).Encode(req)
 	}
@@ -150,10 +152,7 @@ func (h *Harness) prepareChatTerminal(req *pty.Request) error {
 	if !ok || (entry.Kind != "codex" && entry.Kind != "claude") {
 		return errors.New("This agent cannot continue a chat in a terminal")
 	}
-	if err = h.checkChatTrust(entry.Kind, t.Repo, h.appSettingsLocked().AgentWorkspaceTrustEnabled); err != nil {
-		return err
-	}
-	binary, err := executable(entry.Binary)
+	binary, err := h.agentExecutable(entry)
 	if err != nil {
 		return err
 	}
@@ -168,11 +167,23 @@ func (h *Harness) prepareChatTerminal(req *pty.Request) error {
 		}
 		req.Env = []string{key + "=" + path}
 	}
+	if entry.Kind == "claude" && h.cliRuntime.Owns(binary) {
+		req.Env = append(req.Env, "DISABLE_AUTOUPDATER=1")
+	}
 	req.Shell = binary
 	req.Command = ""
 	req.Args = []string{"fork", t.RemoteID}
 	if entry.Kind == "claude" {
 		req.Args = []string{"--resume", t.RemoteID, "--fork-session"}
+	} else {
+		if h.cliRuntime.Owns(binary) {
+			req.Args = append([]string{"-c", "check_for_update_on_startup=false"}, req.Args...)
+		}
+		if err = h.checkChatTrust(entry, t.Repo, threadWorkspace(t), h.appSettingsLocked().AgentWorkspaceTrustEnabled); err == nil {
+			req.Args = append([]string{"-c", provider.CodexFolderTrustOverride(threadWorkspace(t))}, req.Args...)
+		} else if !errors.Is(err, errAgentFolderTrustRequired) {
+			return err
+		}
 	}
 	return nil
 }

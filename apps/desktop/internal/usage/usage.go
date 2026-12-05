@@ -23,29 +23,75 @@ type Cache struct {
 }
 
 type cachedUsage struct {
-	windows   []Window
-	updatedAt int64
+	windows      []Window
+	updatedAt    int64
+	resetCredits *CodexResetCredits
 }
 
 func (c *Cache) Get(key string) []Window {
-	windows, _ := c.Snapshot(key)
+	windows, _, _ := c.Snapshot(key)
 	return windows
 }
-func (c *Cache) Snapshot(key string) ([]Window, int64) {
+func (c *Cache) Snapshot(key string) ([]Window, int64, *CodexResetCredits) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	entry := c.entries[key]
-	return slices.Clone(entry.windows), entry.updatedAt
+	return slices.Clone(entry.windows), entry.updatedAt, entry.resetCredits
 }
 func (c *Cache) Put(key string, windows []Window) bool {
+	return c.put(key, windows, nil, false)
+}
+
+func (c *Cache) PutCodex(key string, raw json.RawMessage) bool {
+	return c.put(key, ParseCodex(raw), ParseCodexResetCredits(raw), true)
+}
+
+func (c *Cache) ClearCodexResetCredits(key string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if entry, ok := c.entries[key]; ok {
+		entry.resetCredits = nil
+		c.entries[key] = entry
+	}
+}
+
+func (c *Cache) put(key string, windows []Window, credits *CodexResetCredits, replaceCredits bool) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.entries == nil {
 		c.entries = map[string]cachedUsage{}
 	}
-	changed := !slices.Equal(c.entries[key].windows, windows)
-	c.entries[key] = cachedUsage{windows: slices.Clone(windows), updatedAt: time.Now().UnixMilli()}
+	entry := c.entries[key]
+	changed := !slices.Equal(entry.windows, windows)
+	if replaceCredits {
+		entry.resetCredits = credits
+	}
+	entry.windows = slices.Clone(windows)
+	entry.updatedAt = time.Now().UnixMilli()
+	c.entries[key] = entry
 	return changed
+}
+
+type CodexResetCredit struct {
+	ID        string `json:"id"`
+	Status    string `json:"status"`
+	Title     string `json:"title"`
+	ExpiresAt int64  `json:"expiresAt"`
+}
+
+type CodexResetCredits struct {
+	AvailableCount int                `json:"availableCount"`
+	Credits        []CodexResetCredit `json:"credits"`
+}
+
+func ParseCodexResetCredits(raw json.RawMessage) *CodexResetCredits {
+	var response struct {
+		ResetCredits *CodexResetCredits `json:"rateLimitResetCredits"`
+	}
+	if json.Unmarshal(raw, &response) != nil {
+		return nil
+	}
+	return response.ResetCredits
 }
 func ParseCodex(raw json.RawMessage) []Window {
 	var p struct {

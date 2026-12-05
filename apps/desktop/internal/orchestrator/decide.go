@@ -59,7 +59,14 @@ func normalizeTime(t time.Time) time.Time {
 func decideSend(state ThreadState, cmd CmdSend) Decision {
 	now := normalizeTime(cmd.Now)
 	trimmed := strings.TrimSpace(cmd.Prompt)
-	if trimmed == "" || model.TurnInputSize(cmd.Prompt, cmd.Attachments) > 64000 {
+	hasImage := false
+	for _, a := range cmd.Attachments {
+		if a.Kind == "image" {
+			hasImage = true
+			break
+		}
+	}
+	if (trimmed == "" && !hasImage) || model.TurnInputSize(cmd.Prompt, cmd.Attachments) > 64000 {
 		return Decision{Next: state, Err: ErrEmptyPrompt}
 	}
 
@@ -72,6 +79,7 @@ func decideSend(state ThreadState, cmd CmdSend) Decision {
 			Model:       cmd.ModelPtr,
 			Attachments: append([]model.Attachment(nil), cmd.Attachments...),
 			Settings:    cmd.Settings,
+			State:       "waiting",
 			CreatedAt:   now,
 		}
 		state.Queue = append(state.Queue, qm)
@@ -380,6 +388,7 @@ func decideTurnFinished(state ThreadState, cmd CmdTurnFinished) Decision {
 	turnStatus := "completed"
 	threadStatus := model.ThreadCompleted
 
+	var failureCode string
 	if alreadyPaused {
 		turnStatus = "paused"
 		threadStatus = model.ThreadPaused
@@ -394,9 +403,14 @@ func decideTurnFinished(state ThreadState, cmd CmdTurnFinished) Decision {
 		if code == "" {
 			code = cls.Code
 		}
+		failureCode = code
 		resetAt := cmd.ResetAt
 		if resetAt == "" {
 			resetAt = cls.ResetAt
+		}
+		account := ""
+		if code == "usage_limit" {
+			account = cmd.Account
 		}
 		if cmd.ErrorItem != "" {
 			errItem := model.Item{
@@ -405,9 +419,13 @@ func decideTurnFinished(state ThreadState, cmd CmdTurnFinished) Decision {
 				Kind:   model.ItemError,
 				Status: model.ItemFailed,
 				Payload: marshalRaw(model.ErrorPayload{
-					Message: cmd.Err.Error(),
-					Code:    code,
-					ResetAt: resetAt,
+					Message:     cmd.Err.Error(),
+					Code:        code,
+					FailureKind: cls.FailureKind,
+					Window:      cls.Window,
+					Retryable:   cls.Retryable,
+					ResetAt:     resetAt,
+					Account:     account,
 				}),
 			}
 			events = append(events,
@@ -466,9 +484,27 @@ func decideTurnFinished(state ThreadState, cmd CmdTurnFinished) Decision {
 		Phase:    "after",
 	})
 
-	if threadStatus == model.ThreadCompleted && len(state.Queue) > 0 {
-		nextMsg := state.Queue[0]
-		state.Queue = append([]model.QueuedMessage(nil), state.Queue[1:]...)
+	nextIdx := -1
+	for i, q := range state.Queue {
+		if q.State == "returned" {
+			continue
+		}
+		if threadStatus == model.ThreadCompleted && !state.Thread.QueuePaused {
+			nextIdx = i
+			break
+		}
+		if (threadStatus == model.ThreadStopped || (threadStatus == model.ThreadFailed && failureCode != "usage_limit")) && q.FromOrchestration {
+			nextIdx = i
+			break
+		}
+	}
+
+	if nextIdx >= 0 {
+		nextMsg := state.Queue[nextIdx]
+		remaining := make([]model.QueuedMessage, 0, len(state.Queue)-1)
+		remaining = append(remaining, state.Queue[:nextIdx]...)
+		remaining = append(remaining, state.Queue[nextIdx+1:]...)
+		state.Queue = remaining
 		events = append(events, model.Event{
 			ThreadID: state.Thread.ID,
 			Type:     model.EventQueueUpdated,
@@ -481,6 +517,19 @@ func decideTurnFinished(state ThreadState, cmd CmdTurnFinished) Decision {
 			Queued:   &nextMsg,
 		})
 	} else {
+		if len(state.Queue) > 0 {
+			switch {
+			case threadStatus == model.ThreadStopped:
+				state.Thread.QueuePaused = true
+				state.Thread.QueuePauseReason = "stopped"
+			case threadStatus == model.ThreadFailed && failureCode == "usage_limit":
+				state.Thread.QueuePaused = true
+				state.Thread.QueuePauseReason = "usage_limit"
+			case threadStatus == model.ThreadFailed:
+				state.Thread.QueuePaused = true
+				state.Thread.QueuePauseReason = "failed"
+			}
+		}
 		effects = append(effects, Effect{
 			Kind:       EffectNotify,
 			ThreadID:   state.Thread.ID,

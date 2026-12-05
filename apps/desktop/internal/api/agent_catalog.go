@@ -15,21 +15,14 @@ var codingAgents = []Provider{
 	{ID: "codex", Name: "Codex", Kind: "codex", Binary: "codex"},
 	{ID: "claude", Name: "Claude", Kind: "claude", Binary: "claude"},
 	{ID: "antigravity", Effort: "medium", Name: "Antigravity", Kind: "acp", Binary: "agy", Args: []string{"acp"}, LoginArgs: []string{"acp", "--login"}},
-	{ID: "cursor", Name: "Cursor", Kind: "acp", Binary: "cursor-agent", Args: []string{"acp"}, LoginArgs: []string{"login"}},
-	{ID: "gemini", Name: "Gemini", Kind: "acp", Binary: "gemini", Args: []string{"--acp"}},
-	{ID: "copilot", Name: "GitHub Copilot", Kind: "acp", Binary: "copilot", Args: []string{"--acp"}, LoginArgs: []string{"login"}},
-	{ID: "grok", Name: "Grok", Kind: "acp", Binary: "grok", Args: []string{"agent", "stdio"}, LoginArgs: []string{"login"}},
-	{ID: "kiro", Name: "Kiro", Kind: "acp", Binary: "kiro-cli", Args: []string{"acp"}, LoginArgs: []string{"login"}},
-	{ID: "opencode", Name: "OpenCode", Kind: "acp", Binary: "opencode", Args: []string{"acp"}, LoginArgs: []string{"auth", "login"}},
-	{ID: "pi", Name: "Pi", Kind: "acp", Binary: "pi-acp"},
-	{ID: "muse", Name: "Muse", Kind: "acp", Binary: "muse", Args: []string{"acp"}, LoginArgs: []string{"login"}},
-	{ID: "fx", Name: "fx", Kind: "acp", Binary: "fx", Args: []string{"acp"}, LoginArgs: []string{"login"}},
 }
 
 func localAgent(p Provider) bool {
 	switch p.Kind {
-	case "acp", "fake", "claude", "codex":
+	case "fake", "claude", "codex":
 		return true
+	case "acp":
+		return isAntigravity(p)
 	}
 	return false
 }
@@ -63,7 +56,7 @@ func loadCodingAgents(saved []Provider) []Provider {
 		})
 		if i == -1 {
 			list = append(list, preset)
-		} else if list[i].Name == "Claude Code" || list[i].Name == "Muse Code" || list[i].Name == "Codex CLI" || list[i].Name == "Google Antigravity" || list[i].Name == "Gemini CLI" || list[i].Name == "Kiro CLI" {
+		} else if list[i].Name == "Claude Code" || list[i].Name == "Codex CLI" || list[i].Name == "Google Antigravity" {
 			list[i].Name = preset.Name
 		}
 	}
@@ -85,6 +78,7 @@ func (h *Harness) updateAgent(id string, raw json.RawMessage) error {
 		Binary          *string
 		Model           *string
 		Effort          *string
+		ImportDir       *string
 		AddArgument     *string
 		RemoveArgument  *int
 		EnvironmentText *string
@@ -112,6 +106,13 @@ func (h *Harness) updateAgent(id string, raw json.RawMessage) error {
 	}
 	if patch.Effort != nil {
 		p.Effort = *patch.Effort
+	}
+	if patch.ImportDir != nil {
+		dir := strings.TrimSpace(*patch.ImportDir)
+		if strings.ContainsAny(dir, "\r\n") {
+			return errors.New("Enter a valid directory path")
+		}
+		p.ImportDir = dir
 	}
 	if patch.AddArgument != nil || patch.RemoveArgument != nil {
 		args := slices.Clone(p.ExtraArgs)

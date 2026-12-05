@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"errors"
+	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
 	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -24,12 +26,21 @@ func (h *Harness) ChangeChatHistory(id, turnID, latest string, fork bool) (Threa
 		h.mu.Unlock()
 		return ThreadSnapshot{}, err
 	}
-	if _, err = h.availableWorkspace(snap.Thread.WorkspaceID); err != nil {
-		h.mu.Unlock()
-		return ThreadSnapshot{}, err
+	if snap.Thread.WorkspaceID != "" {
+		if _, err = h.availableWorkspace(snap.Thread.WorkspaceID); err != nil {
+			h.mu.Unlock()
+			return ThreadSnapshot{}, err
+		}
 	}
 	idx := slices.IndexFunc(snap.Turns, func(t model.Turn) bool { return t.ID == turnID && t.Status != "reverted" })
-	if idx < 0 || latest != snap.Turns[len(snap.Turns)-1].ID || h.active[id] != nil || snap.Thread.RemoteID == "" || len(snap.Queue) > 0 {
+	latestActive := ""
+	for i := len(snap.Turns) - 1; i >= 0; i-- {
+		if snap.Turns[i].Status != "reverted" {
+			latestActive = snap.Turns[i].ID
+			break
+		}
+	}
+	if idx < 0 || latest != latestActive || h.active[id] != nil || snap.Thread.RemoteID == "" || len(snap.Queue) > 0 {
 		h.mu.Unlock()
 		return ThreadSnapshot{}, errors.New("Conversation changed or is still running")
 	}
@@ -62,7 +73,19 @@ func (h *Harness) ChangeChatHistory(id, turnID, latest string, fork bool) (Threa
 		if fork {
 			handle, err = provider.ClaudeForkCursor(h.db, turnID)
 		} else {
-			handle, err = provider.ClaudeRewindCursor(h.db, turnID)
+			configDir := ""
+			if cfg.Account != "" && h.store != nil {
+				if dir, _, pathErr := accounts.Path(h.store.Dir, "claude", cfg.Account); pathErr == nil {
+					configDir = dir
+				}
+			}
+			for _, envEntry := range cfg.Env {
+				if val, ok := strings.CutPrefix(envEntry, "CLAUDE_CONFIG_DIR="); ok && val != "" {
+					configDir = val
+					break
+				}
+			}
+			handle, err = provider.ClaudeRewindCursorInDir(h.db, turnID, configDir)
 		}
 		if err != nil {
 			return ThreadSnapshot{}, err
@@ -131,7 +154,14 @@ func (h *Harness) HandoffChat(id, target string) (ThreadSnapshot, error) {
 	if err = threadWritable(snap.Thread); err != nil {
 		return ThreadSnapshot{}, err
 	}
-	if target == "" || target == snap.Thread.Provider {
+	h.mu.Lock()
+	targetProvider, found := h.findProviderLocked(target)
+	h.mu.Unlock()
+	if !found {
+		return ThreadSnapshot{}, errors.New("Agent not found")
+	}
+	target = targetProvider.ID
+	if target == snap.Thread.Provider {
 		return ThreadSnapshot{}, errors.New("Choose a different agent")
 	}
 	retained := map[string]bool{}
@@ -144,11 +174,14 @@ func (h *Harness) HandoffChat(id, target string) (ThreadSnapshot, error) {
 			history = append(history, item)
 		}
 	}
-	summary := transcriptHandoffSummary(snap.Thread, history)
 	chat, err := h.CreateThread(ThreadCreateRequest{WorkspaceID: snap.Thread.WorkspaceID, Provider: target, Title: snap.Thread.Title + " (handoff)"})
 	if err != nil {
 		return ThreadSnapshot{}, err
 	}
+	if len(history) == 0 {
+		return h.GetThread(chat.ID)
+	}
+	summary := transcriptHandoffSummary(snap.Thread, history)
 	result, err := h.SendThread(ThreadSendRequest{ID: chat.ID, Repo: chat.Repo, Provider: target, Prompt: "Continue this conversation.\n\n" + summary})
 	if err != nil {
 		if empty, e := h.GetThread(chat.ID); e == nil && len(empty.Turns) == 0 {

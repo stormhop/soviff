@@ -206,6 +206,32 @@ func (p *Pool) ReadLimits(ctx context.Context, account string) (json.RawMessage,
 	raw, err := live.call(ctx, "account/rateLimits/read", map[string]any{})
 	return raw, true, err
 }
+func (p *Pool) ReleaseOffAccount(providerID, keepAccount string) []string {
+	p.mu.Lock()
+	var toClose []Session
+	var busyThreads []string
+	for id, e := range p.entries {
+		if e.providerID != providerID || e.account == keepAccount {
+			continue
+		}
+		if e.busy {
+			busyThreads = append(busyThreads, id)
+			continue
+		}
+		if e.timer != nil {
+			e.timer.Stop()
+			e.timer = nil
+		}
+		toClose = append(toClose, e.session)
+		delete(p.entries, id)
+	}
+	p.mu.Unlock()
+	for _, sess := range toClose {
+		_ = sess.Close()
+	}
+	return busyThreads
+}
+
 func (p *Pool) Processes() map[int]string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -213,10 +239,16 @@ func (p *Pool) Processes() map[int]string {
 	for id, e := range p.entries {
 		switch s := e.session.(type) {
 		case *codexAppSession:
-			result[s.cmd.Process.Pid] = id
+			if s.cmd != nil && s.cmd.Process != nil {
+				result[s.cmd.Process.Pid] = id
+			}
 		case *claudeSession:
 			if pid := s.pid.Load(); pid > 0 {
 				result[int(pid)] = id
+			}
+		case *acpSession:
+			if s.cmd != nil && s.cmd.Process != nil {
+				result[s.cmd.Process.Pid] = id
 			}
 		}
 	}

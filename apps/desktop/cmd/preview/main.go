@@ -88,6 +88,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	srv.NotifyAuthorization = func() (bool, error) { return true, nil }
+	srv.NotificationPermission = func(context.Context) (string, error) { return "enabled", nil }
 	srv.DeliverActivity = func(row dbstore.Activity, _ api.AppSettings) error {
 		log.Printf("desktop notification %s %s", row.Kind, row.ID)
 		return nil

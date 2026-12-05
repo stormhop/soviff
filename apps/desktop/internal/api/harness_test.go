@@ -546,7 +546,7 @@ func TestAPIAgentsEditAndResume(t *testing.T) {
 	}
 }
 
-func TestSessionCanChangeProviderAndModelPerTurn(t *testing.T) {
+func TestSessionKeepsProviderAndCanChangeModelPerTurn(t *testing.T) {
 	d := repo(t)
 	type apiTurn struct {
 		Model    string            `json:"model"`
@@ -592,51 +592,25 @@ func TestSessionCanChangeProviderAndModelPerTurn(t *testing.T) {
 	if turns[0].Model != modelOverride || turns[1].Model != modelOverride || len(turns[1].Messages) < 4 {
 		t.Fatalf("same route did not keep model and native context: %+v", turns[:2])
 	}
-	defaultModel := ""
-	switched, err := h.SendThread(ThreadSendRequest{Repo: d, ID: started.Thread.ID, Provider: "second", Model: &defaultModel, Prompt: "new provider request"})
+	for _, request := range []ThreadSendRequest{
+		{Repo: d, ID: started.Thread.ID, Provider: "second", Prompt: "new provider request"},
+		{Repo: d, ID: started.Thread.ID, Prompt: "/handoff second switch in place"},
+	} {
+		if _, err := h.SendThread(request); err == nil || !strings.Contains(err.Error(), "Hand off to agent") {
+			t.Fatalf("expected provider switch to be rejected, got %v", err)
+		}
+	}
+	updatedModel := "another-first-model"
+	sent, err := h.SendThread(ThreadSendRequest{Repo: d, ID: started.Thread.ID, Model: &updatedModel, Prompt: "new model request"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	result := waitThread(t, h, switched.Thread.ID)
-	if result.Thread.Status != model.ThreadCompleted {
-		t.Fatal(result.Thread.Status)
+	result := waitThread(t, h, sent.Thread.ID)
+	if result.Thread.Status != model.ThreadCompleted || result.Thread.Provider != "first" || result.Thread.Model != updatedModel {
+		t.Fatalf("expected the original provider and the new model: %+v", result.Thread)
 	}
-	if len(turns) != 4 {
-		t.Fatalf("expected 4 requests (2 turns + 1 handoff summary + 1 switched turn), got %d", len(turns))
-	}
-	if turns[3].Model != "second-default" || len(turns[3].Messages) != 2 {
-		t.Fatalf("provider switch did not start fresh remote thread with handoff summary: %+v", turns[3])
-	}
-	contextText := string(rawMessage(turns[3].Messages))
-	if !strings.Contains(contextText, "Handoff summary from First API") || !strings.Contains(contextText, "answer 3") || !strings.Contains(contextText, "new provider request") {
-		t.Fatalf("provider switch missing handoff summary in %s", contextText)
-	}
-	foundHandoff := false
-	for _, it := range result.Items {
-		if it.Kind == model.ItemHandoff {
-			var hp model.HandoffPayload
-			if json.Unmarshal(it.Payload, &hp) == nil && hp.FromProvider == "First API" && hp.ToProvider == "Second API" && strings.Contains(hp.Summary, "answer 3") {
-				foundHandoff = true
-			}
-		}
-	}
-	if !foundHandoff {
-		t.Fatalf("missing visible handoff item: %+v", result.Items)
-	}
-	if result.Thread.Provider != "second" || result.Thread.Model != "second-default" {
-		t.Fatalf("provider/model were not updated: %+v", result.Thread)
-	}
-	var assistantProviders []string
-	for _, it := range result.Items {
-		if it.Kind == model.ItemAssistantMessage {
-			var payload model.MessagePayload
-			if json.Unmarshal(it.Payload, &payload) == nil {
-				assistantProviders = append(assistantProviders, payload.ProviderName)
-			}
-		}
-	}
-	if len(assistantProviders) != 3 || assistantProviders[0] != "First API" || assistantProviders[1] != "First API" || assistantProviders[2] != "Second API" {
-		t.Fatalf("assistant items lost provider attribution: %v", assistantProviders)
+	if len(turns) != 3 || turns[2].Model != updatedModel || len(turns[2].Messages) < 6 {
+		t.Fatalf("same-provider model change did not keep native context: %+v", turns)
 	}
 }
 
@@ -1507,7 +1481,7 @@ func trustTestProject(t *testing.T, h *Harness, repo string) {
 	}
 }
 
-func TestNativeChatRequiresFolderTrust(t *testing.T) {
+func TestNativeChatFolderTrust(t *testing.T) {
 	dir := repo(t)
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
@@ -1515,15 +1489,48 @@ func TestNativeChatRequiresFolderTrust(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{"claude", "codex"} {
-		if err := h.checkChatTrust(kind, root, true); err == nil {
-			t.Fatal("untrusted", kind)
+	p := workspaces.Project(root, "git", time.Now())
+	if err := h.db.AddProject(p); err != nil {
+		t.Fatal(err)
+	}
+	workspaces, err := h.db.Workspaces(p.ID)
+	if err != nil || len(workspaces) != 1 {
+		t.Fatal(workspaces, err)
+	}
+	for _, agent := range []Provider{{Kind: "claude", ID: "claude"}, {Kind: "codex", ID: "codex"}, {Kind: "acp", ID: "antigravity"}} {
+		if err := h.checkChatTrust(agent, root, root, true); err != nil {
+			t.Fatalf("legacy project must be pre-trusted for %s: %v", agent.ID, err)
+		}
+		if err := h.checkChatTrust(agent, root, root, false); !errors.Is(err, errAgentFolderTrustRequired) {
+			t.Fatalf("expected trust prompt with automatic trust off for %s: %v", agent.ID, err)
 		}
 	}
-	trustTestProject(t, h, dir)
-	for _, kind := range []string{"claude", "codex"} {
-		if err := h.checkChatTrust(kind, root, true); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := h.db.UpdateProject(p.ID, func(p *model.Project) error {
+		p.AgentTrust = "denied"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	antigravity := Provider{Kind: "acp", ID: "antigravity"}
+	if err := h.checkChatTrust(antigravity, root, root, true); !errors.Is(err, errAgentFolderTrustRequired) {
+		t.Fatal("expected saved opt-out to prompt", err)
+	}
+	if err := h.checkChatTrust(Provider{Kind: "acp", ID: "another-agent"}, root, root, true); err != nil {
+		t.Fatal("unexpected trust gate for another ACP provider", err)
+	}
+	req := Request{WorkspaceID: workspaces[0].ID}
+	req.Path = t.TempDir()
+	if err := h.trustAgentFolder(req); err == nil {
+		t.Fatal("trusted a different folder")
+	}
+	req.Path = root
+	if err := h.trustAgentFolder(req); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.checkChatTrust(antigravity, root, root, false); err != nil {
+		t.Fatal("confirmed folder should remain trusted", err)
+	}
+	if err := h.checkChatTrust(antigravity, root, t.TempDir(), true); !errors.Is(err, errAgentFolderTrustRequired) {
+		t.Fatal("confirmed folder should not trust a different checkout", err)
 	}
 }

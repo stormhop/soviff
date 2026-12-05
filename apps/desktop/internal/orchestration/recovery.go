@@ -32,6 +32,7 @@ func (s *Service) Recover() error {
 func (s *Service) RetryMail(ctx context.Context) {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
+	attempts := map[string]int{}
 	for {
 		if s.host.Options().Enabled {
 			msgs, e := records(s.db, "SELECT id FROM orch_messages WHERE deliveredAt IS NULL AND readAt IS NULL ORDER BY rowid LIMIT 128")
@@ -40,10 +41,19 @@ func (s *Service) RetryMail(ctx context.Context) {
 					if ctx.Err() != nil {
 						return
 					}
-					s.deliver(m.str("id"), false)
+					msgID := m.str("id")
+					if attempts[msgID] >= 30 {
+						continue
+					}
+					if err := s.deliver(msgID, false); err != nil {
+						attempts[msgID]++
+					} else {
+						delete(attempts, msgID)
+					}
 				}
 			}
 		}
+		s.releaseFinishedWorkers(time.Now())
 		select {
 		case <-ctx.Done():
 			return
@@ -51,6 +61,30 @@ func (s *Service) RetryMail(ctx context.Context) {
 		}
 	}
 }
+func (s *Service) releaseFinishedWorkers(at time.Time) {
+	autoClose := s.host.Options().AutoClose
+	s.closeAfter.Range(func(key, value any) bool {
+		if at.Before(value.(time.Time)) {
+			return true
+		}
+		s.workerClose.Lock()
+		defer s.workerClose.Unlock()
+		if !s.closeAfter.CompareAndDelete(key, value) || !autoClose {
+			return true
+		}
+		id := key.(string)
+		row, err := one(s.db, `SELECT d.threadId FROM orch_dispatches d WHERE d.id=? AND d.keepOpen=0 AND d.releasedAt IS NULL AND d.status IN ('succeeded','failed')
+			AND NOT EXISTS(SELECT 1 FROM orch_dispatches newer WHERE newer.threadId=d.threadId AND newer.rowid>d.rowid)`, id)
+		if err == nil && s.host.Release(row.str("threadId")) == nil {
+			_, _ = s.db.Exec("UPDATE orch_dispatches SET releasedAt=? WHERE id=?", now(), id)
+			if s.host.Changed != nil {
+				s.host.Changed()
+			}
+		}
+		return true
+	})
+}
+
 func refreshTasks(tx *sql.Tx, run string) error {
 	_, e := tx.Exec(`UPDATE orch_tasks AS child SET status='ready' WHERE child.runId=? AND child.status='pending' AND NOT EXISTS(SELECT 1 FROM json_each(child.deps) j LEFT JOIN orch_tasks p ON p.id=j.value WHERE p.status IS NULL OR p.status!='completed')`, run)
 	return e

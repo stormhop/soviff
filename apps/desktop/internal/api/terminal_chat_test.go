@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
 	"github.com/stormhop/hunklo/apps/desktop/internal/pty"
 )
 
@@ -24,7 +25,10 @@ func TestForkChatIntoTerminal(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	for kind, want := range map[string][]string{"codex": {"fork", "provider-session"}, "claude": {"--resume", "provider-session", "--fork-session"}} {
+	for kind, want := range map[string][]string{
+		"codex":  {"-c", provider.CodexFolderTrustOverride(workspaces[0].Path), "fork", "provider-session"},
+		"claude": {"--resume", "provider-session", "--fork-session"},
+	} {
 		chat, err := h.CreateThread(ThreadCreateRequest{WorkspaceID: ws, Provider: kind})
 		if err != nil {
 			t.Fatal(err)

@@ -17,6 +17,10 @@ func (h *Harness) cliAgents() ([]cliupdate.Agent, error) {
 	agents := []cliupdate.Agent{}
 	for _, p := range providers {
 		if p.Kind == "codex" || p.Kind == "claude" {
+			resolved, _ := h.agentExecutable(p)
+			if h.cliRuntime.Owns(resolved) {
+				continue
+			}
 			agents = append(agents, cliupdate.Agent{ID: p.ID, Kind: p.Kind, Name: p.Name, Binary: p.Binary})
 		}
 	}

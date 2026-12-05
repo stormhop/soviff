@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,13 +19,14 @@ import (
 var errEditorConflict = errors.New("File changed on disk")
 
 type editorFile struct {
-	Gitlink  bool   `json:"gitlink,omitempty"`
-	Content  string `json:"content"`
-	Encoding string `json:"encoding"`
-	EOL      string `json:"eol"`
-	Mtime    string `json:"mtime"`
-	Size     int64  `json:"size"`
-	Binary   bool   `json:"binary"`
+	ImageType string `json:"imageType,omitempty"`
+	Gitlink   bool   `json:"gitlink,omitempty"`
+	Content   string `json:"content"`
+	Encoding  string `json:"encoding"`
+	EOL       string `json:"eol"`
+	Mtime     string `json:"mtime"`
+	Size      int64  `json:"size"`
+	Binary    bool   `json:"binary"`
 }
 
 func decodeEditorFile(data []byte) editorFile {
@@ -55,6 +57,9 @@ func decodeEditorFile(data []byte) editorFile {
 		f.Content = string(data)
 	}
 	if f.Binary {
+		if mime := http.DetectContentType(data); strings.HasPrefix(mime, "image/") {
+			f.ImageType = mime
+		}
 		f.Encoding = "base64"
 		f.Content = base64.StdEncoding.EncodeToString(data)
 	}

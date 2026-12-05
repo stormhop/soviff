@@ -50,45 +50,60 @@ func Guide(f Flags) (string, error) {
 	}
 	return string(b), nil
 }
-func Coverage(home string, install bool) (map[string]string, error) {
+func Coverage(roots map[string]string, install bool) (map[string]string, error) {
 	result := map[string]string{}
-	stub, e := guides.ReadFile("guide/stub.md")
-	if e != nil {
-		return nil, e
+	stub, err := guides.ReadFile("guide/stub.md")
+	if err != nil {
+		return nil, err
 	}
+	paths := make(map[string]string, len(roots))
 	for _, agent := range []string{"claude", "codex"} {
-		path := filepath.Join(home, "."+agent, "skills", "hunklo-orchestration", "SKILL.md")
-		data, e := os.ReadFile(path)
-		if e == nil && string(data) == string(stub) {
+		path := filepath.Join(roots[agent], "skills", "hunklo-orchestration", "SKILL.md")
+		data, err := os.ReadFile(path)
+		switch {
+		case err == nil && string(data) == string(stub):
 			result[agent] = "Ready"
-			continue
+		case err == nil:
+			result[agent] = "Custom skill"
+			if install {
+				return nil, errors.New("A different skill already exists at " + path)
+			}
+		case errors.Is(err, os.ErrNotExist):
+			result[agent] = "Missing"
+			paths[agent] = path
+		default:
+			return nil, err
 		}
-		if e != nil && !os.IsNotExist(e) {
-			return nil, e
+	}
+	if install {
+		for agent, path := range paths {
+			if err := installSkill(path, stub); err != nil {
+				return nil, err
+			}
+			result[agent] = "Ready"
 		}
-		result[agent] = "Missing"
-		if !install {
-			continue
-		}
-		if e == nil {
-			return nil, errors.New("A different skill already exists at " + path)
-		}
-		if e = os.MkdirAll(filepath.Dir(path), 0700); e != nil {
-			return nil, e
-		}
-		fd, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if e != nil {
-			return nil, e
-		}
-		_, e = fd.Write(stub)
-		closeErr := fd.Close()
-		if e != nil {
-			return nil, e
-		}
-		if closeErr != nil {
-			return nil, closeErr
-		}
-		result[agent] = "Ready"
 	}
 	return result, nil
+}
+
+func installSkill(path string, contents []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(dir, ".skill-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, err = file.Write(contents)
+	if err = errors.Join(err, file.Close()); err != nil {
+		return err
+	}
+	if err = os.Link(file.Name(), path); errors.Is(err, os.ErrExist) {
+		if current, readErr := os.ReadFile(path); readErr == nil && string(current) == string(contents) {
+			return nil
+		}
+	}
+	return err
 }

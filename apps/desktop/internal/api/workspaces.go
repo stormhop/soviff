@@ -39,6 +39,9 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 	}
 	db := h.db
 	switch route {
+	case "workspace/agent-trust":
+		err := h.trustAgentFolder(req)
+		return err == nil, err
 	case "workspace/tabs/list":
 		return db.PaletteTabs()
 	case "workspace/layout/get":
@@ -75,6 +78,7 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 			path = root
 		}
 		p := workspaces.Project(path, kind, time.Now().UTC())
+		p.AgentTrust = "trusted"
 		if err := db.AddProject(p); err != nil {
 			return nil, err
 		}
@@ -105,11 +109,12 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 		return true, db.RemoveProject(req.ID)
 	case "workspaces/list":
 		return h.workspaceList(req.ProjectID)
+	case "workspace/set-parent":
+		h.removalMu.Lock()
+		defer h.removalMu.Unlock()
+		return db.SetWorkspaceParent(req.ID, req.ParentID)
 	case "workspace/detach-parent":
-		return db.UpdateWorkspace(req.ID, func(w *model.Workspace) error {
-			w.ParentID = ""
-			return nil
-		})
+		return db.SetWorkspaceParent(req.ID, "")
 	case "workspace/update":
 		return db.UpdateWorkspace(req.ID, func(w *model.Workspace) error {
 			return applyCatalogPatch(req.Patch, w, "displayName", "comment", "workspaceStatus", "isPinned", "isMuted", "isUnread", "manualOrder", "linkedItems", "comparisonBaseRef")

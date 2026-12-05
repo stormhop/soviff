@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
 	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
+	"github.com/stormhop/hunklo/apps/desktop/internal/usage"
 )
 
 type CodexAdapter struct{}
@@ -51,6 +53,10 @@ func (a *CodexAdapter) Capabilities(modelName string) Capabilities {
 	}
 }
 
+func CodexFolderTrustOverride(path string) string {
+	return fmt.Sprintf("projects.%q.trust_level=\"trusted\"", path)
+}
+
 func (a *CodexAdapter) Open(ctx context.Context, cfg SessionConfig, sink Sink) (Session, error) {
 	args := append([]string{}, cfg.Args...)
 	for _, override := range codexMCPOverrides(cfg.MCPServers) {
@@ -58,7 +64,7 @@ func (a *CodexAdapter) Open(ctx context.Context, cfg SessionConfig, sink Sink) (
 	}
 	args = append(args, "app-server")
 	if cfg.TrustedProject {
-		args = append(args, "-c", fmt.Sprintf("projects.%q.trust_level=\"trusted\"", cfg.Workspace))
+		args = append(args, "-c", CodexFolderTrustOverride(cfg.Workspace))
 	}
 	sess, err := openCodexAppServer(ctx, cfg, sink, args)
 	if err == nil {
@@ -96,6 +102,7 @@ type questionAnswers struct {
 }
 type pendingApproval struct {
 	question    string
+	questions   []model.StructuredQuestion
 	group       *questionAnswers
 	rpcID       json.RawMessage
 	method      string
@@ -461,8 +468,15 @@ func (s *codexAppSession) mapCodexItem(turnID string, raw json.RawMessage, statu
 	if json.Unmarshal(raw, &base) != nil || base.Type == "" {
 		return model.Item{}, false
 	}
-	if base.Type == "userMessage" || base.Type == "enteredReviewMode" || base.Type == "exitedReviewMode" || base.Type == "contextCompaction" {
+	if base.Type == "userMessage" || base.Type == "enteredReviewMode" || base.Type == "exitedReviewMode" {
 		return model.Item{}, false
+	}
+	if base.Type == "contextCompaction" {
+		if status != model.ItemCompleted {
+			return model.Item{}, false
+		}
+		b, _ := json.Marshal(model.StatusPayload{Kind: "compacted", Label: "Context compacted"})
+		return model.Item{ID: s.localItemID(base.ID), TurnID: turnID, Kind: model.ItemStatusNotice, Status: model.ItemCompleted, Payload: b}, true
 	}
 	localID := s.localItemID(base.ID)
 	itemStatus := status
@@ -480,11 +494,35 @@ func (s *codexAppSession) mapCodexItem(turnID string, raw json.RawMessage, statu
 	switch base.Type {
 	case "collabAgentToolCall":
 		var call struct {
-			Tool, Prompt string
-			AgentsStates map[string]struct{ Status, Message string }
+			Tool         string                                      `json:"tool"`
+			Prompt       string                                      `json:"prompt"`
+			AgentsStates map[string]struct{ Status, Message string } `json:"agentsStates"`
 		}
 		_ = json.Unmarshal(raw, &call)
-		payload, _ := json.Marshal(call)
+		states := make(map[string]any, len(call.AgentsStates))
+		var resultParts []string
+		subStatus := "working"
+		if itemStatus == model.ItemFailed {
+			subStatus = "failed"
+		} else if itemStatus == model.ItemCompleted {
+			subStatus = "completed"
+		}
+		for k, v := range call.AgentsStates {
+			states[k] = map[string]string{"Status": v.Status, "Message": v.Message}
+			if v.Message != "" {
+				resultParts = append(resultParts, v.Message)
+			}
+		}
+		payload, _ := json.Marshal(model.SubagentPayload{
+			ID:           localID,
+			Tool:         call.Tool,
+			Name:         call.Tool,
+			GroupID:      turnID,
+			Prompt:       TruncateText(call.Prompt),
+			Result:       TruncateText(strings.Join(resultParts, "\n\n")),
+			Status:       subStatus,
+			AgentsStates: states,
+		})
 		return model.Item{ID: localID, TurnID: turnID, Kind: model.ItemSubagent, Status: itemStatus, Payload: payload}, true
 	case "agentMessage":
 		b, _ := json.Marshal(model.MessagePayload{
@@ -539,15 +577,30 @@ func (s *codexAppSession) mapCodexItem(turnID string, raw json.RawMessage, statu
 		return model.Item{ID: localID, TurnID: turnID, Kind: model.ItemFileChange, Status: itemStatus, Payload: b}, true
 
 	case "mcpToolCall":
+		var extra struct {
+			Arguments json.RawMessage `json:"arguments"`
+			Input     json.RawMessage `json:"input"`
+		}
+		_ = json.Unmarshal(raw, &extra)
+		inRaw := extra.Arguments
+		if len(inRaw) == 0 {
+			inRaw = extra.Input
+		}
 		b, _ := json.Marshal(model.MCPToolPayload{
 			Server: base.Server,
 			Tool:   base.Tool,
+			Input:  TruncateText(string(inRaw)),
 			Output: TruncateText(base.Output),
 		})
 		return model.Item{ID: localID, TurnID: turnID, Kind: model.ItemMCPTool, Status: itemStatus, Payload: b}, true
 
 	case "webSearch":
-		b, _ := json.Marshal(model.WebPayload{Query: base.Query})
+		var extra struct {
+			URL    string `json:"url"`
+			Output string `json:"output"`
+		}
+		_ = json.Unmarshal(raw, &extra)
+		b, _ := json.Marshal(model.WebPayload{Query: base.Query, URL: extra.URL, Output: TruncateText(extra.Output), Results: extractWebResults(extra.Output)})
 		return model.Item{ID: localID, TurnID: turnID, Kind: model.ItemWeb, Status: itemStatus, Payload: b}, true
 
 	case "plan":
@@ -820,42 +873,92 @@ func (s *codexAppSession) handleServerRequest(env rpcEnvelope) {
 		}
 		if s.sink != nil {
 			s.sink.ApprovalRequested(model.Approval{
-				ID:       reqID,
-				ThreadID: s.cfg.ThreadID,
-				TurnID:   turnID,
-				ItemID:   s.localItemID(p.ItemID),
-				Kind:     "command",
-				Tool:     "Bash",
-				Summary:  summary,
-				Command:  p.Command,
-				Options:  []string{"allow", "deny", "always"},
-				Status:   "pending",
+				ID:             reqID,
+				ThreadID:       s.cfg.ThreadID,
+				TurnID:         turnID,
+				ItemID:         s.localItemID(p.ItemID),
+				Kind:           "command",
+				Tool:           "Bash",
+				DisplayName:    "Bash",
+				DecisionReason: p.Reason,
+				Summary:        summary,
+				Command:        p.Command,
+				Options:        []string{"allow", "deny", "always"},
+				StructuredOptions: []model.ApprovalOption{
+					{ID: "allow", Label: "Allow", Intent: "allow_once"},
+					{ID: "always", Label: "Always allow", Intent: "allow_always"},
+					{ID: "deny", Label: "Deny", Intent: "reject_once"},
+				},
+				Status: "pending",
 			})
 		}
 
 	case "item/tool/requestUserInput":
 		var p struct {
 			Questions []struct {
-				ID, Question string
-				Options      []struct{ Label string }
-			}
+				ID          string `json:"id"`
+				Header      string `json:"header"`
+				Question    string `json:"question"`
+				MultiSelect bool   `json:"multiSelect"`
+				Options     []struct {
+					Label       string `json:"label"`
+					Description string `json:"description"`
+				} `json:"options"`
+			} `json:"questions"`
 		}
 		if json.Unmarshal(env.Params, &p) != nil || len(p.Questions) == 0 || s.sink == nil {
 			_ = s.writeJSON(map[string]any{"jsonrpc": "2.0", "id": env.ID, "result": map[string]any{"answers": map[string]any{}}})
 			return
 		}
-		group := &questionAnswers{remaining: len(p.Questions), answers: map[string]any{}}
-		for _, q := range p.Questions {
-			id := NewID()
-			s.mu.Lock()
-			s.approvals[id] = pendingApproval{rpcID: env.ID, method: env.Method, question: q.ID, group: group}
-			s.mu.Unlock()
-			options := []string{}
-			for _, o := range q.Options {
-				options = append(options, o.Label)
+		reqID := NewID()
+		group := &questionAnswers{remaining: 1, answers: map[string]any{}}
+		questions := make([]model.StructuredQuestion, 0, len(p.Questions))
+		flatOptions := []string{}
+		for idx, q := range p.Questions {
+			qid := q.ID
+			if qid == "" {
+				qid = fmt.Sprintf("q-%d", idx)
 			}
-			s.sink.ApprovalRequested(model.Approval{ID: id, ThreadID: s.cfg.ThreadID, TurnID: turnID, Kind: "question", Summary: q.Question, Options: options, Status: "pending"})
+			opts := make([]model.ApprovalOption, 0, len(q.Options))
+			for oi, o := range q.Options {
+				opts = append(opts, model.ApprovalOption{
+					ID:          fmt.Sprintf("%s-opt-%d", qid, oi),
+					Label:       o.Label,
+					Description: o.Description,
+				})
+				if idx == 0 {
+					flatOptions = append(flatOptions, o.Label)
+				}
+			}
+			questions = append(questions, model.StructuredQuestion{
+				ID:          qid,
+				Header:      q.Header,
+				Question:    q.Question,
+				MultiSelect: q.MultiSelect,
+				Options:     opts,
+				FreeText:    true,
+				Placeholder: "Type your answer",
+			})
 		}
+		s.mu.Lock()
+		s.approvals[reqID] = pendingApproval{rpcID: env.ID, method: env.Method, question: questions[0].ID, group: group, questions: questions}
+		s.mu.Unlock()
+		summary := p.Questions[0].Question
+		if len(p.Questions) > 1 {
+			summary = fmt.Sprintf("%s (+%d more)", summary, len(p.Questions)-1)
+		}
+		s.sink.ApprovalRequested(model.Approval{
+			ID:         reqID,
+			ThreadID:   s.cfg.ThreadID,
+			TurnID:     turnID,
+			Kind:       "question",
+			Tool:       "requestUserInput",
+			PersonOnly: true,
+			Summary:    summary,
+			Options:    flatOptions,
+			Questions:  questions,
+			Status:     "pending",
+		})
 	case "item/fileChange/requestApproval":
 		var p struct {
 			ApprovalID string `json:"approvalId"`
@@ -883,18 +986,29 @@ func (s *codexAppSession) handleServerRequest(env rpcEnvelope) {
 		if summary == "" {
 			summary = "Apply file changes"
 		}
+		opts := []string{"allow", "deny"}
+		structured := []model.ApprovalOption{{ID: "allow", Label: "Allow", Intent: "allow_once"}}
+		if len(paths) > 0 {
+			opts = append(opts, "always")
+			structured = append(structured, model.ApprovalOption{ID: "always", Label: "Always allow", Intent: "allow_always"})
+		}
+		structured = append(structured, model.ApprovalOption{ID: "deny", Label: "Deny", Intent: "reject_once"})
 		if s.sink != nil {
 			s.sink.ApprovalRequested(model.Approval{
-				ID:       reqID,
-				ThreadID: s.cfg.ThreadID,
-				TurnID:   turnID,
-				ItemID:   s.localItemID(p.ItemID),
-				Kind:     "file_change",
-				Tool:     "Write",
-				Summary:  summary,
-				Paths:    paths,
-				Options:  []string{"allow", "deny", "always"},
-				Status:   "pending",
+				ID:                reqID,
+				ThreadID:          s.cfg.ThreadID,
+				TurnID:            turnID,
+				ItemID:            s.localItemID(p.ItemID),
+				Kind:              "file_change",
+				Tool:              "Write",
+				DisplayName:       "File change",
+				DecisionReason:    p.Reason,
+				BlockedPath:       p.GrantRoot,
+				Summary:           summary,
+				Paths:             paths,
+				Options:           opts,
+				StructuredOptions: structured,
+				Status:            "pending",
 			})
 		}
 
@@ -915,21 +1029,36 @@ func (s *codexAppSession) handleServerRequest(env rpcEnvelope) {
 			summary = "Grant additional permissions"
 		}
 		options := []string{"allow", "deny"}
+		structured := []model.ApprovalOption{{ID: "allow", Label: "Allow", Intent: "allow_once"}}
 		if len(paths) == 1 {
 			options = append(options, "always")
+			structured = append(structured, model.ApprovalOption{ID: "always", Label: "Always allow", Intent: "allow_always"})
 		}
+		structured = append(structured, model.ApprovalOption{ID: "deny", Label: "Deny", Intent: "reject_once"})
 		if s.sink != nil {
 			s.sink.ApprovalRequested(model.Approval{
-				ID:       reqID,
-				ThreadID: s.cfg.ThreadID,
-				TurnID:   turnID,
-				ItemID:   s.localItemID(p.ItemID),
-				Kind:     "permissions",
-				Tool:     "permissions",
-				Summary:  summary,
-				Paths:    paths,
-				Options:  options,
-				Status:   "pending",
+				ID:                reqID,
+				ThreadID:          s.cfg.ThreadID,
+				TurnID:            turnID,
+				ItemID:            s.localItemID(p.ItemID),
+				Kind:              "permissions",
+				Tool:              "permissions",
+				DisplayName:       "Permissions",
+				DecisionReason:    p.Reason,
+				Summary:           summary,
+				Paths:             paths,
+				Options:           options,
+				StructuredOptions: structured,
+				Status:            "pending",
+			})
+		}
+
+	default:
+		if len(env.ID) > 0 {
+			_ = s.writeJSON(map[string]any{
+				"jsonrpc": "2.0",
+				"id":      env.ID,
+				"error":   map[string]any{"code": -32601, "message": "Unsupported server request: " + env.Method},
 			})
 		}
 	}
@@ -1121,13 +1250,37 @@ func (s *codexAppSession) RespondApproval(requestID string, d Decision) error {
 		delete(s.approvals, requestID)
 		if pending.group != nil {
 			group := pending.group
-			values := []string{}
-			if answer, ok := strings.CutPrefix(d.Action, "answer:"); ok {
-				values = append(values, answer)
+			if len(d.Answers) > 0 && len(pending.questions) > 0 {
+				byID := map[string]model.QuestionAnswer{}
+				for _, ans := range d.Answers {
+					byID[ans.QuestionID] = ans
+				}
+				for _, q := range pending.questions {
+					values := []string{}
+					if ans, exists := byID[q.ID]; exists {
+						for _, oid := range ans.OptionIDs {
+							for _, opt := range q.Options {
+								if opt.ID == oid || opt.Label == oid {
+									values = append(values, opt.Label)
+									break
+								}
+							}
+						}
+						if strings.TrimSpace(ans.Other) != "" {
+							values = append(values, strings.TrimSpace(ans.Other))
+						}
+					}
+					group.answers[q.ID] = map[string]any{"answers": values}
+				}
+			} else {
+				values := []string{}
+				if answer, ok := strings.CutPrefix(d.Action, "answer:"); ok {
+					values = append(values, answer)
+				}
+				group.answers[pending.question] = map[string]any{"answers": values}
 			}
-			group.answers[pending.question] = map[string]any{"answers": values}
 			group.remaining--
-			done := group.remaining == 0
+			done := group.remaining <= 0
 			s.mu.Unlock()
 			if done {
 				return s.writeJSON(map[string]any{"jsonrpc": "2.0", "id": pending.rpcID, "result": map[string]any{"answers": group.answers}})
@@ -1232,7 +1385,15 @@ func (s *codexAppSession) Rollback(ctx context.Context, beforeTurnID string) err
 }
 
 func (s *codexAppSession) reusable(cfg SessionConfig) bool {
-	return maps.Equal(cfg.LaunchEnv, s.cfg.LaunchEnv) && s.cfg.Binary == cfg.Binary && slices.Equal(s.cfg.Args, cfg.Args) && (s.cfg.PermissionMode == "own") == (cfg.PermissionMode == "own") && s.cfg.TrustedProject == cfg.TrustedProject
+	s.mu.Lock()
+	remote := s.remoteThreadID
+	closed := s.closed
+	s.mu.Unlock()
+	if closed {
+		return false
+	}
+	remoteMatch := cfg.RemoteID == "" || remote == "" || remote == cfg.RemoteID
+	return remoteMatch && maps.Equal(cfg.LaunchEnv, s.cfg.LaunchEnv) && s.cfg.Binary == cfg.Binary && slices.Equal(s.cfg.Args, cfg.Args) && (s.cfg.PermissionMode == "own") == (cfg.PermissionMode == "own") && s.cfg.TrustedProject == cfg.TrustedProject && reflect.DeepEqual(cfg.MCPServers, s.cfg.MCPServers)
 }
 
 func (s *codexAppSession) Close() error {
@@ -1300,6 +1461,9 @@ func (s *codexExecSession) SendTurn(ctx context.Context, in TurnInput) error {
 		sandbox = "danger-full-access"
 	}
 	args := append(append([]string{}, s.cfg.Args...), "exec")
+	if s.cfg.TrustedProject {
+		args = append(args, "-c", CodexFolderTrustOverride(s.cfg.Workspace))
+	}
 	if effort := in.Settings.Effort; effort != "" {
 		args = append(args, "-c", fmt.Sprintf("model_reasoning_effort=%q", effort))
 	}
@@ -1519,4 +1683,46 @@ func ProbeCodex(ctx context.Context, binary string, env []string) (json.RawMessa
 	}
 	defer s.Close()
 	return s.call(ctx, "account/rateLimits/read", map[string]any{})
+}
+
+func ResetCodexUsage(ctx context.Context, binary string, env []string, key, creditID string, count int) (string, json.RawMessage, error) {
+	s, err := openCodexConnection(ctx, SessionConfig{Binary: binary, Env: env}, nil, []string{"app-server"}, true)
+	if err != nil {
+		return "", nil, err
+	}
+	defer s.Close()
+
+	params := map[string]string{"idempotencyKey": key}
+	if creditID != "" {
+		params["creditId"] = creditID
+	} else {
+		raw, err := s.call(ctx, "account/rateLimits/read", map[string]any{})
+		if err != nil {
+			return "", nil, err
+		}
+		credits := usage.ParseCodexResetCredits(raw)
+		if credits == nil || credits.AvailableCount != count || credits.Credits != nil {
+			return "offerChanged", raw, nil
+		}
+	}
+
+	callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	raw, err := s.call(callCtx, "account/rateLimitResetCredit/consume", params)
+	if err != nil {
+		return "", nil, err
+	}
+	var response struct {
+		Outcome string `json:"outcome"`
+	}
+	if err := json.Unmarshal(raw, &response); err != nil {
+		return "", nil, err
+	}
+	switch response.Outcome {
+	case "reset", "alreadyRedeemed", "nothingToReset", "noCredit":
+		raw, _ = s.call(ctx, "account/rateLimits/read", map[string]any{})
+		return response.Outcome, raw, nil
+	default:
+		return "", nil, errors.New("Codex returned an unknown usage reset result")
+	}
 }
