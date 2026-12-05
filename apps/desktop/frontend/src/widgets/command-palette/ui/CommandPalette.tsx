@@ -1,3 +1,5 @@
+import { useLanguage } from "../../../shared/i18n/language";
+import { msg } from "../../../shared/i18n/use-translate";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import { useEffect, useMemo, useState } from "react";
@@ -17,6 +19,7 @@ import { QuickOpen, useCurrentWorkspace } from "../../quick-open/QuickOpen";
 import { PaletteSurface } from "./PaletteSurface";
 
 function Commands({ close }: { close: () => void }) {
+  const language = useLanguage();
   const [query, change] = useState("");
   const commands = useMemo(
     () =>
@@ -24,7 +27,7 @@ function Commands({ close }: { close: () => void }) {
         ...readCommandContext(),
         dialogOpen: false,
       }),
-    [],
+    [language],
   );
   const filtered = commands.filter((c) =>
     query
@@ -48,12 +51,12 @@ function Commands({ close }: { close: () => void }) {
   return (
     <PaletteSurface
       kind="commands"
-      title="Command palette"
+      title={msg("Command palette")}
       query={query}
       change={change}
       close={close}
       rows={rows}
-      message={!rows.length ? "No matching commands." : ""}
+      message={!rows.length ? msg("No matching commands.") : ""}
     />
   );
 }

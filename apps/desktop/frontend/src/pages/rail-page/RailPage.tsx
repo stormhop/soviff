@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { ListFilter } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/popover";
 import { Button } from "../../shared/ui/button";
@@ -30,7 +31,7 @@ export function RailPageFilters({ count, children }: { count: number; children: 
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button size="sm" variant="ghost-muted"><ListFilter className="size-3.5" />Filter{count > 0 && <span className="tabular-nums">{count}</span>}</Button>
+        <Button size="sm" variant="ghost-muted"><ListFilter className="size-3.5" />{msg("Filter")}{count > 0 && <span className="tabular-nums">{count}</span>}</Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="grid w-56 gap-2 p-3 text-xs">
         {children}

@@ -44,6 +44,7 @@ type WorkspaceState = {
   sourceBranch: string;
   sidebarOpen: boolean;
   sidebarWidth: number;
+  workspaceBoardOpen: boolean;
   dockOpen: boolean;
   dockWidth: number;
   treeWidth: number;
@@ -67,6 +68,7 @@ type WorkspaceState = {
   setSidebarOpen: (v: boolean) => void;
   toggleSidebar: () => void;
   setSidebarWidth: (w: number) => void;
+  setWorkspaceBoardOpen: (open: boolean) => void;
   setDockOpen: (v: boolean) => void;
   toggleDock: () => void;
   setDockWidth: (w: number) => void;
@@ -91,6 +93,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   sourceBranch: "",
   sidebarOpen: readStorage("hk-sidebar") !== "false",
   sidebarWidth: Number(readStorage("hk-sidebar-w")) || 280,
+  workspaceBoardOpen: false,
   dockOpen: readInitialDockOpen(),
   dockWidth: Number(readStorage("hk-dock-w")) || 350,
   treeWidth: Number(readStorage("hk-tree-w")) || 280,
@@ -116,17 +119,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setSourceBranch: (sourceBranch) => set({ sourceBranch }),
   setSidebarOpen: (sidebarOpen) => {
     writeStorage("hk-sidebar", String(sidebarOpen));
-    set({ sidebarOpen });
+    set((state) => ({ sidebarOpen, workspaceBoardOpen: sidebarOpen && state.workspaceBoardOpen }));
   },
-  toggleSidebar: () => {
-    const next = !get().sidebarOpen;
-    writeStorage("hk-sidebar", String(next));
-    set({ sidebarOpen: next });
-  },
+  toggleSidebar: () => get().setSidebarOpen(!get().sidebarOpen),
   setSidebarWidth: (sidebarWidth) => {
     writeStorage("hk-sidebar-w", String(sidebarWidth));
     set({ sidebarWidth });
   },
+  setWorkspaceBoardOpen: (workspaceBoardOpen) => set({ workspaceBoardOpen }),
   setDockOpen: (dockOpen) => {
     writeStorage("split-diff-open", String(dockOpen));
     set({ dockOpen });

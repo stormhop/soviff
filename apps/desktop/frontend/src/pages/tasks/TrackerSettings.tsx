@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { openSidebarTab } from "../../widgets/right-sidebar/tabs";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { saveReviewPreferences, useReviewPreferences } from "./preferences";
@@ -5,6 +6,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../shared/api/client";
 import { source } from "./data";
+import { Button } from "../../shared/ui/button";
 import { SettingRow } from "../settings/ui/SettingRow";
 import { Dialog, DialogContent, DialogTitle } from "../../shared/ui/dialog";
 export function TrackerSettings({ name }: { name: string }) {
@@ -48,11 +50,11 @@ export function TrackerSettings({ name }: { name: string }) {
   return (
     <SettingRow
       name={name}
-      detail={q.data ? "Connected" : "Access token in macOS Keychain"}
+      detail={q.data ? msg("Connected") : msg("Access token in macOS Keychain")}
     >
-      <button className="btn" onClick={() => show(true)}>
-        {q.data ? "Manage access" : "Add " + name + " access"}
-      </button>
+      <Button size="sm" variant="outline" onClick={() => show(true)}>
+        {q.data ? msg("Manage access") : msg("Add ") + name + msg(" access")}
+      </Button>
       <Dialog
         open={open}
         onOpenChange={(v) => {
@@ -60,31 +62,24 @@ export function TrackerSettings({ name }: { name: string }) {
         }}
       >
         <DialogContent className="task-dialog">
-          <DialogTitle>{name} access</DialogTitle>
+          <DialogTitle>{name}{msg(" access")}</DialogTitle>
           {q.data && (
-            <p>
-              Account scope ·{" "}
-              {scope.error ? String(scope.error) : scope.data || "Loading…"}
+            <p>{msg("Account scope ·")}{" "}
+              {scope.error ? String(scope.error) : scope.data || msg("Loading…")}
             </p>
           )}
           {name === "Jira" && (
             <>
-              <label>
-                Site
-                <input value={site} onChange={(e) => setSite(e.target.value)} />
+              <label>{msg("Site")}<input value={site} onChange={(e) => setSite(e.target.value)} />
               </label>
-              <label>
-                Email
-                <input
+              <label>{msg("Email")}<input
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
               </label>
             </>
           )}
-          <label>
-            API token
-            <input
+          <label>{msg("API token")}<input
               type="password"
               autoComplete="off"
               value={token}
@@ -94,15 +89,13 @@ export function TrackerSettings({ name }: { name: string }) {
           {error && <p role="alert">{error}</p>}
           <footer>
             {q.data && (
-              <button disabled={busy} onClick={() => void save("disconnect")}>
-                Disconnect
-              </button>
+              <button disabled={busy} onClick={() => void save("disconnect")}>{msg("Disconnect")}</button>
             )}
             <button
               disabled={!token || busy}
               onClick={() => void save("connect")}
             >
-              Connect
+              {msg("Connect")}
             </button>
           </footer>
         </DialogContent>
@@ -206,7 +199,7 @@ export function HostedLogin({ name,onLogin }: { name: "GitHub" | "GitLab";onLogi
       await api("pty/open", {
         id,
         workspaceId: workspace,
-        title: name + " login",
+        title: name + msg(" login"),
       });
       await openSidebarTab(workspace, "terminal", id, name + " login");
       await api("pty/input", {
@@ -225,17 +218,13 @@ export function HostedLogin({ name,onLogin }: { name: "GitHub" | "GitLab";onLogi
       name={name + " CLI"}
       detail={
         error ||
-        status.data ||
-        String(status.error ?? "Checking authentication…")
+        (status.data && msg(status.data)) ||
+        String(status.error ?? msg("Checking authentication…"))
       }
     >
-      <button className="btn" onClick={() => void status.refetch()}>
-        Check again
-      </button>
+      <Button size="sm" variant="outline" onClick={() => void status.refetch()}>{msg("Check again")}</Button>
       {(workspace||onLogin) && status.data?.startsWith("Sign in") && (
-        <button className="btn" onClick={onLogin??(()=>void login())}>
-          Sign in
-        </button>
+        <Button size="sm" variant="outline" onClick={onLogin??(()=>void login())}>{msg("Sign in")}</Button>
       )}
     </SettingRow>
   );

@@ -1,3 +1,4 @@
+import { msg } from "../../../shared/i18n/use-translate";
 import { openSidebarTab } from "../../../widgets/right-sidebar/tabs";
 import { useWorkspacesStore } from "./workspaces-store";
 import { api } from "../../../shared/api/client";
@@ -91,7 +92,7 @@ async function applyReviewQuery(
     if (exists) {
       rev.setSelected(options.requestedPath);
     } else if (!options.preserveSelection) {
-      ws.setToast(`No current working diff for ${options.requestedPath}`);
+      ws.setToast(msg("No current working diff for {{v0}}", { v0: options.requestedPath }));
     }
   }
 
@@ -299,6 +300,7 @@ export function showRightPanel(panel: string) {
       (w) => w.path === useWorkspaceStore.getState().activeRepo,
     )?.id ||
     "";
+  localStorage.setItem("hunklo.right.panel", JSON.stringify(panel));
   localStorage.setItem("hunklo.right.panel." + ws, JSON.stringify(panel));
   useWorkspaceStore.getState().setDockOpen(true);
   window.dispatchEvent(

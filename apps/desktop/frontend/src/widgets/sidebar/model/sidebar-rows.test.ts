@@ -34,6 +34,23 @@ function rows(filters = {}, collapse = {}) {
   ).flatMap(row => row.type === "workspace" ? [row.key, ...row.threads.map(thread => "chat:" + thread.id)] : [row.key]);
 }
 describe("sidebar rows", () => {
+  it("groups awake unpinned workspaces without duplicating pinned or sleeping ones", () => {
+    const fixtures = [
+      workspace("working", { workspaceStatus: "in-progress" }),
+      workspace("child", { parentId: "working", workspaceStatus: "in-progress" }),
+      workspace("default"),
+      workspace("pinned", { isPinned: true, workspaceStatus: "in-progress" }),
+      workspace("sleeping", { isSleeping: true, workspaceStatus: "in-progress" }),
+    ];
+    const grouped = buildSidebarRows([project], fixtures, [], { ...defaultFilters, group: "status" }, {});
+    expect(grouped.filter((row) => row.type === "section-header").map((row) => row.key)).toEqual([
+      "pinned", "projects", "status:in-progress", "sleeping",
+    ]);
+    expect(grouped.find((row) => row.type === "workspace" && row.key === "child")).toMatchObject({ depth: 1 });
+    expect(grouped.filter((row) => row.type === "workspace").map((row) => row.key).sort()).toEqual([
+      "child", "default", "pinned", "working",
+    ]);
+  });
   it("places primary, manual order, children and chats in visible order", () =>
     expect(rows()).toEqual([
       "pinned",

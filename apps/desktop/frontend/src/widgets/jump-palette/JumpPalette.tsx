@@ -1,3 +1,5 @@
+import { useLanguage } from "../../shared/i18n/language";
+import { msg } from "../../shared/i18n/use-translate";
 import { Check, ListFilter, X } from "lucide-react";
 import { Button } from "../../shared/ui/button";
 import {
@@ -48,6 +50,7 @@ export function initialScope() {
   return null;
 }
 export function JumpPalette({ close }: { close: () => void }) {
+  const language = useLanguage();
   const [query, change] = useState(""),
     [scope, setScope] = useState<string[] | null>(initialScope),
     [menu, setMenu] = useState(false);
@@ -63,7 +66,7 @@ export function JumpPalette({ close }: { close: () => void }) {
         ...readCommandContext(),
         dialogOpen: false,
       }),
-    [],
+    [language],
   );
   const targets = useMemo(() => {
     const all = catalog();
@@ -71,18 +74,18 @@ export function JumpPalette({ close }: { close: () => void }) {
       all.push({
         id: "cmd:" + c.id,
         title: c.title,
-        detail: "Action",
+        detail: msg("Action"),
         section: "Actions & Settings",
       });
     for (const [, id, title] of sections)
       all.push({
         id: "settings:" + id,
-        title,
-        detail: "Settings",
+        title: msg(title),
+        detail: msg("Settings"),
         section: "Actions & Settings",
       });
     return all;
-  }, [projects, workspaces, threads, tabs, stored, commands]);
+  }, [language, projects, workspaces, threads, tabs, stored, commands]);
   const filtered = useMemo(
     () =>
       targets.filter((t) => !scope || !t.project || scope.includes(t.project)),
@@ -103,7 +106,7 @@ export function JumpPalette({ close }: { close: () => void }) {
     setTasks([]);
     setTaskState("");
     if (query.trim() && source) {
-      setTaskState("Searching tasks…");
+      setTaskState(msg("Searching tasks…"));
       source
         .search(query, ctrl.signal, scope ?? [])
         .then((list) => {
@@ -114,7 +117,7 @@ export function JumpPalette({ close }: { close: () => void }) {
         })
         .catch(() => {
           if (!ctrl.signal.aborted)
-            setTaskState("Some task sources could not be searched");
+            setTaskState(msg("Some task sources could not be searched"));
         });
     }
     return () => ctrl.abort();
@@ -256,8 +259,8 @@ export function JumpPalette({ close }: { close: () => void }) {
     if (items.length > limit)
       rows.push({
         id: "more:" + label,
-        title: "See more",
-        detail: items.length - limit + " more",
+        title: msg("See more"),
+        detail: items.length - limit + msg(" more"),
         keep: true,
         run: () => setLimits({ ...limits, [label]: limit + 20 }),
       });
@@ -313,7 +316,7 @@ export function JumpPalette({ close }: { close: () => void }) {
       const url = /^https?:\/\//i.test(query);
       rows.push({
         id: "create",
-        title: url ? "Create workspace" : "Create worktree “" + query + "”",
+        title: url ? msg("Create workspace") : msg("Create worktree “") + query + "”",
         detail: url ? query : "",
         run: () => openNewWorkspace(scope?.[0], query.trim()),
       });
@@ -322,14 +325,14 @@ export function JumpPalette({ close }: { close: () => void }) {
   return (
     <PaletteSurface
       kind="jump"
-      title="Jump to..."
+      title={msg("Jump to...")}
       query={query}
       change={update}
       rows={rows}
       close={close}
       message={
         taskState ||
-        (searching ? "Searching…" : !rows.length ? "No matching results" : "")
+        (searching ? msg("Searching…") : !rows.length ? msg("No matching results") : "")
       }
       onTab={() => setMenu(true)}
       trailing={
@@ -340,11 +343,10 @@ export function JumpPalette({ close }: { close: () => void }) {
               type="button"
               variant={scope?.length ? "secondary" : "outline"}
               size="xs"
-              aria-label="Filter results"
+              aria-label={msg("Filter results")}
               className="ml-2"
             >
-              <ListFilter className="size-3.5" />
-              Filter{scope?.length ? " " + scope.length : ""}
+              <ListFilter className="size-3.5" />{msg("Filter")}{scope?.length ? " " + scope.length : ""}
             </Button>
           </PopoverTrigger>
           <PopoverContent
@@ -364,11 +366,11 @@ export function JumpPalette({ close }: { close: () => void }) {
           >
             <Command className="bg-transparent">
               <CommandInput
-                placeholder="Filter projects…"
-                aria-label="Filter projects"
+                placeholder={msg("Filter projects…")}
+                aria-label={msg("Filter projects")}
               />
               <CommandList className="scrollbar-sleek max-h-[280px] py-1">
-                <CommandEmpty>No matching projects</CommandEmpty>
+                <CommandEmpty>{msg("No matching projects")}</CommandEmpty>
                 {Object.values(projects)
                   .filter((project) => !project.hiddenAt)
                   .map((project) => (
@@ -399,7 +401,7 @@ export function JumpPalette({ close }: { close: () => void }) {
                   key={id}
                   className="group flex h-6 max-w-[140px] shrink-0 items-center gap-1 rounded-sm px-1.5 hover:text-foreground"
                   onClick={() => scopeToggle(id)}
-                  aria-label={"Remove filter " + projects[id]?.displayName}
+                  aria-label={msg("Remove filter ") + projects[id]?.displayName}
                 >
                   <span className="truncate">{projects[id]?.displayName}</span>
                   <X className="size-2.5 opacity-0 group-hover:opacity-70 group-focus-visible:opacity-70" />
@@ -410,7 +412,7 @@ export function JumpPalette({ close }: { close: () => void }) {
               className="mr-4 rounded-md px-1.5 py-0.5 hover:bg-accent"
               onClick={() => setScope(null)}
             >
-              Clear all
+              {msg("Clear all")}
             </button>
           </div>
         ) : undefined

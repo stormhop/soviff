@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { Switch } from "@/components/ui/switch";
 import { SelectField } from "@/components/ui/select";
 import { useQueries, useQuery } from "@tanstack/react-query";
@@ -5,6 +6,7 @@ import { t } from "../../shared/i18n/use-translate";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { WorkspaceSourceTabs } from "./WorkspaceSourceTabs";
 import { AgentIcon } from "../../shared/ui/agent-icon";
+import { agentKind } from "../../entities/provider/model/types";
 import {
   Select,
   SelectTrigger,
@@ -107,10 +109,7 @@ function TrustDialog({ workspace }: { workspace: Workspace }) {
             name: workspace.displayName,
           })}
         </DialogTitle>
-        <DialogDescription>
-          Review the commands from {config?.hooks.file || "the worktree"} before
-          running them.
-        </DialogDescription>
+        <DialogDescription>{msg("Review the commands from ")}{config?.hooks.file || msg("the worktree")}{msg(" before running them.")}</DialogDescription>
         <pre>{commands(config, Boolean(workspace.createdWithAgent))}</pre>
         {(error || config?.error) && (
           <p role="alert">{error || config?.error}</p>
@@ -270,6 +269,7 @@ function Composer({
     try {
       const workspace = await createWorkspace({
         projectId: project.id,
+        workspaceStatus: useNewWorkspaceDialog.getState().workspaceStatus || undefined,
         name: value,
         source: { kind: activeSource.toLowerCase(), value },
         note,
@@ -349,9 +349,8 @@ function Composer({
               </label>
             </div>
             <div className="nw-group">
-              <span>
-                Create From{" "}
-                <span className="text-muted-foreground/70">[Optional]</span>
+              <span>{msg("Create From")}{" "}
+                <span className="text-muted-foreground/70">{msg("[Optional]")}</span>
               </span>
               <WorkspaceSourceTabs
                 active={activeSource}
@@ -365,7 +364,7 @@ function Composer({
                 <Button
                   type="button"
                   variant="outline"
-                  aria-label={"Clear " + linked}
+                  aria-label={msg("Clear ") + linked}
                   onClick={() => setValue("")}
                 >
                   {linked} ×
@@ -373,24 +372,24 @@ function Composer({
               ) : (
                 <Input
                   ref={nameInput}
-                  aria-label="Workspace source"
+                  aria-label={msg("Workspace source")}
                   list={source === "Branch" ? "nw-branches" : undefined}
                   value={value}
                   onChange={(e) => setValue(e.target.value)}
                   placeholder={
                     source === "Branch"
-                      ? "Search branches"
+                      ? msg("Search branches")
                       : external
-                        ? "Search " + activeSource + " or paste a URL"
+                        ? msg("Search ") + activeSource + msg(" or paste a URL")
                         : activeSource === "Smart"
-                          ? "Type a name, Linear URL, or Jira URL"
-                          : "Type a workspace name"
+                          ? msg("Type a name, Linear URL, or Jira URL")
+                          : msg("Type a workspace name")
                   }
                 />
               )}
               {external && !linked && (
                 <div className="max-h-40 overflow-auto">
-                  {items.isFetching && <small>Searching…</small>}
+                  {items.isFetching && <small>{msg("Searching…")}</small>}
                   {items.error && <p role="alert">{items.error.message}</p>}
                   {items.data?.map((item) => (
                     <button
@@ -405,7 +404,7 @@ function Composer({
                 </div>
               )}
               {source === "Branch" && value && !branches.includes(value) && (
-                <small>Create new branch {value}</small>
+                <small>{msg("Create new branch ")}{value}</small>
               )}
             </div>
             <datalist id="nw-branches">
@@ -423,28 +422,24 @@ function Composer({
                 ))}
             </datalist>
             <div className={agent ? "nw-grid" : "nw-group"}>
-              <div className="nw-group">
-                Agent [Optional]
-                <Select
+              <div className="nw-group">{msg("Agent [Optional]")}<Select
                   value={agent?.id || "none"}
                   onValueChange={(value) =>
                     setProvider(value === "none" ? "" : value)
                   }
                 >
                   <SelectTrigger
-                    aria-label="Agent"
+                    aria-label={msg("Agent")}
                     className="w-full text-foreground"
                   >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">
-                      <Terminal className="size-3.5" />
-                      No agent
-                    </SelectItem>
+                      <Terminal className="size-3.5" />{msg("No agent")}</SelectItem>
                     {agents.map((a) => (
                       <SelectItem value={a.id} key={a.id}>
-                        <AgentIcon agent={a.kind} className="size-3.5" />
+                        <AgentIcon agent={agentKind(a)} className="size-3.5" />
                         {a.name}
                       </SelectItem>
                     ))}
@@ -517,7 +512,7 @@ function Composer({
                   value={note}
                   onChange={(e) => {
                     if (new TextEncoder().encode(e.target.value).length > 65536)
-                      setError("Paste is too large for the note field");
+                      setError(msg("Paste is too large for the note field"));
                     else {
                       setNote(e.target.value);
                       setError("");
@@ -550,7 +545,7 @@ function Composer({
                     "Branch name",
                   )}
                   <Input
-                    placeholder="feature/my-branch"
+                    placeholder={msg("feature/my-branch")}
                     value={branch}
                     onChange={(e) => setBranch(e.target.value)}
                   />
@@ -559,7 +554,7 @@ function Composer({
                   {t("newWorkspace.startFrom", "Start from")}
                   <Input
                     list="nw-branches"
-                    placeholder={project?.worktreeBaseRef || "Current branch"}
+                    placeholder={project?.worktreeBaseRef || msg("Current branch")}
                     value={base}
                     onChange={(e) => setBase(e.target.value)}
                   />
@@ -572,7 +567,7 @@ function Composer({
                     aria-label={t("newWorkspace.parent", "Parent workspace")}
                     className="w-full min-w-0"
                     options={[
-                      { value: "", label: "None" },
+                      { value: "", label: msg("None") },
                       ...Object.values(rows)
                         .filter((w) => w.projectId === project?.id && !w.isArchived)
                         .map((w) => ({ value: w.id, label: w.displayName })),
@@ -591,7 +586,7 @@ function Composer({
                       aria-label={t("auto.components.NewWorkspaceComposerCard.d861de981b", "Sparse checkout")}
                       className="w-full min-w-0"
                       options={[
-                        { value: "", label: "Full checkout" },
+                        { value: "", label: msg("Full checkout") },
                         ...Object.keys(project!.sparsePresets!).map((key) => ({ value: key, label: key })),
                       ]}
                     />
@@ -612,15 +607,13 @@ function Composer({
               className="group mr-auto flex w-fit cursor-pointer items-center gap-2 rounded-md text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               <SwitchIndicator checked={more} />
-              <span className="text-muted-foreground group-hover:text-foreground">
-                Create more
-              </span>
+              <span className="text-muted-foreground group-hover:text-foreground">{msg("Create more")}</span>
             </button>
 
             <Button
               className="text-xs"
               size="sm"
-              aria-label="Create workspace"
+              aria-label={msg("Create workspace")}
               disabled={busy || !project || (external && !linked)}
             >
               {t("auto.components.NewWorkspaceComposerFooter.create", "Create")}{" "}

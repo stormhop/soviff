@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { UsageMeter } from "./UsageMeter";
 import { ArrowDownUp, Power } from "lucide-react";
 import type { ReactNode } from "react";
@@ -24,13 +25,13 @@ export function UsageDisplayToggle({
   return (
     <DropdownMenuItem
       className="ml-auto h-6 gap-2 text-xs text-muted-foreground"
-      aria-label="Switch quota display"
+      aria-label={msg("Switch quota display")}
       onSelect={(event) => {
         event.preventDefault();
         onToggle();
       }}
     >
-      {remaining ? "Remaining" : "Used"}
+      {remaining ? msg("Remaining") : msg("Used")}
       <ArrowDownUp className="size-3" />
     </DropdownMenuItem>
   );
@@ -72,7 +73,7 @@ export function ProviderUsagePanel({
       : [{ group: "", label: "", windows }];
   return (
     <DropdownMenuSubContent
-      aria-label={name + " usage details"}
+      aria-label={name + msg(" usage details")}
       variant="picker"
       scrollable
       collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
@@ -98,7 +99,7 @@ export function ProviderUsagePanel({
           buckets.map((w, index) => {
             const period = quotaPeriod(w);
             const title =
-              [label, period].filter(Boolean).join(" · ") || w.label || "Usage";
+              [label, period].filter(Boolean).join(" · ") || w.label || msg("Usage");
             const reset = resetTime(w.resetsAt, now);
             const value = quotaPercent(w, remaining);
             return (
@@ -110,7 +111,7 @@ export function ProviderUsagePanel({
                       <span className="text-muted-foreground">
                         {" "}
                         ·{" "}
-                        {reset === "now" ? "Resets now" : "Resets in " + reset}
+                        {reset === "now" ? msg("Resets now") : msg("Resets in ") + reset}
                       </span>
                     )}
                   </span>
@@ -133,15 +134,11 @@ export function ProviderUsagePanel({
         )}
       </div>
       {id === "antigravity" && (
-        <div className="border-t border-border px-3.5 py-2.5 text-xs text-muted-foreground">
-          Unofficial usage tracking. Enabled at your discretion.
-        </div>
+        <div className="border-t border-border px-3.5 py-2.5 text-xs text-muted-foreground">{msg("Unofficial usage tracking. Enabled at your discretion.")}</div>
       )}
       <div className="border-t border-border p-1.5">
         <DropdownMenuItem onSelect={onDisable}>
-          <Power className="size-3.5" />
-          Disable usage
-        </DropdownMenuItem>
+          <Power className="size-3.5" />{msg("Disable usage")}</DropdownMenuItem>
         {children}
       </div>
     </DropdownMenuSubContent>

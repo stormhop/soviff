@@ -27,16 +27,27 @@ export function useActivityNavigation() {
       useRouterStore.getState().navigate({ screen: "workspaces" }, { replace: true });
   }, [enabled, route.screen]);
   useEffect(() => {
-    const stops = (["workspace-board", "dashboard"] as const).map((screen) =>
-      registerWorkspaceAction(screen === "dashboard" ? "toggle-agent-dashboard" : "toggle-workspace-board", {
-        enabled: () => screen !== "dashboard" || useSettingsStore.getState().settings.agentDashboard,
+    const stops = [
+      registerWorkspaceAction("toggle-agent-dashboard", {
+        enabled: () => useSettingsStore.getState().settings.agentDashboard,
         run: () => {
           const r = useRouterStore.getState();
-          if (r.route.screen === screen) r.goBack();
-          else r.navigate({ screen });
+          if (r.route.screen === "dashboard") r.goBack();
+          else r.navigate({ screen: "dashboard" });
         },
       }),
-    );
+      registerWorkspaceAction("toggle-workspace-board", {
+        enabled: () => !location.search.includes("popout=dashboard"),
+        run: () => {
+          const router = useRouterStore.getState();
+          const workspace = useWorkspaceStore.getState();
+          if (router.route.screen === "workspace-board") router.goBack();
+          else if (router.route.screen === "settings" || !workspace.sidebarOpen)
+            router.navigate({ screen: "workspace-board" });
+          else workspace.setWorkspaceBoardOpen(!workspace.workspaceBoardOpen);
+        },
+      }),
+    ];
     if (location.search.includes("popout=dashboard")) return () => stops.forEach((stop) => stop());
     let queue = Promise.resolve();
     let leaving = false;
@@ -81,7 +92,10 @@ export function useActivityNavigation() {
         });
     }
     presence();
-    const unsub = useRouterStore.subscribe(presence);
+    const unsub = useRouterStore.subscribe((state, prior) => {
+      if (state.route !== prior.route) useWorkspaceStore.getState().setWorkspaceBoardOpen(false);
+      presence();
+    });
     const stopRepo = useWorkspaceStore.subscribe((s, prior) => {
       if (s.activeRepo !== prior.activeRepo) presence();
     });

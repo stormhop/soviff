@@ -1,4 +1,5 @@
-import { DockToggle, ShellTitlebar } from "../widgets/app-shell/ui/ShellChrome";
+import { msg } from "../shared/i18n/use-translate";
+import { DockToggle, TitlebarSpacer } from "../widgets/app-shell/ui/ShellChrome";
 import { WorkspaceTabs, type ChatPaneActions } from "../widgets/tab-group/WorkspaceTabs";
 import { useWorkspacesStore } from "../entities/workspace/model/workspaces-store";
 import { useProjectsStore } from "../entities/project/model/projects-store";
@@ -93,10 +94,11 @@ export function useWorkspaceColumns(): ShellColumn[] {
   const route = useRouterStore(s => s.route);
   const workspace = useWorkspacesStore(s => route.screen === "workspaces" ? route.workspaceId ? s.byId[route.workspaceId] : Object.values(s.byId).find(w=>w.path===activeRepo && w.isMain) : undefined);
   useWorkspacePorts(workspace?.id??"",false);
+  const threadsById = useThreadsStore(s => s.threadsById);
   const renderChat = (threadId?: string, focused = true, paneActions?: ChatPaneActions) => {
-    const thread = threadId ? useThreadsStore.getState().threadsById[threadId] : currentSession;
+    const thread = threadId ? threadsById[threadId] : currentSession;
     if (thread?.workspaceId && workspace && thread.workspaceId !== workspace.id)
-      return <div className="workspace-fill" aria-label="Opening conversation" />;
+      return <div className="workspace-fill" aria-label={msg("Opening conversation")} />;
     const target = thread?.workspacePath || thread?.worktree || workspace?.path || activeRepo;
     const locked = Boolean(thread?.outcome);
     return (
@@ -124,11 +126,11 @@ export function useWorkspaceColumns(): ShellColumn[] {
     id: "workspace-main",
     kind: "main",
     minWidth: 320,
-    toolbar: workspace && !initializing ? null : <>{!sidebarOpen && <ShellTitlebar />}{!dockOpen && <DockToggle />}</>,
+    toolbar: workspace && !initializing ? null : <>{!sidebarOpen && <TitlebarSpacer />}{!dockOpen && <DockToggle />}</>,
     body: initializing ? (
-      <div className="workspace-fill workspace-opening" role="status" aria-label="Opening workspace" />
+      <div className="workspace-fill workspace-opening" role="status" aria-label={msg("Opening workspace")} />
     ) : (
-      workspace ? <WorkspaceTabs key={workspace.id} workspaceId={workspace.id} path={workspace.path} agents={providersList} renderChat={renderChat}/> : route.screen === "workspaces" && route.workspaceId ? <div className="workspace-fill" aria-label="Workspace" /> : renderChat()
+      workspace ? <WorkspaceTabs key={workspace.id} workspaceId={workspace.id} path={workspace.path} agents={providersList} renderChat={renderChat}/> : route.screen === "workspaces" && route.workspaceId ? <div className="workspace-fill" aria-label={msg("Workspace")} /> : renderChat()
 
     ),
   });

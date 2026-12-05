@@ -1,5 +1,5 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { Checkbox } from "@/components/ui/checkbox";
-import { SelectField } from "@/components/ui/select";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -9,14 +9,9 @@ import {
 import { nativeWindow } from "../../app/platform";
 import { useState, useEffect, type ReactNode } from "react";
 import {
-  Circle,
-  CircleCheck,
-  CircleGauge,
-  ScanEye,
   FolderGit2,
   MessageCircleQuestion,
   ExternalLink,
-  CircleDot,
   Search,
   Filter,
 } from "lucide-react";
@@ -35,58 +30,33 @@ import { api } from "../../shared/api/client";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
-import { updateWorkspace } from "../../shared/api/workspaces";
 import { AgentStateDot } from "../../shared/ui/agent-state-dot";
 import { AgentIcon } from "../../shared/ui/agent-icon";
+
+import { BoardViewport } from "./BoardViewport";
+import { workspaceStatusLabel, workspaceStatusDefinitions, workspaceStatusId } from "../../entities/workspace/model/workspace-statuses";
+
 const keyOf = (a: { id: string }) => a.id;
-const defaults = ["todo", "in-progress", "in-review", "completed"];
-const statusName = (s: string) =>
-  s.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
-function statuses(custom: string, existing: (string | undefined)[]) {
-  return [
-    ...new Set(
-      [
-        ...defaults,
-        ...custom.split(",").map((s) => s.trim()),
-        ...existing,
-      ].filter((s): s is string => !!s),
-    ),
-  ];
-}
+
 function Lane<T extends { id: string }>({
   title,
   rows,
   render,
-  drop,
 }: {
   title: string;
   rows: T[];
   render: (row: T) => ReactNode;
-  drop?: (id: string) => void;
 }) {
   const [focusedRow, setFocusedRow] = useState<string>();
   const [scroll, setScroll] = useState<HTMLDivElement | null>(null);
-  const StatusIcon = ({ Todo: Circle, "In progress": CircleGauge, "In review": ScanEye, Completed: CircleCheck })[title] ?? CircleDot;
   return (
-    <section
-      className="agent-lane"
-      data-state={title}
-      onDragOver={(e) => {
-        if (drop) e.preventDefault();
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        const id = e.dataTransfer.getData("application/x-hunklo-workspace");
-        if (id) drop?.(id);
-      }}
-    >
+    <section className="agent-lane" data-state={title}>
       <h2>
-        {drop && <StatusIcon size={14} />}
         {title}
         <span>{rows.length}</span>
       </h2>
       <div
-        className="agent-lane-scroll"
+        className="agent-lane-scroll scrollbar-sleek"
         ref={setScroll}
         onFocusCapture={(e) =>
           setFocusedRow(
@@ -94,7 +64,7 @@ function Lane<T extends { id: string }>({
           )
         }
       >
-        {!rows.length && <p className="lane-empty">{drop ? "Empty" : "None"}</p>}
+        {!rows.length && <p className="lane-empty">{msg("None")}</p>}
         <VirtualizedList
           rows={rows}
           activeRowKey={focusedRow}
@@ -106,63 +76,6 @@ function Lane<T extends { id: string }>({
         />
       </div>
     </section>
-  );
-}
-export function WorkspaceBoard() {
-  const workspaces = useWorkspacesStore((s) => s.byId),
-    custom = useSettingsStore((s) => s.settings.workspaceStatuses);
-  const [query, search] = useState("");
-  const rows = Object.values(workspaces).filter((w) => !w.isArchived),
-    columns = statuses(
-      custom,
-      rows.map((w) => w.workspaceStatus),
-    );
-  const move = (id: string, status: string) =>
-    void updateWorkspace(id, { workspaceStatus: status }).catch(reportError);
-  return (
-    <main className="board-page workspace-board">
-      <header>
-        <h1>Workspace board</h1>
-        <label className="board-search"><Search size={14} /><input aria-label="Search workspaces" placeholder="Search workspaces…" value={query} onChange={(e) => search(e.target.value)} /></label>
-      </header>
-      <div className="agent-board">
-        {columns.map((status) => (
-          <Lane
-            key={status}
-            title={statusName(status)}
-            rows={rows.filter((w) => (w.workspaceStatus || "todo") === status && [w.displayName, w.branch, w.comment].join(" ").toLowerCase().includes(query.trim().toLowerCase()))}
-            drop={(id) => move(id, status)}
-            render={(w) => (
-              <article
-                key={w.id}
-                className="agent-card"
-                data-row-id={w.id}
-                draggable
-                onDragStart={(e) =>
-                  e.dataTransfer.setData("application/x-hunklo-workspace", w.id)
-                }
-              >
-                <button
-                  className="agent-title"
-                  onClick={() => openTarget(w.id)}
-                >
-                  <FolderGit2 size={16} />
-                  {w.displayName}
-                </button>
-                <p>{w.comment || w.branch}</p>
-                <SelectField
-                  aria-label={"Move " + w.displayName}
-                  value={status}
-                  onValueChange={(value) => move(w.id, value)}
-                  size="xs"
-                  options={columns.map((c) => ({ value: c, label: statusName(c) }))}
-                />
-              </article>
-            )}
-          />
-        ))}
-      </div>
-    </main>
   );
 }
 function lane(a: Agent, now: number) {
@@ -212,7 +125,7 @@ export function DashboardPage() {
     projects = useProjectsStore((s) => s.byId),
     workspaces = useWorkspacesStore((s) => s.byId);
   const idle = useSettingsStore((s) => s.settings.dashboardShowIdle),
-    custom = useSettingsStore((s) => s.settings.workspaceStatuses),
+    settings = useSettingsStore((s) => s.settings),
     update = useSettingsStore((s) => s.updateSettings);
   const [search, find] = useState(""),
     [project, setProject] = useState<string[]>([]),
@@ -240,6 +153,8 @@ export function DashboardPage() {
     const timer = setInterval(() => tick(Date.now()), 30000);
     return () => clearInterval(timer);
   }, []);
+  const statuses = workspaceStatusDefinitions(settings, Object.values(workspaces).map((w) => w.workspaceStatus))
+    .filter((status) => !status.hidden);
   const rows = (query.data ?? []).filter((a) => {
     const w = workspaces[a.workspaceId];
     const reviewStatus = w?.review
@@ -249,22 +164,24 @@ export function DashboardPage() {
       : "No review";
     return (
       w &&
+      !w.isArchived &&
       dismissed[a.id] !== a.updatedAt &&
+      (idle || lane(a, now) !== "Idle") &&
       (!project.length || project.includes(w.projectId)) &&
-      (!status.length || status.includes(w.workspaceStatus || "todo")) &&
+      (!status.length || status.includes(workspaceStatusId(w.workspaceStatus, statuses))) &&
       (!pr.length || pr.includes(reviewStatus)) &&
       [a.title, a.provider, w.displayName, projects[w.projectId]?.displayName]
         .join(" ")
         .toLowerCase()
-        .includes(search.toLowerCase())
+        .includes(search.trim().toLowerCase())
     );
   });
   return (
     <main className="board-page">
       <header>
-        <h1>Agents</h1><span className="text-[11px] text-muted-foreground">{rows.length} total</span>
+        <h1>{msg("Agents")}</h1><span className="text-[11px] text-muted-foreground">{rows.length}{msg(" total")}</span>
         {!location.search.includes("popout=dashboard") && (
-          <button aria-label="Pop out" className="ml-auto"
+          <button aria-label={msg("Pop out")} className="ml-auto"
             onClick={() => {
               const popup = () =>
                 window.open(
@@ -281,41 +198,41 @@ export function DashboardPage() {
       </header>
       <div className="activity-toolbar">
         <label className="board-search"><Search size={14} /><input
-          aria-label="Search agents"
-          placeholder="Search agents…"
+          aria-label={msg("Search agents")}
+          placeholder={msg("Search agents…")}
           value={search}
           onChange={(e) => find(e.target.value)}
         />
         </label>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><button><Filter size={12} /> Filter</button></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 hover:bg-accent">
+              <Filter size={12} />{msg(" Filter")}</button>
+          </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-64">
             <BoardFilter
-              label="Project"
+              label={msg("Project")}
               options={Object.values(projects).map((p) => [p.id, p.displayName])}
               selected={project}
               set={setProject}
             />
             <BoardFilter
-              label="Workspace status"
-              options={statuses(
-                custom,
-                Object.values(workspaces).map((w) => w.workspaceStatus),
-              ).map((s) => [s, statusName(s)])}
+              label={msg("Workspace status")}
+              options={statuses.map((status) => [status.id, workspaceStatusLabel(status)])}
               selected={status}
               set={setStatus}
             />
             <BoardFilter
-              label="PR / MR status"
+              label={msg("PR / MR status")}
               options={["Open", "Draft", "Merged", "Closed", "No review"].map(
-                (s) => [s, s],
+                (s) => [s, msg(s)],
               )}
               selected={pr}
               set={setPR}
             />
           </DropdownMenuContent>
         </DropdownMenu>
-        <label>
+        <label className="shrink-0">
           <Checkbox
             checked={idle}
             onCheckedChange={(checked) =>
@@ -323,16 +240,14 @@ export function DashboardPage() {
                 reportError,
               )
             }
-          />{" "}
-          Show idle agents
-        </label>
+          />{" "}{msg("Show idle agents")}</label>
       </div>
       {(project.length > 0 ||
         status.length > 0 ||
         pr.length > 0 ||
         !!search) && (
           <div className="activity-toolbar">
-            {rows.length} agents{" "}
+            {rows.length}{msg(" agents")}{" "}
             {project.map((id) => (
               <button
                 key={id}
@@ -346,7 +261,7 @@ export function DashboardPage() {
                 key={id}
                 onClick={() => setStatus(status.filter((p) => p !== id))}
               >
-                {statusName(id)} ×
+                {statuses.find((entry) => entry.id === id)?.label ?? id} ×
               </button>
             ))}
             {pr.map((id) => (
@@ -362,17 +277,17 @@ export function DashboardPage() {
                 find("");
               }}
             >
-              Clear all filters
+              {msg("Clear all filters")}
             </button>
           </div>
         )}
       {query.isError && <p role="alert">{String(query.error)}</p>}
-      <div className="agent-board">
+      <BoardViewport label={msg("Agent status columns")}>
         {["Needs You", "Working", "Done", ...(idle ? ["Idle"] : [])].map(
           (name) => (
             <Lane
               key={name}
-              title={name}
+              title={msg(name)}
               rows={rows.filter((a) => lane(a, now) === name)}
               render={(a) => {
                 const open = () => openTarget(a.workspaceId, "chat:" + a.id);
@@ -412,9 +327,8 @@ export function DashboardPage() {
                     )}
                     {!!a.children?.length && (
                       <details>
-                        <summary>
-                          Show {a.children.length} child{" "}
-                          {a.children.length === 1 ? "agent" : "agents"}
+                        <summary>{msg("Show ")}{a.children.length}{msg(" child")}{" "}
+                          {a.children.length === 1 ? msg("agent") : msg("agents")}
                         </summary>
                         {a.children.map((c) => (
                           <p key={c.id}>
@@ -429,14 +343,14 @@ export function DashboardPage() {
                           <FolderGit2 className="size-3" />
                         </span>
                         <span className="truncate">{workspaces[a.workspaceId].displayName}</span>
-                        <span className="ml-auto shrink-0 pl-1 tabular-nums">{minutes}m</span>
+                        <span className="ml-auto shrink-0 pl-1 tabular-nums">{minutes}{msg("m")}</span>
                       </button>
                     ) : (
                       <>
-                        <small><WorkspaceLabel id={a.workspaceId} /> · {minutes}m</small>
+                        <small><WorkspaceLabel id={a.workspaceId} /> · {minutes}{msg("m")}</small>
                         <button
                           className="agent-dismiss"
-                          aria-label={"Dismiss " + a.title}
+                          aria-label={msg("Dismiss ") + a.title}
                           onClick={() => {
                             const next = { ...dismissed, [a.id]: a.updatedAt };
                             dismiss(next);
@@ -446,7 +360,7 @@ export function DashboardPage() {
                             );
                           }}
                         >
-                          Dismiss
+                          {msg("Dismiss")}
                         </button>
                       </>
                     )}
@@ -456,7 +370,7 @@ export function DashboardPage() {
             />
           ),
         )}
-      </div>
+      </BoardViewport>
     </main>
   );
 }

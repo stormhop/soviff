@@ -1,0 +1,68 @@
+import { msg } from "../../../shared/i18n/use-translate";
+import { ChevronRight, FolderOpen, FolderPlus, Globe, Plus } from "lucide-react";
+import { nativeWindow } from "../../../app/platform";
+import { showAdmission } from "../../../pages/onboarding/admission";
+import { api } from "../../../shared/api/client";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "../../../shared/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "../../../shared/ui/tooltip";
+import { reportError } from "./WorkspaceMenu";
+
+async function browseFolder() {
+  if (!nativeWindow) {
+    showAdmission("existing");
+    return;
+  }
+  const path = await api<string>("pick");
+  if (path) showAdmission("existing", undefined, path);
+}
+
+export function AddProjectMenu() {
+  return (
+    <DropdownMenu>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <button type="button" aria-label={msg("Add project")}>
+              <FolderPlus size={14} strokeWidth={2.25} />
+            </button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={6}>{msg("Add project")}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent side="bottom" align="start" sideOffset={4} className="w-60 max-w-[calc(100vw-16px)]">
+        <div className="flex min-h-[26px] items-center justify-between gap-2 py-0.5 pr-1 pl-2.5">
+          <span className="text-2xs font-semibold text-muted-foreground">{msg("Add project")}</span>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger variant="header-chip" hideChevron aria-label={msg("Project host: This computer")}>{msg("This computer")}<ChevronRight className="size-3 opacity-75" />
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent sideOffset={8} alignOffset={-4} className="w-64">
+              <DropdownMenuLabel>{msg("Project host")}</DropdownMenuLabel>
+              <DropdownMenuItem>
+                <span aria-hidden="true">●</span>
+                <span>{msg("This computer")}</span>
+              </DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        </div>
+        <DropdownMenuItem onSelect={() => void browseFolder().catch(reportError)}>
+          <FolderOpen />
+          <span>{msg("Browse folder…")}</span>
+          <span className="ml-auto text-xs text-muted-foreground" aria-hidden="true">↵</span>
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => showAdmission("clone")}>
+          <Globe />{msg("Clone from URL…")}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => showAdmission("new")}>
+          <Plus />{msg("Create new project…")}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

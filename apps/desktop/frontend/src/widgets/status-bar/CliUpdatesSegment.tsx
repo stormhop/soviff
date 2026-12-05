@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { providerDisplayName } from "../../entities/provider/model/types";
 import { useState } from "react";
@@ -30,24 +31,20 @@ function UpdateRow({ row, state, onUpdate }: { row: CliUpdate; state?: RunState;
       <span className="ms-auto flex shrink-0 items-center gap-1.5">
         {state?.phase === "running" ? (
           <>
-            <span className="text-2xs text-muted-foreground">Updating…</span>
+            <span className="text-2xs text-muted-foreground">{msg("Updating…")}</span>
             <Loader2 className="size-3 animate-spin text-muted-foreground motion-reduce:animate-none" />
           </>
         ) : state?.phase === "failed" ? (
           <>
             <Tooltip>
               <TooltipTrigger asChild>
-                <span tabIndex={0} className="text-2xs text-destructive">
-                  Failed
-                </span>
+                <span tabIndex={0} className="text-2xs text-destructive">{msg("Failed")}</span>
               </TooltipTrigger>
               <TooltipContent side="top" className="max-w-xs break-words">
                 {state.error}
               </TooltipContent>
             </Tooltip>
-            <Button type="button" variant="outline" size="xs" aria-label={"Try again, " + row.name} onClick={() => onUpdate(row)}>
-              Try again
-            </Button>
+            <Button type="button" variant="outline" size="xs" aria-label={msg("Try again, ") + row.name} onClick={() => onUpdate(row)}>{msg("Try again")}</Button>
           </>
         ) : (
           <>
@@ -55,9 +52,7 @@ function UpdateRow({ row, state, onUpdate }: { row: CliUpdate; state?: RunState;
               {row.installed} → {row.latest}
             </span>
             {row.runnable ? (
-              <Button type="button" variant="outline" size="xs" aria-label={"Update, " + row.name} onClick={() => onUpdate(row)}>
-                Update
-              </Button>
+              <Button type="button" variant="outline" size="xs" aria-label={msg("Update, ") + row.name} onClick={() => onUpdate(row)}>{msg("Update")}</Button>
             ) : (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -65,17 +60,15 @@ function UpdateRow({ row, state, onUpdate }: { row: CliUpdate; state?: RunState;
                     type="button"
                     variant="outline"
                     size="xs"
-                    aria-label={"Copy, " + row.name}
+                    aria-label={msg("Copy, ") + row.name}
                     onClick={() =>
                       void navigator.clipboard
                         .writeText(row.command)
-                        .then(() => toast.success("Command copied"))
-                        .catch(() => toast.error("Could not copy the command"))
+                        .then(() => toast.success(msg("Command copied")))
+                        .catch(() => toast.error(msg("Could not copy the command")))
                     }
                   >
-                    <Copy />
-                    Copy
-                  </Button>
+                    <Copy />{msg("Copy")}</Button>
                 </TooltipTrigger>
                 <TooltipContent side="top">{row.command}</TooltipContent>
               </Tooltip>
@@ -118,7 +111,7 @@ export function CliUpdatesSegment() {
       );
   };
   const startable = rows.filter((row) => row.runnable && runs[row.agent]?.phase !== "running");
-  const label = rows.length === 1 ? "1 update" : rows.length + " updates";
+  const label = rows.length === 1 ? msg("1 update") : rows.length + msg(" updates");
   return (
     <Popover>
       <Tooltip>
@@ -126,7 +119,7 @@ export function CliUpdatesSegment() {
           <PopoverTrigger asChild>
             <button
               type="button"
-              className="-ms-1 inline-flex h-[18px] shrink-0 cursor-pointer items-center gap-1 rounded-full bg-foreground/[0.06] px-1.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:bg-foreground/10"
+              className="inline-flex h-[18px] shrink-0 cursor-pointer items-center gap-1 rounded-full bg-foreground/[0.06] px-1.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none data-[state=open]:bg-foreground/10"
               aria-label={label}
             >
               {Object.values(runs).some((r) => r.phase === "running") ? (
@@ -138,18 +131,14 @@ export function CliUpdatesSegment() {
             </button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={6}>
-          Updates
-        </TooltipContent>
+        <TooltipContent side="top" sideOffset={6}>{msg("Updates")}</TooltipContent>
       </Tooltip>
-      <PopoverContent side="top" align="end" sideOffset={8} className="w-80 p-0" aria-label="Agent updates">
+      <PopoverContent side="top" align="end" sideOffset={8} className="w-80 p-0" aria-label={msg("Agent updates")}>
         <div className="flex flex-col p-1">
           <div className="flex min-h-7 items-center gap-2 ps-2 pe-1">
-            <span className="text-2xs font-medium text-muted-foreground">Agents</span>
+            <span className="text-2xs font-medium text-muted-foreground">{msg("Agents")}</span>
             {startable.length > 1 ? (
-              <Button type="button" variant="outline" size="xs" className="ms-auto" onClick={() => startable.forEach(update)}>
-                Update all
-              </Button>
+              <Button type="button" variant="outline" size="xs" className="ms-auto" onClick={() => startable.forEach(update)}>{msg("Update all")}</Button>
             ) : null}
           </div>
           {rows.map((row) => (

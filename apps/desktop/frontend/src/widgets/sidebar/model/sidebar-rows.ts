@@ -1,6 +1,7 @@
 import { compareCodePoints, createSidebarTextComparator } from "./text-order";
 import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
 import type { Thread } from "../../../entities/session/model/types";
+import { workspaceStatusDefinitions, workspaceStatusId, type WorkspaceBoardStatus } from "../../../entities/workspace/model/workspace-statuses";
 
 export const visibilityOptions = {
   sleeping: "Sleeping",
@@ -9,8 +10,15 @@ export const visibilityOptions = {
   orchestration: "Orchestration-created",
   detached: "Detached HEAD",
 };
+export const groupingOptions = {
+  project: "Project",
+  status: "Status",
+  review: "PR / MR",
+  none: "None",
+};
 export type Filters = {
-  sort?: "manual" | "name" | "activity";
+  sort?: "manual" | "name" | "activity" | "agent";
+  group?: keyof typeof groupingOptions;
   query: string;
   hiddenProjects: string[];
   hidden: (keyof typeof visibilityOptions)[];
@@ -36,6 +44,24 @@ export function selectRange(order: string[], anchor: string, target: string) {
     b = order.indexOf(target);
   return a < 0 || b < 0 ? [target] : order.slice(Math.min(a, b), Math.max(a, b) + 1);
 }
+const defaultStatuses = workspaceStatusDefinitions({ workspaceStatuses: "" });
+
+export function workspaceGroup(w: Workspace, mode: Filters["group"], statuses = defaultStatuses) {
+  if (mode === "status") {
+    const status = workspaceStatusId(w.workspaceStatus, statuses);
+    return { key: "status:" + status, label: statuses.find((entry) => entry.id === status)?.label ?? status };
+  }
+  if (mode === "review") {
+    const status = w.review?.isDraft ? "Draft" : w.review?.state || "No review";
+    return { key: "review:" + status, label: status };
+  }
+  return { key: "", label: "" };
+}
+const activityRank: Record<string, number> = { needs: 0, failed: 1, working: 2 };
+const recent = (a: Workspace, b: Workspace) => b.lastActivityAt.localeCompare(a.lastActivityAt) || a.id.localeCompare(b.id);
+const workspaceGroupOrder = new Map([
+  "review:Open", "review:Draft", "review:Merged", "review:Closed", "review:No review",
+].map((key, index) => [key, index]));
 export function buildSidebarRows(
   projects: Project[],
   workspaces: Workspace[],
@@ -43,6 +69,7 @@ export function buildSidebarRows(
   filters: Filters,
   collapse: Collapse,
   openChats?: Record<string, ReadonlySet<string>>,
+  statuses: WorkspaceBoardStatus[] = defaultStatuses,
 ): Row[] {
   const rows: Row[] = [];
   const query = filters.query.trim().toLowerCase();
@@ -79,8 +106,10 @@ export function buildSidebarRows(
       filters.sort === "name"
         ? (a, b) => compareText(a.displayName || "", b.displayName || "") || compareCodePoints(a.id, b.id)
         : filters.sort === "activity"
-          ? (a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt) || a.id.localeCompare(b.id)
-          : compareWorkspaces,
+          ? recent
+          : filters.sort === "agent"
+            ? (a, b) => (activityRank[a.status] ?? 3) - (activityRank[b.status] ?? 3) || recent(a, b)
+            : compareWorkspaces,
     );
   const byProject = new Map<string, Workspace[]>();
   const awakeChildren = new Map<string, Workspace[]>();
@@ -147,7 +176,32 @@ export function buildSidebarRows(
     if (!collapse.pinned) tree(pinned);
   }
   section("projects", "Projects");
-  if (!collapse.projects) {
+  if (!collapse.projects && filters.group && filters.group !== "project") {
+    const awake = visible.filter((w) => !pinnedIds.has(w.id) && !inSleepingSection(w));
+    if (filters.group === "none") {
+      tree(awake);
+    } else {
+      const groups = new Map<string, { label: string; members: Workspace[] }>();
+      for (const w of awake) {
+        const { key, label } = workspaceGroup(w, filters.group, statuses);
+        const group = groups.get(key) ?? { label, members: [] };
+        group.members.push(w);
+        groups.set(key, group);
+      }
+      const order = filters.group === "status"
+        ? new Map(statuses.map((status, index) => ["status:" + status.id, index]))
+        : workspaceGroupOrder;
+      const sorted = [...groups].sort(([a, first], [b, second]) =>
+        (order.get(a) ?? order.size) -
+        (order.get(b) ?? order.size) ||
+        compareText(first.label, second.label),
+      );
+      for (const [key, { label, members }] of sorted) {
+        section(key, label, members.length);
+        if (!collapse[key]) tree(members);
+      }
+    }
+  } else if (!collapse.projects) {
     const groups = new Map<string, Project[]>();
     const sorted = [...projects].sort(
       (a, b) => a.sortOrder - b.sortOrder || a.addedAt.localeCompare(b.addedAt),

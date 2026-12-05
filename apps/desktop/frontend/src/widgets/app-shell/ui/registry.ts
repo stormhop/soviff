@@ -2,7 +2,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 
 type StatusSegment = {
   id: string;
-  side: "left" | "right";
+  side: "left" | "right" | "end";
   order: number;
   render: () => ReactNode;
 };

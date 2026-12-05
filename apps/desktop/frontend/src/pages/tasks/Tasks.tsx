@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { SelectField } from "@/components/ui/select";
@@ -133,7 +134,7 @@ export function Tasks() {
   ) {
     return (
       <SelectField
-        aria-label={name}
+        aria-label={msg(name)}
         value={value}
         onValueChange={(value) => {
           set(value);
@@ -141,7 +142,7 @@ export function Tasks() {
         }}
         size="xs"
         options={[
-          { value: "", label: name },
+          { value: "", label: msg(name) },
           ...[...new Set(values)].map((v) => ({ value: v, label: v })),
         ]}
       />
@@ -149,10 +150,10 @@ export function Tasks() {
   }
   return (
     <RailPage className="tasks-page">
-      <RailPageHeader title="Tasks" scope={
+      <RailPageHeader title={msg("Tasks")} scope={
         <>
           <ToggleGroup
-            type="single" size="sm" aria-label="Task sources" value={provider || "all"}
+            type="single" size="sm" aria-label={msg("Task sources")} value={provider || "all"}
             className="shrink-0 rounded-md border border-border p-0.5"
             onValueChange={(value) => {
               if (!value) return;
@@ -162,13 +163,13 @@ export function Tasks() {
               paginate(1);
             }}
           >
-            <ToggleGroupItem value="all">All sources</ToggleGroupItem>
+            <ToggleGroupItem value="all">{msg("All sources")}</ToggleGroupItem>
             {[...new Set(available.map((s) => s.provider!))].map((source) => (
               <ToggleGroupItem key={source} value={source}>{source}</ToggleGroupItem>
             ))}
           </ToggleGroup>
           <SelectField
-            aria-label="Repository"
+            aria-label={msg("Repository")}
             value={repo}
             onValueChange={(value) => {
               scope(value);
@@ -177,7 +178,7 @@ export function Tasks() {
             size="xs"
             className="max-w-55 min-w-0"
             options={[
-              { value: "", label: "All repositories" },
+              { value: "", label: msg("All repositories") },
               ...available
                 .filter((s) => !provider || s.provider === provider)
                 .map((s) => ({ value: s.id, label: projects[s.id]?.displayName ?? s.provider })),
@@ -185,15 +186,13 @@ export function Tasks() {
           />
         </>
       }>
-        <Button aria-label="Refresh" size="icon-toolbar" variant="ghost"
+        <Button aria-label={msg("Refresh")} size="icon-toolbar" variant="ghost"
           aria-busy={refreshing} disabled={refreshing} onClick={() => void refresh()}
         >
           <RefreshIcon busy={refreshing} size={14} />
         </Button>
         {targets.length > 0 && (
-          <Button size="sm" onClick={() => create(true)}>
-            New issue
-          </Button>
+          <Button size="sm" onClick={() => create(true)}>{msg("New issue")}</Button>
         )}
       </RailPageHeader>
 
@@ -201,15 +200,15 @@ export function Tasks() {
         <label>
           <Search size={14} />
           <input
-            aria-label="Search tasks"
-            placeholder="Search tasks…"
+            aria-label={msg("Search tasks")}
+            placeholder={msg("Search tasks…")}
             value={text}
             onChange={(e) => search(e.target.value)}
           />
         </label>
         {views.data && (
           <SelectField
-            aria-label="Saved views"
+            aria-label={msg("Saved views")}
             value={view}
             onValueChange={(value) => {
               setView(value);
@@ -217,7 +216,7 @@ export function Tasks() {
             }}
             size="xs"
             options={[
-              { value: "", label: "All views" },
+              { value: "", label: msg("All views") },
               ...views.data.map((v) => ({ value: v.id, label: v.name })),
             ]}
           />
@@ -230,7 +229,7 @@ export function Tasks() {
               paginate(1);
             }}
           >
-            My Todos
+            {msg("My Todos")}
           </button>
         )}
         <RailPageFilters count={[state, person, label].filter(Boolean).length}>
@@ -268,7 +267,7 @@ export function Tasks() {
             "Updated",
             "Action",
           ].map((s) => (
-            <b key={s}>{s}</b>
+            <b key={s}>{msg(s)}</b>
           ))}
         </div>}
         <VirtualizedList
@@ -302,7 +301,7 @@ export function Tasks() {
                   start(t);
                 }}
               >
-                Start workspace
+                {msg("Start workspace")}
               </button>
             </div>
           )}
@@ -310,20 +309,18 @@ export function Tasks() {
         {!rows.length && (
           <p className="px-6 py-10 text-center text-sm text-muted-foreground">
             {[...results, ...sources].some((r) => r.isFetching)
-              ? "Loading tasks…"
+              ? msg("Loading tasks…")
               : available.length
-                ? "No matching tasks"
-                : "Connect a task source in Settings or add a hosted repository."}
+                ? msg("No matching tasks")
+                : msg("Connect a task source in Settings or add a hosted repository.")}
           </p>
         )}
       </div>
-      <nav aria-label="Pagination" className="flex items-center justify-center gap-1 border-t border-border/50 px-4 py-3">
-        <button className="task-page-step" aria-label="Previous page" disabled={page === 1} onClick={() => paginate(page - 1)}>
-          <ChevronLeft className="size-4" /> Previous
-        </button>
-        <span aria-current="page" aria-label={"Page " + page} className="inline-flex size-8 items-center justify-center rounded-md bg-primary text-sm font-medium text-primary-foreground">{page}</span>
-        <button className="task-page-step" aria-label="Next page" disabled={!results.some((r) => (r.data?.length ?? 0) >= 100)} onClick={() => paginate(page + 1)}>
-          Next <ChevronRight className="size-4" />
+      <nav aria-label={msg("Pagination")} className="flex items-center justify-center gap-1 border-t border-border/50 px-4 py-3">
+        <button className="task-page-step" aria-label={msg("Previous page")} disabled={page === 1} onClick={() => paginate(page - 1)}>
+          <ChevronLeft className="size-4" />{msg(" Previous")}</button>
+        <span aria-current="page" aria-label={msg("Page ") + page} className="inline-flex size-8 items-center justify-center rounded-md bg-primary text-sm font-medium text-primary-foreground">{page}</span>
+        <button className="task-page-step" aria-label={msg("Next page")} disabled={!results.some((r) => (r.data?.length ?? 0) >= 100)} onClick={() => paginate(page + 1)}>{msg("Next ")}<ChevronRight className="size-4" />
         </button>
       </nav>
       {item && <Item item={item} />}
@@ -360,7 +357,7 @@ function Item({ item }: { item: Task }) {
         <article>
           <Markdown>{item.body}</Markdown>
         </article>
-        <h3>Comments</h3>
+        <h3>{msg("Comments")}</h3>
         {comments.error && <p role="alert">{String(comments.error)}</p>}
         {comments.data?.map((c, i) => (
           <section key={i}>
@@ -370,12 +367,8 @@ function Item({ item }: { item: Task }) {
         ))}
         <footer>
           <button className="btn" onClick={() => void browse(item.url)}>
-            <ExternalLink size={14} />
-            Open in browser
-          </button>
-          <button className="btn primary" onClick={() => start(item)}>
-            Start workspace
-          </button>
+            <ExternalLink size={14} />{msg("Open in browser")}</button>
+          <button className="btn primary" onClick={() => start(item)}>{msg("Start workspace")}</button>
         </footer>
       </DialogContent>
     </Dialog>
@@ -427,13 +420,11 @@ function Issue({
       }}
     >
       <DialogContent className="task-dialog">
-        <DialogTitle>New issue</DialogTitle>
-        <label>
-          Repository
-          <SelectField
+        <DialogTitle>{msg("New issue")}</DialogTitle>
+        <label>{msg("Repository")}<SelectField
             value={id}
             onValueChange={project}
-            aria-label="Repository"
+            aria-label={msg("Repository")}
             size="xs"
             options={projects.map((p) => ({ value: p.id, label: p.name }))}
           />
@@ -441,25 +432,19 @@ function Issue({
         {["Linear", "Jira"].includes(id) && (
           <TrackerFields key={id} provider={id} change={setFields} />
         )}
-        <label>
-          Title
-          <input value={title} onChange={(e) => name(e.target.value)} />
+        <label>{msg("Title")}<input value={title} onChange={(e) => name(e.target.value)} />
         </label>
         {!["Linear", "Jira"].includes(id) && (
-          <label>
-            Labels
-            <input value={labels} onChange={(e) => label(e.target.value)} />
+          <label>{msg("Labels")}<input value={labels} onChange={(e) => label(e.target.value)} />
           </label>
         )}
         <button onClick={() => show(!preview)}>
-          {preview ? "Edit description" : "Preview description"}
+          {preview ? msg("Edit description") : msg("Preview description")}
         </button>
         {preview ? (
           <Markdown>{body}</Markdown>
         ) : (
-          <label>
-            Description
-            <textarea value={body} onChange={(e) => describe(e.target.value)} />
+          <label>{msg("Description")}<textarea value={body} onChange={(e) => describe(e.target.value)} />
           </label>
         )}
         {error && <p role="alert">{error}</p>}
@@ -474,7 +459,7 @@ function Issue({
             }
             onClick={() => void save()}
           >
-            Create issue
+            {msg("Create issue")}
           </button>
         </footer>
       </DialogContent>

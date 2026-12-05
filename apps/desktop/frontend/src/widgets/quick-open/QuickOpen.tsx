@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { useEffect, useRef, useState } from "react";
 import { useRouterStore } from "../../shared/router/hash-router";
 import { openSidebarTab } from "../right-sidebar/tabs";
@@ -84,7 +85,7 @@ export function QuickOpen({
       title: path.split("/").pop()!,
       detail: path.slice(0, Math.max(0, path.lastIndexOf("/"))),
       icon: "file" as const,
-      hint: i >= (found?.matches.length ?? 0) ? "Ignored" : "",
+      hint: i >= (found?.matches.length ?? 0) ? msg("Ignored") : "",
       run: async (split: boolean) => {
         await openSidebarTab(
           workspace,
@@ -110,14 +111,14 @@ export function QuickOpen({
   return (
     <PaletteSurface
       kind="quick"
-      title="Go to file..."
+      title={msg("Go to file...")}
       query={query}
       change={change}
       close={close}
       rows={rows}
       message={
         error ||
-        (!rows.length ? (found ? "No matching files." : "Loading files…") : "")
+        (!rows.length ? (found ? msg("No matching files.") : msg("Loading files…")) : "")
       }
     />
   );

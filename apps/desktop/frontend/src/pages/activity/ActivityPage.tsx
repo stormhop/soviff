@@ -1,3 +1,6 @@
+import { useLanguage } from "../../shared/i18n/language";
+import { currentLanguage } from "../../shared/i18n/language";
+import { msg } from "../../shared/i18n/use-translate";
 import { SelectField } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { memo, useState } from "react";
@@ -58,26 +61,28 @@ export function ApprovalButtons({
           }}
         >
           <input
-            aria-label="Your answer"
+            aria-label={msg("Your answer")}
             value={answer}
             onChange={(e) => setAnswer(e.target.value)}
           />
-          <button disabled={busy || !answer.trim()}>Submit</button>
-          <button type="button" onClick={open}>
-            Open chat
-          </button>
+          <button disabled={busy || !answer.trim()}>{msg("Submit")}</button>
+          <button type="button" onClick={open}>{msg("Open chat")}</button>
         </form>
       ) : (
-        <button disabled={busy} onClick={() => void respond("allow")}>
-          Allow
-        </button>
+        <button disabled={busy} onClick={() => void respond("allow")}>{msg("Allow")}</button>
       )}
-      <button disabled={busy} onClick={() => void respond("deny")}>
-        Deny
-      </button>
+      <button disabled={busy} onClick={() => void respond("deny")}>{msg("Deny")}</button>
     </div>
   );
 }
+function activityCopy(a: Activity) {
+  return {
+    ...a,
+    title: a.kind === "bell" ? msg(a.title) : a.title,
+    body: a.kind === "completed" || a.kind === "failed" ? msg(a.body) : a.body,
+  };
+}
+
 function category(a: Activity) {
   if (a.resolvedAt) return "Done";
   if (["question", "approval"].includes(a.kind)) return "Needs you";
@@ -111,6 +116,7 @@ const ActivityRow = memo(function ActivityRow({
   preview: () => void;
   active: boolean;
 }) {
+  useLanguage();
   const lane = category(a),
     Glyph =
       lane === "Needs you"
@@ -130,7 +136,7 @@ const ActivityRow = memo(function ActivityRow({
       data-read={Boolean(a.readAt)}
     >
       <Checkbox
-        aria-label={"Select " + a.title}
+        aria-label={msg("Select ") + a.title}
         checked={selected}
         onCheckedChange={toggle}
       />
@@ -143,7 +149,7 @@ const ActivityRow = memo(function ActivityRow({
         <small>
           <WorkspaceLabel id={a.workspaceId} /> ·{" "}
           <time dateTime={a.createdAt}>
-            {new Date(a.createdAt).toLocaleString()}
+            {new Date(a.createdAt).toLocaleString(currentLanguage())}
           </time>
         </small>
       </div>
@@ -154,7 +160,7 @@ const ActivityRow = memo(function ActivityRow({
           open={open}
         />
       ) : (
-        <button onClick={open}>Open</button>
+        <button onClick={open}>{msg("Open")}</button>
       )}
     </article>
   );
@@ -171,7 +177,7 @@ export function ActivityPage() {
     [scroll, setScroll] = useState<HTMLDivElement | null>(null);
   const workspaces = useWorkspacesStore((s) => s.byId),
     projects = useProjectsStore((s) => s.byId);
-  const rows = (query.data ?? []).filter((a) => {
+  const rows = (query.data ?? []).map(activityCopy).filter((a) => {
     const w = workspaces[a.workspaceId];
     return (
       (showRead || !a.readAt || filter === "Done") &&
@@ -188,26 +194,26 @@ export function ActivityPage() {
       <aside className="activity-list relative flex min-h-0 shrink-0 flex-col border-r border-border" style={{ width }}>
         <div className="activity-toolbar">
           <label className="activity-search"><Search size={12} />
-            <input type="search" aria-label="Search activity" placeholder="Filter activity…" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input type="search" aria-label={msg("Search activity")} placeholder={msg("Filter activity…")} value={search} onChange={(e) => setSearch(e.target.value)} />
           </label>
           <SelectField
-            aria-label="Activity status"
+            aria-label={msg("Activity status")}
             value={filter}
             onValueChange={setFilter}
             size="xs"
             options={["All", "Needs you", "To do", "Done", "Failed"].map((f) => ({
               value: f,
-              label: f,
+              label: msg(f),
             }))}
           />
         </div>
         <div className="activity-toolbar">
-          <label><Checkbox checked={showRead} onCheckedChange={(checked) => setShowRead(checked === true)} /> Show read activity</label>
-          <button className="ml-auto" onClick={() => void changeActivity("read-all")}><CheckCheck size={14} /> Mark all read</button>
+          <label><Checkbox checked={showRead} onCheckedChange={(checked) => setShowRead(checked === true)} />{msg(" Show read activity")}</label>
+          <button className="ml-auto" onClick={() => void changeActivity("read-all")}><CheckCheck size={14} />{msg(" Mark all read")}</button>
         </div>
         {selected.length > 0 && (
           <div className="activity-toolbar">
-            {selected.length} selected{" "}
+            {selected.length}{msg(" selected")}{" "}
             {(["read", "unread", "clear"] as const).map((action) => (
               <button
                 key={action}
@@ -216,7 +222,7 @@ export function ActivityPage() {
                   setSelected([]);
                 }}
               >
-                {action === "clear" ? "Clear" : "Mark as " + action}
+                {action === "clear" ? msg("Clear") : msg("Mark as ") + action}
               </button>
             ))}
           </div>
@@ -237,10 +243,10 @@ export function ActivityPage() {
               <Inbox />
               <h2>
                 {query.isPending
-                  ? "Loading activity…"
+                  ? msg("Loading activity…")
                   : filter === "All" && !search
-                    ? "You’re all caught up"
-                    : "No matching activity"}
+                    ? msg("You’re all caught up")
+                    : msg("No matching activity")}
               </h2>
             </div>
           ) : (
@@ -270,7 +276,7 @@ export function ActivityPage() {
             />
           )}
         </div>
-        <div role="separator" aria-label="Resize activity list" aria-orientation="vertical" aria-valuenow={width} aria-valuemin={320} aria-valuemax={720} tabIndex={0}
+        <div role="separator" aria-label={msg("Resize activity list")} aria-orientation="vertical" aria-valuenow={width} aria-valuemin={320} aria-valuemax={720} tabIndex={0}
           className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize touch-none"
           onKeyDown={(e) => {
             if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -296,12 +302,12 @@ export function ActivityPage() {
             </header>
             <div className="space-y-3 px-4 py-3 text-sm">
               <p className="whitespace-pre-wrap">{detail.body}</p>
-              <button onClick={() => openTarget(detail.workspaceId, detail.tabId)}>Open workspace</button>
+              <button onClick={() => openTarget(detail.workspaceId, detail.tabId)}>{msg("Open workspace")}</button>
             </div>
           </>
         ) : (
           <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
-            {rows.length ? <><SquareTerminal className="size-7" />Select an agent to view its activity</> : <><MessageSquareText className="size-7" />No activity yet.</>}
+            {rows.length ? <><SquareTerminal className="size-7" />{msg("Select an agent to view its activity")}</> : <><MessageSquareText className="size-7" />{msg("No activity yet.")}</>}
           </div>
         )}
       </section>

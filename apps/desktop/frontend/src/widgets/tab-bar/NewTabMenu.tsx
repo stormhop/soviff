@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { File, FilePlus, FolderOpen, Globe, SquareTerminal } from "lucide-react";
 import { api } from "../../shared/api/client";
@@ -61,10 +62,10 @@ export function NewTabMenu(props: NewTabMenuActions) {
     close?.();
   };
   const icons = [
-    { id: "terminal", label: "New Terminal", icon: SquareTerminal, command: "workspace-terminal", run: props.newTerminal },
-    { id: "browser", label: "New Browser Tab", icon: Globe, command: "workspace-browser", run: () => props.newBrowser() },
-    { id: "markdown", label: "New Markdown", icon: FilePlus, command: "workspace-markdown", run: props.newMarkdown },
-    { id: "open", label: "Open Markdown...", icon: FolderOpen, command: "quick-open", run: props.openMarkdown },
+    { id: "terminal", label: msg("New Terminal"), icon: SquareTerminal, command: "workspace-terminal", run: props.newTerminal },
+    { id: "browser", label: msg("New Browser Tab"), icon: Globe, command: "workspace-browser", run: () => props.newBrowser() },
+    { id: "markdown", label: msg("New Markdown"), icon: FilePlus, command: "workspace-markdown", run: props.newMarkdown },
+    { id: "open", label: msg("Open Markdown..."), icon: FolderOpen, command: "quick-open", run: props.openMarkdown },
   ];
   const submit = () => {
     const q = query.trim();
@@ -78,8 +79,8 @@ export function NewTabMenu(props: NewTabMenuActions) {
       <div className="tab-entry-omnibox relative -mx-1 -mt-1 flex items-center border-b border-border px-3 text-xs text-foreground">
         <input
           autoFocus
-          aria-label="Search open tabs, history, files, URLs, agents"
-          placeholder="Search files, URLs, agents…"
+          aria-label={msg("Search open tabs, history, files, URLs, agents")}
+          placeholder={msg("Search files, URLs, agents…")}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -98,7 +99,7 @@ export function NewTabMenu(props: NewTabMenuActions) {
           {looksLikeUrl(query) && (
             <DropdownMenuItem onSelect={() => props.newBrowser(/^https?:\/\//i.test(query.trim()) ? query.trim() : "http://" + query.trim())}>
               <Globe />
-              <span className="min-w-0 flex-1 truncate">Open {query.trim()}</span>
+              <span className="min-w-0 flex-1 truncate">{msg("Open ")}{query.trim()}</span>
             </DropdownMenuItem>
           )}
           {agentItems}
@@ -108,11 +109,11 @@ export function NewTabMenu(props: NewTabMenuActions) {
               <span className="min-w-0 flex-1 truncate">{file}</span>
             </DropdownMenuItem>
           ))}
-          {!agents.length && !files.length && !looksLikeUrl(query) && <div className="px-2 py-1.5 text-xs text-muted-foreground">No matches</div>}
+          {!agents.length && !files.length && !looksLikeUrl(query) && <div className="px-2 py-1.5 text-xs text-muted-foreground">{msg("No matches")}</div>}
         </div>
       ) : (
         <>
-          <div role="group" aria-label="New tab actions" className="flex items-center gap-0.5 px-1 pt-1.5 pb-1">
+          <div role="group" aria-label={msg("New tab actions")} className="flex items-center gap-0.5 px-1 pt-1.5 pb-1">
             {icons.map((item) => {
               const keys = formatKeys(getCommandShortcut(item.command) ?? []);
               return (

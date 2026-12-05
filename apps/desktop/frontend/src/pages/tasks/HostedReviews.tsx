@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { Checkbox } from "@/components/ui/checkbox";
 import { getReviewPreferences } from "./preferences";
 import { useVisibleReviews } from "./visible";
@@ -232,20 +233,15 @@ function CreateReview({ id }: { id: string }) {
       }}
     >
       <DialogContent className="task-dialog">
-        <DialogTitle>Create {kind}</DialogTitle>
+        <DialogTitle>{msg("Create ")}{kind}</DialogTitle>
         <div className="task-branches">
-          <label>
-            Base
-            <input value={base} onChange={(e) => setBase(e.target.value)} />
+          <label>{msg("Base")}<input value={base} onChange={(e) => setBase(e.target.value)} />
           </label>
-          <label>
-            Head
-            <input readOnly value={git.data?.branch ?? ""} />
+          <label>{msg("Head")}<input readOnly value={git.data?.branch ?? ""} />
           </label>
         </div>
         {baseReview.data && (
-          <span>
-            Stack this {kind} above {mr ? "!" : "#"}
+          <span>{msg("Stack this ")}{kind}{msg(" above ")}{mr ? "!" : "#"}
             {baseReview.data.number} · {baseReview.data.title}
           </span>
         )}
@@ -267,7 +263,7 @@ function CreateReview({ id }: { id: string }) {
                 typeof draft.title !== "string" ||
                 typeof draft.body !== "string"
               )
-                throw new Error("Invalid generated draft");
+                throw new Error(msg("Invalid generated draft"));
               name(draft.title);
               describe(draft.body);
             } catch (e) {
@@ -277,30 +273,24 @@ function CreateReview({ id }: { id: string }) {
             }
           }}
         >
-          Generate with AI
+          {msg("Generate with AI")}
         </button>
-        <label>
-          Title
-          <input value={title} onChange={(e) => name(e.target.value)} />
+        <label>{msg("Title")}<input value={title} onChange={(e) => name(e.target.value)} />
         </label>
         <button onClick={() => show(!preview)}>
-          {preview ? "Edit description" : "Preview description"}
+          {preview ? msg("Edit description") : msg("Preview description")}
         </button>
         {preview ? (
           <Markdown>{body}</Markdown>
         ) : (
-          <label>
-            Description
-            <textarea value={body} onChange={(e) => describe(e.target.value)} />
+          <label>{msg("Description")}<textarea value={body} onChange={(e) => describe(e.target.value)} />
           </label>
         )}
         <label>
           <Checkbox
             checked={draft}
             onCheckedChange={(checked) => asDraft(checked === true)}
-          />{" "}
-          Draft
-        </label>
+          />{" "}{msg("Draft")}</label>
         {error && <p role="alert">{error}</p>}
         <footer>
           <button
@@ -313,8 +303,7 @@ function CreateReview({ id }: { id: string }) {
               busy
             }
             onClick={() => void save()}
-          >
-            Push &amp; Create {kind}
+          >{msg("Push & Create ")}{kind}
           </button>
         </footer>
       </DialogContent>
