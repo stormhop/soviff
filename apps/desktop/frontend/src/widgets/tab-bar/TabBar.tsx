@@ -35,6 +35,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../shared/ui/dropdown-menu";
 import type {
@@ -62,6 +63,7 @@ type Props = {
   agents:{id:string;name:string}[];
   focused: boolean;
   createMenu: ReactNode;
+  paneMenu?: ReactNode;
   showCreate: boolean;
   onCreate: (open: boolean) => void;
   action: (action: string, tab?: Tab, value?: string) => void;
@@ -221,6 +223,7 @@ export function TabBar({
   tabs,agents,groups,
   focused,
   createMenu,
+  paneMenu,
   showCreate,
   onCreate,
   action,
@@ -299,28 +302,24 @@ export function TabBar({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">{createMenu}</DropdownMenuContent>
       </DropdownMenu>
-      <DropdownMenu>
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <button className="tab-pane-actions" aria-label={msg("Pane actions")}>
             <Ellipsis size={14} />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          {canSplit && (
-            <DropdownMenuItem onSelect={() => action("new-split")}>{msg("New split")}</DropdownMenuItem>
+        <DropdownMenuContent align="end" side="bottom" sideOffset={4}>
+          {paneMenu}
+          {paneMenu && canClosePane && <DropdownMenuSeparator />}
+          {canClosePane && (
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => action("close-pane")}
+            >
+              <X className="size-4" />
+              {msg("Close split pane")}
+            </DropdownMenuItem>
           )}
-          <DropdownMenuItem
-            disabled={!canClosePane}
-            onSelect={() => action("collapse")}
-          >
-            {msg("Collapse pane")}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!canClosePane}
-            onSelect={() => action("close-pane")}
-          >
-            {msg("Close split pane")}
-          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       {topRight && !dockOpen && <DockToggle />}

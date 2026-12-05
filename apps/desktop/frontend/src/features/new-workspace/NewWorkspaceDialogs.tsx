@@ -27,6 +27,7 @@ import type {
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useRouterStore } from "../../shared/router/hash-router";
 import { useNewWorkspaceDialog } from "../../shared/commands/new-workspace";
+import { useProvidersQuery } from "../../shared/api/query-client";
 import { api } from "../../shared/api/client";
 import {
   createWorkspace,
@@ -171,10 +172,13 @@ function Composer({
   const [run, setRun] = useState<boolean>();
   const [config, setConfig] = useState<WorkspaceHooks>();
   const [branches, setBranches] = useState<string[]>([]);
-  const [detectedAgents, setAgents] = useState<Agent[]>([]);
+  const { data: allProviders } = useProvidersQuery();
   const defaults = useSettingsStore((s) => s.settings);
-  const agents = detectedAgents.filter(
-    (agent) => !defaults.disabledAgents.includes(agent.id),
+  const agents = (allProviders || []).filter(
+    (agent) =>
+      agent.ready &&
+      ["codex", "claude", "fake"].includes(agent.kind) &&
+      !defaults.disabledAgents.includes(agent.id),
   );
   const [provider, setProvider] = useState(defaults.newWorkspaceAgent || "");
   const [chosenPermission, setPermission] = useState<string>();
@@ -223,17 +227,6 @@ function Composer({
   const agent = agents.find((a) => a.id === provider);
   const nameInput = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    api<Agent[]>("agent/providers")
-      .then((list) =>
-        setAgents(
-          list.filter(
-            (a) => a.ready && ["codex", "claude", "fake"].includes(a.kind),
-          ),
-        ),
-      )
-      .catch((e) => setError(String(e)));
-  }, []);
   useEffect(() => {
     let active = true;
     setConfig(undefined);
@@ -311,7 +304,7 @@ function Composer({
             nameInput.current.focus();
           }
         }}
-        className="nw-dialog flex max-h-[min(85vh,720px)] flex-col overflow-hidden sm:max-w-lg"
+        className="nw-dialog flex max-h-[min(85vh,720px)] flex-col overflow-hidden sm:max-w-lg data-[state=open]:[--tw-enter-scale:1]! data-[state=closed]:[--tw-exit-scale:1]!"
       >
         <DialogTitle className="text-base font-semibold">
           {t("newWorkspace.title", "New workspace")}

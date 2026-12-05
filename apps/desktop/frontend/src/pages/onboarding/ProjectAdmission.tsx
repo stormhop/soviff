@@ -2,6 +2,11 @@ import { msg } from "../../shared/i18n/use-translate";
 import { Checkbox } from "@/components/ui/checkbox";
 import { listWorkspaces } from "../../shared/api/workspaces";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
+import { useSettingsStore } from "../../entities/settings/model/settings-store";
+import type { Provider } from "../../entities/provider/model/types";
+import type { Thread } from "../../entities/session/model/types";
+import { apply, currentLayout, loadLayout, makeTab } from "../../entities/workspace-layout/model/tabs-store";
+import { queryClient, queryKeys } from "../../shared/api/query-client";
 import { openWorkspace } from "../../widgets/sidebar/ui/WorkspaceMenu";
 
 import { useEffect, useRef, useState } from "react";
@@ -444,5 +449,45 @@ export async function activateProject(project: Project) {
     layout.setActiveRepo(primary.path);
     layout.setSourceBranch("");
   }
-  openWorkspace(primary.id);
+  let chatId: string | undefined;
+  try {
+    await loadLayout(primary.id);
+    const layout = currentLayout(primary.id);
+    if (layout && layout.tabs.length === 0) {
+      const settings = useSettingsStore.getState().settings;
+      const providers = await queryClient.ensureQueryData({
+        queryKey: queryKeys.providers(),
+        queryFn: () => api<Provider[]>("agent/providers"),
+      });
+      const disabled = new Set(settings.disabledAgents);
+      const ready = providers.filter((p) => p.ready && !disabled.has(p.id));
+      const preferred =
+        ready.find((p) => p.id === settings.provider) ??
+        ready.find((p) => p.kind === "codex" || p.id === "codex") ??
+        ready[0];
+      if (preferred) {
+        const thread = await api<Thread>("chat/create", {
+          workspaceId: primary.id,
+          title: "New chat",
+          provider: preferred.id,
+        });
+        const current = currentLayout(primary.id) ?? layout;
+        apply(primary.id, {
+          type: "open",
+          tab: {
+            ...makeTab(
+              primary.id,
+              current.activeGroupId,
+              "agent-session",
+              thread.id,
+              thread.title,
+            ),
+            agentSessionAgent: preferred.id,
+          },
+        });
+        chatId = thread.id;
+      }
+    }
+  } catch {}
+  openWorkspace(primary.id, chatId);
 }

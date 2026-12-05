@@ -16,7 +16,7 @@
 .ws-project button:not(:first-child) {
   opacity: 0;
 }
-:is(.ws-project:hover, .ws-project:focus-within) button {
+:is(.ws-project:hover, .ws-project:focus-within, .ws-project[data-menu-open]) button {
   opacity: 1;
 }
 .ws-card {
