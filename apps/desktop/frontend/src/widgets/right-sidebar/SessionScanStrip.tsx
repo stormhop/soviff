@@ -1,3 +1,5 @@
+import { currentLanguage } from "../../shared/i18n/language";
+import { msg } from "../../shared/i18n/use-translate";
 import { useEffect, useState } from "react";
 import { Check, ChevronDown, LoaderCircle } from "lucide-react";
 import { AgentIcon } from "../../shared/ui/agent-icon";
@@ -10,8 +12,8 @@ export type ScanStatus = {
   agents: { agent: string; files: number; read: number }[];
 };
 
-const labels: Record<string, string> = { claude: "Claude", codex: "Codex" };
-const count = (value: number) => value.toLocaleString();
+const labels: Record<string, string> = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" };
+const count = (value: number) => value.toLocaleString(currentLanguage());
 
 export function SessionScanStrip({ status, active }: { status?: ScanStatus; active: boolean }) {
   const [open, setOpen] = useState(false);
@@ -20,9 +22,10 @@ export function SessionScanStrip({ status, active }: { status?: ScanStatus; acti
     const timer = window.setInterval(() => tick((n) => n + 1), active ? 1_000 : 30_000);
     return () => window.clearInterval(timer);
   }, [active]);
-  const settled = status && !status.settledAt.startsWith("0001");
+  const settled = status && typeof status.settledAt === "string" && !status.settledAt.startsWith("0001");
   if (!settled && !active) return null;
-  const files = status?.agents.reduce((sum, agent) => sum + agent.files, 0) ?? 0;
+  const agents = Array.isArray(status?.agents) ? status.agents : [];
+  const files = agents.reduce((sum, agent) => sum + agent.files, 0);
   return (
     <div className={"shrink-0 border-b border-sidebar-border" + (open ? " bg-sidebar-accent/35" : "")}>
       <button
@@ -38,11 +41,10 @@ export function SessionScanStrip({ status, active }: { status?: ScanStatus; acti
         )}
         <span className="min-w-0 truncate">
           {active ? (
-            <>
-              Scanning <span className="font-medium text-foreground">{count(files)} files</span>
+            <>{msg("Scanning ")}<span className="font-medium text-foreground">{count(files)}{msg(" files")}</span>
             </>
           ) : (
-            "History refreshed"
+            msg("History refreshed")
           )}
         </span>
         <span className="ml-auto shrink-0">{settled && !active ? timeAgo(status!.settledAt) : ""}</span>
@@ -50,7 +52,7 @@ export function SessionScanStrip({ status, active }: { status?: ScanStatus; acti
       </button>
       {open && status && (
         <div role="list" className="py-1">
-          {status.agents.map((agent) => {
+          {agents.map((agent) => {
             const complete = agent.files > 0 && agent.read === agent.files && !active;
             return (
               <div key={agent.agent} role="listitem" className="px-3 py-1.5 text-xs">
@@ -60,7 +62,7 @@ export function SessionScanStrip({ status, active }: { status?: ScanStatus; acti
                   <span className="ml-auto shrink-0 text-2xs text-muted-foreground tabular-nums">
                     {agent.files > 0
                       ? count(agent.read) + " / " + count(agent.files)
-                      : count(agent.files) + (agent.files === 1 ? " file" : " files")}
+                      : count(agent.files) + (agent.files === 1 ? msg(" file") : msg(" files"))}
                   </span>
                   <span className="flex size-3.5 shrink-0 items-center justify-center">
                     {complete ? (
@@ -74,7 +76,7 @@ export function SessionScanStrip({ status, active }: { status?: ScanStatus; acti
                   {agent.files > 0 && (
                     <Progress
                       value={(agent.read / agent.files) * 100}
-                      aria-label={(labels[agent.agent] ?? agent.agent) + ": " + agent.read + " of " + agent.files + " history candidates checked"}
+                      aria-label={(labels[agent.agent] ?? agent.agent) + ": " + agent.read + msg(" of ") + agent.files + msg(" history candidates checked")}
                       className="h-1"
                     />
                   )}

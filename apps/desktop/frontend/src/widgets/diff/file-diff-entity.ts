@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 const PREFIX = "file:";
 const SEPARATOR = "::";
 
@@ -40,14 +41,14 @@ export function fileDiffScopeLabel(entity: string) {
       .split("..")
       .map((ref) => ref.slice(0, 7))
       .join("..");
-  if (scope === "diff:staged") return "Staged";
-  if (scope === "diff:unstaged") return "Working tree";
+  if (scope === "diff:staged") return msg("Staged");
+  if (scope === "diff:unstaged") return msg("Working tree");
   if (scope.startsWith("diff:all:") || scope.startsWith("diff:base:"))
-    return "Working changes vs " + scope.slice(scope.indexOf(":", 5) + 1).replace(/^origin\//, "");
+    return msg("Working changes vs ") + scope.slice(scope.indexOf(":", 5) + 1).replace(/^origin\//, "");
   if (scope.startsWith("diff:branch:"))
-    return "vs " + scope.slice("diff:branch:".length).replace(/^origin\//, "");
+    return msg("vs ") + scope.slice("diff:branch:".length).replace(/^origin\//, "");
   if (scope.startsWith("diff:commit:")) return scope.slice("diff:commit:".length, "diff:commit:".length + 7);
-  return "Working changes";
+  return msg("Working changes");
 }
 
 export function fileDiffHeaderSuffix(entity: string) {

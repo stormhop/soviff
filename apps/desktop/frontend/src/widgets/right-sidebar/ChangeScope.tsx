@@ -1,3 +1,5 @@
+import { currentLanguage } from "../../shared/i18n/language";
+import { msg } from "../../shared/i18n/use-translate";
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronsUpDown, GitGraph, X } from "lucide-react";
 import { Button } from "../../shared/ui/button";
@@ -51,11 +53,11 @@ export function scopeKey(scope: ChangeScope) {
 }
 
 export function fileCount(count: number) {
-  return count === 1 ? "1 file" : count + " files";
+  return msg("{{count}} files", { count, defaultValue_one: "{{count}} file" });
 }
 
 function commitCount(count: number) {
-  return count === 1 ? "1 commit" : count + " commits";
+  return msg("{{count}} commits", { count, defaultValue_one: "{{count}} commit" });
 }
 
 export function allScopeDetail(files: number, commitsAhead: number) {
@@ -63,10 +65,10 @@ export function allScopeDetail(files: number, commitsAhead: number) {
 }
 
 export function uncommittedScopeDetail(files: number) {
-  return files > 0 ? fileCount(files) : "None";
+  return files > 0 ? fileCount(files) : msg("None");
 }
 
-const relative = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
 const units: [Intl.RelativeTimeFormatUnit, number][] = [
   ["year", 31536000000],
   ["month", 2592000000],
@@ -80,8 +82,8 @@ export function formatGitHistoryAge(timestamp: number, now = Date.now()) {
   if (!Number.isFinite(timestamp) || timestamp <= 0) return "";
   const delta = timestamp - now;
   for (const [unit, size] of units)
-    if (Math.abs(delta) >= size) return relative.format(Math.round(delta / size), unit);
-  return relative.format(Math.round(delta / 1000), "second");
+    if (Math.abs(delta) >= size) return new Intl.RelativeTimeFormat(currentLanguage(), { numeric: "auto" }).format(Math.round(delta / size), unit);
+  return new Intl.RelativeTimeFormat(currentLanguage(), { numeric: "auto" }).format(Math.round(delta / 1000), "second");
 }
 
 export function commitMetaLine(item: GitHistoryItem, now = Date.now()) {
@@ -188,7 +190,7 @@ function ChangeScopeMenuContent({
       }}
     >
       <DropdownMenuItem onSelect={changeBase}>
-        <span className="flex-1 truncate">Compare to {base || "HEAD"}</span>
+        <span className="flex-1 truncate">{msg("Compare to ")}{base || msg("HEAD")}</span>
         <ChevronsUpDown className="size-3 text-muted-foreground" />
       </DropdownMenuItem>
       <DropdownMenuSeparator />
@@ -204,13 +206,13 @@ function ChangeScopeMenuContent({
         }}
       >
         <DropdownMenuRadioItem value="all" className="items-start">
-          <ScopeItemText title="All changes" detail={allDetail} />
+          <ScopeItemText title={msg("All changes")} detail={allDetail} />
         </DropdownMenuRadioItem>
         <DropdownMenuRadioItem value="uncommitted" className="items-start">
-          <ScopeItemText title="Uncommitted" detail={uncommittedDetail} />
+          <ScopeItemText title={msg("Uncommitted")} detail={uncommittedDetail} />
         </DropdownMenuRadioItem>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>{history?.branch ? "Commits on this branch" : "Recent commits"}</DropdownMenuLabel>
+        <DropdownMenuLabel>{history?.branch ? msg("Commits on this branch") : msg("Recent commits")}</DropdownMenuLabel>
         {commits.length > COMMIT_FILTER_THRESHOLD || query.length > 0 ? (
           <div className="px-1.5 pb-1">
             <input
@@ -221,8 +223,8 @@ function ChangeScopeMenuContent({
               onKeyDown={(event) => {
                 if (event.key !== "Escape" && event.key !== "Tab") event.stopPropagation();
               }}
-              placeholder="Filter commits"
-              aria-label="Filter commits"
+              placeholder={msg("Filter commits")}
+              aria-label={msg("Filter commits")}
               className="h-6 w-full rounded-md border border-input bg-transparent px-2 text-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring"
             />
           </div>
@@ -243,25 +245,23 @@ function ChangeScopeMenuContent({
               onRetry();
             }}
           >
-            Retry
+            {msg("Retry")}
           </DropdownMenuItem>
         </div>
       ) : visible.length === 0 ? (
         <div className="px-2.5 py-1 text-xs text-muted-foreground">
           {!history
-            ? "Loading commits…"
+            ? msg("Loading commits…")
             : query.trim()
-              ? "No matching commits"
+              ? msg("No matching commits")
               : history.branch
-                ? "No commits on this branch yet"
-                : "No commits yet"}
+                ? msg("No commits on this branch yet")
+                : msg("No commits yet")}
         </div>
       ) : null}
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={onOpenGitGraph}>
-        <GitGraph className="size-3.5 text-muted-foreground" />
-        Older history in Git Graph
-      </DropdownMenuItem>
+        <GitGraph className="size-3.5 text-muted-foreground" />{msg("Older history in Git Graph")}</DropdownMenuItem>
     </DropdownMenuContent>
   );
 }
@@ -303,8 +303,8 @@ export function ChangeScopeBar({
     scope.kind === "commit"
       ? scope.commit.subject
       : scope.kind === "uncommitted"
-        ? "Uncommitted"
-        : "All changes";
+        ? msg("Uncommitted")
+        : msg("All changes");
   const meta = scope.kind === "commit" ? commitMetaLine(scope.commit) : null;
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -343,7 +343,7 @@ export function ChangeScopeBar({
                       variant="ghost"
                       size="icon-xs"
                       className="-ml-1 size-5 shrink-0"
-                      aria-label="Show all changes"
+                      aria-label={msg("Show all changes")}
                       onClick={() => {
                         trigger.current?.focus();
                         onScopeChange(ALL_CHANGES);
@@ -352,7 +352,7 @@ export function ChangeScopeBar({
                       <X className="size-3" />
                     </Button>
                   </TooltipTrigger>
-                  <TooltipContent>Show all changes</TooltipContent>
+                  <TooltipContent>{msg("Show all changes")}</TooltipContent>
                 </Tooltip>
               </span>
             ) : null}

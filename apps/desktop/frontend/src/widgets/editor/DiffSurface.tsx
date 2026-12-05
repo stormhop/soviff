@@ -8,7 +8,7 @@ export function DiffSurface({
   path,
   split,
   onNote,
-  whitespace = false,
+  whitespace: whitespaceOverride,
   hunks,
   notes,
   fit = false,
@@ -50,6 +50,7 @@ export function DiffSurface({
   const pinned = useRef(notes);
   pinned.current = notes;
   const settings = useSettingsStore((s) => s.settings);
+  const whitespace = whitespaceOverride ?? settings.diffShowWhitespace;
   const collapse = collapseUnchanged ?? settings.collapseUnchanged;
   useEffect(() => {
     const node = host.current!;

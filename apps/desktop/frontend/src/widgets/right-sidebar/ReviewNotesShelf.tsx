@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Copy, MessageSquare, MoreHorizontal, Trash2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -54,27 +55,24 @@ export function ReviewNotesShelf({
     <div className="scm-notes">
       <div className="scm-notes-header">
         <button aria-expanded={expanded} onClick={() => onExpand(!expanded)}>
-          <MessageSquare />
-          Notes <span>{notes.length}</span>
+          <MessageSquare />{msg("Notes ")}<span>{notes.length}</span>
           {expanded ? <ChevronDown /> : <ChevronRight />}
         </button>
         <button
-          aria-label="Copy all notes to clipboard"
+          aria-label={msg("Copy all notes to clipboard")}
           onClick={() => void copyText(formatNotes(notes)).catch(fail)}
         >
           <Copy />
         </button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button aria-label="More note actions">
+            <button aria-label={msg("More note actions")}>
               <MoreHorizontal />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => setClear([...notes])}>
-              <Trash2 />
-              Clear all notes…
-            </DropdownMenuItem>
+              <Trash2 />{msg("Clear all notes…")}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -101,7 +99,7 @@ export function ReviewNotesShelf({
                 <span>{note.body}</span>
               </button>
               <button
-                aria-label={"Delete note on " + note.path + " line " + note.start}
+                aria-label={msg("Delete note on ") + note.path + msg(" line ") + note.start}
                 onClick={() => void remove([note])}
               >
                 <Trash2 />
@@ -117,15 +115,11 @@ export function ReviewNotesShelf({
         }}
       >
         <DialogContent size="form">
-          <DialogTitle>Clear all notes?</DialogTitle>
-          <DialogDescription>Remove {clear?.length} review notes from this workspace.</DialogDescription>
+          <DialogTitle>{msg("Clear all notes?")}</DialogTitle>
+          <DialogDescription>{msg("Remove ")}{clear?.length}{msg(" review notes from this workspace.")}</DialogDescription>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setClear(undefined)}>
-              Cancel
-            </Button>
-            <Button variant="destructive" onClick={() => clear && void remove(clear)}>
-              Clear notes
-            </Button>
+            <Button variant="outline" onClick={() => setClear(undefined)}>{msg("Cancel")}</Button>
+            <Button variant="destructive" onClick={() => clear && void remove(clear)}>{msg("Clear notes")}</Button>
           </div>
         </DialogContent>
       </Dialog>

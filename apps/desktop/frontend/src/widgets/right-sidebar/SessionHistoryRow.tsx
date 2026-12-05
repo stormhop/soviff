@@ -1,3 +1,5 @@
+import { currentLanguage } from "../../shared/i18n/language";
+import { msg } from "../../shared/i18n/use-translate";
 import { useId, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -105,20 +107,20 @@ export function SessionHistoryRow({
   });
   const latest = splitLatest(row.latestMessage || row.preview);
   const folderWorkspace = workspace?.kind === "folder";
-  const resumeLabel = folderWorkspace ? "Resume in Folder" : "Resume in Worktree";
+  const resumeLabel = folderWorkspace ? msg("Resume in Folder") : msg("Resume in Worktree");
   const showWorktree = status !== "missing" || Boolean(row.folder);
   const worktreeLine = showWorktree && !(scope === "workspace" && status === "current");
   const statusBadge =
     status === "current"
       ? folderWorkspace
-        ? "Current folder"
-        : "Current worktree"
+        ? msg("Current folder")
+        : msg("Current worktree")
       : status === "archived"
         ? folderWorkspace
-          ? "Archived folder"
-          : "Archived worktree"
+          ? msg("Archived folder")
+          : msg("Archived worktree")
         : status === "missing"
-          ? "No worktree"
+          ? msg("No worktree")
           : "";
   const worktreeName = workspace?.branch || workspace?.displayName || row.folder.split(/[\\/]/).filter(Boolean).at(-1) || row.folder;
   const firstPrompt = preview.data?.firstPrompt || row.preview;
@@ -148,14 +150,12 @@ export function SessionHistoryRow({
       <>
         {originalPane && onJumpToPane && (
           <Item onSelect={onJumpToPane}>
-            <LocateFixed className="size-3.5" />
-            Jump to Original Pane
-          </Item>
+            <LocateFixed className="size-3.5" />{msg("Jump to Original Pane")}</Item>
         )}
         {status !== "current" && (
           <Item disabled={!onJumpToWorktree} onSelect={onJumpToWorktree}>
             <FolderOpen className="size-3.5" />
-            {folderWorkspace ? "Jump to Folder" : "Jump to Worktree"}
+            {folderWorkspace ? msg("Jump to Folder") : msg("Jump to Worktree")}
           </Item>
         )}
         <Item disabled={busy || !canResume} onSelect={resume}>
@@ -164,33 +164,26 @@ export function SessionHistoryRow({
         </Item>
         {onResumeInNewChat && (
           <Item disabled={busy || missing || !row.hasMessages} onSelect={onResumeInNewChat}>
-            <MessagesSquare className="size-3.5" />
-            Resume in New Chat
-          </Item>
+            <MessagesSquare className="size-3.5" />{msg("Resume in New Chat")}</Item>
         )}
         {onResumeInTerminal && (
           <Item disabled={busy} onSelect={onResumeInTerminal}>
-            <SquareTerminal className="size-3.5" />
-            Resume in New Terminal
-          </Item>
+            <SquareTerminal className="size-3.5" />{msg("Resume in New Terminal")}</Item>
         )}
         {command && (
-          <Item onSelect={() => copy(command, "Resume command")}>
-            <Copy className="size-3.5" />
-            Copy Resume Command
-          </Item>
+          <Item onSelect={() => copy(command, msg("Resume command"))}>
+            <Copy className="size-3.5" />{msg("Copy Resume Command")}</Item>
         )}
         {providers.length > 0 && (
           <>
             <Separator />
             <Sub>
               <Trigger disabled={busy || missing || !row.hasMessages}>
-                <MessageSquarePlus className="size-3.5" />
-                Hand off to agent
-              </Trigger>
+                <MessageSquarePlus className="size-3.5" />{msg("Hand off to agent")}</Trigger>
               <Content>
                 {providers.map((p) => (
                   <Item key={p.id} onSelect={() => onHandoff(p.id)}>
+                    <AgentIcon agent={p.name.toLowerCase().includes("antigravity") ? "antigravity" : p.id} />
                     {p.name}
                   </Item>
                 ))}
@@ -200,27 +193,19 @@ export function SessionHistoryRow({
         )}
         <Separator />
         <Item disabled={!row.hasMessages} onSelect={() => setReading(true)}>
-          <FileJson className="size-3.5" />
-          Open Log
-        </Item>
+          <FileJson className="size-3.5" />{msg("Open Log")}</Item>
         <Separator />
-        <Item onSelect={() => copy(id, "Session ID")}>
-          <Copy className="size-3.5" />
-          Copy Session ID
-        </Item>
+        <Item onSelect={() => copy(id, msg("Session ID"))}>
+          <Copy className="size-3.5" />{msg("Copy Session ID")}</Item>
         {raw?.path && (
-          <Item onSelect={() => copy(raw.path, "Log path")}>
-            <Copy className="size-3.5" />
-            Copy Log Path
-          </Item>
+          <Item onSelect={() => copy(raw.path, msg("Log path"))}>
+            <Copy className="size-3.5" />{msg("Copy Log Path")}</Item>
         )}
         {onDelete && (
           <>
             <Separator />
             <Item variant="destructive" onSelect={onDelete}>
-              <Trash2 className="size-3.5" />
-              Delete
-            </Item>
+              <Trash2 className="size-3.5" />{msg("Delete")}</Item>
           </>
         )}
       </>
@@ -268,11 +253,11 @@ export function SessionHistoryRow({
             <div className="flex shrink-0 items-center gap-1">
               <div className={hoverGroup}>
                 {originalPane && onJumpToPane && (
-                  <Hint label="Jump to Original Pane">
+                  <Hint label={msg("Jump to Original Pane")}>
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      aria-label={"Open original " + row.title}
+                      aria-label={msg("Open original ") + row.title}
                       onClick={onJumpToPane}
                     >
                       <LocateFixed className="size-3.5" />
@@ -294,18 +279,18 @@ export function SessionHistoryRow({
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={"Hand off " + row.title + " to agent"}
+                    aria-label={msg("Hand off ") + row.title + msg(" to agent")}
                     disabled={busy || missing || !row.hasMessages}
                   >
                     <MessageSquarePlus className="size-3.5" />
                   </Button>,
                 )}
               </div>
-              <Hint label={expanded ? "Hide session details" : "Show session details"}>
+              <Hint label={expanded ? msg("Hide session details") : msg("Show session details")}>
                 <Button
                   variant="ghost"
                   size="icon-xs"
-                  aria-label={agentLabel + " session details"}
+                  aria-label={agentLabel + msg(" session details")}
                   aria-controls={detailsId}
                   aria-expanded={expanded}
                   onClick={onToggle}
@@ -314,9 +299,9 @@ export function SessionHistoryRow({
                 </Button>
               </Hint>
               <Menu.DropdownMenu>
-                <Hint label="More Actions">
+                <Hint label={msg("More Actions")}>
                   <Menu.DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon-xs" aria-label={"Actions for " + row.title}>
+                    <Button variant="ghost" size="icon-xs" aria-label={msg("Actions for ") + row.title}>
                       <MoreHorizontal className="size-3.5" />
                     </Button>
                   </Menu.DropdownMenuTrigger>
@@ -338,7 +323,7 @@ export function SessionHistoryRow({
                   </span>
                 </>
               ) : (
-                "No conversation preview available"
+                msg("No conversation preview available")
               )}
             </div>
           )}
@@ -347,10 +332,10 @@ export function SessionHistoryRow({
               <AgentIcon agent={row.agent} />
             </span>
             <div className="flex min-w-0 items-center gap-1.5">
-              <span className="min-w-0 shrink-[2] truncate">{agentLabel}</span>
-              {raw && <span className="shrink-0 tabular-nums">Messages: {raw.messages}</span>}
+              <span className="shrink-0 whitespace-nowrap">{agentLabel}</span>
+              {raw && <span className="shrink-0 tabular-nums">{msg("Messages: ")}{raw.messages}</span>}
               <span className="shrink-0 text-muted-foreground/55">·</span>
-              <Hint label={new Date(row.when).toLocaleString()}>
+              <Hint label={new Date(row.when).toLocaleString(currentLanguage())}>
                 <time className="shrink-0 tabular-nums" dateTime={row.when}>
                   {age}
                 </time>
@@ -358,7 +343,7 @@ export function SessionHistoryRow({
               {model && (
                 <>
                   <span className="shrink-0 text-muted-foreground/55">·</span>
-                  <span className="min-w-0 truncate">{model}</span>
+                  <span className="min-w-0 flex-1 truncate">{model}</span>
                 </>
               )}
             </div>
@@ -384,7 +369,7 @@ export function SessionHistoryRow({
               data-session-details=""
               className="mt-2 min-w-0 cursor-default overflow-hidden rounded-lg border border-sidebar-border/80 bg-background/50 shadow-xs"
               role="region"
-              aria-label="Session details"
+              aria-label={msg("Session details")}
             >
               <div className="flex flex-wrap items-center gap-1.5 border-b border-sidebar-border/80 bg-sidebar-accent/15 px-3 py-2">
                 <Button size="xs" className={detailButton} disabled={busy || !canResume} onClick={resume}>
@@ -399,9 +384,7 @@ export function SessionHistoryRow({
                     disabled={busy}
                     onClick={onResumeInTerminal}
                   >
-                    <SquareTerminal className="size-3.5" />
-                    Resume in New Terminal
-                  </Button>
+                    <SquareTerminal className="size-3.5" />{msg("Resume in New Terminal")}</Button>
                 )}
                 {onResumeInNewChat && (
                   <Button
@@ -411,9 +394,7 @@ export function SessionHistoryRow({
                     disabled={busy || !row.hasMessages}
                     onClick={onResumeInNewChat}
                   >
-                    <MessageSquarePlus className="size-3.5" />
-                    Resume in New Chat
-                  </Button>
+                    <MessageSquarePlus className="size-3.5" />{msg("Resume in New Chat")}</Button>
                 )}
                 {handoffMenu(
                   <Button
@@ -422,9 +403,7 @@ export function SessionHistoryRow({
                     className={detailButton}
                     disabled={busy || missing || !row.hasMessages}
                   >
-                    <MessageSquarePlus className="size-3.5" />
-                    Hand off to agent
-                  </Button>,
+                    <MessageSquarePlus className="size-3.5" />{msg("Hand off to agent")}</Button>,
                 )}
                 {row.hasMessages && (
                   <Button
@@ -433,9 +412,7 @@ export function SessionHistoryRow({
                     className={detailButton + " text-muted-foreground"}
                     onClick={() => setReading(true)}
                   >
-                    <FileJson className="size-3.5" />
-                    View Log
-                  </Button>
+                    <FileJson className="size-3.5" />{msg("View Log")}</Button>
                 )}
               </div>
               <div className="min-w-0 space-y-3 p-3">
@@ -444,19 +421,17 @@ export function SessionHistoryRow({
                     <section className="space-y-1.5">
                       <div className={sectionLabel}>
                         <TextCursorInput className="size-3 text-muted-foreground/80" />
-                        <span>First prompt</span>
+                        <span>{msg("First prompt")}</span>
                       </div>
                       <div className="rounded-md border border-border/70 bg-foreground/[0.04] px-2.5 py-2">
                         <div className="mb-1 flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-                            You
-                          </span>
+                          <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">{msg("You")}</span>
                           <Button
                             size="xs"
                             variant="ghost"
                             className="h-6 shrink-0 gap-1 px-1.5 text-[10px] text-muted-foreground"
                             disabled={!firstPrompt}
-                            aria-label="Copy first prompt"
+                            aria-label={msg("Copy first prompt")}
                             onClick={() => {
                               copy(firstPrompt, "First prompt");
                               setCopied(true);
@@ -464,18 +439,18 @@ export function SessionHistoryRow({
                             }}
                           >
                             {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-                            {copied ? "Copied" : "Copy"}
+                            {copied ? msg("Copied") : msg("Copy")}
                           </Button>
                         </div>
                         <p className="scrollbar-sleek max-h-48 select-text overflow-y-auto whitespace-pre-wrap text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]">
-                          {firstPrompt || (preview.isLoading ? "Loading first prompt…" : "No first prompt available")}
+                          {firstPrompt || (preview.isLoading ? msg("Loading first prompt…") : msg("No first prompt available"))}
                         </p>
                       </div>
                     </section>
                     <section className="space-y-1.5">
                       <div className={sectionLabel}>
                         <MessageSquare className="size-3 text-muted-foreground/80" />
-                        <span>Latest turns</span>
+                        <span>{msg("Latest turns")}</span>
                       </div>
                       {turns.length ? (
                         <div className="space-y-1.5">
@@ -503,15 +478,13 @@ export function SessionHistoryRow({
                         </p>
                       ) : (
                         <div className="rounded-md border border-dashed border-sidebar-border/80 px-2.5 py-2 text-[11px] leading-4 text-muted-foreground">
-                          {preview.isLoading ? "Loading…" : "No conversation preview available"}
+                          {preview.isLoading ? msg("Loading…") : msg("No conversation preview available")}
                         </div>
                       )}
                     </section>
                   </>
                 ) : (
-                  <div className="rounded-md border border-dashed border-sidebar-border/80 px-2.5 py-2 text-[11px] leading-4 text-muted-foreground">
-                    No conversation preview available
-                  </div>
+                  <div className="rounded-md border border-dashed border-sidebar-border/80 px-2.5 py-2 text-[11px] leading-4 text-muted-foreground">{msg("No conversation preview available")}</div>
                 )}
                 {worktreeLine && (
                   <section className="space-y-1.5">
@@ -521,7 +494,7 @@ export function SessionHistoryRow({
                       ) : (
                         <FolderGit2 className="size-3 text-muted-foreground/80" />
                       )}
-                      <span>{folderWorkspace ? "Folder" : "Worktree"}</span>
+                      <span>{folderWorkspace ? msg("Folder") : msg("Worktree")}</span>
                     </div>
                     <div className="grid min-w-0 gap-1 text-[11px] leading-4">
                       <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -565,11 +538,11 @@ export function SessionHistoryRow({
 
 function roleLabel(value: string) {
   const role = value.toLowerCase();
-  if (role === "user" || role === "you") return "You";
-  if (role === "assistant" || role === "agent") return "Agent";
-  if (role === "tool") return "Tool";
-  if (role === "system") return "System";
-  return "Session";
+  if (role === "user" || role === "you") return msg("You");
+  if (role === "assistant" || role === "agent") return msg("Agent");
+  if (role === "tool") return msg("Tool");
+  if (role === "system") return msg("System");
+  return msg("Session");
 }
 
 function splitLatest(value?: string) {
@@ -580,16 +553,16 @@ function splitLatest(value?: string) {
 
 export function timeAgo(iso: string, now = Date.now()) {
   const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return "Unknown time";
+  if (!Number.isFinite(t)) return msg("Unknown time");
   const diff = now - t;
-  if (diff < 60_000) return "Just now";
+  if (diff < 60_000) return msg("Just now");
   const minutes = Math.floor(diff / 60_000);
-  if (minutes < 60) return minutes + "m ago";
+  if (minutes < 60) return minutes + msg("m ago");
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return hours + "h ago";
+  if (hours < 24) return hours + msg("h ago");
   const days = Math.floor(hours / 24);
-  if (days < 30) return days + "d ago";
+  if (days < 30) return days + msg("d ago");
   const months = Math.floor(days / 30);
-  if (months < 12) return months + "mo ago";
-  return Math.floor(months / 12) + "y ago";
+  if (months < 12) return months + msg("mo ago");
+  return Math.floor(months / 12) + msg("y ago");
 }

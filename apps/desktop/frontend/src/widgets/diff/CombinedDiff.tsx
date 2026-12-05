@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -66,7 +67,7 @@ export default function CombinedDiff({
   const [ref, base] = useState(""),
     [wideTree, showWideTree] = useState(true),
     [compactTree, showCompactTree] = useState(false),
-    [compactSplit, setCompactSplit] = useState(false),
+    [compactSplit, setCompactSplit] = useState<boolean>(),
     [compact, setCompact] = useState(false),
     [closed, folders] = useState(new Set<string>()),
     [collapsed, collapse] = useState(
@@ -75,7 +76,6 @@ export default function CombinedDiff({
     [width, resize] = useState(
       Number(localStorage.getItem("diff-tree-width")) || 170,
     ),
-    [whitespace, spaces] = useState(false),
     [error, fail] = useState(""),
     [sending, sendBusy] = useState(false);
   const host = useRef<HTMLDivElement>(null),
@@ -83,6 +83,7 @@ export default function CombinedDiff({
   const qc = useQueryClient(),
     settings = useSettingsStore((s) => s.settings),
     threads = useThreadsStore((s) => s.threadsById);
+  const whitespace = settings.diffShowWhitespace;
   const container = useRef<HTMLElement>(null);
   useEffect(() => {
     const node = container.current!;
@@ -94,7 +95,7 @@ export default function CombinedDiff({
   }, []);
   const tree = compact ? compactTree : wideTree;
   const show = compact ? showCompactTree : showWideTree;
-  const split = compact ? compactSplit : settings.reviewLayout === "split";
+  const split = compact && compactSplit !== undefined ? compactSplit : settings.reviewLayout === "split";
   const files = useQuery({
     queryKey: ["combined-diff", ws, entity, "files"],
     queryFn: ({ signal }) =>
@@ -210,7 +211,7 @@ export default function CombinedDiff({
       if (target.startsWith("new:")) {
         const t = await api<Thread>("chat/create", {
           workspaceId: ws,
-          title: "Review notes",
+          title: msg("Review notes"),
           provider: target.slice(4),
         });
         id = t.id;
@@ -223,7 +224,7 @@ export default function CombinedDiff({
         attachments: [
           {
             kind: "review_comments",
-            label: "Review comments",
+            label: msg("Review comments"),
             content: formatNotes(prepared),
           },
         ],
@@ -263,9 +264,9 @@ export default function CombinedDiff({
     <section className="combined-diff" ref={container}>
       <header className="combined-toolbar flex shrink-0 items-center justify-between gap-3 border-b border-border bg-background/50 px-3 py-1.5">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Hint label="Toggle file tree">
+          <Hint label={msg("Toggle file tree")}>
             <button
-              aria-label="Toggle file tree"
+              aria-label={msg("Toggle file tree")}
               aria-pressed={tree}
               onClick={() => show(!tree)}
             >
@@ -273,14 +274,13 @@ export default function CombinedDiff({
             </button>
           </Hint>
           <span className="min-w-0 truncate text-xs text-muted-foreground">
-            {files.data?.length ?? "…"} changed{" "}
-            {files.data?.length === 1 ? "file" : "files"}
+            {files.data?.length ?? "…"}{msg(" changed")}{" "}
+            {files.data?.length === 1 ? msg("file") : msg("files")}
           </span>
           {openNotes.length > 0 && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
-                <Button size="send-notes-sm" aria-label="Send notes to" disabled={sending}>
-                  Send {openNotes.length}
+                <Button size="send-notes-sm" aria-label={msg("Send notes to")} disabled={sending}>{msg("Send ")}{openNotes.length}
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="min-w-[220px]">
@@ -288,7 +288,7 @@ export default function CombinedDiff({
                   <DropdownMenuItem key={t.id} onSelect={() => void send(t.id)}>{t.title}</DropdownMenuItem>
                 ))}
                 {agents.map((a) => (
-                  <DropdownMenuItem key={a.id} onSelect={() => void send("new:" + a.id)}>New chat ▸ {a.name}</DropdownMenuItem>
+                  <DropdownMenuItem key={a.id} onSelect={() => void send("new:" + a.id)}>{msg("New chat ▸ ")}{a.name}</DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
@@ -308,22 +308,22 @@ export default function CombinedDiff({
           >
             {files.data?.length &&
             files.data.every((f) => collapsed.has(f.path))
-              ? "Expand All"
-              : "Collapse All"}
+              ? msg("Expand All")
+              : msg("Collapse All")}
           </button>
           <button
             className="rounded border border-border px-2 py-0.5 text-center text-xs text-muted-foreground hover:text-foreground"
-            aria-label="Diff layout"
+            aria-label={msg("Diff layout")}
             onClick={() => {
               if (compact) setCompactSplit(!split);
               else void useSettingsStore.getState().updateSettings({ reviewLayout: split ? "unified" : "split" });
             }}
           >
-            {split ? "Inline" : "Side by Side"}
+            {split ? msg("Inline") : msg("Side by Side")}
           </button>
           <button
             className="combined-pref"
-            aria-label="Word wrap"
+            aria-label={msg("Word wrap")}
             aria-pressed={settings.wrapLines}
             onClick={() =>
               void useSettingsStore
@@ -332,21 +332,21 @@ export default function CombinedDiff({
             }
           >
             <WrapText size={14} />
-            <span>Wrap {settings.wrapLines ? "On" : "Off"}</span>
+            <span>{msg("Wrap ")}{settings.wrapLines ? msg("On") : msg("Off")}</span>
           </button>
           <button
             className="combined-pref"
-            aria-label="Whitespace"
+            aria-label={msg("Whitespace")}
             aria-pressed={whitespace}
-            onClick={() => spaces(!whitespace)}
+            onClick={() => void useSettingsStore.getState().updateSettings({ diffShowWhitespace: !whitespace })}
           >
             <Space size={14} />
-            <span>Whitespace {whitespace ? "On" : "Off"}</span>
+            <span>{msg("Whitespace ")}{whitespace ? msg("On") : msg("Off")}</span>
           </button>
           <Popover open={optionsOpen} onOpenChange={setOptionsOpen}>
             <PopoverTrigger asChild>
               <button
-                aria-label="Diff options"
+                aria-label={msg("Diff options")}
                 className="text-muted-foreground"
               >
                 <Settings2 size={14} />
@@ -354,7 +354,7 @@ export default function CombinedDiff({
             </PopoverTrigger>
             <PopoverContent align="end" className="grid w-56 gap-2 p-3 text-xs">
               <SelectField
-                aria-label="Comparison"
+                aria-label={msg("Comparison")}
                 value={entity}
                 onValueChange={setEntity}
                 size="xs"
@@ -363,18 +363,18 @@ export default function CombinedDiff({
                 )}
               />
               <SelectField
-                aria-label="Revision type"
+                aria-label={msg("Revision type")}
                 value={refType}
                 onValueChange={chooseRefType}
                 size="xs"
                 options={[
-                  { value: "commit", label: "Commit" },
-                  { value: "base", label: "Base ref" },
+                  { value: "commit", label: msg("Commit") },
+                  { value: "base", label: msg("Base ref") },
                 ]}
               />
               <input
-                aria-label="Compare revision"
-                placeholder="Commit or base..head"
+                aria-label={msg("Compare revision")}
+                placeholder={msg("Commit or base..head")}
                 value={ref}
                 onChange={(e) => base(e.target.value)}
                 onKeyDown={(e) => {
@@ -396,9 +396,7 @@ export default function CombinedDiff({
                       .getState()
                       .updateSettings({ collapseUnchanged: checked === true })
                   }
-                />
-                Collapse unchanged
-              </label>
+                />{msg("Collapse unchanged")}</label>
             </PopoverContent>
           </Popover>
         </div>
@@ -441,7 +439,7 @@ export default function CombinedDiff({
               className="diff-divider"
               tabIndex={0}
               role="separator"
-              aria-label="File tree width"
+              aria-label={msg("File tree width")}
               aria-orientation="vertical"
               aria-valuenow={width}
               onKeyDown={(e) => {

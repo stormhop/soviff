@@ -60,3 +60,35 @@ it("renders hosted review details and sends failed logs in one agent action", as
     }),
   );
 });
+
+it("shows default branch message when on the default branch without a review", () => {
+  render(<Checks workspaceId="ws" onDefaultBranch />);
+  expect(screen.getByText("You're on the default branch")).toBeTruthy();
+  expect(
+    screen.getByText("Switch to a feature branch before creating a pull request."),
+  ).toBeTruthy();
+});
+
+it("shows Create PR button when on a feature branch without a review", () => {
+  const create = vi.fn();
+  render(
+    <Checks
+      workspaceId="ws"
+      onDefaultBranch={false}
+      connection={{
+        actions: {
+          open: vi.fn(),
+          refresh: vi.fn(),
+          details: vi.fn(),
+          reply: vi.fn(),
+          resolve: vi.fn(),
+          react: vi.fn(),
+        },
+        createLabel: "Create PR",
+        create,
+      }}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Create PR" }));
+  expect(create).toHaveBeenCalledTimes(1);
+});

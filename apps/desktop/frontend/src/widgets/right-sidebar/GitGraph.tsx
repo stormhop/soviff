@@ -1,3 +1,5 @@
+import { currentLanguage } from "../../shared/i18n/language";
+import { msg } from "../../shared/i18n/use-translate";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { SelectField } from "../../shared/ui/select";
 import { useState } from "react";
@@ -134,7 +136,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
       const thread = await api<Thread>("chat/create", {
         workspaceId,
         provider: useSettingsStore.getState().settings.provider,
-        title: "Explain " + hash.slice(0, 7),
+        title: msg("Explain ") + hash.slice(0, 7),
       });
       const prompt =
         "Explain the changes introduced by commit " +
@@ -212,19 +214,19 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
   return (
     <section
       className="rs-scroll git-graph @container/graph"
-      aria-label="Git Graph"
+      aria-label={msg("Git Graph")}
     >
       <header className="flex items-center gap-2 pb-2">
         <SelectField
           className="max-w-40"
-          aria-label="History branch"
+          aria-label={msg("History branch")}
           value={base}
           onValueChange={(value) => {
             setBase(value);
             changePage(0);
           }}
           options={[
-            { value: "", label: "All branches" },
+            { value: "", label: msg("All branches") },
             ...(branches.data?.refs || []).map((ref) => ({
               value: ref,
               label: ref,
@@ -233,8 +235,8 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
         />
         <Search className="size-3.5 text-muted-foreground" />
         <input
-          aria-label="Search commit messages"
-          placeholder="Search commit messages…"
+          aria-label={msg("Search commit messages")}
+          placeholder={msg("Search commit messages…")}
           value={search}
           disabled={busy}
           onChange={(event) => {
@@ -244,29 +246,29 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
           className="min-w-0 flex-1 rounded bg-muted px-2 py-1"
         />
         <button
-          aria-label="Refresh history"
+          aria-label={msg("Refresh history")}
           aria-busy={refreshing} disabled={refreshing} onClick={() => void refresh()}
         >
           <RefreshIcon busy={refreshing} size={13} />
         </button>
         <button
-          aria-label="Newer commits"
+          aria-label={msg("Newer commits")}
           disabled={busy || !offset}
           onClick={() => changePage(Math.max(0, offset - pageSize))}
         >
           <ChevronLeft size={14} />
         </button>
         <button
-          aria-label="Older commits"
+          aria-label={msg("Older commits")}
           disabled={busy || commits <= pageSize}
           onClick={() => changePage(offset + pageSize)}
         >
           <ChevronRight size={14} />
         </button>
       </header>
-      {q.isPending && <p role="status">Loading commits…</p>}
+      {q.isPending && <p role="status">{msg("Loading commits…")}</p>}
       {q.isSuccess && !commits && (
-        <p role="status">{search ? "No matching commits" : "No commits yet"}</p>
+        <p role="status">{search ? msg("No matching commits") : msg("No commits yet")}</p>
       )}
       {lines.slice(0, end).map((line, i) => {
         const [graph, hash, refs, timestamp, ...tail] = line.split("\t");
@@ -312,14 +314,12 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
                   className="text-muted-foreground"
                   dateTime={new Date(Number(timestamp) * 1000).toISOString()}
                 >
-                  {new Date(Number(timestamp) * 1000).toLocaleDateString()}
+                  {new Date(Number(timestamp) * 1000).toLocaleDateString(currentLanguage())}
                 </time>
               </button>
             </ContextMenuTrigger>
             <ContextMenuContent>
-              <ContextMenuItem onSelect={() => viewDiff(hash)}>
-                View commit changes
-              </ContextMenuItem>
+              <ContextMenuItem onSelect={() => viewDiff(hash)}>{msg("View commit changes")}</ContextMenuItem>
               {details.data?.url && selected === hash && (
                 <ContextMenuItem
                   onSelect={() =>
@@ -341,7 +341,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
                     ).catch((e) => fail(String(e)))
                   }
                 >
-                  Open commit in browser
+                  {msg("Open commit in browser")}
                 </ContextMenuItem>
               )}
               <ContextMenuItem
@@ -349,7 +349,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
                   void copyText(hash).catch((e) => fail(String(e)))
                 }
               >
-                Copy commit hash
+                {msg("Copy commit hash")}
               </ContextMenuItem>
               <ContextMenuItem
                 disabled={!details.data || selected !== hash}
@@ -360,14 +360,14 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
                   )
                 }
               >
-                Copy commit message
+                {msg("Copy commit message")}
               </ContextMenuItem>
               <ContextMenuSeparator />
               <ContextMenuItem
                 disabled={busy}
                 onSelect={() => void explain(hash)}
               >
-                Explain changes
+                {msg("Explain changes")}
               </ContextMenuItem>
             </ContextMenuContent>
           </ContextMenu>
@@ -395,7 +395,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
                   </button>
                 ))
               ) : (
-                <span>Empty commit</span>
+                <span>{msg("Empty commit")}</span>
               )}
             </div>
           )}
@@ -405,24 +405,18 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
               <span>
                 {operations[action]} {selected.slice(0, 7)}?
               </span>
-              <button disabled={busy} onClick={() => void execute()}>
-                Confirm
-              </button>
-              <button disabled={busy} onClick={() => choose(undefined)}>
-                Cancel
-              </button>
+              <button disabled={busy} onClick={() => void execute()}>{msg("Confirm")}</button>
+              <button disabled={busy} onClick={() => choose(undefined)}>{msg("Cancel")}</button>
             </>
           ) : (
             <>
-              <button onClick={() => viewDiff(selected)}>
-                View commit changes
-              </button>
+              <button onClick={() => viewDiff(selected)}>{msg("View commit changes")}</button>
               <button
                 onClick={() =>
                   void copyText(selected).catch((e) => fail(String(e)))
                 }
               >
-                Copy hash
+                {msg("Copy hash")}
               </button>
               {(Object.keys(operations) as (keyof typeof operations)[]).map(
                 (key) => (

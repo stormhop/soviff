@@ -1,3 +1,5 @@
+import { useLanguage } from "../../shared/i18n/language";
+import { msg } from "../../shared/i18n/use-translate";
 import { SelectField } from "@/components/ui/select";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -46,13 +48,13 @@ function ImagePair({
       <SelectField
         value={mode}
         onValueChange={set}
-        aria-label="Image comparison"
+        aria-label={msg("Image comparison")}
         className="w-full min-w-0"
-        options={["Side-by-side", "Swipe", "Onion skin"].map((s) => ({ value: s, label: s }))}
+        options={["Side-by-side", "Swipe", "Onion skin"].map((s) => ({ value: s, label: msg(s) }))}
       />
       {mode !== "Side-by-side" && (
         <input
-          aria-label="Blend"
+          aria-label={msg("Blend")}
           type="range"
           value={amount}
           onChange={(e) => slide(+e.target.value)}
@@ -109,6 +111,7 @@ export function Section({
   collapsed: boolean;
   toggle: () => void;
 }) {
+  const language = useLanguage();
   const [force, load] = useState(false),
     [anchor, setAnchor] = useState<Anchor>(),
     [body, write] = useState(""),
@@ -211,7 +214,7 @@ export function Section({
           ...expected,
           mode: "unstaged",
         });
-        if (!(await confirmAction({ title: "Discard changes to " + file.path + "?", description: "This cannot be undone.", confirmLabel: "Discard", destructive: true }))) return;
+        if (!(await confirmAction({ title: msg("Discard changes to ") + file.path + "?", description: msg("This cannot be undone."), confirmLabel: msg("Discard"), destructive: true }))) return;
         await api("git/discard-file", {
           ...expected,
           workspaceId: ws,
@@ -278,13 +281,13 @@ export function Section({
       .filter((line) => line.kind === "hunk")
       .map((line, i) => ({
         line: Number(/\+(\d+)/.exec(line.text)?.[1] || 1),
-        label: (staged ? "Unstage" : "Stage") + " hunk " + (i + 1),
+        label: (staged ? msg("Unstage") : msg("Stage")) + msg(" hunk ") + (i + 1),
         apply: () => void runAction.current("stage", i, preview.hash),
       }));
-  }, [inspectHunks, hunks.data, staged, applying]);
+  }, [language, inspectHunks, hunks.data, staged, applying]);
   const form = (
     <textarea
-      aria-label="Review note"
+      aria-label={msg("Review note")}
       autoFocus
       value={body}
       onChange={(e) => write(e.target.value)}
@@ -311,27 +314,27 @@ export function Section({
         <span className="ml-2 tabular-nums"><DiffStat added={file.added || 0} deleted={file.deleted || 0} /></span>
         <div className="ml-2 flex shrink-0 items-center gap-1">
           {hunkMode && !file.binary && !file.submodule && (
-            <Hint label="Hunks"><button aria-label="Hunks" aria-pressed={inspectHunks} onClick={() => showHunks(!inspectHunks)}><ListTree /></button></Hint>
+            <Hint label={msg("Hunks")}><button aria-label={msg("Hunks")} aria-pressed={inspectHunks} onClick={() => showHunks(!inspectHunks)}><ListTree /></button></Hint>
           )}
           {mutable && git.data && (
             <>
-              <Hint label={staged ? "Unstage file" : "Stage file"}>
-                <button aria-label={staged ? "Unstage file" : "Stage file"} disabled={applying} onClick={() => void fileAction("stage")}>
+              <Hint label={staged ? msg("Unstage file") : msg("Stage file")}>
+                <button aria-label={staged ? msg("Unstage file") : msg("Stage file")} disabled={applying} onClick={() => void fileAction("stage")}>
                   {staged ? <Minus /> : <Plus />}
                 </button>
               </Hint>
               {!staged && (
-                <Hint label="Discard"><button aria-label="Discard" disabled={applying} onClick={() => void fileAction("discard")}><Undo2 /></button></Hint>
+                <Hint label={msg("Discard")}><button aria-label={msg("Discard")} disabled={applying} onClick={() => void fileAction("discard")}><Undo2 /></button></Hint>
               )}
             </>
           )}
           {!file.submodule && file.status !== "D" && (
-            <Hint label="Open file">
-              <button aria-label="Open file" onClick={() => void openSidebarTab(ws, "editor", file.path, file.path)}><ExternalLink /></button>
+            <Hint label={msg("Open file")}>
+              <button aria-label={msg("Open file")} onClick={() => void openSidebarTab(ws, "editor", file.path, file.path)}><ExternalLink /></button>
             </Hint>
           )}
-          {editable && document?.dirty && <Hint label="Save"><button aria-label="Save" disabled={!!document.external} onClick={() => void save()}><Save /></button></Hint>}
-          <button aria-label={(collapsed ? "Expand " : "Collapse ") + file.path} aria-expanded={!collapsed} onClick={toggle}>
+          {editable && document?.dirty && <Hint label={msg("Save")}><button aria-label={msg("Save")} disabled={!!document.external} onClick={() => void save()}><Save /></button></Hint>}
+          <button aria-label={(collapsed ? msg("Expand ") : msg("Collapse ")) + file.path} aria-expanded={!collapsed} onClick={toggle}>
             {collapsed ? <ChevronRight /> : <ChevronDown />}
           </button>
         </div>
@@ -339,21 +342,18 @@ export function Section({
       {document?.error && <div role="alert" className="editor-toolbar">{document.error}</div>}
       {editable && document?.external && (
         <div className="editor-toolbar" role="alert">
-          <strong>File changed on disk</strong>
-          <button onClick={() => document.accept(document.external!)}>Reload</button>
-          <button onClick={() => document.keep()}>Keep mine</button>
+          <strong>{msg("File changed on disk")}</strong>
+          <button onClick={() => document.accept(document.external!)}>{msg("Reload")}</button>
+          <button onClick={() => document.keep()}>{msg("Keep mine")}</button>
         </div>
       )}
       {!collapsed && (
         <>
           {large && !force ? (
-            <button onClick={() => load(true)}>
-              Large diff · Load changes
-            </button>
+            <button onClick={() => load(true)}>{msg("Large diff · Load changes")}</button>
           ) : read.error ? (
             <button onClick={() => void read.refetch()}>
-              {read.error.message} · Retry
-            </button>
+              {read.error.message}{msg(" · Retry")}</button>
           ) : !visible || !content || (editable && (!document || document.loading)) ? (
             <div aria-busy="true" className="diff-section-body diff-placeholder" style={{ height: Math.max(60, Math.min(4000, ((file.added ?? 0) + (file.deleted ?? 0) + 8) * 20 + 12)) }} />
           ) : image ? (
@@ -363,7 +363,7 @@ export function Section({
               right={content.modified}
             />
           ) : content.original.binary || content.modified.binary ? (
-            <p>Binary file</p>
+            <p>{msg("Binary file")}</p>
           ) : (
             <div className="diff-section-body">
               <DiffSurface
@@ -386,8 +386,7 @@ export function Section({
             </div>
           )}
           {anchor && (
-            <div className="review-note">
-              Line {anchor.start} {form}
+            <div className="review-note">{msg("Line ")}{anchor.start} {form}
             </div>
           )}
           {notes.map((n) => (
@@ -397,11 +396,10 @@ export function Section({
               tabIndex={-1}
               data-note-id={n.id}
             >
-              <b>
-                Line {n.start}
+              <b>{msg("Line ")}{n.start}
                 {n.end !== n.start ? "–" + n.end : ""}
               </b>{" "}
-              {n.outdated ? "Outdated" : n.status === "sent" ? "Sent" : ""}
+              {n.outdated ? msg("Outdated") : n.status === "sent" ? msg("Sent") : ""}
               {n.status !== "resolved" && <Markdown>{n.body}</Markdown>}
               <button
                 onClick={() =>
@@ -410,7 +408,7 @@ export function Section({
                   })
                 }
               >
-                {n.status === "resolved" ? "Reopen" : "Resolve"}
+                {n.status === "resolved" ? msg("Reopen") : msg("Resolve")}
               </button>
               <button
                 onClick={() => {
@@ -419,11 +417,9 @@ export function Section({
                   write("");
                 }}
               >
-                Reply
+                {msg("Reply")}
               </button>
-              <button onClick={() => void change("delete", { id: n.id })}>
-                Delete
-              </button>
+              <button onClick={() => void change("delete", { id: n.id })}>{msg("Delete")}</button>
               {reply === n.id && form}
             </div>
           ))}

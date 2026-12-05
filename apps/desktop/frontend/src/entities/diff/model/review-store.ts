@@ -1,3 +1,4 @@
+import { msg } from "../../../shared/i18n/use-translate";
 import { create } from "zustand";
 import { api } from "../../../shared/api/client";
 import {
@@ -280,7 +281,7 @@ export function buildReviewFeedback(
 ): string {
   const active = notes.comments.filter((c) => !c.resolved);
   const comparison = formatComparisonLabel(query, snapshot);
-  const heading = `# Code review — ${(taskSourceRepo || snapshot?.repo)?.split("/").pop()}\n\nBranch: ${snapshot?.branch}\nHEAD: ${snapshot?.head}\nComparison: ${comparisons[query.mode]} (${comparison})`;
+  const heading = msg("# Code review — {{v0}}\n\nBranch: {{v1}}\nHEAD: {{v2}}\nComparison: {{v3}} ({{v4}})", { v0: (taskSourceRepo || snapshot?.repo)?.split("/").pop(), v1: snapshot?.branch, v2: snapshot?.head, v3: comparisons[query.mode], v4: comparison });
   return (
     heading +
     (notes.summary.trim() ? `\n\n## Summary\n\n${notes.summary.trim()}` : "") +

@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuContent } from "../../shared/ui/dropdown-menu";
 import { Button } from "../../shared/ui/button";
@@ -206,7 +207,7 @@ export default function BrowserPane({ tab }: { tab: Tab }) {
     const timeout = setTimeout(() => {
       if (!ready)
         fail(
-          "The page did not start Design Mode. Check the server and its script policy.",
+          msg("The page did not start Design Mode. Check the server and its script policy."),
         );
     }, 10000);
     return () => clearTimeout(timeout);
@@ -284,7 +285,7 @@ export default function BrowserPane({ tab }: { tab: Tab }) {
         const thread = chat && store.threadsById[chat.entityId];
         arm(false);
         if (!thread) {
-          fail("Open a chat in this workspace to attach an element.");
+          fail(msg("Open a chat in this workspace to attach an element."));
           return;
         }
         const draft = store.getDraft(thread.repo, thread.id);
@@ -328,7 +329,7 @@ export default function BrowserPane({ tab }: { tab: Tab }) {
     src.searchParams.set("__hunklo_preview", session.id);
   }
   return (
-    <section className="browser-pane" aria-label="Workspace browser">
+    <section className="browser-pane" aria-label={msg("Workspace browser")}>
       <form
         className="browser-toolbar relative z-10 flex shrink-0 items-center gap-1 border-b border-border/70 bg-background/95 px-2 py-1"
         onSubmit={(e) => {
@@ -336,30 +337,30 @@ export default function BrowserPane({ tab }: { tab: Tab }) {
           void navigate(input);
         }}
       >
-        <Hint label="Back">
+        <Hint label={msg("Back")}>
           <Button variant="muted-field-icon" size="icon-xs"
             type="button"
-            aria-label="Back"
+            aria-label={msg("Back")}
             disabled={!history.index}
             onClick={() => step(history.index - 1)}
           >
             <ArrowLeft className="size-3.5" />
           </Button>
         </Hint>
-        <Hint label="Forward">
+        <Hint label={msg("Forward")}>
           <Button variant="muted-field-icon" size="icon-xs"
             type="button"
-            aria-label="Forward"
+            aria-label={msg("Forward")}
             disabled={history.index >= history.entries.length - 1}
             onClick={() => step(history.index + 1)}
           >
             <ArrowRight className="size-3.5" />
           </Button>
         </Hint>
-        <Hint label="Reload">
+        <Hint label={msg("Reload")}>
           <Button variant="muted-field-icon" size="icon-xs"
             type="button"
-            aria-label="Reload"
+            aria-label={msg("Reload")}
             disabled={!page || refreshing} aria-busy={refreshing} onClick={() => void refresh()}
           >
             <RefreshIcon busy={refreshing} className="size-3.5" />
@@ -368,8 +369,8 @@ export default function BrowserPane({ tab }: { tab: Tab }) {
         <label className="browser-address relative mx-1 flex h-8 min-w-0 flex-1 items-center gap-2 rounded-lg border border-transparent bg-muted px-2.5 focus-within:border-border">
           <Globe className="size-3.5 shrink-0 text-muted-foreground" />
           <input
-            aria-label="Search or enter URL"
-            placeholder="Search or enter URL"
+            aria-label={msg("Search or enter URL")}
+            placeholder={msg("Search or enter URL")}
             onFocus={(event) => event.target.select()}
             list={"history-" + tab.id}
             value={input}
@@ -385,7 +386,7 @@ export default function BrowserPane({ tab }: { tab: Tab }) {
         </datalist>
         <Button variant="muted-field-icon" size="icon-xs"
           type="button"
-          aria-label="Annotate"
+          aria-label={msg("Annotate")}
           aria-pressed={annotate}
           disabled={!ready}
           onClick={() => arm(!annotate)}
@@ -394,19 +395,18 @@ export default function BrowserPane({ tab }: { tab: Tab }) {
           
         </Button>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button type="button" size="icon-xs" variant="muted-field-icon" aria-label="Browser menu"><Ellipsis className="size-3.5" /></Button></DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild><Button type="button" size="icon-xs" variant="muted-field-icon" aria-label={msg("Browser menu")}><Ellipsis className="size-3.5" /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem disabled={!page} aria-label={`Zoom ${zoom}%`} onSelect={event => event.preventDefault()} onKeyDown={event => {
+            <DropdownMenuItem disabled={!page} aria-label={msg("Zoom {{v0}}%", { v0: zoom })} onSelect={event => event.preventDefault()} onKeyDown={event => {
               if (["-", "+", "=", "0"].includes(event.key)) {
                 event.preventDefault();
                 changeZoom(event.key === "-" ? -1 : event.key === "0" ? 0 : 1);
               }
             }}>
-              <ZoomIn className="size-3.5" />Zoom
-              <span className="ml-auto flex items-center">
-                <Button size="icon-xs" variant="ghost" tabIndex={-1} aria-label="Zoom out" disabled={zoom <= 75} onClick={() => changeZoom(-1)}><Minus /></Button>
-                <Button size="xs" variant="ghost" tabIndex={-1} aria-label="Reset zoom" onClick={() => changeZoom(0)}><span className="min-w-8 tabular-nums">{zoom}%</span></Button>
-                <Button size="icon-xs" variant="ghost" tabIndex={-1} aria-label="Zoom in" disabled={zoom >= 200} onClick={() => changeZoom(1)}><Plus /></Button>
+              <ZoomIn className="size-3.5" />{msg("Zoom")}<span className="ml-auto flex items-center">
+                <Button size="icon-xs" variant="ghost" tabIndex={-1} aria-label={msg("Zoom out")} disabled={zoom <= 75} onClick={() => changeZoom(-1)}><Minus /></Button>
+                <Button size="xs" variant="ghost" tabIndex={-1} aria-label={msg("Reset zoom")} onClick={() => changeZoom(0)}><span className="min-w-8 tabular-nums">{zoom}%</span></Button>
+                <Button size="icon-xs" variant="ghost" tabIndex={-1} aria-label={msg("Zoom in")} disabled={zoom >= 200} onClick={() => changeZoom(1)}><Plus /></Button>
               </span>
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -426,44 +426,42 @@ export default function BrowserPane({ tab }: { tab: Tab }) {
               void navigate(link);
             }}
           >
-            Open link
+            {msg("Open link")}
           </button>
-          <button onClick={() => pendingLink("")}>Cancel</button>
+          <button onClick={() => pendingLink("")}>{msg("Cancel")}</button>
         </div>
       )}
       {annotate && (
-        <div role="status" className="browser-notice">
-          Click an element to attach it to chat.
-        </div>
+        <div role="status" className="browser-notice">{msg("Click an element to attach it to chat.")}</div>
       )}
       {src ? (
         <iframe
           key={reload}
           ref={frame}
           sandbox="allow-scripts allow-same-origin allow-forms"
-          aria-label="Localhost preview"
+          aria-label={msg("Localhost preview")}
           src={src.href}
           onLoad={() => { setReloadingFrame(false); controls(); }}
           onError={() => setReloadingFrame(false)}
         />
       ) : (
-        page ? <div className="browser-empty">Opening local preview…</div> :
+        page ? <div className="browser-empty">{msg("Opening local preview…")}</div> :
         <div className="min-h-0 flex-1 overflow-auto bg-background">
           <div className="mx-auto flex max-w-[680px] flex-col gap-8 px-6 pt-14 pb-12">
             {ports.data?.some(p => p.workspace) && <section className="flex flex-col gap-2">
-              <h2 className="px-2 text-2xs text-muted-foreground"><strong className="uppercase">This workspace</strong> · {workspace?.displayName}</h2>
+              <h2 className="px-2 text-2xs text-muted-foreground"><strong className="uppercase">{msg("This workspace")}</strong> · {workspace?.displayName}</h2>
               <div className="flex flex-col gap-0.5 rounded-2xl border border-border bg-card p-1.5">
-                {ports.data.filter(p => p.workspace).map(p => <button key={p.port} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm hover:bg-accent" onClick={() => void navigate("http://localhost:" + p.port)}><Globe className="size-4" />localhost:{p.port}</button>)}
+                {ports.data.filter(p => p.workspace).map(p => <button key={p.port} className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm hover:bg-accent" onClick={() => void navigate("http://localhost:" + p.port)}><Globe className="size-4" />{msg("localhost:")}{p.port}</button>)}
               </div>
             </section>}
             {historyFor(ws).length > 0 && <section className="flex flex-col gap-2">
-              <h2 className="px-2 text-2xs font-semibold uppercase text-muted-foreground">Recently visited</h2>
+              <h2 className="px-2 text-2xs font-semibold uppercase text-muted-foreground">{msg("Recently visited")}</h2>
               <div className="grid grid-cols-2 gap-2 @md:grid-cols-4">{historyFor(ws).slice(0, 8).map(url => <button key={url} className="flex h-24 min-w-0 flex-col items-center justify-center gap-3 rounded-2xl px-2 text-sm hover:bg-accent" onClick={() => void navigate(url)}><Globe className="size-8 text-muted-foreground" /><span className="max-w-full truncate">{url}</span></button>)}</div>
             </section>}
             {!ports.data?.some(p => p.workspace) && !historyFor(ws).length && <div className="flex flex-col items-center gap-2.5 px-4 pt-16 text-center">
               <div className="mb-1.5 grid size-13 place-items-center rounded-full border border-border text-muted-foreground"><Globe className="size-5" /></div>
-              <p className="text-base font-semibold">New Tab</p>
-              <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">Search or enter an address above.</p>
+              <p className="text-base font-semibold">{msg("New Tab")}</p>
+              <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">{msg("Search or enter an address above.")}</p>
             </div>}
           </div>
         </div>

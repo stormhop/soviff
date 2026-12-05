@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import {
   lazy,
   Suspense,
@@ -11,7 +12,7 @@ import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { tabDocument } from "./document";
 import { CodeView } from "./CodeView";
 import { DiffSurface } from "./DiffSurface";
-import { Code, Eye, Pencil, Save } from "lucide-react";
+import { Code, Eye, LoaderCircle, Pencil, Save } from "lucide-react";
 import { Hint } from "../../shared/ui/Hint";
 import { Button } from "../../shared/ui/button";
 import "./editor.css";
@@ -22,6 +23,7 @@ export default function Editor({ tab }: { tab: Tab }) {
   useSyncExternalStore(doc.subscribe, doc.snapshot);
   const settings = useSettingsStore((s) => s.settings);
   const ext = tab.entityId.toLowerCase().split(".").pop() || "";
+  const externalLink = !!tab.location?.linkedFile;
   const markdown = ["md", "markdown", "mdx"].includes(ext);
   const preview =
     markdown ||
@@ -78,6 +80,12 @@ export default function Editor({ tab }: { tab: Tab }) {
   useEffect(() => {
     doc.schedule();
   }, [settings.editorAutoSave, settings.editorAutoSaveDelayMs, doc]);
+  const loadingView = (
+    <div className="editor-loading" role="status" aria-live="polite">
+      <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
+      <span>{msg("Loading...")}</span>
+    </div>
+  );
   return (
     <section
       className="file-editor"
@@ -90,34 +98,34 @@ export default function Editor({ tab }: { tab: Tab }) {
     >
       <header className="editor-header editor-toolbar">
         <div className="editor-header-text">
-          <button type="button" className="editor-header-path" aria-label={"Copy path " + tab.entityId}
+          <button type="button" className="editor-header-path" aria-label={msg("Copy path ") + tab.entityId}
             onClick={() => void navigator.clipboard.writeText(tab.entityId).catch((error) => { doc.error = String(error); doc.changed(); })}>
             <span className="editor-header-path-prefix">{tab.entityId.slice(0, tab.entityId.lastIndexOf("/") + 1)}</span>
             <span className="editor-header-path-file">{tab.entityId.split("/").pop()}</span>
           </button>
         </div>
-        {preview && !doc.disk?.binary && <div role="group" aria-label="Editor view" className="flex overflow-hidden rounded-md border border-border">
-          {(markdown ? ["Rich", "Source", "Preview"] : ["Source", "Preview"]).map((v) => {
+        {preview && !doc.disk?.binary && <div role="group" aria-label={msg("Editor view")} className="flex overflow-hidden rounded-md border border-border">
+          {(markdown && !externalLink ? ["Rich", "Source", "Preview"] : ["Source", "Preview"]).map((v) => {
             const Icon = v === "Rich" ? Pencil : v === "Source" ? Code : Eye;
             return <Hint key={v} label={v}><button aria-label={v} aria-pressed={mode === v}
               className="flex h-[23px] min-w-[24px] items-center justify-center px-2 text-muted-foreground hover:bg-accent aria-pressed:bg-foreground/10 aria-pressed:text-foreground"
               onClick={() => setMode(v)}><Icon className="size-3.5" /></button></Hint>;
           })}
         </div>}
-        {doc.dirty && <Hint label="Save"><Button size="icon-xs" variant="ghost-muted" disabled={!!doc.external}
-          aria-label="Save" onClick={() => void doc.save()}><Save className="size-3.5" /></Button></Hint>}
+        {doc.dirty && <Hint label={msg("Save")}><Button size="icon-xs" variant="ghost-muted" disabled={!!doc.external}
+          aria-label={msg("Save")} onClick={() => void doc.save()}><Save className="size-3.5" /></Button></Hint>}
       </header>
       {doc.error && <div role="alert">{doc.error}</div>}
       {doc.external && (
         <div className="editor-toolbar" role="alert">
-          <strong>File changed on disk</strong>
+          <strong>{msg("File changed on disk")}</strong>
           <button
             onClick={() => {
               doc.accept(doc.external!);
               setCompare(false);
             }}
           >
-            Reload
+            {msg("Reload")}
           </button>
           <button
             onClick={() => {
@@ -125,14 +133,14 @@ export default function Editor({ tab }: { tab: Tab }) {
               setCompare(false);
             }}
           >
-            Keep mine
+            {msg("Keep mine")}
           </button>
-          <button onClick={() => setCompare(!compare)}>Compare</button>
+          <button onClick={() => setCompare(!compare)}>{msg("Compare")}</button>
         </div>
       )}
-      <Suspense fallback={null}>
+      <Suspense fallback={loadingView}>
         {doc.loading ? (
-          null
+          loadingView
         ) : !doc.disk ? null : compare && doc.external ? (
           <DiffSurface
             path={doc.path}
@@ -140,7 +148,7 @@ export default function Editor({ tab }: { tab: Tab }) {
             modified={doc.model.getValue()}
             split
           />
-        ) : mode === "Rich" && markdown ? (
+        ) : mode === "Rich" && markdown && !externalLink ? (
           <Rich doc={doc} />
         ) : mode === "Preview" || doc.disk.binary ? (
           <Viewers doc={doc} ext={ext} />

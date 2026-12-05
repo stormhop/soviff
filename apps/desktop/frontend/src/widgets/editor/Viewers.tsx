@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import {
   useEffect,
   useMemo,
@@ -80,7 +81,7 @@ function Diagram({ source }: { source: string }) {
   return error ? (
     <pre>{error}</pre>
   ) : url ? (
-    <img alt="Mermaid diagram" src={url} />
+    <img alt={msg("Mermaid diagram")} src={url} />
   ) : null;
 }
 function MarkdownPreview({ text }: { text: string }) {
@@ -167,12 +168,12 @@ function Csv({ text, ext }: { text: string; ext: string }) {
     <>
       <div className="editor-toolbar">
         <input
-          aria-label="Search rows"
-          placeholder="Search rows…"
+          aria-label={msg("Search rows")}
+          placeholder={msg("Search rows…")}
           value={search}
           onChange={(e) => find(e.target.value)}
         />
-        <span>{visible.length} rows</span>
+        <span>{visible.length}{msg(" rows")}</span>
       </div>
       <Rows
         count={visible.length + 1}
@@ -200,7 +201,7 @@ export default function Viewers({
     return <MarkdownPreview text={text} />;
   if (ext === "pdf")
     return (
-      <Suspense fallback={<div aria-label="PDF" aria-busy="true" />}>
+      <Suspense fallback={<div aria-label={msg("PDF")} aria-busy="true" />}>
         <Pdf data={file.content} binary={file.binary} />
       </Suspense>
     );
@@ -210,12 +211,12 @@ export default function Viewers({
         <Diagram source={text} />
       </div>
     );
-  if (["svg", "png", "jpg", "jpeg", "webp", "gif"].includes(ext)) {
+  if (file.imageType || ["svg", "png", "apng", "jpg", "jpeg", "webp", "gif", "ico", "bmp", "avif"].includes(ext)) {
     const url =
-      ext === "svg"
+      ext === "svg" && !file.binary
         ? "data:image/svg+xml," + encodeURIComponent(text)
-        : "data:image/" +
-          (ext === "jpg" ? "jpeg" : ext) +
+        : "data:" +
+          (file.imageType || "image/" + (ext === "jpg" ? "jpeg" : ext)) +
           ";base64," +
           file.content;
     return (
@@ -224,5 +225,5 @@ export default function Viewers({
       </div>
     );
   }
-  return <div className="editor-reader">Binary file</div>;
+  return <div className="editor-reader">{msg("Binary file")}</div>;
 }

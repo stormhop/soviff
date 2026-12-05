@@ -1,3 +1,5 @@
+import { useLanguage } from "../../shared/i18n/language";
+import { msg } from "../../shared/i18n/use-translate";
 import { fileSectionQuery } from "./file-section-query";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -31,6 +33,7 @@ const iconButton =
   "flex-shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground";
 
 export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
+  const language = useLanguage();
   const parsed = parseFileDiffEntity(tab.entityId)!;
   const { scope, path } = parsed;
   const ws = tab.worktreeId;
@@ -96,7 +99,7 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
       if (action === "discard") {
         const expected = { repo, path, expectedIndex: state.indexTree, expectedHead: state.head, expectedBranch: state.branch };
         const preview = await api<Diff>("git/preview", { ...expected, mode: "unstaged" });
-        if (!(await confirmAction({ title: "Discard changes to " + path + "?", description: "This cannot be undone.", confirmLabel: "Discard", destructive: true })))
+        if (!(await confirmAction({ title: msg("Discard changes to ") + path + "?", description: msg("This cannot be undone."), confirmLabel: msg("Discard"), destructive: true })))
           return;
         await api("git/discard-file", { ...expected, workspaceId: ws, hash: preview.hash });
       } else if (action === "hunk")
@@ -142,13 +145,13 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
       .filter((line) => line.kind === "hunk")
       .map((line, i) => ({
         line: Number(/\+(\d+)/.exec(line.text)?.[1] || 1),
-        label: (scope === "diff:staged" ? "Unstage" : "Stage") + " hunk " + (i + 1),
+        label: (scope === "diff:staged" ? msg("Unstage") : msg("Stage")) + msg(" hunk ") + (i + 1),
         apply: () => void run.current("hunk", i, preview.hash),
       }));
-  }, [hunks.data, scope, applying, inspectHunks]);
+  }, [language, hunks.data, scope, applying, inspectHunks]);
   const form = (
     <textarea
-      aria-label="Review note"
+      aria-label={msg("Review note")}
       autoFocus
       className="min-h-16 w-full resize-y rounded-md border border-input bg-transparent px-2 py-1.5 text-xs outline-none focus-visible:border-ring"
       value={body}
@@ -176,7 +179,7 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
           <button
             type="button"
             className="editor-header-path"
-            aria-label={"Copy path " + path}
+            aria-label={msg("Copy path ") + path}
             onClick={() => void navigator.clipboard.writeText(path).catch(() => undefined)}
           >
             <span className="editor-header-path-prefix">{(repo ? repo.replace(/\/$/, "") + "/" : "") + path.slice(0, slash + 1)}</span>
@@ -184,64 +187,62 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
             <span className="editor-header-path-prefix ml-1">({fileDiffHeaderSuffix(scope)})</span>
           </button>
         </div>
-        <Hint label="Open file tab">
+        <Hint label={msg("Open file tab")}>
           <button
             type="button"
             className={iconButton}
-            aria-label="Open file"
+            aria-label={msg("Open file")}
             disabled={!canOpen}
             onClick={() => void openSidebarTab(ws, "editor", path, path.slice(slash + 1))}
           >
             <FileText size={14} />
           </button>
         </Hint>
-        {editable && document.dirty && <Hint label="Save">
-          <button type="button" className={iconButton} aria-label="Save" disabled={!!document.external} onClick={() => void save()}>
+        {editable && document.dirty && <Hint label={msg("Save")}>
+          <button type="button" className={iconButton} aria-label={msg("Save")} disabled={!!document.external} onClick={() => void save()}>
             <Save size={14} />
           </button>
         </Hint>}
-        <Hint label={split ? "Switch to inline diff" : "Switch to side-by-side diff"}>
+        <Hint label={split ? msg("Switch to inline diff") : msg("Switch to side-by-side diff")}>
           <button
             type="button"
             className={iconButton}
-            aria-label={split ? "Switch to inline diff" : "Switch to side-by-side diff"}
+            aria-label={split ? msg("Switch to inline diff") : msg("Switch to side-by-side diff")}
             onClick={() => void updateSettings({ gitFileDiffLayout: split ? "unified" : "split" })}
           >
             {split ? <Rows2 size={14} /> : <Columns2 size={14} />}
           </button>
         </Hint>
-        <Hint label="Previous change" keys="shift,F7">
-          <button type="button" className={iconButton} aria-label="Previous change" disabled={changeCount === 0} onClick={() => editor.current?.goToDiff("previous")}>
+        <Hint label={msg("Previous change")} keys="shift,F7">
+          <button type="button" className={iconButton} aria-label={msg("Previous change")} disabled={changeCount === 0} onClick={() => editor.current?.goToDiff("previous")}>
             <ArrowUp size={14} />
           </button>
         </Hint>
-        <Hint label="Next change" keys="F7">
-          <button type="button" className={iconButton} aria-label="Next change" disabled={changeCount === 0} onClick={() => editor.current?.goToDiff("next")}>
+        <Hint label={msg("Next change")} keys="F7">
+          <button type="button" className={iconButton} aria-label={msg("Next change")} disabled={changeCount === 0} onClick={() => editor.current?.goToDiff("next")}>
             <ArrowDown size={14} />
           </button>
         </Hint>
         {mutable && git.data && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button type="button" className={iconButton} aria-label="More diff actions" disabled={applying}>
+              <button type="button" className={iconButton} aria-label={msg("More diff actions")} disabled={applying}>
                 <MoreHorizontal size={14} />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => void act("stage")}>
                 {staged ? <Minus /> : <Plus />}
-                {staged ? "Unstage file" : "Stage file"}
+                {staged ? msg("Unstage file") : msg("Stage file")}
               </DropdownMenuItem>
               {!staged && (
                 <DropdownMenuItem onSelect={() => void act("discard")}>
-                  <Undo2 />
-                  Discard changes
-                </DropdownMenuItem>
+                  <Undo2 />{msg("Discard changes")}</DropdownMenuItem>
               )}
               {!gitlink && !read.data?.modified.binary && (
                 <DropdownMenuItem onSelect={() => showHunks(!inspectHunks)}>
                   <ListTree />
-                  {inspectHunks ? "Hide hunk actions" : "Show hunk actions"}
+                  {inspectHunks ? msg("Hide hunk actions") : msg("Show hunk actions")}
                 </DropdownMenuItem>
               )}
             </DropdownMenuContent>
@@ -251,9 +252,9 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
       {editable && document.error && <div role="alert" className="editor-toolbar">{document.error}</div>}
       {editable && document.external && (
         <div className="editor-toolbar" role="alert">
-          <strong>File changed on disk</strong>
-          <button onClick={() => document.accept(document.external!)}>Reload</button>
-          <button onClick={() => document.keep()}>Keep mine</button>
+          <strong>{msg("File changed on disk")}</strong>
+          <button onClick={() => document.accept(document.external!)}>{msg("Reload")}</button>
+          <button onClick={() => document.keep()}>{msg("Keep mine")}</button>
         </div>
       )}
       {error && (
@@ -266,11 +267,11 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
           {(files.error || read.error)!.message}
         </p>
       ) : files.data && !file ? (
-        <p className="p-3 text-xs text-muted-foreground">No changes in {path}.</p>
+        <p className="p-3 text-xs text-muted-foreground">{msg("No changes in ")}{path}.</p>
       ) : !content || (editable && document.loading) ? (
         <div aria-busy="true" className="p-3" />
       ) : content.original.binary || content.modified.binary ? (
-        <p className="p-3 text-xs text-muted-foreground">Binary file</p>
+        <p className="p-3 text-xs text-muted-foreground">{msg("Binary file")}</p>
       ) : (
         <DiffSurface
           path={path}
@@ -295,21 +296,20 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
         <div className="max-h-[40%] shrink-0 overflow-y-auto border-t border-border px-3 py-2 text-xs">
           {anchor && (
             <div className="review-note space-y-1">
-              <b>Line {anchor.start}</b>
+              <b>{msg("Line ")}{anchor.start}</b>
               {form}
             </div>
           )}
           {notes.map((n) => (
             <div key={n.id} className="review-note space-y-1 py-1" tabIndex={-1} data-note-id={n.id}>
-              <b>
-                Line {n.start}
+              <b>{msg("Line ")}{n.start}
                 {n.end !== n.start ? "–" + n.end : ""}
               </b>{" "}
-              <span className="text-muted-foreground">{n.outdated ? "Outdated" : n.status === "sent" ? "Sent" : ""}</span>
+              <span className="text-muted-foreground">{n.outdated ? msg("Outdated") : n.status === "sent" ? msg("Sent") : ""}</span>
               {n.status !== "resolved" && <Markdown>{n.body}</Markdown>}
               <div className="flex gap-2">
                 <button className="text-muted-foreground hover:text-foreground" onClick={() => void change(n.status === "resolved" ? "reopen" : "resolve", { id: n.id })}>
-                  {n.status === "resolved" ? "Reopen" : "Resolve"}
+                  {n.status === "resolved" ? msg("Reopen") : msg("Resolve")}
                 </button>
                 <button
                   className="text-muted-foreground hover:text-foreground"
@@ -319,11 +319,9 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
                     write("");
                   }}
                 >
-                  Reply
+                  {msg("Reply")}
                 </button>
-                <button className="text-muted-foreground hover:text-foreground" onClick={() => void change("delete", { id: n.id })}>
-                  Delete
-                </button>
+                <button className="text-muted-foreground hover:text-foreground" onClick={() => void change("delete", { id: n.id })}>{msg("Delete")}</button>
               </div>
               {reply === n.id && form}
             </div>

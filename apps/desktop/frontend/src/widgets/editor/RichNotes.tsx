@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -77,7 +78,7 @@ export function RichNotes({ editor, doc }: { editor: Editor; doc: FileDocument }
   function open() {
     const next = selectionAnchor(editor, doc);
     if (!next) {
-      fail("This selection could not be matched to the Markdown source.");
+      fail(msg("This selection could not be matched to the Markdown source."));
       return;
     }
     const { from, to } = editor.state.selection;
@@ -121,18 +122,18 @@ export function RichNotes({ editor, doc }: { editor: Editor; doc: FileDocument }
     finally { saving.current = false; setPending(false); }
   }
   return <div className="absolute right-2 top-12 z-10 flex max-w-[min(280px,90%)] flex-col items-end gap-1">
-    {selected && !anchor && <Button variant="outline" size="icon-xs" aria-label="Add review note" onMouseDown={e => e.preventDefault()} onClick={open}><MessageSquarePlus className="size-3.5" /></Button>}
-    {!!fileNotes.length && <Button variant="outline" size="xs" aria-expanded={expanded} onClick={() => expand(!expanded)}>Review notes ({fileNotes.length})</Button>}
+    {selected && !anchor && <Button variant="outline" size="icon-xs" aria-label={msg("Add review note")} onMouseDown={e => e.preventDefault()} onClick={open}><MessageSquarePlus className="size-3.5" /></Button>}
+    {!!fileNotes.length && <Button variant="outline" size="xs" aria-expanded={expanded} onClick={() => expand(!expanded)}>{msg("Review notes (")}{fileNotes.length})</Button>}
     {anchor && <form className="w-full rounded-lg border border-border bg-popover p-2 shadow-floating" onSubmit={e => { e.preventDefault(); void save(); }}>
-      <div className="flex items-center justify-between text-xs">Lines {anchor.start}–{anchor.end}<Button type="button" size="icon-xs" variant="ghost" aria-label="Cancel review note" onClick={() => setAnchor(undefined)}><X /></Button></div>
-      <textarea className="w-full resize-y p-1 text-sm" aria-label="Review note" ref={field} value={body} onChange={e => write(e.target.value)} onKeyDown={e => {
+      <div className="flex items-center justify-between text-xs">{msg("Lines ")}{anchor.start}–{anchor.end}<Button type="button" size="icon-xs" variant="ghost" aria-label={msg("Cancel review note")} onClick={() => setAnchor(undefined)}><X /></Button></div>
+      <textarea className="w-full resize-y p-1 text-sm" aria-label={msg("Review note")} ref={field} value={body} onChange={e => write(e.target.value)} onKeyDown={e => {
         if (e.key === "Escape") setAnchor(undefined);
         if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void save(); }
       }} />
-      <Button size="xs" type="submit" disabled={!body.trim() || pending}>Save note</Button>
+      <Button size="xs" type="submit" disabled={!body.trim() || pending}>{msg("Save note")}</Button>
     </form>}
     {expanded && <div className="max-h-64 overflow-auto">{fileNotes.map(note => <div key={note.id} className="rounded-lg border border-border bg-card p-2 text-xs">
-      <strong>Lines {note.start}–{note.end}</strong><p className="whitespace-pre-wrap">{note.body}</p>
+      <strong>{msg("Lines ")}{note.start}–{note.end}</strong><p className="whitespace-pre-wrap">{note.body}</p>
     </div>)}</div>}
     {(error || notes.error) && <div role="alert" className="bg-popover p-2 text-xs">{error || String(notes.error)}</div>}
   </div>;

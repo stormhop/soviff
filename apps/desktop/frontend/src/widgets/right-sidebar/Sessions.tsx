@@ -1,3 +1,6 @@
+import { useLanguage } from "../../shared/i18n/language";
+import { currentLanguage } from "../../shared/i18n/language";
+import { msg } from "../../shared/i18n/use-translate";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { SessionHistoryRow, timeAgo, type WorktreeStatus } from "./SessionHistoryRow";
 import { SessionScanStrip, type ScanStatus } from "./SessionScanStrip";
@@ -13,6 +16,7 @@ import { ChevronRight, History, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../shared/api/client";
 import { useProvidersQuery } from "../../shared/api/query-client";
+import { agentKind } from "../../entities/provider/model/types";
 import { VirtualizedList } from "../../shared/ui/virtualized-list";
 import { useThreadsStore } from "../../entities/session/model/threads-store";
 import type { ThreadSnapshot } from "../../entities/session/model/types";
@@ -29,7 +33,7 @@ import { wakeWorkspaces } from "../../shared/api/workspaces";
 type Scope = "workspace" | "project" | "all";
 type AgentSession = {
   id: string;
-  agent: "codex" | "claude";
+  agent: "codex" | "claude" | "antigravity";
   path: string;
   cwd: string;
   branch?: string;
@@ -98,19 +102,22 @@ export function relativeTime(iso: string, now = Date.now()) {
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return "";
   const s = Math.max(0, Math.round((now - t) / 1000));
-  if (s < 60) return "now";
-  if (s < 3600) return Math.floor(s / 60) + "m";
-  if (s < 86400) return Math.floor(s / 3600) + "h";
-  if (s < 172800) return "yesterday";
-  if (s < 604800) return Math.floor(s / 86400) + "d";
-  return new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  if (s < 60) return msg("now");
+  if (s < 3600) return Math.floor(s / 60) + msg("m");
+  if (s < 86400) return Math.floor(s / 3600) + msg("h");
+  if (s < 172800) return msg("yesterday");
+  if (s < 604800) return Math.floor(s / 86400) + msg("d");
+  return new Date(t).toLocaleDateString(currentLanguage(), { month: "short", day: "numeric" });
 }
 
 export function resumeCommand(s: Pick<AgentSession, "agent" | "id">) {
-  return s.agent === "codex" ? "codex resume " + s.id : "claude --resume " + s.id;
+  if (s.agent === "codex") return "codex resume " + s.id;
+  if (s.agent === "antigravity") return "agy --resume " + s.id;
+  return "claude --resume " + s.id;
 }
 
 export function Sessions({ ws }: { ws: string }) {
+  const language = useLanguage();
   const client = useQueryClient();
   const [scope, setScope] = useState<Scope>(() => {
     try {
@@ -143,20 +150,32 @@ export function Sessions({ ws }: { ws: string }) {
     queryKey: ["sessions", ws, scope, query],
     queryFn: ({ signal }) =>
       api<ChatHit[]>("sessions/search", { workspaceId: ws, action: scope, query }, signal),
+    staleTime: 0,
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === ws ? prev : undefined),
   });
   const agents = useQuery({
     queryKey: ["agent-sessions", ws, scope, query],
     queryFn: ({ signal }) =>
       api<AgentSession[]>("sessions/agents", { workspaceId: ws, action: scope, query }, signal),
-    staleTime: 15_000,
+    staleTime: 0,
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === ws ? prev : undefined),
   });
   const scan = useQuery({
-    queryKey: ["agent-sessions-scan", ws, agents.dataUpdatedAt],
+    queryKey: ["agent-sessions-scan", ws],
     queryFn: ({ signal }) => api<ScanStatus>("sessions/scan", { workspaceId: ws }, signal),
-    enabled: !!ws && !agents.isFetching,
+    enabled: !!ws,
+    placeholderData: (prev) => prev,
   });
+  useEffect(() => {
+    if (ws && agents.dataUpdatedAt && !agents.isFetching) {
+      void scan.refetch();
+    }
+  }, [ws, agents.dataUpdatedAt, agents.isFetching]);
   const tabsByWorktree = useTabsStore((state) => state.tabsByWorktree);
-  const kindOf = (provider: string) => providers.data?.find((p) => p.id === provider)?.kind ?? provider;
+  const kindOf = (provider: string) => {
+    const found = providers.data?.find((p) => p.id === provider);
+    return found ? agentKind(found) : provider;
+  };
   const rows = useMemo<Row[]>(() => {
     const chatIds = new Set((chats.data ?? []).map((c) => c.id));
     const out: Row[] = (chats.data ?? []).map((c) => ({
@@ -172,7 +191,7 @@ export function Sessions({ ws }: { ws: string }) {
       evidence: c.evidence,
       hasMessages: c.hasMessages,
       relevance: c.relevance ?? 0,
-      title: c.title || "Untitled chat",
+      title: c.title || msg("Untitled chat"),
       agent: kindOf(c.provider || defaultProvider),
       when: c.updatedAt,
       meta: c.model,
@@ -196,20 +215,24 @@ export function Sessions({ ws }: { ws: string }) {
             : s.title.toLowerCase().includes(query.toLowerCase())
               ? 2
               : 0,
-        title: s.title || "Untitled session",
+        title: s.title || msg("Untitled session"),
         agent: s.agent,
         when: s.updatedAt,
         meta: [s.cwd.split("/").pop(), s.branch].filter(Boolean).join(" · "),
       });
     }
     return out;
-  }, [chats.data, agents.data, providers.data, defaultProvider, workspaces, query]);
+  }, [language, chats.data, agents.data, providers.data, defaultProvider, workspaces, query]);
   const agentChoices = useMemo(() => {
     const labels = new Map<string, string>([
       ["codex", "Codex"],
       ["claude", "Claude"],
+      ["antigravity", "Antigravity"],
     ]);
-    for (const p of providers.data ?? []) if (!labels.has(p.kind)) labels.set(p.kind, p.name);
+    for (const p of providers.data ?? []) {
+      const kind = agentKind(p);
+      if (!labels.has(kind)) labels.set(kind, p.name);
+    }
     for (const row of rows) if (!labels.has(row.agent)) labels.set(row.agent, row.agent || "Agent");
     return [...labels].map(([id, label]) => ({ id, label }));
   }, [rows, providers.data]);
@@ -253,14 +276,14 @@ export function Sessions({ ws }: { ws: string }) {
     }
     const result: (Row | Group)[] = [];
     for (const [key, { label, items }] of groups) {
-      result.push({ kind: "group", key, label: label || "Unknown folder", count: items.length });
+      result.push({ kind: "group", key, label: label || msg("Unknown folder"), count: items.length });
       if (!collapsed.has(key)) result.push(...items);
     }
     return result;
-  }, [filtered, projects, view.depth, view.group, agentChoices, collapsed, query]);
+  }, [language, filtered, projects, view.depth, view.group, agentChoices, collapsed, query]);
 
   async function ensureOwner(workspaceId: string) {
-    if (!workspaceId) throw new Error("The original workspace is unavailable.");
+    if (!workspaceId) throw new Error(msg("The original workspace is unavailable."));
     let available = await api<Workspace[]>("workspaces/list", {});
     let workspace = available.find((item) => item.id === workspaceId);
     if (!workspace || workspace.isArchived) {
@@ -268,11 +291,12 @@ export function Sessions({ ws }: { ws: string }) {
       available = await api<Workspace[]>("workspaces/list", {});
       workspace = available.find((item) => item.id === workspaceId);
     }
-    if (!workspace || workspace.isArchived) throw new Error("The original workspace is unavailable.");
+    if (!workspace || workspace.isArchived) throw new Error(msg("The original workspace is unavailable."));
     if (workspace.isSleeping) {
       await wakeWorkspaces([workspaceId]);
       available = await api<Workspace[]>("workspaces/list", {});
     }
+    reduceProjects([], await api<Project[]>("projects/list"));
     reduceWorkspaces([], available);
   }
   async function openChat(id: string, title: string, workspaceId: string) {
@@ -283,7 +307,7 @@ export function Sessions({ ws }: { ws: string }) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
   }
-  async function importSession(s: AgentSession) {
+  async function importSession(s: AgentSession, importIntoCurrent = false) {
     if (!s.workspaceId) {
       return openOriginalProject(s);
     }
@@ -293,6 +317,7 @@ export function Sessions({ ws }: { ws: string }) {
       await ensureOwner(targetWorkspaceId);
       const snap = await api<ThreadSnapshot>("sessions/import", {
         workspaceId: targetWorkspaceId,
+        importIntoCurrent,
         path: s.path,
       });
       useThreadsStore.getState().hydrateSnapshot(snap);
@@ -338,7 +363,7 @@ export function Sessions({ ws }: { ws: string }) {
             const original = await api<ThreadSnapshot>("thread/get", { id });
             const turns = original.turns.filter((t) => t.status !== "reverted");
             const last = turns.at(-1);
-            if (!last) throw new Error("This chat has no completed turns");
+            if (!last) throw new Error(msg("This chat has no completed turns"));
             return api<ThreadSnapshot>("thread/fork", {
               id,
               turnId: last.id,
@@ -357,7 +382,7 @@ export function Sessions({ ws }: { ws: string }) {
   async function handoffAgentSession(s: AgentSession, provider: string) {
     setBusy(true);
     try {
-      const target = s.workspaceId || ws;
+      const target = s.workspaceId || (await api<Workspace>("sessions/original-workspace", { workspaceId: ws, path: s.path })).id;
       await ensureOwner(target);
       const imported = await api<ThreadSnapshot>("sessions/import", { workspaceId: target, path: s.path });
       useThreadsStore.getState().hydrateSnapshot(imported);
@@ -375,13 +400,13 @@ export function Sessions({ ws }: { ws: string }) {
   async function resumeInTerminal(s: AgentSession) {
     setBusy(true);
     try {
-      const target = s.workspaceId || ws;
+      const target = s.workspaceId || (await api<Workspace>("sessions/original-workspace", { workspaceId: ws, path: s.path })).id;
       await ensureOwner(target);
       await loadLayout(target);
       const layout = currentLayout(target);
-      if (!layout) throw new Error("The workspace layout is unavailable.");
+      if (!layout) throw new Error(msg("The workspace layout is unavailable."));
       const id = crypto.randomUUID();
-      const title = s.agent === "codex" ? "Codex" : "Claude";
+      const title = s.agent === "codex" ? msg("Codex") : s.agent === "antigravity" ? msg("Antigravity") : msg("Claude");
       await api("pty/open", { workspaceId: target, id, title, command: resumeCommand(s) });
       const tab = makeTab(target, layout.activeGroupId, "terminal", id, title);
       apply(target, { type: "open", tab });
@@ -410,7 +435,7 @@ export function Sessions({ ws }: { ws: string }) {
   const copy = (text: string, label: string) =>
     void copyText(text).then(
       () => toast.success(label + " copied"),
-      () => toast.error("Clipboard is unavailable"),
+      () => toast.error(msg("Clipboard is unavailable")),
     );
   const loading = chats.isLoading || agents.isLoading;
   const { refresh, refreshing } = useRefresh(() => Promise.all([chats.refetch(), agents.refetch()]), chats.isFetching || agents.isFetching);
@@ -419,9 +444,9 @@ export function Sessions({ ws }: { ws: string }) {
       <div className="shrink-0 border-b border-sidebar-border px-2.5 py-2">
         <div className="flex items-center gap-1.5">
           <div className="min-w-0 flex-1">
-            <div className="truncate text-xs font-semibold text-foreground">Agent Session History</div>
+            <div className="truncate text-xs font-semibold text-foreground">{msg("Agent Session History")}</div>
             <div className="truncate text-[11px] text-muted-foreground">
-              {query || chats.isSuccess || agents.isSuccess ? "Indexed history" : "Resume past sessions"}
+              {query || chats.isSuccess || agents.isSuccess ? msg("Indexed history") : msg("Resume past sessions")}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -431,16 +456,16 @@ export function Sessions({ ws }: { ws: string }) {
                   variant="ghost"
                   size="sm"
                   className="h-6 max-w-24 shrink-0 gap-1 px-1.5 text-[11px] font-medium text-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                  aria-label="Session History host: Local"
+                  aria-label={msg("Session History host: Local")}
                 >
                   <Server className="size-3 shrink-0" />
-                  <span className="min-w-0 truncate">Local</span>
+                  <span className="min-w-0 truncate">{msg("Local")}</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" sideOffset={6} className="w-44">
-                <DropdownMenuLabel>Host</DropdownMenuLabel>
+                <DropdownMenuLabel>{msg("Host")}</DropdownMenuLabel>
                 <DropdownMenuRadioGroup value="local">
-                  <DropdownMenuRadioItem value="local">Local</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="local">{msg("Local")}</DropdownMenuRadioItem>
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -449,7 +474,7 @@ export function Sessions({ ws }: { ws: string }) {
               variant="ghost"
               size="icon-xs"
               className="size-6"
-              aria-label="Refresh session history"
+              aria-label={msg("Refresh session history")}
               aria-busy={refreshing}
               disabled={refreshing} onClick={() => void refresh()}
             >
@@ -460,7 +485,7 @@ export function Sessions({ ws }: { ws: string }) {
         <div
           className="mt-2 flex h-7 w-full rounded-md border border-sidebar-border bg-sidebar-accent/35 shadow-xs"
           role="group"
-          aria-label="Session scope"
+          aria-label={msg("Session scope")}
         >
           {scopes.map((s) => (
             <button
@@ -468,13 +493,19 @@ export function Sessions({ ws }: { ws: string }) {
               className="h-7 min-h-7 min-w-0 flex-1 basis-0 shrink truncate rounded-md border border-transparent bg-transparent px-2.5 text-[11px] font-medium leading-none text-foreground hover:bg-sidebar-accent aria-pressed:border-foreground/20 aria-pressed:bg-foreground/10 aria-pressed:shadow-xs aria-pressed:hover:bg-foreground/15"
               aria-pressed={scope === s}
               onClick={() => {
-                setScope(s);
-                try {
-                  localStorage.setItem("hunklo.sessions.scope", s);
-                } catch {}
+                if (s !== scope) {
+                  void client.cancelQueries({ queryKey: ["sessions", ws, scope] });
+                  void client.cancelQueries({ queryKey: ["agent-sessions", ws, scope] });
+                  setScope(s);
+                  try {
+                    localStorage.setItem("hunklo.sessions.scope", s);
+                  } catch {}
+                } else {
+                  void refresh();
+                }
               }}
             >
-              {s === "workspace" ? "Workspace" : s === "project" ? "Project" : "All"}
+              {s === "workspace" ? msg("Workspace") : s === "project" ? msg("Project") : msg("All")}
             </button>
           ))}
         </div>
@@ -483,8 +514,8 @@ export function Sessions({ ws }: { ws: string }) {
           <input
             type="search"
             className="min-w-0 flex-1 bg-transparent py-1.5 text-xs outline-none"
-            aria-label="Search sessions"
-            placeholder="Search sessions"
+            aria-label={msg("Search sessions")}
+            placeholder={msg("Search sessions")}
             spellCheck={false}
             onKeyDown={(event) => {
               if (event.key === "Escape") {
@@ -501,7 +532,7 @@ export function Sessions({ ws }: { ws: string }) {
               variant="ghost"
               size="icon-xs"
               className="size-5 rounded-sm text-muted-foreground hover:text-foreground"
-              aria-label="Clear session search"
+              aria-label={msg("Clear session search")}
               onClick={() => setInput("")}
             >
               <X className="size-3" />
@@ -512,23 +543,18 @@ export function Sessions({ ws }: { ws: string }) {
       <SessionScanStrip status={scan.data} active={agents.isFetching} />
       <SessionSort view={view} update={updateView} searching={!!query} count={filtered.length} />
       {confirmDelete && (
-        <div className="rs-banner error" role="alertdialog" aria-label="Delete chat">
-          <span>Delete this chat? Its history cannot be restored.</span>
+        <div className="rs-banner error" role="alertdialog" aria-label={msg("Delete chat")}>
+          <span>{msg("Delete this chat? Its history cannot be restored.")}</span>
           <div className="rs-line">
-            <button className="rs-btn danger" onClick={() => void remove(confirmDelete)}>
-              Delete
-            </button>
-            <button className="rs-btn" onClick={() => setConfirmDelete("")}>
-              Cancel
-            </button>
+            <button className="rs-btn danger" onClick={() => void remove(confirmDelete)}>{msg("Delete")}</button>
+            <button className="rs-btn" onClick={() => setConfirmDelete("")}>{msg("Cancel")}</button>
           </div>
         </div>
       )}
       {confirmImport && (
-        <div className="rs-banner" role="alertdialog" aria-label="Import session into this workspace">
-          <span>
-            Could not open the original directory {confirmImport.cwd}. You can retry or import a copy into{" "}
-            {currentWorkspace?.displayName || "the current workspace"}.
+        <div className="rs-banner" role="alertdialog" aria-label={msg("Import session into this workspace")}>
+          <span>{msg("Could not open the original directory ")}{confirmImport.cwd}{msg(". You can retry or import a copy into")}{" "}
+            {currentWorkspace?.displayName || msg("the current workspace")}.
           </span>
           {importError && <span role="alert">{importError}</span>}
           <div className="rs-line">
@@ -537,7 +563,7 @@ export function Sessions({ ws }: { ws: string }) {
               disabled={busy}
               onClick={() => void openOriginalProject(confirmImport)}
             >
-              Open original project
+              {msg("Open original project")}
             </button>
             <button
               className="rs-btn"
@@ -545,14 +571,12 @@ export function Sessions({ ws }: { ws: string }) {
               onClick={() => {
                 const session = confirmImport;
                 setConfirmImport(null);
-                void importSession({ ...session, workspaceId: ws });
+                void importSession({ ...session, workspaceId: ws }, true);
               }}
             >
-              Import into this workspace
+              {msg("Import into this workspace")}
             </button>
-            <button className="rs-btn" onClick={() => setConfirmImport(null)}>
-              Cancel
-            </button>
+            <button className="rs-btn" onClick={() => setConfirmImport(null)}>{msg("Cancel")}</button>
           </div>
         </div>
       )}
@@ -613,7 +637,7 @@ export function Sessions({ ws }: { ws: string }) {
                     workspace={workspace}
                     status={status}
                     originalPane={!!pane}
-                    providers={(providers.data ?? []).filter((p) => p.kind !== r.agent)}
+                    providers={(providers.data ?? []).filter((p) => agentKind(p) !== r.agent)}
                     command={r.kind === "agent" ? resumeCommand(r.session) : undefined}
                     onToggle={() => setOpen((current) => (current === r.key ? "" : r.key))}
                     onOpen={() => {
@@ -637,23 +661,21 @@ export function Sessions({ ws }: { ws: string }) {
           }
         />
         {!query && view.depth > 0 && filtered.length > view.depth && (
-          <button className="history-show-more" onClick={() => updateView({ depth: view.depth + 250 })}>
-            Show more
-          </button>
+          <button className="history-show-more" onClick={() => updateView({ depth: view.depth + 250 })}>{msg("Show more")}</button>
         )}
         {!loading && display.length === 0 && (
           <div className="rs-empty">
             <History />
             <span>
               {query
-                ? "No sessions match this search"
+                ? msg("No sessions match this search")
                 : scope === "workspace"
-                  ? "No sessions in this workspace yet"
-                  : "No sessions found"}
+                  ? msg("No sessions in this workspace yet")
+                  : msg("No sessions found")}
             </span>
           </div>
         )}
-        {loading && rows.length === 0 && <p>Scanning sessions…</p>}
+        {loading && rows.length === 0 && <p>{msg("Scanning sessions…")}</p>}
         {(chats.error || agents.error) && (
           <p role="alert">{String(chats.error?.message ?? agents.error?.message)}</p>
         )}

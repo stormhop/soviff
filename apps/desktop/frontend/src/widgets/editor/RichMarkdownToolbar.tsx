@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import React from 'react'
 import type { Editor } from '@tiptap/react'
 import {
@@ -127,21 +128,21 @@ export function RichMarkdownToolbar({
         label={t('auto.components.editor.RichMarkdownToolbar.4f9e789fe0', 'Bold')}
         onClick={() => editor?.chain().focus().toggleBold().run()}
       >
-        B
+        {msg("B")}
       </RichMarkdownToolbarButton>
       <RichMarkdownToolbarButton
         active={false}
         label={t('auto.components.editor.RichMarkdownToolbar.6b4ccf9493', 'Italic')}
         onClick={() => editor?.chain().focus().toggleItalic().run()}
       >
-        I
+        {msg("I")}
       </RichMarkdownToolbarButton>
       <RichMarkdownToolbarButton
         active={false}
         label={t('auto.components.editor.RichMarkdownToolbar.0bea19a988', 'Strike')}
         onClick={() => editor?.chain().focus().toggleStrike().run()}
       >
-        S
+        {msg("S")}
       </RichMarkdownToolbarButton>
       <Separator />
       <RichMarkdownToolbarButton
@@ -175,7 +176,7 @@ export function RichMarkdownToolbar({
       </RichMarkdownToolbarButton>
       <RichMarkdownToolbarButton
         active={false}
-        label="Insert table"
+        label={msg("Insert table")}
         onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
       >
         <TableIcon className="size-3.5" />

@@ -1,3 +1,4 @@
+import { msg } from "../../../shared/i18n/use-translate";
 import { api } from "../../../shared/api/client";
 import { type GitState } from "../../../shared/api/query-client";
 import type { Diff } from "../../../entities/diff/model/types";
@@ -53,7 +54,7 @@ export async function stageOrUnstageFile(params: {
   const nextState = await api<GitState>("git/state", { repo: params.repo });
   const fileName = params.path.split("/").pop() || params.path;
   return {
-    message: params.unstage ? `Unstaged ${fileName}` : `Staged ${fileName}`,
+    message: params.unstage ? msg("Unstaged {{v0}}", { v0: fileName }) : msg("Staged {{v0}}", { v0: fileName }),
     state: nextState,
     undoToken,
   };
@@ -79,7 +80,7 @@ export async function stageOrUnstageHunk(params: {
   });
   if (params.hash && params.hash !== preview.hash) {
     throw new Error(
-      "This hunk differs from the index preview. Choose Staged only or Unstaged only and review it again.",
+      msg("This hunk differs from the index preview. Choose Staged only or Unstaged only and review it again."),
     );
   }
   const { undoToken } = await api<{ undoToken: string }>("git/index", {
@@ -95,7 +96,7 @@ export async function stageOrUnstageHunk(params: {
   });
   const nextState = await api<GitState>("git/state", { repo: params.repo });
   return {
-    message: stageMode === "staged" ? "Hunk unstaged" : "Hunk staged",
+    message: stageMode === "staged" ? msg("Hunk unstaged") : msg("Hunk staged"),
     state: nextState,
     undoToken,
   };

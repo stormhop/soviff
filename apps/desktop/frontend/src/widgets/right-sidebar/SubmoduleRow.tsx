@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, FolderGit2, GitCompare, Minus, Plus } from "lucide-react";
@@ -80,26 +81,25 @@ export function SubmoduleRow({
         <span className="rs-st">{file.status}</span>
         <span className="rs-actions">
           <button
-            aria-label={"View submodule commit " + file.path}
+            aria-label={msg("View submodule commit ") + file.path}
             onClick={() =>
               void openSidebarTab(ws, "diff", fileDiffEntity(parentScope, file.path), file.path).catch(fail)
             }
           >
             <GitCompare />
           </button>
-          <button disabled={busy} aria-label={(staged ? "Unstage " : "Stage ") + file.path} onClick={onStage}>
+          <button disabled={busy} aria-label={(staged ? msg("Unstage ") : msg("Stage ")) + file.path} onClick={onStage}>
             {staged ? <Minus /> : <Plus />}
           </button>
         </span>
       </div>
       {expanded && (
-        <div className="pl-3" aria-label={"Changes in " + file.path} aria-busy={rows.isLoading}>
+        <div className="pl-3" aria-label={msg("Changes in ") + file.path} aria-busy={rows.isLoading}>
           {rows.error && (
             <button className="rs-btn" onClick={() => void rows.refetch()}>
-              {rows.error.message} · Retry
-            </button>
+              {rows.error.message}{msg(" · Retry")}</button>
           )}
-          {rows.data?.length === 0 && <span className="rs-dim">No file changes in this submodule.</span>}
+          {rows.data?.length === 0 && <span className="rs-dim">{msg("No file changes in this submodule.")}</span>}
           {rows.data?.map((child) => {
             const path = file.path + "/" + child.path,
               scope = "diff:submodule:" + encodeURIComponent(file.path) + ":" + child.scope;
@@ -137,12 +137,12 @@ export function SubmoduleRow({
                   >
                     {child.path}
                   </button>
-                  <span className="rs-st">{child.status === "?" ? "U" : child.status}</span>
+                  <span className="rs-st">{child.status === "?" ? msg("U") : child.status}</span>
                   {!child.scope.startsWith("diff:range:") && (
                     <span className="rs-actions">
                       <button
                         disabled={pending || busy}
-                        aria-label={(child.scope === "diff:staged" ? "Unstage " : "Stage ") + path}
+                        aria-label={(child.scope === "diff:staged" ? msg("Unstage ") : msg("Stage ")) + path}
                         onClick={() => void changeIndex(child)}
                       >
                         {child.scope === "diff:staged" ? <Minus /> : <Plus />}

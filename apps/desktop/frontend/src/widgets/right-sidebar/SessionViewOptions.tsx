@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { useState } from "react";
 import { ChevronDown, ListFilter } from "lucide-react";
 import { Button } from "../../shared/ui/button";
@@ -84,7 +85,7 @@ export function SessionOptions({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-xs" className="relative size-6" aria-label="Session History view options">
+        <Button variant="ghost" size="icon-xs" className="relative size-6" aria-label={msg("Session History view options")}>
           <ListFilter className="size-3" />
           {changed > 0 && (
             <span className="absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-medium leading-none text-primary-foreground">
@@ -95,7 +96,7 @@ export function SessionOptions({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <div className="flex items-center justify-between">
-          <DropdownMenuLabel>Agents</DropdownMenuLabel>
+          <DropdownMenuLabel>{msg("Agents")}</DropdownMenuLabel>
           <div className="flex">
             <DropdownMenuItem
               disabled={selected.length === choices.length}
@@ -104,7 +105,7 @@ export function SessionOptions({
                 update({ agents: null });
               }}
             >
-              Select all
+              {msg("Select all")}
             </DropdownMenuItem>
             <DropdownMenuItem
               disabled={!selected.length}
@@ -113,7 +114,7 @@ export function SessionOptions({
                 update({ agents: [] });
               }}
             >
-              Clear
+              {msg("Clear")}
             </DropdownMenuItem>
           </div>
         </div>
@@ -134,7 +135,7 @@ export function SessionOptions({
         {!searching && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>Group</DropdownMenuLabel>
+            <DropdownMenuLabel>{msg("Group")}</DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={view.group}
               onValueChange={(value) => update({ group: value as View["group"] })}
@@ -150,10 +151,10 @@ export function SessionOptions({
               checked={view.hideEmpty}
               onCheckedChange={(checked) => update({ hideEmpty: checked })}
             >
-              Hide empty sessions
+              {msg("Hide empty sessions")}
             </DropdownMenuCheckboxItem>
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger>History depth</DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger>{msg("History depth")}</DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 <DropdownMenuRadioGroup
                   value={String(view.depth)}
@@ -161,7 +162,7 @@ export function SessionOptions({
                 >
                   {[250, 500, 1000, 0].map((limit) => (
                     <DropdownMenuRadioItem key={limit} value={String(limit)}>
-                      {limit ? String(limit) : "Unlimited"}
+                      {limit ? String(limit) : msg("Unlimited")}
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
@@ -172,7 +173,7 @@ export function SessionOptions({
         {changed > 0 && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => update(defaults)}>Reset view</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => update(defaults)}>{msg("Reset view")}</DropdownMenuItem>
           </>
         )}
       </DropdownMenuContent>
@@ -201,15 +202,17 @@ export function SessionSort({
         ["created", "Created"],
       ];
   const current = searching ? view.searchSort : view.sort;
-  const label = options.find(([key]) => key === current)?.[1];
+  const label = msg(options.find(([key]) => key === current)?.[1] || "");
   return (
     <div className="flex h-8 shrink-0 items-center gap-2 border-y border-sidebar-border bg-sidebar-accent/60 pl-3 pr-1.5">
       <span className="min-w-0 flex-1 truncate text-xs font-semibold tabular-nums text-foreground">
-        {count} {searching ? (count === 1 ? "result" : "results") : count === 1 ? "session" : "sessions"}
+        {searching
+          ? msg("{{count}} results", { count, defaultValue_one: "{{count}} result" })
+          : msg("{{count}} sessions", { count, defaultValue_one: "{{count}} session" })}
       </span>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="xs" className="shrink-0" aria-label={"Sort " + (searching ? "results" : "sessions") + ": " + label}>
+          <Button variant="ghost" size="xs" className="shrink-0" aria-label={msg("Sort ") + (searching ? msg("results") : msg("sessions")) + ": " + label}>
             {label}
             <ChevronDown className="text-muted-foreground" />
           </Button>
@@ -223,7 +226,7 @@ export function SessionSort({
           >
             {options.map(([key, name]) => (
               <DropdownMenuRadioItem key={key} value={key}>
-                {name}
+                {msg(name)}
               </DropdownMenuRadioItem>
             ))}
           </DropdownMenuRadioGroup>
