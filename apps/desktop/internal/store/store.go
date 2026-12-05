@@ -192,7 +192,7 @@ func initSchema(db *sql.DB) error {
 		}
 	}
 	for _, column := range []struct{ name, defaultValue string }{
-		{"workspace_id", "''"}, {"target_branch", "''"}, {"outcome", "''"}, {"finish_cleanup", "'null'"},
+		{"workspace_id", "''"}, {"target_branch", "''"}, {"outcome", "''"}, {"finish_cleanup", "'null'"}, {"meta_json", "'{}'"},
 	} {
 		var exists bool
 		if err := db.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('threads') WHERE name=?)`, column.name).Scan(&exists); err != nil {
@@ -208,6 +208,7 @@ func initSchema(db *sql.DB) error {
 	_, _ = db.Exec(`ALTER TABLE approvals ADD COLUMN tool TEXT NOT NULL DEFAULT ''`)
 	_, _ = db.Exec(`ALTER TABLE approvals ADD COLUMN auto_decision TEXT NOT NULL DEFAULT ''`)
 	_, _ = db.Exec(`ALTER TABLE approvals ADD COLUMN rule_json TEXT NOT NULL DEFAULT '{}'`)
+	_, _ = db.Exec(`ALTER TABLE approvals ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'`)
 	if err := initChatSearch(db); err != nil {
 		return err
 	}
@@ -294,7 +295,7 @@ func (s *Store) appendEventTx(tx *sql.Tx, ev model.Event) (model.Event, error) {
 			return model.Event{}, err
 		}
 	}
-	if ev.ThreadID != "" && s.MaxEventsPerThread > 0 {
+	if ev.ThreadID != "" && s.MaxEventsPerThread > 0 && (ev.Type != model.EventItemDelta || ev.Seq%256 == 0) {
 		if _, err := tx.Exec(
 			`DELETE FROM events WHERE thread_id = ? AND seq NOT IN (SELECT seq FROM events WHERE thread_id = ? ORDER BY seq DESC LIMIT ?)`,
 			ev.ThreadID, ev.ThreadID, s.MaxEventsPerThread,
@@ -412,7 +413,97 @@ func (s *Store) createThread(t model.Thread, legacy bool, turns []ImportedTurn) 
 	return t, outEv, err
 }
 
-const threadReadColumns = `COALESCE((SELECT path FROM workspaces WHERE id=threads.workspace_id),''),workspace_id,id, repo, worktree, branch, base_commit, target_branch, outcome, finish_cleanup, title, provider, model, status, settings_json, usage_json, created_at, updated_at, archived, remote_id,
+type threadMeta struct {
+	QueuePaused               bool   `json:"queuePaused,omitempty"`
+	QueuePauseReason          string `json:"queuePauseReason,omitempty"`
+	UsageLimitResetAt         string `json:"usageLimitResetAt,omitempty"`
+	UsageLimitWindow          string `json:"usageLimitWindow,omitempty"`
+	UsageLimitAccount         string `json:"usageLimitAccount,omitempty"`
+	UsageLimitAutoAt          string `json:"usageLimitAutoAt,omitempty"`
+	UsageLimitCancelledTurnID string `json:"usageLimitCancelledTurnId,omitempty"`
+}
+
+func encodeThreadMeta(t model.Thread) string {
+	return mustJSON(threadMeta{
+		QueuePaused:               t.QueuePaused,
+		QueuePauseReason:          t.QueuePauseReason,
+		UsageLimitResetAt:         t.UsageLimitResetAt,
+		UsageLimitWindow:          t.UsageLimitWindow,
+		UsageLimitAccount:         t.UsageLimitAccount,
+		UsageLimitAutoAt:          t.UsageLimitAutoAt,
+		UsageLimitCancelledTurnID: t.UsageLimitCancelledTurnID,
+	})
+}
+
+func applyThreadMeta(t *model.Thread, raw string) {
+	if raw == "" || raw == "{}" {
+		return
+	}
+	var m threadMeta
+	if json.Unmarshal([]byte(raw), &m) != nil {
+		return
+	}
+	t.QueuePaused = m.QueuePaused
+	t.QueuePauseReason = m.QueuePauseReason
+	t.UsageLimitResetAt = m.UsageLimitResetAt
+	t.UsageLimitWindow = m.UsageLimitWindow
+	t.UsageLimitAccount = m.UsageLimitAccount
+	t.UsageLimitAutoAt = m.UsageLimitAutoAt
+	t.UsageLimitCancelledTurnID = m.UsageLimitCancelledTurnID
+}
+
+type approvalMeta struct {
+	DisplayName       string                     `json:"displayName,omitempty"`
+	Description       string                     `json:"description,omitempty"`
+	DecisionReason    string                     `json:"decisionReason,omitempty"`
+	BlockedPath       string                     `json:"blockedPath,omitempty"`
+	PersonOnly        bool                       `json:"personOnly,omitempty"`
+	Subject           *model.ApprovalSubject     `json:"subject,omitempty"`
+	StructuredOptions []model.ApprovalOption     `json:"structuredOptions,omitempty"`
+	Questions         []model.StructuredQuestion `json:"questions,omitempty"`
+	Answers           []model.QuestionAnswer     `json:"answers,omitempty"`
+	Feedback          string                     `json:"feedback,omitempty"`
+	ResolvedBy        string                     `json:"resolvedBy,omitempty"`
+}
+
+func encodeApprovalMeta(a model.Approval) string {
+	return mustJSON(approvalMeta{
+		DisplayName:       a.DisplayName,
+		Description:       a.Description,
+		DecisionReason:    a.DecisionReason,
+		BlockedPath:       a.BlockedPath,
+		PersonOnly:        a.PersonOnly,
+		Subject:           a.Subject,
+		StructuredOptions: a.StructuredOptions,
+		Questions:         a.Questions,
+		Answers:           a.Answers,
+		Feedback:          a.Feedback,
+		ResolvedBy:        a.ResolvedBy,
+	})
+}
+
+func applyApprovalMeta(a *model.Approval, raw string) {
+	if raw == "" || raw == "{}" {
+		return
+	}
+	var m approvalMeta
+	if json.Unmarshal([]byte(raw), &m) != nil {
+		return
+	}
+	a.DisplayName = m.DisplayName
+	a.Description = m.Description
+	a.DecisionReason = m.DecisionReason
+	a.BlockedPath = m.BlockedPath
+	a.PersonOnly = m.PersonOnly
+	a.Subject = m.Subject
+	a.StructuredOptions = m.StructuredOptions
+	a.Questions = m.Questions
+	a.Answers = m.Answers
+	a.Feedback = m.Feedback
+	a.ResolvedBy = m.ResolvedBy
+}
+
+const threadReadColumns = `COALESCE((SELECT path FROM workspaces WHERE id=threads.workspace_id),''),workspace_id,id, repo, worktree, branch, base_commit, target_branch, outcome, finish_cleanup, title, provider, model, status, settings_json, usage_json, created_at, updated_at, archived, remote_id, meta_json,
 	COALESCE((
 		SELECT seq
 		FROM thread_attention
@@ -464,12 +555,12 @@ func (s *Store) MarkThreadRead(id string, seq uint64) error {
 
 func scanThreadRow(scanner interface{ Scan(...any) error }) (model.Thread, error) {
 	var t model.Thread
-	var status, settingsJSON, usageJSON, createdAt, updatedAt, cleanupJSON string
+	var status, settingsJSON, usageJSON, createdAt, updatedAt, cleanupJSON, metaJSON string
 	var archived int
 	if err := scanner.Scan(
 		&t.WorkspacePath, &t.WorkspaceID, &t.ID, &t.Repo, &t.Worktree, &t.Branch, &t.BaseCommit, &t.TargetBranch, &t.Outcome, &cleanupJSON, &t.Title,
 		&t.Provider, &t.Model, &status, &settingsJSON, &usageJSON,
-		&createdAt, &updatedAt, &archived, &t.RemoteID, &t.Unread, &t.Added, &t.Deleted, &t.HasChanges, &t.LastCheckoutBranch, &t.LastTurnEndedAt,
+		&createdAt, &updatedAt, &archived, &t.RemoteID, &metaJSON, &t.Unread, &t.Added, &t.Deleted, &t.HasChanges, &t.LastCheckoutBranch, &t.LastTurnEndedAt,
 	); err != nil {
 		return model.Thread{}, err
 	}
@@ -479,6 +570,7 @@ func scanThreadRow(scanner interface{ Scan(...any) error }) (model.Thread, error
 	t.Status = model.ThreadStatus(status)
 	_ = json.Unmarshal([]byte(settingsJSON), &t.Settings)
 	_ = json.Unmarshal([]byte(usageJSON), &t.Usage)
+	applyThreadMeta(&t, metaJSON)
 	t.CreatedAt = parseTime(createdAt)
 	t.UpdatedAt = parseTime(updatedAt)
 	t.Archived = archived != 0
@@ -514,9 +606,9 @@ func (s *Store) UpdateThread(id string, mutate func(t *model.Thread) error) (mod
 			archived = 1
 		}
 		_, err = tx.Exec(
-			`UPDATE threads SET worktree=?, branch=?, base_commit=?, target_branch=?, outcome=?, finish_cleanup=?, title=?, provider=?, model=?, status=?, settings_json=?, usage_json=?, updated_at=?, archived=?, remote_id=? WHERE id=?`,
+			`UPDATE threads SET worktree=?, branch=?, base_commit=?, target_branch=?, outcome=?, finish_cleanup=?, title=?, provider=?, model=?, status=?, settings_json=?, usage_json=?, updated_at=?, archived=?, remote_id=?, meta_json=? WHERE id=?`,
 			t.Worktree, t.Branch, t.BaseCommit, t.TargetBranch, t.Outcome, mustJSON(t.FinishCleanup), t.Title, t.Provider, t.Model, string(t.Status),
-			mustJSON(t.Settings), mustJSON(t.Usage), formatTime(t.UpdatedAt), archived, t.RemoteID, t.ID,
+			mustJSON(t.Settings), mustJSON(t.Usage), formatTime(t.UpdatedAt), archived, t.RemoteID, encodeThreadMeta(t), t.ID,
 		)
 		if err != nil {
 			return nil, err
@@ -914,7 +1006,8 @@ func (s *Store) AppendItemDelta(threadID, turnID, itemID, delta string) (model.E
 		var obj map[string]any
 		if json.Unmarshal([]byte(payloadJSON), &obj) == nil {
 			field := "text"
-			if kind == string(model.ItemCommand) {
+			switch model.ItemKind(kind) {
+			case model.ItemCommand, model.ItemMCPTool, model.ItemRead, model.ItemSearch, model.ItemWeb:
 				field = "output"
 			}
 			existing, _ := obj[field].(string)
@@ -1043,11 +1136,11 @@ func (s *Store) RequestApproval(a model.Approval) (model.Event, error) {
 	var outEv model.Event
 	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
 		added, err := tx.Exec(
-			`INSERT INTO approvals (id, thread_id, turn_id, item_id, kind, tool, summary, command, paths_json, options_json, status, decision, auto_decision, rule_json, created_at, resolved_at)
-			 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ''
+			`INSERT INTO approvals (id, thread_id, turn_id, item_id, kind, tool, summary, command, paths_json, options_json, status, decision, auto_decision, rule_json, meta_json, created_at, resolved_at)
+			 SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ''
 			 WHERE ?='' OR EXISTS (SELECT 1 FROM turns WHERE id=? AND thread_id=? AND status='running')`,
 			a.ID, a.ThreadID, a.TurnID, a.ItemID, a.Kind, a.Tool, a.Summary, a.Command,
-			mustJSON(a.Paths), mustJSON(a.Options), a.Status, a.AutoDecision, mustJSON(a.Rule), formatTime(a.CreatedAt),
+			mustJSON(a.Paths), mustJSON(a.Options), a.Status, a.AutoDecision, mustJSON(a.Rule), encodeApprovalMeta(a), formatTime(a.CreatedAt),
 			a.TurnID, a.TurnID, a.ThreadID,
 		)
 		if err != nil {
@@ -1090,17 +1183,54 @@ func (s *Store) RequestApproval(a model.Approval) (model.Event, error) {
 	return outEv, err
 }
 
+func (s *Store) FindApprovalByID(id string) (model.Thread, model.Approval, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.db.Begin()
+	if err != nil {
+		return model.Thread{}, model.Approval{}, err
+	}
+	defer tx.Rollback()
+	var a model.Approval
+	var pathsJSON, optsJSON, ruleJSON, metaJSON, createdAt, resolvedAt string
+	err = tx.QueryRow(
+		`SELECT id, thread_id, turn_id, item_id, kind, tool, summary, command, paths_json, options_json, status, decision, auto_decision, rule_json, meta_json, created_at, resolved_at FROM approvals WHERE id=?`,
+		id,
+	).Scan(&a.ID, &a.ThreadID, &a.TurnID, &a.ItemID, &a.Kind, &a.Tool, &a.Summary, &a.Command, &pathsJSON, &optsJSON, &a.Status, &a.Decision, &a.AutoDecision, &ruleJSON, &metaJSON, &createdAt, &resolvedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.Thread{}, model.Approval{}, ErrNotFound
+	}
+	if err != nil {
+		return model.Thread{}, model.Approval{}, err
+	}
+	_ = json.Unmarshal([]byte(pathsJSON), &a.Paths)
+	_ = json.Unmarshal([]byte(optsJSON), &a.Options)
+	_ = json.Unmarshal([]byte(ruleJSON), &a.Rule)
+	applyApprovalMeta(&a, metaJSON)
+	a.CreatedAt = parseTime(createdAt)
+	a.ResolvedAt = parseTime(resolvedAt)
+	thread, err := loadThreadTx(tx, a.ThreadID)
+	if err != nil {
+		return model.Thread{}, model.Approval{}, err
+	}
+	return thread, a, nil
+}
+
 func (s *Store) ResolveApproval(id, decision string) (model.Approval, model.Event, error) {
+	return s.ResolveApprovalWithDetails(id, decision, "", nil, "")
+}
+
+func (s *Store) ResolveApprovalWithDetails(id, decision, feedback string, answers []model.QuestionAnswer, resolvedBy string) (model.Approval, model.Event, error) {
 	now := time.Now().UTC()
 	var resolved model.Approval
 	var outEv model.Event
 	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
 		var a model.Approval
-		var pathsJSON, optsJSON, ruleJSON, createdAt string
+		var pathsJSON, optsJSON, ruleJSON, metaJSON, createdAt string
 		err := tx.QueryRow(
-			`SELECT id, thread_id, turn_id, item_id, kind, tool, summary, command, paths_json, options_json, status, auto_decision, rule_json, created_at FROM approvals WHERE id=?`,
+			`SELECT id, thread_id, turn_id, item_id, kind, tool, summary, command, paths_json, options_json, status, auto_decision, rule_json, meta_json, created_at FROM approvals WHERE id=?`,
 			id,
-		).Scan(&a.ID, &a.ThreadID, &a.TurnID, &a.ItemID, &a.Kind, &a.Tool, &a.Summary, &a.Command, &pathsJSON, &optsJSON, &a.Status, &a.AutoDecision, &ruleJSON, &createdAt)
+		).Scan(&a.ID, &a.ThreadID, &a.TurnID, &a.ItemID, &a.Kind, &a.Tool, &a.Summary, &a.Command, &pathsJSON, &optsJSON, &a.Status, &a.AutoDecision, &ruleJSON, &metaJSON, &createdAt)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -1113,14 +1243,24 @@ func (s *Store) ResolveApproval(id, decision string) (model.Approval, model.Even
 		_ = json.Unmarshal([]byte(pathsJSON), &a.Paths)
 		_ = json.Unmarshal([]byte(optsJSON), &a.Options)
 		_ = json.Unmarshal([]byte(ruleJSON), &a.Rule)
+		applyApprovalMeta(&a, metaJSON)
 		a.CreatedAt = parseTime(createdAt)
-		if strings.HasPrefix(decision, "answer:") && a.Kind != "question" || a.Kind == "question" && decision != "deny" && !strings.HasPrefix(decision, "answer:") {
+		if decision != "cancelled" && (strings.HasPrefix(decision, "answer:") && a.Kind != "question" || a.Kind == "question" && decision != "deny" && !strings.HasPrefix(decision, "answer:")) {
 			return nil, errors.New("Invalid answer for this request")
 		}
 		a.Status = "resolved"
 		a.Decision = decision
+		if feedback != "" {
+			a.Feedback = feedback
+		}
+		if len(answers) > 0 {
+			a.Answers = answers
+		}
+		if resolvedBy != "" {
+			a.ResolvedBy = resolvedBy
+		}
 		a.ResolvedAt = now
-		if result, err := tx.Exec(`UPDATE approvals SET status=?, decision=?, resolved_at=? WHERE id=? AND status='pending'`, a.Status, a.Decision, formatTime(now), id); err != nil {
+		if result, err := tx.Exec(`UPDATE approvals SET status=?, decision=?, meta_json=?, resolved_at=? WHERE id=? AND status='pending'`, a.Status, a.Decision, encodeApprovalMeta(a), formatTime(now), id); err != nil {
 			return nil, err
 		} else if count, _ := result.RowsAffected(); count != 1 {
 			return nil, ErrAlreadyResolved
@@ -1189,10 +1329,14 @@ func (s *Store) SetApprovalRule(id string, rule model.PermissionRule) error {
 }
 
 type queueMeta struct {
-	Provider    string             `json:"provider,omitempty"`
-	Model       *string            `json:"model,omitempty"`
-	Attachments []model.Attachment `json:"attachments,omitempty"`
-	Settings    model.TurnSettings `json:"settings,omitempty"`
+	Provider          string             `json:"provider,omitempty"`
+	Model             *string            `json:"model,omitempty"`
+	Attachments       []model.Attachment `json:"attachments,omitempty"`
+	Settings          model.TurnSettings `json:"settings,omitempty"`
+	State             string             `json:"state,omitempty"`
+	ReturnError       string             `json:"returnError,omitempty"`
+	FromOrchestration bool               `json:"fromOrchestration,omitempty"`
+	FromSender        string             `json:"fromSender,omitempty"`
 }
 
 func (s *Store) EnqueueMessage(m model.QueuedMessage) (model.Event, error) {
@@ -1200,11 +1344,18 @@ func (s *Store) EnqueueMessage(m model.QueuedMessage) (model.Event, error) {
 	if m.CreatedAt.IsZero() {
 		m.CreatedAt = now
 	}
+	if m.State == "" {
+		m.State = "waiting"
+	}
 	meta := queueMeta{
-		Provider:    m.Provider,
-		Model:       m.Model,
-		Attachments: m.Attachments,
-		Settings:    m.Settings,
+		Provider:          m.Provider,
+		Model:             m.Model,
+		Attachments:       m.Attachments,
+		Settings:          m.Settings,
+		State:             m.State,
+		ReturnError:       m.ReturnError,
+		FromOrchestration: m.FromOrchestration,
+		FromSender:        m.FromSender,
 	}
 	var outEv model.Event
 	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
@@ -1501,8 +1652,20 @@ func (s *Store) RecoverRunningThreads() ([]model.Event, error) {
 			if _, err := tx.Exec(`UPDATE turns SET status='stopped', ended_at=? WHERE thread_id=? AND status='running'`, formatTime(now), id); err != nil {
 				return nil, err
 			}
-			if _, err := tx.Exec(`UPDATE approvals SET status='resolved', decision='deny', resolved_at=? WHERE thread_id=? AND status='pending'`, formatTime(now), id); err != nil {
+			if _, err := tx.Exec(`UPDATE items SET status='failed' WHERE thread_id=? AND status='in_progress'`, id); err != nil {
 				return nil, err
+			}
+			if _, err := tx.Exec(`UPDATE approvals SET status='resolved', decision='cancelled', resolved_at=? WHERE thread_id=? AND status='pending'`, formatTime(now), id); err != nil {
+				return nil, err
+			}
+			var queued int
+			_ = tx.QueryRow(`SELECT COUNT(*) FROM queue WHERE thread_id=?`, id).Scan(&queued)
+			if queued > 0 {
+				if t, loadErr := loadThreadTx(tx, id); loadErr == nil {
+					t.QueuePaused = true
+					t.QueuePauseReason = "restarted"
+					_, _ = tx.Exec(`UPDATE threads SET meta_json=? WHERE id=?`, encodeThreadMeta(t), id)
+				}
 			}
 			data, _ := json.Marshal(model.ThreadStatusEventData{Status: model.ThreadStopped})
 			ev, err := s.appendEventTx(tx, model.Event{
@@ -1575,6 +1738,13 @@ func loadQueueTx(tx *sql.Tx, threadID string) ([]model.QueuedMessage, error) {
 		m.Model = meta.Model
 		m.Attachments = meta.Attachments
 		m.Settings = meta.Settings
+		m.State = meta.State
+		if m.State == "" {
+			m.State = "waiting"
+		}
+		m.ReturnError = meta.ReturnError
+		m.FromOrchestration = meta.FromOrchestration
+		m.FromSender = meta.FromSender
 		m.CreatedAt = parseTime(createdAt)
 		list = append(list, m)
 	}
@@ -1677,7 +1847,7 @@ func (s *Store) ReadChat(id string, preview bool) (model.ThreadSnapshot, error) 
 
 	approvals := []model.Approval{}
 	appRows, err := tx.Query(
-		`SELECT id, thread_id, turn_id, item_id, kind, tool, summary, command, paths_json, options_json, status, decision, auto_decision, rule_json, created_at, resolved_at
+		`SELECT id, thread_id, turn_id, item_id, kind, tool, summary, command, paths_json, options_json, status, decision, auto_decision, rule_json, meta_json, created_at, resolved_at
 		 FROM approvals WHERE thread_id=? ORDER BY created_at ASC`, id,
 	)
 	if err != nil {
@@ -1685,14 +1855,15 @@ func (s *Store) ReadChat(id string, preview bool) (model.ThreadSnapshot, error) 
 	}
 	for appRows.Next() {
 		var a model.Approval
-		var pathsJSON, optsJSON, ruleJSON, createdAt, resolvedAt string
-		if err := appRows.Scan(&a.ID, &a.ThreadID, &a.TurnID, &a.ItemID, &a.Kind, &a.Tool, &a.Summary, &a.Command, &pathsJSON, &optsJSON, &a.Status, &a.Decision, &a.AutoDecision, &ruleJSON, &createdAt, &resolvedAt); err != nil {
+		var pathsJSON, optsJSON, ruleJSON, metaJSON, createdAt, resolvedAt string
+		if err := appRows.Scan(&a.ID, &a.ThreadID, &a.TurnID, &a.ItemID, &a.Kind, &a.Tool, &a.Summary, &a.Command, &pathsJSON, &optsJSON, &a.Status, &a.Decision, &a.AutoDecision, &ruleJSON, &metaJSON, &createdAt, &resolvedAt); err != nil {
 			appRows.Close()
 			return model.ThreadSnapshot{}, err
 		}
 		_ = json.Unmarshal([]byte(pathsJSON), &a.Paths)
 		_ = json.Unmarshal([]byte(optsJSON), &a.Options)
 		_ = json.Unmarshal([]byte(ruleJSON), &a.Rule)
+		applyApprovalMeta(&a, metaJSON)
 		a.CreatedAt = parseTime(createdAt)
 		a.ResolvedAt = parseTime(resolvedAt)
 		approvals = append(approvals, a)

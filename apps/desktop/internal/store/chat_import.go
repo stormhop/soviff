@@ -113,3 +113,9 @@ func (s *Store) ThreadLocationsByRemote(remotes []string) (map[string]RemoteThre
 	}
 	return out, nil
 }
+
+func (s *Store) ChatLinkMessage(workspaceID, threadID, itemID string) (string, error) {
+	var message string
+	err := s.db.QueryRow(`SELECT coalesce(nullif(json_extract(i.payload_json,'$.text'),''),json_extract(i.payload_json,'$.summary'),'') FROM items i JOIN threads t ON t.id=i.thread_id WHERE t.workspace_id=? AND t.id=? AND i.id=?`, workspaceID, threadID, itemID).Scan(&message)
+	return message, err
+}
