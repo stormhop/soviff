@@ -38,7 +38,7 @@ async function smoke() {
       fresh.setDefaultTimeout(12000);
       fresh.on("pageerror", captureError);
       await fresh.route("**/api/hosted/source", (route) => {
-        if (route.request().postDataJSON()?.projectId === "Linear")
+        if (route.request().postDataJSON()?.projectId === "Jira")
           return route.fulfill({ json: "" });
         return route.continue();
       });
@@ -283,7 +283,7 @@ async function smoke() {
     await btn("Continue").click();
     await heading("Connect your tools");
     assert.ok((await post("settings/get")).onboarding.completed.includes(2));
-    await btn("Add Linear access").waitFor();
+    await btn("Add Jira access").waitFor();
     await shoot("integrations");
     await btn("Continue").click();
     await heading("Add your first project");

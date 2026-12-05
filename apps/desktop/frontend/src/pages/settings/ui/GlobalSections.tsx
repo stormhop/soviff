@@ -770,7 +770,6 @@ export function GlobalSections({ tab }: { tab: string }) {
             <HostedLogin name="GitLab" />
           </SettingsGroup>
           <SettingsGroup title={msg("Issue trackers")}>
-            <TrackerSettings name="Linear" />
             <TrackerSettings name="Jira" />
           </SettingsGroup>
         </>

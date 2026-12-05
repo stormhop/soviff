@@ -225,7 +225,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "orchestration/workers", "orchestration/coverage", "orchestration/install", "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open", "orchestration/worker-clear-failed", "orchestration/worker-approve":
 		result, err = a.Harness.orchestrationUI(route, req)
 	case "hosted/scope", "hosted/gitlab-status", "hosted/base", "hosted/link", "hosted/source", "hosted/tasks", "hosted/comments", "hosted/reviews", "hosted/create-issue", "hosted/create-pr", "hosted/budget", "hosted/thread", "hosted/log", "hosted/options", "hosted/account", "hosted/generate":
-		if req.ProjectID == "Linear" || req.ProjectID == "Jira" || route == "hosted/account" {
+		if req.ProjectID == "Jira" || route == "hosted/account" {
 			result, err = trackerRoute(r.Context(), route, req)
 		} else {
 			result, err = a.hostedRoute(r.Context(), route, req)

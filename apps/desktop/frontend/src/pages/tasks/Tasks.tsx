@@ -31,7 +31,7 @@ import "./tasks.css";
 const start = (item: Task) => {
   useTaskDialog.setState({ item: null });
   openNewWorkspace(
-    ["Linear", "Jira"].includes(item.projectId) ? "" : item.projectId,
+    item.projectId === "Jira" ? "" : item.projectId,
     item.url,
     item.provider === "Jira"
       ? getReviewPreferences().jiraCasing === "uppercase"
@@ -42,7 +42,7 @@ const start = (item: Task) => {
   );
 };
 export function Tasks() {
-  const ids = [...useProjectIds(), "Linear", "Jira"],
+  const ids = [...useProjectIds(), "Jira"],
     projects = useProjectsStore((s) => s.byId);
   const [provider, choose] = useState(""),
     [repo, scope] = useState(""),
@@ -79,29 +79,21 @@ export function Tasks() {
   const [view, setView] = useState("");
   const views = useQuery({
     queryKey: ["task-views", provider],
-    enabled: provider === "Linear" || provider === "Jira",
-    queryFn: async () =>
-      provider === "Jira"
-        ? api<{ id: string; name: string }[]>("hosted/options", {
-          projectId: "Jira",
-          entityId: "filters",
-        })
-        : (
-          await api<{
-            customViews: { nodes: { id: string; name: string }[] };
-          }>("hosted/options", { projectId: "Linear" })
-        ).customViews.nodes,
+    enabled: provider === "Jira",
+    queryFn: () =>
+      api<{ id: string; name: string }[]>("hosted/options", {
+        projectId: "Jira",
+        entityId: "filters",
+      }),
   });
   const results = useQueries({
     queries: targets.map((s) => {
       const q =
-        view && provider === "Linear"
-          ? "view:" + view
-          : view && provider === "Jira"
-            ? "jql:filter = " +
+        view && provider === "Jira"
+          ? "jql:filter = " +
             view +
             (query ? " AND text ~ " + JSON.stringify(query) : "")
-            : [query, mine && s.provider === "GitHub" ? "involves:@me" : ""]
+          : [query, mine && s.provider === "GitHub" ? "involves:@me" : ""]
               .filter(Boolean)
               .join(" ");
       return {
@@ -116,9 +108,6 @@ export function Tasks() {
     rows = all
       .filter(
         (t) =>
-          (!view ||
-            provider !== "Linear" ||
-            t.title.toLowerCase().includes(query.toLowerCase())) &&
           (!state || state === t.state) &&
           (!person || t.assignees?.includes(person)) &&
           (!label || t.labels?.includes(label)),
@@ -429,12 +418,12 @@ function Issue({
             options={projects.map((p) => ({ value: p.id, label: p.name }))}
           />
         </label>
-        {["Linear", "Jira"].includes(id) && (
+        {id === "Jira" && (
           <TrackerFields key={id} provider={id} change={setFields} />
         )}
         <label>{msg("Title")}<input value={title} onChange={(e) => name(e.target.value)} />
         </label>
-        {!["Linear", "Jira"].includes(id) && (
+        {id !== "Jira" && (
           <label>{msg("Labels")}<input value={labels} onChange={(e) => label(e.target.value)} />
           </label>
         )}
@@ -454,7 +443,6 @@ function Issue({
             disabled={
               !title.trim() ||
               busy ||
-              (id === "Linear" && !fields.teamId) ||
               (id === "Jira" && (!fields.project || !fields.issuetype))
             }
             onClick={() => void save()}

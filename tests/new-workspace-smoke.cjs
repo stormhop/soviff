@@ -91,7 +91,6 @@ async function smoke() {
     const issueUrls = {
       GitHub: "https://github.com/acme/demo/issues/42",
       GitLab: "https://gitlab.com/acme/demo/-/issues/42",
-      Linear: "https://linear.app/acme/issue/DEV-42",
       Jira: "https://acme.atlassian.net/browse/DEV-42",
     };
     await page.route("**/api/hosted/tasks", (route) => {
@@ -126,7 +125,6 @@ async function smoke() {
         for (const tab of [
           "Smart",
           hosted,
-          "Linear",
           "Jira",
           "Branch",
           "Name",

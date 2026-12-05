@@ -67,7 +67,7 @@ async function run() {
     const p = await post("project/add", { path: repo }),
       [w] = await post("workspaces/list", { projectId: p.id });
     await page.route("**/api/hosted/source", async (r) =>
-      ["Linear", "Jira"].includes(r.request().postDataJSON().projectId)
+      r.request().postDataJSON().projectId === "Jira"
         ? r.fulfill({ json: "" })
         : r.continue(),
     );

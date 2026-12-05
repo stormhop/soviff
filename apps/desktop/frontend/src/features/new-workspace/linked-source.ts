@@ -8,10 +8,6 @@ export function linkedSource(value: string) {
   if (url.protocol !== "https:" || url.username || url.password)
     return undefined;
   const path = url.pathname;
-  if (url.hostname === "linear.app")
-    return path
-      .match(/\/issue\/([a-z][a-z0-9]*-\d+)(?:\/|$)/i)?.[1]
-      ?.toUpperCase();
   const jira = path.match(/\/browse\/([a-z][a-z0-9_]*-\d+)\/?$/i);
   if (jira) return jira[1].toUpperCase();
   if (
