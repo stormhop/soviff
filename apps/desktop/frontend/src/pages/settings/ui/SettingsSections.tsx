@@ -1,6 +1,6 @@
 import { msg } from "../../../shared/i18n/use-translate";
 import { UsageStatsPane } from "./stats/UsageStatsPane";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 import { AgentConnections } from "./AgentConnections";
 import { MCPServers, Permissions } from "./PolicyEditors";
@@ -259,23 +259,20 @@ export function useSettingsColumns(props: SettingsProps): ShellColumn[] {
   }, [props.active]);
 
   const navRef = useRef<HTMLElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!props.active) {
       changeQuery("");
       previousTarget.current = undefined;
       return;
     }
     if (isSearching) return;
-    const frame = requestAnimationFrame(() => {
-      const nav = navRef.current;
-      const active = nav?.querySelector("[aria-current=page]");
-      if (!nav || !active) return;
-      const bounds = nav.getBoundingClientRect();
-      const item = active.getBoundingClientRect();
-      if (item.top < bounds.top || item.bottom > bounds.bottom)
-        active.scrollIntoView({ block: "center" });
-    });
-    return () => cancelAnimationFrame(frame);
+    const nav = navRef.current;
+    const active = nav?.querySelector("[aria-current=page]");
+    if (!nav || !active) return;
+    const bounds = nav.getBoundingClientRect();
+    const item = active.getBoundingClientRect();
+    if (item.top < bounds.top || item.bottom > bounds.bottom)
+      active.scrollIntoView({ block: "center" });
   }, [props.active, tab, isSearching, ids.length]);
 
   useEffect(() => {
