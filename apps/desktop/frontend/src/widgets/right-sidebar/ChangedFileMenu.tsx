@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import type { ReactElement } from "react";
 import { Copy, ExternalLink, Eye, File, FolderOpen, Pencil, FileX } from "lucide-react";
 import { osPlatform } from "../../app/platform";
@@ -64,59 +65,43 @@ export function ChangedFileMenu({
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent className="w-52">
         <ContextMenuItem onSelect={onView}>
-          <Eye />
-          View
-        </ContextMenuItem>
+          <Eye />{msg("View")}</ContextMenuItem>
         <ContextMenuItem disabled={deleted} onSelect={() => open()}>
-          <File />
-          Open file
-        </ContextMenuItem>
+          <File />{msg("Open file")}</ContextMenuItem>
         {!deleted && /\.mdx?$/i.test(path) && (
           <ContextMenuItem onSelect={() => open(true)}>
-            <Eye />
-            Open Markdown Preview
-          </ContextMenuItem>
+            <Eye />{msg("Open Markdown Preview")}</ContextMenuItem>
         )}
         {onResolve && (
           <ContextMenuItem onSelect={onResolve}>
             <Pencil />
-            {keepFile ? "Keep file" : "Mark as resolved"}
+            {keepFile ? msg("Keep file") : msg("Mark as resolved")}
           </ContextMenuItem>
         )}
         {onKeepDeletion && (
           <ContextMenuItem onSelect={onKeepDeletion}>
-            <FileX />
-            Keep deletion
-          </ContextMenuItem>
+            <FileX />{msg("Keep deletion")}</ContextMenuItem>
         )}
         <ContextMenuSeparator />
         <ContextMenuItem onSelect={() => copy(absolutePath)}>
-          <Copy />
-          Copy Path
-        </ContextMenuItem>
+          <Copy />{msg("Copy Path")}</ContextMenuItem>
         <ContextMenuItem onSelect={() => copy(path)}>
-          <Copy />
-          Copy Relative Path
-        </ContextMenuItem>
+          <Copy />{msg("Copy Relative Path")}</ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem
           disabled={deleted}
           onSelect={() => void api("system/open-file", { repo, path, text: editor }).catch(fail)}
         >
-          <ExternalLink />
-          Open in external editor
-        </ContextMenuItem>
+          <ExternalLink />{msg("Open in external editor")}</ContextMenuItem>
         <ContextMenuItem
           disabled={deleted}
           onSelect={() => void api("fs/reveal", { workspaceId, path }).catch(fail)}
         >
           <FolderOpen />
-          {osPlatform === "mac" ? "Reveal in Finder" : "Reveal in file manager"}
+          {osPlatform === "mac" ? msg("Reveal in Finder") : msg("Reveal in file manager")}
         </ContextMenuItem>
         <ContextMenuItem disabled={deleted} onSelect={() => onReveal(path)}>
-          <FolderOpen />
-          Open in File Explorer
-        </ContextMenuItem>
+          <FolderOpen />{msg("Open in File Explorer")}</ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
   );

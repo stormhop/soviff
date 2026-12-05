@@ -34,6 +34,7 @@ export type Tab = {
     line?: number;
     cwd?: string;
     markdownPreview?: boolean;
+    linkedFile?: {threadId: string; id?: string; text: string};
     browser?: { entries: string[]; index: number; zoom?: number };
   };
   isPinned?: boolean;
@@ -114,6 +115,7 @@ export type Action =
       group: string;
       direction: Direction;
       newGroup: string;
+      insertBefore?: boolean;
       id?: string;
     }
   | { type: "move"; id: string; group: string; before?: string }
@@ -260,11 +262,12 @@ export function transition(
         break;
       }
       const next = emptyLayout(g.worktreeId, action.newGroup);
+      const existing: TabGroupLayoutNode = { type: "leaf", groupId: g.id };
       state.root = replaceLeaf(state.root, g.id, {
         type: "split",
         direction: action.direction,
-        first: { type: "leaf", groupId: g.id },
-        second: next.root,
+        first: action.insertBefore ? next.root : existing,
+        second: action.insertBefore ? existing : next.root,
         ratio: 0.5,
       })!;
       state.groups.push(next.groups[0]);

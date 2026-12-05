@@ -1,3 +1,5 @@
+import { currentLanguage } from "../../shared/i18n/language";
+import { msg as translate } from "../../shared/i18n/use-translate";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { useFileIntent } from "./useFileIntent";
 import { Button } from "../../shared/ui/button";
@@ -218,10 +220,10 @@ export function SourceControl({
   if (!s)
     return git.error ? (
       <p role="alert">
-        {message(git.error)} <button onClick={() => void git.refetch()}>Retry</button>
+        {message(git.error)} <button onClick={() => void git.refetch()}>{translate("Retry")}</button>
       </p>
     ) : (
-      <div aria-busy="true" aria-label="Source Control" />
+      <div aria-busy="true" aria-label={translate("Source Control")} />
     );
   const state = s;
   const expected = (g: GitState = state) => ({
@@ -300,11 +302,11 @@ export function SourceControl({
     });
   async function commit(kind: "Commit" | "Amend" | "Commit & Push" | "Commit & Sync") {
     if (!msg.trim() && kind !== "Amend") {
-      fail("Enter a commit message");
+      fail(translate("Enter a commit message"));
       return;
     }
     if (conflicts.length || (!state.staged.length && kind !== "Amend")) {
-      fail(conflicts.length ? "Resolve conflicts before committing" : "Stage at least one file to commit");
+      fail(conflicts.length ? translate("Resolve conflicts before committing") : translate("Stage at least one file to commit"));
       return;
     }
     await run(kind, async () => {
@@ -604,7 +606,7 @@ export function SourceControl({
             </span>
           )}
           {noteCount && (
-            <span className="scm-note-count" aria-label={noteCount + " review notes"}>
+            <span className="scm-note-count" aria-label={noteCount + translate(" review notes")}>
               <MessageSquare />
               {noteCount}
             </span>
@@ -614,12 +616,12 @@ export function SourceControl({
             {!!f.deleted && <span className="del">−{f.deleted}</span>}
           </span>
           <span className="rs-st" data-s={f.status}>
-            {f.status === "?" ? "U" : f.status}
+            {f.status === "?" ? translate("U") : f.status}
           </span>
           <span className="rs-actions">
-            <Hint label="Open file">
+            <Hint label={translate("Open file")}>
               <button
-                aria-label={"Open " + f.path}
+                aria-label={translate("Open ") + f.path}
                 disabled={deleted}
                 onClick={() => void openSidebarTab(ws, "editor", f.path, name)}
               >
@@ -627,9 +629,9 @@ export function SourceControl({
               </button>
             </Hint>
             {staged === false && !isConflict(f) && (
-              <Hint label="Discard changes">
+              <Hint label={translate("Discard changes")}>
                 <button
-                  aria-label={"Discard " + f.path}
+                  aria-label={translate("Discard ") + f.path}
                   disabled={!!busy}
                   onClick={() => void act("Discard", f.path)}
                 >
@@ -638,9 +640,9 @@ export function SourceControl({
               </Hint>
             )}
             {conflict && resolvesDeletion && (
-              <Hint label="Keep deletion">
+              <Hint label={translate("Keep deletion")}>
                 <button
-                  aria-label={"Keep deletion of " + f.path}
+                  aria-label={translate("Keep deletion of ") + f.path}
                   disabled={!!busy}
                   onClick={() => void act("Keep deletion", f.path)}
                 >
@@ -653,22 +655,22 @@ export function SourceControl({
                 label={
                   conflict
                     ? resolvesDeletion
-                      ? "Keep file"
-                      : "Mark as resolved"
+                      ? translate("Keep file")
+                      : translate("Mark as resolved")
                     : staged
-                      ? "Unstage"
-                      : "Stage"
+                      ? translate("Unstage")
+                      : translate("Stage")
                 }
               >
                 <button
                   aria-label={
                     (conflict
                       ? resolvesDeletion
-                        ? "Keep file "
-                        : "Mark as resolved "
+                        ? translate("Keep file ")
+                        : translate("Mark as resolved ")
                       : staged
-                        ? "Unstage "
-                        : "Stage ") + f.path
+                        ? translate("Unstage ")
+                        : translate("Stage ")) + f.path
                   }
                   disabled={!!busy}
                   onClick={() => void act(staged ? "Unstage" : "Stage", f.path)}
@@ -705,7 +707,7 @@ export function SourceControl({
         <div
           className="scm-header"
           role="group"
-          aria-label={(state.branch || "Detached HEAD") + " → " + base}
+          aria-label={(state.branch || translate("Detached HEAD")) + " → " + base}
         >
           <div className="scm-head-row">
             <Popover
@@ -718,18 +720,18 @@ export function SourceControl({
               <PopoverTrigger asChild>
                 <button
                   className="scm-branch"
-                  aria-label={"Switch branch: " + (state.branch || "Detached HEAD")}
+                  aria-label={translate("Switch branch: ") + (state.branch || translate("Detached HEAD"))}
                 >
                   <GitBranch />
-                  <span>{state.branch || "Detached HEAD"}</span>
+                  <span>{state.branch || translate("Detached HEAD")}</span>
                   <ChevronDown />
                 </button>
               </PopoverTrigger>
               <PopoverContent align="start" className="w-80 p-0">
                 <Command shouldFilter={false}>
                   <CommandInput
-                    aria-label="Branch name"
-                    placeholder="Search branches"
+                    aria-label={translate("Branch name")}
+                    placeholder={translate("Search branches")}
                     value={branch}
                     onValueChange={branchName}
                   />
@@ -757,8 +759,7 @@ export function SourceControl({
                         disabled={!!busy}
                         onSelect={() => void checkout(branch.trim(), true)}
                       >
-                        <Plus />
-                        Create branch {branch.trim()}
+                        <Plus />{translate("Create branch ")}{branch.trim()}
                       </CommandItem>
                     )}
                     {branches.error && <p role="alert">{message(branches.error)}</p>}
@@ -772,21 +773,21 @@ export function SourceControl({
                   className={"rs-chip " + (review.state === "merged" ? "" : review.isDraft ? "" : "green")}
                 >
                   {(review.provider === "GitLab" ? "!" : "#") + review.number}{" "}
-                  {review.isDraft ? "Draft" : review.state.charAt(0).toUpperCase() + review.state.slice(1)}
+                  {review.isDraft ? translate("Draft") : translate(review.state.charAt(0).toUpperCase() + review.state.slice(1))}
                 </span>
                 <span className="grow rs-dim">
                   {review.checks.passed + review.checks.failed + review.checks.pending > 0
                     ? review.checks.passed +
                       "/" +
                       (review.checks.passed + review.checks.failed + review.checks.pending) +
-                      " checks"
+                      translate(" checks")
                     : ""}
                 </span>
                 {review.url && (
-                  <Hint label="Open pull request">
+                  <Hint label={translate("Open pull request")}>
                     <a
                       className="rs-icon"
-                      aria-label="Open pull request"
+                      aria-label={translate("Open pull request")}
                       href={review.url}
                       target="_blank"
                       rel="noreferrer"
@@ -806,15 +807,15 @@ export function SourceControl({
           </div>
           <div className="scm-status-line">
             {!!history.data?.ahead && (
-              <Hint label={history.data.ahead + " commits ahead of " + base}>
-                <span tabIndex={0} aria-label={"Ahead of " + base}>
+              <Hint label={history.data.ahead + translate(" commits ahead of ") + base}>
+                <span tabIndex={0} aria-label={translate("Ahead of ") + base}>
                   ↑{history.data.ahead}
                 </span>
               </Hint>
             )}
             {!!history.data?.behind && (
-              <Hint label={history.data.behind + " commits behind " + base}>
-                <span tabIndex={0} aria-label={"Behind " + base}>
+              <Hint label={history.data.behind + translate(" commits behind ") + base}>
+                <span tabIndex={0} aria-label={translate("Behind ") + base}>
                   ↓{history.data.behind}
                 </span>
               </Hint>
@@ -822,13 +823,13 @@ export function SourceControl({
             {churn > 0 && (
               <HoverCard openDelay={200}>
                 <HoverCardTrigger asChild>
-                  <span className="rs-num" aria-label="Code breakdown" tabIndex={0}>
-                    {totals.added > 0 && <span className="add">+{totals.added.toLocaleString()}</span>}{" "}
-                    {totals.deleted > 0 && <span className="del">−{totals.deleted.toLocaleString()}</span>}
+                  <span className="rs-num" aria-label={translate("Code breakdown")} tabIndex={0}>
+                    {totals.added > 0 && <span className="add">+{totals.added.toLocaleString(currentLanguage())}</span>}{" "}
+                    {totals.deleted > 0 && <span className="del">−{totals.deleted.toLocaleString(currentLanguage())}</span>}
                   </span>
                 </HoverCardTrigger>
                 <HoverCardContent align="end">
-                  <strong>Code breakdown</strong>
+                  <strong>{translate("Code breakdown")}</strong>
                   {Object.entries(breakdown).map(([k, v]) => (
                     <div key={k} className="rs-line">
                       <span className="grow">
@@ -857,9 +858,8 @@ export function SourceControl({
       <div className="rs-scroll scm-scroll" ref={setScrollElement}>
         {!showComposer && !filterQuery && (
           <div className="px-4 py-6">
-            <div className="text-sm font-medium">No changes</div>
-            <div className="mt-1 text-xs text-muted-foreground">
-              Nothing ahead of {base.replace(/^origin\//, "")}
+            <div className="text-sm font-medium">{translate("No changes")}</div>
+            <div className="mt-1 text-xs text-muted-foreground">{translate("Nothing ahead of ")}{base.replace(/^origin\//, "")}
             </div>
           </div>
         )}
@@ -869,16 +869,16 @@ export function SourceControl({
               <div className="rs-msg">
                 <textarea
                   className="mt-0.5 min-h-14 w-full resize-none appearance-none rounded-md border border-input bg-background px-2 py-1.5 pr-8 text-xs text-foreground shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring dark:bg-input/30"
-                  placeholder="Message"
-                  aria-label="Commit message"
+                  placeholder={translate("Message")}
+                  aria-label={translate("Commit message")}
                   rows={Math.min(12, Math.max(2, msg.split("\n", 12).length))}
                   value={msg}
                   onChange={(e) => setMsg(e.target.value)}
                 />
-                <Hint label="Generate commit message">
+                <Hint label={translate("Generate commit message")}>
                   <button
                     className="absolute right-1.5 top-1.5 inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-accent"
-                    aria-label="Generate commit message"
+                    aria-label={translate("Generate commit message")}
                     disabled={!!busy || !state.staged.length}
                     onClick={() => void act("Generate with AI")}
                   >
@@ -900,7 +900,7 @@ export function SourceControl({
                 ) : (
                   PrimaryIcon && <PrimaryIcon className="size-3.5" />
                 )}
-                <span className="truncate">{busy && busy === primary ? primary + "…" : primary}</span>
+                <span className="truncate">{busy && busy === primary ? translate(primary) + "…" : translate(primary)}</span>
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -908,7 +908,7 @@ export function SourceControl({
                     variant="outline"
                     size="xs"
                     className="shrink-0 rounded-l-none border-l border-border px-1.5"
-                    aria-label="More Git actions"
+                    aria-label={translate("More Git actions")}
                     disabled={!!busy}
                   >
                     <ChevronDown />
@@ -919,7 +919,7 @@ export function SourceControl({
                     disabled={!msg.trim() || !state.staged.length || !!conflicts.length}
                     onSelect={() => void act("Commit")}
                   >
-                    Commit
+                    {translate("Commit")}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={
@@ -927,7 +927,7 @@ export function SourceControl({
                     }
                     onSelect={() => void act("Commit & Push")}
                   >
-                    Commit & Push
+                    {translate("Commit & Push")}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={
@@ -935,30 +935,24 @@ export function SourceControl({
                     }
                     onSelect={() => void act("Commit & Sync")}
                   >
-                    Commit &amp; Sync
+                    {translate("Commit & Sync")}
                   </DropdownMenuItem>
-                  <DropdownMenuItem disabled={!state.head} onSelect={() => void act("Amend")}>
-                    Amend Last Commit
-                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={!state.head} onSelect={() => void act("Amend")}>{translate("Amend Last Commit")}</DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     disabled={!state.remotes.length || !state.upstreamBranch}
                     onSelect={() => void act("Push")}
                   >
-                    Push
+                    {translate("Push")}
                   </DropdownMenuItem>
-                  <DropdownMenuItem disabled={!state.upstreamBranch} onSelect={() => void act("Pull")}>
-                    Pull
-                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={!state.upstreamBranch} onSelect={() => void act("Pull")}>{translate("Pull")}</DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={!state.upstreamBranch}
                     onSelect={() => void act("Fast-forward")}
                   >
-                    Fast-forward only
+                    {translate("Fast-forward only")}
                   </DropdownMenuItem>
-                  <DropdownMenuItem disabled={!state.remotes.length} onSelect={() => void act("Fetch")}>
-                    Fetch
-                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={!state.remotes.length} onSelect={() => void act("Fetch")}>{translate("Fetch")}</DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={
                       !comparisonRemote ||
@@ -967,24 +961,19 @@ export function SourceControl({
                       !!(state.unstaged.length || state.staged.length)
                     }
                     onSelect={() => void act("Rebase")}
-                  >
-                    Rebase onto {base}…
+                  >{translate("Rebase onto ")}{base}…
                   </DropdownMenuItem>
-                  <DropdownMenuItem disabled={!state.upstreamBranch} onSelect={() => void act("Sync")}>
-                    Sync
-                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={!state.upstreamBranch} onSelect={() => void act("Sync")}>{translate("Sync")}</DropdownMenuItem>
                   {!state.upstreamBranch && (
                     <DropdownMenuItem
                       disabled={!state.remotes.length}
                       onSelect={() => void act("Publish Branch")}
                     >
-                      Publish Branch
+                      {translate("Publish Branch")}
                     </DropdownMenuItem>
                   )}
                   {state.rewriteLease && (
-                    <DropdownMenuItem onSelect={() => void act("Force push with lease")}>
-                      Force Push with Lease
-                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => void act("Force push with lease")}>{translate("Force Push with Lease")}</DropdownMenuItem>
                   )}
                   {createReview && (
                     <>
@@ -999,7 +988,7 @@ export function SourceControl({
         )}
         {operation.data && (
           <div className="rs-banner warn" role="status">
-            <b>{operation.data.charAt(0).toUpperCase() + operation.data.slice(1)} in progress</b>
+            <b>{operation.data.charAt(0).toUpperCase() + operation.data.slice(1)}{translate(" in progress")}</b>
             <div className="rs-line">
               {(rebasing && state.remotes.length
                 ? ["Resolve", "Continue", "Abort", "Fetch"]
@@ -1011,7 +1000,7 @@ export function SourceControl({
                   disabled={!!busy || (a === "Continue" && conflicts.length > 0)}
                   onClick={() => void act(a)}
                 >
-                  {a}
+                  {translate(a)}
                 </button>
               ))}
             </div>
@@ -1021,18 +1010,18 @@ export function SourceControl({
           <div className="rs-banner error" role="alertdialog" aria-label={confirm.action}>
             <b>
               {confirm.action === "Rebase"
-                ? "Rebase the current branch onto " + confirm.path + "?"
+                ? translate("Rebase the current branch onto ") + confirm.path + "?"
                 : confirm.action === "Discard"
-                  ? "Discard changes in " + fileCount(confirm.discards?.length ?? 1) + "?"
+                  ? translate("Discard changes in ") + fileCount(confirm.discards?.length ?? 1) + "?"
                   : confirm.action === "Keep deletion"
-                    ? "Delete the working file and resolve this conflict?"
+                    ? translate("Delete the working file and resolve this conflict?")
                     : confirm.action === "Amend"
-                      ? "Rewrite the last commit?"
+                      ? translate("Rewrite the last commit?")
                       : confirm.action === "Force push with lease"
-                        ? "Replace the remote branch with the rewritten history?"
+                        ? translate("Replace the remote branch with the rewritten history?")
                         : confirm.action === "Confirm abort"
-                          ? "Abort and discard the " + (confirm.operation || "operation") + " progress?"
-                          : "Abort this " + (confirm.operation || "operation") + "?"}
+                          ? translate("Abort and discard the ") + (confirm.operation || translate("operation")) + translate(" progress?")
+                          : translate("Abort this ") + (confirm.operation || translate("operation")) + "?"}
             </b>
             {confirm.path && confirm.action !== "Rebase" && <span className="rs-dim">{confirm.path}</span>}
             {confirm.discards && (
@@ -1042,24 +1031,22 @@ export function SourceControl({
                 ))}
               </ul>
             )}
-            {confirm.action === "Discard" && <span className="rs-dim">This cannot be undone.</span>}
+            {confirm.action === "Discard" && <span className="rs-dim">{translate("This cannot be undone.")}</span>}
             <div className="rs-line">
               <button className="rs-btn danger" disabled={!!busy} onClick={() => void confirmed()}>
                 {confirm.action === "Rebase"
-                  ? "Rebase"
+                  ? translate("Rebase")
                   : confirm.action === "Discard" || confirm.action === "Keep deletion"
-                    ? confirm.action
+                    ? translate(confirm.action)
                     : confirm.action === "Amend"
-                      ? "Amend"
+                      ? translate("Amend")
                       : confirm.action === "Abort"
-                        ? "Abort"
+                        ? translate("Abort")
                         : confirm.action === "Confirm abort"
-                          ? "Confirm abort"
-                          : "Force push"}
+                          ? translate("Confirm abort")
+                          : translate("Force push")}
               </button>
-              <button className="rs-btn" onClick={() => ask(null)}>
-                Cancel
-              </button>
+              <button className="rs-btn" onClick={() => ask(null)}>{translate("Cancel")}</button>
             </div>
           </div>
         )}
@@ -1069,8 +1056,7 @@ export function SourceControl({
             {hook && (
               <div className="rs-line">
                 <button className="rs-btn" onClick={() => void act("Fix with AI")}>
-                  <Sparkles /> Fix with AI
-                </button>
+                  <Sparkles />{translate(" Fix with AI")}</button>
               </div>
             )}
           </div>
@@ -1078,19 +1064,19 @@ export function SourceControl({
         {basePicker && (
           <Dialog open onOpenChange={setBasePicker}>
             <DialogContent size="form">
-              <DialogTitle>Change Base Ref</DialogTitle>
-              <DialogDescription>Pick the branch compare target for this repository.</DialogDescription>
+              <DialogTitle>{translate("Change Base Ref")}</DialogTitle>
+              <DialogDescription>{translate("Pick the branch compare target for this repository.")}</DialogDescription>
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="truncate text-sm font-medium">{base}</div>
                   <p className="text-xs text-muted-foreground">
                     {worktreeBase
-                      ? "Pinned for this workspace"
+                      ? translate("Pinned for this workspace")
                       : pinnedBase
-                        ? "Pinned for this repo"
+                        ? translate("Pinned for this repo")
                         : prefs.sourceControlCompareAgainstUpstream && upstreamBase
-                          ? "Following upstream branch"
-                          : "Following primary branch (" + primaryBase + ")"}
+                          ? translate("Following upstream branch")
+                          : translate("Following primary branch (") + primaryBase + ")"}
                   </p>
                 </div>
                 <Button
@@ -1099,24 +1085,22 @@ export function SourceControl({
                   disabled={!pinnedBase || !!busy}
                   onClick={() => void selectBase("")}
                 >
-                  Use Primary
+                  {translate("Use Primary")}
                 </Button>
               </div>
               {state.remotes.length > 1 && (
-                <p className="text-xs text-muted-foreground">
-                  Search by remote name or full branch ref to narrow results.
-                </p>
+                <p className="text-xs text-muted-foreground">{translate("Search by remote name or full branch ref to narrow results.")}</p>
               )}
-              <Command label="Comparison branches" surface="inline" shouldFilter={false} loop>
+              <Command label={translate("Comparison branches")} surface="inline" shouldFilter={false} loop>
                 <CommandInput
                   autoFocus
-                  placeholder="Search branches by name…"
+                  placeholder={translate("Search branches by name…")}
                   value={baseQuery}
                   onValueChange={setBaseQuery}
                 />
                 {baseSearch.length >= 2 && (
                   <CommandList className="max-h-48">
-                    {!choices.isFetching && <CommandEmpty>No matching branches</CommandEmpty>}
+                    {!choices.isFetching && <CommandEmpty>{translate("No matching branches")}</CommandEmpty>}
                     {choices.data?.refs
                       .filter((ref) => ref.toLowerCase().includes(baseSearch))
                       .slice(0, 20)
@@ -1134,10 +1118,10 @@ export function SourceControl({
                   </CommandList>
                 )}
               </Command>
-              {choices.isPending && <p role="status">Loading branches…</p>}
+              {choices.isPending && <p role="status">{translate("Loading branches…")}</p>}
               {choices.error && (
                 <p role="alert">
-                  {message(choices.error)} <button onClick={() => void choices.refetch()}>Retry</button>
+                  {message(choices.error)} <button onClick={() => void choices.refetch()}>{translate("Retry")}</button>
                 </p>
               )}
               {error && <p role="alert">{error}</p>}
@@ -1164,8 +1148,8 @@ export function SourceControl({
                   <Search className="size-3.5 text-muted-foreground" />
                   <input
                     autoFocus
-                    aria-label="Filter files"
-                    placeholder="Filter files…"
+                    aria-label={translate("Filter files")}
+                    placeholder={translate("Filter files…")}
                     className="h-6 min-w-0 flex-1 outline-none"
                     value={filter}
                     onChange={(event) => setFilter(event.target.value)}
@@ -1173,7 +1157,7 @@ export function SourceControl({
                       if (event.key === "Escape") closeFileFilter();
                     }}
                   />
-                  <button aria-label="Clear file filter" onClick={() => closeFileFilter(true)}>
+                  <button aria-label={translate("Clear file filter")} onClick={() => closeFileFilter(true)}>
                     <X size={12} />
                   </button>
                 </div>
@@ -1181,13 +1165,13 @@ export function SourceControl({
             }
             actions={
               <>
-                <Hint label="Filter files by name">
+                <Hint label={translate("Filter files by name")}>
                   <Button
                     ref={filterButton}
                     variant="ghost"
                     size="icon-xs"
                     className="size-5"
-                    aria-label={filterQuery ? "Filter: " + filter : "Filter files by name"}
+                    aria-label={filterQuery ? translate("Filter: ") + filter : translate("Filter files by name")}
                     data-filtered={filterQuery ? true : undefined}
                     aria-expanded={filterOpen}
                     onClick={() => {
@@ -1197,12 +1181,12 @@ export function SourceControl({
                     <Search className="size-3.5" />
                   </Button>
                 </Hint>
-                <Hint label={tree ? "View as list" : "View as tree"}>
+                <Hint label={tree ? translate("View as list") : translate("View as tree")}>
                   <Button
                     variant="ghost"
                     size="icon-xs"
                     className="size-5"
-                    aria-label={tree ? "View as list" : "View as tree"}
+                    aria-label={tree ? translate("View as list") : translate("View as tree")}
                     onClick={() => {
                       setTree(!tree);
                       try {
@@ -1219,7 +1203,7 @@ export function SourceControl({
                       variant="ghost"
                       size="icon-xs"
                       className="size-5"
-                      aria-label="More source control actions"
+                      aria-label={translate("More source control actions")}
                     >
                       <MoreHorizontal className="size-3.5" />
                     </Button>
@@ -1228,23 +1212,16 @@ export function SourceControl({
                     <DropdownMenuItem
                       onSelect={() => void openSidebarTab(ws, "git-graph", "graph", "Git Graph")}
                     >
-                      <GitGraph />
-                      Open Git Graph
-                    </DropdownMenuItem>
+                      <GitGraph />{translate("Open Git Graph")}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={openBasePicker}>
-                      <Settings2 />
-                      Change Base Ref…
-                    </DropdownMenuItem>
+                      <Settings2 />{translate("Change Base Ref…")}</DropdownMenuItem>
                     <DropdownMenuItem aria-busy={branchRefresh.refreshing} disabled={branchRefresh.refreshing} onSelect={(event) => {
                       event.preventDefault();
                       void branchRefresh.refresh();
                     }}>
-                      <RefreshIcon busy={branchRefresh.refreshing} />
-                      Refresh branch compare
-                    </DropdownMenuItem>
+                      <RefreshIcon busy={branchRefresh.refreshing} />{translate("Refresh branch compare")}</DropdownMenuItem>
                     {!!reviewNotes.data?.length && (
-                      <DropdownMenuItem onSelect={() => setShowNotes(true)}>
-                        Notes ({reviewNotes.data.length})
+                      <DropdownMenuItem onSelect={() => setShowNotes(true)}>{translate("Notes (")}{reviewNotes.data.length})
                       </DropdownMenuItem>
                     )}
                     {workspace?.parentId && (
@@ -1253,7 +1230,7 @@ export function SourceControl({
                           void run("Remove from parent", () => api("workspace/detach-parent", { id: ws }))
                         }
                       >
-                        Remove from parent
+                        {translate("Remove from parent")}
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuItem
@@ -1270,7 +1247,7 @@ export function SourceControl({
                         )
                       }
                     >
-                      View combined diff
+                      {translate("View combined diff")}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
@@ -1292,14 +1269,12 @@ export function SourceControl({
                   ...(scope.kind === "all" ? (branchFiles.data ?? []) : []),
                 ]
           ).some(matches) && (
-            <p className="px-3 py-2 text-xs text-muted-foreground" role="status">
-              No matching files
-            </p>
+            <p className="px-3 py-2 text-xs text-muted-foreground" role="status">{translate("No matching files")}</p>
           )}
         {scope.kind === "commit" ? (
           <section aria-label={scope.commit.subject}>
             <SectionHeader
-              label="Files"
+              label={translate("Files")}
               count={commitFiles.data?.length ?? 0}
               actions={
                 <Button
@@ -1310,7 +1285,7 @@ export function SourceControl({
                     void openSidebarTab(ws, "diff", commitEntity, "Commit " + scope.commit.id.slice(0, 7))
                   }
                 >
-                  View all
+                  {translate("View all")}
                 </Button>
               }
               collapsed={collapsed.includes("commit")}
@@ -1320,12 +1295,12 @@ export function SourceControl({
               (commitFiles.error ? (
                 <p role="alert">
                   {message(commitFiles.error)}{" "}
-                  <button onClick={() => void commitFiles.refetch()}>Retry</button>
+                  <button onClick={() => void commitFiles.refetch()}>{translate("Retry")}</button>
                 </p>
               ) : !commitFiles.data ? (
-                <div className="h-6" aria-label="Commit files" aria-busy="true" />
+                <div className="h-6" aria-label={translate("Commit files")} aria-busy="true" />
               ) : !commitFiles.data.length ? (
-                <p>No file changes in this commit</p>
+                <p>{translate("No file changes in this commit")}</p>
               ) : (
                 <FileListing
                   scrollElement={scrollElement}
@@ -1344,9 +1319,9 @@ export function SourceControl({
               );
               if (!files.length) return null;
               return (
-                <section key={group} aria-label={group}>
+                <section key={group} aria-label={translate(group)}>
                   <SectionHeader
-                    label={group}
+                    label={translate(group)}
                     count={files.length}
                     collapsed={collapsed.includes(group)}
                     onToggle={() => toggleSection(group)}
@@ -1354,12 +1329,12 @@ export function SourceControl({
                       group === "Changes" ? (
                         <>
                           {!filterQuery && (
-                            <Hint label="Discard all">
+                            <Hint label={translate("Discard all")}>
                               <Button
                                 variant="ghost"
                                 size="icon-xs"
                                 className="size-5"
-                                aria-label="Discard all"
+                                aria-label={translate("Discard all")}
                                 disabled={!!busy}
                                 onClick={() => void prepareDiscard(changes)}
                               >
@@ -1367,12 +1342,12 @@ export function SourceControl({
                               </Button>
                             </Hint>
                           )}
-                          <Hint label="Stage all">
+                          <Hint label={translate("Stage all")}>
                             <Button
                               variant="ghost"
                               size="icon-xs"
                               className="size-5"
-                              aria-label="Stage all"
+                              aria-label={translate("Stage all")}
                               disabled={!!busy || !!filterQuery}
                               onClick={() => void run("Stage all", () => changePaths(changes, false))}
                             >
@@ -1387,17 +1362,17 @@ export function SourceControl({
                               void openSidebarTab(ws, "diff", "diff:unstaged", "Unstaged changes")
                             }
                           >
-                            View all
+                            {translate("View all")}
                           </Button>
                         </>
                       ) : staged ? (
                         <>
-                          <Hint label="Unstage all">
+                          <Hint label={translate("Unstage all")}>
                             <Button
                               variant="ghost"
                               size="icon-xs"
                               className="size-5"
-                              aria-label="Unstage all"
+                              aria-label={translate("Unstage all")}
                               disabled={!!busy || !!conflicts.length || !!filterQuery}
                               onClick={() => void act("Unstage all")}
                             >
@@ -1410,7 +1385,7 @@ export function SourceControl({
                             className="h-5 px-1.5"
                             onClick={() => void openSidebarTab(ws, "diff", "diff:staged", "Staged changes")}
                           >
-                            View all
+                            {translate("View all")}
                           </Button>
                         </>
                       ) : undefined
@@ -1426,7 +1401,7 @@ export function SourceControl({
                         filterQuery || group === "Conflicts"
                           ? undefined
                           : {
-                              label: staged ? "Unstage" : "Stage",
+                              staged,
                               run: (items) => void run("Update folder", () => changePaths(items, staged)),
                             }
                       }
@@ -1442,9 +1417,9 @@ export function SourceControl({
               );
             })}
             {scope.kind === "all" && branchEntity && (branchFiles.data?.length ?? 0) > 0 && (
-              <section aria-label="Committed on Branch">
+              <section aria-label={translate("Committed on Branch")}>
                 <SectionHeader
-                  label="Committed on Branch"
+                  label={translate("Committed on Branch")}
                   count={branchFiles.data!.length}
                   countTitle={
                     fileCount(branchFiles.data!.length) + " changed vs " + base.replace(/^origin\//, "")
@@ -1456,7 +1431,7 @@ export function SourceControl({
                       className="h-5 px-1.5 text-xs"
                       onClick={() => void openSidebarTab(ws, "diff", branchEntity, "Branch changes")}
                     >
-                      View all
+                      {translate("View all")}
                     </Button>
                   }
                   collapsed={collapsed.includes("branch")}
@@ -1473,7 +1448,7 @@ export function SourceControl({
               </section>
             )}
             {scope.kind === "uncommitted" && !state.staged.length && !state.unstaged.length && (
-              <p className="px-3 py-2 text-xs text-muted-foreground">No uncommitted changes</p>
+              <p className="px-3 py-2 text-xs text-muted-foreground">{translate("No uncommitted changes")}</p>
             )}
           </>
         )}

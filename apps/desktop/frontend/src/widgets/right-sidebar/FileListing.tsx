@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Folder, FolderOpen, Minus, Plus, Undo2 } from "lucide-react";
 import type { GitFile } from "../../shared/api/query-client";
@@ -47,7 +48,7 @@ export function FileListing({
   tree: boolean;
   scrollElement: HTMLDivElement | null;
   renderFile: (file: GitFile) => ReactNode;
-  folderAction?: { label: "Stage" | "Unstage"; run: (files: GitFile[]) => void };
+  folderAction?: { staged: boolean; run: (files: GitFile[]) => void };
   onDiscardFolder?: (files: GitFile[]) => void;
   busy?: boolean;
 }) {
@@ -96,10 +97,10 @@ export function FileListing({
             {(folderAction || onDiscardFolder) && (
               <span className="rs-actions">
                 {onDiscardFolder && (
-                  <Hint label="Discard folder">
+                  <Hint label={msg("Discard folder")}>
                     <button
                       disabled={busy}
-                      aria-label={"Discard folder " + row.path}
+                      aria-label={msg("Discard folder ") + row.path}
                       onClick={() => onDiscardFolder(descendants(row.path))}
                     >
                       <Undo2 />
@@ -107,13 +108,13 @@ export function FileListing({
                   </Hint>
                 )}
                 {folderAction && (
-                  <Hint label={folderAction.label + " folder"}>
+                  <Hint label={msg(folderAction.staged ? "Unstage folder" : "Stage folder")}>
                     <button
                       disabled={busy}
-                      aria-label={folderAction.label + " folder " + row.path}
+                      aria-label={msg(folderAction.staged ? "Unstage folder" : "Stage folder") + " " + row.path}
                       onClick={() => folderAction.run(descendants(row.path))}
                     >
-                      {folderAction.label === "Stage" ? <Plus /> : <Minus />}
+                      {folderAction.staged ? <Minus /> : <Plus />}
                     </button>
                   </Hint>
                 )}

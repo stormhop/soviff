@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { api } from "../../shared/api/client";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
@@ -13,7 +14,7 @@ export function localAddress(url: URL) {
 }
 export function address(input: string, engine: string) {
   const value = input.trim();
-  if (!value) throw Error("Enter a URL or search term");
+  if (!value) throw Error(msg("Enter a URL or search term"));
   if (/^(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/?#]|$)/i.test(value))
     return new URL("http://" + value);
   if (/^[\w-]+(?:\.[\w-]+)+(:\d+)?([/?#]\S*)?$/.test(value))
@@ -25,7 +26,7 @@ export function address(input: string, engine: string) {
       url.username ||
       url.password
     )
-      throw Error("Enter an HTTP or HTTPS URL");
+      throw Error(msg("Enter an HTTP or HTTPS URL"));
     return url;
   }
   const url = new URL(

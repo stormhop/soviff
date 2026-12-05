@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import {useEditorCursor} from "./cursor";
 import { useEffect, useRef } from "react";
 import { chrome, editorFont, monaco, observeLayout } from "./monaco";
@@ -22,23 +23,24 @@ export function CodeView({
     const ed = monaco.editor.create(node, {
       ...chrome,
       model: doc.model,
+      readOnly: doc.path.startsWith("/"),
       automaticLayout: false,
       scrollBeyondLastLine: false,
       cursorSmoothCaretAnimation: "off",
       tabSize: 2,
-      padding: { top: 0 },
+      padding: { top: 8, bottom: 8 },
     });
     editor.current = ed;
     ed.restoreViewState(views.get(viewKey(doc.workspaceId, id)) || null);
     const save = ed.addAction({
       id: "save",
-      label: "Save file",
+      label: msg("Save file"),
       keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
       run: () => doc.save(),
     });
     const wrap = ed.addAction({
       id: "wrap",
-      label: "Word wrap",
+      label: msg("Word wrap"),
       keybindings: [monaco.KeyMod.Alt | monaco.KeyCode.KeyZ],
       run: () =>
         void useSettingsStore.getState().updateSettings({
@@ -69,6 +71,7 @@ export function CodeView({
       folding: !large,
       fontFamily: editorFont(settings.editorFont, settings.terminalFont),
       fontSize: settings.codeFontSize,
+      lineHeight: Math.round((settings.codeFontSize || 13) * 1.55),
     });
   }, [settings, doc]);
   useEffect(() => {

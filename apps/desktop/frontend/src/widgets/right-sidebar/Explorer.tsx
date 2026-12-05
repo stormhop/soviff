@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { useFileIntent } from "./useFileIntent";
 import {
@@ -229,51 +230,43 @@ export function Explorer({
     <>
       <header className="explorer-toolbar">
         <b>{name(repo)}</b>
-        <button aria-label="Collapse All" disabled={!expanded.length} onClick={() => expand([])}>
+        <button aria-label={msg("Collapse All")} disabled={!expanded.length} onClick={() => expand([])}>
           <ListCollapse />
         </button>
         <button
-          aria-label="Refresh Explorer"
+          aria-label={msg("Refresh Explorer")}
           aria-busy={refreshing} disabled={refreshing} onClick={() => void refresh()}
         >
           <RefreshIcon busy={refreshing} />
         </button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button aria-label="More Explorer Actions">
+            <button aria-label={msg("More Explorer Actions")}>
               <MoreHorizontal />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuCheckboxItem checked={dots} onCheckedChange={() => toggleOption("hide-dotfiles")}>
-              Show Dotfiles
-            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem checked={dots} onCheckedChange={() => toggleOption("hide-dotfiles")}>{msg("Show Dotfiles")}</DropdownMenuCheckboxItem>
             {gitWorkspace && (
-              <DropdownMenuCheckboxItem checked={ignored} onCheckedChange={() => toggleOption("hide-ignored")}>
-                Show Git Ignored Files
-              </DropdownMenuCheckboxItem>
+              <DropdownMenuCheckboxItem checked={ignored} onCheckedChange={() => toggleOption("hide-ignored")}>{msg("Show Git Ignored Files")}</DropdownMenuCheckboxItem>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => start("file")}>New File</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => start("folder")}>New Folder</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => start("file")}>{msg("New File")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => start("folder")}>{msg("New Folder")}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
       <div className="explorer-queries">
-        <div className="explorer-switch" role="group" aria-label="Explorer search mode">
-          <button aria-label="Filter files by name" aria-pressed={!search} onClick={() => setSearch(false)}>
-            Names
-          </button>
-          <button aria-label="Search file contents" aria-pressed={search} onClick={() => setSearch(true)}>
-            Contents
-          </button>
+        <div className="explorer-switch" role="group" aria-label={msg("Explorer search mode")}>
+          <button aria-label={msg("Filter files by name")} aria-pressed={!search} onClick={() => setSearch(false)}>{msg("Names")}</button>
+          <button aria-label={msg("Search file contents")} aria-pressed={search} onClick={() => setSearch(true)}>{msg("Contents")}</button>
         </div>
         <div className="explorer-query">
           {search ? <Search /> : <ListFilter />}
           <input
             type="search"
-            aria-label={search ? "Search file contents" : "Find files"}
-            placeholder={search ? (scope ? "Find in " + scope : "Search file contents") : "Find files"}
+            aria-label={search ? msg("Search file contents") : msg("Find files")}
+            placeholder={search ? (scope ? msg("Find in ") + scope : msg("Search file contents")) : msg("Find files")}
             value={search ? query : nameQuery}
             onChange={(event) => (search ? setQuery(event.target.value) : setNameQuery(event.target.value))}
             onKeyDown={(event) => {
@@ -307,7 +300,7 @@ export function Explorer({
               ).map(([key, label, Icon]) => (
                 <button
                   key={key}
-                  aria-label={label}
+                  aria-label={msg(label)}
                   aria-pressed={fileSearch[key]}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => setFileSearch({ ...fileSearch, [key]: !fileSearch[key] })}
@@ -316,7 +309,7 @@ export function Explorer({
                 </button>
               ))}
               <button
-                aria-label="Search filters"
+                aria-label={msg("Search filters")}
                 aria-expanded={showFilters}
                 onClick={() => setShowFilters(!showFilters)}
               >
@@ -326,7 +319,7 @@ export function Explorer({
           )}
           {(search ? query || scope : nameQuery) && (
             <button
-              aria-label="Clear search"
+              aria-label={msg("Clear search")}
               onClick={() => {
                 if (search) {
                   setQuery("");
@@ -342,11 +335,10 @@ export function Explorer({
       {search && showFilters && (
         <div className="explorer-globs">
           {(["include", "exclude"] as const).map((key) => (
-            <label key={key}>
-              Files to {key}
+            <label key={key}>{msg("Files to ")}{key}
               <input
                 value={fileSearch[key]}
-                placeholder={key === "include" ? "*.ts, *.go" : "**/generated/**"}
+                placeholder={key === "include" ? msg("*.ts, *.go") : msg("**/generated/**")}
                 onChange={(event) => setFileSearch({ ...fileSearch, [key]: event.target.value })}
               />
             </label>
@@ -361,19 +353,17 @@ export function Explorer({
           }}
         >
           {action === "trash" ? (
-            <span>Move {selected} to Trash?</span>
+            <span>{msg("Move ")}{selected}{msg(" to Trash?")}</span>
           ) : (
             <input
-              aria-label="File path"
+              aria-label={msg("File path")}
               autoFocus
               value={value}
               onChange={(e) => setValue(e.target.value)}
             />
           )}
-          <button>{action === "trash" ? "Move to Trash" : "Save"}</button>
-          <button type="button" onClick={() => setAction("")}>
-            Cancel
-          </button>
+          <button>{action === "trash" ? msg("Move to Trash") : msg("Save")}</button>
+          <button type="button" onClick={() => setAction("")}>{msg("Cancel")}</button>
         </form>
       )}
       {(error || lists[0].error || matches.error || names.some((list) => list.error)) && (
@@ -393,11 +383,9 @@ export function Explorer({
             onDrop={(e) => void drop(e, "")}
           >
             {search && !query ? (
-              <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">
-                Type to search in files
-              </div>
+              <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">{msg("Type to search in files")}</div>
             ) : search && matches.isSuccess && !matches.data.length ? (
-              <p>No matches</p>
+              <p>{msg("No matches")}</p>
             ) : query && search ? (
               (matches.data ?? []).map((m, i) => (
                 <div key={m.path + ":" + m.line}>
@@ -518,13 +506,15 @@ export function Explorer({
                       )}
                     </span>
                     {r.ignored && !statuses.has(r.path) ? (
-                      <CircleSlash
-                        aria-label="Ignored by .gitignore"
-                        className="ml-auto mr-2 size-3 shrink-0"
-                        style={{ color: "var(--git-decoration-ignored)" }}
-                      />
+                      <span className="ml-auto flex w-4 shrink-0 items-center justify-center">
+                        <CircleSlash
+                          aria-label={msg("Ignored by .gitignore")}
+                          className="size-3 shrink-0"
+                          style={{ color: "var(--git-decoration-ignored)" }}
+                        />
+                      </span>
                     ) : (
-                      <small>
+                      <small className="ml-auto flex w-4 shrink-0 items-center justify-center">
                         {statuses.get(r.path) ?? (r.directory && changedDirs.has(r.path) ? "●" : "")}
                       </small>
                     )}
@@ -532,12 +522,12 @@ export function Explorer({
                 )}
               />
             )}
-            {filtering && !rows.length && names.every((list) => list.isSuccess) && <p>No matching files</p>}
+            {filtering && !rows.length && names.every((list) => list.isSuccess) && <p>{msg("No matching files")}</p>}
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent>
           {picked && !picked.directory && (
-            <ContextMenuItem onSelect={() => open(picked, true, true)}>Open to the Side</ContextMenuItem>
+            <ContextMenuItem onSelect={() => open(picked, true, true)}>{msg("Open to the Side")}</ContextMenuItem>
           )}
           {picked && /\.mdx?$/i.test(selected) && (
             <ContextMenuItem
@@ -547,32 +537,30 @@ export function Explorer({
                 }).catch((e) => fail(String(e)))
               }
             >
-              Open Markdown Preview
+              {msg("Open Markdown Preview")}
             </ContextMenuItem>
           )}
-          <ContextMenuItem onSelect={() => start("file")}>New File</ContextMenuItem>
-          <ContextMenuItem onSelect={() => start("folder")}>New Folder</ContextMenuItem>
+          <ContextMenuItem onSelect={() => start("file")}>{msg("New File")}</ContextMenuItem>
+          <ContextMenuItem onSelect={() => start("folder")}>{msg("New Folder")}</ContextMenuItem>
           {picked && (
             <>
               <ContextMenuSeparator />
-              <ContextMenuItem onSelect={() => start("rename")}>Rename</ContextMenuItem>
-              <ContextMenuItem onSelect={() => start("duplicate")}>Duplicate</ContextMenuItem>
-              <ContextMenuItem onSelect={() => start("trash")}>Delete</ContextMenuItem>
+              <ContextMenuItem onSelect={() => start("rename")}>{msg("Rename")}</ContextMenuItem>
+              <ContextMenuItem onSelect={() => start("duplicate")}>{msg("Duplicate")}</ContextMenuItem>
+              <ContextMenuItem onSelect={() => start("trash")}>{msg("Delete")}</ContextMenuItem>
               <ContextMenuSeparator />
               <ContextMenuItem
                 onSelect={() => void copyText(repo + "/" + selected).catch((e) => fail(String(e)))}
               >
-                Copy Path
+                {msg("Copy Path")}
               </ContextMenuItem>
-              <ContextMenuItem onSelect={() => void copyText(selected).catch((e) => fail(String(e)))}>
-                Copy Relative Path
-              </ContextMenuItem>
+              <ContextMenuItem onSelect={() => void copyText(selected).catch((e) => fail(String(e)))}>{msg("Copy Relative Path")}</ContextMenuItem>
               <ContextMenuItem
                 onSelect={() =>
                   void api("fs/reveal", { workspaceId: ws, path: selected }).catch((e) => fail(String(e)))
                 }
               >
-                {osPlatform === "mac" ? "Reveal in Finder" : "Reveal in file manager"}
+                {osPlatform === "mac" ? msg("Reveal in Finder") : msg("Reveal in file manager")}
               </ContextMenuItem>
             </>
           )}
@@ -585,7 +573,7 @@ export function Explorer({
               }).catch((e) => fail(String(e)))
             }
           >
-            Open in Terminal
+            {msg("Open in Terminal")}
           </ContextMenuItem>
           <ContextMenuItem
             onSelect={() => {
@@ -593,13 +581,13 @@ export function Explorer({
               setSearch(true);
             }}
           >
-            Find in Folder
+            {msg("Find in Folder")}
           </ContextMenuItem>
           {picked?.directory && (
             <ContextMenuItem
               onSelect={() => expand(expanded.filter((p) => p !== selected && !p.startsWith(selected + "/")))}
             >
-              Collapse Folder
+              {msg("Collapse Folder")}
             </ContextMenuItem>
           )}
         </ContextMenuContent>

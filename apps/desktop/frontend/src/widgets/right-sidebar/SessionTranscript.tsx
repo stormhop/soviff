@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { api } from "../../shared/api/client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../shared/ui/dialog";
@@ -43,7 +44,7 @@ export function SessionTranscript({
         <div
           className="min-h-0 overflow-y-auto"
           role="log"
-          aria-label="Session transcript"
+          aria-label={msg("Session transcript")}
           aria-busy={messages.isFetching}
         >
           {messages.data?.pages.flat().map((message, index) => (
@@ -52,7 +53,7 @@ export function SessionTranscript({
               <p className="mt-1 whitespace-pre-wrap break-words text-sm select-text">{message.text}</p>
             </div>
           ))}
-          {messages.data?.pages[0]?.length === 0 && <p>No messages recorded yet.</p>}
+          {messages.data?.pages[0]?.length === 0 && <p>{msg("No messages recorded yet.")}</p>}
           {messages.error && <p role="alert">{messages.error.message}</p>}
           {messages.hasNextPage && (
             <button
@@ -60,7 +61,7 @@ export function SessionTranscript({
               disabled={messages.isFetchingNextPage}
               onClick={() => void messages.fetchNextPage()}
             >
-              Show more messages
+              {msg("Show more messages")}
             </button>
           )}
         </div>

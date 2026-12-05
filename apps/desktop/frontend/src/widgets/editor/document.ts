@@ -10,6 +10,7 @@ import {
 } from "./buffers";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 export type DiskFile = {
+  imageType?: string;
   gitlink?: boolean;
   content: string;
   mtime: string;
@@ -79,7 +80,9 @@ export class FileDocument {
     const pending: { promise?: Promise<void> } = {};
     const promise = (async () => {
       try {
-        const file = await api<DiskFile>("fs/read", {
+        const origin = this.path.startsWith("/") && useTabsStore.getState().tabsByWorktree[this.workspaceId]?.find(tab => tab.entityId === this.path)?.location?.linkedFile;
+        const file = await api<DiskFile>(origin ? "fs/read-linked" : "fs/read", {
+          ...(origin || {}),
           workspaceId: this.workspaceId,
           path: this.path,
         });
@@ -261,6 +264,7 @@ export function tabDocument(id: string, ws: string, path: string) {
   return tabFileDocument(id, ws, path);
 }
 export async function prefetchFileDocument(ws: string, path: string, speculative = false) {
+  if (path.startsWith("/")) return;
   const lease = documents.acquire(bufferKey(ws, path));
   try {
     const doc = lease.model;

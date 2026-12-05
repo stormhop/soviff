@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { useEffect, useRef, useState } from "react";
 import {
   getDocument,
@@ -62,15 +63,13 @@ export default function Pdf({
   }, [pdf, page]);
   return (
     <div className="editor-reader">
-      <button disabled={page <= 1} onClick={() => select(page - 1)}>
-        Previous
-      </button>{" "}
+      <button disabled={page <= 1} onClick={() => select(page - 1)}>{msg("Previous")}</button>{" "}
       {page} / {pdf?.numPages || "…"}{" "}
       <button
         disabled={!pdf || page >= pdf.numPages}
         onClick={() => select(page + 1)}
       >
-        Next
+        {msg("Next")}
       </button>
       {error}
       <canvas ref={canvas} />
