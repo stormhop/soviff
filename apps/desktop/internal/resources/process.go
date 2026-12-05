@@ -13,6 +13,8 @@ type Owner struct {
 	Workspace string `json:"workspace,omitempty"`
 	Session   string `json:"session,omitempty"`
 	Kind      string `json:"kind,omitempty"`
+	Title     string `json:"title,omitempty"`
+	Provider  string `json:"provider,omitempty"`
 }
 type Process struct {
 	PID    int     `json:"pid"`
@@ -24,10 +26,11 @@ type Process struct {
 	Owner
 }
 type Snapshot struct {
-	Processes []Process `json:"processes"`
-	CPU       float64   `json:"cpu"`
-	RSS       int64     `json:"rss"`
-	Pressure  string    `json:"pressure,omitempty"`
+	Processes   []Process `json:"processes"`
+	CPU         float64   `json:"cpu"`
+	RSS         int64     `json:"rss"`
+	Pressure    string    `json:"pressure,omitempty"`
+	TotalMemory int64     `json:"totalMemory,omitempty"`
 }
 
 func Read(ctx context.Context, root int, owners map[int]Owner) (Snapshot, error) {
@@ -39,8 +42,14 @@ func Read(ctx context.Context, root int, owners map[int]Owner) (Snapshot, error)
 		return Snapshot{}, err
 	}
 	s := Tree(string(data), root, owners)
-	pressure, _ := exec.CommandContext(ctx, "/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level").Output()
-	s.Pressure = map[string]string{"1": "Normal", "2": "Warning", "4": "Critical"}[strings.TrimSpace(string(pressure))]
+	host, _ := exec.CommandContext(ctx, "/usr/sbin/sysctl", "-n", "hw.memsize", "kern.memorystatus_vm_pressure_level").Output()
+	values := strings.Fields(string(host))
+	if len(values) > 0 {
+		s.TotalMemory, _ = strconv.ParseInt(values[0], 10, 64)
+	}
+	if len(values) > 1 {
+		s.Pressure = map[string]string{"1": "Normal", "2": "Warning", "4": "Critical"}[values[1]]
+	}
 	return s, nil
 }
 func Tree(data string, root int, owners map[int]Owner) Snapshot {

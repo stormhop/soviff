@@ -90,6 +90,7 @@ type CmdTurnFinished struct {
 	Err       error
 	ErrCode   string
 	ResetAt   string
+	Account   string
 	Canceled  bool
 	Usage     model.Usage
 	ErrorItem string

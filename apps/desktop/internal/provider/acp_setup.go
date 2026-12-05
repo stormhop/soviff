@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 )
@@ -21,10 +22,15 @@ func accountSignInMethod(id, name string) bool {
 	return !strings.Contains(words, "apikey") && id != "agent-platform"
 }
 
+type ACPModel struct {
+	Name          string
+	Efforts       []string
+	DefaultEffort string
+}
+
 type ACPSetup struct {
-	ModelNames     map[string]string
+	ModelOptions   map[string]ACPModel
 	DefaultModel   string
-	Efforts        []string
 	Methods        []ACPAuthMethod
 	Models         []string
 	NeedsLogin     bool
@@ -96,16 +102,23 @@ func InspectACP(ctx context.Context, cfg SessionConfig, method string, openTermi
 	var options []acp.SessionConfigOption
 	if checkSessions {
 		_, err = s.conn.ListSessions(ctx, acp.ListSessionsRequest{Cwd: &dir})
-	} else if caps.SessionCapabilities.Options != nil {
+	} else if caps.SessionCapabilities.Options != nil && !(cfg.Antigravity && models) {
 		res, callErr := s.conn.UnstableSessionOptions(ctx, acp.UnstableSessionOptionsRequest{Cwd: dir})
 		options, err = res.ConfigOptions, callErr
 	} else {
 		res, callErr := s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: dir, McpServers: []acp.McpServer{}})
 		options, err = res.ConfigOptions, callErr
-		if err == nil && caps.SessionCapabilities.Delete != nil {
-			_, _ = s.conn.DeleteSession(ctx, acp.DeleteSessionRequest{SessionId: res.SessionId})
-		} else if err == nil && caps.SessionCapabilities.Close != nil {
-			_, _ = s.conn.CloseSession(ctx, acp.CloseSessionRequest{SessionId: res.SessionId})
+		if err == nil {
+			s.id = res.SessionId
+			defer func() {
+				cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+				defer cancel()
+				if caps.SessionCapabilities.Delete != nil {
+					_, _ = s.conn.DeleteSession(cleanup, acp.DeleteSessionRequest{SessionId: s.id})
+				} else if caps.SessionCapabilities.Close != nil {
+					_, _ = s.conn.CloseSession(cleanup, acp.CloseSessionRequest{SessionId: s.id})
+				}
+			}()
 		}
 	}
 	var rpcError *acp.RequestError
@@ -119,21 +132,6 @@ func InspectACP(ctx context.Context, cfg SessionConfig, method string, openTermi
 	if err != nil {
 		return result, err
 	}
-	if model := acpModelOption(options); model != nil {
-		result.DefaultModel = string(model.CurrentValue)
-		result.ModelNames = map[string]string{}
-		for _, opt := range selectOptions(model) {
-			id := string(opt.Value)
-			result.Models = append(result.Models, id)
-			result.ModelNames[id] = opt.Name
-		}
-	}
-	for _, opt := range options {
-		if sel := opt.Select; sel != nil && sel.Id == "thinking_level" {
-			for _, entry := range selectOptions(sel) {
-				result.Efforts = append(result.Efforts, string(entry.Value))
-			}
-		}
-	}
+	s.inspectModels(ctx, &result, options, cfg.Antigravity && models && s.id != "")
 	return result, nil
 }

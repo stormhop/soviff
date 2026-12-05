@@ -2,6 +2,7 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"os/exec"
@@ -57,23 +58,30 @@ func openLocalFile(repo, rawPath, target string) error {
 	}
 	t := strings.ToLower(strings.TrimSpace(target))
 	if runtime.GOOS == "darwin" {
+		var args []string
 		switch t {
 		case "finder":
-			return exec.Command("open", "-R", filePath).Start()
+			args = []string{"-R", filePath}
 		case "goland":
+			args = []string{"-a", "GoLand", filePath}
 			if line != "" {
-				return exec.Command("open", "-a", "GoLand", "--args", "--line", line, filePath).Start()
+				args = []string{"-a", "GoLand", "--args", "--line", line, filePath}
 			}
-			return exec.Command("open", "-a", "GoLand", filePath).Start()
-		case "vscode":
-			return exec.Command("open", "-a", "Visual Studio Code", filePath).Start()
-		case "zed":
-			return exec.Command("open", "-a", "Zed", filePath).Start()
-		case "cursor":
-			return exec.Command("open", "-a", "Cursor", filePath).Start()
+		case "vscode", "zed", "cursor":
+			app := map[string]string{"vscode": "Visual Studio Code", "zed": "Zed", "cursor": "Cursor"}[t]
+			args = []string{"-a", app, filePath}
 		default:
-			return exec.Command("open", filePath).Start()
+			args = []string{filePath}
 		}
+		if err := exec.Command("open", args...).Run(); err == nil {
+			return nil
+		} else if args[0] != "-a" {
+			return err
+		}
+		if output, err := exec.Command("open", "-t", filePath).CombinedOutput(); err != nil {
+			return fmt.Errorf("Could not open %s: %w %s", filepath.Base(filePath), err, strings.TrimSpace(string(output)))
+		}
+		return nil
 	}
 	if runtime.GOOS == "linux" {
 		switch t {
@@ -111,42 +119,54 @@ func openInTarget(repo, target string) error {
 	if err != nil {
 		return err
 	}
+	return openInDirectory(root, target)
+}
+
+func openInDirectory(root, target string) error {
+	if info, err := os.Stat(root); err != nil || !info.IsDir() {
+		return errors.New("Workspace directory is unavailable")
+	}
+	var command string
+	var args []string
 	t := strings.ToLower(strings.TrimSpace(target))
-	if runtime.GOOS == "darwin" {
-		switch t {
-		case "finder":
-			return exec.Command("open", root).Start()
-		case "terminal":
-			return exec.Command("open", "-a", "Terminal", root).Start()
-		case "goland":
-			return exec.Command("open", "-a", "GoLand", root).Start()
-		case "vscode":
-			return exec.Command("open", "-a", "Visual Studio Code", root).Start()
-		case "zed":
-			return exec.Command("open", "-a", "Zed", root).Start()
-		case "cursor":
-			return exec.Command("open", "-a", "Cursor", root).Start()
-		default:
+	switch runtime.GOOS {
+	case "darwin":
+		command = "open"
+		apps := map[string]string{
+			"terminal": "Terminal", "goland": "GoLand", "vscode": "Visual Studio Code", "zed": "Zed", "cursor": "Cursor",
+		}
+		if t == "finder" {
+			args = []string{"-a", "Finder", root}
+		} else if app := apps[t]; app != "" {
+			args = []string{"-a", app, root}
+		} else {
 			return errors.New("Unsupported open target")
 		}
+	case "linux":
+		commands := map[string]string{
+			"finder": "xdg-open", "terminal": "x-terminal-emulator", "goland": "goland", "vscode": "code", "zed": "zed", "cursor": "cursor",
+		}
+		command = commands[t]
+		if command == "" {
+			return errors.New("Unsupported open target")
+		}
+		args = []string{root}
+		if t == "terminal" {
+			args = []string{"--working-directory=" + root}
+		}
+	default:
+		return errors.New("Open in external app is not supported on this OS")
 	}
+	cmd := exec.Command(command, args...)
 	if runtime.GOOS == "linux" {
-		switch t {
-		case "finder":
-			return exec.Command("xdg-open", root).Start()
-		case "vscode":
-			return exec.Command("code", root).Start()
-		case "zed":
-			return exec.Command("zed", root).Start()
-		case "cursor":
-			return exec.Command("cursor", root).Start()
-		case "goland":
-			return exec.Command("goland", root).Start()
-		case "terminal":
-			return exec.Command("x-terminal-emulator", "--working-directory="+root).Start()
-		default:
-			return errors.New("Unsupported open target")
+		if err := cmd.Start(); err != nil {
+			return fmt.Errorf("Could not open workspace in %s: %w", t, err)
 		}
+		go func() { _ = cmd.Wait() }()
+		return nil
 	}
-	return errors.New("Open in external app is not supported on this OS")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("Could not open workspace in %s: %w %s", t, err, strings.TrimSpace(string(output)))
+	}
+	return nil
 }

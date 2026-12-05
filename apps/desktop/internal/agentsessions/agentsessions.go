@@ -3,8 +3,11 @@ package agentsessions
 import (
 	"bufio"
 	"bytes"
+	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -13,6 +16,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	_ "modernc.org/sqlite"
 )
 
 type Session struct {
@@ -73,14 +78,43 @@ type ScanStatus struct {
 }
 
 type Scanner struct {
-	Home  string
-	last  ScanStatus
-	mu    sync.Mutex
-	cache map[string]cacheEntry
+	Home           string
+	CodexDir       string
+	ClaudeDir      string
+	AntigravityDir string
+	last           ScanStatus
+	mu             sync.Mutex
+	cache          map[string]cacheEntry
 }
 
 func NewScanner(home string) *Scanner {
 	return &Scanner{Home: home, cache: map[string]cacheEntry{}}
+}
+
+func (s *Scanner) codexDir() string {
+	return expandDir(s.Home, s.CodexDir, ".codex")
+}
+
+func (s *Scanner) claudeDir() string {
+	return expandDir(s.Home, s.ClaudeDir, ".claude")
+}
+
+func (s *Scanner) antigravityDir() string {
+	return expandDir(s.Home, s.AntigravityDir, filepath.Join(".gemini", "antigravity-cli"))
+}
+
+func expandDir(home, override, fallback string) string {
+	dir := strings.TrimSpace(override)
+	if dir == "" {
+		return filepath.Join(home, fallback)
+	}
+	if dir == "~" {
+		return home
+	}
+	if strings.HasPrefix(dir, "~/") {
+		return filepath.Join(home, dir[2:])
+	}
+	return dir
 }
 
 func (s *Scanner) List() []Session { return s.Search("") }
@@ -88,10 +122,24 @@ func (s *Scanner) List() []Session { return s.Search("") }
 func (s *Scanner) Status() ScanStatus {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.last
+	status := s.last
+	if status.Agents == nil {
+		status.Agents = []AgentScan{}
+	}
+	return status
 }
 
 func (s *Scanner) Search(query string) []Session {
+	return s.SearchContext(context.Background(), query)
+}
+
+func (s *Scanner) SearchContext(ctx context.Context, query string) []Session {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if ctx.Err() != nil {
+		return []Session{}
+	}
 	var search *regexp.Regexp
 	if trimmed := strings.TrimSpace(query); trimmed != "" {
 		var err error
@@ -103,7 +151,11 @@ func (s *Scanner) Search(query string) []Session {
 
 	started := time.Now().UTC()
 	files := s.files()
-	titles := codexTitles(filepath.Join(s.Home, ".codex", "session_index.jsonl"))
+	if ctx.Err() != nil {
+		return []Session{}
+	}
+	titles := codexTitles(filepath.Join(s.codexDir(), "session_index.jsonl"))
+	agySummaries := antigravitySummaries(filepath.Join(s.antigravityDir(), "conversation_summaries.db"))
 	results := make([]parsed, len(files))
 	oks := make([]bool, len(files))
 	jobs := make(chan int)
@@ -113,16 +165,28 @@ func (s *Scanner) Search(query string) []Session {
 		go func() {
 			defer wg.Done()
 			for i := range jobs {
+				if ctx.Err() != nil {
+					return
+				}
 				results[i], oks[i] = s.parse(files[i].path, files[i].agent)
 			}
 		}()
 	}
 	for i := range files {
-		jobs <- i
+		select {
+		case <-ctx.Done():
+			close(jobs)
+			wg.Wait()
+			return []Session{}
+		case jobs <- i:
+		}
 	}
 	close(jobs)
 	wg.Wait()
-	status := ScanStatus{StartedAt: started, SettledAt: time.Now().UTC(), Agents: []AgentScan{{Agent: "claude"}, {Agent: "codex"}}}
+	if ctx.Err() != nil {
+		return []Session{}
+	}
+	status := ScanStatus{StartedAt: started, SettledAt: time.Now().UTC(), Agents: []AgentScan{{Agent: "claude"}, {Agent: "codex"}, {Agent: "antigravity"}}}
 	for i, f := range files {
 		for j := range status.Agents {
 			if status.Agents[j].Agent == f.agent {
@@ -138,7 +202,13 @@ func (s *Scanner) Search(query string) []Session {
 	s.mu.Unlock()
 	out := make([]Session, 0, len(files))
 	for i, p := range results {
-		if !oks[i] || p.hidden || p.session.ID == "" || p.session.Cwd == "" {
+		if !oks[i] {
+			continue
+		}
+		if p.session.Agent == "antigravity" {
+			applyAntigravitySummary(&p, agySummaries[p.session.ID])
+		}
+		if p.hidden || p.session.ID == "" || p.session.Cwd == "" {
 			continue
 		}
 		if t := titles[p.session.ID]; t != "" {
@@ -188,10 +258,17 @@ func (s *Scanner) Load(path string) (Session, []Exchange, bool) {
 			continue
 		}
 		p, ok := s.parse(f.path, f.agent)
-		if !ok || p.hidden {
+		if !ok {
 			return Session{}, nil, false
 		}
-		if t := codexTitles(filepath.Join(s.Home, ".codex", "session_index.jsonl"))[p.session.ID]; t != "" {
+		if f.agent == "antigravity" {
+			summaries := antigravitySummaries(filepath.Join(s.antigravityDir(), "conversation_summaries.db"))
+			applyAntigravitySummary(&p, summaries[p.session.ID])
+		}
+		if p.hidden {
+			return Session{}, nil, false
+		}
+		if t := codexTitles(filepath.Join(s.codexDir(), "session_index.jsonl"))[p.session.ID]; t != "" {
 			p.session.Title = t
 		}
 		return p.session, p.exchanges, true
@@ -203,16 +280,20 @@ type file struct{ path, agent string }
 
 func (s *Scanner) files() []file {
 	var out []file
-	codexRoot := filepath.Join(s.Home, ".codex", "sessions")
+	codexRoot := filepath.Join(s.codexDir(), "sessions")
 	_ = filepath.WalkDir(codexRoot, func(path string, d os.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".jsonl") {
 			out = append(out, file{path, "codex"})
 		}
 		return nil
 	})
-	claude, _ := filepath.Glob(filepath.Join(s.Home, ".claude", "projects", "*", "*.jsonl"))
+	claude, _ := filepath.Glob(filepath.Join(s.claudeDir(), "projects", "*", "*.jsonl"))
 	for _, path := range claude {
 		out = append(out, file{path, "claude"})
+	}
+	agy, _ := filepath.Glob(filepath.Join(s.antigravityDir(), "brain", "*", ".system_generated", "logs", "transcript.jsonl"))
+	for _, path := range agy {
+		out = append(out, file{path, "antigravity"})
 	}
 	return out
 }
@@ -236,6 +317,9 @@ func (s *Scanner) parse(path, agent string) (parsed, bool) {
 	var p parsed
 	if agent == "codex" {
 		p = parseCodex(f)
+	} else if agent == "antigravity" {
+		id := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(path))))
+		p = parseAntigravity(f, id)
 	} else {
 		p = parseClaude(f, strings.TrimSuffix(filepath.Base(path), ".jsonl"))
 	}
@@ -608,6 +692,161 @@ func codexTitles(path string) map[string]string {
 		}
 	})
 	return out
+}
+
+type agySummary struct {
+	title     string
+	preview   string
+	cwd       string
+	updatedAt time.Time
+	hidden    bool
+	found     bool
+}
+
+func antigravitySummaries(dbPath string) map[string]agySummary {
+	out := map[string]agySummary{}
+	if _, err := os.Stat(dbPath); err != nil {
+		return out
+	}
+	dsn := "file:" + filepath.ToSlash(dbPath) + "?mode=ro&_pragma=busy_timeout(1000)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return out
+	}
+	defer db.Close()
+	rows, err := db.Query(`SELECT conversation_id, title, preview, last_modified_time, workspace_uris, parent_conversation_id FROM conversation_summaries`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, title, preview, modified, urisRaw, parent string
+		if err := rows.Scan(&id, &title, &preview, &modified, &urisRaw, &parent); err != nil {
+			continue
+		}
+		if id == "" {
+			continue
+		}
+		var uris []string
+		_ = json.Unmarshal([]byte(urisRaw), &uris)
+		cwd := ""
+		for _, raw := range uris {
+			if parsedURI, err := url.Parse(raw); err == nil && parsedURI.Scheme == "file" && parsedURI.Path != "" {
+				cwd = parsedURI.Path
+				break
+			}
+		}
+		updatedAt := parseSQLiteTime(modified)
+		out[id] = agySummary{
+			title:     strings.TrimSpace(title),
+			preview:   strings.TrimSpace(preview),
+			cwd:       cwd,
+			updatedAt: updatedAt,
+			hidden:    strings.TrimSpace(parent) != "",
+			found:     true,
+		}
+	}
+	return out
+}
+
+func parseSQLiteTime(v string) time.Time {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return time.Time{}
+	}
+	for _, layout := range []string{
+		time.RFC3339Nano,
+		"2006-01-02 15:04:05.999999999-07:00",
+		"2006-01-02 15:04:05.999999999+00:00",
+		"2006-01-02 15:04:05-07:00",
+		"2006-01-02 15:04:05",
+	} {
+		if t, err := time.Parse(layout, v); err == nil {
+			return t.UTC()
+		}
+	}
+	return time.Time{}
+}
+
+func applyAntigravitySummary(p *parsed, s agySummary) {
+	if !s.found {
+		return
+	}
+	if s.hidden {
+		p.hidden = true
+	}
+	if s.cwd != "" {
+		p.session.Cwd = s.cwd
+	}
+	if s.title != "" {
+		p.session.Title = clip(s.title, 80)
+	}
+	if p.session.Preview == "" && s.preview != "" {
+		p.session.Preview = clip(s.preview, 240)
+	}
+	if !s.updatedAt.IsZero() && s.updatedAt.After(p.session.UpdatedAt) {
+		p.session.UpdatedAt = s.updatedAt
+	}
+}
+
+func cleanAntigravityUserText(text string) string {
+	trimmed := strings.TrimSpace(text)
+	if idx := strings.Index(trimmed, "<USER_REQUEST>"); idx >= 0 {
+		rest := trimmed[idx+len("<USER_REQUEST>"):]
+		if end := strings.Index(rest, "</USER_REQUEST>"); end >= 0 {
+			return strings.TrimSpace(rest[:end])
+		}
+		return strings.TrimSpace(rest)
+	}
+	return trimmed
+}
+
+func parseAntigravity(r io.Reader, id string) parsed {
+	var p parsed
+	p.session.ID = id
+	lines(r, func(line []byte) {
+		if !bytes.Contains(line, []byte(`"USER_INPUT"`)) && !bytes.Contains(line, []byte(`"PLANNER_RESPONSE"`)) {
+			return
+		}
+		var row struct {
+			Type      string `json:"type"`
+			CreatedAt string `json:"created_at"`
+			Model     string `json:"model"`
+			Content   string `json:"content"`
+		}
+		if json.Unmarshal(line, &row) != nil {
+			return
+		}
+		at := stamp(row.CreatedAt)
+		if !at.IsZero() {
+			if p.session.CreatedAt.IsZero() {
+				p.session.CreatedAt = at
+			}
+			p.session.UpdatedAt = at
+		}
+		switch row.Type {
+		case "USER_INPUT":
+			text := cleanAntigravityUserText(row.Content)
+			if text == "" {
+				return
+			}
+			p.session.Messages++
+			remember(&p, "user", text)
+			appendPrompt(&p, text, at)
+		case "PLANNER_RESPONSE":
+			if row.Model != "" {
+				p.session.Model = row.Model
+			}
+			text := strings.TrimSpace(row.Content)
+			if text == "" {
+				return
+			}
+			p.session.Messages++
+			remember(&p, "assistant", text)
+			appendAnswer(&p, text, at)
+		}
+	})
+	return p
 }
 
 func Within(path, root string) bool {

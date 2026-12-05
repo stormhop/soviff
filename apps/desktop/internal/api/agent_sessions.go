@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,17 +15,39 @@ import (
 
 var sessionScanners sync.Map
 
-func sessionScanner() (*agentsessions.Scanner, error) {
+func (a *API) sessionScanner() (*agentsessions.Scanner, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, err
 	}
-	s, _ := sessionScanners.LoadOrStore(home, agentsessions.NewScanner(home))
+	var codexDir, claudeDir, antigravityDir string
+	if a != nil && a.Harness != nil {
+		a.Harness.mu.Lock()
+		for _, p := range a.Harness.providers {
+			if p.Kind == "codex" && p.ImportDir != "" {
+				codexDir = p.ImportDir
+			} else if p.Kind == "claude" && p.ImportDir != "" {
+				claudeDir = p.ImportDir
+			} else if (p.ID == "antigravity" || strings.EqualFold(p.Name, "antigravity")) && p.ImportDir != "" {
+				antigravityDir = p.ImportDir
+			}
+		}
+		a.Harness.mu.Unlock()
+	}
+	key := home + "\x00" + codexDir + "\x00" + claudeDir + "\x00" + antigravityDir
+	scanner := agentsessions.NewScanner(home)
+	scanner.CodexDir = codexDir
+	scanner.ClaudeDir = claudeDir
+	scanner.AntigravityDir = antigravityDir
+	s, _ := sessionScanners.LoadOrStore(key, scanner)
 	return s.(*agentsessions.Scanner), nil
 }
 
-func (a *API) agentSessions(w model.Workspace, scope, query string) ([]agentsessions.Session, error) {
-	scanner, err := sessionScanner()
+func (a *API) agentSessions(ctx context.Context, w model.Workspace, scope, query string) ([]agentsessions.Session, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	scanner, err := a.sessionScanner()
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +86,10 @@ func (a *API) agentSessions(w model.Workspace, scope, query string) ([]agentsess
 		canonicalRoots = append(canonicalRoots, agentsessions.CanonicalPath(root))
 	}
 	gitRootCache := map[string]string{}
-	sessions := scanner.Search(query)
+	sessions := scanner.SearchContext(ctx, query)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	ids := make([]string, len(sessions))
 	for i, session := range sessions {
 		ids[i] = session.ID
@@ -74,6 +100,9 @@ func (a *API) agentSessions(w model.Workspace, scope, query string) ([]agentsess
 	}
 	out := make([]agentsessions.Session, 0, len(sessions))
 	for _, s := range sessions {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		cwd := agentsessions.CanonicalPath(s.Cwd)
 		gitRoot := sessionGitRoot(cwd, gitRootCache)
 		if location, ok := locations[s.ID]; ok {
@@ -157,8 +186,8 @@ func sessionGitRoot(path string, cache map[string]string) string {
 	return root
 }
 
-func (a *API) importAgentSession(w model.Workspace, path string) (ThreadSnapshot, error) {
-	scanner, err := sessionScanner()
+func (a *API) importAgentSession(w model.Workspace, path string, importIntoCurrent bool) (ThreadSnapshot, error) {
+	scanner, err := a.sessionScanner()
 	if err != nil {
 		return ThreadSnapshot{}, err
 	}
@@ -177,11 +206,19 @@ func (a *API) importAgentSession(w model.Workspace, path string) (ThreadSnapshot
 	if existing[sess.ID] != "" {
 		return h.GetThread(existing[sess.ID])
 	}
+	if !importIntoCurrent {
+		cwd := agentsessions.CanonicalPath(sess.Cwd)
+		root := agentsessions.CanonicalPath(w.Path)
+		gitRoot := sessionGitRoot(cwd, map[string]string{})
+		if !pathWithin(cwd, root) || (gitRoot != "" && gitRoot != root) {
+			return ThreadSnapshot{}, errors.New("Open the session in its original workspace")
+		}
+	}
 	h.mu.Lock()
 	p, found := h.findProviderLocked(sess.Agent)
 	h.mu.Unlock()
-	if !found || p.Kind != sess.Agent {
-		return ThreadSnapshot{}, errors.New("Add " + map[string]string{"codex": "Codex", "claude": "Claude Code"}[sess.Agent] + " in Settings → Agents to open this session")
+	if !found || (p.Kind != sess.Agent && !(sess.Agent == "antigravity" && p.Kind == "acp")) {
+		return ThreadSnapshot{}, errors.New("Add " + map[string]string{"codex": "Codex", "claude": "Claude Code", "antigravity": "Antigravity"}[sess.Agent] + " in Settings → Agents to open this session")
 	}
 	title := sess.Title
 	if title == "" {

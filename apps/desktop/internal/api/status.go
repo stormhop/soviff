@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/kballard/go-shellquote"
 	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
 	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
 	"github.com/stormhop/hunklo/apps/desktop/internal/pty"
@@ -33,11 +32,15 @@ func (a *API) statusRoute(ctx context.Context, route string, r Request) (any, er
 		return a.endObserved(ctx, r)
 	case "accounts/manage":
 		if r.Action == "" || r.Action == "list" || r.Provider == "codex" || r.Provider == "claude" || r.Provider == "antigravity" {
-			return a.accountsRoute(r)
+			return a.accountsRoute(ctx, r)
 		}
 	case "usage/read":
 		if r.Provider == "antigravity" || r.Provider == "codex" || r.Provider == "claude" {
 			return a.readUsage(ctx, r)
+		}
+	case "usage/reset":
+		if r.Provider == "codex" {
+			return a.resetCodexUsage(ctx, r.UsageReset)
 		}
 	}
 	return nil, errors.New("Unknown provider")
@@ -69,8 +72,14 @@ func (h *Harness) accountCatalog() (accounts.Catalog, error) {
 	}
 	return c, err
 }
-func (a *API) accountsRoute(r Request) (any, error) {
+func (a *API) accountsRoute(ctx context.Context, r Request) (any, error) {
 	h := a.Harness
+	switch r.Action {
+	case "sign-in-status", "sign-in-answer", "sign-in-cancel":
+		return h.accountSignInAction(r)
+	case "check", "read-system-identity", "login-command", "sign-in", "add-and-sign-in":
+		return h.accountConnection(ctx, r)
+	}
 	h.accountsMu.Lock()
 	defer h.accountsMu.Unlock()
 	c, err := h.accountCatalog()
@@ -81,42 +90,20 @@ func (a *API) accountsRoute(r Request) (any, error) {
 	switch r.Action {
 	case "", "list":
 		return c, nil
-	case "login-command":
-		if i < 0 {
-			return nil, errors.New("Unknown account")
-		}
-		binary := r.Provider
-		args := []string{"login"}
-		if r.Provider == "claude" {
-			args = []string{"/login"}
-		}
-		if r.Provider == "antigravity" {
-			p, ok := h.antigravityProvider()
-			if !ok {
-				return nil, errors.New("Antigravity is unavailable")
-			}
-			binary = p.Binary
-			args = []string{"acp", "--login"}
-		} else if p, err := h.savedProvider(r.Provider); err == nil {
-			binary = p.Binary
-		}
-		bin, err := executable(binary)
-		if err != nil {
-			return nil, err
-		}
-		c.Active[r.Provider] = r.ID
-		env, _, err := c.Environment(h.store.Dir, r.Provider, nil)
-		if err != nil {
-			return nil, err
-		}
-		return shellquote.Join(append(append(append([]string{"env"}, env...), bin), args...)...), nil
 	case "add":
-		_, err = c.Add(h.store.Dir, r.Provider, r.Name, h.appSettingsLocked().ShareCodexHistory)
+		_, err = h.addAccount(&c, r.Provider, r.Name)
+		return c, err
 	case "select":
 		if r.ID != "" && i < 0 {
 			return nil, errors.New("Unknown account")
 		}
 		c.Active[r.Provider] = r.ID
+		if err := h.saveAccountCatalog(c); err != nil {
+			return nil, err
+		}
+		busy := h.pool.ReleaseOffAccount(r.Provider, r.ID)
+		h.retriggerAccountRetries(r.Provider)
+		return map[string]any{"accounts": c.Accounts, "active": c.Active, "busyThreads": busy}, nil
 	case "rename":
 		if i < 0 || strings.TrimSpace(r.Name) == "" {
 			return nil, errors.New("Invalid account name")
@@ -126,21 +113,29 @@ func (a *API) accountsRoute(r Request) (any, error) {
 		if i < 0 {
 			return nil, errors.New("Unknown account")
 		}
+		if flow := h.accountSignIns[r.Provider]; flow != nil && flow.AccountID == r.ID && flow.Phase == "waiting" {
+			return nil, errors.New("Cancel sign-in before removing this account")
+		}
 		c.Accounts = slices.Delete(c.Accounts, i, i+1)
 		if c.Active[r.Provider] == r.ID {
 			delete(c.Active, r.Provider)
 		}
+		_ = h.pool.ReleaseOffAccount(r.Provider, c.Active[r.Provider])
 	default:
 		return nil, errors.New("Unknown account action")
 	}
 	if err != nil {
 		return nil, err
 	}
+	return c, h.saveAccountCatalog(c)
+}
+
+func (h *Harness) saveAccountCatalog(c accounts.Catalog) error {
 	data, err := json.Marshal(c)
 	if err == nil {
 		err = h.db.SetAppSettings("providerAccounts", string(data))
 	}
-	return c, err
+	return err
 }
 
 func (h *Harness) publishLimits(key string) {
@@ -158,6 +153,10 @@ func (h *Harness) cacheLimits(key string, windows []usage.Window) {
 }
 func (a *API) readUsage(ctx context.Context, r Request) (any, error) {
 	h := a.Harness
+	if r.Provider == "codex" && (r.Action == "refresh" || r.Action == "poll") {
+		h.codexUsageMu.Lock()
+		defer h.codexUsageMu.Unlock()
+	}
 	c, err := h.accountCatalog()
 	if err != nil {
 		return nil, err
@@ -173,14 +172,14 @@ func (a *API) readUsage(ctx context.Context, r Request) (any, error) {
 		if !ok {
 			return nil, errors.New("Antigravity is not configured")
 		}
-		path, err := executable(p.Binary)
+		path, err := h.agentExecutable(p)
 		if err != nil {
 			return nil, err
 		}
 		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, path, "usage", "--json")
-		cmd.Env, _, err = c.Environment(h.store.Dir, "antigravity", providerCLIEnvironment(p))
+		cmd.Env, _, err = c.Environment(h.store.Dir, "antigravity", h.providerCLIEnvironment(p, path))
 		if err != nil {
 			return nil, err
 		}
@@ -211,34 +210,24 @@ func (a *API) readUsage(ctx context.Context, r Request) (any, error) {
 		defer cancel()
 		raw, found, err := h.pool.ReadLimits(ctx, c.Active["codex"])
 		if !found {
-			configured := Provider{Kind: "codex", Binary: "codex"}
-			h.mu.Lock()
-			for _, p := range h.providers {
-				if p.ID == "codex" {
-					configured = p
-				}
-			}
-			h.mu.Unlock()
-			if path, e := executable(configured.Binary); e == nil {
-				env, _, e := c.Environment(h.store.Dir, "codex", providerCLIEnvironment(configured))
-				if e != nil {
-					return nil, e
-				}
+			if path, env, e := h.codexUsageCLI(c); e == nil {
 				raw, err = provider.ProbeCodex(ctx, path, env)
 			} else {
 				err = e
 			}
 		}
 		if err == nil {
-			h.cacheLimits(key, usage.ParseCodex(raw))
+			if h.limits.PutCodex(key, raw) {
+				h.publishLimits(key)
+			}
 		} else {
-			if strings.Contains(err.Error(), "authentication required") && h.limits.Put(key, nil) {
+			if strings.Contains(err.Error(), "authentication required") && h.limits.PutCodex(key, nil) {
 				h.publishLimits(key)
 			}
 			return nil, err
 		}
 	}
-	if r.Provider == "claude" && refresh && h.appSettingsLocked().PollClaudeUsage {
+	if r.Provider == "claude" && refresh && (r.Action == "refresh" || h.currentAppSettings().PollClaudeUsage) {
 		dir := os.Getenv("CLAUDE_CONFIG_DIR")
 		if c.Active["claude"] != "" {
 			dir, _, err = accounts.Path(h.store.Dir, "claude", c.Active["claude"])
@@ -259,12 +248,25 @@ func (a *API) readUsage(ctx context.Context, r Request) (any, error) {
 		}
 		key = r.Provider + ":" + c.Active[r.Provider]
 	}
-	windows, updatedAt := h.limits.Snapshot(key)
+	return h.usageSnapshot(r.Provider, c), nil
+}
+
+func (h *Harness) usageSnapshot(kind string, c accounts.Catalog) map[string]any {
+	windows, updatedAt, credits := h.limits.Snapshot(kind + ":" + c.Active[kind])
 	plan := ""
 	if len(windows) > 0 {
 		plan = windows[0].Plan
 	}
-	return map[string]any{"windows": windows, "updatedAt": updatedAt, "plan": plan, "account": c.Active[r.Provider], "accounts": c.Accounts}, nil
+	result := map[string]any{"windows": windows, "updatedAt": updatedAt, "plan": plan, "account": c.Active[kind], "accounts": c.Accounts}
+	if credits != nil {
+		result["resetCredits"] = credits
+	}
+	if kind == "codex" {
+		if attempt, err := h.codexResetAttempt(c.Active[kind]); err == nil && attempt.IdempotencyKey != "" {
+			result["resetPending"] = true
+		}
+	}
+	return result
 }
 
 func (a *API) resourceSnapshot(ctx context.Context) (any, error) {
@@ -283,7 +285,7 @@ func (a *API) resourceSnapshot(ctx context.Context) (any, error) {
 		}
 		for _, t := range terminals {
 			if !t.Exited && t.PID > 0 {
-				owners[t.PID] = resources.Owner{Workspace: t.WorkspaceID, Session: t.ID, Kind: "Terminal"}
+				owners[t.PID] = resources.Owner{Workspace: t.WorkspaceID, Session: t.ID, Kind: "Terminal", Title: t.Title}
 			}
 		}
 	}
@@ -291,6 +293,8 @@ func (a *API) resourceSnapshot(ctx context.Context) (any, error) {
 		owner := resources.Owner{Session: id, Kind: "Agent"}
 		if snap, err := a.Harness.db.GetThread(id); err == nil {
 			owner.Workspace = snap.Thread.WorkspaceID
+			owner.Title = snap.Thread.Title
+			owner.Provider = snap.Thread.Provider
 		}
 		owners[pid] = owner
 	}

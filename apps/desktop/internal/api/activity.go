@@ -3,9 +3,12 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/stormhop/hunklo/apps/desktop/internal/store"
 	"log"
 )
+
+var ErrNotificationsBlocked = errors.New("Allow notifications in system settings")
 
 func (a *API) WatchActivity(ctx context.Context, focused func() bool) {
 	db := a.Harness.DB()

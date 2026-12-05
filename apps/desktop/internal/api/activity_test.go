@@ -2,12 +2,43 @@ package api
 
 import (
 	"context"
+	"errors"
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
 	"github.com/stormhop/hunklo/apps/desktop/internal/store"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestOnboardingNotificationDelivery(t *testing.T) {
+	a := &API{Store: &Store{Dir: t.TempDir()}}
+	for _, tt := range []struct {
+		name        string
+		route       string
+		deliveryErr error
+		wantStatus  int
+		wantBody    string
+	}{
+		{"denied during onboarding", "test-onboarding", ErrNotificationsBlocked, 200, `"blocked"`},
+		{"sent during onboarding", "test-onboarding", nil, 200, `"sent"`},
+		{"denied in settings", "test", ErrNotificationsBlocked, 400, `{"error":"Allow notifications in system settings"}`},
+		{"other delivery error", "test-onboarding", errors.New("delivery failed"), 400, `{"error":"delivery failed"}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			a.DeliverActivity = func(store.Activity, AppSettings) error { return tt.deliveryErr }
+			w := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodPost, "/api/notifications/"+tt.route, strings.NewReader("{}"))
+			req.Header.Set("Content-Type", "application/json")
+			a.ServeHTTP(w, req)
+			if w.Code != tt.wantStatus || strings.TrimSpace(w.Body.String()) != tt.wantBody {
+				t.Fatalf("got %d %s, want %d %s", w.Code, w.Body, tt.wantStatus, tt.wantBody)
+			}
+		})
+	}
+}
 
 func TestWorkspaceNotificationPolicy(t *testing.T) {
 	s := model.DefaultAppSettings()

@@ -7,15 +7,26 @@ import (
 	"time"
 )
 
+const maxResetWait = 31 * 24 * time.Hour
+
 type ErrorClassification struct {
-	Code      string
-	Transient bool
-	ResetAt   string
+	Code        string
+	FailureKind string
+	Window      string
+	Transient   bool
+	Retryable   bool
+	ResetAt     string
 }
 
 var (
-	reISO8601   = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})`)
-	reRetrySecs = regexp.MustCompile(`(?i)(?:retry[- ]after|try again in|reset(?:s)? in)\s*[:=]?\s*(\d+)\s*(s|sec|secs|seconds|m|min|mins|minutes|h|hr|hrs|hours)?`)
+	reISO8601       = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})`)
+	reClaudeEpoch   = regexp.MustCompile(`(?i)claude ai usage limit reached\|(\d{9,11})`)
+	reClaudeClock   = regexp.MustCompile(`(?i)\bresets (?:([A-Z][a-z]{2}) (\d{1,2}), (?:(\d{4}), )?)?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?`)
+	reUTCClock      = regexp.MustCompile(`(?i)\bat (\d{1,2}):(\d{2})\s*UTC\b`)
+	reRetrySecs     = regexp.MustCompile(`(?i)(?:retry[- ]after|try again in|reset(?:s)? in)\s*[:=]?\s*(\d+)\s*(s|sec|secs|seconds|m|min|mins|minutes|h|hr|hrs|hours)?`)
+	reHTTP429       = regexp.MustCompile(`(?i)(?:http|status|code|error|response)\s*[:=]?\s*429\b|\b429\s+too many`)
+	reHTTPTransient = regexp.MustCompile(`(?i)(?:http|status|code|error|response)\s*[:=]?\s*(?:502|503|504|529)\b|\b(?:502|503|504|529)\s+(?:bad gateway|service unavailable|gateway timeout|overloaded)`)
+	reHTTPAuth      = regexp.MustCompile(`(?i)(?:http|status|code|error|response)\s*[:=]?\s*(?:401|403)\b`)
 )
 
 func ClassifyError(err error, now time.Time) ErrorClassification {
@@ -24,28 +35,93 @@ func ClassifyError(err error, now time.Time) ErrorClassification {
 	}
 	msg := err.Error()
 	lower := strings.ToLower(msg)
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
 
 	isQuota := strings.Contains(lower, "usage_limit") ||
 		strings.Contains(lower, "usage limit") ||
+		strings.Contains(lower, "usagelimitexceeded") ||
 		strings.Contains(lower, "rate limit") ||
 		strings.Contains(lower, "rate_limit") ||
 		strings.Contains(lower, "too many requests") ||
-		strings.Contains(lower, "429") ||
+		reHTTP429.MatchString(msg) ||
 		strings.Contains(lower, "quota exceeded") ||
+		strings.Contains(lower, "quota has been exhausted") ||
 		strings.Contains(lower, "insufficient_quota") ||
-		strings.Contains(lower, "credit balance")
+		strings.Contains(lower, "credits_depleted") ||
+		strings.Contains(lower, "credit balance") ||
+		strings.Contains(lower, "hit your limit") ||
+		strings.Contains(lower, "hit your ") && strings.Contains(lower, "limit")
 	if isQuota {
 		return ErrorClassification{
-			Code:      "usage_limit",
-			Transient: false,
-			ResetAt:   extractResetAt(msg, now),
+			Code:        "usage_limit",
+			FailureKind: "usageLimitReached",
+			Window:      detectLimitWindow(lower),
+			Transient:   false,
+			Retryable:   true,
+			ResetAt:     extractResetAt(msg, now),
 		}
 	}
 
-	isTransient := strings.Contains(lower, "502") ||
-		strings.Contains(lower, "503") ||
-		strings.Contains(lower, "504") ||
-		strings.Contains(lower, "529") ||
+	isAuth := strings.Contains(lower, "not signed in") ||
+		strings.Contains(lower, "not logged in") ||
+		strings.Contains(lower, "please sign in") ||
+		strings.Contains(lower, "sign in first") ||
+		strings.Contains(lower, "authentication failed") ||
+		strings.Contains(lower, "invalid api key") ||
+		strings.Contains(lower, "invalid_api_key") ||
+		strings.Contains(lower, "oauth token") && strings.Contains(lower, "expired") ||
+		strings.Contains(lower, "unauthorized") ||
+		reHTTPAuth.MatchString(msg)
+	if isAuth {
+		return ErrorClassification{
+			Code:        "auth_required",
+			FailureKind: "notSignedIn",
+			Transient:   false,
+			Retryable:   false,
+		}
+	}
+
+	isContextFull := strings.Contains(lower, "context_length_exceeded") ||
+		strings.Contains(lower, "context length exceeded") ||
+		strings.Contains(lower, "maximum context length") ||
+		strings.Contains(lower, "prompt is too long") ||
+		strings.Contains(lower, "context window") && (strings.Contains(lower, "exceeded") || strings.Contains(lower, "full"))
+	if isContextFull {
+		return ErrorClassification{
+			Code:        "context_full",
+			FailureKind: "contextFull",
+			Transient:   false,
+			Retryable:   false,
+		}
+	}
+
+	isMissingCLI := strings.Contains(lower, "is not installed") ||
+		strings.Contains(lower, "executable not found") ||
+		strings.Contains(lower, "executable file not found")
+	if isMissingCLI {
+		return ErrorClassification{
+			Code:        "cli_missing",
+			FailureKind: "cliMissing",
+			Transient:   false,
+			Retryable:   false,
+		}
+	}
+
+	isModelUnavailable := strings.Contains(lower, "model not found") ||
+		strings.Contains(lower, "model is not available") ||
+		strings.Contains(lower, "does not exist or you do not have access")
+	if isModelUnavailable {
+		return ErrorClassification{
+			Code:        "model_unavailable",
+			FailureKind: "modelUnavailable",
+			Transient:   false,
+			Retryable:   false,
+		}
+	}
+
+	isTransient := reHTTPTransient.MatchString(msg) ||
 		strings.Contains(lower, "overloaded") ||
 		strings.Contains(lower, "bad gateway") ||
 		strings.Contains(lower, "service unavailable") ||
@@ -59,20 +135,83 @@ func ClassifyError(err error, now time.Time) ErrorClassification {
 		strings.Contains(lower, "tls handshake timeout")
 	if isTransient {
 		return ErrorClassification{
-			Code:      "transient",
-			Transient: true,
+			Code:        "transient",
+			FailureKind: "providerUnavailable",
+			Transient:   true,
+			Retryable:   true,
+		}
+	}
+
+	if strings.Contains(lower, "process exited") || strings.Contains(lower, "exited unexpectedly") {
+		return ErrorClassification{
+			Code:        "provider_exited",
+			FailureKind: "providerExited",
+			Transient:   false,
+			Retryable:   true,
 		}
 	}
 
 	return ErrorClassification{
-		Code:      "provider_error",
-		Transient: false,
+		Code:        "provider_error",
+		FailureKind: "providerResponseFailed",
+		Transient:   false,
+		Retryable:   true,
 	}
 }
 
+func detectLimitWindow(lower string) string {
+	switch {
+	case strings.Contains(lower, "credits_depleted") || strings.Contains(lower, "credit balance") || strings.Contains(lower, "overage"):
+		return "credits"
+	case strings.Contains(lower, "seven_day_opus") || strings.Contains(lower, "seven_day_sonnet") || strings.Contains(lower, "opus limit") || strings.Contains(lower, "sonnet limit"):
+		return "weeklyModel"
+	case strings.Contains(lower, "seven_day") || strings.Contains(lower, "weekly"):
+		return "weekly"
+	case strings.Contains(lower, "five_hour") || strings.Contains(lower, "session"):
+		return "session"
+	default:
+		return "session"
+	}
+}
+
+func validateResetTime(at, now time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	if !now.IsZero() && at.Sub(now) > maxResetWait {
+		return ""
+	}
+	return at.UTC().Format(time.RFC3339)
+}
+
 func extractResetAt(msg string, now time.Time) string {
+	if sub := reClaudeEpoch.FindStringSubmatch(msg); len(sub) == 2 {
+		if sec, err := strconv.ParseInt(sub[1], 10, 64); err == nil && sec > 0 {
+			return validateResetTime(time.Unix(sec, 0).UTC(), now)
+		}
+	}
 	if m := reISO8601.FindString(msg); m != "" {
-		return m
+		normalized := normalizeISO8601(m)
+		if at, err := time.Parse(time.RFC3339Nano, normalized); err == nil {
+			return validateResetTime(at, now)
+		}
+	}
+	if sub := reClaudeClock.FindStringSubmatch(msg); len(sub) >= 7 {
+		if at, ok := parseClockReset(sub, now); ok {
+			return validateResetTime(at, now)
+		}
+	}
+	if sub := reUTCClock.FindStringSubmatch(msg); len(sub) == 3 && !now.IsZero() {
+		hour, err1 := strconv.Atoi(sub[1])
+		minute, err2 := strconv.Atoi(sub[2])
+		if err1 == nil && err2 == nil && hour >= 0 && hour < 24 && minute >= 0 && minute < 60 {
+			base := now.UTC()
+			cand := time.Date(base.Year(), base.Month(), base.Day(), hour, minute, 0, 0, time.UTC)
+			if !cand.After(base) {
+				cand = cand.Add(24 * time.Hour)
+			}
+			return validateResetTime(cand, now)
+		}
 	}
 	if sub := reRetrySecs.FindStringSubmatch(msg); len(sub) >= 2 {
 		val, err := strconv.Atoi(sub[1])
@@ -85,9 +224,72 @@ func extractResetAt(msg string, now time.Time) string {
 				d = time.Duration(val) * time.Hour
 			}
 			if !now.IsZero() {
-				return now.UTC().Add(d).Format(time.RFC3339)
+				return validateResetTime(now.UTC().Add(d), now)
 			}
 		}
 	}
 	return ""
+}
+
+func normalizeISO8601(raw string) string {
+	n := len(raw)
+	if n >= 5 && (raw[n-5] == '+' || raw[n-5] == '-') && raw[n-3] != ':' {
+		return raw[:n-2] + ":" + raw[n-2:]
+	}
+	return raw
+}
+
+func parseClockReset(sub []string, now time.Time) (time.Time, bool) {
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+	loc := time.Local
+	if tz := strings.TrimSpace(sub[7]); tz != "" {
+		if loaded, err := time.LoadLocation(tz); err == nil {
+			loc = loaded
+		}
+	}
+	ref := now.In(loc)
+	hour, err := strconv.Atoi(sub[4])
+	if err != nil || hour < 1 || hour > 12 {
+		return time.Time{}, false
+	}
+	minute := 0
+	if sub[5] != "" {
+		minute, err = strconv.Atoi(sub[5])
+		if err != nil || minute < 0 || minute > 59 {
+			return time.Time{}, false
+		}
+	}
+	meridiem := strings.ToLower(sub[6])
+	if meridiem == "pm" && hour != 12 {
+		hour += 12
+	} else if meridiem == "am" && hour == 12 {
+		hour = 0
+	}
+	year, month, day := ref.Year(), ref.Month(), ref.Day()
+	hasDate := sub[1] != "" && sub[2] != ""
+	if hasDate {
+		parsedMonth, err := time.Parse("Jan", sub[1])
+		if err != nil {
+			return time.Time{}, false
+		}
+		month = parsedMonth.Month()
+		day, err = strconv.Atoi(sub[2])
+		if err != nil || day < 1 || day > 31 {
+			return time.Time{}, false
+		}
+		if sub[3] != "" {
+			if y, err := strconv.Atoi(sub[3]); err == nil && y >= 2000 {
+				year = y
+			}
+		}
+	}
+	cand := time.Date(year, month, day, hour, minute, 0, 0, loc)
+	if !hasDate && !cand.After(ref) {
+		cand = cand.AddDate(0, 0, 1)
+	} else if hasDate && sub[3] == "" && cand.Before(ref.Add(-12*time.Hour)) {
+		cand = cand.AddDate(1, 0, 0)
+	}
+	return cand.UTC(), true
 }

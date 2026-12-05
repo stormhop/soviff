@@ -173,7 +173,7 @@ func registerParityIndex(mux *http.ServeMux, dist string) {
 			return
 		}
 		const init = `<head><script>
-if (!location.hash) history.replaceState(null, "", "#screen=workspaces&ws=pagination&tab=chat:search");
+if (!location.hash && !localStorage.getItem("hunklo.startupRoute")) history.replaceState(null, "", "#screen=workspaces&ws=pagination&tab=chat:search");
 if (!localStorage.getItem("hunklo.right.panel.pagination")) localStorage.setItem("hunklo.right.panel.pagination", JSON.stringify("Source Control"));
 </script>`
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -155,36 +156,60 @@ func (s *acpSession) reusable(cfg SessionConfig) bool {
 
 type acpHistoryEntry struct{ User, Assistant string }
 
+func (s *acpSession) setConfigOption(ctx context.Context, id acp.SessionConfigId, value string) ([]acp.SessionConfigOption, error) {
+	res, err := s.conn.SetSessionConfigOption(ctx, acp.SetSessionConfigOptionRequest{ValueId: &acp.SetSessionConfigOptionValueId{
+		SessionId: s.id, ConfigId: id, Value: acp.SessionConfigValueId(value),
+	}})
+	return res.ConfigOptions, err
+}
+
 func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
-	if in.Model != "" {
+	modelID, variant := in.Model, false
+	if s.cfg.Antigravity {
+		modelID, variant = antigravityModelChoice(s.options, modelID, in.Settings.Effort)
+		if selected := acpModelOption(s.options); selected != nil && string(selected.CurrentValue) == modelID {
+			modelID = ""
+		}
+	}
+	if modelID != "" {
 		if s.modelOption == "" {
 			return errors.New("This agent controls its model. Select the default model in Providers")
 		}
-		res, err := s.conn.SetSessionConfigOption(ctx, acp.SetSessionConfigOptionRequest{ValueId: &acp.SetSessionConfigOptionValueId{
-			SessionId: s.id, ConfigId: s.modelOption, Value: acp.SessionConfigValueId(in.Model),
-		}})
+		options, err := s.setConfigOption(ctx, s.modelOption, modelID)
 		if err != nil {
 			return err
 		}
-		if len(res.ConfigOptions) > 0 {
-			s.options = res.ConfigOptions
+		if len(options) > 0 {
+			s.options = options
 		}
 	}
 	if s.cfg.Antigravity {
-		values := map[string]string{"thinking_level": in.Settings.Effort, "mode": map[string]string{"ask": "default", "accept-edits": "auto_edit", "full-access": "yolo"}[in.Settings.Mode]}
+		mode := map[string]string{"ask": "default", "accept-edits": "auto_edit", "full-access": "yolo"}[in.Settings.Mode]
+		effort := acpEffortOption(s.options)
 		for _, opt := range s.options {
-			if opt.Select == nil {
+			sel := opt.Select
+			if sel == nil {
 				continue
 			}
-			value := values[string(opt.Select.Id)]
-			if value == "" || value == string(opt.Select.CurrentValue) {
+			var value string
+			switch {
+			case sel.Id == "mode":
+				value = mode
+			case sel == effort && !variant:
+				if slices.ContainsFunc(selectOptions(sel), func(choice acp.SessionConfigSelectOption) bool {
+					return string(choice.Value) == in.Settings.Effort
+				}) {
+					value = in.Settings.Effort
+				}
+			}
+			if value == "" || value == string(sel.CurrentValue) {
 				continue
 			}
-			_, err := s.conn.SetSessionConfigOption(ctx, acp.SetSessionConfigOptionRequest{ValueId: &acp.SetSessionConfigOptionValueId{SessionId: s.id, ConfigId: opt.Select.Id, Value: acp.SessionConfigValueId(value)}})
+			_, err := s.setConfigOption(ctx, sel.Id, value)
 			if err != nil {
 				return err
 			}
-			opt.Select.CurrentValue = acp.SessionConfigValueId(value)
+			sel.CurrentValue = acp.SessionConfigValueId(value)
 		}
 	}
 	prompt := FormatTurnPrompt(in.Prompt, in.Attachments)
@@ -206,12 +231,27 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 	s.tools = map[acp.ToolCallId]*acpTool{}
 	s.answer.Reset()
 	s.mu.Unlock()
+	doneWatch := make(chan struct{})
+	go func() {
+		select {
+		case <-ctx.Done():
+			_ = s.Interrupt()
+		case <-doneWatch:
+		}
+	}()
 	res, err := s.conn.Prompt(ctx, acp.PromptRequest{SessionId: s.id, Prompt: []acp.ContentBlock{acp.TextBlock(text)}})
+	close(doneWatch)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	close(s.turnDone)
 	s.turn = ""
 	s.finishText()
+	for id, tool := range s.tools {
+		tool.item.Status = model.ItemFailed
+		tool.item.EndedAs = "interrupted"
+		s.sink.ItemCompleted(tool.item)
+		delete(s.tools, id)
+	}
 	if err != nil {
 		return err
 	}
@@ -224,7 +264,11 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 	}
 	s.replay = false
 	if !s.info.AgentCapabilities.LoadSession && s.cfg.SaveMessages != nil {
-		return s.cfg.SaveMessages(append(history, rawJSON(acpHistoryEntry{User: prompt, Assistant: s.answer.String()})))
+		updated := append(history, rawJSON(acpHistoryEntry{User: prompt, Assistant: s.answer.String()}))
+		if len(updated) > 20 {
+			updated = updated[len(updated)-20:]
+		}
+		return s.cfg.SaveMessages(updated)
 	}
 	return nil
 }
@@ -234,7 +278,11 @@ func (s *acpSession) finishText() {
 		return
 	}
 	s.item.Status = model.ItemCompleted
-	s.item.Payload = rawJSON(model.MessagePayload{Text: s.text.String(), ProviderName: s.cfg.ProviderName})
+	if s.item.Kind == model.ItemReasoning {
+		s.item.Payload = rawJSON(model.ReasoningPayload{Text: s.text.String()})
+	} else {
+		s.item.Payload = rawJSON(model.MessagePayload{Text: s.text.String(), ProviderName: s.cfg.ProviderName})
+	}
 	s.sink.ItemCompleted(s.item)
 	s.item = model.Item{}
 	s.text.Reset()
@@ -325,10 +373,14 @@ func (s *acpSession) updateTool(id acp.ToolCallId, status acp.ToolCallStatus, ou
 				}
 			}
 			kind := "edit"
+			oldText := ""
 			if diff.OldText == nil {
 				kind = "add"
+			} else {
+				oldText = *diff.OldText
 			}
-			files = append(files, model.FileChangeEntry{Path: path, Kind: kind})
+			patch, added, deleted := buildEditDiff(oldText, diff.NewText)
+			files = append(files, model.FileChangeEntry{Path: path, Kind: kind, Diff: patch, Added: added, Deleted: deleted})
 		}
 	}
 	var payload model.MCPToolPayload
@@ -362,26 +414,43 @@ func (s *acpSession) RequestPermission(ctx context.Context, req acp.RequestPermi
 	defer func() { s.mu.Lock(); delete(s.permissions, id); s.mu.Unlock() }()
 	title, _ := req.ToolCall.Title.Value()
 	raw, _ := req.ToolCall.RawInput.Value()
-	a := model.Approval{ID: id, TurnID: turnID, ThreadID: s.cfg.ThreadID, Summary: title, Kind: "tool", Tool: title, Options: []string{"allow", "deny"}}
-	if len(raw) > 0 {
-		a.Summary += "\n" + TruncateText(string(raw))
+	a := model.Approval{
+		ID:          id,
+		TurnID:      turnID,
+		ThreadID:    s.cfg.ThreadID,
+		Summary:     "Allow " + title + "?",
+		DisplayName: title,
+		Kind:        "tool",
+		Tool:        title,
+		Command:     TruncateText(string(raw)),
+		Options:     []string{"allow", "deny"},
+		StructuredOptions: []model.ApprovalOption{
+			{ID: "allow", Label: "Allow", Intent: "allow_once"},
+			{ID: "deny", Label: "Deny", Intent: "reject_once"},
+		},
 	}
 	s.sink.ApprovalRequested(a)
-	var kind acp.PermissionOptionKind
+	var preferred []acp.PermissionOptionKind
 	select {
 	case <-ctx.Done():
 		return cancelled, nil
 	case <-done:
 		return cancelled, nil
 	case decision := <-reply:
-		kind = "reject_once"
 		if decision == "allow" || decision == "always" {
-			kind = "allow_once"
+			preferred = []acp.PermissionOptionKind{"allow_once", "allow_always"}
+			if decision == "always" {
+				preferred = []acp.PermissionOptionKind{"allow_always", "allow_once"}
+			}
+		} else {
+			preferred = []acp.PermissionOptionKind{"reject_once", "reject_always"}
 		}
 	}
-	for _, option := range req.Options {
-		if option.Kind == kind {
-			return acp.RequestPermissionResponse{Outcome: acp.RequestPermissionOutcome{Selected: &acp.RequestPermissionOutcomeSelected{OptionId: option.OptionId}}}, nil
+	for _, want := range preferred {
+		for _, option := range req.Options {
+			if option.Kind == want {
+				return acp.RequestPermissionResponse{Outcome: acp.RequestPermissionOutcome{Selected: &acp.RequestPermissionOutcomeSelected{OptionId: option.OptionId}}}, nil
+			}
 		}
 	}
 	return cancelled, nil
@@ -406,12 +475,30 @@ func (s *acpSession) Interrupt() error {
 	return s.conn.Cancel(ctx, acp.CancelNotification{SessionId: s.id})
 }
 
+func (s *acpSession) ProcessLiveness() string {
+	if s.cmd != nil && s.cmd.Process != nil && s.cmd.ProcessState == nil {
+		return "alive"
+	}
+	return "unverifiable"
+}
+
 func (s *acpSession) Compact() error { return ErrUnsupported }
 func (s *acpSession) Close() error {
 	s.closeOnce.Do(func() {
 		_ = s.stdin.Close()
-		_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
-		_ = s.cmd.Wait()
+		done := make(chan struct{})
+		go func() {
+			_ = s.cmd.Wait()
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(300 * time.Millisecond):
+			if s.cmd != nil && s.cmd.Process != nil {
+				_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
+			}
+			<-done
+		}
 	})
 	return nil
 }

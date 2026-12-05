@@ -81,8 +81,8 @@ func one(db reader, q string, args ...any) (Record, error) {
 func id(prefix string) string { return prefix + "_" + rand.Text() }
 
 type Options struct {
-	Enabled, Approve bool
-	Maximum          int
+	Enabled, Approve, AutoClose bool
+	Maximum, NestedDepth        int
 }
 type Host struct {
 	Liveness  func(string) string
@@ -99,14 +99,60 @@ type Host struct {
 	Changed   func()
 }
 type Service struct {
-	delivery sync.Mutex
-	db       *sql.DB
-	host     Host
+	delivery    sync.Mutex
+	workerClose sync.Mutex
+	closeAfter  sync.Map
+	db          *sql.DB
+	host        Host
 }
 
 func New(db *sql.DB, host Host) *Service { return &Service{db: db, host: host} }
 func (s *Service) Workers(coordinator string) ([]Record, error) {
 	return records(s.db, `SELECT d.*,t.title,r.coordinator FROM orch_dispatches d JOIN orch_tasks t ON t.id=d.taskId JOIN orch_runs r ON r.id=d.runId WHERE r.coordinator=? OR ?='' ORDER BY d.rowid`, coordinator, coordinator)
+}
+func (s *Service) HasActiveDispatch(thread string) bool {
+	if s == nil || thread == "" {
+		return false
+	}
+	var exists bool
+	err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM orch_dispatches WHERE threadId=? AND status IN ('starting','running'))", thread).Scan(&exists)
+	return err == nil && exists
+}
+func (s *Service) DispatchActionUI(dispatchID, command string) error {
+	switch command {
+	case "worker-stop", "worker-release", "worker-keep-open":
+	default:
+		return Fail("invalid_argument", "Unknown worker action")
+	}
+	run, err := one(s.db, "SELECT r.* FROM orch_runs r JOIN orch_dispatches d ON d.runId=r.id WHERE d.id=?", dispatchID)
+	if err != nil {
+		return err
+	}
+	_, err = s.worker(command, run.str("coordinator"), run, Flags{"dispatch": dispatchID}, 0)
+	if err == nil && s.host.Changed != nil {
+		s.host.Changed()
+	}
+	return err
+}
+
+func (s *Service) ClearFailedUI(coordinator string) (int, error) {
+	rows, err := records(s.db, `SELECT d.id, d.threadId FROM orch_dispatches d JOIN orch_runs r ON r.id=d.runId WHERE (r.coordinator=? OR ?='') AND d.status IN ('failed','lost','stopped','abandoned')`, coordinator, coordinator)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, row := range rows {
+		if thread := row.str("threadId"); thread != "" && s.host.Release != nil {
+			_ = s.host.Release(thread)
+		}
+		if _, err := s.db.Exec("DELETE FROM orch_dispatches WHERE id=?", row.str("id")); err == nil {
+			count++
+		}
+	}
+	if count > 0 && s.host.Changed != nil {
+		s.host.Changed()
+	}
+	return count, nil
 }
 func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any, string, error) {
 	if err := Validate(method, f); err != nil {
@@ -344,6 +390,22 @@ func (s *Service) start(ctx context.Context, run, caller string, f Flags, previo
 	}
 	if held {
 		return nil, Fail("task_not_startable", "Task is waiting on a dependency or decision")
+	}
+	if opts.NestedDepth > 0 {
+		var depth int
+		err = tx.QueryRow(`WITH RECURSIVE ancestry(threadId,depth) AS (
+			VALUES(?,0)
+			UNION ALL
+			SELECT r.coordinator,a.depth+1 FROM ancestry a
+			JOIN orch_dispatches d ON d.rowid=(SELECT max(p.rowid) FROM orch_dispatches p WHERE p.threadId=a.threadId)
+			JOIN orch_runs r ON r.id=d.runId WHERE a.depth<?
+		) SELECT max(depth) FROM ancestry`, caller, opts.NestedDepth).Scan(&depth)
+		if err != nil {
+			return nil, err
+		}
+		if depth >= opts.NestedDepth {
+			return nil, Fail("worker_depth", "Maximum nested worker depth reached")
+		}
 	}
 	var active int
 	if err = tx.QueryRow("SELECT count(*) FROM orch_dispatches WHERE status IN ('starting','running','stopping')").Scan(&active); err != nil {

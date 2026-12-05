@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,29 +65,30 @@ func TestAgentSessionsListAndImport(t *testing.T) {
 	}
 	transcript("unregistered-linked.jsonl", "cx-unregistered-linked", unregisteredLinkedPath, "Unregistered worktree task")
 	transcript("b.jsonl", "cx-out", other, "Elsewhere")
-	list, err := a.agentSessions(ws[0], "workspace", "")
+	ctx := context.Background()
+	list, err := a.agentSessions(ctx, ws[0], "workspace", "")
 	if err != nil || len(list) != 1 || list[0].ID != "cx-in" {
 		t.Fatalf("workspace scope %+v %v", list, err)
 	}
-	all, err := a.agentSessions(ws[0], "all", "elsewhere")
+	all, err := a.agentSessions(ctx, ws[0], "all", "elsewhere")
 	if err != nil || len(all) != 1 || all[0].ID != "cx-out" {
 		t.Fatalf("all scope %+v %v", all, err)
 	}
-	projectSessions, err := a.agentSessions(ws[0], "project", "worktree task")
+	projectSessions, err := a.agentSessions(ctx, ws[0], "project", "worktree task")
 	if err != nil || len(projectSessions) != 1 || projectSessions[0].WorkspaceID != linked.ID {
 		t.Fatalf("linked worktree target %+v %v", projectSessions, err)
 	}
-	if rows, err := a.agentSessions(ws[0], "workspace", "cx-unregistered-linked"); err != nil || len(rows) != 0 {
+	if rows, err := a.agentSessions(ctx, ws[0], "workspace", "cx-unregistered-linked"); err != nil || len(rows) != 0 {
 		t.Fatalf("unregistered nested worktree leaked into main workspace %+v %v", rows, err)
 	}
-	if rows, err := a.agentSessions(ws[0], "project", "cx-unregistered-linked"); err != nil || len(rows) != 0 {
+	if rows, err := a.agentSessions(ctx, ws[0], "project", "cx-unregistered-linked"); err != nil || len(rows) != 0 {
 		t.Fatalf("unregistered nested worktree leaked into project scope %+v %v", rows, err)
 	}
-	allLinked, err := a.agentSessions(ws[0], "all", "cx-unregistered-linked")
+	allLinked, err := a.agentSessions(ctx, ws[0], "all", "cx-unregistered-linked")
 	if err != nil || len(allLinked) != 1 || allLinked[0].WorkspaceID != "" {
 		t.Fatalf("unregistered linked worktree target %+v %v", allLinked, err)
 	}
-	if _, err = a.importAgentSession(ws[0], filepath.Join(home, "nope.jsonl")); err == nil {
+	if _, err = a.importAgentSession(ws[0], filepath.Join(home, "nope.jsonl"), false); err == nil {
 		t.Fatal("imported a file outside the session stores")
 	}
 	raceTranscript := transcript("race.jsonl", "cx-race", r, "Concurrent import")
@@ -99,7 +101,7 @@ func TestAgentSessionsListAndImport(t *testing.T) {
 		go func() {
 			defer imports.Done()
 			<-start
-			result, importErr := a.importAgentSession(ws[0], raceTranscript)
+			result, importErr := a.importAgentSession(ws[0], raceTranscript, false)
 			if importErr != nil {
 				errorsOut <- importErr
 				return
@@ -124,26 +126,29 @@ func TestAgentSessionsListAndImport(t *testing.T) {
 	if raceID == "" {
 		t.Fatal("concurrent imports returned no chat")
 	}
-	snap, err := a.importAgentSession(ws[0], inside)
+	snap, err := a.importAgentSession(ws[0], inside, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(snap.Thread.Provider, "codex") || snap.Thread.WorkspaceID != ws[0].ID || len(snap.Turns) != 1 || len(snap.Items) != 2 {
 		t.Fatalf("imported chat %+v", snap)
 	}
-	linkedChat, err := a.importAgentSession(linked, linkedTranscript)
+	linkedChat, err := a.importAgentSession(linked, linkedTranscript, false)
 	if err != nil || linkedChat.Thread.WorkspaceID != linked.ID {
 		t.Fatalf("linked worktree import %+v %v", linkedChat.Thread, err)
 	}
 	ownedElsewhere := transcript("owner-linked.jsonl", "cx-owner-linked", r, "Owner-linked task")
-	ownedChat, err := a.importAgentSession(linked, ownedElsewhere)
+	if _, err := a.importAgentSession(linked, ownedElsewhere, false); err == nil {
+		t.Fatal("silently imported into a different checkout")
+	}
+	ownedChat, err := a.importAgentSession(linked, ownedElsewhere, true)
 	if err != nil || ownedChat.Thread.WorkspaceID != linked.ID {
 		t.Fatalf("owner-linked import %+v %v", ownedChat.Thread, err)
 	}
-	if rows, err := a.agentSessions(ws[0], "workspace", "cx-owner-linked"); err != nil || len(rows) != 0 {
+	if rows, err := a.agentSessions(ctx, ws[0], "workspace", "cx-owner-linked"); err != nil || len(rows) != 0 {
 		t.Fatalf("linked chat appeared in cwd workspace %+v %v", rows, err)
 	}
-	allOwner, err := a.agentSessions(ws[0], "all", "cx-owner-linked")
+	allOwner, err := a.agentSessions(ctx, ws[0], "all", "cx-owner-linked")
 	if err != nil || len(allOwner) != 1 || allOwner[0].ChatID != ownedChat.Thread.ID || allOwner[0].WorkspaceID != linked.ID {
 		t.Fatalf("remote owner association %+v %v", allOwner, err)
 	}
@@ -151,11 +156,11 @@ func TestAgentSessionsListAndImport(t *testing.T) {
 	if err != nil || stored.Thread.RemoteID != "cx-in" {
 		t.Fatalf("remote id %q %v", stored.Thread.RemoteID, err)
 	}
-	again, err := a.importAgentSession(ws[0], inside)
+	again, err := a.importAgentSession(ws[0], inside, false)
 	if err != nil || again.Thread.ID != snap.Thread.ID {
 		t.Fatalf("second import created another chat: %v %v", again.Thread.ID, err)
 	}
-	list, err = a.agentSessions(ws[0], "workspace", "parser")
+	list, err = a.agentSessions(ctx, ws[0], "workspace", "parser")
 	if err != nil || len(list) != 1 || list[0].ChatID != snap.Thread.ID {
 		t.Fatalf("linked chat %+v %v", list, err)
 	}

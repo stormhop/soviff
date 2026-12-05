@@ -224,9 +224,9 @@ IFS= read -r initialized
 IFS= read -r first
 printf '%s\n' '{"id":2,"result":{"data":[{"id":"preset-a","model":"gpt-a","displayName":"GPT-A","description":"A test model.","isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"xhigh","description":"Extra depth"}]},{"id":"gpt-hidden","hidden":true}],"nextCursor":"page-2"}}'
 IFS= read -r second
-printf '%s\n' '{"id":3,"result":{"models":[{"id":"gpt-b","defaultReasoningEffort":"ultra","supportedReasoningEfforts":[{"reasoningEffort":"ultra","description":"Deepest"}],"serviceTiers":[{"id":"priority","name":"Fast","description":"1.5x speed"}]}]}}'
+printf '%s\n' '{"id":3,"result":{"models":[{"id":"gpt-b","defaultReasoningEffort":"ultra","supportedReasoningEfforts":[{"reasoningEffort":"ultra","description":"Deepest"},{"reasoningEffort":"high"}],"serviceTiers":[{"id":"priority","name":"Fast","description":"1.5x speed"}]}]}}'
 IFS= read -r config
-printf '%s\n' '{"id":22,"result":{"config":{"model":"gpt-b","service_tier":"priority"}}}'
+printf '%s\n' '{"id":22,"result":{"config":{"model":"gpt-b","service_tier":"priority","model_reasoning_effort":"high"}}}'
 exec sleep 5
 `
 	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
@@ -240,19 +240,23 @@ exec sleep 5
 		t.Fatalf("%+v %v elapsed %v", result, err, time.Since(start))
 	}
 	options := result.ModelOptions["gpt-b"]
-	if result.DefaultModel != "gpt-b" || result.ConfiguredServiceTier != "priority" || options.DefaultReasoningEffort != "ultra" ||
-		!reflect.DeepEqual(options.SupportedReasoningEfforts, []reasoningOption{{Effort: "ultra", Description: "Deepest"}}) ||
+	if result.DefaultModel != "gpt-b" || result.ConfiguredServiceTier != "priority" || options.DefaultReasoningEffort != "high" ||
+		!reflect.DeepEqual(options.SupportedReasoningEfforts, []reasoningOption{{Effort: "ultra", Description: "Deepest"}, {Effort: "high"}}) ||
 		!reflect.DeepEqual(options.ServiceTiers, []modelServiceTier{{ID: "priority", Name: "Fast", Description: "1.5x speed"}}) ||
 		len(result.ModelOptions) != 2 || result.ModelOptions["gpt-a"].DisplayName != "GPT-A" || result.ModelOptions["gpt-a"].Description != "A test model." || result.ModelOptions["gpt-a"].SupportedReasoningEfforts[0].Effort != "xhigh" {
 		t.Fatalf("unexpected model controls: %+v", result)
 	}
 }
 
-func TestLoadClaudeModelsUsesInitializeControlWithoutPrompt(t *testing.T) {
+func TestLoadClaudeModelsFallsBackToInitializeWithoutPrompt(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "claude")
 	script := `#!/bin/sh
 [ "$1" = --output-format ] || exit 2
+IFS= read -r listing
+case "$listing" in *list_models*) ;; *) exit 3 ;; esac
+printf '%s\n' '{"type":"control_response","response":{"subtype":"error","request_id":"hunklo-model-discovery","error":"Unsupported control request"}}'
 IFS= read -r initialize
+case "$initialize" in *initialize*) ;; *) exit 4 ;; esac
 printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"hunklo-model-discovery","response":{"models":[{"value":"claude-opus-current"},{"value":"claude-sonnet-current"}]}}}'
 exec sleep 5
 `

@@ -56,7 +56,16 @@ func main() {
 		srv.Initial = os.Args[1]
 	}
 	app := application.New(application.Options{Name: "Hunklo", Description: "Local Git diff and review", Assets: application.AssetOptions{Handler: appHandler(srv, assets)}, Services: []application.Service{application.NewService(notificationService)}})
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{Title: "Hunklo", Width: 1440, Height: 940, MinWidth: 940, MinHeight: 620, URL: "/", BackgroundColour: application.NewRGB(11, 12, 14), Mac: application.MacWindow{TitleBar: application.MacTitleBarHiddenInset}})
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            "Hunklo",
+		Width:            1440,
+		Height:           940,
+		MinWidth:         940,
+		MinHeight:        620,
+		URL:              "/",
+		BackgroundColour: application.NewRGB(11, 12, 14),
+		Mac:              application.MacWindow{TitleBar: application.MacTitleBarHidden},
+	})
 	syncFullscreen := func(*application.WindowEvent) {
 		window.ExecJS(fmt.Sprintf("document.documentElement.dataset.fullscreen = '%t'", window.IsFullscreen()))
 	}
@@ -71,12 +80,16 @@ func main() {
 		window.Hide()
 		e.Cancel()
 	})
-	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
+	showWindow := func() {
+		window.UnMinimise()
 		window.Show()
 		window.Focus()
+	}
+	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) {
+		showWindow()
 	})
 	srv.Pick = func() (string, error) {
-		return app.Dialog.OpenFile().AttachToWindow(window).SetTitle("Choose a project folder").CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection()
+		return app.Dialog.OpenFile().AttachToWindow(window).SetTitle(nativeText("Choose a project folder")).CanChooseDirectories(true).CanChooseFiles(false).PromptForSingleSelection()
 	}
 	srv.Copy = func(text string) error {
 		if !app.Clipboard.SetText(text) {
@@ -92,24 +105,40 @@ func main() {
 		err = os.WriteFile(destination, []byte(text), 0600)
 		return err == nil, err
 	}
-	applyMenu := func(commands []api.MenuCommand) {
+	dispatchCommand := func(id string) {
+		quoted, err := json.Marshal(id)
+		if err != nil {
+			return
+		}
+		window.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('hunklo:command',{detail:%s}))", string(quoted)))
+	}
+	quitCompletely := func(*application.Context) {
+		d := app.Dialog.Question().SetTitle(nativeText("Quit completely?")).SetMessage(nativeText("Close all terminal sessions and quit Hunklo?"))
+		d.AddButton(nativeText("Cancel")).SetAsCancel()
+		d.AddButton(nativeText("Quit Completely")).OnClick(func() {
+			go func() {
+				if err := srv.QuitTerminals(context.Background()); err != nil {
+					log.Print(err)
+					return
+				}
+				app.Quit()
+			}()
+		})
+		d.Show()
+	}
+	updateTray := configureMenuBar(app, showWindow, func() {
+		showWindow()
+		dispatchCommand("open-settings")
+	}, quitCompletely)
+	applyMenu := func(commands []api.MenuCommand, language string) {
+		if nativeRussian.Swap(language == "ru") != (language == "ru") {
+			updateTray()
+		}
 		menu := app.NewMenu()
 		menu.AddRole(application.AppMenu)
-		appMenu := menu.ItemAt(0).GetSubmenu()
-		appMenu.Add("Quit Completely…").OnClick(func(*application.Context) {
-			d := app.Dialog.Question().SetTitle("Quit completely?").SetMessage("Close all terminal sessions and quit Hunklo?")
-			d.AddButton("Cancel").SetAsCancel()
-			d.AddButton("Quit Completely").OnClick(func() {
-				go func() {
-					if err := srv.QuitTerminals(context.Background()); err != nil {
-						log.Print(err)
-						return
-					}
-					app.Quit()
-				}()
-			})
-			d.Show()
-		})
+		if item := menu.ItemAt(0); item != nil {
+			item.GetSubmenu().Add(nativeText("Quit Completely…")).OnClick(quitCompletely)
+		}
 		byGroup := map[string][]api.MenuCommand{}
 		for _, cmd := range commands {
 			if cmd.Menu != "" {
@@ -121,15 +150,11 @@ func main() {
 			if len(items) == 0 {
 				return
 			}
-			sub := menu.AddSubmenu(name)
+			sub := menu.AddSubmenu(nativeText(name))
 			for _, cmd := range items {
 				commandID := cmd.ID
 				item := sub.Add(cmd.Title).SetEnabled(cmd.Enabled).OnClick(func(*application.Context) {
-					quoted, err := json.Marshal(commandID)
-					if err != nil {
-						return
-					}
-					window.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('hunklo:command',{detail:%s}))", string(quoted)))
+					dispatchCommand(commandID)
 				})
 				if cmd.Accelerator != "" {
 					item.SetAccelerator(cmd.Accelerator)
@@ -140,10 +165,11 @@ func main() {
 		menu.AddRole(application.EditMenu)
 		addGroup("View")
 		addGroup("Git")
+		translateMenu(menu)
 		app.Menu.Set(menu)
 	}
 	srv.SyncMenu = applyMenu
-	applyMenu(nil)
+	applyMenu(nil, "en")
 	if e = app.Run(); e != nil {
 		log.Fatal(e)
 	}

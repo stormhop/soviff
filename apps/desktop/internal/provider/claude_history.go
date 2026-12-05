@@ -46,6 +46,10 @@ func claudeResumeArgs(handle string) ([]string, error) {
 }
 
 func ClaudeRewindCursor(turns ProviderTurns, turn string) (string, error) {
+	return ClaudeRewindCursorInDir(turns, turn, "")
+}
+
+func ClaudeRewindCursorInDir(turns ProviderTurns, turn, configDir string) (string, error) {
 	handle, err := turns.ProviderTurn(turn, ClaudePromptKey)
 	if err != nil {
 		return "", err
@@ -54,7 +58,10 @@ func ClaudeRewindCursor(turns ProviderTurns, turn string) (string, error) {
 	if json.Unmarshal([]byte(handle), &prompt) != nil || uuid.Validate(prompt.Session) != nil || uuid.Validate(prompt.Entry) != nil {
 		return "", errors.New("Claude prompt position is unavailable")
 	}
-	config := os.Getenv("CLAUDE_CONFIG_DIR")
+	config := configDir
+	if config == "" {
+		config = os.Getenv("CLAUDE_CONFIG_DIR")
+	}
 	if config == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {

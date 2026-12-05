@@ -39,8 +39,8 @@ func ParseSlashCommand(raw string, caps model.ProviderCapabilities, testCommand 
 	cmd = strings.ToLower(cmd)
 
 	switch cmd {
-	case "/orchestration":
-		return SlashResult{Action: SlashSend, Command: cmd, Prompt: strings.TrimSpace("Use the Hunklo orchestration skill. Read the guide with the executable in HUNKLO_CLI_COMMAND: skills get orchestration. " + rest)}, nil
+	case "/hunklo-orchestration", "/orchestration":
+		return SlashResult{Action: SlashSend, Command: cmd, Prompt: strings.TrimSpace("Use the hunklo-orchestration skill. Read the guide with the executable in HUNKLO_CLI_COMMAND: skills get hunklo-orchestration. " + rest)}, nil
 	case "/plan":
 		if !caps.Plan && !hasMode(caps.Modes, "plan") {
 			return SlashResult{}, errors.New("This provider does not support /plan mode")
@@ -129,7 +129,7 @@ func ParseSlashCommand(raw string, caps model.ProviderCapabilities, testCommand 
 
 func hasMode(modes []string, target string) bool {
 	if len(modes) == 0 {
-		return true
+		return false
 	}
 	for _, m := range modes {
 		if m == target {

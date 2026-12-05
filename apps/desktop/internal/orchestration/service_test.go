@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -111,5 +112,84 @@ func TestStartFailureBreaker(t *testing.T) {
 		}
 		last := workers[len(workers)-1]
 		f = Flags{"task": last.str("taskId"), "retry-of": last.str("id")}
+	}
+}
+
+func TestNestedWorkerDepthCapsChildDispatches(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err = db.Exec(Schema); err != nil {
+		t.Fatal(err)
+	}
+	starts := 0
+	s := New(db, Host{
+		Options: func() Options { return Options{Enabled: true, Maximum: 4, NestedDepth: 1} },
+		Create: func(context.Context, string, Flags) (string, string, error) {
+			starts++
+			return "child", "workspace", nil
+		},
+		Deliver: func(string, string, bool) error { return nil },
+	})
+	if _, _, err = s.Run(t.Context(), "owner", "orchestration.worker-start", Flags{"spec": "Check tests"}); err != nil {
+		t.Fatal(err)
+	}
+	childRun, _, err := s.Run(t.Context(), "child", "orchestration.run-create", Flags{"objective": "Check docs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = s.Run(t.Context(), "child", "orchestration.worker-start", Flags{"spec": "Check docs", "run": childRun.(Record).str("runId")})
+	var failure *Failure
+	if !errors.As(err, &failure) || failure.Code != "worker_depth" || starts != 1 {
+		t.Fatal(starts, err)
+	}
+}
+
+func TestFinishedWorkerWaitsBeforeClosingAndCanBeKeptOpen(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err = db.Exec(Schema); err != nil {
+		t.Fatal(err)
+	}
+	var closed []string
+	s := New(db, Host{
+		Options: func() Options { return Options{Enabled: true, Maximum: 4, AutoClose: true} },
+		Create: func(_ context.Context, _ string, f Flags) (string, string, error) {
+			return f["spec"], "workspace", nil
+		},
+		Deliver: func(string, string, bool) error { return nil },
+		Release: func(thread string) error { closed = append(closed, thread); return nil },
+	})
+	for _, name := range []string{"docs", "tests"} {
+		_, _, err = s.Run(t.Context(), "owner", "orchestration.worker-start", Flags{"spec": name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.Exec("UPDATE orch_dispatches SET status='succeeded' WHERE threadId=?", name); err != nil {
+			t.Fatal(err)
+		}
+		s.WorkerEvent(name, "idle", "")
+	}
+	s.releaseFinishedWorkers(time.Now().Add(time.Minute))
+	if len(closed) != 0 {
+		t.Fatal(closed)
+	}
+	var keepID string
+	if err := db.QueryRow("SELECT id FROM orch_dispatches WHERE threadId='docs'").Scan(&keepID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DispatchActionUI(keepID, "worker-keep-open"); err != nil {
+		t.Fatal(err)
+	}
+	s.releaseFinishedWorkers(time.Now().Add(3 * time.Minute))
+	if len(closed) != 1 || closed[0] != "tests" {
+		t.Fatal(closed)
 	}
 }

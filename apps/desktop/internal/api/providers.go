@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -19,7 +21,7 @@ import (
 	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
 )
 
-func loginCommand(provider Provider) (string, []string, error) {
+func (h *Harness) loginCommand(provider Provider) (string, []string, error) {
 	var args []string
 	switch provider.Kind {
 	case "acp":
@@ -34,7 +36,7 @@ func loginCommand(provider Provider) (string, []string, error) {
 	default:
 		return "", nil, errors.New("Select a coding agent to sign in")
 	}
-	binary, err := executable(provider.Binary)
+	binary, err := h.agentExecutable(provider)
 	if err != nil {
 		return "", nil, err
 	}
@@ -103,7 +105,7 @@ func (h *Harness) BrowserSignIn(parent context.Context, id, method string, termi
 	if err != nil {
 		return ProviderCheck{}, err
 	}
-	binary, args, err := loginCommand(selected)
+	binary, args, err := h.loginCommand(selected)
 	if err != nil {
 		return ProviderCheck{}, err
 	}
@@ -112,7 +114,7 @@ func (h *Harness) BrowserSignIn(parent context.Context, id, method string, termi
 	stop := context.AfterFunc(h.ctx, cancel)
 	defer stop()
 	cmd := exec.CommandContext(ctx, binary, args...)
-	cmd.Env = providerCLIEnvironment(selected)
+	cmd.Env = h.providerCLIEnvironment(selected, binary)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	if err := cmd.Run(); err != nil {
@@ -138,6 +140,7 @@ type modelServiceTier struct {
 type modelOptions struct {
 	DisplayName               string             `json:"displayName,omitempty"`
 	Description               string             `json:"description,omitempty"`
+	ResolvedModel             string             `json:"resolvedModel,omitempty"`
 	SupportedReasoningEfforts []reasoningOption  `json:"supportedReasoningEfforts,omitempty"`
 	DefaultReasoningEffort    string             `json:"defaultReasoningEffort,omitempty"`
 	ServiceTiers              []modelServiceTier `json:"serviceTiers,omitempty"`
@@ -145,18 +148,19 @@ type modelOptions struct {
 }
 
 type ProviderCheck struct {
-	ClaudeAuto            bool                     `json:"claudeAuto,omitempty"`
-	ModelOptions          map[string]modelOptions  `json:"modelOptions,omitempty"`
-	DefaultModel          string                   `json:"defaultModel,omitempty"`
-	ConfiguredServiceTier string                   `json:"configuredServiceTier,omitempty"`
-	AuthMethods           []provider.ACPAuthMethod `json:"authMethods,omitempty"`
-	TerminalOpened        bool                     `json:"terminalOpened,omitempty"`
-	EffortByModel         map[string][]string      `json:"effortByModel,omitempty"`
-	OK                    bool                     `json:"ok"`
-	SignInRequired        bool                     `json:"signInRequired,omitempty"`
-	Detail                string                   `json:"detail"`
-	Models                []string                 `json:"models"`
-	Executable            string                   `json:"executable,omitempty"`
+	Identity              *provider.AccountIdentity `json:"identity,omitempty"`
+	ClaudeAuto            bool                      `json:"claudeAuto,omitempty"`
+	ModelOptions          map[string]modelOptions   `json:"modelOptions,omitempty"`
+	DefaultModel          string                    `json:"defaultModel,omitempty"`
+	ConfiguredServiceTier string                    `json:"configuredServiceTier,omitempty"`
+	AuthMethods           []provider.ACPAuthMethod  `json:"authMethods,omitempty"`
+	TerminalOpened        bool                      `json:"terminalOpened,omitempty"`
+	EffortByModel         map[string][]string       `json:"effortByModel,omitempty"`
+	OK                    bool                      `json:"ok"`
+	SignInRequired        bool                      `json:"signInRequired,omitempty"`
+	Detail                string                    `json:"detail"`
+	Models                []string                  `json:"models"`
+	Executable            string                    `json:"executable,omitempty"`
 }
 
 const providerModelsLimit = 8 * 1024 * 1024
@@ -209,15 +213,19 @@ func providerModelsURL(base string) (string, error) {
 }
 
 func (h *Harness) checkACP(ctx context.Context, p Provider, method string, terminal provider.TerminalLogin, models bool) (ProviderCheck, error) {
-	path, err := executable(p.Binary)
-	if err != nil {
-		return ProviderCheck{Detail: err.Error()}, nil
-	}
 	overrides, err := h.profileEnvironment(p)
 	if err != nil {
 		return ProviderCheck{}, err
 	}
-	env := append(providerCLIEnvironment(p), overrides...)
+	return h.inspectACP(ctx, p, method, terminal, models, overrides)
+}
+
+func (h *Harness) inspectACP(ctx context.Context, p Provider, method string, terminal provider.TerminalLogin, models bool, overrides []string) (ProviderCheck, error) {
+	path, err := h.agentExecutable(p)
+	if err != nil {
+		return ProviderCheck{Detail: err.Error()}, nil
+	}
+	env := append(h.providerCLIEnvironment(p, path), overrides...)
 	if len(overrides) > 0 && terminal != nil {
 		open := terminal
 		terminal = func(ctx context.Context, binary string, args []string) error {
@@ -228,11 +236,12 @@ func (h *Harness) checkACP(ctx context.Context, p Provider, method string, termi
 	result := ProviderCheck{Executable: path, AuthMethods: setup.Methods, Models: setup.Models, SignInRequired: setup.NeedsLogin, TerminalOpened: setup.TerminalOpened}
 	result.DefaultModel = setup.DefaultModel
 	result.ModelOptions = map[string]modelOptions{}
-	for id, name := range setup.ModelNames {
-		result.ModelOptions[id] = modelOptions{DisplayName: name}
-	}
-	if len(setup.Efforts) > 0 {
-		result.EffortByModel = map[string][]string{setup.DefaultModel: setup.Efforts}
+	result.EffortByModel = map[string][]string{}
+	for id, entry := range setup.ModelOptions {
+		result.ModelOptions[id] = modelOptions{DisplayName: entry.Name, DefaultReasoningEffort: entry.DefaultEffort}
+		if len(entry.Efforts) > 0 {
+			result.EffortByModel[id] = entry.Efforts
+		}
 	}
 	switch {
 	case err != nil:
@@ -277,7 +286,7 @@ func (h *Harness) CheckProvider(parent context.Context, req AgentRequest) (Provi
 		return h.checkACP(ctx, saved, "", nil, false)
 	}
 	if p.Kind == "fake" {
-		path, err := executable(p.Binary)
+		path, err := h.agentExecutable(p)
 		if err != nil {
 			return ProviderCheck{Detail: err.Error(), Models: []string{}}, nil
 		}
@@ -289,58 +298,77 @@ func (h *Harness) CheckProvider(parent context.Context, req AgentRequest) (Provi
 		if err != nil {
 			return ProviderCheck{}, err
 		}
-		path, err := executable(p.Binary)
-		if err != nil {
-			return ProviderCheck{Detail: err.Error(), Models: []string{}}, nil
-		}
-		args := []string{"login", "status"}
-		if p.Kind == "claude" {
-			args = []string{"auth", "status", "--json"}
-		}
-		ctx, cancel := context.WithTimeout(parent, 8*time.Second)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, path, args...)
-		var output, diagnostic boundedProviderOutput
-		cmd.Stdout = &output
-		cmd.Stderr = &diagnostic
-		cmd.WaitDelay = time.Second
-		cmd.Env = providerCLIEnvironment(p)
-		runErr := cmd.Run()
-		var claudeSignedIn *bool
-		claudeStatusSupported := false
-		if p.Kind == "claude" {
-			claudeSignedIn, claudeStatusSupported = parseClaudeSignInStatus(output.data)
-		}
-		if runErr != nil {
-			if ctx.Err() != nil {
-				if parent.Err() != nil {
-					return ProviderCheck{Detail: "The sign-in check was cancelled.", Models: []string{}, Executable: path}, nil
-				}
-				return ProviderCheck{Detail: fmt.Sprintf("%s sign-in check timed out. Check your installed version and sign-in.", p.Name), Models: []string{}, Executable: path}, nil
-			}
-			if p.Kind == "claude" && claudeStatusSupported && claudeSignedIn != nil && !*claudeSignedIn {
-				return ProviderCheck{SignInRequired: true, Detail: "Claude Code is not signed in. Run claude auth login and check again.", Models: []string{}, Executable: path}, nil
-			}
-			if p.Kind == "codex" && (strings.EqualFold(strings.TrimSpace(string(output.data)), "Not logged in") || strings.EqualFold(strings.TrimSpace(string(diagnostic.data)), "Not logged in")) {
-				return ProviderCheck{SignInRequired: true, Detail: "Codex is not signed in. Run codex login and check again.", Models: []string{}, Executable: path}, nil
-			}
-			return ProviderCheck{Detail: fmt.Sprintf("%s sign-in check failed. Check your installed version and sign-in.", p.Name), Models: []string{}, Executable: path}, nil
-		}
-		if p.Kind == "claude" {
-			if !claudeStatusSupported || claudeSignedIn == nil {
-				return ProviderCheck{Detail: "Claude Code returned an unsupported sign-in status. Update Claude Code and check again.", Models: []string{}, Executable: path}, nil
-			}
-			if !*claudeSignedIn {
-				return ProviderCheck{SignInRequired: true, Detail: "Claude Code is not signed in. Run claude auth login and check again.", Models: []string{}, Executable: path}, nil
-			}
-		}
-		return ProviderCheck{OK: true, Detail: fmt.Sprintf("%s sign-in check succeeded.", p.Name), Models: []string{}, Executable: path}, nil
+		return h.checkCLISignIn(parent, p, false)
 	}
 	if p.Kind != "openai" && p.Kind != "openai-compatible" && p.Kind != "anthropic" {
 		return ProviderCheck{}, errors.New("Unknown provider kind")
 	}
 	key := providerCredential(p, configured, keys, req.Keys[p.ID])
 	return discoverAPIModelPages(parent, p, key)
+}
+
+func (h *Harness) checkCLISignIn(parent context.Context, p Provider, identity bool) (ProviderCheck, error) {
+	path, err := h.agentExecutable(p)
+	if err != nil {
+		return ProviderCheck{Detail: err.Error(), Models: []string{}}, nil
+	}
+	args := []string{"login", "status"}
+	if p.Kind == "claude" {
+		args = []string{"auth", "status", "--json"}
+	}
+	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, args...)
+	var output, diagnostic boundedProviderOutput
+	cmd.Stdout = &output
+	cmd.Stderr = &diagnostic
+	cmd.WaitDelay = time.Second
+	cmd.Env = h.providerCLIEnvironment(p, path)
+	runErr := cmd.Run()
+	var claudeSignedIn *bool
+	claudeStatusSupported := false
+	if p.Kind == "claude" {
+		claudeSignedIn, claudeStatusSupported = parseClaudeSignInStatus(output.data)
+	}
+	if runErr != nil {
+		if ctx.Err() != nil {
+			if parent.Err() != nil {
+				return ProviderCheck{Detail: "The sign-in check was cancelled.", Models: []string{}, Executable: path}, nil
+			}
+			return ProviderCheck{Detail: fmt.Sprintf("%s sign-in check timed out. Check your installed version and sign-in.", p.Name), Models: []string{}, Executable: path}, nil
+		}
+		if p.Kind == "claude" && claudeStatusSupported && claudeSignedIn != nil && !*claudeSignedIn {
+			return ProviderCheck{SignInRequired: true, Detail: "Claude Code is not signed in. Run claude auth login and check again.", Models: []string{}, Executable: path}, nil
+		}
+		if p.Kind == "codex" && (strings.EqualFold(strings.TrimSpace(string(output.data)), "Not logged in") || strings.EqualFold(strings.TrimSpace(string(diagnostic.data)), "Not logged in")) {
+			return ProviderCheck{SignInRequired: true, Detail: "Codex is not signed in. Run codex login and check again.", Models: []string{}, Executable: path}, nil
+		}
+		return ProviderCheck{Detail: fmt.Sprintf("%s sign-in check failed. Check your installed version and sign-in.", p.Name), Models: []string{}, Executable: path}, nil
+	}
+	if p.Kind == "claude" {
+		if !claudeStatusSupported || claudeSignedIn == nil {
+			return ProviderCheck{Detail: "Claude Code returned an unsupported sign-in status. Update Claude Code and check again.", Models: []string{}, Executable: path}, nil
+		}
+		if !*claudeSignedIn {
+			return ProviderCheck{SignInRequired: true, Detail: "Claude Code is not signed in. Run claude auth login and check again.", Models: []string{}, Executable: path}, nil
+		}
+	}
+	result := ProviderCheck{OK: true, Detail: fmt.Sprintf("%s sign-in check succeeded.", p.Name), Models: []string{}, Executable: path}
+	if identity && p.Kind == "claude" {
+		var account struct {
+			Email        string `json:"email"`
+			Organization string `json:"orgName"`
+			Plan         string `json:"subscriptionType"`
+			Method       string `json:"authMethod"`
+		}
+		if json.Unmarshal(output.data, &account) == nil {
+			result.Identity = &provider.AccountIdentity{Email: account.Email, Organization: account.Organization, Plan: account.Plan, Method: account.Method}
+		}
+	}
+	if identity && p.Kind == "codex" {
+		result.Identity = provider.ReadCodexAccount(ctx, path, cmd.Env)
+	}
+	return result, nil
 }
 
 func (h *Harness) Models(parent context.Context, req AgentRequest) (ProviderCheck, error) {
@@ -399,9 +427,9 @@ func (h *Harness) Models(parent context.Context, req AgentRequest) (ProviderChec
 		}
 		return h.checkACP(ctx, saved, "", nil, true)
 	case "codex", "fake":
-		return discoverCodexModels(parent, p, req.Cwd)
+		return h.discoverCodexModels(parent, p, req.Cwd)
 	case "claude":
-		found, err := discoverClaudeModels(parent, p)
+		found, err := h.discoverClaudeModels(parent, p)
 		if err == nil && found.OK {
 			h.claudeEfforts.Store(found.Executable, found.EffortByModel)
 			ctx, cancel := context.WithTimeout(parent, time.Second)
@@ -466,14 +494,14 @@ func (p *providerCLIProcess) stop() {
 	_ = p.cmd.Wait()
 }
 
-func discoverCodexModels(parent context.Context, p Provider, cwd string) (ProviderCheck, error) {
-	path, err := executable(p.Binary)
+func (h *Harness) discoverCodexModels(parent context.Context, p Provider, cwd string) (ProviderCheck, error) {
+	path, err := h.agentExecutable(p)
 	if err != nil {
 		return ProviderCheck{Detail: err.Error(), Models: []string{}}, nil
 	}
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
-	process, err := startModelCLI(ctx, path, providerCLIEnvironment(p), "app-server")
+	process, err := startModelCLI(ctx, path, h.providerCLIEnvironment(p, path), "app-server")
 	if err != nil {
 		return ProviderCheck{Detail: "Unable to start Codex app-server model discovery.", Models: []string{}, Executable: path}, nil
 	}
@@ -596,8 +624,9 @@ func discoverCodexModels(parent context.Context, p Provider, cwd string) (Provid
 			raw, err := readResponse(22)
 			var settings struct {
 				Config struct {
-					Model       string `json:"model"`
-					ServiceTier string `json:"service_tier"`
+					Model           string `json:"model"`
+					ServiceTier     string `json:"service_tier"`
+					ReasoningEffort string `json:"model_reasoning_effort"`
 				} `json:"config"`
 			}
 			if err == nil && json.Unmarshal(raw, &settings) == nil {
@@ -605,6 +634,12 @@ func discoverCodexModels(parent context.Context, p Provider, cwd string) (Provid
 					found.DefaultModel = settings.Config.Model
 				}
 				found.ConfiguredServiceTier = settings.Config.ServiceTier
+				if options, ok := found.ModelOptions[found.DefaultModel]; ok && slices.ContainsFunc(options.SupportedReasoningEfforts, func(option reasoningOption) bool {
+					return option.Effort == settings.Config.ReasoningEffort
+				}) {
+					options.DefaultReasoningEffort = settings.Config.ReasoningEffort
+					found.ModelOptions[found.DefaultModel] = options
+				}
 			}
 		}
 	}
@@ -613,68 +648,142 @@ func discoverCodexModels(parent context.Context, p Provider, cwd string) (Provid
 	return found, nil
 }
 
-func discoverClaudeModels(parent context.Context, p Provider) (ProviderCheck, error) {
-	path, err := executable(p.Binary)
+type claudeListedModel struct {
+	SupportsEffort *bool    `json:"supportsEffort"`
+	Levels         []string `json:"supportedEffortLevels"`
+	Value          string   `json:"value"`
+	ID             string   `json:"id"`
+	DisplayName    string   `json:"displayName"`
+	Description    string   `json:"description"`
+	ResolvedModel  string   `json:"resolvedModel"`
+	SupportsFast   bool     `json:"supportsFastMode"`
+	Disabled       bool     `json:"disabled"`
+}
+
+var versionedClaudeModel = regexp.MustCompile(`^claude-([a-z]+)-([0-9]+(?:-[0-9]+)*?)(?:-[0-9]{8})?(\[1m\])?$`)
+
+func claudeListedModelName(id string) string {
+	match := versionedClaudeModel.FindStringSubmatch(id)
+	if match == nil {
+		return id
+	}
+	family := strings.ToUpper(match[1][:1]) + match[1][1:]
+	label := family + " " + strings.ReplaceAll(match[2], "-", ".")
+	if match[3] != "" {
+		label += " (1M context)"
+	}
+	return label
+}
+
+func claudeModelCatalog(rows []claudeListedModel, binary string) ProviderCheck {
+	result := ProviderCheck{
+		Executable: binary, Models: []string{},
+		ModelOptions: map[string]modelOptions{}, EffortByModel: map[string][]string{},
+	}
+	for _, entry := range rows {
+		if entry.Value == "default" && !entry.Disabled {
+			result.DefaultModel = entry.ResolvedModel
+		}
+	}
+	add := func(id, label string, entry claudeListedModel) {
+		if id == "" || id == "default" || entry.Disabled {
+			return
+		}
+		if _, exists := result.ModelOptions[id]; exists {
+			return
+		}
+		options := modelOptions{DisplayName: label, Description: entry.Description, ResolvedModel: entry.ResolvedModel}
+		if len(entry.Levels) > 0 && (entry.SupportsEffort == nil || *entry.SupportsEffort) {
+			result.EffortByModel[id] = entry.Levels
+			options.DefaultReasoningEffort = entry.Levels[0]
+			if slices.Contains(entry.Levels, "high") {
+				options.DefaultReasoningEffort = "high"
+			}
+		}
+		if entry.SupportsFast {
+			options.ServiceTiers = []modelServiceTier{{ID: "fast", Name: "Fast"}}
+		}
+		result.Models = append(result.Models, id)
+		result.ModelOptions[id] = options
+	}
+	for _, entry := range rows {
+		id, label := strings.TrimSpace(entry.Value), entry.DisplayName
+		if id == "" {
+			id = strings.TrimSpace(entry.ID)
+		}
+		if resolved := strings.TrimSpace(entry.ResolvedModel); resolved != "" && resolved != id {
+			id, label = resolved, claudeListedModelName(resolved)
+		}
+		if entry.Value != "default" {
+			add(id, label, entry)
+		}
+	}
+	for _, entry := range rows {
+		if entry.Value == "default" {
+			add(result.DefaultModel, claudeListedModelName(result.DefaultModel), entry)
+			continue
+		}
+		label := entry.DisplayName
+		if resolved := result.ModelOptions[entry.ResolvedModel]; entry.Value != "" && entry.Value != entry.ResolvedModel && resolved.DisplayName == label {
+			label = strings.ToUpper(entry.Value[:1]) + entry.Value[1:]
+		}
+		add(entry.Value, label, entry)
+	}
+	result.OK = len(result.Models) > 0
+	result.Detail = fmt.Sprintf("Found %d models in Claude Code.", len(result.Models))
+	return result
+}
+
+func (h *Harness) discoverClaudeModels(parent context.Context, p Provider) (ProviderCheck, error) {
+	path, err := h.agentExecutable(p)
 	if err != nil {
 		return ProviderCheck{Detail: err.Error(), Models: []string{}}, nil
 	}
 	ctx, cancel := context.WithTimeout(parent, 12*time.Second)
 	defer cancel()
-	process, err := startModelCLI(ctx, path, providerCLIEnvironment(p), "--output-format", "stream-json", "--verbose", "--system-prompt", "", "--tools", "", "--input-format", "stream-json")
+	process, err := startModelCLI(ctx, path, h.providerCLIEnvironment(p, path), "--output-format", "stream-json", "--verbose", "--system-prompt", "", "--tools", "", "--input-format", "stream-json", "--print")
 	if err != nil {
 		return ProviderCheck{Detail: "Unable to start Claude model discovery.", Models: []string{}, Executable: path}, nil
 	}
 	defer process.stop()
-	request := map[string]any{"type": "control_request", "request_id": "hunklo-model-discovery", "request": map[string]any{"subtype": "initialize", "hooks": nil}}
-	b, _ := json.Marshal(request)
-	b = append(b, '\n')
-	if _, err := process.stdin.Write(b); err != nil {
+	encoder := json.NewEncoder(process.stdin)
+	const requestID = "hunklo-model-discovery"
+	subtype := "list_models"
+	send := func() error {
+		return encoder.Encode(map[string]any{
+			"type": "control_request", "request_id": requestID,
+			"request": map[string]any{"subtype": subtype},
+		})
+	}
+	if err := send(); err != nil {
 		return ProviderCheck{Detail: "Claude model discovery failed. Check your installed version and sign-in.", Models: []string{}, Executable: path}, nil
 	}
-	scanner := process.lines
-	for scanner.Scan() {
+	for process.lines.Scan() {
 		var event struct {
 			Type     string `json:"type"`
 			Response struct {
 				Subtype   string `json:"subtype"`
 				RequestID string `json:"request_id"`
-				Error     string `json:"error"`
 				Response  struct {
-					Models []struct {
-						SupportsEffort *bool    `json:"supportsEffort"`
-						Levels         []string `json:"supportedEffortLevels"`
-						Value          string   `json:"value"`
-						ID             string   `json:"id"`
-					} `json:"models"`
+					Models []claudeListedModel `json:"models"`
 				} `json:"response"`
 			} `json:"response"`
 		}
-		if json.Unmarshal(scanner.Bytes(), &event) != nil {
+		if json.Unmarshal(process.lines.Bytes(), &event) != nil || event.Type != "control_response" || event.Response.RequestID != requestID {
 			continue
 		}
-		if event.Type != "control_response" || event.Response.RequestID != "hunklo-model-discovery" {
-			continue
-		}
-		if event.Response.Subtype == "error" || event.Response.Error != "" {
-			return ProviderCheck{Detail: "Claude rejected model discovery. Check your installed version and sign-in.", Models: []string{}, Executable: path}, nil
-		}
-		models := []string{}
-		seen := map[string]bool{}
-		efforts := map[string][]string{}
-		for _, entry := range event.Response.Response.Models {
-			model := strings.TrimSpace(entry.Value)
-			if model == "" {
-				model = strings.TrimSpace(entry.ID)
-			}
-			if model != "" && !seen[model] {
-				models = append(models, model)
-				seen[model] = true
-				if len(entry.Levels) > 0 && (entry.SupportsEffort == nil || *entry.SupportsEffort) {
-					efforts[model] = entry.Levels
-				}
+		if event.Response.Subtype == "success" {
+			if result := claudeModelCatalog(event.Response.Response.Models, path); result.OK {
+				return result, nil
 			}
 		}
-		return ProviderCheck{OK: true, Detail: fmt.Sprintf("Found %d models in Claude Code.", len(models)), Models: models, EffortByModel: efforts, Executable: path}, nil
+		if subtype == "initialize" {
+			break
+		}
+		subtype = "initialize"
+		if err := send(); err != nil {
+			break
+		}
 	}
 	return providerCLIResult(ctx, parent, p.Name, path, "Claude model discovery failed. Check your installed version and sign-in.")
 }

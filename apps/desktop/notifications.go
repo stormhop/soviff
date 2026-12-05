@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"github.com/stormhop/hunklo/apps/desktop/internal/api"
 	"github.com/stormhop/hunklo/apps/desktop/internal/store"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -10,6 +9,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 	"net/url"
 	"strconv"
+	"strings"
 )
 
 func notificationRoute(row store.Activity) string {
@@ -25,6 +25,7 @@ func notificationRoute(row store.Activity) string {
 }
 
 func configureNotifications(srv *api.API, app *application.App, window *application.WebviewWindow, service *notifications.NotificationService) {
+	configureNotificationPermission(srv, app, service)
 	badge := dock.New()
 	srv.Badge = func(n int) {
 		if n == 0 {
@@ -46,22 +47,28 @@ func configureNotifications(srv *api.API, app *application.App, window *applicat
 			w.Focus()
 			return
 		}
-		app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "dashboard", Title: "Agent dashboard", Width: 1150, Height: 760, URL: "/?popout=dashboard#screen=dashboard"})
+		app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "dashboard", Title: nativeText("Agent dashboard"), Width: 1150, Height: 760, URL: "/?popout=dashboard#screen=dashboard"})
 	}
 	srv.DeliverActivity = func(row store.Activity, s api.AppSettings) error {
 		ok, err := service.RequestNotificationAuthorization()
 		if err != nil {
-			return err
+			return notificationDeliveryError(err)
 		}
 		if !ok {
-			return errors.New("Allow notifications in system settings")
+			return api.ErrNotificationsBlocked
+		}
+		if row.Kind == "bell" {
+			row.Title = nativeText(row.Title)
+		}
+		if row.Kind == "completed" || row.Kind == "failed" {
+			row.Body = nativeText(row.Body)
 		}
 		options := notifications.NotificationOptions{ID: row.ID, Title: row.Title, Body: row.Body, ThreadID: row.ThreadID, Data: map[string]interface{}{"route": notificationRoute(row)}}
 		if s.NotificationSound != "System Default" {
 			options.Sound = &notifications.NotificationSound{Silent: true}
 		}
 		if err := service.SendNotification(options); err != nil {
-			return err
+			return notificationDeliveryError(err)
 		}
 		window.ExecJS("window.dispatchEvent(new Event('hunklo:notification-sound'))")
 		return nil
@@ -73,4 +80,11 @@ func configureNotifications(srv *api.API, app *application.App, window *applicat
 		}
 		openRoute(route)
 	})
+}
+
+func notificationDeliveryError(err error) error {
+	if strings.Contains(err.Error(), "Notifications are not allowed for this application") {
+		return api.ErrNotificationsBlocked
+	}
+	return err
 }

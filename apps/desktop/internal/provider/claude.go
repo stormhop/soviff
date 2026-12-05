@@ -10,7 +10,9 @@ import (
 	"github.com/google/uuid"
 	"io"
 	"maps"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -64,10 +66,11 @@ func (s *claudeSession) reusable(cfg SessionConfig) bool {
 	return maps.Equal(cfg.LaunchEnv, s.cfg.LaunchEnv) && cfg.Binary == s.cfg.Binary && slices.Equal(cfg.Args, s.cfg.Args) && cfg.Model == s.cfg.Model && slices.Equal(cfg.EffortLevels, s.cfg.EffortLevels) && reflect.DeepEqual(cfg.Permissions, s.cfg.Permissions) && reflect.DeepEqual(cfg.MCPServers, s.cfg.MCPServers)
 }
 
-type claudeProfile struct{ mode, model, effort string }
+type claudeProfile struct{ mode, model, effort, speed string }
 
 type claudeProcess struct {
 	closing atomic.Bool
+	writeMu sync.Mutex
 	profile claudeProfile
 	stdin   io.WriteCloser
 	cancel  context.CancelFunc
@@ -87,12 +90,61 @@ func (p *claudeProcess) close() {
 	}
 }
 
+func claudeFastModeArgs(args []string, cwd string, fast bool) ([]string, error) {
+	settings := map[string]json.RawMessage{}
+	var result []string
+	for i := 0; i < len(args); i++ {
+		name, value, inline := strings.Cut(args[i], "=")
+		if name != "--settings" {
+			result = append(result, args[i])
+			continue
+		}
+		if !inline {
+			if i+1 == len(args) {
+				return nil, errors.New("--settings requires a JSON object or a path")
+			}
+			i++
+			value = args[i]
+		}
+		data := []byte(value)
+		if !strings.HasPrefix(strings.TrimSpace(value), "{") {
+			if !filepath.IsAbs(value) {
+				value = filepath.Join(cwd, value)
+			}
+			var err error
+			data, err = os.ReadFile(value)
+			if err != nil {
+				return nil, fmt.Errorf("Read Claude settings: %w", err)
+			}
+		}
+		if err := json.Unmarshal(data, &settings); err != nil {
+			return nil, fmt.Errorf("Read Claude settings: %w", err)
+		}
+		if settings == nil {
+			settings = map[string]json.RawMessage{}
+		}
+	}
+	settings["fastMode"], _ = json.Marshal(fast)
+	data, err := json.Marshal(settings)
+	if err != nil {
+		return nil, err
+	}
+	return append(result, "--settings", string(data)), nil
+}
+
 func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
-	tools := "Read,Edit,Write,Glob,Grep,TodoWrite,Bash,AskUserQuestion,Agent,Task"
+	tools := "Read,Edit,Write,NotebookEdit,Glob,Grep,TodoWrite,Bash,WebSearch,WebFetch,AskUserQuestion,EnterPlanMode,ExitPlanMode,Skill,Agent,Task"
 	args := append(append([]string{}, s.cfg.Args...), "--print", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages")
+	if profile.speed != "" {
+		var err error
+		args, err = claudeFastModeArgs(args, s.cfg.Workspace, profile.speed == "fast")
+		if err != nil {
+			return nil, err
+		}
+	}
 	switch profile.mode {
 	case "plan":
-		tools = "Read,Glob,Grep,TodoWrite"
+		tools = "Read,Glob,Grep,TodoWrite,WebSearch,WebFetch,AskUserQuestion,ExitPlanMode,Skill,Agent,Task"
 		args = append(args, "--permission-mode", "plan")
 	case "accept-edits":
 		args = append(args, "--permission-mode", "acceptEdits")
@@ -201,11 +253,13 @@ func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 		scanner.Buffer(make([]byte, 64*1024), 8<<20)
 	readLoop:
 		for scanner.Scan() {
+			rawLine := bytes.TrimSpace(scanner.Bytes())
+			if len(rawLine) == 0 || rawLine[0] != '{' {
+				continue
+			}
 			var frame claudeFrame
-			if err := json.Unmarshal(scanner.Bytes(), &frame); err != nil {
-				p.err = fmt.Errorf("Invalid Claude stream: %w", err)
-				cancel()
-				break
+			if err := json.Unmarshal(rawLine, &frame); err != nil {
+				continue
 			}
 			select {
 			case p.frames <- frame:
@@ -255,6 +309,9 @@ func (s *claudeSession) SendTurn(ctx context.Context, in TurnInput) error {
 		return err
 	}
 	profile := claudeProfile{mode: in.Settings.Mode, model: in.Model}
+	if in.Settings.ServiceTier == "fast" || in.Settings.ServiceTier == "default" {
+		profile.speed = in.Settings.ServiceTier
+	}
 	if profile.model == "" {
 		profile.model = s.cfg.Model
 	}
@@ -314,12 +371,15 @@ func (s *claudeSession) SendTurn(ctx context.Context, in TurnInput) error {
 				return errors.New("Claude process exited before reporting a turn result")
 			}
 			if f.ParentToolUseID != "" {
+				turn.handleSubagentFrame(f)
 				continue
 			}
 			s.remember(f.SessionID)
 			if promptID != "" && f.SessionID != "" && s.cfg.Turns != nil {
 				data, _ := json.Marshal(claudeCursor{Session: f.SessionID, Entry: promptID})
 				if err := s.cfg.Turns.SaveProviderTurn(in.TurnID, ClaudePromptKey, string(data)); err != nil {
+					p.close()
+					s.proc = nil
 					return err
 				}
 				promptID = ""
@@ -327,6 +387,8 @@ func (s *claudeSession) SendTurn(ctx context.Context, in TurnInput) error {
 			if f.Type == "assistant" && f.UUID != "" && f.SessionID != "" && s.cfg.Turns != nil {
 				cursor, _ := json.Marshal(claudeCursor{Session: f.SessionID, Entry: f.UUID})
 				if err := s.cfg.Turns.SaveProviderTurn(in.TurnID, ClaudeHistoryKey, string(cursor)); err != nil {
+					p.close()
+					s.proc = nil
 					return err
 				}
 			}
@@ -373,8 +435,18 @@ func (s *claudeSession) interruptProcess(p *claudeProcess) {
 }
 
 func (p *claudeProcess) write(ctx context.Context, value any) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
 	sent := make(chan error, 1)
-	go func() { sent <- json.NewEncoder(p.stdin).Encode(value) }()
+	go func() {
+		p.writeMu.Lock()
+		_, wErr := p.stdin.Write(data)
+		p.writeMu.Unlock()
+		sent <- wErr
+	}()
 	select {
 	case err := <-sent:
 		return err

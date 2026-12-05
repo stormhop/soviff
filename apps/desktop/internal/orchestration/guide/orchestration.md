@@ -1,8 +1,8 @@
 ---
-name: orchestration
+name: hunklo-orchestration
 description: >-
   Run work in separate Hunklo worker agents and get their results back. Use when
-  the user invokes /orchestration, asks for Hunklo workers or supervision
+  the user invokes /hunklo-orchestration, asks for Hunklo workers or supervision
   (monitor, task DAGs, ask/reply, decision gates), or asks to split,
   parallelize or fan out code changes across agents, worktrees or branches;
   use Hunklo workers for those. Also use when the work needs a different agent
@@ -78,8 +78,7 @@ Never:
 - Lost track? `hunklo orchestration inbox --run <run_id> --limit 50`
   shows mail `check` already handled.
 
-Finished workers close on their own unless `worker-list` gives one a `next`; follow
-it. Kept-open workers, including new-workspace ones, stay open for the user.
+When auto-close is enabled, completed idle workers close after two minutes. A worker marked Keep open stays in the user’s workspace. Follow any `next` action from `worker-list`.
 `send` reopens a closed worker when you need it again.
 Start a worker in your workspace with `--keep-open` when the user will keep using
 its chat after it reports: they want to watch it or talk to it. To keep one already
@@ -109,7 +108,7 @@ assignment does not prove its agent stopped.
 
 ## References
 
-`hunklo skills get orchestration --reference references/<file>.md`
+`hunklo skills get hunklo-orchestration --reference references/<file>.md`
 
 | Situation | Reference |
 | --- | --- |

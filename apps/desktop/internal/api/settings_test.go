@@ -20,7 +20,7 @@ func TestSettingsGetSetAndMenuSync(t *testing.T) {
 	srv := &API{
 		Store:   st,
 		Harness: h,
-		SyncMenu: func(cmds []MenuCommand) {
+		SyncMenu: func(cmds []MenuCommand, _ string) {
 			synced = append([]MenuCommand(nil), cmds...)
 		},
 	}
@@ -45,7 +45,7 @@ func TestSettingsGetSetAndMenuSync(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &initial); err != nil {
 		t.Fatal(err)
 	}
-	if initial.Mode != "auto" || initial.ThemeMode != "system" || initial.DefaultEditor != "goland" {
+	if initial.UILanguage != "system" || initial.Mode != "auto" || initial.ThemeMode != "system" || initial.DefaultEditor != "goland" {
 		t.Fatalf("unexpected defaults: %+v", initial)
 	}
 
@@ -55,6 +55,7 @@ func TestSettingsGetSetAndMenuSync(t *testing.T) {
 			"effort":        "ultra",
 			"mode":          "plan",
 			"themeMode":     "light",
+			"uiLanguage":    "ru",
 			"defaultEditor": "zed",
 		},
 	})
@@ -65,7 +66,7 @@ func TestSettingsGetSetAndMenuSync(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &updated); err != nil {
 		t.Fatal(err)
 	}
-	if updated.Provider != "codex" || updated.Effort != "ultra" || updated.Mode != "plan" || updated.ThemeMode != "light" || updated.DefaultEditor != "zed" {
+	if updated.UILanguage != "ru" || updated.Provider != "codex" || updated.Effort != "ultra" || updated.Mode != "plan" || updated.ThemeMode != "light" || updated.DefaultEditor != "zed" {
 		t.Fatalf("unexpected updated settings: %+v", updated)
 	}
 	if !updated.CollapseViewed {
@@ -102,8 +103,12 @@ func TestGlobalSettingsStoredBeforeSettingsScreen(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := a.GetSettings()
-	if err != nil || s.ThemeMode != "light" || !s.Worktree || s.AgentPermissionDefault != "full-access" || !s.AgentWorkspaceTrustEnabled || s.GeneratedChatTitles || s.CleanupMerged || s.CleanupInactiveDays != 30 || s.CleanupUnchangedDays != 1 || s.TerminalShortcutPolicy != "hunklo-first" {
+	if err != nil || s.UILanguage != "system" || s.ThemeMode != "light" || !s.Worktree || s.AgentPermissionDefault != "full-access" || !s.AgentWorkspaceTrustEnabled || s.GeneratedChatTitles || s.CleanupMerged || s.CleanupInactiveDays != 30 || s.CleanupUnchangedDays != 1 || s.TerminalShortcutPolicy != "hunklo-first" {
 		t.Fatalf("Read settings: %+v %v", s, err)
+	}
+	if !s.EditorPreviewTabsEnabled || !s.ConfirmClosePinnedTab || s.CtrlTabOrderMode != "mru" ||
+		s.DiffShowWhitespace || !s.TerminalBoldBright || !s.TerminalInlineImages || s.TerminalMinimumContrast != 0 {
+		t.Fatalf("Unexpected defaults for settings added after profile creation: %+v", s)
 	}
 	s, err = a.SetSettings(json.RawMessage(`{"agentDefaultArgs":{"codex":"--sandbox danger-full-access --model 'one two' -c approval_policy=never --full-auto -sread-only -capprovals_reviewer=user"},"shortcutOverrides":{"test":[["mod","r"]]}}`))
 	if err != nil {

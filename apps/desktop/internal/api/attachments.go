@@ -65,7 +65,7 @@ func validateAttachments(input []model.Attachment, images bool) error {
 				return errors.New("This provider does not accept images")
 			}
 			data, err := base64.StdEncoding.DecodeString(a.Content)
-			if err != nil || len(data) == 0 || !strings.HasPrefix(a.MimeType, "image/") || http.DetectContentType(data) != a.MimeType {
+			if err != nil || len(data) == 0 || len(data) > 5<<20 || !strings.HasPrefix(a.MimeType, "image/") || http.DetectContentType(data) != a.MimeType {
 				return errors.New("Invalid image attachment")
 			}
 		default:

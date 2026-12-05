@@ -91,9 +91,6 @@ func PlanFor(kind, installed, realPath string) Plan {
 		}
 		return Plan{Runnable: true, Args: []string{"update"}}
 	case "codex":
-		if strings.Contains(path, "/orca/agent-runtimes/codex/") {
-			return Plan{}
-		}
 		if command := homebrew("codex", path); command != "" {
 			return Plan{Command: command}
 		}

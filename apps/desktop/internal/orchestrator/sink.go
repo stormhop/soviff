@@ -86,9 +86,13 @@ func (s *Sink) CommitTurnComplete(threadID, turnID string, dec Decision) (*model
 		return nil, err
 	}
 
+	if dec.Next.Thread.QueuePaused {
+		_ = s.db.SetQueuePause(threadID, true, dec.Next.Thread.QueuePauseReason)
+	}
+
 	for _, eff := range dec.Effects {
-		if eff.Kind == EffectStartQueued {
-			popped, ok, _, err := s.db.PopNextQueuedMessage(threadID)
+		if eff.Kind == EffectStartQueued && eff.Queued != nil {
+			popped, ok, err := s.db.PopQueuedMessageByID(threadID, eff.Queued.ID)
 			if err != nil {
 				return nil, err
 			}

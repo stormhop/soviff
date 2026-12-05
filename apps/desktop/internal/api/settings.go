@@ -56,13 +56,39 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	if len(s.Effort) > 100 || !settingNamePattern.MatchString(s.Effort) {
 		s.Effort = def.Effort
 	}
+	switch s.UILanguage {
+	case "en", "ru", "system":
+	default:
+		s.UILanguage = def.UILanguage
+	}
 	switch s.ThemeMode {
 	case "dark", "light", "system":
 	default:
 		s.ThemeMode = def.ThemeMode
 	}
+	switch s.DarkTheme {
+	case "dark", "catppuccin-mocha":
+	default:
+		s.DarkTheme = def.DarkTheme
+	}
 	if s.FrameMode != "csd" && s.FrameMode != "system" {
 		s.FrameMode = def.FrameMode
+	}
+	if s.CtrlTabOrderMode != "visual" && s.CtrlTabOrderMode != "mru" {
+		s.CtrlTabOrderMode = def.CtrlTabOrderMode
+	}
+	if !slices.Contains([]float64{0, 1, 2, 3, 4.5, 7, 21}, s.TerminalMinimumContrast) {
+		s.TerminalMinimumContrast = def.TerminalMinimumContrast
+	}
+	switch s.TerminalDarkTheme {
+	case "hunklo", "dark", "catppuccin-mocha", "solarized":
+	default:
+		s.TerminalDarkTheme = def.TerminalDarkTheme
+	}
+	switch s.TerminalLightTheme {
+	case "hunklo", "solarized":
+	default:
+		s.TerminalLightTheme = def.TerminalLightTheme
 	}
 	if s.ReviewLayout != "split" && s.ReviewLayout != "unified" {
 		s.ReviewLayout = def.ReviewLayout
@@ -87,6 +113,12 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	if s.CodeFontSize < 10 || s.CodeFontSize > 18 {
 		s.CodeFontSize = def.CodeFontSize
 	}
+	if s.TerminalMiddleClickBehavior == "" {
+		s.TerminalMiddleClickBehavior = def.TerminalMiddleClickBehavior
+	}
+	if s.ChatLinkClickBehavior == "" {
+		s.ChatLinkClickBehavior = def.ChatLinkClickBehavior
+	}
 	switch s.DefaultEditor {
 	case "goland", "vscode", "zed", "cursor":
 	default:
@@ -108,6 +140,9 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 }
 
 func validateAppSettings(s AppSettings) error {
+	if !slices.Contains([]string{"actions", "open", "none"}, s.ChatLinkClickBehavior) || !slices.Contains([]string{"actions", "open", "none"}, s.TerminalMiddleClickBehavior) {
+		return errors.New("Unknown chat link click behavior")
+	}
 	if !slices.Contains([]int{75, 90, 100, 110, 125, 150, 175, 200}, s.BrowserZoom) || !slices.Contains([]string{"Google", "DuckDuckGo", "Bing"}, s.BrowserSearch) || !slices.Contains([]string{"hunklo", "system"}, s.BrowserRouting) {
 		return errors.New("Unknown browser setting")
 	}
@@ -118,6 +153,9 @@ func validateAppSettings(s AppSettings) error {
 	}
 	if s.MaximumParallelWorkers < 1 || s.MaximumParallelWorkers > 64 {
 		return errors.New("Maximum parallel workers must be between 1 and 64")
+	}
+	if s.NestedWorkerMaxDepth < 1 || s.NestedWorkerMaxDepth > 64 {
+		return errors.New("Nested worker depth must be between 1 and 64")
 	}
 	if s.NotificationVolume < 0 || s.NotificationVolume > 100 {
 		return errors.New("Notification volume must be between 0 and 100")
@@ -225,6 +263,7 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 	if err != nil {
 		return current, err
 	}
+	previousCLIUpdates := current.CheckAgentCliUpdates
 	if len(patch) > 0 {
 		var fields map[string]json.RawMessage
 		if err := json.Unmarshal(patch, &fields); err != nil {
@@ -269,6 +308,9 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 		a.Harness.awakeMode = current.KeepComputerAwake
 		a.Harness.syncAwakeLocked()
 		a.Harness.mu.Unlock()
+		if previousCLIUpdates != current.CheckAgentCliUpdates {
+			a.Harness.checkManagedCLIs()
+		}
 		return current, nil
 	}
 	if a.Store != nil {
@@ -317,7 +359,7 @@ func githubStatus(ctx context.Context) string {
 
 func (h *Harness) installedAgentVersions(ctx context.Context) map[string]string {
 	result := map[string]string{}
-	providers := []Provider{{ID: "codex", Binary: "codex"}, {ID: "claude", Binary: "claude"}}
+	providers := []Provider{{ID: "codex", Kind: "codex", Binary: "codex"}, {ID: "claude", Kind: "claude", Binary: "claude"}}
 	if h != nil {
 		if p, ok := h.antigravityProvider(); ok {
 			providers = append(providers, p)
@@ -325,13 +367,13 @@ func (h *Harness) installedAgentVersions(ctx context.Context) map[string]string 
 	}
 	for _, p := range providers {
 		ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-		path, err := executable(p.Binary)
+		path, err := h.agentExecutable(p)
 		if err != nil {
 			cancel()
 			continue
 		}
 		cmd := exec.CommandContext(ctx, path, "--version")
-		cmd.Env = providerCLIEnvironment(p)
+		cmd.Env = h.providerCLIEnvironment(p, path)
 		data, err := cmd.Output()
 		cancel()
 		if err == nil {

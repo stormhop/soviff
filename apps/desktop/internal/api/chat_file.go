@@ -1,0 +1,90 @@
+package api
+
+import (
+	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
+)
+
+type chatFileTarget struct {
+	Path      string `json:"path"`
+	Relative  string `json:"relative,omitempty"`
+	Directory bool   `json:"directory"`
+}
+
+func messageLinksFile(message, href string) bool {
+	decode := func(s string) string {
+		if decoded, err := url.PathUnescape(s); err == nil {
+			return decoded
+		}
+		return s
+	}
+	document := goldmark.DefaultParser().Parse(text.NewReader([]byte(message)))
+	found := false
+	_ = ast.Walk(document, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+		if entering {
+			var dest []byte
+			switch n := node.(type) {
+			case *ast.Link:
+				dest = n.Destination
+			case *ast.Image:
+				dest = n.Destination
+			}
+			if len(dest) > 0 && decode(string(dest)) == decode(href) {
+				found = true
+				return ast.WalkStop, nil
+			}
+		}
+		return ast.WalkContinue, nil
+	})
+	return found
+}
+
+func (a *API) chatFile(w model.Workspace, r Request, read bool) (any, error) {
+	path, _, err := parseLocalFilePath(w.Path, r.Text)
+	if err != nil {
+		return nil, err
+	}
+	path, err = filepath.EvalSymlinks(path)
+	if err != nil {
+		return nil, err
+	}
+	rootPath, err := filepath.EvalSymlinks(w.Path)
+	if err != nil {
+		return nil, err
+	}
+	if !pathWithin(path, rootPath) {
+		message, err := a.Harness.DB().ChatLinkMessage(w.ID, r.ThreadID, r.ID)
+		if err != nil || !messageLinksFile(message, r.Text) {
+			return nil, errors.New("File link does not belong to this conversation")
+		}
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !read {
+		target := chatFileTarget{Path: path, Directory: info.IsDir()}
+		if pathWithin(path, rootPath) {
+			target.Relative, err = filepath.Rel(rootPath, path)
+		}
+		return target, err
+	}
+	if path != r.Path || pathWithin(path, rootPath) {
+		return nil, errors.New("File link destination changed")
+	}
+
+	root, err := os.OpenRoot(string(filepath.Separator))
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return readEditorFile(root, strings.TrimPrefix(path, string(filepath.Separator)))
+}
