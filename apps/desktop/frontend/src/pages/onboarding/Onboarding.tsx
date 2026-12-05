@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -6,7 +7,9 @@ import {
   ChevronRight,
   Monitor,
   Moon,
+  Settings,
   Sun,
+  TriangleAlert,
 } from "lucide-react";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { useProjectIds } from "../../entities/project/model/projects-store";
@@ -29,6 +32,7 @@ import { SetupTerminal, type SetupSession } from "./SetupTerminal";
 import { ThemeLookCardPreview, palettes } from "./ThemeLookPreview";
 import { OnboardingFooter } from "./OnboardingFooter";
 import { SettingsSegmentedControl } from "../settings/ui/SettingsSegmentedControl";
+import { WelcomeHome } from "../welcome/ui/WelcomeHome";
 import { isAntigravity, type Provider } from "../../entities/provider/model/types";
 import { AgentIcon } from "../../shared/ui/agent-icon";
 import {
@@ -90,18 +94,16 @@ export function OnboardingChecklist({ reset = false }: { reset?: boolean }) {
   }
   if (reset)
     return (
-      <Button variant="outline" onClick={() => void resume(0, true)}>
-        Reset onboarding
-      </Button>
+      <Button variant="outline" onClick={() => void resume(0, true)}>{msg("Reset onboarding")}</Button>
     );
   return (
     <div className="ob-options">
       {steps.map((label, i) => {
         const done = i === 4 ? hasProject : progress.completed.includes(i);
         return (
-          <button key={label} onClick={() => void resume(i)}>
-            <span>{label}</span>
-            <small>{done ? "Complete" : "To do"}</small>
+          <button key={msg(label)} onClick={() => void resume(i)}>
+            <span>{msg(label)}</span>
+            <small>{done ? msg("Complete") : msg("To do")}</small>
             {done ? <Check size={16} /> : <ChevronRight size={16} />}
           </button>
         );
@@ -114,9 +116,9 @@ function ThemeChoices() {
   const theme = useSettingsStore((s) => s.settings.themeMode);
   const light = useSettingsStore((s) => s.systemLight);
   const modes = [
-    { value: "system", label: "System", icon: Monitor, hint: "Match OS" },
-    { value: "dark", label: "Dark", icon: Moon, hint: "Easy on the eyes" },
-    { value: "light", label: "Light", icon: Sun, hint: "Bright & crisp" },
+    { value: "system", label: msg("System"), icon: Monitor, hint: msg("Match OS") },
+    { value: "dark", label: msg("Dark"), icon: Moon, hint: msg("Easy on the eyes") },
+    { value: "light", label: msg("Light"), icon: Sun, hint: msg("Bright & crisp") },
   ] as const;
   const save = (themeMode: (typeof modes)[number]["value"]) =>
     void useSettingsStore.getState().updateSettings({ themeMode });
@@ -126,7 +128,7 @@ function ThemeChoices() {
       <div className="flex items-center gap-3">
         <SettingsSegmentedControl
           size="icon"
-          ariaLabel="Color mode"
+          ariaLabel={msg("Color mode")}
           value={theme}
           onChange={save}
           options={modes.map(({ value, label, icon: Icon, hint }) => ({
@@ -141,7 +143,7 @@ function ThemeChoices() {
         </span>
       </div>
       <section className="space-y-2.5">
-        <h3 className="text-sm font-medium text-foreground">Theme</h3>
+        <h3 className="text-sm font-medium text-foreground">{msg("Theme")}</h3>
         <div className="flex gap-2 overflow-x-auto p-1">
           {(["dark", "light"] as const).map((mode) => (
             <button
@@ -159,11 +161,9 @@ function ThemeChoices() {
                 )}
               </div>
               <div className="px-0.5 pt-1.5 text-xs font-medium">
-                {mode === "dark" ? "Hunklo Dark" : "Hunklo Light"}
+                {mode === "dark" ? msg("Hunklo Dark") : msg("Hunklo Light")}
               </div>
-              <div className="px-0.5 text-2xs text-muted-foreground">
-                Built-in
-              </div>
+              <div className="px-0.5 text-2xs text-muted-foreground">{msg("Built-in")}</div>
             </button>
           ))}
         </div>
@@ -175,11 +175,11 @@ function ThemeChoices() {
 function AgentSignIn({ agent, login }: { agent: Provider; login: (id: string) => void }) {
   const health = useAgentHealth(agent, true);
   if (health.data?.ok)
-    return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" /> Signed in</span>;
+    return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" />{msg(" Signed in")}</span>;
   if (health.data?.signInRequired)
-    return <Button variant="outline" onClick={() => login(agent.id)}>Sign in</Button>;
+    return <Button variant="outline" onClick={() => login(agent.id)}>{msg("Sign in")}</Button>;
   return <Button variant="ghost" size="xs" disabled={health.isFetching} onClick={() => void health.refetch()}>
-    {health.isFetching ? "Checking…" : "Check connection"}
+    {health.isFetching ? msg("Checking…") : msg("Check connection")}
   </Button>;
 }
 
@@ -197,7 +197,7 @@ function Agents({ login }: { login: (id: string) => void }) {
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {(["codex", "claude", "antigravity"] as const).map((kind) => {
           const agent = providers.data?.find((p) => kind === "antigravity" ? isAntigravity(p) : p.kind === kind);
-          const label = kind === "antigravity" ? "Antigravity" : kind === "claude" ? "Claude" : "Codex";
+          const label = kind === "antigravity" ? msg("Antigravity") : kind === "claude" ? msg("Claude") : msg("Codex");
           const loginId = kind === "antigravity" ? agent?.id : kind;
           const version = loginId && versions.data?.[loginId];
           return (
@@ -224,11 +224,11 @@ function Agents({ login }: { login: (id: string) => void }) {
                   <AgentIcon agent={kind} className="size-4" />
                 </span>
                 <span>
-                  <span className="block text-sm font-medium">{label}</span>
+                  <span className="block text-sm font-medium">{msg(label)}</span>
                   <small className="block text-[11px] text-muted-foreground">
                     {versions.isLoading
-                      ? "Checking installation…"
-                      : version || "Not installed"}
+                      ? msg("Checking installation…")
+                      : version || msg("Not installed")}
                   </small>
                 </span>
               </label>
@@ -245,7 +245,7 @@ function Agents({ login }: { login: (id: string) => void }) {
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Install
+                  {msg("Install")}
                 </a>
               )}
             </div>
@@ -253,9 +253,7 @@ function Agents({ login }: { login: (id: string) => void }) {
         })}
       </div>
       <div className="flex items-center justify-between gap-6 border-t border-border pt-4">
-        <label htmlFor="default-permissions" className="text-sm font-medium">
-          Default permissions
-        </label>
+        <label htmlFor="default-permissions" className="text-sm font-medium">{msg("Default permissions")}</label>
         <Select
           value={mode}
           onValueChange={(value) =>
@@ -273,17 +271,14 @@ function Agents({ login }: { login: (id: string) => void }) {
               ["full-access", "Full access"],
             ].map(([value, label]) => (
               <SelectItem key={value} value={value}>
-                {label}
+                {msg(label)}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>
       {mode === "full-access" && (
-        <p className="rounded-lg border border-status-warning-border bg-status-warning-background px-4 py-3 text-xs">
-          Agents can edit files and run commands without asking. Use this in
-          projects you trust.
-        </p>
+        <p className="rounded-lg border border-status-warning-border bg-status-warning-background px-4 py-3 text-xs">{msg("Agents can edit files and run commands without asking. Use this in projects you trust.")}</p>
       )}
     </div>
   );
@@ -302,16 +297,20 @@ function NotificationSoundPicker() {
       }
     >
       <SelectTrigger
-        aria-label="Notification sound"
+        aria-label={msg("Notification sound")}
         size="sm"
         className="w-56 max-w-full"
       >
         <SelectValue />
       </SelectTrigger>
-      <SelectContent align="start">
+      <SelectContent
+        position="popper"
+        align="start"
+        className="max-h-[min(18rem,var(--radix-select-content-available-height))] w-(--radix-select-trigger-width)"
+      >
         {options.map(([value, label]) => (
           <SelectItem key={value} value={value}>
-            {label}
+            {msg(label)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -319,22 +318,105 @@ function NotificationSoundPicker() {
   );
 }
 
+type NotificationPermission = "awaiting-permission" | "enabled" | "blocked" | "unsupported";
+const notificationPermissionKey = ["onboarding-notification-permission"];
+
+function NotificationPermissionCard({
+  permission,
+  busy,
+  enableNotifications,
+  openSettings,
+}: {
+  permission: NotificationPermission | "checking";
+  busy: boolean;
+  enableNotifications?: () => void;
+  openSettings: () => void;
+}) {
+  if (permission === "unsupported") return null;
+  if (permission === "checking") {
+    return (
+      <section role="status" className="rounded-lg border border-border px-4 py-3.5 text-[13px] text-muted-foreground">{msg("Checking notification permission…")}</section>
+    );
+  }
+  if (permission === "enabled") {
+    return (
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border px-4 py-3.5">
+        <div role="status" className="flex min-w-0 items-start gap-3">
+          <Check className="mt-0.5 size-4 shrink-0" />
+          <div className="min-w-0 space-y-0.5">
+            <h3 className="text-sm font-medium">
+              {enableNotifications ? msg("Notifications are off in Hunklo") : msg("Notifications are enabled")}
+            </h3>
+            <p className="text-[13px] leading-relaxed text-muted-foreground">{msg("macOS allows Hunklo to send desktop notifications.")}</p>
+          </div>
+        </div>
+        {enableNotifications && (
+          <Button size="sm" variant="outline" disabled={busy} onClick={enableNotifications}>{msg("Enable notifications")}</Button>
+        )}
+      </section>
+    );
+  }
+  const blocked = permission === "blocked";
+  return (
+    <section
+      role={blocked ? "alert" : undefined}
+      className={`rounded-lg border px-4 py-3.5 ${blocked ? "border-status-warning-border" : "border-border"}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 items-start gap-3">
+          {blocked ? (
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-status-warning" />
+          ) : (
+            <BellRing className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+          )}
+          <div className="min-w-0 space-y-0.5">
+            <h3 className="text-sm font-medium">
+              {blocked ? msg("macOS is not delivering Hunklo notifications") : msg("Allow notifications for Hunklo")}
+            </h3>
+            <p className="max-w-[58ch] text-[13px] leading-relaxed text-muted-foreground">
+              {blocked
+                ? msg("Turn on Allow notifications for Hunklo in System Settings.")
+                : msg("Click Allow in the macOS dialog.")}
+            </p>
+          </div>
+        </div>
+        <Button size="sm" variant={blocked ? "default" : "outline"} disabled={busy} onClick={openSettings}>
+          <Settings className="size-3.5" />{msg("Open System Settings")}</Button>
+      </div>
+    </section>
+  );
+}
+
 export function OnboardingPage() {
   const progress = useSettingsStore((s) => s.settings.onboarding);
   const queries = useQueryClient();
   const loaded = useSettingsStore((s) => s.loaded);
+  const notificationsEnabled = useSettingsStore((s) => s.settings.notificationsEnabled);
   const count = useProjectIds().length;
-  const [permissionGranted, setPermissionGranted] = useState(false);
   const [skip, setSkip] = useState(false),
     [session, setSession] = useState<SetupSession | null>(null),
     [message, notify] = useState(""),
     [busy, wait] = useState(false);
+  const [testingNotification, setTestingNotification] = useState(false);
+  const [notificationTestMessage, setNotificationTestMessage] = useState("");
   const state = progress ?? initial;
   const step = Math.max(0, Math.min(4, state.step));
   const wizard = !state.done && (!!progress || !count);
+  const notificationPermission = useQuery({
+    queryKey: notificationPermissionKey,
+    queryFn: ({ signal }) =>
+      api<NotificationPermission>("notifications/permission", {}, signal),
+    enabled: loaded && wizard && step === 2,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: ({ state }) =>
+      state.data === "unsupported" || state.dataUpdateCount + state.errorUpdateCount >= 72 ? false : 2500,
+    refetchIntervalInBackground: true,
+    retry: false,
+  });
   async function move(next: number, complete = false, done = false) {
     notify("");
-    setPermissionGranted(false);
+    setNotificationTestMessage("");
     return useSettingsStore.getState().updateSettings({
       onboarding: {
         step: next,
@@ -346,7 +428,8 @@ export function OnboardingPage() {
     });
   }
   function stepComplete() {
-    if (step === 2) return state.completed.includes(2);
+    if (step === 2)
+      return (notificationsEnabled && notificationPermission.data === "enabled") || state.completed.includes(2);
     if (step === 3)
       return (
         ["GitHub", "GitLab"].some((name) =>
@@ -368,40 +451,50 @@ export function OnboardingPage() {
     }
   }
   async function testNotification() {
+    notify("");
+    setNotificationTestMessage("");
+    setTestingNotification(true);
+    try {
+      if (notificationPermission.data === "unsupported" && nativeWindow) {
+        setNotificationTestMessage(msg("Notifications are not supported on this system."));
+        return;
+      }
+      const result = await api<"sent" | "blocked">("notifications/test-onboarding");
+      await queries.cancelQueries({ queryKey: notificationPermissionKey });
+      if (result === "blocked") {
+        queries.setQueryData<NotificationPermission>(notificationPermissionKey, "blocked");
+      } else {
+        if (!nativeWindow) playNotificationSound();
+        if (notificationPermission.data === "unsupported") {
+          setNotificationTestMessage("Test notification sent");
+        } else {
+          queries.setQueryData<NotificationPermission>(notificationPermissionKey, "enabled");
+        }
+      }
+    } catch {
+      setNotificationTestMessage(msg("Test notification was not delivered."));
+    } finally {
+      setTestingNotification(false);
+    }
+  }
+  async function openNotificationSettings() {
+    notify("");
     wait(true);
     try {
-      await api("notifications/test");
-      if (!nativeWindow) playNotificationSound();
-      notify("Test notification sent");
-    } catch (error) {
-      notify(String(error));
+      await api("notifications/open-settings");
+    } catch {
+      notify(msg("Could not open System Settings."));
     } finally {
       wait(false);
     }
   }
-  async function authorize() {
+  async function enableNotifications() {
+    notify("");
     wait(true);
-    setPermissionGranted(false);
     try {
-      const allowed = await api<boolean>("notifications/authorize");
-      const completed = state.completed.filter((index) => index !== 2);
-      if (allowed) completed.push(2);
-      const saved = await useSettingsStore.getState().updateSettings({
-        notificationsEnabled: allowed,
-        onboarding: { ...state, completed },
-      });
-      if (!saved) {
-        notify("Could not save notification preferences.");
-        return;
+      if (!(await useSettingsStore.getState().updateSettings({ notificationsEnabled: true }))) {
+        notify(msg("Could not enable Hunklo notifications."));
       }
-      setPermissionGranted(allowed);
-      notify(
-        allowed
-          ? "Notifications are enabled"
-          : "Allow notifications in System Settings.",
-      );
-    } catch (e) {
-      notify(String(e));
     } finally {
       wait(false);
     }
@@ -434,19 +527,17 @@ export function OnboardingPage() {
             }}
           >
             <div className="flex items-center gap-3 text-base font-semibold tracking-tight">
-              <img src="/hunklo.png" alt="" className="size-7" />
-              Hunklo
-            </div>
+              <img src="/hunklo.png" alt="" className="size-7" />{msg("Hunklo")}</div>
             <nav
               className="mt-10 flex items-center gap-2"
-              aria-label="Setup progress"
+              aria-label={msg("Setup progress")}
             >
               {steps.map((label, i) => (
-                <Tooltip key={label}>
+                <Tooltip key={msg(label)}>
                   <TooltipTrigger asChild>
                     <button
                       type="button"
-                      aria-label={label}
+                      aria-label={msg(label)}
                       aria-current={i === step ? "step" : undefined}
                       disabled={busy}
                       className={
@@ -460,30 +551,28 @@ export function OnboardingPage() {
                       onClick={() => void move(i)}
                     />
                   </TooltipTrigger>
-                  <TooltipContent sideOffset={8}>{label}</TooltipContent>
+                  <TooltipContent sideOffset={8}>{msg(label)}</TooltipContent>
                 </Tooltip>
               ))}
               <span className="ml-3 text-xs font-medium text-muted-foreground">
-                {step + 1} of {steps.length}
+                {step + 1}{msg(" of ")}{steps.length}
               </span>
             </nav>
             <header className="mt-8 shrink-0">
               {step === 0 && (
-                <div className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">
-                  Welcome to Hunklo
-                </div>
+                <div className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">{msg("Welcome to Hunklo")}</div>
               )}
               <DialogTitle
                 className="text-[34px] font-semibold leading-[1.15] tracking-tight"
                 asChild
               >
-                <h1>{headings[step]}</h1>
+                <h1>{msg(headings[step])}</h1>
               </DialogTitle>
               <p
                 id="onboarding-description"
                 className="mt-3 text-[15px] leading-relaxed text-muted-foreground"
               >
-                {descriptions[step]}
+                {msg(descriptions[step])}
               </p>
             </header>
             <div
@@ -500,48 +589,30 @@ export function OnboardingPage() {
                 />
               ) : step === 2 ? (
                 <div className="space-y-4">
-                  <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border px-4 py-3.5">
-                    <div className="flex items-start gap-3">
-                      {permissionGranted ? (
-                        <Check className="size-4" />
-                      ) : (
-                        <BellRing className="mt-0.5 size-4 text-muted-foreground" />
-                      )}
-                      <div className="space-y-0.5">
-                        <h3 className="text-sm font-medium">
-                          {permissionGranted
-                            ? "Notifications enabled"
-                            : "Allow notifications for Hunklo"}
-                        </h3>
-                        <p className="text-[13px] leading-relaxed text-muted-foreground">
-                          Receive alerts when agents are done or need help.
-                        </p>
-                      </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() => void authorize()}
-                    >
-                      Allow notifications
-                    </Button>
-                  </section>
+                  {notificationPermission.isError && !notificationPermission.data ? (
+                    <p role="status" className="text-[13px] text-muted-foreground">{msg("Could not check notification permission.")}</p>
+                  ) : (
+                    <NotificationPermissionCard
+                      permission={notificationPermission.data ?? "checking"}
+                      busy={busy}
+                      enableNotifications={notificationsEnabled ? undefined : () => void enableNotifications()}
+                      openSettings={() => void openNotificationSettings()}
+                    />
+                  )}
                   <section className="space-y-3 rounded-lg border border-border px-4 py-3.5">
-                    <h3 className="text-sm font-medium">Notification sound</h3>
+                    <h3 className="text-sm font-medium">{msg("Notification sound")}</h3>
                     <div className="flex flex-wrap items-center gap-2">
                       <NotificationSoundPicker />
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={busy}
+                        disabled={busy || testingNotification}
                         onClick={() => void testNotification()}
                       >
-                        <BellRing className="size-3.5" />
-                        Send test notification
-                      </Button>
+                        <BellRing className="size-3.5" />{msg("Send test notification")}</Button>
                     </div>
                   </section>
+                  {notificationTestMessage && <p role="status">{notificationTestMessage}</p>}
                 </div>
               ) : step === 3 ? (
                 <div className="space-y-3 [&>div]:rounded-xl [&>div]:border [&>div]:border-border [&>div]:bg-muted/20 [&>div]:p-5">
@@ -575,7 +646,7 @@ export function OnboardingPage() {
               onBack={() => void move(step - 1)}
               showPrimary={step < 4 || count > 0}
               primaryBusy={busy}
-              primaryLabel={step < 4 ? "Continue" : "Finish setup"}
+              primaryLabel={step < 4 ? msg("Continue") : msg("Finish setup")}
               shortcutModifierLabel={formatKeys(["mod"])}
               onPrimary={() =>
                 void move(Math.min(4, step + 1), stepComplete(), step === 4)
@@ -584,17 +655,7 @@ export function OnboardingPage() {
           </DialogContent>
         </Dialog>
       ) : (
-        <section className="flex max-h-full w-full flex-col items-center gap-5 overflow-auto p-6">
-          <div className="grid size-20 shrink-0 place-items-center rounded-2xl border border-border/80 bg-[#12181e] shadow-lg shadow-black/40">
-            <img src="/hunklo.png" alt="" className="size-12" />
-          </div>
-          <h1 className="text-center text-4xl font-bold tracking-tight">
-            {count ? "Add a project" : "Add a project to get started"}
-          </h1>
-          <div className="mt-6 w-full max-w-xs">
-            <AdmissionOptions choose={(m) => showAdmission(m)} />
-          </div>
-        </section>
+        <WelcomeHome />
       )}
       {session && (
         <SetupTerminal session={session} close={() => { setSession(null); void queries.invalidateQueries({ queryKey: ["agent-health"] }); }} />
@@ -606,8 +667,8 @@ export function OnboardingPage() {
           className="z-[130] sm:max-w-[360px]"
         >
           <DialogHeader>
-            <DialogTitle>Skip onboarding?</DialogTitle>
-            <DialogDescription>It won't take long!</DialogDescription>
+            <DialogTitle>{msg("Skip onboarding?")}</DialogTitle>
+            <DialogDescription>{msg("It won't take long!")}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button
@@ -617,9 +678,9 @@ export function OnboardingPage() {
                 void move(step, false, true);
               }}
             >
-              Skip
+              {msg("Skip")}
             </Button>
-            <Button onClick={() => setSkip(false)}>No, keep going</Button>
+            <Button onClick={() => setSkip(false)}>{msg("No, keep going")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

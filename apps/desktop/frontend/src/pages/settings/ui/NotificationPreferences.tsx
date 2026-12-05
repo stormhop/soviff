@@ -1,97 +1,120 @@
-import { useNotificationSoundOptions } from "../../../shared/api/notification-sounds";
+import { msg } from "../../../shared/i18n/use-translate";
 import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { useNotificationSoundOptions } from "../../../shared/api/notification-sounds";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { api } from "../../../shared/api/client";
 import { nativeWindow } from "../../../app/platform";
 import { playNotificationSound } from "../../activity/use-activity-navigation";
+import { Button } from "../../../shared/ui/button";
 import { SettingRow } from "./SettingRow";
+import { SettingsGroup } from "./SettingsGroup";
+import { SettingsFileButton } from "./SettingsFileButton";
+
+const toggles = [
+  ["notifyApproval", "Agent needs input"],
+  ["notifyDone", "Agent task complete"],
+  ["notifyBell", "Terminal bell"],
+  ["notifyChecks", "PR check failures"],
+  ["suppressWhileFocused", "Suppress while focused"],
+] as const;
+
 export function NotificationPreferences() {
-  const s = useSettingsStore((s) => s.settings),
-    update = useSettingsStore((s) => s.updateSettings),
-    [message, setMessage] = useState("");
+  const s = useSettingsStore((s) => s.settings);
+  const update = useSettingsStore((s) => s.updateSettings);
+  const [message, setMessage] = useState("");
   const soundOptions = useNotificationSoundOptions(s.notificationSound);
-  const toggles = [
-    ["notificationsEnabled", "Enable notifications"],
-    ["notifyApproval", "Agent needs input"],
-    ["notifyDone", "Agent task complete"],
-    ["notifyBell", "Terminal bell"],
-    ["notifyChecks", "PR check failures"],
-    ["suppressWhileFocused", "Suppress while focused"],
-  ] as const;
+  const action = useMutation({
+    mutationFn: (run: () => Promise<void>) => run(),
+    onMutate: () => setMessage(""),
+  });
   async function upload(f: File) {
-    try {
-      const r = await fetch(
-        "/api/fs/sound?name=" + encodeURIComponent(f.name),
-        { method: "POST", body: f },
-      );
-      if (!r.ok) throw Error(await r.text());
-      await update({ notificationSound: "custom:" + (await r.json()) });
-      setMessage("");
-    } catch (e) {
-      setMessage(String(e));
+    const r = await fetch("/api/fs/sound?name=" + encodeURIComponent(f.name), {
+      method: "POST",
+      body: f,
+    });
+    if (!r.ok) throw Error(await r.text());
+    if (!(await update({ notificationSound: "custom:" + (await r.json()) }))) {
+      throw Error(msg("Could not save notification sound"));
     }
+    setMessage(msg("Sound saved"));
   }
+
   return (
     <>
-      {toggles.map(([key, name]) => (
+      <SettingsGroup title={msg("Desktop notifications")}>
         <SettingRow
-          key={key}
-          name={name}
-          value={s[key]}
+          name="Enable notifications"
+          value={s.notificationsEnabled}
           onSave={async (v) => {
-            if (
-              key === "notificationsEnabled" &&
-              v === "true" &&
-              !(await api("notifications/authorize"))
-            )
-              throw Error("Allow notifications in system settings");
-            return update({ [key]: v === "true" });
-          }}
-        />
-      ))}
-      <SettingRow
-        name="Notification sound"
-        value={s.notificationSound}
-        options={soundOptions}
-        onSave={(v) => update({ notificationSound: v })}
-      />
-      <SettingRow name="Custom audio">
-        <input
-          aria-label="Choose audio file"
-          type="file"
-          accept=".mp3,.wav,.ogg,.m4a,.aac,.flac"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) void upload(f);
-          }}
-        />
-      </SettingRow>
-      <SettingRow
-        name="Notification volume"
-        value={String(s.notificationVolume)}
-        onSave={(v) => {
-          const n = Number(v);
-          if (!Number.isInteger(n) || n < 0 || n > 100)
-            throw Error("Enter a volume from 0 to 100");
-          return update({ notificationVolume: n });
-        }}
-      />
-      <SettingRow name="Send test notification">
-        <button
-          onClick={async () => {
-            try {
-              await api("notifications/test");
-              if (!nativeWindow) playNotificationSound();
-              setMessage("Test notification sent");
-            } catch (e) {
-              setMessage(String(e));
+            if (v === "true" && !(await api("notifications/authorize"))) {
+              throw Error(msg("Allow notifications in system settings"));
             }
+            return update({ notificationsEnabled: v === "true" });
           }}
-        >
-          Send test notification
-        </button>
-      </SettingRow>
-      <span role="status">{message}</span>
+        />
+        {toggles.map(([key, name]) => (
+          <SettingRow
+            key={key}
+            name={name}
+            value={s[key]}
+            disabled={!s.notificationsEnabled}
+            onSave={(v) => update({ [key]: v === "true" })}
+          />
+        ))}
+      </SettingsGroup>
+      <SettingsGroup title={msg("Sound")}>
+        <SettingRow
+          name="Notification sound"
+          value={s.notificationSound}
+          options={soundOptions}
+          onSave={(notificationSound) => update({ notificationSound })}
+        />
+        <SettingRow name="Custom audio">
+          <SettingsFileButton
+            label={msg("Choose audio file")}
+            accept=".mp3,.wav,.ogg,.m4a,.aac,.flac"
+            disabled={action.isPending}
+            onFile={(file) => action.mutate(() => upload(file))}
+          />
+        </SettingRow>
+        <SettingRow
+          name="Notification volume"
+          value={String(s.notificationVolume)}
+          disabled={
+            s.notificationSound === "System Default" ||
+            s.notificationSound === "Silent"
+          }
+          number={{ min: 0, max: 100 }}
+          onSave={(v) => update({ notificationVolume: Number(v) })}
+        />
+        <SettingRow name="Send test notification">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={action.isPending}
+            onClick={() =>
+              action.mutate(async () => {
+                await api("notifications/test");
+                if (!nativeWindow) playNotificationSound();
+                setMessage(msg("Test notification sent"));
+              })
+            }
+          >
+            {msg("Send test notification")}
+          </Button>
+          {action.error && (
+            <p role="alert" className="text-sm text-destructive">
+              {action.error.message}
+            </p>
+          )}
+          {message && (
+            <p role="status" className="text-xs text-muted-foreground">
+              {message}
+            </p>
+          )}
+        </SettingRow>
+      </SettingsGroup>
     </>
   );
 }

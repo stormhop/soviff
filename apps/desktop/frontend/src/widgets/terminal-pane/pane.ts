@@ -1,5 +1,5 @@
-import { minimumTerminalContrast, solarizedThemes, terminalThemes } from "./themes";
-import { Terminal, type ITheme } from "@xterm/xterm";
+import { applyTerminalAppearance } from "./appearance";
+import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { SearchAddon } from "@xterm/addon-search";
@@ -11,7 +11,7 @@ import { api } from "../../shared/api/client";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import "@xterm/xterm/css/xterm.css";
 
-import { routeLink } from "../browser-pane/navigation";
+import { activateLink, webActions, type LinkMenu } from "../browser-pane/LinkActionsMenu";
 const panes = new Map<string, Pane>();
 const prefs = () => useSettingsStore.getState().settings;
 export function getPane(id: string, workspaceId: string) {
@@ -34,11 +34,13 @@ class Pane {
   running = true;
   status = "";
   notify = () => {};
+  showLinkMenu = (_menu: LinkMenu) => {};
   private mounted = false;
   private offset = 0;
   private source?: EventSource;
   private gpu?: WebglAddon;
   private ligatures?: LigaturesAddon;
+  private images?: ImageAddon;
   private disposed = false;
   private losses: number[] = [];
   private input = "";
@@ -55,12 +57,8 @@ class Pane {
       this.search,
       new Unicode11Addon(),
       new WebLinksAddon(
-        (_e, url) =>
-          void routeLink(workspaceId, url).catch((e) =>
-            this.message(String(e)),
-          ),
+        (event, url) => activateLink(event, this.term.textarea || this.host, webActions(url, workspaceId), this.showLinkMenu),
       ),
-      new ImageAddon(),
     ])
       this.term.loadAddon(addon);
     this.term.unicode.activeVersion = "11";
@@ -130,43 +128,17 @@ class Pane {
     });
   }
   configure() {
-    const s = prefs(),
-      dark =
-        s.terminalTheme === "dark" ||
-        (s.terminalTheme === "match" &&
-          document.documentElement.classList.contains("dark"));
-    let colors: ITheme = {};
-    try {
-      colors = JSON.parse(dark ? s.terminalDarkColors : s.terminalLightColors);
-    } catch {}
-    const solarized =
-      (dark ? s.terminalDarkTheme : s.terminalLightTheme) === "solarized";
-    const palettes = solarized ? solarizedThemes : terminalThemes;
-    const base = palettes[dark ? "dark" : "light"];
-    const theme = { ...base, ...colors, overviewRulerBorder: "transparent" };
-    if (s.terminalCursorOpacity < 1 && /^#[0-9a-f]{6}$/i.test(theme.cursor)) {
-      theme.cursor += Math.round(s.terminalCursorOpacity * 255).toString(16).padStart(2, "0");
+    const s = prefs();
+    applyTerminalAppearance(this.term, this.host, s);
+    this.term.options.scrollback = s.terminalScrollback;
+    this.term.options.macOptionIsMeta = s.terminalOptionAlt;
+    if (this.mounted && s.terminalInlineImages && !this.images) {
+      this.images = new ImageAddon();
+      this.term.loadAddon(this.images);
+    } else if (!s.terminalInlineImages && this.images) {
+      this.images.dispose();
+      this.images = undefined;
     }
-    Object.assign(this.term.options, {
-      fontFamily: s.terminalFont,
-      fontSize: s.terminalSize,
-      fontWeight: s.terminalWeight,
-      lineHeight: s.terminalLineHeight,
-      cursorStyle: s.terminalCursor,
-      cursorBlink: s.terminalBlink,
-      scrollback: s.terminalScrollback,
-      macOptionIsMeta: s.terminalOptionAlt,
-    });
-    const current = this.term.options.theme;
-    const keys = Object.keys(theme) as (keyof ITheme)[];
-    if (!current || keys.length !== Object.keys(current).length ||
-        keys.some(key => theme[key] !== current[key])) {
-      this.term.options.theme = theme;
-    }
-    this.host.style.backgroundColor = theme.background;
-    this.term.options.minimumContrastRatio = minimumTerminalContrast(
-      getComputedStyle(this.host).backgroundColor, dark,
-    );
     if (this.mounted && s.terminalLigatures && !this.ligatures) {
       this.ligatures = new LigaturesAddon();
       this.term.loadAddon(this.ligatures);
@@ -232,7 +204,7 @@ class Pane {
     const theme = new MutationObserver(configure);
     theme.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["class"],
+      attributeFilter: ["class", "data-theme"],
     });
     const obs = new ResizeObserver(resize);
     obs.observe(el);

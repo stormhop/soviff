@@ -1,3 +1,9 @@
+import { msg } from "../../shared/i18n/use-translate";
+import { Button } from "../../shared/ui/button";
+import { Input } from "../../shared/ui/input";
+import { Textarea } from "../../shared/ui/textarea";
+import { SettingsGroup } from "../../pages/settings/ui/SettingsGroup";
+import { SettingRow } from "../../pages/settings/ui/SettingRow";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SelectField } from "@/components/ui/select";
 import { Play, Plus } from "lucide-react";
@@ -83,23 +89,22 @@ export function QuickCommandMenu({
           >
             <Play className="size-3.5 text-muted-foreground" fill="currentColor" strokeWidth={0} />
             <span className="min-w-0 flex-1 truncate">{q.label}</span>
-            {q.kind === "terminal" && !q.enter && <span className="text-xs text-muted-foreground">Insert</span>}
+            {q.kind === "terminal" && !q.enter && <span className="text-xs text-muted-foreground">{msg("Insert")}</span>}
           </DropdownMenuItem>
     );
   }
   return (
     <DropdownMenuSub>
-      <DropdownMenuSubTrigger><Play fill="currentColor" strokeWidth={0} />Quick Commands</DropdownMenuSubTrigger>
+      <DropdownMenuSubTrigger><Play fill="currentColor" strokeWidth={0} />{msg("Quick Commands")}</DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-60">
-        {!data?.length && <DropdownMenuItem disabled>No quick commands</DropdownMenuItem>}
-        {localCommands.length > 0 && <DropdownMenuLabel>{project || "Project"}</DropdownMenuLabel>}
+        {!data?.length && <DropdownMenuItem disabled>{msg("No quick commands")}</DropdownMenuItem>}
+        {localCommands.length > 0 && <DropdownMenuLabel>{project || msg("Project")}</DropdownMenuLabel>}
         {localCommands.map(renderCommand)}
-        {localCommands.length > 0 && globalCommands.length > 0 && <><DropdownMenuSeparator /><DropdownMenuLabel>Global</DropdownMenuLabel></>}
+        {localCommands.length > 0 && globalCommands.length > 0 && <><DropdownMenuSeparator /><DropdownMenuLabel>{msg("Global")}</DropdownMenuLabel></>}
         {globalCommands.map(renderCommand)}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => useRouterStore.getState().navigate({ screen: "settings", settingsSection: "quick-commands", target: "add-command" })}>
-          <Plus />Add command
-        </DropdownMenuItem>
+          <Plus />{msg("Add command")}</DropdownMenuItem>
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   );
@@ -109,13 +114,30 @@ export function QuickCommandSettings() {
     projects = useProjectsStore((s) => s.byId),
     list = useQuery(commands());
   const [draft, edit] = useState<Command | null>(null),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [saving, setSaving] = useState(false);
   const field = (p: Partial<Command>) => edit(draft && { ...draft, ...p });
-  const target=useRouterStore(s=>s.route.screen==="settings"?s.route.target:undefined);
-  useEffect(()=>{
-    if(target==="add-command")edit({id:crypto.randomUUID(),scope:"global",kind:"terminal",label:"",text:"",sortOrder:list.data?.length??0,enter:false});
-  },[target]);
+  const target = useRouterStore((s) =>
+    s.route.screen === "settings" ? s.route.target : undefined,
+  );
+  function add() {
+    setError("");
+    edit({
+      id: crypto.randomUUID(),
+      scope: "global",
+      kind: "terminal",
+      label: "",
+      text: "",
+      sortOrder: list.data?.length ?? 0,
+      enter: false,
+    });
+  }
+  useEffect(() => {
+    if (target === "add-command" && list.isSuccess) add();
+  }, [target, list.isSuccess]);
   async function save(op: string, q: Command) {
+    if (saving) return;
+    setSaving(true);
     try {
       await api("quick-commands/" + op, { quickCommand: q });
       await client.invalidateQueries({ queryKey: ["quick-commands"] });
@@ -123,114 +145,151 @@ export function QuickCommandSettings() {
       setError("");
     } catch (e) {
       setError(String(e));
+    } finally {
+      setSaving(false);
     }
   }
   return (
     <>
-      <button
-        className="btn"
-        onClick={() =>
-          edit({
-            id: crypto.randomUUID(),
-            scope: "global",
-            kind: "terminal",
-            label: "",
-            text: "",
-            sortOrder: list.data?.length || 0,
-            enter: false,
-          })
+      <SettingsGroup
+        title={msg("Saved commands")}
+        id="saved-commands"
+        action={
+          <Button
+            id="add-command"
+            size="sm"
+            variant="outline"
+            disabled={!list.isSuccess || saving}
+            onClick={add}
+          >
+            <Plus />{msg("Add command")}</Button>
         }
       >
-        Add command
-      </button>
-      {list.data?.map((q) => (
-        <div key={q.id} className="set-row">
-          <span className="grow">{q.label}</span>
-          <button onClick={() => edit(q)}>Edit</button>
-          <button
-            onClick={() =>
-              void navigator.clipboard
-                .writeText(q.text)
-                .catch((e) => setError(String(e)))
+        {list.isPending && (
+          <p role="status" className="py-3 text-sm text-muted-foreground">{msg("Loading commands…")}</p>
+        )}
+        {list.data?.length === 0 && (
+          <p className="py-3 text-sm text-muted-foreground">{msg("No saved commands")}</p>
+        )}
+        {list.data?.map((q) => (
+          <SettingRow
+            key={q.id}
+            name={q.label}
+            detail={
+              q.scope === "global" ? msg("Global") : projects[q.scope]?.displayName
             }
           >
-            Copy
-          </button>
-          <button
-            onClick={async () => {
-              if (await confirmAction({ title: "Delete " + q.label + "?", confirmLabel: "Delete", destructive: true }))
-                void save("delete", q);
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={saving}
+              onClick={() => edit(q)}
+            >
+              {msg("Edit")}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() =>
+                void navigator.clipboard
+                  .writeText(q.text)
+                  .catch((e) => setError(String(e)))
+              }
+            >
+              {msg("Copy")}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={saving}
+              onClick={async () => {
+                if (
+                  await confirmAction({
+                    title: msg("Delete ") + q.label + "?",
+                    confirmLabel: msg("Delete"),
+                    destructive: true,
+                  })
+                ) {
+                  void save("delete", q);
+                }
+              }}
+            >
+              {msg("Delete")}
+            </Button>
+          </SettingRow>
+        ))}
+      </SettingsGroup>
+      {draft && (
+        <SettingsGroup title={msg("Command")}>
+          <form
+            className="grid gap-3 py-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void save("save", draft);
             }}
           >
-            Delete
-          </button>
-        </div>
-      ))}
-      {draft && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void save("save", draft);
-          }}
-        >
-          <label>
-            Label
-            <input
-              className="text-input"
-              required
-              value={draft.label}
-              onChange={(e) => field({ label: e.target.value })}
-            />
-          </label>
-          <label>
-            Scope
-            <SelectField
-              value={draft.scope}
-              onValueChange={(value) => field({ scope: value })}
-              aria-label="Scope"
-              className="w-full min-w-0"
-              options={[
-                { value: "global", label: "Global" },
-                ...Object.values(projects).map((p) => ({ value: p.id, label: p.displayName })),
-              ]}
-            />
-          </label>
-          <label>
-            Kind
-            <SelectField
-              value={draft.kind}
-              onValueChange={(value) => field({ kind: value })}
-              aria-label="Kind"
-              className="w-full min-w-0"
-              options={[
-                { value: "terminal", label: "Terminal" },
-                { value: "prompt", label: "Prompt" },
-              ]}
-            />
-          </label>
-          <label>
-            Text
-            <textarea
-              className="text-input"
-              required
-              value={draft.text}
-              onChange={(e) => field({ text: e.target.value })}
-            />
-          </label>
-          {draft.kind === "terminal" && (
-            <label>
-              <Checkbox
-                checked={draft.enter}
-                onCheckedChange={(checked) => field({ enter: checked === true })}
+            <label className="grid gap-1 text-sm font-medium">{msg("Label")}<Input
+                autoFocus
+                required
+                value={draft.label}
+                onChange={(e) => field({ label: e.target.value })}
               />
-              Press Enter
             </label>
-          )}
-          <button type="submit">Save</button>
-          <button type="button" onClick={() => edit(null)}>
-            Cancel
-          </button>
-        </form>
+            <label className="grid gap-1 text-sm font-medium">{msg("Scope")}<SelectField
+                value={draft.scope}
+                onValueChange={(value) => field({ scope: value })}
+                aria-label={msg("Scope")}
+                className="w-full min-w-0"
+                options={[
+                  { value: "global", label: msg("Global") },
+                  ...Object.values(projects).map((p) => ({
+                    value: p.id,
+                    label: p.displayName,
+                  })),
+                ]}
+              />
+            </label>
+            <label className="grid gap-1 text-sm font-medium">{msg("Kind")}<SelectField
+                value={draft.kind}
+                onValueChange={(value) => field({ kind: value })}
+                aria-label={msg("Kind")}
+                className="w-full min-w-0"
+                options={[
+                  { value: "terminal", label: msg("Terminal") },
+                  { value: "prompt", label: msg("Prompt") },
+                ]}
+              />
+            </label>
+            <label className="grid gap-1 text-sm font-medium">{msg("Text")}<Textarea
+                variant="code"
+                required
+                value={draft.text}
+                onChange={(e) => field({ text: e.target.value })}
+              />
+            </label>
+            {draft.kind === "terminal" && (
+              <label className="flex items-center gap-2 text-sm">
+                <Checkbox
+                  checked={draft.enter}
+                  onCheckedChange={(checked) =>
+                    field({ enter: checked === true })
+                  }
+                />{msg("Press Enter")}</label>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                type="button"
+                disabled={saving}
+                onClick={() => edit(null)}
+              >
+                {msg("Cancel")}
+              </Button>
+              <Button size="sm" type="submit" disabled={saving}>{msg("Save")}</Button>
+            </div>
+          </form>
+        </SettingsGroup>
       )}
       {(error || list.error) && (
         <p role="alert">{error || String(list.error)}</p>

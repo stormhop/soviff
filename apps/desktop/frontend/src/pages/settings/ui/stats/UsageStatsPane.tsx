@@ -1,3 +1,5 @@
+import { currentLanguage } from "../../../../shared/i18n/language";
+import { msg } from "../../../../shared/i18n/use-translate";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@/components/ui/dropdown-menu";
 import { StatCard } from "./StatCard";
@@ -43,7 +45,7 @@ function Breakdown({
             <i style={{ width: (n / (entries[0][1] || 1)) * 100 + "%" }} />
           </div>
         ))}
-        {!entries.length && <small>No usage in this period.</small>}
+        {!entries.length && <small>{msg("No usage in this period.")}</small>}
       </div>
       {entries.length > 12 && (
         <div className="usage-history-nav">
@@ -52,10 +54,10 @@ function Breakdown({
             disabled={offset === 0}
             onClick={() => setOffset(offset - 12)}
           >
-            Previous
+            {msg("Previous")}
           </button>
           <span>
-            {offset + 1}–{Math.min(offset + 12, entries.length)} of{" "}
+            {offset + 1}–{Math.min(offset + 12, entries.length)}{msg(" of")}{" "}
             {entries.length}
           </span>
           <button
@@ -63,7 +65,7 @@ function Breakdown({
             disabled={offset + 12 >= entries.length}
             onClick={() => setOffset(offset + 12)}
           >
-            Next
+            {msg("Next")}
           </button>
         </div>
       )}
@@ -77,7 +79,7 @@ const windowName = (w: UsageWindow) =>
       ? "5-hour"
       : w.windowDurationMins + " min");
 const timestamp = (value: number) =>
-  new Date(value * 1000).toLocaleString(undefined, {
+  new Date(value * 1000).toLocaleString(currentLanguage(), {
     month: "short",
     day: "numeric",
     hour: "numeric",
@@ -93,7 +95,7 @@ function Limits({ data }: { data: Stats }) {
   return (
     <section className="usage-limits">
       <header>
-        <h2>Account limits</h2>
+        <h2>{msg("Account limits")}</h2>
         <small>{data.account}</small>
       </header>
       {data.windows?.length ? (
@@ -103,7 +105,7 @@ function Limits({ data }: { data: Stats }) {
             <span
               className="hk-usage-track"
               role="meter"
-              aria-label={windowName(w) + " quota used"}
+              aria-label={windowName(w) + msg(" quota used")}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={w.usedPercent}
@@ -113,28 +115,28 @@ function Limits({ data }: { data: Stats }) {
                 style={{ width: w.usedPercent + "%" }}
               />
             </span>
-            <strong>{Math.round(w.usedPercent)}% used</strong>
+            <strong>{Math.round(w.usedPercent)}{msg("% used")}</strong>
             <small>
               {w.resetsAt > 0
-                ? "Resets " + timestamp(w.resetsAt)
-                : "Reset unavailable"}
+                ? msg("Resets ") + timestamp(w.resetsAt)
+                : msg("Reset unavailable")}
             </small>
           </div>
         ))
       ) : (
-        <small>No current quota reading.</small>
+        <small>{msg("No current quota reading.")}</small>
       )}
       <details>
-        <summary>Window history ({data.history?.length || 0})</summary>
+        <summary>{msg("Window history (")}{data.history?.length || 0})</summary>
         <div className="usage-history">
           {history.slice(current * 12, (current + 1) * 12).map((w) => (
             <div key={w.windowDurationMins + "-" + w.resetsAt}>
-              {windowName(w)} · {Math.round(w.usedPercent)}% used · Reset{" "}
+              {windowName(w)} · {Math.round(w.usedPercent)}{msg("% used · Reset")}{" "}
               {timestamp(w.resetsAt)}
             </div>
           ))}
           {!data.history?.length && (
-            <small>No windows recorded in this period.</small>
+            <small>{msg("No windows recorded in this period.")}</small>
           )}
         </div>
         {history.length > 12 && (
@@ -144,7 +146,7 @@ function Limits({ data }: { data: Stats }) {
               disabled={!current}
               onClick={() => setPage(current - 1)}
             >
-              Newer
+              {msg("Newer")}
             </button>
             <span>
               {current + 1} / {Math.ceil(history.length / 12)}
@@ -154,7 +156,7 @@ function Limits({ data }: { data: Stats }) {
               disabled={(current + 1) * 12 >= history.length}
               onClick={() => setPage(current + 1)}
             >
-              Older
+              {msg("Older")}
             </button>
           </div>
         )}
@@ -177,10 +179,7 @@ function StatsContent({
   const [saving, setSaving] = useState(false),
     [error, setError] = useState("");
   const period =
-    (provider ? providerName(provider) : "Overview") +
-    " · Last " +
-    days +
-    " days";
+    msg("{{scope}} · Last {{count}} days", { scope: provider ? providerName(provider) : msg("Overview"), count: days });
   async function save() {
     if (!card.current || saving) return;
     setSaving(true);
@@ -214,49 +213,48 @@ function StatsContent({
           onClick={save}
         >
           <Download size={14} />
-          {saving ? "Saving…" : "Share usage"}
+          {saving ? msg("Saving…") : msg("Share usage")}
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
       <div className="usage-export" aria-hidden="true">
         <div ref={card} className="usage-export-card">
-          <h2>Hunklo · Stats &amp; Usage</h2>
+          <h2>{msg("Hunklo · Stats & Usage")}</h2>
           <p>{period}</p>
-          <strong>{compact(totals.tokens)} tokens</strong>
+          <strong>{compact(totals.tokens)}{msg(" tokens")}</strong>
           <p>
-            {data.chats} chats · {totals.turns} turns
-          </p>
-          <p>Est. cost {estimate(totals)}</p>
+            {data.chats}{msg(" chats · ")}{totals.turns}{msg(" turns")}</p>
+          <p>{msg("Est. cost ")}{estimate(totals)}</p>
           <small>{sources(totals)}</small>
         </div>
       </div>
       <section className="@container">
-        <h2>{provider ? providerName(provider) + " usage" : "Usage Overview"}</h2>
+        <h2>{provider ? providerName(provider) + msg(" usage") : msg("Usage Overview")}</h2>
         <div className="usage-metrics mt-4 grid gap-3 @md:grid-cols-2 @4xl:grid-cols-4">
-          <StatCard label="Tokens" value={compact(totals.tokens)} icon={<Hash className="size-4" />} />
-          <StatCard label="Est. cost" value={estimate(totals)} icon={<Coins className="size-4" />} />
-          <StatCard label="Chats" value={data.chats.toLocaleString()} icon={<MessagesSquare className="size-4" />} />
-          <StatCard label="Turns" value={totals.turns.toLocaleString()} icon={<Repeat2 className="size-4" />} />
+          <StatCard label={msg("Tokens")} value={compact(totals.tokens)} icon={<Hash className="size-4" />} />
+          <StatCard label={msg("Est. cost")} value={estimate(totals)} icon={<Coins className="size-4" />} />
+          <StatCard label={msg("Chats")} value={data.chats.toLocaleString(currentLanguage())} icon={<MessagesSquare className="size-4" />} />
+          <StatCard label={msg("Turns")} value={totals.turns.toLocaleString(currentLanguage())} icon={<Repeat2 className="size-4" />} />
         </div>
         <small className="usage-sources">
-          {sources(totals) || "No completed turns in this period."}
+          {sources(totals) || msg("No completed turns in this period.")}
         </small>
       </section>
       {provider && <Limits data={data} />}
       <DailyChart {...summary} />
       <div className="usage-breakdowns">
-        <Breakdown title="By model" values={summary.models} />
-        <Breakdown title="By project" values={summary.projects} />
+        <Breakdown title={msg("By model")} values={summary.models} />
+        <Breakdown title={msg("By project")} values={summary.projects} />
       </div>
       <section>
-        <h2 id="recent-sessions">Recent sessions</h2>
+        <h2 id="recent-sessions">{msg("Recent sessions")}</h2>
         <div className="usage-table">
           <table>
             <thead>
               <tr>
                 {["Chat", "Workspace", "Model", "Tokens", "Est. cost"].map(
                   (x) => (
-                    <th key={x}>{x}</th>
+                    <th key={x}>{msg(x)}</th>
                   ),
                 )}
               </tr>
@@ -272,11 +270,11 @@ function StatsContent({
                           .navigate({ screen: "workspaces", threadId: s.id })
                       }
                     >
-                      {s.title || "Untitled chat"}
+                      {s.title || msg("Untitled chat")}
                     </button>
                   </td>
-                  <td>{s.workspace || "Unknown"}</td>
-                  <td>{s.model || "Unknown"}</td>
+                  <td>{s.workspace || msg("Unknown")}</td>
+                  <td>{s.model || msg("Unknown")}</td>
                   <td>{compact(s.tokens)}</td>
                   <td>
                     {estimate(s)}
@@ -286,7 +284,7 @@ function StatsContent({
               ))}
             </tbody>
           </table>
-          {!data.sessions.length && <p>No recent sessions in this period.</p>}
+          {!data.sessions.length && <p>{msg("No recent sessions in this period.")}</p>}
         </div>
       </section>
     </>
@@ -302,11 +300,11 @@ export function UsageStatsPane() {
   return (
     <div className="usage-stats">
       <div className="usage-filters">
-        <h3 className="mr-auto text-sm font-semibold">Usage tracking</h3>
+        <h3 className="mr-auto text-sm font-semibold">{msg("Usage tracking")}</h3>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="sm" aria-label="Usage provider" className="min-w-36 justify-between">
-              {provider ? providerName(provider) : "Overview"}
+            <Button variant="outline" size="sm" aria-label={msg("Usage provider")} className="min-w-36 justify-between">
+              {provider ? providerName(provider) : msg("Overview")}
               <ChevronDown className="ml-1 size-3.5 text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
@@ -314,7 +312,7 @@ export function UsageStatsPane() {
             <DropdownMenuRadioGroup value={provider} onValueChange={setProvider}>
               {["", "codex", "claude", "antigravity"].map((key) => (
                 <DropdownMenuRadioItem key={key} value={key} indicator="check">
-                  {key ? providerName(key) : "Overview"}
+                  {key ? providerName(key) : msg("Overview")}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
@@ -322,21 +320,21 @@ export function UsageStatsPane() {
         </DropdownMenu>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-xs" aria-label="Usage period">
+            <Button variant="ghost" size="icon-xs" aria-label={msg("Usage period")}>
               <SlidersHorizontal className="size-3.5" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
             <DropdownMenuRadioGroup value={String(days)} onValueChange={(value) => setDays(Number(value))}>
               {[7, 30, 90].map((n) => (
-                <DropdownMenuRadioItem key={n} value={String(n)} indicator="check">Last {n} days</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem key={n} value={String(n)} indicator="check">{msg("Last ")}{n}{msg(" days")}</DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
       {query.isError && <p role="alert">{query.error.message}</p>}
-      {query.isPending && <p role="status">Loading usage…</p>}
+      {query.isPending && <p role="status">{msg("Loading usage…")}</p>}
       {query.data && (
         <StatsContent
           key={provider + days}
