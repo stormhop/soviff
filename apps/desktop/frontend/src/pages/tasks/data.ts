@@ -40,7 +40,7 @@ registerJumpTaskSource({
     signal.throwIfAborted();
     const ids = scope.length
       ? scope
-      : [...useProjectsStore.getState().ids, "Linear", "Jira"];
+      : [...useProjectsStore.getState().ids, "Jira"];
     const rows = await Promise.all(
       ids.map(async (id) => {
         const provider = await queryClient.fetchQuery({

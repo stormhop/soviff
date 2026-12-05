@@ -162,7 +162,7 @@ export function TaskSourceSettings() {
   const sources = useReviewPreferences().sources;
   return (
     <>
-      {["GitHub", "GitLab", "Linear", "Jira"].map((name) => (
+      {["GitHub", "GitLab", "Jira"].map((name) => (
         <SettingRow
           key={name}
           name={name}

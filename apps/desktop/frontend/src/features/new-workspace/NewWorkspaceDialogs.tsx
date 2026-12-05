@@ -187,7 +187,7 @@ function Composer({
   const [busy, setBusy] = useState(false);
   const rows = useWorkspacesStore((s) => s.byId);
   const connections = useQueries({
-    queries: [project?.id, "Linear", "Jira"]
+    queries: [project?.id, "Jira"]
       .filter((id): id is string => Boolean(id))
       .map((id) => ({
         queryKey: ["hosted-source", id],
@@ -208,9 +208,7 @@ function Composer({
     const timer = setTimeout(() => setSearch(value.trim()), 200);
     return () => clearTimeout(timer);
   }, [value]);
-  const sourceId = ["Jira", "Linear"].includes(activeSource)
-    ? activeSource
-    : project?.id;
+  const sourceId = activeSource === "Jira" ? activeSource : project?.id;
   const items = useQuery({
     queryKey: ["workspace-source-items", sourceId, search],
     queryFn: ({ signal }) =>
@@ -382,7 +380,7 @@ function Composer({
                       : external
                         ? msg("Search ") + activeSource + msg(" or paste a URL")
                         : activeSource === "Smart"
-                          ? msg("Type a name, Linear URL, or Jira URL")
+                          ? msg("Type a name or Jira URL")
                           : msg("Type a workspace name")
                   }
                 />

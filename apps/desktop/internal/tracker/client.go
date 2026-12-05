@@ -20,7 +20,7 @@ type Account struct {
 }
 
 func Keychain(ctx context.Context, provider, op string, account Account) (Account, error) {
-	if provider != "Linear" && provider != "Jira" {
+	if provider != "Jira" {
 		return Account{}, errors.New("Unknown tracker")
 	}
 	service := "dev.hunklo.app." + strings.ToLower(provider)

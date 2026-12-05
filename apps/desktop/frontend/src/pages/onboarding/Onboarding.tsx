@@ -436,7 +436,7 @@ export function OnboardingPage() {
           /^(Authenticated|Connected)/.test(
             queries.getQueryData<string>(["hosted-login", name]) ?? "",
           ),
-        ) || Boolean(queries.getQueryData(["hosted-source", "Linear"]))
+        ) || Boolean(queries.getQueryData(["hosted-source", "Jira"]))
       );
     return true;
   }
@@ -624,7 +624,7 @@ export function OnboardingPage() {
                     name="GitLab"
                     onLogin={() => void login("GitLab")}
                   />
-                  <TrackerSettings name="Linear" />
+                  <TrackerSettings name="Jira" />
                 </div>
               ) : (
                 <AdmissionOptions

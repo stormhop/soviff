@@ -19,9 +19,8 @@ export function TrackerFields({
   change: (fields: Record<string, unknown>) => void;
 }) {
   const [values, set] = useState<Record<string, string>>({});
-  const linear = provider === "Linear";
   const options = (entityId = "", id = "") =>
-    api<Record<string, { nodes: Option[] }> & { values: Option[] }>(
+    api<{ values: Option[] }>(
       "hosted/options",
       { projectId: provider, entityId, id },
     );
@@ -32,7 +31,7 @@ export function TrackerFields({
   const types = useQuery({
     queryKey: ["jira-types", values.project],
     queryFn: () => options(values.project),
-    enabled: !linear && !!values.project,
+    enabled: !!values.project,
   });
   const fields = useQuery({
     queryKey: ["jira-fields", values.project, values.issuetype],
@@ -42,18 +41,15 @@ export function TrackerFields({
         entityId: values.project,
         id: values.issuetype,
       }),
-    enabled: !linear && !!values.issuetype,
+    enabled: !!values.issuetype,
   });
   useEffect(() => {
     const result: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(values)) {
       if (!value) continue;
       const f = fields.data?.values.find((f) => f.fieldId === key);
-      result[key] = linear
-        ? key === "priority"
-          ? Number(value)
-          : value
-        : key === "project" || key === "issuetype"
+      result[key] =
+        key === "project" || key === "issuetype"
           ? { id: value }
           : f?.schema.type === "array"
             ? value
@@ -68,7 +64,7 @@ export function TrackerFields({
                 : value;
     }
     change(result);
-  }, [values, fields.data, linear, change]);
+  }, [values, fields.data, change]);
   function select(key: string, name: string, opts: Option[] = []) {
     return (
       <label key={key}>
@@ -77,7 +73,7 @@ export function TrackerFields({
           value={values[key] ?? ""}
           onValueChange={(value) =>
             set((v) => ({
-              ...(key === "project" || key === "teamId" ? {} : v),
+              ...(key === "project" ? {} : v),
               [key]: value,
             }))
           }
@@ -95,64 +91,40 @@ export function TrackerFields({
   return (
     <>
       {error && <p role="alert">{String(error)}</p>}
-      {linear ? (
-        <>
-          {select("teamId", "Team", q.data?.teams.nodes)}
-          {select("projectId", "Project", q.data?.projects.nodes)}
-          {select(
-            "priority",
-            "Priority",
-            ["No priority", "Urgent", "High", "Normal", "Low"].map(
-              (name, i) => ({ name, id: String(i) }),
+      {select("project", "Project", q.data?.values)}
+      {select("issuetype", "Issue type", types.data?.values)}
+      {fields.isFetching && <span>{msg("Loading required Jira fields…")}</span>}
+      {fields.data?.values
+        .filter(
+          (f) =>
+            f.required &&
+            !["summary", "project", "issuetype", "description"].includes(
+              f.fieldId,
             ),
-          )}
-          {select("assigneeId", "Assignee", q.data?.users.nodes)}
-          {select(
-            "stateId",
-            "Status",
-            q.data?.workflowStates.nodes.filter(
-              (o) => o.team?.id === values.teamId,
-            ),
-          )}
-        </>
-      ) : (
-        <>
-          {select("project", "Project", q.data?.values)}
-          {select("issuetype", "Issue type", types.data?.values)}
-          {fields.isFetching && <span>{msg("Loading required Jira fields…")}</span>}
-          {fields.data?.values
-            .filter(
-              (f) =>
-                f.required &&
-                !["summary", "project", "issuetype", "description"].includes(
-                  f.fieldId,
-                ),
+        )
+        .map((f) =>
+          f.allowedValues?.length ? (
+            select(
+              f.fieldId,
+              f.name,
+              f.allowedValues.map((o) => ({
+                id: o.id,
+                name: o.name ?? o.value ?? o.id,
+              })),
             )
-            .map((f) =>
-              f.allowedValues?.length ? (
-                select(
-                  f.fieldId,
-                  f.name,
-                  f.allowedValues.map((o) => ({
-                    id: o.id,
-                    name: o.name ?? o.value ?? o.id,
-                  })),
-                )
-              ) : (
-                <label key={f.fieldId}>
-                  {f.name}
-                  <input
-                    required
-                    value={values[f.fieldId] ?? ""}
-                    onChange={(e) =>
-                      set((v) => ({ ...v, [f.fieldId]: e.target.value }))
-                    }
-                  />
-                </label>
-              ),
-            )}
-        </>
-      )}
+          ) : (
+            <label key={f.fieldId}>
+              {f.name}
+              <input
+                required
+                value={values[f.fieldId] ?? ""}
+                onChange={(e) =>
+                  set((v) => ({ ...v, [f.fieldId]: e.target.value }))
+                }
+              />
+            </label>
+          ),
+        )}
     </>
   );
 }

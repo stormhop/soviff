@@ -37,7 +37,7 @@ export const sections = [
     "Set Up",
     "integrations",
     "Integrations",
-    "GitHub CLI|GitLab CLI|Linear|Jira",
+    "GitHub CLI|GitLab CLI|Jira",
   ],
   [
     "Workflows",
@@ -57,7 +57,7 @@ export const sections = [
     "Git & Source Control",
     "Push after commit|Commit message recipe|Compare against the upstream branch|Source control group order|Mark file viewed collapses it|Branch prefix|Refresh local base|Draft by default|Open review after creation|Use pull request template|Jira key casing|GitHub API budget",
   ],
-  ["Workflows", "task-sources", "Task Sources", "GitHub|GitLab|Linear|Jira"],
+  ["Workflows", "task-sources", "Task Sources", "GitHub|GitLab|Jira"],
   [
     "Workflows",
     "terminal",
@@ -139,7 +139,7 @@ export const sectionDescriptions: Record<string, string> = {
     "Review saved cleanup rules and preview eligible workspaces.",
   onboarding: "Finish the onboarding checklist for core Hunklo workflows.",
   general: "Workspace defaults, app setup, and maintenance.",
-  integrations: "Connect GitHub, GitLab, Linear, and source-hosting services.",
+  integrations: "Connect GitHub, GitLab, Jira, and source-hosting services.",
   automations:
     "Schedule agent work and choose whether Automations appears in the sidebar.",
   "session-history": "Manage the local chat search index.",

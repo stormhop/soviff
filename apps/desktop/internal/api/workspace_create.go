@@ -165,7 +165,7 @@ func (h *Harness) newWorkspace(p model.Project, r Request) (model.Workspace, err
 		}
 	}
 	var linked *model.WorkspaceAttachment
-	if r.Source.Kind == "smart" || slices.Contains([]string{"github", "gitlab", "linear", "jira"}, r.Source.Kind) {
+	if r.Source.Kind == "smart" || slices.Contains([]string{"github", "gitlab", "jira"}, r.Source.Kind) {
 		linked = workspaces.LinkedSource(r.Source.Value)
 		if linked != nil {
 			name = linked.Identifier
@@ -180,7 +180,7 @@ func (h *Harness) newWorkspace(p model.Project, r Request) (model.Workspace, err
 	branch := r.BranchName
 	existing := false
 	switch r.Source.Kind {
-	case "", "smart", "name", "automation", "orchestration", "github", "gitlab", "linear", "jira":
+	case "", "smart", "name", "automation", "orchestration", "github", "gitlab", "jira":
 	case "branch":
 		value := r.Source.Value
 		if value == "" || strings.HasPrefix(value, "-") {
