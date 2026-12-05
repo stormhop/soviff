@@ -134,9 +134,11 @@ async function smoke() {
     assert.equal(initial.thread.workspaceId, worktree.id);
     const checkedOut = execFileSync("git", ["-C", worktree.path, "branch", "--show-current"], { encoding: "utf8" });
     assert.equal(checkedOut.trim(), worktree.branch);
-    await page.getByText("Transient provider failure for retry smoke.", { exact: true }).first().waitFor();
-    await page.getByRole("button", { name: "Retry", exact: true }).first().click();
+    await page.locator('[data-native-chat-notice="error"]').getByText(/Transient provider failure for retry smoke/).first().waitFor();
+    assert.equal(await page.getByRole("button", { name: "Retry", exact: true }).count(), 0);
+    await send("Retry this original prompt");
     await page.getByText("Retry completed with the original prompt.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /^Worked for/ }).last().click();
     await page.getByText(/prompt=Retry this original prompt/).waitFor();
 
     await configure(allowScenario);
@@ -146,8 +148,13 @@ async function smoke() {
     assert.equal(allowed.thread.id, allowThread.id);
     const approval = page.getByRole("region", { name: "Approval request" });
     await approval.waitFor();
-    await approval.getByRole("button", { name: "Always allow", exact: true }).click();
-    await page.getByText("Rule-backed command completed.", { exact: true }).waitFor();
+    const allowSnapshot = await post("thread/get", { id: allowThread.id });
+    const pendingApproval = allowSnapshot.approvals.find((item) => item.status === "pending");
+    assert.ok(pendingApproval);
+    await post("approval/respond", { id: pendingApproval.id, decision: "always" });
+    await page.getByText("Allow-rule scenario completed.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: /^Worked for/ }).last().click();
+    await page.getByText("Rule-backed command completed.", { exact: true }).waitFor().catch(async (error) => { throw Error(error.message + "\n" + await page.locator("body").ariaSnapshot()); });
     const settings = await post("settings/get");
     assert.ok(settings.permissions.rules.some((rule) => rule.pattern === "go test ./..." && rule.tool === "Bash" && rule.provider === "fake" && rule.scope === "project"));
 

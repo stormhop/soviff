@@ -224,7 +224,7 @@ async function smoke() {
     await roster.click();
     const menu = page.getByRole("region", { name: "Orchestration workers" }).first();
     await menu.locator("[data-worker-dock-row] button").first().waitFor();
-    assert.equal(await page.locator(".orch-envelope").count(), 2);
+    assert.equal(await page.locator("[data-native-chat-agent-mail]:visible").count(), 2);
     await capture("coordinator");
     await menu.getByRole("button", { name: "Actions for Build verification" }).click();
     await page.getByRole("menuitem", { name: "Worker details…" }).click();

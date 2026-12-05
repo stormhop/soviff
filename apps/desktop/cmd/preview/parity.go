@@ -21,6 +21,9 @@ const fixtureTime = "2026-12-04T10:00:00Z"
 //go:embed parity.sql
 var paritySQL string
 
+//go:embed agent_cycle.sql
+var agentCycleSQL string
+
 func prepareParity(parent string) (string, error) {
 	if parent != "" {
 		if err := os.MkdirAll(parent, 0700); err != nil {
@@ -120,7 +123,7 @@ func prepareParity(parent string) (string, error) {
 	return dir, nil
 }
 
-func seedParity(dir string) error {
+func seedParity(dir string, agentCycle bool) error {
 	conn, err := sql.Open("sqlite", filepath.Join(dir, "hunklo.db"))
 	if err != nil {
 		return err
@@ -139,6 +142,11 @@ func seedParity(dir string) error {
 	}
 	if _, err = tx.Exec(paritySQL); err != nil {
 		return err
+	}
+	if agentCycle {
+		if _, err = tx.Exec(agentCycleSQL); err != nil {
+			return err
+		}
 	}
 	return tx.Commit()
 }

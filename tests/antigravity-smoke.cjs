@@ -244,7 +244,7 @@ else if (process.argv[2] === "app-server") {
     await composer.press("Enter");
     await page
       .getByRole("region", { name: "Approval request" })
-      .getByRole("button", { name: /^Allow / })
+      .getByRole("button", { name: /^Allow(?:\s|$)/ })
       .click();
     await page
       .locator("[data-native-chat-message-author='agent']:visible", {
@@ -270,7 +270,7 @@ else if (process.argv[2] === "app-server") {
     await composer.press("Enter");
     await page
       .getByRole("region", { name: "Approval request" })
-      .getByRole("button", { name: /^Allow / })
+      .getByRole("button", { name: /^Allow(?:\s|$)/ })
       .click();
     await page
       .locator("[data-native-chat-message-author='agent']:visible", {
@@ -420,7 +420,7 @@ else if (process.argv[2] === "app-server") {
     await composer.press("Enter");
     await page
       .getByRole("region", { name: "Approval request" })
-      .getByRole("button", { name: /^Allow / })
+      .getByRole("button", { name: /^Allow(?:\s|$)/ })
       .click();
     assert.equal(
       JSON.parse(await fs.readFile(path.join(dir, "turn-options.json"), "utf8"))

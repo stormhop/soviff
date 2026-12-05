@@ -1,68 +1,77 @@
 import { useLanguage } from "../../../shared/i18n/language";
-import { currentLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
 import { providerDisplayName } from "../../../entities/provider/model/types";
 import { WorkspaceDialog } from "../../../shared/ui/ActionDialog";
-import { memo, Fragment, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import type {
   Approval,
   Attachment,
   Checkpoint,
-  CommandPayload,
   ErrorPayload,
   FileChangePayload,
   HandoffPayload,
   Item,
-  MCPToolPayload,
   MessagePayload,
   PlanPayload,
-  ReadPayload,
   ReasoningPayload,
-  SearchPayload,
   StatusPayload,
   SubagentPayload,
   Thread,
   Turn,
-  WebPayload,
-  WebSearchResult,
 } from "../../../entities/session/model/types";
 import { Icon } from "../../../shared/ui/Icon";
 import { NativeChatCardFrame } from "./NativeChatCardFrame";
 import { NativeChatUserBubble } from "./NativeChatUserBubble";
 import { NativeChatDividerRow } from "./NativeChatDividerRow";
-import { NativeChatWorkingStatus } from "./NativeChatWorkingStatus";
+import { NativeChatTurnStatus } from "./NativeChatTurnStatus";
+import { NativeChatTurnActivityLine } from "./NativeChatTurnActivityLine";
+import { NativeChatNoticeRow } from "./NativeChatNoticeRow";
+import { NativeChatAgentMailRow } from "./NativeChatAgentMailRow";
+import { NativeChatToolRun } from "./NativeChatToolRun";
+import {
+  failureNotice,
+  parseAgentMail,
+  retryNoticeText,
+  turnVerdict,
+  workedSeconds,
+} from "./lib/agent-cycle";
+import {
+  itemToToolEntries,
+  toolLineVerb,
+  toolLiveActivityText,
+  type ToolEntry,
+} from "./lib/tool-run-model";
 import {
   AlertCircle,
   Check,
   Copy,
-  ExternalLink,
   GitFork,
   Loader2,
   Pencil,
+  Play,
   ShieldCheck,
   Undo2,
   X,
 } from "lucide-react";
 import { Button } from "../../../shared/ui/WorkspaceControls";
+import { Button as ActionButton } from "../../../shared/ui/button";
+import { useWorkers } from "../../../shared/api/orchestration";
 import { AnimatedHeight } from "../../../shared/ui/AnimatedHeight";
 import { useSmoothStream } from "../../../shared/lib/smooth-stream";
 import { MarkdownContent } from "./MarkdownContent";
-import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { NativeChatTranscriptViewport } from "./NativeChatTranscriptViewport";
 import { openTurnChanges, NativeChatTurnRow } from "./NativeChatTurnRow";
-import { DiffStat } from "../../../shared/ui/DiffStat";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
+import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useShallow } from "zustand/react/shallow";
 import {
   formatDurationMs,
   formatMessageTimestamp,
-  summarizeTurnActivity,
 } from "./lib/activity-summary";
 import { isFailedTool, isTurnActivityLive } from "./lib/tool-activity";
 import "./transcript.css";
 import { NativeChatEmptyState } from "./NativeChatEmptyState";
 
-const OUTPUT_PREVIEW_LIMIT = 4000;
 const ANSI_PATTERN = /\x1b\[[0-9;]*[A-Za-z]/g;
 
 function stripAnsi(raw: string) {
@@ -162,50 +171,6 @@ function InlineDiffBlock({ diff }: { diff: string }) {
   );
 }
 
-function OutputBlock({ output, label = "Output" }: { output: string; label?: string }) {
-  const [full, setFull] = useState(false);
-  const cleaned = useMemo(() => stripAnsi(output), [output]);
-  if (!cleaned) return null;
-  const truncated = cleaned.length > OUTPUT_PREVIEW_LIMIT && !full;
-  const shown = truncated ? cleaned.slice(0, OUTPUT_PREVIEW_LIMIT) : cleaned;
-  return (
-    <details className="text-xs text-chat-foreground-faint">
-      <summary className="cursor-pointer select-none hover:text-chat-foreground">{label}</summary>
-      <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-chat-code-border bg-chat-code-surface p-2 font-mono text-[11px] text-chat-code-foreground">
-        {shown}
-      </pre>
-      {truncated && (
-        <button
-          type="button"
-          className="mt-1 text-[11px] text-chat-link hover:underline"
-          onClick={() => setFull(true)}
-        >{msg("Show full output (")}{cleaned.length.toLocaleString(currentLanguage())}{msg(" chars)")}</button>
-      )}
-    </details>
-  );
-}
-
-type ToolDisplay = {
-  id: string;
-  itemId: string;
-  status?: string;
-  verb: string;
-  liveVerb: string;
-  arg: string;
-  cwd?: string;
-  input?: string;
-  output: string;
-  diff?: string;
-  added?: number;
-  deleted?: number;
-  path?: string;
-  url?: string;
-  results?: WebSearchResult[];
-  exitCode?: number;
-  durationMs?: number;
-  kind: "edit" | "cmd" | "read" | "search" | "web" | "mcp" | "other";
-};
-
 type SubagentDisplay = {
   id: string;
   name: string;
@@ -226,8 +191,8 @@ type TimelineBlock =
   | { kind: "user"; id: string; text: string; attachments?: Attachment[]; createdAt?: string }
   | { kind: "assistant"; id: string; createdAt?: string }
   | { kind: "thinking"; id: string; summary?: string; durationMs?: number; streaming?: boolean }
-  | { kind: "tools"; label: string; liveLabel: string; icon: "pencil" | "terminal" | "search"; items: ToolDisplay[] }
-  | { kind: "tool-failure"; items: ToolDisplay[] }
+  | { kind: "tools"; items: ToolEntry[] }
+  | { kind: "tool-failure"; items: ToolEntry[] }
   | { kind: "plan"; id: string; title: string; filePath?: string; steps: Array<{ text: string; status: string }> }
   | { kind: "handoff"; id: string; from: string; to: string; summary: string }
   | {
@@ -246,197 +211,19 @@ type TimelineEntry = TimelineBlock & {
   turn?: Turn;
   after?: Checkpoint;
   activityGroupId?: string;
+  resolved?: boolean;
+  latestTurn?: boolean;
 };
-type ActivitySummaryEntry = { kind: "activity-summary"; id: string; summary: string; turn: Turn };
-type RenderEntry = TimelineEntry | ActivitySummaryEntry;
+type TurnStatusEntry = {
+  kind: "turn-status";
+  id: string;
+  turn: Turn;
+  live: boolean;
+  foldId?: string;
+};
+type RenderEntry = TimelineEntry | TurnStatusEntry;
 
-function formatMcpName(server?: string, tool?: string) {
-  const s = (server || "MCP")
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-  const t = (tool || "").replace(/[_-]+/g, " ");
-  return t ? `${s} / ${t}` : s;
-}
-
-function itemToTools(item: Item): ToolDisplay[] {
-  const payload = (item.payload || {}) as Record<string, unknown>;
-  switch (item.kind) {
-    case "file_change": {
-      const fc = payload as unknown as FileChangePayload;
-      const changes = fc.changes || [];
-      if (changes.length === 0) {
-        return [{ id: item.id, itemId: item.id, verb: msg("Edited"), liveVerb: msg("Editing"), arg: "workspace", output: "", kind: "edit" }];
-      }
-      return changes.map((ch, idx) => {
-        const diff = ch.diff || "";
-        let added = ch.added || 0;
-        let deleted = ch.deleted || 0;
-        if (!added && !deleted && diff) {
-          for (const line of diff.split("\n")) {
-            if (line.startsWith("+") && !line.startsWith("+++")) added++;
-            else if (line.startsWith("-") && !line.startsWith("---")) deleted++;
-          }
-        }
-        return {
-          id: `${item.id}:${idx}`,
-          itemId: item.id,
-          verb: ch.kind === "add" ? msg("Added") : ch.kind === "delete" ? msg("Deleted") : msg("Edited"),
-          liveVerb: ch.kind === "add" ? msg("Adding") : ch.kind === "delete" ? msg("Deleting") : msg("Editing"),
-          arg: ch.path || ch.kind,
-          output: "",
-          diff,
-          added,
-          deleted,
-          path: ch.path || undefined,
-          kind: "edit",
-        };
-      });
-    }
-    case "command": {
-      const cmd = payload as unknown as CommandPayload;
-      return [
-        {
-          id: item.id,
-          itemId: item.id,
-          verb: msg("Ran"),
-          liveVerb: msg("Running"),
-          arg: cmd.command || "",
-          cwd: cmd.cwd,
-          output: cmd.output || "",
-          exitCode: cmd.exitCode,
-          durationMs: cmd.durationMs,
-          kind: "cmd",
-        },
-      ];
-    }
-    case "read": {
-      const rd = payload as unknown as ReadPayload;
-      return [
-        {
-          id: item.id,
-          itemId: item.id,
-          verb: msg("Read"),
-          liveVerb: msg("Reading"),
-          arg: rd.path || "",
-          output: rd.output || rd.summary || "",
-          path: rd.path || undefined,
-          durationMs: rd.durationMs,
-          kind: "read",
-        },
-      ];
-    }
-    case "search": {
-      const sr = payload as unknown as SearchPayload;
-      return [
-        {
-          id: item.id,
-          itemId: item.id,
-          verb: msg("Searched"),
-          liveVerb: msg("Searching"),
-          arg: [sr.query, sr.path].filter(Boolean).join(" "),
-          output: sr.output || "",
-          durationMs: sr.durationMs,
-          kind: "search",
-        },
-      ];
-    }
-    case "mcp_tool": {
-      const mcp = payload as unknown as MCPToolPayload;
-      return [
-        {
-          id: item.id,
-          itemId: item.id,
-          verb: formatMcpName(mcp.server, mcp.tool),
-          liveVerb: formatMcpName(mcp.server, mcp.tool),
-          arg: "",
-          input: mcp.input || "",
-          output: mcp.output || "",
-          durationMs: mcp.durationMs,
-          kind: "mcp",
-        },
-      ];
-    }
-    case "web": {
-      const web = payload as unknown as WebPayload;
-      return [
-        {
-          id: item.id,
-          itemId: item.id,
-          verb: web.url ? msg("Fetched") : msg("Searched web"),
-          liveVerb: web.url ? msg("Fetching") : msg("Searching web"),
-          arg: web.url || web.query || "",
-          url: web.url || undefined,
-          results: web.results,
-          output: web.output || "",
-          durationMs: web.durationMs,
-          kind: "web",
-        },
-      ];
-    }
-    default:
-      return [
-        {
-          id: item.id,
-          itemId: item.id,
-          verb: item.kind,
-          liveVerb: item.kind,
-          arg: "",
-          output: "",
-          kind: "other",
-        },
-      ];
-  }
-}
-
-function summarizeTools(items: ToolDisplay[]): {
-  label: string;
-  liveLabel: string;
-  icon: "pencil" | "terminal" | "search";
-} {
-  const edits = items.filter((p) => p.kind === "edit");
-  const cmds = items.filter((p) => p.kind === "cmd");
-  const reads = items.filter((p) => p.kind === "read");
-  const searches = items.filter((p) => p.kind === "search" || p.kind === "web");
-  const mcps = items.filter((p) => p.kind === "mcp");
-
-  const active = items.find((i) => i.status === "in_progress") || items[items.length - 1];
-  const shortArg = active?.arg ? (active.arg.length > 46 ? `${active.arg.slice(0, 44)}…` : active.arg) : "";
-  const liveLabel = active ? `${active.liveVerb}${shortArg ? ` ${shortArg}` : ""}` : msg("Working…");
-
-  if (items.length === 1) {
-    const only = items[0];
-    const target = only.arg ? (only.arg.length > 48 ? `${only.arg.slice(0, 46)}…` : only.arg) : "";
-    const icon = only.kind === "edit" ? "pencil" : only.kind === "cmd" ? "terminal" : "search";
-    return {
-      label: target ? `${only.verb} ${target}` : only.verb,
-      liveLabel,
-      icon,
-    };
-  }
-
-  const clauses: string[] = [];
-  if (edits.length > 0) {
-    const uniqueFiles = new Set(edits.map((e) => e.arg).filter(Boolean)).size || edits.length;
-    clauses.push(msg("Edited {{count}} files", { count: uniqueFiles, defaultValue_one: "Edited {{count}} file" }));
-  }
-  if (cmds.length > 0) {
-    clauses.push(msg("ran {{count}} commands", { count: cmds.length, defaultValue_one: "ran {{count}} command" }));
-  }
-  if (reads.length > 0) {
-    clauses.push(msg("read {{count}} files", { count: reads.length, defaultValue_one: "read {{count}} file" }));
-  }
-  if (searches.length > 0) {
-    clauses.push(msg("searched {{count}} times", { count: searches.length, defaultValue_one: "searched {{count}} time" }));
-  }
-  if (mcps.length > 0) {
-    clauses.push(msg("called {{count}} tools", { count: mcps.length, defaultValue_one: "called {{count}} tool" }));
-  }
-  const joined = clauses.length
-    ? clauses[0].charAt(0).toUpperCase() + clauses[0].slice(1) + (clauses.length > 1 ? msg(" and ") + clauses.slice(1).join(", ") : "")
-    : msg("Explored {{count}} steps", { count: items.length });
-  const icon = edits.length > 0 ? "pencil" : cmds.length >= items.length / 2 ? "terminal" : "search";
-  return { label: joined, liveLabel, icon };
-}
+const FOLDED_KINDS = new Set(["thinking", "tools", "tool-failure", "assistant", "status"]);
 
 function parseSubagent(item: Item): SubagentDisplay {
   const raw = (item.payload || {}) as SubagentPayload & {
@@ -522,7 +309,7 @@ function buildBlocks(items: Item[], approvals: Approval[]): TimelineBlock[] {
         kind: "error",
         id: it.id,
         turnId: it.turnId,
-        text: err.message || "Run failed",
+        text: err.message || "",
         code: err.code,
         failureKind: err.failureKind,
         resetAt: err.resetAt,
@@ -551,7 +338,7 @@ function buildBlocks(items: Item[], approvals: Approval[]): TimelineBlock[] {
     } else if (it.kind === "checkpoint" || it.kind === "approval") {
       continue;
     } else {
-      const toolEntries = itemToTools(it).map((tool) => ({ ...tool, status: it.status }));
+      const toolEntries = itemToToolEntries(it);
       const failures = toolEntries.filter(isFailedTool);
       const successes = toolEntries.filter((tool) => !isFailedTool(tool));
       if (failures.length) blocks.push({ kind: "tool-failure", items: failures });
@@ -559,19 +346,8 @@ function buildBlocks(items: Item[], approvals: Approval[]): TimelineBlock[] {
         const prev = blocks[blocks.length - 1];
         if (prev && prev.kind === "tools") {
           prev.items.push(...successes);
-          const s = summarizeTools(prev.items);
-          prev.label = s.label;
-          prev.liveLabel = s.liveLabel;
-          prev.icon = s.icon;
         } else {
-          const s = summarizeTools(successes);
-          blocks.push({
-            kind: "tools",
-            label: s.label,
-            liveLabel: s.liveLabel,
-            icon: s.icon,
-            items: successes,
-          });
+          blocks.push({ kind: "tools", items: successes });
         }
       }
     }
@@ -588,29 +364,6 @@ const StreamText = memo(function StreamText({ id, reasoning }: { id: string; rea
   return <MarkdownContent text={displayed} itemId={id} />;
 });
 
-const LiveCommandOutput = memo(function LiveCommandOutput({
-  itemId,
-  fallback,
-}: {
-  itemId: string;
-  fallback: string;
-}) {
-  const liveOutput = useThreadsStore(
-    (s) => (s.itemsById[itemId]?.payload as CommandPayload | undefined)?.output,
-  );
-  return <OutputBlock output={liveOutput ?? fallback} />;
-});
-
-function errorHeading(code?: string, failureKind?: string) {
-  if (code === "checkpoint_failed") return msg("Checkpoint could not be saved");
-  if (code === "usage_limit" || failureKind === "usageLimitReached") return msg("Usage limit reached");
-  if (code === "auth_required" || failureKind === "notSignedIn") return msg("Sign-in required");
-  if (code === "context_full" || failureKind === "contextFull") return msg("Context window full");
-  if (code === "cli_missing" || failureKind === "cliMissing") return msg("Coding agent CLI not found");
-  if (code === "provider_exited" || failureKind === "providerExited") return msg("Agent exited unexpectedly");
-  return msg("Run stopped with an error");
-}
-
 type NativeChatMessageListProps = {
   thread: Thread | null;
   readOnly?: boolean;
@@ -625,9 +378,10 @@ type NativeChatMessageListProps = {
   loadError?: string;
   onRetryLoad?: () => void;
   onOpenFile: (path: string) => void;
-  onRetry: (turnId: string) => void;
+  onContinue?: () => void;
   onSetup?: () => void;
   agent?: string;
+  stopping?: boolean;
 };
 
 export const NativeChatMessageList = memo(function NativeChatMessageList({
@@ -644,12 +398,14 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
   onHistory,
   onEditPrompt,
   onOpenFile,
-  onRetry,
+  onContinue,
   onSetup,
   agent = "the agent",
+  stopping = false,
 }: NativeChatMessageListProps) {
   const language = useLanguage();
-  const autoContinue = useSettingsStore((s) => s.settings.chatAutoContinue);
+  const turnDiffSummaryHidden = useWorkspaceStore((s) => s.turnDiffSummaryHidden);
+  const { data: workers = [] } = useWorkers();
   const structure = useThreadsStore(
     useShallow((s) =>
       (s.itemIdsByThread[thread?.id || ""] || []).map((id) => {
@@ -697,11 +453,9 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
       group.push(item);
       byTurn.set(item.turnId, group);
     }
-    for (const [i, turn] of turns.entries()) {
-      if (turn.status === "reverted") {
-        byTurn.delete(turn.id);
-        continue;
-      }
+    const liveTurns = turns.filter((turn) => turn.status !== "reverted");
+    const lastCompleted = liveTurns.reduce((n, turn, index) => (turn.status === "completed" ? index : n), -1);
+    for (const [i, turn] of liveTurns.entries()) {
       const turnItems = byTurn.get(turn.id) || [];
       const after = checkpoints.find((cp) => cp.turnId === turn.id && cp.phase === "after");
       const firstPrompt = turnItems.find((it) => it.kind === "user_message")?.id;
@@ -709,62 +463,57 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
         .slice()
         .reverse()
         .find((it) => it.kind === "assistant_message")?.id;
-      const turnBlocks = buildBlocks(
+      const hasInProgressItem = turnItems.some((item) => item.status === "in_progress");
+      const latestTurn = i === liveTurns.length - 1;
+      const liveActivity = isTurnActivityLive(turn.status, running, latestTurn, hasInProgressItem);
+      const turnBlocks: TimelineEntry[] = buildBlocks(
         turnItems,
         approvals.filter((a) => a.turnId === turn.id),
-      ).map((block) => ({
-        ...block,
+      )
+        .filter((block) => !(liveActivity && latestTurn && block.kind === "thinking" && block.streaming))
+        .filter(
+          (block) =>
+            block.kind !== "error" ||
+            !failureNotice({ agent, code: block.code, failureKind: block.failureKind }).hidden,
+        )
+        .map((block) => ({
+          ...block,
+          turn,
+          after,
+          latestTurn,
+          resolved: block.kind === "error" && i < lastCompleted,
+          historyAction: "id" in block && (block.id === firstPrompt || block.id === lastResponse),
+        }));
+      let answer = -1;
+      for (let b = turnBlocks.length - 1; b >= 0; b--) {
+        if (turnBlocks[b].kind === "assistant" || turnBlocks[b].kind === "error") {
+          answer = b;
+          break;
+        }
+      }
+      const folding = !liveActivity && turnBlocks.some((block, b) => b !== answer && FOLDED_KINDS.has(block.kind));
+      const foldId = folding ? `turn-fold-${turn.id}` : undefined;
+      const statusEntry: TurnStatusEntry = {
+        kind: "turn-status",
+        id: "turn-status-" + turn.id,
         turn,
-        after,
-        historyAction: "id" in block && (block.id === firstPrompt || block.id === lastResponse),
-      }));
-      const activityBlocks = turnBlocks.filter(
-        (block) => block.kind === "thinking" || block.kind === "tools",
-      );
-      const hasInProgressItem = turnItems.some((item) => item.status === "in_progress");
-      const liveActivity = isTurnActivityLive(
-        turn.status,
-        running,
-        i === turns.length - 1,
-        hasInProgressItem,
-      );
-      if (activityBlocks.length && !liveActivity) {
-        const counts = { cmds: 0, edits: 0, reads: 0, searches: 0, mcp: 0, web: 0 };
-        for (const block of turnBlocks) {
-          if (block.kind === "tools" || block.kind === "tool-failure") {
-            for (const item of block.items) {
-              if (item.kind === "cmd") counts.cmds++;
-              else if (item.kind === "edit") counts.edits++;
-              else if (item.kind === "read") counts.reads++;
-              else if (item.kind === "search") counts.searches++;
-              else if (item.kind === "mcp") counts.mcp++;
-              else if (item.kind === "web") counts.web++;
-            }
-          }
-        }
-        const activityGroupId = `activity-${turn.id}`;
-        let summaryInserted = false;
-        for (const block of turnBlocks) {
-          if (block.kind === "thinking" || block.kind === "tools") {
-            if (!summaryInserted) {
-              ordered.push({
-                kind: "activity-summary",
-                id: activityGroupId,
-                summary: summarizeTurnActivity(turn.startedAt, turn.endedAt, turn.status, counts),
-                turn,
-              });
-              summaryInserted = true;
-            }
-            ordered.push({ ...block, activityGroupId });
-          } else {
-            ordered.push(block);
-          }
-        }
-      } else {
-        ordered.push(...turnBlocks);
+        live: liveActivity,
+        foldId,
+      };
+      const promptIndex = turnBlocks.findIndex((block) => block.kind === "user");
+      if (promptIndex < 0) ordered.push(statusEntry);
+      for (const [b, block] of turnBlocks.entries()) {
+        ordered.push(foldId && b !== answer && FOLDED_KINDS.has(block.kind) ? { ...block, activityGroupId: foldId } : block);
+        if (b === promptIndex) ordered.push(statusEntry);
       }
       byTurn.delete(turn.id);
-      if (after?.files?.length && turn.endedAt && turn.status !== "running" && turn.status !== "in_progress") {
+      if (
+        !turnDiffSummaryHidden &&
+        after?.files?.length &&
+        turn.endedAt &&
+        turn.status !== "running" &&
+        turn.status !== "in_progress"
+      ) {
         ordered.push({
           kind: "turn",
           id: "turn-" + turn.id,
@@ -772,6 +521,9 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
           after,
         });
       }
+    }
+    for (const turn of turns) {
+      if (turn.status === "reverted") byTurn.delete(turn.id);
     }
     for (const [id, group] of byTurn) {
       ordered.push(
@@ -782,7 +534,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
       );
     }
     return ordered;
-  }, [language, items, approvals, checkpoints, turns, running]);
+  }, [language, items, approvals, checkpoints, turns, running, agent, turnDiffSummaryHidden]);
 
   const pendingApprovals = useMemo(
     () => approvals.filter((a) => a.status === "pending"),
@@ -791,17 +543,22 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
 
   const liveStatusInfo = useMemo(() => {
     const activeTurn = turns.at(-1);
-    const inProgress = [...items].reverse().find((it) => it.status === "in_progress");
+    const turnItems = activeTurn ? items.filter((it) => it.turnId === activeTurn.id) : [];
+    const inProgress = [...turnItems].reverse().find((it) => it.status === "in_progress");
     let liveLabel = "";
+    let reasoningId: string | undefined;
     if (inProgress) {
-      if (inProgress.kind === "reasoning") liveLabel = msg("Reasoning");
+      if (inProgress.kind === "reasoning") reasoningId = inProgress.id;
       else if (inProgress.kind !== "assistant_message") {
-        const tools = itemToTools(inProgress);
-        if (tools[0]) liveLabel = summarizeTools(tools).liveLabel;
+        const tools = itemToToolEntries(inProgress);
+        if (tools[0]) liveLabel = toolLiveActivityText(tools[0]);
       }
     }
-    return { startedAt: activeTurn?.startedAt, liveLabel };
+    return { liveLabel, reasoningId };
   }, [language, turns, items]);
+  const [reasoningOpen, setReasoningOpen] = useState(false);
+
+  const workerByThread = useMemo(() => new Map(workers.map((w) => [w.threadId, w])), [workers]);
 
   function isFoldOpen(key: string, defaultOpen: boolean) {
     return key in folds ? folds[key] : defaultOpen;
@@ -920,7 +677,36 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
             );
           }
 
+          if (block.kind === "turn-status") {
+            const turn = block.turn;
+            const worked = block.live ? null : workedSeconds(turn.startedAt, turn.endedAt);
+            if (!block.live && worked == null) return null;
+            const foldId = block.foldId;
+            return (
+              <NativeChatTurnStatus
+                startedAt={turn.startedAt}
+                workedSeconds={worked}
+                verdict={turnVerdict(turn.status)}
+                expanded={foldId ? searching || isFoldOpen(foldId, false) : false}
+                onToggleExpanded={foldId ? () => toggleFold(foldId, false) : undefined}
+              />
+            );
+          }
+
+          if (!searching && block.activityGroupId && !isFoldOpen(block.activityGroupId, false)) {
+            return null;
+          }
+
           if (block.kind === "status") {
+            if (block.statusKind === "retry") {
+              return (
+                <NativeChatNoticeRow
+                  tone="warning"
+                  messageId={block.id}
+                  text={retryNoticeText(agent, block.detail)}
+                />
+              );
+            }
             return (
               <NativeChatDividerRow
                 label={block.detail ? `${block.text} · ${block.detail}` : block.text}
@@ -934,30 +720,6 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
                 {block.text}
               </div>
             );
-          }
-
-          if (block.kind === "activity-summary") {
-            const open = isFoldOpen(block.id, false);
-            return (
-              <button
-                key={block.id}
-                type="button"
-                className="group flex w-fit items-center gap-1.5 rounded-md py-0.5 text-xs text-chat-foreground-faint hover:text-chat-foreground"
-                aria-expanded={open}
-                onClick={() => toggleFold(block.id, false)}
-              >
-                <span>{block.summary}</span>
-                <Icon
-                  name="chevRight"
-                  size={12}
-                  className={open ? "rotate-90 transition-transform" : "transition-transform"}
-                />
-              </button>
-            );
-          }
-
-          if (!searching && block.activityGroupId && !isFoldOpen(block.activityGroupId, false)) {
-            return null;
           }
 
           const foldKey = rows[idx].key;
@@ -1004,31 +766,37 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
           }
 
           if (block.kind === "turn") {
+            if (!block.turn) return null;
+            const patches: Record<string, React.ReactNode> = {};
+            for (const it of items) {
+              if (it.turnId !== block.turn.id || it.kind !== "file_change") continue;
+              for (const change of ((it.payload || {}) as FileChangePayload).changes || []) {
+                if (change.path && change.diff) patches[change.path] = <InlineDiffBlock diff={change.diff} />;
+              }
+            }
             return (
-              block.turn && (
-                <NativeChatTurnRow
-                  thread={thread}
-                  turn={block.turn}
-                  after={block.after}
-                />
-              )
+              <NativeChatTurnRow
+                thread={thread}
+                turn={block.turn}
+                after={block.after}
+                patches={patches}
+              />
             );
           }
 
           if (block.kind === "user") {
-            if (block.text.startsWith("[Hunklo mail · ")) {
-              const [header, ...body] = block.text.split("\n");
-              const [, kind, subject] = /^\[Hunklo mail · ([^\]]+)\] (.*)$/.exec(header) ?? [];
+            const mail = parseAgentMail(block.text);
+            if (mail) {
+              const sender = workerByThread.get(mail.from);
+              const senderThread = useThreadsStore.getState().threadsById[mail.from];
               return (
-                <details className="orch-card orch-envelope">
-                  <summary>
-                    <span className="orch-mail-kind">
-                      {kind === "worker_done" ? msg("Worker report") : kind || msg("Mail")}
-                    </span>{" "}
-                    {subject}
-                  </summary>
-                  <MarkdownContent text={body.join("\n")} itemId={block.id} />
-                </details>
+                <NativeChatAgentMailRow
+                  mail={mail}
+                  itemId={block.id}
+                  senderName={sender?.title || senderThread?.title}
+                  senderAgent={sender?.agent || senderThread?.provider}
+                  forceOpen={searching}
+                />
               );
             }
             const ctxSplit = block.text.split("\n\n--- Current review context ---\n");
@@ -1160,187 +928,63 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
           }
 
           if (block.kind === "tools") {
-            const hasLiveItem = block.items.some((item) => item.status === "in_progress");
-            const hasEdits = block.items.some((item) => item.kind === "edit");
             const open = searching || isFoldOpen(foldKey, false);
-            let totalAdd = 0;
-            let totalDel = 0;
-            for (const it of block.items) {
-              if (it.kind === "edit") {
-                totalAdd += it.added || 0;
-                totalDel += it.deleted || 0;
-              }
-            }
-            if (hasEdits && totalAdd === 0 && totalDel === 0 && block.after?.files?.length) {
-              const seen = new Set<string>();
-              for (const it of block.items) {
-                if (it.kind === "edit" && it.path && !seen.has(it.path)) {
-                  seen.add(it.path);
-                  const f = block.after.files.find((x) => x.path === it.path);
-                  if (f) {
-                    totalAdd += f.added || 0;
-                    totalDel += f.deleted || 0;
-                  }
-                }
-              }
-            }
             return (
-              <div key={idx} className="min-w-0">
-                <button
-                  type="button"
-                  data-native-chat-disclosure
-                  data-native-chat-tool-run-state={hasLiveItem ? "live" : "settled"}
-                  className="group flex min-h-6 min-w-0 items-center gap-1.5 rounded-md py-0.5 text-left text-sm leading-relaxed text-chat-foreground-faint hover:text-chat-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-expanded={open}
-                  onClick={() => toggleFold(foldKey, false)}
-                >
-                  <Icon name={block.icon} size={14} />
-                  <span className={hasLiveItem ? "shimmer text-chat-foreground" : ""}>
-                    {hasLiveItem ? block.liveLabel : block.label}
-                  </span>
-                  {hasEdits && (totalAdd > 0 || totalDel > 0) && (
-                    <DiffStat added={totalAdd} deleted={totalDel} />
-                  )}
-                  <Icon
-                    name="chevRight"
-                    size={12}
-                    className={open ? "rotate-90 transition-transform" : "transition-transform"}
-                  />
-                </button>
-                <AnimatedHeight open={open}>
-                  <div className="mt-1 ml-1.5 flex min-w-0 flex-col gap-1.5 border-l border-chat-code-border pl-3">
-                    {block.items.map((item) => {
-                      const canReview =
-                        item.kind === "edit" &&
-                        !!block.turn &&
-                        ["before", "after"].every((phase) =>
-                          checkpoints.some(
-                            (cp) => cp.turnId === block.turn?.id && cp.phase === phase && cp.commit,
-                          ),
-                        );
-                      const isLiveItem = item.status === "in_progress";
-                      const dur = formatDurationMs(item.durationMs);
-                      return (
-                        <Fragment key={item.id}>
-                          <div className="flex min-w-0 items-baseline gap-2 text-xs">
-                            <span className={`shrink-0 text-chat-foreground-faint ${isLiveItem ? "shimmer" : ""}`}>
-                              {isLiveItem ? item.liveVerb : item.verb}
-                            </span>
-                            {item.path ? (
-                              <button
-                                type="button"
-                                className="min-w-0 truncate text-left font-mono text-chat-foreground hover:text-chat-link hover:underline"
-                                onClick={() => {
-                                  if (canReview && block.turn && thread) {
-                                    openTurnChanges(thread, block.turn.id, item.path);
-                                  } else if (item.path) {
-                                    onOpenFile(item.path);
-                                  }
-                                }}
-                              >
-                                {item.arg}
-                              </button>
-                            ) : item.url ? (
-                              <a
-                                href={item.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="flex min-w-0 items-center gap-1 truncate font-mono text-chat-link hover:underline"
-                              >
-                                <span className="truncate">{item.arg}</span>
-                                <ExternalLink className="size-3 shrink-0" />
-                              </a>
-                            ) : item.arg ? (
-                              <span className="min-w-0 truncate font-mono text-chat-foreground">
-                                {item.arg}
-                              </span>
-                            ) : null}
-                            {item.kind === "edit" && ((item.added || 0) > 0 || (item.deleted || 0) > 0) && (
-                              <DiffStat added={item.added || 0} deleted={item.deleted || 0} />
-                            )}
-                            <span className="ml-auto flex shrink-0 items-center gap-2 text-[11px] tabular-nums text-chat-foreground-faint">
-                              {item.exitCode !== undefined && (
-                                <span className={item.exitCode !== 0 ? "text-destructive" : ""}>{msg("exit ")}{item.exitCode}
-                                </span>
-                              )}
-                              {dur && <span>{dur}</span>}
-                              {item.path && (
-                                <button
-                                  type="button"
-                                  className="hover:text-chat-foreground"
-                                  onClick={() => {
-                                    if (canReview && block.turn && thread) {
-                                      openTurnChanges(thread, block.turn.id, item.path);
-                                    } else if (item.path) {
-                                      onOpenFile(item.path);
-                                    }
-                                  }}
-                                >
-                                  {canReview ? msg("Open diff") : msg("Open file")}
-                                </button>
-                              )}
-                            </span>
-                          </div>
-                          {item.cwd && item.kind === "cmd" && (
-                            <div className="truncate font-mono text-[10px] text-chat-foreground-faint/80">
-                              {item.cwd}
-                            </div>
-                          )}
-                          {item.diff && <InlineDiffBlock diff={item.diff} />}
-                          {item.results && item.results.length > 0 && (
-                            <ul className="space-y-0.5 text-xs">
-                              {item.results.map((res, ri) => (
-                                <li key={ri} className="truncate">
-                                  <a
-                                    href={res.url}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="text-chat-link hover:underline"
-                                  >
-                                    {res.title || res.url}
-                                  </a>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                          {item.input && <OutputBlock output={item.input} label={msg("Input")} />}
-                          {item.kind === "cmd" && isLiveItem ? (
-                            <LiveCommandOutput itemId={item.itemId} fallback={item.output} />
-                          ) : (
-                            item.output && <OutputBlock output={item.output} />
-                          )}
-                        </Fragment>
-                      );
-                    })}
-                  </div>
-                </AnimatedHeight>
-              </div>
+              <NativeChatToolRun
+                key={idx}
+                items={block.items}
+                open={open}
+                forceLineOpen={searching}
+                onToggle={() => toggleFold(foldKey, false)}
+                onOpenPath={(item) => {
+                  if (!item.path) return;
+                  const canReview =
+                    item.category === "fileChange" &&
+                    !!block.turn &&
+                    ["before", "after"].every((phase) =>
+                      checkpoints.some(
+                        (cp) => cp.turnId === block.turn?.id && cp.phase === phase && cp.commit,
+                      ),
+                    );
+                  if (canReview && block.turn && thread) {
+                    openTurnChanges(thread, block.turn.id, item.path);
+                  } else {
+                    onOpenFile(item.path);
+                  }
+                }}
+                renderDiff={(diff) => <InlineDiffBlock diff={diff} />}
+              />
             );
           }
 
           if (block.kind === "tool-failure") {
             return (
               <div role="alert" className="flex flex-col gap-2">
-                {block.items.map((item) => (
-                  <NativeChatCardFrame
-                    key={item.id}
-                    avatar={<AlertCircle className="size-4 text-destructive" />}
-                    heading={msg("Tool failed")}
-                    title={item.arg ? `${item.verb}: ${item.arg}` : item.verb}
-                  >
-                    <div className="flex flex-col gap-1.5">
-                      {item.exitCode !== undefined && (
-                        <span className="text-xs font-medium text-destructive">{msg("Exit code ")}{item.exitCode}
-                        </span>
-                      )}
-                      {item.output && (
-                        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-chat-code-surface p-2 font-mono text-xs">
-                          {stripAnsi(item.output)}
-                        </pre>
-                      )}
-                    </div>
-                  </NativeChatCardFrame>
-                ))}
+                {block.items.map((item) => {
+                  const verb = toolLineVerb(item);
+                  return (
+                    <NativeChatCardFrame
+                      key={item.id}
+                      avatar={<AlertCircle className="size-4 text-destructive" />}
+                      heading={msg("Tool failed")}
+                      title={item.arg ? `${verb}: ${item.arg}` : verb}
+                    >
+                      <div className="flex flex-col gap-1.5">
+                        {item.exitCode !== undefined && (
+                          <span className="text-xs font-medium text-destructive">
+                            {msg("Exit code ")}
+                            {item.exitCode}
+                          </span>
+                        )}
+                        {item.output && (
+                          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-chat-code-surface p-2 font-mono text-xs">
+                            {stripAnsi(item.output)}
+                          </pre>
+                        )}
+                      </div>
+                    </NativeChatCardFrame>
+                  );
+                })}
               </div>
             );
           }
@@ -1404,38 +1048,45 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
           }
 
           if (block.kind === "error") {
-            const checkpointFailed = block.code === "checkpoint_failed";
-            const isAuth = block.code === "auth_required" || block.failureKind === "notSignedIn";
+            const notice = failureNotice({
+              agent,
+              code: block.code,
+              failureKind: block.failureKind,
+              message: block.text,
+              details: block.details,
+              model: thread?.model,
+            });
+            const resolved = Boolean(notice.setup && block.resolved);
+            const offerContinue =
+              notice.canContinue && !readOnly && !running && block.latestTurn && Boolean(onContinue);
             return (
-              <NativeChatCardFrame
-                avatar={<AlertCircle className="size-4 text-destructive" />}
-                title={errorHeading(block.code, block.failureKind)}
-                footer={
-                  <div className="flex flex-wrap items-center gap-2">
-                    {!readOnly && !checkpointFailed && block.code !== "rewind_failed" && (
-                      <Button size="sm" disabled={running} onClick={() => onRetry(block.turnId)}>{msg("Retry")}</Button>
-                    )}
-                    {isAuth && onSetup && (
-                      <Button size="sm" variant="outline" onClick={onSetup}>{msg("Sign in / Configure")}</Button>
-                    )}
-                    <CopyButton text={[block.text, block.details].filter(Boolean).join("\n")} label={msg("Copy error")} />
-                  </div>
+              <NativeChatNoticeRow
+                tone="error"
+                messageId={block.id}
+                text={notice.text}
+                detail={notice.detail}
+                resolved={resolved}
+                action={
+                  offerContinue ? (
+                    <ActionButton type="button" size="xs" onClick={onContinue}>
+                      <Play />
+                      {msg("Continue")}
+                    </ActionButton>
+                  ) : null
                 }
-              >
-                <p className="text-xs text-chat-foreground">{block.text}</p>
-                {autoContinue &&
-                  block.code === "usage_limit" &&
-                  block.resetAt &&
-                  Date.parse(block.resetAt) > now && (
-                    <p className="mt-1 text-xs text-chat-foreground-faint">{msg("Hunklo will retry at")}{" "}
-                      {new Date(block.resetAt).toLocaleTimeString(currentLanguage(), {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </p>
-                  )}
-                {block.details && <OutputBlock output={block.details} label={msg("Details")} />}
-              </NativeChatCardFrame>
+                footer={
+                  notice.setup && onSetup && !readOnly && !resolved ? (
+                    <ActionButton
+                      type="button"
+                      size="lg"
+                      className="h-auto min-h-10 max-w-full whitespace-normal"
+                      onClick={onSetup}
+                    >
+                      {notice.setup === "sign-in" ? msg("Sign in") : msg("Install")}
+                    </ActionButton>
+                  ) : null
+                }
+              />
             );
           }
 
@@ -1474,10 +1125,20 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
         }}
       >
         {running && pendingApprovals.length === 0 && (
-          <NativeChatWorkingStatus
-            startedAt={liveStatusInfo.startedAt}
-            liveLabel={liveStatusInfo.liveLabel}
-          />
+          <div className="mt-5">
+            <NativeChatTurnActivityLine
+              activityText={liveStatusInfo.liveLabel}
+              thinking={Boolean(liveStatusInfo.reasoningId)}
+              stopping={stopping}
+              open={reasoningOpen}
+              onOpenChange={setReasoningOpen}
+              reasoning={
+                liveStatusInfo.reasoningId ? (
+                  <StreamText id={liveStatusInfo.reasoningId} reasoning />
+                ) : undefined
+              }
+            />
+          </div>
         )}
       </NativeChatTranscriptViewport>
 

@@ -49,6 +49,7 @@ type WorkspaceState = {
   dockWidth: number;
   treeWidth: number;
   commitOpen: boolean;
+  turnDiffSummaryHidden: boolean;
   paletteOpen: boolean;
   revisionsOpen: boolean;
   toast: string;
@@ -75,6 +76,7 @@ type WorkspaceState = {
   setTreeWidth: (w: number) => void;
   setCommitOpen: (v: boolean) => void;
   toggleCommitOpen: () => void;
+  setTurnDiffSummaryHidden: (v: boolean) => void;
   setPaletteOpen: (v: boolean) => void;
   togglePalette: () => void;
   setRevisionsOpen: (v: boolean) => void;
@@ -98,6 +100,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   dockWidth: Number(readStorage("hk-dock-w")) || 350,
   treeWidth: Number(readStorage("hk-tree-w")) || 280,
   commitOpen: readCommitPanel(),
+  turnDiffSummaryHidden: readStorage("hk-hide-turn-diff") === "true",
   paletteOpen: false,
   revisionsOpen: false,
   toast: "",
@@ -150,6 +153,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const next = !get().commitOpen;
     writeStorage(commitPanelKey(), String(next));
     set({ commitOpen: next });
+  },
+  setTurnDiffSummaryHidden: (turnDiffSummaryHidden) => {
+    writeStorage("hk-hide-turn-diff", String(turnDiffSummaryHidden));
+    set({ turnDiffSummaryHidden });
   },
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   togglePalette: () => set((state) => ({ paletteOpen: !state.paletteOpen })),

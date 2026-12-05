@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import {
+  activeTurnLabel,
+  activeTurnLabelText,
+  agentMailLead,
+  failureNotice,
+  formatTurnDuration,
+  parseAgentMail,
+  retryNoticeText,
+  turnStatusLabel,
+  turnVerdict,
+  workedSeconds,
+} from "./agent-cycle";
+
+describe("turn status", () => {
+  it("formats durations like Orca", () => {
+    expect(formatTurnDuration(9)).toBe("9s");
+    expect(formatTurnDuration(62)).toBe("1m 2s");
+    expect(formatTurnDuration(3725)).toBe("1h 2m 5s");
+  });
+
+  it("labels running and settled turns by how they ended", () => {
+    expect(turnStatusLabel(null, 12)).toBe("Working for 12s");
+    expect(turnStatusLabel(83, 0, turnVerdict("completed"))).toBe("Worked for 1m 23s");
+    expect(turnStatusLabel(5, 0, turnVerdict("stopped"))).toBe("Interrupted after 5s");
+    expect(turnStatusLabel(3, 0, turnVerdict("failed"))).toBe("Failed after 3s");
+    expect(turnStatusLabel(3, 0, turnVerdict("paused"))).toBe("Failed after 3s");
+  });
+
+  it("measures settled turns and ignores a missing end", () => {
+    expect(workedSeconds("2026-12-06T10:00:00Z", "2026-12-06T10:01:02Z")).toBe(62);
+    expect(workedSeconds("2026-12-06T10:00:00Z", "0001-01-01T00:00:00Z")).toBeNull();
+    expect(workedSeconds("2026-12-06T10:00:00Z")).toBeNull();
+  });
+
+  it("prefers stopping, then live activity, then thinking for the tail line", () => {
+    expect(activeTurnLabelText(activeTurnLabel({ activityText: "Running npm test", thinking: true, stopping: true }))).toBe("Stopping…");
+    expect(activeTurnLabelText(activeTurnLabel({ activityText: "Running npm test", thinking: true }))).toBe("Running npm test");
+    expect(activeTurnLabelText(activeTurnLabel({ thinking: true }))).toBe("Thinking");
+    expect(activeTurnLabelText(activeTurnLabel({ thinking: false }))).toBe("Working…");
+  });
+});
+
+describe("provider retries", () => {
+  it("states the attempt and puts the cause on its own line", () => {
+    expect(retryNoticeText("Codex", "attempt 2 of 5 · stream disconnected before completion")).toBe(
+      "Codex hit a temporary problem and is retrying. Retry 2 of 5.\nstream disconnected before completion",
+    );
+  });
+
+  it("calls a rate limit by its name", () => {
+    expect(retryNoticeText("Claude", "attempt 1 · 429 Too Many Requests")).toBe(
+      "Claude is rate-limited and retrying. Retry 1.\n429 Too Many Requests",
+    );
+  });
+});
+
+describe("turn failures", () => {
+  it("words each failure code as Orca does", () => {
+    expect(failureNotice({ agent: "Codex", code: "provider_exited" })).toMatchObject({
+      text: "Codex stopped while this response was in progress. You can continue in this conversation.",
+      canContinue: true,
+    });
+    expect(failureNotice({ agent: "Claude", code: "auth_required", message: "Not logged in" })).toMatchObject({
+      text: "Claude is not signed in.",
+      setup: "sign-in",
+      detail: "Not logged in",
+    });
+    expect(failureNotice({ agent: "Codex", code: "model_unavailable", model: "gpt-9" }).text).toBe(
+      "Codex couldn't use gpt-9. Pick another model and send again.",
+    );
+    expect(failureNotice({ agent: "Codex", code: "transient", message: "Upstream closed the stream." }).text).toBe(
+      "Codex couldn't finish this response: Upstream closed the stream.",
+    );
+    expect(failureNotice({ agent: "Codex", code: "context_full" }).text).toBe(
+      "Codex couldn't finish this response. Open Details for more information.",
+    );
+  });
+
+  it("leaves usage limits to the card above the composer", () => {
+    expect(failureNotice({ agent: "Codex", code: "usage_limit" }).hidden).toBe(true);
+  });
+});
+
+describe("agent mail", () => {
+  it("reads the sender and splits the subject from the body", () => {
+    const mail = parseAgentMail(
+      "[Hunklo mail · escalation] Worker finished its turn without a report\nFrom: thread-1 · Run: r1 · Message: m1 · Dispatch: d1\n\nThe worker ended its turn without sending worker_done.",
+    );
+    expect(mail).toEqual({
+      kind: "escalation",
+      subject: "Worker finished its turn without a report",
+      from: "thread-1",
+      meta: "From: thread-1 · Run: r1 · Message: m1 · Dispatch: d1",
+      body: "The worker ended its turn without sending worker_done.",
+    });
+    expect(agentMailLead("escalation")).toBe("Update from");
+    expect(parseAgentMail("Plain prompt")).toBeNull();
+  });
+});

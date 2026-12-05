@@ -67,7 +67,7 @@ async function smoke() {
     });
     await post("settings/set", { patch: { checkpoints: { enabled: true }, provider: "demo", worktree: false, mode: "auto" } });
     const { composer, thread } = await openChat(page, preview.url, repo, { provider: "demo" });
-    const turn = page.getByRole("button", { name: "Review changes", exact: true });
+    const turn = page.locator("[data-native-chat-turn-diff]");
     for (const [index, prompt] of ["Update greeting", "Add helper"].entries()) {
       await composer.fill(prompt);
       await composer.press("Enter");
@@ -94,7 +94,7 @@ async function smoke() {
     assert.equal(profile.firstMessage, 0);
     assert.ok(profile.streamed > 0 && profile.streamed <= 100);
     const summary = await turn.first().locator("..").innerText();
-    assert.match(summary, /1 file/);
+    assert.match(summary, /1 changed file/);
     const side = page.getByRole("complementary", { name: "Right sidebar" });
     await side.getByRole("button", { name: "Source Control" }).click();
     const refreshes = [];

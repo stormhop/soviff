@@ -41,7 +41,6 @@ import type {
 } from "../../../entities/session/model/types";
 import {
   selectRepoThreads,
-  selectThreadSnapshot,
   useSessionDraft,
   useThreadsStore,
 } from "../../../entities/session/model/threads-store";
@@ -928,15 +927,9 @@ export function NativeChatView({
             if (onOpenFile) onOpenFile(filePath);
             else onReview(filePath, currentThread ? scopeFromThread(currentThread) : undefined);
           }}
-          onRetry={(turnId) => {
-            if (readOnly) return;
-            const user = selectThreadSnapshot(useThreadsStore.getState(), id)?.items.find(
-              (it) => it.turnId === turnId && it.kind === "user_message",
-            );
-            const payload = user?.payload as { text?: string; attachments?: Attachment[] } | undefined;
-            if (payload?.text || payload?.attachments?.length) {
-              void start(payload.text || "", false, payload.attachments || []);
-            }
+          stopping={stopping}
+          onContinue={() => {
+            if (!readOnly) void start("Continue where you left off.", false, []);
           }}
         />
         {paused && !readOnly && !showUsageLimitCard && (

@@ -89,8 +89,8 @@ async function smoke() {
     await queue.getByText("Queue an additional check").waitFor();
     await queue.getByRole("button", { name: "Remove from queue" }).click();
     await queue.waitFor({ state: "hidden" });
-    await approval.getByRole("button", { name: /^Allow / }).click();
-    await page.getByRole("button", { name: "Review changes", exact: true }).click();
+    await approval.getByRole("button", { name: /^Allow(?:\s|$)/ }).click();
+    await page.locator("[data-native-chat-turn-diff]").getByRole("button", { name: /Open diff:.*config\.txt/ }).click();
     const diff = page.locator(".combined-diff:visible");
     await diff.locator(".monaco-diff-editor").first().waitFor();
     assert.deepEqual(await diff.locator(".diff-section [data-diff-path]").allTextContents(), ["config.txt"]);

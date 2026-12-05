@@ -7,9 +7,10 @@ import {
   ChevronRight,
   ChevronUp,
   FileText,
+  MessageCircleQuestion,
   MessageSquare,
   Pencil,
-  Shield,
+  ShieldQuestion,
   X,
 } from "lucide-react";
 import type {
@@ -20,6 +21,7 @@ import type {
 } from "../../../entities/session/model/types";
 import { Button } from "../../../shared/ui/button";
 import { Hint } from "../../../shared/ui/Hint";
+import { ButtonKeyHint } from "../../../shared/ui/ButtonKeyHint";
 import { MarkdownContent } from "./MarkdownContent";
 import { NativeChatCardFrame } from "./NativeChatCardFrame";
 import { NativeChatQuestionOption } from "./NativeChatQuestionOption";
@@ -50,6 +52,9 @@ function normalizeQuestions(approval: Approval): StructuredQuestion[] {
     },
   ];
 }
+
+const QUIET_OPTION =
+  "h-6 rounded-md px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
 
 export function NativeChatPromptCard({
   approvals,
@@ -320,7 +325,7 @@ export function NativeChatPromptCard({
             ) : isPlan ? (
               <FileText className="size-3.5 shrink-0 text-primary" />
             ) : (
-              <Shield className="size-3.5 shrink-0 text-amber-500" />
+              <ShieldQuestion className="size-3.5 shrink-0 text-chat-foreground-faint" />
             )}
             <span className="min-w-0 flex-1 truncate font-medium">
               {approval.summary}
@@ -362,11 +367,13 @@ export function NativeChatPromptCard({
     </div>
   );
 
-  const canAlwaysAllow =
-    !isPlan &&
-    !isQuestion &&
-    (approval.options || []).includes("always") &&
-    Boolean(approval.command || approval.paths?.length);
+  const approvalTitle = approval.tool
+    ? msg("Allow {{v0}}?", { v0: approval.displayName || approval.tool })
+    : approval.summary || msg("Approval needed");
+  const approvalSubline =
+    approval.tool && approval.summary && approval.summary.trim() !== (approval.command || "").trim()
+      ? approval.summary
+      : "";
 
   const detailContent = [
     approval.command || "",
@@ -385,14 +392,15 @@ export function NativeChatPromptCard({
       <div className="scrollbar-sleek relative mx-auto min-h-0 w-full max-w-(--chat-content-max-width) overflow-y-auto rounded-xl">
         {isQuestion && currentQ ? (
           <div className="native-chat-question-card-surface relative flex min-h-0 flex-col overflow-hidden rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--color-chat-composer-surface),var(--color-chat-composer-surface))] shadow-sm">
-            <div className="flex items-start justify-between gap-2 bg-primary/9 px-3.5 py-2.5">
+            <div className="flex min-h-9 shrink-0 items-start gap-1.5 bg-primary/9 py-2 pr-1.5 pl-3.5 text-xs text-foreground">
+              <MessageCircleQuestion aria-hidden className="mt-0.75 size-3.5 shrink-0 text-primary" />
               <div className="min-w-0 flex-1">
                 {currentQ.header && (
                   <div className="mb-0.5 text-[11px] font-medium text-chat-foreground-faint">
                     {currentQ.header}
                   </div>
                 )}
-                <div className="text-sm font-semibold text-chat-foreground-strong">
+                <div className="text-sm font-medium text-foreground">
                   <MarkdownContent text={currentQ.question} />
                 </div>
               </div>
@@ -649,131 +657,96 @@ export function NativeChatPromptCard({
             )}
           </NativeChatCardFrame>
         ) : (
-          <NativeChatCardFrame
-            avatar={<Shield className="size-4 text-amber-500" />}
-            heading={approval.tool ? msg("Allow {{v0}}?", { v0: approval.displayName || approval.tool }) : msg("Approval needed")}
-            title={approval.summary}
-            footer={
-              <div className="flex flex-col gap-2">
-                {showDenyFeedback && (
-                  <form
-                    className="flex items-center gap-2"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      void submitPrompt({
-                        id: approval.id,
-                        decision: "deny",
-                        feedback: denyFeedback.trim(),
-                      });
-                    }}
-                  >
-                    <input
-                      autoFocus
-                      aria-label={msg("Reason for declining")}
-                      placeholder={msg("Tell the agent what to do instead…")}
-                      value={denyFeedback}
-                      onChange={(e) => setDenyFeedback(e.target.value)}
-                      className="min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 py-1 text-xs"
-                    />
-                    <Button size="xs" variant="destructive" type="submit" disabled={sending}>{msg("Deny & send")}</Button>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      type="button"
-                      onClick={() => setShowDenyFeedback(false)}
-                    >
-                      {msg("Cancel")}
-                    </Button>
-                  </form>
-                )}
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      size="sm"
-                      disabled={sending}
-                      onClick={() => void submitPrompt({ id: approval.id, decision: "allow" })}
-                    >
-                      {msg("Allow ↵")}
-                    </Button>
-                    {canAlwaysAllow && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={sending}
-                        onClick={() => void submitPrompt({ id: approval.id, decision: "always" })}
-                      >
-                        {msg("Always allow")}
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={sending}
-                      onClick={() => void submitPrompt({ id: approval.id, decision: "deny" })}
-                    >
-                      {msg("Deny")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      disabled={sending}
-                      onClick={() => setShowDenyFeedback((v) => !v)}
-                    >
-                      {msg("Deny with feedback")}
-                    </Button>
-                  </div>
-                  <div className="flex items-center gap-1">
-                    {queueSwitcher}
-                    <Hint label={msg("Collapse")} keys="escape">
-                      <Button
-                        size="icon-xs"
-                        variant="ghost"
-                        aria-label={msg("Collapse prompt")}
-                        onClick={() => onToggleCollapse(true)}
-                      >
-                        <ChevronDown className="size-3.5" />
-                      </Button>
-                    </Hint>
-                  </div>
-                </div>
-              </div>
-            }
+          <div
+            data-native-chat-approval-card="true"
+            role="group"
+            aria-label={approvalTitle}
+            className="flex min-h-0 w-full flex-1 flex-col gap-1.5 overflow-hidden rounded-lg border border-border bg-card px-2.5 pt-1.5 pb-2 dark:border-foreground/10 dark:bg-[color-mix(in_srgb,var(--foreground)_4.5%,var(--card))]"
           >
-            <div className="flex flex-col gap-1.5">
-              {approval.description && (
-                <p className="text-xs text-chat-foreground-faint">{approval.description}</p>
-              )}
-              {approval.decisionReason &&
-                approval.decisionReason.trim() !== approval.summary.trim() && (
-                  <p className="text-xs text-chat-foreground-faint">{msg("Reason: ")}{approval.decisionReason}
+            <div className="flex min-h-6 shrink-0 items-start gap-1.5">
+              <ShieldQuestion className="mt-[5px] size-3.5 shrink-0 text-chat-foreground-faint" />
+              <p className="line-clamp-2 min-w-0 flex-1 break-words text-sm font-medium leading-relaxed text-chat-foreground">
+                {approvalTitle}
+              </p>
+              {queueSwitcher}
+              <Hint label={msg("Collapse")} keys="escape">
+                <button
+                  type="button"
+                  aria-label={msg("Collapse prompt")}
+                  className="flex size-6 shrink-0 items-center justify-center rounded-md text-chat-foreground-faint transition-colors hover:bg-chat-foreground/5 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => onToggleCollapse(true)}
+                >
+                  <ChevronDown className="size-3.5" />
+                </button>
+              </Hint>
+              <button
+                type="button"
+                aria-label={msg("Cancel")}
+                disabled={sending}
+                className="flex size-6 shrink-0 items-center justify-center rounded-md text-chat-foreground-faint transition-colors hover:bg-chat-foreground/5 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => void handleCancelPrompt()}
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+            {(approvalSubline || approval.description || approval.decisionReason || approval.blockedPath || detailContent) && (
+              <div className="max-h-72 min-h-0 shrink space-y-1.5 overflow-auto pl-5 text-sm text-chat-foreground-faint scrollbar-sleek">
+                {approvalSubline && <p className="whitespace-pre-wrap break-words">{approvalSubline}</p>}
+                {approval.description && <p className="whitespace-pre-wrap break-words">{approval.description}</p>}
+                {approval.decisionReason &&
+                  approval.decisionReason.trim() !== approval.summary.trim() && (
+                    <p className="whitespace-pre-wrap break-words">{msg("Reason: ")}{approval.decisionReason}</p>
+                  )}
+                {approval.blockedPath && (
+                  <p className="break-words">
+                    {msg("Needs access to: ")}
+                    <span className="font-mono">{approval.blockedPath}</span>
                   </p>
                 )}
-              {approval.blockedPath && (
-                <p className="font-mono text-xs text-chat-foreground-faint">{msg("Needs access to: ")}{approval.blockedPath}
-                </p>
-              )}
-              {detailContent && (
-                <div>
-                  <pre
-                    className={`whitespace-pre-wrap break-words rounded-md bg-chat-code-surface p-2 font-mono text-xs ${
-                      showDetails ? "max-h-56 overflow-auto" : "line-clamp-3"
+                {detailContent && (
+                  <p
+                    className={`whitespace-pre-wrap break-words font-mono text-[12px] text-chat-code-foreground ${
+                      showDetails ? "" : "line-clamp-3"
                     }`}
                   >
                     {detailContent}
-                  </pre>
-                  {detailContent.split("\n").length > 3 && (
-                    <button
-                      type="button"
-                      className="mt-1 text-[11px] text-chat-foreground-faint hover:text-chat-foreground"
-                      onClick={() => setShowDetails((v) => !v)}
-                    >
-                      {showDetails ? msg("Hide details") : msg("Show full details")}
-                    </button>
-                  )}
-                </div>
+                  </p>
+                )}
+              </div>
+            )}
+            <div data-native-chat-approval-actions="true" className="flex shrink-0 flex-wrap gap-1.5 pl-5">
+              <button
+                type="button"
+                data-native-chat-prompt-card-focus-target
+                disabled={sending}
+                className={`${QUIET_OPTION} bg-primary text-primary-foreground hover:bg-primary/90`}
+                onClick={() => void submitPrompt({ id: approval.id, decision: "allow" })}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  {msg("Allow")}
+                  <ButtonKeyHint />
+                </span>
+              </button>
+              <button
+                type="button"
+                disabled={sending}
+                className={`${QUIET_OPTION} bg-chat-foreground/5 text-chat-foreground hover:bg-chat-foreground/10`}
+                onClick={() => void submitPrompt({ id: approval.id, decision: "deny" })}
+              >
+                {msg("Deny")}
+              </button>
+              {detailContent.split("\n").length > 3 && (
+                <button
+                  type="button"
+                  className="inline-flex h-6 items-center gap-0.5 rounded-md px-1.5 text-xs font-medium text-chat-foreground-faint transition-colors hover:bg-chat-foreground/5 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => setShowDetails((v) => !v)}
+                >
+                  {msg("Details")}
+                  <ChevronDown className={`size-3.5 ${showDetails ? "rotate-180" : ""}`} aria-hidden />
+                </button>
               )}
             </div>
-          </NativeChatCardFrame>
+          </div>
         )}
       </div>
     </section>

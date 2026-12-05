@@ -1,45 +1,29 @@
 import { msg } from "../../../shared/i18n/use-translate";
-import { formatKeys } from "../../../app/platform";
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   AlertCircle,
   ChevronDown,
-  ChevronRight,
-  Clock,
+  ChevronUp,
+  CornerDownRight,
   GripVertical,
-  PauseCircle,
+  ListEnd,
   Pencil,
   Play,
-  RotateCcw,
   Send,
   Trash2,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/ui/Hint";
+import { cn } from "../../../shared/lib/utils";
 import type { QueuedPrompt } from "../../../entities/harness/model/types";
 
 const MAX_VISIBLE_QUEUED = 6;
-
-function pauseReasonLabel(reason?: string) {
-  switch (reason) {
-    case "stopped":
-      return msg("Paused after stop");
-    case "usage_limit":
-      return msg("Paused on usage limit");
-    case "failed":
-      return msg("Paused after error");
-    case "restarted":
-      return msg("Paused after restart");
-    default:
-      return msg("Paused");
-  }
-}
+const ROW_REVEAL =
+  "opacity-0 group-hover/queued:opacity-100 group-has-[:focus-visible]/queued:opacity-100 [@media(hover:none)]:opacity-100";
 
 export function QueuedMessages({
   queued,
   paused = false,
-  pauseReason,
   running = false,
   steerHeadPreview = false,
   onEdit,
@@ -65,11 +49,12 @@ export function QueuedMessages({
   onClearAll?: () => void;
   onSendAll?: () => void;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState("");
   const [text, setText] = useState("");
   const [dragOverId, setDragOverId] = useState("");
+  const listId = useId();
 
   function edit(message: QueuedPrompt) {
     setEditing(message.id);
@@ -91,223 +76,235 @@ export function QueuedMessages({
   const waitingCount = queued.filter((q) => q.state !== "returned").length;
   const visibleItems = showAll ? queued : queued.slice(0, MAX_VISIBLE_QUEUED);
   const hiddenCount = queued.length - visibleItems.length;
+  const state = paused ? msg("Paused") : msg("Queued");
+  const count = msg("{{count}} queued", { count: queued.length, defaultValue_one: "{{count}} queued" });
+  const sendAll = !running && waitingCount >= 2 && onSendAll;
 
   return (
     <div
       data-native-chat-queue="true"
-      className="mb-1.5 overflow-hidden rounded-lg border border-border bg-muted/50 text-xs text-muted-foreground shadow-xs"
+      className="mb-1.5 rounded-lg border border-border bg-muted/50 text-xs text-muted-foreground shadow-xs"
     >
-      <div className="flex items-center justify-between gap-2 border-b border-border/60 px-2.5 py-1">
+      <div className={cn("flex items-center gap-1 px-1.5", sendAll || paused ? "min-h-8 flex-wrap" : "h-8")}>
         <button
           type="button"
-          className="flex min-w-0 items-center gap-1.5 text-left font-medium text-chat-foreground hover:text-chat-foreground-strong"
-          aria-expanded={!collapsed}
-          onClick={() => setCollapsed((v) => !v)}
+          className="group/queue-header flex h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1.5 text-left outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          aria-expanded={expanded}
+          aria-controls={listId}
+          onClick={() => setExpanded((v) => !v)}
         >
-          {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-          {paused ? (
-            <>
-              <PauseCircle className="size-3.5 text-amber-500" />
-              <span>{pauseReasonLabel(pauseReason)}</span>
-              <span className="text-muted-foreground">({queued.length})</span>
-            </>
+          <span className="min-w-0 truncate">
+            {paused && !expanded ? <span>{state} · </span> : null}
+            <span className="font-medium text-foreground group-hover/queue-header:text-accent-foreground">
+              {expanded ? state : count}
+            </span>
+          </span>
+          {expanded ? (
+            <ChevronUp className="size-3 shrink-0" aria-hidden />
           ) : (
-            <>
-              <Clock className="size-3.5" />
-              <span>{queued.length === 1 ? msg("Queued") : msg("{{v0}} queued", { v0: queued.length })}</span>
-            </>
+            <ChevronDown className="size-3 shrink-0" aria-hidden />
           )}
         </button>
-        <div className="flex shrink-0 items-center gap-1">
-          {paused && onResume && waitingCount > 0 && (
-            <Button size="xs" variant="secondary" onClick={onResume}>
-              <Play className="size-3" />{msg("Resume")}</Button>
-          )}
-          {!running && waitingCount >= 2 && onSendAll && (
-            <Button size="xs" variant="ghost" onClick={onSendAll}>
-              <Send className="size-3" />{msg("Send all")}</Button>
-          )}
-          {(paused || queued.length >= 2) && onClearAll && (
-            <Button size="xs" variant="ghost" onClick={onClearAll}>
-              <Trash2 className="size-3" />{msg("Clear all")}</Button>
-          )}
-        </div>
+        {sendAll ? (
+          <Button type="button" variant="chat-tool" size="xs" className="shrink-0" onClick={onSendAll}>
+            <Send className="size-3" />
+            {msg("Send all")}
+          </Button>
+        ) : null}
+        {paused ? (
+          <>
+            {onClearAll ? (
+              <Button type="button" variant="chat-tool" size="xs" onClick={onClearAll}>
+                <Trash2 className="size-3" />
+                {msg("Clear all")}
+              </Button>
+            ) : null}
+            {onResume && waitingCount > 0 ? (
+              <Button type="button" variant="default" size="xs" onClick={onResume}>
+                <Play className="size-3" />
+                {msg("Resume")}
+              </Button>
+            ) : null}
+          </>
+        ) : null}
       </div>
 
-      {!collapsed && (
-        <ul aria-label={msg("Queued messages")} className="divide-y divide-border/40">
-          {visibleItems.map((message, index) => {
-            const isReturned = message.state === "returned";
-            const isHead = index === 0;
-            const isDragTarget = dragOverId === message.id;
-            return (
-              <li
-                key={message.id}
-                data-queued-message-id={message.id}
-                data-native-chat-steer-preview={
-                  isHead && steerHeadPreview ? "steer-queued" : undefined
-                }
-                className={`group/queued relative flex min-w-0 flex-col gap-0.5 px-2.5 py-1.5 outline-none transition-colors ${
-                  isHead && steerHeadPreview ? "bg-accent" : ""
-                } ${isDragTarget ? "border-t-2 border-t-primary" : ""}`}
-                draggable={!editing}
-                onDragStart={(e) => {
-                  e.dataTransfer.setData("text/hunklo-queue", message.id);
-                }}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  if (dragOverId !== message.id) setDragOverId(message.id);
-                }}
-                onDragLeave={() => {
-                  if (dragOverId === message.id) setDragOverId("");
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  reorder(e.dataTransfer.getData("text/hunklo-queue"), message.id);
-                }}
-              >
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span
-                    className="flex size-4 shrink-0 cursor-grab items-center justify-center text-muted-foreground"
-                    aria-hidden="true"
-                  >
-                    {isReturned ? (
-                      <AlertCircle className="size-3.5 text-destructive" />
-                    ) : (
-                      <GripVertical className="size-3.5 opacity-60 group-hover/queued:opacity-100" />
-                    )}
-                  </span>
-
-                  {editing === message.id ? (
-                    <form
-                      className="flex min-w-0 flex-1 items-center gap-1.5"
-                      onSubmit={async (e) => {
-                        e.preventDefault();
-                        if (await onEdit(message.id, text)) setEditing("");
-                      }}
-                    >
-                      <input
-                        autoFocus
-                        aria-label={msg("Queued message")}
-                        className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-0.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        value={text}
-                        onChange={(e) => setText(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Escape") {
-                            e.stopPropagation();
-                            setEditing("");
-                          }
-                        }}
-                      />
-                      <Button size="xs" type="submit" disabled={!text.trim()}>{msg("Save")}</Button>
-                      <Button
-                        size="xs"
-                        type="button"
-                        variant="ghost"
-                        onClick={() => setEditing("")}
-                      >
-                        {msg("Cancel")}
-                      </Button>
-                    </form>
+      <ul
+        id={listId}
+        hidden={!expanded}
+        aria-label={msg("Queued messages")}
+        className={cn("scrollbar-sleek overflow-y-auto px-1.5 pb-1.5", editing ? "max-h-72" : "max-h-40")}
+      >
+        {visibleItems.map((message, index) => {
+          const isReturned = message.state === "returned";
+          const isHead = index === 0;
+          const isDragTarget = dragOverId === message.id;
+          return (
+            <li
+              key={message.id}
+              data-queued-message-id={message.id}
+              data-queued-message-state={message.state}
+              data-native-chat-steer-preview={isHead && steerHeadPreview ? "steer-queued" : undefined}
+              tabIndex={-1}
+              className={cn(
+                "group/queued relative px-2.5 py-1.5 outline-none",
+                isHead && steerHeadPreview && "bg-accent",
+              )}
+              draggable={!editing}
+              onDragStart={(e) => {
+                e.dataTransfer.setData("text/hunklo-queue", message.id);
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (dragOverId !== message.id) setDragOverId(message.id);
+              }}
+              onDragLeave={() => {
+                if (dragOverId === message.id) setDragOverId("");
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                reorder(e.dataTransfer.getData("text/hunklo-queue"), message.id);
+              }}
+            >
+              {isDragTarget ? (
+                <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-primary" />
+              ) : null}
+              <div className="flex items-center gap-1">
+                <span className="relative flex size-3.5 shrink-0 items-center justify-center">
+                  {isReturned ? (
+                    <AlertCircle className="size-3.5 text-destructive" aria-hidden />
                   ) : (
-                    <button
-                      type="button"
-                      className="min-w-0 flex-1 truncate text-left text-sm text-foreground"
-                      onClick={() => edit(message)}
-                    >
-                      {message.text}
-                    </button>
+                    <>
+                      <ListEnd
+                        className="size-3.5 text-muted-foreground group-hover/queued:opacity-0 group-has-[:focus-visible]/queued:opacity-0 [@media(hover:none)]:opacity-0"
+                        aria-hidden
+                      />
+                      <span className={cn("absolute inset-0 flex cursor-grab items-center justify-center", ROW_REVEAL)} aria-hidden>
+                        <GripVertical className="size-3.5" />
+                      </span>
+                    </>
                   )}
+                </span>
 
-                  {!editing && (
-                    <div className="relative flex shrink-0 items-center gap-0.5">
-                      <Hint label={msg("Edit queued message")}>
+                {editing === message.id ? (
+                  <form
+                    className="flex min-w-0 flex-1 items-center gap-1.5"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (await onEdit(message.id, text)) setEditing("");
+                    }}
+                  >
+                    <input
+                      autoFocus
+                      aria-label={msg("Queued message")}
+                      className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-0.5 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      value={text}
+                      onChange={(e) => setText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          e.stopPropagation();
+                          setEditing("");
+                        }
+                      }}
+                    />
+                    <Button size="xs" type="submit" disabled={!text.trim()}>{msg("Save")}</Button>
+                    <Button size="xs" type="button" variant="ghost" onClick={() => setEditing("")}>
+                      {msg("Cancel")}
+                    </Button>
+                  </form>
+                ) : (
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm text-foreground">{message.text}</p>
+                    {isReturned && message.returnError ? (
+                      <p className="truncate text-xs text-destructive">{message.returnError}</p>
+                    ) : null}
+                  </div>
+                )}
+
+                {!editing && (
+                  <div className="relative flex shrink-0 items-center gap-px">
+                    <div className={cn("flex items-center gap-px transition-opacity motion-reduce:transition-none", ROW_REVEAL)}>
+                      <Hint label={msg("Edit message")}>
                         <Button
                           variant="ghost"
                           size="icon-xs"
                           aria-label={msg("Edit queued message")}
-                          className="opacity-0 group-hover/queued:opacity-100 group-focus-within/queued:opacity-100"
+                          className="min-h-[24px] min-w-[24px]"
                           onClick={() => edit(message)}
                         >
                           <Pencil className="size-3.5" />
                         </Button>
                       </Hint>
-                      {isReturned && onRetry ? (
-                        <Button
-                          size="xs"
-                          variant="secondary"
-                          aria-label={msg("Retry queued message")}
-                          onClick={() => onRetry(message.id)}
-                        >
-                          <RotateCcw className="size-3" />{msg("Retry")}</Button>
-                      ) : running && onSteer ? (
-                        <Hint label={msg("Steer")} keys={isHead ? "mod,shift,enter" : undefined}>
-                          <Button
-                            size="xs"
-                            variant={isHead ? "queued-head-steer" : "ghost"}
-                            aria-label={msg("Steer")}
-                            onClick={() => onSteer(message.id)}
-                          >{msg("Steer")}{" "}
-                            {isHead && (
-                              <kbd aria-hidden>{formatKeys(["mod", "enter"])}</kbd>
-                            )}
-                          </Button>
-                        </Hint>
-                      ) : !running && onRetry ? (
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          aria-label={msg("Send now")}
-                          onClick={() => onRetry(message.id)}
-                        >
-                          {msg("Send")}
-                        </Button>
-                      ) : null}
-                      <Hint label={msg("Remove from queue")}>
+                      <Hint label={msg("Delete")}>
                         <Button
                           variant="ghost"
                           size="icon-xs"
                           aria-label={msg("Remove from queue")}
-                          className="opacity-0 group-hover/queued:opacity-100 group-focus-within/queued:opacity-100"
+                          className="min-h-[24px] min-w-[24px]"
                           onClick={() => onRemove(message.id)}
                         >
-                          <X className="size-3.5" />
+                          <Trash2 className="size-3.5" />
                         </Button>
                       </Hint>
                     </div>
-                  )}
-                </div>
-                {isReturned && message.returnError && (
-                  <div className="pl-5.5 text-[11px] text-destructive">
-                    {message.returnError}
+                    {isReturned && onRetry ? (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        className="min-h-[24px] min-w-[24px]"
+                        aria-label={msg("Retry queued message")}
+                        onClick={() => onRetry(message.id)}
+                      >
+                        <AlertCircle className="size-3 text-destructive" />
+                        {msg("Retry")}
+                      </Button>
+                    ) : running && onSteer ? (
+                      <Hint label={msg("Send now, while the agent keeps working")} keys={isHead ? "mod,shift,enter" : undefined}>
+                        <Button
+                          size="xs"
+                          variant={isHead ? "queued-head-steer" : "ghost"}
+                          className="min-h-[24px] min-w-[24px]"
+                          aria-label={msg("Steer")}
+                          data-queued-message-send
+                          onClick={() => onSteer(message.id)}
+                        >
+                          <CornerDownRight className="size-3" />
+                          {msg("Steer")}
+                        </Button>
+                      </Hint>
+                    ) : !running && onRetry ? (
+                      <Hint label={msg("Send this message now")}>
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          className="min-h-[24px] min-w-[24px]"
+                          aria-label={msg("Send now")}
+                          data-queued-message-send
+                          onClick={() => onRetry(message.id)}
+                        >
+                          <Send className="size-3" />
+                          {msg("Send")}
+                        </Button>
+                      </Hint>
+                    ) : null}
                   </div>
                 )}
-              </li>
-            );
-          })}
-          {hiddenCount > 0 && (
-            <li className="px-2.5 py-1">
-              <button
-                type="button"
-                className="text-xs text-chat-foreground-faint hover:text-chat-foreground"
-                onClick={() => setShowAll(true)}
-              >
-                +{hiddenCount}{msg(" more")}</button>
+              </div>
             </li>
-          )}
-          {showAll && queued.length > MAX_VISIBLE_QUEUED && (
-            <li className="px-2.5 py-1">
-              <button
-                type="button"
-                className="text-xs text-chat-foreground-faint hover:text-chat-foreground"
-                onClick={() => setShowAll(false)}
-              >
-                {msg("Show less")}
-              </button>
-            </li>
-          )}
-        </ul>
-      )}
+          );
+        })}
+      </ul>
+      {expanded && (hiddenCount > 0 || (showAll && queued.length > MAX_VISIBLE_QUEUED)) ? (
+        <button
+          type="button"
+          aria-controls={listId}
+          aria-expanded={showAll}
+          className="mx-1 mb-1 shrink-0 rounded-md px-1.5 py-1 text-left text-xs font-medium text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus-visible:outline-[1.5px] focus-visible:outline-foreground/45"
+          onClick={() => setShowAll(!showAll)}
+        >
+          {showAll ? msg("Show less") : msg("+{{value0}} more", { value0: hiddenCount })}
+        </button>
+      ) : null}
     </div>
   );
 }
