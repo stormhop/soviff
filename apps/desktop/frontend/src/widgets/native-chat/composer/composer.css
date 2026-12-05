@@ -25,3 +25,22 @@
   }
 }
 
+.native-chat-composer-glow {
+  animation: native-chat-composer-glow 2s ease-out;
+}
+
+@keyframes native-chat-composer-glow {
+  0%, 50% {
+    box-shadow: 0 0 0 1px var(--ring), 0 0 16px color-mix(in srgb, var(--chat-foreground) 35%, transparent);
+  }
+  100% {
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .native-chat-composer-glow {
+    animation: none;
+  }
+}
+

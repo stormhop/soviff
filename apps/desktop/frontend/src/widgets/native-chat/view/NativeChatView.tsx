@@ -1,24 +1,27 @@
+import { useLanguage } from "../../../shared/i18n/language";
+import { msg } from "../../../shared/i18n/use-translate";
 import "./pane.css";
-import { NativeChatPromptCard } from "../transcript/NativeChatPromptCard";
+import { NativeChatPromptCard, type PromptRespondArgs } from "../transcript/NativeChatPromptCard";
 import {
   apply,
   currentLayout,
   makeTab,
 } from "../../../entities/workspace-layout/model/tabs-store";
 import { WorkspaceDialog } from "../../../shared/ui/ActionDialog";
-import { useProjectsStore } from "../../../entities/project/model/projects-store";
+import { confirmAction } from "../../../shared/ui/confirm-dialog";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { useShallow } from "zustand/react/shallow";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronRight, X, MessageSquarePlus, SquareTerminal, SquareSplitVertical, Settings } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, ChevronRight, X, MessageSquarePlus, SquareTerminal, SquareSplitVertical, Settings, WifiOff } from "lucide-react";
 import type { ChatPaneActions } from "../../tab-group/WorkspaceTabs";
 import { Hint } from "../../../shared/ui/Hint";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "../../../shared/ui/dropdown-menu";
 import { isAntigravity } from "../../../entities/provider/model/types";
 import { api } from "../../../shared/api/client";
+import { useWorkers } from "../../../shared/api/orchestration";
 import {
   modelControls,
-  useReadyProvidersModelsQueries,
+  useProviderModelsQuery,
 } from "../../../shared/api/query-client";
 import { registerFocusHandler } from "../../../shared/commands";
 import {
@@ -32,12 +35,14 @@ import {
 } from "../../../entities/harness/model/types";
 import type {
   Attachment,
+  ErrorPayload,
   Thread,
   ThreadSnapshot,
 } from "../../../entities/session/model/types";
 import {
   selectRepoThreads,
   selectThreadSnapshot,
+  useSessionDraft,
   useThreadsStore,
 } from "../../../entities/session/model/threads-store";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
@@ -46,7 +51,6 @@ import {
   type ReviewContext,
   type ReviewScope,
 } from "../../../entities/diff/model/review-store";
-import { Workers } from "../composer/Workers";
 import {
   formatNativeChatFileReference,
   mentionedFileTokens,
@@ -55,6 +59,9 @@ import type { FollowupDelivery } from "../composer/model/types";
 import { NativeChatComposer } from "../composer/NativeChatComposer";
 import { NativeChatMessageList } from "../transcript/NativeChatMessageList";
 import { agentLabel } from "../transcript/NativeChatEmptyState";
+import { NativeChatUsageLimitCard } from "./NativeChatUsageLimitCard";
+
+const Workers = lazy(() => import("../composer/Workers").then((m) => ({ default: m.Workers })));
 
 export type { ReviewScope };
 
@@ -97,22 +104,48 @@ export function NativeChatView({
   onSetup: (id?: string) => void;
   onOpenFile?: (path: string) => void;
 }) {
+  const language = useLanguage();
   const id = useThreadsStore((s) => threadId ?? s.activeThreadId);
   const loading = useThreadsStore((s) =>
     threadId
-      ? !s.itemIdsByThread[threadId] && !s.agentError
+      ? !s.itemIdsByThread[threadId] &&
+        !s.loadErrorByThread[threadId] &&
+        !s.agentErrorByThread[threadId]
       : s.activeThreadLoading,
   );
-  const error = useThreadsStore((s) => s.agentError);
+  const error = useThreadsStore((s) =>
+    id ? s.agentErrorByThread[id] || s.agentError : s.agentError,
+  );
+  const loadError = useThreadsStore((s) =>
+    id ? s.loadErrorByThread[id] || "" : "",
+  );
+  const sseStatus = useThreadsStore((s) => s.sseStatus);
   const {
     setActiveThreadId,
-    setAgentError: setError,
+    setAgentError,
+    setThreadError,
     loadThread,
     hydrateSnapshot,
     getDraft,
     setDraft,
     clearDraft,
   } = useThreadsStore.getState();
+  const setError = useCallback(
+    (msg: string) => {
+      setThreadError(id, msg);
+      if (!msg) setAgentError("");
+    },
+    [id, setThreadError, setAgentError],
+  );
+  const [showOfflineBanner, setShowOfflineBanner] = useState(false);
+  useEffect(() => {
+    if (sseStatus === "connected") {
+      setShowOfflineBanner(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setShowOfflineBanner(true), 2000);
+    return () => window.clearTimeout(timer);
+  }, [sseStatus]);
   const repoLoaded = useThreadsStore((s) => s.loadedRepos[repo]);
   const userSelected = useThreadsStore((s) => s.selectedByUserByRepo[repo]);
   const settings = useSettingsStore((s) => s.settings);
@@ -186,15 +219,32 @@ export function NativeChatView({
   const baseCommit =
     checkout?.baseRef || currentThread?.baseCommit || undefined;
 
-  const draft = useThreadsStore(useShallow((s) => s.getDraft(repo, id)));
+  const draft = useSessionDraft(repo, id);
   const { prompt, attachment, route } = draft;
   const queued = useMemo(
-    () => (queue || []).map((q) => ({ id: q.id, text: q.prompt })),
+    () =>
+      (queue || []).map((q) => ({
+        id: q.id,
+        text: q.prompt,
+        state: (q.state === "returned" ? "returned" : "waiting") as "waiting" | "returned",
+        returnError: q.returnError,
+        fromOrchestration: q.fromOrchestration,
+        fromSender: q.fromSender,
+      })),
     [queue],
   );
   const [handoff, setHandoff] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const promptInput = useRef<HTMLElement>(null);
+  const { data: allWorkers = [] } = useWorkers();
+  const workerSelf = useMemo(
+    () => (id ? allWorkers.find((w) => w.threadId === id) : undefined),
+    [allWorkers, id],
+  );
+  const coordinatorThread = useThreadsStore((s) =>
+    workerSelf?.coordinator ? s.threadsById[workerSelf.coordinator] : undefined,
+  );
 
   useEffect(() => {
     if (!focused) return;
@@ -263,32 +313,28 @@ export function NativeChatView({
       (s.workspacePath || s.worktree || s.repo) === workspace,
   );
   const providerID =
-    route?.provider || currentThread?.provider || settings.provider;
-  const project = useProjectsStore((s) =>
-    Object.values(s.byId).find((p) => p.path === repo),
-  );
-  const [trustPrompt, setTrustPrompt] = useState<{
-    text: string;
-    queue: boolean;
-    delivery?: FollowupDelivery;
-    attachments?: Attachment[];
-  } | null>(null);
+    currentThread?.provider || (!id || currentThread ? settings.provider : "");
   const currentProvider = providers.find((p) => p.id === providerID);
+  const draftModel = route?.provider === providerID ? route?.model : undefined;
   const profileModel = currentProvider?.model || "";
   const selectedModel =
-    route?.model !== undefined
-      ? route.model || profileModel
+    draftModel !== undefined
+      ? draftModel || profileModel
       : (currentThread?.provider === providerID && currentThread.model) ||
         profileModel;
-  const modelCatalog = useReadyProvidersModelsQueries(
-    providers,
+  const modelQuery = useProviderModelsQuery(
+    currentProvider ?? null,
+    Boolean(currentProvider?.ready),
     workspace || repo,
   );
-  const ready = currentProvider?.ready && !modelCatalog.modelAuthNeeded[providerID];
+  const catalog = modelQuery.data;
+  const loadingModels = Boolean(currentProvider?.ready && modelQuery.isFetching);
+  const ready = currentProvider?.ready && !catalog?.signInRequired;
 
   const turnSettings = { ...currentThread?.settings, ...draft.settings };
+  const planMode = Boolean(turnSettings.plan);
   const permissionProvider =
-    modelCatalog.catalogs[providerID]?.claudeAuto &&
+    catalog?.claudeAuto &&
     currentProvider?.capabilities
       ? {
           ...currentProvider,
@@ -304,34 +350,34 @@ export function NativeChatView({
       settings.agentPermissionDefault,
     permissionProvider,
   );
-  const catalog = modelCatalog.catalogs[providerID];
   const codex = currentProvider?.kind === "codex";
   const isAntigravityAgent = currentProvider && isAntigravity(currentProvider);
+  const agentEffort = turnSettings.effort || currentProvider?.effort;
   const controls = modelControls(
     currentProvider,
     catalog,
     selectedModel,
-    turnSettings.effort || currentProvider?.effort || (isAntigravityAgent ? "" : settings.effort),
+    agentEffort || (codex && !catalog ? settings.effort : ""),
   );
-  const catalogPending =
-    codex && !catalog && modelCatalog.loadingModels[providerID];
-  const turnModel = codex && controls.model ? controls.model : route?.model;
+  const catalogPending = codex && !catalog && loadingModels;
+  const turnModel = (codex || isAntigravityAgent || currentProvider?.kind === "claude") && controls.model
+    ? controls.model
+    : draftModel;
   const keepThreadSettings =
     codex &&
     !catalog &&
     currentThread?.provider === providerID &&
     selectedModel === currentThread.model;
-  const effectiveEffort =
-    isAntigravityAgent && !turnSettings.effort && !currentProvider.effort
-      ? undefined
-      : controls.effort ?? (keepThreadSettings ? turnSettings.effort : undefined);
+  const effectiveEffort = controls.effort ?? (!catalog && (keepThreadSettings || isAntigravityAgent) ? agentEffort : undefined);
   const requestedTier = turnSettings.serviceTier || controls.defaultTier;
   const serviceTier = controls.tiers.some((tier) => tier.id === requestedTier)
     ? requestedTier
     : "default";
   let sendTier: string | undefined;
   if (keepThreadSettings) sendTier = turnSettings.serviceTier;
-  else if (controls.tiers.length || (codex && turnSettings.serviceTier))
+  else if (currentProvider?.kind === "claude") {
+    if (controls.tiers.length && turnSettings.serviceTier) sendTier = serviceTier;
+  } else if (controls.tiers.length || (codex && turnSettings.serviceTier))
     sendTier = serviceTier;
   function updatePrompt(value: string) {
     const current = getDraft(repo, id);
@@ -343,16 +389,6 @@ export function NativeChatView({
       return !previous.has(token) || next.has(token);
     });
     setDraft(repo, id, { ...current, prompt: value, attachments });
-  }
-
-  function selectProviderModel(nextProvider: string, nextModel: string) {
-    if (nextProvider !== providerID) {
-      void updateSettings({ provider: nextProvider });
-    }
-    setDraft(repo, id, {
-      ...draft,
-      route: { provider: nextProvider, model: nextModel },
-    });
   }
 
   const canAttachDiff = !!reviewContext?.diff && !!reviewContext.path;
@@ -440,13 +476,14 @@ export function NativeChatView({
       text = prompt,
       allowWhileRunning = false,
       retryAttachments?: Attachment[],
-      trusted = false,
       delivery?: FollowupDelivery,
     ) => {
+      const effectiveAttachments = retryAttachments ?? attachments;
+      const hasImage = effectiveAttachments.some((a) => a.kind === "image");
       if (
         readOnly ||
         !repo ||
-        !text.trim() ||
+        (!text.trim() && !hasImage) ||
         busy ||
         loading ||
         catalogPending
@@ -455,21 +492,6 @@ export function NativeChatView({
       if (!allowWhileRunning && active) return;
       if (!ready) {
         onSetup(currentProvider?.id);
-        return;
-      }
-      if (
-        !trusted &&
-        settings.agentWorkspaceTrustEnabled &&
-        (currentProvider?.kind === "claude" ||
-          currentProvider?.kind === "codex") &&
-        project?.agentTrust !== "trusted"
-      ) {
-        setTrustPrompt({
-          text,
-          queue: allowWhileRunning,
-          delivery,
-          attachments: retryAttachments,
-        });
         return;
       }
       setBusy(true);
@@ -485,42 +507,50 @@ export function NativeChatView({
                 title: "New chat",
               })
             ).id);
-        const next = await api<ThreadSnapshot>("thread/send", {
+        const resolvedDelivery = allowWhileRunning
+          ? delivery || (settings.chatQueueFollowups ? "queue" : "steer")
+          : undefined;
+        const request = {
           repo,
           id: chatId,
           provider: providerID,
           model: turnModel,
           prompt: text.trim(),
-          attachments: retryAttachments ?? attachments,
-
+          attachments: effectiveAttachments,
+          delivery: resolvedDelivery,
           settings: {
             mode: permissionMode,
             effort: effectiveEffort,
             serviceTier: sendTier,
+            plan: planMode || undefined,
           },
+        };
+        const next = await api<ThreadSnapshot>("thread/send", request).catch(async (e: unknown) => {
+          if (!(e instanceof Error && "code" in e && e.code === "agent_folder_trust_required" && checkout)) {
+            throw e;
+          }
+          const confirmed = await confirmAction({
+            title: msg("Trust this folder?"),
+            description: msg("Allow agents to load settings and hooks in this folder.\n{{v0}}", { v0: checkout.path }),
+            confirmLabel: msg("Trust folder"),
+          });
+          if (!confirmed) return null;
+          await api("workspace/agent-trust", { workspaceId: checkout.id, path: checkout.path });
+          return api<ThreadSnapshot>("thread/send", request);
         });
+        if (!next) return;
         hydrateSnapshot(next);
-        if (
-          allowWhileRunning &&
-          (delivery === "steer" ||
-            (!delivery && !settings.chatQueueFollowups)) &&
-          ["codex", "claude", "fake"].includes(currentProvider?.kind || "")
-        ) {
-          if (next.queuedId)
-            await api("queue/steer", {
-              threadId: next.thread.id,
-              id: next.queuedId,
-            });
-        }
         if (!retryAttachments) clearDraft(repo, id);
         if (!allowWhileRunning) {
           setActiveThreadId(next.thread.id, true, repo);
-          useRouterStore
-            .getState()
-            .navigate(
-              { screen: "workspaces", threadId: next.thread.id },
-              { replace: true },
-            );
+          if (!threadId) {
+            useRouterStore
+              .getState()
+              .navigate(
+                { screen: "workspaces", threadId: next.thread.id },
+                { replace: true },
+              );
+          }
         }
       } catch (e) {
         setError(message(e));
@@ -529,6 +559,7 @@ export function NativeChatView({
       }
     },
     [
+      language,
       repo,
       readOnly,
       prompt,
@@ -542,14 +573,14 @@ export function NativeChatView({
       turnSettings.mode,
       effectiveEffort,
       sendTier,
+      planMode,
       id,
+      threadId,
       providerID,
       turnModel,
       catalogPending,
       checkout,
       permissionMode,
-      project,
-      settings.agentWorkspaceTrustEnabled,
       settings.chatQueueFollowups,
       hydrateSnapshot,
       clearDraft,
@@ -582,14 +613,82 @@ export function NativeChatView({
     setDraft(repo, id, { ...draft, attachment: null });
   }
 
-  const pendingApproval = approvals.find((a) => a.status === "pending") || null;
+  const pendingApprovals = approvals.filter((a) => a.status === "pending");
+  const pendingApproval = pendingApprovals[0] ?? null;
+  const [approvalsCollapsed, setApprovalsCollapsed] = useState(false);
+
+  useEffect(() => {
+    setApprovalsCollapsed(false);
+  }, [pendingApproval?.id]);
+
+  useEffect(() => {
+    if (!running) setStopping(false);
+  }, [running, id]);
+
+  const handleStop = useCallback(async () => {
+    if (!id || stopping) return;
+    setStopping(true);
+    try {
+      await api("thread/interrupt", { id });
+    } catch (e) {
+      setStopping(false);
+      setError(message(e));
+    }
+  }, [id, stopping, setError]);
+
+  useEffect(() => {
+    if (!focused || !visible || readOnly) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (
+        document.querySelector(
+          '[role="dialog"], [role="menu"], [role="listbox"], [data-native-chat-find="true"], [data-native-chat-subagent-sheet="true"], [data-worker-dock-panel="true"], [data-queue-editing="true"]',
+        )
+      ) {
+        return;
+      }
+      if (pendingApprovals.length > 0 && !approvalsCollapsed) {
+        e.preventDefault();
+        setApprovalsCollapsed(true);
+        return;
+      }
+      if (running && !stopping && id) {
+        e.preventDefault();
+        void handleStop();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [focused, visible, readOnly, pendingApprovals.length, approvalsCollapsed, running, stopping, id, handleStop]);
+
+  const latestErrorPayload = useThreadsStore((s) => {
+    if (!id) return null;
+    const itemIds = s.itemIdsByThread[id] || [];
+    for (let i = itemIds.length - 1; i >= 0; i--) {
+      const it = s.itemsById[itemIds[i]];
+      if (it?.kind === "error") return (it.payload as ErrorPayload) || null;
+      if (it?.kind === "assistant_message" || it?.kind === "user_message") break;
+    }
+    return null;
+  });
+
+  const showPromptExpanded = Boolean(pendingApproval && !readOnly && !approvalsCollapsed);
+  const showUsageLimitCard = Boolean(
+    !readOnly &&
+      !running &&
+      currentThread &&
+      (currentThread.usageLimitResetAt ||
+        currentThread.usageLimitWindow ||
+        latestErrorPayload?.code === "usage_limit"),
+  );
+
 
   const respondApproval = useCallback(
-    async (approvalId: string, decision: string) => {
+    async (response: PromptRespondArgs) => {
       if (readOnly) return;
       try {
-        await api("approval/respond", { id: approvalId, decision });
-        if (decision === "always")
+        await api("approval/respond", response);
+        if (response.decision === "always")
           void useSettingsStore.getState().loadSettings();
       } catch (e) {
         setError(message(e));
@@ -614,9 +713,9 @@ export function NativeChatView({
   return (
     <div className="relative flex h-full min-h-0 min-w-0 w-full" data-chat-thread={id} hidden={!visible}>
       {handoff && (
-        <WorkspaceDialog label="Hand off chat…" onDismiss={() => setHandoff(false)}>
+        <WorkspaceDialog label={msg("Hand off chat…")} onDismiss={() => setHandoff(false)}>
           <div className="modal-head">
-            <h2>Hand off chat…</h2>
+            <h2>{msg("Hand off chat…")}</h2>
           </div>
           <div className="modal-body flex flex-col gap-1">
             {providers
@@ -662,45 +761,6 @@ export function NativeChatView({
           </div>
         </WorkspaceDialog>
       )}
-      {trustPrompt && (
-        <WorkspaceDialog label="Trust this project?" onDismiss={() => setTrustPrompt(null)}>
-          <div className="modal-head">
-            <h2>Trust this project?</h2>
-          </div>
-          <div className="modal-body">Agents can load project settings and hooks from {repo}.</div>
-          <div className="modal-foot">
-            {["denied", "trusted"].map((choice) => (
-              <button
-                key={choice}
-                className="btn"
-                onClick={async () => {
-                  try {
-                    const id = project?.id || (await api<{ id: string }>("project/add", { path: repo })).id;
-                    await api("project/update", {
-                      id,
-                      patch: { agentTrust: choice },
-                    });
-                    setTrustPrompt(null);
-                    if (choice === "trusted")
-                      await start(
-                        trustPrompt.text,
-                        trustPrompt.queue,
-                        trustPrompt.attachments,
-                        true,
-                        trustPrompt.delivery,
-                      );
-                  } catch (error) {
-                    setTrustPrompt(null);
-                    setError(message(error));
-                  }
-                }}
-              >
-                {choice === "trusted" ? "Trust" : "Don't trust"}
-              </button>
-            ))}
-          </div>
-        </WorkspaceDialog>
-      )}
       <div
         data-native-chat-root="true"
         data-native-chat-working={running}
@@ -709,11 +769,11 @@ export function NativeChatView({
         className="native-chat-appearance relative flex h-full min-h-0 w-full flex-col bg-chat-canvas focus:outline-none [container-type:size]"
       >
         {paneActions && (
-          <div className="chat-pane-actions" role="toolbar" aria-label="Chat actions">
+          <div className="chat-pane-actions" role="toolbar" aria-label={msg("Chat actions")}>
             {focused && !readOnly && providers.some((provider) => provider.id !== providerID) && (
-              <Hint label="Hand off to agent">
+              <Hint label={msg("Hand off to agent")}>
                 <button
-                  aria-label="Hand off to agent"
+                  aria-label={msg("Hand off to agent")}
                   disabled={!id || !hasMessages || busy || running}
                   onClick={() => setHandoff(true)}
                 >
@@ -722,9 +782,9 @@ export function NativeChatView({
               </Hint>
             )}
             {["claude", "codex"].includes(currentProvider?.kind ?? "") && (
-              <Hint label="Continue in terminal">
+              <Hint label={msg("Continue in terminal")}>
                 <button
-                  aria-label="Continue in terminal"
+                  aria-label={msg("Continue in terminal")}
                   disabled={!hasMessages || busy || running}
                   onClick={async () => {
                     setBusy(true);
@@ -741,9 +801,9 @@ export function NativeChatView({
                 </button>
               </Hint>
             )}
-            <Hint label="Split right">
+            <Hint label={msg("Split right")}>
               <button
-                aria-label="Split right"
+                aria-label={msg("Split right")}
                 disabled={!paneActions.splitRight}
                 onClick={paneActions.splitRight}
               >
@@ -751,13 +811,15 @@ export function NativeChatView({
               </button>
             </Hint>
             <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button aria-label="Chat settings" title="Chat settings">
-                  <Settings />
-                </button>
-              </DropdownMenuTrigger>
+              <Hint label={msg("Chat settings")}>
+                <DropdownMenuTrigger asChild>
+                  <button aria-label={msg("Chat settings")}>
+                    <Settings />
+                  </button>
+                </DropdownMenuTrigger>
+              </Hint>
               <DropdownMenuContent align="end">
-                <DropdownMenuLabel>Width</DropdownMenuLabel>
+                <DropdownMenuLabel>{msg("Width")}</DropdownMenuLabel>
                 <DropdownMenuRadioGroup
                   value={settings.chatWidth}
                   onValueChange={(value) => {
@@ -775,10 +837,66 @@ export function NativeChatView({
             </DropdownMenu>
           </div>
         )}
+        {workerSelf?.coordinator && currentThread?.workspaceId && (
+          <div className="worker-breadcrumb">
+            <button
+              type="button"
+              onClick={() => {
+                const ws = currentThread.workspaceId!;
+                const layout = currentLayout(ws);
+                if (!layout) return;
+                const existing = layout.tabs.find(
+                  (tab) =>
+                    tab.entityId === workerSelf.coordinator &&
+                    tab.contentType === "agent-session",
+                );
+                if (existing) {
+                  apply(ws, {
+                    type: "focus",
+                    group: existing.groupId,
+                    id: existing.id,
+                  });
+                } else {
+                  apply(ws, {
+                    type: "open",
+                    tab: makeTab(
+                      ws,
+                      layout.activeGroupId,
+                      "agent-session",
+                      workerSelf.coordinator,
+                      coordinatorThread?.title || "Coordinator",
+                    ),
+                  });
+                }
+              }}
+            >
+              <ArrowLeft size={12} />
+              <span>{coordinatorThread?.title || msg("Coordinator")}</span>
+            </button>
+            <span className="text-muted-foreground">/</span>
+            <span className="truncate font-medium text-foreground">{workerSelf.title}</span>
+          </div>
+        )}
+        {showOfflineBanner && (
+          <div className="sse-offline-banner" role="status">
+            <WifiOff size={13} />
+            <span>
+              {sseStatus === "reconnecting"
+                ? msg("Reconnecting to local agent server…")
+                : msg("Disconnected from local agent server.")}
+            </span>
+          </div>
+        )}
+        {!readOnly && !ready && currentProvider && (
+          <div className="error-banner" role="status">
+            <span>{currentProvider.name}{msg(" needs authentication or setup before sending messages.")}</span>
+            <button className="btn" onClick={() => onSetup(currentProvider.id)}>{msg("Sign in / Configure")}</button>
+          </div>
+        )}
         {error && (
           <div className="error-banner" role="alert">
             <span>{error}</span>
-            <button className="icon-button" aria-label="Dismiss agent error" onClick={() => setError("")}>
+            <button className="icon-button" aria-label={msg("Dismiss agent error")} onClick={() => setError("")}>
               <X size={14} />
             </button>
           </div>
@@ -799,6 +917,11 @@ export function NativeChatView({
           onHistory={changeHistory}
           running={running}
           loading={loading}
+          loadError={loadError}
+          onRetryLoad={() => {
+            if (id) void loadThread(id);
+          }}
+          onSetup={() => onSetup(currentProvider?.id)}
           agent={agentLabel(currentProvider?.kind, currentProvider?.name)}
           onOpenFile={(filePath) => {
             if (readOnly) return;
@@ -811,33 +934,33 @@ export function NativeChatView({
               (it) => it.turnId === turnId && it.kind === "user_message",
             );
             const payload = user?.payload as { text?: string; attachments?: Attachment[] } | undefined;
-            if (payload?.text) void start(payload.text, false, payload.attachments || []);
+            if (payload?.text || payload?.attachments?.length) {
+              void start(payload.text || "", false, payload.attachments || []);
+            }
           }}
         />
-        {paused && !readOnly && (
+        {paused && !readOnly && !showUsageLimitCard && (
           <div className="pause-strip">
             <button
               type="button"
               className="agent-active-link"
               disabled={busy}
               onClick={() => void continuePaused()}
-            >
-              Continue paused chat
-              <ChevronRight size={13} />
+            >{msg("Continue paused chat")}<ChevronRight size={13} />
             </button>
           </div>
         )}
         {active && active.id !== id && !readOnly && (
           <div className="pause-strip">
-            <button className="agent-active-link" onClick={() => select(active)}>
-              An agent is working in this repository. Open its session
-              <ChevronRight size={13} />
+            <button className="agent-active-link" onClick={() => select(active)}>{msg("An agent is working in this repository. Open its session")}<ChevronRight size={13} />
             </button>
           </div>
         )}
         {!!currentThread?.workspaceId && (
+          <Suspense fallback={null}>
           <Workers
             threadId={id}
+            onError={setError}
             open={(worker) => {
               const ws = currentThread.workspaceId!;
               const layout = currentLayout(ws);
@@ -859,27 +982,56 @@ export function NativeChatView({
               }
               const tab = existing || makeTab(ws, group, "agent-session", worker.threadId, worker.title);
               if (!existing) apply(ws, { type: "open", tab });
-              apply(ws, {
-                type: "split",
-                group,
-                direction: "horizontal",
-                newGroup: crypto.randomUUID(),
-                id: tab.id,
-              });
+              if (Object.keys(layout.groups).length < 6) {
+                apply(ws, {
+                  type: "split",
+                  group,
+                  direction: "horizontal",
+                  newGroup: crypto.randomUUID(),
+                  id: tab.id,
+                });
+              } else {
+                apply(ws, { type: "focus", group: tab.groupId, id: tab.id });
+              }
             }}
           />
+          </Suspense>
         )}
         {pendingApproval && !readOnly && (
           <NativeChatPromptCard
             key={pendingApproval.id}
-            approval={pendingApproval}
+            approvals={pendingApprovals}
             focused={focused && visible}
+            collapsed={approvalsCollapsed}
+            onToggleCollapse={setApprovalsCollapsed}
             respond={respondApproval}
+            onCancel={async (approvalId) => {
+              await api("approval/cancel", { id: approvalId }).catch((e) => setError(message(e)));
+            }}
+          />
+        )}
+        {showUsageLimitCard && !showPromptExpanded && (
+          <NativeChatUsageLimitCard
+            key={id + ":" + (turns.at(-1)?.id ?? "")}
+            threadId={id}
+            providerKind={currentProvider?.kind || ""}
+            agentName={agentLabel(currentProvider?.kind, currentProvider?.name)}
+            resetAt={currentThread?.usageLimitResetAt || latestErrorPayload?.resetAt}
+            autoAt={currentThread?.usageLimitAutoAt}
+            windowKind={currentThread?.usageLimitWindow || latestErrorPayload?.window}
+            account={currentThread?.usageLimitAccount || latestErrorPayload?.account}
+            errorText={latestErrorPayload?.message}
+            canHandoff={providers.some((p) => p.id !== providerID && p.ready)}
+            onContinue={() => void continuePaused()}
+            onHandoff={() => setHandoff(true)}
+            onError={setError}
+            joined
           />
         )}
         {!readOnly && (
           <NativeChatComposer
             threadId={id}
+            joinedTop={showUsageLimitCard}
             onConversationCommand={async (cmd, sidePrompt) => {
               if (cmd === "/handoff") {
                 setHandoff(true);
@@ -918,38 +1070,38 @@ export function NativeChatView({
               }
               void start(text);
             }}
-            onStop={async () => {
-              if (!id) return;
-              try {
-                await api("thread/interrupt", { id });
-              } catch (e) {
-                setError(message(e));
-              }
-            }}
+            onStop={() => void handleStop()}
             running={running}
-            disabled={!repo || busy || loading || catalogPending || (!!active && active.id !== id)}
+            stopping={stopping}
+            disabled={!repo || !providerID || busy || loading || catalogPending || (!!active && active.id !== id)}
             hasMessages={hasMessages}
-            providers={providers}
-            providerId={providerID}
+            hasHandoffTarget={providers.some((p) => p.id !== providerID && p.ready)}
+            provider={currentProvider}
             model={controls.model}
-            onSelectModel={(pid, m) => {
-              selectProviderModel(pid, m);
+            onSelectModel={(model) => {
+              setDraft(repo, id, {
+                ...getDraft(repo, id),
+                route: { provider: providerID, model },
+              });
             }}
-            modelCatalog={modelCatalog}
+            modelCatalog={catalog}
+            loadingModels={loadingModels}
             supportedEfforts={controls.efforts}
             tiers={controls.tiers}
             serviceTier={serviceTier}
             onChangeTier={(next) => {
+              const current = getDraft(repo, id);
               setDraft(repo, id, {
-                ...draft,
-                settings: { ...draft.settings, serviceTier: next },
+                ...current,
+                settings: { ...current.settings, serviceTier: next },
               });
             }}
             effort={effectiveEffort}
             onChangeEffort={(next) => {
+              const current = getDraft(repo, id);
               setDraft(repo, id, {
-                ...draft,
-                settings: { ...draft.settings, effort: next },
+                ...current,
+                settings: { ...current.settings, effort: next },
               });
             }}
             usage={currentThread?.usage}
@@ -972,6 +1124,13 @@ export function NativeChatView({
                 settings: { ...draft.settings, mode: safe },
               });
             }}
+            planMode={planMode}
+            onTogglePlanMode={(next) => {
+              setDraft(repo, id, {
+                ...draft,
+                settings: { ...draft.settings, plan: next },
+              });
+            }}
             workspaceId={checkout?.id}
             repo={worktreePath || repo}
             onAttach={addAttachment}
@@ -979,8 +1138,17 @@ export function NativeChatView({
             attachments={attachments.map((a, index) => ({
               id: String(index),
               kind: a.kind === "review_comments" ? "comments" : (a.kind as AttachmentChip["kind"]),
-              icon: a.kind === "review_comments" ? "message" : a.kind === "diff" ? "diff" : "file",
+              icon:
+                a.kind === "review_comments"
+                  ? "message"
+                  : a.kind === "diff"
+                    ? "diff"
+                    : "file",
               label: a.path || a.label || a.kind,
+              previewUrl:
+                a.kind === "image" && a.content && a.mimeType
+                  ? `data:${a.mimeType};base64,${a.content}`
+                  : undefined,
             }))}
             onRemoveAttachment={(key) => {
               const index = Number(key);
@@ -997,20 +1165,56 @@ export function NativeChatView({
                 ? () =>
                     addAttachment({
                       kind: "review_comments",
-                      label: "Review comments",
+                      label: msg("Review comments"),
                       content: feedback,
                     })
                 : undefined
             }
             commentCount={commentCount}
             queued={queued}
+            queuePaused={currentThread?.queuePaused}
+            queuePauseReason={currentThread?.queuePauseReason}
             onQueue={(text, delivery) => {
-              if (id) void start(text, true, undefined, false, delivery);
+              if (id) void start(text, true, undefined, delivery);
             }}
             onRemoveQueued={(qid) => {
               void api("queue/remove", { id: qid }).catch((e) => setError(message(e)));
             }}
-            onOpenSettings={(id) => onSetup(id || currentProvider?.id)}
+            onResumeQueue={
+              id
+                ? () => {
+                    void api<ThreadSnapshot>("queue/resume", { threadId: id })
+                      .then(hydrateSnapshot)
+                      .catch((e) => setError(message(e)));
+                  }
+                : undefined
+            }
+            onClearQueue={
+              id
+                ? () => {
+                    void api("queue/clear", { threadId: id }).catch((e) => setError(message(e)));
+                  }
+                : undefined
+            }
+            onSendAllQueued={
+              id
+                ? () => {
+                    void api<ThreadSnapshot>("queue/send-all", { threadId: id })
+                      .then(hydrateSnapshot)
+                      .catch((e) => setError(message(e)));
+                  }
+                : undefined
+            }
+            onRetryQueued={
+              id
+                ? (qid) => {
+                    void api<ThreadSnapshot>("queue/retry", { threadId: id, id: qid })
+                      .then(hydrateSnapshot)
+                      .catch((e) => setError(message(e)));
+                  }
+                : undefined
+            }
+            onOpenSettings={(targetId) => onSetup(targetId || currentProvider?.id)}
           />
         )}
       </div>

@@ -1,17 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { modelPickerModels } from "./model-picker";
-import type { Provider } from "../../../../entities/provider/model/types";
-
-const provider = (id: string, kind = "codex"): Provider => ({
-  id,
-  name: id,
-  kind,
-  binary: id,
-  model: "",
-  baseURL: "",
-  keyEnv: "",
-  ready: true,
-});
+import { modelPickerModels, modelSearchMatches, modelSearchTerms } from "./model-picker";
 
 describe("modelPickerModels", () => {
   it("features the newest model in each current family and keeps earlier versions accessible", () => {
@@ -26,55 +14,38 @@ describe("modelPickerModels", () => {
       "gpt-5.6-luna",
     ];
     const picker = (defaultModel: string) =>
-      modelPickerModels([provider("codex")], { codex: models }, "codex", defaultModel);
+      modelPickerModels(models, "codex", { defaultModel });
     const current = picker("gpt-6.2-astra");
-    expect(current.featuredModels).toEqual(["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra", "gpt-6-luna"]);
-    expect(current.otherModels.map((model) => model.id)).toEqual([
+    expect([...current.older]).toEqual([
       "gpt-6.1-sol",
       "gpt-6-astra",
       "gpt-6-sol",
       "gpt-5.6-luna",
     ]);
-    expect(picker("gpt-5.6-luna").featuredModels).toContain("gpt-5.6-luna");
+    expect(picker("gpt-5.6-luna").older.has("gpt-5.6-luna")).toBe(false);
   });
 
-  it("keeps four featured models and puts remaining providers and models in Other models", () => {
-    const providers = [provider("codex"), provider("claude", "claude"), provider("shell", "cli")];
-    const result = modelPickerModels(
-      providers,
-      {
-        codex: ["one", "two", "three", "four", "five"],
-        claude: ["opus", "sonnet"],
-        shell: ["default"],
-      },
-      "codex",
-    );
-
-    expect(result.visibleProviders.map((item) => item.id)).toEqual(["codex", "claude", "shell"]);
-    expect(result.featuredModels).toEqual(["one", "two", "three", "four"]);
-    expect(result.otherModels.map((item) => [item.provider.id, item.id])).toEqual([
-      ["codex", "five"],
-      ["claude", "opus"],
-      ["claude", "sonnet"],
-      ["shell", "default"],
-    ]);
+  it("shows all Antigravity models at once", () => {
+    const models = ["one", "two", "three", "four", "five"];
+    expect(modelPickerModels(models, "acp")).toEqual({ older: new Set(), hidden: new Set() });
   });
 
-  it("keeps the active model available when it belongs to another agent", () => {
-    const result = modelPickerModels(
-      [provider("codex"), provider("claude", "claude")],
-      {
-        codex: ["one", "two"],
-        claude: ["opus"],
+  it("folds old Claude aliases and hides only proven aliases of the same family", () => {
+    const models = ["opus", "opusplan", "sonnet", "claude-opus-5-5", "claude-sonnet-5-5"];
+    const { older, hidden } = modelPickerModels(models, "claude", {
+      modelOptions: {
+        opus: { resolvedModel: "claude-opus-5-5" },
+        opusplan: { resolvedModel: "claude-opus-5-5" },
+        "claude-opus-5-5": { resolvedModel: "claude-opus-5-5" },
       },
-      "claude",
-    );
+    });
+    expect([...older]).toEqual(["opusplan", "sonnet"]);
+    expect([...hidden]).toEqual(["opus"]);
+  });
 
-    expect(result.activeProvider?.id).toBe("claude");
-    expect(result.featuredModels).toEqual(["opus"]);
-    expect(result.otherModels.map((item) => [item.provider.id, item.id])).toEqual([
-      ["codex", "one"],
-      ["codex", "two"],
-    ]);
+  it("matches different separators without conflating model versions", () => {
+    const fields = ["claude-opus-5-5", "Claude Opus 5.5", "High accuracy"];
+    expect(modelSearchMatches(modelSearchTerms("opus 5.5 accuracy"), fields)).toBe(true);
+    expect(modelSearchMatches(modelSearchTerms("opus 5.1"), fields)).toBe(false);
   });
 });

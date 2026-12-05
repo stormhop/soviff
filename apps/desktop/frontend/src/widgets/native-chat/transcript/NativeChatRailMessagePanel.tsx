@@ -1,3 +1,4 @@
+import { msg } from "../../../shared/i18n/use-translate";
 import { useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Search } from "lucide-react";
@@ -22,7 +23,7 @@ export function NativeChatRailMessagePanel({rows, prompts, onSelect, onClose, fo
     onKeyDown={e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
     <div className="relative m-2 mb-0 flex shrink-0 items-center gap-2">
       <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3 -translate-y-1/2 text-muted-foreground" />
-      <input autoFocus={focus} aria-label="Filter messages" placeholder="Filter messages…" value={query} className="h-7 min-w-0 flex-1 rounded border pl-7 text-xs"
+      <input autoFocus={focus} aria-label={msg("Filter messages")} placeholder={msg("Filter messages…")} value={query} className="h-7 min-w-0 flex-1 rounded border pl-7 text-xs"
         onChange={e => { setQuery(e.target.value); setHighlight(0); if (scroll.current) scroll.current.scrollTop = 0; }}
         onKeyDown={e => {
           if (e.key === "Enter" && filtered[highlight]) { e.preventDefault(); onSelect(filtered[highlight].slot); }
@@ -33,8 +34,8 @@ export function NativeChatRailMessagePanel({rows, prompts, onSelect, onClose, fo
           list.scrollToIndex(next);
         }} />
     </div>
-    <div ref={scroll} role="listbox" aria-label="Your messages" className="scrollbar-sleek relative min-h-0 overflow-y-auto overscroll-x-contain px-2">
-      {!filtered.length && <p className="p-2 text-xs text-muted-foreground">No matching messages</p>}
+    <div ref={scroll} role="listbox" aria-label={msg("Your messages")} className="scrollbar-sleek relative min-h-0 overflow-y-auto overscroll-x-contain px-2">
+      {!filtered.length && <p className="p-2 text-xs text-muted-foreground">{msg("No matching messages")}</p>}
       <div className="relative w-full" style={{height: list.getTotalSize()}}>
         {list.getVirtualItems().map(item => {
           const result = filtered[item.index];

@@ -1,6 +1,19 @@
+import { useLanguage } from "../../../shared/i18n/language";
+import { msg } from "../../../shared/i18n/use-translate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUp, CornerDownRight, File, ListEnd, PencilRuler, Plus, Square, X } from "lucide-react";
+import {
+  ArrowUp,
+  CornerDownRight,
+  File,
+  ListEnd,
+  Loader2,
+  PencilRuler,
+  Plus,
+  Settings,
+  Square,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/ui/Hint";
 import { QueuedMessages } from "./QueuedMessages";
@@ -24,111 +37,254 @@ import { PermissionPicker } from "./PermissionPicker";
 import type { NativeChatComposerProps } from "./model/types";
 import "./composer.css";
 
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+
 export function NativeChatComposer(props: NativeChatComposerProps) {
-  const { threadId, repo, workspaceId, value, onChange, onAttach, onAttachmentError, onSend, onStop,
-    running, disabled = false, hasMessages = false, providers, providerId, modelCatalog, usage, mode,
-    onCompact, onConversationCommand, attachments, queued, onQueue, onRemoveQueued, onRemoveAttachment } = props;
-  const sendWithModifier = useSettingsStore(s => s.settings.chatSendWithModifier);
+  const language = useLanguage();
+  const {
+    threadId,
+    repo,
+    workspaceId,
+    value,
+    onChange,
+    onAttach,
+    onAttachmentError,
+    onSend,
+    onStop,
+    running,
+    stopping = false,
+    disabled = false,
+    hasMessages = false,
+    hasHandoffTarget,
+    provider: currentProvider,
+    modelCatalog,
+    usage,
+    mode,
+    planMode = false,
+    onTogglePlanMode,
+    onCompact,
+    onConversationCommand,
+    attachments,
+    queued,
+    queuePaused = false,
+    queuePauseReason,
+    onQueue,
+    onRemoveQueued,
+    onResumeQueue,
+    onClearQueue,
+    onSendAllQueued,
+    onRetryQueued,
+    onRemoveAttachment,
+    joinedTop = false,
+    glowing = false,
+  } = props;
+
+  const sendWithModifier = useSettingsStore((s) => s.settings.chatSendWithModifier);
+  const queueFollowups = useSettingsStore((s) => s.settings.chatQueueFollowups);
+  const servers = useSettingsStore((s) => s.settings.mcpServers);
+  const updateSettings = useSettingsStore((s) => s.updateSettings);
   const historyIndex = useRef(-1);
-  const servers = useSettingsStore(s => s.settings.mcpServers);
-  async function updateQueue(data: {prompt?: string; ids?: string[]; id?: string}, route = "queue/update") {
+
+  async function updateQueue(
+    data: { prompt?: string; ids?: string[]; id?: string },
+    route = "queue/update",
+  ) {
     try {
-      await api(route, {threadId, ...data});
+      await api(route, { threadId, ...data });
       return true;
     } catch (error) {
       onAttachmentError(String(error));
       return false;
     }
   }
+
   function steerQueued(id: string) {
-    void updateQueue({id}, "queue/steer");
+    void updateQueue({ id }, "queue/steer");
   }
+
   const [attachOpen, setAttachOpen] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [slashIdx, setSlashIdx] = useState(0);
+  const [lightbox, setLightbox] = useState<string | null>(null);
   const localInputRef = useRef<HTMLElement>(null);
   const taRef = props.inputRef ?? localInputRef;
   const insertDictatedText = useRef<((text: string) => boolean) | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const mcpRef = useRef<HTMLDivElement>(null);
   const focusComposer = () => taRef.current?.focus();
+
+  useEffect(() => {
+    if (!mcpOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (mcpRef.current && !mcpRef.current.contains(e.target as Node)) {
+        setMcpOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMcpOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [mcpOpen]);
+
   const mention = value.match(/(?:^|\s)@([^\s@]*)$/);
   const prefix = mention?.[1] || "";
   const mentionQuery = useQuery({
-    queryKey: ["project-files", workspaceId,repo, prefix], enabled: Boolean(repo && mention),
-    queryFn: ({ signal }) => api<string[]>("project/files", { repo, workspaceId,path: prefix }, signal),
+    queryKey: ["project-files", workspaceId, repo, prefix],
+    enabled: Boolean(repo && mention),
+    queryFn: ({ signal }) =>
+      api<string[]>("project/files", { repo, workspaceId, path: prefix }, signal),
   });
-  const mentions = (mention && dismissed !== value) ? mentionQuery.data || [] : [];
-  const files = new Map(attachments.filter(a => a.kind === "file" || a.kind === "folder")
-    .map(a => [formatNativeChatFileReference(a.label), a.label]));
+  const mentions = mention && dismissed !== value ? mentionQuery.data || [] : [];
+  const files = new Map(
+    attachments
+      .filter((a) => a.kind === "file" || a.kind === "folder")
+      .map((a) => [formatNativeChatFileReference(a.label), a.label]),
+  );
   const mentioned = mentionedFileTokens(value);
-  const separateAttachments = attachments.filter(a => !files.has(formatNativeChatFileReference(a.label)) || !mentioned.has(formatNativeChatFileReference(a.label)));
+  const imageAttachments = attachments.filter((a) => a.kind === "image");
+  const separateAttachments = attachments.filter(
+    (a) =>
+      a.kind !== "image" &&
+      (!files.has(formatNativeChatFileReference(a.label)) ||
+        !mentioned.has(formatNativeChatFileReference(a.label))),
+  );
+
   async function attachFile(path: string, fromMention = true) {
     try {
-      const file = await api<Attachment>("project/attachment", { repo, workspaceId,path });
+      const file = await api<Attachment>("project/attachment", { repo, workspaceId, path });
       onAttach(file, fromMention ? value : undefined);
       taRef.current?.focus();
     } catch (error) {
       onAttachmentError(error instanceof Error ? error.message : String(error));
     }
   }
+
   async function attachImage(file?: File) {
     if (!file) return;
-    if (file.size > 64000) { onAttachmentError("Image exceeds the 64,000-byte turn limit"); return; }
+    if (file.size > MAX_IMAGE_BYTES) {
+      onAttachmentError(msg("Image exceeds the 5 MB limit"));
+      return;
+    }
     const reader = new FileReader();
-    reader.onload = () => onAttach({ kind: "image", label: file.name, mimeType: file.type, content: String(reader.result).split(",")[1] });
+    reader.onload = () =>
+      onAttach({
+        kind: "image",
+        label: file.name,
+        mimeType: file.type,
+        content: String(reader.result).split(",")[1],
+      });
     reader.onerror = () => onAttachmentError("Could not read the image");
     reader.readAsDataURL(file);
   }
-  const currentProvider =
-    providers.find((p) => p.id === providerId) ||
-    providers.find((p) => p.ready) ||
-    providers[0];
-  const canSteer = ["codex","claude","fake"].includes(currentProvider?.kind || "");
-  const permissionProvider = modelCatalog.catalogs[providerId]?.claudeAuto && currentProvider?.capabilities ? {...currentProvider,capabilities:{...currentProvider.capabilities,modes:["ask","accept-edits","auto","full-access","own"]}} : currentProvider;
+
+  const canSteer = ["codex", "claude", "fake"].includes(currentProvider?.kind || "");
+  const permissionProvider =
+    modelCatalog?.claudeAuto && currentProvider?.capabilities
+      ? {
+          ...currentProvider,
+          capabilities: {
+            ...currentProvider.capabilities,
+            modes: ["ask", "accept-edits", "auto", "full-access", "own"],
+          },
+        }
+      : currentProvider;
   const modes = availableModes(permissionProvider);
   const effectiveMode = normalizeMode(mode, permissionProvider);
   const ctxWindow = usage?.contextWindow || 0;
   const canCompact = Boolean(currentProvider?.capabilities?.compact && onCompact && hasMessages);
+  const hasContent = Boolean(value.trim() || imageAttachments.length > 0);
   const busy = running;
-  const showStop = running && !value.trim();
+  const showPrimaryStop = running && !hasContent;
 
-  const availableSlashCommands = useMemo(() => chatCommands(currentProvider?.kind || "", !!currentProvider?.capabilities?.plan,canCompact,hasMessages,running,providers.filter(p=>p.ready).length>1),[currentProvider,canCompact,hasMessages,running,providers]);
+  const availableSlashCommands = useMemo(
+    () =>
+      chatCommands(
+        currentProvider?.kind || "",
+        !!currentProvider?.capabilities?.plan,
+        canCompact,
+        hasMessages,
+        running,
+        hasHandoffTarget,
+      ),
+    [currentProvider, canCompact, hasMessages, running, hasHandoffTarget],
+  );
 
-  const queueFollowups = useSettingsStore(s => s.settings.chatQueueFollowups);
   const skillAgent = currentProvider?.kind;
   const skillQuery = useQuery({
     queryKey: ["composer-skills", repo, workspaceId, skillAgent],
     enabled: Boolean(repo && (skillAgent === "claude" || skillAgent === "codex") && /[$/]/.test(value)),
-    queryFn: ({signal}) => api<string[]>("project/skills", {repo, workspaceId, provider: skillAgent}, signal),
+    queryFn: ({ signal }) =>
+      api<string[]>("project/skills", { repo, workspaceId, provider: skillAgent }, signal),
   });
-  const skills = useMemo(() => (skillQuery.data || []).map(name => (skillAgent === "codex" ? "$" : "/") + name), [skillQuery.data, skillAgent]);
+  const skills = useMemo(
+    () => (skillQuery.data || []).map((name) => (skillAgent === "codex" ? "$" : "/") + name),
+    [skillQuery.data, skillAgent],
+  );
   const slashPrefix = value.match(/(?:^|\s)([$/][^\s/]*)$/)?.[1];
   const slashMatches = useMemo(() => {
     if (!slashPrefix || dismissed === value) return [];
     const commands = value === slashPrefix ? availableSlashCommands : [];
     const query = slashPrefix.slice(1).toLowerCase();
-    return [...commands.filter(c => c.cmd.startsWith(slashPrefix.toLowerCase())),
-      ...skills.filter(token => token.slice(1).toLowerCase().startsWith(query) && !commands.some(c => c.cmd === token))
-        .map(cmd => ({cmd, desc: "Workspace skill"}))];
-  }, [slashPrefix, dismissed, value, availableSlashCommands, skills]);
+    return [
+      ...commands.filter((c) => c.cmd.startsWith(slashPrefix.toLowerCase())),
+      ...skills
+        .filter(
+          (token) =>
+            token.slice(1).toLowerCase().startsWith(query) &&
+            !commands.some((c) => c.cmd === token),
+        )
+        .map((cmd) => ({ cmd, desc: msg("Workspace skill") })),
+    ];
+  }, [language, slashPrefix, dismissed, value, availableSlashCommands, skills]);
 
   async function attachLocal(file: File) {
     if (file.type.startsWith("image/")) {
-      if (!currentProvider?.capabilities?.images) { onAttachmentError("This provider does not accept images"); return; }
+      if (!currentProvider?.capabilities?.images) {
+        onAttachmentError(msg("This provider does not accept images"));
+        return;
+      }
       await attachImage(file);
       return;
     }
     try {
-      if (file.size > 64000) throw new Error("Text attachments must fit within 64,000 bytes");
-      const content = new TextDecoder("utf-8", {fatal:true}).decode(await file.arrayBuffer());
-      if (content.includes("\0")) throw new Error("Choose a text file");
-      onAttach({kind:"file", label:file.name, path:file.name, content});
-    } catch (error) { onAttachmentError(String(error)); }
+      if (file.size > 64000) throw new Error(msg("Text attachments must fit within 64,000 bytes"));
+      const content = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+      if (content.includes("\0")) throw new Error(msg("Choose a text file"));
+      onAttach({ kind: "file", label: file.name, path: file.name, content });
+    } catch (error) {
+      onAttachmentError(String(error));
+    }
   }
+
   function applySlash(cmd: string) {
-    if(cmd === "/mcp"){onChange("");setMcpOpen(true);return;}
-    if(["/clear","/fork","/btw","/side","/handoff"].includes(cmd)){onChange("");onConversationCommand(cmd);return;}
+    if (cmd === "/mcp") {
+      onChange("");
+      setMcpOpen(true);
+      return;
+    }
+    if (cmd === "/model") {
+      onChange("");
+      setModelOpen(true);
+      return;
+    }
+    if (cmd === "/plan" && currentProvider?.capabilities?.plan && onTogglePlanMode) {
+      onChange("");
+      onTogglePlanMode(true);
+      requestAnimationFrame(() => taRef.current?.focus());
+      return;
+    }
+    if (["/clear", "/fork", "/btw", "/side", "/handoff"].includes(cmd)) {
+      onChange("");
+      onConversationCommand(cmd);
+      return;
+    }
     if (cmd === "/compact") {
       onChange("");
       onCompact?.();
@@ -140,41 +296,159 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
 
   function submit(alternate = false) {
     const trimmed = value.trim();
-    if (!trimmed) return;
-    if (trimmed === "/handoff" && availableSlashCommands.some(c => c.cmd === trimmed)) { onChange(""); onConversationCommand(trimmed); return; }
-    const side=trimmed.match(/^(\/side|\/btw)(?:\s+([\s\S]*))?$/i);
-    if(side && availableSlashCommands.some(c=>c.cmd===side[1])){onChange("");onConversationCommand(side[1],side[2]);return;}
+    if (!trimmed && imageAttachments.length === 0) return;
+    const lower = trimmed.toLowerCase();
+    if (lower === "/mcp") {
+      onChange("");
+      setMcpOpen(true);
+      return;
+    }
+    if (lower === "/model") {
+      onChange("");
+      setModelOpen(true);
+      return;
+    }
+    if (lower === "/compact" && canCompact) {
+      onChange("");
+      onCompact?.();
+      return;
+    }
+    if (lower === "/clear" || lower === "/fork" || lower === "/handoff") {
+      if (availableSlashCommands.some((c) => c.cmd === lower)) {
+        onChange("");
+        onConversationCommand(lower);
+        return;
+      }
+    }
+    const side = trimmed.match(/^(\/side|\/btw)(?:\s+([\s\S]*))?$/i);
+    if (side && availableSlashCommands.some((c) => c.cmd === side[1].toLowerCase())) {
+      onChange("");
+      onConversationCommand(side[1].toLowerCase(), side[2]);
+      return;
+    }
     if (busy) {
-      onQueue(trimmed, canSteer && (alternate ? queueFollowups : !queueFollowups) ? "steer" : "queue");
+      const wantSteer = alternate ? queueFollowups : !queueFollowups;
+      onQueue(trimmed, canSteer && wantSteer ? "steer" : "queue");
       return;
     }
     onSend(trimmed);
   }
 
+  const finishAttach = (action: () => void) => {
+    setAttachOpen(false);
+    action();
+  };
+  const attach = (
+    <Popover open={attachOpen} onOpenChange={setAttachOpen}>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={msg("Attach file")} disabled={disabled}>
+          <Plus className="size-4" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" className="flex w-56 flex-col items-stretch p-1">
+        <Button variant="ghost" size="menu" className="justify-start" onClick={() => finishAttach(() => fileInput.current?.click())}>{msg("Attach file or image…")}</Button>
+        <Button
+          variant="ghost"
+          size="menu"
+          className="justify-start"
+          onClick={() =>
+            finishAttach(() => {
+              onChange(value + (value && !/\s$/.test(value) ? " @" : "@"));
+              focusComposer();
+            })
+          }
+        >
+          {msg("Project file")}
+        </Button>
+        {props.onAttachDiff && (
+          <Button variant="ghost" size="menu" className="justify-start" onClick={() => finishAttach(props.onAttachDiff!)}>{msg("Current diff")}</Button>
+        )}
+        {!!props.commentCount && props.onAttachComments && (
+          <Button variant="ghost" size="menu" className="justify-start" onClick={() => finishAttach(props.onAttachComments!)}>{msg("Review comments")}</Button>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
 
-  const finishAttach = (action: () => void) => { setAttachOpen(false); action(); };
-  const attach = <Popover open={attachOpen} onOpenChange={setAttachOpen}>
-    <PopoverTrigger asChild><Button type="button" variant="ghost" size="icon-sm" aria-label="Attach file" disabled={disabled}><Plus className="size-4"/></Button></PopoverTrigger>
-    <PopoverContent side="top" align="start" className="flex w-56 flex-col items-stretch p-1">
-      <Button variant="ghost" size="menu" className="justify-start" onClick={() => finishAttach(() => fileInput.current?.click())}>Attach file…</Button>
-      <Button variant="ghost" size="menu" className="justify-start" onClick={() => finishAttach(() => {onChange(value + (value && !/\s$/.test(value) ? " @" : "@")); focusComposer();})}>Project file</Button>
-      {props.onAttachDiff && <Button variant="ghost" size="menu" className="justify-start" onClick={() => finishAttach(props.onAttachDiff!)}>Current diff</Button>}
-      {!!props.commentCount && props.onAttachComments && <Button variant="ghost" size="menu" className="justify-start" onClick={() => finishAttach(props.onAttachComments!)}>Review comments</Button>}
-    </PopoverContent>
-  </Popover>;
   const left: NativeChatComposerControl[] = [
-    {id:"attach", priority:6, content:attach},
-    {id:"permissions", priority:5, content:<PermissionPicker mode={effectiveMode} modes={modes} onSelect={props.onChangeMode} focusComposer={focusComposer}/>},
+    { id: "attach", priority: 6, content: attach },
+    {
+      id: "permissions",
+      priority: 5,
+      content: (
+        <PermissionPicker
+          mode={effectiveMode}
+          modes={modes}
+          disabled={disabled}
+          onSelect={props.onChangeMode}
+          focusComposer={focusComposer}
+        />
+      ),
+    },
   ];
-  const planPrefix = currentProvider?.capabilities?.plan ? value.match(/^\/plan\s/)?.[0] || "" : "";
-  if (planPrefix) left.push({id:"plan", priority:4, content:<NativeChatComposerModeChip icon={PencilRuler} label="Plan" exitLabel="Exit plan mode" onExit={() => {onChange(value.slice(planPrefix.length)); focusComposer();}}/>});
-  const right: NativeChatComposerControl[] = [{id:"model", content:<SessionOptions {...props} focusComposer={focusComposer}/>}];
-  if (currentProvider?.capabilities?.contextWindow && usage && ctxWindow > 0) right.push({id:"context", priority:0,
-    content:<NativeChatContextUsageRing usage={usage} onCompact={canCompact ? onCompact : undefined}/>});
-  right.push({id:"dictation", content:<NativeChatDictationButton inputRef={taRef} insertTextRef={insertDictatedText} disabled={disabled} onError={onAttachmentError}/>});
+
+  const legacyPlanPrefix = currentProvider?.capabilities?.plan ? value.match(/^\/plan\s/)?.[0] || "" : "";
+  const isPlanActive = Boolean(planMode || legacyPlanPrefix);
+  if (isPlanActive && currentProvider?.capabilities?.plan) {
+    left.push({
+      id: "plan",
+      priority: 4,
+      content: (
+        <NativeChatComposerModeChip
+          icon={PencilRuler}
+          label={msg("Plan")}
+          exitLabel={msg("Exit plan mode")}
+          onExit={() => {
+            if (legacyPlanPrefix) onChange(value.slice(legacyPlanPrefix.length));
+            onTogglePlanMode?.(false);
+            focusComposer();
+          }}
+        />
+      ),
+    });
+  }
+
+  const right: NativeChatComposerControl[] = [
+    {
+      id: "model",
+      content: (
+        <SessionOptions
+          {...props}
+          disabled={disabled}
+          open={modelOpen}
+          onOpenChange={setModelOpen}
+          focusComposer={focusComposer}
+        />
+      ),
+    },
+  ];
+  if (currentProvider?.capabilities?.contextWindow && usage && ctxWindow > 0) {
+    right.push({
+      id: "context",
+      priority: 0,
+      content: (
+        <NativeChatContextUsageRing
+          usage={usage}
+          onCompact={canCompact ? onCompact : undefined}
+        />
+      ),
+    });
+  }
+  right.push({
+    id: "dictation",
+    content: (
+      <NativeChatDictationButton
+        inputRef={taRef}
+        insertTextRef={insertDictatedText}
+        disabled={disabled}
+        onError={onAttachmentError}
+      />
+    ),
+  });
+
   const [modifier, setModifier] = useState(false);
   useEffect(() => {
-    if (!running || !canSteer) return;
+    if (!running) return;
     const update = (event: KeyboardEvent) => setModifier(event.metaKey || event.ctrlKey);
     const clear = () => setModifier(false);
     window.addEventListener("keydown", update);
@@ -186,100 +460,425 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
       window.removeEventListener("blur", clear);
       clear();
     };
-  }, [running, canSteer]);
-  const steerHead = showStop && modifier && canSteer && !!queued.length;
-  const steering = running && canSteer && (modifier && !sendWithModifier ? queueFollowups : !queueFollowups);
-  const action = steerHead ? "Steer queued" : showStop ? "Stop" : steering ? "Steer" : running ? "Queue" : "Send";
-  const PrimaryIcon = steerHead ? CornerDownRight : showStop ? Square : steering ? CornerDownRight : running ? ListEnd : ArrowUp;
-  const entries = mentions.length ? mentions.map(path => ({label:path, detail:"", select:() => void attachFile(path)}))
-    : slashMatches.map(command => ({label:command.cmd, detail:command.desc, select:() => applySlash(command.cmd)}));
+  }, [running]);
 
-  return <section data-composer-field className="@container/composer-field shrink-0 bg-chat-pane">
-    <div className="native-chat-composer-gutter pt-2 pb-4">
-      <div className="relative mx-auto w-full max-w-(--chat-content-max-width)">
-        <QueuedMessages queued={queued} onEdit={(id, prompt) => updateQueue({id, prompt})}
-          onReorder={ids => void updateQueue({ids})} onRemove={onRemoveQueued}
-          onSteer={canSteer ? steerQueued : undefined}/>
-        <div className="native-chat-composer-card group/composer rounded-xl border border-chat-composer-border bg-chat-composer-surface p-1.5 shadow-xs"
-            onDragOver={e => e.preventDefault()}
-            onDropCapture={e => {
+  const steerHead = showPrimaryStop && modifier && canSteer && !!queued.length;
+  const steering =
+    running && canSteer && (modifier && !sendWithModifier ? queueFollowups : !queueFollowups);
+  const action = steerHead
+    ? "Steer queued"
+    : showPrimaryStop
+      ? stopping
+        ? "Stopping…"
+        : "Stop"
+      : steering
+        ? "Steer"
+        : running
+          ? "Queue"
+          : "Send";
+  const PrimaryIcon = steerHead
+    ? CornerDownRight
+    : showPrimaryStop
+      ? stopping
+        ? Loader2
+        : Square
+      : steering
+        ? CornerDownRight
+        : running
+          ? ListEnd
+          : ArrowUp;
+  const entries = mentions.length
+    ? mentions.map((path) => ({ label: path, detail: "", select: () => void attachFile(path) }))
+    : slashMatches.map((command) => ({
+        label: command.cmd,
+        detail: command.desc,
+        select: () => applySlash(command.cmd),
+      }));
+
+  return (
+    <section data-composer-field className="@container/composer-field shrink-0 bg-chat-pane">
+      <div className={`native-chat-composer-gutter pb-4 ${joinedTop ? "pt-0" : "pt-2"}`}>
+        <div className="relative mx-auto w-full max-w-(--chat-content-max-width)">
+          <QueuedMessages
+            queued={queued}
+            paused={queuePaused}
+            pauseReason={queuePauseReason}
+            running={running}
+            steerHeadPreview={steerHead}
+            onEdit={(id, prompt) => updateQueue({ id, prompt })}
+            onReorder={(ids) => void updateQueue({ ids })}
+            onRemove={onRemoveQueued}
+            onSteer={canSteer ? steerQueued : undefined}
+            onRetry={onRetryQueued}
+            onResume={onResumeQueue}
+            onClearAll={onClearQueue}
+            onSendAll={onSendAllQueued}
+          />
+          <div
+            data-native-chat-steer-preview={
+              steerHead ? "steer-queued" : modifier && running && hasContent ? (steering ? "steer" : "queue") : undefined
+            }
+            className={`native-chat-composer-card group/composer border border-chat-composer-border bg-chat-composer-surface p-1.5 shadow-xs ${
+              joinedTop ? "rounded-b-xl rounded-t-none" : "rounded-xl"
+            } ${glowing ? "native-chat-composer-glow" : ""}`}
+            onDragOver={(e) => e.preventDefault()}
+            onDropCapture={(e) => {
               const path = e.dataTransfer.getData("application/x-hunklo-path");
               if (!path && !e.dataTransfer.files.length) return;
-              e.preventDefault(); e.stopPropagation();
+              e.preventDefault();
+              e.stopPropagation();
               if (disabled) return;
               if (path) void attachFile(path, false);
-              else Array.from(e.dataTransfer.files).forEach(file => void attachLocal(file));
-            }}
-        >
-          <input type="file" ref={fileInput} hidden multiple onChange={event => {
-            Array.from(event.target.files || []).forEach(file => void attachLocal(file));
-            event.target.value = "";
-          }}/>
-          {separateAttachments.length > 0 && <div className="mb-2 flex flex-wrap gap-2 px-1 pt-1.5">{separateAttachments.map(a =>
-            <NativeChatPromptPill key={a.id} icon={File} label={a.label} selected={false} trailing={<button type="button" aria-label={`Remove attachment ${a.label}`} onClick={() => onRemoveAttachment(a.id)}><X className="size-3"/></button>}/>
-          )}</div>}
-          {entries.length > 0 && <div role="listbox" aria-label={mention ? "Project files" : "Commands and skills"} className="absolute inset-x-0 bottom-full z-30 mb-1 flex max-h-60 flex-col gap-0.5 overflow-y-auto rounded-md border border-floating-border bg-floating-surface p-1 shadow-floating">
-            {entries.map((entry,i) => <button key={entry.label} role="option" aria-selected={i === slashIdx % entries.length} type="button" onMouseDown={e => e.preventDefault()} onMouseEnter={() => setSlashIdx(i)} onClick={entry.select} className="flex items-center gap-2 rounded-sm px-2 py-1 text-left text-sm aria-selected:bg-accent">
-              <span className="truncate font-mono">{entry.label}</span><span className="truncate text-xs text-muted-foreground">{entry.detail}</span>
-            </button>)}
-          </div>}
-          {mcpOpen && <div role="dialog" aria-label="MCP servers" className="absolute bottom-full z-30 rounded-md border border-border bg-popover p-2 text-sm">
-            <Button size="xs" variant="ghost" onClick={() => setMcpOpen(false)}>Close</Button>
-            {servers.length ? servers.map(s => <div key={s.name}>{s.name} · {s.enabled ? "Enabled" : "Disabled"}</div>) : "No MCP servers configured"}
-          </div>}
-          <div
-            onPasteCapture={e => {
-              const file = Array.from(e.clipboardData.files).find(f=>f.type.startsWith("image/"));
-              if (file) {e.preventDefault(); e.stopPropagation(); if (!disabled) void attachLocal(file);}
-            }}
-            onKeyDownCapture={(e) => {
-              if(e.defaultPrevented || e.nativeEvent.isComposing || disabled) return;
-              if (e.key === "Escape" && document.querySelector('[data-state="open"][role="dialog"], [data-state="open"][role="menu"]')) return;
-              if(e.key === "Escape" && (mentions.length || slashMatches.length)) {
-                e.preventDefault(); e.stopPropagation(); setDismissed(value); return;
-              }
-              if(e.key==="Enter" && (e.metaKey || e.ctrlKey) && !value && queued[0] && canSteer) {e.preventDefault(); e.stopPropagation(); void updateQueue({id:queued[0].id},"queue/steer"); return;}
-              if((e.key==="ArrowUp" || e.key==="ArrowDown") && (!value || historyIndex.current>=0)) {
-                const state=useThreadsStore.getState();
-                const history=(state.itemIdsByThread[threadId] || []).map(id=>state.itemsById[id]).filter(it=>it.kind==="user_message").reverse();
-                if(history.length) {
-                  e.preventDefault(); e.stopPropagation();
-                  historyIndex.current=Math.max(-1,Math.min(history.length-1,historyIndex.current+(e.key==="ArrowUp" ? 1 : -1)));
-                  onChange((history[historyIndex.current]?.payload as MessagePayload | undefined)?.text || "");
-                  return;
-                }
-              }
-              if (entries.length && !e.shiftKey && ["Tab", "Enter", "ArrowDown", "ArrowUp"].includes(e.key)) {
-                e.preventDefault();
-                e.stopPropagation();
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                  const delta = e.key === "ArrowDown" ? 1 : -1;
-                  setSlashIdx(index => (index + delta + entries.length) % entries.length);
-                } else {
-                  entries[slashIdx % entries.length].select();
-                }
-                return;
-              }
-              if (e.key === "Enter" && !e.shiftKey && (!sendWithModifier || e.metaKey || e.ctrlKey)) {
-                e.preventDefault(); e.stopPropagation();
-                submit(!sendWithModifier && (e.ctrlKey || e.metaKey));
-              } else if (e.key === "Escape" && running) {
-                e.preventDefault(); e.stopPropagation();
-                onStop();
-              }
+              else Array.from(e.dataTransfer.files).forEach((file) => void attachLocal(file));
             }}
           >
-            <NativeChatPromptEditor value={value.slice(planPrefix.length)} inputRef={taRef} insertTextRef={insertDictatedText} disabled={disabled} skills={skills} files={files} onChange={text => {historyIndex.current=-1; setSlashIdx(0); setDismissed(null); onChange(planPrefix + text);}}/>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            <NativeChatComposerToolbar left={left} right={right} focusComposer={focusComposer} primary={
-              <Hint label={action}><NativeChatComposerPrimaryButton variant={action === "Stop" ? "secondary" : "default"} aria-label={action} disabled={!showStop && (!value.trim() || disabled)} focusComposer={focusComposer} onClick={event => { if (event.detail > 1) return; if (steerHead) void updateQueue({id:queued[0].id},"queue/steer"); else if (showStop) onStop(); else submit(!sendWithModifier && (event.ctrlKey || event.metaKey)); }}>
-                <PrimaryIcon className={action === "Stop" ? "size-3.5 fill-current" : "size-4"}/>
-              </NativeChatComposerPrimaryButton></Hint>
-            }/>
+            <input
+              type="file"
+              ref={fileInput}
+              hidden
+              multiple
+              onChange={(event) => {
+                Array.from(event.target.files || []).forEach((file) => void attachLocal(file));
+                event.target.value = "";
+              }}
+            />
+
+            {imageAttachments.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-2 px-1 pt-1">
+                {imageAttachments.map((img, i) => (
+                  <div
+                    key={img.id}
+                    className="group/img relative size-14 shrink-0 overflow-hidden rounded-lg border border-border bg-muted/40"
+                  >
+                    {img.previewUrl ? (
+                      <button
+                        type="button"
+                        aria-label={msg("Preview {{v0}}", { v0: img.label })}
+                        className="size-full"
+                        onClick={() => setLightbox(img.previewUrl!)}
+                      >
+                        <img
+                          src={img.previewUrl}
+                          alt={img.label}
+                          className="size-full object-cover"
+                        />
+                      </button>
+                    ) : (
+                      <div className="flex size-full items-center justify-center text-[10px] text-muted-foreground">
+                        #{i + 1}
+                      </div>
+                    )}
+                    <span className="pointer-events-none absolute bottom-0.5 left-0.5 rounded bg-black/65 px-1 text-[9px] font-medium text-white">
+                      #{i + 1}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={msg("Remove attachment {{v0}}", { v0: img.label })}
+                      onClick={() => onRemoveAttachment(img.id)}
+                      className="absolute right-0.5 top-0.5 flex size-4 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover/img:opacity-100 focus-visible:opacity-100"
+                    >
+                      <X className="size-2.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {separateAttachments.length > 0 && (
+              <div className="mb-2 flex flex-wrap gap-2 px-1 pt-1.5">
+                {separateAttachments.map((a) => (
+                  <NativeChatPromptPill
+                    key={a.id}
+                    icon={File}
+                    label={a.label}
+                    selected={false}
+                    trailing={
+                      <button
+                        type="button"
+                        aria-label={msg("Remove attachment {{v0}}", { v0: a.label })}
+                        onClick={() => onRemoveAttachment(a.id)}
+                      >
+                        <X className="size-3" />
+                      </button>
+                    }
+                  />
+                ))}
+              </div>
+            )}
+
+            {entries.length > 0 && (
+              <div
+                role="listbox"
+                aria-label={mention ? msg("Project files") : msg("Commands and skills")}
+                className="absolute inset-x-0 bottom-full z-30 mb-1 flex max-h-60 flex-col gap-0.5 overflow-y-auto rounded-md border border-floating-border bg-floating-surface p-1 shadow-floating"
+              >
+                {entries.map((entry, i) => (
+                  <button
+                    key={entry.label}
+                    role="option"
+                    aria-selected={i === slashIdx % entries.length}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onMouseEnter={() => setSlashIdx(i)}
+                    onClick={entry.select}
+                    className="flex items-center gap-2 rounded-sm px-2 py-1 text-left text-sm aria-selected:bg-accent"
+                  >
+                    <span className="truncate font-mono">{entry.label}</span>
+                    <span className="truncate text-xs text-muted-foreground">{entry.detail}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {mcpOpen && (
+              <div
+                ref={mcpRef}
+                role="dialog"
+                aria-label={msg("MCP servers")}
+                className="absolute bottom-full left-0 z-30 mb-1.5 w-72 rounded-xl border border-floating-border bg-floating-surface p-2.5 text-xs shadow-floating"
+              >
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="font-medium text-chat-foreground-strong">{msg("MCP servers")}</span>
+                  <div className="flex items-center gap-1">
+                    {props.onOpenSettings && (
+                      <Button
+                        size="icon-xs"
+                        variant="ghost"
+                        aria-label={msg("MCP settings")}
+                        onClick={() => {
+                          setMcpOpen(false);
+                          props.onOpenSettings?.();
+                        }}
+                      >
+                        <Settings className="size-3.5" />
+                      </Button>
+                    )}
+                    <Button
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label={msg("Close MCP servers")}
+                      onClick={() => setMcpOpen(false)}
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  </div>
+                </div>
+                {servers.length ? (
+                  <ul className="space-y-1">
+                    {servers.map((s) => (
+                      <li
+                        key={s.name}
+                        className="flex items-center justify-between gap-2 rounded-md px-1.5 py-1 hover:bg-accent/60"
+                      >
+                        <span className="truncate font-mono">{s.name}</span>
+                        <Button
+                          size="xs"
+                          variant={s.enabled ? "secondary" : "ghost"}
+                          onClick={() => {
+                            const next = servers.map((item) =>
+                              item.name === s.name ? { ...item, enabled: !item.enabled } : item,
+                            );
+                            void updateSettings({ mcpServers: next });
+                          }}
+                        >
+                          {s.enabled ? msg("Enabled") : msg("Disabled")}
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-muted-foreground">{msg("No MCP servers configured.")}</p>
+                )}
+              </div>
+            )}
+
+            <div
+              onPasteCapture={(e) => {
+                const file = Array.from(e.clipboardData.files).find((f) =>
+                  f.type.startsWith("image/"),
+                );
+                if (file) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (!disabled) void attachLocal(file);
+                }
+              }}
+              onKeyDownCapture={(e) => {
+                if (e.defaultPrevented || e.nativeEvent.isComposing || disabled) return;
+                if (
+                  e.key === "Escape" &&
+                  document.querySelector(
+                    '[data-state="open"][role="dialog"], [data-state="open"][role="menu"]',
+                  )
+                )
+                  return;
+                if (e.key === "Escape" && (mentions.length || slashMatches.length)) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setDismissed(value);
+                  return;
+                }
+                if (e.key === "Escape" && mcpOpen) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setMcpOpen(false);
+                  return;
+                }
+                if (
+                  e.key === "Enter" &&
+                  (e.metaKey || e.ctrlKey) &&
+                  (e.shiftKey || !value) &&
+                  queued[0] &&
+                  canSteer
+                ) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  void updateQueue({ id: queued[0].id }, "queue/steer");
+                  return;
+                }
+                if (
+                  (e.key === "ArrowUp" || e.key === "ArrowDown") &&
+                  !value.includes("\n") &&
+                  (!value || historyIndex.current >= 0)
+                ) {
+                  const state = useThreadsStore.getState();
+                  const history = (state.itemIdsByThread[threadId] || [])
+                    .map((id) => state.itemsById[id])
+                    .filter((it) => it && !it.preview && it.kind === "user_message")
+                    .reverse();
+                  if (history.length) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    historyIndex.current = Math.max(
+                      -1,
+                      Math.min(history.length - 1, historyIndex.current + (e.key === "ArrowUp" ? 1 : -1)),
+                    );
+                    onChange(
+                      historyIndex.current < 0
+                        ? ""
+                        : (history[historyIndex.current]?.payload as MessagePayload | undefined)
+                            ?.text || "",
+                    );
+                    return;
+                  }
+                }
+                if (
+                  entries.length &&
+                  !e.shiftKey &&
+                  ["Tab", "Enter", "ArrowDown", "ArrowUp"].includes(e.key)
+                ) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                    const delta = e.key === "ArrowDown" ? 1 : -1;
+                    setSlashIdx((index) => (index + delta + entries.length) % entries.length);
+                  } else {
+                    entries[slashIdx % entries.length].select();
+                  }
+                  return;
+                }
+                if (
+                  e.key === "Enter" &&
+                  !e.shiftKey &&
+                  (!sendWithModifier || e.metaKey || e.ctrlKey)
+                ) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  submit(!sendWithModifier && (e.ctrlKey || e.metaKey));
+                }
+              }}
+            >
+              <NativeChatPromptEditor
+                value={value.slice(legacyPlanPrefix.length)}
+                inputRef={taRef}
+                insertTextRef={insertDictatedText}
+                disabled={disabled}
+                skills={skills}
+                files={files}
+                onChange={(text) => {
+                  historyIndex.current = -1;
+                  setSlashIdx(0);
+                  setDismissed(null);
+                  onChange(legacyPlanPrefix + text);
+                }}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              <NativeChatComposerToolbar
+                left={left}
+                right={right}
+                focusComposer={focusComposer}
+                primary={
+                  <div className="flex items-center gap-1">
+                    {running && hasContent && (
+                      <Hint label={stopping ? msg("Stopping…") : msg("Stop the agent")} keys="escape">
+                        <NativeChatComposerPrimaryButton
+                          variant="secondary"
+                          aria-label={stopping ? msg("Stopping") : msg("Stop")}
+                          disabled={stopping}
+                          focusComposer={focusComposer}
+                          onClick={(event) => {
+                            if (event.detail > 1) return;
+                            onStop();
+                          }}
+                        >
+                          {stopping ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <Square className="size-3.5 fill-current" />
+                          )}
+                        </NativeChatComposerPrimaryButton>
+                      </Hint>
+                    )}
+                    <Hint label={msg(action)}>
+                      <NativeChatComposerPrimaryButton
+                        variant={showPrimaryStop ? "secondary" : "default"}
+                        aria-label={msg(action)}
+                        disabled={
+                          showPrimaryStop ? stopping : !hasContent || disabled
+                        }
+                        focusComposer={focusComposer}
+                        onClick={(event) => {
+                          if (event.detail > 1) return;
+                          if (steerHead) void updateQueue({ id: queued[0].id }, "queue/steer");
+                          else if (showPrimaryStop) onStop();
+                          else submit(!sendWithModifier && (event.ctrlKey || event.metaKey));
+                        }}
+                      >
+                        <PrimaryIcon
+                          className={
+                            showPrimaryStop
+                              ? stopping
+                                ? "size-3.5 animate-spin"
+                                : "size-3.5 fill-current"
+                              : "size-4"
+                          }
+                        />
+                      </NativeChatComposerPrimaryButton>
+                    </Hint>
+                  </div>
+                }
+              />
+            </div>
           </div>
         </div>
       </div>
-    </div>
-  </section>;
+
+      {lightbox && (
+        <div
+          role="dialog"
+          aria-label={msg("Image preview")}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6"
+          onClick={() => setLightbox(null)}
+        >
+          <img
+            src={lightbox}
+            alt={msg("Attachment preview")}
+            className="max-h-[85vh] max-w-[90vw] rounded-lg shadow-xl"
+          />
+        </div>
+      )}
+    </section>
+  );
 }

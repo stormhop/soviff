@@ -36,13 +36,18 @@ describe("MarkdownContent", () => {
     expect(html).toContain('<code>inline()</code>');
     expect(html).toContain('href="https://hunklo.dev"');
     expect(html).toContain('target="_blank"');
-    expect(html).toContain('class="overflow-x-auto"');
+    expect(html).toContain('class="native-chat-table-scroll scrollbar-sleek overflow-x-auto overflow-y-hidden"');
     expect(html).toContain("<th>File</th>");
     expect(html).toContain("<td>main.go</td>");
     expect(html).toContain('data-native-chat-code-block');
     expect(html).toContain('data-lang="go"');
     expect(html).toContain('aria-label="Copy code"');
     expect(html).toContain("func main() {}");
+  });
+
+  it("preserves local file URLs with a line reference", () => {
+    const html = renderToStaticMarkup(createElement(MarkdownContent, { text: "[Migration](file:///tmp/schema.sql#L12)" }));
+    expect(html).toContain('class="md-link"');
   });
 
   it("blocks unsafe javascript links", () => {

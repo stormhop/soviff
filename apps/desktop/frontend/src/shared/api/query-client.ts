@@ -1,7 +1,7 @@
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
-import { queryOptions, QueryClient, useQuery, useQueries } from "@tanstack/react-query";
+import { queryOptions, QueryClient, useQuery } from "@tanstack/react-query";
 import { api } from "./client";
-import { providerDisplayName, type Provider } from "../../entities/provider/model/types";
+import { isAntigravity, providerDisplayName, type Provider } from "../../entities/provider/model/types";
 import type {
   Diff,
   Notes,
@@ -58,11 +58,17 @@ export type ServiceTier = { id: string; name: string; description?: string };
 export type ModelOptions = {
   displayName?: string;
   description?: string;
+  resolvedModel?: string;
   supportedReasoningEfforts?: ReasoningOption[];
   defaultReasoningEffort?: string;
   serviceTiers?: ServiceTier[];
   defaultServiceTier?: string;
 };
+
+const effortOrder = new Map(
+  ["none", "off", "minimal", "low", "medium", "high", "xhigh", "max", "ultra", "ultracode", "default"]
+    .map((name, index) => [name, index]),
+);
 
 export type ModelsResponse = {
   claudeAuto?: boolean;
@@ -75,6 +81,12 @@ export type ModelsResponse = {
   models?: string[];
   signInRequired?: boolean;
 };
+
+function antigravityCatalogVariant(catalog: ModelsResponse | undefined, id: string) {
+  if (catalog?.modelOptions?.[id]) return null;
+  const variant = /^(.+)[-:](none|minimal|low|medium|high|xhigh|max)$/.exec(id);
+  return variant && catalog?.effortByModel?.[variant[1]]?.includes(variant[2]) ? variant : null;
+}
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -162,6 +174,7 @@ export function useProvidersQuery(includeDisabled = false) {
 }
 
 export type AgentHealth = {
+  identity?: { email?: string; plan?: string; organization?: string; method?: string };
   ok: boolean;
   signInRequired?: boolean;
   detail: string;
@@ -213,7 +226,8 @@ function providerModelsQuery(provider: Provider | null, cwd = "") {
       if (res.ok === false && !res.signInRequired && res.detail)
         throw new Error(res.detail);
       const models = [...new Set((res.models || []).filter(Boolean))];
-      if (provider.model && !models.includes(provider.model))
+      if (provider.model && !models.includes(provider.model) &&
+          !(isAntigravity(provider) && antigravityCatalogVariant(res, provider.model)))
         models.unshift(provider.model);
       return { ...res, models };
     },
@@ -237,7 +251,11 @@ export function modelControls(
   selectedModel = "",
   requestedEffort = "",
 ) {
-  const model = selectedModel || provider?.model || catalog?.defaultModel || "";
+  const configuredModel = selectedModel || provider?.model || catalog?.defaultModel || "";
+  const savedVariant = provider && isAntigravity(provider)
+    ? antigravityCatalogVariant(catalog, configuredModel)
+    : null;
+  const model = savedVariant?.[1] ?? configuredModel;
   const options = catalog?.modelOptions?.[model];
   const efforts =
     options?.supportedReasoningEfforts ??
@@ -246,44 +264,18 @@ export function modelControls(
       provider?.capabilities?.effort ??
       []
     ).map((reasoningEffort) => ({ reasoningEffort }));
+  const orderedEfforts = [...efforts].sort((a, b) =>
+    (effortOrder.get(a.reasoningEffort) ?? 100) - (effortOrder.get(b.reasoningEffort) ?? 100),
+  );
   const effort =
-    [requestedEffort, options?.defaultReasoningEffort].find((name) =>
+    [requestedEffort, savedVariant?.[2], options?.defaultReasoningEffort].find((name) =>
       efforts.some((option) => option.reasoningEffort === name),
     ) ??
     efforts[1]?.reasoningEffort ??
     efforts[0]?.reasoningEffort;
   const tiers = options?.serviceTiers || [];
-  const defaultTier =
-    catalog?.configuredServiceTier || options?.defaultServiceTier || "default";
-  return { model, efforts, effort, tiers, defaultTier };
-}
-
-export function useReadyProvidersModelsQueries(
-  providers: Provider[],
-  cwd: string,
-) {
-  const readyProviders = providers.filter((p) => p.ready);
-  const results = useQueries({
-    queries: readyProviders.map((p) => providerModelsQuery(p, cwd)),
-  });
-  const modelsByProvider: Record<string, string[]> = {};
-  const catalogs: Record<string, ModelsResponse> = {};
-  const loadingModels: Record<string, boolean> = {};
-  const modelAuthNeeded: Record<string, boolean> = {};
-
-  readyProviders.forEach((p, idx) => {
-    const r = results[idx];
-    if (r?.data) {
-      modelsByProvider[p.id] = r.data.models;
-      catalogs[p.id] = r.data;
-      modelAuthNeeded[p.id] = Boolean(r.data.signInRequired);
-    } else if (r?.isError) {
-      modelsByProvider[p.id] = p.model ? [p.model] : [];
-    }
-    loadingModels[p.id] = Boolean(r?.isPending || r?.isFetching);
-  });
-
-  return { modelsByProvider, loadingModels, modelAuthNeeded, catalogs };
+  const defaultTier = catalog?.configuredServiceTier || options?.defaultServiceTier || "default";
+  return { model, efforts: orderedEfforts, effort, tiers, defaultTier };
 }
 
 export function useStatusQuery(query: Query, enabled = true) {

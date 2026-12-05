@@ -1,3 +1,4 @@
+import { msg } from "../../../shared/i18n/use-translate";
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { EditorContent, Node, ReactNodeViewRenderer, useEditor, type JSONContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -41,7 +42,7 @@ function documentFor(value: string, skills: readonly string[], files: ReadonlyMa
   })) };
 }
 
-const placeholder = "Ask anything, @ to mention files, / for commands";
+const placeholder = msg("Ask anything, @ to mention files, / for commands");
 
 export function NativeChatPromptEditor({ value, onChange, disabled, inputRef, insertTextRef, skills, files }: {
   value: string; onChange: (value: string) => void; disabled: boolean;
