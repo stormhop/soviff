@@ -18,6 +18,14 @@ type ReviewPreferences struct {
 }
 type AppSettings = GlobalSettings
 
+type BoardStatus struct {
+	ID     string `json:"id"`
+	Label  string `json:"label"`
+	Color  string `json:"color"`
+	Icon   string `json:"icon"`
+	Hidden bool   `json:"hidden,omitempty"`
+}
+
 type OnboardingProgress struct {
 	Step      int   `json:"step"`
 	Done      bool  `json:"done"`
@@ -48,6 +56,9 @@ type GlobalSettings struct {
 	TerminalCursor                   string                `json:"terminalCursor"`
 	TerminalBlink                    bool                  `json:"terminalBlink"`
 	TerminalGPU                      bool                  `json:"terminalGPU"`
+	TerminalBoldBright               bool                  `json:"terminalBoldBright"`
+	TerminalMinimumContrast          float64               `json:"terminalMinimumContrast"`
+	TerminalInlineImages             bool                  `json:"terminalInlineImages"`
 	TerminalLigatures                bool                  `json:"terminalLigatures"`
 	TerminalOptionAlt                bool                  `json:"terminalOptionAlt"`
 	TerminalCopySelect               bool                  `json:"terminalCopySelect"`
@@ -61,11 +72,15 @@ type GlobalSettings struct {
 	TerminalLightColors              string                `json:"terminalLightColors"`
 	OrchestrationEnabled             bool                  `json:"orchestrationEnabled"`
 	MaximumParallelWorkers           int                   `json:"maximumParallelWorkers"`
+	NestedWorkerMaxDepth             int                   `json:"nestedWorkerMaxDepth"`
+	OrchestrationAutoCloseWorkers    bool                  `json:"orchestrationAutoCloseWorkers"`
+	IdleStopMinutes                  int                   `json:"idleStopMinutes"`
 	WorkersInheritPermissions        bool                  `json:"workersInheritPermissions"`
 	CoordinatorApprovals             bool                  `json:"coordinatorApprovals"`
 	ChatQueueFollowups               bool                  `json:"chatQueueFollowups"`
 	ChatSendWithModifier             bool                  `json:"chatSendWithModifier"`
 	ChatAutoContinue                 bool                  `json:"chatAutoContinue"`
+	SkipCodexResetConfirmation       bool                  `json:"skipCodexResetConfirmation"`
 	AgentPermissionDefault           string                `json:"agentPermissionDefault"`
 	AgentPermissionOverrides         map[string]string     `json:"agentPermissionOverrides"`
 	AgentDefaultArgs                 map[string]string     `json:"agentDefaultArgs"`
@@ -103,11 +118,17 @@ type GlobalSettings struct {
 	Retry                               bool               `json:"retry"`
 	TestCommand                         string             `json:"testCommand,omitempty"`
 	TestCommands                        map[string]string  `json:"testCommands,omitempty"`
+	UILanguage                          string             `json:"uiLanguage"`
 	ThemeMode                           string             `json:"themeMode"`
+	DarkTheme                           string             `json:"darkTheme"`
 	FrameMode                           string             `json:"frameMode"`
 	ReviewLayout                        string             `json:"reviewLayout"`
 	GitFileDiffLayout                   string             `json:"gitFileDiffLayout"`
 	DockLayout                          string             `json:"dockLayout"`
+	EditorPreviewTabsEnabled            bool               `json:"editorPreviewTabsEnabled"`
+	CtrlTabOrderMode                    string             `json:"ctrlTabOrderMode"`
+	ConfirmClosePinnedTab               bool               `json:"confirmClosePinnedTab"`
+	DiffShowWhitespace                  bool               `json:"diffShowWhitespace"`
 	EditorAutoSave                      bool               `json:"editorAutoSave"`
 	EditorAutoSaveDelayMs               int                `json:"editorAutoSaveDelayMs"`
 	EditorWordWrap                      bool               `json:"editorWordWrap"`
@@ -132,6 +153,8 @@ type GlobalSettings struct {
 	BrowserHome                         string             `json:"browserHome"`
 	BrowserZoom                         int                `json:"browserZoom"`
 	BrowserSearch                       string             `json:"browserSearch"`
+	TerminalMiddleClickBehavior         string             `json:"terminalMiddleClickBehavior"`
+	ChatLinkClickBehavior               string             `json:"chatLinkClickBehavior"`
 	BrowserRouting                      string             `json:"browserRouting"`
 	BrowserLabels                       bool               `json:"browserLabels"`
 	ShowAutomations                     bool               `json:"showAutomations"`
@@ -140,6 +163,8 @@ type GlobalSettings struct {
 	NotificationSound                   string             `json:"notificationSound"`
 	NotificationVolume                  int                `json:"notificationVolume"`
 	WorkspaceStatuses                   string             `json:"workspaceStatuses"`
+	WorkspaceBoardStatuses              []BoardStatus      `json:"workspaceBoardStatuses,omitempty"`
+	WorkspaceBoardColumnWidth           int                `json:"workspaceBoardColumnWidth,omitempty"`
 	NotifyApproval                      bool               `json:"notifyApproval"`
 	NotifyDone                          bool               `json:"notifyDone"`
 	DefaultEditor                       string             `json:"defaultEditor"`
@@ -224,7 +249,7 @@ func DefaultAppSettings() AppSettings {
 
 func DefaultGlobalSettings() GlobalSettings {
 	return GlobalSettings{
-		MaximumParallelWorkers: 4, WorkersInheritPermissions: true, ChatQueueFollowups: true, ChatAutoContinue: true,
+		MaximumParallelWorkers: 4, NestedWorkerMaxDepth: 4, OrchestrationAutoCloseWorkers: true, IdleStopMinutes: 30, WorkersInheritPermissions: true, ChatQueueFollowups: true, ChatAutoContinue: true,
 		AgentPermissionDefault:   "full-access",
 		AgentPermissionOverrides: map[string]string{},
 		AgentDefaultArgs:         map[string]string{},
@@ -242,6 +267,8 @@ func DefaultGlobalSettings() GlobalSettings {
 		TerminalCursor:          "block",
 		TerminalBlink:           true,
 		TerminalGPU:             true,
+		TerminalBoldBright:      true,
+		TerminalInlineImages:    true,
 		TerminalLigatures:       false,
 		TerminalOptionAlt:       true,
 		TerminalCopySelect:      false,
@@ -259,19 +286,24 @@ func DefaultGlobalSettings() GlobalSettings {
 		CleanupAction:           "archive",
 		CleanupKeepWhen:         "any-local-files",
 
-		Provider:          "",
-		Mode:              "auto",
-		Effort:            "medium",
-		Worktree:          false,
-		Retry:             true,
-		TestCommand:       "",
-		ThemeMode:         "system",
-		FrameMode:         "csd",
-		ChatWidth:         "comfortable",
-		ReviewLayout:      "unified",
-		GitFileDiffLayout: "unified",
-		DockLayout:        "unified",
-		WrapLines:         false, EditorAutoSaveDelayMs: 1000, EditorWordWrap: true, MarkdownView: "Rich", CollapseUnchanged: false,
+		Provider:                 "",
+		Mode:                     "auto",
+		Effort:                   "medium",
+		Worktree:                 false,
+		Retry:                    true,
+		TestCommand:              "",
+		UILanguage:               "system",
+		ThemeMode:                "system",
+		DarkTheme:                "catppuccin-mocha",
+		FrameMode:                "csd",
+		ChatWidth:                "comfortable",
+		EditorPreviewTabsEnabled: true,
+		CtrlTabOrderMode:         "mru",
+		ConfirmClosePinnedTab:    true,
+		ReviewLayout:             "unified",
+		GitFileDiffLayout:        "unified",
+		DockLayout:               "unified",
+		WrapLines:                false, EditorAutoSaveDelayMs: 1000, EditorWordWrap: true, MarkdownView: "Rich", CollapseUnchanged: false,
 		CodeFontSize:         12,
 		PushAfter:            false,
 		CollapseViewed:       true,
@@ -281,7 +313,7 @@ func DefaultGlobalSettings() GlobalSettings {
 		NotifyChecks:         true,
 		HostedReview:         ReviewPreferences{Sources: map[string]bool{}, Template: true, JiraCasing: "uppercase"},
 		ShowAutomations:      true,
-		BrowserZoom:          100, BrowserSearch: "Google", BrowserRouting: "hunklo", BrowserLabels: true,
+		BrowserZoom:          100, BrowserSearch: "Google", BrowserRouting: "hunklo", ChatLinkClickBehavior: "actions", TerminalMiddleClickBehavior: "open", BrowserLabels: true,
 		AgentDashboard:     true,
 		DashboardShowIdle:  false,
 		NotificationSound:  "System Default",

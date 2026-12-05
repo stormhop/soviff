@@ -4,6 +4,7 @@ type Provider struct {
 	ExtraArgs    []string             `json:"extraArgs"`
 	Env          map[string]string    `json:"env,omitempty"`
 	Effort       string               `json:"effort"`
+	ImportDir    string               `json:"importDir,omitempty"`
 	Args         []string             `json:"args,omitempty"`
 	LoginArgs    []string             `json:"loginArgs,omitempty"`
 	ID           string               `json:"id"`

@@ -101,11 +101,12 @@ func (a *API) admission(ctx context.Context, route string, req Request) (any, er
 				return nil, err
 			}
 			p := workspaces.Project(root, "git", time.Now().UTC())
+			p.AgentTrust = "trusted"
 			p.ProjectGroupID = group
 			p.ProjectGroupName = strings.TrimSpace(req.Name)
 			projects = append(projects, p)
 		}
-		return projects, a.Harness.db.ImportProjects(projects)
+		return a.Harness.db.ImportProjects(projects)
 	case "project/create":
 		dest, err := projectDestination(req.Dir, req.Name)
 		if err != nil {
@@ -123,6 +124,7 @@ func (a *API) admission(ctx context.Context, route string, req Request) (any, er
 			}
 		}
 		project := workspaces.Project(dest, req.Action, time.Now().UTC())
+		project.AgentTrust = "trusted"
 		return project, a.Harness.db.AddProject(project)
 	}
 	spec := pty.Spec{ID: uuid.NewString(), WorkspaceID: "onboarding", Cwd: a.Store.Dir}

@@ -65,35 +65,44 @@ func (s *Store) catalogEvent(tx *sql.Tx, kind model.EventType, value any) (model
 	return s.appendEventTx(tx, model.Event{Type: kind, Data: json.RawMessage(mustJSON(value))})
 }
 func (s *Store) AddProject(p model.Project) error {
-	return s.addProjects([]model.Project{p}, false)
+	_, err := s.addProjects([]model.Project{p}, false)
+	return err
 }
 
-func (s *Store) ImportProjects(projects []model.Project) error {
+func (s *Store) ImportProjects(projects []model.Project) ([]model.Project, error) {
 	return s.addProjects(projects, true)
 }
 
-func (s *Store) addProjects(projects []model.Project, importing bool) error {
+func (s *Store) addProjects(projects []model.Project, importing bool) ([]model.Project, error) {
+	saved := make([]model.Project, 0, len(projects))
 	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
 		var events []model.Event
 		for _, p := range projects {
-			added, err := s.addProjectTx(tx, p, importing)
+			added, err := s.addProjectTx(tx, &p, importing)
 			if err != nil {
 				return nil, err
 			}
 			events = append(events, added...)
+			saved = append(saved, p)
 		}
 		return events, nil
 	})
-	return err
+	if err != nil {
+		return nil, err
+	}
+	return saved, nil
 }
 
-func (s *Store) addProjectTx(tx *sql.Tx, p model.Project, importing bool) ([]model.Event, error) {
+func (s *Store) addProjectTx(tx *sql.Tx, p *model.Project, importing bool) ([]model.Event, error) {
 	prior, err := readRecord[model.Project](tx.QueryRow("SELECT data FROM projects WHERE path=?", p.Path))
 	if err == nil {
 		if prior.HiddenAt == nil {
 			return nil, errors.New("Project already added")
 		}
 		prior.HiddenAt = nil
+		if prior.AgentTrust == "" {
+			prior.AgentTrust = p.AgentTrust
+		}
 		if importing {
 			prior.ProjectGroupID = p.ProjectGroupID
 			prior.ProjectGroupName = p.ProjectGroupName
@@ -117,6 +126,7 @@ func (s *Store) addProjectTx(tx *sql.Tx, p model.Project, importing bool) ([]mod
 			}
 			events = append(events, ev)
 		}
+		*p = prior
 		return events, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
@@ -125,7 +135,7 @@ func (s *Store) addProjectTx(tx *sql.Tx, p model.Project, importing bool) ([]mod
 	if _, err := tx.Exec("INSERT INTO projects(id,data) VALUES(?,?)", p.ID, mustJSON(p)); err != nil {
 		return nil, err
 	}
-	w := workspaces.Checkout(p, model.Thread{})
+	w := workspaces.Checkout(*p, model.Thread{})
 	if _, err := tx.Exec("INSERT INTO workspaces(id,data) VALUES(?,json_remove(?,'$.status'))", w.ID, mustJSON(w)); err != nil {
 		return nil, err
 	}
@@ -179,14 +189,44 @@ func (s *Store) UpdateProject(id string, change func(*model.Project) error) (p m
 	})
 	return
 }
-func (s *Store) UpdateWorkspace(id string, change func(*model.Workspace) error) (w model.Workspace, err error) {
+func (s *Store) UpdateWorkspace(id string, change func(*model.Workspace) error) (model.Workspace, error) {
+	return s.updateWorkspace(id, func(_ *sql.Tx, w *model.Workspace) error { return change(w) })
+}
+
+func (s *Store) SetWorkspaceParent(id, parentID string) (model.Workspace, error) {
+	return s.updateWorkspace(id, func(tx *sql.Tx, w *model.Workspace) error {
+		if parentID == "" {
+			w.ParentID = ""
+			return nil
+		}
+		if w.IsMain || w.IsArchived {
+			return errors.New("This workspace cannot have a parent")
+		}
+		seen := map[string]bool{id: true}
+		for ancestor := parentID; ancestor != ""; {
+			if seen[ancestor] {
+				return errors.New("A workspace cannot be its own ancestor")
+			}
+			seen[ancestor] = true
+			parent, err := readRecord[model.Workspace](tx.QueryRow(workspaceSelect+" WHERE w.id=?", ancestor))
+			if err != nil || parent.ProjectID != w.ProjectID || parent.IsArchived {
+				return errors.New("Invalid parent workspace")
+			}
+			ancestor = parent.ParentID
+		}
+		w.ParentID = parentID
+		return nil
+	})
+}
+
+func (s *Store) updateWorkspace(id string, change func(*sql.Tx, *model.Workspace) error) (w model.Workspace, err error) {
 	_, err = s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
 		w, err = readRecord[model.Workspace](tx.QueryRow(workspaceSelect+" WHERE w.id=?", id))
 		if err != nil {
 			return nil, err
 		}
 		priorSetup := w.SetupState
-		if err = change(&w); err != nil {
+		if err = change(tx, &w); err != nil {
 			return nil, err
 		}
 		if _, err = tx.Exec("UPDATE workspaces SET data=json_remove(?,'$.status') WHERE id=?", mustJSON(w), id); err != nil {

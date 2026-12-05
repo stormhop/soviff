@@ -36,6 +36,7 @@ const (
 	ItemCheckpoint       ItemKind = "checkpoint"
 	ItemSubagent         ItemKind = "subagent"
 	ItemHandoff          ItemKind = "handoff"
+	ItemStatusNotice     ItemKind = "status"
 )
 
 type ItemStatus string
@@ -74,6 +75,7 @@ const (
 	EventQueueUpdated         EventType = "queue.updated"
 	EventCheckpointCreated    EventType = "checkpoint.created"
 	EventSettingsUpdated      EventType = "settings.updated"
+	EventAgentRuntimeUpdated  EventType = "agent.runtime.updated"
 	EventRepoChanged          EventType = "repo.changed"
 )
 
@@ -104,6 +106,10 @@ type Attachment struct {
 func TurnInputSize(prompt string, input []Attachment) int {
 	size := len(prompt)
 	for _, a := range input {
+		if a.Kind == "image" {
+			size += len(a.Kind) + len(a.Path) + len(a.MimeType) + len(a.Label)
+			continue
+		}
 		size += len(a.Kind) + len(a.Content) + len(a.Path) + len(a.MimeType) + len(a.Label)
 	}
 	return size
@@ -127,32 +133,39 @@ type Usage struct {
 }
 
 type Thread struct {
-	LastTurnEndedAt    string         `json:"lastTurnEndedAt,omitempty"`
-	WorkspacePath      string         `json:"workspacePath,omitempty"`
-	WorkspaceID        string         `json:"workspaceId,omitempty"`
-	TargetBranch       string         `json:"targetBranch,omitempty"`
-	Outcome            string         `json:"outcome,omitempty"`
-	FinishCleanup      *FinishCleanup `json:"-"`
-	Added              int            `json:"added,omitempty"`
-	Deleted            int            `json:"deleted,omitempty"`
-	HasChanges         bool           `json:"hasChanges,omitempty"`
-	LastCheckoutBranch string         `json:"lastCheckoutBranch,omitempty"`
-	ID                 string         `json:"id"`
-	Repo               string         `json:"repo"`
-	Worktree           string         `json:"worktree,omitempty"`
-	Branch             string         `json:"branch,omitempty"`
-	BaseCommit         string         `json:"baseCommit,omitempty"`
-	Title              string         `json:"title"`
-	Provider           string         `json:"provider"`
-	Model              string         `json:"model"`
-	Status             ThreadStatus   `json:"status"`
-	Settings           TurnSettings   `json:"settings"`
-	Usage              Usage          `json:"usage"`
-	CreatedAt          time.Time      `json:"createdAt"`
-	UpdatedAt          time.Time      `json:"updatedAt"`
-	Unread             bool           `json:"unread,omitempty"`
-	Archived           bool           `json:"archived,omitempty"`
-	RemoteID           string         `json:"-"`
+	LastTurnEndedAt           string         `json:"lastTurnEndedAt,omitempty"`
+	WorkspacePath             string         `json:"workspacePath,omitempty"`
+	WorkspaceID               string         `json:"workspaceId,omitempty"`
+	TargetBranch              string         `json:"targetBranch,omitempty"`
+	Outcome                   string         `json:"outcome,omitempty"`
+	FinishCleanup             *FinishCleanup `json:"-"`
+	Added                     int            `json:"added,omitempty"`
+	Deleted                   int            `json:"deleted,omitempty"`
+	HasChanges                bool           `json:"hasChanges,omitempty"`
+	LastCheckoutBranch        string         `json:"lastCheckoutBranch,omitempty"`
+	ID                        string         `json:"id"`
+	Repo                      string         `json:"repo"`
+	Worktree                  string         `json:"worktree,omitempty"`
+	Branch                    string         `json:"branch,omitempty"`
+	BaseCommit                string         `json:"baseCommit,omitempty"`
+	Title                     string         `json:"title"`
+	Provider                  string         `json:"provider"`
+	Model                     string         `json:"model"`
+	Status                    ThreadStatus   `json:"status"`
+	Settings                  TurnSettings   `json:"settings"`
+	Usage                     Usage          `json:"usage"`
+	CreatedAt                 time.Time      `json:"createdAt"`
+	UpdatedAt                 time.Time      `json:"updatedAt"`
+	Unread                    bool           `json:"unread,omitempty"`
+	Archived                  bool           `json:"archived,omitempty"`
+	QueuePaused               bool           `json:"queuePaused,omitempty"`
+	QueuePauseReason          string         `json:"queuePauseReason,omitempty"`
+	UsageLimitResetAt         string         `json:"usageLimitResetAt,omitempty"`
+	UsageLimitWindow          string         `json:"usageLimitWindow,omitempty"`
+	UsageLimitAccount         string         `json:"usageLimitAccount,omitempty"`
+	UsageLimitAutoAt          string         `json:"usageLimitAutoAt,omitempty"`
+	UsageLimitCancelledTurnID string         `json:"usageLimitCancelledTurnId,omitempty"`
+	RemoteID                  string         `json:"-"`
 }
 
 type Turn struct {
@@ -168,12 +181,15 @@ type Turn struct {
 }
 
 type Item struct {
-	Preview bool            `json:"preview,omitempty"`
-	ID      string          `json:"id"`
-	TurnID  string          `json:"turnId"`
-	Kind    ItemKind        `json:"kind"`
-	Status  ItemStatus      `json:"status"`
-	Payload json.RawMessage `json:"payload"`
+	Preview     bool            `json:"preview,omitempty"`
+	ID          string          `json:"id"`
+	TurnID      string          `json:"turnId"`
+	Kind        ItemKind        `json:"kind"`
+	Status      ItemStatus      `json:"status"`
+	EndedAs     string          `json:"endedAs,omitempty"`
+	CreatedAt   time.Time       `json:"createdAt,omitempty"`
+	CompletedAt time.Time       `json:"completedAt,omitempty"`
+	Payload     json.RawMessage `json:"payload"`
 }
 
 type Event struct {
@@ -186,34 +202,82 @@ type Event struct {
 	Data     json.RawMessage `json:"data,omitempty"`
 }
 
+type ApprovalSubject struct {
+	Kind     string `json:"kind"`
+	Text     string `json:"text,omitempty"`
+	FilePath string `json:"filePath,omitempty"`
+	URL      string `json:"url,omitempty"`
+}
+
+type ApprovalOption struct {
+	ID          string `json:"id"`
+	Label       string `json:"label"`
+	Description string `json:"description,omitempty"`
+	Preview     string `json:"preview,omitempty"`
+	Intent      string `json:"intent,omitempty"`
+}
+
+type StructuredQuestion struct {
+	ID          string           `json:"id"`
+	Header      string           `json:"header,omitempty"`
+	Question    string           `json:"question"`
+	MultiSelect bool             `json:"multiSelect,omitempty"`
+	Options     []ApprovalOption `json:"options,omitempty"`
+	FreeText    bool             `json:"freeText,omitempty"`
+	Multiline   bool             `json:"multiline,omitempty"`
+	Placeholder string           `json:"placeholder,omitempty"`
+	Skippable   bool             `json:"skippable,omitempty"`
+}
+
+type QuestionAnswer struct {
+	QuestionID string   `json:"questionId"`
+	OptionIDs  []string `json:"optionIds,omitempty"`
+	Other      string   `json:"other,omitempty"`
+}
+
 type Approval struct {
-	ID           string          `json:"id"`
-	ThreadID     string          `json:"threadId"`
-	TurnID       string          `json:"turnId"`
-	ItemID       string          `json:"itemId"`
-	Kind         string          `json:"kind"`
-	Tool         string          `json:"tool,omitempty"`
-	Summary      string          `json:"summary"`
-	Command      string          `json:"command,omitempty"`
-	Paths        []string        `json:"paths,omitempty"`
-	Options      []string        `json:"options,omitempty"`
-	AutoDecision string          `json:"autoDecision,omitempty"`
-	Rule         *PermissionRule `json:"rule,omitempty"`
-	Status       string          `json:"status"`
-	Decision     string          `json:"decision,omitempty"`
-	CreatedAt    time.Time       `json:"createdAt"`
-	ResolvedAt   time.Time       `json:"resolvedAt,omitempty"`
+	ID                string               `json:"id"`
+	ThreadID          string               `json:"threadId"`
+	TurnID            string               `json:"turnId"`
+	ItemID            string               `json:"itemId"`
+	Kind              string               `json:"kind"`
+	Tool              string               `json:"tool,omitempty"`
+	DisplayName       string               `json:"displayName,omitempty"`
+	Description       string               `json:"description,omitempty"`
+	DecisionReason    string               `json:"decisionReason,omitempty"`
+	BlockedPath       string               `json:"blockedPath,omitempty"`
+	PersonOnly        bool                 `json:"personOnly,omitempty"`
+	Subject           *ApprovalSubject     `json:"subject,omitempty"`
+	Summary           string               `json:"summary"`
+	Command           string               `json:"command,omitempty"`
+	Paths             []string             `json:"paths,omitempty"`
+	Options           []string             `json:"options,omitempty"`
+	StructuredOptions []ApprovalOption     `json:"structuredOptions,omitempty"`
+	Questions         []StructuredQuestion `json:"questions,omitempty"`
+	Answers           []QuestionAnswer     `json:"answers,omitempty"`
+	Feedback          string               `json:"feedback,omitempty"`
+	ResolvedBy        string               `json:"resolvedBy,omitempty"`
+	AutoDecision      string               `json:"autoDecision,omitempty"`
+	Rule              *PermissionRule      `json:"rule,omitempty"`
+	Status            string               `json:"status"`
+	Decision          string               `json:"decision,omitempty"`
+	CreatedAt         time.Time            `json:"createdAt"`
+	ResolvedAt        time.Time            `json:"resolvedAt,omitempty"`
 }
 
 type QueuedMessage struct {
-	ID          string       `json:"id"`
-	ThreadID    string       `json:"threadId"`
-	Prompt      string       `json:"prompt"`
-	Provider    string       `json:"provider,omitempty"`
-	Model       *string      `json:"model,omitempty"`
-	Attachments []Attachment `json:"attachments,omitempty"`
-	Settings    TurnSettings `json:"settings,omitempty"`
-	CreatedAt   time.Time    `json:"createdAt"`
+	ID                string       `json:"id"`
+	ThreadID          string       `json:"threadId"`
+	Prompt            string       `json:"prompt"`
+	Provider          string       `json:"provider,omitempty"`
+	Model             *string      `json:"model,omitempty"`
+	Attachments       []Attachment `json:"attachments,omitempty"`
+	Settings          TurnSettings `json:"settings,omitempty"`
+	State             string       `json:"state,omitempty"`
+	ReturnError       string       `json:"returnError,omitempty"`
+	FromOrchestration bool         `json:"fromOrchestration,omitempty"`
+	FromSender        string       `json:"fromSender,omitempty"`
+	CreatedAt         time.Time    `json:"createdAt"`
 }
 
 type Checkpoint struct {
@@ -253,21 +317,26 @@ type MessagePayload struct {
 }
 
 type ReasoningPayload struct {
-	Text    string `json:"text"`
-	Summary string `json:"summary,omitempty"`
+	Text       string `json:"text"`
+	Summary    string `json:"summary,omitempty"`
+	DurationMS int64  `json:"durationMs,omitempty"`
 }
 
 type CommandPayload struct {
-	Command  string `json:"command"`
-	Cwd      string `json:"cwd,omitempty"`
-	Output   string `json:"output,omitempty"`
-	ExitCode *int   `json:"exitCode,omitempty"`
+	Command    string `json:"command"`
+	Cwd        string `json:"cwd,omitempty"`
+	Output     string `json:"output,omitempty"`
+	ExitCode   *int   `json:"exitCode,omitempty"`
+	DurationMS int64  `json:"durationMs,omitempty"`
 }
 
 type FileChangeEntry struct {
-	Path string `json:"path"`
-	Kind string `json:"kind"`
-	Diff string `json:"diff,omitempty"`
+	Path    string `json:"path"`
+	OldPath string `json:"oldPath,omitempty"`
+	Kind    string `json:"kind"`
+	Diff    string `json:"diff,omitempty"`
+	Added   int    `json:"added,omitempty"`
+	Deleted int    `json:"deleted,omitempty"`
 }
 
 type FileChangePayload struct {
@@ -275,27 +344,39 @@ type FileChangePayload struct {
 }
 
 type ReadPayload struct {
-	Path    string `json:"path"`
-	Summary string `json:"summary,omitempty"`
+	Path       string   `json:"path"`
+	Summary    string   `json:"summary,omitempty"`
+	Output     string   `json:"output,omitempty"`
+	ImagePaths []string `json:"imagePaths,omitempty"`
+	DurationMS int64    `json:"durationMs,omitempty"`
 }
 
 type SearchPayload struct {
-	Query  string `json:"query"`
-	Path   string `json:"path,omitempty"`
-	Output string `json:"output,omitempty"`
+	Query      string `json:"query"`
+	Path       string `json:"path,omitempty"`
+	Output     string `json:"output,omitempty"`
+	DurationMS int64  `json:"durationMs,omitempty"`
 }
 
 type MCPToolPayload struct {
-	Server string `json:"server,omitempty"`
-	Tool   string `json:"tool"`
-	Input  string `json:"input,omitempty"`
-	Output string `json:"output,omitempty"`
+	Server     string `json:"server,omitempty"`
+	Tool       string `json:"tool"`
+	Input      string `json:"input,omitempty"`
+	Output     string `json:"output,omitempty"`
+	DurationMS int64  `json:"durationMs,omitempty"`
+}
+
+type WebSearchResult struct {
+	Title string `json:"title,omitempty"`
+	URL   string `json:"url"`
 }
 
 type WebPayload struct {
-	Query  string `json:"query,omitempty"`
-	URL    string `json:"url,omitempty"`
-	Output string `json:"output,omitempty"`
+	Query      string            `json:"query,omitempty"`
+	URL        string            `json:"url,omitempty"`
+	Output     string            `json:"output,omitempty"`
+	Results    []WebSearchResult `json:"results,omitempty"`
+	DurationMS int64             `json:"durationMs,omitempty"`
 }
 
 type PlanStep struct {
@@ -304,8 +385,37 @@ type PlanStep struct {
 }
 
 type PlanPayload struct {
-	Title string     `json:"title,omitempty"`
-	Steps []PlanStep `json:"steps"`
+	Title    string     `json:"title,omitempty"`
+	FilePath string     `json:"filePath,omitempty"`
+	Text     string     `json:"text,omitempty"`
+	Steps    []PlanStep `json:"steps"`
+}
+
+type SubagentPayload struct {
+	ID           string         `json:"id,omitempty"`
+	Tool         string         `json:"tool,omitempty"`
+	Name         string         `json:"name,omitempty"`
+	Label        string         `json:"label,omitempty"`
+	GroupID      string         `json:"groupId,omitempty"`
+	ParentID     string         `json:"parentId,omitempty"`
+	Prompt       string         `json:"prompt,omitempty"`
+	Result       string         `json:"result,omitempty"`
+	Status       string         `json:"status,omitempty"`
+	StartedAt    string         `json:"startedAt,omitempty"`
+	CompletedAt  string         `json:"completedAt,omitempty"`
+	DurationMS   int64          `json:"durationMs,omitempty"`
+	TokenCount   int            `json:"tokenCount,omitempty"`
+	AgentsStates map[string]any `json:"agentsStates,omitempty"`
+}
+
+type StatusPayload struct {
+	Kind           string `json:"kind"`
+	Label          string `json:"label"`
+	Detail         string `json:"detail,omitempty"`
+	FromAgent      string `json:"fromAgent,omitempty"`
+	ToAgent        string `json:"toAgent,omitempty"`
+	SourceThreadID string `json:"sourceThreadId,omitempty"`
+	SourceTitle    string `json:"sourceTitle,omitempty"`
 }
 
 type ApprovalPayload struct {
@@ -322,7 +432,12 @@ type ErrorPayload struct {
 	RewoundThrough string `json:"rewoundThrough,omitempty"`
 	Message        string `json:"message"`
 	Code           string `json:"code,omitempty"`
+	FailureKind    string `json:"failureKind,omitempty"`
 	ResetAt        string `json:"resetAt,omitempty"`
+	Window         string `json:"window,omitempty"`
+	Account        string `json:"account,omitempty"`
+	Details        string `json:"details,omitempty"`
+	Retryable      bool   `json:"retryable,omitempty"`
 }
 
 type CheckpointPayload struct {
@@ -373,6 +488,7 @@ type ThreadSendRequest struct {
 	Model       *string      `json:"model,omitempty"`
 	Isolated    bool         `json:"isolated,omitempty"`
 	Prompt      string       `json:"prompt"`
+	Delivery    string       `json:"delivery,omitempty"`
 	Attachments []Attachment `json:"attachments,omitempty"`
 	Settings    TurnSettings `json:"settings,omitempty"`
 }
@@ -392,8 +508,10 @@ type ThreadsListRequest struct {
 }
 
 type ApprovalRespondRequest struct {
-	ID       string `json:"id"`
-	Decision string `json:"decision"`
+	ID       string           `json:"id"`
+	Decision string           `json:"decision"`
+	Feedback string           `json:"feedback,omitempty"`
+	Answers  []QuestionAnswer `json:"answers,omitempty"`
 }
 
 type QueueRemoveRequest struct {
