@@ -1,17 +1,5 @@
 import { msg } from "../../../../shared/i18n/use-translate";
 import { currentLanguage } from "../../../../shared/i18n/language";
-export function formatActivityDuration(startedAt: string, endedAt?: string) {
-  const started = Date.parse(startedAt);
-  const ended = Date.parse(endedAt || startedAt);
-  const seconds =
-    Number.isFinite(started) && Number.isFinite(ended)
-      ? Math.max(0, Math.round((ended - started) / 1000))
-      : 0;
-  const minutes = Math.floor(seconds / 60);
-  const remainder = seconds % 60;
-  return minutes ? msg("{{minutes}} min {{seconds}} s", { minutes, seconds: remainder }) : msg("{{seconds}} s", { seconds: remainder });
-}
-
 export function formatDurationMs(ms?: number) {
   if (!ms || ms <= 0) return "";
   if (ms < 1000) return msg("{{value}}ms", { value: Math.round(ms) });
@@ -20,46 +8,6 @@ export function formatDurationMs(ms?: number) {
   const minutes = Math.floor(seconds / 60);
   const rem = seconds % 60;
   return rem ? msg("{{minutes}}m {{seconds}}s", { minutes, seconds: rem }) : msg("{{value}}m", { value: minutes });
-}
-
-export function summarizeActivity(
-  startedAt: string,
-  endedAt: string | undefined,
-  commandCount: number,
-) {
-  const commands = Math.max(0, Math.floor(commandCount));
-  return msg("Worked for {{duration}}, {{commands}}", { duration: formatActivityDuration(startedAt, endedAt), commands: msg("{{count}} commands", { count: commands, defaultValue_one: "{{count}} command" }) });
-}
-
-export type TurnActivityCounts = {
-  cmds: number;
-  edits: number;
-  reads: number;
-  searches: number;
-  mcp: number;
-  web: number;
-};
-
-export function summarizeTurnActivity(
-  startedAt: string,
-  endedAt: string | undefined,
-  status: string,
-  counts: TurnActivityCounts,
-) {
-  const dur = formatActivityDuration(startedAt, endedAt);
-  const prefix =
-    status === "stopped"
-      ? msg("Interrupted after {{duration}}", { duration: dur })
-      : status === "failed"
-        ? msg("Failed after {{duration}}", { duration: dur })
-        : msg("Worked for {{duration}}", { duration: dur });
-  const parts: string[] = [];
-  if (counts.edits > 0) parts.push(msg("{{count}} edits", { count: counts.edits, defaultValue_one: "{{count}} edit" }));
-  if (counts.cmds > 0) parts.push(msg("{{count}} commands", { count: counts.cmds, defaultValue_one: "{{count}} command" }));
-  const explored = counts.reads + counts.searches + counts.web;
-  if (explored > 0) parts.push(msg("{{count}} lookups", { count: explored, defaultValue_one: "{{count}} lookup" }));
-  if (counts.mcp > 0) parts.push(msg("{{count}} tools", { count: counts.mcp, defaultValue_one: "{{count}} tool" }));
-  return parts.length ? `${prefix} · ${parts.join(", ")}` : prefix;
 }
 
 export function formatMessageTimestamp(iso?: string, nowMs = Date.now(), fallback?: string) {

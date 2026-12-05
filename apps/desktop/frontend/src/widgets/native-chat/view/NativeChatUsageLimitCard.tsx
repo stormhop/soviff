@@ -3,9 +3,7 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle,
   Check,
-  CheckCircle2,
   Clock,
   Copy,
   MessageSquarePlus,
@@ -35,18 +33,31 @@ type AccountCatalog = {
   active: Record<string, string>;
 };
 
-function formatCountdown(targetMs: number, nowMs: number) {
-  const diffSec = Math.max(0, Math.ceil((targetMs - nowMs) / 1000));
-  const hours = Math.floor(diffSec / 3600);
-  const mins = Math.floor((diffSec % 3600) / 60);
-  const secs = diffSec % 60;
-  if (hours > 0) return msg("{{hours}}h {{minutes}}m", { hours, minutes: mins });
-  if (mins > 0) return msg("{{minutes}}m {{seconds}}s", { minutes: mins, seconds: secs });
-  return msg("{{value}}s", { value: secs });
+function formatClock(ms: number) {
+  return new Date(ms).toLocaleTimeString(currentLanguage(), { hour: "numeric", minute: "2-digit" });
 }
 
-function formatClock(ms: number) {
-  return new Date(ms).toLocaleTimeString(currentLanguage(), { hour: "2-digit", minute: "2-digit" });
+function formatDay(ms: number) {
+  return new Date(ms).toLocaleString(currentLanguage(), { weekday: "short", hour: "numeric", minute: "2-digit" });
+}
+
+function GaugeMaxIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      className={className}
+    >
+      <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+      <path d="m12 14 5-5" />
+      <path d="M19 6l1.5-1.5" />
+    </svg>
+  );
 }
 
 export function NativeChatUsageLimitCard({
@@ -195,48 +206,49 @@ export function NativeChatUsageLimitCard({
     } catch {}
   }
 
-  const windowLabel =
-    windowKind === "weekly"
-      ? msg("Weekly limit")
-      : windowKind === "weeklyModel"
-        ? msg("Model weekly limit")
-        : windowKind === "credits"
-          ? msg("Credits depleted")
-          : `${agentName} limit hit`;
-
+  const sameDay = (ms: number) => new Date(ms).toDateString() === new Date(now).toDateString();
+  const autoPending = autoContinue && Number.isFinite(autoMs) && autoMs > now;
+  const title = ready
+    ? resetApplied || hasReset
+      ? msg("{{agent}} is back", { agent: agentName })
+      : msg("{{agent}} can continue now", { agent: agentName })
+    : msg("{{agent}} limit hit", { agent: agentName });
   const subline = ready
-    ? `${agentName} can continue now`
-    : hasReset
-      ? [
-          `Back at ${formatClock(resetMs)} (${formatCountdown(resetMs, now)})`,
-          autoContinue && Number.isFinite(autoMs) && autoMs > now
-            ? `Auto at ${formatClock(autoMs)}`
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : msg("Reset time unknown.");
+    ? null
+    : autoPending
+      ? sameDay(autoMs)
+        ? msg("Auto at {{time}}", { time: formatClock(autoMs) })
+        : msg("Auto {{time}}", { time: formatDay(autoMs) })
+      : hasReset
+        ? sameDay(resetMs)
+          ? msg("Back at {{time}}", { time: formatClock(resetMs) })
+          : msg("Back {{time}}", { time: formatDay(resetMs) })
+        : null;
 
   return (
     <div
       data-native-chat-usage-card="true"
       data-native-chat-joined-card={joined ? "true" : undefined}
       role="status"
-      className={`native-chat-usage-card mx-auto w-full max-w-(--chat-content-max-width) border border-chat-composer-border bg-muted/45 px-3 py-2 text-xs text-chat-foreground ${
+      aria-label={[title, subline].filter(Boolean).join(". ")}
+      className={`native-chat-usage-card @container mx-auto w-full max-w-(--chat-content-max-width) border border-chat-composer-border bg-muted text-xs ${
         joined ? "rounded-t-xl border-b-0" : "mb-2 rounded-xl"
       }`}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex min-h-8 items-center gap-2 py-[5px] pr-2.5 pl-3.5">
         {ready ? (
-          <CheckCircle2 className="size-4 shrink-0 text-status-success" />
+          <Check aria-hidden="true" className="size-3.5 shrink-0 text-status-success" />
         ) : (
-          <AlertTriangle className="size-4 shrink-0 text-amber-500" />
+          <GaugeMaxIcon className="size-3.5 shrink-0 text-status-warning-text" />
         )}
-        <div className="min-w-0 flex-1">
-          <div className="font-medium text-chat-foreground-strong">
-            {ready ? msg("{{v0}} is back", { v0: agentName }) : windowLabel}
-          </div>
-          <div className="truncate text-chat-foreground-faint">{subline}</div>
+        <div
+          aria-hidden="true"
+          className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-tight"
+        >
+          <span className="max-w-full truncate font-semibold text-chat-foreground">{title}</span>
+          {subline ? (
+            <span className="min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums">{subline}</span>
+          ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {ready && (

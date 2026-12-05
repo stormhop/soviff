@@ -26,7 +26,7 @@ function makeApproval(overrides: Partial<Approval> = {}): Approval {
 }
 
 describe("NativeChatPromptCard", () => {
-  it("renders tool approval and sends deny with feedback", () => {
+  it("renders tool approval with Allow and Deny only", () => {
     const respond = vi.fn().mockResolvedValue(undefined);
     render(
       <TooltipProvider>
@@ -42,15 +42,12 @@ describe("NativeChatPromptCard", () => {
     );
     expect(screen.getByText("Allow Bash?")).toBeTruthy();
     expect(screen.getByText("rm -rf /tmp/foo")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Deny with feedback" }));
-    fireEvent.change(screen.getByPlaceholderText("Tell the agent what to do instead…"), {
-      target: { value: "Use trash instead" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Deny & send" }));
+    expect(screen.queryByRole("button", { name: "Always allow" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Deny with feedback" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Deny" }));
     expect(respond).toHaveBeenCalledWith({
       id: "ap-1",
       decision: "deny",
-      feedback: "Use trash instead",
     });
   });
 

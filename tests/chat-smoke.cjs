@@ -329,7 +329,8 @@ async function smoke() {
     await composer.fill("Also check the tag");
     await composer.press("Enter");
     const queue = page.getByLabel("Queued messages");
-    await queue.getByText("Also check the tag").click();
+    await queue.getByText("Also check the tag").waitFor();
+    await queue.getByRole("button", { name: "Edit queued message" }).click();
     assert.ok(sentTurns.some(turn => turn.prompt === "Also check the tag" && turn.provider === "fake" && turn.settings?.effort === "ultra"));
     await queue.getByLabel("Queued message").fill("Check the release tag");
     await queue.getByText("Save", { exact: true }).click();
@@ -337,7 +338,7 @@ async function smoke() {
     await shot("queue");
     await queue.getByRole("button", { name: "Steer" }).click();
     await queue.waitFor({ state: "detached" });
-    await approval.getByRole("button", { name: /^Allow / }).click();
+    await approval.getByRole("button", { name: /^Allow(?:\s|$)/ }).click();
     const question = page.getByRole("region", { name: "Agent question" });
     await question.waitFor();
     await shot("question");
@@ -486,7 +487,8 @@ async function smoke() {
     await page.goto(
       preview.url + "/#screen=workspaces&ws=" + w.id + "&tab=chat:" + failure.id
     );
-    await page.getByText("The hourly usage limit was reached.").waitFor();
+    await page.locator("[data-native-chat-usage-card]:visible").getByText(/limit hit$/).waitFor();
+    assert.equal(await page.getByText("The hourly usage limit was reached.").count(), 0);
     await shot("handoff-limit");
     const handoffComposer = page.locator(`[data-chat-thread="${failure.id}"] [data-native-chat-prompt-editor]`);
     await handoffComposer.fill("/handoff");

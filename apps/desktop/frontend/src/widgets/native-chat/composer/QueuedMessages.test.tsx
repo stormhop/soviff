@@ -36,7 +36,7 @@ describe("QueuedMessages", () => {
       </TooltipProvider>,
     );
 
-    expect(screen.getByText(/Paused after stop/)).toBeTruthy();
+    expect(screen.getByText("Paused")).toBeTruthy();
     expect(screen.getByText("Workspace busy")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Resume" }));

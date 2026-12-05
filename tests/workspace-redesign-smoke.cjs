@@ -93,7 +93,7 @@ async function smoke() {
     assert.equal(await page.getByRole("button", { name: /Worked for/ }).count(), 0);
     await approval.getByRole("button", { name: /^Allow(?:\s|$)/ }).click();
     await page.getByText(/Enabled line wrapping in/).waitFor();
-    const changes = page.getByRole("button", { name: "Review changes", exact: true });
+    const changes = page.locator("[data-native-chat-turn-diff]").getByRole("button", { name: /Open diff:.*config\.ini/ });
     await changes.waitFor();
     await changes.click();
     const diff = page.locator(".combined-diff");

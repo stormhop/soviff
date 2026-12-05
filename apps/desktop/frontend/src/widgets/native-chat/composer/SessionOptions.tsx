@@ -13,7 +13,6 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { effortLabel } from "../../../entities/harness/model/types";
-import { isCLIProvider } from "../../../entities/provider/model/types";
 import { NativeChatSessionSpeedButton } from "./NativeChatSessionSpeedButton";
 import { useNativeChatPickerFocusReturn } from "./native-chat-picker-focus-return";
 import { modelPickerModels, modelSearchMatches, modelSearchTerms } from "./model/model-picker";
@@ -196,7 +195,7 @@ export function SessionOptions({
               {!terms.length && loadingModels && !catalogModels.length && (
                 <CommandItem disabled>{msg("Loading models…")}</CommandItem>
               )}
-              {!terms.length && provider && !needsSetup && !models.length && !loadingModels && isCLIProvider(provider) && (
+              {!terms.length && provider && !needsSetup && !models.length && !loadingModels && (
                 <CommandItem value="Default model" onSelect={() => onSelectModel("")}>{msg("Default model")}</CommandItem>
               )}
               {!terms.length && needsSetup && (

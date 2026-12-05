@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Chat turns read like Orca while an agent works and after it stops. Each prompt shows how long the turn has been working, then "Worked for", "Interrupted after" or "Failed after", which folds the turn's tools, reasoning and interim replies behind the final answer. A spinner line shows the current step, including live reasoning. Provider retries appear as a warning with the attempt count and cause. Turn failures use plain sentences with Details, Sign in, Install or Continue where they apply, and the usage-limit card says when the agent is back. Changed files appear as a summary card with per-file diffs. Queued messages, approval prompts and worker mail use the Orca layout.
+
 - Redeem a saved Codex reset from the status bar or a chat that hit its usage limit. Hunklo shows the available count and expiration, lets you skip future confirmations, and saves unfinished attempts so you can retry them after reopening Hunklo.
 
 - Click a file link in chat to open it, use the system default app, reveal it in the file manager, or copy its path. Web links offer browser actions and URL copying. Modifier-click opens directly, and Settings → Browser controls plain and middle clicks in terminals and chats. Open file displays screenshots in an image tab, opens text at its line in the editor, and reveals application bundles in Finder. Files linked outside a registered workspace open in a read-only tab.

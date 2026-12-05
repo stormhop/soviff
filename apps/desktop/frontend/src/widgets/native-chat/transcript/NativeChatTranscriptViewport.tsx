@@ -22,6 +22,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  chatRowGap,
   estimateChatRow,
   searchChatRows,
   type ChatRow,
@@ -180,7 +181,7 @@ export function NativeChatTranscriptViewport({
       return height;
     },
     overscan: 6,
-    gap: 20,
+    gap: 0,
     rangeExtractor: (range) =>
       Array.from(
         new Set([
@@ -429,7 +430,7 @@ export function NativeChatTranscriptViewport({
         <div className={`native-chat-transcript-inset overflow-x-clip pt-10 pb-5 ${wide && prompts.length ? "px-9" : "px-3 sm:px-4"}`}>
         <NativeChatTranscriptColumn ref={stack}>
           <div
-            className="relative flex w-full flex-col gap-5"
+            className="relative flex w-full flex-col"
             style={virtual ? { height: list.getTotalSize() } : undefined}
           >
             {entries.map(({ i, start }) => (
@@ -439,14 +440,15 @@ export function NativeChatTranscriptViewport({
                 data-match={(query && i === selected) || undefined}
                 data-index={i}
                 ref={virtual ? list.measureElement : undefined}
-                style={
-                  virtual
+                style={{
+                  paddingTop: chatRowGap(rows[i - 1], rows[i]),
+                  ...(virtual
                     ? {
                         position: "absolute",
                         transform: "translateY(" + start + "px)",
                       }
-                    : undefined
-                }
+                    : undefined),
+                }}
               >
                 {i === unread && <NativeChatDividerRow label={msg("New")} />}
                 <TranscriptItem index={i} render={render} />

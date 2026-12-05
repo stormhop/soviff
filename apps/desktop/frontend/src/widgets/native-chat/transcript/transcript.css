@@ -175,3 +175,16 @@
     animation: none;
   }
 }
+
+@keyframes native-chat-spinner-rotate {
+  from {
+    transform: rotate(0turn);
+  }
+  to {
+    transform: rotate(86400turn);
+  }
+}
+
+.loading-spinner {
+  animation: native-chat-spinner-rotate 86400s steps(1036800, end) infinite;
+}
