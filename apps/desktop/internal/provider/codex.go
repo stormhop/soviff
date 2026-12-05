@@ -78,6 +78,8 @@ func (a *CodexAdapter) Open(ctx context.Context, cfg SessionConfig, sink Sink) (
 
 var errAppServerFallback = errors.New("app-server unavailable")
 
+const codexLineLimit = 64 << 20
+
 type rpcEnvelope struct {
 	JSONRPC string          `json:"jsonrpc,omitempty"`
 	ID      json.RawMessage `json:"id,omitempty"`
@@ -131,6 +133,7 @@ type codexAppSession struct {
 	readerDone     chan struct{}
 	processDone    chan struct{}
 	closed         bool
+	retries        retryNotice
 }
 
 func openCodexAppServer(ctx context.Context, cfg SessionConfig, sink Sink, args []string) (*codexAppSession, error) {
@@ -367,16 +370,14 @@ func (s *codexAppSession) readLoop(stdout io.Reader) {
 		s.mu.Unlock()
 	}()
 
-	scanner := bufio.NewScanner(stdout)
-	scanner.Buffer(make([]byte, 64*1024), 4*1024*1024)
-	for scanner.Scan() {
-		line := bytes.TrimSpace(scanner.Bytes())
+	_ = readLines(stdout, codexLineLimit, func(raw []byte) {
+		line := bytes.TrimSpace(raw)
 		if len(line) == 0 {
-			continue
+			return
 		}
 		var env rpcEnvelope
 		if json.Unmarshal(line, &env) != nil {
-			continue
+			return
 		}
 		hasID := len(env.ID) > 0 && string(env.ID) != "null"
 		if hasID && env.Method == "" {
@@ -392,16 +393,16 @@ func (s *codexAppSession) readLoop(stdout io.Reader) {
 					p.ch <- env
 				}
 			}
-			continue
+			return
 		}
 		if hasID && env.Method != "" {
 			s.handleServerRequest(env)
-			continue
+			return
 		}
 		if env.Method != "" {
 			s.handleNotification(env)
 		}
-	}
+	})
 }
 
 func (s *codexAppSession) localItemID(rawID string) string {
@@ -796,6 +797,12 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 			} `json:"turn"`
 		}
 		_ = json.Unmarshal(env.Params, &p)
+		s.mu.Lock()
+		current := s.remoteTurnID
+		s.mu.Unlock()
+		if p.Turn.ID != "" && current != "" && p.Turn.ID != current {
+			return
+		}
 		var turnErr error
 		switch strings.ToLower(p.Turn.Status) {
 		case "failed":
@@ -835,7 +842,12 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 				CodexErrorInfo json.RawMessage `json:"codexErrorInfo"`
 			} `json:"error"`
 		}
-		if json.Unmarshal(env.Params, &p) == nil && !p.WillRetry {
+		if json.Unmarshal(env.Params, &p) != nil {
+			return
+		}
+		if p.WillRetry {
+			s.retries.show(s.sink, turnID, 0, 0, p.Error.Message)
+		} else {
 			msg := p.Error.Message
 			if msg == "" {
 				msg = "Codex reported an error"
@@ -1391,6 +1403,13 @@ func (s *codexAppSession) reusable(cfg SessionConfig) bool {
 	s.mu.Unlock()
 	if closed {
 		return false
+	}
+	select {
+	case <-s.processDone:
+		return false
+	case <-s.readerDone:
+		return false
+	default:
 	}
 	remoteMatch := cfg.RemoteID == "" || remote == "" || remote == cfg.RemoteID
 	return remoteMatch && maps.Equal(cfg.LaunchEnv, s.cfg.LaunchEnv) && s.cfg.Binary == cfg.Binary && slices.Equal(s.cfg.Args, cfg.Args) && (s.cfg.PermissionMode == "own") == (cfg.PermissionMode == "own") && s.cfg.TrustedProject == cfg.TrustedProject && reflect.DeepEqual(cfg.MCPServers, s.cfg.MCPServers)

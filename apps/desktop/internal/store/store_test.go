@@ -443,3 +443,56 @@ func TestWorktreeFinishMigrationKeepsExistingThread(t *testing.T) {
 		t.Fatalf("migrated thread = %+v", got)
 	}
 }
+
+func TestFinishedTurnClosesItemsLeftInProgress(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	th, _, err := s.CreateThread(model.Thread{ID: "thread", Repo: "/repo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		turn, status string
+		want         model.ItemStatus
+	}{
+		{"dropped", "failed", model.ItemFailed},
+		{"stopped", "stopped", model.ItemFailed},
+		{"done", "completed", model.ItemCompleted},
+	} {
+		if _, _, err := s.StartTurn(model.Turn{ID: tc.turn, ThreadID: th.ID}, model.Item{}, "fake", "", model.TurnSettings{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.StartItem(th.ID, model.Item{ID: tc.turn + "-message", TurnID: tc.turn, Kind: model.ItemAssistantMessage, Payload: json.RawMessage(`{"text":"partial"}`)}); err != nil {
+			t.Fatal(err)
+		}
+		events, err := s.CompleteTurn(th.ID, tc.turn, tc.status, model.ThreadStopped, model.Usage{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		closed := false
+		for _, ev := range events {
+			if ev.Type == model.EventItemCompleted && ev.ItemID == tc.turn+"-message" {
+				var it model.Item
+				if json.Unmarshal(ev.Data, &it) != nil || it.Status != tc.want || string(it.Payload) != `{"text":"partial"}` {
+					t.Fatalf("%s: unexpected item event %s", tc.turn, ev.Data)
+				}
+				closed = true
+			}
+		}
+		if !closed {
+			t.Fatalf("%s: no item.completed event for the open message", tc.turn)
+		}
+	}
+	snapshot, err := s.GetThread(th.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range snapshot.Items {
+		if it.Status == model.ItemInProgress {
+			t.Fatalf("item %s is still in progress after its turn ended", it.ID)
+		}
+	}
+}

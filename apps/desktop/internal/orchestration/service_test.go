@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -191,5 +192,81 @@ func TestFinishedWorkerWaitsBeforeClosingAndCanBeKeptOpen(t *testing.T) {
 	s.releaseFinishedWorkers(time.Now().Add(3 * time.Minute))
 	if len(closed) != 1 || closed[0] != "tests" {
 		t.Fatal(closed)
+	}
+}
+
+func newWorkerTestService(t *testing.T, delivered *[]string) (*Service, *sql.DB) {
+	t.Helper()
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	db.SetMaxOpenConns(1)
+	if _, err = db.Exec(Schema); err != nil {
+		t.Fatal(err)
+	}
+	s := New(db, Host{
+		Options: func() Options { return Options{Enabled: true, Maximum: 4} },
+		Create: func(_ context.Context, _ string, f Flags) (string, string, error) {
+			return f["spec"], "workspace", nil
+		},
+		Deliver: func(to, body string, _ bool) error {
+			if to == "owner" {
+				*delivered = append(*delivered, body)
+			}
+			return nil
+		},
+	})
+	return s, db
+}
+
+func TestWorkerThatGoesIdleWithoutReportIsEscalatedOnce(t *testing.T) {
+	var delivered []string
+	s, _ := newWorkerTestService(t, &delivered)
+	started, _, err := s.Run(t.Context(), "owner", "orchestration.worker-start", Flags{"spec": "docs"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dispatch := started.(Record).str("dispatchId")
+	s.WorkerEvent("docs", "idle", "I updated the README.")
+	s.WorkerEvent("docs", "idle", "Still here.")
+	if len(delivered) != 1 || !strings.Contains(delivered[0], "without sending worker_done") || !strings.Contains(delivered[0], "I updated the README.") {
+		t.Fatalf("expected one escalation with the last output, got %q", delivered)
+	}
+	if _, _, err = s.Run(t.Context(), "owner", "orchestration.send", Flags{"to": "dispatch:" + dispatch, "body": "Please report", "subject": "Report"}); err != nil {
+		t.Fatal(err)
+	}
+	s.WorkerEvent("docs", "idle", "")
+	if len(delivered) != 2 {
+		t.Fatalf("a new idle turn after coordinator mail was not reported: %q", delivered)
+	}
+}
+
+func TestFailedWorkerTaskCanBeDispatchedAgain(t *testing.T) {
+	for _, reason := range []string{"errored", "lost", "restart"} {
+		t.Run(reason, func(t *testing.T) {
+			var delivered []string
+			s, db := newWorkerTestService(t, &delivered)
+			started, _, err := s.Run(t.Context(), "owner", "orchestration.worker-start", Flags{"spec": "docs"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			dispatch := started.(Record).str("dispatchId")
+			if reason == "restart" {
+				if err = s.Recover(); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				s.WorkerEvent("docs", reason, "connection reset by peer")
+			}
+			var task string
+			if err = db.QueryRow("SELECT status FROM orch_tasks").Scan(&task); err != nil || task != "ready" {
+				t.Fatalf("task is %q after %s: %v", task, reason, err)
+			}
+			if _, _, err = s.Run(t.Context(), "owner", "orchestration.worker-start", Flags{"task": started.(Record).str("taskId"), "retry-of": dispatch, "agent": "codex"}); err != nil {
+				t.Fatalf("could not retry the task after %s: %v", reason, err)
+			}
+		})
 	}
 }

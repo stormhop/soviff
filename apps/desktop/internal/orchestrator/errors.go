@@ -25,7 +25,7 @@ var (
 	reUTCClock      = regexp.MustCompile(`(?i)\bat (\d{1,2}):(\d{2})\s*UTC\b`)
 	reRetrySecs     = regexp.MustCompile(`(?i)(?:retry[- ]after|try again in|reset(?:s)? in)\s*[:=]?\s*(\d+)\s*(s|sec|secs|seconds|m|min|mins|minutes|h|hr|hrs|hours)?`)
 	reHTTP429       = regexp.MustCompile(`(?i)(?:http|status|code|error|response)\s*[:=]?\s*429\b|\b429\s+too many`)
-	reHTTPTransient = regexp.MustCompile(`(?i)(?:http|status|code|error|response)\s*[:=]?\s*(?:502|503|504|529)\b|\b(?:502|503|504|529)\s+(?:bad gateway|service unavailable|gateway timeout|overloaded)`)
+	reHTTPTransient = regexp.MustCompile(`(?i)(?:http|status|code|error|response)\s*[:=]?\s*(?:408|500|502|503|504|529)\b|\b(?:408|500|502|503|504|529)\s+(?:request timeout|internal server error|bad gateway|service unavailable|gateway timeout|overloaded)`)
 	reHTTPAuth      = regexp.MustCompile(`(?i)(?:http|status|code|error|response)\s*[:=]?\s*(?:401|403)\b`)
 )
 
@@ -126,13 +126,23 @@ func ClassifyError(err error, now time.Time) ErrorClassification {
 		strings.Contains(lower, "bad gateway") ||
 		strings.Contains(lower, "service unavailable") ||
 		strings.Contains(lower, "gateway timeout") ||
+		strings.Contains(lower, "internal server error") ||
 		strings.Contains(lower, "connection reset") ||
+		strings.Contains(lower, "connection refused") ||
+		strings.Contains(lower, "connection closed") ||
+		strings.Contains(lower, "network is unreachable") ||
+		strings.Contains(lower, "no such host") ||
 		strings.Contains(lower, "broken pipe") ||
 		strings.Contains(lower, "unexpected eof") ||
+		strings.Contains(lower, "stream disconnected") ||
+		strings.Contains(lower, "stream ended before") ||
+		strings.Contains(lower, "stream stalled") ||
+		strings.Contains(lower, "goaway") ||
 		strings.Contains(lower, "temporary failure") ||
 		strings.Contains(lower, "temporarily unavailable") ||
 		strings.Contains(lower, "i/o timeout") ||
-		strings.Contains(lower, "tls handshake timeout")
+		strings.Contains(lower, "tls handshake timeout") ||
+		strings.Contains(lower, "timeout awaiting response headers")
 	if isTransient {
 		return ErrorClassification{
 			Code:        "transient",

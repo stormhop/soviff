@@ -875,6 +875,10 @@ func (s *Store) CompleteTurn(threadID, turnID, turnStatus string, threadStatus m
 		if err := recordUsageTurn(tx, turnID); err != nil {
 			return nil, err
 		}
+		openEvents, err := s.closeOpenItemsTx(tx, threadID, turnID, turnStatus, now)
+		if err != nil {
+			return nil, err
+		}
 		if usage != (model.Usage{}) {
 			if _, err := tx.Exec(
 				`UPDATE threads SET status=?, usage_json=?, updated_at=? WHERE id=?`,
@@ -890,7 +894,7 @@ func (s *Store) CompleteTurn(threadID, turnID, turnStatus string, threadStatus m
 				return nil, err
 			}
 		}
-		var evs []model.Event
+		evs := openEvents
 		pendingRows, err := tx.Query(
 			`SELECT id, thread_id, turn_id, item_id, kind, tool, summary, command, paths_json, options_json, auto_decision, rule_json, created_at FROM approvals WHERE thread_id=? AND status='pending'`,
 			threadID,
@@ -954,6 +958,56 @@ func (s *Store) CompleteTurn(threadID, turnID, turnStatus string, threadStatus m
 		evs = append(evs, evStatus)
 		return evs, nil
 	})
+}
+
+func (s *Store) closeOpenItemsTx(tx *sql.Tx, threadID, turnID, turnStatus string, now time.Time) ([]model.Event, error) {
+	rows, err := tx.Query(`SELECT id, kind, payload_json FROM items WHERE thread_id=? AND turn_id=? AND status=? ORDER BY seq_order, rowid`, threadID, turnID, string(model.ItemInProgress))
+	if err != nil {
+		return nil, err
+	}
+	var open []model.Item
+	for rows.Next() {
+		var it model.Item
+		var kind, payload string
+		if err := rows.Scan(&it.ID, &kind, &payload); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		it.TurnID = turnID
+		it.Kind = model.ItemKind(kind)
+		it.Payload = json.RawMessage(payload)
+		open = append(open, it)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	status := model.ItemFailed
+	if turnStatus == "completed" || turnStatus == "paused" {
+		status = model.ItemCompleted
+	}
+	var evs []model.Event
+	for _, it := range open {
+		it.Status = status
+		it.CompletedAt = now
+		if _, err := tx.Exec(`UPDATE items SET status=? WHERE id=?`, string(status), it.ID); err != nil {
+			return nil, err
+		}
+		data, _ := json.Marshal(it)
+		ev, err := s.appendEventTx(tx, model.Event{
+			ThreadID: threadID,
+			TurnID:   turnID,
+			ItemID:   it.ID,
+			Type:     model.EventItemCompleted,
+			Time:     now,
+			Data:     data,
+		})
+		if err != nil {
+			return nil, err
+		}
+		evs = append(evs, ev)
+	}
+	return evs, nil
 }
 
 func (s *Store) StartItem(threadID string, item model.Item) (model.Event, error) {

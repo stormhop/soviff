@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"net/url"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -164,53 +162,6 @@ type ProviderCheck struct {
 }
 
 const providerModelsLimit = 8 * 1024 * 1024
-const providerErrorLimit = 64 * 1024
-
-func loopbackProvider(p Provider) bool {
-	if p.Kind != "openai-compatible" {
-		return false
-	}
-	return loopbackURL(p.BaseURL)
-}
-
-func loopbackURL(base string) bool {
-	u, err := url.Parse(base)
-	if err != nil {
-		return false
-	}
-	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
-	return host == "localhost" || host == "127.0.0.1" || host == "::1"
-}
-
-func providerCredential(p Provider, configured []Provider, keys map[string]string, draftKey string) string {
-	if draftKey != "" {
-		return draftKey
-	}
-	for _, current := range configured {
-		if current.ID != p.ID || current.Kind != p.Kind || current.BaseURL != p.BaseURL || current.KeyEnv != p.KeyEnv {
-			continue
-		}
-		if key := keys[p.ID]; key != "" {
-			return key
-		}
-		if p.KeyEnv != "" {
-			return os.Getenv(p.KeyEnv)
-		}
-	}
-	return ""
-}
-
-func providerModelsURL(base string) (string, error) {
-	u, err := url.Parse(base)
-	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
-		return "", errors.New("Provider API base URL is invalid")
-	}
-	if u.Scheme != "https" && !(u.Scheme == "http" && loopbackURL(base)) {
-		return "", errors.New("Use an HTTPS API base URL, or HTTP on localhost")
-	}
-	u.Path = strings.TrimRight(u.Path, "/") + "/models"
-	return u.String(), nil
-}
 
 func (h *Harness) checkACP(ctx context.Context, p Provider, method string, terminal provider.TerminalLogin, models bool) (ProviderCheck, error) {
 	overrides, err := h.profileEnvironment(p)
@@ -269,11 +220,6 @@ func (h *Harness) CheckProvider(parent context.Context, req AgentRequest) (Provi
 		h.mu.Unlock()
 		return ProviderCheck{}, err
 	}
-	configured := append([]Provider(nil), h.providers...)
-	keys := make(map[string]string, len(h.keys))
-	for id, key := range h.keys {
-		keys[id] = key
-	}
 	h.mu.Unlock()
 
 	if p.Kind == "acp" {
@@ -300,11 +246,7 @@ func (h *Harness) CheckProvider(parent context.Context, req AgentRequest) (Provi
 		}
 		return h.checkCLISignIn(parent, p, false)
 	}
-	if p.Kind != "openai" && p.Kind != "openai-compatible" && p.Kind != "anthropic" {
-		return ProviderCheck{}, errors.New("Unknown provider kind")
-	}
-	key := providerCredential(p, configured, keys, req.Keys[p.ID])
-	return discoverAPIModelPages(parent, p, key)
+	return ProviderCheck{}, errors.New("Unknown provider kind")
 }
 
 func (h *Harness) checkCLISignIn(parent context.Context, p Provider, identity bool) (ProviderCheck, error) {
@@ -382,10 +324,6 @@ func (h *Harness) Models(parent context.Context, req AgentRequest) (ProviderChec
 		return ProviderCheck{}, err
 	}
 	configured := append([]Provider(nil), h.providers...)
-	keys := make(map[string]string, len(h.keys))
-	for id, key := range h.keys {
-		keys[id] = key
-	}
 	if len(req.Providers) == 0 && strings.TrimSpace(req.Provider) != "" {
 		for _, configuredProvider := range configured {
 			if configuredProvider.ID == req.Provider {
@@ -443,8 +381,6 @@ func (h *Harness) Models(parent context.Context, req AgentRequest) (ProviderChec
 			}
 		}
 		return found, err
-	case "openai", "openai-compatible", "anthropic":
-		return discoverAPIModelPages(parent, p, providerCredential(p, configured, keys, req.Keys[p.ID]))
 	default:
 		return ProviderCheck{}, errors.New("Unknown provider kind")
 	}
@@ -828,35 +764,4 @@ func (o *boundedProviderOutput) Write(data []byte) (int, error) {
 	}
 	o.data = append(o.data, data...)
 	return len(data), nil
-}
-
-func providerErrorMessage(body []byte, secret string) string {
-	var result struct {
-		Error json.RawMessage `json:"error"`
-	}
-	if json.Unmarshal(body, &result) != nil || len(result.Error) == 0 {
-		return "The provider rejected the connection."
-	}
-	var detail struct {
-		Message string `json:"message"`
-	}
-	if json.Unmarshal(result.Error, &detail) == nil && detail.Message != "" {
-		return safeProviderError(detail.Message, secret)
-	}
-	var text string
-	if json.Unmarshal(result.Error, &text) == nil && text != "" {
-		return safeProviderError(text, secret)
-	}
-	return "The provider rejected the connection."
-}
-
-func safeProviderError(message, secret string) string {
-	message = strings.TrimSpace(strings.ReplaceAll(message, "\x00", ""))
-	if secret != "" {
-		message = strings.ReplaceAll(message, secret, "[redacted]")
-	}
-	if len(message) > 300 {
-		message = message[:300] + "…"
-	}
-	return message
 }

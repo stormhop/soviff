@@ -13,11 +13,8 @@ export type Provider = {
   extraArgs?: string[] | null;
   loginArgs?: string[];
   model: string;
-  baseURL: string;
-  keyEnv: string;
   scenario?: string;
   ready: boolean;
-  hasKey?: boolean;
   capabilities?: ProviderCapabilities;
 };
 
@@ -27,10 +24,6 @@ export function isAntigravity(p: Provider) {
 
 export function agentKind(p: Provider) {
   return isAntigravity(p) ? "antigravity" : p.kind === "acp" ? p.id : p.kind;
-}
-
-export function isCLIProvider(p: Pick<Provider, "kind">) {
-  return ["codex", "claude", "cli", "acp", "fake"].includes(p.kind);
 }
 
 export function providerDisplayName(name: string) {

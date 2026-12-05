@@ -282,10 +282,6 @@ func TestUntrackedEmptyAndTerminalNewlineFingerprints(t *testing.T) {
 	if err != nil || empty.Hash == "" {
 		t.Fatalf("%+v %v", empty, err)
 	}
-	emptyDisplay, err := agentGitDiff(d, "working", "", "", "empty.txt")
-	if err != nil || !strings.Contains(emptyDisplay, "file is empty") {
-		t.Fatalf("%s %v", emptyDisplay, err)
-	}
 	write(t, d, "line.txt", "content\n")
 	withNewline, err := ReadDiff(Query{Repo: d, Mode: "working", Path: "line.txt"})
 	if err != nil {
@@ -304,10 +300,6 @@ func TestUntrackedEmptyAndTerminalNewlineFingerprints(t *testing.T) {
 	}
 	if !foundMarker {
 		t.Fatalf("missing newline marker: %+v", withoutNewline)
-	}
-	display, err := agentGitDiff(d, "working", "", "", "line.txt")
-	if err != nil || !strings.Contains(display, "\\ No newline at end of file") {
-		t.Fatalf("display: %s %v", display, err)
 	}
 }
 func TestSpecialFilenamesAndBinary(t *testing.T) {

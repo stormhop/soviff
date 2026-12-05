@@ -373,7 +373,7 @@ func (s *Service) start(ctx context.Context, run, caller string, f Flags, previo
 	failures := int64(0)
 	if retry := f["retry-of"]; retry != "" {
 		last, e := one(tx, "SELECT * FROM orch_dispatches WHERE taskId=? ORDER BY rowid DESC LIMIT 1", task)
-		if e != nil || last.str("id") != retry || !slices.Contains([]string{"failed", "stopped"}, last.str("status")) {
+		if e != nil || last.str("id") != retry || !slices.Contains([]string{"failed", "stopped", "lost"}, last.str("status")) {
 			return nil, errors.New("Retry requires the newest failed dispatch")
 		}
 		failures, _ = last["startFailures"].(int64)

@@ -64,9 +64,9 @@ func loadCodingAgents(saved []Provider) []Provider {
 }
 
 func validateCodingAgents(req AgentRequest, route string) error {
-	if len(req.Keys) > 0 || slices.ContainsFunc(req.Providers, func(p Provider) bool {
+	if slices.ContainsFunc(req.Providers, func(p Provider) bool {
 		idOnly := route == "agent/models" && p.Kind == "" && p.ID != ""
-		return (!idOnly && !localAgent(p)) || p.KeyEnv != "" || p.BaseURL != ""
+		return !idOnly && !localAgent(p)
 	}) {
 		return errors.New("Choose an installed coding agent")
 	}
