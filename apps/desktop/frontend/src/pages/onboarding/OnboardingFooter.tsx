@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { ChevronLeft, CornerDownLeft, Loader2 } from "lucide-react";
 
 type OnboardingFooterProps = {
@@ -33,7 +34,7 @@ export function OnboardingFooter({
           disabled={Boolean(busyLabel)}
           onClick={onSetUpLater}
         >
-          Set up later
+          {msg("Set up later")}
         </button>
       ) : (
         <span />
@@ -45,9 +46,7 @@ export function OnboardingFooter({
             disabled={Boolean(busyLabel)}
             onClick={onBack}
           >
-            <ChevronLeft className="size-4" />
-            Back
-          </button>
+            <ChevronLeft className="size-4" />{msg("Back")}</button>
         )}
         {showPrimary && (
           <button

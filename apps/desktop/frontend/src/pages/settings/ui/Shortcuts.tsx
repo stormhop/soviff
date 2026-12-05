@@ -1,3 +1,4 @@
+import { msg } from "../../../shared/i18n/use-translate";
 import { Search, Plus, X, RotateCcw } from "lucide-react";
 import { Button } from "../../../shared/ui/button";
 import { Input } from "../../../shared/ui/input";
@@ -80,17 +81,17 @@ export function Shortcuts() {
       <div className="mt-6 grid items-start gap-6 xl:grid-cols-[16rem_minmax(0,1fr)]">
         <aside id="search-command-or-keys" className="flex flex-col gap-5">
           <div className="space-y-2">
-            <label htmlFor="shortcut-filter-search" className="text-xs font-medium">Find shortcuts</label>
+            <label htmlFor="shortcut-filter-search" className="text-xs font-medium">{msg("Find shortcuts")}</label>
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input id="shortcut-filter-search" className="h-8 pl-8 text-sm" aria-label="Search command or keys" placeholder="Search command or keys" value={query} onChange={event => search(event.target.value)} />
+              <Input id="shortcut-filter-search" className="h-8 pl-8 text-sm" aria-label={msg("Search command or keys")} placeholder={msg("Search command or keys")} value={query} onChange={event => search(event.target.value)} />
             </div>
           </div>
-          <nav aria-label="Shortcut status filters" className="space-y-2">
-            <p className="text-[11px] font-semibold tracking-[0.05em] text-muted-foreground uppercase">Status</p>
+          <nav aria-label={msg("Shortcut status filters")} className="space-y-2">
+            <p className="text-[11px] font-semibold tracking-[0.05em] text-muted-foreground uppercase">{msg("Status")}</p>
             <div className="grid gap-1">{Object.entries(filters).map(([name, matches]) =>
               <button type="button" key={name} aria-pressed={filter === name} className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs ${filter === name ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`} onClick={() => select(name)}>
-                {name}<span className="text-[11px] tabular-nums opacity-80">{commands.filter(matches).length}</span>
+                {msg(name)}<span className="text-[11px] tabular-nums opacity-80">{commands.filter(matches).length}</span>
               </button>)}</div>
           </nav>
         </aside>
@@ -99,16 +100,16 @@ export function Shortcuts() {
           <SettingRow
             key={c.id}
             name={c.title}
-            detail={conflicts.has(c.id) ? "Conflicting shortcut" : undefined}
+            detail={conflicts.has(c.id) ? msg("Conflicting shortcut") : undefined}
           >
             {failure === c.id && (
-              <span role="alert">Could not save shortcut</span>
+              <span role="alert">{msg("Could not save shortcut")}</span>
             )}
             {c.keys.map((k) => (
               <kbd key={k.join("+")}>{formatShortcut(k)}</kbd>
             ))}
             <Button variant="ghost" size={record === c.id ? "sm" : "icon-xs"}
-              aria-label={`Record shortcut for ${c.title}`}
+              aria-label={msg("Record shortcut for {{v0}}", { v0: c.title })}
               onClick={() => setRecord(c.id)}
               onBlur={() => setRecord("")}
               onKeyDown={(e) => {
@@ -137,17 +138,17 @@ export function Shortcuts() {
                 setRecord("");
               }}
             >
-              {record === c.id ? "Press keys…" : <Plus />}
+              {record === c.id ? msg("Press keys…") : <Plus />}
             </Button>
             {c.keys.length > 0 && (
-              <Button size="icon-xs" variant="ghost" aria-label={`Disable shortcut for ${c.title}`} onClick={() => void save(c.id, [])}><X /></Button>
+              <Button size="icon-xs" variant="ghost" aria-label={msg("Disable shortcut for {{v0}}", { v0: c.title })} onClick={() => void save(c.id, [])}><X /></Button>
             )}
             {c.id in settings.shortcutOverrides && (
-              <Button size="icon-xs" variant="ghost" aria-label={`Reset shortcut for ${c.title}`} onClick={() => void save(c.id)}><RotateCcw /></Button>
+              <Button size="icon-xs" variant="ghost" aria-label={msg("Reset shortcut for {{v0}}", { v0: c.title })} onClick={() => void save(c.id)}><RotateCcw /></Button>
             )}
           </SettingRow>
         ))}
-        {!visible.length && <p className="text-sm text-muted-foreground">No matching shortcuts</p>}
+        {!visible.length && <p className="text-sm text-muted-foreground">{msg("No matching shortcuts")}</p>}
         </div>
       </div>
     </>

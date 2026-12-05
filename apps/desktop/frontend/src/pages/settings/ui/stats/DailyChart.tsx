@@ -1,3 +1,5 @@
+import { currentLanguage } from "../../../../shared/i18n/language";
+import { msg } from "../../../../shared/i18n/use-translate";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Toggle } from "../../../../shared/ui/toggle";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../../shared/ui/tooltip";
@@ -20,9 +22,9 @@ export function DailyChart({
   }, [series.length, providers.length]);
   return (
     <section className="usage-chart">
-      <h2 id="daily-tokens">Daily tokens</h2>
+      <h2 id="daily-tokens">{msg("Daily tokens")}</h2>
       {!providers.length ? (
-        <p className="rounded-lg border border-dashed border-border/60 px-4 py-5 text-xs text-muted-foreground">No usage in this period.</p>
+        <p className="rounded-lg border border-dashed border-border/60 px-4 py-5 text-xs text-muted-foreground">{msg("No usage in this period.")}</p>
       ) : (
         <>
           <div className="overflow-x-auto" ref={scroller}>
@@ -35,7 +37,7 @@ export function DailyChart({
                       {providers.map((provider, i) => {
                         const value = entry.counts.get(provider) ?? 0;
                         if (!value || hidden.has(provider)) return null;
-                        const label = providerName(provider) + " · " + value.toLocaleString() + " tokens";
+                        const label = providerName(provider) + " · " + value.toLocaleString(currentLanguage()) + msg(" tokens");
                         return (
                           <Tooltip key={provider}>
                             <TooltipTrigger asChild>
@@ -44,7 +46,7 @@ export function DailyChart({
                                 style={{ height: (value / maximum) * 100 + "%" }}
                               />
                             </TooltipTrigger>
-                            <TooltipContent side="top" sideOffset={8}>{entry.day} UTC<br />{label}</TooltipContent>
+                            <TooltipContent side="top" sideOffset={8}>{entry.day}{msg(" UTC")}<br />{label}</TooltipContent>
                           </Tooltip>
                         );
                       })}

@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { makeTab } from "../../entities/workspace-layout/model/tabs-store";
 import { api } from "../../shared/api/client";
@@ -41,8 +42,8 @@ export function SetupTerminal({
         <DialogTitle>{session.title}</DialogTitle>
         <Tabs defaultValue="terminal">
           <TabsList>
-            <TabsTrigger value="terminal">Terminal</TabsTrigger>
-            <TabsTrigger value="details">Session</TabsTrigger>
+            <TabsTrigger value="terminal">{msg("Terminal")}</TabsTrigger>
+            <TabsTrigger value="details">{msg("Session")}</TabsTrigger>
           </TabsList>
           <TabsContent
             value="terminal"
@@ -63,8 +64,8 @@ export function SetupTerminal({
           </TabsContent>
           <TabsContent value="details">
             {code === null
-              ? "Running. Closing this tab stops the process."
-              : "Exited with code " + code}
+              ? msg("Running. Closing this tab stops the process.")
+              : msg("Exited with code ") + code}
           </TabsContent>
         </Tabs>
         {message && <p role="alert">{message}</p>}

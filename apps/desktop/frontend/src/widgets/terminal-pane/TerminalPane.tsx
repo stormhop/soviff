@@ -1,3 +1,5 @@
+import { msg } from "../../shared/i18n/use-translate";
+import { LinkActionsMenu, type LinkMenu } from "../browser-pane/LinkActionsMenu";
 import TerminalSearch from "./TerminalSearch";
 import { handleGlobalCommandKey } from "../../shared/commands/app-commands";
 import { useEffect, useRef, useState } from "react";
@@ -31,6 +33,7 @@ export default function TerminalPane({
     [status, setStatus] = useState(""),
     [generation, reload] = useState(0),
     [selection, select] = useState("");
+  const [linkMenu, setLinkMenu] = useState<LinkMenu | null>(null);
   const focusedRef = useRef(focused);
   focusedRef.current = focused;
   const exitRef = useRef(onExit);
@@ -51,6 +54,7 @@ export default function TerminalPane({
     )
       .then(() => {
         if (!live || !host.current) return;
+        pane.showLinkMenu = setLinkMenu;
         pane.notify = () => {
           setStatus(pane.status);
           const exit = /^Exited \((-?\d+)\)$/.exec(pane.status);
@@ -111,6 +115,7 @@ export default function TerminalPane({
             });
         });
         detach = () => {
+          pane.showLinkMenu = () => {};
           links.dispose();
           change.dispose();
           title.dispose();
@@ -195,6 +200,7 @@ export default function TerminalPane({
         }
       }}
     >
+      {focused && linkMenu && <LinkActionsMenu menu={linkMenu} close={() => setLinkMenu(null)} />}
       <div className="terminal-mount" ref={host} />
       {search && <TerminalSearch isOpen inputRef={field} searchAddon={pane().search} onClose={() => {
         showSearch(false);
@@ -220,7 +226,7 @@ export default function TerminalPane({
             }
           }}
         >
-          Add to chat
+          {msg("Add to chat")}
         </button>
       )}
       {status && (
@@ -237,7 +243,7 @@ export default function TerminalPane({
                   .catch((e) => setStatus(String(e)))
               }
             >
-              Restart
+              {msg("Restart")}
             </button>
           )}
         </div>

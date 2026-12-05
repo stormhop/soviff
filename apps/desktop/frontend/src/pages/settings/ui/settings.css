@@ -252,20 +252,6 @@
   font-family: inherit;
   white-space: nowrap;
 }
-.settings-match {
-  display: block;
-  padding: 4px 14px;
-  text-align: left;
-  color: var(--muted-foreground);
-}
-.settings-match:hover {
-  color: var(--foreground);
-}
-.settings-target {
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
-  border-radius: 6px;
-}
 .settings-editor {
   margin-block: 18px;
   border: 1px solid var(--border);
@@ -275,4 +261,72 @@
 .settings-editor legend {
   font-weight: 600;
   padding-inline: 5px;
+}
+
+.settings-group + .settings-group {
+  margin-top: 2rem;
+}
+
+.set-inner .settings-group h2[data-settings-group-heading] {
+  margin: 0;
+  font-size: var(--text-settings-heading);
+}
+
+.settings-group .settings-field {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.settings-group .settings-field + .settings-field {
+  border-top: 1px solid var(--border);
+}
+
+.set-inner [data-settings-row] {
+  min-height: 44px;
+  padding-block: 9px;
+}
+
+.settings-label {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.settings-detail {
+  font-size: var(--text-settings-detail);
+  line-height: 1.35;
+}
+
+.set-inner [data-slot="select-trigger"] {
+  min-height: 28px;
+  height: 28px;
+}
+
+.settings-row-control:has(pre) {
+  flex-basis: 100%;
+}
+
+.settings-row-control pre {
+  max-width: 100%;
+}
+
+.settings-progress {
+  position: relative;
+}
+
+.settings-progress::after {
+  position: absolute;
+  inset: 2px;
+  border-radius: inherit;
+  background: var(--worktree-sidebar);
+  content: "";
+}
+
+.settings-search-hint {
+  padding-inline: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: inherit;
 }

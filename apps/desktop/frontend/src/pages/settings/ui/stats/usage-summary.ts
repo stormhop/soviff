@@ -1,30 +1,32 @@
+import { msg } from "../../../../shared/i18n/use-translate";
+import { currentLanguage } from "../../../../shared/i18n/language";
 import type { Cost, Stats } from "../../../../shared/api/usage-stats";
 
 export const compact = (value: number) =>
-  value.toLocaleString("en-US", {
+  value.toLocaleString(currentLanguage(), {
     notation: "compact",
     maximumFractionDigits: 2,
   });
 const money = (value: number) =>
-  value.toLocaleString("en-US", {
+  value.toLocaleString(currentLanguage(), {
     style: "currency",
     currency: "USD",
     maximumFractionDigits: value > 0 && value < 0.01 ? 4 : 2,
   });
 export const providerName = (id: string) =>
-  ({ codex: "Codex", claude: "Claude", antigravity: "Antigravity" })[id] || id || "Unknown";
+  ({ codex: "Codex", claude: "Claude", antigravity: "Antigravity" })[id] || id || msg("Unknown");
 export const estimate = (row: Cost) =>
   row.reportedTurns + row.inferredTurns
     ? money(row.reported + row.inferred)
-    : "n/a";
+    : msg("n/a");
 export function sources(row: Cost) {
   const values: string[] = [];
   if (row.reportedTurns)
-    values.push(money(row.reported) + " provider-reported");
-  if (row.inferredTurns) values.push(money(row.inferred) + " inferred pricing");
+    values.push(money(row.reported) + msg(" provider-reported"));
+  if (row.inferredTurns) values.push(money(row.inferred) + msg(" inferred pricing"));
   const unknown = row.turns - row.reportedTurns - row.inferredTurns;
   if (unknown)
-    values.push(unknown + " unpriced " + (unknown === 1 ? "turn" : "turns"));
+    values.push(msg("{{count}} unpriced turns", { count: unknown, defaultValue_one: "{{count}} unpriced turn" }));
   return values.join(" · ");
 }
 export function summarize(data: Stats, days: number) {
@@ -53,8 +55,8 @@ export function summarize(data: Stats, days: number) {
   for (const row of data.daily) {
     for (const key of Object.keys(totals) as (keyof typeof totals)[])
       totals[key] += row[key];
-    const model = row.model || "Unknown model",
-      project = row.project || "Unknown project";
+    const model = row.model || msg("Unknown model"),
+      project = row.project || msg("Unknown project");
     models.set(model, (models.get(model) || 0) + row.tokens);
     projects.set(project, (projects.get(project) || 0) + row.tokens);
     providers.add(row.provider);

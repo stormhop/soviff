@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { Checkbox } from "@/components/ui/checkbox";
 import { listWorkspaces } from "../../shared/api/workspaces";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
@@ -44,7 +45,7 @@ export function AdmissionOptions({
       <button
         type="button"
         key={id}
-        aria-label={label}
+        aria-label={msg(label)}
         onClick={() => choose(id)}
         className={
           "flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-accent focus-visible:bg-accent " +
@@ -57,9 +58,9 @@ export function AdmissionOptions({
           <Icon className="size-4" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium leading-5">{label}</span>
+          <span className="block text-sm font-medium leading-5">{msg(label)}</span>
           <span className="block text-xs leading-4 text-muted-foreground">
-            {description}
+            {msg(description)}
           </span>
         </span>
         {primary && (
@@ -74,9 +75,7 @@ export function AdmissionOptions({
     <div className="space-y-3 pt-2">
       {action(methods[0])}
       <div className="space-y-1.5">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Other options
-        </p>
+        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{msg("Other options")}</p>
         <div className="overflow-hidden rounded-md border border-input bg-background">
           {methods.slice(1).map(action)}
         </div>
@@ -87,11 +86,12 @@ export function AdmissionOptions({
 
 export function ProjectAdmission() {
   const method = useAdmission((s) => s.method);
-  return method ? <AdmissionForm key={method} method={method} /> : null;
+  const pickedPath = useAdmission((s) => s.pickedPath);
+  return method ? <AdmissionForm key={method} method={method} pickedPath={pickedPath} /> : null;
 }
-function AdmissionForm({ method }: { method: Method | "menu" }) {
+function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; pickedPath?: string }) {
   const added = useAdmission((s) => s.added);
-  const [path, setPath] = useState(""),
+  const [path, setPath] = useState(pickedPath ?? ""),
     [url, setUrl] = useState(""),
     [name, setName] = useState("");
   const [plain, setPlain] = useState(false),
@@ -104,9 +104,11 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
     [scroll, setScroll] = useState<HTMLDivElement | null>(null);
   const [terminal, setTerminal] = useState<SetupSession | null>(null),
     [cloned, setCloned] = useState(false);
+  const finishedClone = useRef("");
+  const [openingPickedFolder, setOpeningPickedFolder] = useState(method === "existing" && !!pickedPath);
   const scan = useRef<AbortController | null>(null);
   const close = () =>
-    useAdmission.setState({ method: undefined, added: undefined });
+    useAdmission.setState({ method: undefined, added: undefined, pickedPath: undefined });
   useEffect(() => () => scan.current?.abort(), []);
   async function perform(action: () => Promise<void>) {
     wait(true);
@@ -128,16 +130,14 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
       setFound(null);
     }
   }
-  const picked = useRef(false);
-  useEffect(() => {
-    if (method === "existing" && nativeWindow && !picked.current) {
-      picked.current = true;
-      void perform(pick);
-    }
-  }, [method]);
   async function finish(project: Project) {
     await (added ?? activateProject)(project);
     close();
+  }
+  async function finishClone() {
+    const folder = await api<{ repo: string }>("project/open", { repo: path + "/" + name });
+    const project = (await listProjects()).find((p) => p.path === folder.repo);
+    await finish(project ?? await addProject(folder.repo));
   }
   async function submit() {
     if (method === "existing") {
@@ -165,7 +165,7 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
         }),
       );
     if (method === "clone") {
-      if (cloned) return finish(await addProject(path + "/" + name));
+      if (cloned) return finishClone();
       setTerminal(
         await api<SetupSession>("project/clone", {
           dir: path,
@@ -199,7 +199,15 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
     });
     await finish(projects[0]);
   }
-  const title = methods.find(([id]) => id === method)?.[1] ?? "Add project";
+  const picked = useRef(false);
+  useEffect(() => {
+    if (method !== "existing" || !nativeWindow || picked.current) return;
+    picked.current = true;
+    if (pickedPath) void perform(submit).finally(() => setOpeningPickedFolder(false));
+    else void perform(pick);
+  }, [method, pickedPath]);
+  if (openingPickedFolder) return null;
+  const title = method === "new" ? msg("Create a new project") : methods.find(([id]) => id === method)?.[1] ?? msg("Add project");
   return (
     <Dialog
       open
@@ -208,7 +216,7 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
       }}
     >
       <DialogContent size="form" showCloseButton aria-describedby={undefined}>
-        <DialogTitle>{title}</DialogTitle>
+        <DialogTitle>{msg(title)}</DialogTitle>
         {method === "menu" ? (
           <AdmissionOptions choose={(m) => showAdmission(m, added)} />
         ) : (
@@ -221,10 +229,9 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
           >
             <fieldset disabled={busy || !!terminal || cloned}>
               {method === "clone" && (
-                <label>
-                  Repository URL
-                  <Input
+                <label>{msg("Git URL")}<Input
                     required
+                    placeholder="https://github.com/user/repo.git"
                     value={url}
                     onChange={(e) => {
                       setUrl(e.target.value);
@@ -241,10 +248,10 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
               )}
               <label>
                 {method === "existing"
-                  ? "Project folder path"
+                  ? msg("Project folder path")
                   : method === "import"
-                    ? "Folder to scan"
-                    : "Parent directory"}
+                    ? msg("Folder to scan")
+                    : msg("Parent folder")}
                 <span className="ob-line">
                   <Input
                     required
@@ -262,15 +269,13 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
                       variant="outline"
                       onClick={() => void perform(pick)}
                     >
-                      Browse…
+                      {msg("Browse…")}
                     </Button>
                   )}
                 </span>
               </label>
               {(method === "clone" || method === "new") && (
-                <label>
-                  Folder name
-                  <Input
+                <label>{msg("Folder name")}<Input
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -282,14 +287,12 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
                   <Checkbox
                     checked={initialize}
                     onCheckedChange={(checked) => setInitialize(checked === true)}
-                  />
-                  Initialize Git
-                </label>
+                  />{msg("Initialize Git")}</label>
               )}
             </fieldset>
             {plain ? (
               <>
-                <p>This folder has no Git repository.</p>
+                <p>{msg("This folder has no Git repository.")}</p>
                 <div className="ob-line">
                   <Button
                     disabled={busy}
@@ -299,7 +302,7 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
                       void perform(async () => finish(await addProject(path)))
                     }
                   >
-                    Add as folder
+                    {msg("Add as folder")}
                   </Button>
                   <Button
                     disabled={busy}
@@ -311,7 +314,15 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
                       })
                     }
                   >
-                    Initialize Git
+                    {msg("Initialize Git")}
+                  </Button>
+                  <Button
+                    disabled={busy}
+                    type="button"
+                    variant="ghost"
+                    onClick={() => showAdmission("import", added, path)}
+                  >
+                    {msg("Scan for repositories")}
                   </Button>
                 </div>
               </>
@@ -341,10 +352,8 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
                 </div>
                 {found.length ? (
                   <>
-                    <label>
-                      Group these repositories?
-                      <Input
-                        aria-label="Group name"
+                    <label>{msg("Group these repositories?")}<Input
+                        aria-label={msg("Group name")}
                         value={group}
                         onChange={(e) => setGroup(e.target.value)}
                       />
@@ -358,27 +367,25 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
                           void perform(() => importSelected(false))
                         }
                       >
-                        Import separately
+                        {msg("Import separately")}
                       </Button>
                       <Button
                         type="button"
                         disabled={busy || !group.trim() || !selected.length}
                         onClick={() => void perform(() => importSelected(true))}
                       >
-                        Import as group
+                        {msg("Import as group")}
                       </Button>
                     </div>
                   </>
                 ) : (
-                  <p>No new repositories found within three levels.</p>
+                  <p>{msg("No new repositories found within three levels.")}</p>
                 )}
               </>
             ) : (
               <div className="ob-line">
                 {method === "import" && busy ? (
-                  <Button type="button" onClick={() => scan.current?.abort()}>
-                    Stop scanning
-                  </Button>
+                  <Button type="button" onClick={() => scan.current?.abort()}>{msg("Stop scanning")}</Button>
                 ) : (
                   <Button
                     disabled={
@@ -388,14 +395,14 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
                     }
                   >
                     {method === "existing"
-                      ? "Open"
+                      ? msg("Open")
                       : method === "clone"
                         ? cloned
-                          ? "Add cloned project"
-                          : "Clone"
+                          ? msg("Add cloned project")
+                          : msg("Clone")
                         : method === "new"
-                          ? "Create project"
-                          : "Scan folder"}
+                          ? msg("Create project")
+                          : msg("Scan folder")}
                   </Button>
                 )}
               </div>
@@ -407,8 +414,18 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
           <SetupTerminal
             session={terminal}
             onExit={(code) => {
-              if (code === 0) setCloned(true);
-              else fail("Clone exited with code " + code);
+              if (code !== 0) {
+                fail(msg("Clone exited with code ") + code);
+                return;
+              }
+              if (finishedClone.current === terminal.id) return;
+              finishedClone.current = terminal.id;
+              setCloned(true);
+              void perform(async () => {
+                await api("pty/close", { id: terminal.id });
+                setTerminal(null);
+                await finishClone();
+              });
             }}
             close={() => setTerminal(null)}
           />
@@ -421,7 +438,7 @@ function AdmissionForm({ method }: { method: Method | "menu" }) {
 export async function activateProject(project: Project) {
   const workspaces = await listWorkspaces(project.id);
   const primary = workspaces.find((w) => w.isMain);
-  if (!primary) throw new Error("Project has no primary workspace");
+  if (!primary) throw new Error(msg("Project has no primary workspace"));
   if (project.kind === "folder") {
     const layout = useWorkspaceStore.getState();
     layout.setActiveRepo(primary.path);

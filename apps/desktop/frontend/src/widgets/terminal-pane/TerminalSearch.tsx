@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { useEffect, useState, useCallback } from 'react'
 import { ChevronUp, ChevronDown, X, CaseSensitive, Regex } from 'lucide-react'
@@ -139,7 +140,7 @@ export default function TerminalSearch({
     >
       <ImeInput
         ref={handleInputRef}
-        aria-label="Search terminal"
+        aria-label={msg("Search terminal")}
         type="text"
         value={query}
         onChange={(e) => setQuery(e.target.value)}

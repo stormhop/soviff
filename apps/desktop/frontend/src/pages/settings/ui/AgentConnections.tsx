@@ -1,8 +1,11 @@
+import { msg } from "../../../shared/i18n/use-translate";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
-  ChevronRight,
+  ChevronDown,
   ExternalLink,
+  Info,
+  Loader2,
   MoreHorizontal,
   ShieldAlert,
   X,
@@ -40,7 +43,20 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "../../../shared/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "../../../shared/ui/tooltip";
 import { SettingRow } from "./SettingRow";
+import { SettingsGroup } from "./SettingsGroup";
+import {
+  AgentRuntimeInstall,
+  isRuntimeRunning,
+  useAgentRuntimeAction,
+  useAgentRuntimeStatus,
+  type RuntimeStatus,
+} from "./AgentRuntimeInstall";
 import { modes } from "./GlobalSections";
 import { rowId } from "./settings-navigation";
 
@@ -55,6 +71,12 @@ type AgentProps = {
   onToast: (message: string) => void;
 };
 type Chip = { label: string; remove: () => void };
+
+function defaultImportDir(p: Provider) {
+  if (p.kind === "codex") return "~/.codex";
+  if (p.kind === "claude") return "~/.claude";
+  return "";
+}
 
 function Tokens({
   label,
@@ -85,22 +107,24 @@ function Tokens({
     }
   }
   return (
-    <div className="mt-3 space-y-1">
+    <div className="space-y-1.5">
       <label className="block text-xs text-muted-foreground" htmlFor={id}>
         {label}
       </label>
       <div
-        className="flex min-h-7 flex-wrap items-center gap-1 rounded-md border border-border bg-muted/30 px-3 py-0.5 focus-within:ring-1 focus-within:ring-ring"
+        className="flex min-h-8 flex-wrap items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2.5 py-1 focus-within:ring-1 focus-within:ring-ring"
         onClick={() => input.current?.focus()}
       >
         {chips.map(({ label: name, remove }, i) => (
           <span
             key={i}
-            className="inline-flex items-center gap-1 rounded bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+            className="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground/85"
           >
             {name}
             <button
-              aria-label={"Remove " + name}
+              type="button"
+              aria-label={msg("Remove ") + name}
+              className="text-muted-foreground hover:text-foreground"
               onClick={(e) => {
                 e.stopPropagation();
                 remove();
@@ -136,12 +160,14 @@ function Tokens({
 
 function LaunchField({
   label,
+  labelTooltip,
   value,
   initial,
   placeholder,
   onSave,
 }: {
   label: string;
+  labelTooltip?: string;
   value: string;
   initial: string;
   placeholder?: string;
@@ -163,15 +189,33 @@ function LaunchField({
     }
   }
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-xs text-muted-foreground">
-        {label}
-      </label>
+    <div className="space-y-1.5">
+      <div className="flex items-center gap-1.5">
+        <label htmlFor={id} className="text-xs text-muted-foreground">
+          {label}
+        </label>
+        {labelTooltip && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                aria-label={label + msg(" info")}
+                className="inline-flex text-muted-foreground hover:text-foreground"
+              >
+                <Info className="size-3.5" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" className="max-w-xs">
+              {labelTooltip}
+            </TooltipContent>
+          </Tooltip>
+        )}
+      </div>
       <div className="flex items-center gap-2">
         <Input
           id={id}
           variant="code"
-          className="h-7 flex-1 border-border text-foreground dark:bg-muted/30"
+          className="h-8 flex-1 border-border text-foreground dark:bg-muted/30"
           value={draft}
           placeholder={placeholder}
           readOnly={pending}
@@ -188,12 +232,12 @@ function LaunchField({
           <Button
             variant="ghost"
             size="xs"
-            aria-label={"Reset " + label.toLowerCase()}
+            aria-label={msg("Reset ") + label.toLowerCase()}
             disabled={pending}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => void commit(initial)}
           >
-            Reset
+            {msg("Reset")}
           </Button>
         )}
       </div>
@@ -231,7 +275,7 @@ function Choice({
       <SelectField
         aria-label={label}
         size="xs"
-        className="h-6 max-w-[75%] border-border dark:bg-muted/30 text-xs text-foreground"
+        className="h-7 max-w-[75%] border-border dark:bg-muted/30 text-xs text-foreground"
         value={value}
         options={options}
         onValueChange={change}
@@ -247,6 +291,7 @@ function AgentRow({
   reload,
   notify,
   repo,
+  runtime,
 }: {
   p: Provider;
   open: boolean;
@@ -254,9 +299,23 @@ function AgentRow({
   reload: AgentProps["onReloadProviders"];
   notify: AgentProps["onToast"];
   repo: string;
+  runtime?: RuntimeStatus;
 }) {
   const { settings, updateSettings } = useSettingsStore();
   const agy = isAntigravity(p);
+  const runtimeKind = agy ? "agy" : p.kind;
+  const report = (error: unknown) => notify(String(error));
+  const runtimeAction = useAgentRuntimeAction(runtimeKind, {
+    onRemoved: () => {
+      void reload();
+      invalidateProviderModels(p.id);
+      void queryClient.invalidateQueries({ queryKey: ["agent-health", p.id] });
+      notify(msg("Removed downloaded {{v0}} runtime", { v0: p.name }));
+    },
+    onError: report,
+  });
+  const runtimeRunning = isRuntimeRunning(runtime);
+  const runtimeBusy = runtimeAction.isPending || runtimeRunning;
   const preset = cliAgents.find(
     (x) => x.name === p.name || x.binary === p.binary,
   );
@@ -268,6 +327,7 @@ function AgentRow({
         ? "https://code.claude.com/docs/en/setup"
         : undefined);
   const enabled = !settings.disabledAgents.includes(p.id);
+  const importDefault = defaultImportDir(p);
   const [menu, setMenu] = useState(false);
   const [authenticating, setAuthenticating] = useState(false);
   const [terminal, setTerminal] = useState(false);
@@ -287,15 +347,17 @@ function AgentRow({
   ];
   const efforts = modelControls(p, catalog.data, p.model, p.effort).efforts;
   const effort = p.effort ?? (agy ? "medium" : "");
+  const effortChoice = !agy || efforts.some((option) => option.reasoningEffort === effort)
+    ? effort
+    : "";
   const mode = settings.agentPermissionOverrides[p.id] || "";
   const effective = normalizeMode(mode || settings.agentPermissionDefault, p);
-  const report = (error: unknown) => notify(String(error));
   async function patch(changes: object) {
     try {
       await api("agent/update", { id: p.id, patch: changes });
       await reload();
       invalidateProviderModels(p.id);
-      if (!("model" in changes || "effort" in changes))
+      if (!("model" in changes || "effort" in changes || "importDir" in changes))
         await queryClient.invalidateQueries({
           queryKey: ["agent-health", p.id],
         });
@@ -389,7 +451,7 @@ function AgentRow({
       </DropdownMenuItem>
     ))
   ) : p.kind !== "acp" ? (
-    <DropdownMenuItem onSelect={() => void signIn()}>Sign in…</DropdownMenuItem>
+    <DropdownMenuItem onSelect={() => void signIn()}>{msg("Sign in…")}</DropdownMenuItem>
   ) : p.loginArgs?.length ? (
     <DropdownMenuItem
       onSelect={() =>
@@ -398,7 +460,7 @@ function AgentRow({
           .catch(report)
       }
     >
-      Sign in…
+      {msg("Sign in…")}
     </DropdownMenuItem>
   ) : null;
   const field = (value: string, label: ReactNode = value) => ({ value, label });
@@ -413,67 +475,78 @@ function AgentRow({
     </span>
   );
   const choices = (
-    <>
-      <Choice
-        label="Model"
-        value={p.model || ""}
-        options={[
-          field("", "Agent default"),
-          ...models.map((id) =>
-            field(id, catalog.data?.modelOptions?.[id]?.displayName || id),
-          ),
-        ]}
-        change={(model) => save({ model })}
-      />
-      {(efforts.length > 0 || effort) && (
+    <div className="space-y-2.5">
+      {(models.length > 0 || p.model) && (
         <Choice
-          label="Reasoning effort"
-          value={effort}
+          label={msg("Model")}
+          value={p.model || ""}
           options={[
             field("", "Agent default"),
+            ...models.map((id) =>
+              field(id, catalog.data?.modelOptions?.[id]?.displayName || id),
+            ),
+          ]}
+          change={(model) => save({ model })}
+        />
+      )}
+      {(efforts.length > 0 || effortChoice) && (
+        <Choice
+          label={msg("Reasoning effort")}
+          value={effortChoice}
+          options={[
+            field("", "Default"),
             ...[
               ...new Set([
                 ...efforts.map((e) => e.reasoningEffort),
-                ...(effort ? [effort] : []),
+                ...(effortChoice ? [effortChoice] : []),
               ]),
             ].map((id) => field(id, effortLabel(id))),
           ]}
           change={(effort) => save({ effort })}
         />
       )}
-      <Choice
-        label="Permissions"
-        value={mode}
-        options={[
-          field(
-            "",
-            <>
-              Same as all agents ·{" "}
-              {permLabel(
-                approvalModeInfo(
-                  normalizeMode(settings.agentPermissionDefault, p),
-                ).name,
-                normalizeMode(settings.agentPermissionDefault, p) ===
-                  "full-access",
-              )}
-            </>,
-          ),
-          ...availableModes(p).map((v) =>
-            field(v, permLabel(approvalModeInfo(v).name, v === "full-access")),
-          ),
-        ]}
-        change={permissions}
-      />
-    </>
+      <div id={rowId(p.name + " permissions")}>
+        <Choice
+          label={msg("Permissions")}
+          value={mode}
+          options={[
+            field(
+              "",
+              <>{msg("Same as all agents ·")}{" "}
+                {permLabel(
+                  approvalModeInfo(
+                    normalizeMode(settings.agentPermissionDefault, p),
+                  ).name,
+                  normalizeMode(settings.agentPermissionDefault, p) ===
+                    "full-access",
+                )}
+              </>,
+            ),
+            ...availableModes(p).map((v) =>
+              field(v, permLabel(approvalModeInfo(v).name, v === "full-access")),
+            ),
+          ]}
+          change={permissions}
+        />
+      </div>
+    </div>
   );
+  const commandOverride = Boolean(runtime && p.binary !== runtimeKind);
+  const externalOnly = Boolean(runtime && (commandOverride || runtime.external));
+
   return (
     <div
-      className={"py-3 " + (!p.ready ? "opacity-70" : "")}
+      className={"p-2.5 " + (!p.ready ? "opacity-80" : "")}
       id={rowId("Enable " + p.name)}
       data-agent-row={p.id}
     >
       <div
-        className="-mx-2 flex cursor-pointer flex-wrap items-center gap-3 rounded-md px-2 py-1 hover:bg-accent"
+        className={
+          "flex cursor-pointer flex-wrap items-center gap-3 rounded-lg px-3 py-2 transition-colors " +
+          (open
+            ? "border border-border/60 bg-muted/40"
+            : "border border-transparent hover:bg-accent/60")
+        }
         onClick={(e) => {
           if (
             e.target instanceof Element &&
@@ -483,31 +556,47 @@ function AgentRow({
             toggle();
         }}
       >
-        <div className="grid size-7 shrink-0 place-items-center rounded-md border border-border/50 bg-background/50">
+        <div className="grid size-8 shrink-0 place-items-center rounded-lg border border-border/50 bg-background/60">
           <AgentIcon
             agent={agy ? "antigravity" : p.kind === "acp" ? p.id : p.kind}
             className="size-4"
           />
         </div>
         <div className={"min-w-32 flex-1 " + (!enabled ? "opacity-45" : "")}>
-          <button
-            className="text-sm leading-none font-medium"
-            aria-expanded={open}
-            onClick={toggle}
-          >
-            {p.name}
-          </button>
-          {mode && (
-            <span className="ml-2 inline-flex items-center rounded-full bg-muted px-2 text-[11px] text-muted-foreground">
-              {approvalModeInfo(effective).name}
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="text-sm leading-none font-medium"
+              aria-expanded={open}
+              onClick={toggle}
+            >
+              {p.name}
+            </button>
+            {mode && (
+              <span className="inline-flex items-center rounded-full bg-muted px-2 text-[11px] text-muted-foreground">
+                {approvalModeInfo(effective).name}
+              </span>
+            )}
+          </div>
           <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground">
             {cmd}
           </div>
         </div>
+        {!p.ready && runtime && !runtime.version && !externalOnly && (
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={runtimeBusy}
+            onClick={() => runtimeAction.mutate("install")}
+          >
+            {runtimeBusy && (
+              <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
+            )}
+            {runtimeRunning ? msg("Installing…") : msg("Install")}
+          </Button>
+        )}
         <Switch
-          aria-label={"Enable " + p.name}
+          aria-label={msg("Enable ") + p.name}
           checked={enabled}
           onCheckedChange={(v) =>
             void updateSettings({
@@ -522,18 +611,18 @@ function AgentRow({
             <Button
               variant="ghost"
               size="icon-xs"
-              aria-label={p.name + " actions"}
+              aria-label={p.name + msg(" actions")}
             >
               <MoreHorizontal className="size-3.5" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {health.data?.signInRequired && signInActions}
-            {health.data?.ok && <DropdownMenuItem disabled>Signed in</DropdownMenuItem>}
+            {health.data?.ok && <DropdownMenuItem disabled>{msg("Signed in")}</DropdownMenuItem>}
             {guide && (
               <DropdownMenuItem asChild>
                 <a href={guide} target="_blank" rel="noreferrer">
-                  {p.ready ? "Docs" : "Install"}
+                  {p.ready || runtime ? msg("Docs") : msg("Install guide")}
                   <ExternalLink className="ml-auto size-3" />
                 </a>
               </DropdownMenuItem>
@@ -545,56 +634,84 @@ function AgentRow({
                   .then((r) => notify(r.data?.detail || String(r.error)))
               }
             >
-              Check connection
+              {msg("Check connection")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         <Button
           variant="ghost"
           size="icon-xs"
-          aria-label={(open ? "Hide " : "Show ") + p.name + " settings"}
+          aria-label={(open ? msg("Hide ") : msg("Show ")) + p.name + msg(" settings")}
           aria-expanded={open}
           onClick={toggle}
-          className={open ? "bg-muted/70" : ""}
+          className={
+            open
+              ? "rounded-md bg-muted/80 text-foreground"
+              : "rounded-md text-muted-foreground"
+          }
         >
-          <ChevronRight className={open ? "size-4 rotate-90" : "size-4"} />
+          <ChevronDown
+            className={
+              "size-4 transition-transform " + (open ? "rotate-0" : "-rotate-90")
+            }
+          />
         </Button>
       </div>
       {open && (
-        <div className="mt-3 space-y-2 pl-10">
-          {!p.ready && choices}
-          <LaunchField
-            label="Command"
-            value={p.binary}
-            initial={
-              preset?.binary ??
-              (p.kind === "codex" || p.kind === "claude" ? p.kind : p.binary)
-            }
-            onSave={(binary) => patch({ binary })}
-          />
+        <div className="space-y-3.5 px-4 pt-4 pb-2 pl-12">
+          {runtime && (
+            <AgentRuntimeInstall
+              name={p.name}
+              status={runtime}
+              commandOverride={commandOverride}
+              action={runtimeAction}
+            />
+          )}
+          <div id={rowId(p.name + " command")}>
+            <LaunchField
+              label={msg("Command")}
+              value={p.binary}
+              initial={
+                preset?.binary ??
+                (p.kind === "codex" || p.kind === "claude" ? p.kind : p.binary)
+              }
+              onSave={(binary) => patch({ binary })}
+            />
+          </div>
+          {choices}
           {p.ready ? (
             <>
-              {choices}
-              <Tokens
-                label="Arguments"
-                chips={chips}
-                placeholder="No default arguments"
-                onAdd={(addArgument) => patch({ addArgument })}
-              />
+              <div id={rowId(p.name + " arguments")}>
+                <Tokens
+                  label={msg("Arguments")}
+                  chips={chips}
+                  placeholder={msg("No default arguments")}
+                  onAdd={(addArgument) => patch({ addArgument })}
+                />
+              </div>
               <LaunchField
-                label="Environment variables"
+                label={msg("Environment variables")}
                 value={environmentText(p.env)}
-                placeholder="No default environment variables"
+                placeholder={msg("No default environment variables")}
                 initial=""
                 onSave={(environmentText) => patch({ environmentText })}
               />
-              <p className="text-[11px] text-muted-foreground">
-                Override the binary path or name, and edit the default launch
-                arguments or environment for this agent.
-              </p>
+              {importDefault && (
+                <LaunchField
+                  label={msg("Import {{v0}} conversations from", { v0: p.name })}
+                  labelTooltip={`Directory Hunklo scans to import existing ${p.name} CLI sessions.`}
+                  value={p.importDir || importDefault}
+                  placeholder={importDefault}
+                  initial={importDefault}
+                  onSave={(dir) =>
+                    patch({ importDir: dir.trim() === importDefault ? "" : dir.trim() })
+                  }
+                />
+              )}
+              <p className="text-xs leading-relaxed text-muted-foreground">{msg("Override the executable path or name, default launch arguments, or environment variables for this agent.")}</p>
               {health.data?.signInRequired && (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span>Sign in required</span>
+                  <span>{msg("Sign in required")}</span>
                   {methods.length
                     ? methods.map((m) => (
                         <Button
@@ -614,17 +731,14 @@ function AgentRow({
                           disabled={authenticating}
                           onClick={() => void signIn()}
                         >
-                          Sign in
+                          {msg("Sign in")}
                         </Button>
                       )}
                 </div>
               )}
             </>
           ) : (
-            <p className="text-[11px] text-muted-foreground">
-              If {p.name} is installed outside PATH, enter the full path to its
-              executable on this host.
-            </p>
+            <p className="text-xs leading-relaxed text-muted-foreground">{msg("If ")}{p.name}{msg(" is installed outside PATH, enter the full path to its executable on this host.")}</p>
           )}
         </div>
       )}
@@ -634,13 +748,14 @@ function AgentRow({
 
 export function AgentConnections(props: AgentProps) {
   const { settings, updateSettings } = useSettingsStore();
+  const runtimes = useAgentRuntimeStatus();
   const [expanded, setExpanded] = useState<string[]>(
     props.providerId ? [props.providerId] : [],
   );
 
   useEffect(() => {
     const match = props.providers.find((p) =>
-      ["Enable " + p.name, p.name + " permissions", p.name + " arguments"].some(
+      ["Enable " + p.name, p.name + " permissions", p.name + " arguments", p.name + " command"].some(
         (name) => rowId(name) === props.target,
       ),
     );
@@ -650,26 +765,26 @@ export function AgentConnections(props: AgentProps) {
   const { refresh, refreshing } = useRefresh(async () => {
     try {
       await props.onReloadProviders();
-      await Promise.all(["agent-health", "models"].map((key) => queryClient.invalidateQueries({ queryKey: [key] })));
+      await Promise.all(
+        ["agent-health", "models", "agent-runtime-status"].map((key) =>
+          queryClient.invalidateQueries({ queryKey: [key] }),
+        ),
+      );
     } catch (e) {
       props.onToast(String(e));
     }
   });
   return (
     <div className="space-y-8">
-      <section>
-        <h2 className="text-sm font-semibold">New agents</h2>
-        <p className="mb-1 text-xs text-muted-foreground">
-          Defaults for new agents on this host.
-        </p>
+      <SettingsGroup title={msg("New agents")} description={msg("Defaults for new agents on this host.")}>
         <SettingRow name="Default agent">
           <SelectField
-            aria-label="Default agent"
+            aria-label={msg("Default agent")}
             size="sm"
             className="w-52 max-w-full"
             value={settings.automaticAgent ? "" : settings.provider}
             options={[
-              { value: "", label: "Auto" },
+              { value: "", label: msg("Auto") },
               ...props.providers
                 .filter(
                   (p) =>
@@ -699,45 +814,38 @@ export function AgentConnections(props: AgentProps) {
             updateSettings({ agentPermissionDefault })
           }
         />
-      </section>
+      </SettingsGroup>
       {props.providerError && <p role="alert">{props.providerError}</p>}
       {props.providersLoading && (
         <p
           role="status"
           className="rounded-md border border-dashed py-6 text-center text-sm text-muted-foreground"
         >
-          Detecting installed agents…
+          {msg("Detecting installed agents…")}
         </p>
       )}
       {!props.providersLoading &&
         !props.providerError &&
         !props.providers.some((p) => p.ready) && (
-          <div className="flex items-center justify-between gap-3 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-            No agents detected. If one is installed, the probe may have timed
-            out.
-            <Button
+          <div className="flex items-center justify-between gap-3 rounded-md border border-dashed p-3 text-sm text-muted-foreground">{msg("No agents detected. If one is installed, the probe may have timed out.")}<Button
               size="xs"
               variant="ghost"
               aria-busy={refreshing}
               disabled={refreshing}
               onClick={() => void refresh()}
             >
-              <RefreshIcon busy={refreshing} className="size-3" /> Refresh
-            </Button>
+              <RefreshIcon busy={refreshing} className="size-3" />{msg(" Refresh")}</Button>
           </div>
         )}
       {[true, false].map((installed) => {
         const list = props.providers.filter((p) => p.ready === installed);
         if (!list.length) return null;
         return (
-          <section key={String(installed)}>
+          <section key={String(installed)} id={installed ? "installed" : "available-to-install"}>
             <div className="mb-3 flex items-center gap-2 px-1">
-              <h2 className="text-sm font-semibold">
-                {installed ? "Installed" : "Available to install"}
+              <h2 className="text-settings-heading font-semibold">
+                {installed ? msg("Installed") : msg("Available to install")}
               </h2>
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                {list.length} {installed ? "detected" : "agents"}
-              </span>
               {installed && (
                 <Button
                   variant="ghost"
@@ -748,11 +856,11 @@ export function AgentConnections(props: AgentProps) {
                   onClick={() => void refresh()}
                 >
                   <RefreshIcon busy={refreshing} className="size-3" />
-                  {refreshing ? "Refreshing…" : "Refresh"}
+                  {refreshing ? msg("Refreshing…") : msg("Refresh")}
                 </Button>
               )}
             </div>
-            <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card/50 dark:bg-background px-5 shadow-xs">
+            <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card/50 dark:bg-background shadow-xs">
               {list.map((p) => (
                 <AgentRow
                   key={p.id}
@@ -766,6 +874,7 @@ export function AgentConnections(props: AgentProps) {
                     )
                   }
                   repo={props.repo}
+                  runtime={runtimes.data?.[isAntigravity(p) ? "agy" : p.kind]}
                   reload={props.onReloadProviders}
                   notify={props.onToast}
                 />
@@ -774,39 +883,19 @@ export function AgentConnections(props: AgentProps) {
           </section>
         );
       })}
-      <section>
-        <SettingRow
-          name="Share Codex history across accounts"
-          detail="Share local Codex sessions between accounts on this host."
-          value={settings.shareCodexHistory}
-          onSave={(v) => updateSettings({ shareCodexHistory: v === "true" })}
-        />
-        <SettingRow
-          name="Delete agent history with workspace"
-          detail="Delete saved chats when you delete their workspace."
-          value={settings.deleteWorkspaceChats}
-          onSave={(v) => updateSettings({ deleteWorkspaceChats: v === "true" })}
-        />
-      </section>
-      <section>
-        <h2 className="text-sm font-semibold">Local host</h2>
+      <SettingsGroup title={msg("Local host")}>
         <SettingRow
           name="Check for agent CLI updates"
-          detail="Check installed agents for updates and show available versions in the status bar."
+          detail={msg("Keep Hunklo-managed agents up to date and show updates for other installed agents in the status bar.")}
           value={settings.checkAgentCliUpdates}
           onSave={(v) => updateSettings({ checkAgentCliUpdates: v === "true" })}
         />
         <SettingRow
-          name="Folder trust prompt"
+          name="Trust the folder when Hunklo starts an agent"
           value={settings.agentWorkspaceTrustEnabled}
           onSave={(v) =>
             updateSettings({ agentWorkspaceTrustEnabled: v === "true" })
           }
-        />
-        <SettingRow
-          name="Generated chat titles"
-          value={settings.generatedChatTitles}
-          onSave={(v) => updateSettings({ generatedChatTitles: v === "true" })}
         />
         <SettingRow
           name="Keep computer awake"
@@ -818,25 +907,21 @@ export function AgentConnections(props: AgentProps) {
           ]}
           onSave={(keepComputerAwake) => updateSettings({ keepComputerAwake })}
         />
-      </section>
-      <section>
-        <h2 className="text-sm font-semibold">Prompt cache timer</h2>
-        <p className="mb-3 text-xs text-muted-foreground">
-          Claude caches your conversation between turns. The countdown shows how
-          long your current cache may last.
-        </p>
+      </SettingsGroup>
+      <SettingsGroup title={msg("Prompt cache timer")}
+        description={msg("Claude caches your conversation between turns. The countdown shows how long your current cache may last.")}>
         <SettingRow
           name="Cache timer"
-          detail="Show a countdown in the sidebar after a Claude agent becomes idle."
+          detail={msg("Show a countdown in the sidebar after a Claude agent becomes idle.")}
           value={settings.promptCacheTimerEnabled}
           onSave={(v) =>
             updateSettings({ promptCacheTimerEnabled: v === "true" })
           }
         />
-        {settings.promptCacheTimerEnabled && (
           <SettingRow
             name="Timer duration"
-            detail="Match this to your provider’s cache TTL."
+            disabled={!settings.promptCacheTimerEnabled}
+            detail={msg("Match this to your provider’s cache TTL.")}
             value={String(settings.promptCacheTtlMs)}
             options={[
               ["300000", "5 minutes"],
@@ -844,8 +929,7 @@ export function AgentConnections(props: AgentProps) {
             ]}
             onSave={(v) => updateSettings({ promptCacheTtlMs: Number(v) })}
           />
-        )}
-      </section>
+      </SettingsGroup>
     </div>
   );
 }
