@@ -38,9 +38,9 @@ export function AddProjectMenu() {
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>{msg("Add project")}</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent side="bottom" align="start" sideOffset={4} className="w-60 max-w-[calc(100vw-16px)]">
-        <div className="flex min-h-[26px] items-center justify-between gap-2 py-0.5 pr-1 pl-2.5">
-          <span className="text-2xs font-semibold text-muted-foreground">{msg("Add project")}</span>
+      <DropdownMenuContent side="bottom" align="start" sideOffset={4} className="min-w-60 w-max max-w-[calc(100vw-16px)]">
+        <div className="flex min-h-[26px] items-center justify-between gap-3 py-0.5 pr-1 pl-2.5">
+          <span className="shrink-0 whitespace-nowrap text-2xs font-semibold text-muted-foreground">{msg("Add project")}</span>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger variant="header-chip" hideChevron aria-label={msg("Project host: This computer")}>{msg("This computer")}<ChevronRight className="size-3 opacity-75" />
             </DropdownMenuSubTrigger>

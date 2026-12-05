@@ -1,6 +1,10 @@
 import { msg } from "../../../shared/i18n/use-translate";
 import { useState } from "react";
 import type { Project } from "../../../entities/workspace/model/generated-workspace";
+import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
+import { useThreadsStore } from "../../../entities/session/model/threads-store";
+import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
+import { useRouterStore } from "../../../shared/router/hash-router";
 import { removeProject, updateProject } from "../../../shared/api/workspaces";
 import { Button } from "../../../shared/ui/button";
 import { confirmAction } from "../../../shared/ui/confirm-dialog";
@@ -22,7 +26,18 @@ export async function confirmProjectRemoval(project: Project) {
     confirmLabel: msg("Remove project"),
     destructive: true,
   })) {
+    const route = useRouterStore.getState().route;
+    const workspaceIds = new Set(useWorkspacesStore.getState().idsByProject[project.id] ?? []);
+    const activeWorkspaceRemoved =
+      (route.screen === "workspaces" && !!route.workspaceId && workspaceIds.has(route.workspaceId)) ||
+      (route.screen === "settings" && route.settingsSection === `repo-${project.id}`) ||
+      useWorkspaceStore.getState().activeRepo === project.path;
     await removeProject(project.id);
+    if (activeWorkspaceRemoved) {
+      useWorkspaceStore.getState().setActiveRepo("");
+      useThreadsStore.getState().setActiveThreadId("");
+      useRouterStore.getState().navigate({ screen: "welcome" });
+    }
   }
 }
 

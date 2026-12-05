@@ -37,14 +37,13 @@ import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { api } from "../../shared/api/client";
 import { useRouterStore } from "../../shared/router/hash-router";
-import { DropdownMenuSeparator } from "../../shared/ui/dropdown-menu";
 import { TabBar, tabIcons } from "../tab-bar/TabBar";
 import { PaneDropOverlay, SplitTree } from "./SplitTree";
 import { TabPointerSensor } from "./TabPointerSensor";
 import { resolveTabDropTarget, tabDropId } from "./tab-drop-target";
 import "./tabs.css";
 import { parseFileDiffEntity } from "../diff/file-diff-entity";
-import { NewTabMenu } from "../tab-bar/NewTabMenu";
+import { NewTabMenu, type NewChatOptions } from "../tab-bar/NewTabMenu";
 import { openBrowserTab } from "../browser-pane/navigation";
 const TerminalPane = lazy(() => import("../terminal-pane/TerminalPane"));
 
@@ -265,12 +264,22 @@ export function WorkspaceTabs({
   async function chat(
     group: string,
     provider = useSettingsStore.getState().settings.provider,
+    options?: NewChatOptions,
   ) {
     try {
+      const settings =
+        options?.effort || options?.serviceTier
+          ? {
+              ...(options.effort ? { reasoningEffort: options.effort } : {}),
+              ...(options.serviceTier ? { serviceTier: options.serviceTier } : {}),
+            }
+          : undefined;
       const t = await api<Thread>("chat/create", {
         workspaceId: ws,
         title: "New chat",
         provider,
+        ...(options?.model ? { model: options.model } : {}),
+        ...(settings ? { settings } : {}),
       });
       apply(ws, {
         type: "open",
@@ -280,6 +289,46 @@ export function WorkspaceTabs({
         },
       });
       sync();
+      if (options?.prompt) {
+        const snapshot = await api<ThreadSnapshot>("thread/send", {
+          id: t.id,
+          repo: t.repo,
+          prompt: options.prompt,
+          ...(options.model ? { model: options.model } : {}),
+          ...(settings ? { settings } : {}),
+        });
+        useThreadsStore.getState().hydrateSnapshot(snapshot);
+      }
+    } catch (e) {
+      toast(String(e));
+    }
+  }
+  async function agentTerminal(
+    group: string,
+    agent: Provider,
+    options?: NewChatOptions,
+  ) {
+    try {
+      const settings =
+        options?.effort || options?.serviceTier
+          ? {
+              ...(options.effort ? { reasoningEffort: options.effort } : {}),
+              ...(options.serviceTier ? { serviceTier: options.serviceTier } : {}),
+            }
+          : undefined;
+      const t = await api<Thread>("chat/create", {
+        workspaceId: ws,
+        title: agent.name,
+        provider: agent.id,
+        ...(options?.model ? { model: options.model } : {}),
+        ...(settings ? { settings } : {}),
+      });
+      const id = crypto.randomUUID();
+      await api("pty/open", { workspaceId: ws, id, forkChatId: t.id });
+      open(group, "terminal", id, agent.name);
+      if (options?.prompt) {
+        await api("pty/input", { id, data: options.prompt + "\r" });
+      }
     } catch (e) {
       toast(String(e));
     }
@@ -715,7 +764,10 @@ export function WorkspaceTabs({
               <NewTabMenu
                 agents={agents}
                 repo={path}
-                newChat={(agent) => void chat(group, agent)}
+                newChat={(agent, options) => void chat(group, agent, options)}
+                newAgentTerminal={(agent, options) =>
+                  void agentTerminal(group, agent, options)
+                }
                 newTerminal={terminal}
                 newBrowser={(url) =>
                   url
@@ -725,14 +777,9 @@ export function WorkspaceTabs({
                 newMarkdown={() => newMarkdown(group)}
                 openMarkdown={() => setPicker(group)}
                 openFile={(file) => open(group, "editor", file, file.split("/").pop() || file)}
-                extra={
-                  <>
-                    <DropdownMenuSeparator />
-                    <QuickCommandMenu workspaceId={ws} tab={t} />
-                  </>
-                }
               />
             );
+            const paneMenu = <QuickCommandMenu workspaceId={ws} tab={t} />;
             return (
               <section
                 key={group}
@@ -754,6 +801,7 @@ export function WorkspaceTabs({
                   showCreate={menu === group}
                   onCreate={(o) => setMenu(o ? group : "")}
                   createMenu={createMenu}
+                  paneMenu={paneMenu}
                   canSplit={layout.groups.length < 6}
                   canClosePane={layout.groups.length > 1}
                   action={(op, t, v) => action(group, op, t, v)}

@@ -45,6 +45,7 @@ export function SidebarProject({
   return (
     <div
       className="ws-project group mx-2 flex h-9 items-center gap-1 rounded-md px-1.5"
+      data-menu-open={menu || undefined}
       onContextMenu={(event) => {
         event.preventDefault();
         setMenu(true);

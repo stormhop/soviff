@@ -87,7 +87,7 @@ async function smoke() {
     const pid = await page.evaluate(
       () => window.received.match(/ready-(\d+)/)[1],
     );
-    await page.getByRole("button", { name: "New tab", exact: true }).click();
+    await page.getByRole("button", { name: "Pane actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Quick Commands" }).hover();
     await page.getByRole("menuitem", { name: "Smoke command" }).click();
     await page.waitForFunction(
@@ -210,7 +210,7 @@ async function smoke() {
     await page
       .getByRole("tab", { name: "Review notes", exact: true })
       .waitFor();
-    await page.getByRole("button", { name: "New tab", exact: true }).click();
+    await page.getByRole("button", { name: "Pane actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Quick Commands" }).hover();
     await page.getByRole("menuitem", { name: "Review prompt", exact: true }).press("Enter");
     await page.locator('[contenteditable="true"]').filter({ hasText: "Review this workspace." }).waitFor();

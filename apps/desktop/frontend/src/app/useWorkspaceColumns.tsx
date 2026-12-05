@@ -26,6 +26,7 @@ import { patchPreview } from "../widgets/diff/patch-preview";
 import { buildSidebarColumn } from "../widgets/sidebar/ui/Sidebar";
 import type { ShellColumn } from "../widgets/app-shell/ui/AppShell";
 import { NativeChatView } from "../widgets/native-chat/view/NativeChatView";
+import { WelcomeHome } from "../pages/welcome/ui/WelcomeHome";
 
 export function useWorkspaceColumns(): ShellColumn[] {
   const screen = useRouterStore((s) => s.route.screen);
@@ -130,7 +131,7 @@ export function useWorkspaceColumns(): ShellColumn[] {
     body: initializing ? (
       <div className="workspace-fill workspace-opening" role="status" aria-label={msg("Opening workspace")} />
     ) : (
-      workspace ? <WorkspaceTabs key={workspace.id} workspaceId={workspace.id} path={workspace.path} agents={providersList} renderChat={renderChat}/> : route.screen === "workspaces" && route.workspaceId ? <div className="workspace-fill" aria-label={msg("Workspace")} /> : renderChat()
+      workspace ? <WorkspaceTabs key={workspace.id} workspaceId={workspace.id} path={workspace.path} agents={providersList} renderChat={renderChat}/> : route.screen === "workspaces" && route.workspaceId ? <WelcomeHome /> : renderChat()
 
     ),
   });

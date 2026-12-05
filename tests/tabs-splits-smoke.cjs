@@ -299,8 +299,8 @@ async function smoke() {
     await rename.press("Enter");
     const renamed = page.getByRole("tab", { name: "Notes", exact: true });
     await renamed.waitFor();
-    await page.getByRole("button", { name: "Pane actions", exact: true }).click();
-    await page.getByRole("menuitem", { name: "New split", exact: true }).click();
+    await renamed.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
     await panes.nth(1).waitFor();
     const previousGroup = await renamed.evaluate(el => el.closest("[data-tab-pane]").dataset.tabPane);
     await renamed.click({ button: "right" });
