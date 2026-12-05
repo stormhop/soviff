@@ -1,6 +1,6 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { ChevronRightIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon } from "lucide-react";
 import * as ContextMenuPrimitive from "radix-ui/context-menu";
 
 import { usePortalContainer } from "./portal-container-context";
@@ -16,8 +16,10 @@ import { useMenuPointerHighlight } from "./menu-pointer-highlight";
 import { MENU_SURFACE_CLASS } from "./menu-surface";
 import {
   MENU_LABEL_CLASS,
+  MENU_ITEM_INDICATOR_CLASS,
   MENU_SUB_TRIGGER_CHEVRON_CLASS,
   MenuDensityProvider,
+  menuIndicatorItemVariants,
   menuItemVariants,
   menuSeparatorVariants,
   menuSubTriggerVariants,
@@ -235,6 +237,31 @@ function ContextMenuLabel({
   );
 }
 
+function ContextMenuCheckboxItem({
+  className,
+  children,
+  density,
+  ...props
+}: React.ComponentProps<typeof ContextMenuPrimitive.CheckboxItem> & {
+  density?: MenuDensity;
+}) {
+  const rowDensity = useMenuDensity(density);
+  return (
+    <ContextMenuPrimitive.CheckboxItem
+      data-slot="context-menu-checkbox-item"
+      className={cn(menuIndicatorItemVariants({ density: rowDensity }), className)}
+      {...props}
+    >
+      <span className={MENU_ITEM_INDICATOR_CLASS}>
+        <ContextMenuPrimitive.ItemIndicator>
+          <CheckIcon className="size-3.5" />
+        </ContextMenuPrimitive.ItemIndicator>
+      </span>
+      {children}
+    </ContextMenuPrimitive.CheckboxItem>
+  );
+}
+
 function ContextMenuSeparator({
   className,
   density,
@@ -256,6 +283,7 @@ export {
   ContextMenu,
   ContextMenuTrigger,
   ContextMenuContent,
+  ContextMenuCheckboxItem,
   ContextMenuItem,
   ContextMenuLabel,
   ContextMenuSeparator,

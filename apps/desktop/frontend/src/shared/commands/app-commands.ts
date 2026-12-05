@@ -1,4 +1,6 @@
+import { msg } from "../i18n/use-translate";
 import { showAdmission } from "../../pages/onboarding/admission";
+import { requestFocus } from "./ui-actions";
 import { workspaceViewCommands } from "./workspace-views";
 import {
   toggleNavigationPalette,
@@ -110,6 +112,22 @@ const APP_COMMANDS: CommandDefinition[] = [
       else return startNewThread();
     },
   },
+  ...([
+    ["previous-workspace", "Select previous workspace", "ArrowUp", -1],
+    ["next-workspace", "Select next workspace", "ArrowDown", 1],
+  ] as const).map(([id, title, key, step]): CommandDefinition => ({
+    id,
+    title,
+    group: "Navigation",
+    shortcut: ["mod", "shift", key],
+    enabled: (ctx) =>
+      ctx.sidebarOpen && !ctx.dialogOpen &&
+      (ctx.screen === "welcome" || ctx.screen === "workspaces") &&
+      Boolean(document.querySelector(".ws-sidebar [data-card]")),
+    run: () => {
+      window.dispatchEvent(new CustomEvent("workspace-sidebar-step", { detail: step }));
+    },
+  })),
   {
     id: "open-project",
     title: "Open project…",
@@ -147,7 +165,7 @@ const APP_COMMANDS: CommandDefinition[] = [
   },
   ...Array.from({ length: 6 }, (_, i): CommandDefinition => ({
     id: "jump-" + (i + 1),
-    title: "Jump to recent session " + (i + 1),
+    title: () => msg("Jump to recent session {{index}}", { index: i + 1 }),
     group: "Navigation",
     showInPalette: false,
     shortcut: ["mod", String(i + 1)],
@@ -268,6 +286,15 @@ const APP_COMMANDS: CommandDefinition[] = [
     icon: (ctx) => (ctx.light ? "moon" : "sun"),
     enabled: () => true,
     run: () => useSettingsStore.getState().toggleTheme(),
+  },
+  {
+    id: "search-settings",
+    title: "Search Settings",
+    group: "Actions",
+    icon: "search",
+    shortcut: ["mod", "F"],
+    enabled: (ctx) => ctx.screen === "settings" && !ctx.dialogOpen && !ctx.paletteOpen,
+    run: () => requestFocus("settings-search"),
   },
   {
     id: "open-settings",

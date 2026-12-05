@@ -99,6 +99,7 @@ export default defineConfig({
           maxSize: 900_000,
           includeDependenciesRecursively: false,
           groups: [
+            { name: "workspace-sidebar", priority: 1, test: /[\\/]widgets[\\/]sidebar[\\/]/ },
             { name: "workspace", tags: ["$initial"], test: /\.[cm]?[jt]sx?$/ },
             {
               name: "monaco",

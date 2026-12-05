@@ -100,6 +100,13 @@ export interface OnboardingProgress {
   done: boolean;
   completed: number[];
 }
+export interface BoardStatus {
+  id: string;
+  label: string;
+  color: string;
+  icon: string;
+  hidden?: boolean;
+}
 export interface GlobalSettings {
   onboarding?: OnboardingProgress;
   pollClaudeUsage: boolean;
@@ -124,6 +131,9 @@ export interface GlobalSettings {
   terminalCursor: string;
   terminalBlink: boolean;
   terminalGPU: boolean;
+  terminalBoldBright: boolean;
+  terminalMinimumContrast: number;
+  terminalInlineImages: boolean;
   terminalLigatures: boolean;
   terminalOptionAlt: boolean;
   terminalCopySelect: boolean;
@@ -137,11 +147,15 @@ export interface GlobalSettings {
   terminalLightColors: string;
   orchestrationEnabled: boolean;
   maximumParallelWorkers: number;
+  nestedWorkerMaxDepth: number;
+  orchestrationAutoCloseWorkers: boolean;
+  idleStopMinutes: number;
   workersInheritPermissions: boolean;
   coordinatorApprovals: boolean;
   chatQueueFollowups: boolean;
   chatSendWithModifier: boolean;
   chatAutoContinue: boolean;
+  skipCodexResetConfirmation: boolean;
   agentPermissionDefault: string;
   agentPermissionOverrides: { [key: string]: string};
   agentDefaultArgs: { [key: string]: string};
@@ -178,10 +192,15 @@ export interface GlobalSettings {
   testCommand?: string;
   testCommands?: { [key: string]: string};
   themeMode: string;
+  darkTheme: string;
   frameMode: string;
   reviewLayout: string;
   gitFileDiffLayout: string;
   dockLayout: string;
+  editorPreviewTabsEnabled: boolean;
+  ctrlTabOrderMode: string;
+  confirmClosePinnedTab: boolean;
+  diffShowWhitespace: boolean;
   editorAutoSave: boolean;
   editorAutoSaveDelayMs: number;
   editorWordWrap: boolean;
@@ -206,6 +225,8 @@ export interface GlobalSettings {
   browserHome: string;
   browserZoom: number;
   browserSearch: string;
+  terminalMiddleClickBehavior: string;
+  chatLinkClickBehavior: string;
   browserRouting: string;
   browserLabels: boolean;
   showAutomations: boolean;
@@ -214,6 +235,8 @@ export interface GlobalSettings {
   notificationSound: string;
   notificationVolume: number;
   workspaceStatuses: string;
+  workspaceBoardStatuses?: BoardStatus[];
+  workspaceBoardColumnWidth?: number;
   notifyApproval: boolean;
   notifyDone: boolean;
   defaultEditor: string;
@@ -275,6 +298,7 @@ export const ItemError: ItemKind = "error";
 export const ItemCheckpoint: ItemKind = "checkpoint";
 export const ItemSubagent: ItemKind = "subagent";
 export const ItemHandoff: ItemKind = "handoff";
+export const ItemStatusNotice: ItemKind = "status";
 export type ItemStatus = string;
 export const ItemInProgress: ItemStatus = "in_progress";
 export const ItemCompleted: ItemStatus = "completed";
@@ -305,6 +329,7 @@ export const EventUsageUpdated: EventType = "usage.updated";
 export const EventQueueUpdated: EventType = "queue.updated";
 export const EventCheckpointCreated: EventType = "checkpoint.created";
 export const EventSettingsUpdated: EventType = "settings.updated";
+export const EventAgentRuntimeUpdated: EventType = "agent.runtime.updated";
 export const EventRepoChanged: EventType = "repo.changed";
 export interface ProviderCapabilities {
   modes: string[];
@@ -368,6 +393,13 @@ export interface Thread {
   updatedAt: string;
   unread?: boolean;
   archived?: boolean;
+  queuePaused?: boolean;
+  queuePauseReason?: string;
+  usageLimitResetAt?: string;
+  usageLimitWindow?: string;
+  usageLimitAccount?: string;
+  usageLimitAutoAt?: string;
+  usageLimitCancelledTurnId?: string;
 }
 export interface Turn {
   id: string;
@@ -386,6 +418,9 @@ export interface Item {
   turnId: string;
   kind: ItemKind;
   status: ItemStatus;
+  endedAs?: string;
+  createdAt?: string;
+  completedAt?: string;
   payload: unknown;
 }
 export interface Event {
@@ -397,6 +432,35 @@ export interface Event {
   time: string;
   data?: unknown;
 }
+export interface ApprovalSubject {
+  kind: string;
+  text?: string;
+  filePath?: string;
+  url?: string;
+}
+export interface ApprovalOption {
+  id: string;
+  label: string;
+  description?: string;
+  preview?: string;
+  intent?: string;
+}
+export interface StructuredQuestion {
+  id: string;
+  header?: string;
+  question: string;
+  multiSelect?: boolean;
+  options?: ApprovalOption[];
+  freeText?: boolean;
+  multiline?: boolean;
+  placeholder?: string;
+  skippable?: boolean;
+}
+export interface QuestionAnswer {
+  questionId: string;
+  optionIds?: string[];
+  other?: string;
+}
 export interface Approval {
   id: string;
   threadId: string;
@@ -404,10 +468,21 @@ export interface Approval {
   itemId: string;
   kind: string;
   tool?: string;
+  displayName?: string;
+  description?: string;
+  decisionReason?: string;
+  blockedPath?: string;
+  personOnly?: boolean;
+  subject?: ApprovalSubject;
   summary: string;
   command?: string;
   paths?: string[];
   options?: string[];
+  structuredOptions?: ApprovalOption[];
+  questions?: StructuredQuestion[];
+  answers?: QuestionAnswer[];
+  feedback?: string;
+  resolvedBy?: string;
   autoDecision?: string;
   rule?: PermissionRule;
   status: string;
@@ -423,6 +498,10 @@ export interface QueuedMessage {
   model?: string;
   attachments?: Attachment[];
   settings?: TurnSettings;
+  state?: string;
+  returnError?: string;
+  fromOrchestration?: boolean;
+  fromSender?: string;
   createdAt: string;
 }
 export interface Checkpoint {
@@ -460,17 +539,22 @@ export interface MessagePayload {
 export interface ReasoningPayload {
   text: string;
   summary?: string;
+  durationMs?: number;
 }
 export interface CommandPayload {
   command: string;
   cwd?: string;
   output?: string;
   exitCode?: number;
+  durationMs?: number;
 }
 export interface FileChangeEntry {
   path: string;
+  oldPath?: string;
   kind: string;
   diff?: string;
+  added?: number;
+  deleted?: number;
 }
 export interface FileChangePayload {
   changes: FileChangeEntry[];
@@ -478,22 +562,33 @@ export interface FileChangePayload {
 export interface ReadPayload {
   path: string;
   summary?: string;
+  output?: string;
+  imagePaths?: string[];
+  durationMs?: number;
 }
 export interface SearchPayload {
   query: string;
   path?: string;
   output?: string;
+  durationMs?: number;
 }
 export interface MCPToolPayload {
   server?: string;
   tool: string;
   input?: string;
   output?: string;
+  durationMs?: number;
+}
+export interface WebSearchResult {
+  title?: string;
+  url: string;
 }
 export interface WebPayload {
   query?: string;
   url?: string;
   output?: string;
+  results?: WebSearchResult[];
+  durationMs?: number;
 }
 export interface PlanStep {
   text: string;
@@ -501,7 +596,34 @@ export interface PlanStep {
 }
 export interface PlanPayload {
   title?: string;
+  filePath?: string;
+  text?: string;
   steps: PlanStep[];
+}
+export interface SubagentPayload {
+  id?: string;
+  tool?: string;
+  name?: string;
+  label?: string;
+  groupId?: string;
+  parentId?: string;
+  prompt?: string;
+  result?: string;
+  status?: string;
+  startedAt?: string;
+  completedAt?: string;
+  durationMs?: number;
+  tokenCount?: number;
+  agentsStates?: { [key: string]: any};
+}
+export interface StatusPayload {
+  kind: string;
+  label: string;
+  detail?: string;
+  fromAgent?: string;
+  toAgent?: string;
+  sourceThreadId?: string;
+  sourceTitle?: string;
 }
 export interface ApprovalPayload {
   requestId: string;
@@ -516,7 +638,12 @@ export interface ErrorPayload {
   rewoundThrough?: string;
   message: string;
   code?: string;
+  failureKind?: string;
   resetAt?: string;
+  window?: string;
+  account?: string;
+  details?: string;
+  retryable?: boolean;
 }
 export interface CheckpointPayload {
   turnId: string;
@@ -560,6 +687,7 @@ export interface ThreadSendRequest {
   model?: string;
   isolated?: boolean;
   prompt: string;
+  delivery?: string;
   attachments?: Attachment[];
   settings?: TurnSettings;
 }
@@ -577,6 +705,8 @@ export interface ThreadsListRequest {
 export interface ApprovalRespondRequest {
   id: string;
   decision: string;
+  feedback?: string;
+  answers?: QuestionAnswer[];
 }
 export interface QueueRemoveRequest {
   id: string;

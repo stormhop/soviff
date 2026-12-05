@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { create } from "zustand";
 import { api } from "../../../shared/api/client";
 import { writeStoredSeq } from "../../../shared/api/events";
@@ -204,17 +205,17 @@ export function reduceThreadsEvent(
   state: ThreadsNormalizedState,
   ev: Event,
 ): ThreadsNormalizedState {
-  if (ev.type === "repo.changed") return state;
-  if (ev.seq > 0 && ev.seq <= state.lastSeq) return state;
-  if (
-    ev.threadId &&
-    ev.seq > 0 &&
-    (state.seqByThread[ev.threadId] || 0) >= ev.seq
-  ) {
+  if (ev.type === "repo.changed" || ev.type === "fs.changed" || ev.type === "diff.comments.changed") {
+    return ev.seq > state.lastSeq ? { ...state, lastSeq: ev.seq } : state;
+  }
+  if (ev.threadId) {
+    if (ev.seq > 0 && (state.seqByThread[ev.threadId] || 0) >= ev.seq) {
+      return ev.seq > state.lastSeq ? { ...state, lastSeq: ev.seq } : state;
+    }
+  } else if (ev.seq > 0 && ev.seq <= state.lastSeq) {
     return state;
   }
 
-  const hasSeqGap = state.lastSeq > 0 && ev.seq > state.lastSeq + 1;
   const nextLastSeq =
     ev.seq > 0 ? Math.max(state.lastSeq, ev.seq) : state.lastSeq;
   const nextSeqByThread =
@@ -228,12 +229,7 @@ export function reduceThreadsEvent(
   const markCatchUp = (threadId: string, base: Record<string, boolean>) =>
     threadId ? { ...base, [threadId]: true } : base;
 
-  const baseCatchUp =
-    hasSeqGap &&
-    ev.threadId &&
-    Object.prototype.hasOwnProperty.call(state.itemIdsByThread, ev.threadId)
-      ? markCatchUp(ev.threadId, state.needsCatchUp)
-      : state.needsCatchUp;
+  const baseCatchUp = state.needsCatchUp;
 
   switch (ev.type) {
     case "thread.created": {
@@ -484,7 +480,14 @@ export function reduceThreadsEvent(
           ? { ...(existingItem.payload as Record<string, unknown>) }
           : {}
       ) as Record<string, unknown>;
-      const field = existingItem.kind === "command" ? "output" : "text";
+      const field =
+        existingItem.kind === "command" ||
+        existingItem.kind === "mcp_tool" ||
+        existingItem.kind === "read" ||
+        existingItem.kind === "search" ||
+        existingItem.kind === "web"
+          ? "output"
+          : "text";
       const prev =
         typeof payload[field] === "string" ? (payload[field] as string) : "";
       payload[field] = prev + data.delta;
@@ -709,6 +712,9 @@ type ThreadsStoreState = ThreadsNormalizedState & {
   selectedByUserByRepo: Record<string, boolean>;
   drafts: Record<string, SessionDraft>;
   agentError: string;
+  agentErrorByThread: Record<string, string>;
+  loadErrorByThread: Record<string, string>;
+  sseStatus: "connected" | "reconnecting" | "offline";
   setActiveThreadId: (
     id: string,
     userInitiated?: boolean,
@@ -716,9 +722,13 @@ type ThreadsStoreState = ThreadsNormalizedState & {
   ) => void;
   setActiveThreadLoading: (loading: boolean) => void;
   setAgentError: (error: string) => void;
+  setThreadError: (threadId: string, error: string) => void;
+  setSseStatus: (status: "connected" | "reconnecting" | "offline") => void;
+  advanceSeq: (seq: number) => void;
   loadRepoThreads: (repo: string) => Promise<Thread[]>;
   loadThread: (threadId: string) => Promise<ThreadSnapshot | null>;
   catchUpThread: (threadId: string) => Promise<ThreadSnapshot | null>;
+  catchUpOpenThreads: () => Promise<void>;
   hydrateList: (repo: string, res: ThreadListResponse) => void;
   hydrateSnapshot: (snap: ThreadSnapshot) => void;
   applyDeltas: (events: Event[]) => void;
@@ -739,6 +749,9 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
   selectedByUserByRepo: {},
   drafts: {},
   agentError: "",
+  agentErrorByThread: {},
+  loadErrorByThread: {},
+  sseStatus: "connected",
   setActiveThreadId: (id, userInitiated = false, repo) =>
     set((state) => ({
       activeThreadId: id,
@@ -753,6 +766,17 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
     })),
   setActiveThreadLoading: (activeThreadLoading) => set({ activeThreadLoading }),
   setAgentError: (agentError) => set({ agentError }),
+  setThreadError: (threadId, error) =>
+    set((state) => {
+      if (!threadId) return { agentError: error };
+      const next = { ...state.agentErrorByThread };
+      if (error) next[threadId] = error;
+      else delete next[threadId];
+      return { agentErrorByThread: next };
+    }),
+  setSseStatus: (sseStatus) => set({ sseStatus }),
+  advanceSeq: (seq) =>
+    set((state) => (seq > state.lastSeq ? { lastSeq: seq } : state)),
   hydrateList: (repo, res) => {
     writeStoredSeq(res.seq);
     set((state) => {
@@ -770,7 +794,15 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
   },
   hydrateSnapshot: (snap) => {
     writeStoredSeq(snap.seq);
-    set((state) => hydrateThreadSnapshotState(state, snap));
+    set((state) => {
+      const next = hydrateThreadSnapshotState(state, snap);
+      if (state.loadErrorByThread[snap.thread.id]) {
+        const loadErrorByThread = { ...state.loadErrorByThread };
+        delete loadErrorByThread[snap.thread.id];
+        return { ...next, loadErrorByThread };
+      }
+      return next;
+    });
   },
   loadRepoThreads: async (repo) => {
     if (!repo) return [];
@@ -783,7 +815,11 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
       set({ activeThreadLoading: false });
       return null;
     }
-    set({ activeThreadLoading: true, agentError: "" });
+    set((state) => {
+      const loadErrorByThread = { ...state.loadErrorByThread };
+      delete loadErrorByThread[threadId];
+      return { activeThreadLoading: true, loadErrorByThread };
+    });
     try {
       const snap = await api<ThreadSnapshot>("chat/read", { id: threadId });
       get().hydrateSnapshot(snap);
@@ -792,12 +828,12 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
       }
       return snap;
     } catch (e) {
-      if (get().activeThreadId === threadId) {
-        set({
-          activeThreadLoading: false,
-          agentError: e instanceof Error ? e.message : String(e),
-        });
-      }
+      const msg = e instanceof Error ? e.message : String(e);
+      set((state) => ({
+        activeThreadLoading: state.activeThreadId === threadId ? false : state.activeThreadLoading,
+        loadErrorByThread: { ...state.loadErrorByThread, [threadId]: msg },
+        agentErrorByThread: { ...state.agentErrorByThread, [threadId]: msg },
+      }));
       return null;
     }
   },
@@ -813,6 +849,12 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
     } finally {
       inFlightCatchUps.delete(threadId);
     }
+  },
+  catchUpOpenThreads: async () => {
+    const state = get();
+    const ids = new Set<string>(Object.keys(state.itemIdsByThread));
+    if (state.activeThreadId) ids.add(state.activeThreadId);
+    await Promise.all(Array.from(ids).map((id) => state.catchUpThread(id)));
   },
   applyDeltas: (events) => {
     if (!events.length) return;
@@ -866,11 +908,7 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
     if (!repo) return;
     const key = draftStorageKey(repo, threadId);
     writeSessionDraft(repo, threadId, EMPTY_DRAFT);
-    set((state) => {
-      const drafts = { ...state.drafts };
-      delete drafts[key];
-      return { drafts };
-    });
+    set((state) => ({ drafts: { ...state.drafts, [key]: EMPTY_DRAFT } }));
   },
   attachReviewContext: (repo, ctx) => {
     if (!repo) return;
@@ -888,6 +926,11 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
       agentError: "",
     }),
 }));
+
+export function useSessionDraft(repo: string, threadId: string) {
+  const draft = useThreadsStore((state) => state.drafts[draftStorageKey(repo, threadId)]);
+  return useMemo(() => draft ?? readSessionDraft(repo, threadId), [draft, repo, threadId]);
+}
 
 const loadingPages = new Set<string>();
 

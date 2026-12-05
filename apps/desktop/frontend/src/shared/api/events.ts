@@ -8,6 +8,7 @@ const EVENT_TYPES: EventType[] = [
   "activity.created",
   "activity.updated",
   "settings.updated",
+  "agent.runtime.updated",
   "project.updated",
   "project.removed",
   "workspace.created",
@@ -73,6 +74,7 @@ export function subscribeEvents(opts: SubscribeEventsOptions): () => void {
   let closed = false;
   let source: EventSource | null = null;
   let reconnectTimer: number | null = null;
+  let retryAttempt = 0;
   let lastSeq = opts.since ?? readStoredSeq();
 
   let flushTimer: number | undefined;
@@ -125,6 +127,7 @@ export function subscribeEvents(opts: SubscribeEventsOptions): () => void {
       es.addEventListener(type, handleMessage);
     }
     es.onopen = () => {
+      retryAttempt = 0;
       opts.onOpen?.();
     };
     es.onerror = () => {
@@ -132,10 +135,13 @@ export function subscribeEvents(opts: SubscribeEventsOptions): () => void {
       if (closed) return;
       cleanupSource();
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
+      const base = Math.min(8000, 1000 * Math.pow(2, retryAttempt));
+      const jitter = Math.floor(Math.random() * 400);
+      retryAttempt = Math.min(retryAttempt + 1, 4);
       reconnectTimer = window.setTimeout(() => {
         reconnectTimer = null;
         connect();
-      }, 1000);
+      }, base + jitter);
     };
   };
 

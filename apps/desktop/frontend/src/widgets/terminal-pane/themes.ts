@@ -2,12 +2,12 @@ import type { ITheme } from '@xterm/xterm'
 
 export const terminalThemes = {
   dark: {
-    background: '#282c34',
-    foreground: '#ffffff',
-    cursor: '#ffffff',
-    cursorAccent: '#282c34',
-    selectionBackground: '#5a7898',
-    selectionForeground: '#ffffff',
+    background: '#0a0a0a',
+    foreground: '#f0f0f0',
+    cursor: '#f0f0f0',
+    cursorAccent: '#0a0a0a',
+    selectionBackground: '#404040',
+    selectionForeground: '#f0f0f0',
     black: '#1d1f21',
     red: '#cc6666',
     green: '#b5bd68',
@@ -24,6 +24,31 @@ export const terminalThemes = {
     brightMagenta: '#c397d8',
     brightCyan: '#70c0b1',
     brightWhite: '#eaeaea'
+  },
+
+  catppuccinMocha: {
+    background: '#1e1e2d',
+    foreground: '#cdd6f4',
+    cursor: '#f5e0dc',
+    cursorAccent: '#1e1e2d',
+    selectionBackground: '#585b70',
+    selectionForeground: '#cdd6f4',
+    black: '#45475a',
+    red: '#f38ba8',
+    green: '#a6e3a1',
+    yellow: '#f9e2af',
+    blue: '#89b4fa',
+    magenta: '#f5c2e7',
+    cyan: '#94e2d5',
+    white: '#bac2de',
+    brightBlack: '#585b70',
+    brightRed: '#f38ba8',
+    brightGreen: '#a6e3a1',
+    brightYellow: '#f9e2af',
+    brightBlue: '#89b4fa',
+    brightMagenta: '#f5c2e7',
+    brightCyan: '#94e2d5',
+    brightWhite: '#a6adc8'
   },
 
   light: {
@@ -50,7 +75,7 @@ export const terminalThemes = {
     brightCyan: '#034b50',
     brightWhite: '#3d3d3d'
   }
-} satisfies Record<"dark" | "light", ITheme>
+} satisfies Record<"dark" | "catppuccinMocha" | "light", ITheme>
 
 const solarizedAnsi = {
   black: '#073642',

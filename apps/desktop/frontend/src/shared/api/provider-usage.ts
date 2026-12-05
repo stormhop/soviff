@@ -15,7 +15,32 @@ export type UsageData = {
   account: string;
   plan?: string;
   accounts: { id: string; name: string; provider: string }[] | null;
+  resetCredits?: {
+    availableCount: number;
+    credits: { id: string; status: string; title: string; expiresAt: number }[] | null;
+  };
+  resetPending?: boolean;
 };
+
+export async function redeemCodexUsageReset(
+  client: QueryClient,
+  account: string,
+  availableCount: number,
+  creditId?: string,
+  retry = false,
+) {
+  try {
+    return await api<{
+      outcome: "reset" | "alreadyRedeemed" | "nothingToReset" | "noCredit" | "offerChanged";
+      refreshed: boolean;
+    }>("usage/reset", {
+      provider: "codex",
+      usageReset: { account, availableCount, creditId, retry, idempotencyKey: crypto.randomUUID() },
+    });
+  } finally {
+    await client.invalidateQueries({ queryKey: ["status-usage", "codex"], exact: true });
+  }
+}
 
 export function refreshProviderUsage(client: QueryClient, provider: string) {
   return client.fetchQuery({
