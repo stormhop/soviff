@@ -4,9 +4,35 @@
 
 ### Changed
 
+- Redeem a saved Codex reset from the status bar or a chat that hit its usage limit. Hunklo shows the available count and expiration, lets you skip future confirmations, and saves unfinished attempts so you can retry them after reopening Hunklo.
+
+- Click a file link in chat to open it, use the system default app, reveal it in the file manager, or copy its path. Web links offer browser actions and URL copying. Modifier-click opens directly, and Settings → Browser controls plain and middle clicks in terminals and chats. Open file displays screenshots in an image tab, opens text at its line in the editor, and reveals application bundles in Finder. Files linked outside a registered workspace open in a read-only tab.
+
+- Chat actions sit together at the right edge. Completed replies show their timestamp on hover and retain file change summaries. File links on macOS fall back to the system text editor if the configured editor cannot open them. Session imports and terminal resumes use the original checkout unless the user explicitly imports elsewhere.
+
+- Rebuilt the native chat experience and multi-provider agentic loop to match Orca: unified approvals, plan reviews (`ExitPlanMode`), and multi-question prompts with keyboard shortcuts, deny-with-feedback, and collapse-to-strip; a collapsible message queue supporting pause/resume, steer/interrupt delivery, drag reorder, inline editing, Send All, and returned-card retries; a seamlessly joined Usage Limit card with live countdown, one-click account switching (which evicts off-account processes and resumes waiting turns), and auto-continue toggles; a floating bottom-center worker dock with animated activity dots, inline worker approvals, Stop/Clear Failed actions, and coordinator breadcrumbs; and richer CLI action rendering with inline unified diffs, ANSI-stripped expandable outputs, MCP input/output inspection, web search results, live working timers, and a subagent bottom sheet.
+
+- Reopening Hunklo returns to the last screen in the main window, including the selected Settings section. Workspaces reopen with the last active tab, and explicit links open their own destination.
+
+- Settings adds breadcrumb navigation, keyboard search with results that jump to individual controls, and grouped preferences. Configure preview tabs, Ctrl+Tab order, pinned-tab confirmation, and diff whitespace. The Terminal pane previews theme and font changes and adds contrast, bright text, and inline image controls.
+
+- Add projects from the workspace sidebar with Browse folder, Clone from URL, or Create new project. Successful clones open automatically. Projects allow Codex, Claude, and Antigravity to load agent settings by default, including projects saved before folder trust was introduced. Choose Let agents ask in Project Settings to review folder trust when an agent starts.
+- Open workspace actions from the entire sidebar card or with Shift+F10. Remove a project from its primary workspace, organize projects into groups, or set a workspace's parent. Workspace options can group cards by project, status or review, and sort by agent activity.
+
+- Install Codex, Claude Code, and Antigravity from Settings → Agents. Hunklo shows download progress, keeps its own copies up to date, and can retry a cancelled or failed installation.
+
+- Sign in to Codex, Claude, and Antigravity from AI Provider Accounts without opening a workspace. Check the connection, switch between saved profiles, and refresh rate limits for the active account. Account cards show the email, plan, and organization when provided by the CLI.
+- Install `hunklo-orchestration` for the active agent profiles, configure nested worker depth and automatic closing, and inspect, keep, or close worker chats from the coordinator’s worker menu.
+- Save or cancel new MCP servers and permission rules explicitly. Open session search in the workspace sidebar from Settings.
+
+- Chats reopen with their saved draft, including model and permission settings, without blanking the workspace.
+
 - Settings detects installed coding agents and lets you choose their launch defaults in place. Direct API-key connections have been removed. Click Used or Remaining in the status bar to compare quotas, switch detail levels, refresh limits or open account settings.
 
 - The workspace sidebar lists only chats that are open as tabs. Closing a chat tab removes its row, and selecting a workspace no longer reopens a closed chat.
+- Right-click any open chat in the sidebar for workspace actions, including sleep, unread status, notifications, pinning, and project groups. Rename, archive, and delete are under Chat. Handing off an empty chat opens a new chat with the selected agent without sending a message. Open in also works for folder workspaces.
+- The sidebar crosshair opens the current workspace's group and highlights its card, including in Pinned. Workspace board opens below the tab bar, and clicking a tab or a workspace panel switches to it. Compact cards show the project badge, workspace name, and open agent chats. Drop cards into Pinned without changing their status, move them between columns, or reorder them in Manual order. Use the column's plus button to create a workspace in that status, and use board settings to edit statuses and their appearance. The horizontal scrollbar stays visible when columns overflow.
+- Agent dashboard shows child agent names and statuses from saved runs, and its totals respect the idle-agent filter.
 - Expanded rows in Agent Session History stay within the panel, however long their messages or paths are. Rows show the latest turn, message count, age and model, the current-workspace and workspace chips, and an expand control. Details show the first prompt with a copy button, the latest turns, and the workspace.
 - File diffs show one line-number column in the inline view and mark removed lines in the gutter. The header shows the full file path with "(diff)", "(staged diff)", "(branch diff)" or "(commit diff)", and diff tabs carry the same suffix. Unchanged regions are no longer collapsed by default. Hunk actions moved to the "…" menu. Source Control section chevrons sit before the section name.
 
@@ -18,15 +44,18 @@
 
 - Ports moved from the right sidebar to the status bar. The ports popover groups listeners by workspace, keeps external ports collapsed, and can open, copy or stop a workspace port.
 
+- The right side of the status bar uses compact controls for Keep computer awake, Resource Manager and Ports. Resource Manager opens a tabbed view with a memory breakdown, sortable workspace and session rows, a PTY inventory, and workspace disk scanning and cleanup. Activity appears when agents are working or need attention.
+
 - The new tab menu matches Orca: a search field for agents, files and URLs, a row of terminal, browser and Markdown actions, and the list of agents. Saved Antigravity configurations show the Antigravity icon.
 
 - A new chat shows a short introduction for the selected agent instead of an empty pane.
 
-- Scroll containers reserve space for the scrollbar and stop at their vertical edges without bouncing.
+- Scroll containers reserve space for the scrollbar and stop at their vertical edges without bouncing. Wide chat tables use the shared scrollbar style and stop at their horizontal edges while allowing vertical scrolling through the transcript.
+- Sidebar dividers follow the pointer during a drag and save their new width when released.
 
 - Source Control remembers the comparison branch for each project and supports a separate target in a linked worktree. A Git setting can follow the tracked upstream. Choose All changes, Uncommitted or a commit, then filter the files or switch between tree and list. Right-click a changed file to copy its path or reveal it in the explorer. Git Graph searches older history, opens changed files, copies full commit messages and can explain a commit in a new chat. Fetch, pull, sync and rebase are available from the Git menu. During a paused rebase, resolve and stage the conflicts to continue, or abort to return to the branch.
 
-- The chat model menu shows descriptions, searchable older models and the effort and speed options available for the selected model. On macOS the picker can discover the agent runtime already installed by Orca. Queued messages retain the selected model and reasoning effort when a turn starts streaming. Dictation inserts text at the cursor. The chat toolbar offers handoff, a terminal continuation, a second pane and reading width.
+- The chat model picker keeps its list open when you change models and immediately shows the selected model's Effort and speed controls. Antigravity shows its full catalog. Claude and Codex put older entries under More models and include them in search. On macOS the picker can discover the agent runtime already installed by Orca. Queued messages retain the selected model and reasoning effort when a turn starts streaming. Dictation inserts text at the cursor. The chat toolbar can hand off the conversation to another agent in a new chat, continue in a terminal, open a second pane or change the reading width.
 
 - Workspace forms and filters use themed, keyboard-accessible controls. Stats & Usage offers provider and period menus, and the automation editor groups the session choices together.
 
@@ -40,7 +69,7 @@
 
 - Jump shows recent sessions, agent icons and project filters. New Workspace offers connected task sources alongside branches and names. Cleanup groups workspaces by local changes and deletion blockers. Delete Worktree opens a review of the selected checkout from the command palette.
 
-- Question cards on the agent dashboard open the chat to answer. Stats & Usage shows `n/a` for unpriced usage. Opening a Settings section keeps the search field unfocused and reveals the selected navigation item when needed.
+- Question cards on the agent dashboard open the chat to answer. Stats & Usage shows `n/a` for unpriced usage. Settings links and search scroll to their destination without outlining entire sections. Opening Settings from the usage menu passes focus away from the status bar.
 
 - Activity previews events beside the inbox. The agent and workspace boards show status lanes, Tasks and Automations share compact list controls, and the Runs tab shows history across automations. Stats & Usage groups provider totals, charts and recent sessions into cards.
 
@@ -54,12 +83,15 @@
 
 - The chat composer adapts to narrow panes with a More menu. Select a model, reasoning level and permissions, attach files, and insert workspace skills directly in the prompt.
 
-- Workspace tabs now share the window title bar with navigation history. The sidebar contains Search, Tasks, Automations and the project tree. Projects can be grouped, hidden and given custom icons. The footer opens settings, locates the active workspace and shows account usage when available.
+- Drag a workspace tab to any edge of a pane to split it on that side, or to the center of another pane to move it there. Workspace tabs now share the window title bar with navigation history. Opening and closing the left sidebar keeps its title bar controls and the start of the tab strip at the same horizontal positions, including after resizing the sidebar. Back and Forward stay centered with a 12 px gap before the divider at every sidebar width. The title bar shows the Hunklo app icon with the full name in its tooltip. Sidebar toggles use the same icon style and alignment in both positions. The sidebar contains Search, Tasks, Automations and the project tree. Projects can be grouped, hidden and given custom icons. The footer opens settings, locates the active workspace and shows account usage when available.
 
 - The desktop interface uses Geist and a neutral light and dark palette. System appearance follows the OS from the first paint.
 
 ### Fixed
 
+- Antigravity shows the reasoning effort levels supported by the selected model, including Extra high where available.
+- Dragging a workspace tab out of the macOS tab bar shows the split preview immediately. Releasing the tab applies the split or move under the pointer.
+- Project initials fit and stay centered in their sidebar icons.
 - The rich Markdown editor writes to the file only after you type, paste or use a formatting control, so normalization never marks an untouched file as unsaved.
 - Opening a Markdown file in the rich editor no longer marks it as unsaved. The rich editor no longer crashes the window when it opens before its view is ready.
 - Confirmations for closing unsaved or pinned tabs, discarding files and deleting chats use an in-app dialog, so they work in the desktop window.
@@ -67,11 +99,15 @@
 
 ### Added
 
-- Hunklo detects the existing Antigravity (`agy`) login during setup and when you return from signing in through the terminal. The detailed status bar groups quota windows by model family and shows one meter per agent. Hover over an agent in the usage menu to see each window’s consumption, reset time and last update. Refresh icons throughout the app spin until the operation finishes, including quick local checks.
+- English and Russian interfaces follow the system language by default. Switch languages in Settings → Appearance.
+
+- On macOS, the menu bar icon reopens Hunklo, opens Settings or GitHub Releases, and offers Quit to leave terminal sessions running or Quit Completely to stop them.
+
+- Hunklo detects the existing Antigravity (`agy`) login during setup and when you return from signing in through the terminal. The detailed status bar groups quota windows by model family and shows one meter per agent. Open Usage to restore a hidden provider, even when all meters are hidden. The same switches are available by right-clicking the status bar. Hover over an agent in the usage menu to see each window’s consumption, reset time and last update. Refresh icons throughout the app spin until the operation finishes, including quick local checks.
 
 - The status bar shows available agent updates. The update action runs the installed updater or offers a command to copy for package-manager installations.
 
-- First-run setup includes light and dark previews, step navigation and a notification sound picker with a test alert. The project landing screen offers folder, clone, create and import actions.
+- First-run setup includes light and dark previews, step navigation and a notification sound picker with a test alert. The sound menu stays anchored to its picker, and you can continue while a test notification is sending. If macOS blocks notifications, setup links directly to Hunklo's notification settings and updates when permission changes. The project landing screen offers folder, clone, create and import actions.
 
 - Sort workspaces by name, activity, or manual order in the sidebar. Create a child workspace from its parent’s menu, and rename, archive, or delete a chat from its row. Chat rows show the agent icon and compact model name.
 
@@ -134,7 +170,7 @@
 - Timeline code blocks use a Shiki Web Worker pool with GitHub Dark and Light themes.
 - Motion system with shared easing and duration tokens, animated height transitions for reasoning, tool groups, sidebar project lists, and Session disclosures, smooth sidebar and Session panel open/close transitions, View Transitions between screens, and rAF-paced smooth text streaming.
 
-- Choose agent permissions for the next turn. New chats default to Full access and ask for folder trust before launching a native agent. Existing Default and Read-only chats migrate to Ask.
+- Choose agent permissions for the next turn. New chats default to Full access. Existing Default and Read-only chats migrate to Ask.
 
 - Streaming CLI sessions keep conversation context between turns, report tool activity and usage, and can resume after the app restarts.
 - Opening a thread link selects its repository. Back and Forward restore the selected thread across repositories.
