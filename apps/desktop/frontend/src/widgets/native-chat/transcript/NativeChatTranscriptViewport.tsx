@@ -1,3 +1,4 @@
+import { msg } from "../../../shared/i18n/use-translate";
 import { NativeChatTranscriptColumn } from "./NativeChatTranscriptColumn";
 import { NativeChatMessageRail } from "./NativeChatMessageRail";
 import { NativeChatJumpToLatest } from "./NativeChatJumpToLatest";
@@ -237,7 +238,7 @@ export function NativeChatTranscriptViewport({
       )
         return;
       event.preventDefault();
-      setQuery("");
+      setQuery((prev) => prev ?? "");
     }
     window.addEventListener("keydown", find);
     return () => window.removeEventListener("keydown", find);
@@ -255,13 +256,17 @@ export function NativeChatTranscriptViewport({
     const align = () => {
       if (follow.current && el.clientHeight) el.scrollTop = el.scrollHeight;
     };
-    if (saved.current?.key && !follow.current) {
-      const index = rows.findIndex((r) => r.key === saved.current?.key);
-      if (index >= 0 && virtual)
-        list.scrollToOffset(
-          (list.getOffsetForIndex(index, "start")?.[0] || 0) +
-            saved.current.offset
-        );
+    if (saved.current && !follow.current) {
+      if (saved.current.key && virtual) {
+        const index = rows.findIndex((r) => r.key === saved.current?.key);
+        if (index >= 0)
+          list.scrollToOffset(
+            (list.getOffsetForIndex(index, "start")?.[0] || 0) +
+              saved.current.offset
+          );
+      } else if (saved.current.offset > 0) {
+        el.scrollTop = saved.current.offset;
+      }
     } else align();
     let frame = 0;
     const observer = new ResizeObserver(() => {
@@ -346,17 +351,25 @@ export function NativeChatTranscriptViewport({
   return (
     <section className="relative flex min-h-0 flex-1 flex-col bg-chat-pane">
       {query !== null && (
-        <div className="absolute right-3 top-2 z-20 flex items-center gap-2 rounded-md border bg-popover px-2 py-1 text-xs shadow-sm">
+        <div
+          data-native-chat-find-bar="true"
+          className="absolute right-3 top-2 z-20 flex items-center gap-1.5 rounded-lg border border-floating-border bg-floating-surface px-2.5 py-1.5 text-xs shadow-floating"
+        >
           <input
             autoFocus
-            aria-label="Find in chat"
+            aria-label={msg("Find in chat")}
+            placeholder={msg("Find in chat…")}
+            className="w-44 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
               setMatch(0);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Escape") setQuery(null);
+              if (e.key === "Escape") {
+                e.stopPropagation();
+                setQuery(null);
+              }
               if (e.key === "Enter" && matches.length)
                 setMatch(
                   (i) =>
@@ -364,11 +377,36 @@ export function NativeChatTranscriptViewport({
                 );
             }}
           />
-          <span>
+          <span className="tabular-nums text-muted-foreground">
             {matches.length ? (match % matches.length) + 1 : 0} /{" "}
             {matches.length}
           </span>
-          <button aria-label="Close search" onClick={() => setQuery(null)}>
+          <button
+            type="button"
+            aria-label={msg("Previous match")}
+            disabled={!matches.length}
+            className="rounded px-1 hover:bg-accent disabled:opacity-40"
+            onClick={() =>
+              setMatch((i) => (i + matches.length - 1) % matches.length)
+            }
+          >
+            ↑
+          </button>
+          <button
+            type="button"
+            aria-label={msg("Next match")}
+            disabled={!matches.length}
+            className="rounded px-1 hover:bg-accent disabled:opacity-40"
+            onClick={() => setMatch((i) => (i + 1) % matches.length)}
+          >
+            ↓
+          </button>
+          <button
+            type="button"
+            aria-label={msg("Close search")}
+            className="rounded px-1 hover:bg-accent"
+            onClick={() => setQuery(null)}
+          >
             ×
           </button>
         </div>
@@ -383,7 +421,7 @@ export function NativeChatTranscriptViewport({
         onScroll={(e) => {
           const el = e.currentTarget;
           follow.current =
-            el.scrollHeight - el.scrollTop - el.clientHeight <= 2;
+            el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
           if (follow.current) setUnreadKey("");
           setAway(!follow.current);
         }}
@@ -410,7 +448,7 @@ export function NativeChatTranscriptViewport({
                     : undefined
                 }
               >
-                {i === unread && <NativeChatDividerRow label="New" />}
+                {i === unread && <NativeChatDividerRow label={msg("New")} />}
                 <TranscriptItem index={i} render={render} />
               </div>
             ))}
@@ -419,11 +457,18 @@ export function NativeChatTranscriptViewport({
         </NativeChatTranscriptColumn>
         </div>
       </div>
-      {wide && prompts.length > 0 && <NativeChatMessageRail rows={rows} prompts={prompts} onSelect={jump} />}
+      {wide && prompts.length > 0 && (
+        <NativeChatMessageRail
+          rows={rows}
+          prompts={prompts}
+          activeSlot={entries[0]?.i}
+          onSelect={jump}
+        />
+      )}
       <NativeChatJumpToLatest visible={away} onJump={() => {
         follow.current = true;
         setTargetKey(undefined);
-        if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+        if (scroll.current) scroll.current.scrollTo({ top: scroll.current.scrollHeight, behavior: "smooth" });
       }} />
     </section>
   );

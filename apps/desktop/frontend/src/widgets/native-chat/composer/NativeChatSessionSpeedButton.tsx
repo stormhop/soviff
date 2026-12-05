@@ -8,6 +8,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import type { ServiceTier } from "../../../shared/api/query-client";
+import { msg } from "../../../shared/i18n/use-translate";
 
 function isFastServiceTier(tier: ServiceTier) {
   return tier.id.toLowerCase() === "fast" || tier.name.toLowerCase() === "fast";
@@ -26,7 +27,7 @@ export function NativeChatSessionSpeedButton(props: {
 
   const shown = picked ?? (current === standard.id ? standard : undefined)
   const nameOf = (choice: ServiceTier) =>
-    choice.name
+    msg(choice.name)
 
   const only = tiers.length === 1 && isFastServiceTier(tiers[0]) ? tiers[0] : undefined
   if (only) {

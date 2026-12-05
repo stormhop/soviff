@@ -11,15 +11,31 @@
   align-items: center;
   height: 24px;
   padding-inline: 5px;
-  gap: 1px;
+  gap: 0;
   color: var(--chat-foreground);
+  user-select: none;
+  -webkit-user-select: none;
 }
-.chat-pane-actions button {
+.chat-pane-actions button:not(.chat-coordinator-back) {
   display: grid;
   place-items: center;
   width: 18px;
   height: 18px;
   border-radius: 4px;
+}
+.chat-coordinator-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: var(--text-chat-code, 0.75rem);
+  color: var(--chat-foreground-faint);
+}
+.chat-coordinator-back:hover {
+  background: var(--accent);
+  color: var(--chat-foreground);
 }
 .chat-pane-actions button:hover {
   background: var(--accent);
@@ -30,4 +46,62 @@
 .chat-pane-actions svg {
   width: 13px;
   height: 13px;
+}
+.worker-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-chat-code, 0.75rem);
+  color: var(--muted-foreground);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.worker-breadcrumb button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--foreground);
+}
+.worker-breadcrumb button:hover {
+  background: var(--accent);
+}
+.sse-offline-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px auto 0;
+  width: calc(100% - 2rem);
+  max-width: var(--chat-content-max-width);
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--text-chat-code, 0.75rem);
+}
+.chat-banner {
+  margin-inline: auto;
+  width: calc(100% - 2rem);
+  max-width: var(--chat-content-max-width);
+}
+.chat-banner-muted {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: var(--text-chat-code, 0.75rem);
+}
+.chat-banner-wrap {
+  max-width: var(--chat-content-max-width);
+  width: 100%;
+  margin-inline: auto;
 }

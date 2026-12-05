@@ -1,17 +1,15 @@
+import { useLanguage } from "../../../shared/i18n/language";
+import { msg } from "../../../shared/i18n/use-translate";
+import { ChatLink } from "./ChatLink";
 import { Checkbox } from "@/components/ui/checkbox";
-import { openSidebarTab } from "../../right-sidebar/tabs";
 import { Fragment, isValidElement, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { api } from "../../../shared/api/client";
-import { useThreadsStore } from "../../../entities/session/model/threads-store";
-import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { Icon } from "../../../shared/ui/Icon";
 import { normalizeLanguage, useHighlightedLines } from "../../../shared/highlight/client";
 import { renderHighlightTokens } from "../../../shared/highlight/render";
 
-import {routeLink} from "../../browser-pane/navigation";
 const REMARK_PLUGINS = [remarkGfm];
 
 function extractText(node: ReactNode): string {
@@ -54,41 +52,6 @@ function classifyHref(href?: string): LinkKind {
   return { kind: "file", path: trimmed };
 }
 
-function openChatLink(event: React.MouseEvent<HTMLAnchorElement>) {
-  const {href,protocol}=event.currentTarget;
-  if(protocol!=="http:" && protocol!=="https:")return;
-  event.preventDefault();
-  const id=event.currentTarget.closest<HTMLElement>("[data-chat-thread]")?.dataset.chatThread;
-  const store=useThreadsStore.getState();
-  void routeLink(store.threadsById[id||store.activeThreadId]?.workspaceId,href).catch(error=>useWorkspaceStore.getState().setToast(String(error)));
-}
-
-function openMarkdownFile(filePath: string, button: HTMLElement) {
-  const threads = useThreadsStore.getState();
-  const id = button.closest<HTMLElement>("[data-chat-thread]")?.dataset.chatThread;
-  const activeThread = threads.threadsById[id || threads.activeThreadId];
-  const ws=activeThread?.workspaceId;
-  if(id && ws){
-    const root=activeThread.workspacePath || activeThread.worktree || activeThread.repo;
-    let path=filePath.replace(/^file:\/\//,"").replace(/^\.\//,"");
-    try {path=decodeURIComponent(path)} catch {}
-    const target=path.match(/(?:#L(\d+)(?:-L?\d+)?|:(\d+)(?::\d+)?)$/);
-    if(target)path=path.slice(0,target.index);
-    const relative=path.startsWith(root+"/") ? path.slice(root.length+1) : path;
-    if(relative && !relative.startsWith("/") && !relative.split("/").includes("..")){
-      const line=target?Number(target[1]||target[2]):0;
-      void openSidebarTab(ws,"editor",relative,relative.split("/").at(-1)||relative,false,false,line>0?{line}:undefined).catch(e=>useWorkspaceStore.getState().setToast(String(e)));
-      return;
-    }
-  }
-  const repo = activeThread?.worktree || activeThread?.repo || useWorkspaceStore.getState().activeRepo || "";
-  const editor = useSettingsStore.getState().settings.defaultEditor || "";
-  void api("system/open-file", { repo, path: filePath, text: editor }).catch((err: unknown) => {
-    const msg = err instanceof Error ? err.message : String(err);
-    useWorkspaceStore.getState().setToast(msg || "Could not open file");
-  });
-}
-
 async function copyToClipboard(text: string): Promise<boolean> {
   if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
     try {
@@ -121,12 +84,13 @@ const CodeBlock = memo(function CodeBlock({
   code: string;
   language: string;
 }) {
+  useLanguage();
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
   const normalized = normalizeLanguage(language);
   const highlighted = useHighlightedLines(code, normalized);
   const lines = useMemo(() => code.split("\n"), [code]);
-  const label = language.trim() || "text";
+  const label = language.trim() || msg("text");
 
   useEffect(() => {
     return () => {
@@ -153,7 +117,7 @@ const CodeBlock = memo(function CodeBlock({
         <button
           type="button"
           className="flex size-6 items-center justify-center rounded-md text-chat-foreground-faint hover:bg-accent"
-          aria-label={copied ? "Copied" : "Copy code"}
+          aria-label={copied ? msg("Copied") : msg("Copy code")}
           onClick={onCopy}
         >
           <Icon name={copied ? "check" : "copy"} size={12} />
@@ -189,7 +153,7 @@ const MARKDOWN_COMPONENTS: Components = {
   },
   table({ children }) {
     return (
-      <div className="overflow-x-auto">
+      <div className="native-chat-table-scroll scrollbar-sleek overflow-x-auto overflow-y-hidden">
         <table>{children}</table>
       </div>
     );
@@ -198,32 +162,35 @@ const MARKDOWN_COMPONENTS: Components = {
     const link = classifyHref(href);
     if (link.kind === "unsafe") return <span>{children}</span>;
     if (link.kind === "external") {
-      return (
-        <a href={link.href} target="_blank" rel="noopener noreferrer" onClick={openChatLink}>
-          {children}
-        </a>
-      );
+      if (link.href.startsWith("mailto:")) return <a href={link.href}>{children}</a>;
+      return <ChatLink href={link.href}>{children}</ChatLink>;
     }
     if (link.kind === "anchor") {
       return (
-        <a href={link.href} onClick={(e) => e.preventDefault()}>
+        <a href={link.href} onClick={event => {
+          event.preventDefault();
+          let fragment = link.href.slice(1);
+          try { fragment = decodeURIComponent(fragment); } catch {}
+          const headings = event.currentTarget.closest(".native-chat-markdown")?.querySelectorAll("h1,h2,h3,h4,h5,h6");
+          const target = Array.from(headings || []).find(heading =>
+            heading.textContent?.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s+/g, "-") === fragment
+          );
+          if (target) target.scrollIntoView({ block: "nearest" });
+          else useWorkspaceStore.getState().setToast(msg("Heading not found"));
+        }}>
           {children}
         </a>
       );
     }
-    return (
-      <button
-        type="button"
-        className="md-link"
-        onClick={e => openMarkdownFile(link.path,e.currentTarget)}
-      >
-        {children}
-      </button>
-    );
+    return <ChatLink href={link.path} file>{children}</ChatLink>;
   },
   img({src,alt}) {
     if(typeof src!=="string")return null;
-    return <a href={src} target="_blank" rel="noopener noreferrer" onClick={openChatLink}><img loading="lazy" src={src} alt={alt || "Image"} className="max-h-85 max-w-full object-contain"/></a>;
+    const img = <img loading="lazy" src={src} alt={alt || "Image"} className="max-h-85 max-w-full object-contain"/>;
+    const link = classifyHref(src);
+    if (link.kind === "file") return <ChatLink href={src} file>{img}</ChatLink>;
+    if (link.kind === "external") return <ChatLink href={src}>{img}</ChatLink>;
+    return img;
   },
   input({ type, checked }) {
     if (type !== "checkbox") return null;
@@ -233,16 +200,16 @@ const MARKDOWN_COMPONENTS: Components = {
         checked={Boolean(checked)}
         disabled
         tabIndex={-1}
-        aria-label={checked ? "Completed task" : "Incomplete task"}
+        aria-label={checked ? msg("Completed task") : msg("Incomplete task")}
       />
     );
   },
 };
 
-export const MarkdownContent = memo(function MarkdownContent({ text }: { text: string }) {
+export const MarkdownContent = memo(function MarkdownContent({ text, itemId }: { text: string; itemId?: string }) {
   return (
-    <div className="native-chat-markdown space-y-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ul]:list-disc [&_li]:ml-5 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_a]:underline [&_th]:border-b [&_td]:border-b [&_td]:px-2 [&_th]:px-2">
-      <ReactMarkdown remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
+    <div data-chat-link-item={itemId} className="native-chat-markdown space-y-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ul]:list-disc [&_li]:ml-5 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_a]:underline [&_th]:border-b [&_td]:border-b [&_td]:px-2 [&_th]:px-2">
+      <ReactMarkdown urlTransform={(url, key) => (key === "href" || key === "src") && /^file:\/\/\//i.test(url) ? url : defaultUrlTransform(url)} remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
         {text}
       </ReactMarkdown>
     </div>

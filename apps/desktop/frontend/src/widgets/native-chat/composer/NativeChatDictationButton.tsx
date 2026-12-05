@@ -1,3 +1,4 @@
+import { msg } from "../../../shared/i18n/use-translate";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Mic, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -39,11 +40,11 @@ function speechRecognitionConstructor(): SpeechRecognitionConstructor | undefine
 
 function speechErrorMessage(error: string) {
   if (error === "not-allowed" || error === "service-not-allowed")
-    return "Microphone access was denied. Allow microphone access and try again.";
-  if (error === "audio-capture") return "No microphone is available.";
-  if (error === "network") return "Speech recognition could not connect.";
-  if (error === "no-speech") return "No speech was recognized.";
-  return "Speech recognition stopped unexpectedly.";
+    return msg("Microphone access was denied. Allow microphone access and try again.");
+  if (error === "audio-capture") return msg("No microphone is available.");
+  if (error === "network") return msg("Speech recognition could not connect.");
+  if (error === "no-speech") return msg("No speech was recognized.");
+  return msg("Speech recognition stopped unexpectedly.");
 }
 
 export function NativeChatDictationButton({
@@ -113,7 +114,7 @@ export function NativeChatDictationButton({
       } catch (error) {
         recognition.current = null;
         setActive(false);
-        onError(error instanceof Error ? error.message : "Could not start speech recognition.");
+        onError(error instanceof Error ? error.message : msg("Could not start speech recognition."));
       }
       return;
     }
@@ -133,16 +134,16 @@ export function NativeChatDictationButton({
       type="button"
       variant={active ? "secondary" : "ghost"}
       size="icon-sm"
-      aria-label={active ? "Stop dictation" : "Start dictation"}
+      aria-label={active ? msg("Stop dictation") : msg("Start dictation")}
       aria-pressed={active}
       title={
         unavailable
-          ? "Dictation is unavailable in this browser"
+          ? msg("Dictation is unavailable in this browser")
           : native
-            ? "Start macOS Dictation"
+            ? msg("Start macOS Dictation")
             : active
-              ? "Stop dictation"
-              : "Start dictation"
+              ? msg("Stop dictation")
+              : msg("Start dictation")
       }
       disabled={disabled || unavailable || starting}
       onMouseDown={(event) => event.preventDefault()}

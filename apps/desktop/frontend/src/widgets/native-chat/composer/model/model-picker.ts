@@ -1,8 +1,6 @@
-import type { Provider } from "../../../../entities/provider/model/types";
+import type { ModelsResponse } from "../../../../shared/api/query-client";
 
-export type ModelPickerEntry = { provider: Provider; id: string };
-
-function cmpVersion(a: number[], b: number[]) {
+function compareVersions(a: number[], b: number[]) {
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
     const difference = (a[i] ?? 0) - (b[i] ?? 0);
     if (difference) return difference;
@@ -10,7 +8,7 @@ function cmpVersion(a: number[], b: number[]) {
   return 0;
 }
 
-function currentCodexModels(models: string[], defaultModel?: string) {
+function olderCodexModels(models: string[]) {
   const versions = new Map<string, { prefix: string; family: string; version: number[] }>();
   const newestFamily = new Map<string, number[]>();
   const newestMajor = new Map<string, number>();
@@ -21,44 +19,56 @@ function currentCodexModels(models: string[], defaultModel?: string) {
     const family = prefix + ":" + (match[3] ?? "");
     const version = match[2].split(".").map(Number);
     versions.set(id, { prefix, family, version });
-    if (cmpVersion(version, newestFamily.get(family) ?? []) > 0) newestFamily.set(family, version);
+    if (compareVersions(version, newestFamily.get(family) ?? []) > 0) newestFamily.set(family, version);
     newestMajor.set(prefix, Math.max(newestMajor.get(prefix) ?? 0, version[0]));
   }
-  if (!versions.size) return models.slice(0, 4);
   return models.filter((id) => {
-    const v = versions.get(id);
-    return (
-      id === defaultModel ||
-      !v ||
-      (v.version[0] === newestMajor.get(v.prefix) &&
-        cmpVersion(v.version, newestFamily.get(v.family) ?? []) === 0)
+    const model = versions.get(id);
+    return model && (
+      model.version[0] !== newestMajor.get(model.prefix) ||
+      compareVersions(model.version, newestFamily.get(model.family) ?? []) < 0
     );
   });
 }
 
-export function modelPickerModels(
-  providers: Provider[],
-  modelsByProvider: Record<string, string[]>,
-  activeProviderId: string,
-  defaultModel?: string,
-) {
-  const visibleProviders = providers;
-  const activeProvider =
-    visibleProviders.find((provider) => provider.id === activeProviderId) || visibleProviders[0];
-  const activeModels = activeProvider
-    ? (modelsByProvider[activeProvider.id] ?? (activeProvider.model ? [activeProvider.model] : []))
-    : [];
-  const featuredModels =
-    activeProvider?.kind === "codex"
-      ? currentCodexModels(activeModels, defaultModel)
-      : activeModels.slice(0, 4);
-  const featured = new Set(featuredModels);
-  const allModels: ModelPickerEntry[] = visibleProviders.flatMap((provider) => {
-    const models = modelsByProvider[provider.id] ?? (provider.model ? [provider.model] : []);
-    return models.map((id) => ({ provider, id }));
-  });
-  const otherModels = allModels.filter(
-    (entry) => entry.provider.id !== activeProvider?.id || !featured.has(entry.id),
-  );
-  return { visibleProviders, activeProvider, activeModels, featuredModels, allModels, otherModels };
+function claudeFamily(id: string) {
+  const versioned = /^claude-([a-z]+)-\d[\d-]*(\[1m\])?$/.exec(id);
+  return versioned ? versioned[1] + (versioned[2] ?? "") : "";
+}
+
+export function modelPickerModels(models: string[], kind?: string, catalog?: ModelsResponse) {
+  const older = new Set(kind === "codex" ? olderCodexModels(models) : kind === "fake" ? models.slice(4) : []);
+  const hidden = new Set<string>();
+  if (kind === "claude") {
+    const families = new Set(models.map(claudeFamily).filter(Boolean));
+    const options = catalog?.modelOptions;
+    for (const id of models) {
+      const resolved = options?.[id]?.resolvedModel;
+      if (resolved && resolved !== id) {
+        if (options?.[resolved]?.resolvedModel !== resolved) continue;
+        if (claudeFamily(resolved) === id) hidden.add(id);
+        else older.add(id);
+      } else if (families.has(id)) {
+        older.add(id);
+      }
+    }
+  }
+  if (catalog?.defaultModel) {
+    older.delete(catalog.defaultModel);
+    hidden.delete(catalog.defaultModel);
+  }
+  return { older, hidden };
+}
+
+function normalizeModelSearch(text: string) {
+  return text.toLowerCase().replace(/(\d)[\s\-_/.:]+(?=\d)/g, "$1\u0001").replace(/[\s\-_/.:]+/g, "");
+}
+
+export function modelSearchTerms(query: string) {
+  return query.split(/\s+/).map(normalizeModelSearch).filter(Boolean);
+}
+
+export function modelSearchMatches(terms: string[], fields: string[]) {
+  const text = normalizeModelSearch(fields.join("\u0000"));
+  return terms.every((term) => text.includes(term));
 }

@@ -1,3 +1,4 @@
+import { msg } from "../../../../shared/i18n/use-translate";
 import { SLASH_COMMANDS } from "../../../../entities/harness/model/types";
 export function chatCommands(
   kind: string,
@@ -9,15 +10,15 @@ export function chatCommands(
 ) {
   const list: Array<{ cmd: string; desc: string }> = [];
   if (plan) {
-    list.push({ cmd: "/plan", desc: "Run this turn in plan mode" });
+    list.push({ cmd: "/plan", desc: msg("Run this turn in plan mode") });
   }
   if (canCompact) {
-    list.push({ cmd: "/compact", desc: "Compact conversation context" });
+    list.push({ cmd: "/compact", desc: msg("Compact conversation context") });
   }
   list.push(
-    ...SLASH_COMMANDS,
-    { cmd: "/clear", desc: "Open a new conversation" },
-    { cmd: "/mcp", desc: "Show MCP servers" }
+    ...SLASH_COMMANDS.map((command) => ({ ...command, desc: msg(command.desc) })),
+    { cmd: "/clear", desc: msg("Open a new conversation") },
+    { cmd: "/mcp", desc: msg("Show MCP servers") }
   );
   if (
     hasMessages &&
@@ -25,23 +26,23 @@ export function chatCommands(
     ["codex", "claude", "fake"].includes(kind || "")
   ) {
     list.push(
-      { cmd: "/fork", desc: "Fork from the latest turn" },
-      { cmd: "/btw", desc: "Open a side conversation" },
-      { cmd: "/side", desc: "Open a side conversation" }
+      { cmd: "/fork", desc: msg("Fork from the latest turn") },
+      { cmd: "/btw", desc: msg("Open a side conversation") },
+      { cmd: "/side", desc: msg("Open a side conversation") }
     );
   }
   if (kind === "claude" || kind === "codex") {
     list.push(
-      { cmd: "/init", desc: "Initialize project instructions" },
-      { cmd: "/model", desc: "Choose a model" }
+      { cmd: "/init", desc: msg("Initialize project instructions") },
+      { cmd: "/model", desc: msg("Choose a model") }
     );
     if (kind === "codex")
-      list.push({ cmd: "$skill", desc: "Run an agent skill" });
+      list.push({ cmd: "$skill", desc: msg("Run an agent skill") });
     if (kind === "claude")
-      list.push({ cmd: "/skill", desc: "Run an agent skill" });
+      list.push({ cmd: "/skill", desc: msg("Run an agent skill") });
   }
   if (multipleAgents && hasMessages && !running) {
-    list.push({ cmd: "/handoff", desc: "Hand off chat…" });
+    list.push({ cmd: "/handoff", desc: msg("Hand off chat…") });
   }
   return list;
 }

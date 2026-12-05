@@ -23,11 +23,6 @@
   font-size: var(--text-chat-code);
 }
 
-.native-chat-appearance::selection {
-  background-color: var(--chat-selection-surface);
-  color: var(--chat-selection-foreground, var(--chat-source-foreground));
-}
-
 .native-chat-appearance :is(.font-sans, textarea, [contenteditable="true"]) {
   font-family: inherit;
 }
@@ -58,6 +53,10 @@
 
 .native-chat-markdown table {
   font-size: 0.9285714286em;
+}
+
+.native-chat-table-scroll {
+  overscroll-behavior: none auto;
 }
 
 .native-chat-markdown a {
@@ -131,4 +130,48 @@
 .native-chat-markdown .md-link {
   color: var(--chat-link);
   text-decoration: underline;
+}
+
+.native-chat-diff-add {
+  background-color: color-mix(in srgb, #22c55e 14%, transparent);
+  color: var(--chat-diff-added, #16a34a);
+}
+
+.dark .native-chat-diff-add {
+  color: var(--chat-diff-added, #4ade80);
+}
+
+.native-chat-diff-del {
+  background-color: color-mix(in srgb, #ef4444 14%, transparent);
+  color: var(--chat-diff-removed, #dc2626);
+}
+
+.dark .native-chat-diff-del {
+  color: var(--chat-diff-removed, #f87171);
+}
+
+.native-chat-diff-hunk {
+  color: var(--chat-foreground-faint);
+  background-color: color-mix(in srgb, var(--chat-foreground) 5%, transparent);
+}
+
+.native-chat-subagent-sheet {
+  animation: native-chat-sheet-up 160ms ease-out;
+}
+
+@keyframes native-chat-sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .native-chat-subagent-sheet {
+    animation: none;
+  }
 }

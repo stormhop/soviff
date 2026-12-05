@@ -1,3 +1,4 @@
+import { msg } from "../../../shared/i18n/use-translate";
 import { useEffect, useState } from "react";
 import {
   currentLayout,
@@ -18,6 +19,10 @@ export function SelectionQuote({ workspaceId }: { workspaceId: string }) {
         event.target.closest("[data-selection-quote]")
       )
         return;
+      if (event.target.closest("[data-composer-field], input, textarea, [contenteditable='true']")) {
+        setQuote(null);
+        return;
+      }
       const selection = window.getSelection();
       if (
         !selection?.rangeCount ||
@@ -36,8 +41,20 @@ export function SelectionQuote({ workspaceId }: { workspaceId: string }) {
         y: Math.min(bounds.bottom + 4, window.innerHeight - 32),
       });
     }
+    const dismiss = () => setQuote(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setQuote(null);
+    };
     document.addEventListener("mouseup", selected);
-    return () => document.removeEventListener("mouseup", selected);
+    window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("resize", dismiss);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mouseup", selected);
+      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("resize", dismiss);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [workspaceId]);
   if (!quote) return null;
   const layout = currentLayout(workspaceId);
@@ -78,7 +95,7 @@ export function SelectionQuote({ workspaceId }: { workspaceId: string }) {
         setQuote(null);
       }}
     >
-      Add to chat
+      {msg("Add to chat")}
     </button>
   );
 }

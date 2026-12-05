@@ -1,3 +1,4 @@
+import { msg } from "../../../shared/i18n/use-translate";
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Progress } from '@/components/ui/progress'
@@ -69,6 +70,7 @@ export function NativeChatContextUsageRing({ usage, onCompact }: {
   const tokens = {used:formatContextTokenCount(used),window:formatContextTokenCount(capacity)}
   const label = t('components.native-chat.contextUsage.label', 'Context {{used}} of {{window}} tokens, {{percent}}% used', {...tokens,percent:filled})
   const { open, setOpen, setOpenAfterHover } = useContextCardOpen()
+  const [compacting, setCompacting] = useState(false)
   const rows = [["Input",usage.inputTokens],["Output",usage.outputTokens],["Cached",usage.cachedTokens]] as const
   return (
     <div
@@ -155,8 +157,24 @@ export function NativeChatContextUsageRing({ usage, onCompact }: {
               </span>
             </div>
             <Progress value={filled} aria-label={label} className="mt-2 h-1.5" />
-            <dl className="mt-3 space-y-1 text-xs">{rows.map(([name,count]) => count ? <div key={name} className="flex justify-between gap-3"><dt>{name}</dt><dd className="tabular-nums text-muted-foreground">{formatContextTokenCount(count)}</dd></div> : null)}</dl>
-            {onCompact && <Button variant="outline" size="xs" className="mt-3 w-full" onClick={() => {setOpen(false); onCompact();}}>Compact context</Button>}
+            <dl className="mt-3 space-y-1 text-xs">
+              {rows.map(([name,count]) => count ? <div key={name} className="flex justify-between gap-3"><dt>{msg(name)}</dt><dd className="tabular-nums text-muted-foreground">{formatContextTokenCount(count)}</dd></div> : null)}
+              {usage.costKnown && typeof usage.costUSD === "number" && (
+                <div className="flex justify-between gap-3 border-t border-border/60 pt-1">
+                  <dt>{msg("Cost")}</dt>
+                  <dd className="tabular-nums text-muted-foreground">${usage.costUSD.toFixed(4)}</dd>
+                </div>
+              )}
+            </dl>
+            {onCompact && <Button variant="outline" size="xs" className="mt-3 w-full" disabled={compacting} onClick={async () => {
+              setCompacting(true)
+              try {
+                await onCompact()
+                setOpen(false)
+              } finally {
+                setCompacting(false)
+              }
+            }}>{compacting ? msg("Compacting…") : msg("Compact context")}</Button>}
           </div>
         </PopoverContent>
       </Popover>
