@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useState } from "react";
 import { api } from "../../shared/api/client";
@@ -54,11 +55,11 @@ export function PreservedBranches({
         aria-describedby={undefined}
         className="hk-removal"
       >
-        <DialogTitle>Preserved branches</DialogTitle>
+        <DialogTitle>{msg("Preserved branches")}</DialogTitle>
         <p>
           {confirm
-            ? "Permanently delete the selected local branches, including any unmerged commits?"
-            : "These branches remain in their repositories."}
+            ? msg("Permanently delete the selected local branches, including any unmerged commits?")
+            : msg("These branches remain in their repositories.")}
         </p>
         {branches.map((b) => (
           <label key={b.id}>
@@ -84,14 +85,14 @@ export function PreservedBranches({
             disabled={busy}
             onClick={confirm ? () => setConfirm(false) : close}
           >
-            {confirm ? "Cancel" : "Done"}
+            {confirm ? msg("Cancel") : msg("Done")}
           </Button>
           <Button
             variant="destructive"
             disabled={busy || !selected.length}
             onClick={() => (confirm ? void remove() : setConfirm(true))}
           >
-            {confirm ? "Force delete branches" : "Delete selected branches…"}
+            {confirm ? msg("Force delete branches") : msg("Delete selected branches…")}
           </Button>
         </DialogFooter>
       </DialogContent>

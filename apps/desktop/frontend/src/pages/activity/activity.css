@@ -153,12 +153,20 @@
 .board-page > .activity-toolbar {
   padding: 8px 12px;
 }
-.agent-board {
-  display: flex;
+.board-viewport {
   flex: 1;
   min-height: 0;
-  overflow-x: auto;
-  padding: 12px;
+  overflow-x: scroll;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  margin: 12px;
+}
+.agent-board {
+  display: flex;
+  width: 100%;
+  max-width: 1280px;
+  height: 100%;
+  margin-inline: auto;
   gap: 12px;
 }
 .agent-lane {
@@ -190,6 +198,7 @@
   font-variant-numeric: tabular-nums;
 }
 .agent-lane-scroll {
+  overflow-x: hidden;
   padding: 0 8px 8px;
 }
 .lane-empty {
@@ -229,64 +238,6 @@
   align-self: flex-end;
   color: var(--muted-foreground);
   font-size: 0.6875rem;
-}
-.workspace-board {
-  background: var(--worktree-sidebar);
-}
-.workspace-board > header {
-  padding: 12px 16px;
-}
-.workspace-board .board-search {
-  max-width: 280px;
-}
-.workspace-board .agent-lane {
-  flex: 0 0 308px;
-  border-radius: var(--radius-md);
-  border-top: 2px solid
-    color-mix(
-      in srgb,
-      var(--status-color, var(--muted-foreground)) 70%,
-      transparent
-    );
-  background: color-mix(
-    in srgb,
-    var(--status-color, var(--background)) 4%,
-    var(--worktree-sidebar)
-  );
-}
-.workspace-board .agent-lane h2 {
-  height: 36px;
-  border-bottom: 1px solid var(--border);
-  font-size: 0.75rem;
-  letter-spacing: normal;
-  text-transform: none;
-  color: var(--foreground);
-}
-.workspace-board .agent-lane h2 span {
-  margin-left: 0;
-  font-size: 0.5625rem;
-}
-.workspace-board .agent-lane-scroll {
-  padding: 8px 6px;
-}
-.workspace-board .lane-empty {
-  display: grid;
-  place-items: center;
-  height: 80px;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-md);
-}
-.workspace-board [data-state="In progress"] {
-  --status-color: #d4a300;
-}
-.workspace-board [data-state="In review"] {
-  --status-color: #16a34a;
-}
-.workspace-board [data-state="Completed"] {
-  --status-color: #c7a594;
-}
-.workspace-board .agent-lane h2 svg {
-  color: var(--status-color, var(--muted-foreground));
 }
 .activity-count {
   font-size: 0.6875rem;

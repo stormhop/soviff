@@ -1,22 +1,22 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { useRef, type ReactNode } from "react";
-import { useDroppable } from "@dnd-kit/core";
+import { useDndContext, useDroppable } from "@dnd-kit/core";
 import type { TabGroupLayoutNode } from "../../entities/workspace-layout/model/layout";
-export function DropZone({ group, zone }: { group: string; zone: string }) {
-  const { setNodeRef, isOver } = useDroppable({
-    id: zone + ":" + group,
-    data: { group, zone },
-  });
+import type { TabDropTarget } from "./tab-drop-target";
+const dropLabels = { left: "Split left", right: "Split right", up: "Split up", down: "Split down", center: "Move here" };
+
+export function PaneDropOverlay({ group }: { group: string }) {
+  const { setNodeRef } = useDroppable({ id: "pane:" + group });
+  const { collisions } = useDndContext();
+  const target: TabDropTarget | undefined = collisions?.[0]?.data?.target;
+  const zone = target?.group === group ? target.zone : undefined;
   return (
-    <div
-      ref={setNodeRef}
-      className={"workspace-drop " + zone}
-      data-over={isOver}
-    >
-      {isOver && <div className="workspace-drop-overlay"><span>{zone === "horizontal"
-        ? "Split right"
-        : zone === "vertical"
-          ? "Split down"
-          : "Move here"}</span></div>}
+    <div ref={setNodeRef} className="workspace-drop-layer" aria-hidden="true">
+      {zone && (
+        <div key={zone} className={"workspace-drop " + zone} data-over="true">
+          <div className="workspace-drop-overlay"><span>{msg(dropLabels[zone])}</span></div>
+        </div>
+      )}
     </div>
   );
 }
@@ -59,7 +59,7 @@ export function SplitTree({ node, path = "", render, resize, topLeft = true, top
       />
       <div
         role="separator"
-        aria-label="Resize split"
+        aria-label={msg("Resize split")}
         aria-orientation={horizontal ? "vertical" : "horizontal"}
         aria-valuemin={15}
         aria-valuemax={85}

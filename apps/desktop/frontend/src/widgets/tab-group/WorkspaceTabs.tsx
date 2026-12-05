@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import type { Provider } from "../../entities/provider/model/types";
 import { openNewWorkspace } from "../../shared/commands/new-workspace";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
@@ -7,13 +8,13 @@ import { dirtyTabPaths, useDirty, parkWorkspaceEditors } from "../editor/buffers
 import { confirmAction } from "../../shared/ui/confirm-dialog";
 import { SelectionQuote } from "../../widgets/native-chat/composer/SelectionQuote";
 import { GitGraph } from "../right-sidebar/GitGraph";
-import { Activity, useEffect, useState, type ReactNode } from "react";
+import { Activity, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   DndContext,
-  PointerSensor,
+  DragOverlay,
   useSensor,
   useSensors,
-  pointerWithin,
 } from "@dnd-kit/core";
 import { toggleNavigationPalette } from "../../shared/commands/navigation-palette";
 import { SplitPaneLanding } from "./SplitPaneLanding";
@@ -38,7 +39,9 @@ import { api } from "../../shared/api/client";
 import { useRouterStore } from "../../shared/router/hash-router";
 import { DropdownMenuSeparator } from "../../shared/ui/dropdown-menu";
 import { TabBar, tabIcons } from "../tab-bar/TabBar";
-import { DropZone, SplitTree } from "./SplitTree";
+import { PaneDropOverlay, SplitTree } from "./SplitTree";
+import { TabPointerSensor } from "./TabPointerSensor";
+import { resolveTabDropTarget, tabDropId } from "./tab-drop-target";
 import "./tabs.css";
 import { parseFileDiffEntity } from "../diff/file-diff-entity";
 import { NewTabMenu } from "../tab-bar/NewTabMenu";
@@ -64,6 +67,7 @@ export function WorkspaceTabs({
   renderChat,
   isTerminalRunning,
 }: Props) {
+  const workspaceBoardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen);
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void Promise.all([
@@ -156,12 +160,14 @@ export function WorkspaceTabs({
   const routedChatId = route.screen === "workspaces" && route.tabId?.startsWith("chat:") ? route.tabId.slice(5) : "";
   const routedChat = useThreadsStore(s => routedChatId ? s.threadsById[routedChatId] : undefined);
   const [menu, setMenu] = useState(""),
-    [drag, setDrag] = useState(false),
+    [draggedTab, setDraggedTab] = useState<ReactNode>(null),
     [error, setError] = useState(""),
     [attempt, retry] = useState(0);
   const [picker, setPicker] = useState("");
+  const workspaceLayout = useRef<HTMLDivElement>(null);
+  const dragPointer = useRef<{ id: number; releasedAt?: { x: number; y: number } } | null>(null);
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TabPointerSensor, { activationConstraint: { distance: 6 } }),
   );
   const toast = useWorkspaceStore.getState().setToast;
   function sync() {
@@ -285,12 +291,13 @@ export function WorkspaceTabs({
     const remainingPaths = new Set(layout.tabs.filter(t => !ids.includes(t.id)).flatMap(t => dirtyTabPaths(t, dirty)));
     if (
       closingPaths.some(path => !remainingPaths.has(path)) &&
-      !(await confirmAction({ title: "Discard unsaved changes?", description: "Your edits to the open files will be lost.", confirmLabel: "Discard", destructive: true }))
+      !(await confirmAction({ title: msg("Discard unsaved changes?"), description: msg("Your edits to the open files will be lost."), confirmLabel: msg("Discard"), destructive: true }))
     )
       return;
     if (
+      tabPreferences().confirmPinned &&
       layout.tabs.some((t) => ids.includes(t.id) && t.isPinned) &&
-      !(await confirmAction({ title: "Close pinned tabs?", confirmLabel: "Close" }))
+      !(await confirmAction({ title: msg("Close pinned tabs?"), confirmLabel: msg("Close") }))
     )
       return;
     const closingTerminals = layout.tabs.filter(
@@ -308,7 +315,7 @@ export function WorkspaceTabs({
               isTerminalRunning?.(t.entityId) ??
               states.some((s) => s.id === t.entityId && !s.exited),
           ) &&
-          !(await confirmAction({ title: "Close running terminals?", description: "Running processes will be stopped.", confirmLabel: "Close", destructive: true }))
+          !(await confirmAction({ title: msg("Close running terminals?"), description: msg("Running processes will be stopped."), confirmLabel: msg("Close"), destructive: true }))
         )
           return;
       } catch (e) {
@@ -424,7 +431,7 @@ export function WorkspaceTabs({
           void (async () => {
             if (
               op === "delete" &&
-              !(await confirmAction({ title: "Permanently delete this chat and its history?", confirmLabel: "Delete", destructive: true }))
+              !(await confirmAction({ title: msg("Permanently delete this chat and its history?"), confirmLabel: msg("Delete"), destructive: true }))
             )
               return;
             await api("thread/" + op, { id: t.entityId });
@@ -613,37 +620,15 @@ export function WorkspaceTabs({
         if (id) dispatch({ type: "focus", group: g.id, id });
       }
     }
-    function slash(e: KeyboardEvent) {
-      if (
-        e.key === "/" &&
-        layout &&
-        !layout.groups.find((g) => g.id === layout.activeGroupId)
-          ?.activeTabId &&
-        !(e.target as HTMLElement)?.closest(
-          "input,textarea,[contenteditable=true]",
-        )
-      ) {
-        e.preventDefault();
-        document
-          .querySelector<HTMLInputElement>(
-            '[data-tab-pane="' +
-              CSS.escape(layout.activeGroupId) +
-              '"] .workspace-landing input',
-          )
-          ?.focus();
-      }
-    }
     window.addEventListener("workspace-tab-command", command);
-    window.addEventListener("keydown", slash);
     return () => {
       window.removeEventListener("workspace-tab-command", command);
-      window.removeEventListener("keydown", slash);
     };
   });
   if (!layout)
     return (
-      <div aria-busy={!error} aria-label="Workspace">
-        {error && <button onClick={() => retry(attempt + 1)}>{error} · Retry</button>}
+      <div aria-busy={!error} aria-label={msg("Workspace")}>
+        {error && <button onClick={() => retry(attempt + 1)}>{error}{msg(" · Retry")}</button>}
       </div>
     );
   function openFile(group: string, file: string) {
@@ -656,36 +641,63 @@ export function WorkspaceTabs({
       .then(() => open(group, "editor", name, name))
       .catch((e) => toast(String(e)));
   }
+  function clearDrag() {
+    dragPointer.current = null;
+    setDraggedTab(null);
+  }
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={(args) =>
-        pointerWithin(args).sort(
-          (a, b) =>
-            Number(String(b.id).startsWith("before:")) -
-            Number(String(a.id).startsWith("before:")),
-        )
-      }
-      onDragStart={() => setDrag(true)}
-      onDragCancel={() => setDrag(false)}
-      onDragEnd={({ active, over }) => {
-        setDrag(false);
-        const data = over?.data.current;
+      collisionDetection={({ active, pointerCoordinates }) => {
+        const source = active.data.current?.group;
+        if (!pointerCoordinates || !source) return [];
+        const target = resolveTabDropTarget(workspaceLayout.current, pointerCoordinates, layout, source);
+        return target ? [{ id: tabDropId(target), data: { target } }] : [];
+      }}
+      onDragStart={({ active, activatorEvent }) => {
+        const data = active.data.current;
         if (!data) return;
-        const id = String(active.id),
-          group = String(data.group);
-        if (["horizontal", "vertical"].includes(data.zone))
+        setDraggedTab(data.contents);
+        if (activatorEvent instanceof PointerEvent) {
+          dragPointer.current = { id: activatorEvent.pointerId };
+        }
+      }}
+      onDragCancel={clearDrag}
+      onDragEnd={({ active }) => {
+        const point = dragPointer.current?.releasedAt;
+        clearDrag();
+        const latestLayout = currentLayout(ws);
+        const tab = latestLayout?.tabs.find((candidate) => candidate.id === active.id);
+        if (!point || !latestLayout || !tab) return;
+        const data = resolveTabDropTarget(workspaceLayout.current, point, latestLayout, tab.groupId);
+        if (!data) return;
+        const { id } = tab;
+        const { group } = data;
+        if (data.zone && data.zone !== "center")
           dispatch({
             type: "split",
-            direction: data.zone,
+            direction: data.zone === "left" || data.zone === "right" ? "horizontal" : "vertical",
+            insertBefore: data.zone === "left" || data.zone === "up",
             group,
             newGroup: crypto.randomUUID(),
             id,
           });
-        else dispatch({ type: "move", id, group, before: data.before });
+        else if (data.zone !== "center" || tab.groupId !== group)
+          dispatch({ type: "move", id, group, before: data.before });
       }}
     >
-      <div data-workspace-layout={ws} className="workspace-layout">
+      <div
+        ref={workspaceLayout}
+        data-workspace-layout={ws}
+        data-tab-dragging={draggedTab !== null}
+        className="workspace-layout"
+        onPointerUpCapture={(event) => {
+          const pointer = dragPointer.current;
+          if (pointer?.id === event.pointerId) {
+            pointer.releasedAt = { x: event.clientX, y: event.clientY };
+          }
+        }}
+      >
         <SelectionQuote workspaceId={ws} />
         <SplitTree
           node={layout.root}
@@ -748,6 +760,7 @@ export function WorkspaceTabs({
                 />
                 <div
                   className="workspace-pane-body"
+                  inert={workspaceBoardOpen || undefined}
                   onFocusCapture={() => {
                     if (!focused) dispatch({ type: "focus", group });
                   }}
@@ -784,7 +797,7 @@ export function WorkspaceTabs({
                             },
                           })
                         ) : tab.contentType === "editor" ? (
-                          <Suspense fallback={null}>
+                          <Suspense fallback={<div className="flex h-full w-full items-center justify-center bg-editor-surface text-xs text-muted-foreground" role="status" aria-live="polite"><span>{msg("Loading...")}</span></div>}>
                             <Editor tab={tab} />
                           </Suspense>
                         ) : tab.contentType === "diff" && parseFileDiffEntity(tab.entityId) ? (
@@ -814,6 +827,8 @@ export function WorkspaceTabs({
                     <SplitPaneLanding
                       path={path}
                       agents={agents}
+                      focused={focused}
+                      showWelcome={layout.groups.length === 1}
                       newChat={(agent) => void chat(group, agent)}
                       openFile={(file) => openFile(group, file)}
                       newWorkspace={
@@ -846,17 +861,7 @@ export function WorkspaceTabs({
                       }}
                     />
                   )}
-                  {drag && (
-                    <div className="workspace-drop-layer">
-                      <DropZone group={group} zone="center" />
-                      {layout.groups.length < 6 && (
-                        <>
-                          <DropZone group={group} zone="horizontal" />
-                          <DropZone group={group} zone="vertical" />
-                        </>
-                      )}
-                    </div>
-                  )}
+                  <PaneDropOverlay group={group} />
                 </div>
               </section>
             );
@@ -871,6 +876,12 @@ export function WorkspaceTabs({
           />
         )}
       </div>
+      {createPortal(
+        <DragOverlay dropAnimation={null} transition="none" style={{ pointerEvents: "none" }}>
+          {draggedTab && <div className="workspace-tab-preview" aria-hidden="true">{draggedTab}</div>}
+        </DragOverlay>,
+        document.body,
+      )}
     </DndContext>
   );
 }

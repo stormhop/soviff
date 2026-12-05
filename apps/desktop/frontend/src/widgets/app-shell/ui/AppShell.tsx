@@ -3,8 +3,10 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { nativeWindow, osPlatform } from "../../../app/platform";
 import { ShellTitlebar, ShellStatusBar } from "./ShellChrome";
 import "./chrome.css";
@@ -28,10 +30,13 @@ export type ShellColumn = {
 
 type AppShellProps = {
   columns: ShellColumn[];
+  showPageTitlebarContent?: boolean;
   frame?: "csd" | "system";
   codeFontSize?: number;
   toasts?: ToastItem[];
   onDismissToast?: (id: string) => void;
+  mainOverlay?: ReactNode;
+  dismissMainOverlay?: () => void;
   overlays?: ReactNode;
 };
 
@@ -90,20 +95,20 @@ function ShellColumnView({
   col,
   colW,
   isOverlay,
-  dragging,
+  covered,
   onStartResize,
 }: {
   col: ShellColumn;
   colW?: number;
   isOverlay: boolean;
-  dragging: boolean;
-  onStartResize: (col: ShellColumn, startX: number) => void;
+  covered: boolean;
+  onStartResize: (col: ShellColumn, event: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
-  const isAnimatedPanel = col.kind === "side" || col.kind === "dock";
+  const isAnimatedPanel = (col.kind === "side" && col.id !== "sidebar") || col.kind === "dock";
   const isOpen = col.open !== false;
   const phase = usePanelPhase(isAnimatedPanel ? isOpen : true);
 
-  if (isAnimatedPanel && phase === "closed") {
+  if ((col.id === "sidebar" && !isOpen) || (isAnimatedPanel && phase === "closed")) {
     return null;
   }
 
@@ -113,16 +118,11 @@ function ShellColumnView({
     "col",
     `col-${col.kind}`,
     isOverlay ? "overlay" : "",
-    dragging ? "resizing" : "",
   ]
     .filter(Boolean)
     .join(" ");
 
-  const style = colW
-    ? isOverlay
-      ? { width: `${colW}px` }
-      : { width: collapsed ? "0px" : `${colW}px` }
-    : undefined;
+  const width = colW ? `var(--panel-draft-width, ${colW}px)` : undefined;
 
   const toolbarContent =
     typeof col.toolbar === "function"
@@ -132,13 +132,13 @@ function ShellColumnView({
   return (
     <section
       className={cls}
-      style={style}
+      style={{ width: collapsed && !isOverlay ? "0px" : width }}
       data-panel-state={isAnimatedPanel ? phase : undefined}
-      aria-hidden={collapsed || undefined}
-      inert={collapsed || undefined}
+      aria-hidden={collapsed || covered || undefined}
+      inert={collapsed || covered || undefined}
     >
       {isAnimatedPanel && colW ? (
-        <div className="col-inner" style={{ width: `${colW}px` }}>
+        <div className="col-inner" style={{ width }}>
           {toolbarContent !== null && (
             <header className="tb">{toolbarContent}</header>
           )}
@@ -154,11 +154,8 @@ function ShellColumnView({
       )}
       {col.onResize && !collapsed && (
         <div
-          className={`resizer ${dragging ? "dragging" : ""}`}
-          onMouseDown={(e) => {
-            e.preventDefault();
-            onStartResize(col, e.clientX);
-          }}
+          className="resizer"
+          onPointerDown={(event) => onStartResize(col, event)}
         />
       )}
     </section>
@@ -167,14 +164,18 @@ function ShellColumnView({
 
 export function AppShell({
   columns,
+  showPageTitlebarContent = true,
   frame = "csd",
   codeFontSize = 12,
   toasts = [],
   onDismissToast,
+  mainOverlay,
+  dismissMainOverlay,
   overlays,
 }: AppShellProps) {
   const winRef = useRef<HTMLDivElement>(null);
-  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const colsRef = useRef<HTMLDivElement>(null);
+  const cancelResize = useRef<(() => void) | null>(null);
   const [winWidth, setWinWidth] = useState(() => window.innerWidth);
 
   useEffect(() => {
@@ -192,9 +193,14 @@ export function AppShell({
   const sideCol = columns.find((c) => c.kind === "side");
   const dockCol = columns.find((c) => c.kind === "dock");
   const sideOpen = Boolean(sideCol && sideCol.open !== false);
+  const workspaceSidebar = sideCol?.id === "sidebar";
   const dockOpen = Boolean(dockCol && dockCol.open !== false);
 
   const mainCol = columns.find((col) => col.kind === "main");
+  useLayoutEffect(() => () => cancelResize.current?.(), [
+    sideCol?.id, dockCol?.id, mainCol?.id, sideOpen, dockOpen, winWidth,
+  ]);
+
   const minMainWidth = mainCol?.minWidth ?? 420;
   const dockMin = dockCol?.minWidth ?? 280;
   const dockMax = dockCol?.maxWidth ?? 640;
@@ -203,11 +209,9 @@ export function AppShell({
     winWidth - minMainWidth - (fitDock && dockOpen ? dockMin : 0);
   const sideMin = sideCol?.minWidth ?? 220;
   const sideMax = sideCol?.maxWidth ?? 380;
+  const sideLimit = Math.max(sideMin, Math.min(sideMax, sideBudget));
   const effectiveSideW = sideCol
-    ? Math.max(
-        sideMin,
-        Math.min(sideCol.width ?? 268, sideMax, Math.max(sideMin, sideBudget)),
-      )
+    ? Math.max(sideMin, Math.min(sideCol.width ?? 268, sideLimit))
     : 0;
   const layoutSideW = sideOpen ? effectiveSideW : 0;
 
@@ -219,60 +223,88 @@ export function AppShell({
         ? dockMin
         : Math.max(dockMin, Math.min(dockCol.width ?? 480, dockMax))),
   );
-  const effectiveDockW = dockCol
-    ? autoOverlayDock
-      ? Math.max(
-          dockMin,
-          Math.min(
-            dockCol.width ?? 420,
-            Math.round(winWidth * 0.52),
-            winWidth - 72,
-          ),
-        )
-      : Math.max(dockMin, Math.min(dockCol.width ?? 480, dockMax, availForDock))
-    : 0;
+  const dockLimit = (sideWidth: number) => Math.max(
+    dockMin,
+    Math.min(
+      dockMax,
+      autoOverlayDock
+        ? Math.min(Math.round(winWidth * 0.52), winWidth - 72)
+        : winWidth - sideWidth - minMainWidth,
+    ),
+  );
+  const dockWidth = dockCol?.width ?? (autoOverlayDock ? 420 : 480);
+  const dockWidthAt = (sideWidth: number) => Math.max(dockMin, Math.min(dockWidth, dockLimit(sideWidth)));
+  const effectiveDockW = dockCol ? dockWidthAt(layoutSideW) : 0;
+  const sideWidth = `var(--shell-side-draft-width, ${effectiveSideW}px)`;
 
-  function startResize(col: ShellColumn, startX: number) {
-    if (!col.onResize) return;
+  function startResize(col: ShellColumn, event: ReactPointerEvent<HTMLDivElement>) {
+    const commit = col.onResize;
+    const cols = colsRef.current;
+    const handle: HTMLDivElement = event.currentTarget;
+    const panel = handle.parentElement;
+    if (!commit || !cols || !panel || event.button !== 0 || !event.isPrimary || cancelResize.current) return;
+
+    event.preventDefault();
     const isSide = col.kind === "side";
-    const startW = isSide ? effectiveSideW : effectiveDockW;
-    const minW = col.minWidth ?? (isSide ? 210 : 340);
-    const baseMaxW = col.maxWidth ?? (isSide ? 380 : 640);
-    const dynMaxW = isSide
-      ? Math.min(
-          baseMaxW,
-          Math.max(
-            minW,
-            winWidth -
-              (dockOpen && !autoOverlayDock ? dockMin : 0) -
-              minMainWidth,
-          ),
-        )
-      : autoOverlayDock
-        ? Math.min(baseMaxW, Math.max(minW, Math.round(winWidth * 0.55)))
-        : Math.min(
-            baseMaxW,
-            Math.max(minW, winWidth - layoutSideW - minMainWidth),
-          );
-    const dir = col.kind === "dock" ? -1 : 1;
-    setDraggingId(col.id);
-    document.body.style.cursor = "col-resize";
-
-    const onMove = (e: MouseEvent) => {
-      const next = Math.max(
-        minW,
-        Math.min(dynMaxW, Math.round(startW + (e.clientX - startX) * dir)),
-      );
-      col.onResize?.(next);
+    const dock = isSide && dockOpen ? cols.querySelector<HTMLElement>(":scope > .col-dock") : null;
+    const startWidth = panel.getBoundingClientRect().width;
+    const minWidth = isSide ? sideMin : dockMin;
+    const maxWidth = isSide ? sideLimit : dockLimit(layoutSideW);
+    const direction = isSide ? 1 : -1;
+    const { clientX: startX, pointerId } = event;
+    const widthAt = (x: number) =>
+      Math.max(minWidth, Math.min(maxWidth, Math.round(startWidth + (x - startX) * direction)));
+    let nextWidth = startWidth;
+    let frame: number | null = null;
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    const setDraft = (width: number) => {
+      panel.style.setProperty("--panel-draft-width", `${width}px`);
+      if (isSide) {
+        cols.style.setProperty("--shell-side-draft-width", `${width}px`);
+        dock?.style.setProperty("--panel-draft-width", `${dockWidthAt(width)}px`);
+      }
     };
-    const onUp = () => {
-      setDraggingId(null);
-      document.body.style.cursor = "";
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
+    const cancel = () => {
+      listeners.abort();
+      if (frame !== null) cancelAnimationFrame(frame);
+      if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
+      panel.style.removeProperty("--panel-draft-width");
+      dock?.style.removeProperty("--panel-draft-width");
+      cols.style.removeProperty("--shell-side-draft-width");
+      delete cols.dataset.resizing;
+      cancelResize.current = null;
     };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
+    cancelResize.current = cancel;
+    cols.dataset.resizing = col.kind;
+    setDraft(startWidth);
+    handle.setPointerCapture(pointerId);
+    handle.addEventListener("pointermove", (move) => {
+      if (move.pointerId !== pointerId) return;
+      const width = widthAt(move.clientX);
+      if (width === nextWidth) return;
+      nextWidth = width;
+      if (frame !== null) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        setDraft(nextWidth);
+      });
+    }, options);
+    handle.addEventListener("pointerup", (up) => {
+      if (up.pointerId !== pointerId) return;
+      const width = up.clientX === startX ? startWidth : widthAt(up.clientX);
+      try {
+        if (width !== startWidth) {
+          setDraft(width);
+          flushSync(() => commit(width));
+          panel.getBoundingClientRect();
+        }
+      } finally {
+        cancel();
+      }
+    }, options);
+    handle.addEventListener("lostpointercapture", cancel, options);
+    window.addEventListener("blur", cancel, options);
   }
 
   return (
@@ -284,8 +316,28 @@ export function AppShell({
       data-frame={frame}
       style={{ ["--code-fs" as string]: `${codeFontSize}px` }}
     >
-      {sideCol?.id !== "sidebar" && <header className="shell-page-title"><ShellTitlebar toggle={false} /></header>}
-      <div className="cols">
+      {sideCol?.id !== "sidebar" && (
+        <header className="shell-page-title">
+          {showPageTitlebarContent && <ShellTitlebar toggle={false} />}
+        </header>
+      )}
+      <div
+        ref={colsRef}
+        className="cols"
+        style={{ ["--workspace-titlebar-width" as string]: sideWidth }}
+        onClickCapture={(event) => {
+          if (mainOverlay && event.target instanceof Element && event.target.closest("[data-dismiss-main-overlay]"))
+            dismissMainOverlay?.();
+        }}
+      >
+        {workspaceSidebar && (
+          <div
+            className="workspace-titlebar"
+            data-floating={!sideOpen}
+          >
+            <ShellTitlebar />
+          </div>
+        )}
         {columns.map((col) => {
           const isOverlay =
             col.kind === "dock" && (col.overlay ?? autoOverlayDock);
@@ -301,11 +353,16 @@ export function AppShell({
               col={col}
               colW={colW}
               isOverlay={isOverlay}
-              dragging={draggingId === col.id}
+              covered={Boolean(mainOverlay) && col.kind === "main" && col.id !== "workspace-main"}
               onStartResize={startResize}
             />
           );
         })}
+        {mainOverlay && (
+          <div className="shell-main-overlay" style={{ insetInlineStart: sideOpen ? sideWidth : 0 }}>
+            {mainOverlay}
+          </div>
+        )}
       </div>
       <ShellStatusBar />
       {overlays}

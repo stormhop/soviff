@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { SelectField } from "@/components/ui/select";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -71,7 +72,7 @@ export function TrackerFields({
   function select(key: string, name: string, opts: Option[] = []) {
     return (
       <label key={key}>
-        {name}
+        {msg(name)}
         <SelectField
           value={values[key] ?? ""}
           onValueChange={(value) =>
@@ -80,10 +81,10 @@ export function TrackerFields({
               [key]: value,
             }))
           }
-          aria-label={name}
+          aria-label={msg(name)}
           className="w-full min-w-0"
           options={[
-            { value: "", label: "Select…" },
+            { value: "", label: msg("Select…") },
             ...opts.map((o) => ({ value: o.id, label: o.name })),
           ]}
         />
@@ -118,7 +119,7 @@ export function TrackerFields({
         <>
           {select("project", "Project", q.data?.values)}
           {select("issuetype", "Issue type", types.data?.values)}
-          {fields.isFetching && <span>Loading required Jira fields…</span>}
+          {fields.isFetching && <span>{msg("Loading required Jira fields…")}</span>}
           {fields.data?.values
             .filter(
               (f) =>

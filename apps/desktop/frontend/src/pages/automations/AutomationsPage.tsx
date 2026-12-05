@@ -1,3 +1,5 @@
+import { currentLanguage } from "../../shared/i18n/language";
+import { msg } from "../../shared/i18n/use-translate";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuSub,
@@ -39,7 +41,7 @@ import { AutomationEditor, weekdays } from "./AutomationEditor";
 import "./automations.css";
 const date = (v?: string) =>
   v && !v.startsWith("0001")
-    ? new Date(v).toLocaleString(undefined, {
+    ? new Date(v).toLocaleString(currentLanguage(), {
       month: "short",
       day: "numeric",
       hour: "numeric",
@@ -48,7 +50,7 @@ const date = (v?: string) =>
     : "—";
 const schedule = (a: Automation) =>
   ["hourly", "daily", "weekdays", "weekly"].includes(a.trigger)
-    ? (a.trigger === "weekly"
+    ? msg(a.trigger === "weekly"
       ? weekdays[a.weekday]
       : a.trigger[0].toUpperCase() + a.trigger.slice(1)) +
     " · " +
@@ -59,7 +61,7 @@ function Status({ value }: { value: string }) {
   return (
     <span className="automation-status" data-status={value}>
       {value === "succeeded" ? "✓ " : value === "failed" ? "✗ " : ""}
-      {value}
+      {msg(value)}
     </span>
   );
 }
@@ -148,7 +150,7 @@ export function AutomationsPage() {
         onClick={() => act("run-now", a.id)}
       >
         <Play size={12} />
-        {label}
+        {msg(label)}
       </Button>
     );
   }
@@ -159,7 +161,7 @@ export function AutomationsPage() {
         data-highlight={a.id === highlight}
       >
         <button onClick={() => select(a.id)}>{a.name}</button>
-        <span>{projects[a.projectId]?.displayName ?? "Unavailable"}</span>
+        <span>{projects[a.projectId]?.displayName ?? msg("Unavailable")}</span>
         <span>{schedule(a)}</span>
         <span>{location(a)}</span>
         <span>
@@ -168,7 +170,7 @@ export function AutomationsPage() {
               {date(a.lastRun.scheduledAt)} <Status value={a.lastRun.status} />
             </>
           ) : (
-            "Never"
+            msg("Never")
           )}
         </span>
         <span>{date(a.nextRun)}</span>
@@ -183,7 +185,7 @@ export function AutomationsPage() {
     return (
       <div className="automation-run-grid automation-row">
         <span>{date(r.scheduledAt)}{!selected && <button className="block text-xs text-muted-foreground" onClick={() => select(r.automationId)}>{list.data?.find((a) => a.id === r.automationId)?.name}</button>}</span>
-        <span>{r.manual ? "Run Now" : "Scheduled"}</span>
+        <span>{r.manual ? msg("Run Now") : msg("Scheduled")}</span>
         <div>
           <Status value={r.status} />
           {r.reason && <small>{r.reason}</small>}
@@ -197,7 +199,7 @@ export function AutomationsPage() {
               variant="outline"
               onClick={() => openTarget(r.workspaceId, "chat:" + r.threadId)}
             >
-              Open
+              {msg("Open")}
             </Button>
           )}{" "}
           {selected &&
@@ -212,7 +214,7 @@ export function AutomationsPage() {
     <div className="automation-run-grid automation-head">
       {["Time", "Triggered", "Result", "Workspace", "Spend", ""].map(
         (n) => (
-          <span key={n}>{n}</span>
+          <span key={n}>{msg(n)}</span>
         ),
       )}
     </div>
@@ -224,9 +226,7 @@ export function AutomationsPage() {
       {selected ? (
         <div className="automation-detail min-h-0 overflow-auto px-(--rail-page-gutter) py-3" ref={setScroll}>
           <button className="automation-back" onClick={() => select("")}>
-            <ChevronLeft size={14} />
-            Automations
-          </button>
+            <ChevronLeft size={14} />{msg("Automations")}</button>
           <header>
             <h1>{selected.name}</h1>
             <Status value={selected.enabled ? "Enabled" : "Paused"} />
@@ -238,11 +238,9 @@ export function AutomationsPage() {
                 disabled={busy}
                 onClick={() => act(selected.enabled ? "pause" : "resume", id)}
               >
-                {selected.enabled ? "Pause" : "Enable"}
+                {selected.enabled ? msg("Pause") : msg("Enable")}
               </Button>
-              <Button size="sm" variant="outline" onClick={() => edit("edit")}>
-                Edit automation
-              </Button>
+              <Button size="sm" variant="outline" onClick={() => edit("edit")}>{msg("Edit automation")}</Button>
             </div>
           </header>
           <dl>
@@ -252,13 +250,13 @@ export function AutomationsPage() {
               "Run location": location(selected),
               Session:
                 selected.sessionMode === "fresh"
-                  ? "Fresh each run"
-                  : "Reuse live session",
+                  ? msg("Fresh each run")
+                  : msg("Reuse live session"),
               Agent: selected.agent,
-              Model: selected.model || "Agent default",
+              Model: selected.model || msg("Agent default"),
               Permissions: selected.permissionMode,
               "Next run": date(selected.nextRun),
-              Timezone: selected.timezone || "System timezone",
+              Timezone: selected.timezone || msg("System timezone"),
               "Missed-run grace": selected.missedRunGraceSec + " s",
               "Run timeout": selected.timeoutSec + " s",
               Precheck: selected.precheck
@@ -267,12 +265,12 @@ export function AutomationsPage() {
               Prompt: selected.prompt,
             }).map(([n, v]) => (
               <div key={n}>
-                <dt>{n}</dt>
+                <dt>{msg(n)}</dt>
                 <dd>{v}</dd>
               </div>
             ))}
           </dl>
-          <h2>Runs</h2>
+          <h2>{msg("Runs")}</h2>
           {runHeader}
           <VirtualizedList
             rows={runs.data ?? []}
@@ -281,49 +279,45 @@ export function AutomationsPage() {
             scrollElement={scroll}
             estimateRowHeightPx={46}
           />
-          {runs.data?.length === 0 && <p>No runs yet.</p>}
+          {runs.data?.length === 0 && <p>{msg("No runs yet.")}</p>}
           <Button
             size="sm"
             variant="outline"
             className="automation-delete"
             onClick={() => remove(true)}
           >
-            Delete automation
+            {msg("Delete automation")}
           </Button>
         </div>
       ) : (
         <>
-          <RailPageHeader title="Automations" count={list.isSuccess ? list.data?.length ?? 0 : undefined}>
-            <Button size="icon-toolbar" variant="ghost" aria-label="Refresh automations" aria-busy={refreshing} disabled={refreshing} onClick={() => void refresh()}><RefreshIcon busy={refreshing} size={14} /></Button>
+          <RailPageHeader title={msg("Automations")} count={list.isSuccess ? list.data?.length ?? 0 : undefined}>
+            <Button size="icon-toolbar" variant="ghost" aria-label={msg("Refresh automations")} aria-busy={refreshing} disabled={refreshing} onClick={() => void refresh()}><RefreshIcon busy={refreshing} size={14} /></Button>
             <Button
               size="sm"
               variant="outline"
               disabled={providers.isLoading}
               onClick={() => edit("template")}
             >
-              <Layers2 size={14} />
-              Start from a template
-            </Button>
+              <Layers2 size={14} />{msg("Start from a template")}</Button>
             <Button
               size="sm"
               disabled={providers.isLoading}
               onClick={() => edit("create")}
             >
-              <Plus size={14} />
-              Create automation
-            </Button>
+              <Plus size={14} />{msg("Create automation")}</Button>
           </RailPageHeader>
           <div className="automation-tools">
-            <ToggleGroup type="single" size="sm" variant="underline" value={view} onValueChange={(next) => next && setView(next)} aria-label="Automation views">
-              <ToggleGroupItem value="automations">Automations</ToggleGroupItem>
-              <ToggleGroupItem value="runs">Runs</ToggleGroupItem>
+            <ToggleGroup type="single" size="sm" variant="underline" value={view} onValueChange={(next) => next && setView(next)} aria-label={msg("Automation views")}>
+              <ToggleGroupItem value="automations">{msg("Automations")}</ToggleGroupItem>
+              <ToggleGroupItem value="runs">{msg("Runs")}</ToggleGroupItem>
             </ToggleGroup>
             {view === "automations" && <>
               <label>
                 <Search size={14} />
                 <input
-                  aria-label="Search automations"
-                  placeholder="Search automations…"
+                  aria-label={msg("Search automations")}
+                  placeholder={msg("Search automations…")}
                   value={search}
                   onChange={(e) => {
                     filter(e.target.value);
@@ -357,22 +351,21 @@ export function AutomationsPage() {
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
                   <Button size="sm" variant="ghost-muted">
-                    <ListFilter className="size-3.5" />Filter
-                    {filterCount > 0 && <span className="tabular-nums">{filterCount}</span>}
+                    <ListFilter className="size-3.5" />{msg("Filter")}{filterCount > 0 && <span className="tabular-nums">{filterCount}</span>}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-48">
                   {[
-                    { label: "Status", value: state, change: setState, options: ["All statuses", "Enabled", "Paused"].map((n) => [n, n]) },
-                    { label: "Last run", value: outcome, change: setOutcome, options: [["", "All outcomes"], ["succeeded", "Succeeded"], ["failed", "Failed"], ["never", "Never ran"]] },
-                    { label: "Agent", value: agentFilter, change: setAgentFilter, options: [["", "All agents"], ...Array.from(new Set(list.data?.map((a) => a.agent))).map((id) => [id, providers.data?.find((p) => p.id === id)?.name ?? id])] },
+                    { label: msg("Status"), value: state, change: setState, options: ["All statuses", "Enabled", "Paused"].map((n) => [n, n]) },
+                    { label: msg("Last run"), value: outcome, change: setOutcome, options: [["", "All outcomes"], ["succeeded", "Succeeded"], ["failed", "Failed"], ["never", "Never ran"]] },
+                    { label: msg("Agent"), value: agentFilter, change: setAgentFilter, options: [["", "All agents"], ...Array.from(new Set(list.data?.map((a) => a.agent))).map((id) => [id, providers.data?.find((p) => p.id === id)?.name ?? id])] },
                   ].map((filter) => (
                     <DropdownMenuSub key={filter.label}>
                       <DropdownMenuSubTrigger>{filter.label}</DropdownMenuSubTrigger>
                       <DropdownMenuSubContent className="max-h-80 overflow-y-auto scrollbar-sleek">
                         <DropdownMenuRadioGroup value={filter.value} onValueChange={filter.change}>
                           {filter.options.map(([value, label]) => (
-                            <DropdownMenuRadioItem key={value} value={value}>{label}</DropdownMenuRadioItem>
+                            <DropdownMenuRadioItem key={value} value={value}>{filter.change === setAgentFilter && value ? label : msg(label)}</DropdownMenuRadioItem>
                           ))}
                         </DropdownMenuRadioGroup>
                       </DropdownMenuSubContent>
@@ -386,16 +379,16 @@ export function AutomationsPage() {
               {runHeader}
               <VirtualizedList rows={allRuns} getRowKey={key} renderRow={runRow} scrollElement={scroll} estimateRowHeightPx={46} />
               {history.some((r) => r.isError) && <p role="alert">{String(history.find((r) => r.error)?.error)}</p>}
-              {list.isSuccess && history.every((r) => r.isSuccess) && !allRuns.length && <div className="automation-empty">No runs yet.</div>}
+              {list.isSuccess && history.every((r) => r.isSuccess) && !allRuns.length && <div className="automation-empty">{msg("No runs yet.")}</div>}
             </> : <>
               {rows.length > 0 && <div className="automation-grid automation-head">
-                <button onClick={() => order("name")}>Name</button>
-                <span>Project</span>
-                <span>Schedule</span>
-                <span>Run location</span>
-                <button onClick={() => order("last")}>Last run</button>
-                <span>Next run</span>
-                <span>Status</span>
+                <button onClick={() => order("name")}>{msg("Name")}</button>
+                <span>{msg("Project")}</span>
+                <span>{msg("Schedule")}</span>
+                <span>{msg("Run location")}</span>
+                <button onClick={() => order("last")}>{msg("Last run")}</button>
+                <span>{msg("Next run")}</span>
+                <span>{msg("Status")}</span>
                 <span />
               </div>}
               <VirtualizedList
@@ -410,8 +403,8 @@ export function AutomationsPage() {
                 <div className="automation-empty">
                   <p className="text-sm text-foreground">
                     {list.data?.length
-                      ? "No matching automations"
-                      : "No automations yet"}
+                      ? msg("No matching automations")
+                      : msg("No automations yet")}
                   </p>
                 </div>
               )}
@@ -438,18 +431,11 @@ export function AutomationsPage() {
       )}
       <Dialog open={confirm} onOpenChange={remove}>
         <DialogContent>
-          <DialogTitle>Delete {selected?.name}?</DialogTitle>
-          <DialogDescription>
-            This stops active runs and removes the automation and its run
-            history.
-          </DialogDescription>
+          <DialogTitle>{msg("Delete ")}{selected?.name}?</DialogTitle>
+          <DialogDescription>{msg("This stops active runs and removes the automation and its run history.")}</DialogDescription>
           <footer>
-            <Button variant="outline" onClick={() => remove(false)}>
-              Cancel
-            </Button>
-            <Button disabled={busy} onClick={() => act("delete", id)}>
-              Delete
-            </Button>
+            <Button variant="outline" onClick={() => remove(false)}>{msg("Cancel")}</Button>
+            <Button disabled={busy} onClick={() => act("delete", id)}>{msg("Delete")}</Button>
           </footer>
         </DialogContent>
       </Dialog>

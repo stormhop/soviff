@@ -47,6 +47,9 @@
 .workspace-divider-grab {
   position: absolute;
 }
+.workspace-layout[data-tab-dragging="true"] .workspace-divider-grab {
+  pointer-events: none;
+}
 .workspace-divider-band {
   position: absolute;
   pointer-events: none;
@@ -98,6 +101,7 @@
   height: 2px;
 }
 .workspace-tab-bar {
+  --tab-strip-top-inset: calc(var(--app-header-height) - var(--workspace-tab-row-height));
   display: flex;
   align-items: stretch;
   min-width: 0;
@@ -105,33 +109,47 @@
   height: var(--app-header-height);
   background: var(--tab-bar, var(--card));
   border-bottom: 1px solid var(--border);
-  padding: 3px 4px 0 0;
+  padding-right: 4px;
 }
-.workspace-tab-bar > button {
+.workspace-tab-bar > button:where(:not(.dock-toggle)) {
   display: grid;
   place-items: center;
   align-self: center;
   flex: none;
   width: 28px;
   height: 28px;
+  margin-top: var(--tab-strip-top-inset);
   margin-left: 8px;
   color: var(--muted-foreground);
   border-radius: var(--radius-md);
 }
-.workspace-tab-bar > button:hover {
+.workspace-tab-bar > button:where(:not(.dock-toggle)):hover {
   color: var(--foreground);
   background: color-mix(in srgb, var(--accent) 50%, transparent);
 }
+.workspace-tab-bar > .tab-scroll-button {
+  width: 20px;
+  height: 24px;
+  margin-inline: 2px;
+}
 .workspace-tab-bar > .tab-pane-actions {
   margin-left: auto;
+}
+.workspace-tab-bar > .dock-toggle {
+  align-self: flex-start;
+  margin: calc((var(--app-header-height) - 24px) / 2) 4px 0 6px;
 }
 .workspace-tab-strip {
   display: flex;
   min-width: 0;
   width: max-content;
   max-width: 100%;
+  margin-top: var(--tab-strip-top-inset);
   overflow: auto hidden;
   scrollbar-width: none;
+}
+.workspace-tab-strip:has(.workspace-tab) {
+  border-right: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
 }
 .workspace-tab {
   position: relative;
@@ -146,6 +164,12 @@
   background: var(--tab-inactive);
   color: var(--color-tab-inactive-foreground, var(--muted-foreground));
   font-size: 0.75rem;
+}
+.workspace-tab:last-child {
+  border-right-color: transparent;
+}
+.workspace-tab:hover {
+  color: var(--color-tab-active-foreground, var(--foreground));
 }
 .workspace-tab[data-kind="terminal"],
 .workspace-tab[data-kind="agent-session"] {
@@ -181,6 +205,10 @@
   height: 100%;
   min-width: 0;
   touch-action: none;
+  user-select: none;
+}
+.workspace-tab [role="tab"] img {
+  -webkit-user-drag: none;
 }
 .tab-name {
   overflow: hidden;
@@ -210,7 +238,8 @@
   background: var(--muted);
   color: var(--foreground);
 }
-.workspace-tab [role="tab"] > i {
+.workspace-tab [role="tab"] > i,
+.workspace-tab-preview > i {
   flex: none;
   width: 8px;
   height: 8px;
@@ -245,19 +274,24 @@
 .landing-close:hover {
   background: var(--accent);
 }
+.workspace-tab-preview {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--foreground);
+  font-size: 0.75rem;
+  box-shadow: 0 2px 6px #0002;
+}
 .workspace-drop-layer {
   position: absolute;
   inset: 0;
   z-index: 5;
-  display: grid;
-  grid-template-columns: 3fr 1fr;
-  grid-template-rows: 3fr 1fr;
-}
-.workspace-drop.vertical {
-  grid-column: span 2;
-}
-.workspace-drop:only-child {
-  grid-area: 1 / 1 / -1 / -1;
+  pointer-events: none;
 }
 .workspace-drop-overlay {
   position: absolute;
@@ -267,10 +301,12 @@
   border: 2px solid rgb(59 130 246 / 50%);
   border-radius: 4px;
 }
-.workspace-drop.horizontal .workspace-drop-overlay {
+.workspace-drop.left .workspace-drop-overlay { right: 50%; }
+.workspace-drop.right .workspace-drop-overlay {
   left: 50%;
 }
-.workspace-drop.vertical .workspace-drop-overlay {
+.workspace-drop.up .workspace-drop-overlay { bottom: 50%; }
+.workspace-drop.down .workspace-drop-overlay {
   top: 50%;
 }
 .workspace-drop-overlay span {

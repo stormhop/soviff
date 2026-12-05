@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Copy, ExternalLink, FolderOpen, LoaderCircle, Plug, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -52,11 +53,11 @@ function PortRow({ port, owner, ws, external }: { port: WorkspacePort; owner?: P
         <div className="relative flex h-5 min-w-0 items-center">
           <span className="block min-w-0 truncate text-2xs text-muted-foreground select-text">{process}</span>
           <div className="absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-md border border-border/40 bg-popover/95 px-0.5 opacity-0 shadow-xs transition-opacity group-focus-within/port:opacity-100 group-hover/port:opacity-100">
-            <PortAction label="Open in Browser" onClick={() => openPort(owner?.id ?? ws, port.port)}>
+            <PortAction label={msg("Open in Browser")} onClick={() => openPort(owner?.id ?? ws, port.port)}>
               <ExternalLink className="size-3" />
             </PortAction>
             <PortAction
-              label={"Copy " + address(port)}
+              label={msg("Copy ") + address(port)}
               onClick={() =>
                 void navigator.clipboard
                   .writeText(address(port))
@@ -67,7 +68,7 @@ function PortRow({ port, owner, ws, external }: { port: WorkspacePort; owner?: P
               <Copy className="size-3" />
             </PortAction>
             <PortAction
-              label="Stop Process"
+              label={msg("Stop Process")}
               disabled={!owner}
               onClick={() =>
                 void api("ports/stop", { workspaceId: owner!.id, text: port.pid, offset: port.port })
@@ -82,7 +83,7 @@ function PortRow({ port, owner, ws, external }: { port: WorkspacePort; owner?: P
             </PortAction>
           </div>
         </div>
-        <div className="truncate text-[10px] text-muted-foreground/70 select-text">{external ? "external" : address(port)}</div>
+        <div className="truncate text-[10px] text-muted-foreground/70 select-text">{external ? msg("external") : address(port)}</div>
       </div>
     </div>
   );
@@ -95,7 +96,7 @@ function GroupRows({ group, ws }: { group: PortGroup; ws: string }) {
         <span className="min-w-0 truncate text-[12px] font-medium text-foreground">{group.owner.displayName}</span>
         <div className="flex shrink-0 items-center gap-1">
           <PortAction
-            label="Go to Workspace"
+            label={msg("Go to Workspace")}
             onClick={() => useRouterStore.getState().navigate({ screen: "workspaces", workspaceId: group.owner.id })}
           >
             <FolderOpen className="size-3" />
@@ -142,7 +143,7 @@ export function PortsSegment() {
             <button
               type="button"
               className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 hover:bg-accent/70"
-              aria-label={"Ports, " + workspaceCount + (workspaceCount === 1 ? " workspace port" : " workspace ports")}
+              aria-label={msg("Ports, ") + workspaceCount + (workspaceCount === 1 ? msg(" workspace port") : msg(" workspace ports"))}
             >
               {q.isFetching && open ? <LoaderCircle className="size-3 animate-spin text-muted-foreground" /> : <Plug className="size-3 text-muted-foreground" />}
               <span className="text-[11px] font-medium tabular-nums text-muted-foreground">{workspaceCount}</span>
@@ -150,28 +151,27 @@ export function PortsSegment() {
           </PopoverTrigger>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>
-          {"Ports — " + workspaceCount + (workspaceCount === 1 ? " workspace port" : " workspace ports") + (external.length ? " · " + external.length + " external" : "")}
+          {msg("Ports — ") + workspaceCount + (workspaceCount === 1 ? msg(" workspace port") : msg(" workspace ports")) + (external.length ? " · " + external.length + msg(" external") : "")}
         </TooltipContent>
       </Tooltip>
       <PopoverContent side="top" align="end" sideOffset={8} className="w-[24rem] max-w-[calc(100vw-2rem)] p-0" onOpenAutoFocus={(event) => event.preventDefault()}>
         <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
           <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-foreground">
             <Plug className="size-3 shrink-0 text-muted-foreground" />
-            <span className="truncate">Ports</span>
+            <span className="truncate">{msg("Ports")}</span>
           </div>
           <span className="text-[11px] tabular-nums text-muted-foreground">
-            {workspaceCount} workspace · {external.length} external
-          </span>
+            {workspaceCount}{msg(" workspace · ")}{external.length}{msg(" external")}</span>
         </div>
         {q.error ? (
-          <div className="px-3 py-3 text-xs text-muted-foreground">Port scan unavailable: {q.error.message}</div>
+          <div className="px-3 py-3 text-xs text-muted-foreground">{msg("Port scan unavailable: ")}{q.error.message}</div>
         ) : (
           <div className="max-h-[28rem] overflow-y-auto scrollbar-sleek">
             {groups.length > 0 ? (
               groups.map((group) => <GroupRows key={group.owner.id} group={group} ws={ws} />)
             ) : (
               <div className="px-3 py-4 text-center text-xs text-muted-foreground">
-                {q.isLoading ? "Scanning for workspace ports..." : "No workspace ports detected"}
+                {q.isLoading ? msg("Scanning for workspace ports...") : msg("No workspace ports detected")}
               </div>
             )}
             <section className="border-t border-border/60">
@@ -181,7 +181,7 @@ export function PortsSegment() {
                 aria-expanded={externalOpen}
                 onClick={() => setExternalOpen((value) => !value)}
               >
-                <span className="min-w-0 truncate">External Ports</span>
+                <span className="min-w-0 truncate">{msg("External Ports")}</span>
                 <span className="ml-auto shrink-0 font-mono text-[10px]">{external.length}</span>
                 {externalOpen ? <ChevronDown className="size-3 shrink-0" /> : <ChevronRight className="size-3 shrink-0" />}
               </button>
@@ -190,7 +190,7 @@ export function PortsSegment() {
                   {external.length > 0 ? (
                     external.map((port) => <PortRow key={port.pid + ":" + port.port} port={port} ws={ws} external />)
                   ) : (
-                    <div className="px-2 py-2 text-xs text-muted-foreground">No external ports detected</div>
+                    <div className="px-2 py-2 text-xs text-muted-foreground">{msg("No external ports detected")}</div>
                   )}
                 </div>
               )}

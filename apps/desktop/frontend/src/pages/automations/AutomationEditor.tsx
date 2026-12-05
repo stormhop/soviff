@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { SelectField } from "@/components/ui/select";
 import { useState } from "react";
@@ -148,53 +149,43 @@ export function AutomationEditor({
     >
       <DialogContent className="automation-dialog" aria-describedby={undefined}>
         <DialogTitle>
-          {initial ? "Edit automation" : "Create automation"}
+          {initial ? msg("Edit automation") : msg("Create automation")}
         </DialogTitle>
         <form onSubmit={submit}>
           <div className="automation-fields">
-            <label>
-              Automation name
-              <input required autoFocus {...field("name")} />
+            <label>{msg("Automation name")}<input required autoFocus {...field("name")} />
             </label>
             <div className="automation-pair">
-              <label>
-                Project
-                <SelectField
+              <label>{msg("Project")}<SelectField
                   required
                   value={form.projectId}
                   onValueChange={(value) => patch({ projectId: value, workspaceId: "" })}
-                  aria-label="Project"
+                  aria-label={msg("Project")}
                   className="w-full min-w-0"
                   options={Object.values(projects).map((p) => ({ value: p.id, label: p.displayName }))}
                 />
               </label>
-              <label>
-                Agent
-                <SelectField
+              <label>{msg("Agent")}<SelectField
                   required
                   value={form.agent}
                   onValueChange={(value) => patch({ agent: value, model: "" })}
-                  aria-label="Agent"
-                  placeholder="No available agents"
+                  aria-label={msg("Agent")}
+                  placeholder={msg("No available agents")}
                   className="w-full min-w-0"
                   options={providers.map((p) => ({ value: p.id, label: p.name }))}
                 />
               </label>
             </div>
             <div className="automation-pair">
-              <label>
-                Model
-                <input
+              <label>{msg("Model")}<input
                   {...field("model")}
-                  placeholder={agent?.model || "Agent default"}
+                  placeholder={agent?.model || msg("Agent default")}
                 />
               </label>
-              <label>
-                Permissions
-                <SelectField
+              <label>{msg("Permissions")}<SelectField
                   value={normalizeMode(form.permissionMode, agent)}
                   onValueChange={(value) => patch({ permissionMode: value })}
-                  aria-label="Permissions"
+                  aria-label={msg("Permissions")}
                   className="w-full min-w-0"
                   options={availableModes(agent).map((v) => ({
                     value: v,
@@ -203,13 +194,9 @@ export function AutomationEditor({
                 />
               </label>
             </div>
-            <label>
-              Prompt
-              <textarea required rows={3} {...field("prompt")} />
+            <label>{msg("Prompt")}<textarea required rows={3} {...field("prompt")} />
             </label>
-            <label>
-              Use template
-              <SelectField
+            <label>{msg("Use template")}<SelectField
                 value=""
                 onValueChange={(value) => {
                   const t = templates.find((t) => t.name === value);
@@ -218,25 +205,23 @@ export function AutomationEditor({
                     setSchedule(t.trigger);
                   }
                 }}
-                aria-label="Use template"
+                aria-label={msg("Use template")}
                 className="w-full min-w-0"
                 options={[
-                  { value: "", label: "Select a template…" },
-                  ...templates.map((t) => ({ value: t.name, label: t.name })),
+                  { value: "", label: msg("Select a template…") },
+                  ...templates.map((t) => ({ value: t.name, label: msg(t.name) })),
                 ]}
               />
             </label>
-            <label>
-              Schedule
-              <SelectField
+            <label>{msg("Schedule")}<SelectField
                 value={schedule}
                 onValueChange={setSchedule}
-                aria-label="Schedule"
+                aria-label={msg("Schedule")}
                 className="w-full min-w-0"
                 options={[
-                  ...presets.map((v) => ({ value: v, label: v[0].toUpperCase() + v.slice(1) })),
-                  { value: "cron", label: "Custom cron" },
-                  { value: "rrule", label: "RRULE" },
+                  ...presets.map((v) => ({ value: v, label: msg(v[0].toUpperCase() + v.slice(1)) })),
+                  { value: "cron", label: msg("Custom cron") },
+                  { value: "rrule", label: msg("RRULE") },
                 ]}
               />
             </label>
@@ -244,7 +229,7 @@ export function AutomationEditor({
               <div className="automation-cron">
                 {["Minute", "Hour", "Day", "Month", "Weekday"].map((n, i) => (
                   <label key={n}>
-                    {n}
+                    {msg(n)}
                     <input
                       required
                       value={cron[i]}
@@ -258,9 +243,7 @@ export function AutomationEditor({
                 ))}
               </div>
             ) : schedule === "rrule" ? (
-              <label>
-                Recurrence rule
-                <input
+              <label>{msg("Recurrence rule")}<input
                   required
                   value={rule}
                   onChange={(e) => setRule(e.target.value)}
@@ -268,28 +251,22 @@ export function AutomationEditor({
               </label>
             ) : (
               <div className="automation-pair">
-                <label>
-                  Time
-                  <input type="time" required {...field("time")} />
+                <label>{msg("Time")}<input type="time" required {...field("time")} />
                 </label>
                 {schedule === "weekly" && (
-                  <label>
-                    Weekday
-                    <SelectField
+                  <label>{msg("Weekday")}<SelectField
                       value={form.weekday}
                       onValueChange={(value) => patch({ weekday: Number(value) })}
-                      aria-label="Weekday"
+                      aria-label={msg("Weekday")}
                       className="w-full min-w-0"
-                      options={weekdays.map((d, i) => ({ value: i, label: d }))}
+                      options={weekdays.map((d, i) => ({ value: i, label: msg(d) }))}
                     />
                   </label>
                 )}
               </div>
             )}
             <div className="automation-pair">
-              <label>
-                Workspace
-                <SelectField
+              <label>{msg("Workspace")}<SelectField
                   value={form.workspaceMode}
                   onValueChange={(value) =>
                     patch({
@@ -298,48 +275,42 @@ export function AutomationEditor({
                       workspaceId: targets[0]?.id ?? "",
                     })
                   }
-                  aria-label="Workspace"
+                  aria-label={msg("Workspace")}
                   className="w-full min-w-0"
                   options={[
-                    { value: "new-worktree", label: "New worktree each run" },
-                    { value: "existing", label: "Existing workspace" },
+                    { value: "new-worktree", label: msg("New worktree each run") },
+                    { value: "existing", label: msg("Existing workspace") },
                   ]}
                 />
               </label>
               <div>
-                <span>Session</span>
+                <span>{msg("Session")}</span>
                 <ToggleGroup type="single" variant="segmented-card" size="sm" spacing={1}
-                  aria-label="Session" value={form.sessionMode} disabled={form.workspaceMode !== "existing"}
+                  aria-label={msg("Session")} value={form.sessionMode} disabled={form.workspaceMode !== "existing"}
                   onValueChange={(value) => { if (value) patch({ sessionMode: value }); }}>
-                  <ToggleGroupItem value="fresh">Fresh</ToggleGroupItem>
-                  <ToggleGroupItem value="reuse">Reuse</ToggleGroupItem>
+                  <ToggleGroupItem value="fresh">{msg("Fresh")}</ToggleGroupItem>
+                  <ToggleGroupItem value="reuse">{msg("Reuse")}</ToggleGroupItem>
                 </ToggleGroup>
               </div>
             </div>
             {form.workspaceMode === "existing" && (
-              <label>
-                Existing workspace
-                <SelectField
+              <label>{msg("Existing workspace")}<SelectField
                   required
                   value={form.workspaceId}
                   onValueChange={(value) => patch({ workspaceId: value })}
-                  aria-label="Existing workspace"
-                  placeholder="Select workspace"
+                  aria-label={msg("Existing workspace")}
+                  placeholder={msg("Select workspace")}
                   className="w-full min-w-0"
                   options={targets.map((w) => ({ value: w.id, label: w.displayName }))}
                 />
               </label>
             )}
             <details>
-              <summary>Advanced schedule and precheck</summary>
+              <summary>{msg("Advanced schedule and precheck")}</summary>
               <div className="automation-pair">
-                <label>
-                  Timezone
-                  <input {...field("timezone")} placeholder="System timezone" />
+                <label>{msg("Timezone")}<input {...field("timezone")} placeholder={msg("System timezone")} />
                 </label>
-                <label>
-                  Missed-run grace (seconds)
-                  <input
+                <label>{msg("Missed-run grace (seconds)")}<input
                     type="number"
                     min="0"
                     required
@@ -347,26 +318,20 @@ export function AutomationEditor({
                   />
                 </label>
               </div>
-              <label>
-                Precheck
-                <input
+              <label>{msg("Precheck")}<input
                   {...field("precheck")}
-                  placeholder="Shell command for scheduled runs"
+                  placeholder={msg("Shell command for scheduled runs")}
                 />
               </label>
               <div className="automation-pair">
-                <label>
-                  Precheck timeout (seconds)
-                  <input
+                <label>{msg("Precheck timeout (seconds)")}<input
                     type="number"
                     min="1"
                     required
                     {...field("precheckTimeoutSec")}
                   />
                 </label>
-                <label>
-                  Run timeout (seconds)
-                  <input
+                <label>{msg("Run timeout (seconds)")}<input
                     type="number"
                     min="1"
                     required
@@ -378,7 +343,7 @@ export function AutomationEditor({
           </div>
           {error && <p role="alert">{error}</p>}
           <footer>
-            <small>Once saved, runs automatically until paused.</small>
+            <small>{msg("Once saved, runs automatically until paused.")}</small>
             <Button
               type="button"
               size="sm"
@@ -386,10 +351,10 @@ export function AutomationEditor({
               disabled={busy}
               onClick={close}
             >
-              Cancel
+              {msg("Cancel")}
             </Button>
             <Button size="sm" disabled={busy || !agent}>
-              {busy ? "Saving…" : initial ? "Save changes" : "Create"}
+              {busy ? msg("Saving…") : initial ? msg("Save changes") : msg("Create")}
             </Button>
           </footer>
         </form>

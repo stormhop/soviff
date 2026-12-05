@@ -7,7 +7,9 @@
   border-radius: var(--radius-md);
   color: var(--muted-foreground);
 }
-.ws-sidebar header button:hover {
+.ws-sidebar header button:hover,
+.ws-sidebar header button[data-state="open"],
+.ws-sidebar header button[aria-expanded="true"][aria-haspopup="menu"] {
   background: var(--worktree-sidebar-accent);
   color: var(--worktree-sidebar-foreground);
 }
@@ -126,7 +128,7 @@
     transform: rotate(360deg);
   }
 }
-:is(.ws-empty, .ws-reveal) {
+.ws-empty {
   padding: 4px 16px;
   color: var(--muted-foreground);
   font-size: 0.75rem;
@@ -182,5 +184,5 @@
 .ws-heading .activity-count { position: absolute; top: -3px; right: -3px; }
 .ws-toolbar { display: flex; padding: 6px 8px; align-items: center; border-top: 1px solid var(--worktree-sidebar-border); gap: 4px; }
 .ws-toolbar button { display: grid; width: 24px; height: 24px; place-items: center; border-radius: 4px; color: var(--muted-foreground); }
-.ws-toolbar button:hover:enabled, .ws-toolbar button[aria-pressed=true] { background: var(--worktree-sidebar-accent); color: var(--foreground); }
-.ws-toolbar button:disabled { opacity: .4; }
+.ws-toolbar button:hover:not([aria-disabled=true]), .ws-toolbar button[aria-pressed=true] { background: var(--worktree-sidebar-accent); color: var(--foreground); }
+.ws-toolbar button[aria-disabled=true] { opacity: .4; cursor: default; }

@@ -1,3 +1,4 @@
+import { msg } from "../../../shared/i18n/use-translate";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "../../../shared/api/client";
@@ -110,7 +111,7 @@ async function flush(id: string, keepalive = false) {
   } catch (e) {
     useWorkspaceStore
       .getState()
-      .setToast("Could not save tab layout: " + String(e));
+      .setToast(msg("Could not save tab layout: ") + String(e));
   } finally {
     writing.delete(id);
     if (pending.has(id)) schedule(id, success ? 0 : 2000);
@@ -238,15 +239,12 @@ export function takeClosedTab(worktreeId: string, contentType: Tab["contentType"
   return tab;
 }
 export function tabPreferences() {
-  const prefs = useSettingsStore.getState().settings as {
-    editorPreviewTabsEnabled?: boolean;
-    ctrlTabOrderMode?: string;
-    askBeforeClosingRunningTerminals?: boolean;
-  };
+  const prefs = useSettingsStore.getState().settings;
   return {
-    reusePreview: prefs.editorPreviewTabsEnabled ?? true,
-    order: prefs.ctrlTabOrderMode ?? "mru",
-    confirmTerminal: prefs.askBeforeClosingRunningTerminals ?? true,
+    reusePreview: prefs.editorPreviewTabsEnabled,
+    order: prefs.ctrlTabOrderMode,
+    confirmTerminal: prefs.askBeforeClosingRunningTerminals,
+    confirmPinned: prefs.confirmClosePinnedTab,
   };
 }
 export function makeTab(

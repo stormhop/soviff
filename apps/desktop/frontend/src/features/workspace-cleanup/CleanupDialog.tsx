@@ -1,3 +1,5 @@
+import { currentLanguage } from "../../shared/i18n/language";
+import { msg } from "../../shared/i18n/use-translate";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { SelectField } from "@/components/ui/select";
 import { useEffect, useState } from "react";
@@ -225,13 +227,13 @@ function CleanupTable({ rules }: { rules: boolean }) {
       >
         <header className="flex items-center justify-between gap-4 border-b border-border px-4 py-3">
           <DialogTitle size="compact">
-            {rules ? "Preview cleanup" : "Clean up workspaces"}
+            {rules ? msg("Preview cleanup") : msg("Clean up workspaces")}
           </DialogTitle>
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Refresh"
+              aria-label={msg("Refresh")}
               disabled={refreshing}
               aria-busy={refreshing}
               onClick={() => void refresh()}
@@ -241,7 +243,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label="Close"
+              aria-label={msg("Close")}
               onClick={closeCleanup}
             >
               <X size={16} />
@@ -252,20 +254,20 @@ function CleanupTable({ rules }: { rules: boolean }) {
           <label>
             <Search size={15} />
             <input
-              aria-label="Search workspaces"
-              placeholder="Search name, repo, branch, path, host"
+              aria-label={msg("Search workspaces")}
+              placeholder={msg("Search name, repo, branch, path, host")}
               value={term}
               onChange={(e) => setTerm(e.target.value)}
             />
           </label>
           <SelectField
-            aria-label="Add filter"
+            aria-label={msg("Add filter")}
             value=""
             onValueChange={(value) => setActive({ ...active, [value]: 1 })}
             size="xs"
             options={[
-              { value: "", label: "+ Filters" },
-              ...filters.filter((f) => !(f in active)).map((f) => ({ value: f, label: f })),
+              { value: "", label: msg("+ Filters") },
+              ...filters.filter((f) => !(f in active)).map((f) => ({ value: f, label: msg(f) })),
             ]}
           />
           <Button
@@ -274,7 +276,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
             disabled={!!scan || query.isFetching || !all.length}
             onClick={() => void measure()}
           >
-            {scan || "Scan workspace sizes"}
+            {scan || msg("Scan workspace sizes")}
           </Button>
           {Object.keys(active).map((f) => (
             <span className="hk-filter" key={f}>
@@ -291,7 +293,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
                 />
               )}
               <button
-                aria-label={"Remove " + f}
+                aria-label={msg("Remove ") + f}
                 onClick={() =>
                   setActive((a) =>
                     Object.fromEntries(
@@ -314,7 +316,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
           <div className="flex h-10 shrink-0 items-center gap-2.5 border-b border-border bg-muted/25 px-4">
             <Checkbox
               id="cleanup-select-all"
-              aria-label="Select visible workspaces"
+              aria-label={msg("Select visible workspaces")}
               disabled={!rows.length}
               checked={
                 rows.length > 0 &&
@@ -332,18 +334,16 @@ function CleanupTable({ rules }: { rules: boolean }) {
             <label
               htmlFor="cleanup-select-all"
               className="flex-1 text-xs font-medium"
-            >
-              Select all {rows.length} workspaces
-            </label>
+            >{msg("Select all ")}{rows.length}{msg(" workspaces")}</label>
             <SelectField
-              aria-label="Sort workspaces"
+              aria-label={msg("Sort workspaces")}
               value={sort.column}
               onValueChange={(value) => setSort({ column: Number(value), order: sort.order })}
               size="xs"
-              options={columns.map((col, i) => ({ value: i, label: col }))}
+              options={columns.map((col, i) => ({ value: i, label: msg(col) }))}
             />
             <button
-              aria-label="Reverse sort order"
+              aria-label={msg("Reverse sort order")}
               onClick={() => setSort({ ...sort, order: -sort.order })}
             >
               {sort.order === 1 ? "↑" : "↓"}
@@ -372,7 +372,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
                       <Lock size={14} />
                     ) : (
                       <Checkbox
-                        aria-label={"Select " + r.workspace.displayName}
+                        aria-label={msg("Select ") + r.workspace.displayName}
                         checked={ids.includes(id)}
                         onCheckedChange={(checked) =>
                           setSelected((prev) =>
@@ -402,16 +402,16 @@ function CleanupTable({ rules }: { rules: boolean }) {
                       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
                         {columns.slice(2).map((col, i) => (
                           <div className="contents" key={col}>
-                            <dt className="text-muted-foreground">{col}</dt>
+                            <dt className="text-muted-foreground">{msg(col)}</dt>
                             <dd>
                               {i === 3
                                 ? new Date(
                                     String(valuesForRow[5]),
-                                  ).toLocaleDateString()
+                                  ).toLocaleDateString(currentLanguage())
                                 : i === 4
                                   ? sizes[id] == null
                                     ? "—"
-                                    : Math.ceil(sizes[id] / 1024) + " KB"
+                                    : Math.ceil(sizes[id] / 1024) + msg(" KB")
                                   : valuesForRow[i + 2]}
                             </dd>
                           </div>
@@ -430,13 +430,13 @@ function CleanupTable({ rules }: { rules: boolean }) {
                             .catch((e) => setError(String(e)))
                         }
                       >
-                        Restore
+                        {msg("Restore")}
                       </Button>
                     )}
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      aria-label={"Details for " + r.workspace.displayName}
+                      aria-label={msg("Details for ") + r.workspace.displayName}
                       aria-expanded={expanded === id}
                       onClick={() =>
                         setExpanded(expanded === id ? undefined : id)
@@ -452,8 +452,8 @@ function CleanupTable({ rules }: { rules: boolean }) {
           {!rows.length && (
             <p className="px-4 py-8 text-center text-sm text-muted-foreground">
               {query.isFetching
-                ? "Loading workspaces…"
-                : "No matching workspaces"}
+                ? msg("Loading workspaces…")
+                : msg("No matching workspaces")}
             </p>
           )}
         </div>
@@ -462,16 +462,13 @@ function CleanupTable({ rules }: { rules: boolean }) {
         )}
         <DialogFooter variant="bar" className="items-center sm:justify-between">
           <span className="mr-auto text-sm text-muted-foreground">
-            {ids.length} selected
-          </span>
+            {ids.length}{msg(" selected")}</span>
 
           <Button
             variant="destructive"
             disabled={query.isFetching || !ids.length}
             onClick={() => openCleanup("delete", ids)}
-          >
-            Delete {ids.length || ""} selected
-          </Button>
+          >{msg("Delete ")}{ids.length || ""}{msg(" selected")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -2,9 +2,8 @@
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  overflow-x: auto;
-  scrollbar-width: none;
+  overflow: clip;
+  overflow-clip-margin: 3px;
   padding: 0 12px;
   gap: 16px;
   white-space: nowrap;
@@ -13,51 +12,79 @@
   color: var(--muted-foreground);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
+  -webkit-user-select: none;
+  user-select: none;
 }
-:is(.shell-status > div, .shell-status > div > span, .shell-status button) {
+:is(.shell-status-usage, .shell-status-right, .shell-status-scroll, .shell-status-segments) {
   display: flex;
   align-items: center;
 }
-.shell-status > div {
+.shell-status-right {
+  min-width: 0;
+  align-self: stretch;
+  margin-left: auto;
   gap: 12px;
 }
-.shell-status > div > span:empty {
+.shell-status-scroll {
+  min-width: 0;
+  align-self: stretch;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-inline: -4px;
+}
+.shell-status-segments {
+  flex: none;
+  gap: 12px;
+  padding-inline: 4px;
+}
+:is(.shell-status-usage, .shell-status-right, .shell-status-segments) > span {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+:is(.shell-status-usage, .shell-status-right, .shell-status-segments) > span:empty,
+.shell-status-scroll:not(:has(.shell-status-segments > span:not(:empty))),
+.shell-status-right:not(:has(span:not(:empty))) {
   display: none;
 }
-.shell-status button {
+.shell-status-usage button {
   gap: 6px;
   padding: 2px 4px;
   border-radius: 4px;
   white-space: nowrap;
 }
-.shell-status .status-attention {
-  height: 18px;
-  border-radius: 999px;
-  padding: 0 6px;
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
-  font-size: 0.6875rem;
-}
 .status-agent-icon {
   width: 12px;
   height: 12px;
 }
-.shell-status button:hover,
-.hk-status-panel button:hover {
+.shell-status-usage button:hover {
   background: var(--accent);
   color: var(--foreground);
 }
-.hk-status-panel {
-  padding: 12px;
-  min-width: 200px;
-  max-width: 80vw;
-  max-height: 65vh;
-  overflow: auto;
-  font-size: 0.75rem;
+.resource-manager-tabs [role="tab"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: currentColor;
+  opacity: 1;
+  transition: none;
 }
-:is(.hk-status-panel h3, .usage-details strong) {
+.resource-manager-tabs [role="tab"]:not([aria-selected="true"])::after {
+  display: none;
+}
+.resource-manager-tabs [role="tab"]:focus {
+  outline: none;
+  box-shadow: none;
+}
+.resource-manager-tabs[data-keyboard-focus="true"] [role="tab"]:focus-visible {
+  border-radius: 4px;
+  outline: 1px solid var(--ring);
+  outline-offset: -2px;
+}
+.usage-details strong {
   font-weight: 600;
 }
-.hk-status-panel h3,
 .usage-details {
   margin-bottom: 6px;
 }
@@ -70,26 +97,6 @@
   align-items: center;
   gap: 6px;
   font-variant-numeric: tabular-nums;
-}
-.hk-status-panel button {
-  display: block;
-  padding: 4px 8px;
-  border-radius: 4px;
-}
-.hk-status-panel button[aria-pressed="true"] {
-  background: var(--accent);
-}
-.hk-proc {
-  display: grid;
-  grid-template-columns: minmax(130px, 1fr) 48px 58px auto;
-  align-items: center;
-  gap: 8px;
-  border-bottom: 1px solid var(--border);
-  padding-block: 4px;
-}
-.hk-proc small {
-  display: block;
-  color: var(--muted-foreground);
 }
 .hk-usage-track {
   display: inline-flex;
@@ -117,11 +124,6 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
-.hk-status-panel h4 {
-  margin-top: 8px;
-  font-weight: 600;
-}
-
 .shell-status .usage-roster-trigger {
   display: inline-flex;
   align-items: center;
@@ -132,9 +134,15 @@
   font-variant-numeric: tabular-nums;
 }
 
-.shell-status > div:first-child {
+.shell-status-usage {
   min-width: 0;
   flex: 1 1 0%;
+  gap: 12px;
+  overflow: clip;
+  overflow-clip-margin: 3px;
+}
+.shell-status-usage:has(.usage-footer-slot) {
+  min-width: 48px;
 }
 .usage-footer-slot {
   position: relative;

@@ -1,3 +1,4 @@
+import { msg } from "../../../shared/i18n/use-translate";
 import {
   Fragment,
   useEffect,
@@ -147,10 +148,10 @@ export function PaletteSurface({
       title={title}
       description={
         jump
-          ? "Search chats, terminals, workspaces, tasks, settings, and actions"
+          ? msg("Search chats, terminals, workspaces, tasks, settings, and actions")
           : kind === "quick"
-            ? "Search for a file to open"
-            : "Search for a command to run..."
+            ? msg("Search for a file to open")
+            : msg("Search for a command to run...")
       }
       surface={jump ? "palette" : "default"}
       shouldFilter={false}
@@ -204,7 +205,7 @@ export function PaletteSurface({
               <Fragment key={row.id}>
                 {row.heading && (
                   <h3 className="mx-0.5 px-3 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">
-                    {row.heading}
+                    {msg(row.heading)}
                   </h3>
                 )}
                 <button

@@ -1,4 +1,3 @@
-import { ShellTitlebar } from "../../app-shell/ui/ShellChrome";
 import type { ShellColumn } from "../../app-shell/ui/AppShell";
 import { WorkspaceSidebar } from "./WorkspaceSidebar";
 import "./workspace-list.css";
@@ -16,7 +15,7 @@ export function buildSidebarColumn(props: SidebarProps): ShellColumn {
     minWidth: 220,
     maxWidth: 500,
     onResize: props.onResize,
-    toolbar: <ShellTitlebar />,
+    toolbar: null,
     body: <WorkspaceSidebar />,
   };
 }

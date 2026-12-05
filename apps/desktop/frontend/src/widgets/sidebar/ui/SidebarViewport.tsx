@@ -17,11 +17,12 @@ export function SidebarViewport({
   render,
 }: {
   rows: Row[];
-  focus: { id: string };
+  focus: { id: string; reveal?: boolean };
   render: (row: Row) => ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const restore = useRef(savedAnchor);
+  const revealAnimation = useRef<Animation | null>(null);
   const scrollTarget = useRef<number | null>(null);
   const sticky = useRef(-1);
   const large = rows.length > 50;
@@ -58,7 +59,7 @@ export function SidebarViewport({
   useLayoutEffect(() => {
     const anchor = restore.current;
     const element = ref.current;
-    if (!element || !anchor || !element.clientHeight) return;
+    if (focus.id || !element || !anchor || !element.clientHeight) return;
     const index = rows.findIndex((row) => row.key === anchor.key);
     if (index < 0) return;
     restore.current = undefined;
@@ -71,21 +72,44 @@ export function SidebarViewport({
         element.scrollTop +=
           row.getBoundingClientRect().top - element.getBoundingClientRect().top + anchor.offset;
     }
-  }, [large, rows, virtual]);
+  }, [focus.id, large, rows, virtual]);
+  useLayoutEffect(() => () => revealAnimation.current?.cancel(), []);
   const last = useRef<typeof focus | null>(null);
   useLayoutEffect(() => {
     if (!focus.id) {
       last.current = null;
       return;
     }
-    if (last.current === focus || active < 0) return;
-    last.current = focus;
-    if (large) virtual.scrollToIndex(active, { align: "auto" });
-    const card = ref.current?.querySelector<HTMLElement>(
+    const element = ref.current;
+    if (last.current === focus || active < 0 || !element?.clientHeight) return;
+    if (large && !focus.reveal) virtual.scrollToIndex(active, { align: "auto" });
+    const card = element.querySelector<HTMLElement>(
       '[data-row="' + CSS.escape(focus.id) + '"] [data-card]',
     );
-    if (!large) card?.scrollIntoView({ block: "nearest" });
-    card?.focus({ preventScroll: true });
+    if (!card) return;
+    last.current = focus;
+    restore.current = undefined;
+    if (focus.reveal) {
+      const surface = card.closest<HTMLElement>(".ws-card") ?? card;
+      const viewport = element.getBoundingClientRect();
+      const bounds = surface.getBoundingClientRect();
+      const header = element.querySelector<HTMLElement>(".ws-sticky, [data-sticky-section]");
+      const top = viewport.top + (header?.getBoundingClientRect().height ?? 0);
+      if (bounds.top < top || bounds.bottom > viewport.bottom) {
+        if (large) virtual.scrollToIndex(active, { align: "center" });
+        else element.scrollTop += bounds.top < top ? bounds.top - top : bounds.bottom - viewport.bottom;
+      }
+      revealAnimation.current?.cancel();
+      const glow = "inset 0 0 0 2px var(--terminal-pane-locate)";
+      revealAnimation.current = surface.animate(
+        [glow, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? glow : "none"]
+          .map((boxShadow) => ({ boxShadow })),
+        { id: "reveal-current-workspace", duration: 1500, easing: "ease-out" },
+      );
+      return;
+    }
+    if (!large) card.scrollIntoView({ block: "nearest" });
+    card.focus({ preventScroll: true });
   }, [active, focus, large, virtual]);
   return (
     <div
@@ -126,6 +150,7 @@ export function SidebarViewport({
                   ref={virtual.measureElement}
                   data-index={item.index}
                   data-row={row.key}
+                  data-sticky-section={pinned || undefined}
                   style={
                     pinned
                       ? { position: "sticky", top: 0, zIndex: 1 }

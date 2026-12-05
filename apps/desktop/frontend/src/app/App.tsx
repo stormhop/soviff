@@ -1,8 +1,10 @@
-import { ShellTitlebar } from "../widgets/app-shell/ui/ShellChrome";
+import { useLanguage } from "../shared/i18n/language";
+import { TitlebarSpacer } from "../widgets/app-shell/ui/ShellChrome";
 import {useProjectsStore} from "../entities/project/model/projects-store";
 import {ProjectAdmission} from "../pages/onboarding/ProjectAdmission";
 import {ActivityPage} from "../pages/activity/ActivityPage";
-import {DashboardPage,WorkspaceBoard} from "../pages/dashboard/DashboardPage";
+import {DashboardPage} from "../pages/dashboard/DashboardPage";
+import {WorkspaceBoard} from "../pages/dashboard/WorkspaceBoard";
 import {useActivityNavigation} from "../pages/activity/use-activity-navigation";
 import { CleanupDialogs } from "../features/workspace-cleanup/CleanupDialog";
 import { AutomationsPage } from "../pages/automations/AutomationsPage";
@@ -27,18 +29,20 @@ function dismissToast(id: string) {
 }
 
 function AppRoot() {
+  useLanguage();
   const screen = useRouterStore((s) => s.route.screen);
   const frameMode = useSettingsStore((s) => s.settings.frameMode);
   const codeFontSize = useSettingsStore((s) => s.settings.codeFontSize);
   const undoToasts = useWorkspaceStore((s) => s.undoToasts);
   const toast = useWorkspaceStore((s) => s.toast);
+  const workspaceBoardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen);
 
   useActivityNavigation();
   const dashboardEnabled=useSettingsStore(s=>s.settings.agentDashboard);
   const emptyCatalog=useProjectsStore(s=>s.loaded && s.ids.length===0);
-  const welcomeColumns = useWelcomeColumns();
   const settingsColumns = useSettingsPageColumns();
   const agentColumns = useWorkspaceColumns();
+  const welcomeColumns = useWelcomeColumns(agentColumns[0]);
 
   const page = screen === "tasks" ? <Tasks />
     : screen === "automations" ? <AutomationsPage />
@@ -46,7 +50,7 @@ function AppRoot() {
     : screen === "workspace-board" ? <WorkspaceBoard />
     : screen === "dashboard" ? (dashboardEnabled ? <DashboardPage /> : <WorkspaceBoard />) : null;
   const columns = page
-    ? [...agentColumns, { id: screen, kind: "main" as const, toolbar: <>{agentColumns[0]?.open === false && <ShellTitlebar />}</>, body: page }]
+    ? [...agentColumns, { id: screen, kind: "main" as const, toolbar: <>{agentColumns[0]?.open === false && <TitlebarSpacer />}</>, body: page }]
     : screen === "welcome" || (screen === "workspaces" && emptyCatalog) ? welcomeColumns
     : screen === "settings" ? settingsColumns : agentColumns;
 
@@ -56,10 +60,13 @@ function AppRoot() {
   return (
     <AppShell
       columns={columns}
+      showPageTitlebarContent={screen !== "settings"}
       frame={frameMode}
       codeFontSize={codeFontSize}
       toasts={[...undoToasts, ...toastItems]}
       onDismissToast={dismissToast}
+      mainOverlay={workspaceBoardOpen && <WorkspaceBoard />}
+      dismissMainOverlay={() => useWorkspaceStore.getState().setWorkspaceBoardOpen(false)}
       overlays={
         <>
           <CommandPalette />

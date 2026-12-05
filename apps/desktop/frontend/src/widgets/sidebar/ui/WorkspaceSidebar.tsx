@@ -1,3 +1,5 @@
+import { useLanguage } from "../../../shared/i18n/language";
+import { msg } from "../../../shared/i18n/use-translate";
 import { SidebarProject } from "./SidebarProject";
 import { useProvidersQuery } from "../../../shared/api/query-client";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
@@ -23,7 +25,6 @@ import {
   SlidersHorizontal,
   Folder,
   Plus,
-  FolderPlus,
   Check as CheckIcon,
   X as FailedIcon,
   Clock3,
@@ -35,10 +36,11 @@ import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-s
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import { loadLayout, useTabsStore } from "../../../entities/workspace-layout/model/tabs-store";
 import type { Workspace } from "../../../entities/workspace/model/generated-workspace";
-import { showAdmission } from "../../../pages/onboarding/admission";
+import { workspaceStatusDefinitions } from "../../../entities/workspace/model/workspace-statuses";
+import { AddProjectMenu } from "./AddProjectMenu";
 import { updateProject, updateWorkspace } from "../../../shared/api/workspaces";
 import { commandRegistry, runCommand } from "../../../shared/commands/app-commands";
-import { useRouterStore } from "../../../shared/router/hash-router";
+import { routedThreadId, useRouterStore } from "../../../shared/router/hash-router";
 import { useUnread } from "../../../shared/api/activity";
 import { Hint } from "../../../shared/ui/Hint";
 import { SidebarNav, SidebarToolbar } from "./SidebarNavigation";
@@ -59,6 +61,8 @@ import {
   buildSidebarRows,
   compareWorkspaces,
   defaultFilters,
+  groupingOptions,
+  workspaceGroup,
   selectRange,
   visibilityOptions,
   type Collapse,
@@ -72,10 +76,10 @@ import { SidebarViewport } from "./SidebarViewport";
 function shortAge(stamp: string, now: number) {
   const minutes = Math.floor((now - Date.parse(stamp)) / 60000);
   if (!Number.isFinite(minutes)) return "";
-  if (minutes < 1) return "now";
-  if (minutes < 60) return minutes + "m";
-  if (minutes < 1440) return Math.floor(minutes / 60) + "h";
-  return Math.floor(minutes / 1440) + "d";
+  if (minutes < 1) return msg("now");
+  if (minutes < 60) return minutes + msg("m");
+  if (minutes < 1440) return Math.floor(minutes / 60) + msg("h");
+  return Math.floor(minutes / 1440) + msg("d");
 }
 
 function usePreference<T>(key: string, initial: T) {
@@ -144,6 +148,7 @@ const createWorkspace = () => runCommand("new-workspace");
 const slotLabels: Record<string, string> = { branch: "Branch", diff: "Changed lines", status: "Status", links: "Linked items", comment: "Comment", chats: "Chats" };
 const slotsDefault = ["branch", "diff", "status", "links", "comment", "chats"];
 export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
+  const language = useLanguage();
   const workers = useWorkers();
   const { data: agents } = useProvidersQuery();
   const cacheTtl=useSettingsStore(s=>s.settings.promptCacheTimerEnabled?s.settings.promptCacheTtlMs:0);
@@ -162,17 +167,32 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
   const route = useRouterStore((s) => s.route);
   const currentThread = useThreadsStore((s) => s.activeThreadId);
   const activeRepo = useWorkspaceStore((s) => s.activeRepo);
-  const current =
-    (route.screen === "workspaces" && route.workspaceId) ||
-    threads[currentThread]?.workspaceId ||
-    Object.values(catalog).find((w) => w.isMain && w.path === activeRepo)?.id ||
-    "";
+  const linkedThreadId = routedThreadId(route);
+  const current = route.screen === "workspaces"
+    ? route.workspaceId ||
+      (linkedThreadId && threads[linkedThreadId]?.workspaceId) ||
+      Object.values(catalog).find((w) => w.isMain && w.path === activeRepo)?.id ||
+      ""
+    : "";
+  const currentWorkspace = catalog[current];
+  const currentProject = currentWorkspace && projectMap[currentWorkspace.projectId];
+  const revealUnavailable = route.screen !== "workspaces" ? msg("This page has no workspace to reveal")
+    : !currentWorkspace ? msg("No workspace is open")
+    : currentWorkspace.isArchived ? msg("The current workspace is archived")
+    : !currentProject || currentProject.hiddenAt ? msg("The current project is hidden")
+    : undefined;
   const projects = useMemo(() => Object.values(projectMap), [projectMap]);
+  const customStatuses = useSettingsStore((s) => s.settings.workspaceStatuses);
+  const boardStatuses = useSettingsStore((s) => s.settings.workspaceBoardStatuses);
+  const statuses = useMemo(() => workspaceStatusDefinitions(
+    { workspaceStatuses: customStatuses, workspaceBoardStatuses: boardStatuses },
+    Object.values(catalog).map((w) => w.workspaceStatus),
+  ).filter((status) => !status.hidden), [boardStatuses, catalog, customStatuses]);
   const [filters, setFilters] = usePreference<Filters>("filters", defaultFilters);
   const [collapse, setCollapse] = usePreference<Collapse>("collapse", { sleeping: true });
   const [slots, setSlots] = usePreference("slots", slotsDefault);
   const [selection, setSelection] = useState<string[]>([]);
-  const [focus, setFocus] = useState({ id: "" });
+  const [focus, setFocus] = useState<{ id: string; reveal?: boolean }>({ id: "" });
   const anchor = useRef("");
   const [rename, setRename] = useState("");
   const [details, setDetails] = useState("");
@@ -202,8 +222,9 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
             filters,
             collapse,
             openChats,
+            statuses,
           ).filter((r) => r.key !== "projects"),
-    [projects, catalog, catalogLoaded, threads, filters, collapse, openChats],
+    [projects, catalog, catalogLoaded, threads, filters, collapse, openChats, statuses],
   );
   const order = useMemo(() => rows.filter((r) => r.type === "workspace").map((r) => r.key), [rows]);
   const sortable = useMemo(
@@ -226,6 +247,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
           ...projects.map((p) => p.id),
           ...projects.flatMap(p => p.projectGroupId ? ["group:" + p.projectGroupId] : []),
           ...Object.keys(catalog).map((id) => "children:" + id),
+          ...Object.values(catalog).map((w) => workspaceGroup(w, filters.group, statuses).key).filter(Boolean),
         ].map((k) => [k, value]),
       ),
     );
@@ -247,6 +269,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
       !catalog[a].isMain &&
       !catalog[b].isMain &&
       catalog[a].projectId === catalog[b].projectId &&
+      workspaceGroup(catalog[a], filters.group, statuses).key === workspaceGroup(catalog[b], filters.group, statuses).key &&
       catalog[a].parentId === catalog[b].parentId
     ) {
       const sorted = Object.values(catalog)
@@ -264,6 +287,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
         setSelection((prev) => (prev.includes(w.id) ? prev.filter((id) => id !== w.id) : [...prev, w.id]));
         anchor.current = w.id;
       } else {
+        useWorkspaceStore.getState().setWorkspaceBoardOpen(false);
         setSelection([w.id]);
         anchor.current = w.id;
         setFocus({ id: "" });
@@ -275,6 +299,20 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
     },
     [order, threads, openChats],
   );
+  useEffect(() => {
+    function stepWorkspace(event: Event) {
+      const step = (event as CustomEvent<-1 | 1>).detail;
+      if (!order.length || (step !== -1 && step !== 1)) return;
+      const index = route.screen === "workspaces" ? order.indexOf(current) : -1;
+      const next = index === -1
+        ? (step === 1 ? 0 : order.length - 1)
+        : (index + step + order.length) % order.length;
+      select(catalog[order[next]], { shiftKey: false, metaKey: false, ctrlKey: false });
+    }
+
+    window.addEventListener("workspace-sidebar-step", stepWorkspace);
+    return () => window.removeEventListener("workspace-sidebar-step", stepWorkspace);
+  }, [catalog, current, order, route.screen, select]);
   const create = commandRegistry.get("new-workspace") ? createWorkspace : undefined;
   const render = useCallback(
     (row: Row) => {
@@ -287,7 +325,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                 onClick={() => toggle(row.key)}
                 aria-expanded={!(collapse[row.key] ?? row.key === "sleeping")}
               >
-                {row.name}
+                {["pinned", "projects", "sleeping"].includes(row.key) ? msg(row.name) : row.name}
                 <span className="pointer-events-none flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground">
                   <ChevronDown
                     className={
@@ -321,7 +359,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
           );
         }
         case "empty":
-          return <div className="ws-empty">{row.name}</div>;
+          return <div className="ws-empty">{msg(row.name)}</div>;
         case "workspace": {
           const w = row.workspace;
           const showBranchAsName =
@@ -335,21 +373,22 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
               id={w.id}
               disabled={!!rename || w.isMain || (!!filters.sort && filters.sort !== "manual")}
             >
-              <div
-                className="ws-card"
-                data-worktree-card-active={
-                  current === w.id && route.screen === "workspaces" ? "primary" : undefined
-                }
-                data-worktree-card-selected={selection.includes(w.id) || undefined}
-                style={{ marginInlineStart: 7 + Math.min(row.depth, 4) * 10 }}
+              <WorkspaceMenu
+                workspace={w}
+                selected={selection}
+                agents={agents}
+                select={() => {
+                  if (!selection.includes(w.id)) setSelection([w.id]);
+                }}
+                edit={() => setDetails(w.id)}
               >
-                <WorkspaceMenu
-                  workspace={w}
-                  selected={selection}
-                  select={() => {
-                    if (!selection.includes(w.id)) setSelection([w.id]);
-                  }}
-                  edit={() => setDetails(w.id)}
+                <div
+                  className="ws-card"
+                  data-worktree-card-active={
+                    current === w.id && route.screen === "workspaces" ? "primary" : undefined
+                  }
+                  data-worktree-card-selected={selection.includes(w.id) || undefined}
+                  style={{ marginInlineStart: 7 + Math.min(row.depth, 4) * 10 }}
                 >
                   <div
                     data-card={w.id}
@@ -393,7 +432,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                       {rename === w.id ? (
                         <input
                           autoFocus
-                          aria-label="Workspace name"
+                          aria-label={msg("Workspace name")}
                           defaultValue={w.displayName}
                           onFocus={(e) => e.target.select()}
                           onBlur={() => setRename("")}
@@ -421,7 +460,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                       {w.isMain && (
                         <Home
                           size={12}
-                          aria-label="Primary workspace"
+                          aria-label={msg("Primary workspace")}
                           className="shrink-0 text-muted-foreground"
                         />
                       )}
@@ -444,12 +483,13 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                           </code>
                         </>
                       )}
-                      {slots.includes("status") && w.workspaceStatus && <small aria-label={"Workspace status: " + w.workspaceStatus}>{w.workspaceStatus}</small>}
+                      {slots.includes("status") && w.workspaceStatus &&
+                        <small aria-label={msg("Workspace status: ") + w.workspaceStatus}>{statuses.find((status) => status.id === w.workspaceStatus)?.label ?? w.workspaceStatus}</small>}
                       {slots.includes("links") && w.review && (
                         <small aria-label={w.review.state} className="inline-flex items-center gap-0.5">
                           {w.review.provider === "GitLab" ? "!" : "#"}
                           {w.review.number}
-                          {w.review.isDraft && " Draft"}
+                          {w.review.isDraft && msg(" Draft")}
                           {w.review.checks?.failed ? (
                             <>
                               <FailedIcon size={11} className="text-destructive" />
@@ -467,7 +507,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                           type="button"
                           className="inline-flex min-h-4 items-center gap-1 rounded-sm bg-worktree-sidebar-accent px-1 tabular-nums"
                           aria-label={
-                            collapse["children:" + w.id] ? "Show child workspaces" : "Hide child workspaces"
+                            collapse["children:" + w.id] ? msg("Show child workspaces") : msg("Hide child workspaces")
                           }
                           aria-expanded={!collapse["children:" + w.id]}
                           onPointerDown={(e) => e.stopPropagation()}
@@ -498,32 +538,33 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                     </div>
                     {slots.includes("comment") && w.comment && <div className="ws-comment">{w.comment}</div>}
                   </div>
-                </WorkspaceMenu>
-                {slots.includes("chats") && row.threads.length > 0 && (
-                  <div className="ws-chats">
-                    {row.threads.map((thread) => (
-                      <ChatRow
-                        key={thread.id}
-                        thread={thread}
-                        provider={thread.provider || defaultProvider}
-                        agentName={agents?.find((agent) => agent.id === (thread.provider || defaultProvider))?.name}
-                        current={
-                          route.screen === "workspaces" && current === w.id && thread.id === currentThread
-                        }
-                        worker={workerIds.has(thread.id)}
-                        cacheMinutes={cacheTtl && agents?.find(agent=>agent.id===thread.provider)?.kind==="claude" && thread.status==="completed" && thread.lastTurnEndedAt ? Math.max(0,Math.ceil((Date.parse(thread.lastTurnEndedAt)+cacheTtl-now)/60000)) : 0}
-                        age={shortAge(thread.updatedAt, now)}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
+                  {slots.includes("chats") && row.threads.length > 0 && (
+                    <div className="ws-chats">
+                      {row.threads.map((thread) => (
+                        <ChatRow
+                          key={thread.id}
+                          thread={thread}
+                          provider={thread.provider || defaultProvider}
+                          agentName={agents?.find((agent) => agent.id === (thread.provider || defaultProvider))?.name}
+                          current={
+                            route.screen === "workspaces" && current === w.id && thread.id === currentThread
+                          }
+                          worker={workerIds.has(thread.id)}
+                          cacheMinutes={cacheTtl && agents?.find(agent=>agent.id===thread.provider)?.kind==="claude" && thread.status==="completed" && thread.lastTurnEndedAt ? Math.max(0,Math.ceil((Date.parse(thread.lastTurnEndedAt)+cacheTtl-now)/60000)) : 0}
+                          age={shortAge(thread.updatedAt, now)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </WorkspaceMenu>
             </SortRow>
           );
         }
       }
     },
     [
+      language,
       agents,
       defaultProvider,
       cacheTtl,
@@ -542,21 +583,21 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
       selection,
       setFilters,
       slots,
+      statuses,
       toggle,
       workerIds,
     ],
   );
   function reveal() {
-    const workspace = catalog[current];
-    if (!workspace) return;
+    const workspace = currentWorkspace;
+    if (!workspace || revealUnavailable) return;
     if (!order.includes(current)) {
       const project = projectMap[workspace.projectId];
       const query = filters.query.trim().toLowerCase();
       const names = [
         workspace.displayName,
         workspace.branch,
-        project?.displayName,
-        project?.projectGroupName,
+        [project?.displayName, project?.projectGroupName].filter(Boolean).join(" "),
       ];
       setFilters((previous) => ({
         ...previous,
@@ -573,6 +614,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
         const expanded: Collapse = { ...previous, projects: false, [workspace.projectId]: false };
         if (project?.projectGroupId) expanded["group:" + project.projectGroupId] = false;
         if (workspace.isSleeping) expanded.sleeping = false;
+        const group = workspaceGroup(workspace, filters.group, statuses).key;
+        if (group) expanded[group] = false;
         const seen = new Set<string>();
         let member: Workspace | undefined = workspace;
         while (member && !seen.has(member.id)) {
@@ -585,30 +628,30 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
         return expanded;
       });
     }
-    setFocus({ id: current });
+    setFocus({ id: current, reveal: true });
   }
   const activeFilters =
     filters.hidden.length + filters.hiddenProjects.length + Number(!!filters.query.trim());
   return (
     <aside
       className="ws-sidebar flex min-h-0 flex-1 flex-col bg-worktree-sidebar text-worktree-sidebar-foreground"
-      aria-label="Workspace sidebar"
+      aria-label={msg("Workspace sidebar")}
     >
       <SidebarNav />
       <header className="ws-heading">
-        <Hint label={collapse.projects ? "Expand projects" : "Collapse projects"}>
+        <Hint label={collapse.projects ? msg("Expand projects") : msg("Collapse projects")}>
           <button
             className="ws-heading-toggle"
             aria-expanded={!collapse.projects}
             onClick={() => toggle("projects")}
           >
             <ChevronDown size={14} className={collapse.projects ? "-rotate-90" : ""} />
-            Projects
+            {filters.group && filters.group !== "project" ? msg("Workspaces") : msg("Projects")}
           </button>
         </Hint>
-        <Hint label="View activity">
+        <Hint label={msg("View activity")}>
           <button
-            aria-label="Notifications"
+            aria-label={msg("Notifications")}
             aria-pressed={route.screen === "activity"}
             onClick={() =>
               route.screen === "activity"
@@ -622,7 +665,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
         </Hint>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button aria-label="Filter workspace visibility">
+            <button aria-label={msg("Filter workspace visibility")}>
               <SlidersHorizontal size={14} />
               {activeFilters || ""}
             </button>
@@ -630,8 +673,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
           <DropdownMenuContent>
             <div className="border-b border-border p-1.5">
               <input
-                aria-label="Filter workspaces"
-                placeholder="Filter workspaces"
+                aria-label={msg("Filter workspaces")}
+                placeholder={msg("Filter workspaces")}
                 value={filters.query}
                 onKeyDown={(e) => {
                   if (e.key !== "Escape" && e.key !== "Tab") e.stopPropagation();
@@ -640,9 +683,9 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                 className="w-full rounded-md bg-muted px-2 py-1 text-xs outline-none"
               />
             </div>
-            <DropdownMenuLabel>Show</DropdownMenuLabel>
+            <DropdownMenuLabel>{msg("Show")}</DropdownMenuLabel>
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger>Projects</DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger>{msg("Projects")}</DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 {projects.map((p) => (
                   <Check
@@ -674,57 +717,64 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                   })
                 }
               >
-                {visibilityOptions[k]}
+                {msg(visibilityOptions[k])}
               </Check>
             ))}
-            <Item onSelect={() => setFilters(defaultFilters)}>Clear</Item>
+            <Item onSelect={() => setFilters({ ...filters, ...defaultFilters })}>{msg("Clear")}</Item>
             <DropdownMenuSeparator />
-            <Item onSelect={() => foldAll(true)}>Collapse all</Item>
-            <Item onSelect={() => foldAll(false)}>Expand all</Item>
+            <Item onSelect={() => foldAll(true)}>{msg("Collapse all")}</Item>
+            <Item onSelect={() => foldAll(false)}>{msg("Expand all")}</Item>
             <DropdownMenuSeparator />
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger>Show on workspace cards</DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger>{msg("Show on workspace cards")}</DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 {slotsDefault.map(key => <Check key={key} checked={slots.includes(key)} onCheckedChange={enabled => setSlots(current => enabled ? [...new Set([...current,key])] : current.filter(item => item !== key))}>
-                  {slotLabels[key]}
+                  {msg(slotLabels[key])}
                 </Check>)}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-            <DropdownMenuLabel>Sort workspaces</DropdownMenuLabel>
-            {(["manual", "name", "activity"] as const).map((mode) => (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>{msg("Group by")}</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                {(Object.keys(groupingOptions) as (keyof typeof groupingOptions)[]).map((group) => (
+                  <Check
+                    key={group}
+                    checked={(filters.group ?? "project") === group}
+                    onSelect={() => setFilters({ ...filters, group })}
+                  >
+                    {msg(groupingOptions[group])}
+                  </Check>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuLabel>{msg("Sort workspaces")}</DropdownMenuLabel>
+            {(["manual", "name", "activity", "agent"] as const).map((mode) => (
               <Check
                 key={mode}
                 checked={(filters.sort ?? "manual") === mode}
                 onSelect={() => setFilters({ ...filters, sort: mode })}
               >
-                {{ manual: "Manual order", name: "Name", activity: "Last activity" }[mode]}
+                {msg({ manual: "Manual order", name: "Name", activity: "Last activity", agent: "Agent activity" }[mode])}
               </Check>
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        <Hint label="Add project">
-          <button aria-label="Add project" onClick={() => showAdmission()}>
-            <FolderPlus size={14} />
-          </button>
-        </Hint>
+        <AddProjectMenu />
         {create && (
-          <button aria-label="New workspace" onClick={create}>
-            <Plus size={15} />
-          </button>
+          <Hint label={msg("New workspace")}>
+            <button aria-label={msg("New workspace")} onClick={create}>
+              <Plus size={14} strokeWidth={2.25} />
+            </button>
+          </Hint>
         )}
       </header>
-      {current && catalog[current] && !order.includes(current) && !collapse.projects && (
-        <button className="ws-reveal" onClick={reveal}>
-          Reveal current workspace
-        </button>
-      )}
       <DndContext sensors={sensors} onDragEnd={(e) => void drop(e).catch(reportError)}>
         <SortableContext items={sortable}>
           <SidebarViewport rows={rows} focus={focus} render={render} />
         </SortableContext>
         <SidebarDragOverlay />
       </DndContext>
-      <SidebarToolbar reveal={reveal} canReveal={Boolean(current && catalog[current])} />
+      <SidebarToolbar reveal={reveal} revealUnavailable={revealUnavailable} />
       {catalog[details] && (
         <EditWorkspaceDetails key={details} workspace={catalog[details]} close={() => setDetails("")} />
       )}

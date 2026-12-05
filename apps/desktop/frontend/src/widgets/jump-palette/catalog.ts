@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { create } from "zustand";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
@@ -130,7 +131,7 @@ export function catalog() {
       workspace: w.id,
       project: p.id,
       section: "Chats",
-      title: chat.title || "Chat",
+      title: chat.title || msg("Chat"),
       detail: p.displayName + " / " + w.displayName,
       extra: [w.branch, chat.provider].join(" "),
       time: Date.parse(chat.updatedAt),
@@ -153,7 +154,7 @@ export function catalog() {
         project: p.id,
         workspace: w.workspace,
         title: p.displayName,
-        detail: "Project",
+        detail: msg("Project"),
         section: "Projects & Groups",
       });
       if (p.projectGroupId && !groups.has(p.projectGroupId)) {
@@ -163,7 +164,7 @@ export function catalog() {
           project: p.id,
           workspace: w.workspace,
           title: p.projectGroupName || p.projectGroupId,
-          detail: "Project group",
+          detail: msg("Project group"),
           section: "Projects & Groups",
         });
       }

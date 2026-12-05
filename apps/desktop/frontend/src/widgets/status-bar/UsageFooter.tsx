@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { UsageMeter } from "./UsageMeter";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import type { UsageWindow } from "../../shared/api/provider-usage";
@@ -76,7 +77,7 @@ function FooterContents({
   return (
     <>
       <span className="inline-flex items-center gap-3.5 text-muted-foreground">
-        {remaining ? "Remaining" : "Used"}
+        {remaining ? msg("Remaining") : msg("Used")}
         {!detail && (
           <span aria-hidden className="h-3 w-px bg-muted-foreground/60" />
         )}
@@ -89,7 +90,7 @@ function FooterContents({
         >
           <AgentIcon agent={row.id} className="size-3 shrink-0" />
           {!row.top ? (
-            <span aria-label="Usage unavailable">—</span>
+            <span aria-label={msg("Usage unavailable")}>—</span>
           ) : format === "headline" ? (
             <span>
               {quotaPercent(row.top, remaining)}
@@ -197,16 +198,18 @@ export function UsageFooter({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label="Usage"
+          aria-label={msg("Usage")}
           className="usage-roster-trigger"
           data-detailed={detailed}
         >
-          <FooterContents
-            {...props}
-            format={detailed ? layout.format : "headline"}
-            rows={rows.filter((row) => !layout.omitted.includes(row.id))}
-            hidden={layout.omitted.length}
-          />
+          {rows.length ? (
+            <FooterContents
+              {...props}
+              format={detailed ? layout.format : "headline"}
+              rows={rows.filter((row) => !layout.omitted.includes(row.id))}
+              hidden={layout.omitted.length}
+            />
+          ) : msg("Usage")}
         </button>
       </DropdownMenuTrigger>
       <div ref={measure} className="usage-footer-measures" aria-hidden inert>

@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import {
   CaseSensitive,
   GitBranch,
@@ -71,7 +72,7 @@ export function WorkspaceSourceTabs({
         className="min-w-0 flex-1 gap-0"
       >
         <TabsList
-          aria-label="Create from"
+          aria-label={msg("Create from")}
           variant="line"
           size="sm"
           className="justify-start"

@@ -1,5 +1,6 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { chatDisplayTitle } from "../../entities/provider/model/types";
-import { DockToggle, ShellTitlebar } from "../app-shell/ui/ShellChrome";
+import { DockToggle, TitlebarSpacer } from "../app-shell/ui/ShellChrome";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { AgentIcon } from "../../shared/ui/agent-icon";
 import { AgentStateDot } from "../../shared/ui/agent-state-dot";
@@ -67,6 +68,15 @@ type Props = {
   canSplit: boolean;
   canClosePane: boolean;
 };
+function defaultTabLabel(tab: Tab) {
+  if (tab.contentType === "terminal") {
+    const number = /^Terminal (\d+)$/.exec(tab.label)?.[1];
+    if (number) return msg("Terminal {{number}}", { number });
+  }
+  if (tab.contentType === "browser" && tab.label === "Browser") return msg("Browser");
+  return tab.label;
+}
+
 function TabButton({
   tab,
   active,
@@ -74,11 +84,7 @@ function TabButton({
   canSplit,agents,groups,
 }: Pick<Props, "action" | "canSplit" | "agents" | "groups"> & { tab: Tab; active: boolean }) {
   const dirty = useDirty(s => dirtyTabPaths(tab, s).length > 0);
-  const drag = useDraggable({ id: tab.id });
-  const drop = useDroppable({
-    id: "before:" + tab.id,
-    data: { group: tab.groupId, before: tab.id },
-  });
+  const drop = useDroppable({ id: "before:" + tab.id });
   const thread = useThreadsStore((s) =>
     tab.contentType === "agent-session"
       ? s.threadsById[tab.entityId]
@@ -86,8 +92,28 @@ function TabButton({
   );
   const defaultProvider = useSettingsStore(s => s.settings.provider);
   const provider = thread?.provider || tab.agentSessionAgent || defaultProvider;
+  const providerAgent = agents.find((agent) => agent.id === provider);
+  const providerIcon = providerAgent?.name.toLowerCase().includes("antigravity") ? "antigravity" : provider;
   const Icon = tabIcons[tab.contentType],
-    label = tab.customLabel ?? (thread ? chatDisplayTitle(thread.title, agents.find(agent => agent.id === provider)?.name, provider) : tab.generatedLabel ?? tab.label);
+    label = tab.customLabel ?? (thread ? chatDisplayTitle(thread.title, providerAgent?.name, provider) : tab.generatedLabel ?? defaultTabLabel(tab));
+  const contents = (
+    <>
+      {tab.contentType === "agent-session" ? (
+        <>
+          <AgentStateDot status={thread?.status ?? "idle"} />
+          <AgentIcon agent={providerIcon} />
+        </>
+      ) : tab.contentType === "terminal" ? (
+        <span aria-hidden="true" className="font-mono">$</span>
+      ) : <Icon size={14} />}
+      <span className="tab-name">{label}</span>
+      {dirty && <span aria-label={msg("Unsaved changes")}>●</span>}
+      {tab.color && <i style={{ background: tab.color }} />}
+      {thread?.unread && !active && <span aria-label={msg("Unread")}>•</span>}
+      {tab.isPinned && <span aria-label={msg("Pinned")}>•</span>}
+    </>
+  );
+  const drag = useDraggable({ id: tab.id, data: { group: tab.groupId, contents } });
   const [rename, setRename] = useState<string | null>(null);
   const renameInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -103,7 +129,7 @@ function TabButton({
   function item(label: string, op: string, Glyph = X) {
     return (
       <ContextMenuItem onSelect={() => op === "rename" ? setRename(tab.customLabel ?? thread?.title ?? tab.generatedLabel ?? tab.label) : action(op, tab)}>
-        <Glyph className="size-3.5" />{label}
+        <Glyph className="size-3.5" />{msg(label)}
       </ContextMenuItem>
     );
   }
@@ -113,19 +139,21 @@ function TabButton({
         <div
           ref={drop.setNodeRef}
           className="workspace-tab"
+          data-tab-id={tab.id}
           data-kind={tab.contentType}
           data-before={drop.isOver && !drag.isDragging}
           data-active={active}
           data-preview={!!tab.isPreview}
           style={{ opacity: drag.isDragging ? 0.5 : 1 }}
         >
-          {rename !== null ? <Input ref={renameInput} density="compact" aria-label={"Rename tab " + label}
+          {rename !== null ? <Input ref={renameInput} density="compact" aria-label={msg("Rename tab ") + label}
             value={rename} onChange={event => setRename(event.target.value)} onBlur={finishRename}
             onKeyDown={event => {
               if (event.key === "Escape") { event.preventDefault(); setRename(null); }
               if (event.key === "Enter") { event.preventDefault(); finishRename(); }
             }} /> : <button
             ref={drag.setNodeRef}
+            onDragStart={event => event.preventDefault()}
             {...drag.listeners}
             {...drag.attributes}
             role="tab"
@@ -134,18 +162,11 @@ function TabButton({
             onClick={() => action("select", tab)}
             onDoubleClick={() => action("promote", tab)}
           >
-            {tab.contentType === "agent-session" ? <>
-              <AgentStateDot status={thread?.status ?? "idle"} />
-              <AgentIcon agent={provider} />
-            </> : tab.contentType === "terminal" ? <span aria-hidden="true" className="font-mono">$</span> : <Icon size={14} />}
-            <span className="tab-name">{label}</span>
-            {dirty&&<span aria-label="Unsaved changes">●</span>}{tab.color && <i style={{ background: tab.color }} />}
-            {thread?.unread && !active && <span aria-label="Unread">•</span>}
-            {tab.isPinned && <span aria-label="Pinned">•</span>}
+            {contents}
           </button>}
           <button
             className="tab-close"
-            aria-label={"Close " + label}
+            aria-label={msg("Close ") + label}
             onClick={() => action("close", tab)}
           >
             <X size={12} />
@@ -153,7 +174,7 @@ function TabButton({
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent onCloseAutoFocus={event => { if (renameInput.current) event.preventDefault(); }}>
-        {thread && agents.some(a=>a.id!==provider) && <ContextMenuSub><ContextMenuSubTrigger>Hand off to agent</ContextMenuSubTrigger>
+        {thread && agents.some(a=>a.id!==provider) && <ContextMenuSub><ContextMenuSubTrigger>{msg("Hand off to agent")}</ContextMenuSubTrigger>
           <ContextMenuSubContent>{agents.filter(a=>a.id!==provider).map(a=><ContextMenuItem key={a.id} onSelect={()=>action("handoff",tab,a.id)}>{a.name}</ContextMenuItem>)}</ContextMenuSubContent>
         </ContextMenuSub>}
         {item(tab.isPinned ? "Unpin" : "Pin", "pin", Pin)}
@@ -161,9 +182,9 @@ function TabButton({
         {canSplit && item("Split right", "horizontal", Columns2)}
         {canSplit && item("Split down", "vertical", Rows2)}
         {groups.length > 1 && <ContextMenuSub>
-          <ContextMenuSubTrigger>Move to…</ContextMenuSubTrigger>
+          <ContextMenuSubTrigger>{msg("Move to…")}</ContextMenuSubTrigger>
           <ContextMenuSubContent>{groups.map((group, i) => group.id !== tab.groupId &&
-            <ContextMenuItem key={group.id} onSelect={() => action("move", tab, group.id)}>Pane {i + 1}</ContextMenuItem>)}</ContextMenuSubContent>
+            <ContextMenuItem key={group.id} onSelect={() => action("move", tab, group.id)}>{msg("Pane ")}{i + 1}</ContextMenuItem>)}</ContextMenuSubContent>
         </ContextMenuSub>}
         <ContextMenuSeparator />
         {item("Close", "close")}
@@ -173,9 +194,9 @@ function TabButton({
         <ContextMenuSeparator />
         {item("Change Title", "rename", Pencil)}
         <div className="px-2.5 py-1.5">
-          <div className="mb-1.5 text-2xs font-semibold text-muted-foreground">Tab Color</div>
+          <div className="mb-1.5 text-2xs font-semibold text-muted-foreground">{msg("Tab Color")}</div>
           <div className="flex flex-wrap gap-2">{Object.entries(colors).map(([name, value]) => (
-            <ContextMenuItem key={name} aria-label={name} title={name}
+            <ContextMenuItem key={name} aria-label={msg(name)} title={msg(name)}
               className={"relative size-4 min-w-4 rounded-full border p-0 " + (value ? "border-transparent " : "border-muted-foreground/50 ") +
                 ((tab.color ?? "") === value || tab.color === name.toLowerCase() ? "ring-1 ring-foreground/70 ring-offset-1 ring-offset-popover" : "")}
               style={{ backgroundColor: value || undefined }} onSelect={() => action("color", tab, value)}>
@@ -210,10 +231,7 @@ export function TabBar({
   const dockOpen = useWorkspaceStore(s => s.dockOpen);
   const strip = useRef<HTMLDivElement>(null),
     [overflow, setOverflow] = useState(false);
-  const drop = useDroppable({
-    id: "strip:" + group.id,
-    data: { group: group.id },
-  });
+  const drop = useDroppable({ id: "strip:" + group.id });
   useEffect(() => {
     strip.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block: "nearest", inline: "nearest"});
   }, [group.activeTabId]);
@@ -229,14 +247,16 @@ export function TabBar({
   return (
     <div
       className="workspace-tab-bar"
+      data-dismiss-main-overlay=""
       data-split={canClosePane}
       data-focused={focused}
       ref={drop.setNodeRef}
     >
-      {topLeft && !sideOpen && <ShellTitlebar />}
+      {topLeft && !sideOpen && <TitlebarSpacer />}
       {overflow && (
         <button
-          aria-label="Scroll tabs left"
+          className="tab-scroll-button"
+          aria-label={msg("Scroll tabs left")}
           onClick={() => strip.current?.scrollBy(-100, 0)}
         >
           <ChevronLeft size={14} />
@@ -264,7 +284,8 @@ export function TabBar({
       </div>
       {overflow && (
         <button
-          aria-label="Scroll tabs right"
+          className="tab-scroll-button"
+          aria-label={msg("Scroll tabs right")}
           onClick={() => strip.current?.scrollBy(100, 0)}
         >
           <ChevronRight size={14} />
@@ -272,7 +293,7 @@ export function TabBar({
       )}
       <DropdownMenu modal={false} open={showCreate} onOpenChange={onCreate}>
         <DropdownMenuTrigger asChild>
-          <button aria-label="New tab">
+          <button aria-label={msg("New tab")}>
             <Plus size={14} />
           </button>
         </DropdownMenuTrigger>
@@ -280,27 +301,25 @@ export function TabBar({
       </DropdownMenu>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button className="tab-pane-actions" aria-label="Pane actions">
+          <button className="tab-pane-actions" aria-label={msg("Pane actions")}>
             <Ellipsis size={14} />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent>
           {canSplit && (
-            <DropdownMenuItem onSelect={() => action("new-split")}>
-              New split
-            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => action("new-split")}>{msg("New split")}</DropdownMenuItem>
           )}
           <DropdownMenuItem
             disabled={!canClosePane}
             onSelect={() => action("collapse")}
           >
-            Collapse pane
+            {msg("Collapse pane")}
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!canClosePane}
             onSelect={() => action("close-pane")}
           >
-            Close split pane
+            {msg("Close split pane")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

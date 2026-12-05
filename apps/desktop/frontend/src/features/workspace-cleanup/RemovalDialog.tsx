@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -63,13 +64,13 @@ export function RemovalDialog({
       rows.some((r) => r.workspace.id === JSON.parse(key)[0]),
     ),
   );
-  const verb = archive ? "Archive" : "Delete";
+  const verb = archive ? msg("Archive") : msg("Delete");
   const label =
     verb +
     " " +
     (rows.length === 1
       ? rows[0].workspace.displayName
-      : (rows.length || ids.length) + " workspaces") +
+      : (rows.length || ids.length) + msg(" workspaces")) +
     "?";
   const hookFailed = archive && error.includes("Archive script failed");
   async function submit() {
@@ -96,12 +97,12 @@ export function RemovalDialog({
         openCleanup(archive ? "archive" : "delete", result.remaining);
       } else closeCleanup();
       if (result.branches.length)
-        toast("Workspace branches preserved", {
+        toast(msg("Workspace branches preserved"), {
           action: {
             label:
-              "Review " +
+              msg("Review ") +
               result.branches.length +
-              (result.branches.length === 1 ? " Branch" : " Branches"),
+              (result.branches.length === 1 ? msg(" Branch") : msg(" Branches")),
             onClick: () =>
               useCleanupDialog.setState({ branches: result.preserved }),
           },
@@ -133,8 +134,8 @@ export function RemovalDialog({
         <DialogTitle>{label}</DialogTitle>
         <p>
           {archive
-            ? "Remove the worktree folder and keep its branch."
-            : "Remove the worktree folder. Branches with unmerged commits will be kept."}
+            ? msg("Remove the worktree folder and keep its branch.")
+            : msg("Remove the worktree folder. Branches with unmerged commits will be kept.")}
         </p>
         <div className="hk-loss-list">
           {rows.map((r) => (
@@ -143,20 +144,17 @@ export function RemovalDialog({
                 {rows.length > 1 ? r.workspace.displayName : r.workspace.branch}
               </strong>
               {!!r.changes?.length && (
-                <div>
-                  Uncommitted changes <b>{r.changes.length}</b>
+                <div>{msg("Uncommitted changes ")}<b>{r.changes.length}</b>
                   {details && <pre>{r.changes.join("\n")}</pre>}
                 </div>
               )}
               {!!r.ignored?.length && (
-                <div>
-                  Local-only files will be deleted
-                  <pre>{r.ignored.join("\n")}</pre>
+                <div>{msg("Local-only files will be deleted")}<pre>{r.ignored.join("\n")}</pre>
                 </div>
               )}
-              {!!r.ahead && <div>Unpushed commits: {r.ahead}</div>}
+              {!!r.ahead && <div>{msg("Unpushed commits: ")}{r.ahead}</div>}
               {!!r.submodules?.length && (
-                <div>Submodules: {r.submodules.join(", ")}</div>
+                <div>{msg("Submodules: ")}{r.submodules.join(", ")}</div>
               )}
               {r.blockers?.map((b) => (
                 <div key={b}>{b}</div>
@@ -167,7 +165,7 @@ export function RemovalDialog({
         </div>
         {rows.some((r) => r.changes?.length) && (
           <button onClick={() => setDetails(!details)}>
-            {details ? "Hide details" : "Show details"}
+            {details ? msg("Hide details") : msg("Show details")}
           </button>
         )}
         {!archive && rows.some((r) => r.children.length) && (
@@ -175,16 +173,14 @@ export function RemovalDialog({
             <Checkbox
               checked={!children}
               onCheckedChange={() => setChildren(!children)}
-            />{" "}
-            Keep children
-          </label>
+            />{" "}{msg("Keep children")}</label>
         )}
         <p>
           {archive || !settings.deleteWorkspaceChats
-            ? "Chats are kept in history."
-            : "Chats will also be deleted."}
+            ? msg("Chats are kept in history.")
+            : msg("Chats will also be deleted.")}
         </p>
-        {unsaved && <p role="alert">Unsaved editor buffer</p>}
+        {unsaved && <p role="alert">{msg("Unsaved editor buffer")}</p>}
         {(error || preview.error) && (
           <p role="alert">{error || String(preview.error)}</p>
         )}
@@ -195,7 +191,7 @@ export function RemovalDialog({
             disabled={busy}
             onClick={closeCleanup}
           >
-            Cancel
+            {msg("Cancel")}
           </Button>
           <div className="inline-flex">
             <Button
@@ -211,11 +207,11 @@ export function RemovalDialog({
               onClick={() => void submit()}
             >
               {busy
-                ? "Working…"
+                ? msg("Working…")
                 : hookFailed
-                  ? "Archive anyway"
+                  ? msg("Archive anyway")
                   : !archive && force
-                    ? "Force delete"
+                    ? msg("Force delete")
                     : verb}
             </Button>
             {!archive && (
@@ -226,7 +222,7 @@ export function RemovalDialog({
                     size="icon-sm"
                     className="h-auto rounded-l-none border-l border-white/25"
                     disabled={busy}
-                    aria-label="Deletion options"
+                    aria-label={msg("Deletion options")}
                   >
                     <ChevronDown className="size-3.5" />
                   </Button>

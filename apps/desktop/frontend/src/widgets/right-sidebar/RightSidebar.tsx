@@ -1,10 +1,14 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { AgentSessionHistoryIcon } from "./AgentSessionHistoryIcon";
 import { useHostedConnection } from "../../pages/tasks/HostedReviews";
 import { DockToggle } from "../app-shell/ui/ShellChrome";
 import { Hint } from "../../shared/ui/Hint";
 import { useEffect, useRef, useState } from "react";
 import { Check, Files, GitBranch, ListChecks, MoreHorizontal } from "lucide-react";
+import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
+import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
+import { useGitStateQuery } from "../../shared/api/query-client";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -64,6 +68,7 @@ export function RightSidebar({
   base: string;
   connection?: ChecksProps["connection"];
 }) {
+  const workspaceBoardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen);
   const nav = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(350);
   const [position, setPosition] = useState<"top" | "side">(() => read("hunklo.right.position", "top"));
@@ -85,7 +90,21 @@ export function RightSidebar({
     return [...new Set([...valid, ...panels])];
   });
   const workspace = useWorkspacesStore((state) => state.byId[ws]);
+  const project = useProjectsStore((state) => (workspace ? state.byId[workspace.projectId] : undefined));
   const gitWorkspace = workspace?.kind !== "folder";
+  const gitState = useGitStateQuery(repo, gitWorkspace);
+  const currentBranch = gitState.data?.branch || workspace?.branch || "";
+  const baseRef = base || workspace?.comparisonBaseRef || project?.worktreeBaseRef || project?.comparisonBaseRef || "";
+  const defaultBranch = baseRef.replace(/^origin\//, "");
+  const onDefaultBranch = Boolean(
+    currentBranch &&
+      (defaultBranch
+        ? currentBranch === defaultBranch
+        : workspace?.isMain &&
+          (currentBranch === "main" ||
+            currentBranch === "master" ||
+            (gitState.data?.upstreamBranch && currentBranch === gitState.data.upstreamBranch))),
+  );
   const availableOrder = gitWorkspace ? order : order.filter((p) => p === "Explorer" || p === "Sessions");
   const panel = availableOrder.includes(preferredPanel) ? preferredPanel : "Explorer";
   const hosted = useHostedConnection(ws, gitWorkspace && panel === "Checks");
@@ -94,6 +113,7 @@ export function RightSidebar({
   const creationError = workspace?.setupState === "failed" && !workspace.head ? workspace.setupError : "";
   const [revealPath, setRevealPath] = useState("");
   function choose(p: Panel, path = "") {
+    useWorkspaceStore.getState().setWorkspaceBoardOpen(false);
     setRevealPath(path);
     store("hunklo.right.panel", p);
     select(p);
@@ -137,7 +157,7 @@ export function RightSidebar({
         <nav
           ref={nav}
           className={vertical ? "rs-bar rs-bar-side" : "rs-bar"}
-          aria-label="Workspace panels"
+          aria-label={msg("Workspace panels")}
           onContextMenu={(event) =>
             setTarget(
               (event.target as Element).closest<HTMLElement>("[data-panel]")?.dataset.panel as
@@ -148,7 +168,7 @@ export function RightSidebar({
           {visible.map((p) => {
             const Icon = icons[p];
             return (
-              <Hint key={p} label={titles[p]}>
+              <Hint key={p} label={msg(titles[p])}>
                 <button
                   data-panel={p}
                   draggable
@@ -158,7 +178,7 @@ export function RightSidebar({
                     e.preventDefault();
                     move(e.dataTransfer.getData("application/x-panel") as Panel, p);
                   }}
-                  aria-label={p}
+                  aria-label={msg(p)}
                   aria-current={p === panel ? "page" : undefined}
                   aria-pressed={p === panel}
                   onClick={() => choose(p)}
@@ -168,7 +188,7 @@ export function RightSidebar({
                     <span
                       className="rs-check-dot"
                       data-status={checkStatus}
-                      aria-label={checkStatus + " checks"}
+                      aria-label={checkStatus + msg(" checks")}
                     />
                   )}
                 </button>
@@ -178,14 +198,14 @@ export function RightSidebar({
           {overflow.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button aria-label="More panels">
+                <button aria-label={msg("More panels")}>
                   <MoreHorizontal />
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 {overflow.map((p) => (
                   <DropdownMenuItem key={p} onSelect={() => choose(p)}>
-                    {titles[p]}
+                    {msg(titles[p])}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
@@ -201,13 +221,13 @@ export function RightSidebar({
               disabled={visible.indexOf(target) <= 0}
               onSelect={() => move(target, visible[visible.indexOf(target) - 1])}
             >
-              {vertical ? "Move up" : "Move left"}
+              {vertical ? msg("Move up") : msg("Move left")}
             </ContextMenuItem>
             <ContextMenuItem
               disabled={visible.indexOf(target) === visible.length - 1}
               onSelect={() => move(target, visible[visible.indexOf(target) + 1])}
             >
-              {vertical ? "Move down" : "Move right"}
+              {vertical ? msg("Move down") : msg("Move right")}
             </ContextMenuItem>
             <ContextMenuSeparator />
           </>
@@ -218,10 +238,10 @@ export function RightSidebar({
             store("hunklo.right.order", panels);
           }}
         >
-          Reset tab order
+          {msg("Reset tab order")}
         </ContextMenuItem>
         <ContextMenuSeparator />
-        <ContextMenuLabel>Activity Bar Position</ContextMenuLabel>
+        <ContextMenuLabel>{msg("Activity Bar Position")}</ContextMenuLabel>
         {(["top", "side"] as const).map((value) => (
           <ContextMenuItem
             key={value}
@@ -233,43 +253,45 @@ export function RightSidebar({
             }}
           >
             {position === value ? <Check /> : <span className="size-4" />}
-            {value === "top" ? "Top" : "Side"}
+            {value === "top" ? msg("Top") : msg("Side")}
           </ContextMenuItem>
         ))}
       </ContextMenuContent>
     </ContextMenu>
   );
   return (
-    <aside className="right-sidebar" data-position={position} aria-label="Right sidebar">
+    <aside className="right-sidebar" data-position={position} aria-label={msg("Right sidebar")}>
       {!vertical && navBar}
       {vertical && (
-        <div className="rs-side-title">
-          <span>{titles[panel]}</span>
+        <div className="rs-side-title" data-dismiss-main-overlay="">
+          <span>{msg(titles[panel])}</span>
           <DockToggle />
         </div>
       )}
-      {!ws ? (
-        <p>Select a workspace to view {titles[panel].toLowerCase()}.</p>
-      ) : panel !== "Sessions" && creating ? (
-        <p role="status">Creating workspace…</p>
-      ) : panel !== "Sessions" && creationError ? (
-        <p role="alert">{creationError}</p>
-      ) : panel === "Explorer" ? (
-        <Explorer ws={ws} repo={repo} revealPath={revealPath} gitWorkspace={gitWorkspace} />
-      ) : panel === "Source Control" ? (
-        <SourceControl
-          createReview={connection?.create}
-          createLabel={connection?.createLabel}
-          ws={ws}
-          repo={repo}
-          base={base}
-          onReveal={(path) => choose("Explorer", path)}
-        />
-      ) : panel === "Checks" ? (
-        <Checks workspaceId={ws} connection={connection} />
-      ) : (
-        <Sessions ws={ws} />
-      )}
+      <div className="contents" inert={workspaceBoardOpen || undefined}>
+        {!ws ? (
+          <p>{msg("Select a workspace to view ")}{msg(titles[panel]).toLowerCase()}.</p>
+        ) : panel !== "Sessions" && creating ? (
+          <p role="status">{msg("Creating workspace…")}</p>
+        ) : panel !== "Sessions" && creationError ? (
+          <p role="alert">{creationError}</p>
+        ) : panel === "Explorer" ? (
+          <Explorer ws={ws} repo={repo} revealPath={revealPath} gitWorkspace={gitWorkspace} />
+        ) : panel === "Source Control" ? (
+          <SourceControl
+            createReview={connection?.create}
+            createLabel={connection?.createLabel}
+            ws={ws}
+            repo={repo}
+            base={base}
+            onReveal={(path) => choose("Explorer", path)}
+          />
+        ) : panel === "Checks" ? (
+          <Checks workspaceId={ws} connection={connection} onDefaultBranch={onDefaultBranch} />
+        ) : (
+          <Sessions ws={ws} />
+        )}
+      </div>
       {vertical && navBar}
     </aside>
   );

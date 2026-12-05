@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import { t } from "../../shared/i18n/use-translate";
 import { useState } from "react";
 import { ChevronDown, FolderGit2 } from "lucide-react";
@@ -38,24 +39,24 @@ export function ProjectPicker({
         <PopoverTrigger asChild>
           <Button
             type="button"
-            aria-label="Project"
+            aria-label={msg("Project")}
             variant="outline"
             className="w-full justify-start text-foreground"
           >
             <FolderGit2 />
-            {selected?.displayName || "Select project"}
+            {selected?.displayName || msg("Select project")}
             <ChevronDown className="ml-auto" />
           </Button>
         </PopoverTrigger>
         <PopoverContent className="nw-projects">
           <Command shouldFilter={false}>
             <CommandInput
-              placeholder="Search projects"
+              placeholder={msg("Search projects")}
               value={query}
               onValueChange={setQuery}
             />
             <CommandList>
-              <CommandEmpty>No projects match your search.</CommandEmpty>
+              <CommandEmpty>{msg("No projects match your search.")}</CommandEmpty>
               {projects
                 .filter((p) =>
                   (p.displayName + " " + p.path)
@@ -83,7 +84,7 @@ export function ProjectPicker({
                     if (p.kind === "git") choose(p.id);
                     else
                       onError(
-                        "Folder added. Choose a Git repository for a worktree.",
+                        msg("Folder added. Choose a Git repository for a worktree."),
                       );
                   });
                 }}

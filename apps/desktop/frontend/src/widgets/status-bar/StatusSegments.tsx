@@ -1,25 +1,28 @@
-import { openCleanup } from "../../features/workspace-cleanup/cleanup";
+import { msg } from "../../shared/i18n/use-translate";
 import {
   commandRegistry,
   runCommand,
   readCommandContext,
 } from "../../shared/commands";
 import { useEditorCursor } from "../editor/cursor";
-import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
+  CircleAlert,
   Coffee,
   GitCommitHorizontal,
-  MemoryStick,
 } from "lucide-react";
 import { api } from "../../shared/api/client";
-import {
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-} from "../../shared/ui/popover";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "../../shared/ui/dropdown-menu";
 import { useAgents } from "../../shared/api/activity";
 import {
   Tooltip,
@@ -27,183 +30,68 @@ import {
   TooltipContent,
 } from "../../shared/ui/tooltip";
 import { useStatusWorkspace } from "./workspace";
-import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useLayout } from "../../entities/workspace-layout/model/tabs-store";
 
 import { registerStatusSegment } from "../app-shell/ui/registry";
 import { PortsSegment } from "./PortsSegment";
 import { CliUpdatesSegment } from "./CliUpdatesSegment";
+import { ResourceManager } from "./ResourceManager";
 import "./status.css";
-import { confirmAction } from "../../shared/ui/confirm-dialog";
 
-function Panel({
-  label,
-  chip,
-  children,
-  onOpen,
-  preview,
-}: {
-  label: string;
-  chip: ReactNode;
-  children: ReactNode;
-  onOpen?: (v: boolean) => void;
-  preview?: ReactNode;
-}) {
-  const trigger = (
-    <PopoverTrigger asChild>
-      <button aria-label={label}>{chip}</button>
-    </PopoverTrigger>
-  );
-  return (
-    <Popover onOpenChange={onOpen}>
-      {preview ? (
-        <Tooltip delayDuration={100}>
-          <TooltipTrigger asChild>{trigger}</TooltipTrigger>
-          <TooltipContent
-            variant="tab-preview"
-            showArrow={false}
-            side="top"
-            align="start"
-            sideOffset={6}
-          >
-            {preview}
-          </TooltipContent>
-        </Tooltip>
-      ) : (
-        trigger
-      )}
-      <PopoverContent
-        side="top"
-        align="end"
-        className="hk-status-panel"
-        aria-label={label}
-      >
-        {!preview && <h3>{label}</h3>}
-        {children}
-      </PopoverContent>
-    </Popover>
-  );
+const awakeOptions = [
+  { value: "on", get label() { return msg("On"); }, get description() { return msg("Keep this computer awake continuously"); } },
+  { value: "agent", get label() { return msg("While agents work"); }, get description() { return msg("Stay awake while an agent is working"); } },
+  { value: "off", get label() { return msg("Off"); }, get description() { return msg("Allow normal system sleep behavior"); } },
+];
+
+function agentWorking(status: string) {
+  return status === "running" || status === "starting";
 }
+
 function Awake() {
   const mode = useSettingsStore((s) => s.settings.keepComputerAwake);
   const update = useSettingsStore((s) => s.updateSettings);
+  const { data: agents } = useAgents();
+  const active = mode === "on" || (mode === "agent" && agents?.some((agent) => agentWorking(agent.status)));
+  const status = msg(mode === "agent" ? (active ? "Active" : "Idle") : mode === "on" ? "On" : "Off");
+  const label = msg("Keep computer awake");
   return (
-    <Panel
-      label="Keep awake"
-      chip={
-        <>
-          <Coffee size={13} />
-          Keep awake
-        </>
-      }
-    >
-      {["on", "agent", "off"].map((v) => (
-        <button
-          key={v}
-          aria-pressed={mode === v}
-          onClick={() => void update({ keepComputerAwake: v })}
-        >
-          {v === "agent"
-            ? "While agents work"
-            : v === "on"
-              ? "Always on"
-              : "Off"}
-        </button>
-      ))}
-    </Panel>
-  );
-}
-type Proc = {
-  pid: number;
-  parent: number;
-  cpu: number;
-  rss: number;
-  name: string;
-  depth: number;
-  kind?: string;
-  session?: string;
-  workspace?: string;
-};
-function memory(n: number) {
-  return n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : Math.round(n / 1e6) + " MB";
-}
-function Resources() {
-  const [open, setOpen] = useState(false);
-  const [error, setError] = useState("");
-  const workspaces = useWorkspacesStore((s) => s.byId);
-  const q = useQuery({
-    queryKey: ["resources"],
-    queryFn: ({ signal }) =>
-      api<{ cpu: number; rss: number; pressure: string; processes: Proc[] }>(
-        "resources/read",
-        {},
-        signal,
-      ),
-    refetchInterval: (q) => (q.state.error ? 60000 : open ? 2000 : 30000),
-    retry: false,
-  });
-  const d = q.data;
-  const groups: Record<string, Proc[]> = {};
-  for (const p of d?.processes || []) {
-    (groups[p.workspace || ""] ??= []).push(p);
-  }
-  return (
-    <Panel
-      label="Resource Manager"
-      onOpen={setOpen}
-      chip={
-        <>
-          <MemoryStick size={12} />
-          {d ? `CPU ${d.cpu.toFixed(0)}% · ${memory(d.rss)}` : "Resources"}
-        </>
-      }
-    >
-      <button onClick={() => openCleanup()}>Clean up workspaces…</button>
-      {d?.pressure && <p>Memory pressure · {d.pressure}</p>}
-      {Object.entries(groups).map(([id, rows]) => (
-        <section key={id}>
-          <h4>{workspaces[id]?.displayName || id || "Hunklo"}</h4>
-          {rows?.map((p) => (
-            <div
-              key={p.pid}
-              className="hk-proc"
-              style={{ paddingLeft: Math.min(p.depth, 8) * 8 }}
+    <DropdownMenu modal={false}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="inline-flex cursor-pointer items-center rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
+              aria-label={`${label}: ${status}`}
             >
-              <span>
-                {p.kind === "Daemon" ? "ptyd" : p.name}
-                <small>PID {p.pid}</small>
+              <Coffee className={active ? "size-3 text-foreground" : "size-3"} />
+            </button>
+          </DropdownMenuTrigger>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={6}>{label}: {status}</TooltipContent>
+      </Tooltip>
+      <DropdownMenuContent side="top" align="end" sideOffset={8} className="w-64" aria-label={label}>
+        <DropdownMenuLabel className="flex items-center justify-between gap-3">
+          <span>{label}</span>
+          <span className="font-normal text-muted-foreground">{status}</span>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuRadioGroup
+          value={mode}
+          onValueChange={(keepComputerAwake) => void update({ keepComputerAwake })}
+        >
+          {awakeOptions.map(({ value, label, description }) => (
+            <DropdownMenuRadioItem key={value} value={value} className="py-1.5">
+              <span className="flex flex-col">
+                <span>{label}</span>
+                <span className="text-[11px] font-normal text-muted-foreground">{description}</span>
               </span>
-              <span>{p.cpu.toFixed(1)}%</span>
-              <span>{memory(p.rss)}</span>
-              {p.session &&
-                !d?.processes.some(
-                  (x) => x.pid === p.parent && x.session === p.session,
-                ) && (
-                  <button
-                    aria-label={`Kill session ${p.name}`}
-                    onClick={async () => {
-                      if (!(await confirmAction({ title: `Kill ${p.name} session?`, confirmLabel: "Kill", destructive: true }))) return;
-                      try {
-                        await api("resources/end", {
-                          id: p.session,
-                          action: p.kind,
-                          offset: p.pid,
-                        });
-                        await q.refetch();
-                      } catch (e) {
-                        setError(String(e));
-                      }
-                    }}
-                  >
-                    Kill session
-                  </button>
-                )}
-            </div>
+            </DropdownMenuRadioItem>
           ))}
-        </section>
-      ))}
-      {(error || q.error) && <p role="alert">{error || String(q.error)}</p>}
-    </Panel>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 function Blame() {
@@ -223,42 +111,57 @@ function Blame() {
     enabled: !!ws && !!path,
   });
   return path && q.data ? (
-    <>
-      <GitCommitHorizontal size={13} /> {q.data}
-    </>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-muted-foreground">
+          <GitCommitHorizontal className="size-3 shrink-0" />
+          <span className="max-w-64 truncate text-[11px] font-medium">{q.data}</span>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={6}>{msg("Git blame · ")}{q.data}</TooltipContent>
+    </Tooltip>
   ) : null;
 }
 function Counts() {
   const { data: agents } = useAgents();
-  if (!agents) return null;
-  const working = agents.filter(
-    (t) => t.status === "running" || t.status === "starting",
-  ).length;
-  const needsYou = agents.filter((t) => t.status === "waiting_approval").length;
-  const label = (
+  const working = agents?.filter((agent) => agentWorking(agent.status)).length ?? 0;
+  const needsYou = agents?.filter((agent) => agent.status === "waiting_approval").length ?? 0;
+  if (!working && !needsYou) return null;
+  const label = msg("{{v0}} working · {{v1}} needs you", { v0: working, v1: needsYou });
+  const badge = (
     <>
-      <Activity size={12} />
-      {working} working · {needsYou} needs you
+      {needsYou ? <CircleAlert className="size-3 text-status-warning-text" /> : <Activity className="size-3" />}
+      <span className="text-2xs tabular-nums text-foreground">{needsYou || working}</span>
     </>
   );
+  const badgeClass = "inline-flex h-[18px] items-center gap-1 rounded-full bg-foreground/[0.06] px-1.5 text-muted-foreground";
   const command = commandRegistry.get("toggle-agent-dashboard");
-  return command?.enabled?.(readCommandContext()) ? (
-    <button
-      className="status-attention"
-      onClick={() => runCommand("toggle-agent-dashboard")}
-    >
-      {label}
-    </button>
-  ) : (
-    <>{label}</>
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {command?.enabled?.(readCommandContext()) ? (
+          <button
+            type="button"
+            aria-label={msg("Agent Dashboard, {{v0}}", { v0: label })}
+            className={`${badgeClass} cursor-pointer transition-colors hover:bg-foreground/10 hover:text-foreground`}
+            onClick={() => runCommand("toggle-agent-dashboard")}
+          >
+            {badge}
+          </button>
+        ) : (
+          <span aria-label={label} role="img" className={badgeClass}>{badge}</span>
+        )}
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={6}>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 for (const [id, render, side, order] of [
-  ["activity", () => <Counts />, "right", 1],
-  ["ports", () => <PortsSegment />, "right", 2],
-  ["resources", () => <Resources />, "right", 3],
-  ["awake", () => <Awake />, "right", 4],
-  ["blame", () => <Blame />, "right", 5],
-  ["cli-updates", () => <CliUpdatesSegment />, "right", 6],
+  ["awake", () => <Awake />, "right", 1],
+  ["blame", () => <Blame />, "right", 2],
+  ["resources", () => <ResourceManager />, "right", 3],
+  ["ports", () => <PortsSegment />, "right", 4],
+  ["activity", () => <Counts />, "end", 5],
+  ["cli-updates", () => <CliUpdatesSegment />, "end", 6],
 ] as const)
   registerStatusSegment({ id, render, side, order });
