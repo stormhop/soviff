@@ -166,6 +166,7 @@ async function smoke() {
     await archived.getByRole("button", { name: "Close", exact: true }).click();
     await page.goto(preview.url + "/#screen=workspaces&ws=" + primary.id);
     await page.goto(preview.url + "/#screen=workspaces&ws=" + clean.id);
+    await page.locator('[data-worktree-card-active="primary"]').locator('[data-card="' + clean.id + '"]').waitFor();
     await (await findCommand("Delete Worktree")).click();
     let dialog = page.getByRole("dialog", {
       name: "Delete " + clean.displayName + "?",

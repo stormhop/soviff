@@ -5,7 +5,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
-const { openChat, post } = require("./lib/workspace-smoke.cjs");
+const { openChat, openWorkspaceChat, post } = require("./lib/workspace-smoke.cjs");
 
 (async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-agy-"));
@@ -43,6 +43,7 @@ const { openChat, post } = require("./lib/workspace-smoke.cjs");
       `#!${process.execPath}
 if (process.env.AGY_CLI_DISABLE_AUTO_UPDATE !== "true") process.exit(1);
 const profile = process.env.HOME;
+const settings = process.argv[2] === "--settings" ? JSON.parse(process.argv.splice(2, 2)[1]) : null;
 const args = process.argv.slice(2).join(" ");
 if (args === "--version") console.log("1.5.23");
 else if (args === "usage --json") {
@@ -55,6 +56,7 @@ else if (args === "usage --json") {
   setTimeout(() => console.log(JSON.stringify(quota)), 400);
 }
 else if (process.argv[2] === "acp") {
+  if (settings) require("node:assert/strict").deepEqual(settings.trustedWorkspaces, [process.cwd()]);
   process.env.FIXTURE_AGY="1";
   process.argv[2] = profile;
   require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
@@ -72,9 +74,10 @@ if (process.argv[2] === "--version") console.log("codex-cli 0.173.0");
 else if (process.argv[2] === "login") console.log("Logged in");
 else if (process.argv[2] === "app-server") {
   const limits = {rateLimits:{planType:"prolite",primary:{usedPercent:28,windowDurationMins:10080,resetsAt:Math.round(Date.now()/1000)+163.5*3600}}};
+  const models = {data:[{id:"gpt-6.1-terra",model:"gpt-6.1-terra",displayName:"GPT-6.1 Terra",isDefault:true}]};
   require("node:readline").createInterface({input:process.stdin}).on("line", line=>{
     const m=JSON.parse(line);
-    if (m.id!==undefined) console.log(JSON.stringify({id:m.id,result:m.method==="account/rateLimits/read"?limits:m.method==="model/list"?{data:[]}:{}}));
+    if (m.id!==undefined) console.log(JSON.stringify({id:m.id,result:m.method==="account/rateLimits/read"?limits:m.method==="model/list"?models:{}}));
   });
 } else process.exit(1);
 `,
@@ -110,18 +113,25 @@ else if (process.argv[2] === "app-server") {
     });
     page.setDefaultTimeout(15000);
     await post(preview.url, "settings/set", {
-      patch: { themeMode: "dark", checkAgentCliUpdates: false },
+      patch: { themeMode: "dark", uiLanguage: "en", checkAgentCliUpdates: false, provider: "codex" },
     });
     const agents = await post(preview.url, "agent/providers");
     const agent = agents.find((p) => p.id === "antigravity");
+    const codex = agents.find((p) => p.id === "codex");
     assert.ok(agent.ready);
+    assert.ok(codex.ready);
+    const codexModels = await post(preview.url, "agent/models", {
+      agent: { providers: [codex], cwd: repo },
+    });
+    assert.ok(codexModels.models.includes("gpt-6.1-terra"));
     assert.deepEqual(agent.args, ["acp"]);
     assert.equal(
       (await post(preview.url, "settings/agents"))[agent.id],
       "1.5.23",
     );
-    const { composer, route } = await openChat(page, preview.url, repo, {
+    const { composer, route, thread, workspace } = await openChat(page, preview.url, repo, {
       provider: agent.id,
+      model: "large",
       settings: { mode: "ask" },
     });
     await page.goto(preview.url + "/#screen=settings&sec=agents");
@@ -202,8 +212,34 @@ else if (process.argv[2] === "app-server") {
       .getByRole("button", { name: "Reset environment variables" })
       .waitFor();
     await page.goto(route);
-    await page.getByRole("button", { name: "Model", exact: true }).click();
-    await page.getByRole("option", { name: "large", exact: true }).click();
+    const modelButton = page.getByRole("button", { name: "Model", exact: true });
+    await modelButton.click();
+    const largeModel = page.getByRole("option", { name: "Gemini 4 Neon", exact: true });
+    await largeModel.waitFor();
+    assert.equal(await page.getByRole("option", { name: /^More models/ }).count(), 0);
+    assert.equal(await page.getByRole("option", { name: "Orchestrator (Argon)", exact: true }).count(), 1);
+    assert.equal(await page.getByRole("option", { name: "Gemini 4 Hydrogen", exact: true }).count(), 1);
+    assert.equal(await page.getByRole("option", { name: "Claude Sonnet 5.5", exact: true }).count(), 1);
+    await page.screenshot({ path: path.join(shots, "model-picker.png"), animations: "disabled" });
+    const search = page.getByPlaceholder("Search models");
+    await search.fill("GPT-6.1 Terra");
+    await page.getByText("No models match your search.", { exact: true }).waitFor();
+    await search.fill("");
+    await largeModel.waitFor();
+    await page.evaluate(({ repo, id }) => {
+      localStorage.setItem(`agent-draft:${repo}:${id}`, JSON.stringify({
+        prompt: "Review this workspace",
+        route: { provider: "codex", model: "gpt-6.1-terra" },
+      }));
+    }, { repo: thread.repo, id: thread.id });
+    await page.reload();
+    await composer.getByText("Review this workspace", { exact: true }).waitFor();
+    await modelButton.click();
+    assert.match(await modelButton.innerText(), /^Gemini 4 Neon\b/);
+    const effortGroup = page.getByRole("radiogroup", { name: "Reasoning effort" });
+    await effortGroup.getByRole("radio", { name: "Extra high", exact: true }).waitFor();
+    assert.deepEqual(await effortGroup.getByRole("radio").allTextContents(), ["Low", "Med", "High", "XHigh"]);
+    await effortGroup.getByRole("radio", { name: "Extra high", exact: true }).click();
     await composer.fill("Review this workspace");
     await composer.press("Enter");
     await page
@@ -221,10 +257,28 @@ else if (process.argv[2] === "app-server") {
     assert.deepEqual(Object.fromEntries(saved.options), {
       model: "large",
       mode: "default",
-      thinking_level: "high",
+      reasoning: "xhigh",
     });
     assert.equal(saved.environment, "demo");
     assert.ok(saved.args.includes("--fixture-option"));
+    assert.equal((await post(preview.url, "thread/get", { id: thread.id })).thread.provider, agent.id);
+    await page.getByRole("button", { name: "Model", exact: true }).click();
+    await page.getByRole("option", { name: "Claude Sonnet 5.5", exact: true }).click();
+    assert.deepEqual(await effortGroup.getByRole("radio").allTextContents(), ["Low", "Med", "High", "XHigh"]);
+    await effortGroup.getByRole("radio", { name: "Extra high", exact: true }).click();
+    await composer.fill("Continue with Sonnet");
+    await composer.press("Enter");
+    await page
+      .getByRole("region", { name: "Approval request" })
+      .getByRole("button", { name: /^Allow / })
+      .click();
+    await page
+      .locator("[data-native-chat-message-author='agent']:visible", {
+        hasText: "Permission granted for sonnet:xhigh",
+      })
+      .waitFor();
+    const sonnet = JSON.parse(await fs.readFile(path.join(dir, "turn-options.json"), "utf8"));
+    assert.deepEqual(Object.fromEntries(sonnet.options), { model: "sonnet:xhigh", mode: "default" });
     const status = page.getByLabel("Status bar", { exact: true });
     const usage = status.getByRole("button", { name: "Usage", exact: true });
     await usage.click();
@@ -330,13 +384,12 @@ else if (process.argv[2] === "app-server") {
       .waitFor();
     await usage.click();
     await menu.getByRole("menuitem", { name: "Manage Accounts…" }).click();
-    await page.getByLabel("antigravity account name").fill("Personal");
-    await page
-      .getByLabel("antigravity account name")
-      .locator("..")
-      .getByRole("button", { name: "Add account" })
-      .click();
-    const accountList = await post(preview.url, "accounts/manage");
+    await page.getByRole("heading", { name: "AI Provider Accounts", exact: true }).waitFor();
+    const accountList = await post(preview.url, "accounts/manage", {
+      provider: "antigravity",
+      action: "add",
+      name: "Personal",
+    });
     const managed = accountList.accounts.find((a) => a.name === "Personal");
     const loginCommand = await post(preview.url, "accounts/manage", {
       provider: "antigravity",
@@ -344,6 +397,7 @@ else if (process.argv[2] === "app-server") {
       id: managed.id,
     });
     assert.match(loginCommand, /AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true/);
+    await page.reload();
     await usage.click();
     await menu.getByRole("menuitem", { name: "Antigravity usage" }).hover();
     await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
@@ -393,6 +447,20 @@ else if (process.argv[2] === "app-server") {
     await usage.getByText("72%", {exact: true}).waitFor();
     assert.equal(await agySegment.count(), 0);
     assert.ok((await post(preview.url, "settings/get")).hiddenStatusSegments.includes("antigravity"));
+
+    await post(preview.url, "settings/set", { patch: { uiLanguage: "ru" } });
+    await openWorkspaceChat(page, preview.url, workspace, {
+      title: "Antigravity", provider: agent.id, model: "large",
+    });
+    await page.reload();
+    const localizedModel = page.getByRole("button", { name: "Модель", exact: true });
+    await localizedModel.click();
+    await page.getByRole("radio", { name: "Средний", exact: true }).click();
+    await localizedModel.click();
+    await page.getByPlaceholder("Найти модель…").waitFor();
+    await page.getByRole("radio", { name: "Средний", exact: true, checked: true }).waitFor();
+    await page.screenshot({ path: path.join(shots, "model-picker-ru.png"), animations: "disabled" });
+
     console.log(
       "Antigravity discovery, authentication, chat, approval, quotas and refresh animation passed",
     );

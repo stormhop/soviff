@@ -67,8 +67,14 @@ async function smoke() {
     await page.waitForURL(/screen=automations/);
     await side.getByRole("button", { name: "Settings", exact: true }).click();
     await page.waitForURL(/screen=settings/);
+    const settingsTitlebar = page.locator(".shell-page-title");
+    await settingsTitlebar.waitFor();
+    assert.equal(await settingsTitlebar.textContent(), "");
+    assert.equal(await settingsTitlebar.getByRole("button").count(), 0);
     await page.getByRole("button", { name: "Back to app" }).click();
     await side.waitFor();
+    await titlebar.getByRole("button", { name: "Go back" }).waitFor();
+    await titlebar.getByRole("button", { name: "Go forward" }).waitFor();
     await side.getByRole("button", { name: /Paginate search results/ }).click();
     const chatActions = page.getByRole("toolbar", { name: "Chat actions" });
     await chatActions.getByRole("button", { name: "Chat settings" }).click();
@@ -107,15 +113,78 @@ async function smoke() {
     await page.reload();
     const nativeTitlebar = page.locator('.hk-window[data-native="true"][data-os="mac"] .shell-titlebar:visible');
     await nativeTitlebar.waitFor();
+    await tabs.locator('[role="tab"][aria-selected="true"]').waitFor();
     const waitForInset = width => page.waitForFunction(expected => [...document.querySelectorAll(".shell-titlebar")].some(
       el => el.getBoundingClientRect().width > 0 && getComputedStyle(el).paddingLeft === expected,
     ), width);
     await waitForInset("80px");
-    await page.keyboard.press("Meta+b");
+    const historyGeometry = () => nativeTitlebar.evaluate((bar) => {
+      const { top, right } = bar.getBoundingClientRect();
+      const arrow = bar.querySelector('[aria-label="Go forward"]').getBoundingClientRect();
+      return { top, center: arrow.top + arrow.height / 2, gutter: right - arrow.right };
+    });
+    assert.deepEqual(await historyGeometry(), { top: 0, center: 18, gutter: 12 });
+    const narrowHandle = await page.locator(".col-side .resizer").boundingBox();
+    await page.mouse.move(narrowHandle.x + narrowHandle.width / 2, narrowHandle.y + 100);
+    await page.mouse.down();
+    await page.mouse.move(100, narrowHandle.y + 100);
+    await page.mouse.up();
+    const narrowBar = await nativeTitlebar.boundingBox();
+    assert.equal(narrowBar.width, 220);
+    assert.equal((await tabs.boundingBox()).x, narrowBar.x + narrowBar.width);
+    const appIcon = nativeTitlebar.getByRole("img", { name: "Hunklo", exact: true });
+    await appIcon.evaluate((image) => image.decode());
+    const iconBounds = await appIcon.boundingBox();
+    assert.equal(iconBounds.width, 16);
+    assert.equal(iconBounds.height, 16);
+    if (process.env.REVIEW_SCREENSHOTS) {
+      await page.screenshot({
+        animations: "disabled",
+        clip: { x: narrowBar.x, y: narrowBar.y, width: narrowBar.width + 120, height: 48 },
+        path: path.join(process.env.REVIEW_SCREENSHOTS, "sidebar-narrow.png"),
+      });
+    }
+    assert.deepEqual(await historyGeometry(), { top: 0, center: 18, gutter: 12 });
+    await appIcon.hover();
+    await page.getByRole("tooltip", { name: "Hunklo", exact: true }).waitFor();
+    await page.mouse.move(narrowBar.width, 100);
+    await page.mouse.down();
+    await page.mouse.move(narrowBar.width + 90, 100);
+    await page.mouse.up();
+    assert.equal((await nativeTitlebar.boundingBox()).width, narrowBar.width + 90);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    for (const expanded of [false, true, false]) {
+      const frames = await nativeTitlebar.evaluate(async bar => {
+        const toggle = bar.querySelector('[aria-label="Toggle sidebar"]');
+        const strip = document.querySelector(".workspace-tab-strip");
+        const elements = [bar, ...bar.querySelectorAll("img, button"), strip.querySelector('[role="tab"]')];
+        const positions = () => elements.map(el => el.getBoundingClientRect().left);
+        const initial = positions();
+        toggle.click();
+        const samples = [];
+        const started = performance.now();
+        do {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          const bounds = bar.getBoundingClientRect();
+          samples.push({
+            anchored: bar.isConnected && positions().every((x, i) => Math.abs(x - initial[i]) < 0.5),
+            gap: strip.getBoundingClientRect().left - bounds.right,
+          });
+        } while (performance.now() - started < 250);
+        return samples;
+      });
+      assert.ok(frames.every(frame => frame.anchored && frame.gap >= -0.5 && frame.gap <= 1), JSON.stringify(frames));
+      assert.equal(await nativeTitlebar.getByRole("button", { name: "Toggle sidebar" }).getAttribute("aria-expanded"), String(expanded));
+    }
     await side.waitFor({state: "hidden"});
     await waitForInset("80px");
+    assert.deepEqual(await historyGeometry(), { top: 0, center: 18, gutter: 12 });
+    if (process.env.REVIEW_SCREENSHOTS) {
+      await page.screenshot({ animations: "disabled", path: path.join(process.env.REVIEW_SCREENSHOTS, "sidebar-collapsed.png") });
+    }
     await page.evaluate(() => { document.documentElement.dataset.fullscreen = "true"; });
     await waitForInset("8px");
+    assert.deepEqual(await historyGeometry(), { top: 0, center: 18, gutter: 12 });
     await page.evaluate(() => { document.documentElement.dataset.fullscreen = "false"; });
     await waitForInset("80px");
     assert.deepEqual(errors, []);

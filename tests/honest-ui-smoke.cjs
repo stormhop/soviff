@@ -85,13 +85,14 @@ const { chromium, webkit } = require(
     await page.getByRole("button", { name: "Permissions: Ask" }).waitFor();
     await page.getByRole("button", { name: "Model", exact: true }).click();
     await page.getByRole("option", { name: "mock-model", exact: true }).waitFor();
-    assert.equal(await page.getByRole("group", { name: "Reasoning effort" }).count(), 0);
+    assert.equal(await page.getByRole("radiogroup", { name: "Reasoning effort" }).count(), 0);
     await page.keyboard.press("Escape");
     await composer.fill("Say hello from mock");
     await composer.press("Enter");
     await page.getByText("Mock reply complete.", { exact: true }).waitFor();
     const sidebar = page.getByRole("complementary", { name: "Workspace sidebar" });
     await sidebar.getByRole("button", { name: /Smoke review/ }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Chat", exact: true }).hover();
     await page.getByRole("menuitem", { name: "Rename chat" }).click();
     await page.getByRole("textbox", { name: "Chat name" }).fill("Honest renamed thread");
     await page.getByRole("button", { name: "Save", exact: true }).click();
