@@ -60,13 +60,22 @@ async function smoke() {
       return response.json();
     };
     const btn = (name) => page.getByRole("button", { name, exact: true });
+    const sidebar = () => page.getByRole("complementary", { name: "Workspace sidebar" });
+    const addProject = () => sidebar().getByRole("button", { name: "Add project", exact: true });
+    const admissionAction = (name) => page.getByRole("menuitem", { name, exact: true });
+    async function browseFromSidebar(folder) {
+      await addProject().click();
+      await admissionAction("Browse folder…").click();
+      await page.getByLabel("Project folder path").fill(folder);
+      await btn("Open").click();
+    }
     async function selectPermissions(label) {
       await page.getByLabel("Default permissions").click();
       await page.getByRole("option", { name: label, exact: true }).click();
     }
     const heading = (name) =>
       page.getByRole("heading", { name, exact: true }).waitFor();
-    const shots = path.resolve("reports/orca-ui/parity/2E-smoke");
+    const shots = path.resolve(process.env.REVIEW_SCREENSHOTS || "reports/orca-ui/parity/2E-smoke");
     async function shoot(name) {
       if (process.env.REVIEW_BROWSER === "webkit") return;
       await fs.mkdir(shots, { recursive: true });
@@ -101,6 +110,7 @@ async function smoke() {
     ]) {
       execFileSync("git", ["init", "-q", path.join(imports, folder)]);
     }
+    await post("settings/set", { patch: { notificationsEnabled: false } });
     await page.goto(preview.url);
     await heading("Make it feel like home");
     await btn("Agents").hover();
@@ -121,10 +131,16 @@ async function smoke() {
       .getByRole("dialog", { name: "Skip onboarding?" })
       .getByRole("button", { name: "Skip", exact: true })
       .click();
-    await heading("Add a project to get started");
+    await heading("Hunklo");
+    await page.getByText("Add a project to get started.", { exact: true }).waitFor();
+    assert.equal(await btn("Create worktree").isDisabled(), true);
+    await btn("Add project").click();
+    await heading("Add project");
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
     await shoot("empty");
     await restart();
-    await heading("Add a project to get started");
+    await heading("Hunklo");
     await page.goto(preview.url + "/#/settings/dev-tools");
     await btn("Reset onboarding").click();
     await heading("Make it feel like home");
@@ -169,29 +185,104 @@ async function smoke() {
     await page
       .getByRole("tab", { name: "Terminal" })
       .waitFor({ state: "hidden" });
+    let systemPermission = "awaiting-permission";
+    let settingsOpened = 0;
+    await page.route("**/api/notifications/permission", (route) =>
+      route.fulfill({ json: systemPermission }),
+    );
+    await page.route("**/api/notifications/open-settings", (route) => {
+      settingsOpened++;
+      return route.fulfill({ json: true });
+    });
+    await page.route("**/api/notifications/system-sounds", (route) =>
+      route.fulfill({ json: [
+        "Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "Hero",
+        "Morse", "Ping", "Pop", "Purr", "Sosumi", "Submarine", "Tink",
+      ] }),
+    );
     await btn("Continue").click();
     await heading("Set up notifications");
-    await page.getByRole("combobox", { name: "Notification sound" }).click();
-    await page.getByRole("option", { name: "Silent", exact: true }).click();
-    await btn("Send test notification").click();
-    await page.getByText("Test notification sent", { exact: true }).waitFor();
+    await page.getByText("Click Allow in the macOS dialog.", { exact: true }).waitFor();
+    const soundPicker = page.getByRole("combobox", { name: "Notification sound", includeHidden: true });
+    const soundMenu = page.getByRole("listbox");
+    async function selectSound(name, value) {
+      await Promise.all([
+        page.waitForResponse((response) =>
+          response.url().endsWith("/api/settings/set") &&
+          response.request().postDataJSON()?.patch?.notificationSound === value &&
+          response.ok(),
+        ),
+        page.getByRole("option", { name, exact: true }).click(),
+      ]);
+    }
+    async function openSoundMenu() {
+      await soundPicker.click();
+      await soundMenu.waitFor();
+      await soundMenu.evaluate((menu) =>
+        Promise.all(menu.getAnimations().map((animation) => animation.finished)),
+      );
+      const [trigger, menu] = await Promise.all([soundPicker.boundingBox(), soundMenu.boundingBox()]);
+      const gap = menu.y - (trigger.y + trigger.height);
+      assert.ok(gap >= 0 && gap <= 8 && Math.abs(menu.x - trigger.x) <= 1,
+        `Expected the sound menu below its trigger, got gap ${gap}px`);
+    }
+    await openSoundMenu();
+    await selectSound("System · Tink", "system:Tink");
+    const testResponse = Promise.withResolvers();
+    await page.route("**/api/notifications/test-onboarding", async (route) => {
+      await testResponse.promise;
+      systemPermission = "blocked";
+      return route.fulfill({ json: "blocked" });
+    });
+    const continueButton = btn("Continue");
+    try {
+      await Promise.all([
+        page.waitForRequest((request) => request.url().endsWith("/api/notifications/test-onboarding")),
+        btn("Send test notification").click(),
+      ]);
+      assert.equal(await continueButton.getAttribute("aria-busy"), "false");
+      assert.equal(await continueButton.isEnabled(), true);
+    } finally {
+      testResponse.resolve();
+    }
+    const permissionWarning = page.getByRole("alert").filter({ hasText: "macOS is not delivering Hunklo notifications" });
+    await permissionWarning.waitFor();
+    assert.equal(settingsOpened, 0);
+    assert.equal(await page.getByText("Notifications are not allowed for this application").count(), 0);
+    assert.equal((await post("settings/get")).notificationSound, "system:Tink");
+    await page.setViewportSize({ width: 1180, height: 800 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.waitForFunction(() => !document.documentElement.classList.contains("dark"));
+    await openSoundMenu();
+    if (process.env.REVIEW_BROWSER !== "webkit") {
+      await page.screenshot({ path: path.join(shots, "notification-sound-menu.png"), animations: "disabled" });
+    }
+    await selectSound("Silent", "Silent");
+    await page.emulateMedia({ colorScheme: "dark" });
     assert.equal((await post("settings/get")).notificationSound, "Silent");
-    await shoot("notifications");
-    await btn("Allow notifications").click();
-    await page
-      .getByRole("status")
-      .filter({ hasText: /notification/i })
-      .first()
-      .waitFor();
-    await page.route("**/api/notifications/authorize", route => route.fulfill({ json: false }));
-    await btn("Allow notifications").click();
-    await page.getByText("Allow notifications in System Settings.", { exact: true }).waitFor();
     assert.equal((await post("settings/get")).notificationsEnabled, false);
-    await page.unroute("**/api/notifications/authorize");
-    await btn("Allow notifications").click();
-    await page.getByRole("status").filter({hasText: "Notifications are enabled"}).waitFor();
+    await shoot("notifications-blocked");
+    await Promise.all([
+      page.waitForResponse((response) => response.url().endsWith("/api/notifications/open-settings") && response.ok()),
+      permissionWarning.getByRole("button", { name: "Open System Settings" }).click(),
+    ]);
+    assert.equal(settingsOpened, 1);
+    systemPermission = "enabled";
+    await heading("Notifications are off in Hunklo");
+    assert.equal((await post("settings/get")).notificationsEnabled, false);
+    await btn("Enable notifications").click();
+    await heading("Notifications are enabled");
+    assert.equal((await post("settings/get")).notificationsEnabled, true);
+    await permissionWarning.waitFor({ state: "hidden" });
+    await page.unroute("**/api/notifications/test-onboarding");
+    await Promise.all([
+      page.waitForResponse((response) => response.url().endsWith("/api/notifications/test-onboarding") && response.ok()),
+      btn("Send test notification").click(),
+    ]);
+    await shoot("notifications");
     await btn("Continue").click();
     await heading("Connect your tools");
+    assert.ok((await post("settings/get")).onboarding.completed.includes(2));
     await btn("Add Linear access").waitFor();
     await shoot("integrations");
     await btn("Continue").click();
@@ -203,18 +294,18 @@ async function smoke() {
     await page.getByLabel("Project folder path").fill(path.join(root, "src"));
     await shoot("existing");
     await btn("Open").click();
-    await btn("Add project").waitFor();
-    await page
-      .locator(".workspace-landing")
-      .getByRole("option", { name: /New workspace/ })
-      .waitFor();
+    await addProject().waitFor();
+    await page.locator("[data-workspace-layout]").getByRole("heading", { name: "Hunklo", exact: true }).waitFor();
     await shoot("primary");
     assert.equal((await post("projects/list"))[0].displayName, "sample");
-    await btn("Add project").click();
-    await heading("Add project");
+    assert.equal((await post("projects/list"))[0].agentTrust, "trusted");
+    await addProject().click();
+    await admissionAction("Browse folder…").waitFor();
     await shoot("add-project");
-    await btn("Import repositories from folder").click();
-    await page.getByLabel("Folder to scan").fill(imports);
+    await page.keyboard.press("Escape");
+    await browseFromSidebar(imports);
+    await btn("Scan for repositories").click();
+    assert.equal(await page.getByLabel("Folder to scan").inputValue(), await fs.realpath(imports));
     await btn("Scan folder").click();
     await page.getByLabel("Group name").waitFor();
     assert.equal(await page.getByRole("checkbox").count(), 3);
@@ -235,30 +326,43 @@ async function smoke() {
     assert.equal(grouped.length, 3);
     assert.ok(grouped[0].projectGroupId);
     assert.equal(new Set(grouped.map((p) => p.projectGroupId)).size, 1);
-    await btn("Add project").click();
-    await btn("New repo or folder").click();
-    await page.getByLabel("Parent directory").fill(preview.dir);
+    await page.goto(preview.url + "/#/welcome");
+    await heading("Hunklo");
+    const welcome = page.getByRole("main");
+    await sidebar().waitFor();
+    assert.equal(
+      await welcome.getByRole("link", { name: "Star on GitHub" }).getAttribute("href"),
+      "https://github.com/stormhop/hunklo",
+    );
+    await welcome.getByRole("button", { name: "Create worktree" }).click();
+    await page.getByRole("dialog", { name: "New workspace" }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog", { name: "New workspace" }).waitFor({ state: "hidden" });
+    await page.keyboard.press("Meta+Shift+ArrowDown");
+    await page.waitForURL(/screen=workspaces&ws=/);
+    const firstWorkspace = new URLSearchParams(new URL(page.url()).hash.slice(1)).get("ws");
+    await page.keyboard.press("Meta+Shift+ArrowUp");
+    await page.waitForURL((url) => new URLSearchParams(url.hash.slice(1)).get("ws") !== firstWorkspace);
+    await addProject().click();
+    await admissionAction("Create new project…").click();
+    await page.getByLabel("Parent folder").fill(preview.dir);
     await page.getByLabel("Folder name").fill("new-project");
     await shoot("new");
     await btn("Create project").click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     await fs.stat(path.join(preview.dir, "new-project", ".git"));
-    await btn("Add project").click();
-    await btn("Clone from URL").click();
-    await page.getByLabel("Repository URL").fill(root);
-    await page.getByLabel("Parent directory").fill(preview.dir);
+    await addProject().click();
+    await admissionAction("Clone from URL…").click();
+    await page.getByLabel("Git URL").fill(root);
+    await page.getByLabel("Parent folder").fill(preview.dir);
     await page.getByLabel("Folder name").fill("copy");
     await shoot("clone");
+    const cloned = page.waitForResponse((response) =>
+      response.url().endsWith("/api/project/add") && response.ok(),
+    );
     await btn("Clone").click();
-    await page.getByText("Exited (0)", { exact: false }).first().waitFor();
-    await shoot("clone-terminal");
-    await page
-      .getByRole("dialog")
-      .filter({ has: page.getByRole("tab", { name: "Terminal" }) })
-      .getByRole("button", { name: "Close", exact: true })
-      .click();
-    await btn("Add cloned project").click();
-    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    assert.equal((await (await cloned).json()).agentTrust, "trusted");
+    await page.getByRole("dialog", { name: "Clone from URL" }).waitFor({ state: "hidden" });
     await page.keyboard.press(
       process.platform === "darwin" ? "Meta+o" : "Control+o",
     );
@@ -274,12 +378,11 @@ async function smoke() {
       (await post("projects/list")).find((p) => p.path.endsWith("/notes")).kind,
       "folder",
     );
-    await btn("Add project").click();
-    await btn("Import repositories from folder").click();
     const separate = path.join(preview.dir, "separate");
     execFileSync("git", ["init", "-q", path.join(separate, "docs")]);
     execFileSync("git", ["init", "-q", path.join(separate, "unused")]);
-    await page.getByLabel("Folder to scan").fill(separate);
+    await browseFromSidebar(separate);
+    await btn("Scan for repositories").click();
     await btn("Scan folder").click();
     await page.getByRole("checkbox", { name: "unused" }).uncheck();
     await btn("Import separately").click();
@@ -291,15 +394,11 @@ async function smoke() {
     assert.ok(!catalog.some((p) => p.displayName === "unused"));
     const initialize = path.join(preview.dir, "initialize");
     await fs.mkdir(initialize);
-    await btn("Add project").click();
-    await page
-      .getByRole("button", { name: /Existing project or folder/ })
-      .click();
-    await page.getByLabel("Project folder path").fill(initialize);
-    await btn("Open").click();
+    await browseFromSidebar(initialize);
     await btn("Initialize Git").click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     await fs.stat(path.join(initialize, ".git"));
+    assert.ok((await post("projects/list")).every((p) => p.agentTrust === "trusted"));
     await page.goto(preview.url + "/#/settings/onboarding");
     await page.getByRole("button", { name: "Theme Complete" }).waitFor();
     await shoot("checklist");

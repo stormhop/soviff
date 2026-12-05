@@ -16,6 +16,12 @@ async function smoke() {
       path.join(repo, "release.md"),
       "Release notes\n\nTag verified.\n"
     );
+    const externalImage = path.join(preview.dir, "chat screenshot.png");
+
+    const externalApp = path.join(preview.dir, "Example.app");
+    await fs.mkdir(externalApp);
+    const externalText = path.join(preview.dir, "migration.sql");
+    await fs.writeFile(externalText, "SELECT 42;");
     const fake = path.join(preview.dir, "fakeagent");
     execFileSync("go", ["build", "-o", fake, "./cmd/fakeagent"], {
       cwd: "apps/desktop",
@@ -52,7 +58,7 @@ async function smoke() {
         { op: "subagent", text: "Inspect tag metadata." },
         {
           op: "text_delta",
-          text: "Release checks complete. [Release note](./release.md#L3)",
+          text: `Release checks complete. [Release note](./release.md#L3) [Screenshot](<${externalImage}>) [Migration](${externalText}) [App](${externalApp})`,
         },
         { op: "turn_separator" },
         { op: "echo_meta" },
@@ -107,6 +113,20 @@ async function smoke() {
     });
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
+      storageState: {
+        cookies: [],
+        origins: [{
+          origin: preview.url,
+          localStorage: [{
+            name: "agent-draft:" + thread.repo + ":" + thread.id,
+            value: JSON.stringify({
+              prompt: "Restored draft",
+              route: { provider: "fake" },
+              settings: { mode: "full-access" },
+            }),
+          }],
+        }],
+      },
     });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -137,6 +157,7 @@ async function smoke() {
     await page.goto(
       preview.url + "/#screen=workspaces&ws=" + w.id + "&tab=chat:" + thread.id
     );
+    await page.getByText("Restored draft", { exact: true }).waitFor();
     const rail = page.getByRole("toolbar", { name: "Your messages" });
     await rail.waitFor();
     assert.equal(await rail.getByRole("button").count(), 20);
@@ -272,6 +293,7 @@ async function smoke() {
       }
     };
     await shot("timeline");
+    await page.screenshot({path: externalImage, animations: "disabled"});
     await page
       .getByRole("button", { name: "Permissions: Full access" })
       .click();
@@ -289,11 +311,10 @@ async function smoke() {
     );
     await page.getByRole("tab", { name: "Release checks" }).waitFor();
     await page.getByRole("button", { name: "Model" }).click();
-    await page.getByRole("option", { name: /Other models/ }).click();
-    await page.getByRole("group", { name: /Test agent/ }).getByRole("option", { name: /Fake Archive/ }).click();
+    await page.getByRole("option", { name: /More models/ }).click();
+    await page.getByRole("option", { name: /Fake Archive/ }).click();
     assert.match(await page.locator(`[data-chat-thread="${active.id}"] button[aria-label="Model"] [data-composer-label]`).innerText(), /Fake Archive/);
-    await page.getByRole("button", { name: "Model" }).click();
-    await page.getByRole("button", { name: "Ultra", exact: true }).click();
+    await page.getByRole("radio", { name: "Ultra", exact: true }).click();
     const sentTurns = [];
     page.on("request", request => {
       if (request.url().endsWith("/api/thread/send")) sentTurns.push(JSON.parse(request.postData() || "{}"));
@@ -326,7 +347,48 @@ async function smoke() {
       .locator("[data-native-chat-message-author='agent']:visible")
       .filter({ hasText: "Release checks complete." });
     await response.waitFor();
-    await response.getByRole("button", { name: "Release note" }).click();
+    const fileLink = response.getByRole("button", { name: "Release note" });
+    await fileLink.click();
+    const linkMenu = page.getByRole("menu", { name: "Link actions" });
+    await linkMenu.getByText(path.join(w.path, "release.md"), { exact: true }).waitFor();
+    await linkMenu.getByRole("menuitem", { name: "Copy file path" }).waitFor();
+    await linkMenu.getByRole("menuitem", { name: "Link settings" }).waitFor();
+    await linkMenu.getByRole("menuitem", { name: /Open with default app/ }).waitFor();
+    await linkMenu.getByRole("menuitem", { name: /Reveal in/ }).waitFor();
+    await linkMenu.getByRole("menuitem", { name: "Link settings" }).click();
+    await page.locator("#terminal-url-clicks").getByRole("heading", { name: "Terminal URL clicks" }).waitFor();
+    assert.match(page.url(), /sec=browser/);
+    await page.locator("#middle-click").waitFor();
+    await shot("link-settings");
+    await page.goBack();
+    const chatTab = page.getByRole("tab", { name: "Release checks", exact: true });
+    const readLink = async name => {
+      await response.getByRole("button", { name, exact: true }).click();
+      await linkMenu.getByRole("menuitem", { name: /^Open file/ }).click();
+    };
+    await readLink("Screenshot");
+    const screenshot = page.locator(".editor-reader img:visible");
+    await screenshot.waitFor();
+    await page.waitForFunction(() => Array.from(document.querySelectorAll(".editor-reader img")).some(img => img.naturalWidth > 0));
+    await shot("linked-image");
+    await page.reload();
+    await screenshot.waitFor();
+    await chatTab.click();
+    await readLink("Migration");
+    await page.locator(".file-editor:visible .view-line").filter({hasText:"SELECT 42;"}).first().waitFor();
+    await chatTab.click();
+    let revealed;
+    await page.route("**/api/system/open-file", route => {
+      revealed = route.request().postDataJSON();
+      return route.fulfill({ json: true });
+    });
+    await Promise.all([page.waitForResponse(r => r.url().endsWith("/api/system/open-file")), readLink("App")]);
+    assert.equal(revealed?.text, "finder");
+    assert.equal(revealed?.path, externalApp);
+    await page.unroute("**/api/system/open-file");
+    await fileLink.click();
+    await shot("file-link-menu");
+    await linkMenu.getByRole("menuitem", { name: /^Open file/ }).click();
     await page.getByRole("tab", { name: "release.md", exact: true }).waitFor();
     await page.waitForFunction(async (workspaceId) => {
       const response = await fetch("/api/workspace/layout/get", {
@@ -357,12 +419,11 @@ async function smoke() {
     await page.getByRole("button", { name: "Permissions: Ask" }).click();
     await page.getByRole("menuitemradio", { name: "Full access", exact: true }).click();
     await page.getByRole("button", { name: "Model" }).click();
-    await page.getByRole("option", { name: /Back to (featured )?models/i }).click();
     await page.getByRole("option", { name: /Fake Agent Model/ }).click();
-    await page.getByRole("button", { name: "Model" }).click();
     const fast = page.getByRole("button", { name: "Fast", exact: true });
     await fast.click();
     assert.equal(await fast.getAttribute("aria-pressed"), "true");
+    await page.keyboard.press("Escape");
     await composer.fill("Read the tag metadata");
     await composer.press("Enter");
     await page
@@ -438,6 +499,7 @@ async function smoke() {
       .locator("[data-native-chat-message-author='agent']:visible")
       .filter({ hasText: "Prepare the release handoff." })
       .waitFor();
+    assert.equal((await post("thread/get", { id: failure.id })).thread.provider, "fake");
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

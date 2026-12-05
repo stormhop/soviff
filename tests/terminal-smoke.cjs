@@ -73,9 +73,8 @@ async function smoke() {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByRole("button", { name: "Edit", exact: true }).waitFor();
     await page.goto(url);
-    await page
-      .getByRole("option", { name: /^Terminal/ })
-      .click();
+    await page.getByRole("button", { name: "New tab", exact: true }).last().click();
+    await page.getByRole("group", { name: "New tab actions" }).getByRole("button", { name: "New Terminal", exact: true }).click();
     const input = page.locator(".xterm-helper-textarea");
     await input.waitFor({ state: "attached" });
     const command = async (s) => {
@@ -213,7 +212,7 @@ async function smoke() {
       .waitFor();
     await page.getByRole("button", { name: "New tab", exact: true }).click();
     await page.getByRole("menuitem", { name: "Quick Commands" }).hover();
-    await page.getByRole("menuitem", { name: "Review prompt" }).click();
+    await page.getByRole("menuitem", { name: "Review prompt", exact: true }).press("Enter");
     await page.locator('[contenteditable="true"]').filter({ hasText: "Review this workspace." }).waitFor();
     const worktree = await post("workspace/create", {
       projectId: project.id,
@@ -246,9 +245,7 @@ async function smoke() {
       .getByRole("tab", { name: "Logs", exact: true })
       .waitFor({ state: "detached" });
     await page.reload();
-    await page
-      .getByRole("option", { name: /^Terminal/ })
-      .waitFor();
+    await page.getByRole("button", { name: "New tab", exact: true }).last().waitFor();
     assert.equal((await post("pty/list")).length, 0);
     assert.deepEqual(errors, []);
     console.log(

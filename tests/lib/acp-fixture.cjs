@@ -3,6 +3,21 @@ const path = require("node:path");
 const readline = require("node:readline");
 const state = process.argv[2];
 const account = path.join(state, "fixture-account");
+const models = ["small", "large"];
+const sonnetEfforts = ["low", "medium", "high", "xhigh"];
+const agyModelNames = {
+  large: "Gemini 4 Neon",
+  small: "Gemini 4 Carbon",
+  "gemini-hydrogen-high": "Gemini 4 Hydrogen (High)",
+  "gemini-hydrogen-low": "Gemini 4 Hydrogen (Low)",
+  "orchestrator-neon": "Orchestrator (Neon)",
+  "orchestrator-carbon": "Orchestrator (Carbon)",
+  "orchestrator-argon": "Orchestrator (Argon)",
+  "claude-opus": "Claude Opus 5.5",
+};
+if (process.env.FIXTURE_AGY) {
+  models.splice(0, models.length, ...Object.keys(agyModelNames), ...sonnetEfforts.map((value) => "sonnet:" + value));
+}
 const configOptions = [
   {
     type: "select",
@@ -10,13 +25,13 @@ const configOptions = [
     category: "model",
     name: "Model",
     currentValue: "small",
-    options: ["small", "large"].map((value) => ({ value, name: value })),
+    options: models.map((value) => ({ value, name: agyModelNames[value] ?? value.replace(/^sonnet:(.+)$/, "Claude Sonnet 5.5 ($1)") })),
   },
 ];
 if (process.env.FIXTURE_AGY) {
   for (const [id, category, values] of [
     ["mode", "mode", ["default", "auto_edit", "yolo"]],
-    ["thinking_level", "thought_level", ["low", "medium", "high"]],
+    ["reasoning", "thought_level", ["low", "medium", "high"]],
   ]) {
     configOptions.push({
       type: "select",
@@ -71,7 +86,22 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     if (!option || !option.options.some(({ value }) => value === params.value))
       return send({ id, error: { code: -32602, message: "Unknown option" } });
     option.currentValue = params.value;
-    if (option.id === "model") model = params.value;
+    if (option.id === "model") {
+      model = params.value;
+      if (process.env.FIXTURE_AGY) {
+        const index = configOptions.findIndex(({ category }) => category === "thought_level");
+        if (index >= 0) configOptions.splice(index, 1);
+        if (!model.startsWith("sonnet:"))
+          configOptions.push({
+            type: "select",
+            id: "reasoning",
+            category: "thought_level",
+            name: "Reasoning",
+            currentValue: "low",
+            options: (model === "large" ? [...sonnetEfforts].reverse() : sonnetEfforts.slice(0, 3)).map((value) => ({ value, name: value })),
+          });
+      }
+    }
     return send({ id, result: { configOptions } });
   }
   if (method === "session/prompt") {

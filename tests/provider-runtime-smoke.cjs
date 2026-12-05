@@ -173,21 +173,19 @@ async function stopPreview(proc) {
     page.setDefaultTimeout(12000);
     const { composer, thread } = await openChat(page, url, repo, { provider: "fake-codex", model: "fake-pro" });
     const model = page.getByRole("button", { name: "Model", exact: true });
-    const efforts = page.getByRole("group", { name: "Reasoning effort" }).getByRole("button");
+    const efforts = page.getByRole("radiogroup", { name: "Reasoning effort" }).getByRole("radio");
     await model.click();
-    await page.getByRole("button", { name: "Ultra", exact: true }).waitFor();
-    assert.deepEqual(await efforts.allTextContents(), ["Low", "Medium", "High", "Extra high", "Max", "Ultra"]);
-    await page.getByRole("button", { name: "Ultra", exact: true }).click();
+    await page.getByRole("radio", { name: "Ultra", exact: true }).waitFor();
+    assert.deepEqual(await efforts.allTextContents(), ["Low", "Med", "High", "XHigh", "Max", "Ultra"]);
+    await page.getByRole("radio", { name: "Ultra", exact: true }).click();
     await model.click();
     const fast = page.getByRole("button", { name: "Fast", exact: true });
     await fast.click();
-    await page.getByRole("option", { name: "fake-mini" }).click();
-    await model.click();
-    assert.deepEqual(await efforts.allTextContents(), ["Low", "Medium"]);
-    assert.equal(await fast.count(), 0);
-    await page.getByRole("option", { name: "fake-pro" }).click();
-    await model.click();
-    await page.getByRole("button", { name: "Ultra", exact: true }).click();
+    await page.getByRole("option", { name: /^Fake Mini/ }).click();
+    assert.deepEqual(await efforts.allTextContents(), ["Low", "Med"]);
+    assert.equal(await fast.count(), 1);
+    await page.getByRole("option", { name: /Fake Agent Model/ }).click();
+    await page.getByRole("radio", { name: "Ultra", exact: true }).click();
     await page.getByRole("button", { name: /^Permissions:/ }).click();
     await page.getByRole("menuitemradio", { name: "Ask", exact: true }).click();
     await composer.fill("Create hello.txt with approval");
@@ -222,7 +220,7 @@ async function stopPreview(proc) {
     await composer.fill("Try blocked.txt");
     await composer.press("Enter");
     await approvalCard.waitFor({ timeout: 5000 });
-    await approvalCard.getByRole("button", { name: /Deny/i }).click();
+    await approvalCard.getByRole("button", { name: "Deny", exact: true }).click();
     await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "Understood, blocked.txt was not created." }).waitFor({ timeout: 5000 });
     await assert.rejects(() => fs.stat(path.join(repo, "blocked.txt")));
 
@@ -237,14 +235,18 @@ async function stopPreview(proc) {
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden", timeout: 5000 });
 
     await model.click();
-    await page.getByRole("button", { name: "Ultra", exact: true }).click();
+    await page.getByRole("radio", { name: "Ultra", exact: true }).click();
     await model.click();
     await fast.waitFor();
     if (await fast.getAttribute("aria-pressed") === "false") await fast.click();
     await page.keyboard.press("Escape");
     await composer.fill("Follow up after stop");
     await composer.press("Enter");
-    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "Recovered cleanly on the same thread." }).waitFor({ timeout: 5000 });
+    const resumedTurn = page.locator("[data-native-chat-message-author='agent']:visible", {
+      hasText: "effort=ultra model=fake-pro tier=priority resumed=true turn=1 prompt=Follow up after stop",
+    });
+    await resumedTurn.waitFor({ timeout: 5000 });
+    await approvalCard.getByRole("button", { name: /Allow/i }).first().click();
 
     await page.getByRole("button", { name: "Send", exact: true }).waitFor();
     await apiPost("agent/configure", {
@@ -270,9 +272,9 @@ async function stopPreview(proc) {
     await waitForServer(url);
 
     await page.reload();
-    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "Recovered cleanly on the same thread." }).waitFor({ timeout: 5000 });
+    await resumedTurn.waitFor({ timeout: 5000 });
     await model.click();
-    await page.getByRole("button", { name: "Ultra", exact: true, pressed: true }).waitFor().catch(async error => { throw Error(error.message + "\n" + await page.locator("body").ariaSnapshot()); });
+    await page.getByRole("radio", { name: "Ultra", exact: true, checked: true }).waitFor().catch(async error => { throw Error(error.message + "\n" + await page.locator("body").ariaSnapshot()); });
     await page.getByRole("button", { name: "Fast", exact: true, pressed: true }).click();
     await page.keyboard.press("Escape");
     await composer.fill("After restart resume");

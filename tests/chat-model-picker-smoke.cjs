@@ -1,0 +1,167 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
+const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const { startTempPreview } = require("./lib/temp-preview.cjs");
+const { openChat, openWorkspaceChat, post } = require("./lib/workspace-smoke.cjs");
+
+const opus = "claude-opus-5-5";
+const haiku = "claude-haiku-4-5";
+const terra = "gpt-6.1-terra";
+const archive = "gpt-5.6-terra";
+
+async function writeAgents(dir) {
+  const codex = path.join(dir, "codex");
+  const claude = path.join(dir, "claude");
+  await fs.writeFile(codex, `#!${process.execPath}
+const fs = require("node:fs");
+const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n");
+if (process.argv[2] === "--version") console.log("codex-cli 0.173.0");
+else if (process.argv[2] === "login") console.log("Logged in");
+else if (process.argv[2] === "app-server") {
+  const effort = (reasoningEffort) => ({reasoningEffort});
+  const data = [
+    {id: "${terra}", displayName: "GPT-6.1 Terra", isDefault: true, supportedReasoningEfforts: ["ultra", "low", "xhigh", "medium", "high"].map(effort), defaultReasoningEffort: "medium", serviceTiers: [{id:"priority", name:"Fast"}]},
+    {id: "${archive}", displayName: "GPT-5.6 Terra", supportedReasoningEfforts: ["low", "medium"].map(effort), defaultReasoningEffort: "low"},
+  ];
+  require("node:readline").createInterface({input: process.stdin}).on("line", (line) => {
+    const {id, method, params} = JSON.parse(line);
+    if (id === undefined) return;
+    if (method === "model/list") return send({id, result:{data}});
+    if (method === "thread/start" || method === "thread/resume") return send({id, result:{thread:{id:"codex-thread"}}});
+    if (method === "turn/start") {
+      fs.writeFileSync(${JSON.stringify(path.join(dir, "codex-turn.json"))}, JSON.stringify(params));
+      const turn = {id:"codex-turn", status:"completed"};
+      send({id, result:{turn}});
+      send({method:"item/completed", params:{threadId:"codex-thread", turnId:turn.id, item:{id:"answer", type:"agentMessage", text:"Codex finished"}}});
+      return send({method:"turn/completed", params:{threadId:"codex-thread", turn}});
+    }
+    send({id, result:{}});
+  });
+}
+`, { mode: 0o700 });
+  await fs.writeFile(claude, `#!${process.execPath}
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+const models = [
+  {value:"default", resolvedModel:"${opus}"},
+  {value:"opus", displayName:"Opus 5.5", resolvedModel:"${opus}", description:"For complex tasks", supportsEffort:true, supportedEffortLevels:["max","high","low","medium","xhigh"], supportsFastMode:true},
+  {value:"opusplan", displayName:"Opus Plan", resolvedModel:"${opus}"},
+  {value:"haiku", displayName:"Haiku 4.5", resolvedModel:"${haiku}", supportsEffort:false},
+  {value:"update-required", disabled:true}
+];
+const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n");
+if (args.includes("--version")) console.log("2.1.190 (Claude Code)");
+else if (args[0] === "auth") console.log(JSON.stringify({loggedIn:true}));
+else if (args.includes("--help")) console.log("--permission-mode \\"auto\\"");
+else require("node:readline").createInterface({input: process.stdin}).on("line", (line) => {
+  const message = JSON.parse(line);
+  if (message.request?.subtype === "list_models") {
+    send({type:"control_response", response:{subtype:"success", request_id:message.request_id, response:{models}}});
+  } else if (message.type === "user") {
+    fs.writeFileSync(${JSON.stringify(path.join(dir, "claude-turn.json"))}, JSON.stringify(args));
+    send({type:"result", subtype:"success", result:"Finished", session_id:"11111111-2222-4333-8444-555555555555", usage:{}});
+  }
+});
+`, { mode: 0o700 });
+  return { codex, claude };
+}
+
+(async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-model-picker-"));
+  const repo = path.join(dir, "Project");
+  const useWebKit = process.env.REVIEW_BROWSER === "webkit";
+  const shots = path.resolve("reports", "model-picker", useWebKit ? "webkit" : "chromium");
+  let preview, browser;
+  try {
+    await fs.mkdir(shots, { recursive: true });
+    const binaries = await writeAgents(dir);
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    execFileSync("git", ["-C", repo, "-c", "user.email=test@example.invalid", "-c", "user.name=Test", "commit", "-q", "--allow-empty", "-m", "Initial"]);
+    preview = await startTempPreview("hunklo-model-picker-preview-", { ...process.env, HOME: dir });
+    await post(preview.url, "agent/configure", {
+      agent: { providers: Object.entries(binaries).map(([id, binary]) => ({
+        id, kind: id, name: id === "codex" ? "Codex" : "Claude Code", binary,
+        ...(id === "claude" ? { extraArgs: ["--settings", '{"alwaysThinkingEnabled":true}'] } : {}),
+      })) },
+    });
+    await post(preview.url, "settings/set", { patch: { themeMode: "dark", uiLanguage: "en" } });
+    browser = await (useWebKit ? webkit : chromium).launch();
+    const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, deviceScaleFactor: 2 });
+    page.setDefaultTimeout(12000);
+    const model = page.getByRole("button", { name: "Model", exact: true });
+    const picker = page.getByPlaceholder("Search models…");
+    const option = (name) => page.getByRole("option", { name, exact: true });
+    const effort = page.getByRole("radiogroup", { name: "Reasoning effort" });
+    const level = (name) => effort.getByRole("radio", { name, exact: true });
+    const fast = page.getByRole("button", { name: "Fast", exact: true });
+
+    const codexChat = await openChat(page, preview.url, repo, { provider: "codex", settings: { mode: "full-access" } });
+    await model.click();
+    await option("More models (1)").waitFor();
+    assert.equal(await option("GPT-5.6 Terra").count(), 0);
+    await page.screenshot({ path: path.join(shots, "codex.png"), animations: "disabled" });
+    await picker.fill("gpt-5.6 terra");
+    await option("GPT-5.6 Terra").click();
+    await picker.waitFor();
+    assert.equal(await option("GPT-5.6 Terra").getAttribute("aria-current"), "true");
+    assert.deepEqual(await effort.getByRole("radio").allTextContents(), ["Low", "Med"]);
+    assert.equal(await fast.count(), 0);
+    await picker.fill("");
+    await option("GPT-6.1 Terra").click();
+    assert.deepEqual(await effort.getByRole("radio").allTextContents(), ["Low", "Med", "High", "XHigh", "Ultra"]);
+    await fast.click();
+    await level("Ultra").click();
+    await picker.waitFor({ state: "hidden" });
+    await codexChat.composer.fill("Check Codex model options");
+    await codexChat.composer.press("Enter");
+    await page.getByText("Codex finished", { exact: true }).waitFor().catch(async (error) => {
+      const snap = await post(preview.url, "thread/get", { id: codexChat.thread.id });
+      throw new Error(error.message + "\n" + JSON.stringify(snap));
+    });
+    await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden" });
+    const codexTurn = JSON.parse(await fs.readFile(path.join(dir, "codex-turn.json")));
+    assert.equal(codexTurn.model, terra);
+    assert.equal(codexTurn.effort, "ultra");
+    assert.equal(codexTurn.serviceTier, "priority");
+
+    const claudeChat = await openWorkspaceChat(page, preview.url, codexChat.workspace, {
+      provider: "claude", title: "Claude picker", settings: { mode: "full-access" },
+    });
+    await model.click();
+    await option("More models (1)").waitFor();
+    assert.equal(await option("Opus Plan").count(), 0);
+    assert.equal(await option("update-required").count(), 0);
+    await level("High").waitFor();
+    assert.equal(await level("High").getAttribute("aria-checked"), "true");
+    await page.screenshot({ path: path.join(shots, "claude.png"), animations: "disabled" });
+    await option("More models (1)").click();
+    await option("Opus Plan").waitFor();
+    await option("Haiku 4.5").click();
+    await picker.waitFor();
+    assert.equal(await effort.count(), 0);
+    assert.equal(await fast.count(), 0);
+    await picker.fill("opus 5-5");
+    await page.getByRole("option", { name: /^Opus 5\.5/ }).first().click();
+    await fast.click();
+    await level("Extra high").click();
+    await picker.waitFor({ state: "hidden" });
+    await claudeChat.composer.fill("Check Claude model options");
+    await claudeChat.composer.press("Enter");
+    await page.getByText("Finished", { exact: true }).waitFor();
+    const claudeArgs = JSON.parse(await fs.readFile(path.join(dir, "claude-turn.json")));
+    assert.equal(claudeArgs[claudeArgs.indexOf("--model") + 1], opus);
+    assert.equal(claudeArgs[claudeArgs.indexOf("--effort") + 1], "xhigh");
+    assert.deepEqual(JSON.parse(claudeArgs[claudeArgs.indexOf("--settings") + 1]), { alwaysThinkingEnabled: true, fastMode: true });
+    console.log("Codex and Claude model pickers, effort and Fast passed");
+  } finally {
+    await browser?.close();
+    await preview?.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

@@ -3,7 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const { once } = require("node:events");
 const { execFileSync, spawn } = require("node:child_process");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 async function smoke() {
   const preview = await startTempPreview("hunklo-tabs-");
@@ -12,7 +12,7 @@ async function smoke() {
     const repo = path.join(preview.dir, "notebook");
     execFileSync("git", ["init", "-q", repo]);
     await fs.writeFile(path.join(repo, "README.md"), "# Notebook\n");
-    browser = await chromium.launch();
+    browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
       reducedMotion: "reduce",
@@ -100,20 +100,101 @@ async function smoke() {
     };
     await open("New Terminal");
     const terminal = page.locator('.workspace-tab[data-kind="terminal"] [role="tab"]');
-    const dragTerminal = async () => {
-      const source = await terminal.boundingBox(),
-        box = await panes.first().boundingBox();
+    const pressTab = async (tab) => {
+      const source = await tab.boundingBox();
       await page.mouse.move(source.x + 12, source.y + 12);
       await page.mouse.down();
-      await page.mouse.move(
-        box.x + box.width * 0.92,
-        box.y + box.height * 0.4,
-        { steps: 10 },
-      );
-      await page
-        .locator(".workspace-drop.horizontal[data-over=true]")
-        .waitFor();
+      return source;
     };
+    const beginDrag = async (tab) => {
+      const source = await pressTab(tab);
+      await page.mouse.move(source.x + 24, source.y + 12, { steps: 3 });
+    };
+    const hoverDrop = async (pane, zone, x, y, steps = 10) => {
+      const body = await pane.locator(".workspace-pane-body").boundingBox();
+      await page.mouse.move(body.x + body.width * x, body.y + body.height * y, { steps });
+      const overlay = pane.locator(`.workspace-drop.${zone}[data-over=true] .workspace-drop-overlay`);
+      await overlay.waitFor({ timeout: 1000 });
+      assert.equal(await page.locator(".workspace-drop[data-over=true]").count(), 1);
+      const preview = page.locator(".workspace-tab-preview");
+      assert.ok((await preview.locator(".tab-name").innerText()).trim());
+      const horizontal = zone === "left" || zone === "right";
+      const vertical = zone === "up" || zone === "down";
+      await page.waitForFunction(({ pointer, target }) => {
+        const ghost = document.querySelector(".workspace-tab-preview")?.getBoundingClientRect();
+        const bounds = document.querySelector(".workspace-drop[data-over=true] .workspace-drop-overlay")?.getBoundingClientRect();
+        return ghost && bounds &&
+          Math.abs(ghost.left + 12 - pointer.x) <= 2 && Math.abs(ghost.top + 12 - pointer.y) <= 2 &&
+          Math.abs(bounds.left - target.x) <= 1 && Math.abs(bounds.top - target.y) <= 1 &&
+          Math.abs(bounds.width - target.width) <= 1 && Math.abs(bounds.height - target.height) <= 1;
+      }, {
+        pointer: { x: body.x + body.width * x, y: body.y + body.height * y },
+        target: {
+          x: body.x + (zone === "right" ? body.width / 2 : 0),
+          y: body.y + (zone === "down" ? body.height / 2 : 0),
+          width: body.width / (horizontal ? 2 : 1),
+          height: body.height / (vertical ? 2 : 1),
+        },
+      }, { timeout: 1000 });
+    };
+    const dragTo = async (tab, pane, zone, x, y) => {
+      await beginDrag(tab);
+      await hoverDrop(pane, zone, x, y);
+    };
+    const plan = page.getByRole("tab", { name: "Plan release" });
+    const planPane = panes.filter({ has: plan });
+    const sourceBody = await planPane.locator(".workspace-pane-body").boundingBox();
+    const pressedTab = await pressTab(terminal);
+    const straightDownX = (pressedTab.x + 12 - sourceBody.x) / sourceBody.width;
+    await hoverDrop(planPane, "up", straightDownX, 0.1, 1);
+    for (const [zone, x, y] of [["left", 0.1, 0.45], ["down", 0.5, 0.9], ["right", 0.9, 0.5]]) {
+      await hoverDrop(planPane, zone, x, y);
+      assert.equal(await panes.count(), 1);
+    }
+    await page.mouse.move(sourceBody.x + sourceBody.width / 2, sourceBody.y + sourceBody.height / 2);
+    await page.locator(".workspace-drop[data-over=true]").waitFor({ state: "hidden" });
+    await hoverDrop(planPane, "right", 0.9, 0.5);
+    await page.mouse.move(sourceBody.x - 12, sourceBody.y + sourceBody.height / 2);
+    await page.locator(".workspace-drop[data-over=true]").waitFor({ state: "hidden" });
+    await page.mouse.up();
+    await page.locator(".workspace-tab-preview").waitFor({ state: "hidden" });
+    assert.equal(await panes.count(), 1);
+    await page.evaluate(() => {
+      window.addEventListener("pointerdown", (event) => {
+        document.querySelector("[data-workspace-layout]").dataset.testPointerId = event.pointerId;
+      }, { capture: true, once: true });
+    });
+    await dragTo(terminal, planPane, "left", 0.1, 0.5);
+    await planPane.locator(".workspace-pane-body").evaluate((body) => {
+      const workspace = body.closest("[data-workspace-layout]");
+      const rect = body.getBoundingClientRect();
+      workspace.dispatchEvent(new PointerEvent("pointerup", {
+        bubbles: true,
+        pointerId: Number(workspace.dataset.testPointerId),
+        pointerType: "mouse",
+        isPrimary: true,
+        clientX: rect.left + rect.width * 0.9,
+        clientY: rect.top + rect.height * 0.5,
+      }));
+    });
+    await page.mouse.up();
+    await panes.nth(1).waitFor();
+    assert.equal(await panes.last().locator(terminal).count(), 1);
+    await dragTo(terminal, planPane, "center", 0.5, 0.5);
+    await page.mouse.up();
+    await panes.nth(1).waitFor({ state: "detached" });
+    for (const [zone, x, y] of [["left", 0.1, 0.5], ["up", 0.5, 0.1]]) {
+      await dragTo(terminal, planPane, zone, x, y);
+      await page.mouse.up();
+      await panes.nth(1).waitFor();
+      const moved = await panes.filter({ has: terminal }).boundingBox();
+      const original = await planPane.boundingBox();
+      assert.ok(zone === "left" ? moved.x + moved.width <= original.x : moved.y + moved.height <= original.y);
+      await dragTo(terminal, planPane, "center", 0.5, 0.5);
+      await page.mouse.up();
+      await panes.nth(1).waitFor({ state: "detached" });
+    }
+    const dragTerminal = () => dragTo(terminal, planPane, "right", 0.92, 0.4);
     await shot("drag", dragTerminal, async () => {
       await page.keyboard.press("Escape");
       await page.mouse.up();
@@ -130,8 +211,10 @@ async function smoke() {
     await shot("right");
     await open("Working changes");
     const diff = page.getByRole("tab", { name: "Working changes" });
-    await diff.click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Split down" }).click();
+    const terminalPane = panes.filter({ has: terminal });
+    await dragTo(diff, terminalPane, "left", 0.0075, 0.55);
+    await hoverDrop(terminalPane, "down", 0.5, 0.9);
+    await page.mouse.up();
     await panes.nth(2).waitFor();
     await diff.click();
     await shot("nested");
@@ -230,17 +313,24 @@ async function smoke() {
     const another = await post("project/add", { path: anotherRepo });
     const [other] = await post("workspaces/list", { projectId: another.id });
     await page.goto(preview.url + "/#screen=workspaces&ws=" + other.id);
-    await page
-      .locator('[data-workspace-layout="' + other.id + '"] .workspace-landing')
-      .waitFor();
+    const emptyWorkspace = page.locator('[data-workspace-layout="' + other.id + '"]');
+    const welcome = emptyWorkspace.getByRole("heading", { name: "Hunklo", exact: true });
+    await welcome.waitFor();
     assert.equal(await page.getByRole("tab").count(), 0);
+    await emptyWorkspace.getByRole("button", { name: "Quick actions" }).click();
+    const search = emptyWorkspace.getByPlaceholder("Search agents and files");
+    await search.waitFor();
+    await search.press("Escape");
+    await welcome.waitFor();
     await page.keyboard.press("/");
-    const search = page.getByPlaceholder("Search agents and files");
     assert.equal(await search.evaluate(el => el === document.activeElement), true);
     await search.fill("hello");
     await page.getByRole("option", { name: "hello.md" }).waitFor();
     await search.press("Enter");
     await page.getByRole("tab", { name: "hello.md", selected: true }).waitFor();
+    await welcome.waitFor({ state: "hidden" });
+    await emptyWorkspace.getByRole("button", { name: "Close hello.md", exact: true }).click();
+    await welcome.waitFor();
     await page.goto(preview.url + "/#screen=workspaces&ws=" + w.id);
     await renamed.waitFor();
     assert.equal(await renamed.getAttribute("aria-selected"), "true");

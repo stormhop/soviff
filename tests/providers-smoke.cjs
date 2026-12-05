@@ -16,7 +16,7 @@ async function main() {
   try {
     const bin = path.join(home, ".local", "bin");
     await fs.mkdir(bin, { recursive: true });
-    for (const name of ["codex", "agy", "claude"]) {
+    for (const name of ["codex", "claude"]) {
       await fs.writeFile(path.join(bin, name), "#!/bin/sh\nexit 1\n", {
         mode: 0o700,
       });
@@ -24,7 +24,7 @@ async function main() {
     preview = await startTempPreview("hunklo-providers-", {
       ...process.env,
       HOME: home,
-      PATH: bin + path.delimiter + process.env.PATH,
+      PATH: bin + path.delimiter + "/usr/bin:/bin",
     });
     await post(preview.url, "settings/set", {
       patch: { checkAgentCliUpdates: false },
@@ -87,9 +87,10 @@ async function main() {
         "codex",
       ),
     );
-    const cursor = page.locator('[data-agent-row="cursor"]');
-    await cursor.getByRole("button", { name: "Cursor actions" }).click();
-    await page.getByRole("menuitem", { name: "Install" }).waitFor();
+    assert.equal(await page.locator('[data-agent-row="cursor"]').count(), 0);
+    const antigravity = page.locator('[data-agent-row="antigravity"]');
+    await antigravity.getByRole("button", { name: "Antigravity actions" }).click();
+    await page.getByRole("menuitem", { name: "Docs" }).waitFor();
     await page.keyboard.press("Escape");
     assert.deepEqual(errors, []);
     console.log(

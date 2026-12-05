@@ -3,7 +3,7 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
@@ -11,6 +11,8 @@ async function smoke() {
   const preview = await startTempPreview("hunklo-crew-", {
     ...process.env,
     HOME: home,
+    CODEX_HOME: path.join(home, ".codex"),
+    CLAUDE_CONFIG_DIR: path.join(home, ".claude"),
   });
   let browser;
   try {
@@ -184,7 +186,7 @@ async function smoke() {
     assert.equal(workspaces.filter((w) => w.parentId === main.id).length, 2);
     const dashboard = await post("dashboard/list");
     assert.equal(dashboard.find((a) => a.id === thread.id).children.length, 2);
-    browser = await chromium.launch();
+    browser = await playwright[process.env.REVIEW_BROWSER || "chromium"].launch();
     const page = await browser.newPage({ reducedMotion: "reduce" });
     page.on("pageerror", (e) => console.error(e.message));
     const shots = process.env.STAGE20_SHOTS;
@@ -218,21 +220,26 @@ async function smoke() {
         "&thread=" +
         thread.id,
     );
-    await page.locator(".orch-worker").first().waitFor();
+    const roster = page.getByRole("button", { name: "Orchestration workers", exact: true }).first();
+    await roster.click();
+    const menu = page.getByRole("region", { name: "Orchestration workers" }).first();
+    await menu.locator("[data-worker-dock-row] button").first().waitFor();
     assert.equal(await page.locator(".orch-envelope").count(), 2);
-    await page.getByText("worker", { exact: true }).first().waitFor();
     await capture("coordinator");
-    await page.locator(".orch-worker").first().click();
-    await page
-      .getByText("You are a dispatched worker.", { exact: false })
-      .first()
-      .waitFor();
+    await menu.getByRole("button", { name: "Actions for Build verification" }).click();
+    await page.getByRole("menuitem", { name: "Worker details…" }).click();
+    const detail = page.getByRole("dialog", { name: "Build verification" });
+    await detail.getByText("Dispatch ID", { exact: true }).waitFor();
+    await capture("worker-details");
+    await detail.getByRole("button", { name: "Open worker chat" }).click();
+    await page.getByRole("tab", { name: "Build verification", exact: true }).waitFor();
     const panes = page.getByRole("button", {
       name: "Pane actions",
       exact: true,
     });
     assert.equal(await panes.count(), 2);
-    await page.locator(".orch-worker").first().click();
+    if (!(await menu.isVisible())) await roster.click();
+    await menu.locator("[data-worker-dock-row] button").first().click();
     assert.equal(await panes.count(), 2);
     await page.goto(preview.url + "/#screen=dashboard");
     const show = page.getByText("Show 2 child agents", { exact: true });
@@ -244,10 +251,21 @@ async function smoke() {
       .getByRole("button", { name: "Install orchestration skill" })
       .waitFor();
     await capture("settings");
+    const depth = page.getByLabel("Maximum nested worker depth", { exact: true });
+    await depth.fill("2");
+    await depth.press("Tab");
+    await page.waitForFunction(async () => {
+      const response = await fetch("/api/settings/get", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      return (await response.json()).nestedWorkerMaxDepth === 2;
+    });
     await page
       .getByRole("button", { name: "Install orchestration skill" })
       .click();
+    const install = page.getByRole("dialog", { name: "Install hunklo-orchestration" });
+    await capture("skill-install");
+    await install.getByRole("button", { name: "Install skill", exact: true }).click();
     await page.getByText("Codex · Ready").waitFor();
+    await page.getByText("Claude · Ready").waitFor();
     for (const agent of ["claude", "codex"])
       assert.match(
         await fs.readFile(

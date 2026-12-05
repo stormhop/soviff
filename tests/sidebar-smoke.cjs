@@ -1,16 +1,40 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
+const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("hunklo-sidebar-");
+  const launcher = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-sidebar-launcher-"));
+  const launchLog = path.join(launcher, "launch.log");
+  let preview;
   let browser;
   try {
-    browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();
+    await fs.writeFile(path.join(launcher, "open"),
+      '#!/bin/sh\nprintf "%s\\n" "$@" >> "$HUNKLO_LAUNCH_LOG"\n', { mode: 0o700 });
+    preview = await startTempPreview("hunklo-sidebar-", {
+      ...process.env,
+      PATH: launcher + path.delimiter + process.env.PATH,
+      HUNKLO_LAUNCH_LOG: launchLog,
+    });
+    const isWebKit = process.env.REVIEW_BROWSER === "webkit";
+    browser = await (isWebKit ? webkit : chromium).launch();
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    if (isWebKit) {
+      await page.addInitScript(() => {
+        const writeText = navigator.clipboard.writeText.bind(navigator.clipboard);
+        Object.defineProperty(navigator.clipboard, "writeText", {
+          value: async (value) => {
+            await writeText(value);
+            window.sidebarClipboard = value;
+          },
+        });
+      });
+    } else {
+      await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: preview.url });
+    }
     page.setDefaultTimeout(7000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -28,13 +52,17 @@ async function smoke() {
       projects.push(await post("project/add", { path: repo }));
     }
     const [atlas, notebook] = projects;
+    await post("project/update", { id: atlas.id, patch: { icon: { type: "text", text: "WW" } } });
     const bin = path.join(preview.dir, "fakeagent");
     execFileSync(process.env.GO_BIN || "/usr/local/go/bin/go", ["build", "-o", bin, "./cmd/fakeagent"], {
       cwd: "apps/desktop",
     });
     await post("agent/configure", {
       agent: {
-        providers: [{ id: "fake", name: "Fake agent", kind: "fake", model: "fake-pro", binary: bin }],
+        providers: [
+          { id: "fake", name: "Fake agent", kind: "fake", model: "fake-pro", binary: bin },
+          { id: "second-fake", name: "Second fake agent", kind: "fake", model: "fake-pro", binary: bin },
+        ],
       },
     });
     const stamp = new Date().toISOString();
@@ -135,7 +163,39 @@ async function smoke() {
     await page.goto(preview.url + "/#screen=workspaces&ws=" + primary.id);
     const side = page.getByRole("complementary", { name: "Workspace sidebar" });
     const card = (id) => side.locator('[data-card="' + id + '"]');
+    const option = (name) => page.getByRole("menuitem", { name, exact: true });
     await card("retry").waitFor();
+    const atlasBadge = side.locator(".ws-project").filter({ hasText: "Atlas" }).getByText("WW", { exact: true });
+    await atlasBadge.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const badgePadding = await atlasBadge.evaluate(glyph => {
+      const badge = glyph.closest("[aria-hidden='true']") ?? glyph;
+      const tile = badge.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(glyph);
+      const ink = range.getBoundingClientRect();
+      return [ink.left - tile.left, tile.right - ink.right];
+    });
+    assert.ok(badgePadding.every(padding => padding >= 1), "WW must fit inside the project badge");
+    const primarySurface = card(primary.id).locator("..");
+    await primarySurface.click({ button: "right", position: { x: 3, y: 3 } });
+    const removeProject = option("Remove Project from Hunklo");
+    assert.equal(await option("Delete Worktree").count(), 0);
+    const shots = process.env.REVIEW_SCREENSHOTS;
+    if (shots) {
+      await fs.mkdir(shots, { recursive: true });
+      await page.getByRole("menu").screenshot({ path: path.join(shots, "primary-context-menu.png"), animations: "disabled" });
+    }
+    await removeProject.click();
+    const removeDialog = page.getByRole("dialog", { name: "Remove Atlas?" });
+    await removeDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await removeDialog.waitFor({ state: "hidden" });
+    await card(primary.id).focus();
+    await page.keyboard.press("Shift+F10");
+    await option("Project Group").hover();
+    await option("New group from project…").waitFor();
+    await page.mouse.click(900, 600);
+    await page.getByRole("menu").waitFor({ state: "hidden" });
     const nameLeft = id => card(id).locator(".ws-title > .truncate").evaluate(el => el.getBoundingClientRect().left);
     assert.equal(await nameLeft(primary.id), await nameLeft("retry"));
     await card("retry").click({ button: "right" });
@@ -168,6 +228,13 @@ async function smoke() {
     await page.keyboard.press("Escape");
     await side.getByRole("button",{name:"Filter workspace visibility"}).click();
     await page.getByRole("menuitem",{name:"Clear",exact:true}).click();
+    await side.getByRole("button", { name: "Filter workspace visibility" }).click();
+    await option("Group by").hover();
+    await page.getByRole("menuitemcheckbox", { name: "Status", exact: true }).click();
+    await side.locator('[data-row="status:in-progress"]').waitFor();
+    await side.getByRole("button", { name: "Filter workspace visibility" }).click();
+    await option("Group by").hover();
+    await page.getByRole("menuitemcheckbox", { name: "Project", exact: true }).click();
     const projectRow = side.locator(".ws-project").filter({ hasText: "Notebook" });
     const projectAction = (name) => side.getByRole("button", { name: "Actions for " + name });
     await projectAction("Notebook").click();
@@ -200,6 +267,20 @@ async function smoke() {
     assert.match(await createDialog.getByRole("button", { name: "Project", exact: true }).innerText(), /Notebook/);
     await page.keyboard.press("Escape");
     await createDialog.waitFor({ state: "hidden" });
+    await card("layout").click({ button: "right" });
+    await option("Parent & Children").hover();
+    await option("Set parent workspace…").click();
+    const parentDialog = page.getByRole("dialog", { name: "Set parent workspace" });
+    await parentDialog.getByRole("combobox", { name: "Parent workspace" }).click();
+    await page.getByRole("option", { name: "Retry failed turns", exact: true }).click();
+    await parentDialog.getByRole("button", { name: "Save parent" }).click();
+    await parentDialog.waitFor({ state: "hidden" });
+    assert.equal((await post("workspaces/list")).find((workspace) => workspace.id === "layout").parentId, "retry");
+    const invalidParent = await page.request.post(preview.url + "/api/workspace/set-parent", {
+      data: { id: "retry", parentId: "layout" },
+    });
+    assert.equal(invalidParent.status(), 400);
+    await post("workspace/detach-parent", { id: "layout" });
     await card(primary.id).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Parent & Children" }).hover();
     await page.getByRole("menuitem", { name: "Create child workspace" }).click();
@@ -212,18 +293,144 @@ async function smoke() {
     assert.ok(result.ok(), await result.text());
     assert.equal((await result.json()).parentId, primary.id);
     await createDialog.waitFor({ state: "hidden" });
-    const chat = title => side.locator(".ws-chat").filter({ hasText: title });
-    await chat("Archive this chat").click({ button: "right" });
+    const chat = title => side.locator(".ws-chat").filter({ has: page.getByText(title, { exact: true }) });
+    const chatId = await chat("Archive this chat").getAttribute("data-sidebar-chat");
+    const emptyChat = side.locator('[data-sidebar-chat="' + chatId + '"]');
+    assert.equal((await post("thread/get", { id: chatId })).turns.length, 0);
+    async function chatMenu(submenu) {
+      await emptyChat.click({ button: "right" });
+      if (submenu) await option(submenu).hover();
+    }
+    const retryWorkspace = async () => (await post("workspaces/list")).find((workspace) => workspace.id === "retry");
+    await emptyChat.click();
+    await emptyChat.focus();
+    await page.keyboard.press("Shift+F10");
+    await option("Edit Details…").click();
+    const chatDetails = page.getByRole("dialog", { name: "Edit Workspace Details" });
+    await chatDetails.getByLabel("Comment").fill("Updated from empty chat");
+    await chatDetails.getByRole("button", { name: "Save" }).click();
+    await card("retry").getByText("Updated from empty chat").waitFor();
+    for (const [label, field, value] of [
+      ["Mark Unread", "isUnread", true],
+      ["Mark Read", "isUnread", false],
+      ["Mute Notifications", "isMuted", true],
+      ["Unmute Notifications", "isMuted", false],
+      ["Pin", "isPinned", true],
+      ["Unpin", "isPinned", false],
+    ]) {
+      await chatMenu();
+      const patch = page.waitForResponse(response => response.url().endsWith("/api/workspace/update"));
+      await option(label).click();
+      assert.equal((await (await patch).json())[field], value);
+    }
+    await chatMenu("Move to Status");
+    await option("In review").click();
+    await card("retry").getByLabel("Workspace status: in-review").waitFor();
+    assert.equal((await retryWorkspace()).workspaceStatus, "in-review");
+    await chatMenu("Sleep");
+    await option("This Workspace").click();
+    await side.getByRole("button", { name: "Sleeping · 1" }).click();
+    assert.equal((await retryWorkspace()).isSleeping, true);
+    await chatMenu();
+    await option("Wake").click();
+    await side.locator('[data-row="sleeping"]').waitFor({ state: "hidden" });
+    for (const [label, expected] of [
+      ["Path", path.join(preview.dir, "retry")],
+      ["Worktree Name", "Retry failed turns"],
+      ["Branch", "hunklo/retry"],
+    ]) {
+      await chatMenu("Copy");
+      await option(label).click();
+      assert.equal(await page.evaluate((webkit) =>
+        webkit ? window.sidebarClipboard : navigator.clipboard.readText(), isWebKit), expected);
+    }
+    for (const [label, app] of [["Finder", "Finder"], ["Terminal", "Terminal"], ["GoLand", "GoLand"],
+      ["VS Code", "Visual Studio Code"], ["Zed", "Zed"], ["Cursor", "Cursor"]]) {
+      await chatMenu("Open in");
+      const opened = page.waitForResponse(response => response.url().endsWith("/api/system/open-in"));
+      await option(label).click();
+      const response = await opened;
+      assert.ok(response.ok(), await response.text());
+      assert.deepEqual((await fs.readFile(launchLog, "utf8")).trimEnd().split("\n").slice(-3), [
+        "-a", app, path.join(preview.dir, "retry"),
+      ]);
+    }
+    await chatMenu("Parent & Children");
+    await option("Set parent workspace…").click();
+    await parentDialog.getByRole("combobox", { name: "Parent workspace" }).click();
+    await page.getByRole("option", { name: primary.displayName, exact: true }).click();
+    await parentDialog.getByRole("button", { name: "Save parent" }).click();
+    await parentDialog.waitFor({ state: "hidden" });
+    await chatMenu("Parent & Children");
+    await option("Open Parent Workspace").click();
+    await page.waitForURL(url => new URLSearchParams(url.hash.slice(1)).get("ws") === primary.id);
+    await chatMenu("Parent & Children");
+    await option("Change parent workspace…").click();
+    const changeParent = page.getByRole("dialog", { name: "Change parent workspace" });
+    await changeParent.getByRole("combobox", { name: "Parent workspace" }).click();
+    await page.getByRole("option", { name: "Split panes", exact: true }).click();
+    await changeParent.getByRole("button", { name: "Save parent" }).click();
+    await changeParent.waitFor({ state: "hidden" });
+    assert.equal((await retryWorkspace()).parentId, "layout");
+    await chatMenu("Parent & Children");
+    const detached = page.waitForResponse(response => response.url().endsWith("/api/workspace/detach-parent"));
+    await option("Remove from parent").click();
+    assert.ok(!(await (await detached).json()).parentId);
+    await chatMenu("Project Group");
+    await option("New group from project…").click();
+    await groupDialog.getByLabel("Group name").fill("Workspace testing");
+    await groupDialog.getByRole("button", { name: "Create group" }).click();
+    await side.getByRole("button", { name: /^Workspace testing · 1$/ }).waitFor();
+    await chatMenu("Project Group");
+    const joined = page.waitForResponse(response => response.url().endsWith("/api/project/update"));
+    await option("Product").click();
+    assert.equal((await (await joined).json()).projectGroupId, grouped.projectGroupId);
+    await chatMenu("Project Group");
+    const ungrouped = page.waitForResponse(response => response.url().endsWith("/api/project/update"));
+    await option("Remove from group").click();
+    assert.ok(!(await (await ungrouped).json()).projectGroupId);
+    await chatMenu("Hand off to agent");
+    const handoff = page.waitForResponse(response => response.url().endsWith("/api/thread/handoff"));
+    await option("Second fake agent").click();
+    const handoffResponse = await handoff;
+    assert.ok(handoffResponse.ok(), await handoffResponse.text());
+    const target = await handoffResponse.json();
+    assert.notEqual(target.thread.id, chatId);
+    assert.equal(target.thread.workspaceId, "retry");
+    assert.equal(target.thread.provider, "second-fake");
+    assert.equal(target.turns.length, 0);
+    const transferred = side.locator('[data-sidebar-chat="' + target.thread.id + '"]');
+    await transferred.waitFor();
+    await page.waitForURL(url => new URLSearchParams(url.hash.slice(1)).get("tab") === "chat:" + target.thread.id);
+    const composer = page.locator("[data-native-chat-prompt-editor]:visible");
+    await composer.fill("Continue from the sidebar");
+    await composer.press("Enter");
+    await page.getByText("Echo: Continue from the sidebar", { exact: true }).waitFor();
+    await transferred.click({ button: "right" });
+    await option("Hand off to agent").hover();
+    await option("Fake agent").click();
+    await page.getByText("Original request: Continue from the sidebar", { exact: false }).first().waitFor();
+    await emptyChat.click();
+    await chatMenu("Chat");
     await page.getByRole("menuitem", { name: "Rename chat" }).click();
     await page.getByLabel("Chat name").fill("Renamed session");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await chat("Renamed session").click({ button: "right" });
+    await option("Chat").hover();
     await page.getByRole("menuitem", { name: "Archive chat" }).click();
     await chat("Renamed session").waitFor({ state: "hidden" });
+    await page.locator('[data-tab-id="chat:' + chatId + '"]').waitFor({ state: "detached" });
+    assert.equal((await post("thread/get", { id: chatId })).thread.archived, true);
+    const deleteId = await chat("Delete this chat").getAttribute("data-sidebar-chat");
+    await chat("Delete this chat").click();
     await chat("Delete this chat").click({ button: "right" });
+    await option("Chat").hover();
     await page.getByRole("menuitem", { name: "Delete chat…" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete chat" }).click();
     await chat("Delete this chat").waitFor({ state: "hidden" });
+    await page.locator('[data-tab-id="chat:' + deleteId + '"]').waitFor({ state: "detached" });
+    const deleted = await page.request.post(preview.url + "/api/thread/get", { data: { id: deleteId } });
+    assert.equal(deleted.ok(), false);
     for (const label of ["Working", "Needs attention", "Done", "Failed"])
       await side.getByRole("img", { name: label, exact: true }).first().waitFor();
     await card("retry").getByRole("button", { name: "Hide child workspaces" }).click();
@@ -245,7 +452,9 @@ async function smoke() {
     await card("retry").click({ button: "right" });
     await page.getByText("2 workspaces", { exact: true }).waitFor();
     await page.getByRole("menuitem", { name: "Sleep", exact: true }).click();
-    await side.getByRole("button", { name: "Sleeping · 2" }).click();
+    const sleepingBatch = side.getByRole("button", { name: "Sleeping · 2" });
+    await sleepingBatch.waitFor();
+    if (await sleepingBatch.getAttribute("aria-expanded") === "false") await sleepingBatch.click();
     await card("retry").click({ button: "right" });
     await page.getByRole("menuitem", { name: "Wake", exact: true }).click();
     await side.locator('[data-row="sleeping"]').waitFor({ state: "hidden" });
@@ -273,7 +482,6 @@ async function smoke() {
           Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     );
-    const shots = process.env.REVIEW_SCREENSHOTS;
     if (shots) {
       await fs.mkdir(shots, { recursive: true });
       for (const [width, height] of [
@@ -317,8 +525,33 @@ async function smoke() {
     await filter.fill("notebook");
     await page.keyboard.press("Escape");
     await card("layout").waitFor({ state: "hidden" });
-    await side.getByRole("button", { name: "Reveal current workspace" }).click();
+    const reveal = side.getByRole("button", { name: "Reveal current", exact: true });
+    const layoutRevealed = () => {
+      const card = document.querySelector('[data-card="layout"]');
+      const sidebar = card?.closest(".ws-scroll");
+      const surface = card?.closest(".ws-card");
+      if (!sidebar || !surface) return false;
+      const bounds = surface.getBoundingClientRect();
+      const viewport = sidebar.getBoundingClientRect();
+      return bounds.top >= viewport.top && bounds.bottom <= viewport.bottom &&
+        surface.getAnimations().some((animation) => animation.id === "reveal-current-workspace");
+    };
+    await reveal.click();
     await card("layout").waitFor();
+    await page.waitForFunction(layoutRevealed);
+    const pinned = side.getByRole("button", { name: "Pinned", exact: true });
+    await pinned.click();
+    await card("layout").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
+    await card("layout").waitFor({ state: "hidden" });
+    assert.equal(await pinned.getAttribute("aria-expanded"), "false");
+    assert.equal(await side.getByRole("button", { name: "Reveal current workspace", exact: true }).count(), 0);
+    if (shots) await side.screenshot({ path: path.join(shots, "pinned-collapsed.png") });
+    await reveal.click();
+    await page.waitForFunction(layoutRevealed);
+    assert.equal(await pinned.getAttribute("aria-expanded"), "true");
+    await post("workspace/update", { id: "layout", patch: { isPinned: false } });
+
     const existing = (await post("workspaces/list")).length;
     await insert(
       Array.from({ length: 300 - existing }, (_, i) =>
@@ -327,6 +560,11 @@ async function smoke() {
     );
     await page.reload();
     await side.locator("[data-index]").first().waitFor();
+    await side.locator(".ws-scroll").evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await card("layout").waitFor({ state: "hidden" });
+    await reveal.click();
+    await page.waitForFunction(layoutRevealed);
+    if (shots) await side.screenshot({ path: path.join(shots, "reveal-current.png") });
     const counts = [];
     for (const fraction of [0, 0.16, 0.33, 0.5, 0.75, 1, 0]) {
       await side.locator(".ws-scroll").evaluate((el, f) => {
@@ -364,7 +602,8 @@ async function smoke() {
     console.log("300 workspaces; mounted rows:", counts.join(", "));
   } finally {
     await browser?.close();
-    await preview.close();
+    await preview?.close();
+    await fs.rm(launcher, { recursive: true, force: true });
   }
 }
 smoke().catch((e) => {
