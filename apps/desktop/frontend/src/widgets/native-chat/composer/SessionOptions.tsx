@@ -12,14 +12,13 @@ import {
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { effortLabel } from "../../../entities/harness/model/types";
+import { effortLabel, shortEffortLabel } from "../../../entities/harness/model/types";
 import { NativeChatSessionSpeedButton } from "./NativeChatSessionSpeedButton";
 import { useNativeChatPickerFocusReturn } from "./native-chat-picker-focus-return";
 import { modelPickerModels, modelSearchMatches, modelSearchTerms } from "./model/model-picker";
 import type { NativeChatComposerProps } from "./model/types";
 
 const NO_MODELS: string[] = [];
-const SHORT_EFFORTS: Record<string, string> = { minimal: "Min", medium: "Med", xhigh: "XHigh" };
 
 export function SessionOptions({
   provider,
@@ -87,7 +86,7 @@ export function SessionOptions({
       ];
   const activeSpeed = tiers.find((tier) => tier.id === serviceTier && tier.id !== "default");
   const optionLabel = [
-    supportedEfforts.length && effort ? msg(SHORT_EFFORTS[effort] ?? effortLabel(effort)) : "",
+    supportedEfforts.length && effort ? shortEffortLabel(effort) : "",
     activeSpeed && msg(activeSpeed.name),
   ].filter(Boolean).join(" · ");
 
@@ -237,10 +236,10 @@ export function SessionOptions({
                     <ToggleGroupItem
                       key={reasoningEffort}
                       value={reasoningEffort}
-                      aria-label={msg(effortLabel(reasoningEffort))}
+                      aria-label={effortLabel(reasoningEffort)}
                       aria-description={description}
                     >
-                      {msg(SHORT_EFFORTS[reasoningEffort] ?? effortLabel(reasoningEffort))}
+                      {shortEffortLabel(reasoningEffort)}
                     </ToggleGroupItem>
                   ))}
                 </ToggleGroup>

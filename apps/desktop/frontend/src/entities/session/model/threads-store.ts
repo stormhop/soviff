@@ -44,6 +44,7 @@ export type ThreadsNormalizedState = {
   queueByThread: Record<string, QueuedMessage[]>;
   checkpointsById: Record<string, Checkpoint>;
   checkpointIdsByThread: Record<string, string[]>;
+  promptSuggestionByThread: Record<string, string>;
   seqByThread: Record<string, number>;
   lastSeq: number;
   needsCatchUp: Record<string, boolean>;
@@ -63,6 +64,7 @@ export function createInitialThreadsNormalizedState(): ThreadsNormalizedState {
     queueByThread: {},
     checkpointsById: {},
     checkpointIdsByThread: {},
+    promptSuggestionByThread: {},
     seqByThread: {},
     lastSeq: 0,
     needsCatchUp: {},
@@ -191,6 +193,10 @@ export function hydrateThreadSnapshotState(
     checkpointIdsByThread: {
       ...state.checkpointIdsByThread,
       [threadId]: checkpointIds,
+    },
+    promptSuggestionByThread: {
+      ...state.promptSuggestionByThread,
+      [threadId]: snap.promptSuggestion || "",
     },
     seqByThread: {
       ...state.seqByThread,
@@ -406,6 +412,10 @@ export function reduceThreadsEvent(
       }
       const missingOnComplete =
         ev.type === "turn.completed" && !state.turnsById[turn.id];
+      const promptSuggestionByThread =
+        ev.type === "turn.started" && state.promptSuggestionByThread[ev.threadId]
+          ? { ...state.promptSuggestionByThread, [ev.threadId]: "" }
+          : state.promptSuggestionByThread;
       return {
         ...state,
         turnsById: { ...state.turnsById, [turn.id]: turn },
@@ -413,11 +423,28 @@ export function reduceThreadsEvent(
           ...state.turnIdsByThread,
           [ev.threadId]: upsertId(state.turnIdsByThread[ev.threadId], turn.id),
         },
+        promptSuggestionByThread,
         seqByThread: nextSeqByThread,
         lastSeq: nextLastSeq,
         needsCatchUp: missingOnComplete
           ? markCatchUp(ev.threadId, baseCatchUp)
           : baseCatchUp,
+      };
+    }
+
+    case "prompt.suggestion": {
+      if (!ev.threadId) {
+        return { ...state, seqByThread: nextSeqByThread, lastSeq: nextLastSeq };
+      }
+      const data = ev.data as { suggestion?: string } | undefined;
+      return {
+        ...state,
+        promptSuggestionByThread: {
+          ...state.promptSuggestionByThread,
+          [ev.threadId]: data?.suggestion || "",
+        },
+        seqByThread: nextSeqByThread,
+        lastSeq: nextLastSeq,
       };
     }
 

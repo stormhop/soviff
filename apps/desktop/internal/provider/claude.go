@@ -133,9 +133,29 @@ func claudeFastModeArgs(args []string, cwd string, fast bool) ([]string, error) 
 	return append(result, "--settings", string(data)), nil
 }
 
+var claudePromptSuggestionsSupport sync.Map
+
+func claudeSupportsPromptSuggestions(bin string) bool {
+	if bin == "" {
+		return false
+	}
+	if cached, ok := claudePromptSuggestionsSupport.Load(bin); ok {
+		return cached.(bool)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	out, _ := exec.CommandContext(ctx, bin, "--help").CombinedOutput()
+	supported := strings.Contains(string(out), "--prompt-suggestions")
+	claudePromptSuggestionsSupport.Store(bin, supported)
+	return supported
+}
+
 func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 	tools := "Read,Edit,Write,NotebookEdit,Glob,Grep,TodoWrite,Bash,WebSearch,WebFetch,AskUserQuestion,EnterPlanMode,ExitPlanMode,Skill,Agent,Task"
 	args := append(append([]string{}, s.cfg.Args...), "--print", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages")
+	if claudeSupportsPromptSuggestions(s.cfg.Binary) && !slices.Contains(args, "--prompt-suggestions") {
+		args = append(args, "--prompt-suggestions")
+	}
 	if profile.speed != "" {
 		var err error
 		args, err = claudeFastModeArgs(args, s.cfg.Workspace, profile.speed == "fast")
@@ -260,6 +280,15 @@ func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 			}
 			var frame claudeFrame
 			if err := json.Unmarshal(rawLine, &frame); err != nil {
+				continue
+			}
+			if frame.Type == "prompt_suggestion" {
+				s.mu.Lock()
+				closed := s.closed
+				s.mu.Unlock()
+				if !closed {
+					EmitPromptSuggestion(s.sink, frame.Suggestion)
+				}
 				continue
 			}
 			select {

@@ -30,7 +30,7 @@ const configOptions = [
 ];
 if (process.env.FIXTURE_AGY) {
   for (const [id, category, values] of [
-    ["mode", "mode", ["default", "auto_edit", "yolo"]],
+    ["mode", "mode", ["default", "accept-edits", "auto", "plan"]],
     ["reasoning", "thought_level", ["low", "medium", "high"]],
   ]) {
     configOptions.push({
@@ -106,6 +106,19 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   }
   if (method === "session/prompt") {
     prompt = id;
+    if (params.prompt.some((block) => block.text?.includes("Hit the quota"))) {
+      send({
+        method: "session/update",
+        params: {
+          sessionId: params.sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h45m28s.\n" },
+          },
+        },
+      });
+      return send({ id, result: { stopReason: "end_turn" } });
+    }
     if (process.env.FIXTURE_AGY)
       fs.writeFileSync(
         path.join(state, "turn-options.json"),

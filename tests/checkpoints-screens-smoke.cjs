@@ -74,12 +74,23 @@ async function smoke() {
       name: "preview.png", mimeType: "image/png",
       buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9l5v0AAAAASUVORK5CYII=", "base64"),
     });
+    await page.locator('input[type=file]').setInputFiles({
+      name: "demo.mp4", mimeType: "video/mp4",
+      buffer: Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypmp42 sample video")]),
+    });
+    await page.getByRole("button", { name: "Remove attachment demo.mp4" }).waitFor();
     await pair("composer");
     const sending = page.waitForRequest((req) => req.url().endsWith("/api/thread/send"));
     await composer.press("Enter");
     const input = (await sending).postDataJSON();
-    assert.deepEqual(input.attachments.map((a) => a.kind), ["file", "image"]);
+    assert.deepEqual(input.attachments.map((a) => a.kind), ["file", "image", "file"]);
     assert.equal(input.attachments[0].content, beforeText);
+    const video = input.attachments[2];
+    assert.equal(video.label, "demo.mp4");
+    assert.equal(video.mimeType, "video/mp4");
+    assert.ok(path.isAbsolute(video.path) && video.path.includes("chat-attachments"), video.path);
+    assert.equal(video.content, undefined);
+    assert.equal((await fs.readFile(video.path)).toString("latin1").slice(4, 8), "ftyp");
     const approval = page.getByRole("region", { name: "Approval request" });
     await approval.waitFor();
     await pair("approval");

@@ -117,6 +117,7 @@ type Request struct {
 	Delivery              string                 `json:"delivery"`
 	Attachments           []Attachment           `json:"attachments"`
 	Settings              TurnSettings           `json:"settings"`
+	HandoffContext        string                 `json:"handoffContext"`
 	IncludeArchived       bool                   `json:"includeArchived"`
 	Decision              string                 `json:"decision"`
 	Feedback              string                 `json:"feedback"`
@@ -177,6 +178,16 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		} else {
 			json.NewEncoder(w).Encode(path)
+		}
+		return
+	}
+	if route == "chat/attachment" && r.Method == "POST" && r.Header.Get("Content-Type") == "application/octet-stream" {
+		attachment, err := a.chatAttachmentUpload(w, r)
+		if err != nil {
+			w.WriteHeader(400)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+		} else {
+			_ = json.NewEncoder(w).Encode(attachment)
 		}
 		return
 	}
@@ -541,7 +552,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			err = a.Harness.CompactThread(req.ID)
 			result = err == nil
 		case "thread/handoff":
-			result, err = a.Harness.HandoffChat(req.ID, req.Provider)
+			result, err = a.Harness.HandoffChat(HandoffRequest{ID: req.ID, Provider: req.Provider, Model: req.Model, Settings: req.Settings, Context: req.HandoffContext})
 		case "thread/rewind", "thread/fork":
 			result, err = a.Harness.ChangeChatHistory(req.ID, req.TurnID, req.LatestTurnID, route == "thread/fork")
 		case "thread/rename":

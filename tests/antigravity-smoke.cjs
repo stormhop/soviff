@@ -455,11 +455,39 @@ else if (process.argv[2] === "app-server") {
     await page.reload();
     const localizedModel = page.getByRole("button", { name: "Модель", exact: true });
     await localizedModel.click();
-    await page.getByRole("radio", { name: "Средний", exact: true }).click();
+    await page.getByRole("radio", { name: "Средняя", exact: true }).click();
     await localizedModel.click();
     await page.getByPlaceholder("Найти модель…").waitFor();
-    await page.getByRole("radio", { name: "Средний", exact: true, checked: true }).waitFor();
+    await page.getByRole("radio", { name: "Средняя", exact: true, checked: true }).waitFor();
     await page.screenshot({ path: path.join(shots, "model-picker-ru.png"), animations: "disabled" });
+    await page.keyboard.press("Escape");
+    const localizedComposer = page.locator("[data-native-chat-prompt-editor]:visible");
+    await localizedComposer.fill("Hit the quota");
+    await localizedComposer.press("Enter");
+    const limitTitle = page.getByText("Antigravity достиг лимита", { exact: true });
+    await limitTitle.waitFor();
+    await page.getByText(/^Авто в \d{1,2}:\d{2}$/).waitFor();
+    assert.equal(await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "Individual quota reached" }).count(), 0);
+    await page.getByRole("button", { name: "Действия при достижении лимита", exact: true }).click();
+    for (const item of ["Передать агенту", "Показать подробности", "Копировать ошибку", "Настройки автопродолжения…"])
+      await page.getByRole("menuitem", { name: item, exact: true }).waitFor();
+    await page.screenshot({ path: path.join(shots, "usage-limit-menu-ru.png"), animations: "disabled" });
+    await page.getByRole("menuitem", { name: "Передать агенту", exact: true }).click();
+    const handoff = page.getByRole("dialog", { name: "Передать другому агенту" });
+    await handoff.getByText("От Antigravity · Antigravity · оригинал не меняется", { exact: true }).waitFor();
+    await handoff.getByRole("button", { name: "Агент", exact: true }).getByText(/\(Чат\)/).waitFor();
+    await handoff.getByRole("combobox", { name: "Контекст" }).getByText("Последнее состояние (рекомендуется)").waitFor();
+    await handoff.getByRole("combobox", { name: "Контекст" }).click();
+    await page.getByRole("option", { name: "Полная расшифровка" }).click();
+    await handoff.getByText("Медленнее и расходует больше лимита тарифа или кредитов API.").waitFor();
+    await handoff.getByRole("button", { name: "Начать сеанс", exact: true }).waitFor();
+    await page.screenshot({ path: path.join(shots, "handoff-ru.png"), animations: "disabled" });
+    await handoff.getByRole("button", { name: "Отмена", exact: true }).click();
+    await handoff.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Действия при достижении лимита", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Показать подробности", exact: true }).click();
+    await page.getByText(/Individual quota reached\. .*Resets in 2h45m28s\./).waitFor();
+    await page.screenshot({ path: path.join(shots, "usage-limit-details-ru.png"), animations: "disabled" });
 
     console.log(
       "Antigravity discovery, authentication, chat, approval, quotas and refresh animation passed",

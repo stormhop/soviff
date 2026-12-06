@@ -1,3 +1,4 @@
+import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { EditorContent, Node, ReactNodeViewRenderer, useEditor, type JSONContent } from "@tiptap/react";
@@ -42,13 +43,16 @@ function documentFor(value: string, skills: readonly string[], files: ReadonlyMa
   })) };
 }
 
-const placeholder = msg("Ask anything, @ to mention files, / for commands");
-
-export function NativeChatPromptEditor({ value, onChange, disabled, inputRef, insertTextRef, skills, files }: {
+export function NativeChatPromptEditor({ value, onChange, disabled, inputRef, insertTextRef, skills, files, promptSuggestion, onAcceptSuggestion }: {
   value: string; onChange: (value: string) => void; disabled: boolean;
   inputRef: RefObject<HTMLElement | null>; skills: readonly string[]; files: ReadonlyMap<string,string>;
   insertTextRef?: RefObject<((text: string) => boolean) | null>;
+  promptSuggestion?: string;
+  onAcceptSuggestion?: () => void;
 }) {
+  useLanguage();
+  const defaultPlaceholder = msg("Ask anything, @ to mention files, / for commands");
+  const activeSuggestion = !disabled && !value && promptSuggestion ? promptSuggestion : "";
   const change = useRef(onChange);
   useLayoutEffect(() => { change.current = onChange; }, [onChange]);
   const editor = useEditor({
@@ -59,7 +63,7 @@ export function NativeChatPromptEditor({ value, onChange, disabled, inputRef, in
     enablePasteRules: false,
     editorProps: { attributes: {
       "data-native-chat-prompt-editor": "true", role: "textbox", "aria-multiline": "true",
-      "aria-label": placeholder, autocorrect: "off", autocapitalize: "off", spellcheck: "false",
+      "aria-label": defaultPlaceholder, autocorrect: "off", autocapitalize: "off", spellcheck: "false",
       class: "w-full bg-transparent px-2 py-1 text-sm outline-none min-h-12 max-h-[calc(8lh+0.5rem)] overflow-y-auto whitespace-pre-wrap break-words text-chat-foreground-strong [&_p]:m-0 select-text",
     } },
     onUpdate: ({ editor }) => change.current(editor.getText({ blockSeparator: "\n" })),
@@ -94,7 +98,30 @@ export function NativeChatPromptEditor({ value, onChange, disabled, inputRef, in
     editor.commands.setTextSelection(editor.state.doc.content.size - 1);
   }, [editor, value, skills, files]);
   return <div className="relative">
-    {!value && <span aria-hidden className="pointer-events-none absolute start-2 top-1 text-sm text-chat-foreground-faint">{placeholder}</span>}
+    {!value && (
+      <div
+        dir="auto"
+        className="pointer-events-none absolute inset-x-2 top-1 overflow-hidden whitespace-break-spaces break-words text-sm text-chat-foreground-faint"
+      >
+        <span aria-hidden={activeSuggestion ? undefined : true}>
+          {activeSuggestion || defaultPlaceholder}
+        </span>
+        {activeSuggestion && onAcceptSuggestion && (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={msg("Accept suggestion")}
+            className="pointer-events-auto ms-1.5 inline-flex cursor-pointer align-middle opacity-80 hover:opacity-100"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onAcceptSuggestion}
+          >
+            <kbd className="inline-flex h-4 items-center rounded border border-border/80 bg-muted/70 px-1 font-mono text-[10px] font-medium leading-none text-muted-foreground">
+              Tab
+            </kbd>
+          </button>
+        )}
+      </div>
+    )}
     <EditorContent editor={editor}/>
   </div>;
 }

@@ -79,6 +79,36 @@ type Sink interface {
 	Error(turnID, message, code, resetAt string)
 }
 
+type PromptSuggestionSink interface {
+	PromptSuggestion(text string)
+}
+
+func NormalizePromptSuggestion(raw string) string {
+	text := strings.TrimSpace(raw)
+	if text == "" || len(text) > 1000 || text == "NO_PREDICTION" {
+		return ""
+	}
+	if text[0] == '{' || text[0] == '[' {
+		var ignored any
+		if json.Unmarshal([]byte(text), &ignored) == nil {
+			return ""
+		}
+	}
+	return text
+}
+
+func EmitPromptSuggestion(sink Sink, text string) {
+	ps, ok := sink.(PromptSuggestionSink)
+	if !ok {
+		return
+	}
+	normalized := NormalizePromptSuggestion(text)
+	if normalized == "" {
+		return
+	}
+	ps.PromptSuggestion(normalized)
+}
+
 type Adapter interface {
 	ID() string
 	Capabilities(model string) Capabilities

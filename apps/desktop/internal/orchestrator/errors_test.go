@@ -130,3 +130,28 @@ func TestExtractResetAtCapsAt31Days(t *testing.T) {
 		t.Fatalf("expected far-future reset to be rejected, got %q", got.ResetAt)
 	}
 }
+
+func TestClassifyErrorAntigravityQuota(t *testing.T) {
+	now := time.Date(2026, 12, 6, 12, 55, 0, 0, time.UTC)
+	got := ClassifyError(errors.New("Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h57m22s."), now)
+	if got.Code != "usage_limit" {
+		t.Fatalf("code = %q, want usage_limit", got.Code)
+	}
+	if want := now.Add(2*time.Hour + 57*time.Minute + 22*time.Second).Format(time.RFC3339); got.ResetAt != want {
+		t.Fatalf("resetAt = %q, want %q", got.ResetAt, want)
+	}
+}
+
+func TestClassifyErrorCodexTryAgainAt(t *testing.T) {
+	now := time.Date(2026, 12, 6, 10, 0, 0, 0, time.Local)
+	for msg, want := range map[string]time.Time{
+		"usage limit: You've hit your usage limit. Upgrade to Pro or try again at 3:05 PM.":               time.Date(2026, 12, 6, 15, 5, 0, 0, time.Local),
+		"usage limit: You've hit your usage limit. Visit settings or try again at Dec 9th, 2026 9:30 AM.": time.Date(2026, 12, 9, 9, 30, 0, 0, time.Local),
+		"5-hour limit reached ∙ resets 3am":                                                               time.Date(2026, 12, 7, 3, 0, 0, 0, time.Local),
+	} {
+		got := ClassifyError(errors.New(msg), now)
+		if got.Code != "usage_limit" || got.ResetAt != want.UTC().Format(time.RFC3339) {
+			t.Errorf("%q: %+v, want reset %s", msg, got, want.UTC().Format(time.RFC3339))
+		}
+	}
+}

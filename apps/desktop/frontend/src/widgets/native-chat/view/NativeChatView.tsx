@@ -7,7 +7,6 @@ import {
   currentLayout,
   makeTab,
 } from "../../../entities/workspace-layout/model/tabs-store";
-import { WorkspaceDialog } from "../../../shared/ui/ActionDialog";
 import { confirmAction } from "../../../shared/ui/confirm-dialog";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { useShallow } from "zustand/react/shallow";
@@ -58,6 +57,7 @@ import type { FollowupDelivery } from "../composer/model/types";
 import { NativeChatComposer } from "../composer/NativeChatComposer";
 import { NativeChatMessageList } from "../transcript/NativeChatMessageList";
 import { agentLabel } from "../transcript/NativeChatEmptyState";
+import { HandoffDialog } from "./HandoffDialog";
 import { NativeChatUsageLimitCard } from "./NativeChatUsageLimitCard";
 
 const Workers = lazy(() => import("../composer/Workers").then((m) => ({ default: m.Workers })));
@@ -171,6 +171,7 @@ export function NativeChatView({
     ),
   );
   const queue = useThreadsStore((s) => s.queueByThread[id]);
+  const promptSuggestion = useThreadsStore((s) => s.promptSuggestionByThread[id] || "");
   const hydrated = useThreadsStore((s) => !!s.itemIdsByThread[id]);
   const hasMessages = useThreadsStore((s) =>
     Boolean(s.itemIdsByThread[id]?.length),
@@ -478,11 +479,13 @@ export function NativeChatView({
       delivery?: FollowupDelivery,
     ) => {
       const effectiveAttachments = retryAttachments ?? attachments;
-      const hasImage = effectiveAttachments.some((a) => a.kind === "image");
+      const hasAttachment = effectiveAttachments.some(
+        (a) => a.kind === "image" || (a.kind === "file" && Boolean(a.path?.startsWith("/"))),
+      );
       if (
         readOnly ||
         !repo ||
-        (!text.trim() && !hasImage) ||
+        (!text.trim() && !hasAttachment) ||
         busy ||
         loading ||
         catalogPending
@@ -712,53 +715,32 @@ export function NativeChatView({
   return (
     <div className="relative flex h-full min-h-0 min-w-0 w-full" data-chat-thread={id} hidden={!visible}>
       {handoff && (
-        <WorkspaceDialog label={msg("Hand off chat…")} onDismiss={() => setHandoff(false)}>
-          <div className="modal-head">
-            <h2>{msg("Hand off chat…")}</h2>
-          </div>
-          <div className="modal-body flex flex-col gap-1">
-            {providers
-              .filter((p) => p.id !== currentThread?.provider)
-              .map((p) => (
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={busy}
-                  key={p.id}
-                  onClick={async () => {
-                    if (!checkout || busy) return;
-                    setBusy(true);
-                    try {
-                      const snap = await api<ThreadSnapshot>("thread/handoff", {
-                        id,
-                        provider: p.id,
-                      });
-                      hydrateSnapshot(snap);
-                      const layout = currentLayout(checkout.id);
-                      if (layout)
-                        apply(checkout.id, {
-                          type: "open",
-                          tab: makeTab(
-                            checkout.id,
-                            layout.activeGroupId,
-                            "agent-session",
-                            snap.thread.id,
-                            snap.thread.title,
-                          ),
-                        });
-                      setHandoff(false);
-                    } catch (e) {
-                      setError(message(e));
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  {p.name}
-                </button>
-              ))}
-          </div>
-        </WorkspaceDialog>
+        <HandoffDialog
+          agents={providers}
+          source={currentProvider}
+          session={currentThread?.title || ""}
+          repo={repo}
+          defaultAgent={settings.provider}
+          onCancel={() => setHandoff(false)}
+          onStart={async (choice) => {
+            if (!checkout) return;
+            const snap = await api<ThreadSnapshot>("thread/handoff", {
+              id,
+              provider: choice.provider,
+              model: choice.model,
+              settings: choice.effort ? { effort: choice.effort } : {},
+              handoffContext: choice.context,
+            });
+            hydrateSnapshot(snap);
+            const layout = currentLayout(checkout.id);
+            if (layout)
+              apply(checkout.id, {
+                type: "open",
+                tab: makeTab(checkout.id, layout.activeGroupId, "agent-session", snap.thread.id, snap.thread.title),
+              });
+            setHandoff(false);
+          }}
+        />
       )}
       <div
         data-native-chat-root="true"
@@ -828,7 +810,7 @@ export function NativeChatView({
                 >
                   {(["Comfortable", "Wide", "Full"] as const).map((label) => (
                     <DropdownMenuRadioItem key={label} value={label.toLowerCase()}>
-                      {label}
+                      {msg(label)}
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
@@ -1055,6 +1037,7 @@ export function NativeChatView({
             }}
             inputRef={promptInput}
             value={prompt}
+            promptSuggestion={running ? "" : promptSuggestion}
             onChange={updatePrompt}
             onSend={(text) => {
               if (!ready) {
@@ -1137,7 +1120,8 @@ export function NativeChatView({
                   : a.kind === "diff"
                     ? "diff"
                     : "file",
-              label: a.path || a.label || a.kind,
+              label: a.path?.startsWith("/") ? a.label || a.path : a.path || a.label || a.kind,
+              mimeType: a.mimeType,
               previewUrl:
                 a.kind === "image" && a.content && a.mimeType
                   ? `data:${a.mimeType};base64,${a.content}`

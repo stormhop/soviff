@@ -6,6 +6,8 @@ import {
   ArrowUp,
   CornerDownRight,
   File,
+  FileImage,
+  FileVideo,
   ListEnd,
   Loader2,
   PencilRuler,
@@ -38,6 +40,34 @@ import type { NativeChatComposerProps } from "./model/types";
 import "./composer.css";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
+const INLINE_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+
+function isStoredFileAttachment(attachment: { kind: string; path?: string }) {
+  return attachment.kind === "file" && Boolean(attachment.path?.startsWith("/"));
+}
+
+async function smallTextContent(file: File): Promise<string | null> {
+  if (file.size > 64000) return null;
+  try {
+    const content = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+    return content.includes("\0") ? null : content;
+  } catch {
+    return null;
+  }
+}
+
+async function uploadChatAttachment(file: File): Promise<Attachment> {
+  const query = new URLSearchParams({ name: file.name || "attachment", type: file.type });
+  const response = await fetch(`/api/chat/attachment?${query}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream" },
+    body: file,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || msg("Could not attach {{v0}}", { v0: file.name }));
+  return data as Attachment;
+}
 
 export function NativeChatComposer(props: NativeChatComposerProps) {
   const language = useLanguage();
@@ -47,6 +77,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     workspaceId,
     value,
     onChange,
+    promptSuggestion = "",
     onAttach,
     onAttachmentError,
     onSend,
@@ -245,21 +276,27 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
   }, [language, slashPrefix, dismissed, value, availableSlashCommands, skills]);
 
   async function attachLocal(file: File) {
-    if (file.type.startsWith("image/")) {
-      if (!currentProvider?.capabilities?.images) {
-        onAttachmentError(msg("This provider does not accept images"));
-        return;
-      }
+    if (
+      INLINE_IMAGE_TYPES.has(file.type) &&
+      file.size <= MAX_IMAGE_BYTES &&
+      currentProvider?.capabilities?.images
+    ) {
       await attachImage(file);
       return;
     }
-    try {
-      if (file.size > 64000) throw new Error(msg("Text attachments must fit within 64,000 bytes"));
-      const content = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-      if (content.includes("\0")) throw new Error(msg("Choose a text file"));
+    const content = file.type.startsWith("image/") ? null : await smallTextContent(file);
+    if (content !== null) {
       onAttach({ kind: "file", label: file.name, path: file.name, content });
+      return;
+    }
+    if (file.size > MAX_ATTACHMENT_BYTES) {
+      onAttachmentError(msg("Attachments must fit within 50 MB"));
+      return;
+    }
+    try {
+      onAttach(await uploadChatAttachment(file));
     } catch (error) {
-      onAttachmentError(String(error));
+      onAttachmentError(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -296,7 +333,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
 
   function submit(alternate = false) {
     const trimmed = value.trim();
-    if (!trimmed && imageAttachments.length === 0) return;
+    if (!trimmed && imageAttachments.length === 0 && !attachments.some(isStoredFileAttachment)) return;
     const lower = trimmed.toLowerCase();
     if (lower === "/mcp") {
       onChange("");
@@ -589,7 +626,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                 {separateAttachments.map((a) => (
                   <NativeChatPromptPill
                     key={a.id}
-                    icon={File}
+                    icon={a.mimeType?.startsWith("video/") ? FileVideo : a.mimeType?.startsWith("image/") ? FileImage : File}
                     label={a.label}
                     selected={false}
                     trailing={
@@ -694,13 +731,11 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
 
             <div
               onPasteCapture={(e) => {
-                const file = Array.from(e.clipboardData.files).find((f) =>
-                  f.type.startsWith("image/"),
-                );
-                if (file) {
+                const pasted = Array.from(e.clipboardData.files);
+                if (pasted.length) {
                   e.preventDefault();
                   e.stopPropagation();
-                  if (!disabled) void attachLocal(file);
+                  if (!disabled) pasted.forEach((file) => void attachLocal(file));
                 }
               }}
               onKeyDownCapture={(e) => {
@@ -763,6 +798,23 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                   }
                 }
                 if (
+                  !entries.length &&
+                  !value.slice(legacyPlanPrefix.length) &&
+                  promptSuggestion &&
+                  !running &&
+                  !e.shiftKey &&
+                  !e.altKey &&
+                  !e.metaKey &&
+                  !e.ctrlKey &&
+                  (e.key === "Tab" || e.key === "ArrowRight")
+                ) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onChange(legacyPlanPrefix + promptSuggestion);
+                  focusComposer();
+                  return;
+                }
+                if (
                   entries.length &&
                   !e.shiftKey &&
                   ["Tab", "Enter", "ArrowDown", "ArrowUp"].includes(e.key)
@@ -795,6 +847,12 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                 disabled={disabled}
                 skills={skills}
                 files={files}
+                promptSuggestion={running ? "" : promptSuggestion}
+                onAcceptSuggestion={() => {
+                  if (!promptSuggestion || disabled || running) return;
+                  onChange(legacyPlanPrefix + promptSuggestion);
+                  focusComposer();
+                }}
                 onChange={(text) => {
                   historyIndex.current = -1;
                   setSlashIdx(0);
