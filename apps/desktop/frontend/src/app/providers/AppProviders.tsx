@@ -36,6 +36,7 @@ import type { ThreadSnapshot } from "../../entities/session/model/types";
 import { resolveAppTheme, resolveLightTheme, useSettingsStore } from "../../entities/settings/model/settings-store";
 import { openProject } from "../../entities/workspace/model/workspace-actions";
 import { selectProjects, useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
+import { prefetchIntegrationsStatus } from "../../pages/settings/ui/integrations/prefetch";
 
 function RouterSync() {
   const route = useRouterStore((s) => s.route);
@@ -47,6 +48,7 @@ function RouterSync() {
   const revision = useRef(0);
 
   useEffect(() => {
+    void prefetchIntegrationsStatus();
     const sync = () => useRouterStore.getState().syncFromLocation();
     const recheckSignIn = () => {
       void queryClient.invalidateQueries({

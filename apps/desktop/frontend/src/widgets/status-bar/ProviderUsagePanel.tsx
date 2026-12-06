@@ -98,8 +98,9 @@ export function ProviderUsagePanel({
         {groups.flatMap(({ group, label, windows: buckets }) =>
           buckets.map((w, index) => {
             const period = quotaPeriod(w);
-            const title =
-              [label, period].filter(Boolean).join(" · ") || w.label || msg("Usage");
+            const title = label
+              ? [label, period].filter(Boolean).join(" · ")
+              : w.label || period || msg("Usage");
             const reset = resetTime(w.resetsAt, now);
             const value = quotaPercent(w, remaining);
             return (

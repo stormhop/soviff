@@ -68,6 +68,7 @@ export function WorkspaceTabs({
   isTerminalRunning,
 }: Props) {
   const workspaceBoardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen);
+  const creatingDefaultChat = useWorkspaceStore((s) => s.creatingDefaultChat.includes(ws));
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void Promise.all([
@@ -908,7 +909,7 @@ export function WorkspaceTabs({
                       </Activity>
                     );
                   })}
-                  {!t && (
+                  {!t && !creatingDefaultChat && (
                     <SplitPaneLanding
                       path={path}
                       agents={agents}

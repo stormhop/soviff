@@ -11,7 +11,26 @@ import (
 	"strings"
 )
 
-type Client struct{ tracker.Client }
+type Client struct {
+	tracker.Client
+	BrowseURL string
+	AuthType  string
+}
+
+func (c Client) apiPrefix() string {
+	if c.AuthType == "server" {
+		return "/rest/api/2"
+	}
+	return "/rest/api/3"
+}
+
+func (c Client) browseBase() string {
+	if c.BrowseURL != "" {
+		return strings.TrimRight(c.BrowseURL, "/")
+	}
+	return strings.TrimRight(c.URL, "/")
+}
+
 type Document struct {
 	Type, Text string
 	Content    []Document
@@ -36,6 +55,9 @@ func (c Client) Tasks(ctx context.Context, query string, page int) ([]github.Tas
 		jql = strings.TrimPrefix(query, "jql:")
 	} else if query != "" {
 		jql = "text ~ " + strconv.Quote(query) + " order by updated DESC"
+	}
+	if c.AuthType == "server" {
+		return c.tasksServer(ctx, jql, page)
 	}
 	body := map[string]any{"jql": jql, "maxResults": 100, "fields": []string{"summary", "description", "updated", "status", "assignee", "labels", "issuetype"}}
 	var res struct {
@@ -64,7 +86,42 @@ func (c Client) Tasks(ctx context.Context, query string, page int) ([]github.Tas
 	rows := []github.Task{}
 	for _, v := range res.Issues {
 		f := v.Fields
-		t := github.Task{ID: v.Key, Title: f.Summary, URL: c.URL + "/browse/" + url.PathEscape(v.Key), Provider: "Jira", Kind: f.IssueType.Name, State: f.Status.Name, Labels: f.Labels, Updated: f.Updated, Body: f.Description.String()}
+		t := github.Task{ID: v.Key, Title: f.Summary, URL: c.browseBase() + "/browse/" + url.PathEscape(v.Key), Provider: "Jira", Kind: f.IssueType.Name, State: f.Status.Name, Labels: f.Labels, Updated: f.Updated, Body: f.Description.String()}
+		if f.Assignee.DisplayName != "" {
+			t.Assignees = []string{f.Assignee.DisplayName}
+		}
+		rows = append(rows, t)
+	}
+	return rows, nil
+}
+
+func (c Client) tasksServer(ctx context.Context, jql string, page int) ([]github.Task, error) {
+	startAt := max(0, page-1) * 100
+	body := map[string]any{
+		"jql":        jql,
+		"startAt":    startAt,
+		"maxResults": 100,
+		"fields":     []string{"summary", "description", "updated", "status", "assignee", "labels", "issuetype"},
+	}
+	var res struct {
+		Issues []struct {
+			Key    string
+			Fields struct {
+				Summary, Updated  string
+				Description       string
+				Labels            []string
+				Status, IssueType struct{ Name string }
+				Assignee          struct{ DisplayName string }
+			}
+		}
+	}
+	if err := c.Request(ctx, "POST", "/rest/api/2/search", body, &res); err != nil {
+		return nil, err
+	}
+	rows := []github.Task{}
+	for _, v := range res.Issues {
+		f := v.Fields
+		t := github.Task{ID: v.Key, Title: f.Summary, URL: c.browseBase() + "/browse/" + url.PathEscape(v.Key), Provider: "Jira", Kind: f.IssueType.Name, State: f.Status.Name, Labels: f.Labels, Updated: f.Updated, Body: f.Description}
 		if f.Assignee.DisplayName != "" {
 			t.Assignees = []string{f.Assignee.DisplayName}
 		}
@@ -74,10 +131,24 @@ func (c Client) Tasks(ctx context.Context, query string, page int) ([]github.Tas
 }
 func (c Client) Create(ctx context.Context, fields map[string]any) (string, error) {
 	var res struct{ Key string }
-	err := c.Request(ctx, "POST", "/rest/api/3/issue", map[string]any{"fields": fields}, &res)
-	return c.URL + "/browse/" + url.PathEscape(res.Key), err
+	err := c.Request(ctx, "POST", c.apiPrefix()+"/issue", map[string]any{"fields": fields}, &res)
+	return c.browseBase() + "/browse/" + url.PathEscape(res.Key), err
 }
 func (c Client) Comments(ctx context.Context, id string) (any, error) {
+	if c.AuthType == "server" {
+		var res struct {
+			Comments []struct {
+				Body   string
+				Author struct{ DisplayName string }
+			}
+		}
+		err := c.Request(ctx, "GET", "/rest/api/2/issue/"+url.PathEscape(id)+"/comment", nil, &res)
+		rows := []any{}
+		for _, v := range res.Comments {
+			rows = append(rows, map[string]any{"body": v.Body, "user": map[string]string{"login": v.Author.DisplayName}})
+		}
+		return rows, err
+	}
 	var res struct {
 		Comments []struct {
 			Body   Document
@@ -95,14 +166,18 @@ func (c Client) Comments(ctx context.Context, id string) (any, error) {
 var validID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 func (c Client) Options(ctx context.Context, project, issueType string) (any, error) {
-	path := "/rest/api/3/project/search"
+	prefix := c.apiPrefix()
+	path := prefix + "/project/search"
+	if c.AuthType == "server" {
+		path = prefix + "/project"
+	}
 	if project == "filters" {
-		path = "/rest/api/3/filter/favourite"
+		path = prefix + "/filter/favourite"
 	} else if project != "" {
 		if !validID.MatchString(project) {
 			return nil, errors.New("Invalid project")
 		}
-		path = "/rest/api/3/issue/createmeta/" + project + "/issuetypes"
+		path = prefix + "/issue/createmeta/" + project + "/issuetypes"
 		if issueType != "" {
 			if !validID.MatchString(issueType) {
 				return nil, errors.New("Invalid issue type")
@@ -114,6 +189,11 @@ func (c Client) Options(ctx context.Context, project, issueType string) (any, er
 		var res []tracker.Option
 		err := c.Request(ctx, "GET", path, nil, &res)
 		return res, err
+	}
+	if c.AuthType == "server" && project == "" {
+		var res []map[string]any
+		err := c.Request(ctx, "GET", path, nil, &res)
+		return map[string]any{"values": res}, err
 	}
 	rows := []map[string]any{}
 	for start := 0; ; {

@@ -111,11 +111,26 @@
   font-size: 0.75rem;
 }
 .ws-overlay {
-  border: 1px solid var(--input);
-  background: var(--card);
-  padding: 7px 10px;
-  border-radius: 6px;
-  box-shadow: 0 4px 16px #0003;
+  border-radius: var(--radius-md);
+  background: var(--worktree-sidebar);
+  opacity: 0.96;
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.22),
+    0 0 0 1px var(--worktree-sidebar-border);
+  transform: scale(1.015);
+  will-change: transform;
+  pointer-events: none;
+}
+.ws-overlay .ws-project button:not(:first-child) {
+  opacity: 0;
+}
+[data-worktree-sidebar-pointer-dragging="true"] {
+  user-select: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-sort-row {
+    transition: none !important;
+  }
 }
 :is(.ws-form, .ws-form label) {
   display: grid;

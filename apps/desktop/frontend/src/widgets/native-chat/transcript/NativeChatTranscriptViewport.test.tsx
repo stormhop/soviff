@@ -1,0 +1,139 @@
+// @vitest-environment jsdom
+import { act, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ChatRow } from "./lib/chat-rows";
+
+vi.mock("../../../entities/session/model/threads-store", () => ({
+  loadChatPages: vi.fn(),
+}));
+vi.mock("../../../shared/api/client", () => ({
+  api: vi.fn(() => Promise.resolve([])),
+}));
+
+import { TooltipProvider } from "../../../shared/ui/tooltip";
+import { NativeChatTranscriptViewport } from "./NativeChatTranscriptViewport";
+
+const observers: { callback: ResizeObserverCallback; targets: Element[] }[] =
+  [];
+
+class FakeResizeObserver {
+  targets: Element[] = [];
+  constructor(public callback: ResizeObserverCallback) {
+    observers.push(this);
+  }
+  observe(target: Element) {
+    this.targets.push(target);
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
+function rows(count: number): ChatRow[] {
+  return Array.from({ length: count }, (_, i) => ({
+    key: `r-${i}`,
+    kind: i % 2 ? "assistant" : "user",
+    text: `Row ${i}`,
+  }));
+}
+
+describe("NativeChatTranscriptViewport", () => {
+  let height = 0;
+
+  beforeEach(() => {
+    observers.length = 0;
+    height = 600;
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    vi.stubGlobal(
+      "requestAnimationFrame",
+      vi.fn(() => 1),
+    );
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(
+      () => height,
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("keeps an opened chat pinned to the bottom in the same frame its content grows", () => {
+    const view = render(
+      <TooltipProvider>
+        <NativeChatTranscriptViewport
+          threadId="thread-bottom"
+          rows={rows(6)}
+          running={false}
+          render={(i) => <div>Row {i}</div>}
+          onSearch={() => {}}
+        />
+      </TooltipProvider>,
+    );
+    const scroller = view.container.querySelector<HTMLElement>(
+      "[data-native-chat-scroll]",
+    )!;
+    expect(scroller.scrollTop).toBe(600);
+
+    height = 900;
+    act(() => {
+      for (const o of observers.filter((o) => o.targets.includes(scroller)))
+        o.callback([], o as unknown as ResizeObserver);
+    });
+
+    expect(scroller.scrollTop).toBe(900);
+  });
+
+  it("resizes the last prompt runway in the same frame the reply grows", () => {
+    let spacerTop = 250;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const top = this.hasAttribute("data-native-chat-runway")
+          ? spacerTop
+          : this.getAttribute("data-index") === "4"
+            ? 100
+            : 0;
+        return {
+          top,
+          bottom: top,
+          left: 0,
+          right: 0,
+          width: 0,
+          height: 0,
+          x: 0,
+          y: top,
+          toJSON() {},
+        } as DOMRect;
+      },
+    );
+    const view = render(
+      <TooltipProvider>
+        <NativeChatTranscriptViewport
+          threadId="thread-runway"
+          rows={rows(6)}
+          running={false}
+          render={(i) => <div>Row {i}</div>}
+          onSearch={() => {}}
+        />
+      </TooltipProvider>,
+    );
+    const scroller = view.container.querySelector<HTMLElement>(
+      "[data-native-chat-scroll]",
+    )!;
+    const spacer = view.container.querySelector<HTMLElement>(
+      "[data-native-chat-runway]",
+    )!;
+    expect(spacer.style.height).toBe("50px");
+
+    spacerTop = 280;
+    height = 700;
+    act(() => {
+      for (const o of observers.filter((o) => o.targets.includes(scroller)))
+        o.callback([], o as unknown as ResizeObserver);
+    });
+
+    expect(spacer.style.height).toBe("20px");
+    expect(scroller.scrollTop).toBe(700);
+  });
+});

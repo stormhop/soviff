@@ -73,11 +73,13 @@ function Breakdown({
   );
 }
 const windowName = (w: UsageWindow) =>
-  w.label || (w.windowDurationMins === 10080
-    ? "Weekly"
-    : w.windowDurationMins === 300
-      ? "5-hour"
-      : w.windowDurationMins + " min");
+  w.label || (w.windowDurationMins === 43200
+    ? "Monthly"
+    : w.windowDurationMins === 10080
+      ? "Weekly"
+      : w.windowDurationMins === 300
+        ? "5-hour"
+        : w.windowDurationMins + " min");
 const timestamp = (value: number) =>
   new Date(value * 1000).toLocaleString(currentLanguage(), {
     month: "short",

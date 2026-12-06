@@ -27,12 +27,20 @@ import {
   searchChatRows,
   type ChatRow,
 } from "./lib/chat-rows";
+import {
+  measureDomRailItems,
+  scrollOffsetOfElement,
+} from "./lib/active-rail-item";
+import { useNativeChatMessageRail } from "./lib/use-native-chat-message-rail";
+import { shouldAdjustTranscriptScroll } from "./lib/scroll-adjust";
+import type { NativeChatRailItem } from "./lib/rail-ticks";
 
 type ViewportState = {
   sizes: VirtualItem[];
   key?: string;
   offset: number;
   follow: boolean;
+  runway: number;
 };
 const retained = new Map<string, ViewportState>();
 
@@ -57,16 +65,9 @@ export function NativeChatTranscriptViewport({
 }) {
   const scroll = useRef<HTMLDivElement>(null);
   const stack = useRef<HTMLDivElement>(null);
-  const [wide, setWide] = useState(false);
-  useLayoutEffect(() => {
-    const el = scroll.current;
-    if (!el) return;
-    const measure = () => setWide(el.clientWidth >= 512);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const listWrap = useRef<HTMLDivElement>(null);
+  const railRef = useRef<HTMLDivElement>(null);
+  const targetAlign = useRef<"start" | "center">("center");
   const saved = useRef(retained.get(threadId));
   const follow = useRef(saved.current?.follow ?? true);
   const oldTail = useRef(rows.at(-1)?.key);
@@ -90,8 +91,9 @@ export function NativeChatTranscriptViewport({
     [rows, unreadKey]
   );
   const [away, setAway] = useState(false);
-  const [runway, setRunway] = useState(0);
+  const runway = useRef(saved.current?.runway ?? 0);
   const spacer = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const lastPrompt = useRef(-1);
   const lastTop = useRef(0);
   const [targetKey, setTargetKey] = useState<string>();
@@ -148,6 +150,8 @@ export function NativeChatTranscriptViewport({
     [rows]
   );
   const virtual = rows.length > 50;
+  const virtualRef = useRef(virtual);
+  virtualRef.current = virtual;
   lastPrompt.current = prompts.at(-1) ?? -1;
   const getItemKey = useCallback((i: number) => rows[i].key, [rows]);
   const list = useVirtualizer({
@@ -199,18 +203,79 @@ export function NativeChatTranscriptViewport({
         .filter((i) => i >= 0 && i < rows.length)
         .sort((a, b) => a - b),
   });
+  list.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) =>
+    shouldAdjustTranscriptScroll(item, instance, scroll.current?.scrollTop);
+  const getRailVirtualItems = useCallback(() => {
+    const scrollEl = scroll.current;
+    if (!scrollEl) return [];
+    if (!virtual) {
+      return measureDomRailItems(stack.current, scrollEl);
+    }
+    const margin = listWrap.current
+      ? scrollOffsetOfElement(listWrap.current, scrollEl)
+      : 0;
+    return list.getVirtualItems().map((item) => ({
+      index: item.index,
+      start: item.start + margin,
+      end: item.end + margin,
+    }));
+  }, [list, virtual]);
+  const rail = useNativeChatMessageRail({
+    scrollRef: scroll,
+    rows,
+    getVirtualItems: getRailVirtualItems,
+  });
+  const scrollRowTo = useCallback(
+    (i: number, align: "start" | "center") => {
+      const scrollEl = scroll.current;
+      if (!scrollEl) return;
+      if (virtual) {
+        if (align === "start") {
+          const margin = listWrap.current
+            ? scrollOffsetOfElement(listWrap.current, scrollEl)
+            : 0;
+          const offset = list.getOffsetForIndex(i, "start")?.[0];
+          if (offset !== undefined) {
+            scrollEl.scrollTop = i === 0 ? 0 : Math.max(0, offset + margin);
+          } else {
+            list.scrollToIndex(i, { align: "start" });
+          }
+        } else {
+          list.scrollToIndex(i, { align: "center" });
+        }
+      } else {
+        const node = stack.current?.querySelector<HTMLElement>('[data-index="' + i + '"]');
+        if (!node) return;
+        const top = scrollOffsetOfElement(node, scrollEl);
+        if (align === "start") {
+          scrollEl.scrollTop = i === 0 ? 0 : Math.max(0, top);
+        } else {
+          const height = node.offsetHeight || node.getBoundingClientRect().height;
+          scrollEl.scrollTop = Math.max(0, top - Math.max(0, (scrollEl.clientHeight - height) / 2));
+        }
+      }
+      lastTop.current = scrollEl.scrollTop;
+      const atEnd = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight <= 16;
+      setAway(!atEnd);
+    },
+    [list, virtual]
+  );
   const jump = useCallback(
-    (i: number) => {
+    (i: number, align: "start" | "center" = "center") => {
       if (i < 0 || i >= rows.length) return;
       follow.current = false;
+      targetAlign.current = align;
       setTargetKey(keyAt.current[i].key);
-      if (virtual) list.scrollToIndex(i, { align: "center" });
-      else
-        stack.current
-          ?.querySelector('[data-index="' + i + '"]')
-          ?.scrollIntoView({ block: "center" });
+      scrollRowTo(i, align);
     },
-    [list, virtual, rows.length]
+    [rows.length, scrollRowTo]
+  );
+  const handleRailSelect = useCallback(
+    (item: NativeChatRailItem) => {
+      rail.onActivate(item.id);
+      jump(item.slot, "start");
+    },
+    [rail, jump]
   );
   useLayoutEffect(() => {
     if (!virtual || target < 0 || !stack.current) return;
@@ -220,7 +285,7 @@ export function NativeChatTranscriptViewport({
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         if (element.clientWidth && !follow.current)
-          list.scrollToIndex(target, { align: "center" });
+          scrollRowTo(target, targetAlign.current);
       });
     });
     observer.observe(element);
@@ -228,7 +293,7 @@ export function NativeChatTranscriptViewport({
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [list, virtual, target]);
+  }, [virtual, target, scrollRowTo]);
   useEffect(() => {
     function find(event: KeyboardEvent) {
       if (
@@ -258,15 +323,27 @@ export function NativeChatTranscriptViewport({
   }, [selected, jump]);
   useLayoutEffect(() => {
     const el = scroll.current;
-    if (!el || !stack.current) return;
+    if (!el || !stack.current || !content.current) return;
+    const setRunway = (height: number) => {
+      if (height === runway.current || !spacer.current) return;
+      runway.current = height;
+      spacer.current.style.height = height + "px";
+    };
+    const promptTop = () => {
+      const prompt = el.querySelector<HTMLElement>(`[data-index="${lastPrompt.current}"]`);
+      if (prompt) return prompt.getBoundingClientRect().top;
+      const start = virtualRef.current ? list.measurementsCache[lastPrompt.current]?.start : undefined;
+      if (start === undefined || !listWrap.current) return;
+      return listWrap.current.getBoundingClientRect().top + start;
+    };
     const align = () => {
       if (!el.clientHeight) return;
       const end = spacer.current?.getBoundingClientRect().top;
-      const prompt = el.querySelector<HTMLElement>(`[data-index="${lastPrompt.current}"]`);
-      if (end !== undefined && prompt) {
+      const top = lastPrompt.current < 0 ? undefined : promptTop();
+      if (end !== undefined && top !== undefined) {
         const inset = parseFloat(getComputedStyle(el.firstElementChild as HTMLElement).paddingTop) || 0;
         const bottom = parseFloat(getComputedStyle(el.firstElementChild as HTMLElement).paddingBottom) || 0;
-        setRunway(Math.max(0, Math.floor(el.clientHeight - inset - bottom - (end - prompt.getBoundingClientRect().top))));
+        setRunway(Math.max(0, Math.floor(el.clientHeight - inset - bottom - (end - top))));
       } else if (lastPrompt.current < 0) setRunway(0);
       if (follow.current) el.scrollTop = el.scrollHeight;
       const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
@@ -285,16 +362,11 @@ export function NativeChatTranscriptViewport({
         el.scrollTop = saved.current.offset;
       }
     } else align();
-    let frame = 0;
-    const observer = new ResizeObserver(() => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(align);
-    });
-    observer.observe(stack.current);
+    const observer = new ResizeObserver(align);
+    observer.observe(content.current);
     observer.observe(el);
     return () => {
       observer.disconnect();
-      cancelAnimationFrame(frame);
       const position = list.scrollOffset || el.scrollTop;
       const row = list.getVirtualItemForOffset(position);
       retained.delete(threadId);
@@ -303,6 +375,7 @@ export function NativeChatTranscriptViewport({
         key: row ? String(row.key) : undefined,
         offset: position - (row?.start || 0),
         follow: follow.current,
+        runway: runway.current,
       });
       if (retained.size > 32) retained.delete(retained.keys().next().value!);
     };
@@ -445,9 +518,11 @@ export function NativeChatTranscriptViewport({
           setAway(!atEnd);
         }}
       >
-        <div className={`native-chat-transcript-inset overflow-x-clip pt-10 pb-5 ${wide && prompts.length ? "px-9" : "px-3 sm:px-4"}`}>
+        <div className={`native-chat-transcript-inset overflow-x-clip pt-10 pb-5 ${rail.visible ? "px-9" : "px-3 sm:px-4"}`}>
         <NativeChatTranscriptColumn ref={stack}>
+          <div ref={content} className="flex w-full flex-col gap-5">
           <div
+            ref={listWrap}
             className="relative flex w-full flex-col"
             style={virtual ? { height: list.getTotalSize() } : undefined}
           >
@@ -474,18 +549,21 @@ export function NativeChatTranscriptViewport({
             ))}
           </div>
           {children}
-          <div ref={spacer} aria-hidden="true" data-native-chat-runway="" style={{ height: runway }} />
+          </div>
+          <div ref={spacer} aria-hidden="true" data-native-chat-runway="" style={{ height: runway.current }} />
         </NativeChatTranscriptColumn>
         </div>
       </div>
-      {wide && prompts.length > 0 && (
-        <NativeChatMessageRail
-          rows={rows}
-          prompts={prompts}
-          activeSlot={entries[0]?.i}
-          onSelect={jump}
-        />
-      )}
+      <NativeChatMessageRail
+        rail={rail}
+        railRef={railRef}
+        scrollRef={scroll}
+        onSelect={handleRailSelect}
+        onReaderScroll={(deltaY) => {
+          setTargetKey(undefined);
+          if (deltaY < 0) follow.current = false;
+        }}
+      />
       <NativeChatJumpToLatest visible={away} onJump={() => {
         follow.current = true;
         setTargetKey(undefined);

@@ -25,7 +25,11 @@ import {
   DialogHeader,
   DialogDescription,
 } from "../../shared/ui/dialog";
-import { HostedLogin, TrackerSettings } from "../tasks/TrackerSettings";
+import {
+  GitHubIntegrationCard,
+  GitLabIntegrationCard,
+  JiraIntegrationCard,
+} from "../settings/ui/integrations/IntegrationsPane";
 import { activateProject, AdmissionOptions } from "./ProjectAdmission";
 import { showAdmission } from "./admission";
 import { SetupTerminal, type SetupSession } from "./SetupTerminal";
@@ -615,16 +619,10 @@ export function OnboardingPage() {
                   {notificationTestMessage && <p role="status">{notificationTestMessage}</p>}
                 </div>
               ) : step === 3 ? (
-                <div className="space-y-3 [&>div]:rounded-xl [&>div]:border [&>div]:border-border [&>div]:bg-muted/20 [&>div]:p-5">
-                  <HostedLogin
-                    name="GitHub"
-                    onLogin={() => void login("GitHub")}
-                  />
-                  <HostedLogin
-                    name="GitLab"
-                    onLogin={() => void login("GitLab")}
-                  />
-                  <TrackerSettings name="Jira" />
+                <div className="space-y-3">
+                  <GitHubIntegrationCard onLogin={() => void login("GitHub")} />
+                  <GitLabIntegrationCard onLogin={() => void login("GitLab")} />
+                  <JiraIntegrationCard />
                 </div>
               ) : (
                 <AdmissionOptions

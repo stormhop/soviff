@@ -24,7 +24,7 @@ func TestSearch(t *testing.T) {
 		w.Write(data)
 	}))
 	defer srv.Close()
-	rows, e := (Client{tracker.Client{URL: srv.URL, Email: "test", Token: "fixture"}}).Tasks(context.Background(), "search", 1)
+	rows, e := (Client{Client: tracker.Client{URL: srv.URL, Email: "test", Token: "fixture"}}).Tasks(context.Background(), "search", 1)
 	if e != nil || len(rows) != 1 || rows[0].Body != "Details\n" {
 		t.Fatal(rows, e)
 	}
@@ -47,7 +47,7 @@ func TestCreate(t *testing.T) {
 		w.Write(data)
 	}))
 	defer srv.Close()
-	url, e := (Client{tracker.Client{URL: srv.URL, Email: "test", Token: "fixture"}}).Create(context.Background(), map[string]any{"summary": "Scope", "project": map[string]string{"id": "100"}})
+	url, e := (Client{Client: tracker.Client{URL: srv.URL, Email: "test", Token: "fixture"}}).Create(context.Background(), map[string]any{"summary": "Scope", "project": map[string]string{"id": "100"}})
 	if e != nil || !strings.HasSuffix(url, "/browse/DEV-8") {
 		t.Fatal(url, e)
 	}
