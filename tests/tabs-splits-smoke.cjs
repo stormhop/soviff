@@ -41,7 +41,31 @@ async function smoke() {
       }] });
     });
     await page.goto(url(first));
-    await page.getByRole("tab", { name: "Plan release" }).waitFor();
+    const firstChatTab = page.getByRole("tab", { name: "Plan release" });
+    await firstChatTab.waitFor();
+    await firstChatTab.dblclick();
+    const chatRename = page.getByRole("textbox", { name: "Rename tab Plan release" });
+    await chatRename.waitFor();
+    if (process.env.REVIEW_SCREENSHOTS) {
+      await fs.mkdir(process.env.REVIEW_SCREENSHOTS, { recursive: true });
+      await page.locator(".workspace-tab-bar").first().screenshot({
+        path: path.join(process.env.REVIEW_SCREENSHOTS, "tab-inline-rename.png"),
+      });
+    }
+    await chatRename.fill("Release plan v2");
+    const renameResponse = page.waitForResponse((r) => r.url().endsWith("/api/thread/rename"));
+    await chatRename.press("Enter");
+    assert.equal((await renameResponse).status(), 200);
+    await page.getByRole("tab", { name: "Release plan v2", exact: true }).waitFor();
+    await page.reload();
+    await page.getByRole("tab", { name: "Release plan v2", exact: true }).waitFor();
+    await page.getByRole("tab", { name: "Release plan v2", exact: true }).dblclick();
+    const revertRename = page.getByRole("textbox", { name: "Rename tab Release plan v2" });
+    await revertRename.fill("Plan release");
+    const revertResponse = page.waitForResponse((r) => r.url().endsWith("/api/thread/rename"));
+    await revertRename.press("Enter");
+    assert.equal((await revertResponse).status(), 200);
+    await page.getByRole("tab", { name: "Plan release", exact: true }).waitFor();
     await page.goto(url(second));
     await page.getByRole("tab", { name: "Review changes" }).waitFor();
     const panes = page.locator("[data-tab-pane]");

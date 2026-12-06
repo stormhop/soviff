@@ -18,6 +18,8 @@ type LandingActions = {
   closePane?: () => void;
   focused: boolean;
   showWelcome: boolean;
+  showActions?: boolean;
+  onShowActionsChange?: (show: boolean) => void;
   filesOnly?: false;
 };
 type Props = (LandingActions | { filesOnly: true; dismiss: () => void }) & {
@@ -31,10 +33,15 @@ export function SplitPaneLanding(props: Props) {
   const [files, setFiles] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [chooseAgent, setChooseAgent] = useState(false);
-  const [showActions, setShowActions] = useState(false);
+  const [localShowActions, setLocalShowActions] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const welcome = !filesOnly && props.showWelcome;
   const focused = !filesOnly && props.focused;
+  const showActions = !filesOnly && props.showActions !== undefined ? props.showActions : localShowActions;
+  const setShowActions = (next: boolean) => {
+    if (!filesOnly && props.onShowActionsChange) props.onShowActionsChange(next);
+    else setLocalShowActions(next);
+  };
   const showingWelcome = welcome && !showActions;
 
   const provider = useSettingsStore(s => s.settings.provider);

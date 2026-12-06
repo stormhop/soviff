@@ -23,10 +23,21 @@ export type QueuedPrompt = {
   fromOrchestration?: boolean;
 };
 
+const SHORT_EFFORTS: Record<string, string> = {
+  minimal: "Min",
+  medium: "Med",
+  xhigh: "XHigh",
+};
+
 export function effortLabel(value: string) {
   if (value === "xhigh") return msg("Extra high");
-  if (value === "none") return msg("Off");
-  return value.charAt(0).toUpperCase() + value.slice(1);
+  if (value === "none" || value === "off") return msg("Off");
+  return msg(value.charAt(0).toUpperCase() + value.slice(1));
+}
+
+export function shortEffortLabel(value: string) {
+  const short = SHORT_EFFORTS[value];
+  return short ? msg(short) : effortLabel(value);
 }
 
 type ModeProvider = Pick<Provider, "kind"> & {

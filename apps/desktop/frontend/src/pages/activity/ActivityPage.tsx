@@ -28,6 +28,7 @@ import { VirtualizedList } from "../../shared/ui/virtualized-list";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { AgentIcon } from "../../shared/ui/agent-icon";
+import { Button } from "../../shared/ui/button";
 import "./activity.css";
 
 export function ApprovalButtons({
@@ -222,7 +223,7 @@ export function ActivityPage() {
                   setSelected([]);
                 }}
               >
-                {action === "clear" ? msg("Clear") : msg("Mark as ") + action}
+                {action === "clear" ? msg("Clear") : action === "read" ? msg("Mark as read") : msg("Mark as unread")}
               </button>
             ))}
           </div>
@@ -302,7 +303,7 @@ export function ActivityPage() {
             </header>
             <div className="space-y-3 px-4 py-3 text-sm">
               <p className="whitespace-pre-wrap">{detail.body}</p>
-              <button onClick={() => openTarget(detail.workspaceId, detail.tabId)}>{msg("Open workspace")}</button>
+              <Button variant="outline" size="sm" onClick={() => openTarget(detail.workspaceId, detail.tabId)}>{msg("Open workspace")}</Button>
             </div>
           </>
         ) : (

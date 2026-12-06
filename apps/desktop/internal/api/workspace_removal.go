@@ -167,7 +167,7 @@ func (h *Harness) removalRoute(route string, req Request) (any, error) {
 func (h *Harness) removalRequest(ctx context.Context, route string, req Request) (any, error) {
 	if route == "workspace/opened" {
 		now := time.Now().UTC()
-		_, err := h.db.UpdateWorkspace(req.ID, func(w *model.Workspace) error { w.LastOpenedAt = &now; w.LastActivityAt = now; return nil })
+		_, err := h.db.UpdateWorkspace(req.ID, func(w *model.Workspace) error { w.LastOpenedAt = &now; return nil })
 		return true, err
 	}
 	if route == "workspace/editor-state" {
@@ -238,6 +238,9 @@ func (h *Harness) removalRequest(ctx context.Context, route string, req Request)
 		}
 		checkout, exists := catalog[w.Path]
 		if !exists || checkout.prunable || checkout.branch != w.ArchivedCheckout.Branch {
+			if exists && checkout.prunable {
+				_, _ = git(p.Path, "worktree", "prune")
+			}
 			if _, err = git(p.Path, "worktree", "add", "--", w.Path, w.ArchivedCheckout.Branch); err != nil {
 				return nil, err
 			}
@@ -252,11 +255,15 @@ func (h *Harness) removalRequest(ctx context.Context, route string, req Request)
 	if req.LossToken != "" && req.LossToken != plan.Token {
 		return nil, errors.New("Workspace changed. Review the deletion preview again.")
 	}
+	h.mu.Lock()
+	alwaysForce := h.appSettingsLocked().AlwaysForceDelete
+	h.mu.Unlock()
+	forceDelete := route != "workspace/archive" && (req.ForceRemoval || alwaysForce)
 	for _, r := range plan.Rows {
 		if len(r.Blockers) > 0 {
 			return nil, errors.New(strings.Join(r.Blockers, ", "))
 		}
-		if r.Unknown != "" {
+		if r.Unknown != "" && !forceDelete {
 			return nil, errors.New(r.Unknown)
 		}
 		if req.LossToken == "" && (len(r.Changes)+len(r.Ignored)+len(r.Submodules) > 0 || route != "workspace/archive") {
@@ -304,6 +311,10 @@ func (h *Harness) applyRemoval(route string, req Request, r workspaces.RemovalPr
 	}
 	defer h.gitWrites.Delete(w.Path)
 	archive := route == "workspace/archive"
+	h.mu.Lock()
+	alwaysForce := h.appSettingsLocked().AlwaysForceDelete
+	h.mu.Unlock()
+	force := req.ForceRemoval || (!archive && alwaysForce) || (archive && req.LossToken != "" && len(r.Changes)+len(r.Submodules) > 0)
 	if !w.IsArchived {
 		if archive && !(req.SkipHook && w.ID == req.ID) {
 			if err = workspaces.RunArchiveHook(h.ctx, p, w); err != nil {
@@ -311,7 +322,8 @@ func (h *Harness) applyRemoval(route string, req Request, r workspaces.RemovalPr
 			}
 		}
 		fresh := workspaces.InspectRemoval(h.ctx, p, w, gitWithContext)
-		if fresh.Unknown != "" || len(fresh.Blockers) > 0 || !slices.Equal(fresh.Changes, r.Changes) || !slices.Equal(fresh.Ignored, r.Ignored) || !slices.Equal(fresh.Submodules, r.Submodules) || fresh.Workspace.Branch != w.Branch || fresh.Workspace.Head != w.Head || fresh.Ahead != r.Ahead {
+		allowUnknownForce := !archive && force && r.Unknown != ""
+		if len(fresh.Blockers) > 0 || (!allowUnknownForce && (fresh.Unknown != "" || !slices.Equal(fresh.Changes, r.Changes) || !slices.Equal(fresh.Ignored, r.Ignored) || !slices.Equal(fresh.Submodules, r.Submodules) || fresh.Workspace.Branch != w.Branch || fresh.Workspace.Head != w.Head || fresh.Ahead != r.Ahead)) {
 			return "", errors.New("Workspace changed. Review the removal preview again.")
 		}
 		if h.unsavedWorkspaces()[w.ID] {
@@ -324,14 +336,15 @@ func (h *Harness) applyRemoval(route string, req Request, r workspaces.RemovalPr
 			}
 		}()
 		h.mu.Lock()
-		defer h.mu.Unlock()
 		for _, path := range h.activeWorkspaces {
 			if path == w.Path {
+				h.mu.Unlock()
 				return "", errors.New("Active agent")
 			}
 		}
 		chats, err := h.db.ListThreads(p.Path, true)
 		if err != nil {
+			h.mu.Unlock()
 			return "", err
 		}
 		for _, chat := range chats.Threads {
@@ -341,9 +354,10 @@ func (h *Harness) applyRemoval(route string, req Request, r workspaces.RemovalPr
 				}
 			}
 		}
+		h.mu.Unlock()
 		record := &model.ArchivedCheckout{Branch: w.Branch, ArchivedAt: time.Now().UTC()}
 		if _, err = h.db.UpdateWorkspace(w.ID, func(row *model.Workspace) error {
-			if row.IsPinned || row.IsArchived || row.SetupState != w.SetupState || !row.LastActivityAt.Equal(w.LastActivityAt) {
+			if row.IsPinned || row.IsArchived || row.SetupState != w.SetupState {
 				return errors.New("Workspace changed. Review the removal preview again.")
 			}
 			row.ArchivedCheckout = record
@@ -351,7 +365,6 @@ func (h *Harness) applyRemoval(route string, req Request, r workspaces.RemovalPr
 		}); err != nil {
 			return "", err
 		}
-		force := req.ForceRemoval || archive && req.LossToken != "" && len(r.Changes)+len(r.Submodules) > 0
 		if err = workspaces.RemoveTree(h.ctx, p, w, force, gitWithContext); err != nil {
 			_, rollback := h.db.UpdateWorkspace(w.ID, func(row *model.Workspace) error { row.ArchivedCheckout = nil; return nil })
 			return "", errors.Join(err, rollback)
@@ -371,16 +384,42 @@ func (h *Harness) applyRemoval(route string, req Request, r workspaces.RemovalPr
 	if w.ArchivedCheckout != nil {
 		w.Branch = w.ArchivedCheckout.Branch
 	}
-	kept := w.Branch
-	tip, tipErr := git(p.Path, "rev-parse", "--verify", "refs/heads/"+w.Branch)
-	if !w.PreserveBranchOnDelete && w.Branch != "" && tipErr == nil && strings.TrimSpace(tip) == w.Head {
-		if _, err := git(p.Path, "merge-base", "--is-ancestor", "refs/heads/"+w.Branch, "HEAD"); err == nil {
-			if _, err = git(p.Path, "branch", "-d", "--", w.Branch); err == nil {
-				kept = ""
+	kept := ""
+	if w.Branch != "" {
+		tip, tipErr := git(p.Path, "rev-parse", "--verify", "refs/heads/"+w.Branch)
+		if tipErr == nil {
+			kept = w.Branch
+			trimmedTip := strings.TrimSpace(tip)
+			if !w.PreserveBranchOnDelete && (w.Head == "" || trimmedTip == w.Head) {
+				targets := []string{"HEAD"}
+				if w.BaseRef != "" {
+					targets = append(targets, w.BaseRef)
+				}
+				if p.WorktreeBaseRef != "" && p.WorktreeBaseRef != w.BaseRef {
+					targets = append(targets, p.WorktreeBaseRef)
+				}
+				merged := false
+				for _, target := range targets {
+					if _, err := git(p.Path, "merge-base", "--is-ancestor", "refs/heads/"+w.Branch, target); err == nil {
+						merged = true
+						break
+					}
+				}
+				if merged {
+					if _, err = git(p.Path, "branch", "-d", "--", w.Branch); err == nil {
+						kept = ""
+					}
+				}
 			}
 		}
 	}
-	return kept, h.db.RemoveWorkspace(w, h.appSettingsLocked().DeleteWorkspaceChats)
+	h.mu.Lock()
+	deleteChats := h.appSettingsLocked().DeleteWorkspaceChats
+	h.mu.Unlock()
+	if w.SetupLog != "" {
+		_ = os.Remove(w.SetupLog)
+	}
+	return kept, h.db.RemoveWorkspace(w, deleteChats)
 }
 
 func (h *Harness) scheduledCleanup() {

@@ -217,3 +217,49 @@ func TestCleanupPreviewAndStartup(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkspaceOpenedPreservesLastActivityAndForceDeletesMissingWorktree(t *testing.T) {
+	h, p := stageFourFixture(t)
+	old := time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Second)
+	path := filepath.Join(t.TempDir(), "missing-tree")
+	run(t, p.Path, "worktree", "add", "-b", "missing-tree", path)
+	w := workspaces.Checkout(p, model.Thread{Worktree: path, Branch: "missing-tree", Title: "missing-tree", CreatedAt: old, UpdatedAt: old})
+	w.LastActivityAt = old
+	if err := h.db.InsertWorkspace(w); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.removalRoute("workspace/opened", Request{ID: w.ID}); err != nil {
+		t.Fatal(err)
+	}
+	afterOpen, err := h.db.Workspace(w.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterOpen.LastOpenedAt == nil {
+		t.Fatal("expected LastOpenedAt to be recorded")
+	}
+	if !afterOpen.LastActivityAt.Equal(old) {
+		t.Fatalf("workspace/opened overwrote LastActivityAt: got %v, want %v", afterOpen.LastActivityAt, old)
+	}
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+	previewVal, err := h.removalRoute("workspace/delete/preview", Request{IDs: []string{w.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := previewVal.(removalPlan)
+	if len(plan.Rows) != 1 || plan.Rows[0].Unknown == "" {
+		t.Fatalf("expected unknown state for missing checkout: %+v", plan)
+	}
+	if _, err := h.removalRoute("workspace/delete", Request{
+		IDs:          []string{w.ID},
+		LossToken:    plan.Token,
+		ForceRemoval: true,
+	}); err != nil {
+		t.Fatalf("force delete of missing worktree failed: %v", err)
+	}
+	if _, err := h.db.Workspace(w.ID); err == nil {
+		t.Fatal("expected missing worktree workspace to be removed from DB")
+	}
+}

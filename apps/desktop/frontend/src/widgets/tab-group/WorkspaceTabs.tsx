@@ -36,6 +36,7 @@ import type {
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { api } from "../../shared/api/client";
+import { copyText } from "../../shared/lib/clipboard";
 import { useRouterStore } from "../../shared/router/hash-router";
 import { TabBar, tabIcons } from "../tab-bar/TabBar";
 import { PaneDropOverlay, SplitTree } from "./SplitTree";
@@ -159,9 +160,13 @@ export function WorkspaceTabs({
   const routedChatId = route.screen === "workspaces" && route.tabId?.startsWith("chat:") ? route.tabId.slice(5) : "";
   const routedChat = useThreadsStore(s => routedChatId ? s.threadsById[routedChatId] : undefined);
   const [menu, setMenu] = useState(""),
+    [actionsGroup, setActionsGroup] = useState(""),
     [draggedTab, setDraggedTab] = useState<ReactNode>(null),
     [error, setError] = useState(""),
     [attempt, retry] = useState(0);
+  useEffect(() => {
+    if (layout && layout.tabs.length > 0 && actionsGroup) setActionsGroup("");
+  }, [layout, actionsGroup]);
   const [picker, setPicker] = useState("");
   const workspaceLayout = useRef<HTMLDivElement>(null);
   const dragPointer = useRef<{ id: number; releasedAt?: { x: number; y: number } } | null>(null);
@@ -519,17 +524,43 @@ export function WorkspaceTabs({
       case "rename":
         if (t) {
           const label = value ?? null;
-          if (label?.trim() && t.contentType === "agent-session")
-            void api("thread/rename", {
-              id: t.entityId,
-              title: label.trim(),
-            }).catch((e) => toast(String(e)));
-          if (label !== null)
+          if (t.contentType === "agent-session") {
+            const trimmed = label?.trim() ?? "";
+            if (!trimmed) {
+              toast(msg("A chat name can't be empty"));
+              break;
+            }
+            const existing =
+              useThreadsStore.getState().threadsById[t.entityId]?.title?.trim() ??
+              "";
+            if (trimmed === existing && !t.customLabel) break;
+            void api<import("../../entities/session/model/types").Thread>(
+              "thread/rename",
+              {
+                id: t.entityId,
+                title: trimmed,
+              },
+            )
+              .then((updated) => {
+                useThreadsStore.setState((s) => ({
+                  threadsById: { ...s.threadsById, [updated.id]: updated },
+                }));
+                if (t.customLabel) {
+                  dispatch({
+                    type: "patch",
+                    id: t.id,
+                    patch: { customLabel: null },
+                  });
+                }
+              })
+              .catch((e) => toast(String(e)));
+          } else if (label !== null) {
             dispatch({
               type: "patch",
               id: t.id,
               patch: { customLabel: label.trim() || null },
             });
+          }
         }
         break;
       case "pin":
@@ -546,10 +577,11 @@ export function WorkspaceTabs({
         break;
       case "relative":
       case "path":
-        if (t)
-          void navigator.clipboard
-            .writeText(op === "relative" ? t.entityId : path + "/" + t.entityId)
-            .catch((e) => toast(String(e)));
+        if (t) {
+          const isAbs = Boolean(t.location?.linkedFile) || /^([/\\]|[A-Za-z]:[/\\])/.test(t.entityId);
+          const full = isAbs ? t.entityId : path.replace(/[/\\]+$/, "") + "/" + t.entityId.replace(/^[/\\]+/, "");
+          void copyText(op === "relative" ? t.entityId : full).catch((e) => toast(String(e)));
+        }
         break;
       case "markdown":
         if (t)
@@ -561,7 +593,7 @@ export function WorkspaceTabs({
                 group,
                 "editor",
                 t.entityId,
-                "Preview · " + t.label,
+                msg("Preview · {{label}}", { label: t.label }),
               ),
               id: "markdown:" + group + ":" + t.entityId,
               location: { markdownPreview: true },
@@ -598,7 +630,10 @@ export function WorkspaceTabs({
           open(next, "browser", crypto.randomUUID(), "Browser");
         }
       } else if (op === "split-down") action(g.id, "vertical", t);
-      else if (op === "create") setMenu(g.id);
+      else if (op === "create") {
+        if (!t && layout.groups.length === 1) setActionsGroup(g.id);
+        setMenu(g.id);
+      }
       else if (op === "close") action(g.id, "close", t);
       else if (op === "reopen") {
         reopen(ws);
@@ -780,6 +815,7 @@ export function WorkspaceTabs({
               />
             );
             const paneMenu = <QuickCommandMenu workspaceId={ws} tab={t} />;
+            const welcomePane = !t && layout.groups.length === 1 && actionsGroup !== group;
             return (
               <section
                 key={group}
@@ -804,6 +840,7 @@ export function WorkspaceTabs({
                   paneMenu={paneMenu}
                   canSplit={layout.groups.length < 6}
                   canClosePane={layout.groups.length > 1}
+                  hideActions={welcomePane}
                   action={(op, t, v) => action(group, op, t, v)}
                 />
                 <div
@@ -877,6 +914,8 @@ export function WorkspaceTabs({
                       agents={agents}
                       focused={focused}
                       showWelcome={layout.groups.length === 1}
+                      showActions={actionsGroup === group}
+                      onShowActionsChange={(show) => setActionsGroup(show ? group : "")}
                       newChat={(agent) => void chat(group, agent)}
                       openFile={(file) => openFile(group, file)}
                       newWorkspace={

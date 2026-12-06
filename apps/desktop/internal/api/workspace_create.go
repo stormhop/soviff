@@ -229,6 +229,9 @@ func (h *Harness) newWorkspace(p model.Project, r Request) (model.Workspace, err
 			used[row.Branch] = true
 		}
 	}
+	if existing && used[branch] {
+		return w, fmt.Errorf("Branch %q is already checked out in another workspace", branch)
+	}
 	var path, candidate string
 	for i := 1; ; i++ {
 		suffix := ""
@@ -330,7 +333,7 @@ func (h *Harness) prepareWorkspace(ctx context.Context, p model.Project, w model
 					head = w.Head
 				}
 			} else {
-				head, err = workspaces.AddWorktree(h.ctx, p, w, gitWithContext)
+				head, err = workspaces.AddWorktree(ctx, p, w, gitWithContext)
 			}
 			h.gitWrites.Delete(p.Path)
 		}

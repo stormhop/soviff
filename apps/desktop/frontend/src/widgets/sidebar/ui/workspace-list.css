@@ -8,10 +8,22 @@
   color: var(--muted-foreground);
 }
 .ws-sidebar header button:hover,
+.ws-sidebar header button[aria-pressed="true"],
 .ws-sidebar header button[data-state="open"],
 .ws-sidebar header button[aria-expanded="true"][aria-haspopup="menu"] {
   background: var(--worktree-sidebar-accent);
   color: var(--worktree-sidebar-foreground);
+}
+.ws-sidebar header button:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.ws-heading-title {
+  margin-right: auto;
+  padding: 0 6px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--muted-foreground);
 }
 .ws-project button:not(:first-child) {
   opacity: 0;
@@ -92,41 +104,6 @@
   position: sticky;
   top: 0;
   z-index: 1;
-}
-.ws-state {
-  display: inline-grid;
-  place-items: center;
-  width: 12px;
-  flex: none;
-  color: var(--muted-foreground);
-}
-.ws-state i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.ws-state.needs {
-  color: var(--agent-question);
-}
-.ws-state.working {
-  color: var(--agent-working);
-}
-:is(.ws-state.failed, .ws-state.blocked) {
-  color: var(--destructive);
-}
-.ws-state.done {
-  color: var(--status-success);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .ws-state.working svg {
-    animation: ws-spin 1.2s linear infinite;
-  }
-}
-@keyframes ws-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 .ws-empty {
   padding: 4px 16px;

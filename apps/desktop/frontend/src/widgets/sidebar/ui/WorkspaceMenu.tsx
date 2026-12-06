@@ -27,6 +27,7 @@ import {
   CircleX,
   type LucideIcon,
 } from "lucide-react";
+import { osPlatform } from "../../../app/platform";
 import { openNewWorkspace } from "../../../shared/commands/new-workspace";
 import { openCleanup } from "../../../features/workspace-cleanup/cleanup";
 import { useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement } from "react";
@@ -246,7 +247,7 @@ export function WorkspaceMenu({
                 <ContextMenuSubTrigger><Moon className="size-3.5" />{msg("Sleep")}</ContextMenuSubTrigger>
                 <ContextMenuSubContent>
                   {action(msg("This Workspace"), () => sleepWorkspaces(ids), Moon)}
-                  {action("With Descendants (" + (subtree.length - 1) + ")", () => sleepWorkspaces(subtree), Network)}
+                  {action(msg("With Descendants ({{count}})", { count: subtree.length - 1 }), () => sleepWorkspaces(subtree), Network)}
                 </ContextMenuSubContent>
               </ContextMenuSub>
             ) : action(allSleeping ? msg("Wake") : msg("Sleep"), () => (allSleeping ? wakeWorkspaces : sleepWorkspaces)(ids), allSleeping ? Sun : Moon)}
@@ -266,7 +267,7 @@ export function WorkspaceMenu({
                 {action(msg("Archive"), () => openCleanup("archive", removable.map((w) => w.id)), Archive)}
               </>
             )}
-            {!chat && <ContextMenuSeparator />}
+            <ContextMenuSeparator />
             {single && action(msg("Edit Details…"), edit, Pencil)}
             {single && toggle("isPinned", msg("Unpin"), msg("Pin"))}
             <ContextMenuSub>
@@ -299,8 +300,14 @@ export function WorkspaceMenu({
               <ContextMenuSub>
                 <ContextMenuSubTrigger><FolderOpen className="size-3.5" />{msg("Open in")}</ContextMenuSubTrigger>
                 <ContextMenuSubContent>
-                  {Object.entries({ finder: "Finder", terminal: "Terminal", goland: "GoLand",
-                    vscode: "VS Code", zed: "Zed", cursor: "Cursor" }).map(([id, label]) =>
+                  {Object.entries({
+                    finder: osPlatform === "mac" ? msg("Finder") : msg("File Manager"),
+                    terminal: msg("Terminal"),
+                    goland: "GoLand",
+                    vscode: "VS Code",
+                    zed: "Zed",
+                    cursor: "Cursor",
+                  }).map(([id, label]) =>
                     action(label, () => external(id), id === "finder" ? FolderOpen : ExternalLink))}
                 </ContextMenuSubContent>
               </ContextMenuSub>

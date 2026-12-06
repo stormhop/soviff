@@ -108,7 +108,7 @@ func refreshBase(base, current string, run func(...string) (string, error)) (str
 		return base, nil
 	}
 	if _, err := run("fetch", "--", remote, "refs/heads/"+remoteBranch); err != nil {
-		return "", err
+		return base, nil
 	}
 	fetched, err := run("rev-parse", "FETCH_HEAD^{commit}")
 	if err != nil {

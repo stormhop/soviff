@@ -73,8 +73,8 @@ async function smoke() {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByRole("button", { name: "Edit", exact: true }).waitFor();
     await page.goto(url);
-    await page.getByRole("button", { name: "New tab", exact: true }).last().click();
-    await page.getByRole("group", { name: "New tab actions" }).getByRole("button", { name: "New Terminal", exact: true }).click();
+    await page.getByRole("button", { name: "Quick actions" }).click();
+    await page.getByRole("option", { name: /Terminal/ }).click();
     const input = page.locator(".xterm-helper-textarea");
     await input.waitFor({ state: "attached" });
     const command = async (s) => {
@@ -245,7 +245,7 @@ async function smoke() {
       .getByRole("tab", { name: "Logs", exact: true })
       .waitFor({ state: "detached" });
     await page.reload();
-    await page.getByRole("button", { name: "New tab", exact: true }).last().waitFor();
+    await page.getByRole("button", { name: "Quick actions" }).waitFor();
     assert.equal((await post("pty/list")).length, 0);
     assert.deepEqual(errors, []);
     console.log(

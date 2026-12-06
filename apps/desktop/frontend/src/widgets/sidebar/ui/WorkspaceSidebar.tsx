@@ -26,6 +26,7 @@ import {
   Folder,
   Plus,
   Check as CheckIcon,
+  CheckCheck,
   X as FailedIcon,
   Clock3,
   GitBranch,
@@ -34,14 +35,17 @@ import { useProjectsStore } from "../../../entities/project/model/projects-store
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
-import { loadLayout, useTabsStore } from "../../../entities/workspace-layout/model/tabs-store";
+import { apply, currentLayout, loadLayout, makeTab, useTabsStore } from "../../../entities/workspace-layout/model/tabs-store";
+import type { Thread } from "../../../entities/session/model/types";
+import { api } from "../../../shared/api/client";
 import type { Workspace } from "../../../entities/workspace/model/generated-workspace";
 import { workspaceStatusDefinitions } from "../../../entities/workspace/model/workspace-statuses";
 import { AddProjectMenu } from "./AddProjectMenu";
 import { updateProject, updateWorkspace } from "../../../shared/api/workspaces";
 import { commandRegistry, runCommand } from "../../../shared/commands/app-commands";
 import { routedThreadId, useRouterStore } from "../../../shared/router/hash-router";
-import { useUnread } from "../../../shared/api/activity";
+import { changeActivity, useUnread } from "../../../shared/api/activity";
+import { SidebarActivityInbox } from "./SidebarActivityInbox";
 import { Hint } from "../../../shared/ui/Hint";
 import { SidebarNav, SidebarToolbar } from "./SidebarNavigation";
 import { DiffStat } from "../../../shared/ui/DiffStat";
@@ -194,8 +198,10 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
   const [selection, setSelection] = useState<string[]>([]);
   const [focus, setFocus] = useState<{ id: string; reveal?: boolean }>({ id: "" });
   const anchor = useRef("");
+  const creatingDefaultChat = useRef(new Set<string>());
   const [rename, setRename] = useState("");
   const [details, setDetails] = useState("");
+  const [sidebarBody, setSidebarBody] = useState<"workspaces" | "activity">("workspaces");
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const tabsByWorktree = useTabsStore((s) => s.tabsByWorktree);
   useEffect(() => {
@@ -295,6 +301,36 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
           .filter((t) => t.workspaceId === w.id && !t.archived && openChats[w.id]?.has(t.id))
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
         openWorkspace(w.id, chat?.id);
+        if (!chat && !w.isSleeping && !w.isArchived && !w.prunable && w.setupState !== "creating" && !creatingDefaultChat.current.has(w.id)) {
+          creatingDefaultChat.current.add(w.id);
+          void loadLayout(w.id)
+            .then(async () => {
+              const layout = currentLayout(w.id);
+              if (!layout || layout.tabs.length > 0) return;
+              const provider = useSettingsStore.getState().settings.provider;
+              const created = await api<Thread>("chat/create", {
+                workspaceId: w.id,
+                title: "New chat",
+                provider,
+              });
+              const tab = {
+                ...makeTab(w.id, layout.activeGroupId, "agent-session", created.id, created.title),
+                agentSessionAgent: provider,
+              };
+              apply(w.id, { type: "open", tab });
+              const currentRoute = useRouterStore.getState().route;
+              if (currentRoute.screen === "workspaces" && currentRoute.workspaceId === w.id) {
+                useRouterStore.getState().navigate(
+                  { screen: "workspaces", workspaceId: w.id, tabId: tab.id },
+                  { replace: true },
+                );
+              }
+            })
+            .catch(reportError)
+            .finally(() => {
+              creatingDefaultChat.current.delete(w.id);
+            });
+        }
       }
     },
     [order, threads, openChats],
@@ -591,6 +627,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
   function reveal() {
     const workspace = currentWorkspace;
     if (!workspace || revealUnavailable) return;
+    setSidebarBody("workspaces");
     if (!order.includes(current)) {
       const project = projectMap[workspace.projectId];
       const query = filters.query.trim().toLowerCase();
@@ -632,6 +669,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
   }
   const activeFilters =
     filters.hidden.length + filters.hiddenProjects.length + Number(!!filters.query.trim());
+  const activityOpen = sidebarBody === "activity";
   return (
     <aside
       className="ws-sidebar flex min-h-0 flex-1 flex-col bg-worktree-sidebar text-worktree-sidebar-foreground"
@@ -639,141 +677,159 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
     >
       <SidebarNav />
       <header className="ws-heading">
-        <Hint label={collapse.projects ? msg("Expand projects") : msg("Collapse projects")}>
-          <button
-            className="ws-heading-toggle"
-            aria-expanded={!collapse.projects}
-            onClick={() => toggle("projects")}
-          >
-            <ChevronDown size={14} className={collapse.projects ? "-rotate-90" : ""} />
-            {filters.group && filters.group !== "project" ? msg("Workspaces") : msg("Projects")}
-          </button>
-        </Hint>
+        {activityOpen ? (
+          <span className="ws-heading-title">{msg("Activity")}</span>
+        ) : (
+          <Hint label={collapse.projects ? msg("Expand projects") : msg("Collapse projects")}>
+            <button
+              className="ws-heading-toggle"
+              aria-expanded={!collapse.projects}
+              onClick={() => toggle("projects")}
+            >
+              <ChevronDown size={14} className={collapse.projects ? "-rotate-90" : ""} />
+              {filters.group && filters.group !== "project" ? msg("Workspaces") : msg("Projects")}
+            </button>
+          </Hint>
+        )}
         <Hint label={msg("View activity")}>
           <button
-            aria-label={msg("Notifications")}
-            aria-pressed={route.screen === "activity"}
-            onClick={() =>
-              route.screen === "activity"
-                ? useRouterStore.getState().goBack()
-                : useRouterStore.getState().navigate({ screen: "activity" })
-            }
+            aria-label={msg("View activity")}
+            aria-pressed={activityOpen}
+            onClick={() => setSidebarBody((currentBody) => (currentBody === "activity" ? "workspaces" : "activity"))}
           >
             <Bell size={14} />
             {unread > 0 && <span className="activity-count">{unread}</span>}
           </button>
         </Hint>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button aria-label={msg("Filter workspace visibility")}>
-              <SlidersHorizontal size={14} />
-              {activeFilters || ""}
+        {activityOpen ? (
+          <Hint label={msg("Mark all read")}>
+            <button
+              aria-label={msg("Mark all read")}
+              disabled={unread === 0}
+              onClick={() => void changeActivity("read-all")}
+            >
+              <CheckCheck size={14} />
             </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            <div className="border-b border-border p-1.5">
-              <input
-                aria-label={msg("Filter workspaces")}
-                placeholder={msg("Filter workspaces")}
-                value={filters.query}
-                onKeyDown={(e) => {
-                  if (e.key !== "Escape" && e.key !== "Tab") e.stopPropagation();
-                }}
-                onChange={(e) => setFilters({ ...filters, query: e.target.value })}
-                className="w-full rounded-md bg-muted px-2 py-1 text-xs outline-none"
-              />
-            </div>
-            <DropdownMenuLabel>{msg("Show")}</DropdownMenuLabel>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>{msg("Projects")}</DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                {projects.map((p) => (
+          </Hint>
+        ) : (
+          <>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button aria-label={msg("Filter workspace visibility")}>
+                  <SlidersHorizontal size={14} />
+                  {activeFilters || ""}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <div className="border-b border-border p-1.5">
+                  <input
+                    aria-label={msg("Filter workspaces")}
+                    placeholder={msg("Filter workspaces")}
+                    value={filters.query}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Escape" && e.key !== "Tab") e.stopPropagation();
+                    }}
+                    onChange={(e) => setFilters({ ...filters, query: e.target.value })}
+                    className="w-full rounded-md bg-muted px-2 py-1 text-xs outline-none"
+                  />
+                </div>
+                <DropdownMenuLabel>{msg("Show")}</DropdownMenuLabel>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>{msg("Projects")}</DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    {projects.map((p) => (
+                      <Check
+                        key={p.id}
+                        checked={!filters.hiddenProjects.includes(p.id)}
+                        onCheckedChange={(v) =>
+                          setFilters({
+                            ...filters,
+                            hiddenProjects: v
+                              ? filters.hiddenProjects.filter((id) => id !== p.id)
+                              : [...filters.hiddenProjects, p.id],
+                          })
+                        }
+                      >
+                        {p.displayName}
+                      </Check>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+                <DropdownMenuSeparator />
+                {(Object.keys(visibilityOptions) as (keyof typeof visibilityOptions)[]).map((k) => (
                   <Check
-                    key={p.id}
-                    checked={!filters.hiddenProjects.includes(p.id)}
+                    key={k}
+                    checked={!filters.hidden.includes(k)}
                     onCheckedChange={(v) =>
                       setFilters({
                         ...filters,
-                        hiddenProjects: v
-                          ? filters.hiddenProjects.filter((id) => id !== p.id)
-                          : [...filters.hiddenProjects, p.id],
+                        hidden: v ? filters.hidden.filter((f) => f !== k) : [...filters.hidden, k],
                       })
                     }
                   >
-                    {p.displayName}
+                    {msg(visibilityOptions[k])}
                   </Check>
                 ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-            <DropdownMenuSeparator />
-            {(Object.keys(visibilityOptions) as (keyof typeof visibilityOptions)[]).map((k) => (
-              <Check
-                key={k}
-                checked={!filters.hidden.includes(k)}
-                onCheckedChange={(v) =>
-                  setFilters({
-                    ...filters,
-                    hidden: v ? filters.hidden.filter((f) => f !== k) : [...filters.hidden, k],
-                  })
-                }
-              >
-                {msg(visibilityOptions[k])}
-              </Check>
-            ))}
-            <Item onSelect={() => setFilters({ ...filters, ...defaultFilters })}>{msg("Clear")}</Item>
-            <DropdownMenuSeparator />
-            <Item onSelect={() => foldAll(true)}>{msg("Collapse all")}</Item>
-            <Item onSelect={() => foldAll(false)}>{msg("Expand all")}</Item>
-            <DropdownMenuSeparator />
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>{msg("Show on workspace cards")}</DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                {slotsDefault.map(key => <Check key={key} checked={slots.includes(key)} onCheckedChange={enabled => setSlots(current => enabled ? [...new Set([...current,key])] : current.filter(item => item !== key))}>
-                  {msg(slotLabels[key])}
-                </Check>)}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>{msg("Group by")}</DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                {(Object.keys(groupingOptions) as (keyof typeof groupingOptions)[]).map((group) => (
+                <Item onSelect={() => setFilters({ ...filters, ...defaultFilters })}>{msg("Clear")}</Item>
+                <DropdownMenuSeparator />
+                <Item onSelect={() => foldAll(true)}>{msg("Collapse all")}</Item>
+                <Item onSelect={() => foldAll(false)}>{msg("Expand all")}</Item>
+                <DropdownMenuSeparator />
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>{msg("Show on workspace cards")}</DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    {slotsDefault.map(key => <Check key={key} checked={slots.includes(key)} onCheckedChange={enabled => setSlots(current => enabled ? [...new Set([...current,key])] : current.filter(item => item !== key))}>
+                      {msg(slotLabels[key])}
+                    </Check>)}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>{msg("Group by")}</DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    {(Object.keys(groupingOptions) as (keyof typeof groupingOptions)[]).map((group) => (
+                      <Check
+                        key={group}
+                        checked={(filters.group ?? "project") === group}
+                        onSelect={() => setFilters({ ...filters, group })}
+                      >
+                        {msg(groupingOptions[group])}
+                      </Check>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+                <DropdownMenuLabel>{msg("Sort workspaces")}</DropdownMenuLabel>
+                {(["manual", "name", "activity", "agent"] as const).map((mode) => (
                   <Check
-                    key={group}
-                    checked={(filters.group ?? "project") === group}
-                    onSelect={() => setFilters({ ...filters, group })}
+                    key={mode}
+                    checked={(filters.sort ?? "manual") === mode}
+                    onSelect={() => setFilters({ ...filters, sort: mode })}
                   >
-                    {msg(groupingOptions[group])}
+                    {msg({ manual: "Manual order", name: "Name", activity: "Last activity", agent: "Agent activity" }[mode])}
                   </Check>
                 ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-            <DropdownMenuLabel>{msg("Sort workspaces")}</DropdownMenuLabel>
-            {(["manual", "name", "activity", "agent"] as const).map((mode) => (
-              <Check
-                key={mode}
-                checked={(filters.sort ?? "manual") === mode}
-                onSelect={() => setFilters({ ...filters, sort: mode })}
-              >
-                {msg({ manual: "Manual order", name: "Name", activity: "Last activity", agent: "Agent activity" }[mode])}
-              </Check>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <AddProjectMenu />
-        {create && (
-          <Hint label={msg("New workspace")}>
-            <button aria-label={msg("New workspace")} onClick={create}>
-              <Plus size={14} strokeWidth={2.25} />
-            </button>
-          </Hint>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <AddProjectMenu />
+            {create && (
+              <Hint label={msg("New workspace")}>
+                <button aria-label={msg("New workspace")} onClick={create}>
+                  <Plus size={14} strokeWidth={2.25} />
+                </button>
+              </Hint>
+            )}
+          </>
         )}
       </header>
-      <DndContext sensors={sensors} onDragEnd={(e) => void drop(e).catch(reportError)}>
-        <SortableContext items={sortable}>
-          <SidebarViewport rows={rows} focus={focus} render={render} />
-        </SortableContext>
-        <SidebarDragOverlay />
-      </DndContext>
+      {activityOpen ? (
+        <SidebarActivityInbox />
+      ) : (
+        <DndContext sensors={sensors} onDragEnd={(e) => void drop(e).catch(reportError)}>
+          <SortableContext items={sortable}>
+            <SidebarViewport rows={rows} focus={focus} render={render} />
+          </SortableContext>
+          <SidebarDragOverlay />
+        </DndContext>
+      )}
       <SidebarToolbar reveal={reveal} revealUnavailable={revealUnavailable} />
       {catalog[details] && (
         <EditWorkspaceDetails key={details} workspace={catalog[details]} close={() => setDetails("")} />

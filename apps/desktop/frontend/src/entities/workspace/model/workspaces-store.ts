@@ -3,6 +3,9 @@ import type { Workspace } from "./generated-workspace";
 import type { Event } from "../../session/model/generated";
 import { listProjects, listWorkspaces } from "../../../shared/api/workspaces";
 import { reduceProjects } from "../../project/model/projects-store";
+import { pruneWorkspaceLayout } from "../../workspace-layout/model/tabs-store";
+import { useRouterStore } from "../../../shared/router/hash-router";
+import { useWorkspaceStore } from "../../ui-layout/model/ui-layout-store";
 
 type Workspaces = {
   byId: Record<string, Workspace>;
@@ -50,10 +53,14 @@ export function reduceWorkspaces(events: Event[], snapshot?: Workspace[]) {
       }
     }
 
+    const removed: Workspace[] = [];
     for (const workspace of snapshot ?? []) update(workspace);
     for (const event of events) {
-      if (event.type === "workspace.removed")
-        update(event.data as Workspace, true);
+      if (event.type === "workspace.removed") {
+        const w = event.data as Workspace;
+        update(w, true);
+        removed.push(w);
+      }
       if (
         event.type === "workspace.updated" ||
         event.type === "workspace.created"
@@ -66,6 +73,38 @@ export function reduceWorkspaces(events: Event[], snapshot?: Workspace[]) {
         idsByProject[project] = [...ids].sort(
           (a, b) => byId[a].sortOrder - byId[b].sortOrder || a.localeCompare(b),
         );
+    }
+    if (removed.length) {
+      queueMicrotask(() => {
+        for (const w of removed) pruneWorkspaceLayout(w.id);
+        const route = useRouterStore.getState().route;
+        if (
+          route.screen === "workspaces" &&
+          route.workspaceId &&
+          removed.some((w) => w.id === route.workspaceId)
+        ) {
+          const remaining = useWorkspacesStore.getState();
+          const deleted = removed.find((w) => w.id === route.workspaceId);
+          const sameProject = deleted
+            ? (remaining.idsByProject[deleted.projectId] ?? [])
+                .map((id) => remaining.byId[id])
+                .find((w) => w && !w.isArchived)
+            : undefined;
+          const fallback =
+            sameProject ??
+            Object.values(remaining.byId).find((w) => !w.isArchived);
+          if (fallback) {
+            useWorkspaceStore.getState().setActiveRepo(fallback.path);
+            useRouterStore.getState().navigate(
+              { screen: "workspaces", workspaceId: fallback.id },
+              { replace: true },
+            );
+          } else {
+            useWorkspaceStore.getState().setActiveRepo("");
+            useRouterStore.getState().navigate({ screen: "welcome" }, { replace: true });
+          }
+        }
+      });
     }
     return { byId, idsByProject };
   });
