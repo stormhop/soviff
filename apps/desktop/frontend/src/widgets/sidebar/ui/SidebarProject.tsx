@@ -75,7 +75,7 @@ export function SidebarProject({
             <SlidersHorizontal />{msg("Project settings")}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => settings("project-icon")}>
             <Shapes />{msg("Change project icon")}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={toggle}>{collapsed ? msg("Expand") : msg("Collapse")}{msg(" project")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={toggle}>{collapsed ? msg("Expand project") : msg("Collapse project")}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setGroupForm(true)}>
             <FolderTree />{msg("New group from project…")}</DropdownMenuItem>
           {groups.size > 0 && (

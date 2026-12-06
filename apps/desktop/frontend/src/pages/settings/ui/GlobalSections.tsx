@@ -696,10 +696,10 @@ export function GlobalSections({ tab }: { tab: string }) {
             )}
             <SettingRow
               name="Source control group order"
-              value={s.sourceControlGroupOrder || "staged-first"}
+              value={s.sourceControlGroupOrder || "changes-first"}
               options={[
-                ["staged-first", "Staged first"],
                 ["changes-first", "Changes first"],
+                ["staged-first", "Staged first"],
               ]}
               onSave={(sourceControlGroupOrder) =>
                 update({ sourceControlGroupOrder })

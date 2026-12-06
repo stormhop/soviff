@@ -19,10 +19,14 @@ export function webActions(href: string, ws?: string) {
   const alternate = formatKeys(["shift", "mod"]);
   const system: Action = { label: msg("Open in default browser"), run: () => api("terminal/open-link", { text: href }) };
   const actions: Action[] = [system];
-  if (ws && localAddress(new URL(href))) {
-    const internal = { label: msg("Open in Hunklo"), run: () => openBrowserTab(ws, href) };
-    if (settings.browserRouting === "hunklo") actions.unshift(internal);
-    else actions.push(internal);
+  if (ws) {
+    try {
+      if (localAddress(new URL(href))) {
+        const internal = { label: msg("Open in Hunklo"), run: () => openBrowserTab(ws, href) };
+        if (settings.browserRouting === "hunklo") actions.unshift(internal);
+        else actions.push(internal);
+      }
+    } catch {}
   }
   return { destination: href, actions: actions.map((action, i) => ({ ...action, shortcut: i ? alternate : shortcut })) };
 }

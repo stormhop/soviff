@@ -119,7 +119,7 @@ export function SettingRow({
     }
   }
   const input = {
-    className: "w-52 max-w-full",
+    className: multiline ? "w-72 max-w-full min-h-20" : "w-64 max-w-full",
     id: controlId,
     "aria-describedby": detail ? descriptionId : undefined,
     "aria-invalid": Boolean(error),
@@ -143,7 +143,7 @@ export function SettingRow({
         data-settings-row=""
         className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2"
       >
-        <div className="min-w-0 grow basis-32 space-y-1">
+        <div className="min-w-0 grow basis-48 space-y-1">
           {onSave && !segmented && children == null ? (
             <label htmlFor={controlId} className="settings-label">
               {msg(name)}

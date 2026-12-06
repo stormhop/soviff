@@ -126,6 +126,7 @@ function ContextMenuSubContent({
               {
                 ...style,
                 "--wails-draggable": "no-drag",
+                WebkitAppRegion: "no-drag",
               } as React.CSSProperties
             }
             {...props}
@@ -172,6 +173,7 @@ function ContextMenuContent({
               {
                 ...style,
                 "--wails-draggable": "no-drag",
+                WebkitAppRegion: "no-drag",
               } as React.CSSProperties
             }
             {...props}

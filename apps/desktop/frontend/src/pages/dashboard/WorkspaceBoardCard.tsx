@@ -8,6 +8,7 @@ import { AgentIcon } from "../../shared/ui/agent-icon";
 import { agentState, AgentStateDot } from "../../shared/ui/agent-state-dot";
 import type { Agent } from "../../shared/api/activity";
 import { Hint } from "../../shared/ui/Hint";
+import { useProvidersQuery } from "../../shared/api/query-client";
 import { WorkspaceMenu } from "../../widgets/sidebar/ui/WorkspaceMenu";
 import { displayName } from "../../widgets/sidebar/ui/EditWorkspaceDetails";
 
@@ -45,6 +46,7 @@ export function WorkspaceBoardCard({
   onDragEnd: DragEventHandler<HTMLElement>;
 }) {
   const [expanded, setExpanded] = useState<boolean>();
+  const providers = useProvidersQuery().data ?? [];
   const showAgents = agents.length === 1 || (expanded ?? active);
   const title = workspaceBoardTitle(workspace, project);
   const state = agents.reduce<ReturnType<typeof agentState>>((result, agent) => {
@@ -52,9 +54,10 @@ export function WorkspaceBoardCard({
     return priority[next] > priority[result] ? next : result;
   }, "idle");
   return (
-    <WorkspaceMenu workspace={workspace} selected={selected} select={onSelect} edit={onEdit}>
+    <WorkspaceMenu workspace={workspace} agents={providers} selected={selected} select={onSelect} edit={onEdit}>
       <article
         className="workspace-board-card"
+        data-card={workspace.id}
         data-row-id={workspace.id}
         data-active={active || undefined}
         data-selected={selected.includes(workspace.id) || undefined}
@@ -86,6 +89,7 @@ export function WorkspaceBoardCard({
             key={agent.id}
             type="button"
             className="board-agent-row"
+            data-sidebar-chat={agent.id}
             onClick={() => open(workspace.id, agent.id)}
           >
             <AgentStateDot status={agent.approvalId ? "needs" : agent.status} />
