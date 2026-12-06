@@ -147,17 +147,10 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 			if err != nil {
 				return nil, err
 			}
-			host, project := remoteRepository(repo)
-			var webURL string
-			switch host {
-			case "github.com":
-				webURL = "https://github.com/" + project + "/commit/" + hash
-			case "gitlab.com":
-				webURL = "https://gitlab.com/" + project + "/-/commit/" + hash
-			case "bitbucket.org":
-				webURL = "https://bitbucket.org/" + project + "/commits/" + hash
-			}
-			return map[string]string{"message": strings.TrimRight(body, "\r\n"), "url": webURL}, nil
+			return map[string]string{"message": strings.TrimRight(body, "\r\n"), "url": commitWebURL(repo, hash)}, nil
+		}
+		if r.Action == "structured" {
+			return readGitGraphPage(run, repo, r.Base, r.Search, r.Offset)
 		}
 		if r.Action == "branch" {
 			args := []string{"log", "--oneline", "-40", "HEAD"}
@@ -166,15 +159,15 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 			}
 			return run(args...)
 		}
-		args := []string{"log", "--all", "--graph", "--decorate", "--format=%x09%H%x09%D%x09%s"}
+		args := []string{"log", "--exclude=refs/hunklo/*", "--all", "--graph", "--decorate", "--decorate-refs-exclude=refs/hunklo/*", "--format=%x09%H%x09%D%x09%s"}
 		if r.Action == "page" {
-			args = []string{"log", "--all", "--graph", "--decorate=short", "--format=%x09%H%x09%D%x09%at%x09%an%x1f%s", "--max-count=101", "--skip=" + strconv.Itoa(max(0, r.Offset))}
+			args = []string{"log", "--exclude=refs/hunklo/*", "--all", "--graph", "--decorate=short", "--decorate-refs-exclude=refs/hunklo/*", "--format=%x09%H%x09%D%x09%at%x09%an%x1f%s", "--max-count=101", "--skip=" + strconv.Itoa(max(0, r.Offset))}
 			if r.Base != "" {
 				ref, err := commitRef(repo, r.Base)
 				if err != nil {
 					return nil, err
 				}
-				args[1] = ref
+				args = []string{"log", ref, "--graph", "--decorate=short", "--decorate-refs-exclude=refs/hunklo/*", "--format=%x09%H%x09%D%x09%at%x09%an%x1f%s", "--max-count=101", "--skip=" + strconv.Itoa(max(0, r.Offset))}
 			}
 			if query := strings.TrimSpace(r.Search); query != "" {
 				args = append(args, "--fixed-strings", "--regexp-ignore-case", "--grep="+query)
@@ -215,13 +208,19 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 	switch route {
 	case "git/checkout":
 		if r.Action == "detach" {
-			if len(r.Head) != 40 || strings.Trim(r.Head, "0123456789abcdef") != "" {
+			if !validCommitHash(r.Head) {
 				return nil, errors.New("Invalid commit")
 			}
 			return run("switch", "--detach", r.Head)
 		}
 		if _, err = run("check-ref-format", "--branch", r.BranchName); err != nil || strings.HasPrefix(r.BranchName, "-") {
 			return nil, errors.New("Invalid branch name")
+		}
+		if r.Action == "create-at" {
+			if !validCommitHash(r.Head) {
+				return nil, errors.New("Invalid commit")
+			}
+			return run("switch", "-c", r.BranchName, r.Head)
 		}
 		if r.Action == "create" {
 			return run("switch", "-c", r.BranchName)
@@ -371,7 +370,7 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		}
 		return gitCommand(ctx, time.Minute, repo, nil, []string{"GIT_EDITOR=true"}, op, "--"+strings.TrimPrefix(route, "git/operation/"))
 	case "git/cherry-pick", "git/revert":
-		if len(r.Head) != 40 || strings.Trim(r.Head, "0123456789abcdef") != "" {
+		if !validCommitHash(r.Head) {
 			return nil, errors.New("Invalid commit")
 		}
 		return gitCommand(ctx, time.Minute, repo, nil, []string{"GIT_EDITOR=true"}, strings.TrimPrefix(route, "git/"), r.Head)
@@ -580,4 +579,204 @@ func readGitHistory(run func(...string) (string, error), base string) (gitHistor
 		history.Items = append(history.Items, gitHistoryItem{ID: fields[0], Author: fields[1], Timestamp: at * 1000, Subject: fields[3]})
 	}
 	return history, nil
+}
+
+func validCommitHash(hash string) bool {
+	return (len(hash) == 40 || len(hash) == 64) && strings.Trim(hash, "0123456789abcdef") == ""
+}
+
+func commitWebBase(repo string) string {
+	host, project := remoteRepository(repo)
+	switch host {
+	case "github.com":
+		return "https://github.com/" + project + "/commit/"
+	case "gitlab.com":
+		return "https://gitlab.com/" + project + "/-/commit/"
+	case "bitbucket.org":
+		return "https://bitbucket.org/" + project + "/commits/"
+	default:
+		return ""
+	}
+}
+
+func commitWebURL(repo, hash string) string {
+	base := commitWebBase(repo)
+	if base == "" {
+		return ""
+	}
+	return base + hash
+}
+
+type gitGraphRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+}
+
+type gitGraphCommit struct {
+	ID          string        `json:"id"`
+	ParentIDs   []string      `json:"parentIds"`
+	Subject     string        `json:"subject"`
+	Message     string        `json:"message"`
+	Author      string        `json:"author"`
+	AuthorEmail string        `json:"authorEmail"`
+	Timestamp   int64         `json:"timestamp"`
+	Refs        []gitGraphRef `json:"refs"`
+}
+
+type gitGraphPage struct {
+	Commits []gitGraphCommit `json:"commits"`
+	Head    string           `json:"head"`
+	Branch  string           `json:"branch"`
+	HasMore bool             `json:"hasMore"`
+	WebBase string           `json:"webBase,omitempty"`
+}
+
+func parseGraphRefs(raw string, remotes map[string]bool) []gitGraphRef {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ", ")
+	refs := make([]gitGraphRef, 0, len(parts))
+	for _, part := range parts {
+		token := strings.TrimSpace(part)
+		if token == "" {
+			continue
+		}
+		if strings.HasPrefix(token, "HEAD -> ") {
+			name := strings.TrimSpace(strings.TrimPrefix(token, "HEAD -> "))
+			if name != "" {
+				refs = append(refs, gitGraphRef{ID: "refs/heads/" + name, Name: name, Kind: "head"})
+			}
+			continue
+		}
+		if token == "HEAD" {
+			refs = append(refs, gitGraphRef{ID: "HEAD", Name: "HEAD", Kind: "head"})
+			continue
+		}
+		if strings.HasPrefix(token, "tag: ") {
+			name := strings.TrimSpace(strings.TrimPrefix(token, "tag: "))
+			if name != "" {
+				refs = append(refs, gitGraphRef{ID: "refs/tags/" + name, Name: name, Kind: "tag"})
+			}
+			continue
+		}
+		if strings.Contains(token, " -> ") {
+			continue
+		}
+		kind := "branch"
+		id := "refs/heads/" + token
+		if remote, _, ok := strings.Cut(token, "/"); ok && remotes[remote] {
+			kind = "remote"
+			id = "refs/remotes/" + token
+		}
+		refs = append(refs, gitGraphRef{ID: id, Name: token, Kind: kind})
+	}
+	return refs
+}
+
+func readGitGraphPage(run func(...string) (string, error), repo, base, search string, offset int) (gitGraphPage, error) {
+	page := gitGraphPage{
+		Commits: []gitGraphCommit{},
+		WebBase: commitWebBase(repo),
+	}
+	if head, err := run("rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err == nil {
+		page.Head = strings.TrimSpace(head)
+	}
+	if branch, err := run("symbolic-ref", "--short", "-q", "HEAD"); err == nil {
+		page.Branch = strings.TrimSpace(branch)
+	}
+	remotes := map[string]bool{}
+	if out, err := run("remote"); err == nil {
+		for _, r := range strings.Fields(out) {
+			remotes[r] = true
+		}
+	}
+	args := []string{
+		"log",
+		"--topo-order",
+		"--decorate=short",
+		"--decorate-refs-exclude=refs/hunklo/*",
+		"--format=%x1e%H%x1f%P%x1f%D%x1f%at%x1f%an%x1f%ae%x1f%s%x1f%B",
+		"--max-count=101",
+		"--skip=" + strconv.Itoa(max(0, offset)),
+	}
+	query := strings.TrimSpace(search)
+	hashMatch := false
+	if query != "" && len(query) >= 4 && len(query) <= 64 && strings.Trim(strings.ToLower(query), "0123456789abcdef") == "" {
+		if resolved, err := run("rev-parse", "--verify", "--quiet", query+"^{commit}"); err == nil && strings.TrimSpace(resolved) != "" {
+			hashMatch = true
+			args = []string{
+				"log",
+				"-1",
+				"--decorate=short",
+				"--decorate-refs-exclude=refs/hunklo/*",
+				"--format=%x1e%H%x1f%P%x1f%D%x1f%at%x1f%an%x1f%ae%x1f%s%x1f%B",
+				strings.TrimSpace(resolved),
+			}
+		}
+	}
+	if !hashMatch {
+		if query != "" {
+			args = append(args, "--fixed-strings", "--regexp-ignore-case", "--grep="+query)
+		}
+		if base == "HEAD" {
+			if page.Head == "" {
+				return page, nil
+			}
+			args = append(args, "HEAD")
+		} else if base != "" {
+			ref, err := commitRef(repo, base)
+			if err != nil {
+				args = append(args, "--exclude=refs/hunklo/*", "--all")
+				if page.Head != "" {
+					args = append(args, "HEAD")
+				}
+			} else {
+				args = append(args, ref)
+			}
+		} else {
+			args = append(args, "--exclude=refs/hunklo/*", "--all")
+			if page.Head != "" {
+				args = append(args, "HEAD")
+			}
+		}
+	}
+	out, err := run(args...)
+	if err != nil {
+		if page.Head == "" {
+			return page, nil
+		}
+		return page, err
+	}
+	for _, record := range strings.Split(out, "\x1e") {
+		if strings.TrimSpace(record) == "" {
+			continue
+		}
+		fields := strings.SplitN(record, "\x1f", 8)
+		if len(fields) != 8 {
+			continue
+		}
+		parents := strings.Fields(fields[1])
+		if parents == nil {
+			parents = []string{}
+		}
+		at, _ := strconv.ParseInt(strings.TrimSpace(fields[3]), 10, 64)
+		page.Commits = append(page.Commits, gitGraphCommit{
+			ID:          strings.TrimSpace(fields[0]),
+			ParentIDs:   parents,
+			Refs:        parseGraphRefs(fields[2], remotes),
+			Timestamp:   at * 1000,
+			Author:      fields[4],
+			AuthorEmail: fields[5],
+			Subject:     fields[6],
+			Message:     strings.TrimRight(fields[7], "\r\n"),
+		})
+	}
+	if !hashMatch && len(page.Commits) > 100 {
+		page.HasMore = true
+		page.Commits = page.Commits[:100]
+	}
+	return page, nil
 }

@@ -24,7 +24,6 @@ function observeVirtualizedListScrollMargin(
   onLayout: () => void,
 ): () => void {
   const resizeObserver = new ResizeObserver(onLayout);
-  resizeObserver.observe(container);
   resizeObserver.observe(scrollElement);
   let observedChildren = new Set<Element>();
 
@@ -32,12 +31,14 @@ function observeVirtualizedListScrollMargin(
     const currentChildren = new Set(scrollElement.children);
 
     for (const child of observedChildren) {
-      if (!currentChildren.has(child) && child !== container) {
+      if (!currentChildren.has(child)) {
         resizeObserver.unobserve(child);
       }
     }
     for (const child of currentChildren) {
-      resizeObserver.observe(child);
+      if (child !== container) {
+        resizeObserver.observe(child);
+      }
     }
     observedChildren = currentChildren;
   };
@@ -61,6 +62,8 @@ export function VirtualizedList<TRow>({
   renderRow,
   scrollElement,
   estimateRowHeightPx = VIRTUALIZED_LIST_ROW_HEIGHT_PX,
+  estimateRowHeight,
+  overscan = VIRTUALIZED_LIST_OVERSCAN,
   activeRowKey,
   revealActiveRowOnKeyChangeOnly = false,
   minimumRows = VIRTUALIZED_LIST_MIN_ROWS,
@@ -74,6 +77,8 @@ export function VirtualizedList<TRow>({
   scrollElement: HTMLDivElement | null;
 
   estimateRowHeightPx?: number;
+  estimateRowHeight?: (row: TRow, index: number) => number;
+  overscan?: number;
 
   activeRowKey?: string;
 
@@ -136,8 +141,15 @@ export function VirtualizedList<TRow>({
 
     enabled: virtualize && scrollElement !== null,
     getScrollElement: () => scrollElement,
-    estimateSize: () => estimateRowHeightPx,
-    overscan: VIRTUALIZED_LIST_OVERSCAN,
+    estimateSize: (index) => {
+      const row = rows[index];
+      return estimateRowHeight && row !== undefined
+        ? estimateRowHeight(row, index)
+        : estimateRowHeightPx;
+    },
+    overscan,
+    useFlushSync: false,
+    useAnimationFrameWithResizeObserver: true,
     rangeExtractor,
     scrollMargin,
 

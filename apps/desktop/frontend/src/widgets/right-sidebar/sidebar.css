@@ -514,53 +514,6 @@ button.rs-chip:hover {
 .rs-detail .rs-line {
   flex-wrap: wrap;
 }
-.git-graph {
-  height: 100%;
-  padding: 10px;
-  font-size: 0.75rem;
-}
-:is(.git-graph > button, .git-graph footer) {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 0 6px;
-  text-align: left;
-}
-.graph-files {
-  display: grid;
-  gap: 2px;
-  width: 100%;
-  max-height: 9rem;
-  overflow: auto;
-  padding: 6px 0;
-}
-.graph-files button {
-  text-align: left;
-}
-.git-graph button[aria-pressed="true"] {
-  background: var(--worktree-sidebar-accent);
-}
-.git-graph code,
-.git-graph pre {
-  white-space: pre;
-}
-.git-graph :is(header, footer) {
-  background: var(--background);
-  position: sticky;
-  z-index: 1;
-}
-.git-graph header {
-  top: 0;
-}
-.git-graph footer {
-  bottom: 0;
-  flex-wrap: wrap;
-  border-top: 1px solid var(--border);
-}
-.git-graph strong {
-  color: var(--git-graph-ref);
-}
 .scm-panel {
   display: flex;
   flex: 1;
