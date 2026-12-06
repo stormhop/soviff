@@ -532,9 +532,10 @@ export function CleanupDialogs() {
     let pending = Promise.resolve();
     let lastSent = "";
     function publish() {
+      const dirty = useDirty.getState();
       const ids = [
         ...new Set(
-          Object.keys(useDirty.getState().keys).map(
+          [...Object.keys(dirty.keys), ...Object.keys(dirty.sections)].map(
             (k) => JSON.parse(k)[0] as string,
           ),
         ),

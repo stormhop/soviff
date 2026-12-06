@@ -1,7 +1,8 @@
 import { useLanguage } from "../i18n/language";
 import { msg } from "../i18n/use-translate";
-import { memo } from "react";
-import { CircleCheck, CircleHelp, LoaderCircle } from "lucide-react";
+import { memo, type AnimationEvent } from "react";
+import { CircleCheck, MessageCircleQuestion } from "lucide-react";
+import { cn } from "../lib/utils";
 
 const labels = {
   working: "Working",
@@ -33,20 +34,66 @@ export function agentState(status: string): keyof typeof labels {
       return "idle";
   }
 }
-export const AgentStateDot = memo(function AgentStateDot({ status }: { status?: string }) {
+
+function anchorSpinner(event: AnimationEvent<HTMLElement>) {
+  if (event.animationName !== "agent-spinner-rotate") return;
+  const el = event.target;
+  if (!(el instanceof Element) || typeof el.getAnimations !== "function") return;
+  const animation = el
+    .getAnimations()
+    .find((candidate) => "animationName" in candidate && candidate.animationName === "agent-spinner-rotate");
+  if (animation) animation.startTime = 0;
+}
+
+export function AgentWorkingSpinner({ className }: { className?: string }) {
+  return (
+    <span
+      data-agent-spinner=""
+      onAnimationStart={anchorSpinner}
+      className={cn(
+        "agent-working-spinner block rounded-full border-2 border-agent-working border-t-transparent motion-reduce:border-t-agent-working",
+        className,
+      )}
+    />
+  );
+}
+
+export const AgentStateDot = memo(function AgentStateDot({
+  status,
+  size = "sm",
+  className,
+}: {
+  status?: string;
+  size?: "sm" | "md";
+  className?: string;
+}) {
   useLanguage();
   if (!status) return null;
   const state = agentState(status);
+  const box = size === "md" ? "h-3 w-3" : "h-2.5 w-2.5";
+  const inner = size === "md" ? "size-2" : "size-1.5";
+  const icon = size === "md" ? "size-3" : "size-2.5";
   return (
-    <span role="img" aria-label={msg(labels[state])} className={"ws-state " + state}>
+    <span
+      role="img"
+      aria-label={msg(labels[state])}
+      data-agent-state={state}
+      className={cn("inline-flex shrink-0 items-center justify-center", box, className)}
+    >
       {state === "working" ? (
-        <LoaderCircle size={12} />
-      ) : state === "needs" ? (
-        <CircleHelp size={13} />
+        <AgentWorkingSpinner className={inner} />
+      ) : state === "needs" || state === "blocked" ? (
+        <MessageCircleQuestion aria-hidden="true" className={cn("text-agent-question", icon)} />
       ) : state === "done" ? (
-        <CircleCheck size={11} />
+        <CircleCheck aria-hidden="true" className={cn("text-emerald-500", icon)} />
       ) : (
-        <i />
+        <span
+          className={cn(
+            "block rounded-full",
+            inner,
+            state === "failed" ? "bg-red-500" : "bg-neutral-500/40",
+          )}
+        />
       )}
     </span>
   );

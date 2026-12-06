@@ -111,8 +111,14 @@ func InspectRemoval(ctx context.Context, p model.Project, w model.Workspace, git
 	}
 	counts, err := run("rev-list", "--left-right", "--count", strings.TrimSpace(base)+"...HEAD", "--")
 	if err != nil {
-		r.Unknown = err.Error()
-		return
+		fallback, fallbackErr := git(ctx, 30*time.Second, p.Path, "rev-parse", "HEAD")
+		if fallbackErr == nil {
+			counts, err = run("rev-list", "--left-right", "--count", strings.TrimSpace(fallback)+"...HEAD", "--")
+		}
+		if err != nil {
+			r.Unknown = err.Error()
+			return
+		}
 	}
 	if _, err = fmt.Sscan(counts, &r.Behind, &r.Ahead); err != nil {
 		r.Unknown = err.Error()
@@ -144,9 +150,13 @@ func RemoveTree(ctx context.Context, p model.Project, w model.Workspace, force b
 	if w.Kind != "worktree" || w.IsMain || filepath.Clean(w.Path) == filepath.Clean(p.Path) {
 		return errors.New("The main workspace cannot be deleted.")
 	}
+	if _, statErr := os.Lstat(w.Path); os.IsNotExist(statErr) {
+		_, _ = git(ctx, 30*time.Second, p.Path, "worktree", "prune")
+		return nil
+	}
 	args := []string{"worktree", "remove"}
 	if force {
-		args = append(args, "--force")
+		args = append(args, "--force", "--force")
 	}
 	_, err := git(ctx, 2*time.Minute, p.Path, append(args, "--", w.Path)...)
 	return err

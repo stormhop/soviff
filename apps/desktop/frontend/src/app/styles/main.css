@@ -260,27 +260,10 @@
 }
 
 [data-slot='dialog-footer'] [data-slot='button']:not(:disabled, [aria-disabled='true']) {
-
-  outline-width: 1px;
-  outline-offset: 1px;
-  outline-color: var(--ring);
-
-  @media (hover: hover) {
-    &:hover {
-      outline: 1px solid var(--ring);
-      outline-offset: 1px;
-    }
-  }
-
   &:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
     --tw-ring-shadow: 0 0 #0000;
-  }
-
-  &:active {
-    outline: 2px solid var(--ring);
-    outline-offset: 0;
   }
 }
 
@@ -386,4 +369,20 @@
 
 .shell-titlebar :is(button, input, select, a) {
   -webkit-app-region: no-drag;
+}
+
+@keyframes agent-spinner-rotate {
+  to {
+    transform: rotate(86400turn);
+  }
+}
+
+.agent-working-spinner {
+  animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-working-spinner {
+    animation: none;
+  }
 }

@@ -6,13 +6,14 @@ import { AgentIcon } from "../../shared/ui/agent-icon";
 import { AgentStateDot } from "../../shared/ui/agent-state-dot";
 import { Input } from "../../shared/ui/input";
 import { dirtyTabPaths, useDirty } from "../editor/buffers";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import {
   Terminal,
   Globe,
   FileCode,
   GitCompareArrows,
+  GitGraph,
   MessageSquare,
   Plus,
   Ellipsis,
@@ -48,7 +49,8 @@ import { useSettingsStore } from "../../entities/settings/model/settings-store";
 export const tabIcons = {
   terminal: Terminal,
   browser: Globe,
- "git-graph":GitCompareArrows,"check-details":FileCode,
+  "git-graph": GitGraph,
+  "check-details": FileCode,
   editor: FileCode,
   diff: GitCompareArrows,
   "agent-session": MessageSquare,
@@ -69,6 +71,7 @@ type Props = {
   action: (action: string, tab?: Tab, value?: string) => void;
   canSplit: boolean;
   canClosePane: boolean;
+  hideActions?: boolean;
 };
 function defaultTabLabel(tab: Tab) {
   if (tab.contentType === "terminal") {
@@ -76,6 +79,7 @@ function defaultTabLabel(tab: Tab) {
     if (number) return msg("Terminal {{number}}", { number });
   }
   if (tab.contentType === "browser" && tab.label === "Browser") return msg("Browser");
+  if (tab.contentType === "git-graph" && tab.label === "Git Graph") return msg("Git Graph");
   return tab.label;
 }
 
@@ -98,16 +102,17 @@ function TabButton({
   const providerIcon = providerAgent?.name.toLowerCase().includes("antigravity") ? "antigravity" : provider;
   const Icon = tabIcons[tab.contentType],
     label = tab.customLabel ?? (thread ? chatDisplayTitle(thread.title, providerAgent?.name, provider) : tab.generatedLabel ?? defaultTabLabel(tab));
+  const leading = tab.contentType === "agent-session" ? (
+    <>
+      <AgentStateDot status={thread?.status ?? "idle"} size="md" />
+      <AgentIcon agent={providerIcon} />
+    </>
+  ) : tab.contentType === "terminal" ? (
+    <span aria-hidden="true" className="font-mono">$</span>
+  ) : <Icon size={14} />;
   const contents = (
     <>
-      {tab.contentType === "agent-session" ? (
-        <>
-          <AgentStateDot status={thread?.status ?? "idle"} />
-          <AgentIcon agent={providerIcon} />
-        </>
-      ) : tab.contentType === "terminal" ? (
-        <span aria-hidden="true" className="font-mono">$</span>
-      ) : <Icon size={14} />}
+      {leading}
       <span className="tab-name">{label}</span>
       {dirty && <span aria-label={msg("Unsaved changes")}>●</span>}
       {tab.color && <i style={{ background: tab.color }} />}
@@ -117,20 +122,46 @@ function TabButton({
   );
   const drag = useDraggable({ id: tab.id, data: { group: tab.groupId, contents } });
   const [rename, setRename] = useState<string | null>(null);
-  const renameInput = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (rename !== null && document.activeElement !== renameInput.current) {
-      renameInput.current?.focus();
-      renameInput.current?.select();
+  const renameInitial = useRef("");
+  const renameCommitted = useRef(false);
+  const renameRaf = useRef<number | null>(null);
+  const setRenameInput = useCallback((el: HTMLInputElement | null) => {
+    if (renameRaf.current !== null) {
+      cancelAnimationFrame(renameRaf.current);
+      renameRaf.current = null;
     }
-  }, [rename]);
+    if (el) {
+      renameRaf.current = requestAnimationFrame(() => {
+        renameRaf.current = null;
+        el.focus();
+        el.select();
+      });
+    }
+  }, []);
+  useEffect(() => () => {
+    if (renameRaf.current !== null) {
+      cancelAnimationFrame(renameRaf.current);
+      renameRaf.current = null;
+    }
+  }, []);
+  function openRename() {
+    renameCommitted.current = false;
+    renameInitial.current = label;
+    setRename(label);
+  }
   function finishRename() {
-    if (rename !== null) action("rename", tab, rename);
+    if (renameCommitted.current || rename === null) return;
+    renameCommitted.current = true;
+    if (rename !== renameInitial.current) action("rename", tab, rename);
     setRename(null);
   }
-  function item(label: string, op: string, Glyph = X) {
+  function cancelRename() {
+    renameCommitted.current = true;
+    setRename(null);
+  }
+  function item(label: string, op: string, Glyph = X, variant?: "default" | "destructive") {
     return (
-      <ContextMenuItem onSelect={() => op === "rename" ? setRename(tab.customLabel ?? thread?.title ?? tab.generatedLabel ?? tab.label) : action(op, tab)}>
+      <ContextMenuItem variant={variant} onSelect={() => op === "rename" ? openRename() : action(op, tab)}>
         <Glyph className="size-3.5" />{msg(label)}
       </ContextMenuItem>
     );
@@ -146,36 +177,72 @@ function TabButton({
           data-before={drop.isOver && !drag.isDragging}
           data-active={active}
           data-preview={!!tab.isPreview}
+          data-renaming={rename !== null}
           style={{ opacity: drag.isDragging ? 0.5 : 1 }}
         >
-          {rename !== null ? <Input ref={renameInput} density="compact" aria-label={msg("Rename tab ") + label}
-            value={rename} onChange={event => setRename(event.target.value)} onBlur={finishRename}
-            onKeyDown={event => {
-              if (event.key === "Escape") { event.preventDefault(); setRename(null); }
-              if (event.key === "Enter") { event.preventDefault(); finishRename(); }
-            }} /> : <button
-            ref={drag.setNodeRef}
-            onDragStart={event => event.preventDefault()}
-            {...drag.listeners}
-            {...drag.attributes}
-            role="tab"
-            aria-label={label}
-            aria-selected={active}
-            onClick={() => action("select", tab)}
-            onDoubleClick={() => action("promote", tab)}
-          >
-            {contents}
-          </button>}
-          <button
-            className="tab-close"
-            aria-label={msg("Close ") + label}
-            onClick={() => action("close", tab)}
-          >
-            <X size={12} />
-          </button>
+          {rename !== null ? (
+            <div className="workspace-tab-editing">
+              {leading}
+              <Input
+                ref={setRenameInput}
+                density="compact"
+                data-tab-rename-input="true"
+                aria-label={msg("Rename tab ") + label}
+                className="min-w-0 flex-1"
+                spellCheck={false}
+                value={rename}
+                onChange={event => setRename(event.target.value)}
+                onBlur={finishRename}
+                onPointerDown={event => event.stopPropagation()}
+                onMouseDown={event => event.stopPropagation()}
+                onClick={event => event.stopPropagation()}
+                onDoubleClick={event => event.stopPropagation()}
+                onAuxClick={event => event.stopPropagation()}
+                onKeyDown={event => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    cancelRename();
+                  } else if (event.key === "Enter") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    finishRename();
+                  }
+                }}
+              />
+            </div>
+          ) : (
+            <>
+              <button
+                ref={drag.setNodeRef}
+                onDragStart={event => event.preventDefault()}
+                {...drag.listeners}
+                {...drag.attributes}
+                role="tab"
+                aria-label={label}
+                aria-selected={active}
+                onClick={() => action("select", tab)}
+                onDoubleClick={event => {
+                  event.stopPropagation();
+                  if (tab.isPreview) action("promote", tab);
+                  else openRename();
+                }}
+              >
+                {contents}
+              </button>
+              <button
+                className="tab-close"
+                aria-label={msg("Close ") + label}
+                onClick={() => action("close", tab)}
+              >
+                <X size={12} />
+              </button>
+            </>
+          )}
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent onCloseAutoFocus={event => { if (renameInput.current) event.preventDefault(); }}>
+      <ContextMenuContent onCloseAutoFocus={event => { if (rename !== null) event.preventDefault(); }}>
         {thread && agents.some(a=>a.id!==provider) && <ContextMenuSub><ContextMenuSubTrigger>{msg("Hand off to agent")}</ContextMenuSubTrigger>
           <ContextMenuSubContent>{agents.filter(a=>a.id!==provider).map(a=><ContextMenuItem key={a.id} onSelect={()=>action("handoff",tab,a.id)}>{a.name}</ContextMenuItem>)}</ContextMenuSubContent>
         </ContextMenuSub>}
@@ -192,13 +259,13 @@ function TabButton({
         {item("Close", "close")}
         {item("Close Others", "close-others", CopyX)}
         {thread && item("Archive chat", "archive", Archive)}
-        {thread && !thread.worktree && item("Delete chat…", "delete", Trash2)}
+        {thread && !thread.worktree && item("Delete chat…", "delete", Trash2, "destructive")}
         <ContextMenuSeparator />
         {item("Change Title", "rename", Pencil)}
         <div className="px-2.5 py-1.5">
           <div className="mb-1.5 text-2xs font-semibold text-muted-foreground">{msg("Tab Color")}</div>
           <div className="flex flex-wrap gap-2">{Object.entries(colors).map(([name, value]) => (
-            <ContextMenuItem key={name} aria-label={msg(name)} title={msg(name)}
+            <ContextMenuItem key={name} aria-label={msg(name)}
               className={"relative size-4 min-w-4 rounded-full border p-0 " + (value ? "border-transparent " : "border-muted-foreground/50 ") +
                 ((tab.color ?? "") === value || tab.color === name.toLowerCase() ? "ring-1 ring-foreground/70 ring-offset-1 ring-offset-popover" : "")}
               style={{ backgroundColor: value || undefined }} onSelect={() => action("color", tab, value)}>
@@ -209,7 +276,7 @@ function TabButton({
           <>
             {item("Copy Path", "path", Copy)}
             {item("Copy Relative Path", "relative", Copy)}
-            {/\.md$/i.test(tab.entityId) &&
+            {!tab.location?.markdownPreview && /\.(md|mdx|markdown)$/i.test(tab.entityId) &&
               item("Open Markdown Preview", "markdown", FileCode)}
           </>
         )}
@@ -229,6 +296,7 @@ export function TabBar({
   action,
   canSplit,
   canClosePane,
+  hideActions = false,
 }: Props) {
   const sideOpen = useWorkspaceStore(s => s.sidebarOpen);
   const dockOpen = useWorkspaceStore(s => s.dockOpen);
@@ -253,6 +321,7 @@ export function TabBar({
       data-dismiss-main-overlay=""
       data-split={canClosePane}
       data-focused={focused}
+      data-welcome={hideActions ? "true" : undefined}
       ref={drop.setNodeRef}
     >
       {topLeft && !sideOpen && <TitlebarSpacer />}
@@ -294,34 +363,40 @@ export function TabBar({
           <ChevronRight size={14} />
         </button>
       )}
-      <DropdownMenu modal={false} open={showCreate} onOpenChange={onCreate}>
-        <DropdownMenuTrigger asChild>
-          <button aria-label={msg("New tab")}>
-            <Plus size={14} />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">{createMenu}</DropdownMenuContent>
-      </DropdownMenu>
-      <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <button className="tab-pane-actions" aria-label={msg("Pane actions")}>
-            <Ellipsis size={14} />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" side="bottom" sideOffset={4}>
-          {paneMenu}
-          {paneMenu && canClosePane && <DropdownMenuSeparator />}
-          {canClosePane && (
-            <DropdownMenuItem
-              variant="destructive"
-              onSelect={() => action("close-pane")}
-            >
-              <X className="size-4" />
-              {msg("Close split pane")}
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {!hideActions && (
+        <DropdownMenu modal={false} open={showCreate} onOpenChange={onCreate}>
+          <DropdownMenuTrigger asChild>
+            <button aria-label={msg("New tab")}>
+              <Plus size={14} />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" onCloseAutoFocus={(event) => event.preventDefault()}>
+            {createMenu}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      {!hideActions && (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <button className="tab-pane-actions" aria-label={msg("Pane actions")}>
+              <Ellipsis size={14} />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" side="bottom" sideOffset={4}>
+            {paneMenu}
+            {paneMenu && canClosePane && <DropdownMenuSeparator />}
+            {canClosePane && (
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => action("close-pane")}
+              >
+                <X className="size-4" />
+                {msg("Close split pane")}
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {topRight && !dockOpen && <DockToggle />}
     </div>
   );

@@ -154,26 +154,34 @@ async function smoke() {
     assert.equal((await nativeTitlebar.boundingBox()).width, narrowBar.width + 90);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     for (const expanded of [false, true, false]) {
-      const frames = await nativeTitlebar.evaluate(async bar => {
+      const expectedWidth = expanded ? narrowBar.width + 90 : 212;
+      const frames = await nativeTitlebar.evaluate(async (bar) => {
         const toggle = bar.querySelector('[aria-label="Toggle sidebar"]');
         const strip = document.querySelector(".workspace-tab-strip");
-        const elements = [bar, ...bar.querySelectorAll("img, button"), strip.querySelector('[role="tab"]')];
-        const positions = () => elements.map(el => el.getBoundingClientRect().left);
+        const anchored = [bar, bar.querySelector("img"), toggle];
+        const positions = () => anchored.map((el) => el.getBoundingClientRect().left);
         const initial = positions();
+        const backBefore = bar.querySelector('[aria-label="Go back"]').getBoundingClientRect().left;
         toggle.click();
         const samples = [];
         const started = performance.now();
         do {
-          await new Promise(resolve => requestAnimationFrame(resolve));
+          await new Promise((resolve) => requestAnimationFrame(resolve));
           const bounds = bar.getBoundingClientRect();
+          const backLeft = bar.querySelector('[aria-label="Go back"]').getBoundingClientRect().left;
           samples.push({
             anchored: bar.isConnected && positions().every((x, i) => Math.abs(x - initial[i]) < 0.5),
+            width: Math.round(bounds.width),
+            backMoved: backLeft !== backBefore,
             gap: strip.getBoundingClientRect().left - bounds.right,
           });
         } while (performance.now() - started < 250);
         return samples;
       });
-      assert.ok(frames.every(frame => frame.anchored && frame.gap >= -0.5 && frame.gap <= 1), JSON.stringify(frames));
+      assert.ok(
+        frames.every((frame) => frame.anchored && frame.width === expectedWidth && frame.backMoved && frame.gap >= -0.5 && frame.gap <= 1),
+        JSON.stringify(frames),
+      );
       assert.equal(await nativeTitlebar.getByRole("button", { name: "Toggle sidebar" }).getAttribute("aria-expanded"), String(expanded));
     }
     await side.waitFor({state: "hidden"});

@@ -40,57 +40,6 @@ type AppShellProps = {
   overlays?: ReactNode;
 };
 
-type PanelPhase = "open" | "entering" | "closing" | "closed";
-
-const PANEL_CLOSE_MS = 220;
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
-function usePanelPhase(open: boolean): PanelPhase {
-  const [phase, setPhase] = useState<PanelPhase>(() =>
-    open ? "open" : "closed",
-  );
-
-  useLayoutEffect(() => {
-    const reduced = prefersReducedMotion();
-    if (open) {
-      if (reduced) {
-        setPhase("open");
-        return;
-      }
-      setPhase((prev) => (prev === "open" ? "open" : "entering"));
-      let raf2 = 0;
-      const raf1 = requestAnimationFrame(() => {
-        raf2 = requestAnimationFrame(() => {
-          setPhase("open");
-        });
-      });
-      return () => {
-        cancelAnimationFrame(raf1);
-        if (raf2) cancelAnimationFrame(raf2);
-      };
-    }
-
-    if (reduced) {
-      setPhase("closed");
-      return;
-    }
-    setPhase((prev) => (prev === "closed" ? "closed" : "closing"));
-    const timer = window.setTimeout(() => {
-      setPhase("closed");
-    }, PANEL_CLOSE_MS);
-    return () => window.clearTimeout(timer);
-  }, [open]);
-
-  return phase;
-}
-
 function ShellColumnView({
   col,
   colW,
@@ -104,16 +53,10 @@ function ShellColumnView({
   covered: boolean;
   onStartResize: (col: ShellColumn, event: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
-  const isAnimatedPanel = (col.kind === "side" && col.id !== "sidebar" && col.id !== "settings-nav") || col.kind === "dock";
-  const isOpen = col.open !== false;
-  const phase = usePanelPhase(isAnimatedPanel ? isOpen : true);
-
-  if ((col.id === "sidebar" && !isOpen) || (isAnimatedPanel && phase === "closed")) {
+  if (col.open === false) {
     return null;
   }
 
-  const collapsed =
-    isAnimatedPanel && (phase === "entering" || phase === "closing");
   const cls = [
     "col",
     `col-${col.kind}`,
@@ -132,27 +75,15 @@ function ShellColumnView({
   return (
     <section
       className={cls}
-      style={{ width: collapsed && !isOverlay ? "0px" : width }}
-      data-panel-state={isAnimatedPanel ? phase : undefined}
-      aria-hidden={collapsed || covered || undefined}
-      inert={collapsed || covered || undefined}
+      style={{ width }}
+      aria-hidden={covered || undefined}
+      inert={covered || undefined}
     >
-      {isAnimatedPanel && colW ? (
-        <div className="col-inner" style={{ width }}>
-          {toolbarContent !== null && (
-            <header className="tb">{toolbarContent}</header>
-          )}
-          {col.body}
-        </div>
-      ) : (
-        <>
-          {toolbarContent !== null && (
-            <header className="tb">{toolbarContent}</header>
-          )}
-          {col.body}
-        </>
+      {toolbarContent !== null && (
+        <header className="tb">{toolbarContent}</header>
       )}
-      {col.onResize && !collapsed && (
+      {col.body}
+      {col.onResize && (
         <div
           className="resizer"
           onPointerDown={(event) => onStartResize(col, event)}
@@ -324,7 +255,11 @@ export function AppShell({
       <div
         ref={colsRef}
         className="cols"
-        style={{ ["--workspace-titlebar-width" as string]: sideWidth }}
+        style={{
+          ["--workspace-titlebar-width" as string]: sideOpen
+            ? sideWidth
+            : "var(--titlebar-collapsed-width)",
+        }}
         onClickCapture={(event) => {
           if (mainOverlay && event.target instanceof Element && event.target.closest("[data-dismiss-main-overlay]"))
             dismissMainOverlay?.();

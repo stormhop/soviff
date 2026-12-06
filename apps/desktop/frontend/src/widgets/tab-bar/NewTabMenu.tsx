@@ -31,7 +31,7 @@ import {
   providerDisplayName,
   type Provider,
 } from "../../entities/provider/model/types";
-import { effortLabel } from "../../entities/harness/model/types";
+import { effortLabel, shortEffortLabel } from "../../entities/harness/model/types";
 import {
   modelControls,
   useProviderModelsQuery,
@@ -62,12 +62,6 @@ export type NewTabMenuActions = {
   extra?: ReactNode;
 };
 
-const SHORT_EFFORTS: Record<string, string> = {
-  minimal: "Min",
-  medium: "Med",
-  xhigh: "XHigh",
-};
-
 export function looksLikeUrl(query: string) {
   const value = query.trim();
   return (
@@ -88,22 +82,26 @@ export function matchAgents<T extends { id: string; name: string }>(
   );
 }
 
-function AgentLaunchSubmenu({
+export function AgentLaunchSubmenu({
   agent,
   repo,
   open,
+  initial,
+  onPick,
   onLaunchChat,
   onLaunchTerminal,
 }: {
   agent: Provider;
   repo: string;
   open: boolean;
-  onLaunchChat: (options: NewChatOptions) => void;
-  onLaunchTerminal: (options: NewChatOptions) => void;
+  initial?: NewChatOptions;
+  onPick?: (options: NewChatOptions) => void;
+  onLaunchChat?: (options: NewChatOptions) => void;
+  onLaunchTerminal?: (options: NewChatOptions) => void;
 }) {
   const [search, setSearch] = useState("");
-  const [selectedModel, setSelectedModel] = useState(agent.model || "");
-  const [selectedEffort, setSelectedEffort] = useState(agent.effort || "");
+  const [selectedModel, setSelectedModel] = useState(initial?.model ?? (agent.model || ""));
+  const [selectedEffort, setSelectedEffort] = useState(initial?.effort ?? (agent.effort || ""));
   const [selectedTier, setSelectedTier] = useState<string | undefined>(undefined);
   const [olderOpen, setOlderOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
@@ -189,7 +187,10 @@ function AgentLaunchSubmenu({
             <button
               key={id}
               type="button"
-              onClick={() => setSelectedModel(id)}
+              onClick={() => {
+                setSelectedModel(id);
+                onPick?.({ ...buildOptions(), model: id, effort: undefined });
+              }}
               className={
                 "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] leading-4 transition-colors hover:bg-black/8 dark:hover:bg-white/14 " +
                 (current ? "bg-black/6 dark:bg-white/10 font-medium" : "")
@@ -232,7 +233,11 @@ function AgentLaunchSubmenu({
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => setSelectedEffort(reasoningEffort)}
+                    aria-label={effortLabel(reasoningEffort)}
+                    onClick={() => {
+                      setSelectedEffort(reasoningEffort);
+                      onPick?.({ ...buildOptions(), effort: reasoningEffort });
+                    }}
                     className={
                       "rounded-md px-2 py-1 text-xs transition-colors " +
                       (selected
@@ -240,13 +245,13 @@ function AgentLaunchSubmenu({
                         : "text-muted-foreground hover:bg-black/6 hover:text-foreground dark:hover:bg-white/10")
                     }
                   >
-                    {msg(SHORT_EFFORTS[reasoningEffort] ?? effortLabel(reasoningEffort))}
+                    {shortEffortLabel(reasoningEffort)}
                   </button>
                 );
               })}
             </div>
           )}
-          {fastTier && (
+          {fastTier && !onPick && (
             <button
               type="button"
               aria-pressed={activeTier === fastTier.id}
@@ -266,6 +271,7 @@ function AgentLaunchSubmenu({
           )}
         </div>
       )}
+      {!onPick && (
       <div className="border-t border-border p-2">
         <textarea
           rows={2}
@@ -274,8 +280,8 @@ function AgentLaunchSubmenu({
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault();
-              if (event.metaKey || event.ctrlKey) onLaunchTerminal(buildOptions());
-              else onLaunchChat(buildOptions());
+              if (event.metaKey || event.ctrlKey) onLaunchTerminal?.(buildOptions());
+              else onLaunchChat?.(buildOptions());
             }
           }}
           placeholder={msg("Add prompt (optional): / for skills, @ for files")}
@@ -287,7 +293,7 @@ function AgentLaunchSubmenu({
             variant="outline"
             size="sm"
             className="min-w-0 flex-1 justify-between gap-1.5 px-2.5 text-xs"
-            onClick={() => onLaunchTerminal(buildOptions())}
+            onClick={() => onLaunchTerminal?.(buildOptions())}
           >
             <span className="flex min-w-0 items-center gap-1.5">
               <SquareTerminal className="size-3.5 shrink-0" />
@@ -299,7 +305,7 @@ function AgentLaunchSubmenu({
             type="button"
             size="sm"
             className="min-w-0 flex-1 justify-between gap-1.5 px-2.5 text-xs"
-            onClick={() => onLaunchChat(buildOptions())}
+            onClick={() => onLaunchChat?.(buildOptions())}
           >
             <span className="flex min-w-0 items-center gap-1.5">
               <MessageSquare className="size-3.5 shrink-0" />
@@ -309,6 +315,7 @@ function AgentLaunchSubmenu({
           </Button>
         </div>
       </div>
+      )}
     </div>
   );
 }

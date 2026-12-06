@@ -1,6 +1,6 @@
 import { msg } from "../../shared/i18n/use-translate";
 import { Checkbox } from "@/components/ui/checkbox";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
@@ -59,8 +59,12 @@ export function RemovalDialog({
     retry: false,
   });
   const rows = preview.data?.rows ?? [];
+  const hasUnknown = rows.some((r) => Boolean(r.unknown));
+  useEffect(() => {
+    if (!archive && hasUnknown) setForce(true);
+  }, [archive, hasUnknown]);
   const unsaved = useDirty((s) =>
-    Object.keys(s.keys).some((key) =>
+    [...Object.keys(s.keys), ...Object.keys(s.sections)].some((key) =>
       rows.some((r) => r.workspace.id === JSON.parse(key)[0]),
     ),
   );
@@ -73,8 +77,17 @@ export function RemovalDialog({
       : (rows.length || ids.length) + msg(" workspaces")) +
     "?";
   const hookFailed = archive && error.includes("Archive script failed");
+  const hasBlocker = rows.some((r) => Boolean(r.blockers?.length));
+  const deleteDisabled =
+    busy ||
+    unsaved ||
+    preview.isFetching ||
+    !rows.length ||
+    hasBlocker ||
+    ((archive || !force) && hasUnknown);
   async function submit() {
     if (!preview.data || busy || unsaved) return;
+    setError("");
     setBusy(true);
     try {
       const result = await api<{
@@ -164,9 +177,15 @@ export function RemovalDialog({
           ))}
         </div>
         {rows.some((r) => r.changes?.length) && (
-          <button onClick={() => setDetails(!details)}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="self-start"
+            onClick={() => setDetails(!details)}
+          >
             {details ? msg("Hide details") : msg("Show details")}
-          </button>
+          </Button>
         )}
         {!archive && rows.some((r) => r.children.length) && (
           <label>
@@ -193,17 +212,14 @@ export function RemovalDialog({
           >
             {msg("Cancel")}
           </Button>
-          <div className="inline-flex">
+          <div className="inline-flex h-8 items-stretch" data-split-button="">
             <Button
               variant="destructive"
-              className={archive ? undefined : "rounded-r-none"}
-              disabled={
-                busy ||
-                unsaved ||
-                preview.isFetching ||
-                !rows.length ||
-                rows.some((r) => r.blockers?.length || r.unknown)
+              size="sm"
+              className={
+                "h-8 text-[13px]" + (archive ? "" : " rounded-r-none")
               }
+              disabled={deleteDisabled}
               onClick={() => void submit()}
             >
               {busy
@@ -220,8 +236,8 @@ export function RemovalDialog({
                   <Button
                     variant="destructive"
                     size="icon-sm"
-                    className="h-auto rounded-l-none border-l border-white/25"
-                    disabled={busy}
+                    className="h-8 w-8 rounded-l-none border-l border-white/25"
+                    disabled={busy || preview.isFetching || !rows.length || hasBlocker}
                     aria-label={msg("Deletion options")}
                   >
                     <ChevronDown className="size-3.5" />
@@ -241,7 +257,7 @@ export function RemovalDialog({
                               .catch((e) => setError(String(e)));
                         }}
                       >
-                        {item}
+                        {msg(item)}
                       </DropdownMenuItem>
                     ),
                   )}

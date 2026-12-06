@@ -102,7 +102,15 @@ async function flush(id: string, keepalive = false) {
       body: JSON.stringify({ workspaceId: id, layout }),
       keepalive,
     });
-    if (!response.ok) throw Error(await response.text());
+    if (!response.ok) {
+      const text = await response.text();
+      if (response.status === 404 || /no rows|not found|unknown workspace/i.test(text)) {
+        pending.delete(id);
+        localStorage.removeItem(recoveryKey(id));
+        return;
+      }
+      throw Error(text);
+    }
     if (pending.get(id) === layout) {
       pending.delete(id);
       localStorage.removeItem(recoveryKey(id));
@@ -237,6 +245,37 @@ export function takeClosedTab(worktreeId: string, contentType: Tab["contentType"
   persistClosed(closed);
   useTabsStore.setState({ closed });
   return tab;
+}
+export function pruneWorkspaceLayout(id: string) {
+  clearTimeout(timers.get(id));
+  timers.delete(id);
+  pending.delete(id);
+  loading.delete(id);
+  try {
+    localStorage.removeItem(recoveryKey(id));
+  } catch {}
+  useTabsStore.setState((s) => {
+    const tabsByWorktree = { ...s.tabsByWorktree };
+    const groupsByWorktree = { ...s.groupsByWorktree };
+    const layoutByWorktree = { ...s.layoutByWorktree };
+    const activeGroupIdByWorktree = { ...s.activeGroupIdByWorktree };
+    const closed = { ...s.closed };
+    delete tabsByWorktree[id];
+    delete groupsByWorktree[id];
+    delete layoutByWorktree[id];
+    delete activeGroupIdByWorktree[id];
+    if (id in closed) {
+      delete closed[id];
+      persistClosed(closed);
+    }
+    return {
+      tabsByWorktree,
+      groupsByWorktree,
+      layoutByWorktree,
+      activeGroupIdByWorktree,
+      closed,
+    };
+  });
 }
 export function tabPreferences() {
   const prefs = useSettingsStore.getState().settings;

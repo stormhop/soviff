@@ -246,7 +246,7 @@ func (s *Store) workspaceThreadEvents(tx *sql.Tx, events []model.Event) ([]model
 	seen := map[string]bool{}
 	for _, event := range events {
 		switch event.Type {
-		case model.EventThreadCreated, model.EventThreadUpdated, model.EventThreadStatus, model.EventTurnStarted, model.EventTurnCompleted:
+		case model.EventThreadUpdated, model.EventThreadStatus, model.EventTurnStarted, model.EventTurnCompleted:
 		default:
 			continue
 		}
