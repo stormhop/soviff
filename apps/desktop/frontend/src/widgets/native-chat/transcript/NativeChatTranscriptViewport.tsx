@@ -90,6 +90,10 @@ export function NativeChatTranscriptViewport({
     [rows, unreadKey]
   );
   const [away, setAway] = useState(false);
+  const [runway, setRunway] = useState(0);
+  const spacer = useRef<HTMLDivElement>(null);
+  const lastPrompt = useRef(-1);
+  const lastTop = useRef(0);
   const [targetKey, setTargetKey] = useState<string>();
   const target = useMemo(
     () => (targetKey ? rows.findIndex((r) => r.key === targetKey) : -1),
@@ -144,6 +148,7 @@ export function NativeChatTranscriptViewport({
     [rows]
   );
   const virtual = rows.length > 50;
+  lastPrompt.current = prompts.at(-1) ?? -1;
   const getItemKey = useCallback((i: number) => rows[i].key, [rows]);
   const list = useVirtualizer({
     useAnimationFrameWithResizeObserver: true,
@@ -255,7 +260,18 @@ export function NativeChatTranscriptViewport({
     const el = scroll.current;
     if (!el || !stack.current) return;
     const align = () => {
-      if (follow.current && el.clientHeight) el.scrollTop = el.scrollHeight;
+      if (!el.clientHeight) return;
+      const end = spacer.current?.getBoundingClientRect().top;
+      const prompt = el.querySelector<HTMLElement>(`[data-index="${lastPrompt.current}"]`);
+      if (end !== undefined && prompt) {
+        const inset = parseFloat(getComputedStyle(el.firstElementChild as HTMLElement).paddingTop) || 0;
+        const bottom = parseFloat(getComputedStyle(el.firstElementChild as HTMLElement).paddingBottom) || 0;
+        setRunway(Math.max(0, Math.floor(el.clientHeight - inset - bottom - (end - prompt.getBoundingClientRect().top))));
+      } else if (lastPrompt.current < 0) setRunway(0);
+      if (follow.current) el.scrollTop = el.scrollHeight;
+      const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
+      if (atEnd) follow.current = true;
+      setAway(!atEnd);
     };
     if (saved.current && !follow.current) {
       if (saved.current.key && virtual) {
@@ -421,10 +437,12 @@ export function NativeChatTranscriptViewport({
         onKeyDown={() => setTargetKey(undefined)}
         onScroll={(e) => {
           const el = e.currentTarget;
-          follow.current =
-            el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
-          if (follow.current) setUnreadKey("");
-          setAway(!follow.current);
+          const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
+          if (atEnd) follow.current = true;
+          else if (el.scrollTop < lastTop.current - 1) follow.current = false;
+          lastTop.current = el.scrollTop;
+          if (atEnd) setUnreadKey("");
+          setAway(!atEnd);
         }}
       >
         <div className={`native-chat-transcript-inset overflow-x-clip pt-10 pb-5 ${wide && prompts.length ? "px-9" : "px-3 sm:px-4"}`}>
@@ -456,6 +474,7 @@ export function NativeChatTranscriptViewport({
             ))}
           </div>
           {children}
+          <div ref={spacer} aria-hidden="true" data-native-chat-runway="" style={{ height: runway }} />
         </NativeChatTranscriptColumn>
         </div>
       </div>

@@ -20,6 +20,32 @@ function makeItem(overrides: Partial<Item> & Pick<Item, "id" | "kind">): Item {
 }
 
 describe("tool-run-model", () => {
+  it("summarizes Codex commands by their read and search actions", () => {
+    const entries = [
+      ...itemToToolEntries(
+        makeItem({
+          id: "cmd-read",
+          kind: "command",
+          payload: { command: "/bin/zsh -lc 'cat src/a.ts'", action: "read", target: "src/a.ts", exitCode: 0 },
+        }),
+      ),
+      ...itemToToolEntries(
+        makeItem({
+          id: "cmd-search",
+          kind: "command",
+          payload: { command: "/bin/zsh -lc 'rg TODO'", action: "search", target: "TODO", exitCode: 0 },
+        }),
+      ),
+      ...itemToToolEntries(
+        makeItem({ id: "cmd-run", kind: "command", payload: { command: "npm test", exitCode: 1 } }),
+      ),
+    ];
+    expect(entries.map((entry) => entry.category)).toEqual(["read", "search", "unknown"]);
+    expect(entries[0]).toMatchObject({ arg: "src/a.ts", path: "src/a.ts", command: "/bin/zsh -lc 'cat src/a.ts'" });
+    expect(toolRunSentence(entries, false)).toBe("Read 1 file, searched 1 time, and ran 1 command");
+    expect(toolRunOutcome(entries, false).failedCount).toBe(1);
+  });
+
   it("renders a single settled command as the command itself", () => {
     const entries = itemToToolEntries(
       makeItem({

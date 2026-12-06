@@ -28,6 +28,8 @@ import { NativeChatTurnActivityLine } from "./NativeChatTurnActivityLine";
 import { NativeChatNoticeRow } from "./NativeChatNoticeRow";
 import { NativeChatAgentMailRow } from "./NativeChatAgentMailRow";
 import { NativeChatToolRun } from "./NativeChatToolRun";
+import { NativeChatReasoningRow, StreamText } from "./NativeChatReasoningRow";
+import { groupWorkRuns, type ToolRunAsides } from "./lib/work-runs";
 import {
   failureNotice,
   parseAgentMail,
@@ -37,7 +39,6 @@ import {
 } from "./lib/agent-cycle";
 import {
   itemToToolEntries,
-  toolLineVerb,
   toolLiveActivityText,
   type ToolEntry,
 } from "./lib/tool-run-model";
@@ -45,6 +46,8 @@ import {
   AlertCircle,
   Check,
   Copy,
+  FileImage,
+  FileVideo,
   GitFork,
   Loader2,
   Pencil,
@@ -57,7 +60,6 @@ import { Button } from "../../../shared/ui/WorkspaceControls";
 import { Button as ActionButton } from "../../../shared/ui/button";
 import { useWorkers } from "../../../shared/api/orchestration";
 import { AnimatedHeight } from "../../../shared/ui/AnimatedHeight";
-import { useSmoothStream } from "../../../shared/lib/smooth-stream";
 import { MarkdownContent } from "./MarkdownContent";
 import { NativeChatTranscriptViewport } from "./NativeChatTranscriptViewport";
 import { openTurnChanges, NativeChatTurnRow } from "./NativeChatTurnRow";
@@ -68,15 +70,9 @@ import {
   formatDurationMs,
   formatMessageTimestamp,
 } from "./lib/activity-summary";
-import { isFailedTool, isTurnActivityLive } from "./lib/tool-activity";
+import { isTurnActivityLive } from "./lib/tool-activity";
 import "./transcript.css";
 import { NativeChatEmptyState } from "./NativeChatEmptyState";
-
-const ANSI_PATTERN = /\x1b\[[0-9;]*[A-Za-z]/g;
-
-function stripAnsi(raw: string) {
-  return raw ? raw.replace(ANSI_PATTERN, "") : "";
-}
 
 function copyText(text: string) {
   if (navigator.clipboard?.writeText) {
@@ -190,9 +186,8 @@ type TimelineBlock =
   | { kind: "turn"; id: string }
   | { kind: "user"; id: string; text: string; attachments?: Attachment[]; createdAt?: string }
   | { kind: "assistant"; id: string; createdAt?: string }
-  | { kind: "thinking"; id: string; summary?: string; durationMs?: number; streaming?: boolean }
-  | { kind: "tools"; items: ToolEntry[] }
-  | { kind: "tool-failure"; items: ToolEntry[] }
+  | { kind: "thinking"; id: string; summary?: string; durationMs?: number; streaming?: boolean; hasText: boolean }
+  | { kind: "tools"; items: ToolEntry[]; asides?: ToolRunAsides }
   | { kind: "plan"; id: string; title: string; filePath?: string; steps: Array<{ text: string; status: string }> }
   | { kind: "handoff"; id: string; from: string; to: string; summary: string }
   | {
@@ -223,7 +218,7 @@ type TurnStatusEntry = {
 };
 type RenderEntry = TimelineEntry | TurnStatusEntry;
 
-const FOLDED_KINDS = new Set(["thinking", "tools", "tool-failure", "assistant", "status"]);
+const FOLDED_KINDS = new Set(["thinking", "tools", "assistant", "status"]);
 
 function parseSubagent(item: Item): SubagentDisplay {
   const raw = (item.payload || {}) as SubagentPayload & {
@@ -293,6 +288,7 @@ function buildBlocks(items: Item[], approvals: Approval[]): TimelineBlock[] {
         summary: r.summary,
         durationMs: r.durationMs,
         streaming: it.status === "in_progress",
+        hasText: Boolean((r.text || r.summary || "").trim()),
       });
     } else if (it.kind === "status") {
       const st = (it.payload || {}) as StatusPayload;
@@ -339,30 +335,20 @@ function buildBlocks(items: Item[], approvals: Approval[]): TimelineBlock[] {
       continue;
     } else {
       const toolEntries = itemToToolEntries(it);
-      const failures = toolEntries.filter(isFailedTool);
-      const successes = toolEntries.filter((tool) => !isFailedTool(tool));
-      if (failures.length) blocks.push({ kind: "tool-failure", items: failures });
-      if (successes.length) {
+      if (toolEntries.length) {
         const prev = blocks[blocks.length - 1];
         if (prev && prev.kind === "tools") {
-          prev.items.push(...successes);
+          prev.items.push(...toolEntries);
         } else {
-          blocks.push({ kind: "tools", items: successes });
+          blocks.push({ kind: "tools", items: toolEntries });
         }
       }
     }
   }
   for (const approval of remaining) blocks.push({ kind: "approval", approval });
-  return blocks;
+  return groupWorkRuns(blocks);
 }
 
-const StreamText = memo(function StreamText({ id, reasoning }: { id: string; reasoning?: boolean }) {
-  const payload = useThreadsStore((s) => s.itemsById[id]?.payload) as ReasoningPayload | undefined;
-  const streaming = useThreadsStore((s) => s.itemsById[id]?.status === "in_progress");
-  const text = payload?.text || payload?.summary || "";
-  const displayed = useSmoothStream(text, streaming);
-  return <MarkdownContent text={displayed} itemId={id} />;
-});
 
 type NativeChatMessageListProps = {
   thread: Thread | null;
@@ -579,7 +565,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
   const rows = useMemo(
     () =>
       visible.map((b) => {
-        if (b.kind === "tools" || b.kind === "tool-failure") {
+        if (b.kind === "tools") {
           return {
             key: b.items[0].id,
             sources: b.items.map((it) => it.itemId),
@@ -835,17 +821,23 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
                           />
                         ) : (
                           <span className="attach-chip" key={i}>
-                            <Icon
-                              name={
-                                a.kind === "diff"
-                                  ? "diff"
-                                  : a.kind === "review_comments"
-                                    ? "message"
-                                    : "file"
-                              }
-                              size={12}
-                            />
-                            {a.path || a.label || a.kind}
+                            {a.mimeType?.startsWith("video/") ? (
+                              <FileVideo className="size-3" />
+                            ) : a.mimeType?.startsWith("image/") ? (
+                              <FileImage className="size-3" />
+                            ) : (
+                              <Icon
+                                name={
+                                  a.kind === "diff"
+                                    ? "diff"
+                                    : a.kind === "review_comments"
+                                      ? "message"
+                                      : "file"
+                                }
+                                size={12}
+                              />
+                            )}
+                            {a.path?.startsWith("/") ? a.label || a.path : a.path || a.label || a.kind}
                           </span>
                         ),
                       )}
@@ -889,41 +881,15 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
           }
 
           if (block.kind === "thinking") {
-            const open = searching || isFoldOpen(foldKey, false);
-            const dur = formatDurationMs(block.durationMs);
-            const label = block.streaming
-              ? msg("Reasoning")
-              : dur
-                ? msg("Thought for {{v0}}", { v0: dur })
-                : msg("Thought");
             return (
-              <div key={idx} className="min-w-0">
-                <button
-                  type="button"
-                  data-native-chat-disclosure
-                  className="group flex min-h-6 min-w-0 items-center gap-1.5 rounded-md py-0.5 text-left text-sm leading-relaxed text-chat-foreground-faint hover:text-chat-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-expanded={open}
-                  onClick={() => toggleFold(foldKey, false)}
-                >
-                  <Icon name="bulb" size={14} />
-                  <span className={block.streaming ? "shimmer" : ""}>{label}</span>
-                  {block.summary && !open && (
-                    <span className="min-w-0 truncate text-xs text-chat-foreground-faint/80">
-                      · {block.summary}
-                    </span>
-                  )}
-                  <Icon
-                    name="chevRight"
-                    size={12}
-                    className={open ? "rotate-90 transition-transform" : "transition-transform"}
-                  />
-                </button>
-                <AnimatedHeight open={open}>
-                  <div className="mt-1 max-h-80 overflow-y-auto border-l border-chat-code-border pl-3.5 text-xs text-chat-foreground-faint">
-                    <StreamText id={block.id} reasoning />
-                  </div>
-                </AnimatedHeight>
-              </div>
+              <NativeChatReasoningRow
+                key={idx}
+                id={block.id}
+                durationMs={block.durationMs}
+                streaming={block.streaming}
+                open={searching || isFoldOpen(foldKey, false)}
+                onToggle={() => toggleFold(foldKey, false)}
+              />
             );
           }
 
@@ -933,6 +899,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
               <NativeChatToolRun
                 key={idx}
                 items={block.items}
+                asides={block.asides}
                 open={open}
                 forceLineOpen={searching}
                 onToggle={() => toggleFold(foldKey, false)}
@@ -954,38 +921,6 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
                 }}
                 renderDiff={(diff) => <InlineDiffBlock diff={diff} />}
               />
-            );
-          }
-
-          if (block.kind === "tool-failure") {
-            return (
-              <div role="alert" className="flex flex-col gap-2">
-                {block.items.map((item) => {
-                  const verb = toolLineVerb(item);
-                  return (
-                    <NativeChatCardFrame
-                      key={item.id}
-                      avatar={<AlertCircle className="size-4 text-destructive" />}
-                      heading={msg("Tool failed")}
-                      title={item.arg ? `${verb}: ${item.arg}` : verb}
-                    >
-                      <div className="flex flex-col gap-1.5">
-                        {item.exitCode !== undefined && (
-                          <span className="text-xs font-medium text-destructive">
-                            {msg("Exit code ")}
-                            {item.exitCode}
-                          </span>
-                        )}
-                        {item.output && (
-                          <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-chat-code-surface p-2 font-mono text-xs">
-                            {stripAnsi(item.output)}
-                          </pre>
-                        )}
-                      </div>
-                    </NativeChatCardFrame>
-                  );
-                })}
-              </div>
             );
           }
 
@@ -1134,7 +1069,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
               onOpenChange={setReasoningOpen}
               reasoning={
                 liveStatusInfo.reasoningId ? (
-                  <StreamText id={liveStatusInfo.reasoningId} reasoning />
+                  <StreamText id={liveStatusInfo.reasoningId} />
                 ) : undefined
               }
             />

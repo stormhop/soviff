@@ -65,7 +65,7 @@ async function post(url, method, data) {
       await page.waitForFunction((id) => {
         const root = [...document.querySelectorAll("[data-native-chat-root]")].find((node) => node.getBoundingClientRect().width > 0);
         return root?.querySelector(`[data-native-chat-message-id^="${id}"]`);
-      }, { cyc_live: "l1", cyc_think: "t1", cyc_approval: "a1", cyc_question: "q1", cyc_retry: "r1", cyc_errors: "e1", cyc_limit: "u1", cyc_done: "d1", cyc_queue: "k1", cyc_mail: "m" }[chat.replace("-", "_")]);
+      }, { cyc_live: "l1", cyc_think: "t1", cyc_approval: "a1", cyc_question: "q1", cyc_retry: "r1", cyc_errors: "e1", cyc_limit: "u1", cyc_done: "d1", cyc_queue: "k1", cyc_mail: "m", cyc_long: "g0", cyc_plan: "p0" }[chat.replace("-", "_")]);
       await page.evaluate(() => document.fonts.ready);
     };
     const transcript = () => view();
@@ -80,6 +80,23 @@ async function post(url, method, data) {
     await view().locator('[data-native-chat-tool-run-state="live"]').getByText("Running 1 command", { exact: true }).waitFor();
     await view().locator("[data-native-chat-turn-activity]").getByText("Running npm test -- pagination", { exact: true }).waitFor();
     await shot("1-live");
+    const spinners = await page.evaluate(() => [...document.querySelectorAll('[data-agent-state="working"]')]
+      .filter((node) => node.getBoundingClientRect().width > 0)
+      .map((node) => {
+        const ring = node.querySelector(".agent-working-spinner");
+        const style = ring && getComputedStyle(ring);
+        return {
+          where: node.closest("[data-sidebar-chat]") ? "sidebar" : node.closest(".workspace-tab, [role=tab]") ? "tab" : "other",
+          animation: style?.animationName,
+          border: style?.borderTopColor === "rgba(0, 0, 0, 0)" && style?.borderRightColor !== "rgba(0, 0, 0, 0)",
+        };
+      }));
+    for (const where of ["sidebar", "tab"]) {
+      const found = spinners.filter((spinner) => spinner.where === where);
+      assert.ok(found.length > 0, where + " spinner missing: " + JSON.stringify(spinners));
+      for (const spinner of found) assert.deepEqual([spinner.animation, spinner.border], ["agent-spinner-rotate", true], JSON.stringify(spinner));
+    }
+    await page.screenshot({ path: path.join(out, "1-live-spinners.png"), clip: { x: 0, y: 0, width: 1280, height: 320 }, animations: "disabled" });
 
     await open("cyc-think");
     const thinking = view().locator("[data-native-chat-turn-activity]");
@@ -143,8 +160,14 @@ async function post(url, method, data) {
     await shot("5-finished");
     await worked.click();
     assert.equal(await worked.getAttribute("aria-expanded"), "true");
-    await view().getByText(/Thought for 6s/).waitFor();
-    await view().locator('[data-native-chat-tool-run-state="settled"]').getByText("Read 1 file, edited 2 files, and ran 1 command", { exact: true }).waitFor();
+    const run = view().locator('[data-native-chat-tool-run-state="settled"]').filter({ hasText: "Read 1 file, edited 2 files, and ran 2 commands" });
+    await run.waitFor();
+    assert.equal(await view().getByText(/Thought for 6s/).isVisible(), false);
+    await run.click();
+    await run.getByText(/1 failed/).waitFor();
+    await view().locator("[data-native-chat-tool-run-members]").getByText(/Thought for 6s/).waitFor({ state: "visible" });
+    assert.equal(await view().getByText("Tool failed", { exact: true }).count(), 0);
+    assert.equal(await view().getByText(/^Thought$/).count(), 0);
     await view().getByRole("button", { name: /^Interrupted after 7s/ }).click();
     await view().locator('[data-native-chat-tool-run-state="settled"]').getByText("git mv src/search.ts src/query.ts", { exact: true }).waitFor();
     await shot("5-finished-opened");
@@ -163,6 +186,41 @@ async function post(url, method, data) {
     await mail.getByRole("button").first().click();
     await view().getByText(/I checked the docs links; two are broken\./).waitFor();
     await shot("7-mail-opened");
+
+    await open("cyc-long");
+    await view().getByRole("button", { name: /^Worked for/ }).click();
+    const longRun = view().locator('[data-native-chat-tool-run-state="settled"]').filter({ hasText: "Ran 60 commands and edited 1 file" });
+    await longRun.click();
+    const members = view().locator("[data-native-chat-tool-run-members]");
+    await members.locator("[data-native-chat-tool-run-windowed]").waitFor();
+    const drawnRows = await members.locator("[data-native-chat-tool-run-row]").count();
+    assert.ok(drawnRows > 0 && drawnRows < 61, "drawn rows " + drawnRows);
+    const scroller = view().locator("[data-native-chat-scroll]");
+    for (let i = 0; i < 40; i++) {
+      if (await members.locator('[data-native-chat-diff-card="packages/core/src/index.ts"]').count()) break;
+      await scroller.evaluate((node) => { node.scrollTop += 400; });
+      await page.waitForTimeout(50);
+    }
+    const card = members.locator('[data-native-chat-diff-card="packages/core/src/index.ts"]');
+    await card.getByText("index.ts", { exact: true }).waitFor();
+    await card.getByRole("button", { expanded: false }).click();
+    const code = card.locator("[data-native-chat-code-content]");
+    await code.getByText("const result = run();").waitFor();
+    assert.equal(await code.locator('[role="separator"]').count(), 1);
+    assert.match(await code.innerText(), /41\s*\+\s*const result = run\(\);/);
+    assert.ok((await members.locator("[data-native-chat-tool-run-row]").count()) < 61);
+    await card.scrollIntoViewIfNeeded();
+    await shot("8-long-run");
+
+    await open("cyc-plan");
+    const plan = page.getByRole("group", { name: "Review proposed plan" });
+    await plan.getByText(/Split the tokenizer/).waitFor();
+    await plan.getByText("plans/parser.md", { exact: true }).waitFor();
+    await plan.getByRole("button", { name: "Approve plan" }).waitFor();
+    await plan.getByRole("button", { name: "Keep planning" }).waitFor();
+    assert.equal(await plan.getByRole("textbox").count(), 0);
+    await page.waitForTimeout(250);
+    await page.locator("[data-native-chat-root]:visible").screenshot({ path: path.join(out, "9-plan.png"), animations: "disabled", caret: "hide" });
 
     assert.deepEqual(errors, []);
     await page.close();

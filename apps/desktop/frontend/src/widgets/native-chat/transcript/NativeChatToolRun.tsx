@@ -1,9 +1,13 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { msg } from "../../../shared/i18n/use-translate";
 import { AnimatedHeight } from "../../../shared/ui/AnimatedHeight";
 import { NativeChatToolRunIcon } from "./NativeChatToolIcon";
 import { NativeChatToolLine } from "./NativeChatToolLine";
+import { NativeChatDiffCard } from "./NativeChatDiffCard";
+import { NativeChatToolRunMembers, type ToolRunMemberRow } from "./NativeChatToolRunMembers";
+import { NativeChatReasoningRow } from "./NativeChatReasoningRow";
+import type { ThoughtRef, ToolRunAsides } from "./lib/work-runs";
 import {
   toolLatestCallLabel,
   toolRunIconName,
@@ -40,6 +44,10 @@ function ToolRunCallCounts({ failed, interrupted }: { failed: number; interrupte
   );
 }
 
+function thought(ref: ThoughtRef) {
+  return <NativeChatReasoningRow id={ref.id} durationMs={ref.durationMs} />;
+}
+
 export function NativeChatToolRun({
   items,
   open,
@@ -47,15 +55,42 @@ export function NativeChatToolRun({
   forceLineOpen = false,
   onOpenPath,
   renderDiff,
+  asides,
 }: {
   items: ToolEntry[];
+  asides?: ToolRunAsides;
   open: boolean;
   onToggle: () => void;
   forceLineOpen?: boolean;
   onOpenPath?: (item: ToolEntry) => void;
   renderDiff?: (diff: string) => ReactNode;
 }) {
+  const [opened, setOpened] = useState(open);
+  useEffect(() => {
+    if (open) setOpened(true);
+  }, [open]);
   if (items.length === 0) return null;
+  const memberRows = (): ToolRunMemberRow[] => {
+    const rows: ToolRunMemberRow[] = [];
+    const pushThoughts = (refs: ThoughtRef[] | undefined) => {
+      for (const ref of refs ?? []) rows.push({ key: `thought:${ref.id}`, render: () => thought(ref) });
+    };
+    for (const item of items) {
+      pushThoughts(asides?.before[item.id]);
+      const openPath = item.path && onOpenPath ? () => onOpenPath(item) : undefined;
+      rows.push({
+        key: item.id,
+        render: () =>
+          item.category === "fileChange" && item.diff ? (
+            <NativeChatDiffCard item={item} forceOpen={forceLineOpen} onOpenPath={openPath} />
+          ) : (
+            <NativeChatToolLine item={item} forceOpen={forceLineOpen} onOpenPath={openPath} renderDiff={renderDiff} />
+          ),
+      });
+    }
+    pushThoughts(asides?.after);
+    return rows;
+  };
   const live = items.some((item) => item.status === "in_progress");
   const iconName = toolRunIconName(items);
   const sentence =
@@ -110,15 +145,9 @@ export function NativeChatToolRun({
           className="relative ml-1.75 mt-0.5 border-l border-chat-code-border pl-3.25"
           data-native-chat-tool-run-members
         >
-          {items.map((item) => (
-            <NativeChatToolLine
-              key={item.id}
-              item={item}
-              forceOpen={forceLineOpen}
-              onOpenPath={item.path && onOpenPath ? () => onOpenPath(item) : undefined}
-              renderDiff={renderDiff}
-            />
-          ))}
+          {open || opened ? (
+            <NativeChatToolRunMembers rows={memberRows()} drawEveryRow={forceLineOpen} />
+          ) : null}
         </div>
       </AnimatedHeight>
     </div>

@@ -330,6 +330,8 @@ type CommandPayload struct {
 	Output     string `json:"output,omitempty"`
 	ExitCode   *int   `json:"exitCode,omitempty"`
 	DurationMS int64  `json:"durationMs,omitempty"`
+	Action     string `json:"action,omitempty"`
+	Target     string `json:"target,omitempty"`
 }
 
 type FileChangeEntry struct {

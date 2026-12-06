@@ -90,6 +90,11 @@ export function singleLineCommand(command: string): string {
   return command.replace(/\s+/g, " ").trim();
 }
 
+function commandActionCategory(action?: string): ToolCategory {
+  if (action === "read" || action === "search" || action === "listFiles") return action;
+  return "unknown";
+}
+
 export function itemToToolEntries(item: Item): ToolEntry[] {
   const payload = (item.payload || {}) as Record<string, unknown>;
   switch (item.kind) {
@@ -137,15 +142,18 @@ export function itemToToolEntries(item: Item): ToolEntry[] {
     }
     case "command": {
       const cmd = payload as unknown as CommandPayload;
+      const category = commandActionCategory(cmd.action);
+      const target = category === "unknown" ? "" : (cmd.target || "").trim();
       return [
         {
           id: item.id,
           itemId: item.id,
           status: item.status,
-          category: "unknown",
+          category,
           rawKind: item.kind,
           command: cmd.command || "",
-          arg: cmd.command || "",
+          arg: target || cmd.command || "",
+          path: category === "read" && target && !target.startsWith("/") ? target : undefined,
           cwd: cmd.cwd,
           output: cmd.output || "",
           exitCode: cmd.exitCode,

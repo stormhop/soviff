@@ -51,8 +51,7 @@ describe("NativeChatPromptCard", () => {
     });
   });
 
-  it("renders plan review card and approves plan", () => {
-    const respond = vi.fn().mockResolvedValue(undefined);
+  function renderPlan(respond: (args: { id: string; decision: string; feedback?: string }) => Promise<void>) {
     render(
       <TooltipProvider>
         <NativeChatPromptCard
@@ -62,7 +61,7 @@ describe("NativeChatPromptCard", () => {
               kind: "plan",
               displayName: "Plan review",
               summary: "Review implementation plan",
-              subject: { kind: "plan", text: "1. Update parser\n2. Add tests" },
+              subject: { kind: "plan", text: "1. Update parser\n2. Add tests", filePath: "plans/parser.md" },
               personOnly: true,
             }),
           ]}
@@ -74,12 +73,27 @@ describe("NativeChatPromptCard", () => {
         />
       </TooltipProvider>,
     );
+  }
+
+  it("renders plan review card and approves plan", () => {
+    const respond = vi.fn().mockResolvedValue(undefined);
+    renderPlan(respond);
     expect(screen.getByText("Review proposed plan")).toBeTruthy();
     expect(screen.getByText(/Update parser/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Approve & implement/ }));
+    expect(screen.getByText("plans/parser.md")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Approve plan" }));
+    expect(respond).toHaveBeenCalledWith({ id: "ap-plan", decision: "allow" });
+  });
+
+  it("keeps planning without a feedback field", () => {
+    const respond = vi.fn().mockResolvedValue(undefined);
+    renderPlan(respond);
+    fireEvent.click(screen.getByRole("button", { name: "Keep planning" }));
     expect(respond).toHaveBeenCalledWith({
       id: "ap-plan",
-      decision: "allow",
+      decision: "deny",
+      feedback: "The user asked you to keep planning. Revise the plan and call ExitPlanMode again.",
     });
   });
 

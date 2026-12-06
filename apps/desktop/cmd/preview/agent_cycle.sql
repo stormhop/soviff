@@ -9,7 +9,9 @@ WITH chats(id,title,provider,model,status,meta) AS (VALUES
  ('cyc-done','Tidy the search module','codex','gpt-5.5','stopped','{}'),
  ('cyc-queue','Update the changelog','codex','gpt-5.5','running','{}'),
  ('cyc-mail','Coordinate the release checks','claude','opus','completed','{}'),
- ('cyc-worker','Build verification','codex','gpt-5.5','idle','{}'))
+ ('cyc-worker','Build verification','codex','gpt-5.5','idle','{}'),
+ ('cyc-long','Audit every package script','codex','gpt-5.5','completed','{}'),
+ ('cyc-plan','Plan the parser rewrite','claude','opus','waiting_approval','{}'))
 INSERT INTO threads(id,workspace_id,repo,worktree,branch,title,provider,model,status,settings_json,meta_json,created_at,updated_at)
 SELECT id,'harbor-main',root||'/Harbor',root||'/Harbor','main',title,provider,model,status,json_object('effort','high','mode','full-access'),
  replace(meta,'__RESET__',strftime('%Y-%m-%dT%H:%M:%SZ','now','+95 minutes')),stamp,stamp FROM chats CROSS JOIN fixture;
@@ -31,7 +33,9 @@ WITH rows(id,thread,n,status,start,finish) AS (VALUES
  ('cyc-queue-1','cyc-queue',1,'running','-31 seconds',''),
  ('cyc-mail-1','cyc-mail',1,'completed','-40 minutes','-39 minutes'),
  ('cyc-mail-2','cyc-mail',2,'completed','-20 minutes','-20 minutes'),
- ('cyc-mail-3','cyc-mail',3,'completed','-3 minutes','-3 minutes'))
+ ('cyc-mail-3','cyc-mail',3,'completed','-3 minutes','-3 minutes'),
+ ('cyc-long-1','cyc-long',1,'completed','-12 minutes','-9 minutes'),
+ ('cyc-plan-1','cyc-plan',1,'running','-25 seconds',''))
 INSERT INTO turns(id,thread_id,turn_index,status,started_at,ended_at)
 SELECT id,thread,n,status,strftime('%Y-%m-%dT%H:%M:%SZ','now',start),
  CASE WHEN finish='' THEN '' WHEN id='cyc-done-2' THEN strftime('%Y-%m-%dT%H:%M:%SZ','now','-5 minutes','+7 seconds') WHEN id='cyc-mail-2' THEN strftime('%Y-%m-%dT%H:%M:%SZ','now','-20 minutes','+18 seconds') WHEN id='cyc-mail-3' THEN strftime('%Y-%m-%dT%H:%M:%SZ','now','-3 minutes','+12 seconds') ELSE strftime('%Y-%m-%dT%H:%M:%SZ','now',finish) END
@@ -72,8 +76,10 @@ INSERT INTO items(id,thread_id,turn_id,seq_order,kind,status,payload_json) VALUE
  ('d2','cyc-done','cyc-done-1',2,'reasoning','completed','{"text":"Two helpers duplicate the query normalization.","durationMs":6000}'),
  ('d3','cyc-done','cyc-done-1',3,'read','completed','{"path":"src/search.ts","durationMs":40}'),
  ('d4','cyc-done','cyc-done-1',4,'file_change','completed','{"changes":[{"path":"src/search.ts","kind":"modified","diff":"-function norm(q) { return q.trim(); }\n+export const normalize = (q: string) => q.trim().toLowerCase();","added":12,"deleted":19},{"path":"src/search.test.ts","kind":"modified","diff":"+it(\"normalizes case\", () => {});","added":8,"deleted":0}]}'),
- ('d5','cyc-done','cyc-done-1',5,'command','completed','{"command":"npm test -- search","output":"Tests: 14 passed","exitCode":0,"durationMs":5200}'),
- ('d6','cyc-done','cyc-done-1',6,'assistant_message','completed','{"text":"I merged the duplicated normalization into `normalize` and kept the exported API unchanged. All 14 search tests pass."}'),
+ ('d4a','cyc-done','cyc-done-1',5,'reasoning','completed','{"text":"","durationMs":900}'),
+ ('d4b','cyc-done','cyc-done-1',6,'command','failed','{"command":"npm test -- search","output":"FAIL src/search.test.ts\n  normalizes case","exitCode":1,"durationMs":3100}'),
+ ('d5','cyc-done','cyc-done-1',7,'command','completed','{"command":"npm test -- search","output":"Tests: 14 passed","exitCode":0,"durationMs":5200}'),
+ ('d6','cyc-done','cyc-done-1',8,'assistant_message','completed','{"text":"I merged the duplicated normalization into `normalize` and kept the exported API unchanged. All 14 search tests pass."}'),
  ('d7','cyc-done','cyc-done-2',1,'user_message','completed','{"text":"Now rename the module to query."}'),
  ('d8','cyc-done','cyc-done-2',2,'command','completed','{"command":"git mv src/search.ts src/query.ts","output":"","exitCode":0,"durationMs":60}'),
  ('k1','cyc-queue','cyc-queue-1',1,'user_message','completed','{"text":"Update the changelog for the pagination work."}'),
@@ -86,6 +92,17 @@ INSERT INTO items(id,thread_id,turn_id,seq_order,kind,status,payload_json) VALUE
  ('m5','cyc-mail','cyc-mail-3',1,'user_message','completed','{"text":"[Hunklo mail · escalation] Worker finished its turn without a report\nFrom: cyc-worker · Run: run-1 · Message: mail-2 · Dispatch: dispatch-2\n\nThe worker ended its turn without sending worker_done. If it is idle on purpose, leave it: its later idle turns are not reported until you write to it.\n\nLast output:\nI checked the docs links; two are broken."}'),
  ('m6','cyc-mail','cyc-mail-3',2,'assistant_message','completed','{"text":"Docs review stopped without a report. I asked it to send the two broken links."}');
 
+INSERT INTO items(id,thread_id,turn_id,seq_order,kind,status,payload_json) VALUES
+ ('g0','cyc-long','cyc-long-1',1,'user_message','completed','{"text":"Run every package script and fix what breaks."}'),
+ ('g70','cyc-long','cyc-long-1',70,'file_change','completed','{"changes":[{"path":"packages/core/src/index.ts","kind":"modified","diff":"@@ -40,3 +40,4 @@\n export function start() {\n-  return run();\n+  const result = run();\n+  return result;\n }\n@@ -118,2 +119,2 @@\n-export const VERSION = \"1.0\";\n+export const VERSION = \"1.1\";\n"}]}'),
+ ('g71','cyc-long','cyc-long-1',71,'assistant_message','completed','{"text":"All 60 package scripts pass after the version bump."}'),
+ ('p0','cyc-plan','cyc-plan-1',1,'user_message','completed','{"text":"Plan how to rewrite the parser."}');
+WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<60)
+INSERT INTO items(id,thread_id,turn_id,seq_order,kind,status,payload_json)
+SELECT 'g'||(i+100),'cyc-long','cyc-long-1',i+1,'command','completed',json_object('command','npm run check:'||i,'output','ok '||i,'exitCode',0,'durationMs',120) FROM n;
+INSERT INTO approvals(id,thread_id,turn_id,item_id,kind,tool,summary,options_json,meta_json,created_at) SELECT 'plan','cyc-plan','cyc-plan-1','','plan','ExitPlanMode','Review implementation plan','[]',json_object('subject',json_object('kind','plan','text','1. Split the tokenizer from the parser.
+2. Add golden tests for every grammar rule.
+3. Swap the old entry point behind a flag.','filePath','plans/parser.md')),stamp FROM fixture;
 INSERT INTO approvals(id,thread_id,turn_id,item_id,kind,summary,command,options_json,created_at) SELECT 'cmd','cyc-approval','cyc-approval-1','a3','command','Run npm install','npm install --save-dev vitest','[]',stamp FROM fixture;
 INSERT INTO approvals(id,thread_id,turn_id,item_id,kind,summary,options_json,created_at) SELECT 'budget','cyc-question','cyc-question-1','q2','question','How many retries should the upload client make?','["Three","Five","Until the request times out"]',stamp FROM fixture;
 INSERT INTO queue(id,thread_id,prompt,created_at) SELECT 'cyc-q1','cyc-queue','Also mention the new page size default.',stamp FROM fixture;
@@ -106,6 +123,8 @@ WITH tabs(id,entity,label,n) AS (VALUES
  ('chat:cyc-limit','cyc-limit','Refactor the router',6),
  ('chat:cyc-done','cyc-done','Tidy the search module',7),
  ('chat:cyc-queue','cyc-queue','Update the changelog',8),
- ('chat:cyc-mail','cyc-mail','Coordinate the release checks',9))
+ ('chat:cyc-mail','cyc-mail','Coordinate the release checks',9),
+ ('chat:cyc-long','cyc-long','Audit every package script',10),
+ ('chat:cyc-plan','cyc-plan','Plan the parser rewrite',11))
 INSERT INTO workspace_layouts(workspace_id,layout_json,updated_at)
 SELECT 'harbor-main',json_object('root',json_object('type','leaf','groupId','main'),'activeGroupId','main','groups',json_array(json_object('id','main','worktreeId','harbor-main','activeTabId','chat:cyc-live','tabOrder',json_group_array(id))),'tabs',json_group_array(json_object('id',id,'groupId','main','worktreeId','harbor-main','contentType','agent-session','entityId',entity,'label',label,'createdAt',1796378400000,'sortOrder',n))),stamp FROM tabs CROSS JOIN fixture;
