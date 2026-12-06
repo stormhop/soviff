@@ -4,6 +4,12 @@
 
 ### Changed
 
+- Tasks gains a full Jira view: pick a project and filter, browse issues as a list or board, open an issue with its fields and comments, create and edit issues, and change their status without leaving Hunklo.
+- Settings → Integrations is rebuilt like Orca. GitHub and GitLab cards show the CLI status with install, sign-in and re-check actions that work, and Jira supports several sites, each with its own access test and disconnect. Onboarding uses the same cards.
+- Claude usage limits are read from the account's OAuth usage, including the monthly window and extra usage.
+- Projects in the sidebar can be dragged as a whole block with their workspaces, with an insertion line showing where they will land.
+- The chat question rail opens a filterable list on hover when there are more questions than fit, jumping to a question no longer snaps the chat back to the bottom, and a slow history load shows a delayed spinner instead of a loading screen.
+
 - Added disk deletion (move to Trash) for discovered agent sessions in the Sessions sidebar tab, dedicated trash/delete actions for untracked files and folders in Source Control (with context menu support and confirmation copy), Tab/Right-Arrow prompt suggestion autocomplete in the chat composer powered by provider suggestions, and Russian localization layout fixes across Settings and the Sessions scope bar.
 - Clicking the Activity bell in the left sidebar toggles an in-place Activity Inbox (with bulk select, Unreads filter, status filter, inline search, quick read/clear actions, and inline approvals) without leaving the current workspace.
 - Reworked the Git Graph tab with continuous SVG swimlanes, branch and tag badges, internal ref exclusion, incremental loading, keyboard navigation, commit context actions (including creating a branch at any commit), and a side commit inspector showing full commit messages, parent links, and changed files with diff stats.

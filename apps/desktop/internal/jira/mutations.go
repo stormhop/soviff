@@ -1,0 +1,373 @@
+package jira
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"strings"
+)
+
+func (c Client) mapIssue(raw map[string]any, siteID, siteName string) Issue {
+	key := asStr(raw["key"])
+	fields := asMap(raw["fields"])
+	projMap := asMap(fields["project"])
+	typeMap := asMap(fields["issuetype"])
+	subtask, _ := typeMap["subtask"].(bool)
+
+	labels := []string{}
+	if rawLabels, ok := fields["labels"].([]any); ok {
+		for _, rl := range rawLabels {
+			if s := asStr(rl); s != "" {
+				labels = append(labels, s)
+			}
+		}
+	}
+
+	var priority *Priority
+	if pm := asMap(fields["priority"]); asStr(pm["id"]) != "" || asStr(pm["name"]) != "" {
+		priority = &Priority{
+			ID:      asStr(pm["id"]),
+			Name:    asStr(pm["name"]),
+			IconURL: asStr(pm["iconUrl"]),
+		}
+	}
+
+	var parent *ParentRef
+	if par := asMap(fields["parent"]); asStr(par["key"]) != "" {
+		pf := asMap(par["fields"])
+		parent = &ParentRef{
+			Key:           asStr(par["key"]),
+			Title:         asStr(pf["summary"]),
+			IssueTypeName: asStr(asMap(pf["issuetype"])["name"]),
+		}
+	}
+
+	tt := asMap(fields["timetracking"])
+	storyPoints := asFloatPtr(fields["customfield_10016"])
+	if storyPoints == nil {
+		storyPoints = asFloatPtr(fields["customfield_10026"])
+	}
+
+	return Issue{
+		ID:          asStr(raw["id"]),
+		Key:         key,
+		SiteID:      siteID,
+		SiteName:    siteName,
+		Title:       asStr(fields["summary"]),
+		Description: parseDescription(fields["description"]),
+		URL:         c.browseBase() + "/browse/" + url.PathEscape(key),
+		Project: Project{
+			ID:       asStr(projMap["id"]),
+			Key:      asStr(projMap["key"]),
+			Name:     asStr(projMap["name"]),
+			SiteID:   siteID,
+			SiteName: siteName,
+		},
+		IssueType: IssueType{
+			ID:          asStr(typeMap["id"]),
+			Name:        asStr(typeMap["name"]),
+			Description: asStr(typeMap["description"]),
+			IconURL:     asStr(typeMap["iconUrl"]),
+			Subtask:     subtask,
+		},
+		Status:                   mapStatus(fields["status"]),
+		Labels:                   labels,
+		Assignee:                 mapUser(fields["assignee"]),
+		Reporter:                 mapUser(fields["reporter"]),
+		Priority:                 priority,
+		Parent:                   parent,
+		Sprint:                   extractSprintName(fields["customfield_10020"]),
+		StoryPoints:              storyPoints,
+		OriginalEstimateSeconds:  asIntPtr(tt["originalEstimateSeconds"]),
+		RemainingEstimateSeconds: asIntPtr(tt["remainingEstimateSeconds"]),
+		UpdatedAt:                asStr(fields["updated"]),
+		CreatedAt:                asStr(fields["created"]),
+	}
+}
+
+func extractSprintName(raw any) string {
+	switch v := raw.(type) {
+	case []any:
+		var fallback string
+		for _, item := range v {
+			m := asMap(item)
+			name := asStr(m["name"])
+			if name == "" {
+				continue
+			}
+			if strings.EqualFold(asStr(m["state"]), "active") {
+				return name
+			}
+			fallback = name
+		}
+		return fallback
+	case map[string]any:
+		return asStr(v["name"])
+	case string:
+		return v
+	default:
+		return ""
+	}
+}
+
+func mapStatus(raw any) Status {
+	m := asMap(raw)
+	cat := asMap(m["statusCategory"])
+	return Status{
+		ID:           asStr(m["id"]),
+		Name:         asStr(m["name"]),
+		CategoryKey:  asStr(cat["key"]),
+		CategoryName: asStr(cat["name"]),
+		ColorName:    asStr(cat["colorName"]),
+	}
+}
+
+func mapUser(raw any) *User {
+	m := asMap(raw)
+	if len(m) == 0 {
+		return nil
+	}
+	id := asStr(m["accountId"])
+	if id == "" {
+		id = asStr(m["name"])
+	}
+	if id == "" {
+		id = asStr(m["key"])
+	}
+	displayName := asStr(m["displayName"])
+	if id == "" && displayName == "" {
+		return nil
+	}
+	avatars := asMap(m["avatarUrls"])
+	avatar := asStr(avatars["48x48"])
+	if avatar == "" {
+		avatar = asStr(avatars["32x32"])
+	}
+	if avatar == "" {
+		avatar = asStr(avatars["24x24"])
+	}
+	return &User{
+		AccountID:   id,
+		DisplayName: displayName,
+		Email:       asStr(m["emailAddress"]),
+		AvatarURL:   avatar,
+	}
+}
+
+func mapCreateField(raw any, fallbackKey string) *CreateField {
+	m := asMap(raw)
+	if len(m) == 0 {
+		return nil
+	}
+	key := asStr(m["fieldId"])
+	if key == "" {
+		key = asStr(m["key"])
+	}
+	if key == "" {
+		key = fallbackKey
+	}
+	if key == "" {
+		return nil
+	}
+	required, _ := m["required"].(bool)
+	cf := &CreateField{
+		Key:      key,
+		Name:     asStr(m["name"]),
+		Required: required,
+	}
+	if sm := asMap(m["schema"]); len(sm) > 0 {
+		cf.Schema = &CreateFieldSchema{
+			Type:   asStr(sm["type"]),
+			Items:  asStr(sm["items"]),
+			Custom: asStr(sm["custom"]),
+			System: asStr(sm["system"]),
+		}
+	}
+	if avs, ok := m["allowedValues"].([]any); ok && len(avs) > 0 {
+		cf.AllowedValues = make([]CreateFieldAllowedValue, 0, len(avs))
+		for _, av := range avs {
+			am := asMap(av)
+			cf.AllowedValues = append(cf.AllowedValues, CreateFieldAllowedValue{
+				ID:    asStr(am["id"]),
+				Value: asStr(am["value"]),
+				Name:  asStr(am["name"]),
+			})
+		}
+	}
+	return cf
+}
+
+func (c Client) CreateIssueFull(ctx context.Context, args CreateIssueArgs) (CreateIssueResult, error) {
+	title := strings.TrimSpace(args.Title)
+	if title == "" {
+		return CreateIssueResult{OK: false, Error: "Title is required"}, nil
+	}
+	if strings.TrimSpace(args.ProjectID) == "" || strings.TrimSpace(args.IssueTypeID) == "" {
+		return CreateIssueResult{OK: false, Error: "Project and issue type are required"}, nil
+	}
+	fields := map[string]any{
+		"project":   map[string]any{"id": args.ProjectID},
+		"issuetype": map[string]any{"id": args.IssueTypeID},
+		"summary":   title,
+	}
+	if desc := strings.TrimSpace(args.Description); desc != "" {
+		fields["description"] = c.toBodyValue(desc)
+	}
+	if pid := strings.TrimSpace(args.PriorityID); pid != "" {
+		fields["priority"] = map[string]any{"id": pid}
+	}
+	if aid := strings.TrimSpace(args.AssigneeID); aid != "" {
+		fields["assignee"] = c.userRef(aid)
+	}
+	if len(args.Labels) > 0 {
+		fields["labels"] = args.Labels
+	}
+	userFieldSet := map[string]bool{}
+	for _, k := range args.UserFieldKeys {
+		userFieldSet[k] = true
+	}
+	for k, v := range args.CustomFields {
+		if k == "" || v == nil || v == "" {
+			continue
+		}
+		if userFieldSet[k] {
+			switch uv := v.(type) {
+			case string:
+				fields[k] = c.userRef(uv)
+			case []any:
+				refs := make([]any, 0, len(uv))
+				for _, m := range uv {
+					if ms, ok := m.(string); ok {
+						refs = append(refs, c.userRef(ms))
+					} else {
+						refs = append(refs, m)
+					}
+				}
+				fields[k] = refs
+			default:
+				fields[k] = v
+			}
+		} else {
+			fields[k] = v
+		}
+	}
+	var created struct {
+		ID  string `json:"id"`
+		Key string `json:"key"`
+	}
+	if err := c.Request(ctx, "POST", c.apiPrefix()+"/issue", map[string]any{"fields": fields}, &created); err != nil {
+		return CreateIssueResult{OK: false, Error: err.Error()}, nil
+	}
+	return CreateIssueResult{
+		OK:  true,
+		ID:  created.ID,
+		Key: created.Key,
+		URL: c.browseBase() + "/browse/" + url.PathEscape(created.Key),
+	}, nil
+}
+
+func (c Client) UpdateIssue(ctx context.Context, key string, updates IssueUpdate) error {
+	if strings.TrimSpace(key) == "" {
+		return errors.New("Issue key is required")
+	}
+	if updates.Labels != nil && updates.LabelOperations != nil {
+		return errors.New("Pass labels or labelOperations, not both")
+	}
+	issueBase := c.apiPrefix() + "/issue/" + url.PathEscape(key)
+	fields := map[string]any{}
+	if updates.Title != nil {
+		fields["summary"] = strings.TrimSpace(*updates.Title)
+	}
+	if updates.Description != nil {
+		if strings.TrimSpace(*updates.Description) == "" {
+			fields["description"] = nil
+		} else {
+			fields["description"] = c.toBodyValue(strings.TrimSpace(*updates.Description))
+		}
+	}
+	if updates.Labels != nil {
+		fields["labels"] = *updates.Labels
+	}
+	if updates.ClearPriority {
+		fields["priority"] = nil
+	} else if updates.PriorityID != nil {
+		if strings.TrimSpace(*updates.PriorityID) == "" {
+			fields["priority"] = nil
+		} else {
+			fields["priority"] = map[string]any{"id": strings.TrimSpace(*updates.PriorityID)}
+		}
+	}
+	labelOps := []map[string]string{}
+	if updates.LabelOperations != nil {
+		for _, a := range updates.LabelOperations.Add {
+			if strings.TrimSpace(a) != "" {
+				labelOps = append(labelOps, map[string]string{"add": strings.TrimSpace(a)})
+			}
+		}
+		for _, r := range updates.LabelOperations.Remove {
+			if strings.TrimSpace(r) != "" {
+				labelOps = append(labelOps, map[string]string{"remove": strings.TrimSpace(r)})
+			}
+		}
+	}
+	if len(fields) > 0 || len(labelOps) > 0 {
+		payload := map[string]any{}
+		if len(fields) > 0 {
+			payload["fields"] = fields
+		}
+		if len(labelOps) > 0 {
+			payload["update"] = map[string]any{"labels": labelOps}
+		}
+		if err := c.Request(ctx, "PUT", issueBase, payload, nil); err != nil {
+			return err
+		}
+	}
+	if updates.ClearAssignee {
+		if err := c.Request(ctx, "PUT", issueBase+"/assignee", c.userRef(""), nil); err != nil {
+			return err
+		}
+	} else if updates.AssigneeAccountID != nil {
+		if err := c.Request(ctx, "PUT", issueBase+"/assignee", c.userRef(strings.TrimSpace(*updates.AssigneeAccountID)), nil); err != nil {
+			return err
+		}
+	}
+	if strings.TrimSpace(updates.TransitionID) != "" {
+		trBody := map[string]any{
+			"transition": map[string]any{"id": strings.TrimSpace(updates.TransitionID)},
+		}
+		if len(updates.TransitionFields) > 0 {
+			trBody["fields"] = updates.TransitionFields
+		}
+		if comment := strings.TrimSpace(updates.TransitionComment); comment != "" {
+			trBody["update"] = map[string]any{
+				"comment": []any{
+					map[string]any{"add": map[string]any{"body": c.toBodyValue(comment)}},
+				},
+			}
+		}
+		if err := c.Request(ctx, "POST", issueBase+"/transitions", trBody, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c Client) AddIssueComment(ctx context.Context, key, body string) (Comment, error) {
+	if strings.TrimSpace(key) == "" || strings.TrimSpace(body) == "" {
+		return Comment{}, errors.New("Issue key and comment body are required")
+	}
+	var raw map[string]any
+	err := c.Request(ctx, "POST", c.apiPrefix()+"/issue/"+url.PathEscape(key)+"/comment", map[string]any{
+		"body": c.toBodyValue(strings.TrimSpace(body)),
+	}, &raw)
+	if err != nil {
+		return Comment{}, err
+	}
+	return Comment{
+		ID:        asStr(raw["id"]),
+		Body:      parseDescription(raw["body"]),
+		CreatedAt: asStr(raw["created"]),
+		UpdatedAt: asStr(raw["updated"]),
+		User:      mapUser(raw["author"]),
+	}, nil
+}

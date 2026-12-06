@@ -6,7 +6,6 @@ import (
 	"github.com/stormhop/hunklo/apps/desktop/internal/github"
 	"github.com/stormhop/hunklo/apps/desktop/internal/jira"
 	"github.com/stormhop/hunklo/apps/desktop/internal/tracker"
-	"net/url"
 	"strings"
 )
 
@@ -20,44 +19,65 @@ func trackerRoute(ctx context.Context, route string, r Request) (any, error) {
 	}
 	if route == "hosted/account" {
 		if r.Action == "connect" {
-			if strings.TrimSpace(r.Account.Token) == "" {
-				return nil, errors.New("Enter an API token")
+			authType := strings.TrimSpace(r.Account.AuthType)
+			if authType != "server" {
+				authType = "cloud"
 			}
-			u, err := url.Parse(strings.TrimRight(r.Account.Site, "/"))
-			if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || r.Account.Email == "" {
-				return nil, errors.New("Enter an HTTPS Jira site and account email")
-			}
-			r.Account.Site = u.String()
-			client := tracker.Client{URL: r.Account.Site, Email: r.Account.Email, Token: r.Account.Token}
-			var identity struct{ AccountID string }
-			if err = client.Request(ctx, "GET", "/rest/api/3/myself", nil, &identity); err != nil {
+			viewer, siteURL, gatewayURL, err := jira.VerifyCredentials(ctx, integrationHTTPClient, r.Account.Site, r.Account.Email, r.Account.Token, authType)
+			if err != nil {
 				return nil, err
 			}
-			if identity.AccountID == "" {
-				return nil, errors.New("Jira did not return an authenticated account")
-			}
+			store, _ := tracker.LoadJiraStore(ctx)
+			store.Upsert(tracker.JiraAccount{
+				ID:          jira.SiteID(siteURL, strings.TrimSpace(r.Account.Email), authType),
+				SiteURL:     siteURL,
+				Email:       strings.TrimSpace(r.Account.Email),
+				Token:       strings.TrimSpace(r.Account.Token),
+				DisplayName: jira.SiteDisplayName(siteURL),
+				AccountID:   viewer.AccountID,
+				AuthType:    authType,
+				APIBaseURL:  gatewayURL,
+			})
+			err = tracker.SaveJiraStore(ctx, store)
+			return err == nil, err
 		}
-		if r.Action != "connect" && r.Action != "disconnect" {
-			return nil, errors.New("Unknown account action")
+		if r.Action == "disconnect" {
+			store, _ := tracker.LoadJiraStore(ctx)
+			store.Remove(strings.TrimSpace(r.Account.SiteID))
+			err := tracker.SaveJiraStore(ctx, store)
+			return err == nil, err
 		}
-		_, err := tracker.Keychain(ctx, provider, r.Action, r.Account)
-		return err == nil, err
+		return nil, errors.New("Unknown account action")
 	}
 	if route == "hosted/source" {
-		_, err := tracker.Keychain(ctx, provider, "status", tracker.Account{})
-		if err != nil {
+		if !tracker.HasJiraStore(ctx) {
 			return "", nil
 		}
 		return provider, nil
 	}
-	account, err := tracker.Keychain(ctx, provider, "get", tracker.Account{})
+	store, err := tracker.LoadJiraStore(ctx)
 	if err != nil {
 		return nil, err
 	}
-	j := jira.Client{Client: tracker.Client{URL: account.Site, Token: account.Token, Email: account.Email}}
+	account, ok := store.Active()
+	if !ok {
+		return nil, errors.New("Account is unavailable in Keychain")
+	}
+	apiURL := account.SiteURL
+	if account.AuthType != "server" && account.APIBaseURL != "" {
+		apiURL = account.APIBaseURL
+	}
+	j := jira.Client{
+		Client:    tracker.Client{URL: apiURL, Token: account.Token, Email: account.Email},
+		BrowseURL: account.SiteURL,
+		AuthType:  account.AuthType,
+	}
 	switch route {
 	case "hosted/scope":
-		return account.Email + " · " + account.Site, nil
+		if account.Email != "" {
+			return account.Email + " · " + account.SiteURL, nil
+		}
+		return account.SiteURL, nil
 	case "hosted/tasks":
 		var rows []github.Task
 		rows, err = j.Tasks(ctx, r.Search, max(1, r.Offset))
@@ -76,7 +96,11 @@ func trackerRoute(ctx context.Context, route string, r Request) (any, error) {
 		}
 		fields["summary"] = r.Title
 		if r.Text != "" {
-			fields["description"] = map[string]any{"type": "doc", "version": 1, "content": []any{map[string]any{"type": "paragraph", "content": []any{map[string]string{"type": "text", "text": r.Text}}}}}
+			if account.AuthType == "server" {
+				fields["description"] = r.Text
+			} else {
+				fields["description"] = map[string]any{"type": "doc", "version": 1, "content": []any{map[string]any{"type": "paragraph", "content": []any{map[string]string{"type": "text", "text": r.Text}}}}}
+			}
 		}
 		return j.Create(ctx, fields)
 	}

@@ -52,7 +52,7 @@ export function SidebarProject({
       }}
     >
       <button
-        className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px] font-semibold"
+        className="flex min-w-0 flex-1 cursor-grab items-center gap-1.5 text-[13px] font-semibold active:cursor-grabbing"
         aria-expanded={!collapsed}
         onClick={toggle}
       >

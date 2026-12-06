@@ -37,7 +37,7 @@ export const sections = [
     "Set Up",
     "integrations",
     "Integrations",
-    "GitHub CLI|GitLab CLI|Jira",
+    "GitHub|GitLab|Jira",
   ],
   [
     "Workflows",
@@ -185,7 +185,7 @@ const sectionKeywords: Record<string, string> = {
   general: "path command line shell",
   git: "git push commit viewed branch",
   "mcp-servers": "model context protocol command arguments environment stdio",
-  integrations: "gh authentication status github",
+  integrations: "gh glab authentication status github gitlab jira",
   "developer-permissions":
     "macos privacy accessibility disk access screen recording local network automation rules tool defaults",
   privacy: "telemetry diagnostics support export",

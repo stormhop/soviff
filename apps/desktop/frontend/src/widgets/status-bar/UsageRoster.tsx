@@ -53,7 +53,9 @@ function windowLabel(w: UsageWindow) {
       ? msg("5 hours")
       : w.windowDurationMins === 10080
         ? msg("Weekly")
-        : w.windowDurationMins + msg(" min"))
+        : w.windowDurationMins === 43200
+          ? msg("Monthly")
+          : w.windowDurationMins + msg(" min"))
   );
 }
 export function UsageRoster({ providers }: { providers: Provider[] | undefined }) {

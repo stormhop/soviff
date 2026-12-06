@@ -12,11 +12,15 @@ import {
   DragOverlay,
   useDndContext,
   PointerSensor,
+  closestCenter,
   useSensor,
   useSensors,
   type DragEndEvent,
+  type DragMoveEvent,
+  type DragOverEvent,
+  type DragStartEvent,
 } from "@dnd-kit/core";
-import { SortableContext, useSortable, arrayMove } from "@dnd-kit/sortable";
+import { SortableContext, useSortable, arrayMove, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import {
   ChevronDown,
   Workflow,
@@ -76,6 +80,12 @@ import {
 import { EditWorkspaceDetails, displayName } from "./EditWorkspaceDetails";
 import { WorkspaceMenu, openWorkspace, reportError } from "./WorkspaceMenu";
 import { SidebarViewport } from "./SidebarViewport";
+import {
+  collectProjectBlocks,
+  computeProjectDragPreview,
+  reorderProjectIds,
+  type ProjectDragPlacement,
+} from "../model/project-drag";
 
 function shortAge(stamp: string, now: number) {
   const minutes = Math.floor((now - Date.parse(stamp)) / 60000);
@@ -103,17 +113,39 @@ function usePreference<T>(key: string, initial: T) {
   }, [key, value]);
   return [value, set] as const;
 }
+function SidebarDropIndicator({ edge }: { edge: "top" | "bottom" }) {
+  return (
+    <div
+      role="presentation"
+      className={
+        "pointer-events-none absolute left-3 right-2 z-30 flex h-3 items-center " +
+        (edge === "top" ? "top-0 -translate-y-1/2" : "bottom-0 translate-y-1/2")
+      }
+    >
+      <span className="size-1.5 shrink-0 rounded-full bg-worktree-sidebar-ring shadow-[0_0_0_2px_var(--worktree-sidebar)]" />
+      <span className="h-0.5 flex-1 rounded-full bg-worktree-sidebar-ring shadow-[0_0_0_2px_var(--worktree-sidebar)]" />
+      <span className="size-1.5 shrink-0 rounded-full bg-worktree-sidebar-ring shadow-[0_0_0_2px_var(--worktree-sidebar)]" />
+    </div>
+  );
+}
+
 const SortRow = memo(function SortRow({
   id,
   children,
   disabled = false,
+  projectDragging = false,
+  isProjectRow = false,
+  indicator = null,
 }: {
   id: string;
   children: ReactNode;
   disabled?: boolean;
+  projectDragging?: boolean;
+  isProjectRow?: boolean;
+  indicator?: "top" | "bottom" | null;
 }) {
   const observe = useReviewCardRef(id);
-  const { setNodeRef, listeners, isDragging } = useSortable({ id, disabled });
+  const { setNodeRef, listeners, isDragging, transform, transition } = useSortable({ id, disabled });
   const ref = useCallback(
     (el: HTMLDivElement | null) => {
       setNodeRef(el);
@@ -121,12 +153,38 @@ const SortRow = memo(function SortRow({
     },
     [setNodeRef, observe],
   );
+  const appliedTransform = projectDragging
+    ? undefined
+    : transform
+      ? `translate3d(0, ${Math.round(transform.y)}px, 0)`
+      : undefined;
+  const appliedTransition = projectDragging
+    ? undefined
+    : transition || undefined;
   return (
-    <div ref={ref} {...listeners} style={{ opacity: isDragging ? 0.4 : 1 }}>
+    <div
+      ref={ref}
+      {...listeners}
+      data-project-dragging={isProjectRow && isDragging ? "true" : undefined}
+      className={
+        "ws-sort-row relative" +
+        (isProjectRow && isDragging
+          ? " mx-1 rounded-md bg-worktree-sidebar-accent/80 ring-1 ring-worktree-sidebar-ring/40 shadow-md scale-[1.01]"
+          : "")
+      }
+      style={{
+        opacity: !isProjectRow && isDragging ? 0.35 : 1,
+        transform: appliedTransform,
+        transition: appliedTransition,
+        willChange: !projectDragging && transform ? "transform" : undefined,
+      }}
+    >
+      {indicator ? <SidebarDropIndicator edge={indicator} /> : null}
       {children}
     </div>
   );
 });
+
 function SidebarDragOverlay() {
   const { activeNode } = useDndContext();
   const preview = useCallback(
@@ -134,16 +192,20 @@ function SidebarDragOverlay() {
       if (!element || !activeNode) return;
       const clone = activeNode.cloneNode(true) as HTMLElement;
       clone.style.opacity = "";
-      for (const child of clone.querySelectorAll("[id], [data-card]")) {
+      clone.style.transform = "";
+      clone.style.transition = "";
+      clone.removeAttribute("data-project-dragging");
+      for (const child of clone.querySelectorAll("[id], [data-card], [aria-describedby]")) {
         child.removeAttribute("id");
         child.removeAttribute("data-card");
+        child.removeAttribute("aria-describedby");
       }
       element.replaceChildren(clone);
     },
     [activeNode],
   );
   return (
-    <DragOverlay dropAnimation={null}>
+    <DragOverlay dropAnimation={null} zIndex={999}>
       {activeNode && <div ref={preview} className="ws-overlay" aria-hidden="true" inert />}
     </DragOverlay>
   );
@@ -198,10 +260,17 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
   const [selection, setSelection] = useState<string[]>([]);
   const [focus, setFocus] = useState<{ id: string; reveal?: boolean }>({ id: "" });
   const anchor = useRef("");
-  const creatingDefaultChat = useRef(new Set<string>());
   const [rename, setRename] = useState("");
   const [details, setDetails] = useState("");
   const [sidebarBody, setSidebarBody] = useState<"workspaces" | "activity">("workspaces");
+  const [projectDrag, setProjectDrag] = useState<{
+    activeProjectId: string;
+    targetProjectId: string | null;
+    placement: ProjectDragPlacement | null;
+    blockHeights: Map<string, number>;
+  } | null>(null);
+  const projectDragRef = useRef(projectDrag);
+  projectDragRef.current = projectDrag;
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const tabsByWorktree = useTabsStore((s) => s.tabsByWorktree);
   useEffect(() => {
@@ -237,6 +306,121 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
     () => rows.filter((r) => r.type === "workspace" || r.type === "project").map((r) => r.key),
     [rows],
   );
+  const dragPreview = useMemo(
+    () =>
+      computeProjectDragPreview({
+        rows,
+        activeProjectId: projectDrag?.activeProjectId ?? null,
+        targetProjectId: projectDrag?.targetProjectId ?? null,
+        placement: projectDrag?.placement ?? null,
+        blockHeights: projectDrag?.blockHeights,
+      }),
+    [rows, projectDrag],
+  );
+  useEffect(() => {
+    document.documentElement.toggleAttribute(
+      "data-worktree-sidebar-pointer-dragging",
+      projectDrag !== null,
+    );
+    const prevCursor = document.body.style.cursor;
+    if (projectDrag !== null) {
+      document.body.style.cursor = "grabbing";
+    }
+    return () => {
+      document.documentElement.removeAttribute(
+        "data-worktree-sidebar-pointer-dragging",
+      );
+      document.body.style.cursor = prevCursor;
+    };
+  }, [projectDrag]);
+
+  function measureProjectBlockHeights() {
+    const heights = new Map<string, number>();
+    const blocks = collectProjectBlocks(rows);
+    for (const block of blocks) {
+      let total = 0;
+      for (const key of block.rowKeys) {
+        const el = document.querySelector<HTMLElement>(
+          '[data-row="' + CSS.escape(key) + '"]',
+        );
+        if (el) total += el.getBoundingClientRect().height;
+      }
+      if (total > 0) heights.set(block.projectId, total);
+    }
+    return heights;
+  }
+
+  function resolveTargetProject(
+    overId: string | null,
+    activeCenterY: number | null,
+    overRect: { top: number; height: number } | null,
+  ): { targetProjectId: string | null; placement: ProjectDragPlacement | null } {
+    if (!overId) return { targetProjectId: null, placement: null };
+    const targetProjectId = projectMap[overId]
+      ? overId
+      : (catalog[overId]?.projectId ?? null);
+    if (!targetProjectId) return { targetProjectId: null, placement: null };
+    let midpoint = overRect ? overRect.top + overRect.height / 2 : null;
+    const blocks = collectProjectBlocks(rows);
+    const block = blocks.find((b) => b.projectId === targetProjectId);
+    if (block && block.rowKeys.length > 0) {
+      const firstEl = document.querySelector<HTMLElement>(
+        '[data-row="' + CSS.escape(block.rowKeys[0]) + '"]',
+      );
+      const lastEl = document.querySelector<HTMLElement>(
+        '[data-row="' + CSS.escape(block.rowKeys[block.rowKeys.length - 1]) + '"]',
+      );
+      if (firstEl && lastEl) {
+        const top = firstEl.getBoundingClientRect().top;
+        const bottom = lastEl.getBoundingClientRect().bottom;
+        midpoint = (top + bottom) / 2;
+      }
+    }
+    const placement: ProjectDragPlacement =
+      activeCenterY !== null && midpoint !== null && activeCenterY >= midpoint
+        ? "after"
+        : "before";
+    return { targetProjectId, placement };
+  }
+
+  function handleDragStart(event: DragStartEvent) {
+    const id = String(event.active.id);
+    if (!projectMap[id]) return;
+    setProjectDrag({
+      activeProjectId: id,
+      targetProjectId: null,
+      placement: null,
+      blockHeights: measureProjectBlockHeights(),
+    });
+  }
+
+  function updateProjectDragPosition(event: DragMoveEvent | DragOverEvent) {
+    const currentDrag = projectDragRef.current;
+    if (!currentDrag) return;
+    const overId = event.over ? String(event.over.id) : null;
+    const translated = event.active.rect.current.translated;
+    const activeCenterY = translated
+      ? translated.top + translated.height / 2
+      : null;
+    const { targetProjectId, placement } = resolveTargetProject(
+      overId,
+      activeCenterY,
+      event.over?.rect ?? null,
+    );
+    if (
+      currentDrag.targetProjectId === targetProjectId &&
+      currentDrag.placement === placement
+    ) {
+      return;
+    }
+    setProjectDrag((prev) =>
+      prev ? { ...prev, targetProjectId, placement } : null,
+    );
+  }
+
+  function handleDragCancel() {
+    setProjectDrag(null);
+  }
   const toggle = useCallback(
     (key: string) => {
       setCollapse((previous) => ({ ...previous, [key]: !(previous[key] ?? key === "sleeping") }));
@@ -259,17 +443,38 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
     );
   }
   async function drop({ active, over }: DragEndEvent) {
-    if (!over || active.id === over.id) return;
+    const activeProjectDrag = projectDragRef.current;
+    setProjectDrag(null);
+    if (!over) return;
     const a = String(active.id),
       b = String(over.id);
-    if (projectMap[a] && projectMap[b]) {
+    if (projectMap[a]) {
+      const targetId =
+        activeProjectDrag?.targetProjectId ??
+        (projectMap[b] ? b : catalog[b]?.projectId ?? null);
+      if (!targetId || targetId === a) return;
       const sorted = [...projects].sort(
         (x, y) => x.sortOrder - y.sortOrder || x.addedAt.localeCompare(y.addedAt),
       );
-      const ordered = arrayMove(sorted, sorted.indexOf(projectMap[a]), sorted.indexOf(projectMap[b]));
-      for (const [i, p] of ordered.entries())
-        if (p.sortOrder !== i) await updateProject(p.id, { sortOrder: i });
-    } else if (
+      const placement: ProjectDragPlacement =
+        activeProjectDrag?.placement ??
+        (sorted.indexOf(projectMap[a]) < sorted.indexOf(projectMap[targetId])
+          ? "after"
+          : "before");
+      const nextIds = reorderProjectIds(
+        sorted.map((p) => p.id),
+        a,
+        targetId,
+        placement,
+      );
+      for (const [i, id] of nextIds.entries()) {
+        const p = projectMap[id];
+        if (p && p.sortOrder !== i) await updateProject(p.id, { sortOrder: i });
+      }
+      return;
+    }
+    if (active.id === over.id) return;
+    if (
       catalog[a] &&
       catalog[b] &&
       !catalog[a].isMain &&
@@ -301,8 +506,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
           .filter((t) => t.workspaceId === w.id && !t.archived && openChats[w.id]?.has(t.id))
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
         openWorkspace(w.id, chat?.id);
-        if (!chat && !w.isSleeping && !w.isArchived && !w.prunable && w.setupState !== "creating" && !creatingDefaultChat.current.has(w.id)) {
-          creatingDefaultChat.current.add(w.id);
+        if (!chat && !w.isSleeping && !w.isArchived && !w.prunable && w.setupState !== "creating" && !useWorkspaceStore.getState().creatingDefaultChat.includes(w.id)) {
+          useWorkspaceStore.getState().setCreatingDefaultChat(w.id, true);
           void loadLayout(w.id)
             .then(async () => {
               const layout = currentLayout(w.id);
@@ -328,7 +533,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
             })
             .catch(reportError)
             .finally(() => {
-              creatingDefaultChat.current.delete(w.id);
+              useWorkspaceStore.getState().setCreatingDefaultChat(w.id, false);
             });
         }
       }
@@ -376,8 +581,18 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
           );
         case "project": {
           const p = row.project;
+          const isProjectDragging = projectDrag !== null;
           return (
-            <SortRow id={p.id}>
+            <SortRow
+              id={p.id}
+              isProjectRow
+              projectDragging={isProjectDragging}
+              indicator={
+                dragPreview.indicator?.rowKey === p.id
+                  ? dragPreview.indicator.edge
+                  : null
+              }
+            >
               <SidebarProject
                 project={p}
                 projects={projects}
@@ -394,10 +609,21 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
             </SortRow>
           );
         }
-        case "empty":
-          return <div className="ws-empty">{msg(row.name)}</div>;
+        case "empty": {
+          const indicator =
+            dragPreview.indicator?.rowKey === row.key
+              ? dragPreview.indicator.edge
+              : null;
+          return (
+            <div className="ws-empty ws-sort-row relative">
+              {indicator ? <SidebarDropIndicator edge={indicator} /> : null}
+              {msg(row.name)}
+            </div>
+          );
+        }
         case "workspace": {
           const w = row.workspace;
+          const isProjectDragging = projectDrag !== null;
           const showBranchAsName =
             slots.includes("branch") &&
             w.branch &&
@@ -408,6 +634,12 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
             <SortRow
               id={w.id}
               disabled={!!rename || w.isMain || (!!filters.sort && filters.sort !== "manual")}
+              projectDragging={isProjectDragging}
+              indicator={
+                dragPreview.indicator?.rowKey === w.id
+                  ? dragPreview.indicator.edge
+                  : null
+              }
             >
               <WorkspaceMenu
                 workspace={w}
@@ -608,9 +840,11 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
       create,
       current,
       currentThread,
+      dragPreview,
       filters.sort,
       now,
       order,
+      projectDrag,
       projectMap,
       projects,
       rename,
@@ -823,8 +1057,16 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
       {activityOpen ? (
         <SidebarActivityInbox />
       ) : (
-        <DndContext sensors={sensors} onDragEnd={(e) => void drop(e).catch(reportError)}>
-          <SortableContext items={sortable}>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={handleDragStart}
+          onDragOver={updateProjectDragPosition}
+          onDragMove={updateProjectDragPosition}
+          onDragCancel={handleDragCancel}
+          onDragEnd={(e) => void drop(e).catch(reportError)}
+        >
+          <SortableContext items={sortable} strategy={verticalListSortingStrategy}>
             <SidebarViewport rows={rows} focus={focus} render={render} />
           </SortableContext>
           <SidebarDragOverlay />

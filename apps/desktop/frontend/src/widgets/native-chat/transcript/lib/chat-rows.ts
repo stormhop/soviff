@@ -4,6 +4,7 @@ export type ChatRow = {
   text: string;
   images?: number;
   sources?: string[];
+  createdAt?: string;
 };
 
 const ACTIVITY_ROWS = new Set(["thinking", "tools"]);

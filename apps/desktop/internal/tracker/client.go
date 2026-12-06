@@ -14,43 +14,148 @@ import (
 )
 
 type Account struct {
-	Site  string `json:"site"`
-	Email string `json:"email"`
-	Token string `json:"token"`
+	Site     string `json:"site"`
+	Email    string `json:"email"`
+	Token    string `json:"token"`
+	AuthType string `json:"authType,omitempty"`
+	SiteID   string `json:"siteId,omitempty"`
 }
+
+type SecretStore interface {
+	Save(ctx context.Context, service, account, secret string) error
+	Load(ctx context.Context, service, account string) (string, error)
+	Has(ctx context.Context, service, account string) bool
+	Delete(ctx context.Context, service, account string) error
+}
+
+type macOSKeychain struct{}
+
+func (macOSKeychain) Save(ctx context.Context, service, account, secret string) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	_, err := exec.CommandContext(ctx, "/usr/bin/security", "add-generic-password", "-U", "-s", service, "-a", account, "-w", secret).Output()
+	if err != nil {
+		return errors.New("Account is unavailable in Keychain")
+	}
+	return nil
+}
+
+func (macOSKeychain) Load(ctx context.Context, service, account string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/usr/bin/security", "find-generic-password", "-s", service, "-a", account, "-w").Output()
+	if err != nil {
+		return "", errors.New("Account is unavailable in Keychain")
+	}
+	return strings.TrimRight(string(out), "\r\n"), nil
+}
+
+func (macOSKeychain) Has(ctx context.Context, service, account string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, "/usr/bin/security", "find-generic-password", "-s", service, "-a", account).Run() == nil
+}
+
+func (macOSKeychain) Delete(ctx context.Context, service, account string) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	err := exec.CommandContext(ctx, "/usr/bin/security", "delete-generic-password", "-s", service, "-a", account).Run()
+	if err != nil {
+		return errors.New("Account is unavailable in Keychain")
+	}
+	return nil
+}
+
+var DefaultSecretStore SecretStore = macOSKeychain{}
 
 func Keychain(ctx context.Context, provider, op string, account Account) (Account, error) {
 	if provider != "Jira" {
 		return Account{}, errors.New("Unknown tracker")
 	}
 	service := "dev.hunklo.app." + strings.ToLower(provider)
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	args := []string{"find-generic-password", "-s", service, "-a", "Hunklo", "-w"}
 	switch op {
 	case "connect":
 		data, err := json.Marshal(account)
 		if err != nil {
 			return Account{}, err
 		}
-		args = []string{"add-generic-password", "-U", "-s", service, "-a", "Hunklo", "-w", string(data)}
+		return account, DefaultSecretStore.Save(ctx, service, "Hunklo", string(data))
 	case "disconnect":
-		args = []string{"delete-generic-password", "-s", service, "-a", "Hunklo"}
-	case "get", "status":
-		if op == "status" {
-			args = args[:len(args)-1]
+		return Account{}, DefaultSecretStore.Delete(ctx, service, "Hunklo")
+	case "status":
+		if !DefaultSecretStore.Has(ctx, service, "Hunklo") {
+			return Account{}, errors.New("Account is unavailable in Keychain")
 		}
+		return Account{}, nil
+	case "get":
+		store, err := LoadJiraStore(ctx)
+		if err != nil {
+			return Account{}, err
+		}
+		active, ok := store.Active()
+		if !ok {
+			return Account{}, errors.New("Account is unavailable in Keychain")
+		}
+		return active.ToAccount(), nil
 	default:
 		return Account{}, errors.New("Unknown account operation")
 	}
-	out, err := exec.CommandContext(ctx, "/usr/bin/security", args...).Output()
-	if err != nil {
-		return Account{}, errors.New("Account is unavailable in Keychain")
+}
+
+type HTTPStatusError struct {
+	StatusCode    int
+	Endpoint      string
+	Body          string
+	ScopeMismatch bool
+}
+
+func (e *HTTPStatusError) Error() string {
+	if e.ScopeMismatch {
+		return "Jira rejected the scoped API token because it is missing required permissions (read:jira-work, write:jira-work, read:jira-user)."
 	}
-	if op == "get" {
-		err = json.Unmarshal(out, &account)
+	if detail := extractTrackerErrorDetail(e.Body); detail != "" {
+		return detail
 	}
-	return account, err
+	return fmt.Sprintf("Tracker returned HTTP %d", e.StatusCode)
+}
+
+func extractTrackerErrorDetail(body string) string {
+	if body == "" {
+		return ""
+	}
+	var payload struct {
+		ErrorMessages []string          `json:"errorMessages"`
+		Errors        map[string]string `json:"errors"`
+		Message       string            `json:"message"`
+	}
+	if err := json.Unmarshal([]byte(body), &payload); err != nil {
+		return ""
+	}
+	var parts []string
+	for _, msg := range payload.ErrorMessages {
+		if trimmed := strings.TrimSpace(msg); trimmed != "" {
+			parts = append(parts, trimmed)
+		}
+	}
+	for field, msg := range payload.Errors {
+		if trimmed := strings.TrimSpace(msg); trimmed != "" {
+			parts = append(parts, field+": "+trimmed)
+		}
+	}
+	if len(parts) == 0 && strings.TrimSpace(payload.Message) != "" {
+		parts = append(parts, strings.TrimSpace(payload.Message))
+	}
+	return strings.Join(parts, "; ")
+}
+
+type InvalidJSONError struct {
+	StatusCode int
+	Endpoint   string
+	Err        error
+}
+
+func (e *InvalidJSONError) Error() string {
+	return e.Err.Error()
 }
 
 type Client struct {
@@ -59,25 +164,28 @@ type Client struct {
 }
 
 func (c Client) Request(ctx context.Context, method, path string, body, out any) error {
-	data, err := json.Marshal(body)
-	if err != nil {
-		return err
-	}
 	var reader io.Reader
 	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
 		reader = bytes.NewReader(data)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, c.URL+path, reader)
+	endpoint := c.URL + path
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, reader)
 	if err != nil {
 		return err
 	}
+	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", "Hunklo")
 	if c.Email != "" {
 		req.SetBasicAuth(c.Email, c.Token)
-	} else {
-		req.Header.Set("Authorization", c.Token)
+	} else if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}
 	client := c.HTTP
 	if client == nil {
@@ -89,9 +197,24 @@ func (c Client) Request(ctx context.Context, method, path string, body, out any)
 	}
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
-		return fmt.Errorf("Tracker returned HTTP %d", res.StatusCode)
+		rawBody, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
+		bodyText := strings.TrimSpace(string(rawBody))
+		lower := strings.ToLower(bodyText)
+		scopeMismatch := res.StatusCode == http.StatusUnauthorized && (strings.Contains(lower, "scope does not match") || strings.Contains(lower, "missing scope"))
+		return &HTTPStatusError{
+			StatusCode:    res.StatusCode,
+			Endpoint:      endpoint,
+			Body:          bodyText,
+			ScopeMismatch: scopeMismatch,
+		}
 	}
-	return json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(out)
+	if res.StatusCode == http.StatusNoContent || out == nil {
+		return nil
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(out); err != nil {
+		return &InvalidJSONError{StatusCode: res.StatusCode, Endpoint: endpoint, Err: err}
+	}
+	return nil
 }
 
 type Option struct {

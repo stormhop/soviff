@@ -6,6 +6,7 @@ import { RailPage, RailPageHeader, RailPageFilters } from "../rail-page/RailPage
 import { Button } from "../../shared/ui/button";
 import { getReviewPreferences, useReviewPreferences } from "./preferences";
 import { TrackerFields } from "./TrackerFields";
+import { JiraTasksView } from "./jira/JiraTasksView";
 import { useState, useEffect } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import Markdown from "react-markdown";
@@ -73,13 +74,24 @@ export function Tasks() {
   const available = ids
     .map((id, i) => ({ id, provider: sources[i].data }))
     .filter((s) => s.provider && enabled[s.provider] !== false);
-  const targets = available.filter(
-    (s) => (!provider || s.provider === provider) && (!repo || s.id === repo),
-  );
+  const providerList = [...new Set(available.map((s) => s.provider!))];
+  if (!providerList.includes("Jira") && enabled["Jira"] !== false) {
+    providerList.push("Jira");
+  }
+  const useJiraView =
+    provider === "Jira" ||
+    (provider === "" &&
+      available.length > 0 &&
+      available.every((s) => s.provider === "Jira"));
+  const targets = useJiraView
+    ? []
+    : available.filter(
+        (s) => (!provider || s.provider === provider) && (!repo || s.id === repo),
+      );
   const [view, setView] = useState("");
   const views = useQuery({
     queryKey: ["task-views", provider],
-    enabled: provider === "Jira",
+    enabled: false,
     queryFn: () =>
       api<{ id: string; name: string }[]>("hosted/options", {
         projectId: "Jira",
@@ -137,26 +149,52 @@ export function Tasks() {
       />
     );
   }
+  const sourceToggle = (
+    <ToggleGroup
+      type="single"
+      size="sm"
+      aria-label={msg("Task sources")}
+      value={useJiraView ? "Jira" : provider || "all"}
+      className="shrink-0 rounded-md border border-border p-0.5"
+      onValueChange={(value) => {
+        if (!value) return;
+        choose(value === "all" ? "" : value);
+        scope("");
+        setView("");
+        paginate(1);
+      }}
+    >
+      <ToggleGroupItem value="all">{msg("All sources")}</ToggleGroupItem>
+      {providerList.map((src) => (
+        <ToggleGroupItem key={src} value={src}>
+          {src}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+
+  if (useJiraView) {
+    return (
+      <RailPage className="tasks-page">
+        <JiraTasksView
+          headerLeft={
+            <>
+              <h1 className="text-sm font-semibold text-foreground">
+                {msg("Tasks")}
+              </h1>
+              {sourceToggle}
+            </>
+          }
+        />
+      </RailPage>
+    );
+  }
+
   return (
     <RailPage className="tasks-page">
       <RailPageHeader title={msg("Tasks")} scope={
         <>
-          <ToggleGroup
-            type="single" size="sm" aria-label={msg("Task sources")} value={provider || "all"}
-            className="shrink-0 rounded-md border border-border p-0.5"
-            onValueChange={(value) => {
-              if (!value) return;
-              choose(value === "all" ? "" : value);
-              scope("");
-              setView("");
-              paginate(1);
-            }}
-          >
-            <ToggleGroupItem value="all">{msg("All sources")}</ToggleGroupItem>
-            {[...new Set(available.map((s) => s.provider!))].map((source) => (
-              <ToggleGroupItem key={source} value={source}>{source}</ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          {sourceToggle}
           <SelectField
             aria-label={msg("Repository")}
             value={repo}

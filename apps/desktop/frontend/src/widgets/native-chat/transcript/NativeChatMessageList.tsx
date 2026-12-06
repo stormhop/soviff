@@ -62,6 +62,7 @@ import { useWorkers } from "../../../shared/api/orchestration";
 import { AnimatedHeight } from "../../../shared/ui/AnimatedHeight";
 import { MarkdownContent } from "./MarkdownContent";
 import { NativeChatTranscriptViewport } from "./NativeChatTranscriptViewport";
+import { NativeChatLoadingCue } from "./NativeChatLoadingCue";
 import { openTurnChanges, NativeChatTurnRow } from "./NativeChatTurnRow";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
@@ -600,12 +601,13 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
           kind: b.kind,
           text,
           images: b.kind === "user" ? b.attachments?.filter((a) => a.kind === "image").length : undefined,
+          createdAt: b.kind === "user" ? b.createdAt || b.turn?.startedAt : undefined,
         };
       }),
     [visible],
   );
 
-  if (loading && !items.length) return <NativeChatEmptyState kind="loading" agent={agent} />;
+  if (loading && !items.length) return <NativeChatLoadingCue />;
   if (loadError && !items.length) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6">

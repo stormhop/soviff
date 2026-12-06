@@ -1,0 +1,245 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/stormhop/hunklo/apps/desktop/internal/jira"
+	"github.com/stormhop/hunklo/apps/desktop/internal/tracker"
+)
+
+func jiraClientsForSite(ctx context.Context, siteID string) ([]struct {
+	account tracker.JiraAccount
+	client  jira.Client
+}, error) {
+	store, err := tracker.LoadJiraStore(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(store.Sites) == 0 {
+		return nil, errors.New("Not connected to Jira")
+	}
+	var accounts []tracker.JiraAccount
+	if trimmed := strings.TrimSpace(siteID); trimmed != "" && trimmed != "all" {
+		if found := store.Find(trimmed); found != nil {
+			accounts = []tracker.JiraAccount{*found}
+		} else {
+			return nil, errors.New("Jira site not found")
+		}
+	} else if trimmed == "all" {
+		accounts = store.Sites
+	} else {
+		if active, ok := store.Active(); ok {
+			accounts = []tracker.JiraAccount{active}
+		}
+	}
+	out := make([]struct {
+		account tracker.JiraAccount
+		client  jira.Client
+	}, 0, len(accounts))
+	for _, acc := range accounts {
+		apiURL := acc.SiteURL
+		if acc.AuthType != "server" && acc.APIBaseURL != "" {
+			apiURL = acc.APIBaseURL
+		}
+		out = append(out, struct {
+			account tracker.JiraAccount
+			client  jira.Client
+		}{
+			account: acc,
+			client: jira.Client{
+				Client:    tracker.Client{URL: apiURL, Email: acc.Email, Token: acc.Token, HTTP: integrationHTTPClient},
+				BrowseURL: acc.SiteURL,
+				AuthType:  acc.AuthType,
+			},
+		})
+	}
+	return out, nil
+}
+
+func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, error) {
+	var body struct {
+		SiteID        string               `json:"siteId"`
+		ProjectKey    string               `json:"projectKey"`
+		ProjectID     string               `json:"projectId"`
+		IssueTypeID   string               `json:"issueTypeId"`
+		Key           string               `json:"key"`
+		Filter        string               `json:"filter"`
+		FilterID      string               `json:"filterId"`
+		Query         string               `json:"query"`
+		Statuses      []string             `json:"statuses"`
+		CurrentSprint bool                 `json:"currentSprint"`
+		Body          string               `json:"body"`
+		Create        jira.CreateIssueArgs `json:"create"`
+		Update        jira.IssueUpdate     `json:"update"`
+	}
+	if len(r.Jira) > 0 {
+		if err := json.Unmarshal(r.Jira, &body); err != nil {
+			return nil, errors.New("Invalid Jira request payload")
+		}
+	}
+	if body.SiteID == "" {
+		body.SiteID = r.EntityID
+	}
+	if body.Key == "" {
+		body.Key = r.ID
+	}
+	if body.Query == "" {
+		body.Query = r.Search
+	}
+
+	switch route {
+	case "jira/projects":
+		entries, err := jiraClientsForSite(ctx, body.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		all := []jira.Project{}
+		for _, entry := range entries {
+			projects, err := entry.client.ListProjects(ctx, entry.account.ID, entry.account.DisplayName)
+			if err != nil {
+				if len(entries) == 1 {
+					return nil, err
+				}
+				continue
+			}
+			all = append(all, projects...)
+		}
+		return all, nil
+
+	case "jira/filters":
+		entries, err := jiraClientsForSite(ctx, body.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		return entries[0].client.ListFavouriteFilters(ctx)
+
+	case "jira/issues":
+		entries, err := jiraClientsForSite(ctx, body.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		all := []jira.Issue{}
+		for _, entry := range entries {
+			issues, err := entry.client.ListIssues(
+				ctx,
+				body.ProjectKey,
+				body.Filter,
+				body.Query,
+				body.Statuses,
+				body.CurrentSprint,
+				body.FilterID,
+				entry.account.ID,
+				entry.account.DisplayName,
+			)
+			if err != nil {
+				if len(entries) == 1 {
+					return nil, err
+				}
+				continue
+			}
+			all = append(all, issues...)
+		}
+		return all, nil
+
+	case "jira/issue":
+		entries, err := jiraClientsForSite(ctx, body.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		return entries[0].client.GetIssue(ctx, body.Key, entries[0].account.ID, entries[0].account.DisplayName)
+
+	case "jira/transitions":
+		entries, err := jiraClientsForSite(ctx, body.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		return entries[0].client.ListTransitions(ctx, body.Key)
+
+	case "jira/comments":
+		entries, err := jiraClientsForSite(ctx, body.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		return entries[0].client.ListIssueComments(ctx, body.Key)
+
+	case "jira/comment/add":
+		entries, err := jiraClientsForSite(ctx, body.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		comment, err := entries[0].client.AddIssueComment(ctx, body.Key, body.Body)
+		if err != nil {
+			return jira.CommentResult{OK: false, Error: err.Error()}, nil
+		}
+		return jira.CommentResult{OK: true, ID: comment.ID, Comment: &comment}, nil
+
+	case "jira/update":
+		entries, err := jiraClientsForSite(ctx, body.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		if err := entries[0].client.UpdateIssue(ctx, body.Key, body.Update); err != nil {
+			return jira.MutationResult{OK: false, Error: err.Error()}, nil
+		}
+		return jira.MutationResult{OK: true}, nil
+
+	case "jira/create":
+		siteID := body.SiteID
+		if siteID == "" {
+			siteID = body.Create.SiteID
+		}
+		entries, err := jiraClientsForSite(ctx, siteID)
+		if err != nil {
+			return nil, err
+		}
+		return entries[0].client.CreateIssueFull(ctx, body.Create)
+
+	case "jira/priorities":
+		entries, err := jiraClientsForSite(ctx, body.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		return entries[0].client.ListPriorities(ctx)
+
+	case "jira/users":
+		entries, err := jiraClientsForSite(ctx, body.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		return entries[0].client.ListAssignableUsers(ctx, body.ProjectKey, body.Query)
+
+	case "jira/issue-types":
+		entries, err := jiraClientsForSite(ctx, body.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		projectRef := body.ProjectID
+		if projectRef == "" {
+			projectRef = body.ProjectKey
+		}
+		return entries[0].client.ListIssueTypes(ctx, projectRef)
+
+	case "jira/create-fields":
+		entries, err := jiraClientsForSite(ctx, body.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		projectRef := body.ProjectID
+		if projectRef == "" {
+			projectRef = body.ProjectKey
+		}
+		return entries[0].client.ListCreateFields(ctx, projectRef, body.IssueTypeID)
+
+	case "jira/status-order":
+		entries, err := jiraClientsForSite(ctx, body.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		return entries[0].client.GetProjectStatusOrder(ctx, body.ProjectKey), nil
+	}
+
+	return nil, errors.New("Unknown Jira route")
+}

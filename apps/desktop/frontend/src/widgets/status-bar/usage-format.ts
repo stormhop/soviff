@@ -45,6 +45,7 @@ export function quotaGroups(windows: UsageWindow[]) {
 
 export function quotaPeriod(w: UsageWindow, compact = false) {
   const minutes = w.windowDurationMins;
+  if (minutes === 43200) return compact ? "mo" : "Monthly";
   if (minutes === 10080) return compact ? "wk" : "Weekly";
   if (minutes > 0) {
     if (minutes % 1440 === 0) return minutes / 1440 + "d";

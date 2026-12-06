@@ -66,6 +66,7 @@ type Request struct {
 	SkipHook          bool                   `json:"skipHook"`
 	Draft             bool                   `json:"draft"`
 	Account           tracker.Account        `json:"account"`
+	Jira              json.RawMessage        `json:"jira"`
 	TrackerFields     map[string]any         `json:"trackerFields"`
 	Comment           store.DiffComment      `json:"comment"`
 	QuickCommand      store.QuickCommand     `json:"quickCommand"`
@@ -235,6 +236,10 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case "orchestration/workers", "orchestration/coverage", "orchestration/install", "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open", "orchestration/worker-clear-failed", "orchestration/worker-approve":
 		result, err = a.Harness.orchestrationUI(route, req)
+	case "integrations/status", "integrations/cli-status", "integrations/cli-login", "integrations/jira/status", "integrations/jira/connect", "integrations/jira/test", "integrations/jira/disconnect":
+		result, err = a.integrationsRoute(r.Context(), route, req)
+	case "jira/projects", "jira/filters", "jira/issues", "jira/issue", "jira/create", "jira/update", "jira/transitions", "jira/comments", "jira/comment/add", "jira/priorities", "jira/users", "jira/issue-types", "jira/create-fields", "jira/status-order":
+		result, err = a.jiraRoute(r.Context(), route, req)
 	case "hosted/scope", "hosted/gitlab-status", "hosted/base", "hosted/link", "hosted/source", "hosted/tasks", "hosted/comments", "hosted/reviews", "hosted/create-issue", "hosted/create-pr", "hosted/budget", "hosted/thread", "hosted/log", "hosted/options", "hosted/account", "hosted/generate":
 		if req.ProjectID == "Jira" || route == "hosted/account" {
 			result, err = trackerRoute(r.Context(), route, req)

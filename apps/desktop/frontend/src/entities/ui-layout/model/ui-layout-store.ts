@@ -60,6 +60,8 @@ type WorkspaceState = {
   initFolder: string;
   welcomeBusy: boolean;
   welcomeError: string;
+  creatingDefaultChat: string[];
+  setCreatingDefaultChat: (workspaceId: string, creating: boolean) => void;
   setInitializing: (v: boolean) => void;
   setRecent: (list: string[]) => void;
   rememberRepo: (repo: string) => void;
@@ -111,6 +113,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   initFolder: "",
   welcomeBusy: false,
   welcomeError: "",
+  creatingDefaultChat: [],
+  setCreatingDefaultChat: (workspaceId, creating) =>
+    set((state) => ({
+      creatingDefaultChat: creating
+        ? [...state.creatingDefaultChat.filter((id) => id !== workspaceId), workspaceId]
+        : state.creatingDefaultChat.filter((id) => id !== workspaceId),
+    })),
   setInitializing: (initializing) => set({ initializing }),
   setRecent: (recent) => set({ recent }),
   rememberRepo: (repo) =>

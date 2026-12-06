@@ -9,11 +9,10 @@ import { useStatusWorkspace } from "../../../widgets/status-bar/workspace";
 import { showRightPanel } from "../../../entities/workspace/model/workspace-actions";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import {
-  TrackerSettings,
   ReviewSettings,
   TaskSourceSettings,
-  HostedLogin,
 } from "../../tasks/TrackerSettings";
+import { IntegrationsPane } from "./integrations/IntegrationsPane";
 import { SessionSettings } from "../../../widgets/terminal-pane/SessionSettings";
 import { QuickCommandSettings } from "../../../widgets/terminal-pane/QuickCommands";
 import { Button } from "../../../shared/ui/button";
@@ -763,17 +762,7 @@ export function GlobalSections({ tab }: { tab: string }) {
         </SettingsGroup>
       );
     case "integrations":
-      return (
-        <>
-          <SettingsGroup title={msg("Source control")}>
-            <HostedLogin name="GitHub" />
-            <HostedLogin name="GitLab" />
-          </SettingsGroup>
-          <SettingsGroup title={msg("Issue trackers")}>
-            <TrackerSettings name="Jira" />
-          </SettingsGroup>
-        </>
-      );
+      return <IntegrationsPane />;
     default:
       return null;
   }

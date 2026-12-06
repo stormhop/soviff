@@ -1,0 +1,197 @@
+export type JiraAuthType = "cloud" | "server";
+
+export type JiraSiteSummary = {
+  id: string;
+  siteUrl: string;
+  email: string;
+  displayName: string;
+  accountId: string;
+  authType?: JiraAuthType;
+  apiBaseUrl?: string;
+};
+
+export type JiraConnectionStatus = {
+  connected: boolean;
+  sites: JiraSiteSummary[];
+  activeSiteId?: string;
+};
+
+export type JiraProject = {
+  id: string;
+  key: string;
+  name: string;
+  siteId?: string;
+  siteName?: string;
+};
+
+export type JiraSavedFilter = {
+  id: string;
+  name: string;
+  jql?: string;
+  description?: string;
+  favourite?: boolean;
+};
+
+export type JiraIssueType = {
+  id: string;
+  name: string;
+  description?: string;
+  iconUrl?: string;
+  subtask?: boolean;
+};
+
+export type JiraCreateFieldAllowedValue = {
+  id?: string;
+  value?: string;
+  name?: string;
+};
+
+export type JiraCreateField = {
+  key: string;
+  name: string;
+  required: boolean;
+  schema?: {
+    type?: string;
+    items?: string;
+    custom?: string;
+    system?: string;
+  };
+  allowedValues?: JiraCreateFieldAllowedValue[];
+};
+
+export type JiraUser = {
+  accountId: string;
+  displayName: string;
+  email?: string;
+  avatarUrl?: string;
+};
+
+export type JiraPriority = {
+  id: string;
+  name: string;
+  iconUrl?: string;
+};
+
+export type JiraStatus = {
+  id: string;
+  name: string;
+  categoryKey: string;
+  categoryName: string;
+  colorName?: string;
+};
+
+export type JiraBoardColumn = {
+  name: string;
+  statusIds: string[];
+};
+
+export type JiraProjectStatusOrder = {
+  statusIdsByColumn: string[][];
+  columns?: JiraBoardColumn[];
+};
+
+export type JiraTransition = {
+  id: string;
+  name: string;
+  to: JiraStatus;
+  fields?: JiraCreateField[];
+};
+
+export type JiraParentRef = {
+  key: string;
+  title: string;
+  issueTypeName?: string;
+};
+
+export type JiraIssue = {
+  id: string;
+  key: string;
+  siteId?: string;
+  siteName?: string;
+  title: string;
+  description?: string;
+  url: string;
+  project: JiraProject;
+  issueType: JiraIssueType;
+  status: JiraStatus;
+  labels: string[];
+  assignee?: JiraUser;
+  reporter?: JiraUser;
+  priority?: JiraPriority;
+  parent?: JiraParentRef;
+  sprint?: string;
+  storyPoints?: number;
+  originalEstimateSeconds?: number;
+  remainingEstimateSeconds?: number;
+  updatedAt: string;
+  createdAt: string;
+};
+
+export type JiraComment = {
+  id: string;
+  body: string;
+  createdAt: string;
+  updatedAt?: string;
+  user?: JiraUser;
+};
+
+export type JiraIssueFilter = "assigned" | "reported" | "all" | "done";
+
+export type JiraViewMode = "list" | "board";
+
+export type JiraSortColumn =
+  | "key"
+  | "title"
+  | "status"
+  | "priority"
+  | "assignee"
+  | "updated";
+
+export type JiraSortDirection = "asc" | "desc";
+
+export type JiraIssueUpdate = {
+  labelOperations?: { add?: string[]; remove?: string[] };
+  title?: string;
+  description?: string;
+  labels?: string[];
+  assigneeAccountId?: string;
+  clearAssignee?: boolean;
+  priorityId?: string;
+  clearPriority?: boolean;
+  transitionId?: string;
+  transitionFields?: Record<string, unknown>;
+  transitionComment?: string;
+};
+
+export type JiraCreateIssueArgs = {
+  siteId?: string;
+  projectId: string;
+  issueTypeId: string;
+  title: string;
+  description?: string;
+  priorityId?: string;
+  assigneeAccountId?: string;
+  labels?: string[];
+  customFields?: Record<string, unknown>;
+  userFieldKeys?: string[];
+};
+
+export type JiraCreateIssueResult = {
+  ok: boolean;
+  id?: string;
+  key?: string;
+  url?: string;
+  error?: string;
+};
+
+export type JiraMutationResult = {
+  ok: boolean;
+  error?: string;
+};
+
+export type JiraCommentResult = {
+  ok: boolean;
+  id?: string;
+  comment?: JiraComment;
+  error?: string;
+};
