@@ -215,23 +215,26 @@ export function RightSidebar({
         </nav>
       </ContextMenuTrigger>
       <ContextMenuContent>
-        {target && (
-          <>
-            <ContextMenuItem
-              disabled={visible.indexOf(target) <= 0}
-              onSelect={() => move(target, visible[visible.indexOf(target) - 1])}
-            >
-              {vertical ? msg("Move up") : msg("Move left")}
-            </ContextMenuItem>
-            <ContextMenuItem
-              disabled={visible.indexOf(target) === visible.length - 1}
-              onSelect={() => move(target, visible[visible.indexOf(target) + 1])}
-            >
-              {vertical ? msg("Move down") : msg("Move right")}
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-          </>
-        )}
+        {target && (() => {
+          const idx = visible.indexOf(target);
+          return (
+            <>
+              <ContextMenuItem
+                disabled={idx <= 0}
+                onSelect={() => move(target, visible[idx - 1])}
+              >
+                {vertical ? msg("Move up") : msg("Move left")}
+              </ContextMenuItem>
+              <ContextMenuItem
+                disabled={idx < 0 || idx >= visible.length - 1}
+                onSelect={() => move(target, visible[idx + 1])}
+              >
+                {vertical ? msg("Move down") : msg("Move right")}
+              </ContextMenuItem>
+              <ContextMenuSeparator />
+            </>
+          );
+        })()}
         <ContextMenuItem
           onSelect={() => {
             reorder([...panels]);

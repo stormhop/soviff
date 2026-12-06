@@ -121,6 +121,59 @@ func TestScannerCountsPaginatedCodexMessagesLikeOrca(t *testing.T) {
 	}
 }
 
+func TestScannerDeleteRemovesKnownSessionsAndRejectsOutsidePaths(t *testing.T) {
+	home := t.TempDir()
+	codexPath := filepath.Join(home, ".codex", "sessions", "2026", "12", "06", "rollout-del.jsonl")
+	write(t, codexPath,
+		`{"timestamp":"2026-12-06T10:00:00Z","type":"session_meta","payload":{"id":"cx-del","cwd":"/work/app","timestamp":"2026-12-06T10:00:00Z"}}`,
+		`{"timestamp":"2026-12-06T10:00:01Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Hello"}]}}`,
+	)
+	claudePath := filepath.Join(home, ".claude", "projects", "-work-app", "cl-del.jsonl")
+	write(t, claudePath,
+		`{"type":"user","timestamp":"2026-12-06T10:00:00Z","cwd":"/work/app","message":{"role":"user","content":"Hi"}}`,
+	)
+	claudeSibling := filepath.Join(home, ".claude", "projects", "-work-app", "cl-del", "sub.jsonl")
+	write(t, claudeSibling, `{}`)
+	agyPath := filepath.Join(home, ".gemini", "antigravity-cli", "brain", "conv-del", ".system_generated", "logs", "transcript.jsonl")
+	write(t, agyPath,
+		`{"role":"user","text":"Start","cwd":"/work/app","timestamp":"2026-12-06T10:00:00Z"}`,
+	)
+	outsidePath := filepath.Join(home, "outside.jsonl")
+	write(t, outsidePath, `{}`)
+
+	s := NewScanner(home)
+	if len(s.List()) < 2 {
+		t.Fatalf("expected discovered sessions before delete")
+	}
+	if err := s.Delete(outsidePath, nil); err == nil {
+		t.Fatal("expected error when deleting path outside session stores")
+	}
+	if _, err := os.Stat(outsidePath); err != nil {
+		t.Fatal("outside file should not be removed")
+	}
+	if err := s.Delete(codexPath, nil); err != nil {
+		t.Fatalf("delete codex: %v", err)
+	}
+	if _, err := os.Stat(codexPath); !os.IsNotExist(err) {
+		t.Fatal("codex file still exists")
+	}
+	if err := s.Delete(claudePath, nil); err != nil {
+		t.Fatalf("delete claude: %v", err)
+	}
+	if _, err := os.Stat(claudePath); !os.IsNotExist(err) {
+		t.Fatal("claude file still exists")
+	}
+	if _, err := os.Stat(filepath.Dir(claudeSibling)); !os.IsNotExist(err) {
+		t.Fatal("claude sibling dir still exists")
+	}
+	if err := s.Delete(agyPath, nil); err != nil {
+		t.Fatalf("delete antigravity: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".gemini", "antigravity-cli", "brain", "conv-del")); !os.IsNotExist(err) {
+		t.Fatal("antigravity conversation dir still exists")
+	}
+}
+
 func TestScannerReadsAntigravityTranscripts(t *testing.T) {
 	home := t.TempDir()
 	agyRoot := filepath.Join(home, ".gemini", "antigravity-cli")

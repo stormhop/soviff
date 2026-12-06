@@ -1,6 +1,6 @@
 import { msg } from "../../shared/i18n/use-translate";
 import type { ReactElement } from "react";
-import { Copy, ExternalLink, Eye, File, FolderOpen, Pencil, FileX } from "lucide-react";
+import { Copy, ExternalLink, Eye, File, FolderOpen, Pencil, FileX, Trash2, Undo2 } from "lucide-react";
 import { osPlatform } from "../../app/platform";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { api } from "../../shared/api/client";
@@ -20,8 +20,10 @@ type Props = {
   repo: string;
   path: string;
   deleted: boolean;
+  untracked?: boolean;
   onView: () => void;
   onReveal: (path: string) => void;
+  onDiscard?: () => void;
   onResolve?: () => void;
   keepFile?: boolean;
   onKeepDeletion?: () => void;
@@ -34,8 +36,10 @@ export function ChangedFileMenu({
   repo,
   path,
   deleted,
+  untracked,
   onView,
   onReveal,
+  onDiscard,
   onResolve,
   keepFile,
   onKeepDeletion,
@@ -81,6 +85,12 @@ export function ChangedFileMenu({
         {onKeepDeletion && (
           <ContextMenuItem onSelect={onKeepDeletion}>
             <FileX />{msg("Keep deletion")}</ContextMenuItem>
+        )}
+        {onDiscard && (
+          <ContextMenuItem variant="destructive" onSelect={onDiscard}>
+            {untracked ? <Trash2 /> : <Undo2 />}
+            {untracked ? msg("Delete untracked file") : deleted ? msg("Restore file") : msg("Discard changes")}
+          </ContextMenuItem>
         )}
         <ContextMenuSeparator />
         <ContextMenuItem onSelect={() => copy(absolutePath)}>

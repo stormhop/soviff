@@ -236,7 +236,7 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
                 {staged ? msg("Unstage file") : msg("Stage file")}
               </DropdownMenuItem>
               {!staged && (
-                <DropdownMenuItem onSelect={() => void act("discard")}>
+                <DropdownMenuItem variant="destructive" onSelect={() => void act("discard")}>
                   <Undo2 />{msg("Discard changes")}</DropdownMenuItem>
               )}
               {!gitlink && !read.data?.modified.binary && (

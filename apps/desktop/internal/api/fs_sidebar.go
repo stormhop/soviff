@@ -15,6 +15,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -22,6 +24,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -103,10 +107,106 @@ func explorerList(ctx context.Context, root *os.Root, dir string) ([]explorerEnt
 	return rows, nil
 }
 
+const maxSearchMatches = 2000
+
 type fileMatch struct {
-	Path string `json:"path"`
-	Line int    `json:"line"`
-	Text string `json:"text"`
+	Path   string `json:"path"`
+	Line   int    `json:"line"`
+	Text   string `json:"text"`
+	Start  int    `json:"start,omitempty"`
+	End    int    `json:"end,omitempty"`
+	Column int    `json:"column,omitempty"`
+}
+
+type fileSearchResult struct {
+	Matches   []fileMatch `json:"matches"`
+	Truncated bool        `json:"truncated"`
+}
+
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		n += utf16.RuneLen(r)
+	}
+	return n
+}
+
+func buildMatchSnippet(raw string, byteStart, byteEnd int) (string, int, int, int) {
+	line := strings.TrimRight(raw, "\r\n")
+	if byteStart < 0 {
+		byteStart = 0
+	}
+	if byteEnd < byteStart {
+		byteEnd = byteStart
+	}
+	if byteStart > len(line) {
+		byteStart = len(line)
+	}
+	if byteEnd > len(line) {
+		byteEnd = len(line)
+	}
+	column := utf8.RuneCountInString(line[:byteStart]) + 1
+
+	trimmedLeft := strings.TrimLeftFunc(line, unicode.IsSpace)
+	leadBytes := len(line) - len(trimmedLeft)
+	if leadBytes > byteStart {
+		leadBytes = byteStart
+	}
+	trimmed := strings.TrimRightFunc(line[leadBytes:], unicode.IsSpace)
+	adjStart := byteStart - leadBytes
+	adjEnd := byteEnd - leadBytes
+	if adjEnd > len(trimmed) {
+		trimmed = line[leadBytes:byteEnd]
+	}
+
+	runes := []rune(trimmed)
+	matchStart := utf8.RuneCountInString(trimmed[:adjStart])
+	matchEnd := utf8.RuneCountInString(trimmed[:adjEnd])
+
+	const (
+		beforeContext = 24
+		afterContext  = 80
+		maxMatchRunes = 120
+	)
+	winStart := 0
+	prefix := ""
+	if matchStart > beforeContext {
+		winStart = matchStart - beforeContext
+		prefix = "..."
+	}
+	effectiveEnd := min(matchEnd, matchStart+maxMatchRunes)
+	winEnd := len(runes)
+	suffix := ""
+	if effectiveEnd+afterContext < winEnd {
+		winEnd = effectiveEnd + afterContext
+		suffix = "..."
+	}
+
+	snippet := prefix + string(runes[winStart:winEnd]) + suffix
+	startUTF16 := utf16Len(prefix) + utf16Len(string(runes[winStart:matchStart]))
+	endUTF16 := startUTF16 + utf16Len(string(runes[matchStart:min(matchEnd, winEnd)]))
+	return snippet, startUTF16, endUTF16, column
+}
+
+func compileFallbackMatcher(query string, opts fileSearchOptions) *regexp.Regexp {
+	if query == "" {
+		return nil
+	}
+	pattern := query
+	if !opts.Regex {
+		pattern = regexp.QuoteMeta(pattern)
+	}
+	if opts.WholeWord {
+		pattern = `\b(?:` + pattern + `)\b`
+	}
+	if !opts.CaseSensitive {
+		pattern = "(?i)" + pattern
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil
+	}
+	return re
 }
 
 type fileSearchOptions struct {
@@ -191,6 +291,7 @@ func grepFiles(ctx context.Context, root, dir, query string, opts fileSearchOpti
 	}
 	rows := []fileMatch{}
 	include, exclude := searchPatterns(opts.Include), searchPatterns(opts.Exclude)
+	matcher := compileFallbackMatcher(query, opts)
 	for _, line := range strings.Split(string(out), "\n") {
 		separator := ":"
 		if gitRepo {
@@ -210,9 +311,24 @@ func grepFiles(ctx context.Context, root, dir, query string, opts fileSearchOpti
 		if (len(include) != 0 && !slices.ContainsFunc(include, matches)) || slices.ContainsFunc(exclude, matches) {
 			continue
 		}
-		snippet := []rune(strings.TrimSpace(text))
-		rows = append(rows, fileMatch{filepath.Clean(strings.TrimPrefix(path, "./")), n, string(snippet[:min(len(snippet), 512)])})
-		if len(rows) >= 300 {
+		cleanPath := filepath.Clean(strings.TrimPrefix(path, "./"))
+		var spans [][]int
+		if matcher != nil {
+			spans = matcher.FindAllStringIndex(text, -1)
+		}
+		if len(spans) == 0 {
+			snippet := []rune(strings.TrimSpace(text))
+			rows = append(rows, fileMatch{Path: cleanPath, Line: n, Text: string(snippet[:min(len(snippet), 512)])})
+		} else {
+			for _, span := range spans {
+				snippet, start, end, col := buildMatchSnippet(text, span[0], span[1])
+				rows = append(rows, fileMatch{Path: cleanPath, Line: n, Text: snippet, Start: start, End: end, Column: col})
+				if len(rows) > maxSearchMatches {
+					break
+				}
+			}
+		}
+		if len(rows) > maxSearchMatches {
 			break
 		}
 	}
@@ -256,12 +372,27 @@ func searchFiles(ctx context.Context, root, dir, query string, opts fileSearchOp
 			Data struct {
 				Path, Lines struct{ Text string }
 				Line        int `json:"line_number"`
+				Submatches  []struct {
+					Start int `json:"start"`
+					End   int `json:"end"`
+				} `json:"submatches"`
 			}
 		}
 		if json.Unmarshal(lines.Bytes(), &v) == nil && v.Type == "match" {
-			snippet := []rune(strings.TrimSpace(v.Data.Lines.Text))
-			rows = append(rows, fileMatch{filepath.Clean(v.Data.Path.Text), v.Data.Line, string(snippet[:min(len(snippet), 512)])})
-			if len(rows) >= 300 {
+			cleanPath := filepath.Clean(v.Data.Path.Text)
+			if len(v.Data.Submatches) == 0 {
+				snippet := []rune(strings.TrimSpace(v.Data.Lines.Text))
+				rows = append(rows, fileMatch{Path: cleanPath, Line: v.Data.Line, Text: string(snippet[:min(len(snippet), 512)])})
+			} else {
+				for _, sm := range v.Data.Submatches {
+					snippet, start, end, col := buildMatchSnippet(v.Data.Lines.Text, sm.Start, sm.End)
+					rows = append(rows, fileMatch{Path: cleanPath, Line: v.Data.Line, Text: snippet, Start: start, End: end, Column: col})
+					if len(rows) > maxSearchMatches {
+						break
+					}
+				}
+			}
+			if len(rows) > maxSearchMatches {
 				cancel()
 				cmd.Wait()
 				return rows, nil
@@ -408,6 +539,18 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 	if route == "sessions/import" {
 		return a.importAgentSession(w, r.Path, r.ImportIntoCurrent)
 	}
+	if route == "sessions/delete" {
+		if strings.TrimSpace(r.Path) == "" {
+			return nil, errors.New("Choose a session to delete")
+		}
+		scanner, err := a.sessionScanner()
+		if err != nil {
+			return nil, err
+		}
+		return true, scanner.Delete(r.Path, func(target string) error {
+			return trashLocalPath(ctx, target)
+		})
+	}
 	if route == "ports/open" {
 		port, e := strconv.ParseUint(r.Text, 10, 16)
 		if e != nil || port == 0 {
@@ -458,7 +601,15 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		if err = sidebarPath(root, dir, true); err != nil {
 			return nil, err
 		}
-		return searchFiles(ctx, w.Path, dir, r.Search, r.FileSearch)
+		rows, err := searchFiles(ctx, w.Path, dir, r.Search, r.FileSearch)
+		if err != nil {
+			return nil, err
+		}
+		truncated := len(rows) > maxSearchMatches
+		if truncated {
+			rows = rows[:maxSearchMatches]
+		}
+		return fileSearchResult{Matches: rows, Truncated: truncated}, nil
 	}
 	if err = sidebarPath(root, r.Path, false); err != nil {
 		return nil, err
@@ -577,11 +728,18 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		}
 		return true, closeErr
 	case "fs/trash":
-		return true, exec.CommandContext(ctx, "osascript", "-l", "JavaScript", "-e", `ObjC.import('Foundation'); function run(argv){const error=Ref();if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(argv[0]),null,error))throw Error(ObjC.unwrap(error[0].localizedDescription))}`, filepath.Join(w.Path, r.Path)).Run()
+		return true, trashLocalPath(ctx, filepath.Join(w.Path, r.Path))
 	case "fs/reveal":
 		return true, openLocalFile(w.Path, r.Path, "finder")
 	}
 	return nil, errors.New("Unknown workspace action")
+}
+
+func trashLocalPath(ctx context.Context, path string) error {
+	if runtime.GOOS == "darwin" {
+		return exec.CommandContext(ctx, "osascript", "-l", "JavaScript", "-e", `ObjC.import('Foundation'); function run(argv){const error=Ref();if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(argv[0]),null,error))throw Error(ObjC.unwrap(error[0].localizedDescription))}`, path).Run()
+	}
+	return os.RemoveAll(path)
 }
 
 func (a *API) importFile(r *http.Request) error {

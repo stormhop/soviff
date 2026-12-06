@@ -1,6 +1,5 @@
-import { currentLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
-import { useId, useState, type ReactNode } from "react";
+import { memo, useId, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Check,
@@ -66,7 +65,232 @@ const sectionLabel =
   "flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground";
 const detailButton = "h-7 shrink-0 px-2.5 text-[11px]";
 
-export function SessionHistoryRow({
+function SessionHistoryDetails({
+  detailsId,
+  ws,
+  row,
+  raw,
+  id,
+  busy,
+  missing,
+  canResume,
+  resumeLabel,
+  resume,
+  onResumeInTerminal,
+  onResumeInNewChat,
+  providers,
+  onHandoff,
+  onOpenLog,
+  worktreeLine,
+  folderWorkspace,
+  statusBadge,
+  worktreeName,
+  copy,
+}: {
+  detailsId: string;
+  ws: string;
+  row: Row;
+  raw?: Extract<Row, { kind: "agent" }>["session"];
+  id: string;
+  busy: boolean;
+  missing: boolean;
+  canResume: boolean;
+  resumeLabel: string;
+  resume: () => void;
+  onResumeInTerminal?: () => void;
+  onResumeInNewChat?: () => void;
+  providers: { id: string; name: string }[];
+  onHandoff: (provider: string) => void;
+  onOpenLog: () => void;
+  worktreeLine: boolean;
+  folderWorkspace: boolean;
+  statusBadge: string;
+  worktreeName: string;
+  copy: (value: string, label: string) => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [handoffOpen, setHandoffOpen] = useState(false);
+  const preview = useQuery({
+    queryKey: ["session-preview", ws, row.key, row.when],
+    queryFn: ({ signal }) =>
+      api<Preview>("sessions/preview", { workspaceId: ws, ...(raw ? { path: raw.path } : { id }) }, signal),
+    enabled: row.hasMessages,
+    staleTime: 60_000,
+  });
+  const firstPrompt = preview.data?.firstPrompt || row.preview;
+  const turns = preview.data?.messages ?? [];
+  return (
+    <div
+      id={detailsId}
+      data-session-details=""
+      className="mt-2 min-w-0 cursor-default overflow-hidden rounded-lg border border-sidebar-border/80 bg-background/50 shadow-xs"
+      role="region"
+      aria-label={msg("Session details")}
+    >
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-sidebar-border/80 bg-sidebar-accent/15 px-3 py-2">
+        <Button size="xs" className={detailButton} disabled={busy || !canResume} onClick={resume}>
+          <Play className="size-3.5" />
+          {resumeLabel}
+        </Button>
+        {onResumeInTerminal && (
+          <Button
+            size="xs"
+            variant="secondary"
+            className={detailButton}
+            disabled={busy}
+            onClick={onResumeInTerminal}
+          >
+            <SquareTerminal className="size-3.5" />{msg("Resume in New Terminal")}</Button>
+        )}
+        {onResumeInNewChat && (
+          <Button
+            size="xs"
+            variant="secondary"
+            className={detailButton}
+            disabled={busy || !row.hasMessages}
+            onClick={onResumeInNewChat}
+          >
+            <MessageSquarePlus className="size-3.5" />{msg("Resume in New Chat")}</Button>
+        )}
+        {providers.length > 0 && (
+          <Menu.DropdownMenu open={handoffOpen} onOpenChange={setHandoffOpen}>
+            <Menu.DropdownMenuTrigger asChild>
+              <Button
+                size="xs"
+                variant="secondary"
+                className={detailButton}
+                disabled={busy || missing || !row.hasMessages}
+              >
+                <MessageSquarePlus className="size-3.5" />{msg("Hand off to agent")}</Button>
+            </Menu.DropdownMenuTrigger>
+            {handoffOpen && (
+              <Menu.DropdownMenuContent align="start">
+                {providers.map((p) => (
+                  <Menu.DropdownMenuItem key={p.id} onSelect={() => onHandoff(p.id)}>
+                    {p.name}
+                  </Menu.DropdownMenuItem>
+                ))}
+              </Menu.DropdownMenuContent>
+            )}
+          </Menu.DropdownMenu>
+        )}
+        {row.hasMessages && (
+          <Button
+            size="xs"
+            variant="ghost"
+            className={detailButton + " text-muted-foreground"}
+            onClick={onOpenLog}
+          >
+            <FileJson className="size-3.5" />{msg("View Log")}</Button>
+        )}
+      </div>
+      <div className="min-w-0 space-y-3 p-3">
+        {row.hasMessages ? (
+          <>
+            <section className="space-y-1.5">
+              <div className={sectionLabel}>
+                <TextCursorInput className="size-3 text-muted-foreground/80" />
+                <span>{msg("First prompt")}</span>
+              </div>
+              <div className="rounded-md border border-border/70 bg-foreground/[0.04] px-2.5 py-2">
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">{msg("You")}</span>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    className="h-6 shrink-0 gap-1 px-1.5 text-[10px] text-muted-foreground"
+                    disabled={!firstPrompt}
+                    aria-label={msg("Copy first prompt")}
+                    onClick={() => {
+                      copy(firstPrompt, msg("First prompt"));
+                      setCopied(true);
+                      window.setTimeout(() => setCopied(false), 1500);
+                    }}
+                  >
+                    {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+                    {copied ? msg("Copied") : msg("Copy")}
+                  </Button>
+                </div>
+                <p className="scrollbar-sleek max-h-48 select-text overflow-y-auto whitespace-pre-wrap text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]">
+                  {firstPrompt || (preview.isLoading ? msg("Loading first prompt…") : msg("No first prompt available"))}
+                </p>
+              </div>
+            </section>
+            <section className="space-y-1.5">
+              <div className={sectionLabel}>
+                <MessageSquare className="size-3 text-muted-foreground/80" />
+                <span>{msg("Latest turns")}</span>
+              </div>
+              {turns.length ? (
+                <div className="space-y-1.5">
+                  {turns.map((message, index) => (
+                    <div
+                      key={index}
+                      className={
+                        message.role.toLowerCase() === "user"
+                          ? "rounded-md border border-border/70 bg-foreground/[0.04] px-2.5 py-2"
+                          : "rounded-md border border-sidebar-border/70 bg-sidebar-accent/25 px-2.5 py-2"
+                      }
+                    >
+                      <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+                        {roleLabel(message.role)}
+                      </div>
+                      <p className="line-clamp-4 select-text text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]">
+                        {message.text}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              ) : preview.error ? (
+                <p role="alert" className="text-[11px] text-destructive [overflow-wrap:anywhere]">
+                  {preview.error.message}
+                </p>
+              ) : (
+                <div className="rounded-md border border-dashed border-sidebar-border/80 px-2.5 py-2 text-[11px] leading-4 text-muted-foreground">
+                  {preview.isLoading ? msg("Loading…") : msg("No conversation preview available")}
+                </div>
+              )}
+            </section>
+          </>
+        ) : (
+          <div className="rounded-md border border-dashed border-sidebar-border/80 px-2.5 py-2 text-[11px] leading-4 text-muted-foreground">{msg("No conversation preview available")}</div>
+        )}
+        {worktreeLine && (
+          <section className="space-y-1.5">
+            <div className={sectionLabel}>
+              {folderWorkspace ? (
+                <Folder className="size-3 text-muted-foreground/80" />
+              ) : (
+                <FolderGit2 className="size-3 text-muted-foreground/80" />
+              )}
+              <span>{folderWorkspace ? msg("Folder") : msg("Worktree")}</span>
+            </div>
+            <div className="grid min-w-0 gap-1 text-[11px] leading-4">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                {statusBadge && (
+                  <>
+                    <span className="shrink-0 text-[10px] font-medium uppercase tracking-[0.04em] text-muted-foreground">
+                      {statusBadge}
+                    </span>
+                    <span className="shrink-0 text-muted-foreground/45">·</span>
+                  </>
+                )}
+                <span className="min-w-0 text-[12px] font-medium leading-4 text-foreground">{worktreeName}</span>
+              </div>
+              <Hint label={row.folder}>
+                <div className="min-w-0 truncate font-mono text-[11px] leading-4 text-muted-foreground">
+                  {row.folder.replace(/^\/Users\/[^/]+/, "~")}
+                </div>
+              </Hint>
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export const SessionHistoryRow = memo(function SessionHistoryRow({
   ws,
   row,
   scope,
@@ -92,19 +316,14 @@ export function SessionHistoryRow({
 }: Props) {
   const detailsId = useId();
   const [reading, setReading] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [handoffOpen, setHandoffOpen] = useState(false);
   const raw = row.kind === "agent" ? row.session : undefined;
   const id = row.kind === "chat" ? row.id : row.session.id;
   const model = raw ? raw.model : row.meta;
   const missing = row.kind === "chat" && !row.workspaceId;
   const canResume = !missing && (!raw || Boolean(raw.messages || raw.chatId));
-  const preview = useQuery({
-    queryKey: ["session-preview", ws, row.key, row.when],
-    queryFn: ({ signal }) =>
-      api<Preview>("sessions/preview", { workspaceId: ws, ...(raw ? { path: raw.path } : { id }) }, signal),
-    enabled: expanded && row.hasMessages,
-    staleTime: 60_000,
-  });
   const latest = splitLatest(row.latestMessage || row.preview);
   const folderWorkspace = workspace?.kind === "folder";
   const resumeLabel = folderWorkspace ? msg("Resume in Folder") : msg("Resume in Worktree");
@@ -123,20 +342,20 @@ export function SessionHistoryRow({
           ? msg("No worktree")
           : "";
   const worktreeName = workspace?.branch || workspace?.displayName || row.folder.split(/[\\/]/).filter(Boolean).at(-1) || row.folder;
-  const firstPrompt = preview.data?.firstPrompt || row.preview;
-  const turns = preview.data?.messages ?? [];
   const resume = () => (canResume ? onOpen() : undefined);
   const handoffMenu = (trigger: ReactNode) =>
     providers.length > 0 ? (
-      <Menu.DropdownMenu>
+      <Menu.DropdownMenu open={handoffOpen} onOpenChange={setHandoffOpen}>
         <Menu.DropdownMenuTrigger asChild>{trigger}</Menu.DropdownMenuTrigger>
-        <Menu.DropdownMenuContent align="start">
-          {providers.map((p) => (
-            <Menu.DropdownMenuItem key={p.id} onSelect={() => onHandoff(p.id)}>
-              {p.name}
-            </Menu.DropdownMenuItem>
-          ))}
-        </Menu.DropdownMenuContent>
+        {handoffOpen && (
+          <Menu.DropdownMenuContent align="start">
+            {providers.map((p) => (
+              <Menu.DropdownMenuItem key={p.id} onSelect={() => onHandoff(p.id)}>
+                {p.name}
+              </Menu.DropdownMenuItem>
+            ))}
+          </Menu.DropdownMenuContent>
+        )}
       </Menu.DropdownMenu>
     ) : null;
 
@@ -213,7 +432,7 @@ export function SessionHistoryRow({
   }
 
   return (
-    <Context.ContextMenu>
+    <Context.ContextMenu onOpenChange={setContextOpen}>
       <Context.ContextMenuTrigger asChild>
         <div
           className={
@@ -253,28 +472,24 @@ export function SessionHistoryRow({
             <div className="flex shrink-0 items-center gap-1">
               <div className={hoverGroup}>
                 {originalPane && onJumpToPane && (
-                  <Hint label={msg("Jump to Original Pane")}>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={msg("Open original ") + row.title}
-                      onClick={onJumpToPane}
-                    >
-                      <LocateFixed className="size-3.5" />
-                    </Button>
-                  </Hint>
-                )}
-                <Hint label={resumeLabel}>
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    aria-label={resumeLabel + ": " + row.title}
-                    disabled={busy || !canResume}
-                    onClick={resume}
+                    aria-label={msg("Open original ") + row.title}
+                    onClick={onJumpToPane}
                   >
-                    <Play className="size-3.5" />
+                    <LocateFixed className="size-3.5" />
                   </Button>
-                </Hint>
+                )}
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={resumeLabel + ": " + row.title}
+                  disabled={busy || !canResume}
+                  onClick={resume}
+                >
+                  <Play className="size-3.5" />
+                </Button>
                 {handoffMenu(
                   <Button
                     variant="ghost"
@@ -286,27 +501,23 @@ export function SessionHistoryRow({
                   </Button>,
                 )}
               </div>
-              <Hint label={expanded ? msg("Hide session details") : msg("Show session details")}>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={agentLabel + msg(" session details")}
-                  aria-controls={detailsId}
-                  aria-expanded={expanded}
-                  onClick={onToggle}
-                >
-                  <ChevronDown className={"size-3.5 transition-transform" + (expanded ? " rotate-180" : "")} />
-                </Button>
-              </Hint>
-              <Menu.DropdownMenu>
-                <Hint label={msg("More Actions")}>
-                  <Menu.DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon-xs" aria-label={msg("Actions for ") + row.title}>
-                      <MoreHorizontal className="size-3.5" />
-                    </Button>
-                  </Menu.DropdownMenuTrigger>
-                </Hint>
-                <Menu.DropdownMenuContent align="end">{actions(false)}</Menu.DropdownMenuContent>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={agentLabel + msg(" session details")}
+                aria-controls={detailsId}
+                aria-expanded={expanded}
+                onClick={onToggle}
+              >
+                <ChevronDown className={"size-3.5 transition-transform" + (expanded ? " rotate-180" : "")} />
+              </Button>
+              <Menu.DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
+                <Menu.DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon-xs" aria-label={msg("Actions for ") + row.title}>
+                    <MoreHorizontal className="size-3.5" />
+                  </Button>
+                </Menu.DropdownMenuTrigger>
+                {moreOpen && <Menu.DropdownMenuContent align="end">{actions(false)}</Menu.DropdownMenuContent>}
               </Menu.DropdownMenu>
             </div>
           </div>
@@ -335,11 +546,9 @@ export function SessionHistoryRow({
               <span className="shrink-0 whitespace-nowrap">{agentLabel}</span>
               {raw && <span className="shrink-0 tabular-nums">{msg("Messages: ")}{raw.messages}</span>}
               <span className="shrink-0 text-muted-foreground/55">·</span>
-              <Hint label={new Date(row.when).toLocaleString(currentLanguage())}>
-                <time className="shrink-0 tabular-nums" dateTime={row.when}>
-                  {age}
-                </time>
-              </Hint>
+              <time className="shrink-0 tabular-nums" dateTime={row.when}>
+                {age}
+              </time>
               {model && (
                 <>
                   <span className="shrink-0 text-muted-foreground/55">·</span>
@@ -354,174 +563,40 @@ export function SessionHistoryRow({
                     {statusBadge}
                   </span>
                 )}
-                <Hint label={row.folder}>
-                  <span className="inline-flex h-5 min-w-0 max-w-full items-center gap-1 rounded-md border border-border/70 bg-background px-1.5 text-[11px] font-medium text-foreground">
-                    {project && <ProjectBadge project={project} className="size-3.5 rounded-[3px] text-[8px]" />}
-                    <span className="min-w-0 truncate">{worktreeName}</span>
-                  </span>
-                </Hint>
+                <span className="inline-flex h-5 min-w-0 max-w-full items-center gap-1 rounded-md border border-border/70 bg-background px-1.5 text-[11px] font-medium text-foreground">
+                  {project && <ProjectBadge project={project} className="size-3.5 rounded-[3px] text-[8px]" />}
+                  <span className="min-w-0 truncate">{worktreeName}</span>
+                </span>
               </div>
             )}
           </div>
           {expanded && (
-            <div
-              id={detailsId}
-              data-session-details=""
-              className="mt-2 min-w-0 cursor-default overflow-hidden rounded-lg border border-sidebar-border/80 bg-background/50 shadow-xs"
-              role="region"
-              aria-label={msg("Session details")}
-            >
-              <div className="flex flex-wrap items-center gap-1.5 border-b border-sidebar-border/80 bg-sidebar-accent/15 px-3 py-2">
-                <Button size="xs" className={detailButton} disabled={busy || !canResume} onClick={resume}>
-                  <Play className="size-3.5" />
-                  {resumeLabel}
-                </Button>
-                {onResumeInTerminal && (
-                  <Button
-                    size="xs"
-                    variant="secondary"
-                    className={detailButton}
-                    disabled={busy}
-                    onClick={onResumeInTerminal}
-                  >
-                    <SquareTerminal className="size-3.5" />{msg("Resume in New Terminal")}</Button>
-                )}
-                {onResumeInNewChat && (
-                  <Button
-                    size="xs"
-                    variant="secondary"
-                    className={detailButton}
-                    disabled={busy || !row.hasMessages}
-                    onClick={onResumeInNewChat}
-                  >
-                    <MessageSquarePlus className="size-3.5" />{msg("Resume in New Chat")}</Button>
-                )}
-                {handoffMenu(
-                  <Button
-                    size="xs"
-                    variant="secondary"
-                    className={detailButton}
-                    disabled={busy || missing || !row.hasMessages}
-                  >
-                    <MessageSquarePlus className="size-3.5" />{msg("Hand off to agent")}</Button>,
-                )}
-                {row.hasMessages && (
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    className={detailButton + " text-muted-foreground"}
-                    onClick={() => setReading(true)}
-                  >
-                    <FileJson className="size-3.5" />{msg("View Log")}</Button>
-                )}
-              </div>
-              <div className="min-w-0 space-y-3 p-3">
-                {row.hasMessages ? (
-                  <>
-                    <section className="space-y-1.5">
-                      <div className={sectionLabel}>
-                        <TextCursorInput className="size-3 text-muted-foreground/80" />
-                        <span>{msg("First prompt")}</span>
-                      </div>
-                      <div className="rounded-md border border-border/70 bg-foreground/[0.04] px-2.5 py-2">
-                        <div className="mb-1 flex items-center justify-between gap-2">
-                          <span className="text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">{msg("You")}</span>
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            className="h-6 shrink-0 gap-1 px-1.5 text-[10px] text-muted-foreground"
-                            disabled={!firstPrompt}
-                            aria-label={msg("Copy first prompt")}
-                            onClick={() => {
-                              copy(firstPrompt, "First prompt");
-                              setCopied(true);
-                              window.setTimeout(() => setCopied(false), 1500);
-                            }}
-                          >
-                            {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-                            {copied ? msg("Copied") : msg("Copy")}
-                          </Button>
-                        </div>
-                        <p className="scrollbar-sleek max-h-48 select-text overflow-y-auto whitespace-pre-wrap text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]">
-                          {firstPrompt || (preview.isLoading ? msg("Loading first prompt…") : msg("No first prompt available"))}
-                        </p>
-                      </div>
-                    </section>
-                    <section className="space-y-1.5">
-                      <div className={sectionLabel}>
-                        <MessageSquare className="size-3 text-muted-foreground/80" />
-                        <span>{msg("Latest turns")}</span>
-                      </div>
-                      {turns.length ? (
-                        <div className="space-y-1.5">
-                          {turns.map((message, index) => (
-                            <div
-                              key={index}
-                              className={
-                                message.role.toLowerCase() === "user"
-                                  ? "rounded-md border border-border/70 bg-foreground/[0.04] px-2.5 py-2"
-                                  : "rounded-md border border-sidebar-border/70 bg-sidebar-accent/25 px-2.5 py-2"
-                              }
-                            >
-                              <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-                                {roleLabel(message.role)}
-                              </div>
-                              <p className="line-clamp-4 select-text text-[12px] leading-[1.35] text-foreground/90 [overflow-wrap:anywhere]">
-                                {message.text}
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-                      ) : preview.error ? (
-                        <p role="alert" className="text-[11px] text-destructive [overflow-wrap:anywhere]">
-                          {preview.error.message}
-                        </p>
-                      ) : (
-                        <div className="rounded-md border border-dashed border-sidebar-border/80 px-2.5 py-2 text-[11px] leading-4 text-muted-foreground">
-                          {preview.isLoading ? msg("Loading…") : msg("No conversation preview available")}
-                        </div>
-                      )}
-                    </section>
-                  </>
-                ) : (
-                  <div className="rounded-md border border-dashed border-sidebar-border/80 px-2.5 py-2 text-[11px] leading-4 text-muted-foreground">{msg("No conversation preview available")}</div>
-                )}
-                {worktreeLine && (
-                  <section className="space-y-1.5">
-                    <div className={sectionLabel}>
-                      {folderWorkspace ? (
-                        <Folder className="size-3 text-muted-foreground/80" />
-                      ) : (
-                        <FolderGit2 className="size-3 text-muted-foreground/80" />
-                      )}
-                      <span>{folderWorkspace ? msg("Folder") : msg("Worktree")}</span>
-                    </div>
-                    <div className="grid min-w-0 gap-1 text-[11px] leading-4">
-                      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                        {statusBadge && (
-                          <>
-                            <span className="shrink-0 text-[10px] font-medium uppercase tracking-[0.04em] text-muted-foreground">
-                              {statusBadge}
-                            </span>
-                            <span className="shrink-0 text-muted-foreground/45">·</span>
-                          </>
-                        )}
-                        <span className="min-w-0 text-[12px] font-medium leading-4 text-foreground">{worktreeName}</span>
-                      </div>
-                      <Hint label={row.folder}>
-                        <div className="min-w-0 truncate font-mono text-[11px] leading-4 text-muted-foreground">
-                          {row.folder.replace(/^\/Users\/[^/]+/, "~")}
-                        </div>
-                      </Hint>
-                    </div>
-                  </section>
-                )}
-              </div>
-            </div>
+            <SessionHistoryDetails
+              detailsId={detailsId}
+              ws={ws}
+              row={row}
+              raw={raw}
+              id={id}
+              busy={busy}
+              missing={missing}
+              canResume={canResume}
+              resumeLabel={resumeLabel}
+              resume={resume}
+              onResumeInTerminal={onResumeInTerminal}
+              onResumeInNewChat={onResumeInNewChat}
+              providers={providers}
+              onHandoff={onHandoff}
+              onOpenLog={() => setReading(true)}
+              worktreeLine={worktreeLine}
+              folderWorkspace={folderWorkspace}
+              statusBadge={statusBadge}
+              worktreeName={worktreeName}
+              copy={copy}
+            />
           )}
         </div>
       </Context.ContextMenuTrigger>
-      <Context.ContextMenuContent>{actions(true)}</Context.ContextMenuContent>
+      {contextOpen && <Context.ContextMenuContent>{actions(true)}</Context.ContextMenuContent>}
       {reading && (
         <SessionTranscript
           ws={ws}
@@ -534,7 +609,7 @@ export function SessionHistoryRow({
       )}
     </Context.ContextMenu>
   );
-}
+});
 
 function roleLabel(value: string) {
   const role = value.toLowerCase();

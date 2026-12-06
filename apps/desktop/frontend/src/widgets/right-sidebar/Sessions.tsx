@@ -10,7 +10,7 @@ import { openWorkspace } from "../sidebar/ui/WorkspaceMenu";
 import { LoaderCircle, Server } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "../../shared/ui/dropdown-menu";
 import { Button } from "../../shared/ui/button";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, History, Search, X } from "lucide-react";
 import { toast } from "sonner";
@@ -31,6 +31,7 @@ import { copyText } from "../../shared/lib/clipboard";
 import { wakeWorkspaces } from "../../shared/api/workspaces";
 
 type Scope = "workspace" | "project" | "all";
+const displayRowKey = (r: { key: string }) => r.key;
 type AgentSession = {
   id: string;
   agent: "codex" | "claude" | "antigravity";
@@ -132,7 +133,11 @@ export function Sessions({ ws }: { ws: string }) {
   const [scroll, setScroll] = useState<HTMLDivElement | null>(null);
   const [open, setOpen] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState<
+    | { kind: "chat"; id: string; title: string }
+    | { kind: "agent"; path: string; title: string; agent: string }
+    | null
+  >(null);
   const [confirmImport, setConfirmImport] = useState<AgentSession | null>(null);
   const [importError, setImportError] = useState("");
   const providers = useProvidersQuery();
@@ -417,26 +422,64 @@ export function Sessions({ ws }: { ws: string }) {
       setBusy(false);
     }
   }
-  function originalPaneOf(chatId?: string) {
-    if (!chatId) return undefined;
-    for (const [workspaceId, tabs] of Object.entries(tabsByWorktree))
-      if (tabs.some((tab) => tab.contentType === "agent-session" && tab.entityId === chatId)) return workspaceId;
-    return undefined;
-  }
-  async function remove(id: string) {
+  const openPaneByChatId = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const [workspaceId, tabs] of Object.entries(tabsByWorktree)) {
+      for (const tab of tabs) {
+        if (tab.contentType === "agent-session" && !map.has(tab.entityId)) {
+          map.set(tab.entityId, workspaceId);
+        }
+      }
+    }
+    return map;
+  }, [tabsByWorktree]);
+  const agentLabelById = useMemo(
+    () => new Map(agentChoices.map((choice) => [choice.id, choice.label])),
+    [agentChoices],
+  );
+  const providersByExcludedAgent = useMemo(() => {
+    const list = providers.data ?? [];
+    const byAgent = new Map<string, typeof list>();
+    for (const choice of agentChoices) {
+      byAgent.set(choice.id, list.filter((p) => agentKind(p) !== choice.id));
+    }
+    return byAgent;
+  }, [providers.data, agentChoices]);
+  async function remove(
+    target:
+      | { kind: "chat"; id: string; title: string }
+      | { kind: "agent"; path: string; title: string; agent: string },
+  ) {
+    setBusy(true);
     try {
-      await api("thread/delete", { id });
-      setConfirmDelete("");
-      void client.invalidateQueries({ queryKey: ["sessions"] });
+      if (target.kind === "chat") {
+        await api("thread/delete", { id: target.id });
+        void client.invalidateQueries({ queryKey: ["sessions"] });
+      } else {
+        await api("sessions/delete", { workspaceId: ws, path: target.path });
+        void client.invalidateQueries({ queryKey: ["agent-sessions"] });
+        void client.invalidateQueries({ queryKey: ["agent-sessions-scan"] });
+        void client.invalidateQueries({ queryKey: ["sessions"] });
+      }
+      setConfirmDelete(null);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
     }
   }
-  const copy = (text: string, label: string) =>
-    void copyText(text).then(
-      () => toast.success(label + " copied"),
-      () => toast.error(msg("Clipboard is unavailable")),
-    );
+  const copy = useCallback(
+    (text: string, label: string) =>
+      void copyText(text).then(
+        () => toast.success(msg("{{label}} copied", { label })),
+        () => toast.error(msg("Clipboard is unavailable")),
+      ),
+    [],
+  );
+  const estimateDisplayRowHeight = useCallback(
+    (r: (typeof display)[number]) => (r.kind === "group" ? 32 : scope === "workspace" ? 98 : 118),
+    [scope],
+  );
   const loading = chats.isLoading || agents.isLoading;
   const { refresh, refreshing } = useRefresh(() => Promise.all([chats.refetch(), agents.refetch()]), chats.isFetching || agents.isFetching);
   return (
@@ -483,14 +526,14 @@ export function Sessions({ ws }: { ws: string }) {
           </div>
         </div>
         <div
-          className="mt-2 flex h-7 w-full rounded-md border border-sidebar-border bg-sidebar-accent/35 shadow-xs"
+          className="mt-2 flex h-7 w-full items-stretch gap-0.5 overflow-hidden rounded-md border border-sidebar-border bg-sidebar-accent/35 p-0.5 shadow-xs"
           role="group"
           aria-label={msg("Session scope")}
         >
           {scopes.map((s) => (
             <button
               key={s}
-              className="h-7 min-h-7 min-w-0 flex-1 basis-0 shrink truncate rounded-md border border-transparent bg-transparent px-2.5 text-[11px] font-medium leading-none text-foreground hover:bg-sidebar-accent aria-pressed:border-foreground/20 aria-pressed:bg-foreground/10 aria-pressed:shadow-xs aria-pressed:hover:bg-foreground/15"
+              className="h-full min-w-0 flex-auto truncate rounded-[4px] border border-transparent bg-transparent px-2 text-[11px] font-medium leading-none text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground aria-pressed:border-sidebar-border/80 aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-xs aria-pressed:hover:bg-background"
               aria-pressed={scope === s}
               onClick={() => {
                 if (s !== scope) {
@@ -543,11 +586,27 @@ export function Sessions({ ws }: { ws: string }) {
       <SessionScanStrip status={scan.data} active={agents.isFetching} />
       <SessionSort view={view} update={updateView} searching={!!query} count={filtered.length} />
       {confirmDelete && (
-        <div className="rs-banner error" role="alertdialog" aria-label={msg("Delete chat")}>
-          <span>{msg("Delete this chat? Its history cannot be restored.")}</span>
+        <div
+          className="rs-banner error"
+          role="alertdialog"
+          aria-label={confirmDelete.kind === "chat" ? msg("Delete chat") : msg("Delete session")}
+        >
+          <span>
+            {confirmDelete.kind === "chat"
+              ? msg("Delete this chat? Its history cannot be restored.")
+              : msg("Move this session to Trash? Its transcript file on disk will be removed.")}
+          </span>
           <div className="rs-line">
-            <button className="rs-btn danger" onClick={() => void remove(confirmDelete)}>{msg("Delete")}</button>
-            <button className="rs-btn" onClick={() => setConfirmDelete("")}>{msg("Cancel")}</button>
+            <button
+              className="rs-btn danger"
+              disabled={busy}
+              onClick={() => void remove(confirmDelete)}
+            >
+              {msg("Delete")}
+            </button>
+            <button className="rs-btn" disabled={busy} onClick={() => setConfirmDelete(null)}>
+              {msg("Cancel")}
+            </button>
           </div>
         </div>
       )}
@@ -583,9 +642,10 @@ export function Sessions({ ws }: { ws: string }) {
       <div className="rs-scroll" ref={setScroll}>
         <VirtualizedList
           rows={display}
-          getRowKey={(r) => r.key}
+          getRowKey={displayRowKey}
           scrollElement={scroll}
-          estimateRowHeightPx={98}
+          estimateRowHeight={estimateDisplayRowHeight}
+          overscan={5}
           renderRow={(r) =>
             r.kind === "group" ? (
               <button
@@ -622,7 +682,10 @@ export function Sessions({ ws }: { ws: string }) {
                       ? "archived"
                       : "active";
                 const chatId = r.kind === "chat" ? r.id : r.session.chatId;
-                const pane = originalPaneOf(chatId);
+                const pane = chatId ? openPaneByChatId.get(chatId) : undefined;
+                const rowProviders =
+                  providersByExcludedAgent.get(r.agent) ??
+                  (providers.data ?? []).filter((p) => agentKind(p) !== r.agent);
                 return (
                   <SessionHistoryRow
                     key={r.key}
@@ -632,12 +695,12 @@ export function Sessions({ ws }: { ws: string }) {
                     expanded={open === r.key}
                     busy={busy}
                     age={timeAgo(r.when)}
-                    agentLabel={agentChoices.find((choice) => choice.id === r.agent)?.label || r.agent}
+                    agentLabel={agentLabelById.get(r.agent) || r.agent}
                     project={projects[r.projectId]}
                     workspace={workspace}
                     status={status}
                     originalPane={!!pane}
-                    providers={(providers.data ?? []).filter((p) => agentKind(p) !== r.agent)}
+                    providers={rowProviders}
                     command={r.kind === "agent" ? resumeCommand(r.session) : undefined}
                     onToggle={() => setOpen((current) => (current === r.key ? "" : r.key))}
                     onOpen={() => {
@@ -652,7 +715,17 @@ export function Sessions({ ws }: { ws: string }) {
                     }}
                     onJumpToPane={pane && chatId ? () => void openChat(chatId, r.title, pane) : undefined}
                     onJumpToWorktree={workspace && !workspace.isArchived ? () => openWorkspace(workspace.id) : undefined}
-                    onDelete={r.kind === "chat" ? () => setConfirmDelete(r.id) : undefined}
+                    onDelete={
+                      r.kind === "chat"
+                        ? () => setConfirmDelete({ kind: "chat", id: r.id, title: r.title })
+                        : () =>
+                            setConfirmDelete({
+                              kind: "agent",
+                              path: r.session.path,
+                              title: r.title,
+                              agent: r.agent,
+                            })
+                    }
                     copy={copy}
                   />
                 );

@@ -151,6 +151,7 @@ export function SourceControl({
       operation?: string;
       snapshot?: ReturnType<typeof expected>;
       discards?: string[];
+      untracked?: boolean;
     } | null>(null);
   const post = <T,>(route: string, data: object = {}) =>
     api<T>("git/" + route, { repo, workspaceId: ws, ...data });
@@ -335,13 +336,14 @@ export function SourceControl({
   async function prepareDiscard(files: GitFile[]) {
     await run("Review discard", async () => {
       const discards = files.map((file) => file.path);
+      const untracked = files.length > 0 && files.every((file) => file.status === "?");
       const snapshot = expected();
       const hash = await post<string>("discard-selection", {
         ...snapshot,
         paths: discards,
         action: "preview",
       });
-      ask({ action: "Discard", discards, hash, snapshot });
+      ask({ action: "Discard", discards, hash, snapshot, untracked });
     });
   }
   async function act(a: string, path = "") {
@@ -368,7 +370,8 @@ export function SourceControl({
       case "Discard":
         return run(a, async () => {
           const preview = await post<{ hash: string }>("preview", { ...expected(), path, mode: "unstaged" });
-          ask({ action: "Discard", path, hash: preview.hash, snapshot: expected() });
+          const untracked = changes.some((file) => file.path === path && file.status === "?");
+          ask({ action: "Discard", path, hash: preview.hash, snapshot: expected(), untracked });
         });
       case "Fetch":
         return run(a, () => post("fetch"));
@@ -494,9 +497,9 @@ export function SourceControl({
   const showComposer =
     scope.kind !== "all" || !history.data || !!allFiles || (branchEntity && !branchFiles.data);
   const groups = (
-    prefs.sourceControlGroupOrder === "changes-first"
-      ? ["Conflicts", "Changes", "Staged Changes"]
-      : ["Conflicts", "Staged Changes", "Changes"]
+    prefs.sourceControlGroupOrder === "staged-first"
+      ? ["Conflicts", "Staged Changes", "Changes"]
+      : ["Conflicts", "Changes", "Staged Changes"]
   ) as ("Conflicts" | "Changes" | "Staged Changes")[];
 
   const noteCounts = new Map<string, number>();
@@ -538,14 +541,17 @@ export function SourceControl({
     const conflict = staged === false ? state.conflictFiles?.[f.path] : undefined;
     const resolvesDeletion = conflict?.missing || conflict?.kind === "UD" || conflict?.kind === "DU";
     const deleted = f.status === "D" || !!conflict?.missing;
+    const untracked = f.status === "?";
     return (
       <ChangedFileMenu
         workspaceId={ws}
         repo={repo}
         path={f.path}
         deleted={deleted}
+        untracked={untracked}
         onView={() => open(false)}
         onReveal={onReveal}
+        onDiscard={!busy && staged === false && !isConflict(f) ? () => void act("Discard", f.path) : undefined}
         onResolve={
           !busy && staged === false && isConflict(f) && !conflict?.missing
             ? () => void act("Stage", f.path)
@@ -629,13 +635,27 @@ export function SourceControl({
               </button>
             </Hint>
             {staged === false && !isConflict(f) && (
-              <Hint label={translate("Discard changes")}>
+              <Hint
+                label={
+                  untracked
+                    ? translate("Delete untracked file")
+                    : f.status === "D"
+                      ? translate("Restore file")
+                      : translate("Discard changes")
+                }
+              >
                 <button
-                  aria-label={translate("Discard ") + f.path}
+                  aria-label={
+                    (untracked
+                      ? translate("Delete ")
+                      : f.status === "D"
+                        ? translate("Restore ")
+                        : translate("Discard ")) + f.path
+                  }
                   disabled={!!busy}
                   onClick={() => void act("Discard", f.path)}
                 >
-                  <Undo2 />
+                  {untracked ? <Trash2 /> : <Undo2 />}
                 </button>
               </Hint>
             )}
@@ -800,7 +820,7 @@ export function SourceControl({
             ) : (
               createReview && (
                 <Button size="xs" className="h-6 shrink-0 px-2 text-[11px]" onClick={createReview}>
-                  {createLabel}
+                  {createLabel ? translate(createLabel) : undefined}
                 </Button>
               )
             )}
@@ -978,7 +998,7 @@ export function SourceControl({
                   {createReview && (
                     <>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={createReview}>{createLabel}</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={createReview}>{createLabel ? translate(createLabel) : undefined}</DropdownMenuItem>
                     </>
                   )}
                 </DropdownMenuContent>
@@ -1012,7 +1032,11 @@ export function SourceControl({
               {confirm.action === "Rebase"
                 ? translate("Rebase the current branch onto ") + confirm.path + "?"
                 : confirm.action === "Discard"
-                  ? translate("Discard changes in ") + fileCount(confirm.discards?.length ?? 1) + "?"
+                  ? confirm.untracked
+                    ? confirm.discards && confirm.discards.length > 1
+                      ? translate("Delete ") + fileCount(confirm.discards.length) + "?"
+                      : translate("Delete untracked file?")
+                    : translate("Discard changes in ") + fileCount(confirm.discards?.length ?? 1) + "?"
                   : confirm.action === "Keep deletion"
                     ? translate("Delete the working file and resolve this conflict?")
                     : confirm.action === "Amend"
@@ -1036,8 +1060,10 @@ export function SourceControl({
               <button className="rs-btn danger" disabled={!!busy} onClick={() => void confirmed()}>
                 {confirm.action === "Rebase"
                   ? translate("Rebase")
-                  : confirm.action === "Discard" || confirm.action === "Keep deletion"
-                    ? translate(confirm.action)
+                  : confirm.action === "Discard"
+                    ? translate(confirm.untracked ? "Delete" : "Discard")
+                    : confirm.action === "Keep deletion"
+                      ? translate(confirm.action)
                     : confirm.action === "Amend"
                       ? translate("Amend")
                       : confirm.action === "Abort"
@@ -1329,16 +1355,30 @@ export function SourceControl({
                       group === "Changes" ? (
                         <>
                           {!filterQuery && (
-                            <Hint label={translate("Discard all")}>
+                            <Hint
+                              label={
+                                changes.length > 0 && changes.every((file) => file.status === "?")
+                                  ? translate("Delete all untracked")
+                                  : translate("Discard all")
+                              }
+                            >
                               <Button
                                 variant="ghost"
                                 size="icon-xs"
                                 className="size-5"
-                                aria-label={translate("Discard all")}
+                                aria-label={
+                                  changes.length > 0 && changes.every((file) => file.status === "?")
+                                    ? translate("Delete all untracked")
+                                    : translate("Discard all")
+                                }
                                 disabled={!!busy}
                                 onClick={() => void prepareDiscard(changes)}
                               >
-                                <Undo2 className="size-3.5" />
+                                {changes.length > 0 && changes.every((file) => file.status === "?") ? (
+                                  <Trash2 className="size-3.5" />
+                                ) : (
+                                  <Undo2 className="size-3.5" />
+                                )}
                               </Button>
                             </Hint>
                           )}

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -232,6 +233,37 @@ func TestSidebarSearchOptions(t *testing.T) {
 			if _, err := search(t.Context(), root, ".", "[", opts); err == nil {
 				t.Fatal("invalid regex succeeded")
 			}
+		}
+	}
+}
+
+func TestSidebarContentSearchSubmatchesAndSnippet(t *testing.T) {
+	r := repo(t)
+	longPrefix := strings.Repeat("а", 40)
+	longSuffix := strings.Repeat("б", 100)
+	write(t, r, "ru.json", "  \"k\": \"добавьте папку в PATH\"\n"+longPrefix+"ав"+longSuffix+"\n")
+	for _, search := range []func(context.Context, string, string, string, fileSearchOptions) ([]fileMatch, error){grepFiles, searchFiles} {
+		rows, err := search(t.Context(), r, ".", "в", fileSearchOptions{})
+		if err != nil {
+			t.Fatalf("search failed: %v", err)
+		}
+		if len(rows) != 3 {
+			t.Fatalf("expected 3 submatches, got %+v", rows)
+		}
+		if rows[0].Line != 1 || rows[1].Line != 1 || rows[2].Line != 2 {
+			t.Fatalf("unexpected lines: %+v", rows)
+		}
+		for i, row := range rows {
+			runes := []rune(row.Text)
+			if row.Start < 0 || row.End <= row.Start || row.End > len(runes) {
+				t.Fatalf("row %d invalid span [%d:%d] for %q", i, row.Start, row.End, row.Text)
+			}
+			if got := string(runes[row.Start:row.End]); got != "в" {
+				t.Fatalf("row %d highlight = %q, want %q in %q", i, got, "в", row.Text)
+			}
+		}
+		if !strings.HasPrefix(rows[2].Text, "...") || !strings.HasSuffix(rows[2].Text, "...") {
+			t.Fatalf("expected windowed ellipsis for long line, got %q", rows[2].Text)
 		}
 	}
 }
