@@ -423,6 +423,45 @@ func TestGraphCommitDetails(t *testing.T) {
 	}
 }
 
+func TestStructuredGraphExcludesInternalRefsAndCreatesBranch(t *testing.T) {
+	repo := t.TempDir()
+	run(t, repo, "init", "-b", "main")
+	run(t, repo, "commit", "--allow-empty", "-m", "Root commit")
+	rootHash := run(t, repo, "rev-parse", "HEAD")
+	run(t, repo, "commit", "--allow-empty", "-m", "Tip commit", "-m", "Body details")
+	tipHash := run(t, repo, "rev-parse", "HEAD")
+	run(t, repo, "update-ref", "refs/hunklo/checkpoints/test-checkpoint", rootHash)
+	api := &API{}
+	got, err := api.sidebarGit(t.Context(), repo, "git/graph", Request{Action: "structured"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := got.(gitGraphPage)
+	if page.Head != tipHash || page.Branch != "main" || len(page.Commits) != 2 {
+		t.Fatal(page)
+	}
+	for _, c := range page.Commits {
+		for _, ref := range c.Refs {
+			if strings.Contains(ref.ID, "refs/hunklo/") || strings.Contains(ref.Name, "hunklo/") {
+				t.Fatalf("internal ref leaked: %+v", ref)
+			}
+		}
+	}
+	if _, err = api.sidebarGit(t.Context(), repo, "git/checkout", Request{
+		Action:     "create-at",
+		BranchName: "from-root",
+		Query:      Query{Head: rootHash},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if branch := run(t, repo, "branch", "--show-current"); branch != "from-root" {
+		t.Fatalf("expected from-root, got %q", branch)
+	}
+	if head := run(t, repo, "rev-parse", "HEAD"); head != rootHash {
+		t.Fatalf("expected HEAD %s, got %s", rootHash, head)
+	}
+}
+
 func TestSidebarUnstageAllBeforeFirstCommit(t *testing.T) {
 	r := t.TempDir()
 	run(t, r, "init", "-b", "main")
