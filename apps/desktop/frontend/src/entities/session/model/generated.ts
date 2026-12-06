@@ -332,6 +332,7 @@ export const EventCheckpointCreated: EventType = "checkpoint.created";
 export const EventSettingsUpdated: EventType = "settings.updated";
 export const EventAgentRuntimeUpdated: EventType = "agent.runtime.updated";
 export const EventRepoChanged: EventType = "repo.changed";
+export const EventPromptSuggestion: EventType = "prompt.suggestion";
 export interface ProviderCapabilities {
   modes: string[];
   effort?: string[];
@@ -520,6 +521,7 @@ export interface Checkpoint {
 }
 export interface ThreadSnapshot {
   queuedId?: string;
+  promptSuggestion?: string;
   thread: Thread;
   turns: Turn[];
   items: Item[];

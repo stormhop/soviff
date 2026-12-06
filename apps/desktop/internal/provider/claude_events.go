@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
 )
 
 type claudeUsage struct {
@@ -47,6 +48,7 @@ type claudeFrame struct {
 	UUID            string                      `json:"uuid"`
 	Type            string                      `json:"type"`
 	Subtype         string                      `json:"subtype"`
+	Suggestion      string                      `json:"suggestion"`
 	SessionID       string                      `json:"session_id"`
 	ParentToolUseID string                      `json:"parent_tool_use_id"`
 	Result          string                      `json:"result"`
@@ -586,6 +588,9 @@ func (t *claudeTurn) handle(f claudeFrame) (bool, error) {
 		if err := json.Unmarshal(f.Message, &message); err != nil {
 			return true, fmt.Errorf("invalid Claude %s message: %w", f.Type, err)
 		}
+		if f.Type == "assistant" && claudeLimitNotice(f, message) {
+			return false, nil
+		}
 		t.message(message)
 	case "error":
 		return true, claudeFrameError(f)
@@ -617,6 +622,22 @@ func (t *claudeTurn) handle(f claudeFrame) (bool, error) {
 		return true, nil
 	}
 	return false, nil
+}
+
+func claudeLimitNotice(f claudeFrame, m claudeMessage) bool {
+	if m.Model != "<synthetic>" && !strings.Contains(string(f.Error), "rate_limit") {
+		return false
+	}
+	var content []claudeBlock
+	if json.Unmarshal(m.Content, &content) != nil || len(content) == 0 {
+		return false
+	}
+	for _, b := range content {
+		if b.Type != "text" || orchestrator.ClassifyError(errors.New(b.Text), time.Now()).Code != "usage_limit" {
+			return false
+		}
+	}
+	return true
 }
 
 func claudeRetryReason(f claudeFrame) string {

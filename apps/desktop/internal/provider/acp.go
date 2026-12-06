@@ -19,6 +19,7 @@ import (
 
 	acp "github.com/coder/acp-go-sdk"
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
 )
 
 type ACPAdapter struct{}
@@ -45,6 +46,8 @@ type acpSession struct {
 	item        model.Item
 	text        strings.Builder
 	answer      strings.Builder
+	held        bool
+	limitNotice string
 	tools       map[acp.ToolCallId]*acpTool
 	permissions map[string]chan string
 	turnDone    chan struct{}
@@ -182,14 +185,13 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 		}
 		options, err := s.setConfigOption(ctx, s.modelOption, modelID)
 		if err != nil {
-			return err
+			return s.turnError(ctx, err)
 		}
 		if len(options) > 0 {
 			s.options = options
 		}
 	}
 	if s.cfg.Antigravity {
-		mode := map[string]string{"ask": "default", "accept-edits": "auto_edit", "full-access": "yolo"}[in.Settings.Mode]
 		effort := acpEffortOption(s.options)
 		for _, opt := range s.options {
 			sel := opt.Select
@@ -199,7 +201,7 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 			var value string
 			switch {
 			case sel.Id == "mode":
-				value = mode
+				value = antigravityMode(sel, in.Settings.Mode)
 			case sel == effort && !variant:
 				if slices.ContainsFunc(selectOptions(sel), func(choice acp.SessionConfigSelectOption) bool {
 					return string(choice.Value) == in.Settings.Effort
@@ -212,7 +214,7 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 			}
 			_, err := s.setConfigOption(ctx, sel.Id, value)
 			if err != nil {
-				return err
+				return s.turnError(ctx, err)
 			}
 			sel.CurrentValue = acp.SessionConfigValueId(value)
 		}
@@ -235,6 +237,7 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 	s.permissions = map[string]chan string{}
 	s.tools = map[acp.ToolCallId]*acpTool{}
 	s.answer.Reset()
+	s.held, s.limitNotice = false, ""
 	s.mu.Unlock()
 	doneWatch := make(chan struct{})
 	go func() {
@@ -259,6 +262,9 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 	}
 	if err != nil {
 		return s.turnError(ctx, err)
+	}
+	if s.limitNotice != "" {
+		return errors.New(s.limitNotice)
 	}
 	if res.StopReason != "end_turn" {
 		return fmt.Errorf("agent stopped: %s", res.StopReason)
@@ -353,6 +359,20 @@ func (s *acpSession) finishText() {
 	if s.item.ID == "" {
 		return
 	}
+	if s.held {
+		s.held = false
+		text := strings.TrimSpace(s.text.String())
+		if text == "" || acpLimitNotice(text) != "" {
+			if text != "" {
+				s.limitNotice = acpLimitNotice(text)
+			}
+			s.item = model.Item{}
+			s.text.Reset()
+			return
+		}
+		s.sink.ItemStarted(s.item)
+		s.sink.ItemDelta(s.turn, s.item.ID, s.text.String())
+	}
 	s.item.Status = model.ItemCompleted
 	if s.item.Kind == model.ItemReasoning {
 		s.item.Payload = rawJSON(model.ReasoningPayload{Text: s.text.String()})
@@ -368,13 +388,34 @@ func (s *acpSession) chunk(kind model.ItemKind, text string) {
 	if s.item.Kind != kind {
 		s.finishText()
 		s.item = model.Item{ID: NewID(), TurnID: s.turn, Kind: kind, Status: model.ItemInProgress, Payload: rawJSON(model.MessagePayload{})}
-		s.sink.ItemStarted(s.item)
+		s.held = kind == model.ItemAssistantMessage
+		if !s.held {
+			s.sink.ItemStarted(s.item)
+		}
 	}
 	s.text.WriteString(text)
 	if kind == model.ItemAssistantMessage {
 		s.answer.WriteString(text)
 	}
+	if s.held {
+		if pending := strings.TrimSpace(s.text.String()); pending == "" || strings.HasPrefix(pending, "⚠") {
+			return
+		}
+		s.held = false
+		s.sink.ItemStarted(s.item)
+		s.sink.ItemDelta(s.turn, s.item.ID, s.text.String())
+		return
+	}
 	s.sink.ItemDelta(s.turn, s.item.ID, text)
+}
+
+func acpLimitNotice(text string) string {
+	notice, ok := strings.CutPrefix(text, "⚠")
+	notice = strings.TrimSpace(notice)
+	if !ok || strings.Contains(notice, "\n") || orchestrator.ClassifyError(errors.New(notice), time.Now()).Code != "usage_limit" {
+		return ""
+	}
+	return notice
 }
 
 type acpTool struct {

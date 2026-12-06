@@ -112,28 +112,72 @@ type pendingApproval struct {
 }
 
 type codexAppSession struct {
-	cfg            SessionConfig
-	sink           Sink
-	cmd            *exec.Cmd
-	stdin          io.WriteCloser
-	writeMu        sync.Mutex
-	nextID         atomic.Int64
-	mu             sync.Mutex
-	pending        map[int64]pendingRPC
-	approvals      map[string]pendingApproval
-	quotaReset     [2]int64
-	remoteThreadID string
-	activeTurnID   string
-	remoteTurnID   string
-	turns          map[string]string
-	turnDone       chan error
-	itemIDs        map[string]string
-	startedItems   map[string]bool
-	stderr         bytes.Buffer
-	readerDone     chan struct{}
-	processDone    chan struct{}
-	closed         bool
-	retries        retryNotice
+	cfg               SessionConfig
+	sink              Sink
+	cmd               *exec.Cmd
+	stdin             io.WriteCloser
+	writeMu           sync.Mutex
+	nextID            atomic.Int64
+	mu                sync.Mutex
+	pending           map[int64]pendingRPC
+	approvals         map[string]pendingApproval
+	quotaReset        [2]int64
+	remoteThreadID    string
+	activeTurnID      string
+	remoteTurnID      string
+	turns             map[string]string
+	turnDone          chan error
+	itemIDs           map[string]string
+	startedItems      map[string]bool
+	stderr            bytes.Buffer
+	readerDone        chan struct{}
+	processDone       chan struct{}
+	closed            bool
+	retries           retryNotice
+	sampleUnsupported atomic.Bool
+	sampleSeq         atomic.Int64
+}
+
+const codexPromptSuggestionPrompt = "Do not call any tools and do not continue the task. Write the message the user is most likely to send you next, worded the way they write to you: a short, direct request of at most 20 words. Prefer a concrete next step that follows from your last reply. Reply with only that message, no quotes or preamble. Reply NO_PREDICTION only if the user has said they are done."
+
+func (s *codexAppSession) samplePromptSuggestion(threadID, remoteTurnID string, seq int64) {
+	if threadID == "" || remoteTurnID == "" || s.sampleUnsupported.Load() || s.sink == nil {
+		return
+	}
+	if _, ok := s.sink.(PromptSuggestionSink); !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	raw, err := s.call(ctx, "thread/sample", map[string]any{
+		"threadId":                   threadID,
+		"expectedTurnId":             remoteTurnID,
+		"prompt":                     codexPromptSuggestionPrompt,
+		"effort":                     "low",
+		"threadSource":               "composer_predictions",
+		"turnTrigger":                "composer_predictions",
+		"responsesapiClientMetadata": map[string]string{"generation_trigger": "composer_prediction"},
+	})
+	if err != nil {
+		low := strings.ToLower(err.Error())
+		if strings.Contains(low, "method not found") || strings.Contains(low, "unknown method") || strings.Contains(low, "unsupported") {
+			s.sampleUnsupported.Store(true)
+		}
+		return
+	}
+	var resp struct {
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &resp) != nil {
+		return
+	}
+	s.mu.Lock()
+	active := s.closed || s.activeTurnID != "" || s.sampleSeq.Load() != seq
+	s.mu.Unlock()
+	if active {
+		return
+	}
+	EmitPromptSuggestion(s.sink, resp.Text)
 }
 
 func openCodexAppServer(ctx context.Context, cfg SessionConfig, sink Sink, args []string) (*codexAppSession, error) {
@@ -826,12 +870,21 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 		}
 		s.mu.Lock()
 		ch := s.turnDone
+		threadID := s.remoteThreadID
+		completedTurnID := p.Turn.ID
+		if completedTurnID == "" {
+			completedTurnID = s.remoteTurnID
+		}
 		s.mu.Unlock()
 		if ch != nil {
 			select {
 			case ch <- turnErr:
 			default:
 			}
+		}
+		if strings.ToLower(p.Turn.Status) == "completed" && turnErr == nil && !s.sampleUnsupported.Load() {
+			seq := s.sampleSeq.Add(1)
+			go s.samplePromptSuggestion(threadID, completedTurnID, seq)
 		}
 
 	case "error":
@@ -853,7 +906,7 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 				msg = "Codex reported an error"
 			}
 			code := strings.Trim(string(p.Error.CodexErrorInfo), `"`)
-			if s.sink != nil {
+			if s.sink != nil && code != "usageLimitExceeded" {
 				s.sink.Error(turnID, msg, code, "")
 			}
 		}
@@ -1146,6 +1199,7 @@ func codexPermissionPaths(raw json.RawMessage) []string {
 }
 
 func (s *codexAppSession) SendTurn(ctx context.Context, in TurnInput) error {
+	s.sampleSeq.Add(1)
 	doneCh := make(chan error, 1)
 	s.mu.Lock()
 	if s.closed {

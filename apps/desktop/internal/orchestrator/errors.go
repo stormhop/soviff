@@ -22,7 +22,9 @@ var (
 	reISO8601       = regexp.MustCompile(`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})`)
 	reClaudeEpoch   = regexp.MustCompile(`(?i)claude ai usage limit reached\|(\d{9,11})`)
 	reClaudeClock   = regexp.MustCompile(`(?i)\bresets (?:([A-Z][a-z]{2}) (\d{1,2}), (?:(\d{4}), )?)?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?`)
+	reTryAgainAt    = regexp.MustCompile(`(?i)\btry again at (?:([A-Z][a-z]{2})[a-z]* (\d{1,2})(?:st|nd|rd|th)?,? (?:(\d{4}),? )?)?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b()`)
 	reUTCClock      = regexp.MustCompile(`(?i)\bat (\d{1,2}):(\d{2})\s*UTC\b`)
+	reRetryCompound = regexp.MustCompile(`(?i)(?:retry[- ]after|try again in|reset(?:s)? in)\s*[:=]?\s*((?:\d+(?:\.\d+)?[hms]){2,})\b`)
 	reRetrySecs     = regexp.MustCompile(`(?i)(?:retry[- ]after|try again in|reset(?:s)? in)\s*[:=]?\s*(\d+)\s*(s|sec|secs|seconds|m|min|mins|minutes|h|hr|hrs|hours)?`)
 	reHTTP429       = regexp.MustCompile(`(?i)(?:http|status|code|error|response)\s*[:=]?\s*429\b|\b429\s+too many`)
 	reHTTPTransient = regexp.MustCompile(`(?i)(?:http|status|code|error|response)\s*[:=]?\s*(?:408|500|502|503|504|529)\b|\b(?:408|500|502|503|504|529)\s+(?:request timeout|internal server error|bad gateway|service unavailable|gateway timeout|overloaded)`)
@@ -47,6 +49,8 @@ func ClassifyError(err error, now time.Time) ErrorClassification {
 		strings.Contains(lower, "too many requests") ||
 		reHTTP429.MatchString(msg) ||
 		strings.Contains(lower, "quota exceeded") ||
+		strings.Contains(lower, "quota reached") ||
+		strings.Contains(lower, "limit reached") && strings.Contains(lower, "reset") ||
 		strings.Contains(lower, "quota has been exhausted") ||
 		strings.Contains(lower, "insufficient_quota") ||
 		strings.Contains(lower, "credits_depleted") ||
@@ -211,6 +215,11 @@ func extractResetAt(msg string, now time.Time) string {
 			return validateResetTime(at, now)
 		}
 	}
+	if sub := reTryAgainAt.FindStringSubmatch(msg); len(sub) == 8 {
+		if at, ok := parseClockReset(sub, now); ok {
+			return validateResetTime(at, now)
+		}
+	}
 	if sub := reUTCClock.FindStringSubmatch(msg); len(sub) == 3 && !now.IsZero() {
 		hour, err1 := strconv.Atoi(sub[1])
 		minute, err2 := strconv.Atoi(sub[2])
@@ -221,6 +230,11 @@ func extractResetAt(msg string, now time.Time) string {
 				cand = cand.Add(24 * time.Hour)
 			}
 			return validateResetTime(cand, now)
+		}
+	}
+	if sub := reRetryCompound.FindStringSubmatch(msg); len(sub) == 2 && !now.IsZero() {
+		if d, err := time.ParseDuration(strings.ToLower(sub[1])); err == nil && d > 0 {
+			return validateResetTime(now.UTC().Add(d), now)
 		}
 	}
 	if sub := reRetrySecs.FindStringSubmatch(msg); len(sub) >= 2 {

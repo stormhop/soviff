@@ -179,3 +179,13 @@ func (m *ACPModel) setEfforts(option *acp.SessionConfigOptionSelect) {
 		}
 	}
 }
+
+func antigravityMode(sel *acp.SessionConfigOptionSelect, mode string) string {
+	choices := selectOptions(sel)
+	for _, candidate := range map[string][]string{"ask": {"default"}, "accept-edits": {"accept-edits", "auto_edit"}, "full-access": {"yolo", "auto"}}[mode] {
+		if slices.ContainsFunc(choices, func(choice acp.SessionConfigSelectOption) bool { return string(choice.Value) == candidate }) {
+			return candidate
+		}
+	}
+	return ""
+}

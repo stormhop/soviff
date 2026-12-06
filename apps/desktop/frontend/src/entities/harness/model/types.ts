@@ -13,6 +13,7 @@ export type AttachmentChip = {
   icon: IconName;
   label: string;
   previewUrl?: string;
+  mimeType?: string;
 };
 
 export type QueuedPrompt = {

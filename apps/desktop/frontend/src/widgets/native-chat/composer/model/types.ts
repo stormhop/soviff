@@ -15,6 +15,7 @@ export type NativeChatComposerProps = {
   onAttachmentError: (message: string) => void;
   value: string;
   onChange: (value: string) => void;
+  promptSuggestion?: string;
   onSend: (text: string) => void;
   onStop: () => void;
   running: boolean;

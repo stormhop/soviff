@@ -60,6 +60,7 @@ type Harness struct {
 	catalogMu            sync.Mutex
 	numstatKeys          map[string]numstatKey
 	claudeEfforts        sync.Map
+	promptSuggestions    sync.Map
 	mu                   sync.Mutex
 	approvalMu           sync.Mutex
 	ctx                  context.Context
@@ -121,10 +122,10 @@ func NewHarness(stateStore *Store) *Harness {
 		store:            stateStore,
 		pool:             provider.NewPool(provider.DefaultIdleTimeout),
 		adapters: map[string]provider.Adapter{
-			"codex":             provider.NewCodexAdapter(),
-			"claude":            provider.NewClaudeAdapter(),
-			"fake":              provider.NewFakeAdapter(),
-			"acp":               provider.ACPAdapter{},
+			"codex":  provider.NewCodexAdapter(),
+			"claude": provider.NewClaudeAdapter(),
+			"fake":   provider.NewFakeAdapter(),
+			"acp":    provider.ACPAdapter{},
 		},
 		active:           map[string]context.CancelFunc{},
 		activeWorkspaces: map[string]string{},
@@ -419,7 +420,43 @@ func (h *Harness) GetThread(id string) (ThreadSnapshot, error) {
 	if errors.Is(err, dbstore.ErrNotFound) {
 		return ThreadSnapshot{}, errors.New("Thread not found")
 	}
+	if err == nil {
+		snap.PromptSuggestion = h.promptSuggestion(id)
+	}
 	return snap, err
+}
+
+func (h *Harness) promptSuggestion(threadID string) string {
+	if value, ok := h.promptSuggestions.Load(threadID); ok {
+		if text, ok := value.(string); ok {
+			return text
+		}
+	}
+	return ""
+}
+
+func (h *Harness) setPromptSuggestion(threadID, text string) {
+	if threadID == "" {
+		return
+	}
+	if text == "" {
+		if _, existed := h.promptSuggestions.LoadAndDelete(threadID); !existed {
+			return
+		}
+	} else {
+		prev, loaded := h.promptSuggestions.Swap(threadID, text)
+		if loaded && prev == text {
+			return
+		}
+	}
+	if h.db != nil {
+		data, _ := json.Marshal(map[string]string{"suggestion": text})
+		h.db.Hub().Publish(model.Event{
+			Type:     model.EventPromptSuggestion,
+			ThreadID: threadID,
+			Data:     data,
+		})
+	}
 }
 
 func (h *Harness) CreateThread(req ThreadCreateRequest) (Thread, error) {
@@ -1360,6 +1397,10 @@ func (s *threadSink) Error(turnID, msg, code, resetAt string) {
 	s.h.recordError(s.threadID, turnID, msg, code, resetAt)
 }
 
+func (s *threadSink) PromptSuggestion(text string) {
+	s.h.setPromptSuggestion(s.threadID, text)
+}
+
 func chatPermissionDefault(cfg AppSettings, id string) string {
 	if id == "" {
 		id = cfg.Provider
@@ -1627,14 +1668,14 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 	if err != nil {
 		return ThreadSnapshot{}, err
 	}
-	hasImage := false
+	hasAttachment := false
 	for _, a := range req.Attachments {
-		if a.Kind == "image" {
-			hasImage = true
+		if a.Kind == "image" || (a.Kind == "file" && a.Path != "") {
+			hasAttachment = true
 			break
 		}
 	}
-	if (strings.TrimSpace(req.Prompt) == "" && !hasImage) || model.TurnInputSize(req.Prompt, req.Attachments) > 64000 {
+	if (strings.TrimSpace(req.Prompt) == "" && !hasAttachment) || model.TurnInputSize(req.Prompt, req.Attachments) > 64000 {
 		return ThreadSnapshot{}, orchestrator.ErrEmptyPrompt
 	}
 	h.mu.Lock()
@@ -2211,6 +2252,7 @@ func (h *Harness) startAndLaunchLocked(
 			if selectedProvider.Kind != "claude" {
 				h.workerReady(threadCopy.ID, nil)
 			}
+			h.setPromptSuggestion(threadCopy.ID, "")
 			err := sess.SendTurn(ctx, provider.TurnInput{
 				TurnID:      turnID,
 				Prompt:      turnPrompt,

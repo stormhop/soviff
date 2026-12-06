@@ -4,13 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
+  ChevronDown,
   Clock,
-  Copy,
-  MessageSquarePlus,
   MoreHorizontal,
   Play,
   RotateCcw,
-  Settings,
   Users,
 } from "lucide-react";
 import { Button } from "../../../shared/ui/button";
@@ -19,7 +17,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../../shared/ui/dropdown-menu";
 import { api } from "../../../shared/api/client";
@@ -147,7 +144,7 @@ export function NativeChatUsageLimitCard({
     );
     const list: Array<{ id: string; name: string }> = [];
     if (activeId !== "") {
-      list.push({ id: "", name: "System default" });
+      list.push({ id: "", name: msg("System default") });
     }
     for (const acc of configured) {
       if (acc.id !== activeId) list.push({ id: acc.id, name: acc.name });
@@ -288,7 +285,7 @@ export function NativeChatUsageLimitCard({
                 {otherAccounts.map((acc) => (
                   <DropdownMenuItem
                     key={acc.id || "default"}
-                    onClick={() => void switchAccount(acc.id)}
+                    onSelect={() => void switchAccount(acc.id)}
                   >
                     {acc.name}
                   </DropdownMenuItem>
@@ -324,31 +321,39 @@ export function NativeChatUsageLimitCard({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {canHandoff && (
-                <DropdownMenuItem onClick={onHandoff}>
-                  <MessageSquarePlus className="size-3.5" />{msg("Hand off to another agent")}</DropdownMenuItem>
+                <DropdownMenuItem onSelect={onHandoff}>{msg("Hand off to agent")}</DropdownMenuItem>
               )}
               {errorText && (
-                <DropdownMenuItem onClick={() => setShowDetails((v) => !v)}>
+                <DropdownMenuItem onSelect={() => setShowDetails((v) => !v)}>
                   {showDetails ? msg("Hide details") : msg("Show details")}
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem onClick={() => void copyError()}>
-                {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+              <DropdownMenuItem onSelect={() => void copyError()}>
                 {copied ? msg("Copied") : msg("Copy error")}
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
               <DropdownMenuItem
-                onClick={() =>
+                onSelect={() =>
                   useRouterStore.getState().navigate({ screen: "settings", settingsSection: "chat-ui" })
                 }
               >
-                <Settings className="size-3.5" />{msg("Auto-continue settings…")}</DropdownMenuItem>
+                {msg("Auto-continue settings…")}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
       {showDetails && errorText && (
-        <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-chat-code-surface p-2 font-mono text-[11px] text-chat-foreground-faint">
+        <button
+          type="button"
+          aria-expanded="true"
+          onClick={() => setShowDetails(false)}
+          className="mt-2 inline-flex items-center gap-1 text-[12px] text-chat-foreground-faint hover:text-chat-foreground"
+        >
+          {msg("Details")}
+          <ChevronDown aria-hidden="true" className="size-3.5" />
+        </button>
+      )}
+      {showDetails && errorText && (
+        <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-chat-code-surface p-2 font-mono text-[11px] text-chat-foreground-faint">
           {errorText}
         </pre>
       )}

@@ -77,6 +77,7 @@ const (
 	EventSettingsUpdated      EventType = "settings.updated"
 	EventAgentRuntimeUpdated  EventType = "agent.runtime.updated"
 	EventRepoChanged          EventType = "repo.changed"
+	EventPromptSuggestion     EventType = "prompt.suggestion"
 )
 
 type ProviderCapabilities struct {
@@ -295,14 +296,15 @@ type Checkpoint struct {
 }
 
 type ThreadSnapshot struct {
-	QueuedID    string          `json:"queuedId,omitempty"`
-	Thread      Thread          `json:"thread"`
-	Turns       []Turn          `json:"turns"`
-	Items       []Item          `json:"items"`
-	Approvals   []Approval      `json:"approvals"`
-	Queue       []QueuedMessage `json:"queue"`
-	Checkpoints []Checkpoint    `json:"checkpoints"`
-	Seq         uint64          `json:"seq"`
+	QueuedID         string          `json:"queuedId,omitempty"`
+	PromptSuggestion string          `json:"promptSuggestion,omitempty"`
+	Thread           Thread          `json:"thread"`
+	Turns            []Turn          `json:"turns"`
+	Items            []Item          `json:"items"`
+	Approvals        []Approval      `json:"approvals"`
+	Queue            []QueuedMessage `json:"queue"`
+	Checkpoints      []Checkpoint    `json:"checkpoints"`
+	Seq              uint64          `json:"seq"`
 }
 
 type ThreadListResponse struct {

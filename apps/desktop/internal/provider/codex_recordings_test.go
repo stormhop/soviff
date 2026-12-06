@@ -14,10 +14,11 @@ import (
 	"time"
 
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
 )
 
 func TestRecordedCodexTurns(t *testing.T) {
-	for _, name := range []string{"message", "edit", "shell", "denied", "failed-turn", "interrupt"} {
+	for _, name := range []string{"message", "edit", "shell", "denied", "failed-turn", "usage-limit", "interrupt"} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			data, err := os.ReadFile(filepath.Join("testdata", "codex", name+".jsonl"))
@@ -66,6 +67,10 @@ func TestRecordedCodexTurns(t *testing.T) {
 				case "interrupt":
 					if !errors.Is(outcome, context.Canceled) {
 						t.Fatalf("interrupt: %v", outcome)
+					}
+				case "usage-limit":
+					if outcome == nil || len(sink.errors) != 0 || orchestrator.ClassifyError(outcome, time.Now()).Code != "usage_limit" {
+						t.Fatalf("usage limit: %v, extra errors %v", outcome, sink.errors)
 					}
 				case "failed-turn":
 					if outcome == nil || len(sink.errors) == 0 {
