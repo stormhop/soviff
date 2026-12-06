@@ -339,6 +339,18 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			err = r.Context().Err()
 		}
+	case "events/recheck":
+		if len(req.Repos) > 8 {
+			err = errors.New("Too many watched repositories")
+			break
+		}
+		hub := a.watchHub()
+		for _, repo := range req.Repos {
+			if repo != "" {
+				hub.Recheck(repo)
+			}
+		}
+		result = true
 	case "workspace/setup/log", "workspace/create", "workspace/create/cancel", "workspace/setup/retry", "project/hooks/trust", "project/hooks/get", "project/branches":
 		result, err = a.Harness.creationRoute(route, req)
 	case "workspace/branches/remove-preserved", "workspace/archive", "workspace/delete", "workspace/delete/preview", "workspace/cleanup/list", "workspace/cleanup/preview", "workspace/opened", "workspace/size", "workspace/restore", "workspace/editor-state":

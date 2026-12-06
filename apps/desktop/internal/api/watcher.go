@@ -21,7 +21,22 @@ const (
 	watchMaxDebounce = 400 * time.Millisecond
 	watchPollTimeout = 15 * time.Second
 	watchIdleExpiry  = 60 * time.Second
+	watchMaxCheckGap = 60 * time.Second
+	watchMaxSafety   = 5 * time.Minute
 )
+
+var (
+	watchSafetyInterval    = 60 * time.Second
+	startRepoPlatformWatch = startPlatformWatch
+)
+
+func watchCheckGap(lastCheck time.Duration) time.Duration {
+	return min(3*lastCheck, watchMaxCheckGap)
+}
+
+func watchSafetyDelay(lastCheck time.Duration) time.Duration {
+	return min(max(watchSafetyInterval, 20*lastCheck), watchMaxSafety)
+}
 
 type WatchResult struct {
 	Paths   []string `json:"paths,omitempty"`
@@ -76,6 +91,22 @@ func (h *RepoWatchHub) Watch(ctx context.Context, repo string, since uint64) (Wa
 	return w.wait(ctx, since)
 }
 
+func (h *RepoWatchHub) Recheck(repo string) {
+	root, err := Root(repo)
+	if err != nil {
+		return
+	}
+	h.mu.Lock()
+	w := h.watchers[root]
+	h.mu.Unlock()
+	if w != nil {
+		select {
+		case w.recheckCh <- struct{}{}:
+		default:
+		}
+	}
+}
+
 func (h *RepoWatchHub) acquire(root string) (*repoWatcher, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -105,11 +136,14 @@ type repoWatcher struct {
 	gitDir      string
 	watchRoot   string
 	watchGitDir string
+	commonDir   string
+	watchCommon string
 	onStop      func()
 	pending     map[string]bool
 	paths       []string
 	previous    uint64
 	rawCh       chan struct{}
+	recheckCh   chan struct{}
 	stopCh      chan struct{}
 	doneCh      chan struct{}
 	osWatch     platformWatch
@@ -138,16 +172,24 @@ func newRepoWatcher(root string, onStop func()) (*repoWatcher, error) {
 	if err != nil {
 		return nil, err
 	}
+	commonDir := resolveCommonDir(root, gitDir)
 	watchRoot := resolveRealPath(root)
 	watchGitDir := resolveRealPath(gitDir)
-	fp := computeRepoFingerprint(root, gitDir)
+	watchCommon := resolveRealPath(commonDir)
+	if watchCommon == watchGitDir {
+		commonDir, watchCommon = "", ""
+	}
+	fp := computeRepoFingerprint(root, gitDir, commonDir)
 	w := &repoWatcher{
 		root:        root,
 		gitDir:      gitDir,
 		watchRoot:   watchRoot,
 		watchGitDir: watchGitDir,
+		commonDir:   commonDir,
+		watchCommon: watchCommon,
 		onStop:      onStop,
 		rawCh:       make(chan struct{}, 1),
+		recheckCh:   make(chan struct{}, 1),
 		stopCh:      make(chan struct{}),
 		doneCh:      make(chan struct{}),
 		version:     watchVersionSeq.Add(1),
@@ -156,10 +198,13 @@ func newRepoWatcher(root string, onStop func()) (*repoWatcher, error) {
 		lastAccess:  time.Now(),
 	}
 	paths := []string{watchRoot}
-	if watchGitDir != "" && !isSubpath(watchRoot, watchGitDir) {
+	if watchCommon != "" && !isSubpath(watchRoot, watchCommon) {
+		paths = append(paths, watchCommon)
+	}
+	if watchGitDir != "" && !isSubpath(watchRoot, watchGitDir) && (watchCommon == "" || !isSubpath(watchCommon, watchGitDir)) {
 		paths = append(paths, watchGitDir)
 	}
-	osWatch, err := startPlatformWatch(paths, func(eventPaths []string) {
+	osWatch, err := startRepoPlatformWatch(paths, func(eventPaths []string) {
 		if w.hasRelevantEvent(eventPaths) {
 			w.mu.Lock()
 			if w.pending == nil {
@@ -189,6 +234,14 @@ func resolveGitDir(root string) (string, error) {
 		return "", err
 	}
 	return filepath.Clean(strings.TrimSpace(out)), nil
+}
+
+func resolveCommonDir(root, gitDir string) string {
+	out, err := gitWithTimeout(5*time.Second, root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return gitDir
+	}
+	return filepath.Clean(strings.TrimSpace(out))
 }
 
 func isSubpath(parent, target string) bool {
@@ -222,6 +275,13 @@ func (w *repoWatcher) hasRelevantEvent(eventPaths []string) bool {
 			}
 			continue
 		}
+		if w.watchCommon != "" && isSubpath(w.watchCommon, cleaned) {
+			rel, err := filepath.Rel(w.watchCommon, cleaned)
+			if err == nil && isCommonGitStatePath(filepath.ToSlash(rel)) {
+				return true
+			}
+			continue
+		}
 		if isSubpath(w.watchRoot, cleaned) {
 			rel, err := filepath.Rel(w.watchRoot, cleaned)
 			if err == nil && !shouldIgnoreWorktreePath(filepath.ToSlash(rel)) {
@@ -251,6 +311,13 @@ func shouldIgnoreGitPath(rel string) bool {
 		return true
 	}
 	return false
+}
+
+func isCommonGitStatePath(rel string) bool {
+	if rel == "." || strings.HasSuffix(rel, ".lock") {
+		return false
+	}
+	return rel == "packed-refs" || rel == "config" || rel == "refs" || strings.HasPrefix(rel, "refs/")
 }
 
 func shouldIgnoreWorktreePath(rel string) bool {
@@ -331,6 +398,30 @@ func (w *repoWatcher) loop() {
 	}
 	defer stopTimer()
 
+	var gapTimer *time.Timer
+	var gapC <-chan time.Time
+	stopGap := func() {
+		if gapTimer != nil {
+			gapTimer.Stop()
+			gapTimer = nil
+			gapC = nil
+		}
+	}
+	defer stopGap()
+
+	var lastDuration time.Duration
+	lastEnd := time.Now()
+	safety := time.NewTimer(watchSafetyDelay(0))
+	defer safety.Stop()
+	check := func() {
+		stopGap()
+		start := time.Now()
+		w.checkAndNotify()
+		lastEnd = time.Now()
+		lastDuration = lastEnd.Sub(start)
+		safety.Reset(watchSafetyDelay(lastDuration))
+	}
+
 	for {
 		select {
 		case <-w.stopCh:
@@ -352,7 +443,28 @@ func (w *repoWatcher) loop() {
 			}
 		case <-debounceC:
 			stopTimer()
-			w.checkAndNotify()
+			if wait := watchCheckGap(lastDuration) - time.Since(lastEnd); wait > 0 {
+				if gapTimer == nil {
+					gapTimer = time.NewTimer(wait)
+					gapC = gapTimer.C
+				}
+			} else {
+				check()
+			}
+		case <-gapC:
+			check()
+		case <-w.recheckCh:
+			stopTimer()
+			check()
+		case <-safety.C:
+			w.mu.Lock()
+			wanted := w.activeWait > 0 || time.Since(w.lastAccess) < watchIdleExpiry
+			w.mu.Unlock()
+			if wanted {
+				check()
+			} else {
+				safety.Reset(watchSafetyDelay(lastDuration))
+			}
 		case <-idleTicker.C:
 			w.mu.Lock()
 			expired := w.activeWait == 0 && time.Since(w.lastAccess) > watchIdleExpiry
@@ -392,7 +504,7 @@ func (w *repoWatcher) checkAndNotify() {
 			}
 		}
 	}
-	fp := computeRepoFingerprint(w.root, w.gitDir)
+	fp := computeRepoFingerprint(w.root, w.gitDir, w.commonDir)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.stopped || fp == "" || (fp == w.fingerprint && len(pending) == 0) {
@@ -468,7 +580,7 @@ func (w *repoWatcher) wait(ctx context.Context, since uint64) (WatchResult, erro
 	}
 }
 
-func computeRepoFingerprint(root, gitDir string) string {
+func computeRepoFingerprint(root, gitDir, commonDir string) string {
 	h := sha256.New()
 	head, _ := gitWithTimeout(5*time.Second, root, "rev-parse", "--verify", "HEAD")
 	fmt.Fprintf(h, "head:%s\n", strings.TrimSpace(head))
@@ -478,6 +590,11 @@ func computeRepoFingerprint(root, gitDir string) string {
 			if info, err := os.Stat(filepath.Join(gitDir, name)); err == nil {
 				fmt.Fprintf(h, "git:%s:%d:%d\n", name, info.Size(), info.ModTime().UnixNano())
 			}
+		}
+	}
+	if commonDir != "" {
+		if info, err := os.Stat(filepath.Join(commonDir, "packed-refs")); err == nil {
+			fmt.Fprintf(h, "common:packed-refs:%d:%d\n", info.Size(), info.ModTime().UnixNano())
 		}
 	}
 

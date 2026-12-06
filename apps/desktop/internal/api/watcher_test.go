@@ -97,3 +97,147 @@ func TestRepoWatchDetectsWorktreeAndGitChanges(t *testing.T) {
 		t.Fatalf("gitignored file should not trigger watch change, got %+v", resIgnored)
 	}
 }
+
+type silentPlatformWatch struct{}
+
+func (silentPlatformWatch) Close() {}
+
+func newWatchTestRepo(t *testing.T, dir string) func(string, ...string) {
+	t.Helper()
+	runGit := func(repo string, args ...string) {
+		t.Helper()
+		if _, err := git(repo, args...); err != nil {
+			t.Fatalf("git %v failed: %v", args, err)
+		}
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	runGit(dir, "init", "-b", "main")
+	runGit(dir, "config", "user.name", "Hunklo")
+	runGit(dir, "config", "user.email", "releases@hunklo.dev")
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("1\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(dir, "add", ".")
+	runGit(dir, "commit", "-m", "initial")
+	return runGit
+}
+
+func watchChange(t *testing.T, hub *RepoWatchHub, repo string, since uint64, timeout time.Duration, action func()) WatchResult {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	ch := make(chan WatchResult, 1)
+	go func() {
+		res, _ := hub.Watch(ctx, repo, since)
+		ch <- res
+	}()
+	time.Sleep(150 * time.Millisecond)
+	action()
+	return <-ch
+}
+
+func TestRepoWatchSeesCommonGitDirOfLinkedWorktree(t *testing.T) {
+	base := t.TempDir()
+	main := filepath.Join(base, "main")
+	wt := filepath.Join(base, "wt")
+	runGit := newWatchTestRepo(t, main)
+	runGit(main, "worktree", "add", "-b", "feat", wt)
+	runGit(wt, "config", "branch.feat.remote", ".")
+	runGit(wt, "config", "branch.feat.merge", "refs/heads/main")
+
+	hub := NewRepoWatchHub()
+	defer hub.Close()
+	initial, err := hub.Watch(context.Background(), wt, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	behind := watchChange(t, hub, wt, initial.Version, 5*time.Second, func() {
+		if err := os.WriteFile(filepath.Join(main, "b.txt"), []byte("1\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		runGit(main, "add", ".")
+		runGit(main, "commit", "-m", "upstream moved")
+	})
+	if !behind.Changed {
+		t.Fatalf("commit on upstream branch in the main checkout was not noticed: %+v", behind)
+	}
+
+	moved := watchChange(t, hub, wt, behind.Version, 5*time.Second, func() {
+		runGit(main, "update-ref", "refs/heads/feat", "main")
+	})
+	if !moved.Changed {
+		t.Fatalf("worktree branch moved from another checkout was not noticed: %+v", moved)
+	}
+}
+
+func TestRepoWatchSafetyRecheckCatchesMissedEvents(t *testing.T) {
+	previousWatch, previousSafety := startRepoPlatformWatch, watchSafetyInterval
+	startRepoPlatformWatch = func([]string, func([]string)) (platformWatch, error) { return silentPlatformWatch{}, nil }
+	watchSafetyInterval = 400 * time.Millisecond
+	defer func() { startRepoPlatformWatch, watchSafetyInterval = previousWatch, previousSafety }()
+
+	repo := filepath.Join(t.TempDir(), "repo")
+	newWatchTestRepo(t, repo)
+	hub := NewRepoWatchHub()
+	defer hub.Close()
+	initial, err := hub.Watch(context.Background(), repo, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := watchChange(t, hub, repo, initial.Version, 5*time.Second, func() {
+		if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("2\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if !res.Changed {
+		t.Fatalf("safety recheck did not notice a change without file events: %+v", res)
+	}
+}
+
+func TestRepoWatchRecheckOnDemand(t *testing.T) {
+	previousWatch := startRepoPlatformWatch
+	startRepoPlatformWatch = func([]string, func([]string)) (platformWatch, error) { return silentPlatformWatch{}, nil }
+	defer func() { startRepoPlatformWatch = previousWatch }()
+
+	repo := filepath.Join(t.TempDir(), "repo")
+	newWatchTestRepo(t, repo)
+	hub := NewRepoWatchHub()
+	defer hub.Close()
+	initial, err := hub.Watch(context.Background(), repo, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := time.Now()
+	res := watchChange(t, hub, repo, initial.Version, 5*time.Second, func() {
+		if err := os.WriteFile(filepath.Join(repo, "a.txt"), []byte("2\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		hub.Recheck(repo)
+	})
+	if !res.Changed || time.Since(started) > 3*time.Second {
+		t.Fatalf("on-demand recheck did not report the change promptly: %+v after %s", res, time.Since(started))
+	}
+}
+
+func TestWatchPacingBacksOffForSlowRepositories(t *testing.T) {
+	cases := []struct {
+		check, gap, safety time.Duration
+	}{
+		{0, 0, 60 * time.Second},
+		{30 * time.Millisecond, 90 * time.Millisecond, 60 * time.Second},
+		{time.Second, 3 * time.Second, 60 * time.Second},
+		{5 * time.Second, 15 * time.Second, 100 * time.Second},
+		{time.Minute, 60 * time.Second, 5 * time.Minute},
+	}
+	for _, c := range cases {
+		if got := watchCheckGap(c.check); got != c.gap {
+			t.Errorf("gap after %s check = %s, want %s", c.check, got, c.gap)
+		}
+		if got := watchSafetyDelay(c.check); got != c.safety {
+			t.Errorf("safety delay after %s check = %s, want %s", c.check, got, c.safety)
+		}
+	}
+}

@@ -392,6 +392,13 @@ function EventStreamSync() {
     const stopCatalog=useWorkspacesStore.subscribe(sync);
     const stopWorkspace = useWorkspaceStore.subscribe(sync);
     const stopReview = useReviewStore.subscribe(sync);
+    const recheck = () => {
+      if (!connected || document.visibilityState === "hidden") return;
+      const repos = getRepos();
+      if (repos.length) void api("events/recheck", { repos }).catch(() => {});
+    };
+    window.addEventListener("focus", recheck);
+    document.addEventListener("visibilitychange", recheck);
     const catalog = workspaceSubscription();
     let deltaFrame = 0;
     let deltas: Parameters<ReturnType<typeof useThreadsStore.getState>["applyDeltas"]>[0] = [];
@@ -510,6 +517,8 @@ function EventStreamSync() {
       flushDeltas();
       catalog.close();
       gitRefresh.forEach(clearTimeout);
+      window.removeEventListener("focus", recheck);
+      document.removeEventListener("visibilitychange", recheck);
       stopRoute();stopCatalog();stopWorkspace();
       stopReview();
       unsubscribe();
