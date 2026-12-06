@@ -387,7 +387,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
                   )}
                   {data.accounts?.some((a) => a.provider === id) &&
                     [
-                      { id: "", name: "System default" },
+                      { id: "", name: msg("System default") },
                       ...data.accounts.filter((a) => a.provider === id),
                     ].map((a) => (
                       <DropdownMenuItem

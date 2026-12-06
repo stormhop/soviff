@@ -494,7 +494,7 @@ function AgentRow({
           label={msg("Reasoning effort")}
           value={effortChoice}
           options={[
-            field("", "Default"),
+            field("", msg("Default")),
             ...[
               ...new Set([
                 ...efforts.map((e) => e.reasoningEffort),

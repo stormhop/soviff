@@ -40,6 +40,9 @@ export default function TerminalPane({
   exitRef.current = onExit;
   const prefs = useSettingsStore((s) => s.settings);
   useEffect(() => {
+    if (!focused) setLinkMenu(null);
+  }, [focused]);
+  useEffect(() => {
     let live = true,
       detach = () => {};
     const pane = getPane(tab.entityId,tab.worktreeId);

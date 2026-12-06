@@ -159,9 +159,9 @@ export function DashboardPage() {
     const w = workspaces[a.workspaceId];
     const reviewStatus = w?.review
       ? w.review.isDraft
-        ? "Draft"
-        : w.review.state
-      : "No review";
+        ? "draft"
+        : (w.review.state || "").toLowerCase()
+      : "no review";
     return (
       w &&
       !w.isArchived &&
@@ -169,7 +169,7 @@ export function DashboardPage() {
       (idle || lane(a, now) !== "Idle") &&
       (!project.length || project.includes(w.projectId)) &&
       (!status.length || status.includes(workspaceStatusId(w.workspaceStatus, statuses))) &&
-      (!pr.length || pr.includes(reviewStatus)) &&
+      (!pr.length || pr.some((value) => value.toLowerCase() === reviewStatus)) &&
       [a.title, a.provider, w.displayName, projects[w.projectId]?.displayName]
         .join(" ")
         .toLowerCase()

@@ -39,10 +39,10 @@ export function UsageDisplayToggle({
 
 function updatedAgo(timestamp: number, now: number) {
   const minutes = Math.max(0, Math.floor((now - timestamp) / 60000));
-  if (!minutes) return "Updated just now";
-  if (minutes < 60) return "Updated " + minutes + "m ago";
-  if (minutes < 1440) return "Updated " + Math.floor(minutes / 60) + "h ago";
-  return "Updated " + Math.floor(minutes / 1440) + "d ago";
+  if (!minutes) return msg("Updated just now");
+  if (minutes < 60) return msg("Updated {{count}}m ago", { count: minutes });
+  if (minutes < 1440) return msg("Updated {{count}}h ago", { count: Math.floor(minutes / 60) });
+  return msg("Updated {{count}}d ago", { count: Math.floor(minutes / 1440) });
 }
 
 export function ProviderUsagePanel({

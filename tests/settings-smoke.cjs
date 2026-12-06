@@ -455,14 +455,12 @@ async function waitForServer(url, timeoutMs = 15000) {
     });
     const [workspace] = await workspaces.json();
     await page.goto(url + "/#screen=workspaces&ws=" + workspace.id);
-    await page.getByRole("button", { name: "New tab", exact: true }).last().waitFor();
+    await page.getByRole("button", { name: "Quick actions" }).waitFor();
     await open("session-history", "open-in-the-sidebar");
     await page.getByRole("button", { name: "Open", exact: true }).click();
     await page.getByLabel("Search sessions", { exact: true }).waitFor();
-    await page
-      .getByRole("button", { name: "New tab", exact: true })
-      .last()
-      .click();
+    await page.getByRole("button", { name: "Quick actions" }).click();
+    await page.getByRole("button", { name: "New tab", exact: true }).last().click();
     await page
       .getByRole("group", { name: "New tab actions" })
       .getByRole("button", { name: "Open Markdown...", exact: true })
