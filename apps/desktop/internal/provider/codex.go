@@ -498,6 +498,7 @@ func (s *codexAppSession) mapCodexItem(turnID string, raw json.RawMessage, statu
 		AggregatedOutput string   `json:"aggregatedOutput"`
 		Output           string   `json:"output"`
 		ExitCode         *int     `json:"exitCode"`
+		DurationMs       *int64   `json:"durationMs"`
 		Status           string   `json:"status"`
 		Query            string   `json:"query"`
 		Server           string   `json:"server"`
@@ -593,12 +594,21 @@ func (s *codexAppSession) mapCodexItem(turnID string, raw json.RawMessage, statu
 		if out == "" {
 			out = base.Output
 		}
-		b, _ := json.Marshal(model.CommandPayload{
+		payload := model.CommandPayload{
 			Command:  base.Command,
 			Cwd:      base.Cwd,
 			Output:   TruncateText(out),
 			ExitCode: base.ExitCode,
-		})
+		}
+		if base.DurationMs != nil {
+			payload.DurationMS = *base.DurationMs
+		}
+		var actions struct {
+			CommandActions []codexCommandAction `json:"commandActions"`
+		}
+		_ = json.Unmarshal(raw, &actions)
+		payload.Action, payload.Target = classifyCodexCommandActions(actions.CommandActions)
+		b, _ := json.Marshal(payload)
 		return model.Item{ID: localID, TurnID: turnID, Kind: model.ItemCommand, Status: itemStatus, Payload: b}, true
 
 	case "fileChange":

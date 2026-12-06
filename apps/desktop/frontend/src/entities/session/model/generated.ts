@@ -550,6 +550,8 @@ export interface CommandPayload {
   output?: string;
   exitCode?: number;
   durationMs?: number;
+  action?: string;
+  target?: string;
 }
 export interface FileChangeEntry {
   path: string;

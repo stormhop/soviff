@@ -120,9 +120,13 @@ async function smoke() {
     assert.equal(await fs.readFile(path.join(repo, "personal.txt"), "utf8"), "keep this edit\n");
     await page.getByRole("tab", { name: "Smoke review" }).click();
     await page.getByRole("button", { name: /^Worked for/ }).click();
-    const failure = page.getByRole("alert").filter({ hasText: "npm test" });
-    await failure.getByText("Exit code 1", { exact: true }).waitFor().catch(async error => { throw Error(error.message + "\n" + await page.locator("body").ariaSnapshot()); });
-    await failure.getByText("2 tests failed", { exact: true }).waitFor();
+    const run = page.locator('[data-native-chat-tool-run-state="settled"]').filter({ hasText: /1 failed/ });
+    await run.waitFor().catch(async error => { throw Error(error.message + "\n" + await page.locator("body").ariaSnapshot()); });
+    await run.click();
+    const line = page.locator("[data-native-chat-tool-run-members]").getByRole("button", { name: /npm test/ });
+    await line.getByText("exit 1", { exact: true }).waitFor();
+    await line.click();
+    await page.getByText("2 tests failed", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
     console.log("PASS: attachments, approval, queue, checkpoint scope and diff layouts. Screenshots in " + shots);
   } finally {
