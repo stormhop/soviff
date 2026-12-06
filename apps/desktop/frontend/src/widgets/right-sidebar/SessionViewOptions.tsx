@@ -142,7 +142,7 @@ export function SessionOptions({
             >
               {(["project", "folder", "agent"] as const).map((group) => (
                 <DropdownMenuRadioItem key={group} value={group}>
-                  {group[0].toUpperCase() + group.slice(1)}
+                  {group === "project" ? msg("Project") : group === "folder" ? msg("Folder") : msg("Agent")}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>

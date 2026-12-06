@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/url"
 	"os"
@@ -274,6 +275,42 @@ func (s *Scanner) Load(path string) (Session, []Exchange, bool) {
 		return p.session, p.exchanges, true
 	}
 	return Session{}, nil, false
+}
+
+func (s *Scanner) Delete(path string, remove func(string) error) error {
+	if remove == nil {
+		remove = os.RemoveAll
+	}
+	for _, f := range s.files() {
+		if f.path != path {
+			continue
+		}
+		if f.agent == "antigravity" {
+			dir := filepath.Dir(filepath.Dir(filepath.Dir(f.path)))
+			brainRoot := filepath.Clean(filepath.Join(s.antigravityDir(), "brain"))
+			if filepath.Clean(filepath.Dir(dir)) != brainRoot {
+				return errors.New("Session path is outside the Antigravity store")
+			}
+			if err := remove(dir); err != nil {
+				return err
+			}
+		} else {
+			if err := remove(f.path); err != nil {
+				return err
+			}
+			if f.agent == "claude" {
+				sibling := strings.TrimSuffix(f.path, ".jsonl")
+				if info, err := os.Stat(sibling); err == nil && info.IsDir() {
+					_ = remove(sibling)
+				}
+			}
+		}
+		s.mu.Lock()
+		delete(s.cache, f.path)
+		s.mu.Unlock()
+		return nil
+	}
+	return errors.New("The original session is unavailable")
 }
 
 type file struct{ path, agent string }

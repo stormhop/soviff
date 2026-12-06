@@ -127,11 +127,13 @@ async function smoke(engine) {
     await changes.getByRole("button", { name: "Stage folder assets/icons" }).click();
     const staged = side.getByRole("region", { name: "Staged Changes", exact: true });
     await staged.getByRole("button", { name: "assets/icons/logo.json", exact: true }).waitFor();
+    assert.ok((await changes.boundingBox()).y < (await staged.boundingBox()).y);
     assert.equal(git("diff", "--cached", "--name-only"), "assets/icons/logo.json");
     await staged.getByRole("button", { name: "assets/icons", exact: true }).hover();
     await staged.getByRole("button", { name: "Unstage folder assets/icons" }).click();
     await staged.waitFor({ state: "detached" });
     assert.equal(git("diff", "--cached", "--name-only"), "");
+    await scroller.evaluate((el) => { el.scrollTop = 0; });
     await changes.getByRole("button", { name: "assets/icons", exact: true }).click();
     assert.equal(
       await changes.getByRole("button", { name: "assets/icons/logo.json", exact: true }).count(),

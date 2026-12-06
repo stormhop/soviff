@@ -20,7 +20,7 @@ import { copyText } from "../../shared/lib/clipboard";
 import { ChangeFileIcon } from "./ChangeFileIcon";
 import { osPlatform } from "../../app/platform";
 import { usePanelMemory } from "./usePanelMemory";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import {
   Folder,
@@ -43,7 +43,42 @@ import { openSidebarTab } from "./tabs";
 import { useGitStateQuery } from "../../shared/api/query-client";
 
 type Entry = { path: string; directory: boolean; ignored: boolean };
+type FileMatch = {
+  path: string;
+  line: number;
+  text: string;
+  start?: number;
+  end?: number;
+  column?: number;
+};
+type FileSearchResult = {
+  matches: FileMatch[];
+  truncated?: boolean;
+};
+type SearchRow =
+  | { kind: "file"; path: string; count: number; collapsed: boolean }
+  | { kind: "match"; key: string; match: FileMatch };
+
 const name = (path: string) => path.split("/").pop() || path;
+const dirOf = (path: string) => {
+  const idx = path.lastIndexOf("/");
+  return idx > 0 ? path.slice(0, idx) : "";
+};
+
+function renderHighlightedMatch(m: FileMatch) {
+  const start = m.start ?? 0;
+  const end = m.end ?? 0;
+  if (end > start && end <= m.text.length) {
+    return (
+      <>
+        {m.text.slice(0, start)}
+        <mark className="explorer-search-mark">{m.text.slice(start, end)}</mark>
+        {m.text.slice(end)}
+      </>
+    );
+  }
+  return m.text;
+}
 export function Explorer({
   ws,
   repo,
@@ -97,6 +132,10 @@ export function Explorer({
     exclude: "",
   });
   const [showFilters, setShowFilters] = useState(false);
+  const [collapsedSearchFiles, setCollapsedSearchFiles] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    setCollapsedSearchFiles({});
+  }, [ws, scope, query]);
   const normalizedName = nameQuery.trim().toLowerCase();
   const names = useQueries({
     queries: (ignored && gitWorkspace ? ["files", "ignored"] : ["files"]).map((action) => ({
@@ -118,12 +157,33 @@ export function Explorer({
     queryKey: ["fs-search", ws, scope, query, fileSearch],
     enabled: search && !!query,
     queryFn: ({ signal }) =>
-      api<{ path: string; line: number; text: string }[]>(
+      api<FileSearchResult>(
         "fs/search",
         { workspaceId: ws, dir: scope, query, fileSearch },
         signal,
       ),
   });
+  const searchMatches = matches.data?.matches ?? [];
+  const searchGroups: { path: string; items: FileMatch[] }[] = [];
+  for (const m of searchMatches) {
+    const last = searchGroups[searchGroups.length - 1];
+    if (last && last.path === m.path) last.items.push(m);
+    else searchGroups.push({ path: m.path, items: [m] });
+  }
+  const searchRows: SearchRow[] = [];
+  for (const group of searchGroups) {
+    const collapsed = Boolean(collapsedSearchFiles[group.path]);
+    searchRows.push({ kind: "file", path: group.path, count: group.items.length, collapsed });
+    if (!collapsed) {
+      group.items.forEach((m, idx) => {
+        searchRows.push({
+          kind: "match",
+          key: `${m.path}:${m.line}:${m.column ?? idx}:${idx}`,
+          match: m,
+        });
+      });
+    }
+  }
   const { refresh, refreshing } = useRefresh(() => client.invalidateQueries({ queryKey: ["explorer", ws] }));
   const rows: Entry[] = [];
   function flatten(dir: string) {
@@ -171,7 +231,9 @@ export function Explorer({
       (e) => fail(String(e)),
     );
   }
+  const pendingInputFocus = useRef(false);
   function start(a: string) {
+    pendingInputFocus.current = a !== "trash";
     setAction(a);
     const dir = picked?.directory ? selected : selected.split("/").slice(0, -1).join("/");
     setValue(a === "rename" ? selected : a === "duplicate" ? selected + ".copy" : dir ? dir + "/" : "");
@@ -245,7 +307,15 @@ export function Explorer({
               <MoreHorizontal />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent
+            align="end"
+            onCloseAutoFocus={(event) => {
+              if (pendingInputFocus.current) {
+                pendingInputFocus.current = false;
+                event.preventDefault();
+              }
+            }}
+          >
             <DropdownMenuCheckboxItem checked={dots} onCheckedChange={() => toggleOption("hide-dotfiles")}>{msg("Show Dotfiles")}</DropdownMenuCheckboxItem>
             {gitWorkspace && (
               <DropdownMenuCheckboxItem checked={ignored} onCheckedChange={() => toggleOption("hide-ignored")}>{msg("Show Git Ignored Files")}</DropdownMenuCheckboxItem>
@@ -266,7 +336,7 @@ export function Explorer({
           <input
             type="search"
             aria-label={search ? msg("Search file contents") : msg("Find files")}
-            placeholder={search ? (scope ? msg("Find in ") + scope : msg("Search file contents")) : msg("Find files")}
+            placeholder={search ? (scope ? msg("Find in ") + scope : msg("Search in files")) : msg("Find files")}
             value={search ? query : nameQuery}
             onChange={(event) => (search ? setQuery(event.target.value) : setNameQuery(event.target.value))}
             onKeyDown={(event) => {
@@ -371,6 +441,20 @@ export function Explorer({
           {error || String(lists[0].error ?? matches.error ?? names.find((list) => list.error)?.error)}
         </p>
       )}
+      {search && query && matches.isSuccess && searchMatches.length > 0 && (
+        <div className="explorer-search-summary">
+          {msg("{{count}} results", {
+            count: searchMatches.length,
+            defaultValue_one: "{{count}} result",
+          })}
+          {" · "}
+          {msg("{{count}} files", {
+            count: searchGroups.length,
+            defaultValue_one: "{{count}} file",
+          })}
+          {matches.data?.truncated ? ` (${msg("results truncated")})` : ""}
+        </div>
+      )}
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <div
@@ -384,22 +468,65 @@ export function Explorer({
           >
             {search && !query ? (
               <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">{msg("Type to search in files")}</div>
-            ) : search && matches.isSuccess && !matches.data.length ? (
+            ) : search && matches.isSuccess && !searchMatches.length ? (
               <p>{msg("No matches")}</p>
             ) : query && search ? (
-              (matches.data ?? []).map((m, i) => (
-                <div key={m.path + ":" + m.line}>
-                  {matches.data?.[i - 1]?.path !== m.path && <header>{m.path}</header>}
-                  <button
-                    className="rs-row"
-                    onClick={() =>
-                      void openSidebarTab(ws, "editor", m.path, name(m.path), true, false, { line: m.line })
-                    }
-                  >
-                    {m.line} · {m.text}
-                  </button>
-                </div>
-              ))
+              <VirtualizedList
+                rows={searchRows}
+                scrollElement={scroll}
+                estimateRowHeight={(row) => (row.kind === "file" ? 28 : 22)}
+                getRowKey={(row) => (row.kind === "file" ? `file:${row.path}` : row.key)}
+                renderRow={(row) =>
+                  row.kind === "file" ? (
+                    <button
+                      type="button"
+                      className="explorer-search-file"
+                      data-path={row.path}
+                      aria-expanded={!row.collapsed}
+                      onClick={() =>
+                        setCollapsedSearchFiles((prev) => ({
+                          ...prev,
+                          [row.path]: !prev[row.path],
+                        }))
+                      }
+                    >
+                      <ChangeFileIcon path={row.path} />
+                      <span className="explorer-search-file-name">{name(row.path)}</span>
+                      {dirOf(row.path) && (
+                        <span className="explorer-search-file-dir">{dirOf(row.path)}</span>
+                      )}
+                      <span className="explorer-search-count">{row.count}</span>
+                      {row.collapsed ? (
+                        <ChevronRight className="explorer-search-chevron" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="explorer-search-chevron" aria-hidden="true" />
+                      )}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="explorer-search-match"
+                      data-path={row.match.path}
+                      onClick={() =>
+                        void openSidebarTab(
+                          ws,
+                          "editor",
+                          row.match.path,
+                          name(row.match.path),
+                          true,
+                          false,
+                          { line: row.match.line },
+                        )
+                      }
+                    >
+                      <span className="explorer-search-line">{row.match.line}</span>
+                      <span className="explorer-search-text">
+                        {renderHighlightedMatch(row.match)}
+                      </span>
+                    </button>
+                  )
+                }
+              />
             ) : (
               <VirtualizedList
                 rows={rows}
@@ -525,11 +652,18 @@ export function Explorer({
             {filtering && !rows.length && names.every((list) => list.isSuccess) && <p>{msg("No matching files")}</p>}
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent>
+        <ContextMenuContent
+          onCloseAutoFocus={(event) => {
+            if (pendingInputFocus.current) {
+              pendingInputFocus.current = false;
+              event.preventDefault();
+            }
+          }}
+        >
           {picked && !picked.directory && (
             <ContextMenuItem onSelect={() => open(picked, true, true)}>{msg("Open to the Side")}</ContextMenuItem>
           )}
-          {picked && /\.mdx?$/i.test(selected) && (
+          {picked && !picked.directory && /\.mdx?$/i.test(selected) && (
             <ContextMenuItem
               onSelect={() =>
                 void openSidebarTab(ws, "editor", selected, name(selected), false, false, {
@@ -547,10 +681,14 @@ export function Explorer({
               <ContextMenuSeparator />
               <ContextMenuItem onSelect={() => start("rename")}>{msg("Rename")}</ContextMenuItem>
               <ContextMenuItem onSelect={() => start("duplicate")}>{msg("Duplicate")}</ContextMenuItem>
-              <ContextMenuItem onSelect={() => start("trash")}>{msg("Delete")}</ContextMenuItem>
+              <ContextMenuItem variant="destructive" onSelect={() => start("trash")}>{msg("Delete")}</ContextMenuItem>
               <ContextMenuSeparator />
               <ContextMenuItem
-                onSelect={() => void copyText(repo + "/" + selected).catch((e) => fail(String(e)))}
+                onSelect={() =>
+                  void copyText(repo.replace(/[/\\]+$/, "") + "/" + selected.replace(/^[/\\]+/, "")).catch((e) =>
+                    fail(String(e)),
+                  )
+                }
               >
                 {msg("Copy Path")}
               </ContextMenuItem>
@@ -566,7 +704,7 @@ export function Explorer({
           )}
           <ContextMenuItem
             onSelect={() =>
-              void openSidebarTab(ws, "terminal", crypto.randomUUID(), "Terminal", false, false, {
+              void openSidebarTab(ws, "terminal", crypto.randomUUID(), msg("Terminal"), false, false, {
                 cwd: [repo, picked?.directory ? selected : selected.split("/").slice(0, -1).join("/")]
                   .filter(Boolean)
                   .join("/"),

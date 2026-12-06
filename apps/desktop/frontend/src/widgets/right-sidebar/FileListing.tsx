@@ -1,6 +1,6 @@
 import { msg } from "../../shared/i18n/use-translate";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Folder, FolderOpen, Minus, Plus, Undo2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Folder, FolderOpen, Minus, Plus, Trash2, Undo2 } from "lucide-react";
 import type { GitFile } from "../../shared/api/query-client";
 import { VirtualizedList } from "../../shared/ui/virtualized-list";
 import { Hint } from "../../shared/ui/Hint";
@@ -96,17 +96,24 @@ export function FileListing({
             </button>
             {(folderAction || onDiscardFolder) && (
               <span className="rs-actions">
-                {onDiscardFolder && (
-                  <Hint label={msg("Discard folder")}>
-                    <button
-                      disabled={busy}
-                      aria-label={msg("Discard folder ") + row.path}
-                      onClick={() => onDiscardFolder(descendants(row.path))}
-                    >
-                      <Undo2 />
-                    </button>
-                  </Hint>
-                )}
+                {onDiscardFolder &&
+                  (() => {
+                    const folderFiles = descendants(row.path);
+                    const allUntracked = folderFiles.length > 0 && folderFiles.every((f) => f.status === "?");
+                    return (
+                      <Hint label={allUntracked ? msg("Delete untracked in folder") : msg("Discard folder")}>
+                        <button
+                          disabled={busy}
+                          aria-label={
+                            (allUntracked ? msg("Delete untracked in folder ") : msg("Discard folder ")) + row.path
+                          }
+                          onClick={() => onDiscardFolder(folderFiles)}
+                        >
+                          {allUntracked ? <Trash2 /> : <Undo2 />}
+                        </button>
+                      </Hint>
+                    );
+                  })()}
                 {folderAction && (
                   <Hint label={msg(folderAction.staged ? "Unstage folder" : "Stage folder")}>
                     <button

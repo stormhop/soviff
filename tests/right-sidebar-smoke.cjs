@@ -128,7 +128,7 @@ async function smoke() {
     await searchHint.waitFor();
     await shot("explorer-contents");
     await contentSearch.fill("Searchable");
-    await side.getByText("1 · Searchable notes").waitFor();
+    await side.locator(".explorer-search-match", { hasText: "Searchable notes" }).waitFor();
     await searchHint.waitFor({ state: "hidden" });
     await contentSearch.fill("");
     await searchHint.waitFor();

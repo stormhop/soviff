@@ -71,7 +71,7 @@ export function ReviewNotesShelf({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => setClear([...notes])}>
+            <DropdownMenuItem variant="destructive" onSelect={() => setClear([...notes])}>
               <Trash2 />{msg("Clear all notes…")}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
