@@ -12,6 +12,7 @@ export type AttachmentChip = {
   kind: "file" | "folder" | "diff" | "comments" | "browser_element" | "image";
   icon: IconName;
   label: string;
+  path?: string;
   previewUrl?: string;
   mimeType?: string;
 };
@@ -41,32 +42,33 @@ export function shortEffortLabel(value: string) {
   return short ? msg(short) : effortLabel(value);
 }
 
-type ModeProvider = Pick<Provider, "kind"> & {
-  capabilities?: Pick<NonNullable<Provider["capabilities"]>, "modes">;
-};
+export type ModeProvider = Pick<Provider, "kind"> &
+  Partial<Pick<Provider, "id" | "name" | "binary">> & {
+    capabilities?: Pick<NonNullable<Provider["capabilities"]>, "modes">;
+  };
 
 type ModeInfo = { name: string; icon?: IconName; desc: string };
 
 const approvalModes: Record<ApprovalMode, ModeInfo> = {
   ask: {
-    name: "Ask",
+    name: "Ask for approval",
     icon: "hand",
-    desc: "Review permission requests in this conversation.",
+    desc: "Asks before edits or commands it isn't already allowed to make",
   },
   "accept-edits": {
     name: "Accept edits",
     icon: "filePenLine",
-    desc: "Allow file edits automatically.",
+    desc: "Approves file edits and file commands; asks for the rest",
   },
   auto: {
-    name: "Auto",
+    name: "Approve for me",
     icon: "shieldCheck",
-    desc: "Let the agent review permission requests.",
+    desc: "Reviews approval requests for you",
   },
   "full-access": {
     name: "Full access",
     icon: "shieldAlert",
-    desc: "Run with your account’s access.",
+    desc: "Never asks before edits or commands",
   },
   own: {
     name: "Agent's own settings",
@@ -74,11 +76,51 @@ const approvalModes: Record<ApprovalMode, ModeInfo> = {
   },
 };
 
+function isAntigravityModeProvider(provider?: ModeProvider | null): boolean {
+  if (!provider || provider.kind !== "acp") return false;
+  const binary = provider.binary?.split(/[\\/]/).pop();
+  return (
+    provider.id === "antigravity" ||
+    binary === "agy" ||
+    provider.name === "Google Antigravity" ||
+    provider.name === "Antigravity"
+  );
+}
+
 export function approvalModeInfo(
   mode: ApprovalMode,
-  _provider?: ModeProvider | null,
+  provider?: ModeProvider | null,
 ): ModeInfo {
   const info = approvalModes[mode];
+  if (mode === "ask" && provider?.kind === "claude") {
+    return {
+      ...info,
+      name: msg(info.name),
+      desc: msg("Asks before edits and commands your settings don't allow"),
+    };
+  }
+  if (mode === "accept-edits" && isAntigravityModeProvider(provider)) {
+    return {
+      ...info,
+      name: msg(info.name),
+      desc: msg("Approves file edits; asks for the rest"),
+    };
+  }
+  if (mode === "full-access" && provider?.kind === "codex") {
+    return {
+      ...info,
+      name: msg(info.name),
+      desc: msg("Never asks; can edit any file and use the network"),
+    };
+  }
+  if (mode === "own" && provider?.name) {
+    const agent = provider.kind === "claude" ? "Claude Code" : provider.name;
+    return {
+      ...info,
+      name: msg("{{agent}} settings", { agent }),
+      desc: msg("Uses your {{agent}} permission settings.", { agent }),
+    };
+  }
   return { ...info, name: msg(info.name), desc: msg(info.desc) };
 }
 

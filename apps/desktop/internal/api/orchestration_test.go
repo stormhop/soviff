@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stormhop/hunklo/apps/desktop/internal/model"
 	"github.com/stormhop/hunklo/apps/desktop/internal/orchestration"
 	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
 )
@@ -179,5 +180,161 @@ func TestRuntimeWorktreeCommands(t *testing.T) {
 	}
 	if _, e = h.db.Workspace(id); e == nil {
 		t.Fatal("Workspace remains after removal")
+	}
+}
+
+func TestLatestWorkerAction(t *testing.T) {
+	mustJSON := func(v any) json.RawMessage {
+		t.Helper()
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+
+	empty := model.ThreadSnapshot{
+		Turns: []model.Turn{{ID: "t1"}},
+		Items: []model.Item{
+			{ID: "i1", TurnID: "t1", Kind: model.ItemUserMessage, Status: model.ItemCompleted, Payload: mustJSON(model.MessagePayload{Text: "Run tests"})},
+			{ID: "i2", TurnID: "t1", Kind: model.ItemReasoning, Status: model.ItemInProgress, Payload: mustJSON(model.ReasoningPayload{Text: "thinking"})},
+		},
+	}
+	if got := latestWorkerAction(empty); got != nil {
+		t.Fatalf("expected nil action when provider reported no tool action, got %+v", got)
+	}
+
+	editedThenTests := model.ThreadSnapshot{
+		Turns: []model.Turn{{ID: "t1"}},
+		Items: []model.Item{
+			{ID: "i1", TurnID: "t1", Kind: model.ItemFileChange, Status: model.ItemCompleted, Payload: mustJSON(model.FileChangePayload{
+				Changes: []model.FileChangeEntry{{Path: "internal/app.go", Kind: "update"}},
+			})},
+			{ID: "i2", TurnID: "t1", Kind: model.ItemCommand, Status: model.ItemInProgress, Payload: mustJSON(model.CommandPayload{
+				Command: "go test ./...",
+			})},
+		},
+	}
+	got := latestWorkerAction(editedThenTests)
+	if got == nil || got.Kind != "command" || got.Target != "go test ./..." || !got.Active {
+		t.Fatalf("unexpected latest action: %+v", got)
+	}
+
+	newTurnNoAction := model.ThreadSnapshot{
+		Turns: []model.Turn{{ID: "t1"}, {ID: "t2"}},
+		Items: []model.Item{
+			{ID: "i1", TurnID: "t1", Kind: model.ItemFileChange, Status: model.ItemCompleted, Payload: mustJSON(model.FileChangePayload{
+				Changes: []model.FileChangeEntry{{Path: "old.go", Kind: "update"}},
+			})},
+			{ID: "i2", TurnID: "t2", Kind: model.ItemUserMessage, Status: model.ItemCompleted, Payload: mustJSON(model.MessagePayload{Text: "Next step"})},
+		},
+	}
+	if got := latestWorkerAction(newTurnNoAction); got != nil {
+		t.Fatalf("expected nil action in fresh turn with no actions, got %+v", got)
+	}
+
+	fileChangeOnly := model.ThreadSnapshot{
+		Turns: []model.Turn{{ID: "t1"}},
+		Items: []model.Item{
+			{ID: "i1", TurnID: "t1", Kind: model.ItemFileChange, Status: model.ItemCompleted, Payload: mustJSON(model.FileChangePayload{
+				Changes: []model.FileChangeEntry{{Path: "src/main.ts", Kind: "update"}},
+			})},
+		},
+	}
+	got = latestWorkerAction(fileChangeOnly)
+	if got == nil || got.Kind != "file_change" || got.Target != "src/main.ts" || got.Active {
+		t.Fatalf("unexpected file change action: %+v", got)
+	}
+}
+
+func TestOrchestrationWorkersIncludesStageAndAction(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	h, project := stageFourFixture(t)
+	a := API{Harness: h, Store: h.store}
+	if _, err := a.SetSettings(json.RawMessage(`{"orchestrationEnabled":true,"retry":false}`)); err != nil {
+		t.Fatal(err)
+	}
+	fake := &mailAgent{turns: make(chan mailTurn, 8)}
+	h.adapters["fake"] = fake
+	if e := h.Configure(AgentRequest{Providers: []Provider{{ID: "test", Name: "Test", Kind: "fake", Binary: "/bin/sh"}}}); e != nil {
+		t.Fatal(e)
+	}
+	if e := h.StartRuntime(); e != nil {
+		t.Fatal(e)
+	}
+	ws, e := h.db.Workspaces(project.ID)
+	if e != nil {
+		t.Fatal(e)
+	}
+	owner, e := h.CreateThread(ThreadCreateRequest{WorkspaceID: ws[0].ID, Title: "Coordinator", Provider: "test"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, _, err := h.orchestration.Run(t.Context(), owner.ID, "orchestration.run-create", orchestration.Flags{"objective": "Verify"}); err != nil {
+		t.Fatal(err)
+	}
+	started, _, err := h.orchestration.Run(t.Context(), owner.ID, "orchestration.worker-start", orchestration.Flags{
+		"agent":      "test",
+		"worktree":   "current",
+		"task-title": "Implement fix",
+		"spec":       "Edit file and run tests",
+		"stage":      "Implementation",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workerThreadID := started.(orchestration.Record)["threadId"].(string)
+	turn := <-fake.turns
+	defer func() { turn.finish <- nil }()
+
+	res, err := h.orchestrationUI("orchestration/workers", Request{ThreadID: owner.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := res.([]orchestration.Record)
+	if len(rows) != 1 {
+		t.Fatalf("expected 1 worker, got %d", len(rows))
+	}
+	if rows[0]["stage"] != "Implementation" {
+		t.Fatalf("expected stage Implementation, got %v", rows[0]["stage"])
+	}
+	if _, ok := rows[0]["currentAction"]; ok {
+		t.Fatalf("expected no currentAction before provider reports one, got %v", rows[0]["currentAction"])
+	}
+
+	snap, err := h.db.GetThread(workerThreadID)
+	if err != nil || len(snap.Turns) == 0 {
+		t.Fatal(snap, err)
+	}
+	turnID := snap.Turns[len(snap.Turns)-1].ID
+	fcPayload, _ := json.Marshal(model.FileChangePayload{Changes: []model.FileChangeEntry{{Path: "app.go", Kind: "update"}}})
+	if _, err := h.db.RecordCompletedItem(workerThreadID, model.Item{
+		ID:      "act_fc",
+		TurnID:  turnID,
+		Kind:    model.ItemFileChange,
+		Status:  model.ItemCompleted,
+		Payload: fcPayload,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cmdPayload, _ := json.Marshal(model.CommandPayload{Command: "go test ./..."})
+	if _, err := h.db.StartItem(workerThreadID, model.Item{
+		ID:      "act_cmd",
+		TurnID:  turnID,
+		Kind:    model.ItemCommand,
+		Status:  model.ItemInProgress,
+		Payload: cmdPayload,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err = h.orchestrationUI("orchestration/workers", Request{ThreadID: owner.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows = res.([]orchestration.Record)
+	action, ok := rows[0]["currentAction"].(*workerAction)
+	if !ok || action == nil || action.Kind != "command" || action.Target != "go test ./..." || !action.Active {
+		t.Fatalf("expected active command action, got %#v", rows[0]["currentAction"])
 	}
 }

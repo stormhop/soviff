@@ -23,27 +23,32 @@ type Cache struct {
 }
 
 type cachedUsage struct {
-	windows      []Window
-	updatedAt    int64
-	resetCredits *CodexResetCredits
+	windows        []Window
+	updatedAt      int64
+	resetCredits   *CodexResetCredits
+	signInRequired bool
 }
 
 func (c *Cache) Get(key string) []Window {
-	windows, _, _ := c.Snapshot(key)
+	windows, _, _, _ := c.Snapshot(key)
 	return windows
 }
-func (c *Cache) Snapshot(key string) ([]Window, int64, *CodexResetCredits) {
+func (c *Cache) Snapshot(key string) ([]Window, int64, *CodexResetCredits, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	entry := c.entries[key]
-	return slices.Clone(entry.windows), entry.updatedAt, entry.resetCredits
+	return slices.Clone(entry.windows), entry.updatedAt, entry.resetCredits, entry.signInRequired
 }
 func (c *Cache) Put(key string, windows []Window) bool {
-	return c.put(key, windows, nil, false)
+	return c.put(key, windows, nil, false, false)
 }
 
-func (c *Cache) PutCodex(key string, raw json.RawMessage) bool {
-	return c.put(key, ParseCodex(raw), ParseCodexResetCredits(raw), true)
+func (c *Cache) RequireSignIn(key string) bool {
+	return c.put(key, nil, nil, false, true)
+}
+
+func (c *Cache) PutCodex(key string, raw json.RawMessage, credits *CodexResetCredits) bool {
+	return c.put(key, ParseCodex(raw), credits, true, false)
 }
 
 func (c *Cache) ClearCodexResetCredits(key string) {
@@ -55,19 +60,26 @@ func (c *Cache) ClearCodexResetCredits(key string) {
 	}
 }
 
-func (c *Cache) put(key string, windows []Window, credits *CodexResetCredits, replaceCredits bool) bool {
+func (c *Cache) put(key string, windows []Window, credits *CodexResetCredits, replaceCredits, signInRequired bool) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.entries == nil {
 		c.entries = map[string]cachedUsage{}
 	}
 	entry := c.entries[key]
-	changed := !slices.Equal(entry.windows, windows)
+	changed := !slices.Equal(entry.windows, windows) || entry.signInRequired != signInRequired
 	if replaceCredits {
+		previous := entry.resetCredits
+		changed = changed || (previous == nil) != (credits == nil) ||
+			previous != nil && credits != nil &&
+				(previous.AvailableCount != credits.AvailableCount || previous.NextExpiresAt != credits.NextExpiresAt ||
+					previous.BackendAccount != credits.BackendAccount || (previous.Credits == nil) != (credits.Credits == nil) ||
+					!slices.Equal(previous.Credits, credits.Credits))
 		entry.resetCredits = credits
 	}
 	entry.windows = slices.Clone(windows)
 	entry.updatedAt = time.Now().UnixMilli()
+	entry.signInRequired = signInRequired
 	c.entries[key] = entry
 	return changed
 }
@@ -82,16 +94,31 @@ type CodexResetCredit struct {
 type CodexResetCredits struct {
 	AvailableCount int                `json:"availableCount"`
 	Credits        []CodexResetCredit `json:"credits"`
+	NextExpiresAt  int64              `json:"nextExpiresAt,omitempty"`
+	BackendAccount string             `json:"-"`
 }
 
 func ParseCodexResetCredits(raw json.RawMessage) *CodexResetCredits {
 	var response struct {
-		ResetCredits *CodexResetCredits `json:"rateLimitResetCredits"`
+		ResetCredits *struct {
+			AvailableCount *int `json:"availableCount"`
+			CodexResetCredits
+		} `json:"rateLimitResetCredits"`
 	}
-	if json.Unmarshal(raw, &response) != nil {
+	if json.Unmarshal(raw, &response) != nil || response.ResetCredits == nil || response.ResetCredits.AvailableCount == nil {
 		return nil
 	}
-	return response.ResetCredits
+	credits := response.ResetCredits.CodexResetCredits
+	credits.AvailableCount = max(0, *response.ResetCredits.AvailableCount)
+	if credits.NextExpiresAt == 0 {
+		for _, credit := range credits.Credits {
+			if credit.Status == "available" && credit.ExpiresAt > 0 &&
+				(credits.NextExpiresAt == 0 || credit.ExpiresAt < credits.NextExpiresAt) {
+				credits.NextExpiresAt = credit.ExpiresAt
+			}
+		}
+	}
+	return &credits
 }
 func ParseCodex(raw json.RawMessage) []Window {
 	var p struct {

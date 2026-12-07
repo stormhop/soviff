@@ -21,6 +21,7 @@ export type NativeChatComposerProps = {
   running: boolean;
   stopping?: boolean;
   disabled?: boolean;
+  needsSignIn?: boolean;
   hasMessages?: boolean;
   hasHandoffTarget: boolean;
   provider?: Provider;

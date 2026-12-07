@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/klauspost/compress/zstd"
 	_ "modernc.org/sqlite"
 )
 
@@ -100,8 +101,14 @@ func (s *Scanner) claudeDir() string {
 	return expandDir(s.Home, s.ClaudeDir, ".claude")
 }
 
-func (s *Scanner) antigravityDir() string {
-	return expandDir(s.Home, s.AntigravityDir, filepath.Join(".gemini", "antigravity-cli"))
+func (s *Scanner) antigravityDirs() []string {
+	if strings.TrimSpace(s.AntigravityDir) != "" {
+		return []string{expandDir(s.Home, s.AntigravityDir, filepath.Join(".gemini", "antigravity-cli"))}
+	}
+	return []string{
+		filepath.Join(s.Home, ".gemini", "antigravity-cli"),
+		filepath.Join(s.Home, ".gemini", "antigravity"),
+	}
 }
 
 func expandDir(home, override, fallback string) string {
@@ -156,7 +163,7 @@ func (s *Scanner) SearchContext(ctx context.Context, query string) []Session {
 		return []Session{}
 	}
 	titles := codexTitles(filepath.Join(s.codexDir(), "session_index.jsonl"))
-	agySummaries := antigravitySummaries(filepath.Join(s.antigravityDir(), "conversation_summaries.db"))
+	agySummaries := s.antigravitySummaries()
 	results := make([]parsed, len(files))
 	oks := make([]bool, len(files))
 	jobs := make(chan int)
@@ -263,7 +270,7 @@ func (s *Scanner) Load(path string) (Session, []Exchange, bool) {
 			return Session{}, nil, false
 		}
 		if f.agent == "antigravity" {
-			summaries := antigravitySummaries(filepath.Join(s.antigravityDir(), "conversation_summaries.db"))
+			summaries := s.antigravitySummaries()
 			applyAntigravitySummary(&p, summaries[p.session.ID])
 		}
 		if p.hidden {
@@ -287,8 +294,15 @@ func (s *Scanner) Delete(path string, remove func(string) error) error {
 		}
 		if f.agent == "antigravity" {
 			dir := filepath.Dir(filepath.Dir(filepath.Dir(f.path)))
-			brainRoot := filepath.Clean(filepath.Join(s.antigravityDir(), "brain"))
-			if filepath.Clean(filepath.Dir(dir)) != brainRoot {
+			parentDir := filepath.Clean(filepath.Dir(dir))
+			allowed := false
+			for _, root := range s.antigravityDirs() {
+				if parentDir == filepath.Clean(filepath.Join(root, "brain")) {
+					allowed = true
+					break
+				}
+			}
+			if !allowed {
 				return errors.New("Session path is outside the Antigravity store")
 			}
 			if err := remove(dir); err != nil {
@@ -319,7 +333,7 @@ func (s *Scanner) files() []file {
 	var out []file
 	codexRoot := filepath.Join(s.codexDir(), "sessions")
 	_ = filepath.WalkDir(codexRoot, func(path string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".jsonl") {
+		if err == nil && !d.IsDir() && (strings.HasSuffix(path, ".jsonl") || strings.HasSuffix(path, ".jsonl.zst")) {
 			out = append(out, file{path, "codex"})
 		}
 		return nil
@@ -328,11 +342,30 @@ func (s *Scanner) files() []file {
 	for _, path := range claude {
 		out = append(out, file{path, "claude"})
 	}
-	agy, _ := filepath.Glob(filepath.Join(s.antigravityDir(), "brain", "*", ".system_generated", "logs", "transcript.jsonl"))
-	for _, path := range agy {
-		out = append(out, file{path, "antigravity"})
+	seenAgy := map[string]struct{}{}
+	for _, root := range s.antigravityDirs() {
+		agy, _ := filepath.Glob(filepath.Join(root, "brain", "*", ".system_generated", "logs", "transcript.jsonl"))
+		for _, path := range agy {
+			id := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(path))))
+			if _, dup := seenAgy[id]; dup {
+				continue
+			}
+			seenAgy[id] = struct{}{}
+			out = append(out, file{path, "antigravity"})
+		}
 	}
 	return out
+}
+
+func (s *Scanner) antigravitySummaries() map[string]agySummary {
+	merged := map[string]agySummary{}
+	dirs := s.antigravityDirs()
+	for i := len(dirs) - 1; i >= 0; i-- {
+		for id, summary := range antigravitySummaries(filepath.Join(dirs[i], "conversation_summaries.db")) {
+			merged[id] = summary
+		}
+	}
+	return merged
 }
 
 func (s *Scanner) parse(path, agent string) (parsed, bool) {
@@ -351,14 +384,23 @@ func (s *Scanner) parse(path, agent string) (parsed, bool) {
 		return parsed{}, false
 	}
 	defer f.Close()
+	var reader io.Reader = f
+	if strings.HasSuffix(path, ".zst") {
+		zr, err := zstd.NewReader(f, zstd.WithDecoderConcurrency(1))
+		if err != nil {
+			return parsed{}, false
+		}
+		defer zr.Close()
+		reader = zr
+	}
 	var p parsed
 	if agent == "codex" {
-		p = parseCodex(f)
+		p = parseCodex(reader)
 	} else if agent == "antigravity" {
 		id := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(path))))
-		p = parseAntigravity(f, id)
+		p = parseAntigravity(reader, id)
 	} else {
-		p = parseClaude(f, strings.TrimSuffix(filepath.Base(path), ".jsonl"))
+		p = parseClaude(reader, strings.TrimSuffix(filepath.Base(path), ".jsonl"))
 	}
 	p.session.Agent = agent
 	p.session.Path = path

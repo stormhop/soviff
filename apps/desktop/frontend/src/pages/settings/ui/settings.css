@@ -1,5 +1,12 @@
 @reference "../../../app/styles/main.css";
 
+:root[data-pointer-focus]
+  .antigravity-auth-method-picker
+  [data-slot="select-item"][data-state="checked"]:focus {
+  background-color: transparent;
+  color: var(--popover-foreground);
+}
+
 .hk-window .set-group {
   @apply mb-6.5;
 }

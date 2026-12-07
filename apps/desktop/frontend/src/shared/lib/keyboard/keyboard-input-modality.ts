@@ -11,6 +11,10 @@ function onKeyDown(event: KeyboardEvent): void {
   inputSinceLastFocus = true;
   lastPointerWasTouch = false;
 
+  if (event.key === "Tab" || event.key.startsWith("Arrow")) {
+    document.documentElement.removeAttribute("data-pointer-focus");
+  }
+
   if (!event.metaKey && !event.ctrlKey && !event.altKey) {
     modality = "keyboard";
   }
@@ -19,6 +23,7 @@ function onKeyDown(event: KeyboardEvent): void {
 function onPointerDown(event: MouseEvent): void {
   inputSinceLastFocus = true;
   modality = "pointer";
+  document.documentElement.setAttribute("data-pointer-focus", "");
 
   if ("pointerType" in event) {
     lastPointerWasTouch = event.pointerType === "touch";
@@ -38,6 +43,7 @@ function onFocusIn(): void {
     scriptFocusDepth === 0
   ) {
     modality = "virtual";
+    document.documentElement.removeAttribute("data-pointer-focus");
   }
   inputSinceLastFocus = false;
   windowBlurredSinceLastFocus = false;

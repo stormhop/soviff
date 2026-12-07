@@ -41,7 +41,15 @@ if(process.argv[2]==="login"&&process.argv[3]==="status"){
   console.log(signed?"Logged in":"Not logged in");
   process.exit(signed?0:1);
 }
-if(process.argv[2]==="login"){fs.writeFileSync(require("node:path").join(process.env.CODEX_HOME,"fixture-login"),"ok");process.exit(0)}
+if(process.argv[2]==="login"){
+  console.log("https://auth.openai.com/oauth/authorize?state=fixture");
+  setInterval(()=>{
+    if(fs.existsSync(${JSON.stringify(path.join(dir, "complete-codex-login"))})){
+      fs.writeFileSync(path.join(process.env.CODEX_HOME,"fixture-login"),"ok");
+      process.exit(0);
+    }
+  },50);
+} else {
 const limits=${JSON.stringify(fixture)};
 for(const window of [limits.rateLimits.primary,limits.rateLimits.secondary])window.resetsAt=Math.round(Date.now()/1000)+10080;
 const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
@@ -67,7 +75,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line", (line
   if(used) for(const window of [current.rateLimits.primary,current.rateLimits.secondary]) window.usedPercent=0;
   current.rateLimitResetCredits={
     availableCount:used?0:1,
-    credits:systemAccount?null:used?[]:[{id:"fixture-credit",status:"available",title:"Full reset",expiresAt:Math.round(Date.now()/1000)+86400}],
+    credits:systemAccount?null:used?[]:[{id:"fixture-credit",status:"available",title:"Full reset",expiresAt:Math.floor(Date.now()/3600000)*3600+86400}],
   };
   const results = {
     "account/rateLimits/read": current,
@@ -76,6 +84,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line", (line
   };
   send({ id, result: results[method] ?? {} });
 });
+}
 `,
     { mode: 0o700 },
   );
@@ -88,16 +97,23 @@ if(command==="auth status --json"){
   console.log(JSON.stringify({loggedIn,email:"saved@claude.example.test",orgName:"Test Organization",subscriptionType:"max",authMethod:"claude.ai",token:"fixture-secret"}));
   process.exit(loggedIn?0:1);
 }
-if(command==="auth login"){
-  fs.writeFileSync(file,"ok");
-  process.exit(0);
-}
+if(command==="auth login --claudeai"){
+  if(process.env.BROWSER){
+    require("node:child_process").execFileSync(process.env.BROWSER,["https://claude.ai/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A40123%2Fcallback"]);
+  }
+  setInterval(()=>{
+    if(fs.existsSync(${JSON.stringify(path.join(dir, "complete-claude-login"))})){
+      fs.writeFileSync(file,"ok");
+      process.exit(0);
+    }
+  },50);
+} else
 process.exit(1);
 `, { mode: 0o700 });
   const antigravity = path.join(dir, "fixture-agy");
   await fs.writeFile(antigravity, `#!${process.execPath}
 const fs=require("node:fs"),path=require("node:path"),readline=require("node:readline");
-const file=path.join(process.env.HOME,"fixture-login");
+const file=path.join(process.env.GEMINI_HOME||path.join(process.env.HOME,".gemini"),"antigravity-cli","antigravity-oauth-token");
 const launchSettings=process.argv[2]==="--settings"?JSON.parse(process.argv.splice(2,2)[1]):null;
 const command=process.argv.slice(2).join(" ");
 if(command==="usage --json"){
@@ -113,10 +129,9 @@ if(command==="acp --login"){
   console.log("https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&state=fixture");
   input.once("line",code=>{
     if(code!=="fixture-code")process.exit(1);
-    fs.writeFileSync(file,"ok");
     const tokenDir=path.join(process.env.GEMINI_HOME,"antigravity-cli");
     fs.mkdirSync(tokenDir,{recursive:true});
-    const claims=Buffer.from(JSON.stringify({iss:"https://accounts.google.com",email_verified:true,email:"saved@antigravity.example.test"})).toString("base64url");
+    const claims=Buffer.from(JSON.stringify({iss:"https://accounts.google.com",sub:"fixture-agy",email_verified:true,email:"saved@antigravity.example.test"})).toString("base64url");
     fs.writeFileSync(path.join(tokenDir,"antigravity-oauth-token"),JSON.stringify({token:{id_token:"header."+claims+".sig",access_token:"fixture-secret"}}));
     process.exit(0);
   });
@@ -156,6 +171,8 @@ if(command==="acp --login"){
       env: {
         ...process.env,
         HOME: dir,
+        GEMINI_HOME: path.join(dir, ".gemini"),
+        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true",
         CODEX_HOME: path.join(dir, "codex"),
         CLAUDE_CONFIG_DIR: path.join(dir, "claude"),
       },
@@ -391,55 +408,86 @@ if(command==="acp --login"){
     for (const [provider, name, directory] of [
       ["codex", "Codex", "codex-homes"],
       ["claude", "Claude", "claude-profiles"],
-      ["antigravity", "Antigravity", "antigravity-homes"],
     ]) {
       const section = page.locator(`section#${provider}`);
-      await section.getByRole("button", { name: "Add account" }).click();
-      const dialog = page.getByRole("dialog", { name: `Add ${name} account` });
-      await dialog.getByLabel("Account name").fill(`${name} Development`);
-      await dialog.getByRole("button", { name: "Continue to sign in" }).click();
-      const signIn = page.getByRole("dialog", { name: `Sign in to ${name}` });
-      if (provider === "antigravity") {
-        const link = signIn.getByRole("link", { name: "Open sign-in page" });
-        await link.waitFor();
-        assert.equal(new URL(await link.getAttribute("href")).hostname, "accounts.google.com");
-        await page.screenshot({ path: path.join(shots, "antigravity-sign-in.png"), animations: "disabled" });
-        await signIn.getByLabel("Sign-in code").fill("fixture-code");
-        await signIn.getByRole("button", { name: "Submit code" }).click();
+      await post("settings/set", {patch:{uiLanguage:"ru",themeMode:"dark"}});
+      await page.reload();
+      if (provider === "claude") {
+        await section.evaluate((element) => element.scrollIntoView({ block: "start" }));
+        const trigger = section.getByRole("button", { name: "Способы входа" }).first();
+        await trigger.click();
+        const option = page.getByRole("menuitem", { name: "Скопировать ссылку для входа" });
+        await option.waitFor();
+        const box = await section.boundingBox();
+        const menu = await page.getByRole("menu").boundingBox();
+        const top = Math.max(0, Math.min(box.y, menu.y));
+        const bottom = Math.min(page.viewportSize().height, Math.max(menu.y + menu.height + 16, box.y + 270));
+        await page.screenshot({
+          path: path.join(shots, "claude-account-options-ru.png"),
+          animations: "disabled",
+          clip: { x: box.x, y: top, width: box.width, height: bottom - top },
+        });
+        await page.keyboard.press("Escape");
+      } else {
+        const addButton = section.getByRole("button", { name: "Добавить учётную запись" });
+        await addButton.click();
+        await section.getByText(/^https:\/\/auth.openai.com/).waitFor();
+        await section.screenshot({path:path.join(shots,"codex-account-login-ru.png"),animations:"disabled"});
+        await section.getByRole("button",{name:"Отмена",exact:true}).click();
       }
-      await signIn.getByText("Sign-in complete.").waitFor();
-      await signIn.getByRole("button", { name: "Done" }).click();
-      assert.match(page.url(), /sec=accounts/);
+      await post("settings/set", {patch:{uiLanguage:"en",themeMode:"light"}});
+      await page.reload();
+      const add = section.getByRole("button", { name: "Add account", exact: true });
+      if (provider === "claude") {
+        await section.getByRole("button", { name: "Sign-in options" }).first().click();
+        await page.getByRole("menuitem", { name: "Copy sign-in link instead" }).click();
+        await section.getByText(/^https:\/\/claude.ai\/oauth/).waitFor();
+        await section.getByRole("button", { name: "Cancel", exact: true }).click();
+        assert.equal((await post("accounts/manage", {})).accounts.some(a => a.provider === "claude"), false);
+      }
+      await add.click();
+      await section.getByRole("button", { name: "Cancel", exact: true }).waitFor();
+      if (provider === "codex") {
+        await section.getByRole("button", { name: "Copy link" }).waitFor();
+        await section.getByRole("button", { name: "Open", exact: true }).waitFor();
+        await page.reload();
+        await section.getByRole("button", { name: "Cancel", exact: true }).waitFor();
+      }
+      await fs.writeFile(path.join(dir, `complete-${provider}-login`), "");
+      await section.getByText(`saved@${provider}.example.test`, { exact: true }).first().waitFor();
       const roster = await post("accounts/manage", {});
       const id = roster.accounts.find((account) => account.provider === provider).id;
-      assert.equal(roster.active[provider] || "", "");
+      assert.equal(roster.active[provider] || "", provider === "codex" ? id : "");
       assert.equal(await fs.readFile(path.join(state, directory, id, "fixture-login"), "utf8"), "ok");
-      await section.getByText(`saved@${provider}.example.test`, { exact: true }).waitFor();
       const health = await post("accounts/manage", { provider, id, action: "check" });
       assert.equal(health.identity.email, `saved@${provider}.example.test`);
       assert.ok(!JSON.stringify(health).includes("fixture-secret"));
-      await section.getByRole("button", { name: "Activate", exact: true }).click();
-      await section.locator(`[id="${id}"]`).getByText("Active", { exact: true }).waitFor();
-      assert.equal((await post("accounts/manage", {})).active[provider], id);
-      if (provider === "antigravity") {
-        await section.getByRole("button", { name: "Refresh", exact: true }).click();
-        await section.getByRole("meter", { name: "Gemini · Weekly" }).waitFor();
+      if (provider === "claude") {
+        await section.getByRole("button", { name: `saved@${provider}.example.test`, exact: true }).click();
+        await section.locator(`[id="${id}"]`).getByText("Active", { exact: true }).waitFor();
       }
-      await section.getByRole("button", { name: `Actions for ${name} Development` }).click();
-      await page.getByRole("menuitem", { name: "Rename…" }).click();
+      await section.locator(`[id="${id}"]`).getByRole("button", { name: "Rename account" }).click();
       const rename = page.getByRole("dialog", { name: "Rename account" });
       await rename.getByLabel("Account name").fill(`${name} Staging`);
       await rename.getByRole("button", { name: "Save" }).click();
       await section.getByText(`${name} Staging`, { exact: true }).waitFor();
     }
+    const legacy = await post("accounts/manage", { provider: "antigravity", action: "add", name: "Antigravity Staging" });
+    const agyAccount = legacy.accounts.find(a => a.provider === "antigravity");
+    await fs.writeFile(path.join(state, "antigravity-homes", agyAccount.id, "fixture-login"), "ok");
+    const fixtureTokenDir = path.join(state, "antigravity-homes", agyAccount.id, ".gemini", "antigravity-cli");
+    await fs.mkdir(fixtureTokenDir, { recursive: true });
+    const claims = Buffer.from(JSON.stringify({ iss: "https://accounts.google.com", sub: "fixture-agy", email_verified: true, email: "saved@antigravity.example.test" })).toString("base64url");
+    await fs.writeFile(path.join(fixtureTokenDir, "antigravity-oauth-token"), JSON.stringify({ token: { id_token: "fixture." + claims + ".sig", access_token: "fixture-secret" } }));
+    await post("accounts/manage", { provider: "antigravity", action: "select", id: agyAccount.id });
+    await post("usage/read", { provider: "antigravity", action: "refresh" });
     await page.setViewportSize({ width: 1440, height: 1710 });
     await page.getByRole("heading", { name: "AI Provider Accounts", level: 1 }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(shots, "light-1440-accounts.png"), animations: "disabled" });
     await post("settings/set", { patch: { themeMode: "dark" } });
     await page.locator('html[data-theme="catppuccin-mocha"]').waitFor();
     await page.screenshot({ path: path.join(shots, "dark-1440-accounts.png"), animations: "disabled" });
-    await page.getByRole("button", { name: "Actions for Claude Staging" }).click();
-    await page.getByRole("menuitem", { name: "Remove…" }).click();
+    await page.locator("section#claude").getByRole("button", { name: "Remove account" }).click();
     await page.getByRole("dialog", { name: /^Remove .+ from Hunklo\?$/ }).getByRole("button", { name: "Remove", exact: true }).click();
     await page.getByText("Claude Staging", { exact: true }).waitFor({ state: "detached" });
     const savedAccounts = await post("accounts/manage", {});
@@ -505,14 +553,15 @@ if(command==="acp --login"){
     });
     assert.ok(!wrongAccountReset.ok());
     assert.match(await wrongAccountReset.text(), /active Codex account changed/);
-    const codexDetails = page.getByRole("menu", { name: "Codex usage", exact: true });
-    const resetItem = codexDetails.getByRole("menuitem", { name: /Reset now/ });
+    const codexDetails = page.getByRole("menu").and(page.locator('[aria-label="Codex usage details"]'));
+    const resetItem = codexDetails.getByRole("menuitem", { name: "Reset now", exact: true });
     const openCodexUsage = async () => {
       await usageTrigger.click();
       await usageMenu.getByRole("menuitem", { name: "Codex usage", exact: true }).press("ArrowRight");
     };
     await openCodexUsage();
-    await resetItem.getByText("1 available").waitFor();
+    await codexDetails.getByText("1 rate-limit reset available", { exact: true }).waitFor();
+    await codexDetails.getByText(/^Reset expires in /).waitFor();
     await page.screenshot({ path: path.join(shots, "codex-reset-menu.png"), animations: "disabled" });
     await resetItem.click();
     const resetDialog = page.getByRole("dialog", { name: "Reset Codex usage?" });
@@ -544,7 +593,9 @@ if(command==="acp --login"){
     assert.equal(repeatedReset.outcome, "alreadyRedeemed");
     await openCodexUsage();
     await codexDetails.getByRole("meter", { name: "5h", exact: true }).waitFor();
+    await codexDetails.getByText("0 rate-limit resets available", { exact: true }).waitFor();
     await resetItem.waitFor({ state: "detached" });
+    await page.screenshot({ path: path.join(shots, "codex-reset-empty.png"), animations: "disabled" });
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await post("accounts/manage", { provider: "codex", action: "select", id: "" });
@@ -610,8 +661,11 @@ if(command==="acp --login"){
     assert.equal((await post("usage/read", { provider: "codex" })).resetPending, undefined);
     await post("accounts/manage", { provider: "codex", action: "remove", id: recovery });
     await post("accounts/manage", { provider: "codex", action: "select", id: codexAccount });
+    await page.reload();
+    await usageTrigger.waitFor();
     await antigravityChip.waitFor({ state: "detached" });
     await usageTrigger.click();
+    await enableAntigravity.waitFor();
     const restoredFromRoster = usageSave();
     await enableAntigravity.click();
     assert.deepEqual((await (await restoredFromRoster).json()).hiddenStatusSegments, []);

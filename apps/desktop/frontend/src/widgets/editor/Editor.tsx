@@ -1,15 +1,26 @@
 import { msg } from "../../shared/i18n/use-translate";
 import {
+  Component,
   lazy,
   Suspense,
   useEffect,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
 import type { Tab } from "../../entities/workspace-layout/model/layout";
 import { apply } from "../../entities/workspace-layout/model/tabs-store";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { tabDocument } from "./document";
+import {
+  fileExtension,
+  isCsvExt,
+  isMarkdownExt,
+  isMermaidExt,
+  isNotebookExt,
+  isPreviewableExt,
+  isSvgExt,
+} from "./file-types";
 import { CodeView } from "./CodeView";
 import { DiffSurface } from "./DiffSurface";
 import { Code, Eye, LoaderCircle, Pencil, Save } from "lucide-react";
@@ -18,28 +29,41 @@ import { Button } from "../../shared/ui/button";
 import "./editor.css";
 const Viewers = lazy(() => import("./Viewers"));
 const Rich = lazy(() => import("./Rich"));
+
+class EditorViewBoundary extends Component<
+  { resetKey: string; children: ReactNode },
+  { error: string }
+> {
+  state = { error: "" };
+  static getDerivedStateFromError(error: unknown) {
+    return { error: String(error) };
+  }
+  componentDidUpdate(prev: { resetKey: string }) {
+    if (prev.resetKey !== this.props.resetKey && this.state.error) {
+      this.setState({ error: "" });
+    }
+  }
+  render() {
+    if (this.state.error) {
+      return (
+        <div role="alert" className="flex flex-1 items-center justify-center p-6 text-sm text-muted-foreground">
+          {this.state.error}
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 export default function Editor({ tab }: { tab: Tab }) {
   const doc = tabDocument(tab.id, tab.worktreeId, tab.entityId);
   useSyncExternalStore(doc.subscribe, doc.snapshot);
   const settings = useSettingsStore((s) => s.settings);
-  const ext = tab.entityId.toLowerCase().split(".").pop() || "";
+  const ext = fileExtension(tab.entityId);
   const externalLink = !!tab.location?.linkedFile;
-  const markdown = ["md", "markdown", "mdx"].includes(ext);
-  const preview =
-    markdown ||
-    [
-      "mmd",
-      "mermaid",
-      "csv",
-      "tsv",
-      "svg",
-      "png",
-      "jpg",
-      "jpeg",
-      "webp",
-      "gif",
-      "pdf",
-    ].includes(ext);
+  const markdown = isMarkdownExt(ext);
+  const preview = isPreviewableExt(ext);
+  const hasSourceToggle =
+    markdown || isMermaidExt(ext) || isCsvExt(ext) || isSvgExt(ext) || isNotebookExt(ext);
   const [mode, setMode] = useState(
     tab.location?.markdownPreview
       ? "Preview"
@@ -104,7 +128,7 @@ export default function Editor({ tab }: { tab: Tab }) {
             <span className="editor-header-path-file">{tab.entityId.split("/").pop()}</span>
           </button>
         </div>
-        {preview && !doc.disk?.binary && <div role="group" aria-label={msg("Editor view")} className="flex overflow-hidden rounded-md border border-border">
+        {hasSourceToggle && !doc.disk?.binary && <div role="group" aria-label={msg("Editor view")} className="flex overflow-hidden rounded-md border border-border">
           {(markdown && !externalLink ? ["Rich", "Source", "Preview"] : ["Source", "Preview"]).map((v) => {
             const Icon = v === "Rich" ? Pencil : v === "Source" ? Code : Eye;
             return <Hint key={v} label={v}><button aria-label={v} aria-pressed={mode === v}
@@ -138,24 +162,26 @@ export default function Editor({ tab }: { tab: Tab }) {
           <button onClick={() => setCompare(!compare)}>{msg("Compare")}</button>
         </div>
       )}
-      <Suspense fallback={loadingView}>
-        {doc.loading ? (
-          loadingView
-        ) : !doc.disk ? null : compare && doc.external ? (
-          <DiffSurface
-            path={doc.path}
-            original={doc.external.content}
-            modified={doc.model.getValue()}
-            split
-          />
-        ) : mode === "Rich" && markdown && !externalLink ? (
-          <Rich doc={doc} />
-        ) : mode === "Preview" || doc.disk.binary ? (
-          <Viewers doc={doc} ext={ext} />
-        ) : (
-          <CodeView doc={doc} id={tab.id} line={tab.location?.line} />
-        )}
-      </Suspense>
+      <EditorViewBoundary resetKey={`${tab.id}:${tab.entityId}:${mode}`}>
+        <Suspense fallback={loadingView}>
+          {doc.loading ? (
+            loadingView
+          ) : !doc.disk ? null : compare && doc.external ? (
+            <DiffSurface
+              path={doc.path}
+              original={doc.external.content}
+              modified={doc.model.getValue()}
+              split
+            />
+          ) : mode === "Rich" && markdown && !externalLink ? (
+            <Rich doc={doc} />
+          ) : mode === "Preview" || doc.disk.binary ? (
+            <Viewers doc={doc} ext={ext} />
+          ) : (
+            <CodeView doc={doc} id={tab.id} line={tab.location?.line} />
+          )}
+        </Suspense>
+      </EditorViewBoundary>
     </section>
   );
 }

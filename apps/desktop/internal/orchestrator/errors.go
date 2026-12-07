@@ -1,6 +1,7 @@
 package orchestrator
 
 import (
+	"errors"
 	"regexp"
 	"strconv"
 	"strings"
@@ -8,6 +9,8 @@ import (
 )
 
 const maxResetWait = 31 * 24 * time.Hour
+
+var ErrAuthenticationRequired = errors.New("Authentication required")
 
 type ErrorClassification struct {
 	Code        string
@@ -37,6 +40,7 @@ func ClassifyError(err error, now time.Time) ErrorClassification {
 	}
 	msg := err.Error()
 	lower := strings.ToLower(msg)
+	authRequired := errors.Is(err, ErrAuthenticationRequired)
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
@@ -57,7 +61,7 @@ func ClassifyError(err error, now time.Time) ErrorClassification {
 		strings.Contains(lower, "credit balance") ||
 		strings.Contains(lower, "hit your limit") ||
 		strings.Contains(lower, "hit your ") && strings.Contains(lower, "limit")
-	if isQuota {
+	if isQuota && !authRequired {
 		return ErrorClassification{
 			Code:        "usage_limit",
 			FailureKind: "usageLimitReached",
@@ -68,7 +72,10 @@ func ClassifyError(err error, now time.Time) ErrorClassification {
 		}
 	}
 
-	isAuth := strings.Contains(lower, "not signed in") ||
+	isAuth := authRequired ||
+		strings.Contains(lower, "authentication required") ||
+		strings.Contains(lower, "sign in required") ||
+		strings.Contains(lower, "not signed in") ||
 		strings.Contains(lower, "not logged in") ||
 		strings.Contains(lower, "please sign in") ||
 		strings.Contains(lower, "sign in first") ||

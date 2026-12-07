@@ -6,10 +6,12 @@ import (
 )
 
 type AccountIdentity struct {
-	Email        string `json:"email,omitempty"`
-	Plan         string `json:"plan,omitempty"`
-	Organization string `json:"organization,omitempty"`
-	Method       string `json:"method,omitempty"`
+	Email          string `json:"email,omitempty"`
+	Subject        string `json:"subject,omitempty"`
+	Plan           string `json:"plan,omitempty"`
+	OrganizationID string `json:"organizationId,omitempty"`
+	Organization   string `json:"organization,omitempty"`
+	Method         string `json:"method,omitempty"`
 }
 
 func ReadCodexAccount(ctx context.Context, binary string, env []string) *AccountIdentity {

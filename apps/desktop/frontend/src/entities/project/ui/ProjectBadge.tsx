@@ -66,13 +66,17 @@ export function ProjectBadge({ project, className }: { project: Project; classNa
         text && "font-semibold [container-type:size]",
         className,
       )}
-      style={{
+      style={image ? undefined : {
         backgroundColor: `color-mix(in srgb, ${project.badgeColor} 22%, var(--worktree-sidebar))`,
         color: `color-mix(in srgb, ${project.badgeColor} 70%, var(--foreground))`,
       }}
     >
       {image ? (
-        <img src={image} className="size-full object-contain" alt="" />
+        <img
+          src={image}
+          className={icon?.source === "github" || icon?.source === "gitlab" ? "size-full object-cover" : "size-full object-contain"}
+          alt=""
+        />
       ) : emoji || (
         <span className="whitespace-nowrap" style={{ fontSize: monogramFontSize(text) }}>
           {text}

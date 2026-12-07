@@ -4,6 +4,17 @@
 
 ### Changed
 
+- Provider accounts now start sign-in directly from Settings. A new Codex account becomes active after verification. Claude keeps the current selection and can copy a sign-in link for a private browser window. Chat and Settings share pending sign-ins, including Google's callback code.
+- Antigravity account settings support Google accounts, Gemini Enterprise, Gemini API keys and Google Agent Platform credentials.
+- Antigravity sign-in on macOS now recognizes Google OAuth credentials stored without an ID token. The chat refreshes its sign-in state automatically.
+- Antigravity chats offer sign-in when authorization expires. A failed sign-in shows a short retry message, and an invalid old login no longer blocks signing in again.
+- Antigravity quota percentages refresh automatically after sign-in.
+- When a quota check detects that Antigravity is signed out, Hunklo rechecks open chats and shows sign-in for chats that need it.
+
+- The chat sign-in menu opens the provider’s other sign-in methods. Closing a pointer-opened menu no longer leaves a keyboard focus ring on its button.
+
+- Chat shows provider sign-in actions above the composer and keeps the last discovered model list and reasoning levels across restarts. On first launch, Codex, Claude Code and Antigravity also offer a starter model list before sign-in.
+
 - Tasks remembers the selected source. In Jira, browse a list or board, filter by status or sprint, save views, and choose which list columns to show. Create issues and use the preview to edit fields, add comments, change status, or copy the issue key, URL, branch name, or prompt.
 - Run separate chats in the same workspace at the same time. Follow-up messages still queue within the chat that is running.
 - Settings → Integrations is rebuilt like Orca. GitHub and GitLab cards show the CLI status with install, sign-in and re-check actions that work, and Jira supports several sites, each with its own access test and disconnect. Onboarding uses the same cards.
@@ -25,7 +36,7 @@
 - Working agents show the same spinning ring in workspace tabs and sidebar chat rows.
 - Source Control, diffs and the file tree now pick up Git changes made outside the workspace checkout: commits, fetches, pushes and branch moves done from the main checkout or another worktree update ahead/behind counts and HEAD for linked worktrees. Hunklo also rechecks the open repository every minute and when its window regains focus, and checks large repositories less often so slow `git status` runs do not pile up.
 
-- Redeem a saved Codex reset from the status bar or a chat that hit its usage limit. Hunklo shows the available count and expiration, lets you skip future confirmations, and saves unfinished attempts so you can retry them after reopening Hunklo.
+- Codex Usage shows the active account's saved reset count, including zero, below its quota windows. When a reset is available, the card shows the next expiration and a Reset now button. You can also redeem a reset from a chat that hit its limit, skip future confirmations, and retry unfinished attempts after reopening Hunklo.
 
 - Click a file link in chat to open it, use the system default app, reveal it in the file manager, or copy its path. Web links offer browser actions and URL copying. Modifier-click opens directly, and Settings → Browser controls plain and middle clicks in terminals and chats. Open file displays screenshots in an image tab, opens text at its line in the editor, and reveals application bundles in Finder. Files linked outside a registered workspace open in a read-only tab.
 
@@ -116,6 +127,7 @@
 
 ### Fixed
 
+- Long labels fit in the Antigravity terminal account-switch setting.
 - Antigravity shows the reasoning effort levels supported by the selected model, including Extra high where available.
 - Dragging a workspace tab out of the macOS tab bar shows the split preview immediately. Releasing the tab applies the split or move under the pointer.
 - Project initials fit and stay centered in their sidebar icons.

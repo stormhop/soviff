@@ -5,7 +5,7 @@ import {
   useQueries,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Check, ChevronRight, RotateCcw } from "lucide-react";
+import { Check, ChevronRight, Loader2 } from "lucide-react";
 import { api } from "../../shared/api/client";
 import { useRouterStore } from "../../shared/router/hash-router";
 import {
@@ -18,6 +18,7 @@ import { isAntigravity, type Provider } from "../../entities/provider/model/type
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { AgentIcon } from "../../shared/ui/agent-icon";
+import { Button } from "../../shared/ui/button";
 import { useCodexUsageReset } from "../../shared/api/use-codex-usage-reset";
 import {
   DropdownMenu,
@@ -117,9 +118,11 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
     const nextReset = resets.length ? Math.min(...resets) : 0;
     const message = polls[i].isFetching
       ? msg("Checking usage…")
-      : polls[i].error
-        ? String(polls[i].error.message)
-        : msg("No usage data yet");
+      : data.signInRequired
+        ? msg("Sign in required")
+        : polls[i].error
+          ? String(polls[i].error.message)
+          : msg("No usage data yet");
     return [{ id, data, windows, top, nextReset, message }];
   });
   const fetching = useIsFetching({
@@ -166,6 +169,50 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
     rows.find(({ id }) => id === "codex")?.data,
     now,
     (message) => useWorkspaceStore.getState().setToast(message),
+  );
+  const resetExpiry = resetTime(codexReset.nextExpiresAt, now, true);
+  const resetFooter = (codexReset.count !== undefined || codexReset.retry) && (
+    <div className="flex items-center justify-between gap-2">
+      <div className="min-w-0 text-muted-foreground">
+        {codexReset.count !== undefined && (
+          <div>{msg("{{count}} rate-limit resets available", {
+            count: codexReset.count,
+            defaultValue_one: "{{count}} rate-limit reset available",
+          })}</div>
+        )}
+        {codexReset.retry ? (
+          <div>{msg("Previous result is unknown")}</div>
+        ) : resetExpiry && (
+          <div>
+            {resetExpiry === "now"
+              ? msg("Reset expires now")
+              : (codexReset.count ?? 0) > 1
+                ? msg("Next reset expires in {{duration}}", { duration: resetExpiry })
+                : msg("Reset expires in {{duration}}", { duration: resetExpiry })}
+          </div>
+        )}
+      </div>
+      {codexReset.available && (
+        <DropdownMenuItem
+          asChild
+          variant="account-row-action"
+          disabled={codexReset.busy}
+          onSelect={(event) => {
+            if (codexReset.retry || useSettingsStore.getState().settings.skipCodexResetConfirmation) {
+              event.preventDefault();
+            } else {
+              navigating.current = true;
+            }
+            void codexReset.run();
+          }}
+        >
+          <Button size="xs" variant="outline" disabled={codexReset.busy}>
+            {codexReset.busy && <Loader2 className="size-3.5 animate-spin" />}
+            {codexReset.busy ? msg("Using reset…") : codexReset.label}
+          </Button>
+        </DropdownMenuItem>
+      )}
+    </div>
   );
   const { refresh, refreshing } = useRefresh(async () => {
     const results = await Promise.allSettled(
@@ -353,6 +400,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
                   now={now}
                   remaining={settings.usageRemaining}
                   onToggle={toggleDisplay}
+                  quotaFooter={id === "codex" ? resetFooter : undefined}
                   onDisable={() =>
                     void updateSettings({
                       hiddenStatusSegments: [
@@ -362,29 +410,15 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
                     }).catch(report)
                   }
                 >
-                  {id === "codex" && (codexReset.count > 0 || codexReset.retry) && (
-                    <DropdownMenuItem
-                      disabled={codexReset.busy || !codexReset.available}
-                      onSelect={() => {
-                        navigating.current = true;
-                        void codexReset.run();
-                      }}
-                    >
-                      <RotateCcw className="size-3.5" />
-                      {codexReset.busy ? msg("Using reset…") : codexReset.label}
-                      <span className="ml-auto text-right text-xs text-muted-foreground">
-                        {codexReset.retry ? msg("Previous result is unknown") : msg("{{count}} available", { count: codexReset.count })}
-                        {!codexReset.retry && codexReset.expiry && <span className="block">{codexReset.expiry}</span>}
-                      </span>
-                    </DropdownMenuItem>
-                  )}
                   {!top && (
                     <DropdownMenuItem
                       onSelect={() =>
-                        openSettings("agents", installed(id)?.id)
+                        data.signInRequired
+                          ? openSettings("accounts", id)
+                          : openSettings("agents", installed(id)?.id)
                       }
                     >
-                      {msg("Open agent settings…")}
+                      {data.signInRequired ? msg("Sign in") : msg("Open agent settings…")}
                     </DropdownMenuItem>
                   )}
                   {data.accounts?.some((a) => a.provider === id) &&

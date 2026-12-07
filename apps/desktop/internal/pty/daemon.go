@@ -23,11 +23,14 @@ import (
 	"time"
 )
 
-const Version = "2"
+const Version = "3"
 
 type Request struct {
-	ForkChatID  string `json:"forkChatId,omitempty"`
-	ExpectedPID int    `json:"expectedPid,omitempty"`
+	AccountChange  *AccountSwitch `json:"accountChange,omitempty"`
+	AccountID      string         `json:"accountId,omitempty"`
+	ObservedOffset *int64         `json:"observedOffset,omitempty"`
+	ForkChatID     string         `json:"forkChatId,omitempty"`
+	ExpectedPID    int            `json:"expectedPid,omitempty"`
 	Spec
 	Data string `json:"data"`
 	Cols uint16 `json:"cols"`
@@ -195,6 +198,7 @@ func (d *daemon) restore() {
 		if json.Unmarshal(b[4:4+n], &info) != nil || !validID.MatchString(info.ID) || filepath.Base(file) != info.ID+".bin" {
 			continue
 		}
+		info.AccountSwitch = nil
 		if !info.Exited {
 			info.Code = -1
 		}
@@ -221,6 +225,20 @@ func (d *daemon) run(op string, r Request) (any, error) {
 	}
 	defer d.Unlock()
 	switch op {
+	case "switch-agent-account":
+		if r.AccountChange == nil {
+			return nil, errors.New("Missing account change")
+		}
+		return true, d.moveAccounts(*r.AccountChange)
+	case "resume-with-account":
+		if s == nil {
+			return nil, errors.New("Unknown terminal")
+		}
+		offset := int64(-1)
+		if r.ObservedOffset != nil {
+			offset = *r.ObservedOffset
+		}
+		return true, s.resumeWithAccount(r.ExpectedPID, r.AccountID, offset)
 	case "process":
 		return os.Getpid(), nil
 	case "list":

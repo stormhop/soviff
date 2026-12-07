@@ -2,6 +2,8 @@ package api
 
 import (
 	"bytes"
+	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -74,3 +76,75 @@ func TestChatAttachmentUploadRejectsEmptyAndOversized(t *testing.T) {
 type ioNopCloser struct{ *bytes.Reader }
 
 func (ioNopCloser) Close() error { return nil }
+
+func TestChatAttachmentFromPath(t *testing.T) {
+	dir := t.TempDir()
+	textPath := filepath.Join(dir, "notes.md")
+	if err := os.WriteFile(textPath, []byte("hello world"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pngBytes, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	imgPath := filepath.Join(dir, "shot.png")
+	if err := os.WriteFile(imgPath, pngBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	subDir := filepath.Join(dir, "docs")
+	if err := os.Mkdir(subDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	fileAtt, err := chatAttachmentFromPath(textPath, true)
+	if err != nil {
+		t.Fatalf("text file: %v", err)
+	}
+	if fileAtt.Kind != "file" || fileAtt.Path != textPath || fileAtt.Label != "notes.md" {
+		t.Fatalf("unexpected text attachment: %+v", fileAtt)
+	}
+
+	imgAtt, err := chatAttachmentFromPath(imgPath, true)
+	if err != nil {
+		t.Fatalf("inline image: %v", err)
+	}
+	if imgAtt.Kind != "image" || imgAtt.MimeType != "image/png" || imgAtt.Label != "shot.png" || imgAtt.Content == "" {
+		t.Fatalf("unexpected inline image attachment: %+v", imgAtt)
+	}
+
+	imgAsFile, err := chatAttachmentFromPath(imgPath, false)
+	if err != nil {
+		t.Fatalf("image without inline: %v", err)
+	}
+	if imgAsFile.Kind != "file" || imgAsFile.Path != imgPath || imgAsFile.MimeType != "image/png" {
+		t.Fatalf("unexpected file image attachment: %+v", imgAsFile)
+	}
+
+	folderAtt, err := chatAttachmentFromPath(subDir, true)
+	if err != nil {
+		t.Fatalf("folder: %v", err)
+	}
+	if folderAtt.Kind != "folder" || folderAtt.Path != subDir || folderAtt.Label != "docs" {
+		t.Fatalf("unexpected folder attachment: %+v", folderAtt)
+	}
+
+	if _, err := chatAttachmentFromPath("relative.txt", true); err == nil {
+		t.Fatal("relative path accepted")
+	}
+	if _, err := chatAttachmentFromPath(filepath.Join(dir, "missing.txt"), true); err == nil {
+		t.Fatal("missing path accepted")
+	}
+
+	body, _ := json.Marshal(map[string]any{"path": textPath, "inlineImages": true})
+	a := &API{}
+	req := httptest.NewRequest("POST", "/api/chat/attachment/path", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	a.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"label":"notes.md"`) {
+		t.Fatalf("unexpected response: %s", rec.Body.String())
+	}
+}

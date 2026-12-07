@@ -35,18 +35,30 @@ type explorerEntry struct {
 	Ignored   bool   `json:"ignored"`
 }
 
-func sidebarPath(root *os.Root, path string, allowRoot bool) error {
+func workspaceRelativePath(path string, allowRoot bool) error {
 	if (path == "" || path == ".") && allowRoot {
 		return nil
 	}
 	if !filepath.IsLocal(path) || filepath.Clean(path) != path || path == "." {
 		return errors.New("Choose a path inside the workspace")
 	}
-	dir := ""
 	for _, part := range strings.Split(path, "/") {
 		if strings.EqualFold(part, ".git") {
 			return errors.New("Git metadata is protected")
 		}
+	}
+	return nil
+}
+
+func sidebarPath(root *os.Root, path string, allowRoot bool) error {
+	if err := workspaceRelativePath(path, allowRoot); err != nil {
+		return err
+	}
+	if (path == "" || path == ".") && allowRoot {
+		return nil
+	}
+	dir := ""
+	for _, part := range strings.Split(path, "/") {
 		dir = filepath.Join(dir, part)
 		fi, e := root.Lstat(dir)
 		if e != nil && !os.IsNotExist(e) {
@@ -62,15 +74,14 @@ func explorerList(ctx context.Context, root *os.Root, dir string) ([]explorerEnt
 	if dir == "" {
 		dir = "."
 	}
-	if err := sidebarPath(root, dir, true); err != nil {
+	if err := workspaceRelativePath(dir, true); err != nil {
 		return nil, err
 	}
-	f, err := root.Open(dir)
-	if err != nil {
-		return nil, err
+	fullDir := root.Name()
+	if dir != "." {
+		fullDir = filepath.Join(fullDir, dir)
 	}
-	defer f.Close()
-	entries, err := f.ReadDir(-1)
+	entries, err := os.ReadDir(fullDir)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +92,13 @@ func explorerList(ctx context.Context, root *os.Root, dir string) ([]explorerEnt
 			continue
 		}
 		p := filepath.Join(dir, entry.Name())
-		rows = append(rows, explorerEntry{Path: p, Directory: entry.IsDir()})
+		isDir := entry.IsDir()
+		if !isDir && entry.Type()&os.ModeSymlink != 0 {
+			if info, statErr := os.Stat(filepath.Join(fullDir, entry.Name())); statErr == nil && info.IsDir() {
+				isDir = true
+			}
+		}
+		rows = append(rows, explorerEntry{Path: p, Directory: isDir})
 		paths.WriteString(p)
 		paths.WriteByte(0)
 	}
@@ -598,7 +615,7 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		if dir == "" {
 			dir = "."
 		}
-		if err = sidebarPath(root, dir, true); err != nil {
+		if err = workspaceRelativePath(dir, true); err != nil {
 			return nil, err
 		}
 		rows, err := searchFiles(ctx, w.Path, dir, r.Search, r.FileSearch)
@@ -611,23 +628,35 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		}
 		return fileSearchResult{Matches: rows, Truncated: truncated}, nil
 	}
+	if route == "fs/read" || route == "fs/write" || route == "fs/reveal" || route == "fs/open-default" {
+		if err = workspaceRelativePath(r.Path, false); err != nil {
+			return nil, err
+		}
+		fullPath := filepath.Join(w.Path, r.Path)
+		switch route {
+		case "fs/read":
+			if r.Mode == "prefetch" {
+				info, err := os.Stat(fullPath)
+				if err != nil {
+					return nil, err
+				}
+				if !info.Mode().IsRegular() || info.Size() > 2<<20 {
+					return nil, nil
+				}
+			}
+			return readEditorFilePath(fullPath)
+		case "fs/write":
+			return a.writeEditorFilePath(fullPath, r)
+		case "fs/reveal":
+			return true, openLocalFile(w.Path, r.Path, "finder")
+		case "fs/open-default":
+			return true, openLocalFile(w.Path, r.Path, "")
+		}
+	}
 	if err = sidebarPath(root, r.Path, false); err != nil {
 		return nil, err
 	}
 	switch route {
-	case "fs/read":
-		if r.Mode == "prefetch" {
-			info, err := root.Stat(r.Path)
-			if err != nil {
-				return nil, err
-			}
-			if !info.Mode().IsRegular() || info.Size() > 2<<20 {
-				return nil, nil
-			}
-		}
-		return readEditorFile(root, r.Path)
-	case "fs/write":
-		return a.writeEditorFile(root, r)
 	case "fs/create":
 		if r.Action == "folder" {
 			return true, root.Mkdir(r.Path, 0755)
@@ -729,8 +758,6 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		return true, closeErr
 	case "fs/trash":
 		return true, trashLocalPath(ctx, filepath.Join(w.Path, r.Path))
-	case "fs/reveal":
-		return true, openLocalFile(w.Path, r.Path, "finder")
 	}
 	return nil, errors.New("Unknown workspace action")
 }
@@ -740,6 +767,43 @@ func trashLocalPath(ctx context.Context, path string) error {
 		return exec.CommandContext(ctx, "osascript", "-l", "JavaScript", "-e", `ObjC.import('Foundation'); function run(argv){const error=Ref();if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(argv[0]),null,error))throw Error(ObjC.unwrap(error[0].localizedDescription))}`, path).Run()
 	}
 	return os.RemoveAll(path)
+}
+
+func (a *API) serveWorkspaceFile(w http.ResponseWriter, r *http.Request) {
+	if a.Harness == nil || a.Harness.DB() == nil {
+		http.Error(w, "Workspace store unavailable", 503)
+		return
+	}
+	ws, err := a.Harness.availableWorkspace(r.URL.Query().Get("workspaceId"))
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	rel := r.URL.Query().Get("path")
+	if err = workspaceRelativePath(rel, false); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	file, err := os.Open(filepath.Join(ws.Path, rel))
+	if err != nil {
+		if os.IsNotExist(err) {
+			http.NotFound(w, r)
+		} else {
+			http.Error(w, err.Error(), 500)
+		}
+		return
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		http.Error(w, "Expected a regular file", 400)
+		return
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if mime := mimeTypeForPath(rel); mime != "" {
+		w.Header().Set("Content-Type", mime)
+	}
+	http.ServeContent(w, r, filepath.Base(rel), info.ModTime(), file)
 }
 
 func (a *API) importFile(r *http.Request) error {

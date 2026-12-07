@@ -1,5 +1,5 @@
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
-import { queryOptions, QueryClient, useQuery } from "@tanstack/react-query";
+import { queryOptions, QueryClient, skipToken, useQuery } from "@tanstack/react-query";
 import { api } from "./client";
 import { isAntigravity, providerDisplayName, type Provider } from "../../entities/provider/model/types";
 import type {
@@ -71,6 +71,8 @@ const effortOrder = new Map(
 );
 
 export type ModelsResponse = {
+  partialModels?: boolean;
+  authMethods?: AgentHealth["authMethods"];
   claudeAuto?: boolean;
   modelOptions?: Record<string, ModelOptions>;
   defaultModel?: string;
@@ -80,6 +82,44 @@ export type ModelsResponse = {
   detail?: string;
   models?: string[];
   signInRequired?: boolean;
+};
+
+type StarterModel = [id: string, label: string, efforts: string[], defaultEffort?: string];
+
+const signedOutAntigravityModels: StarterModel[] = [
+  ["gemini-4-neon", "Gemini 4 Neon", ["low", "medium", "high", "xhigh"]],
+  ["gemini-4-carbon", "Gemini 4 Carbon", ["low", "medium", "high"]],
+  ["gemini-4-hydrogen", "Gemini 4 Hydrogen", ["low", "medium", "high", "xhigh"]],
+  ["gemini-pro-orchestrator-neon", "Orchestrator (Neon)", []],
+  ["gemini-pro-orchestrator", "Orchestrator (Carbon)", []],
+  ["gemini-pro-orchestrator-argon", "Orchestrator (Argon)", []],
+  ["claude-opus-5-5", "Claude Opus 5.5", ["low", "medium", "high"]],
+  ["claude-sonnet-5-5", "Claude Sonnet 5.5", ["low", "medium", "high"]],
+];
+
+const standardEfforts = ["low", "medium", "high", "xhigh", "max"];
+const codexEfforts = [...standardEfforts, "ultra"];
+
+const signedOutCliModels: Partial<Record<string, StarterModel[]>> = {
+  codex: [
+    ["gpt-6.2-sol", "GPT-6.2-Sol", codexEfforts, "low"],
+    ["gpt-6.2-astra", "GPT-6.2-Astra", codexEfforts, "low"],
+    ["gpt-6.1-terra", "GPT-6.1 Terra", codexEfforts, "low"],
+    ["gpt-6.1-sol", "GPT-6.1-Sol", codexEfforts, "low"],
+    ["gpt-6-astra", "GPT-6-Astra", codexEfforts, "low"],
+    ["gpt-6-sol", "GPT-6-Sol", codexEfforts, "medium"],
+    ["gpt-6-luna", "GPT-6-Luna", standardEfforts, "medium"],
+    ["gpt-5.6-sol", "GPT-5.6-Sol", codexEfforts, "low"],
+    ["gpt-5.6-terra", "GPT-5.6-Terra", codexEfforts, "medium"],
+    ["gpt-5.6-luna", "GPT-5.6-Luna", standardEfforts, "medium"],
+    ["gpt-5.5", "GPT-5.5", ["low", "medium", "high", "xhigh"], "medium"],
+  ],
+  claude: [
+    ["claude-opus-5-5", "Opus 5.5", standardEfforts],
+    ["claude-fable-5-2", "Fable 5.2", standardEfforts],
+    ["claude-sonnet-5-5", "Sonnet 5.5", standardEfforts],
+    ["claude-haiku-5-5", "Haiku 5.5", standardEfforts],
+  ],
 };
 
 function antigravityCatalogVariant(catalog: ModelsResponse | undefined, id: string) {
@@ -182,28 +222,28 @@ export type AgentHealth = {
   terminalOpened?: boolean;
 };
 
-export function agentHealthQuery(provider: Provider) {
+export function agentHealthQuery(provider: Provider | undefined) {
   return queryOptions({
-    queryKey: ["agent-health", provider.id, provider.binary],
-    queryFn: ({ signal }) =>
-      api<AgentHealth>("agent/check-provider", { agent: { providers: [provider] } }, signal),
+    queryKey: ["agent-health", provider?.id, provider?.binary],
+    queryFn: provider ? ({ signal }) =>
+      api<AgentHealth>("agent/check-provider", { agent: { providers: [provider] } }, signal) : skipToken,
     staleTime: (query) => query.state.data?.signInRequired ? 0 : 60000,
   });
 }
 
-export function useAgentHealth(provider: Provider, enabled: boolean, waitingForLogin = false) {
+export function useAgentHealth(provider: Provider | undefined, enabled: boolean, waitingForLogin = false) {
   return useQuery({
     ...agentHealthQuery(provider),
-    enabled: provider.ready && enabled,
+    enabled: Boolean(provider?.ready && enabled),
     refetchInterval: waitingForLogin ? 3000 : false,
     refetchOnWindowFocus: true,
   });
 }
 
-function providerModelsQuery(provider: Provider | null, cwd = "") {
+function providerModelsQuery(provider: Provider | null, cwd: string, threadId?: string) {
   return {
     queryKey: provider
-      ? queryKeys.models(provider, cwd)
+      ? [...queryKeys.models(provider, cwd), ...(threadId ? [threadId] : [])]
       : ["models", "none"],
     staleTime: (query: { state: { data?: ModelsResponse } }) => query.state.data?.signInRequired ? 0 : 5 * 60 * 1000,
     refetchOnWindowFocus: (query: { state: { data?: ModelsResponse } }) => Boolean(query.state.data?.signInRequired),
@@ -219,12 +259,35 @@ function providerModelsQuery(provider: Provider | null, cwd = "") {
           agent: {
             providers: [provider],
             cwd,
+            threadId,
           },
         },
         signal,
       );
-      if (res.ok === false && !res.signInRequired && res.detail)
-        throw new Error(res.detail);
+      if (!res.models?.length || res.partialModels) {
+        const cliModels = signedOutCliModels[provider.kind];
+        if (cliModels && !res.models?.length && provider.ready && !res.signInRequired) {
+          const health = await queryClient.fetchQuery(agentHealthQuery(provider));
+          res.signInRequired = health.signInRequired;
+        }
+        const starter = isAntigravity(provider) ? signedOutAntigravityModels : cliModels;
+        if (starter && (res.signInRequired || !provider.ready || (res.partialModels && !res.models?.length))) {
+          const listed = res.models ?? [];
+          const catalog = starter.filter(([id, label]) =>
+            listed.includes(id) || !listed.some((model) => res.modelOptions?.[model]?.displayName === label),
+          );
+          res.models = [...new Set([...catalog.map(([id]) => id), ...listed])];
+          res.defaultModel ||= res.models[0];
+          res.modelOptions ??= {};
+          res.effortByModel ??= {};
+          for (const [id, displayName, efforts, defaultReasoningEffort] of catalog) {
+            res.modelOptions[id] = { displayName, defaultReasoningEffort, ...res.modelOptions[id] };
+            res.effortByModel[id] ??= efforts;
+          }
+        } else if (!res.models?.length && res.ok === false && !res.signInRequired && res.detail) {
+          throw new Error(res.detail);
+        }
+      }
       const models = [...new Set((res.models || []).filter(Boolean))];
       if (provider.model && !models.includes(provider.model) &&
           !(isAntigravity(provider) && antigravityCatalogVariant(res, provider.model)))
@@ -238,9 +301,10 @@ export function useProviderModelsQuery(
   provider: Provider | null,
   enabled: boolean,
   cwd = "",
+  threadId?: string,
 ) {
   return useQuery({
-    ...providerModelsQuery(provider, cwd),
+    ...providerModelsQuery(provider, cwd, threadId),
     enabled: Boolean(provider && enabled),
   });
 }

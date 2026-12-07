@@ -24,11 +24,12 @@ func TestAntigravityModeUsesAdvertisedValues(t *testing.T) {
 	}{
 		{current, "ask", "default"},
 		{current, "accept-edits", "accept-edits"},
-		{current, "full-access", "auto"},
+		{current, "auto", "auto"},
+		{current, "full-access", "default"},
 		{current, "own", ""},
 		{legacy, "accept-edits", "auto_edit"},
 		{legacy, "full-access", "yolo"},
-		{selectWith("default"), "full-access", ""},
+		{selectWith("plan"), "full-access", ""},
 	} {
 		if got := antigravityMode(tc.sel, tc.mode); got != tc.want {
 			t.Errorf("antigravityMode(%q) = %q, want %q", tc.mode, got, tc.want)
@@ -69,5 +70,60 @@ func TestACPQuotaNoticeBecomesUsageLimit(t *testing.T) {
 				t.Fatalf("started=%d completed=%d deltas=%q", len(sink.started), len(sink.completed), sink.deltas)
 			}
 		})
+	}
+}
+
+func TestACPRequestPermissionOffersAlwaysAndLocations(t *testing.T) {
+	ws := t.TempDir()
+	sink := newRecordingSink()
+	s := &acpSession{
+		cfg:         SessionConfig{ThreadID: "th-1", Workspace: ws},
+		sink:        sink,
+		id:          "sess-1",
+		turn:        "turn-1",
+		turnDone:    make(chan struct{}),
+		permissions: map[string]chan string{},
+	}
+	done := make(chan acp.RequestPermissionResponse, 1)
+	go func() {
+		res, err := s.RequestPermission(context.Background(), acp.RequestPermissionRequest{
+			SessionId: "sess-1",
+			ToolCall: acp.ToolCallUpdate{
+				Title:     acp.PatchSet("Edit file"),
+				Locations: acp.PatchSet([]acp.ToolCallLocation{{Path: ws + "/notes.md"}}),
+			},
+			Options: []acp.PermissionOption{
+				{OptionId: "once", Kind: "allow_once", Name: "Allow"},
+				{OptionId: "always", Kind: "allow_always", Name: "Always allow"},
+				{OptionId: "deny", Kind: "reject_once", Name: "Deny"},
+			},
+		})
+		if err != nil {
+			t.Errorf("RequestPermission error: %v", err)
+		}
+		done <- res
+	}()
+	got := <-sink.approvalCh
+	if len(got.Options) != 3 || got.Options[1] != "always" {
+		t.Fatalf("expected always option, got %+v", got.Options)
+	}
+	if len(got.Paths) != 1 || got.Paths[0] != "notes.md" {
+		t.Fatalf("expected canonical workspace path, got %+v", got.Paths)
+	}
+	if err := s.RespondApproval(got.ID, Decision{Action: "always"}); err != nil {
+		t.Fatal(err)
+	}
+	res := <-done
+	if res.Outcome.Selected == nil || res.Outcome.Selected.OptionId != "always" {
+		t.Fatalf("unexpected outcome: %+v", res.Outcome)
+	}
+}
+
+func TestSignedOutAntigravityListingPreservesFamilies(t *testing.T) {
+	setup := ACPSetup{NeedsLogin: true}
+	ReadAntigravityModelListing(&setup, "Fetching available models...\nfamily-low\tFamily (Low)\nfamily-high\tFamily (High)\nsolo\tSolo\n")
+	family := setup.ModelOptions["family"]
+	if !setup.NeedsLogin || len(setup.Models) != 2 || family.Name != "Family" || strings.Join(family.Efforts, ",") != "low,high" || setup.ModelOptions["solo"].Name != "Solo" {
+		t.Fatal(setup)
 	}
 }

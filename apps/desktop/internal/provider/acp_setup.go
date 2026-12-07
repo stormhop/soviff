@@ -9,6 +9,7 @@ import (
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
+	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
 )
 
 type ACPAuthMethod struct {
@@ -87,6 +88,11 @@ func InspectACP(ctx context.Context, cfg SessionConfig, method string, openTermi
 	if method != "" && !matched {
 		return result, errors.New("Sign-in method is no longer available. Check the provider again")
 	}
+	if cfg.AuthMethod != "" {
+		if err := s.authenticateConfiguredMethod(ctx, cfg.AuthMethod); err != nil {
+			return result, err
+		}
+	}
 	caps := s.info.AgentCapabilities
 	checkSessions := cfg.Antigravity && caps.SessionCapabilities.List != nil && !models
 	if !checkSessions && caps.Auth.Status != nil {
@@ -121,12 +127,12 @@ func InspectACP(ctx context.Context, cfg SessionConfig, method string, openTermi
 			}()
 		}
 	}
+	if errors.Is(normalizeACPAuthError(err), orchestrator.ErrAuthenticationRequired) {
+		result.NeedsLogin = true
+		return result, nil
+	}
 	var rpcError *acp.RequestError
 	if errors.As(err, &rpcError) {
-		if rpcError.Code == -32000 {
-			result.NeedsLogin = true
-			return result, nil
-		}
 		return result, fmt.Errorf("ACP provider check: %s", rpcError.Message)
 	}
 	if err != nil {

@@ -368,7 +368,7 @@ export default function CombinedDiff({
                 onValueChange={chooseRefType}
                 size="xs"
                 options={[
-                  { value: "commit", label: msg("Commit") },
+                  { value: "commit", label: msg("Commit ref") },
                   { value: "base", label: msg("Base ref") },
                 ]}
               />

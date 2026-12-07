@@ -12,6 +12,8 @@ require github.com/coder/acp-go-sdk v0.20.0
 
 require github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51
 
+require github.com/klauspost/compress v1.18.7 // indirect
+
 require (
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/creack/pty v1.1.24

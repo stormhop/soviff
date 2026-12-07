@@ -17,7 +17,7 @@ import (
 const Schema = `
 CREATE TABLE IF NOT EXISTS orch_runs(id TEXT PRIMARY KEY, coordinator TEXT NOT NULL,objective TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS orch_runs_coordinator ON orch_runs(coordinator);
-CREATE TABLE IF NOT EXISTS orch_tasks(id TEXT PRIMARY KEY,runId TEXT NOT NULL REFERENCES orch_runs(id),spec TEXT NOT NULL,title TEXT NOT NULL,deps TEXT NOT NULL,status TEXT NOT NULL,result TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS orch_tasks(id TEXT PRIMARY KEY,runId TEXT NOT NULL REFERENCES orch_runs(id),spec TEXT NOT NULL,title TEXT NOT NULL,deps TEXT NOT NULL,status TEXT NOT NULL,result TEXT NOT NULL DEFAULT '',stage TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS orch_tasks_run ON orch_tasks(runId);
 CREATE TABLE IF NOT EXISTS orch_dispatches(id TEXT PRIMARY KEY,runId TEXT NOT NULL REFERENCES orch_runs(id),taskId TEXT NOT NULL REFERENCES orch_tasks(id),threadId TEXT NOT NULL DEFAULT '',workspaceId TEXT NOT NULL DEFAULT '',agent TEXT NOT NULL,status TEXT NOT NULL,keepOpen BOOLEAN NOT NULL,retryOf TEXT NOT NULL DEFAULT '',releasedAt TEXT,startFailures INTEGER NOT NULL DEFAULT 0);
 CREATE UNIQUE INDEX IF NOT EXISTS orch_active_thread ON orch_dispatches(threadId) WHERE threadId!='' AND status='running';
@@ -108,7 +108,7 @@ type Service struct {
 
 func New(db *sql.DB, host Host) *Service { return &Service{db: db, host: host} }
 func (s *Service) Workers(coordinator string) ([]Record, error) {
-	return records(s.db, `SELECT d.*,t.title,r.coordinator FROM orch_dispatches d JOIN orch_tasks t ON t.id=d.taskId JOIN orch_runs r ON r.id=d.runId WHERE r.coordinator=? OR ?='' ORDER BY d.rowid`, coordinator, coordinator)
+	return records(s.db, `SELECT d.*,t.title,t.stage,r.coordinator FROM orch_dispatches d JOIN orch_tasks t ON t.id=d.taskId JOIN orch_runs r ON r.id=d.runId WHERE r.coordinator=? OR ?='' ORDER BY d.rowid`, coordinator, coordinator)
 }
 func (s *Service) HasActiveDispatch(thread string) bool {
 	if s == nil || thread == "" {
@@ -219,7 +219,14 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 			return nil, "", e
 		}
 		defer tx.Rollback()
-		res, e := tx.Exec("UPDATE orch_tasks SET status=?,result=? WHERE runId=? AND id=? AND status!='dispatched' AND NOT EXISTS(SELECT 1 FROM orch_gates WHERE taskId=orch_tasks.id AND resolution IS NULL)", status, f["result"], runID, task)
+		stage, hasStage := f["stage"]
+		stage = strings.TrimSpace(stage)
+		var res sql.Result
+		if hasStage {
+			res, e = tx.Exec("UPDATE orch_tasks SET status=?,result=?,stage=? WHERE runId=? AND id=? AND status!='dispatched' AND NOT EXISTS(SELECT 1 FROM orch_gates WHERE taskId=orch_tasks.id AND resolution IS NULL)", status, f["result"], stage, runID, task)
+		} else {
+			res, e = tx.Exec("UPDATE orch_tasks SET status=?,result=? WHERE runId=? AND id=? AND status!='dispatched' AND NOT EXISTS(SELECT 1 FROM orch_gates WHERE taskId=orch_tasks.id AND resolution IS NULL)", status, f["result"], runID, task)
+		}
 		if e = affected(res, e); e != nil {
 			return nil, "", e
 		}
@@ -327,11 +334,16 @@ func createTask(tx *sql.Tx, run string, f Flags) (Record, error) {
 	raw, _ := json.Marshal(deps)
 	task := id("task")
 	title := first(f["task-title"], f["name"], strings.SplitN(spec, "\n", 2)[0])
-	_, err := tx.Exec("INSERT INTO orch_tasks(id,runId,spec,title,deps,status) VALUES(?,?,?,?,?,?)", task, run, spec, title, string(raw), status)
+	stage := strings.TrimSpace(f["stage"])
+	_, err := tx.Exec("INSERT INTO orch_tasks(id,runId,spec,title,deps,status,stage) VALUES(?,?,?,?,?,?,?)", task, run, spec, title, string(raw), status, stage)
 	if err != nil {
 		return nil, err
 	}
-	return Record{"taskId": task, "runId": run, "title": title, "status": status}, nil
+	rec := Record{"taskId": task, "runId": run, "title": title, "status": status}
+	if stage != "" {
+		rec["stage"] = stage
+	}
+	return rec, nil
 }
 func preamble(task, dispatch, spec string) string {
 	return fmt.Sprintf(`You are working inside Hunklo, a multi-agent IDE. You are a dispatched worker.
@@ -365,6 +377,10 @@ func (s *Service) start(ctx context.Context, run, caller string, f Flags, previo
 			return nil, e
 		}
 		task = r.str("taskId")
+	} else if stage := strings.TrimSpace(f["stage"]); stage != "" {
+		if _, err = tx.Exec("UPDATE orch_tasks SET stage=? WHERE id=? AND runId=?", stage, task, run); err != nil {
+			return nil, err
+		}
 	}
 	t, err := one(tx, "SELECT * FROM orch_tasks WHERE id=? AND runId=?", task, run)
 	if err != nil {

@@ -182,7 +182,14 @@ func (a *API) editorDiff(ctx context.Context, w model.Workspace, route string, r
 		if e != nil {
 			return editorFile{}, e
 		}
-		return decodeEditorFile([]byte(data)), nil
+		f := decodeEditorFile([]byte(data))
+		if f.MimeType == "" {
+			f.MimeType = mimeTypeForPath(path)
+		}
+		if f.ImageType == "" && strings.HasPrefix(f.MimeType, "image/") && f.MimeType != "image/svg+xml" {
+			f.ImageType = f.MimeType
+		}
+		return f, nil
 	}
 	base, tip := "HEAD", "worktree"
 	switch q.Mode {

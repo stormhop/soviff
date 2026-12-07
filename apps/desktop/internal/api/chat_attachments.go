@@ -1,8 +1,10 @@
 package api
 
 import (
+	"encoding/base64"
 	"errors"
 	"io"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,7 +15,17 @@ import (
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
 )
 
-const chatAttachmentMaxBytes = 50 << 20
+const (
+	chatAttachmentMaxBytes  = 50 << 20
+	chatInlineImageMaxBytes = 5 << 20
+)
+
+var inlineImageMimeTypes = map[string]bool{
+	"image/png":  true,
+	"image/jpeg": true,
+	"image/gif":  true,
+	"image/webp": true,
+}
 
 func chatAttachmentName(name string) string {
 	name = strings.TrimSpace(filepath.Base(strings.ReplaceAll(name, "\\", "/")))
@@ -102,4 +114,58 @@ func (a *API) chatAttachmentUpload(w http.ResponseWriter, r *http.Request) (mode
 	}
 	query := r.URL.Query()
 	return storeChatAttachment(dir, query.Get("name"), query.Get("type"), http.MaxBytesReader(w, r.Body, chatAttachmentMaxBytes))
+}
+
+func chatAttachmentFromPath(rawPath string, inlineImages bool) (model.Attachment, error) {
+	clean := filepath.Clean(strings.TrimSpace(rawPath))
+	if clean == "" || !filepath.IsAbs(clean) {
+		return model.Attachment{}, errors.New("Choose an existing local file or folder")
+	}
+	info, err := os.Stat(clean)
+	if err != nil {
+		return model.Attachment{}, err
+	}
+	label := chatAttachmentName(clean)
+	if info.IsDir() {
+		return model.Attachment{Kind: "folder", Path: clean, Label: label}, nil
+	}
+	if !info.Mode().IsRegular() {
+		return model.Attachment{}, errors.New("Choose a regular file or folder")
+	}
+	file, err := os.Open(clean)
+	if err != nil {
+		return model.Attachment{}, err
+	}
+	defer file.Close()
+	head := make([]byte, 512)
+	n, readErr := io.ReadFull(file, head)
+	if readErr != nil && readErr != io.ErrUnexpectedEOF && readErr != io.EOF {
+		return model.Attachment{}, readErr
+	}
+	head = head[:n]
+	mimeType := ""
+	if n > 0 {
+		mimeType = http.DetectContentType(head)
+	}
+	if inlineImages && inlineImageMimeTypes[mimeType] && info.Size() > 0 && info.Size() <= chatInlineImageMaxBytes {
+		rest, err := io.ReadAll(io.LimitReader(file, chatInlineImageMaxBytes-int64(n)+1))
+		if err != nil {
+			return model.Attachment{}, err
+		}
+		data := append(head, rest...)
+		if len(data) <= chatInlineImageMaxBytes && http.DetectContentType(data) == mimeType {
+			return model.Attachment{
+				Kind:     "image",
+				Label:    label,
+				MimeType: mimeType,
+				Content:  base64.StdEncoding.EncodeToString(data),
+			}, nil
+		}
+	}
+	if mimeType == "" || mimeType == "application/octet-stream" {
+		if byExt := mime.TypeByExtension(filepath.Ext(clean)); byExt != "" {
+			mimeType = strings.Split(byExt, ";")[0]
+		}
+	}
+	return model.Attachment{Kind: "file", Path: clean, Label: label, MimeType: mimeType}, nil
 }

@@ -311,3 +311,78 @@ func TestPublishDuringConflictAndAgentRun(t *testing.T) {
 		t.Fatal("agent ignored pending Git write", err)
 	}
 }
+
+func TestPushBypassesBackgroundGitSlotsAndCommitReturnsHead(t *testing.T) {
+	t.Parallel()
+	dir := repo(t)
+	bare := t.TempDir()
+	run(t, bare, "init", "--bare", "-b", "main")
+	run(t, dir, "remote", "add", "origin", bare)
+	write(t, dir, "fast.txt", "content\n")
+	run(t, dir, "add", "fast.txt")
+
+	api := &API{}
+	var s publishState
+	if code, msg := publishRequest(t, api, "state", Query{Repo: dir}, &s); code != 200 {
+		t.Fatalf("state: %d %s", code, msg)
+	}
+
+	releases := make([]func(), 0, 4)
+	for range 4 {
+		rel, err := acquireGitSlot(context.Background(), dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		releases = append(releases, rel)
+	}
+	defer func() {
+		for _, rel := range releases {
+			rel()
+		}
+	}()
+
+	commitReq := Request{Query: Query{Repo: dir}, GitAction: guardedAction(s)}
+	commitReq.Message = "Fast push test"
+	var commitRes map[string]string
+	if code, msg := publishRequest(t, api, "commit", commitReq, &commitRes); code != 200 {
+		t.Fatalf("commit while slots full: %d %s", code, msg)
+	}
+	head := commitRes["head"]
+	if head == "" {
+		t.Fatalf("commit response missing head: %+v", commitRes)
+	}
+
+	pushReq := Request{Query: Query{Repo: dir}, GitAction: guardedAction(s)}
+	pushReq.ExpectedHead = &head
+	pushReq.Remote = "origin"
+	pushReq.Destination = s.Branch
+	pushReq.ExpectedRemoteURLs = s.RemoteURLs["origin"]
+	if code, msg := publishRequest(t, api, "push", pushReq, nil); code != 200 {
+		t.Fatalf("push while slots full: %d %s", code, msg)
+	}
+	for _, rel := range releases {
+		rel()
+	}
+	releases = nil
+	if got := run(t, dir, "rev-parse", "HEAD"); got != head {
+		t.Fatalf("commit head = %s, want %s", head, got)
+	}
+	if remoteHead := run(t, bare, "rev-parse", "refs/heads/"+s.Branch); remoteHead != head {
+		t.Fatalf("remote head = %s, want %s", remoteHead, head)
+	}
+}
+
+func TestNetworkGitExtraEnvRespectsCoreSSHCommand(t *testing.T) {
+	t.Setenv("GIT_SSH_COMMAND", "")
+	t.Setenv("GIT_SSH", "")
+	dir := repo(t)
+	ctx := withInteractiveGit(context.Background())
+	got := networkGitExtraEnv(ctx, dir)
+	if len(got) != 1 || got[0] != "GIT_SSH_COMMAND=ssh -o BatchMode=yes" {
+		t.Fatalf("default networkGitExtraEnv = %v", got)
+	}
+	run(t, dir, "config", "core.sshCommand", "ssh -i ~/.ssh/custom")
+	if got := networkGitExtraEnv(ctx, dir); len(got) != 0 {
+		t.Fatalf("configured core.sshCommand should not be overridden, got %v", got)
+	}
+}

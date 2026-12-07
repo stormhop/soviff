@@ -1,5 +1,6 @@
 import { msg } from "../../shared/i18n/use-translate";
 import { LinkActionsMenu, type LinkMenu } from "../browser-pane/LinkActionsMenu";
+import { TerminalAccountSwitch } from "./TerminalAccountSwitch";
 import TerminalSearch from "./TerminalSearch";
 import { handleGlobalCommandKey } from "../../shared/commands/app-commands";
 import { useEffect, useRef, useState } from "react";
@@ -204,6 +205,7 @@ export default function TerminalPane({
       }}
     >
       {focused && linkMenu && <LinkActionsMenu menu={linkMenu} close={() => setLinkMenu(null)} />}
+      {!attached && <TerminalAccountSwitch id={tab.entityId} workspaceId={tab.worktreeId} />}
       <div className="terminal-mount" ref={host} />
       {search && <TerminalSearch isOpen inputRef={field} searchAddon={pane().search} onClose={() => {
         showSearch(false);

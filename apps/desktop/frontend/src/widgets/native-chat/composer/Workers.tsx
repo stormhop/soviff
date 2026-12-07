@@ -22,6 +22,7 @@ import {
   stopWorker,
   useWorkers,
   type Worker,
+  type WorkerAction,
 } from "../../../shared/api/orchestration";
 import { openSettingsScreen } from "../../../entities/workspace/model/workspace-actions";
 import { api } from "../../../shared/api/client";
@@ -78,6 +79,52 @@ function relativeTime(iso?: string, nowMs = Date.now()): string {
   if (min < 60) return msg("{{v0}}m", { v0: min });
   const hr = Math.floor(min / 60);
   return msg("{{v0}}h", { v0: hr });
+}
+
+export function formatWorkerAction(action?: WorkerAction): string {
+  const target = action?.target?.trim();
+  if (!action || !target) return "";
+  switch (action.kind) {
+    case "file_change":
+      return action.active
+        ? msg("Editing {{v0}}", { v0: target })
+        : msg("Edited {{v0}}", { v0: target });
+    case "command":
+    case "mcp_tool":
+      return action.active
+        ? msg("Running {{v0}}", { v0: target })
+        : msg("Ran {{v0}}", { v0: target });
+    case "read":
+      return action.active
+        ? msg("Reading {{v0}}", { v0: target })
+        : msg("Read {{v0}}", { v0: target });
+    case "search":
+      return action.active
+        ? msg("Searching {{v0}}", { v0: target })
+        : msg("Searched {{v0}}", { v0: target });
+    case "list_files":
+      return action.active
+        ? msg("Listing {{v0}}", { v0: target })
+        : msg("Listed {{v0}}", { v0: target });
+    case "web":
+      return action.active
+        ? msg("Searching web: {{v0}}", { v0: target })
+        : msg("Searched web: {{v0}}", { v0: target });
+    case "subagent":
+      return msg("Subagent: {{v0}}", { v0: target });
+    case "plan":
+      return target;
+    default:
+      return target;
+  }
+}
+
+export function formatWorkerTokens(tokens?: number): string {
+  if (!tokens || !Number.isFinite(tokens) || tokens <= 0) return "";
+  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1)}M`;
+  if (tokens >= 10_000) return `${Math.round(tokens / 1_000)}k`;
+  if (tokens >= 1_000) return `${(tokens / 1_000).toFixed(1)}k`;
+  return String(Math.round(tokens));
 }
 
 function WorkerDotWave() {
@@ -351,9 +398,12 @@ export function Workers({
               scrollElement={scroll}
               rows={workers}
               getRowKey={(w) => w.id}
-              estimateRowHeightPx={38}
+              estimateRowHeightPx={42}
               renderRow={(w) => {
                 const st = workerDisplayState(w);
+                const actionText = formatWorkerAction(w.currentAction);
+                const tokensText = formatWorkerTokens(w.totalTokens);
+                const ageText = relativeTime(w.updatedAt, now);
                 return (
                   <div
                     key={w.id}
@@ -383,16 +433,36 @@ export function Workers({
                         </span>
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium text-chat-foreground-strong">
-                          {w.title}
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate font-medium text-chat-foreground-strong">
+                            {w.title}
+                          </span>
+                          {w.stage && (
+                            <span
+                              data-worker-stage={w.stage}
+                              className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground"
+                            >
+                              {w.stage}
+                            </span>
+                          )}
                         </span>
                         <span className="block truncate text-[11px] text-chat-foreground-faint">
-                          {w.agent} · {st.label}{w.keepOpen ? msg(" · Kept open") : ""}
+                          {w.agent} · {st.label}
+                          {actionText ? (
+                            <>
+                              {" · "}
+                              <span data-worker-action="true" className="text-chat-foreground">
+                                {actionText}
+                              </span>
+                            </>
+                          ) : null}
+                          {w.keepOpen ? msg(" · Kept open") : ""}
                         </span>
                       </span>
                     </button>
-                    <span className="shrink-0 tabular-nums text-[11px] text-chat-foreground-faint group-hover/wrow:hidden">
-                      {relativeTime(w.updatedAt, now)}
+                    <span className="flex shrink-0 items-center gap-1.5 tabular-nums text-[11px] text-chat-foreground-faint group-hover/wrow:hidden">
+                      {tokensText && <span data-worker-tokens="true">{tokensText}</span>}
+                      {ageText && <span>{ageText}</span>}
                     </span>
                     <div className="hidden shrink-0 items-center gap-1 group-hover/wrow:flex group-focus-within/wrow:flex">
                       {st.category === "running" && (
@@ -435,7 +505,20 @@ export function Workers({
       )}
 
       {actionError && <p role="alert" className="text-xs text-destructive">{actionError}</p>}
-      {details && <WorkerDetailsDialog key={details.id} worker={details} status={workerDisplayState(details).label} close={() => setDetailsId("")} open={() => { setDetailsId(""); open(details); }} />}
+      {details && (
+        <WorkerDetailsDialog
+          key={details.id}
+          worker={details}
+          status={workerDisplayState(details).label}
+          action={formatWorkerAction(details.currentAction)}
+          tokens={formatWorkerTokens(details.totalTokens)}
+          close={() => setDetailsId("")}
+          open={() => {
+            setDetailsId("");
+            open(details);
+          }}
+        />
+      )}
       <button
         type="button"
         data-worker-dock-chip="true"

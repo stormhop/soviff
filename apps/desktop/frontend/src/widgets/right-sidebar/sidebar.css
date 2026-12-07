@@ -217,7 +217,7 @@
 .rs-row[data-selected="true"] {
   background: var(--worktree-sidebar-accent);
 }
-.rs-row:focus-visible {
+:where(:root:not([data-pointer-focus])) .rs-row:focus-visible {
   outline: 1px solid var(--ring);
   outline-offset: -1px;
 }

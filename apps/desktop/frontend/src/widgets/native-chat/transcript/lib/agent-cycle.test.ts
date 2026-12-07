@@ -80,6 +80,19 @@ describe("turn failures", () => {
   it("leaves usage limits to the card above the composer", () => {
     expect(failureNotice({ agent: "Codex", code: "usage_limit" }).hidden).toBe(true);
   });
+
+  it("recognizes the ACP sign-in error in saved chat history", () => {
+    expect(failureNotice({
+      agent: "Antigravity",
+      code: "provider_error",
+      failureKind: "providerResponseFailed",
+      message: '{"code":-32000,"message":"Authentication required"}',
+    })).toEqual({
+      text: "Antigravity is not signed in.",
+      detail: undefined,
+      setup: "sign-in",
+    });
+  });
 });
 
 describe("agent mail", () => {

@@ -203,6 +203,9 @@
   color: var(--muted-foreground);
   box-shadow: inset -1px -1px 0 var(--border);
 }
+.hk-window:has(.col-main:not([aria-hidden="true"]) [data-rail-page]) .col-side {
+  border-right: 0;
+}
 .hk-window:has(.col-main [data-rail-page]) .col-main > .tb {
   background: var(--worktree-sidebar);
 }

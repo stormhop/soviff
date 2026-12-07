@@ -19,7 +19,15 @@ async function writeAgents(dir) {
 const fs = require("node:fs");
 const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n");
 if (process.argv[2] === "--version") console.log("codex-cli 0.173.0");
-else if (process.argv[2] === "login") console.log("Logged in");
+else if (process.argv[2] === "login") {
+  const marker = ${JSON.stringify(path.join(dir, "codex-signed-out"))};
+  if (process.argv[3] === "status" && fs.existsSync(marker)) {
+    console.error("Not logged in");
+    process.exit(1);
+  }
+  if (!process.argv[3]) fs.rmSync(marker, {force:true});
+  console.log("Logged in");
+}
 else if (process.argv[2] === "app-server") {
   const effort = (reasoningEffort) => ({reasoningEffort});
   const data = [
@@ -29,6 +37,7 @@ else if (process.argv[2] === "app-server") {
   require("node:readline").createInterface({input: process.stdin}).on("line", (line) => {
     const {id, method, params} = JSON.parse(line);
     if (id === undefined) return;
+    if (method === "model/list" && fs.existsSync(${JSON.stringify(path.join(dir, "codex-signed-out"))})) return send({id, error:{message:"Sign in required"}});
     if (method === "model/list") return send({id, result:{data}});
     if (method === "thread/start" || method === "thread/resume") return send({id, result:{thread:{id:"codex-thread"}}});
     if (method === "turn/start") {
@@ -54,11 +63,17 @@ const models = [
 ];
 const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n");
 if (args.includes("--version")) console.log("2.1.190 (Claude Code)");
-else if (args[0] === "auth") console.log(JSON.stringify({loggedIn:true}));
+else if (args[0] === "auth") {
+  const marker = ${JSON.stringify(path.join(dir, "claude-signed-out"))};
+  if (args[1] === "login") fs.rmSync(marker, {force:true});
+  console.log(JSON.stringify({loggedIn:!fs.existsSync(marker)}));
+}
 else if (args.includes("--help")) console.log("--permission-mode \\"auto\\"");
 else require("node:readline").createInterface({input: process.stdin}).on("line", (line) => {
   const message = JSON.parse(line);
-  if (message.request?.subtype === "list_models") {
+  if (fs.existsSync(${JSON.stringify(path.join(dir, "claude-signed-out"))})) {
+    send({type:"control_response", response:{subtype:"error", request_id:message.request_id}});
+  } else if (message.request?.subtype === "list_models") {
     send({type:"control_response", response:{subtype:"success", request_id:message.request_id, response:{models}}});
   } else if (message.type === "user") {
     fs.writeFileSync(${JSON.stringify(path.join(dir, "claude-turn.json"))}, JSON.stringify(args));
@@ -78,9 +93,10 @@ else require("node:readline").createInterface({input: process.stdin}).on("line",
   try {
     await fs.mkdir(shots, { recursive: true });
     const binaries = await writeAgents(dir);
+    for (const id of Object.keys(binaries)) await fs.writeFile(path.join(dir, id + "-signed-out"), "");
     execFileSync("git", ["init", "-q", "-b", "main", repo]);
     execFileSync("git", ["-C", repo, "-c", "user.email=test@example.invalid", "-c", "user.name=Test", "commit", "-q", "--allow-empty", "-m", "Initial"]);
-    preview = await startTempPreview("hunklo-model-picker-preview-", { ...process.env, HOME: dir });
+    preview = await startTempPreview("hunklo-model-picker-preview-", { ...process.env, HOME: dir, GEMINI_HOME: path.join(dir, ".gemini"), AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "true" });
     await post(preview.url, "agent/configure", {
       agent: { providers: Object.entries(binaries).map(([id, binary]) => ({
         id, kind: id, name: id === "codex" ? "Codex" : "Claude Code", binary,
@@ -98,7 +114,47 @@ else require("node:readline").createInterface({input: process.stdin}).on("line",
     const level = (name) => effort.getByRole("radio", { name, exact: true });
     const fast = page.getByRole("button", { name: "Fast", exact: true });
 
+    async function checkColdCatalog(id, label) {
+      await post(preview.url, "settings/set", {patch: {uiLanguage: "ru"}});
+      await page.reload();
+      const composer = page.locator("[data-composer-field]").filter({has: page.getByRole("button", {name: "Войти", exact: true})});
+      const login = composer.getByRole("button", {name: "Войти", exact: true});
+      const models = composer.getByRole("button", {name: "Модель", exact: true});
+      await login.waitFor();
+      await models.click();
+      await option(label).waitFor();
+      await page.keyboard.press("Escape");
+      await composer.getByText(/^Войдите в /).click();
+      await composer.screenshot({path: path.join(shots, id + "-signed-out-ru.png"), animations: "disabled"});
+      await models.click();
+      await option(label).waitFor();
+      await page.locator('[role="listbox"]').screenshot({path: path.join(shots, id + "-starter-models-ru.png"), animations: "disabled"});
+      await page.keyboard.press("Escape");
+      await post(preview.url, "settings/set", {patch: {themeMode: "light"}});
+      await page.reload();
+      await login.waitFor();
+      await models.getByText(id === "codex" ? /GPT-6.2-Sol/ : /Opus 5.5/).first().waitFor();
+      await composer.screenshot({path: path.join(shots, id + "-signed-out-light-ru.png"), animations: "disabled"});
+      await login.click();
+      await login.waitFor({state: "detached"});
+      await post(preview.url, "settings/set", {patch: {uiLanguage: "en", themeMode: "dark"}});
+      await page.reload();
+    }
+
+    async function checkSignIn(id, label) {
+      await fs.writeFile(path.join(dir, id + "-signed-out"), "");
+      await page.reload();
+      const login = page.locator("[data-composer-field]").getByRole("button", {name: "Sign in", exact: true});
+      await login.waitFor();
+      await model.click();
+      await page.getByRole("option", {name: label}).first().waitFor();
+      await page.keyboard.press("Escape");
+      await login.click();
+      await login.waitFor({state: "detached"});
+    }
+
     const codexChat = await openChat(page, preview.url, repo, { provider: "codex", settings: { mode: "full-access" } });
+    await checkColdCatalog("codex", "GPT-6.2-Astra");
     await model.click();
     await option("More models (1)").waitFor();
     assert.equal(await option("GPT-5.6 Terra").count(), 0);
@@ -127,9 +183,11 @@ else require("node:readline").createInterface({input: process.stdin}).on("line",
     assert.equal(codexTurn.effort, "ultra");
     assert.equal(codexTurn.serviceTier, "priority");
 
+    await checkSignIn("codex", "GPT-6.1 Terra");
     const claudeChat = await openWorkspaceChat(page, preview.url, codexChat.workspace, {
       provider: "claude", title: "Claude picker", settings: { mode: "full-access" },
     });
+    await checkColdCatalog("claude", "Fable 5.2");
     await model.click();
     await option("More models (1)").waitFor();
     assert.equal(await option("Opus Plan").count(), 0);
@@ -155,7 +213,8 @@ else require("node:readline").createInterface({input: process.stdin}).on("line",
     assert.equal(claudeArgs[claudeArgs.indexOf("--model") + 1], opus);
     assert.equal(claudeArgs[claudeArgs.indexOf("--effort") + 1], "xhigh");
     assert.deepEqual(JSON.parse(claudeArgs[claudeArgs.indexOf("--settings") + 1]), { alwaysThinkingEnabled: true, fastMode: true });
-    console.log("Codex and Claude model pickers, effort and Fast passed");
+    await checkSignIn("claude", /^Opus 5.5/);
+    console.log("Codex and Claude sign-in, model pickers, effort and Fast passed");
   } finally {
     await browser?.close();
     await preview?.close();

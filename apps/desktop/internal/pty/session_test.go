@@ -220,3 +220,51 @@ func TestCloseKillsShellJobGroup(t *testing.T) {
 	}
 	t.Fatal("shell job survived close")
 }
+
+func TestAccountSwitchMovesOnlyObservedForegroundAgent(t *testing.T) {
+	dir := t.TempDir()
+	change := AccountSwitch{Provider: "claude", Policy: "ask", Binary: "/bin/cat", HomeKey: "CLAUDE_CONFIG_DIR", SystemHome: dir, NewHome: filepath.Join(dir, "new profile"), To: "new"}
+	s, err := start(Spec{ID: "account", Cwd: dir, Shell: "/bin/zsh", Args: []string{"-f"}, Command: "/bin/cat", Env: []string{"CLAUDE_CONFIG_DIR=" + dir}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.stop)
+	end := time.Now().Add(4 * time.Second)
+	var pending *PendingAccountSwitch
+	for time.Now().Before(end) && pending == nil {
+		time.Sleep(15 * time.Millisecond)
+		pending = s.noteAccountSwitch(change)
+	}
+	if pending == nil || pending.Resumable {
+		t.Fatalf("unrecognized foreground: %+v", pending)
+	}
+	intermediate := change
+	intermediate.From, intermediate.To = change.To, "third"
+	if next := s.noteAccountSwitch(intermediate); next == nil || next.PID != pending.PID || next.Account != "third" {
+		t.Fatal("terminal lost the switch after a second account selection", next)
+	}
+	if err := s.resumeWithAccount(pending.PID, pending.Account, -1); err == nil {
+		t.Fatal("accepted the superseded intermediate account")
+	}
+	if next := s.noteAccountSwitch(change); next == nil || next.Account != pending.Account {
+		t.Fatal("terminal lost the latest account selection", next)
+	}
+	if err := s.resumeWithAccount(pending.PID, "other", -1); err == nil {
+		t.Fatal("accepted obsolete switch")
+	}
+	if err := s.resumeWithAccount(pending.PID, pending.Account, 999999); err == nil {
+		t.Fatal("ignored new activity")
+	}
+	if err := s.resumeWithAccount(pending.PID, pending.Account, -1); err != nil {
+		t.Fatal(err)
+	}
+	change.From, change.To = "new", "next"
+	change.OldHome = change.NewHome
+	for time.Now().Before(end) {
+		time.Sleep(15 * time.Millisecond)
+		if next := s.noteAccountSwitch(change); next != nil && next.PID != pending.PID {
+			return
+		}
+	}
+	t.Fatal("the selected account did not restart in the original shell")
+}

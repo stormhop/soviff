@@ -102,11 +102,16 @@ func (a *API) admission(ctx context.Context, route string, req Request) (any, er
 			}
 			p := workspaces.Project(root, "git", time.Now().UTC())
 			p.AgentTrust = "trusted"
+			p.Icon = detectLocalProjectIcon(root)
 			p.ProjectGroupID = group
 			p.ProjectGroupName = strings.TrimSpace(req.Name)
 			projects = append(projects, p)
 		}
-		return a.Harness.db.ImportProjects(projects)
+		imported, err := a.Harness.db.ImportProjects(projects)
+		if err == nil {
+			a.enrichProjectIcons(imported)
+		}
+		return imported, err
 	case "project/create":
 		dest, err := projectDestination(req.Dir, req.Name)
 		if err != nil {
@@ -146,7 +151,7 @@ func (a *API) admission(ctx context.Context, route string, req Request) (any, er
 		if !ok {
 			p, err := a.Harness.savedProvider(req.Provider)
 			if err == nil && isAntigravity(p) && len(p.LoginArgs) > 0 {
-				env, profileErr := a.Harness.profileEnvironment(p)
+				env, profileErr := a.Harness.profileEnvironment(p, "")
 				if profileErr != nil {
 					return nil, profileErr
 				}

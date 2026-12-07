@@ -36,9 +36,9 @@ const TerminalPreview = lazy(() =>
 );
 
 export const modes = [
-  ["ask", "Ask"],
+  ["ask", "Ask for approval"],
   ["accept-edits", "Accept edits"],
-  ["auto", "Auto"],
+  ["auto", "Approve for me"],
   ["full-access", "Full access"],
 ];
 

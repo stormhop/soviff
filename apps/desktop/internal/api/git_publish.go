@@ -42,7 +42,11 @@ type publishState struct {
 }
 
 func optionalGit(repo string, args ...string) (string, error) {
-	out, err := git(repo, args...)
+	return optionalGitWithContext(context.Background(), repo, args...)
+}
+
+func optionalGitWithContext(ctx context.Context, repo string, args ...string) (string, error) {
+	out, err := gitWithContext(ctx, 15*time.Second, repo, args...)
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 1 {
 		return "", nil
@@ -51,14 +55,22 @@ func optionalGit(repo string, args ...string) (string, error) {
 }
 
 func stagedTree(repo string) (string, error) {
-	name, err := git(repo, "rev-parse", "--path-format=absolute", "--git-path", "index")
+	return stagedTreeWithContext(context.Background(), repo)
+}
+
+func stagedTreeWithContext(ctx context.Context, repo string) (string, error) {
+	name, err := gitWithContext(ctx, 15*time.Second, repo, "rev-parse", "--path-format=absolute", "--git-path", "index")
 	if err != nil {
 		return "", err
 	}
-	return stagedTreeFromIndex(repo, strings.TrimSuffix(name, "\n"))
+	return stagedTreeFromIndexWithContext(ctx, repo, strings.TrimSuffix(name, "\n"))
 }
 
 func stagedTreeFromIndex(repo, path string) (string, error) {
+	return stagedTreeFromIndexWithContext(context.Background(), repo, path)
+}
+
+func stagedTreeFromIndexWithContext(ctx context.Context, repo, path string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return "", err
@@ -74,27 +86,41 @@ func stagedTreeFromIndex(repo, path string) (string, error) {
 			return "", err
 		}
 	}
-	return gitWithExtraEnv(repo, []string{"GIT_INDEX_FILE=" + index}, "write-tree")
+	return gitCommand(ctx, 15*time.Second, repo, nil, []string{"GIT_INDEX_FILE=" + index}, "write-tree")
 }
 
 func readCheckout(repo string, withIndex bool) (checkoutVersion, error) {
+	return readCheckoutWithContext(context.Background(), repo, withIndex)
+}
+
+func readCheckoutWithContext(ctx context.Context, repo string, withIndex bool) (checkoutVersion, error) {
 	var v checkoutVersion
-	ref, err := optionalGit(repo, "symbolic-ref", "--quiet", "HEAD")
-	if err != nil {
+	var group errgroup.Group
+	var ref string
+	group.Go(func() error {
+		var err error
+		ref, err = optionalGitWithContext(ctx, repo, "symbolic-ref", "--quiet", "HEAD")
+		return err
+	})
+	group.Go(func() error {
+		var err error
+		v.Head, err = optionalGitWithContext(ctx, repo, "rev-parse", "--quiet", "--verify", "HEAD^{commit}")
+		return err
+	})
+	if err := group.Wait(); err != nil {
 		return v, err
 	}
 	v.Branch = strings.TrimPrefix(ref, "refs/heads/")
-	v.Head, err = optionalGit(repo, "rev-parse", "--quiet", "--verify", "HEAD^{commit}")
-	if err != nil || !withIndex {
-		return v, err
+	if !withIndex {
+		return v, nil
 	}
-	tree, err := stagedTree(repo)
+	tree, err := stagedTreeWithContext(ctx, repo)
 	if err != nil {
-		unmerged, conflictErr := git(repo, "ls-files", "--unmerged", "-z")
+		unmerged, conflictErr := gitWithContext(ctx, 15*time.Second, repo, "ls-files", "--unmerged", "-z")
 		if conflictErr != nil || unmerged == "" {
 			return v, fmt.Errorf("Read the staged tree: %w", err)
 		}
-		index, err := git(repo, "rev-parse", "--path-format=absolute", "--git-path", "index")
+		index, err := gitWithContext(ctx, 15*time.Second, repo, "rev-parse", "--path-format=absolute", "--git-path", "index")
 		if err != nil {
 			return v, err
 		}
@@ -125,7 +151,11 @@ func verifyGitAction(action GitAction, v checkoutVersion, withIndex bool) error 
 }
 
 func remoteNames(repo string) ([]string, error) {
-	out, err := git(repo, "remote")
+	return remoteNamesWithContext(context.Background(), repo)
+}
+
+func remoteNamesWithContext(ctx context.Context, repo string) ([]string, error) {
+	out, err := gitWithContext(ctx, 15*time.Second, repo, "remote")
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +307,8 @@ func (a *API) handleGit(ctx context.Context, operation string, req Request) (any
 	if operation == "state" {
 		return a.readReview("git/state", Query{Repo: req.Repo})
 	}
-	repo, err := Root(req.Repo)
+	ctx = withInteractiveGit(ctx)
+	repo, err := RootWithContext(ctx, req.Repo)
 	if err != nil {
 		return nil, err
 	}
@@ -320,14 +351,14 @@ func (a *API) handleGit(ctx context.Context, operation string, req Request) (any
 		defer done()
 	}
 	if operation == "fetch" {
-		_, err := gitWithContext(ctx, 2*time.Minute, repo, "fetch", "--prune")
+		_, err := gitCommand(ctx, 2*time.Minute, repo, nil, networkGitExtraEnv(ctx, repo), "fetch", "--prune")
 		if err != nil {
 			return nil, friendlyRemoteError(err)
 		}
 		return map[string]string{"message": "Fetched from remote"}, nil
 	}
 	withIndex := operation != "push"
-	version, err := readCheckout(repo, withIndex)
+	version, err := readCheckoutWithContext(ctx, repo, withIndex)
 	if err != nil {
 		return nil, err
 	}
@@ -346,7 +377,7 @@ func (a *API) handleGit(ctx context.Context, operation string, req Request) (any
 		if err != nil {
 			return nil, err
 		}
-		current, err := readCheckout(repo, true)
+		current, err := readCheckoutWithContext(ctx, repo, true)
 		if err != nil {
 			return nil, err
 		}
@@ -359,6 +390,12 @@ func (a *API) handleGit(ctx context.Context, operation string, req Request) (any
 		message = "Index updated"
 	case "commit":
 		message, err = commitStaged(ctx, repo, version, req.GitAction)
+		if err == nil {
+			head, _ := optionalGitWithContext(ctx, repo, "rev-parse", "--quiet", "--verify", "HEAD^{commit}")
+			if head != "" {
+				return map[string]string{"message": message, "head": head}, nil
+			}
+		}
 	case "remote":
 		err = addGitRemote(repo, req.Remote, req.RemoteURL)
 		message = "Remote added"
@@ -426,7 +463,7 @@ func lockReviewedIndex(ctx context.Context, repo string, expected checkoutVersio
 	if expected.Conflicted {
 		return nil, errors.New("Resolve the conflicting files before staging individual lines")
 	}
-	name, err := git(repo, "rev-parse", "--path-format=absolute", "--git-path", "index")
+	name, err := gitWithContext(ctx, 15*time.Second, repo, "rev-parse", "--path-format=absolute", "--git-path", "index")
 	if err != nil {
 		return nil, err
 	}
@@ -471,7 +508,7 @@ func lockReviewedIndex(ctx context.Context, repo string, expected checkoutVersio
 	if err != nil {
 		return nil, err
 	}
-	current, err := readCheckout(repo, false)
+	current, err := readCheckoutWithContext(ctx, repo, false)
 	if err != nil {
 		return nil, err
 	}
@@ -498,7 +535,7 @@ func commitStaged(ctx context.Context, repo string, expected checkoutVersion, ac
 		}
 		args = append(args, "--amend")
 	}
-	if _, err := git(repo, "var", "GIT_AUTHOR_IDENT"); err != nil {
+	if _, err := gitWithContext(ctx, 15*time.Second, repo, "var", "GIT_AUTHOR_IDENT"); err != nil {
 		identity, err := validatedCommitIdentity(ctx, repo, action.AuthorName, action.AuthorEmail)
 		if err != nil {
 			return "", err
@@ -517,12 +554,12 @@ func commitStaged(ctx context.Context, repo string, expected checkoutVersion, ac
 	if commitErr != nil {
 		return "", commitErr
 	}
-	head, err := git(repo, "rev-parse", "--short", "HEAD")
+	head, err := gitWithContext(ctx, 15*time.Second, repo, "rev-parse", "--short", "HEAD")
 	if err != nil {
 		return "Commit created", nil
 	}
 	result := "Created commit " + strings.TrimSpace(head)
-	if tree, err := git(repo, "rev-parse", "HEAD^{tree}"); err == nil && strings.TrimSpace(tree) != expected.IndexTree {
+	if tree, err := gitWithContext(ctx, 15*time.Second, repo, "rev-parse", "HEAD^{tree}"); err == nil && strings.TrimSpace(tree) != expected.IndexTree {
 		result += ". Git hooks changed the staged content. Review the commit before pushing"
 	}
 	return result, nil
@@ -547,23 +584,51 @@ func validatedCommitIdentity(ctx context.Context, repo, name, email string) ([2]
 }
 
 func pushBranch(ctx context.Context, repo string, version checkoutVersion, remote, destination string, expectedURLs []string, lease ...string) (string, error) {
+	ctx = withInteractiveGit(ctx)
 	if version.Head == "" || version.Branch == "" {
 		return "", errors.New("Check out a branch with a commit before pushing")
 	}
-	names, err := remoteNames(repo)
-	if err != nil {
-		return "", err
+	if destination == "" {
+		return "", errors.New("Enter a valid destination branch name")
+	}
+	destRef := "refs/heads/" + destination
+	var (
+		names        []string
+		namesErr     error
+		refFormatErr error
+		targets      string
+		targetsErr   error
+		sshEnv       []string
+	)
+	var pre errgroup.Group
+	pre.Go(func() error {
+		names, namesErr = remoteNamesWithContext(ctx, repo)
+		return nil
+	})
+	pre.Go(func() error {
+		_, refFormatErr = gitWithContext(ctx, 15*time.Second, repo, "check-ref-format", destRef)
+		return nil
+	})
+	pre.Go(func() error {
+		targets, targetsErr = gitWithContext(ctx, 15*time.Second, repo, "remote", "get-url", "--push", "--all", "--", remote)
+		return nil
+	})
+	pre.Go(func() error {
+		sshEnv = networkGitExtraEnv(ctx, repo)
+		return nil
+	})
+	_ = pre.Wait()
+	if namesErr != nil {
+		return "", namesErr
 	}
 	if !slices.Contains(names, remote) {
 		return "", errors.New("Choose a configured Git remote")
 	}
-	destRef := "refs/heads/" + destination
-	if _, err := git(repo, "check-ref-format", destRef); err != nil || destination == "" {
+	if refFormatErr != nil {
 		return "", errors.New("Enter a valid destination branch name")
 	}
-	targets, err := git(repo, "remote", "get-url", "--push", "--all", "--", remote)
-	if err != nil {
-		return "", err
+	if targetsErr != nil {
+		return "", targetsErr
 	}
 	rawURLs := strings.Split(strings.TrimSuffix(targets, "\n"), "\n")
 	displayURLs := make([]string, 0, len(rawURLs))
@@ -578,7 +643,7 @@ func pushBranch(ctx context.Context, repo string, version checkoutVersion, remot
 		args = append(args, "--force-with-lease="+destRef+":"+lease[0])
 	}
 	args = append(args, "--", remote, version.Head+":"+destRef)
-	_, err = gitWithContext(ctx, 5*time.Minute, repo, args...)
+	_, err := gitCommand(ctx, 5*time.Minute, repo, nil, sshEnv, args...)
 	if err != nil {
 		detail := err.Error()
 		for _, raw := range rawURLs {
@@ -589,13 +654,13 @@ func pushBranch(ctx context.Context, repo string, version checkoutVersion, remot
 		return "", fmt.Errorf("Push to %s/%s: %s", remote, destination, detail)
 	}
 	message := "Pushed to " + remote + "/" + destination
-	localHead, err := git(repo, "rev-parse", "--verify", "refs/heads/"+version.Branch)
+	localHead, err := gitWithContext(ctx, 15*time.Second, repo, "rev-parse", "--verify", "refs/heads/"+version.Branch)
 	if err != nil || strings.TrimSpace(localHead) != version.Head {
 		return message + " (the local branch changed during push)", nil
 	}
-	upstream, err := optionalGit(repo, "config", "--get", "branch."+version.Branch+".remote")
+	upstream, err := optionalGitWithContext(ctx, repo, "config", "--get", "branch."+version.Branch+".remote")
 	if err == nil && upstream == "" {
-		if _, err := git(repo, "branch", "--set-upstream-to=refs/remotes/"+remote+"/"+destination, "--", version.Branch); err != nil {
+		if _, err := gitWithContext(ctx, 15*time.Second, repo, "branch", "--set-upstream-to=refs/remotes/"+remote+"/"+destination, "--", version.Branch); err != nil {
 			message += " (upstream tracking was not set)"
 		}
 	}

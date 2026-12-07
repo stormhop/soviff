@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 
 export function useNativeChatPickerFocusReturn(
   focusComposer: (() => void) | undefined,
@@ -52,6 +53,9 @@ export function useNativeChatPickerFocusReturn(
         return
       }
       if (!used || !focusComposer || focusedElsewhere) {
+        if (!used && !isKeyboardOrVirtualFocus()) {
+          event.preventDefault()
+        }
         return
       }
       event.preventDefault()

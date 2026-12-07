@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../../../shared/api/client";
+import { useRouterStore } from "../../../shared/router/hash-router";
 import {
   type AgentHealth,
   useAgentHealth,
@@ -336,7 +337,7 @@ function AgentRow({
   const health = useAgentHealth(p, open || menu || terminal, terminal);
   const catalog = useProviderModelsQuery(
     p,
-    open && p.ready && health.data?.ok === true,
+    open && p.ready,
     repo,
   );
   const models = [
@@ -444,7 +445,11 @@ function AgentRow({
     }
   }
   const methods = health.data?.authMethods || [];
-  const signInActions = methods.length ? (
+  const accountKind = agy ? "antigravity" : p.kind === "codex" || p.kind === "claude" ? p.kind : undefined;
+  const openAccounts = () => useRouterStore.getState().navigate({ screen: "settings", settingsSection: "accounts", target: accountKind });
+  const signInActions = accountKind ? (
+    <DropdownMenuItem onSelect={openAccounts}>{msg("Sign-in options")}</DropdownMenuItem>
+  ) : methods.length ? (
     methods.map((method) => (
       <DropdownMenuItem key={method.id} onSelect={() => void signIn(method.id)}>
         {method.name}
@@ -516,6 +521,7 @@ function AgentRow({
                 {permLabel(
                   approvalModeInfo(
                     normalizeMode(settings.agentPermissionDefault, p),
+                    p,
                   ).name,
                   normalizeMode(settings.agentPermissionDefault, p) ===
                     "full-access",
@@ -523,7 +529,7 @@ function AgentRow({
               </>,
             ),
             ...availableModes(p).map((v) =>
-              field(v, permLabel(approvalModeInfo(v).name, v === "full-access")),
+              field(v, permLabel(approvalModeInfo(v, p).name, v === "full-access")),
             ),
           ]}
           change={permissions}
@@ -574,7 +580,7 @@ function AgentRow({
             </button>
             {mode && (
               <span className="inline-flex items-center rounded-full bg-muted px-2 text-[11px] text-muted-foreground">
-                {approvalModeInfo(effective).name}
+                {approvalModeInfo(effective, p).name}
               </span>
             )}
           </div>
@@ -712,7 +718,7 @@ function AgentRow({
               {health.data?.signInRequired && (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span>{msg("Sign in required")}</span>
-                  {methods.length
+                  {accountKind ? <Button variant="outline" size="xs" onClick={openAccounts}>{msg("Sign-in options")}</Button> : methods.length
                     ? methods.map((m) => (
                         <Button
                           key={m.id}

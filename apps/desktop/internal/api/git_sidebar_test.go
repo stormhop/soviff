@@ -51,6 +51,58 @@ func TestSidebarExplorerIgnoreAndBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestSidebarExplorerFollowsDirectorySymlinks(t *testing.T) {
+	r := repo(t)
+	target := t.TempDir()
+	if err := os.WriteFile(filepath.Join(target, "note.md"), []byte("# Hello\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(target, "nested"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(r, "knowledge")); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	rows, err := explorerList(context.Background(), root, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundDir := false
+	for _, row := range rows {
+		if row.Path == "knowledge" && row.Directory {
+			foundDir = true
+		}
+	}
+	if !foundDir {
+		t.Fatalf("expected symlinked directory to be listed as directory: %+v", rows)
+	}
+	children, err := explorerList(context.Background(), root, "knowledge")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(children) != 2 || children[0].Path != "knowledge/nested" || !children[0].Directory || children[1].Path != "knowledge/note.md" || children[1].Directory {
+		t.Fatalf("unexpected children: %+v", children)
+	}
+	notePath := filepath.Join(r, "knowledge/note.md")
+	doc, err := readEditorFilePath(notePath)
+	if err != nil || doc.Content != "# Hello\n" {
+		t.Fatalf("unexpected read: %+v err=%v", doc, err)
+	}
+	a := &API{}
+	saved, err := a.writeEditorFilePath(notePath, Request{Query: Query{Path: "knowledge/note.md"}, ExpectedMtime: doc.Mtime, Content: "# Updated\n"})
+	if err != nil || saved.Content != "# Updated\n" {
+		t.Fatalf("unexpected write: %+v err=%v", saved, err)
+	}
+	if fi, err := os.Lstat(filepath.Join(r, "knowledge")); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("symlink was not preserved: %v %v", fi, err)
+	}
+}
 func TestSidebarOperationAndNumstat(t *testing.T) {
 	r := repo(t)
 	dir, err := resolveGitDir(r)

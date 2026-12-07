@@ -26,6 +26,9 @@ import { apply } from "../../entities/workspace-layout/model/tabs-store";
 import type { monaco } from "../editor/monaco";
 import { openSidebarTab } from "../right-sidebar/tabs";
 import { fileDiffHeaderSuffix, isEditableFileDiffScope, parseFileDiffEntity } from "./file-diff-entity";
+import { fileExtension, isImageExt, isImageMime, isPdfExt, isPdfMime, mimeTypeForFile } from "../editor/file-types";
+import { ImageDiffViewer } from "./ImageDiffViewer";
+import { OpenDefaultAppButton } from "../editor/OpenDefaultAppButton";
 import "../editor/editor.css";
 import "./diff.css";
 
@@ -271,7 +274,33 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
       ) : !content || (editable && document.loading) ? (
         <div aria-busy="true" className="p-3" />
       ) : content.original.binary || content.modified.binary ? (
-        <p className="p-3 text-xs text-muted-foreground">{msg("Binary file")}</p>
+        (() => {
+          const ext = fileExtension(path);
+          const mime = mimeTypeForFile(
+            path,
+            content.modified.mimeType || content.modified.imageType || content.original.mimeType || content.original.imageType,
+          );
+          if (isImageExt(ext) || isImageMime(mime) || isPdfExt(ext) || isPdfMime(mime)) {
+            return (
+              <ImageDiffViewer
+                original={content.original}
+                modified={content.modified}
+                filePath={path}
+                workspaceId={tab.worktreeId}
+                sideBySide={split}
+              />
+            );
+          }
+          return (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+              <div className="space-y-2">
+                <div className="text-sm font-medium text-foreground">{msg("Binary file changed")}</div>
+                <div className="text-xs text-muted-foreground">{msg("Text diff is unavailable for this file.")}</div>
+              </div>
+              {content.modified.size > 0 && <OpenDefaultAppButton workspaceId={tab.worktreeId} path={path} />}
+            </div>
+          );
+        })()
       ) : (
         <DiffSurface
           path={path}

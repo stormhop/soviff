@@ -2,6 +2,9 @@ package api
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"testing"
 
@@ -84,5 +87,52 @@ func TestEditorDiffSections(t *testing.T) {
 				t.Fatal(section)
 			}
 		})
+	}
+}
+
+func TestEditorFileMediaAndRawServe(t *testing.T) {
+	r := repo(t)
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Harness: h, Store: h.store}
+	project, err := a.workspaceRoute("project/add", Request{Query: Query{Path: r}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, err := h.workspaceList(project.(model.Project).ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("0123456789abcdef")
+	write(t, r, "clip.mp4", string(payload))
+	write(t, r, "doc.pdf", "%PDF-1.4\n\x00binary")
+
+	root, err := os.OpenRoot(ws[0].Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	media, err := readEditorFile(root, "clip.mp4")
+	if err != nil || !media.Binary || media.Encoding != "raw" || media.Content != "" || media.MimeType != "video/mp4" || media.Size != int64(len(payload)) {
+		t.Fatalf("unexpected media metadata: %+v err=%v", media, err)
+	}
+	pdf, err := readEditorFile(root, "doc.pdf")
+	if err != nil || !pdf.Binary || pdf.MimeType != "application/pdf" {
+		t.Fatalf("unexpected pdf metadata: %+v err=%v", pdf, err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/fs/raw?workspaceId="+url.QueryEscape(ws[0].ID)+"&path=clip.mp4", nil)
+	req.Header.Set("Range", "bytes=2-5")
+	rec := httptest.NewRecorder()
+	a.ServeHTTP(rec, req)
+	if rec.Code != http.StatusPartialContent {
+		t.Fatalf("expected 206, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("Content-Type") != "video/mp4" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("unexpected headers: %+v", rec.Header())
+	}
+	if rec.Body.String() != "2345" {
+		t.Fatalf("expected range body 2345, got %q", rec.Body.String())
 	}
 }

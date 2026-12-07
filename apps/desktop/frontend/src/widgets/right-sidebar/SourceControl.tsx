@@ -59,6 +59,7 @@ import { api } from "../../shared/api/client";
 import {
   useGitStateQuery,
   invalidateRepoQueries,
+  queryKeys,
   type GitFile,
   type GitState,
 } from "../../shared/api/query-client";
@@ -279,7 +280,26 @@ export function SourceControl({
     invalidateRepoQueries(repo);
     await client.invalidateQueries({ queryKey: ["scm", ws] });
   }
-  async function run(label: string, fn: () => Promise<unknown>) {
+  function refreshAfterPush() {
+    void client.invalidateQueries({ queryKey: queryKeys.gitState(repo) });
+    void client.invalidateQueries({ queryKey: ["scm", ws] });
+  }
+  function optimisticPush(g: GitState, pushedRemote = remote, pushedDestination = g.upstreamBranch || g.branch) {
+    client.setQueryData<GitState>(queryKeys.gitState(repo), (prev) => {
+      if (!prev || prev.head !== state.head) return prev;
+      return {
+        ...prev,
+        head: g.head,
+        staged: g.head !== prev.head ? [] : prev.staged,
+        ahead: 0,
+        behind: prev.behind ?? 0,
+        rewriteLease: undefined,
+        upstreamRemote: prev.upstreamRemote || pushedRemote || "",
+        upstreamBranch: prev.upstreamBranch || pushedDestination || "",
+      };
+    });
+  }
+  async function run(label: string, fn: () => Promise<unknown>, after: "blocking" | "background" | "push" = "blocking") {
     if (busy) return;
     setBusy(label);
     fail("");
@@ -290,8 +310,14 @@ export function SourceControl({
       fail(message(e));
       if (label === "Commit" || label === "Amend" || label === "Commit & Push") setHook(true);
     } finally {
-      await refresh();
-      setBusy("");
+      if (after === "blocking") {
+        await refresh();
+        setBusy("");
+      } else {
+        setBusy("");
+        if (after === "push") refreshAfterPush();
+        else void refresh();
+      }
     }
   }
   const push = (g: GitState) =>
@@ -310,8 +336,9 @@ export function SourceControl({
       fail(conflicts.length ? translate("Resolve conflicts before committing") : translate("Stage at least one file to commit"));
       return;
     }
+    const pushingAfter = kind === "Commit & Push" || (kind === "Commit" && prefs.pushAfter);
     await run(kind, async () => {
-      await post(kind === "Amend" ? "amend" : "commit", { ...expected(), message: msg });
+      const committed = await post<{ message?: string; head?: string }>(kind === "Amend" ? "amend" : "commit", { ...expected(), message: msg });
       setMsg("");
       if (kind === "Commit & Sync") {
         const fresh = await post<GitState>("state");
@@ -321,11 +348,12 @@ export function SourceControl({
           destination: fresh.upstreamBranch,
           expectedRemoteURLs: fresh.remoteURLs[fresh.upstreamRemote],
         });
-      } else if (kind === "Commit & Push" || (kind === "Commit" && prefs.pushAfter)) {
-        const fresh = await post<GitState>("state");
-        await push(fresh);
+      } else if (pushingAfter) {
+        const nextState = committed?.head ? { ...state, head: committed.head } : await post<GitState>("state");
+        await push(nextState);
+        optimisticPush(nextState);
       }
-    });
+    }, pushingAfter ? "background" : "blocking");
   }
   function changePaths(files: GitFile[], unstage: boolean) {
     return post(unstage ? "unstage-all" : "stage-all", {
@@ -392,7 +420,10 @@ export function SourceControl({
         return ask({ action: a });
       case "Push":
       case "Publish Branch":
-        return run(a, () => push(state));
+        return run(a, async () => {
+          await push(state);
+          optimisticPush(state);
+        }, "push");
       case "Abort":
         return ask({ action: "Abort", operation: operation.data });
       case "Continue":
@@ -452,15 +483,16 @@ export function SourceControl({
     if (action === "Confirm abort")
       await run("Abort", () => post("operation/abort", { action: confirm.operation }));
     if (action === "Force push with lease")
-      await run(action, () =>
-        post("force-with-lease", {
+      await run(action, async () => {
+        await post("force-with-lease", {
           ...expected(),
           hash: state.rewriteLease,
           remote: state.upstreamRemote,
           destination: state.upstreamBranch,
           expectedRemoteURLs: state.remoteURLs[state.upstreamRemote],
-        }),
-      );
+        });
+        optimisticPush(state, state.upstreamRemote, state.upstreamBranch);
+      }, "push");
   }
   async function checkout(name: string, create: boolean) {
     await run(create ? "Create branch" : "Checkout", () =>
@@ -1238,7 +1270,7 @@ export function SourceControl({
                     <DropdownMenuItem
                       onSelect={() => void openSidebarTab(ws, "git-graph", "graph", "Git Graph")}
                     >
-                      <GitGraph />{translate("Open Git Graph")}</DropdownMenuItem>
+                      <GitGraph />{translate("Graph")}</DropdownMenuItem>
                     <DropdownMenuItem onSelect={openBasePicker}>
                       <Settings2 />{translate("Change Base Ref…")}</DropdownMenuItem>
                     <DropdownMenuItem aria-busy={branchRefresh.refreshing} disabled={branchRefresh.refreshing} onSelect={(event) => {
@@ -1259,22 +1291,6 @@ export function SourceControl({
                         {translate("Remove from parent")}
                       </DropdownMenuItem>
                     )}
-                    <DropdownMenuItem
-                      onSelect={() =>
-                        void openSidebarTab(
-                          ws,
-                          "diff",
-                          scope.kind === "commit"
-                            ? commitEntity
-                            : scope.kind === "uncommitted"
-                              ? "diff:all:HEAD"
-                              : "diff:all:" + base,
-                          "Changes",
-                        )
-                      }
-                    >
-                      {translate("View combined diff")}
-                    </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </>

@@ -32,21 +32,24 @@ type Spec struct {
 	Scrollback  int      `json:"scrollback,omitempty"`
 }
 type Info struct {
-	PID          int    `json:"pid,omitempty"`
-	ProcessTitle string `json:"processTitle,omitempty"`
-	Created      int64  `json:"created"`
+	AccountSwitch *PendingAccountSwitch `json:"accountSwitch,omitempty"`
+	PID           int                   `json:"pid,omitempty"`
+	ProcessTitle  string                `json:"processTitle,omitempty"`
+	Created       int64                 `json:"created"`
 	Spec
 	Exited bool  `json:"exited"`
 	Code   int   `json:"code"`
 	Offset int64 `json:"offset"`
 }
 type session struct {
-	savedOffset   int64
-	savedTitle    string
-	savedExit     bool
-	saved         bool
-	reader        sync.Mutex
-	foregroundPID int
+	accountMove     *terminalAccountMove
+	inputGeneration uint64
+	savedOffset     int64
+	savedTitle      string
+	savedExit       bool
+	saved           bool
+	reader          sync.Mutex
+	foregroundPID   int
 	sync.Mutex
 	info        Info
 	history     []byte
@@ -236,6 +239,9 @@ func (s *session) stop() {
 func (s *session) action(op, data string, cols, rows uint16) error {
 	s.Lock()
 	exited := s.info.Exited
+	if op == "input" {
+		s.inputGeneration++
+	}
 	s.Unlock()
 	if exited {
 		return errors.New("Terminal exited")

@@ -2,6 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "./client";
 import type { Approval } from "../../entities/session/model/types";
 
+export type WorkerAction = {
+  kind: string;
+  target?: string;
+  active?: boolean;
+};
+
 export type Worker = {
   id: string;
   coordinator: string;
@@ -9,6 +15,7 @@ export type Worker = {
   workspaceId: string;
   taskId?: string;
   title: string;
+  stage?: string;
   status: string;
   threadStatus?: string;
   agent: string;
@@ -16,6 +23,8 @@ export type Worker = {
   model?: string;
   updatedAt?: string;
   releasedAt?: string | null;
+  totalTokens?: number;
+  currentAction?: WorkerAction;
   pendingApprovals?: Approval[];
 };
 

@@ -37,6 +37,7 @@ import { resolveAppTheme, resolveLightTheme, useSettingsStore } from "../../enti
 import { openProject } from "../../entities/workspace/model/workspace-actions";
 import { selectProjects, useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { prefetchIntegrationsStatus } from "../../pages/settings/ui/integrations/prefetch";
+import { isAntigravity, type Provider } from "../../entities/provider/model/types";
 
 function RouterSync() {
   const route = useRouterStore((s) => s.route);
@@ -455,6 +456,22 @@ function EventStreamSync() {
         }
         if (ev.type === "usage.updated" && !ev.threadId) {
           void queryClient.invalidateQueries({queryKey: ["status-usage"]});
+          const usage = ev.data as { authChanged?: boolean };
+          if (usage?.authChanged) {
+            const providers = queryClient.getQueryData<Provider[]>(queryKeys.providers()) ?? [];
+            for (const { id } of providers.filter(isAntigravity)) {
+              void queryClient.invalidateQueries({ queryKey: queryKeys.modelsByProvider(id) });
+              void queryClient.invalidateQueries({ queryKey: ["agent-health", id] });
+            }
+          }
+        }
+        if (ev.type === "account.sign-in") {
+          const { provider, phase } = ev.data as { provider: string; phase?: string };
+          void queryClient.invalidateQueries({queryKey: ["managed-account-login", provider]});
+          if (phase === "signed-in" || (provider === "antigravity" && phase === "failed")) {
+            for (const key of ["agent-health", "models", "account-health", "status-usage", "antigravity-chat-auth"])
+              void queryClient.invalidateQueries({queryKey: [key]});
+          }
         }
         if (ev.type === "agent.runtime.updated") {
           void queryClient.invalidateQueries({queryKey: ["agent-runtime-status"]});
@@ -466,9 +483,11 @@ function EventStreamSync() {
         }
         if (ev.type === "settings.updated") {
           if ((ev.data as {key?: string})?.key === "providerAccounts") {
-            for (const key of ["provider-accounts", "status-usage", "usage-poll", "agent-health", "models"]) {
+            for (const key of ["provider-accounts", "account-health", "antigravity-chat-auth", "status-usage", "usage-poll", "agent-health", "models"]) {
               void queryClient.invalidateQueries({queryKey: [key]});
             }
+          } else if ((ev.data as {key?: string})?.key === "antigravityChatAuth") {
+            for (const key of ["antigravity-chat-auth", "agent-health", "models"]) void queryClient.invalidateQueries({ queryKey: [key] });
           } else {
             void useSettingsStore.getState().loadSettings();
           }

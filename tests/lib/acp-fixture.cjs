@@ -16,7 +16,12 @@ const agyModelNames = {
   "claude-opus": "Claude Opus 5.5",
 };
 if (process.env.FIXTURE_AGY) {
-  models.splice(0, models.length, ...Object.keys(agyModelNames), ...sonnetEfforts.map((value) => "sonnet:" + value));
+  models.splice(
+    0,
+    models.length,
+    ...Object.keys(agyModelNames),
+    ...sonnetEfforts.map((value) => "sonnet:" + value),
+  );
 }
 const configOptions = [
   {
@@ -25,7 +30,12 @@ const configOptions = [
     category: "model",
     name: "Model",
     currentValue: "small",
-    options: models.map((value) => ({ value, name: agyModelNames[value] ?? value.replace(/^sonnet:(.+)$/, "Claude Sonnet 5.5 ($1)") })),
+    options: models.map((value) => ({
+      value,
+      name:
+        agyModelNames[value] ??
+        value.replace(/^sonnet:(.+)$/, "Claude Sonnet 5.5 ($1)"),
+    })),
   },
 ];
 if (process.env.FIXTURE_AGY) {
@@ -55,8 +65,18 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       id,
       result: {
         protocolVersion: 1,
-        agentCapabilities: { loadSession: true, ...(process.env.FIXTURE_AGY ? { sessionCapabilities: { list: {} } } : {}) },
-        authMethods: [{ id: "test", name: "Sign in to fixture" }],
+        agentCapabilities: {
+          loadSession: true,
+          ...(process.env.FIXTURE_AGY
+            ? { sessionCapabilities: { list: {} } }
+            : {}),
+        },
+        authMethods: process.env.FIXTURE_AGY
+          ? [
+              { id: "test", name: "Sign in with Google" },
+              { id: "enterprise", name: "Log in with Gemini Enterprise" },
+            ]
+          : [{ id: "test", name: "Sign in to fixture" }],
       },
     });
   if (method === "authenticate" && params.methodId === "test") {
@@ -66,7 +86,10 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   if (method === "session/list" && process.env.FIXTURE_AGY) {
     return fs.existsSync(account)
       ? send({ id, result: { sessions: [] } })
-      : send({ id, error: { code: -32000, message: "Authentication required" } });
+      : send({
+          id,
+          error: { code: -32000, message: "Authentication required" },
+        });
   }
   if (method === "session/new" || method === "session/load") {
     if (!fs.existsSync(account))
@@ -89,7 +112,9 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     if (option.id === "model") {
       model = params.value;
       if (process.env.FIXTURE_AGY) {
-        const index = configOptions.findIndex(({ category }) => category === "thought_level");
+        const index = configOptions.findIndex(
+          ({ category }) => category === "thought_level",
+        );
         if (index >= 0) configOptions.splice(index, 1);
         if (!model.startsWith("sonnet:"))
           configOptions.push({
@@ -98,13 +123,38 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
             category: "thought_level",
             name: "Reasoning",
             currentValue: "low",
-            options: (model === "large" ? [...sonnetEfforts].reverse() : sonnetEfforts.slice(0, 3)).map((value) => ({ value, name: value })),
+            options: (model === "large"
+              ? [...sonnetEfforts].reverse()
+              : sonnetEfforts.slice(0, 3)
+            ).map((value) => ({ value, name: value })),
           });
       }
     }
     return send({ id, result: { configOptions } });
   }
   if (method === "session/prompt") {
+    if (process.env.FIXTURE_AGY && !fs.existsSync(account) &&
+        !fs.existsSync(path.join(state, "keep-acp-login")))
+      return send({ id, error: { code: -32000, message: "Authentication required" } });
+    if (process.env.AGY_LOGIN_SUBJECT_LOG && process.env.FIXTURE_AGY) {
+      const tokenPath = path.join(
+        state,
+        ".gemini",
+        "antigravity-cli",
+        "antigravity-oauth-token",
+      );
+      if (fs.existsSync(tokenPath)) {
+        const token = JSON.parse(fs.readFileSync(tokenPath, "utf8")).token
+          .id_token;
+        const subject = JSON.parse(
+          Buffer.from(token.split(".")[1], "base64url").toString(),
+        ).sub;
+        fs.appendFileSync(
+          process.env.AGY_LOGIN_SUBJECT_LOG,
+          subject + String.fromCharCode(10),
+        );
+      }
+    }
     prompt = id;
     if (params.prompt.some((block) => block.text?.includes("Hit the quota"))) {
       send({
@@ -113,7 +163,10 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
           sessionId: params.sessionId,
           update: {
             sessionUpdate: "agent_message_chunk",
-            content: { type: "text", text: "\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h45m28s.\n" },
+            content: {
+              type: "text",
+              text: "\n⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h45m28s.\n",
+            },
           },
         },
       });

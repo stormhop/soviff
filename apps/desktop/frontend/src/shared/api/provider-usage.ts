@@ -14,10 +14,12 @@ export type UsageData = {
   windows: UsageWindow[] | null;
   account: string;
   plan?: string;
+  signInRequired?: boolean;
   accounts: { id: string; name: string; provider: string }[] | null;
   resetCredits?: {
     availableCount: number;
     credits: { id: string; status: string; title: string; expiresAt: number }[] | null;
+    nextExpiresAt?: number;
   };
   resetPending?: boolean;
 };
@@ -28,6 +30,7 @@ export async function redeemCodexUsageReset(
   availableCount: number,
   creditId?: string,
   retry = false,
+  nextExpiresAt = 0,
 ) {
   try {
     return await api<{
@@ -35,7 +38,7 @@ export async function redeemCodexUsageReset(
       refreshed: boolean;
     }>("usage/reset", {
       provider: "codex",
-      usageReset: { account, availableCount, creditId, retry, idempotencyKey: crypto.randomUUID() },
+      usageReset: { account, availableCount, creditId, retry, nextExpiresAt, idempotencyKey: crypto.randomUUID() },
     });
   } finally {
     await client.invalidateQueries({ queryKey: ["status-usage", "codex"], exact: true });

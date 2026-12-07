@@ -432,7 +432,10 @@ export function WorkspaceTabs({
         else dispatch({ type: "collapse", group });
         break;
       case "select":
-        if (t) dispatch({ type: "focus", group, id: t.id, time: Date.now() });
+        if (t) {
+          if (t.isPreview) dispatch({ type: "patch", id: t.id, patch: { isPreview: false } });
+          dispatch({ type: "focus", group, id: t.id, time: Date.now() });
+        }
         break;
       case "close":
         if (t) close([t.id]);

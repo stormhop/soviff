@@ -64,7 +64,33 @@ func main() {
 		MinHeight:        620,
 		URL:              "/",
 		BackgroundColour: application.NewRGB(11, 12, 14),
+		EnableFileDrop:   true,
 		Mac:              application.MacWindow{TitleBar: application.MacTitleBarHidden},
+	})
+	window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
+		files := e.Context().DroppedFiles()
+		if len(files) == 0 {
+			return
+		}
+		targetKind := ""
+		targetID := ""
+		if details := e.Context().DropTargetDetails(); details != nil && details.Attributes != nil {
+			targetKind = details.Attributes["data-file-drop-target"]
+			targetID = details.Attributes["data-file-drop-id"]
+		}
+		payload, err := json.Marshal(struct {
+			TargetKind string   `json:"targetKind"`
+			TargetID   string   `json:"targetId"`
+			Files      []string `json:"files"`
+		}{
+			TargetKind: targetKind,
+			TargetID:   targetID,
+			Files:      files,
+		})
+		if err != nil {
+			return
+		}
+		window.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('hunklo:files-dropped',{detail:%s}))", string(payload)))
 	})
 	syncFullscreen := func(*application.WindowEvent) {
 		window.ExecJS(fmt.Sprintf("document.documentElement.dataset.fullscreen = '%t'", window.IsFullscreen()))

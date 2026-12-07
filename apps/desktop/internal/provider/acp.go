@@ -95,7 +95,13 @@ func (ACPAdapter) Open(parent context.Context, cfg SessionConfig, sink Sink) (Se
 	defer cancel()
 	s, err := startACP(ctx, cfg, sink)
 	if err != nil {
-		return nil, err
+		return nil, normalizeACPAuthError(err)
+	}
+	if cfg.AuthMethod != "" {
+		if err := s.authenticateConfiguredMethod(ctx, cfg.AuthMethod); err != nil {
+			s.Close()
+			return nil, normalizeACPAuthError(err)
+		}
 	}
 	servers := []acp.McpServer{}
 	for _, entry := range cfg.MCPServers {
@@ -111,14 +117,14 @@ func (ACPAdapter) Open(parent context.Context, cfg SessionConfig, sink Sink) (Se
 		res, loadErr := s.conn.LoadSession(ctx, acp.LoadSessionRequest{SessionId: id, Cwd: cfg.Workspace, McpServers: servers})
 		if loadErr != nil {
 			s.Close()
-			return nil, loadErr
+			return nil, normalizeACPAuthError(loadErr)
 		}
 		s.id, options = id, res.ConfigOptions
 	} else {
 		res, newErr := s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cfg.Workspace, McpServers: servers})
 		if newErr != nil {
 			s.Close()
-			return nil, newErr
+			return nil, normalizeACPAuthError(newErr)
 		}
 		s.id, options = res.SessionId, res.ConfigOptions
 		s.replay = cfg.RemoteID != ""
@@ -129,6 +135,16 @@ func (ACPAdapter) Open(parent context.Context, cfg SessionConfig, sink Sink) (Se
 	}
 	sink.RemoteID(string(s.id))
 	return s, nil
+}
+
+func (s *acpSession) authenticateConfiguredMethod(ctx context.Context, method string) error {
+	for _, candidate := range s.info.AuthMethods {
+		if candidate.Agent != nil && string(candidate.Agent.Id) == method {
+			_, err := s.conn.Authenticate(ctx, acp.AuthenticateRequest{MethodId: candidate.Agent.Id})
+			return err
+		}
+	}
+	return fmt.Errorf("Antigravity does not advertise the configured auth method %q. Update agy or choose another sign-in method.", method)
 }
 
 func acpModelOption(options []acp.SessionConfigOption) *acp.SessionConfigOptionSelect {
@@ -317,9 +333,20 @@ func acpSessionBusy(err error) bool {
 	return json.Unmarshal(reqErr.Data, &data) == nil && data.Reason == "session_busy"
 }
 
+func normalizeACPAuthError(err error) error {
+	var reqErr *acp.RequestError
+	if errors.As(err, &reqErr) && reqErr.Code == -32000 {
+		return orchestrator.ErrAuthenticationRequired
+	}
+	return err
+}
+
 func (s *acpSession) turnError(ctx context.Context, err error) error {
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if err = normalizeACPAuthError(err); errors.Is(err, orchestrator.ErrAuthenticationRequired) {
+		return err
 	}
 	select {
 	case <-s.conn.Done():
@@ -531,20 +558,39 @@ func (s *acpSession) RequestPermission(ctx context.Context, req acp.RequestPermi
 	defer func() { s.mu.Lock(); delete(s.permissions, id); s.mu.Unlock() }()
 	title, _ := req.ToolCall.Title.Value()
 	raw, _ := req.ToolCall.RawInput.Value()
+	options := []string{"allow", "deny"}
+	structured := []model.ApprovalOption{{ID: "allow", Label: "Allow", Intent: "allow_once"}}
+	if slices.ContainsFunc(req.Options, func(option acp.PermissionOption) bool { return option.Kind == "allow_always" }) {
+		options = []string{"allow", "always", "deny"}
+		structured = append(structured, model.ApprovalOption{ID: "always", Label: "Always allow", Intent: "allow_always"})
+	}
+	structured = append(structured, model.ApprovalOption{ID: "deny", Label: "Deny", Intent: "reject_once"})
+	var paths []string
+	if locations, ok := req.ToolCall.Locations.Value(); ok {
+		for _, loc := range locations {
+			if loc.Path == "" {
+				continue
+			}
+			if canon := CanonicalWorkspacePath(s.cfg.Workspace, loc.Path); canon != "" {
+				paths = append(paths, canon)
+			} else {
+				paths = append(paths, loc.Path)
+			}
+		}
+	}
 	a := model.Approval{
-		ID:          id,
-		TurnID:      turnID,
-		ThreadID:    s.cfg.ThreadID,
-		Summary:     "Allow " + title + "?",
-		DisplayName: title,
-		Kind:        "tool",
-		Tool:        title,
-		Command:     TruncateText(string(raw)),
-		Options:     []string{"allow", "deny"},
-		StructuredOptions: []model.ApprovalOption{
-			{ID: "allow", Label: "Allow", Intent: "allow_once"},
-			{ID: "deny", Label: "Deny", Intent: "reject_once"},
-		},
+		ID:                id,
+		TurnID:            turnID,
+		ThreadID:          s.cfg.ThreadID,
+		Summary:           "Allow " + title + "?",
+		DisplayName:       title,
+		Kind:              "tool",
+		Tool:              title,
+		Command:           TruncateText(string(raw)),
+		Paths:             paths,
+		Options:           options,
+		StructuredOptions: structured,
+		Status:            "pending",
 	}
 	s.sink.ApprovalRequested(a)
 	var preferred []acp.PermissionOptionKind

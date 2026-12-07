@@ -50,6 +50,7 @@ type SessionConfig struct {
 	ProviderID         string
 	ProviderName       string
 	Kind               string
+	AuthMethod         string
 	Model              string
 	ProjectRoot        string
 	Permissions        model.PermissionSettings

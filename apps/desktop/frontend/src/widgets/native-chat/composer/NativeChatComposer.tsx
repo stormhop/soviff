@@ -23,51 +23,30 @@ import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover
 import { chatCommands } from "./model/slash-commands";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
-import type { MessagePayload, Attachment } from "../../../entities/session/model/types";
+import type { MessagePayload } from "../../../entities/session/model/types";
 import { availableModes, normalizeMode } from "../../../entities/harness/model/types";
 import { api } from "../../../shared/api/client";
-import { formatNativeChatFileReference, mentionedFileTokens } from "./model/file-references";
+import {
+  attachLocalFile,
+  attachProjectPath,
+  isStoredFileAttachment,
+} from "./model/attachments";
+import {
+  formatNativeChatFileReference,
+  formatNativeChatImageReference,
+} from "./model/file-references";
 import { NativeChatComposerToolbar, type NativeChatComposerControl } from "./NativeChatComposerToolbar";
 import { NativeChatComposerPrimaryButton } from "./NativeChatComposerPrimaryButton";
 import { NativeChatComposerModeChip } from "./NativeChatComposerModeChip";
 import { NativeChatContextUsageRing } from "./NativeChatContextUsageRing";
 import { NativeChatPromptEditor } from "./NativeChatPromptEditor";
 import { NativeChatPromptPill } from "./NativeChatPromptPill";
+import { ChatSignIn } from "./ChatSignIn";
 import { SessionOptions } from "./SessionOptions";
 import { NativeChatDictationButton } from "./NativeChatDictationButton";
 import { PermissionPicker } from "./PermissionPicker";
 import type { NativeChatComposerProps } from "./model/types";
 import "./composer.css";
-
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
-const INLINE_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
-
-function isStoredFileAttachment(attachment: { kind: string; path?: string }) {
-  return attachment.kind === "file" && Boolean(attachment.path?.startsWith("/"));
-}
-
-async function smallTextContent(file: File): Promise<string | null> {
-  if (file.size > 64000) return null;
-  try {
-    const content = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
-    return content.includes("\0") ? null : content;
-  } catch {
-    return null;
-  }
-}
-
-async function uploadChatAttachment(file: File): Promise<Attachment> {
-  const query = new URLSearchParams({ name: file.name || "attachment", type: file.type });
-  const response = await fetch(`/api/chat/attachment?${query}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/octet-stream" },
-    body: file,
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || msg("Could not attach {{v0}}", { v0: file.name }));
-  return data as Attachment;
-}
 
 export function NativeChatComposer(props: NativeChatComposerProps) {
   const language = useLanguage();
@@ -176,43 +155,30 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
   const files = new Map(
     attachments
       .filter((a) => a.kind === "file" || a.kind === "folder")
-      .map((a) => [formatNativeChatFileReference(a.label), a.label]),
+      .map((a) => {
+        const ref = a.path || a.label;
+        return [formatNativeChatFileReference(ref), ref] as const;
+      }),
   );
-  const mentioned = mentionedFileTokens(value);
   const imageAttachments = attachments.filter((a) => a.kind === "image");
+  const images = new Set(
+    imageAttachments.map((_, i) => formatNativeChatImageReference(i + 1)),
+  );
   const separateAttachments = attachments.filter(
-    (a) =>
-      a.kind !== "image" &&
-      (!files.has(formatNativeChatFileReference(a.label)) ||
-        !mentioned.has(formatNativeChatFileReference(a.label))),
+    (a) => a.kind !== "image" && a.kind !== "file" && a.kind !== "folder",
   );
 
   async function attachFile(path: string, fromMention = true) {
-    try {
-      const file = await api<Attachment>("project/attachment", { repo, workspaceId, path });
-      onAttach(file, fromMention ? value : undefined);
-      taRef.current?.focus();
-    } catch (error) {
-      onAttachmentError(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  async function attachImage(file?: File) {
-    if (!file) return;
-    if (file.size > MAX_IMAGE_BYTES) {
-      onAttachmentError(msg("Image exceeds the 5 MB limit"));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () =>
-      onAttach({
-        kind: "image",
-        label: file.name,
-        mimeType: file.type,
-        content: String(reader.result).split(",")[1],
-      });
-    reader.onerror = () => onAttachmentError("Could not read the image");
-    reader.readAsDataURL(file);
+    await attachProjectPath(path, {
+      repo,
+      workspaceId,
+      mentionPrompt: fromMention ? value : undefined,
+      onAttach: (file, mentionPrompt) => {
+        onAttach(file, mentionPrompt);
+        taRef.current?.focus();
+      },
+      onError: onAttachmentError,
+    });
   }
 
   const canSteer = ["codex", "claude", "fake"].includes(currentProvider?.kind || "");
@@ -230,7 +196,9 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
   const effectiveMode = normalizeMode(mode, permissionProvider);
   const ctxWindow = usage?.contextWindow || 0;
   const canCompact = Boolean(currentProvider?.capabilities?.compact && onCompact && hasMessages);
-  const hasContent = Boolean(value.trim() || imageAttachments.length > 0);
+  const hasContent = Boolean(
+    value.trim() || imageAttachments.length > 0 || attachments.some(isStoredFileAttachment),
+  );
   const busy = running;
   const showPrimaryStop = running && !hasContent;
 
@@ -276,28 +244,11 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
   }, [language, slashPrefix, dismissed, value, availableSlashCommands, skills]);
 
   async function attachLocal(file: File) {
-    if (
-      INLINE_IMAGE_TYPES.has(file.type) &&
-      file.size <= MAX_IMAGE_BYTES &&
-      currentProvider?.capabilities?.images
-    ) {
-      await attachImage(file);
-      return;
-    }
-    const content = file.type.startsWith("image/") ? null : await smallTextContent(file);
-    if (content !== null) {
-      onAttach({ kind: "file", label: file.name, path: file.name, content });
-      return;
-    }
-    if (file.size > MAX_ATTACHMENT_BYTES) {
-      onAttachmentError(msg("Attachments must fit within 50 MB"));
-      return;
-    }
-    try {
-      onAttach(await uploadChatAttachment(file));
-    } catch (error) {
-      onAttachmentError(error instanceof Error ? error.message : String(error));
-    }
+    await attachLocalFile(file, {
+      inlineImages: Boolean(currentProvider?.capabilities?.images),
+      onAttach,
+      onError: onAttachmentError,
+    });
   }
 
   function applySlash(cmd: string) {
@@ -332,6 +283,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
   }
 
   function submit(alternate = false) {
+    if (props.needsSignIn) return;
     const trimmed = value.trim();
     if (!trimmed && imageAttachments.length === 0 && !attachments.some(isStoredFileAttachment)) return;
     const lower = trimmed.toLowerCase();
@@ -375,36 +327,39 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     setAttachOpen(false);
     action();
   };
-  const attach = (
+  const hasExtraAttachOptions = Boolean(
+    props.onAttachDiff || (props.commentCount && props.onAttachComments),
+  );
+  const attach = hasExtraAttachOptions ? (
     <Popover open={attachOpen} onOpenChange={setAttachOpen}>
       <PopoverTrigger asChild>
         <Button type="button" variant="ghost" size="icon-sm" aria-label={msg("Attach file")} disabled={disabled}>
           <Plus className="size-4" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="flex w-56 flex-col items-stretch p-1">
-        <Button variant="ghost" size="menu" className="justify-start" onClick={() => finishAttach(() => fileInput.current?.click())}>{msg("Attach file or image…")}</Button>
-        <Button
-          variant="ghost"
-          size="menu"
-          className="justify-start"
-          onClick={() =>
-            finishAttach(() => {
-              onChange(value + (value && !/\s$/.test(value) ? " @" : "@"));
-              focusComposer();
-            })
-          }
-        >
-          {msg("Project file")}
-        </Button>
+      <PopoverContent side="top" align="start" className="flex w-max min-w-56 flex-col items-stretch p-1">
+        <Button variant="ghost" size="menu" className="justify-start whitespace-nowrap" onClick={() => finishAttach(() => fileInput.current?.click())}>{msg("Attach file or image…")}</Button>
         {props.onAttachDiff && (
-          <Button variant="ghost" size="menu" className="justify-start" onClick={() => finishAttach(props.onAttachDiff!)}>{msg("Current diff")}</Button>
+          <Button variant="ghost" size="menu" className="justify-start whitespace-nowrap" onClick={() => finishAttach(props.onAttachDiff!)}>{msg("Current diff")}</Button>
         )}
         {!!props.commentCount && props.onAttachComments && (
-          <Button variant="ghost" size="menu" className="justify-start" onClick={() => finishAttach(props.onAttachComments!)}>{msg("Review comments")}</Button>
+          <Button variant="ghost" size="menu" className="justify-start whitespace-nowrap" onClick={() => finishAttach(props.onAttachComments!)}>{msg("Review comments")}</Button>
         )}
       </PopoverContent>
     </Popover>
+  ) : (
+    <Hint label={msg("Attach file")}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={msg("Attach file")}
+        disabled={disabled}
+        onClick={() => fileInput.current?.click()}
+      >
+        <Plus className="size-4" />
+      </Button>
+    </Hint>
   );
 
   const left: NativeChatComposerControl[] = [
@@ -416,6 +371,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
         <PermissionPicker
           mode={effectiveMode}
           modes={modes}
+          provider={currentProvider}
           disabled={disabled}
           onSelect={props.onChangeMode}
           focusComposer={focusComposer}
@@ -536,6 +492,10 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     <section data-composer-field className="@container/composer-field shrink-0 bg-chat-pane">
       <div className={`native-chat-composer-gutter pb-4 ${joinedTop ? "pt-0" : "pt-2"}`}>
         <div className="relative mx-auto w-full max-w-(--chat-content-max-width)">
+          {props.needsSignIn && currentProvider && (
+            <ChatSignIn key={currentProvider.id} threadId={threadId || undefined} provider={currentProvider} methods={modelCatalog?.authMethods}
+              configure={() => props.onOpenSettings?.(currentProvider.id)} report={onAttachmentError} />
+          )}
           <QueuedMessages
             queued={queued}
             paused={queuePaused}
@@ -558,16 +518,6 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
             className={`native-chat-composer-card group/composer border border-chat-composer-border bg-chat-composer-surface p-1.5 shadow-xs ${
               joinedTop ? "rounded-b-xl rounded-t-none" : "rounded-xl"
             } ${glowing ? "native-chat-composer-glow" : ""}`}
-            onDragOver={(e) => e.preventDefault()}
-            onDropCapture={(e) => {
-              const path = e.dataTransfer.getData("application/x-hunklo-path");
-              if (!path && !e.dataTransfer.files.length) return;
-              e.preventDefault();
-              e.stopPropagation();
-              if (disabled) return;
-              if (path) void attachFile(path, false);
-              else Array.from(e.dataTransfer.files).forEach((file) => void attachLocal(file));
-            }}
           >
             <input
               type="file"
@@ -577,6 +527,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
               onChange={(event) => {
                 Array.from(event.target.files || []).forEach((file) => void attachLocal(file));
                 event.target.value = "";
+                focusComposer();
               }}
             />
 
@@ -847,6 +798,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                 disabled={disabled}
                 skills={skills}
                 files={files}
+                images={images}
                 promptSuggestion={running ? "" : promptSuggestion}
                 onAcceptSuggestion={() => {
                   if (!promptSuggestion || disabled || running) return;
@@ -894,7 +846,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                         variant={showPrimaryStop ? "secondary" : "default"}
                         aria-label={msg(action)}
                         disabled={
-                          showPrimaryStop ? stopping : !hasContent || disabled
+                          showPrimaryStop ? stopping : !hasContent || disabled || props.needsSignIn
                         }
                         focusComposer={focusComposer}
                         onClick={(event) => {

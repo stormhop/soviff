@@ -11,6 +11,7 @@ import {
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 export type DiskFile = {
   imageType?: string;
+  mimeType?: string;
   gitlink?: boolean;
   content: string;
   mtime: string;

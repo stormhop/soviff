@@ -209,6 +209,7 @@ func initSchema(db *sql.DB) error {
 	_, _ = db.Exec(`ALTER TABLE approvals ADD COLUMN auto_decision TEXT NOT NULL DEFAULT ''`)
 	_, _ = db.Exec(`ALTER TABLE approvals ADD COLUMN rule_json TEXT NOT NULL DEFAULT '{}'`)
 	_, _ = db.Exec(`ALTER TABLE approvals ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'`)
+	_, _ = db.Exec(`ALTER TABLE orch_tasks ADD COLUMN stage TEXT NOT NULL DEFAULT ''`)
 	if err := initChatSearch(db); err != nil {
 		return err
 	}
@@ -1735,6 +1736,16 @@ func (s *Store) RecoverRunningThreads() ([]model.Event, error) {
 		}
 		return evs, nil
 	})
+}
+
+func (s *Store) CurrentChatAccount(threadID, agentID, kind, active string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var account string
+	err := s.db.QueryRow(`SELECT COALESCE(b.account_id, CASE WHEN t.remote_id='' THEN ? ELSE '' END)
+		FROM threads t LEFT JOIN chat_account_bindings b ON b.thread_id=t.id AND b.provider=?
+		WHERE t.id=? AND t.provider=?`, active, kind, threadID, agentID).Scan(&account)
+	return account, err
 }
 
 func (s *Store) ChatAccount(threadID, provider, initial string) (string, error) {
