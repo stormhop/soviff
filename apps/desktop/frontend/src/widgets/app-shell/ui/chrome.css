@@ -203,6 +203,14 @@
   color: var(--muted-foreground);
   box-shadow: inset -1px -1px 0 var(--border);
 }
+.hk-window:has(.col-main [data-rail-page]) .col-main > .tb {
+  background: var(--worktree-sidebar);
+}
+.hk-window:has(.col-main [data-rail-page]) .workspace-titlebar[data-floating="true"] .shell-titlebar {
+  background: var(--worktree-sidebar);
+  color: var(--worktree-sidebar-foreground);
+  box-shadow: inset 0 -1px 0 var(--border);
+}
 .col-main > .tb > .dock-toggle { margin-left: auto; }
 .rs-bar > .dock-toggle {
   width: 32px;

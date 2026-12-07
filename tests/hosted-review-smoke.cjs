@@ -71,6 +71,9 @@ async function run() {
         ? r.fulfill({ json: "" })
         : r.continue(),
     );
+    await page.route("**/api/integrations/jira/status", (r) =>
+      r.fulfill({ json: { connected: false, sites: [] } }),
+    );
     await page.goto(preview.url + "/#screen=workspaces&ws=" + w.id);
     const btn = (n) => page.getByRole("button", { name: n, exact: true });
     async function shot(name) {
@@ -146,9 +149,11 @@ async function run() {
       .filter({ hasText: "Search across task sources" })
       .waitFor();
     const sources = page.getByLabel("Task sources");
-    await sources.getByRole("radio", { name: "GitHub" }).click();
-    assert.equal(await sources.getByRole("radio", { name: "GitHub" }).getAttribute("aria-checked"), "true");
-    await sources.getByRole("radio", { name: "All sources" }).click();
+    const githubSource = sources.getByRole("radio", { name: "GitHub" });
+    await sources.getByRole("radio", { name: "Jira" }).click();
+    await page.getByRole("button", { name: "Open Jira Settings" }).waitFor();
+    await githubSource.click();
+    assert.equal(await githubSource.getAttribute("aria-checked"), "true");
     const repository = page.getByRole("combobox", { name: "Repository", exact: true });
     await repository.click();
     await page.getByRole("option", { name: p.displayName, exact: true }).click();
