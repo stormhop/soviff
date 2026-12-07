@@ -9,7 +9,6 @@ import (
 
 var (
 	ErrGitWriteInProgress = errors.New("A Git operation is in progress in this workspace")
-	ErrWorkspaceBusy      = errors.New("An agent is already running in this workspace")
 	ErrNotRunning         = errors.New("Thread is not running")
 	ErrNotPaused          = errors.New("Thread is not paused")
 	ErrQueueNotFound      = errors.New("Queued message not found")
@@ -22,7 +21,6 @@ type ThreadState struct {
 	CompletedTurns   int
 	PendingApprovals int
 	Queue            []model.QueuedMessage
-	WorkspaceBusyBy  string
 	GitWriteLocked   bool
 }
 
@@ -149,7 +147,7 @@ func IsActiveStatus(status model.ThreadStatus) bool {
 		status == model.ThreadWaitingApproval
 }
 
-func StateFromSnapshot(snap model.ThreadSnapshot, workspaceBusyBy string, gitWriteLocked bool) ThreadState {
+func StateFromSnapshot(snap model.ThreadSnapshot, gitWriteLocked bool) ThreadState {
 	var activeTurn *model.Turn
 	completed := 0
 	for i := range snap.Turns {
@@ -173,7 +171,6 @@ func StateFromSnapshot(snap model.ThreadSnapshot, workspaceBusyBy string, gitWri
 		CompletedTurns:   completed,
 		PendingApprovals: pending,
 		Queue:            queue,
-		WorkspaceBusyBy:  workspaceBusyBy,
 		GitWriteLocked:   gitWriteLocked,
 	}
 }

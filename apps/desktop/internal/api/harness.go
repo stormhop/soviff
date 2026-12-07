@@ -1614,15 +1614,8 @@ func transcriptHandoffSummary(t model.Thread, existingItems []model.Item) string
 }
 
 func (h *Harness) threadStateLocked(snap ThreadSnapshot, workspace string) orchestrator.ThreadState {
-	busyBy := ""
-	for tid, ws := range h.activeWorkspaces {
-		if ws == workspace && tid != snap.Thread.ID && !(h.orchestration != nil && h.orchestration.Related(tid, snap.Thread.ID)) {
-			busyBy = tid
-			break
-		}
-	}
 	_, gitLocked := h.gitWrites.Load(workspace)
-	return orchestrator.StateFromSnapshot(snap, busyBy, gitLocked)
+	return orchestrator.StateFromSnapshot(snap, gitLocked)
 }
 
 func (h *Harness) findProviderLocked(ref string) (Provider, bool) {
@@ -1897,7 +1890,6 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 	}
 	if requestedPath == "" {
 		preState.GitWriteLocked = false
-		preState.WorkspaceBusyBy = ""
 	}
 
 	dec := orchestrator.Decide(preState, orchestrator.CmdSend{
