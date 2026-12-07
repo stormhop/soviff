@@ -205,6 +205,8 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		return nil, err
 	}
 	defer done()
+	ctx = withInteractiveGit(ctx)
+	run = func(args ...string) (string, error) { return gitWithContext(ctx, 30*time.Second, repo, args...) }
 	switch route {
 	case "git/checkout":
 		if r.Action == "detach" {
@@ -248,10 +250,10 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		if strings.TrimSpace(status) != "" {
 			return nil, errors.New("Commit or stash your changes before rebasing")
 		}
-		if _, err = gitWithContext(ctx, 2*time.Minute, repo, "fetch", "--", r.Remote); err != nil {
+		if _, err = gitCommand(ctx, 2*time.Minute, repo, nil, networkGitExtraEnv(ctx, repo), "fetch", "--", r.Remote); err != nil {
 			return nil, friendlyRemoteError(err)
 		}
-		after, err := readCheckout(repo, true)
+		after, err := readCheckoutWithContext(ctx, repo, true)
 		if err != nil {
 			return nil, err
 		}
@@ -260,7 +262,7 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		}
 		return gitWithContext(ctx, 2*time.Minute, repo, "rebase", baseRef)
 	case "git/pull", "git/fast-forward", "git/sync":
-		before, e := readCheckout(repo, false)
+		before, e := readCheckoutWithContext(ctx, repo, false)
 		if e != nil {
 			return nil, e
 		}
@@ -274,14 +276,15 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		case "git/sync":
 			pull = append(pull, "--rebase")
 		}
-		out, e := gitWithContext(ctx, 2*time.Minute, repo, pull...)
+		sshEnv := networkGitExtraEnv(ctx, repo)
+		out, e := gitCommand(ctx, 2*time.Minute, repo, nil, sshEnv, pull...)
 		if route == "git/pull" && e != nil && strings.Contains(strings.ToLower(e.Error()), "how to reconcile") {
-			out, e = gitWithContext(ctx, 2*time.Minute, repo, "pull", "--no-rebase")
+			out, e = gitCommand(ctx, 2*time.Minute, repo, nil, sshEnv, "pull", "--no-rebase")
 		}
 		if e != nil || route != "git/sync" {
 			return out, e
 		}
-		after, e := readCheckout(repo, false)
+		after, e := readCheckoutWithContext(ctx, repo, false)
 		if e != nil {
 			return nil, e
 		}
@@ -290,7 +293,7 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		}
 		return pushBranch(ctx, repo, after, r.Remote, r.Destination, r.ExpectedRemoteURLs)
 	case "git/force-with-lease":
-		v, e := readCheckout(repo, false)
+		v, e := readCheckoutWithContext(ctx, repo, false)
 		if e != nil {
 			return nil, e
 		}
@@ -301,11 +304,11 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		if lease == "" || lease != r.Hash {
 			return nil, errors.New("The rewritten branch or its upstream changed")
 		}
-		remote, e := optionalGit(repo, "config", "--get", "branch."+v.Branch+".remote")
+		remote, e := optionalGitWithContext(ctx, repo, "config", "--get", "branch."+v.Branch+".remote")
 		if e != nil || remote != r.Remote {
 			return nil, errors.New("The upstream remote changed")
 		}
-		ref, e := optionalGit(repo, "config", "--get", "branch."+v.Branch+".merge")
+		ref, e := optionalGitWithContext(ctx, repo, "config", "--get", "branch."+v.Branch+".merge")
 		if e != nil || ref != "refs/heads/"+r.Destination {
 			return nil, errors.New("The upstream branch changed")
 		}

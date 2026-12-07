@@ -496,3 +496,35 @@ func TestFinishedTurnClosesItemsLeftInProgress(t *testing.T) {
 		}
 	}
 }
+
+func TestCurrentChatAccountFollowsSelectionUntilFirstLaunch(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "hunklo.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	thread, _, err := s.CreateThread(model.Thread{ID: "chat", Repo: "/repo", Provider: "custom-agy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(active, expected string) {
+		t.Helper()
+		value, err := s.CurrentChatAccount(thread.ID, thread.Provider, "antigravity", active)
+		if err != nil || value != expected {
+			t.Fatalf("current chat account = %q, want %q (%v)", value, expected, err)
+		}
+	}
+	read("first", "first")
+	read("second", "second")
+	if err := s.UpdateThreadRemoteID(thread.ID, "remote"); err != nil {
+		t.Fatal(err)
+	}
+	read("second", "")
+	if _, err := s.ChatAccount(thread.ID, "antigravity", "first"); err != nil {
+		t.Fatal(err)
+	}
+	read("second", "first")
+	if _, err := s.CurrentChatAccount(thread.ID, "another-provider", "antigravity", "second"); err == nil {
+		t.Fatal("looked up account for a different provider")
+	}
+}

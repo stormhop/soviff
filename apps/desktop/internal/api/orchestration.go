@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -339,6 +340,12 @@ func (h *Harness) orchestrationUI(route string, req Request) (any, error) {
 				row["threadStatus"] = snap.Thread.Status
 				row["updatedAt"] = snap.Thread.UpdatedAt
 				row["model"] = snap.Thread.Model
+				if total := snap.Thread.Usage.InputTokens + snap.Thread.Usage.OutputTokens; total > 0 {
+					row["totalTokens"] = total
+				}
+				if action := latestWorkerAction(snap); action != nil {
+					row["currentAction"] = action
+				}
 				var pending []model.Approval
 				for _, a := range snap.Approvals {
 					if a.Status == "pending" {
@@ -458,4 +465,130 @@ func (h *Harness) workerReady(thread string, e error) {
 		default:
 		}
 	}
+}
+
+type workerAction struct {
+	Kind   string `json:"kind"`
+	Target string `json:"target,omitempty"`
+	Active bool   `json:"active,omitempty"`
+}
+
+func compactActionText(s string, maxRunes int) string {
+	fields := strings.Fields(s)
+	if len(fields) == 0 {
+		return ""
+	}
+	joined := strings.Join(fields, " ")
+	runes := []rune(joined)
+	if len(runes) <= maxRunes {
+		return joined
+	}
+	return string(runes[:maxRunes-1]) + "…"
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if t := strings.TrimSpace(v); t != "" {
+			return t
+		}
+	}
+	return ""
+}
+
+func latestWorkerAction(snap model.ThreadSnapshot) *workerAction {
+	lastTurnID := ""
+	if len(snap.Turns) > 0 {
+		lastTurnID = snap.Turns[len(snap.Turns)-1].ID
+	}
+	for i := len(snap.Items) - 1; i >= 0; i-- {
+		it := snap.Items[i]
+		if lastTurnID != "" && it.TurnID != "" && it.TurnID != lastTurnID {
+			continue
+		}
+		active := it.Status == model.ItemInProgress
+		switch it.Kind {
+		case model.ItemFileChange:
+			var p model.FileChangePayload
+			if json.Unmarshal(it.Payload, &p) == nil && len(p.Changes) > 0 {
+				ch := p.Changes[len(p.Changes)-1]
+				target := compactActionText(firstNonEmpty(ch.Path, ch.OldPath), 120)
+				if target != "" {
+					return &workerAction{Kind: "file_change", Target: target, Active: active}
+				}
+			}
+		case model.ItemCommand:
+			var p model.CommandPayload
+			if json.Unmarshal(it.Payload, &p) == nil {
+				kind := "command"
+				target := compactActionText(p.Command, 120)
+				switch p.Action {
+				case "read":
+					kind = "read"
+					target = compactActionText(firstNonEmpty(p.Target, p.Command), 120)
+				case "search":
+					kind = "search"
+					target = compactActionText(firstNonEmpty(p.Target, p.Command), 120)
+				case "listFiles":
+					kind = "list_files"
+					target = compactActionText(firstNonEmpty(p.Target, p.Command), 120)
+				}
+				if target != "" {
+					return &workerAction{Kind: kind, Target: target, Active: active}
+				}
+			}
+		case model.ItemRead:
+			var p model.ReadPayload
+			if json.Unmarshal(it.Payload, &p) == nil {
+				if target := compactActionText(p.Path, 120); target != "" {
+					return &workerAction{Kind: "read", Target: target, Active: active}
+				}
+			}
+		case model.ItemSearch:
+			var p model.SearchPayload
+			if json.Unmarshal(it.Payload, &p) == nil {
+				if target := compactActionText(firstNonEmpty(p.Query, p.Path), 120); target != "" {
+					return &workerAction{Kind: "search", Target: target, Active: active}
+				}
+			}
+		case model.ItemMCPTool:
+			var p model.MCPToolPayload
+			if json.Unmarshal(it.Payload, &p) == nil {
+				label := firstNonEmpty(p.Tool)
+				if p.Server != "" && p.Tool != "" {
+					label = p.Server + " / " + p.Tool
+				} else if label == "" {
+					label = p.Server
+				}
+				if target := compactActionText(label, 120); target != "" {
+					return &workerAction{Kind: "mcp_tool", Target: target, Active: active}
+				}
+			}
+		case model.ItemWeb:
+			var p model.WebPayload
+			if json.Unmarshal(it.Payload, &p) == nil {
+				if target := compactActionText(firstNonEmpty(p.Query, p.URL), 120); target != "" {
+					return &workerAction{Kind: "web", Target: target, Active: active}
+				}
+			}
+		case model.ItemSubagent:
+			var p model.SubagentPayload
+			if json.Unmarshal(it.Payload, &p) == nil {
+				if target := compactActionText(firstNonEmpty(p.Label, p.Name, p.Tool), 120); target != "" {
+					return &workerAction{Kind: "subagent", Target: target, Active: active}
+				}
+			}
+		case model.ItemPlan:
+			var p model.PlanPayload
+			if json.Unmarshal(it.Payload, &p) == nil {
+				for _, step := range p.Steps {
+					if step.Status == "in_progress" {
+						if target := compactActionText(step.Text, 120); target != "" {
+							return &workerAction{Kind: "plan", Target: target, Active: true}
+						}
+					}
+				}
+			}
+		}
+	}
+	return nil
 }

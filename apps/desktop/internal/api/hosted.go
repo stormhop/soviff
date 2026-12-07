@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var hostedPath = regexp.MustCompile(`^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)+$`)
@@ -272,14 +273,15 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 			return nil, err
 		}
 		defer done()
-		v, err := readCheckout(w.Path, false)
+		ctx = withInteractiveGit(ctx)
+		v, err := readCheckoutWithContext(ctx, w.Path, false)
 		if err != nil {
 			return nil, err
 		}
 		if v.Branch == r.BaseRef {
 			return nil, errors.New("Choose a base branch different from the head")
 		}
-		if _, err = git(w.Path, "check-ref-format", "--branch", r.BaseRef); err != nil {
+		if _, err = gitWithContext(ctx, 15*time.Second, w.Path, "check-ref-format", "--branch", r.BaseRef); err != nil {
 			return nil, errors.New("Invalid base branch")
 		}
 		if err = verifyGitAction(r.GitAction, v, false); err != nil {

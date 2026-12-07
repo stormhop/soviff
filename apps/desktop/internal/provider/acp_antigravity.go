@@ -106,16 +106,51 @@ func acpEffortOption(options []acp.SessionConfigOption) *acp.SessionConfigOption
 	return legacy
 }
 
+func ReadAntigravityModelListing(result *ACPSetup, listing string) {
+	var choices acp.SessionConfigSelectOptionsUngrouped
+	for line := range strings.SplitSeq(listing, "\n") {
+		id, name, ok := strings.Cut(strings.TrimSpace(line), "\t")
+		if ok && id != "" && name != "" && !strings.Contains(name, "\t") {
+			choices = append(choices, acp.SessionConfigSelectOption{Value: acp.SessionConfigValueId(id), Name: name})
+		}
+	}
+	result.readModelChoices(choices, true)
+}
+
 func (s *acpSession) inspectModels(ctx context.Context, result *ACPSetup, options []acp.SessionConfigOption, probeEfforts bool) {
 	model := acpModelOption(options)
 	if model == nil {
 		return
 	}
 	result.DefaultModel = string(model.CurrentValue)
+	result.readModelChoices(selectOptions(model), s.cfg.Antigravity)
+	for _, id := range result.Models {
+		entry := result.ModelOptions[id]
+		switch {
+		case len(entry.Efforts) != 0:
+			if family, effort, _ := antigravityVariant(string(model.CurrentValue)); family == id {
+				entry.DefaultEffort = effort
+			} else if id == result.DefaultModel {
+				if current := acpEffortOption(options); current != nil && slices.Contains(entry.Efforts, string(current.CurrentValue)) {
+					entry.DefaultEffort = string(current.CurrentValue)
+				}
+			}
+		case id == result.DefaultModel:
+			entry.setEfforts(acpEffortOption(options))
+		case probeEfforts && ctx.Err() == nil:
+			updated, err := s.setConfigOption(ctx, model.Id, id)
+			if selected := acpModelOption(updated); err == nil && (selected == nil || string(selected.CurrentValue) == id) {
+				entry.setEfforts(acpEffortOption(updated))
+			}
+		}
+		result.ModelOptions[id] = entry
+	}
+}
+
+func (result *ACPSetup) readModelChoices(choices []acp.SessionConfigSelectOption, antigravity bool) {
 	result.ModelOptions = map[string]ACPModel{}
-	choices := selectOptions(model)
 	families := map[string]map[string]string{}
-	if s.cfg.Antigravity {
+	if antigravity {
 		families = antigravityModelFamilies(choices)
 	}
 	for _, choice := range choices {
@@ -144,27 +179,6 @@ func (s *acpSession) inspectModels(ctx context.Context, result *ACPSetup, option
 			result.ModelOptions[id] = ACPModel{Name: name, Efforts: efforts}
 		}
 	}
-	for _, id := range result.Models {
-		entry := result.ModelOptions[id]
-		switch {
-		case len(entry.Efforts) != 0:
-			if family, effort, _ := antigravityVariant(string(model.CurrentValue)); family == id {
-				entry.DefaultEffort = effort
-			} else if id == result.DefaultModel {
-				if current := acpEffortOption(options); current != nil && slices.Contains(entry.Efforts, string(current.CurrentValue)) {
-					entry.DefaultEffort = string(current.CurrentValue)
-				}
-			}
-		case id == result.DefaultModel:
-			entry.setEfforts(acpEffortOption(options))
-		case probeEfforts && ctx.Err() == nil:
-			updated, err := s.setConfigOption(ctx, model.Id, id)
-			if selected := acpModelOption(updated); err == nil && (selected == nil || string(selected.CurrentValue) == id) {
-				entry.setEfforts(acpEffortOption(updated))
-			}
-		}
-		result.ModelOptions[id] = entry
-	}
 }
 
 func (m *ACPModel) setEfforts(option *acp.SessionConfigOptionSelect) {
@@ -182,7 +196,7 @@ func (m *ACPModel) setEfforts(option *acp.SessionConfigOptionSelect) {
 
 func antigravityMode(sel *acp.SessionConfigOptionSelect, mode string) string {
 	choices := selectOptions(sel)
-	for _, candidate := range map[string][]string{"ask": {"default"}, "accept-edits": {"accept-edits", "auto_edit"}, "full-access": {"yolo", "auto"}}[mode] {
+	for _, candidate := range map[string][]string{"ask": {"default"}, "accept-edits": {"accept-edits", "auto_edit"}, "auto": {"auto"}, "full-access": {"yolo", "default"}}[mode] {
 		if slices.ContainsFunc(choices, func(choice acp.SessionConfigSelectOption) bool { return string(choice.Value) == candidate }) {
 			return candidate
 		}

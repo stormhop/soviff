@@ -3,6 +3,15 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { api } from "../../shared/api/client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../shared/ui/dialog";
 
+export function roleLabel(value: string) {
+  const role = value.toLowerCase();
+  if (role === "user" || role === "you") return msg("You");
+  if (role === "assistant" || role === "agent") return msg("Agent");
+  if (role === "tool") return msg("Tool");
+  if (role === "system") return msg("System");
+  return msg("Session");
+}
+
 export function SessionTranscript({
   ws,
   id,
@@ -49,7 +58,7 @@ export function SessionTranscript({
         >
           {messages.data?.pages.flat().map((message, index) => (
             <div key={index} className="border-t border-border py-3">
-              <strong className="text-xs">{message.role}</strong>
+              <strong className="text-xs">{roleLabel(message.role)}</strong>
               <p className="mt-1 whitespace-pre-wrap break-words text-sm select-text">{message.text}</p>
             </div>
           ))}

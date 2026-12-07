@@ -3,6 +3,7 @@ package api
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,7 +54,7 @@ func (h *Harness) savedProvider(id string) (Provider, error) {
 	return Provider{}, errors.New("Choose a saved provider")
 }
 
-func (h *Harness) profileEnvironment(p Provider) ([]string, error) {
+func (h *Harness) profileEnvironment(p Provider, threadID string) ([]string, error) {
 	kind := p.Kind
 	if isAntigravity(p) {
 		kind = "antigravity"
@@ -65,12 +66,30 @@ func (h *Harness) profileEnvironment(p Provider) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	if kind == "antigravity" {
+		defaultHome, err := h.defaultAntigravityChatHome()
+		if err != nil {
+			return nil, err
+		}
+		home := defaultHome
+		if threadID != "" {
+			home, err = h.db.CurrentChatAccount(threadID, p.ID, kind, home)
+			if err != nil {
+				return nil, err
+			}
+			if home == antigravityChatHome && defaultHome == "" {
+				home = ""
+			}
+		}
+		overrides, _, err := h.antigravityHomeEnvironment(c, home)
+		return overrides, err
+	}
 	env, _, err := c.Environment(h.store.Dir, kind, nil)
 	return env, err
 }
 
-func (h *Harness) withProfileEnvironment(p Provider) (Provider, error) {
-	overrides, err := h.profileEnvironment(p)
+func (h *Harness) withProfileEnvironment(p Provider, threadID string) (Provider, error) {
+	overrides, err := h.profileEnvironment(p, threadID)
 	if err != nil || len(overrides) == 0 {
 		return p, err
 	}
@@ -99,7 +118,7 @@ func (h *Harness) BrowserSignIn(parent context.Context, id, method string, termi
 		defer stop()
 		return h.checkACP(ctx, selected, method, terminal, false)
 	}
-	selected, err = h.withProfileEnvironment(selected)
+	selected, err = h.withProfileEnvironment(selected, "")
 	if err != nil {
 		return ProviderCheck{}, err
 	}
@@ -146,6 +165,7 @@ type modelOptions struct {
 }
 
 type ProviderCheck struct {
+	PartialModels         bool                      `json:"partialModels,omitempty"`
 	Identity              *provider.AccountIdentity `json:"identity,omitempty"`
 	ClaudeAuto            bool                      `json:"claudeAuto,omitempty"`
 	ModelOptions          map[string]modelOptions   `json:"modelOptions,omitempty"`
@@ -164,7 +184,7 @@ type ProviderCheck struct {
 const providerModelsLimit = 8 * 1024 * 1024
 
 func (h *Harness) checkACP(ctx context.Context, p Provider, method string, terminal provider.TerminalLogin, models bool) (ProviderCheck, error) {
-	overrides, err := h.profileEnvironment(p)
+	overrides, err := h.profileEnvironment(p, "")
 	if err != nil {
 		return ProviderCheck{}, err
 	}
@@ -177,14 +197,42 @@ func (h *Harness) inspectACP(ctx context.Context, p Provider, method string, ter
 		return ProviderCheck{Detail: err.Error()}, nil
 	}
 	env := append(h.providerCLIEnvironment(p, path), overrides...)
+	authMethod := ""
+	authMissing := ""
+	if isAntigravity(p) {
+		env, authMethod, authMissing, err = h.antigravityChatEnvironment(ctx, p, env)
+		if err != nil {
+			return ProviderCheck{Executable: path, Detail: err.Error()}, nil
+		}
+		if authMissing != "" {
+			return ProviderCheck{Executable: path, SignInRequired: true, Detail: authMissing}, nil
+		}
+	}
 	if len(overrides) > 0 && terminal != nil {
 		open := terminal
 		terminal = func(ctx context.Context, binary string, args []string) error {
 			return open(ctx, "/usr/bin/env", append(append(overrides, binary), args...))
 		}
 	}
-	setup, err := provider.InspectACP(ctx, provider.SessionConfig{Binary: path, Args: append(append([]string{}, p.Args...), p.ExtraArgs...), Env: env, Antigravity: isAntigravity(p)}, method, terminal, models)
+	args := append(append([]string{}, p.Args...), p.ExtraArgs...)
+	if isAntigravity(p) {
+		args = antigravityHomeArgs(args, env)
+	}
+	setup, err := provider.InspectACP(ctx, provider.SessionConfig{Binary: path, Args: args, Env: env, AuthMethod: authMethod, Antigravity: isAntigravity(p)}, method, terminal, models)
+	listed := false
+	if models && isAntigravity(p) && len(setup.Models) == 0 && ctx.Err() == nil {
+		cmd := exec.CommandContext(ctx, path, "models")
+		cmd.Env = env
+		cmd.WaitDelay = time.Second
+		var output boundedProviderOutput
+		cmd.Stdout = &output
+		if cmd.Run() == nil {
+			provider.ReadAntigravityModelListing(&setup, string(output.data))
+			listed = len(setup.Models) > 0
+		}
+	}
 	result := ProviderCheck{Executable: path, AuthMethods: setup.Methods, Models: setup.Models, SignInRequired: setup.NeedsLogin, TerminalOpened: setup.TerminalOpened}
+	result.PartialModels = listed
 	result.DefaultModel = setup.DefaultModel
 	result.ModelOptions = map[string]modelOptions{}
 	result.EffortByModel = map[string][]string{}
@@ -197,6 +245,9 @@ func (h *Harness) inspectACP(ctx context.Context, p Provider, method string, ter
 	switch {
 	case err != nil:
 		result.Detail = err.Error()
+		if authMethod != "" {
+			result.SignInRequired = true
+		}
 	case setup.NeedsLogin:
 		result.Detail = "Sign in to this agent and check the connection again."
 	default:
@@ -240,7 +291,7 @@ func (h *Harness) CheckProvider(parent context.Context, req AgentRequest) (Provi
 	}
 	if p.Kind == "codex" || p.Kind == "claude" {
 		var err error
-		p, err = h.withProfileEnvironment(p)
+		p, err = h.withProfileEnvironment(p, "")
 		if err != nil {
 			return ProviderCheck{}, err
 		}
@@ -298,13 +349,14 @@ func (h *Harness) checkCLISignIn(parent context.Context, p Provider, identity bo
 	result := ProviderCheck{OK: true, Detail: fmt.Sprintf("%s sign-in check succeeded.", p.Name), Models: []string{}, Executable: path}
 	if identity && p.Kind == "claude" {
 		var account struct {
-			Email        string `json:"email"`
-			Organization string `json:"orgName"`
-			Plan         string `json:"subscriptionType"`
-			Method       string `json:"authMethod"`
+			Email          string `json:"email"`
+			OrganizationID string `json:"orgId"`
+			Organization   string `json:"orgName"`
+			Plan           string `json:"subscriptionType"`
+			Method         string `json:"authMethod"`
 		}
 		if json.Unmarshal(output.data, &account) == nil {
-			result.Identity = &provider.AccountIdentity{Email: account.Email, Organization: account.Organization, Plan: account.Plan, Method: account.Method}
+			result.Identity = &provider.AccountIdentity{Email: account.Email, OrganizationID: account.OrganizationID, Organization: account.Organization, Plan: account.Plan, Method: account.Method}
 		}
 	}
 	if identity && p.Kind == "codex" {
@@ -348,24 +400,69 @@ func (h *Harness) Models(parent context.Context, req AgentRequest) (ProviderChec
 	if strings.TrimSpace(p.ID) == "" || strings.TrimSpace(p.Name) == "" {
 		return ProviderCheck{}, errors.New("Provider name and ID are required")
 	}
-	if p.Kind == "codex" || p.Kind == "claude" {
-		var err error
-		p, err = h.withProfileEnvironment(p)
-		if err != nil {
-			return ProviderCheck{}, err
-		}
-	}
-	switch p.Kind {
-	case "acp":
-		ctx, cancel := context.WithTimeout(parent, 20*time.Second)
-		defer cancel()
+	if p.Kind == "acp" {
 		saved, err := h.savedProvider(p.ID)
 		if err != nil || saved.Kind != "acp" {
 			return ProviderCheck{}, errors.New("Save this ACP provider before checking it")
 		}
-		return h.checkACP(ctx, saved, "", nil, true)
+		p = saved
+	}
+	cacheProvider := p
+	p, err := h.withProfileEnvironment(p, req.ThreadID)
+	if err != nil {
+		return ProviderCheck{}, err
+	}
+	found, err := h.discoverModels(parent, p, req.Cwd)
+	if err != nil || parent.Err() != nil || h.db == nil {
+		return found, err
+	}
+	scope := ""
+	if p.Kind == "codex" {
+		scope = req.Cwd
+	}
+	cacheKey := []any{cacheProvider.ID, cacheProvider.Kind, cacheProvider.Binary, cacheProvider.Args, cacheProvider.ExtraArgs, cacheProvider.Env, scope}
+	if isAntigravity(p) {
+		config, configErr := h.readAntigravityChatAuth()
+		if configErr == nil && config.Method != "oauth-personal" {
+			cacheKey = append(cacheKey, config.Method, config.GCPProject, config.GCPLocation)
+		}
+		if found.SignInRequired && config.Method == "oauth-business" && p.Env[antigravityOwnedHomeEnvKey] == "1" && h.antigravityGoogleLoginAvailable(parent, cacheProvider) {
+			found.OK, found.SignInRequired, found.PartialModels = true, false, true
+			found.Detail = "Antigravity is signed in."
+		}
+	}
+	data, _ := json.Marshal(cacheKey)
+	key := fmt.Sprintf("model-catalog-v1:%x", sha256.Sum256(data))
+	if len(found.Models) > 0 {
+		snapshot := ProviderCheck{PartialModels: found.PartialModels || found.SignInRequired, Models: found.Models, ModelOptions: found.ModelOptions, DefaultModel: found.DefaultModel, ConfiguredServiceTier: found.ConfiguredServiceTier, EffortByModel: found.EffortByModel}
+		data, _ := json.Marshal(snapshot)
+		if !snapshot.PartialModels {
+			_ = h.db.SetSetting(key, string(data))
+			return found, nil
+		}
+		_ = h.db.SetSetting(key+":listing", string(data))
+	}
+	for _, source := range []string{key, key + ":listing"} {
+		raw, ok, _ := h.db.GetSetting(source)
+		var snapshot ProviderCheck
+		if ok && json.Unmarshal([]byte(raw), &snapshot) == nil && len(snapshot.Models) > 0 {
+			found.PartialModels = snapshot.PartialModels
+			found.Models, found.ModelOptions, found.DefaultModel = snapshot.Models, snapshot.ModelOptions, snapshot.DefaultModel
+			found.ConfiguredServiceTier, found.EffortByModel = snapshot.ConfiguredServiceTier, snapshot.EffortByModel
+			break
+		}
+	}
+	return found, nil
+}
+
+func (h *Harness) discoverModels(parent context.Context, p Provider, cwd string) (ProviderCheck, error) {
+	switch p.Kind {
+	case "acp":
+		ctx, cancel := context.WithTimeout(parent, 20*time.Second)
+		defer cancel()
+		return h.inspectACP(ctx, p, "", nil, true, nil)
 	case "codex", "fake":
-		return h.discoverCodexModels(parent, p, req.Cwd)
+		return h.discoverCodexModels(parent, p, cwd)
 	case "claude":
 		found, err := h.discoverClaudeModels(parent, p)
 		if err == nil && found.OK {

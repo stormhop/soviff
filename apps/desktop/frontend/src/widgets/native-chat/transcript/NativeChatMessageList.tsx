@@ -366,7 +366,7 @@ type NativeChatMessageListProps = {
   onRetryLoad?: () => void;
   onOpenFile: (path: string) => void;
   onContinue?: () => void;
-  onSetup?: () => void;
+  onSetup?: (action: "sign-in" | "install") => void;
   agent?: string;
   stopping?: boolean;
 };
@@ -994,6 +994,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
               model: thread?.model,
             });
             const resolved = Boolean(notice.setup && block.resolved);
+            const setup = notice.setup;
             const offerContinue =
               notice.canContinue && !readOnly && !running && block.latestTurn && Boolean(onContinue);
             return (
@@ -1012,14 +1013,14 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
                   ) : null
                 }
                 footer={
-                  notice.setup && onSetup && !readOnly && !resolved ? (
+                  setup && onSetup && !readOnly && !resolved ? (
                     <ActionButton
                       type="button"
                       size="lg"
                       className="h-auto min-h-10 max-w-full whitespace-normal"
-                      onClick={onSetup}
+                      onClick={() => onSetup(setup)}
                     >
-                      {notice.setup === "sign-in" ? msg("Sign in") : msg("Install")}
+                      {setup === "sign-in" ? msg("Sign in") : msg("Install")}
                     </ActionButton>
                   ) : null
                 }

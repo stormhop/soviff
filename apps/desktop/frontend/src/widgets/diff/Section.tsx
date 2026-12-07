@@ -1,6 +1,5 @@
 import { useLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
-import { SelectField } from "@/components/ui/select";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,66 +25,10 @@ import { ChevronDown, ChevronRight, ExternalLink, ListTree, Minus, Plus, Save, U
 import { Hint } from "../../shared/ui/Hint";
 import { confirmAction } from "../../shared/ui/confirm-dialog";
 import { isEditableFileDiffScope } from "./file-diff-entity";
+import { fileExtension, isImageExt, isPdfExt } from "../editor/file-types";
+import { ImageDiffViewer } from "./ImageDiffViewer";
 const emptySubscribe = () => () => {};
 const emptySnapshot = () => 0;
-function ImagePair({
-  file,
-  left,
-  right,
-}: {
-  file: string;
-  left: DiskFile;
-  right: DiskFile;
-}) {
-  const [mode, set] = useState("Side-by-side"),
-    [amount, slide] = useState(50);
-  const image = (v: DiskFile) =>
-    v.encoding === "base64"
-      ? "data:image/" + file.split(".").pop() + ";base64," + v.content
-      : "data:image/svg+xml," + encodeURIComponent(v.content);
-  return (
-    <div className="image-diff">
-      <SelectField
-        value={mode}
-        onValueChange={set}
-        aria-label={msg("Image comparison")}
-        className="w-full min-w-0"
-        options={["Side-by-side", "Swipe", "Onion skin"].map((s) => ({ value: s, label: msg(s) }))}
-      />
-      {mode !== "Side-by-side" && (
-        <input
-          aria-label={msg("Blend")}
-          type="range"
-          value={amount}
-          onChange={(e) => slide(+e.target.value)}
-        />
-      )}
-      <div style={{ position: "relative", display: "flex", height: 220 }}>
-        {[left, right].map(
-          (v, i) =>
-            v.content && (
-              <img
-                key={i}
-                alt={i ? "Modified" : "Original"}
-                src={image(v)}
-                style={{
-                  objectFit: "contain",
-                  width: mode === "Side-by-side" ? "50%" : "100%",
-                  height: "100%",
-                  position: mode === "Side-by-side" ? "relative" : "absolute",
-                  opacity: i && mode === "Onion skin" ? amount / 100 : 1,
-                  clipPath:
-                    i && mode === "Swipe"
-                      ? `inset(0 ${100 - amount}% 0 0)`
-                      : undefined,
-                }}
-              />
-            ),
-        )}
-      </div>
-    </div>
-  );
-}
 export function Section({
   tabId,
   ws,
@@ -121,7 +64,8 @@ export function Section({
   const qc = useQueryClient();
   const large = (file.added || 0) + (file.deleted || 0) > 3000;
   const editable = isEditableFileDiffScope(entity) && !file.submodule && file.status !== "D" && !file.binary;
-  const image = /\.(png|jpe?g|gif|webp|svg)$/i.test(file.path);
+  const ext = fileExtension(file.path);
+  const image = isImageExt(ext) || isPdfExt(ext);
   const documentEnabled = editable && visible && !collapsed && (!large || force) && !image;
   const documentKey = tabId + ":" + entity + ":" + file.path;
   const [documentLease, setDocumentLease] = useState<{ key: string; document: FileDocument } | null>(null);
@@ -357,10 +301,13 @@ export function Section({
           ) : !visible || !content || (editable && (!document || document.loading)) ? (
             <div aria-busy="true" className="diff-section-body diff-placeholder" style={{ height: Math.max(60, Math.min(4000, ((file.added ?? 0) + (file.deleted ?? 0) + 8) * 20 + 12)) }} />
           ) : image ? (
-            <ImagePair
-              file={file.path}
-              left={content.original}
-              right={content.modified}
+            <ImageDiffViewer
+              original={content.original}
+              modified={content.modified}
+              filePath={file.path}
+              workspaceId={ws}
+              sideBySide={split}
+              layout="intrinsic"
             />
           ) : content.original.binary || content.modified.binary ? (
             <p>{msg("Binary file")}</p>

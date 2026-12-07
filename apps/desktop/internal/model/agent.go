@@ -18,6 +18,7 @@ type Provider struct {
 }
 
 type AgentRequest struct {
+	ThreadID       string     `json:"threadId,omitempty"`
 	Model          string     `json:"model,omitempty"`
 	PermissionMode string     `json:"permissionMode,omitempty"`
 	Cwd            string     `json:"cwd,omitempty"`

@@ -27,7 +27,7 @@ import * as Menu from "../../shared/ui/dropdown-menu";
 import * as Context from "../../shared/ui/context-menu";
 import { ProjectBadge } from "../../entities/project/ui/ProjectBadge";
 import type { Project, Workspace } from "../../entities/workspace/model/generated-workspace";
-import { SessionTranscript } from "./SessionTranscript";
+import { roleLabel, SessionTranscript } from "./SessionTranscript";
 import type { Row } from "./Sessions";
 
 export type WorktreeStatus = "current" | "active" | "archived" | "missing";
@@ -610,15 +610,6 @@ export const SessionHistoryRow = memo(function SessionHistoryRow({
     </Context.ContextMenu>
   );
 });
-
-function roleLabel(value: string) {
-  const role = value.toLowerCase();
-  if (role === "user" || role === "you") return msg("You");
-  if (role === "assistant" || role === "agent") return msg("Agent");
-  if (role === "tool") return msg("Tool");
-  if (role === "system") return msg("System");
-  return msg("Session");
-}
 
 function splitLatest(value?: string) {
   if (!value) return undefined;

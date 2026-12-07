@@ -15,6 +15,7 @@ import (
 	"github.com/stormhop/hunklo/apps/desktop/internal/pty"
 	"github.com/stormhop/hunklo/apps/desktop/internal/usage"
 	"maps"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,55 +33,59 @@ import (
 )
 
 type Harness struct {
-	cliRuntime           *cliruntime.Manager
-	workerStarts         sync.Map
-	runtime              atomic.Pointer[orchestration.Runtime]
-	orchestration        *orchestration.Service
-	automations          *automations.Service
-	preservedBranches    map[string]preservedBranch
-	removalMu            sync.Mutex
-	workspaceSizes       workspaces.Sizes
-	dirtyEditors         sync.Map
-	awake                power.Controller
-	awakeMode            string
-	historyMu            sync.Mutex
-	accountsMu           sync.Mutex
-	codexUsageMu         sync.Mutex
-	accountSignIns       map[string]*accountSignIn
-	limits               usage.Cache
-	terminalWatch        sync.Once
-	terminals            pty.Client
-	historyChanges       sync.Map
-	deliveryMu           sync.Mutex
-	steerNext            map[string]string
-	retryCancels         map[string]context.CancelFunc
-	creationMu           sync.Mutex
-	creationCancels      sync.Map
-	checkoutLocks        sync.Map
-	catalogMu            sync.Mutex
-	numstatKeys          map[string]numstatKey
-	claudeEfforts        sync.Map
-	promptSuggestions    sync.Map
-	mu                   sync.Mutex
-	approvalMu           sync.Mutex
-	ctx                  context.Context
-	cancel               context.CancelFunc
-	store                *Store
-	db                   *dbstore.Store
-	sink                 *orchestrator.Sink
-	pool                 *provider.Pool
-	adapters             map[string]provider.Adapter
-	providers            []Provider
-	active               map[string]context.CancelFunc
-	activeWorkspaces     map[string]string
-	retryDelay           time.Duration
-	OnNotify             func(threadID, kind string)
-	gitWrites            sync.Map
-	loadErr              error
-	wg                   sync.WaitGroup
-	closed               bool
-	restoreTurnFiles     func(string, string, []string) error
-	commitTurnCompleteFn func(string, string, orchestrator.Decision) (*model.QueuedMessage, error)
+	cliRuntime                   *cliruntime.Manager
+	workerStarts                 sync.Map
+	runtime                      atomic.Pointer[orchestration.Runtime]
+	orchestration                *orchestration.Service
+	automations                  *automations.Service
+	preservedBranches            map[string]preservedBranch
+	removalMu                    sync.Mutex
+	workspaceSizes               workspaces.Sizes
+	dirtyEditors                 sync.Map
+	awake                        power.Controller
+	awakeMode                    string
+	historyMu                    sync.Mutex
+	accountsMu                   sync.Mutex
+	codexUsageMu                 sync.Mutex
+	antigravityUsageMu           sync.Mutex
+	accountSignIns               map[string]*accountSignIn
+	accountSignInVersions        sync.Map
+	antigravityUserInfoTransport http.RoundTripper
+	nativeAntigravityCredentials antigravityNativeCredentialStore
+	limits                       usage.Cache
+	terminalWatch                sync.Once
+	terminals                    pty.Client
+	historyChanges               sync.Map
+	deliveryMu                   sync.Mutex
+	steerNext                    map[string]string
+	retryCancels                 map[string]context.CancelFunc
+	creationMu                   sync.Mutex
+	creationCancels              sync.Map
+	checkoutLocks                sync.Map
+	catalogMu                    sync.Mutex
+	numstatKeys                  map[string]numstatKey
+	claudeEfforts                sync.Map
+	promptSuggestions            sync.Map
+	mu                           sync.Mutex
+	approvalMu                   sync.Mutex
+	ctx                          context.Context
+	cancel                       context.CancelFunc
+	store                        *Store
+	db                           *dbstore.Store
+	sink                         *orchestrator.Sink
+	pool                         *provider.Pool
+	adapters                     map[string]provider.Adapter
+	providers                    []Provider
+	active                       map[string]context.CancelFunc
+	activeWorkspaces             map[string]string
+	retryDelay                   time.Duration
+	OnNotify                     func(threadID, kind string)
+	gitWrites                    sync.Map
+	loadErr                      error
+	wg                           sync.WaitGroup
+	closed                       bool
+	restoreTurnFiles             func(string, string, []string) error
+	commitTurnCompleteFn         func(string, string, orchestrator.Decision) (*model.QueuedMessage, error)
 }
 
 func isAntigravity(p Provider) bool {
@@ -336,7 +341,7 @@ func (h *Harness) Providers() ([]Provider, error) {
 		if adapter := h.adapters[p.Kind]; adapter != nil {
 			p.Capabilities = adapter.Capabilities(p.Model)
 			if isAntigravity(*p) {
-				p.Capabilities.Modes = []string{"ask", "accept-edits", "full-access", "own"}
+				p.Capabilities.Modes = []string{"ask", "accept-edits", "auto", "full-access", "own"}
 			}
 		}
 	}
@@ -1412,7 +1417,7 @@ func chatPermissionDefault(cfg AppSettings, id string) string {
 }
 
 func normalizeChatPermission(kind string, settings *model.TurnSettings) error {
-	if kind != "codex" && kind != "claude" && kind != "fake" {
+	if kind != "codex" && kind != "claude" && kind != "fake" && kind != "acp" {
 		return nil
 	}
 	switch settings.Mode {
@@ -1469,6 +1474,9 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 	}
 	helperBinary := ""
 	var efforts []string
+	authMethod := ""
+	launchEnv := map[string]string{}
+	maps.Copy(launchEnv, p.Env)
 	if p.Kind == "claude" {
 		helperBinary, _ = os.Executable()
 		if known, ok := h.claudeEfforts.Load(binary); ok {
@@ -1499,21 +1507,46 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 			}
 		}
 		if kind == "antigravity" {
-			initial := c.Active[kind]
-			if thread.RemoteID != "" {
-				initial = ""
+			home := ""
+			if thread.RemoteID == "" {
+				home, err = h.defaultAntigravityChatHome()
+				if err != nil {
+					return provider.SessionConfig{}, err
+				}
 			}
-			c.Active[kind], err = h.db.ChatAccount(thread.ID, kind, initial)
+			home, err = h.db.ChatAccount(thread.ID, kind, home)
 			if err != nil {
 				return provider.SessionConfig{}, err
 			}
+			var overrides []string
+			overrides, account, err = h.antigravityHomeEnvironment(c, home)
+			env = append(env, overrides...)
+		} else {
+			env, account, err = c.Environment(h.store.Dir, kind, env)
 		}
-		env, account, err = c.Environment(h.store.Dir, kind, env)
 		if err != nil {
 			return provider.SessionConfig{}, err
 		}
+		if version, ok := h.accountSignInVersions.Load(kind + ":" + account); ok {
+			launchEnv["hunklo-account-sign-in"] = version.(string)
+		}
+		if kind == "antigravity" {
+			var missing string
+			env, authMethod, missing, err = h.antigravityChatEnvironment(context.Background(), p, env)
+			if err != nil {
+				return provider.SessionConfig{}, err
+			}
+			if missing != "" {
+				return provider.SessionConfig{}, fmt.Errorf("%w: %s", orchestrator.ErrAuthenticationRequired, missing)
+			}
+			args = antigravityHomeArgs(args, env)
+			launchEnv["hunklo-antigravity-auth"] = antigravityAuthFingerprint(authMethod, env)
+			if version, ok := h.accountSignInVersions.Load("antigravity:"); ok {
+				launchEnv["hunklo-system-sign-in"] = version.(string)
+			}
+		}
 	}
-	return provider.SessionConfig{LaunchEnv: p.Env, Antigravity: isAntigravity(p), Account: account, Limits: func(raw json.RawMessage) {
+	return provider.SessionConfig{LaunchEnv: launchEnv, AuthMethod: authMethod, Antigravity: isAntigravity(p), Account: account, Limits: func(raw json.RawMessage) {
 		if p.Kind == "claude" {
 			windows := usage.ParseClaude(raw)
 			if len(windows) > 0 && h.limits.MergeClaude(p.Kind+":"+account, windows[0]) {
@@ -1663,7 +1696,7 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 	}
 	hasAttachment := false
 	for _, a := range req.Attachments {
-		if a.Kind == "image" || (a.Kind == "file" && a.Path != "") {
+		if a.Kind == "image" || ((a.Kind == "file" || a.Kind == "folder") && a.Path != "") {
 			hasAttachment = true
 			break
 		}
@@ -2223,6 +2256,11 @@ func (h *Harness) startAndLaunchLocked(
 			if attempt > 0 {
 				h.pool.Evict(threadCopy.ID)
 			}
+			if cfg.Antigravity {
+				if err := h.prepareAntigravityChatSend(ctx, cfg.Account, cfg.Env); err != nil {
+					return err
+				}
+			}
 			sess, openErr := h.pool.Acquire(ctx, threadCopy.ID, adapter, cfg, sink)
 			if openErr != nil {
 				return openErr
@@ -2255,7 +2293,8 @@ func (h *Harness) startAndLaunchLocked(
 			broken := false
 			if err != nil {
 				lower := strings.ToLower(err.Error())
-				if ctx.Err() != nil || strings.Contains(lower, "exited") || strings.Contains(lower, "closed") || strings.Contains(lower, "broken pipe") || orchestrator.ClassifyError(err, time.Now().UTC()).Transient {
+				failure := orchestrator.ClassifyError(err, time.Now().UTC())
+				if ctx.Err() != nil || strings.Contains(lower, "exited") || strings.Contains(lower, "closed") || strings.Contains(lower, "broken pipe") || failure.Transient || (cfg.Antigravity && failure.Code == "auth_required") {
 					broken = true
 				}
 			}

@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useCallback, useLayoutEffect, type ReactNode } from "react";
+import { memo, useMemo, useRef, useCallback, useLayoutEffect, useState, type ReactNode } from "react";
 import { useVirtualizer, elementScroll, type Range } from "@tanstack/react-virtual";
 import { extractPinnedVirtualRange } from "../../../shared/lib/list-interaction/pinned-virtual-range";
 import type { Row } from "../model/sidebar-rows";
@@ -10,6 +10,10 @@ const SidebarRow = memo(function SidebarRow({ row, render }: { row: Row; render:
 let savedAnchor: { key: string; offset: number } | undefined;
 
 const rowHeight = { workspace: 32, project: 36, "section-header": 40, empty: 24 };
+
+function isStickyRow(row: Row) {
+  return row.type === "section-header" || row.type === "project";
+}
 
 export function SidebarViewport({
   rows,
@@ -26,7 +30,30 @@ export function SidebarViewport({
   const scrollTarget = useRef<number | null>(null);
   const sticky = useRef(-1);
   const large = rows.length > 50;
-  const headers = useMemo(() => rows.flatMap((r, i) => (r.type === "section-header" ? [i] : [])), [rows]);
+  const headers = useMemo(() => rows.flatMap((r, i) => (isStickyRow(r) ? [i] : [])), [rows]);
+  const [activeSticky, setActiveSticky] = useState(() => (headers[0] === 0 ? 0 : -1));
+  const syncSticky = useCallback(() => {
+    const el = ref.current;
+    if (!el || !headers.length) {
+      setActiveSticky(-1);
+      return;
+    }
+    if (!el.clientHeight) {
+      setActiveSticky(headers[0] === 0 ? 0 : -1);
+      return;
+    }
+    const top = el.getBoundingClientRect().top;
+    let current = -1;
+    for (const index of headers) {
+      const key = rows[index]?.key;
+      if (!key) continue;
+      const rowEl = el.querySelector<HTMLElement>('[data-row="' + CSS.escape(key) + '"]');
+      if (!rowEl) continue;
+      if (rowEl.getBoundingClientRect().top - top <= 0.5) current = index;
+      else break;
+    }
+    setActiveSticky((previous) => (previous === current ? previous : current));
+  }, [headers, rows]);
   const active = rows.findIndex((r) => r.key === focus.id);
   const virtual = useVirtualizer({
     enabled: large,
@@ -73,6 +100,9 @@ export function SidebarViewport({
           row.getBoundingClientRect().top - element.getBoundingClientRect().top + anchor.offset;
     }
   }, [focus.id, large, rows, virtual]);
+  useLayoutEffect(() => {
+    if (!large) syncSticky();
+  }, [large, syncSticky]);
   useLayoutEffect(() => () => revealAnimation.current?.cancel(), []);
   const last = useRef<typeof focus | null>(null);
   useLayoutEffect(() => {
@@ -118,6 +148,7 @@ export function SidebarViewport({
       onScroll={(event) => {
         const el = event.currentTarget;
         if (!el.clientHeight) return;
+        if (!large) syncSticky();
         const offset = el.scrollTop;
         const target = scrollTarget.current;
         scrollTarget.current = null;
@@ -151,9 +182,10 @@ export function SidebarViewport({
                   data-index={item.index}
                   data-row={row.key}
                   data-sticky-section={pinned || undefined}
+                  className={pinned ? "ws-sticky" : undefined}
                   style={
                     pinned
-                      ? { position: "sticky", top: 0, zIndex: 1 }
+                      ? undefined
                       : {
                           position: "absolute",
                           top: 0,
@@ -166,15 +198,19 @@ export function SidebarViewport({
                 </div>
               );
             })
-          : rows.map((row) => (
-              <div
-                data-row={row.key}
-                className={row.type === "section-header" ? "ws-sticky" : undefined}
-                key={row.key}
-              >
-                <SidebarRow row={row} render={render} />
-              </div>
-            ))}
+          : rows.map((row, index) => {
+              const pinned = index === activeSticky;
+              return (
+                <div
+                  data-row={row.key}
+                  data-sticky-section={pinned || undefined}
+                  className={pinned ? "ws-sticky" : undefined}
+                  key={row.key}
+                >
+                  <SidebarRow row={row} render={render} />
+                </div>
+              );
+            })}
       </div>
     </div>
   );

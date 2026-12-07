@@ -17,6 +17,8 @@ export type AppSettings = {
   promptCacheTtlMs:number;
   checkAgentCliUpdates: boolean;
   shareCodexHistory: boolean;
+  claudeAccountSwitchRunningSessions: "ask" | "restart" | "keep";
+  antigravityAccountSwitchRunningSessions: "ask" | "restart" | "keep";
 terminalShellArgs:string;askBeforeClosingRunningTerminals:boolean;terminalLightTheme:string;terminalDarkTheme:string;
   terminalShell: string;
   terminalLimit: number;
@@ -168,6 +170,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   promptCacheTtlMs: 300000,
   checkAgentCliUpdates: true,
   shareCodexHistory: true,
+  claudeAccountSwitchRunningSessions: "ask",
+  antigravityAccountSwitchRunningSessions: "ask",
 terminalShellArgs:"-l",askBeforeClosingRunningTerminals:true,terminalLightTheme:"hunklo",terminalDarkTheme:"hunklo",
   terminalShell: "",
   terminalLimit: 0,

@@ -33,74 +33,76 @@ type OnboardingProgress struct {
 }
 
 type GlobalSettings struct {
-	Onboarding                       *OnboardingProgress   `json:"onboarding,omitempty"`
-	PollClaudeUsage                  bool                  `json:"pollClaudeUsage"`
-	HiddenStatusSegments             []string              `json:"hiddenStatusSegments"`
-	UsageDetailed                    bool                  `json:"usageDetailed"`
-	UsageRemaining                   bool                  `json:"usageRemaining"`
-	PromptCacheTimerEnabled          bool                  `json:"promptCacheTimerEnabled"`
-	PromptCacheTtlMs                 int                   `json:"promptCacheTtlMs"`
-	CheckAgentCliUpdates             bool                  `json:"checkAgentCliUpdates"`
-	ShareCodexHistory                bool                  `json:"shareCodexHistory"`
-	TerminalShellArgs                string                `json:"terminalShellArgs"`
-	AskBeforeClosingRunningTerminals bool                  `json:"askBeforeClosingRunningTerminals"`
-	TerminalLightTheme               string                `json:"terminalLightTheme"`
-	TerminalDarkTheme                string                `json:"terminalDarkTheme"`
-	TerminalShell                    string                `json:"terminalShell"`
-	TerminalLimit                    int                   `json:"terminalLimit"`
-	TerminalScrollback               int                   `json:"terminalScrollback"`
-	TerminalFont                     string                `json:"terminalFont"`
-	TerminalSize                     int                   `json:"terminalSize"`
-	TerminalWeight                   string                `json:"terminalWeight"`
-	TerminalLineHeight               float64               `json:"terminalLineHeight"`
-	TerminalCursor                   string                `json:"terminalCursor"`
-	TerminalBlink                    bool                  `json:"terminalBlink"`
-	TerminalGPU                      bool                  `json:"terminalGPU"`
-	TerminalBoldBright               bool                  `json:"terminalBoldBright"`
-	TerminalMinimumContrast          float64               `json:"terminalMinimumContrast"`
-	TerminalInlineImages             bool                  `json:"terminalInlineImages"`
-	TerminalLigatures                bool                  `json:"terminalLigatures"`
-	TerminalOptionAlt                bool                  `json:"terminalOptionAlt"`
-	TerminalCopySelect               bool                  `json:"terminalCopySelect"`
-	TerminalRightPaste               bool                  `json:"terminalRightPaste"`
-	TerminalFocusMouse               bool                  `json:"terminalFocusMouse"`
-	TerminalClipboard                bool                  `json:"terminalClipboard"`
-	TerminalTheme                    string                `json:"terminalTheme"`
-	TerminalInactiveOpacity          float64               `json:"terminalInactiveOpacity"`
-	TerminalCursorOpacity            float64               `json:"terminalCursorOpacity"`
-	TerminalDarkColors               string                `json:"terminalDarkColors"`
-	TerminalLightColors              string                `json:"terminalLightColors"`
-	OrchestrationEnabled             bool                  `json:"orchestrationEnabled"`
-	MaximumParallelWorkers           int                   `json:"maximumParallelWorkers"`
-	NestedWorkerMaxDepth             int                   `json:"nestedWorkerMaxDepth"`
-	OrchestrationAutoCloseWorkers    bool                  `json:"orchestrationAutoCloseWorkers"`
-	IdleStopMinutes                  int                   `json:"idleStopMinutes"`
-	WorkersInheritPermissions        bool                  `json:"workersInheritPermissions"`
-	CoordinatorApprovals             bool                  `json:"coordinatorApprovals"`
-	ChatQueueFollowups               bool                  `json:"chatQueueFollowups"`
-	ChatSendWithModifier             bool                  `json:"chatSendWithModifier"`
-	ChatAutoContinue                 bool                  `json:"chatAutoContinue"`
-	SkipCodexResetConfirmation       bool                  `json:"skipCodexResetConfirmation"`
-	AgentPermissionDefault           string                `json:"agentPermissionDefault"`
-	AgentPermissionOverrides         map[string]string     `json:"agentPermissionOverrides"`
-	AgentDefaultArgs                 map[string]string     `json:"agentDefaultArgs"`
-	DisabledAgents                   []string              `json:"disabledAgents"`
-	ChatWidth                        string                `json:"chatWidth"`
-	GeneratedChatTitles              bool                  `json:"generatedChatTitles"`
-	KeepComputerAwake                string                `json:"keepComputerAwake"`
-	AgentWorkspaceTrustEnabled       bool                  `json:"agentWorkspaceTrustEnabled"`
-	ShortcutOverrides                map[string][][]string `json:"shortcutOverrides"`
-	TerminalShortcutPolicy           string                `json:"terminalShortcutPolicy"`
-	AutoCleanup                      bool                  `json:"autoCleanup"`
-	DeleteWorkspaceChats             bool                  `json:"deleteWorkspaceChats"`
-	AlwaysForceDelete                bool                  `json:"alwaysForceDelete"`
-	CleanupMerged                    bool                  `json:"cleanupMerged"`
-	CleanupUnchanged                 bool                  `json:"cleanupUnchanged"`
-	CleanupUnchangedDays             int                   `json:"cleanupUnchangedDays"`
-	CleanupInactive                  bool                  `json:"cleanupInactive"`
-	CleanupInactiveDays              int                   `json:"cleanupInactiveDays"`
-	CleanupAction                    string                `json:"cleanupAction"`
-	CleanupKeepWhen                  string                `json:"cleanupKeepWhen"`
+	Onboarding                              *OnboardingProgress   `json:"onboarding,omitempty"`
+	PollClaudeUsage                         bool                  `json:"pollClaudeUsage"`
+	HiddenStatusSegments                    []string              `json:"hiddenStatusSegments"`
+	UsageDetailed                           bool                  `json:"usageDetailed"`
+	UsageRemaining                          bool                  `json:"usageRemaining"`
+	PromptCacheTimerEnabled                 bool                  `json:"promptCacheTimerEnabled"`
+	PromptCacheTtlMs                        int                   `json:"promptCacheTtlMs"`
+	CheckAgentCliUpdates                    bool                  `json:"checkAgentCliUpdates"`
+	ShareCodexHistory                       bool                  `json:"shareCodexHistory"`
+	ClaudeAccountSwitchRunningSessions      string                `json:"claudeAccountSwitchRunningSessions"`
+	AntigravityAccountSwitchRunningSessions string                `json:"antigravityAccountSwitchRunningSessions"`
+	TerminalShellArgs                       string                `json:"terminalShellArgs"`
+	AskBeforeClosingRunningTerminals        bool                  `json:"askBeforeClosingRunningTerminals"`
+	TerminalLightTheme                      string                `json:"terminalLightTheme"`
+	TerminalDarkTheme                       string                `json:"terminalDarkTheme"`
+	TerminalShell                           string                `json:"terminalShell"`
+	TerminalLimit                           int                   `json:"terminalLimit"`
+	TerminalScrollback                      int                   `json:"terminalScrollback"`
+	TerminalFont                            string                `json:"terminalFont"`
+	TerminalSize                            int                   `json:"terminalSize"`
+	TerminalWeight                          string                `json:"terminalWeight"`
+	TerminalLineHeight                      float64               `json:"terminalLineHeight"`
+	TerminalCursor                          string                `json:"terminalCursor"`
+	TerminalBlink                           bool                  `json:"terminalBlink"`
+	TerminalGPU                             bool                  `json:"terminalGPU"`
+	TerminalBoldBright                      bool                  `json:"terminalBoldBright"`
+	TerminalMinimumContrast                 float64               `json:"terminalMinimumContrast"`
+	TerminalInlineImages                    bool                  `json:"terminalInlineImages"`
+	TerminalLigatures                       bool                  `json:"terminalLigatures"`
+	TerminalOptionAlt                       bool                  `json:"terminalOptionAlt"`
+	TerminalCopySelect                      bool                  `json:"terminalCopySelect"`
+	TerminalRightPaste                      bool                  `json:"terminalRightPaste"`
+	TerminalFocusMouse                      bool                  `json:"terminalFocusMouse"`
+	TerminalClipboard                       bool                  `json:"terminalClipboard"`
+	TerminalTheme                           string                `json:"terminalTheme"`
+	TerminalInactiveOpacity                 float64               `json:"terminalInactiveOpacity"`
+	TerminalCursorOpacity                   float64               `json:"terminalCursorOpacity"`
+	TerminalDarkColors                      string                `json:"terminalDarkColors"`
+	TerminalLightColors                     string                `json:"terminalLightColors"`
+	OrchestrationEnabled                    bool                  `json:"orchestrationEnabled"`
+	MaximumParallelWorkers                  int                   `json:"maximumParallelWorkers"`
+	NestedWorkerMaxDepth                    int                   `json:"nestedWorkerMaxDepth"`
+	OrchestrationAutoCloseWorkers           bool                  `json:"orchestrationAutoCloseWorkers"`
+	IdleStopMinutes                         int                   `json:"idleStopMinutes"`
+	WorkersInheritPermissions               bool                  `json:"workersInheritPermissions"`
+	CoordinatorApprovals                    bool                  `json:"coordinatorApprovals"`
+	ChatQueueFollowups                      bool                  `json:"chatQueueFollowups"`
+	ChatSendWithModifier                    bool                  `json:"chatSendWithModifier"`
+	ChatAutoContinue                        bool                  `json:"chatAutoContinue"`
+	SkipCodexResetConfirmation              bool                  `json:"skipCodexResetConfirmation"`
+	AgentPermissionDefault                  string                `json:"agentPermissionDefault"`
+	AgentPermissionOverrides                map[string]string     `json:"agentPermissionOverrides"`
+	AgentDefaultArgs                        map[string]string     `json:"agentDefaultArgs"`
+	DisabledAgents                          []string              `json:"disabledAgents"`
+	ChatWidth                               string                `json:"chatWidth"`
+	GeneratedChatTitles                     bool                  `json:"generatedChatTitles"`
+	KeepComputerAwake                       string                `json:"keepComputerAwake"`
+	AgentWorkspaceTrustEnabled              bool                  `json:"agentWorkspaceTrustEnabled"`
+	ShortcutOverrides                       map[string][][]string `json:"shortcutOverrides"`
+	TerminalShortcutPolicy                  string                `json:"terminalShortcutPolicy"`
+	AutoCleanup                             bool                  `json:"autoCleanup"`
+	DeleteWorkspaceChats                    bool                  `json:"deleteWorkspaceChats"`
+	AlwaysForceDelete                       bool                  `json:"alwaysForceDelete"`
+	CleanupMerged                           bool                  `json:"cleanupMerged"`
+	CleanupUnchanged                        bool                  `json:"cleanupUnchanged"`
+	CleanupUnchangedDays                    int                   `json:"cleanupUnchangedDays"`
+	CleanupInactive                         bool                  `json:"cleanupInactive"`
+	CleanupInactiveDays                     int                   `json:"cleanupInactiveDays"`
+	CleanupAction                           string                `json:"cleanupAction"`
+	CleanupKeepWhen                         string                `json:"cleanupKeepWhen"`
 
 	NewWorkspaceAgent     string `json:"newWorkspaceAgent,omitempty"`
 	NewWorkspaceMode      string `json:"newWorkspaceMode,omitempty"`
@@ -255,9 +257,11 @@ func DefaultGlobalSettings() GlobalSettings {
 		AgentDefaultArgs:         map[string]string{},
 		DisabledAgents:           []string{},
 		PromptCacheTtlMs:         300000, CheckAgentCliUpdates: true, ShareCodexHistory: true, KeepComputerAwake: "off",
-		AgentWorkspaceTrustEnabled: true,
-		ShortcutOverrides:          map[string][][]string{},
-		TerminalShellArgs:          "-l", AskBeforeClosingRunningTerminals: true, TerminalLightTheme: "hunklo", TerminalDarkTheme: "hunklo", TerminalShell: "",
+		AgentWorkspaceTrustEnabled:              true,
+		AntigravityAccountSwitchRunningSessions: "ask",
+		ClaudeAccountSwitchRunningSessions:      "ask",
+		ShortcutOverrides:                       map[string][][]string{},
+		TerminalShellArgs:                       "-l", AskBeforeClosingRunningTerminals: true, TerminalLightTheme: "hunklo", TerminalDarkTheme: "hunklo", TerminalShell: "",
 		TerminalLimit:           0,
 		TerminalScrollback:      10000,
 		TerminalFont:            "SF Mono, Menlo, Monaco, monospace",

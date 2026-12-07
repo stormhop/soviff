@@ -27,6 +27,12 @@ var settingNamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 func sanitizeAppSettings(s AppSettings) AppSettings {
 	def := model.DefaultAppSettings()
+	if !slices.Contains([]string{"ask", "restart", "keep"}, s.ClaudeAccountSwitchRunningSessions) {
+		s.ClaudeAccountSwitchRunningSessions = def.ClaudeAccountSwitchRunningSessions
+	}
+	if !slices.Contains([]string{"ask", "restart", "keep"}, s.AntigravityAccountSwitchRunningSessions) {
+		s.AntigravityAccountSwitchRunningSessions = def.AntigravityAccountSwitchRunningSessions
+	}
 	if progress := s.Onboarding; progress != nil {
 		progress.Step = min(4, max(0, progress.Step))
 		if progress.Completed == nil {

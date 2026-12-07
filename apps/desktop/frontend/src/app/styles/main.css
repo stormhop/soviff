@@ -13,6 +13,8 @@
 
 @custom-variant dark (&:is(.dark *:not(:where([data-native-chat-scheme='light'], [data-native-chat-scheme='light'] *)), [data-native-chat-scheme='dark'], [data-native-chat-scheme='dark'] *));
 
+@custom-variant focus-visible (&:focus-visible:where(:not(:root[data-pointer-focus] :is(button, [role='button'], [data-slot='button'], a[href]))));
+
 @custom-variant can-hover (@media (hover: hover));
 
 @custom-variant reduce-effects (&:where(:root[data-reduce-effects] *));
@@ -253,13 +255,17 @@
     cursor: default;
   }
 
-  :where(button, a[href]):focus-visible {
+  :where(:root[data-pointer-focus] :is(button, a[href], [role="button"])):focus-visible {
+    outline: none;
+  }
+
+  :where(:root:not([data-pointer-focus]) :is(button, a[href])):focus-visible {
     outline: 1px solid var(--ring);
     outline-offset: -1px;
   }
 }
 
-[data-slot='dialog-footer'] [data-slot='button']:not(:disabled, [aria-disabled='true']) {
+:where(:root:not([data-pointer-focus])) [data-slot='dialog-footer'] [data-slot='button']:not(:disabled, [aria-disabled='true']) {
   &:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;

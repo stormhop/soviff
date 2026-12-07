@@ -36,7 +36,7 @@ func (a *API) terminalHTTP(w http.ResponseWriter, r *http.Request, op string) {
 		return
 	}
 	switch op {
-	case "open", "stream", "close", "restart", "kill-all", "input", "resize", "list":
+	case "open", "stream", "close", "restart", "resume-with-account", "kill-all", "input", "resize", "list":
 	default:
 		http.NotFound(w, r)
 		return
@@ -60,6 +60,7 @@ func (a *API) terminalHTTP(w http.ResponseWriter, r *http.Request, op string) {
 			fail(err)
 			return
 		}
+		req.AccountChange = nil
 		req.Script = ""
 		req.Log = ""
 		req.Env = nil
@@ -221,7 +222,7 @@ func (h *Harness) watchTerminals(client *http.Client) {
 						if decoder.Decode(&e) != nil {
 							break
 						}
-						if e.Kind == "pty.bell" || e.Kind == "pty.exited" || e.Kind == "pty.title" {
+						if e.Kind == "pty.account-switch" || e.Kind == "pty.bell" || e.Kind == "pty.exited" || e.Kind == "pty.title" {
 							h.db.TerminalEvent(e.Kind, e)
 						}
 						since = e.Seq

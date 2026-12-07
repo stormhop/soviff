@@ -105,6 +105,21 @@ function quoted(message: string) {
   return message.trim().replace(/[.\s]+$/, "");
 }
 
+function genericAuthenticationError(message: string) {
+  return /^(authentication|sign in) required\.?$/i.test(message) ||
+    /^\{\s*"code"\s*:\s*-32000\s*,\s*"message"\s*:/.test(message);
+}
+
+export function isAuthenticationFailure(input: {
+  code?: string;
+  failureKind?: string;
+  message?: string;
+}) {
+  return input.code === "auth_required" ||
+    input.failureKind === "notSignedIn" ||
+    genericAuthenticationError(input.message?.trim() || "");
+}
+
 export function failureNotice(input: {
   agent: string;
   code?: string;
@@ -117,13 +132,17 @@ export function failureNotice(input: {
   const message = (input.message || "").trim();
   const kind = input.code || input.failureKind || "";
   const detail = [message, input.details].filter(Boolean).join("\n\n") || undefined;
+  if (isAuthenticationFailure(input)) {
+    return {
+      text: msg("{{agent}} is not signed in.", { agent }),
+      detail: genericAuthenticationError(message) ? undefined : detail,
+      setup: "sign-in",
+    };
+  }
   switch (kind) {
     case "usage_limit":
     case "usageLimitReached":
       return { text: msg("{{agent}} hit its usage limit.", { agent }), detail, hidden: true };
-    case "auth_required":
-    case "notSignedIn":
-      return { text: msg("{{agent}} is not signed in.", { agent }), detail, setup: "sign-in" };
     case "cli_missing":
     case "cliMissing":
       return {

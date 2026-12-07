@@ -1,7 +1,7 @@
 import { msg } from "../../../shared/i18n/use-translate";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2, MoreHorizontal, Plus, RefreshCw } from "lucide-react";
+import { Check, Pencil, RefreshCw, Trash2, X } from "lucide-react";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { isAntigravity } from "../../../entities/provider/model/types";
 import { openSettingsScreen } from "../../../entities/workspace/model/workspace-actions";
@@ -24,12 +24,6 @@ import {
   DialogFooter,
   DialogTitle,
 } from "../../../shared/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "../../../shared/ui/dropdown-menu";
 import { Input } from "../../../shared/ui/input";
 import { UsageMeter } from "../../../widgets/status-bar/UsageMeter";
 import {
@@ -37,7 +31,9 @@ import {
   quotaPeriod,
   resetTime,
 } from "../../../widgets/status-bar/usage-format";
-import { AccountSignIn } from "./AccountSignIn";
+import { useAccountLogin } from "../../../entities/provider/model/use-account-login";
+import { AccountLoginButton, AccountLoginNotice } from "./ManagedLogin";
+import { AntigravityAccounts } from "./AntigravityAccounts";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingRow } from "./SettingRow";
 
@@ -79,6 +75,18 @@ export function ProviderAccounts() {
           agents.data?.find((p) =>
             id === "antigravity" ? isAntigravity(p) : p.kind === id,
           );
+        if (id === "antigravity") {
+          return (
+            <AntigravityAccounts
+              key={id}
+              catalog={query.data}
+              agentId={agent?.id || id}
+              ready={Boolean(agent?.ready)}
+              loading={query.isPending || agents.isPending}
+              onCatalogReload={() => void query.refetch()}
+            />
+          );
+        }
         return (
           <ProviderAccountGroup
             key={id}
@@ -112,6 +120,9 @@ function ProviderAccountGroup({
 }) {
   const client = useQueryClient();
   const remaining = useSettingsStore((state) => state.settings.usageRemaining);
+  const terminalPolicy = useSettingsStore(
+    (state) => state.settings.claudeAccountSwitchRunningSessions,
+  );
   const pollClaudeUsage = useSettingsStore(
     (state) => state.settings.pollClaudeUsage,
   );
@@ -119,9 +130,7 @@ function ProviderAccountGroup({
     (state) => state.settings.shareCodexHistory,
   );
   const update = useSettingsStore((state) => state.updateSettings);
-  const [signIn, setSignIn] = useState<
-    typeof defaultAccount | null | undefined
-  >(null);
+  const login = useAccountLogin(id, agentId);
   const [rename, setRename] = useState<typeof defaultAccount>();
   const [label, setLabel] = useState("");
   const [error, setError] = useState("");
@@ -178,25 +187,54 @@ function ProviderAccountGroup({
           {name}
         </span>
       }
-      description={msg("Hunklo can use your existing {{v0}} sign-in. Add separate profiles to switch accounts without signing out. Each profile keeps its sign-in on this device.", { v0: name })}
+      description={msg(
+        id === "claude"
+          ? "Hunklo can use your normal Claude login. Add accounts for quick switching without moving chat sessions."
+          : "Use your system Codex login or add accounts to switch between them. New sessions use the active account.",
+      )}
     >
       <div className="flex flex-wrap items-center justify-between gap-3 pt-4 pb-3">
         <div className="min-w-0 flex-1 basis-52">
           <h3 className="text-sm font-semibold">{msg("Accounts")}</h3>
-          <p className="mt-1 text-xs text-muted-foreground">{msg("System and saved profiles on this device.")}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {msg(
+              "Showing accounts for this device. New accounts are added here.",
+            )}
+          </p>
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!catalog || !ready || busy}
-          onClick={() => setSignIn(undefined)}
-        >
-          <Plus />{msg(" Add account")}</Button>
+        <div className="flex items-center gap-1.5">
+          <AccountLoginButton
+            add
+            copyMenu={id === "claude"}
+            busy={!catalog || !ready || busy || login.busy}
+            pending={
+              login.flow?.phase === "waiting" &&
+              !accounts.some(
+                (account) => account.id === login.flow?.accountId,
+              ) &&
+              !!login.flow.accountId
+            }
+            start={(copy) => void login.start(undefined, copy)}
+          />
+          {login.flow?.phase === "waiting" && (
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => void login.cancel()}
+            >
+              <X />
+              {msg("Cancel")}
+            </Button>
+          )}
+        </div>
       </div>
+      <AccountLoginNotice provider={id} login={login} />
       {!ready && !loading && (
         <SettingRow
           name="CLI unavailable"
-          detail={msg("Set up {{v0}} to sign in or refresh usage.", { v0: name })}
+          detail={msg("Set up {{v0}} to sign in or refresh usage.", {
+            v0: name,
+          })}
         >
           <Button
             size="sm"
@@ -208,7 +246,9 @@ function ProviderAccountGroup({
         </SettingRow>
       )}
       {loading && !catalog && (
-        <p role="status" className="py-3 text-sm text-muted-foreground">{msg("Loading accounts…")}</p>
+        <p role="status" className="py-3 text-sm text-muted-foreground">
+          {msg("Loading accounts…")}
+        </p>
       )}
       {catalog && (
         <div className="space-y-2 pb-3">
@@ -219,10 +259,10 @@ function ProviderAccountGroup({
               provider={id}
               active={account.id === active}
               ready={ready}
-              busy={busy}
+              busy={busy || login.busy}
               plan={account.id === active ? currentUsage?.plan : undefined}
               activate={() => void change("select", account.id)}
-              signIn={() => setSignIn(account)}
+              signIn={(copy) => void login.start(account.id, copy)}
               rename={() => {
                 setError("");
                 setRename(account);
@@ -231,7 +271,9 @@ function ProviderAccountGroup({
               remove={async () => {
                 if (
                   await confirmAction({
-                    title: msg("Remove {{v0}} from Hunklo?", { v0: account.name }),
+                    title: msg("Remove {{v0}} from Hunklo?", {
+                      v0: account.name,
+                    }),
                     confirmLabel: msg("Remove"),
                     destructive: true,
                   })
@@ -242,7 +284,13 @@ function ProviderAccountGroup({
             />
           ))}
           {!accounts.length && (
-            <p className="rounded-lg border border-dashed border-border px-3 py-3 text-xs leading-relaxed text-muted-foreground">{msg("No saved ")}{name}{msg(" accounts. New chats use the system profile until you activate a saved account.")}</p>
+            <p className="rounded-lg border border-dashed border-border px-3 py-3 text-xs leading-relaxed text-muted-foreground">
+              {msg("No saved ")}
+              {name}
+              {msg(
+                " accounts. New chats use the system profile until you activate a saved account.",
+              )}
+            </p>
           )}
         </div>
       )}
@@ -264,7 +312,9 @@ function ProviderAccountGroup({
             disabled={refreshing}
             onClick={() => void refresh()}
           >
-            <RefreshCw className={refreshing ? "animate-spin" : undefined} />{" "}{msg("Refresh")}</Button>
+            <RefreshCw className={refreshing ? "animate-spin" : undefined} />{" "}
+            {msg("Refresh")}
+          </Button>
         </SettingRow>
       )}
       {!!windows.length && (
@@ -285,7 +335,11 @@ function ProviderAccountGroup({
                   {label}
                   {reset && (
                     <span className="text-muted-foreground">
-                      {" "}{msg("· Resets ")}{reset === "now" ? msg("now") : msg("in {{v0}}", { v0: reset })}
+                      {" "}
+                      {msg("· Resets ")}
+                      {reset === "now"
+                        ? msg("now")
+                        : msg("in {{v0}}", { v0: reset })}
                     </span>
                   )}
                 </span>
@@ -314,8 +368,30 @@ function ProviderAccountGroup({
       )}
       {id === "claude" && (
         <SettingRow
+          name="When you switch accounts while Claude is running in terminals"
+          detail={msg(
+            "Idle resumable sessions move automatically. Busy sessions or ones without a saved chat stay running with an option to restart.",
+          )}
+          value={terminalPolicy}
+          options={[
+            ["ask", "Restart idle sessions"],
+            ["restart", "Always restart"],
+            ["keep", "Never restart"],
+          ]}
+          onSave={(value) =>
+            update({
+              claudeAccountSwitchRunningSessions:
+                value as typeof terminalPolicy,
+            })
+          }
+        />
+      )}
+      {id === "claude" && (
+        <SettingRow
           name="Poll Claude usage"
-          detail={msg("Automatically refresh Claude rate limits for the active account.")}
+          detail={msg(
+            "Automatically refresh Claude rate limits for the active account.",
+          )}
           value={pollClaudeUsage}
           onSave={(value) => update({ pollClaudeUsage: value === "true" })}
         />
@@ -328,28 +404,6 @@ function ProviderAccountGroup({
           {error}
         </p>
       )}
-      {signIn !== null && (
-        <AccountSignIn
-          provider={id}
-          providerName={name}
-          account={signIn}
-          close={() => setSignIn(null)}
-          changed={(accountId, signedIn) => {
-            void client.invalidateQueries({ queryKey: ["provider-accounts"] });
-            if (!signedIn) return;
-            void client.invalidateQueries({
-              queryKey: ["account-health", id, accountId],
-            });
-            if (accountId === active) {
-              void client.invalidateQueries({
-                queryKey: ["agent-health", agentId],
-              });
-              void client.invalidateQueries({ queryKey: ["models", agentId] });
-              void client.invalidateQueries({ queryKey: ["usage-poll", id] });
-            }
-          }}
-        />
-      )}
       {rename && (
         <Dialog
           open
@@ -359,7 +413,11 @@ function ProviderAccountGroup({
         >
           <DialogContent size="form">
             <DialogTitle>{msg("Rename account")}</DialogTitle>
-            <DialogDescription>{msg("Change the name shown for this ")}{name}{msg(" account.")}</DialogDescription>
+            <DialogDescription>
+              {msg("Change the name shown for this ")}
+              {name}
+              {msg(" account.")}
+            </DialogDescription>
             <form
               className="space-y-4"
               onSubmit={(event) => {
@@ -424,13 +482,10 @@ function AccountRow({
   busy: boolean;
   plan?: string;
   activate: () => void;
-  signIn: () => void;
+  signIn: (copy?: boolean) => void;
   rename: () => void;
   remove: () => void;
 }) {
-  const client = useQueryClient();
-  const [reading, setReading] = useState(false);
-  const [identityError, setIdentityError] = useState("");
   const healthKey = ["account-health", provider, account.id];
   const health = useQuery({
     queryKey: healthKey,
@@ -462,128 +517,88 @@ function AccountRow({
         (health.data?.ok
           ? msg("Signed in")
           : health.data?.signInRequired
-            ? "Sign-in required"
+            ? msg("Sign-in required")
             : health.data?.detail));
-  const mayReadKeychain =
-    provider === "antigravity" &&
-    !account.id &&
-    health.data?.ok &&
-    !identity?.email;
-
-  async function readIdentity() {
-    setReading(true);
-    setIdentityError("");
-    try {
-      const details = await api<AgentHealth>("accounts/manage", {
-        provider,
-        action: "read-system-identity",
-      });
-      client.setQueryData(healthKey, details);
-      if (!details.identity?.email)
-        setIdentityError(msg("Email is unavailable for this sign-in."));
-    } catch (error) {
-      setIdentityError((error as Error).message);
-    } finally {
-      setReading(false);
-    }
-  }
+  const title = account.id
+    ? account.name
+    : provider === "claude" && identity?.email
+      ? msg("System default ({{email}})", { email: identity.email })
+      : msg("System default");
+  const subtitle =
+    !account.id && provider === "claude"
+      ? msg("Use your current Claude login on this device.")
+      : detail;
+  const requiresSignIn = health.data?.signInRequired;
   return (
     <div
       id={account.id || `${provider}-system-default`}
-      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-background/35 px-3 py-3"
+      className={`relative flex min-w-0 flex-wrap items-center justify-between gap-2.5 rounded-md border px-3 py-2.5 ${active ? "border-foreground/20 bg-accent/15" : "border-border/70 hover:bg-accent/10"}`}
     >
-      <div className="min-w-0 flex-1 basis-36 space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium break-all">{account.name}</span>
+      <button
+        type="button"
+        aria-pressed={active}
+        aria-label={title}
+        disabled={
+          busy ||
+          !ready ||
+          (!!account.id && provider === "claude" && requiresSignIn)
+        }
+        className="flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-sm text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:ring-2 focus-visible:ring-ring"
+        onClick={() => {
+          if (!active) activate();
+        }}
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-sm font-medium">{title}</span>
           {active && (
-            <span className="inline-flex items-center gap-1 rounded bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
-              <Check className="size-3" />{msg(" Active")}</span>
+            <span className="inline-flex items-center gap-1 rounded bg-primary px-1.5 py-0.5 text-xs font-medium text-primary-foreground">
+              <Check className="size-2.5" />
+              {msg("Active")}
+            </span>
           )}
-        </div>
-        {detail && (
-          <p className="text-xs break-all text-muted-foreground">{detail}</p>
+        </span>
+        {subtitle && subtitle !== account.name && (
+          <span className="truncate text-xs text-muted-foreground">
+            {subtitle}
+          </span>
         )}
-        {metadata.length > 0 && (
-          <p className="text-xs break-words capitalize text-muted-foreground">
+        {!!metadata.length && (
+          <span className="truncate text-xs text-muted-foreground">
             {metadata.join(" · ")}
-          </p>
+          </span>
         )}
-        {identityError && (
-          <p role="status" className="text-xs text-muted-foreground">
-            {identityError}
-          </p>
-        )}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {!active && (
+      </button>
+      {account.id && (
+        <div className="relative flex items-center gap-0.5">
           <Button
-            variant="outline"
-            size="sm"
-            disabled={busy || !ready}
-            onClick={activate}
+            size="icon-xs"
+            variant="ghost-muted"
+            disabled={busy}
+            onClick={rename}
+            title={msg("Rename account")}
+            aria-label={msg("Rename account")}
           >
-            {msg("Activate")}
+            <Pencil />
           </Button>
-        )}
-        {ready &&
-          (health.data?.signInRequired || (!health.data && account.id)) && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={signIn}
-            >
-              {msg("Sign in")}
-            </Button>
+          {ready && (
+            <AccountLoginButton
+              copyMenu={provider === "claude"}
+              busy={busy}
+              start={signIn}
+            />
           )}
-        {(ready || account.id) && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={msg("Actions for {{v0}}", { v0: account.name })}
-                disabled={busy}
-              >
-                {health.isFetching ? (
-                  <Loader2 className="animate-spin" />
-                ) : (
-                  <MoreHorizontal />
-                )}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {mayReadKeychain && (
-                <DropdownMenuItem
-                  disabled={reading}
-                  onSelect={() => void readIdentity()}
-                >
-                  {msg("Read account email…")}
-                </DropdownMenuItem>
-              )}
-              {ready && (
-                <DropdownMenuItem
-                  disabled={health.isFetching}
-                  onSelect={() => void health.refetch()}
-                >
-                  {msg("Check connection")}
-                </DropdownMenuItem>
-              )}
-              {ready && (
-                <DropdownMenuItem onSelect={signIn}>
-                  {health.data?.ok ? msg("Sign in again…") : msg("Sign in…")}
-                </DropdownMenuItem>
-              )}
-              {account.id && (
-                <DropdownMenuItem onSelect={rename}>{msg("Rename…")}</DropdownMenuItem>
-              )}
-              {account.id && (
-                <DropdownMenuItem variant="destructive" onSelect={remove}>{msg("Remove…")}</DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
+          <Button
+            size="icon-xs"
+            variant="ghost-muted-destructive"
+            disabled={busy}
+            onClick={remove}
+            title={msg("Remove account")}
+            aria-label={msg("Remove account")}
+          >
+            <Trash2 />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

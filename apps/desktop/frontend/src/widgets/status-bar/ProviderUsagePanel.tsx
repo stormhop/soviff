@@ -1,4 +1,4 @@
-import { msg } from "../../shared/i18n/use-translate";
+import { msg, t } from "../../shared/i18n/use-translate";
 import { UsageMeter } from "./UsageMeter";
 import { ArrowDownUp, Power } from "lucide-react";
 import type { ReactNode } from "react";
@@ -54,6 +54,7 @@ export function ProviderUsagePanel({
   remaining,
   onToggle,
   onDisable,
+  quotaFooter,
   children,
 }: {
   id: string;
@@ -64,6 +65,7 @@ export function ProviderUsagePanel({
   remaining: boolean;
   onToggle: () => void;
   onDisable: () => void;
+  quotaFooter?: ReactNode;
   children: ReactNode;
 }) {
   const windows = data.windows ?? [];
@@ -71,6 +73,45 @@ export function ProviderUsagePanel({
     id === "antigravity"
       ? quotaGroups(windows)
       : [{ group: "", label: "", windows }];
+  const updated = data.updatedAt ? updatedAgo(data.updatedAt, now) : null;
+  const codex = id === "codex";
+  const toggle = <UsageDisplayToggle remaining={remaining} onToggle={onToggle} />;
+  const windowsContent = (
+    <>
+      {groups.flatMap(({ group, label, windows: buckets }) =>
+        buckets.map((w, index) => {
+          const period = quotaPeriod(w);
+          const title = label
+            ? [label, period].filter(Boolean).join(" · ")
+            : w.label || (period === "Weekly" && codex ? t("Weekly usage", "Weekly") : period) || msg("Usage");
+          const reset = resetTime(w.resetsAt, now, codex);
+          const value = quotaPercent(w, remaining);
+          return (
+            <div key={group + ":" + index} className="space-y-1.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="min-w-0">
+                  <strong className="font-semibold">{title}</strong>
+                  {reset && (
+                    <span className="text-muted-foreground">
+                      {" · "}{reset === "now" ? msg("Resets now") : msg("Resets in ") + reset}
+                    </span>
+                  )}
+                </span>
+                <strong className="font-semibold tabular-nums">{value}%</strong>
+              </div>
+              <UsageMeter
+                value={value}
+                usedPercent={w.usedPercent}
+                label={title}
+                className="h-[6px] w-full"
+              />
+            </div>
+          );
+        }),
+      )}
+      {!windows.length && <div className="text-muted-foreground">{message}</div>}
+    </>
+  );
   return (
     <DropdownMenuSubContent
       aria-label={name + msg(" usage details")}
@@ -86,52 +127,26 @@ export function ProviderUsagePanel({
               <AgentIcon agent={id} className="size-3.5" />
               {name}
             </span>
-            <UsageDisplayToggle remaining={remaining} onToggle={onToggle} />
+            {codex ? <span className="text-muted-foreground">{updated}</span> : toggle}
           </div>
-          {data.updatedAt ? (
-            <div className="text-muted-foreground/80">
-              {updatedAgo(data.updatedAt, now)}
-            </div>
-          ) : null}
+          {!codex && updated && <div className="text-muted-foreground/80">{updated}</div>}
         </div>
-        <div className="border-t border-border/70" />
-        {groups.flatMap(({ group, label, windows: buckets }) =>
-          buckets.map((w, index) => {
-            const period = quotaPeriod(w);
-            const title = label
-              ? [label, period].filter(Boolean).join(" · ")
-              : w.label || period || msg("Usage");
-            const reset = resetTime(w.resetsAt, now);
-            const value = quotaPercent(w, remaining);
-            return (
-              <div key={group + ":" + index} className="space-y-1.5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="min-w-0">
-                    <strong className="font-semibold">{title}</strong>
-                    {reset && (
-                      <span className="text-muted-foreground">
-                        {" "}
-                        ·{" "}
-                        {reset === "now" ? msg("Resets now") : msg("Resets in ") + reset}
-                      </span>
-                    )}
-                  </span>
-                  <strong className="font-semibold tabular-nums">
-                    {value}%
-                  </strong>
-                </div>
-                <UsageMeter
-                  value={value}
-                  usedPercent={w.usedPercent}
-                  label={title}
-                  className="h-[6px] w-full"
-                />
-              </div>
-            );
-          }),
-        )}
-        {!windows.length && (
-          <div className="text-muted-foreground">{message}</div>
+        {codex ? (
+          <div className="space-y-3 rounded-xl bg-muted/50 p-2.5 dark:bg-background">
+            <div className="flex items-center justify-between gap-2">
+              <span className="min-w-0 truncate text-sm font-medium">
+                {data.accounts?.find((account) => account.id === data.account)?.name ?? msg("System default")}
+              </span>
+              {toggle}
+            </div>
+            {windowsContent}
+            {quotaFooter}
+          </div>
+        ) : (
+          <>
+            <div className="border-t border-border/70" />
+            {windowsContent}
+          </>
         )}
       </div>
       {id === "antigravity" && (

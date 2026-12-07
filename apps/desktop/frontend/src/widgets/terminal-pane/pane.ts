@@ -37,6 +37,7 @@ class Pane {
   showLinkMenu = (_menu: LinkMenu) => {};
   private mounted = false;
   private offset = 0;
+  renderedOffset = 0;
   private source?: EventSource;
   private gpu?: WebglAddon;
   private ligatures?: LigaturesAddon;
@@ -117,7 +118,8 @@ class Pane {
       if (this.source !== source) return;
       const data = Uint8Array.from(atob(e.data), (c) => c.charCodeAt(0));
       this.offset = Number(e.lastEventId);
-      this.term.write(data);
+      const offset = this.offset;
+      this.term.write(data, () => { this.renderedOffset = offset; });
     };
     source.onopen = () => this.message("");
     source.onerror = () => this.message("Reconnecting…");

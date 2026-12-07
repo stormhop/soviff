@@ -3,7 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 
 const chunkBudget = 500_000;
 const lazyVendorAsset =
-  /^(css-language-data|cpp-grammar|diagram-parser|elk-layout|pdf\.worker\.min|ts\.worker)-[\w-]+\.m?js$/;
+  /^(css-language-data|cpp-grammar|diagram-parser|elk-layout|pdf\.worker\.min|pdfjs-core|ts\.worker)-[\w-]+\.m?js$/;
 
 function checkChunkBudget(): Plugin {
   return {
@@ -100,12 +100,15 @@ export default defineConfig({
           includeDependenciesRecursively: false,
           groups: [
             { name: "workspace-sidebar", priority: 1, test: /[\\/]widgets[\\/]sidebar[\\/]/ },
+            { name: "native-chat", priority: 1, test: /[\\/]widgets[\\/]native-chat[\\/]/ },
             { name: "workspace", tags: ["$initial"], test: /\.[cm]?[jt]sx?$/ },
             {
               name: "monaco",
               test: /monaco-editor\/esm\/vs\/(base|editor|platform)\//,
             },
             { name: "terminal", maxSize: 480_000, test: /@xterm\// },
+            { name: "pdfjs-viewer", test: /pdfjs-dist\/(legacy\/)?web\// },
+            { name: "pdfjs-core", maxSize: 480_000, test: /pdfjs-dist\/(legacy\/)?build\// },
             {
               name: "diagram-parser",
               test: /@mermaid-js\/parser\//,

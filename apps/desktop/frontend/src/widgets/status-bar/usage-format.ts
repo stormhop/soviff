@@ -1,17 +1,23 @@
 import type { UsageWindow } from "../../shared/api/provider-usage";
+import { currentLanguage } from "../../shared/i18n/language";
 
-export function resetTime(timestamp: number, now: number) {
+export function resetTime(timestamp: number, now: number, localized = false) {
   if (!timestamp) return "";
   const ms = timestamp * 1000 - now;
   if (ms <= 0) return "now";
   const minutes = Math.floor(ms / 60000);
   const hours = Math.floor(minutes / 60);
-  if (!hours) return minutes + "m";
-  if (hours < 24)
-    return hours + "h" + (minutes % 60 ? " " + (minutes % 60) + "m" : "");
-  return (
-    Math.floor(hours / 24) + "d" + (hours % 24 ? " " + (hours % 24) + "h" : "")
-  );
+  const format = (value: number, unit: "day" | "hour" | "minute", suffix: string) =>
+    localized && currentLanguage() === "ru"
+      ? new Intl.NumberFormat("ru", { style: "unit", unit, unitDisplay: "short" }).format(value)
+      : value + suffix;
+  if (!hours) return format(minutes, "minute", "m");
+  if (hours < 24) {
+    const rest = minutes % 60;
+    return format(hours, "hour", "h") + (rest ? " " + format(rest, "minute", "m") : "");
+  }
+  const rest = hours % 24;
+  return format(Math.floor(hours / 24), "day", "d") + (rest ? " " + format(rest, "hour", "h") : "");
 }
 
 export function quotaPercent(w: UsageWindow, remaining: boolean) {

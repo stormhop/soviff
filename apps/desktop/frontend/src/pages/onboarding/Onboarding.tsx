@@ -269,9 +269,9 @@ function Agents({ login }: { login: (id: string) => void }) {
           </SelectTrigger>
           <SelectContent>
             {[
-              ["ask", "Ask"],
+              ["ask", "Ask for approval"],
               ["accept-edits", "Accept edits"],
-              ["auto", "Auto"],
+              ["auto", "Approve for me"],
               ["full-access", "Full access"],
             ].map(([value, label]) => (
               <SelectItem key={value} value={value}>

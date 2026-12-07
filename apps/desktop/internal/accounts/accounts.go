@@ -10,13 +10,18 @@ import (
 )
 
 type Account struct {
-	ID       string `json:"id"`
-	Provider string `json:"provider"`
-	Name     string `json:"name"`
+	ID             string `json:"id"`
+	Provider       string `json:"provider"`
+	Name           string `json:"name"`
+	Email          string `json:"email,omitempty"`
+	Subject        string `json:"subject,omitempty"`
+	OrganizationID string `json:"organizationId,omitempty"`
+	Organization   string `json:"organization,omitempty"`
 }
 type Catalog struct {
-	Accounts []Account         `json:"accounts"`
-	Active   map[string]string `json:"active"`
+	Accounts      []Account         `json:"accounts"`
+	Active        map[string]string `json:"active"`
+	SystemDefault map[string]string `json:"systemDefault,omitempty"`
 }
 
 func Path(root, kind, id string) (string, string, error) {
@@ -36,7 +41,7 @@ func Path(root, kind, id string) (string, string, error) {
 	return filepath.Join(root, parent, id), key, nil
 }
 func (c *Catalog) Add(root, kind, name string, share bool) (Account, error) {
-	a := Account{uuid.NewString(), kind, strings.TrimSpace(name)}
+	a := Account{ID: uuid.NewString(), Provider: kind, Name: strings.TrimSpace(name)}
 	if a.Name == "" {
 		return Account{}, errors.New("Account name is required")
 	}

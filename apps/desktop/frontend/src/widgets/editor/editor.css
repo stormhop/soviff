@@ -70,6 +70,19 @@
   max-width: 100%;
   height: auto;
 }
+.pdf-viewer-scroll {
+  background: #e4e4e7;
+}
+.dark .pdf-viewer-scroll {
+  background: #18181b;
+}
+.pdf-viewer-scroll .pdfViewer .page.page {
+  margin: 8px auto;
+  background-color: #ffffff;
+}
+.pdf-viewer-scroll .pdfViewer .canvasWrapper {
+  background-color: #ffffff;
+}
 .diff-add-note:before {
   content: "+";
   color: var(--accent);

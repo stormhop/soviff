@@ -68,6 +68,20 @@ func gitWithContext(parent context.Context, timeout time.Duration, repo string, 
 	return gitCommand(parent, timeout, repo, nil, nil, args...)
 }
 
+type interactiveGitKey struct{}
+
+func withInteractiveGit(ctx context.Context) context.Context {
+	return context.WithValue(ctx, interactiveGitKey{}, true)
+}
+
+func isInteractiveGit(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	v, _ := ctx.Value(interactiveGitKey{}).(bool)
+	return v
+}
+
 func gitEnvironment() []string {
 	env := repositoryEnvironment()
 	home, _ := os.UserHomeDir()
@@ -76,8 +90,12 @@ func gitEnvironment() []string {
 		extra = append([]string{filepath.Join(home, ".local/bin")}, extra...)
 	}
 	foundPath := false
+	hasGitAskpass := false
+	hasSSHAskpass := false
 	for i, entry := range env {
-		if strings.HasPrefix(entry, "PATH=") {
+		key, _, _ := strings.Cut(entry, "=")
+		switch key {
+		case "PATH":
 			dirs := filepath.SplitList(strings.TrimPrefix(entry, "PATH="))
 			seen := make(map[string]bool, len(dirs))
 			for _, d := range dirs {
@@ -91,13 +109,32 @@ func gitEnvironment() []string {
 			}
 			env[i] = "PATH=" + strings.Join(dirs, string(os.PathListSeparator))
 			foundPath = true
-			break
+		case "GIT_ASKPASS":
+			hasGitAskpass = true
+		case "SSH_ASKPASS":
+			hasSSHAskpass = true
 		}
 	}
 	if !foundPath {
 		env = append(env, "PATH="+strings.Join(extra, string(os.PathListSeparator)))
 	}
-	return append(env, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C")
+	if !hasGitAskpass {
+		env = append(env, "GIT_ASKPASS=")
+	}
+	if !hasSSHAskpass {
+		env = append(env, "SSH_ASKPASS=")
+	}
+	return append(env, "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "GCM_INTERACTIVE=never", "LC_ALL=C")
+}
+
+func networkGitExtraEnv(ctx context.Context, repo string) []string {
+	if os.Getenv("GIT_SSH_COMMAND") != "" || os.Getenv("GIT_SSH") != "" {
+		return nil
+	}
+	if cmd, err := gitWithContext(ctx, 5*time.Second, repo, "config", "--get", "core.sshCommand"); err == nil && strings.TrimSpace(cmd) != "" {
+		return nil
+	}
+	return []string{"GIT_SSH_COMMAND=ssh -o BatchMode=yes"}
 }
 
 type repoGitSlots struct {
@@ -143,11 +180,13 @@ func gitCommand(parent context.Context, timeout time.Duration, repo string, stdi
 func gitCommandLimit(parent context.Context, timeout time.Duration, repo string, stdin io.Reader, extraEnv []string, limit int, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
-	release, e := acquireGitSlot(ctx, repo)
-	if e != nil {
-		return "", e
+	if !isInteractiveGit(parent) {
+		release, e := acquireGitSlot(ctx, repo)
+		if e != nil {
+			return "", e
+		}
+		defer release()
 	}
-	defer release()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-pager", "--literal-pathspecs", "-c", "core.quotepath=false", "-c", "core.fsmonitor=false", "-C", repo}, args...)...)
 	cmd.Env = append(gitEnvironment(), extraEnv...)
 	cmd.Stdin = stdin
@@ -175,6 +214,9 @@ func gitCommandLimit(parent context.Context, timeout time.Duration, repo string,
 	return out.data.String(), nil
 }
 func Root(path string) (string, error) {
+	return RootWithContext(context.Background(), path)
+}
+func RootWithContext(ctx context.Context, path string) (string, error) {
 	if path == "" {
 		return "", errors.New("Choose a Git repository")
 	}
@@ -182,7 +224,7 @@ func Root(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s, err := git(p, "rev-parse", "--show-toplevel")
+	s, err := gitWithContext(ctx, 15*time.Second, p, "rev-parse", "--show-toplevel")
 	return strings.TrimSpace(s), err
 }
 func comparison(q Query) ([]string, error) {

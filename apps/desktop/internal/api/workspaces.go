@@ -52,7 +52,11 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 		}
 		return db.WorkspaceLayout(req.WorkspaceID, req.Layout)
 	case "projects/list":
-		return db.Projects()
+		projects, err := db.Projects()
+		if err == nil {
+			a.enrichProjectIcons(projects)
+		}
+		return projects, err
 	case "project/add":
 		if req.Path == "" {
 			return nil, errors.New("Choose a project directory")
@@ -79,10 +83,15 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 		}
 		p := workspaces.Project(path, kind, time.Now().UTC())
 		p.AgentTrust = "trusted"
+		p.Icon = detectLocalProjectIcon(path)
 		if err := db.AddProject(p); err != nil {
 			return nil, err
 		}
-		return db.Project(p.ID)
+		added, err := db.Project(p.ID)
+		if err == nil && added.Icon == nil && added.Kind == "git" {
+			a.enrichProjectIcons([]model.Project{added})
+		}
+		return added, err
 	case "project/update":
 		return db.UpdateProject(req.ID, func(p *model.Project) error {
 			return applyCatalogPatch(req.Patch, p, "displayName", "icon", "badgeColor", "sortOrder", "projectGroupId", "projectGroupName", "comparisonBaseRef", "worktreeBaseRef", "worktreeBasePath", "sharedPaths", "branchPrefix", "setupRunPolicy", "localSetup", "localArchive", "commandSourcePolicy", "setupAgentStartupPolicy", "agentTrust", "sparsePresets", "keepLocalMainUpToDate")

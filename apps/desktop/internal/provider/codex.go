@@ -1128,6 +1128,15 @@ func (s *codexAppSession) handleServerRequest(env rpcEnvelope) {
 			})
 		}
 
+	case "mcpServer/elicitation/request":
+		if !s.handleCodexElicitation(turnID, env) && len(env.ID) > 0 {
+			_ = s.writeJSON(map[string]any{
+				"jsonrpc": "2.0",
+				"id":      env.ID,
+				"error":   map[string]any{"code": -32601, "message": "Unsupported server request: " + env.Method},
+			})
+		}
+
 	default:
 		if len(env.ID) > 0 {
 			_ = s.writeJSON(map[string]any{
@@ -1137,6 +1146,88 @@ func (s *codexAppSession) handleServerRequest(env rpcEnvelope) {
 			})
 		}
 	}
+}
+
+func (s *codexAppSession) handleCodexElicitation(turnID string, env rpcEnvelope) bool {
+	var p struct {
+		ServerName      string          `json:"serverName"`
+		Message         string          `json:"message"`
+		Mode            string          `json:"mode"`
+		RequestedSchema json.RawMessage `json:"requestedSchema"`
+		Meta            struct {
+			ApprovalKind string          `json:"codex_approval_kind"`
+			Persist      json.RawMessage `json:"persist"`
+			ToolName     string          `json:"tool_name"`
+			ToolParams   json.RawMessage `json:"tool_params"`
+		} `json:"_meta"`
+	}
+	if json.Unmarshal(env.Params, &p) != nil || p.Meta.ApprovalKind != "mcp_tool_call" {
+		return false
+	}
+	if p.Mode != "" && p.Mode != "form" {
+		return false
+	}
+	if len(p.RequestedSchema) > 0 && string(bytes.TrimSpace(p.RequestedSchema)) != "null" {
+		var schema struct {
+			Type       string         `json:"type"`
+			Properties map[string]any `json:"properties"`
+		}
+		if json.Unmarshal(p.RequestedSchema, &schema) != nil || schema.Type != "object" || schema.Properties == nil || len(schema.Properties) != 0 {
+			return false
+		}
+	}
+	persistSession := false
+	if len(p.Meta.Persist) > 0 {
+		var single string
+		var list []string
+		if json.Unmarshal(p.Meta.Persist, &single) == nil && single == "session" {
+			persistSession = true
+		} else if json.Unmarshal(p.Meta.Persist, &list) == nil && slices.Contains(list, "session") {
+			persistSession = true
+		}
+	}
+	reqID := NewID()
+	s.mu.Lock()
+	s.approvals[reqID] = pendingApproval{rpcID: env.ID, method: env.Method}
+	s.mu.Unlock()
+	summary := strings.TrimSpace(p.Message)
+	if summary == "" {
+		summary = "Allow this tool call?"
+	}
+	tool := strings.TrimSpace(p.Meta.ToolName)
+	if tool == "" {
+		tool = strings.TrimSpace(p.ServerName)
+	}
+	if tool == "" {
+		tool = "MCP"
+	}
+	options := []string{"allow", "deny"}
+	structured := []model.ApprovalOption{{ID: "allow", Label: "Allow", Intent: "allow_once"}}
+	if persistSession {
+		options = []string{"allow", "always", "deny"}
+		structured = append(structured, model.ApprovalOption{ID: "always", Label: "Always allow", Intent: "allow_always"})
+	}
+	structured = append(structured, model.ApprovalOption{ID: "deny", Label: "Deny", Intent: "reject_once"})
+	command := ""
+	if len(p.Meta.ToolParams) > 0 && string(bytes.TrimSpace(p.Meta.ToolParams)) != "null" {
+		command = TruncateText(string(bytes.TrimSpace(p.Meta.ToolParams)))
+	}
+	if s.sink != nil {
+		s.sink.ApprovalRequested(model.Approval{
+			ID:                reqID,
+			ThreadID:          s.cfg.ThreadID,
+			TurnID:            turnID,
+			Kind:              "tool_permission",
+			Tool:              tool,
+			DisplayName:       tool,
+			Summary:           summary,
+			Command:           command,
+			Options:           options,
+			StructuredOptions: structured,
+			Status:            "pending",
+		})
+	}
+	return true
 }
 
 func applyCodexPolicy(params map[string]any, mode string, turn bool) {
@@ -1373,10 +1464,11 @@ func (s *codexAppSession) RespondApproval(requestID string, d Decision) error {
 	case "allow":
 		mapped = "accept"
 	case "always":
-		mapped = "accept"
+		mapped = "acceptForSession"
 	}
 	result := map[string]any{"decision": mapped}
-	if pending.method == "item/permissions/requestApproval" {
+	switch pending.method {
+	case "item/permissions/requestApproval":
 		permissions := map[string]any{}
 		if d.Action != "deny" && len(pending.permissions) > 0 {
 			_ = json.Unmarshal(pending.permissions, &permissions)
@@ -1384,7 +1476,20 @@ func (s *codexAppSession) RespondApproval(requestID string, d Decision) error {
 		if d.Action == "deny" {
 			result = map[string]any{"permissions": map[string]any{}, "scope": "turn"}
 		} else {
-			result = map[string]any{"permissions": permissions, "scope": "turn"}
+			scope := "turn"
+			if d.Action == "always" {
+				scope = "session"
+			}
+			result = map[string]any{"permissions": permissions, "scope": scope}
+		}
+	case "mcpServer/elicitation/request":
+		switch d.Action {
+		case "allow":
+			result = map[string]any{"action": "accept", "content": nil, "_meta": nil}
+		case "always":
+			result = map[string]any{"action": "accept", "content": nil, "_meta": map[string]any{"persist": "session"}}
+		default:
+			result = map[string]any{"action": "cancel", "content": nil, "_meta": map[string]any{"codex_approval_cancellation_reason": "user"}}
 		}
 	}
 	if err := s.writeJSON(map[string]any{
@@ -1768,7 +1873,7 @@ func ProbeCodex(ctx context.Context, binary string, env []string) (json.RawMessa
 	return s.call(ctx, "account/rateLimits/read", map[string]any{})
 }
 
-func ResetCodexUsage(ctx context.Context, binary string, env []string, key, creditID string, count int) (string, json.RawMessage, error) {
+func ResetCodexUsage(ctx context.Context, binary string, env []string, key, creditID string, count int, retry bool, begin func() error) (string, json.RawMessage, error) {
 	s, err := openCodexConnection(ctx, SessionConfig{Binary: binary, Env: env}, nil, []string{"app-server"}, true)
 	if err != nil {
 		return "", nil, err
@@ -1778,15 +1883,18 @@ func ResetCodexUsage(ctx context.Context, binary string, env []string, key, cred
 	params := map[string]string{"idempotencyKey": key}
 	if creditID != "" {
 		params["creditId"] = creditID
-	} else {
+	} else if !retry {
 		raw, err := s.call(ctx, "account/rateLimits/read", map[string]any{})
 		if err != nil {
 			return "", nil, err
 		}
 		credits := usage.ParseCodexResetCredits(raw)
-		if credits == nil || credits.AvailableCount != count || credits.Credits != nil {
+		if credits == nil || credits.AvailableCount != count {
 			return "offerChanged", raw, nil
 		}
+	}
+	if err := begin(); err != nil {
+		return "", nil, err
 	}
 
 	callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)

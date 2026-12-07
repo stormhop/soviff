@@ -70,6 +70,14 @@ const pending = new Set<string>();
 let frame = 0;
 export function refreshActivity(type?: string) {
   if (!type || type === "orchestration.updated") { pending.add("orchestration"); pending.add("dashboard"); }
+  if (
+    type &&
+    /^(thread\.status|turn\.|approval\.|item\.started|item\.completed|usage\.updated)/.test(
+      type,
+    )
+  ) {
+    pending.add("orchestration");
+  }
   if (!type || type.startsWith("automation.")) pending.add("automations");
   if (
     !type ||

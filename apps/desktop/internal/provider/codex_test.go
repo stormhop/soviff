@@ -683,3 +683,78 @@ func TestFakeChatRewindAndFork(t *testing.T) {
 		t.Fatal(ids, err)
 	}
 }
+
+func TestCodexMCPElicitationApprovalAndSessionScope(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		action     string
+		wantAction string
+		wantMeta   string
+	}{
+		{"allow", "allow", "accept", "null"},
+		{"always", "always", "accept", `{"persist":"session"}`},
+		{"deny", "deny", "cancel", `{"codex_approval_cancellation_reason":"user"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			writer := &approvalBuffer{}
+			sink := newRecordingSink()
+			session := &codexAppSession{
+				cfg:          SessionConfig{ThreadID: "th-1"},
+				sink:         sink,
+				stdin:        writer,
+				activeTurnID: "turn-1",
+				approvals:    map[string]pendingApproval{},
+			}
+			session.handleServerRequest(rpcEnvelope{
+				ID:     json.RawMessage(`7`),
+				Method: "mcpServer/elicitation/request",
+				Params: json.RawMessage(`{"serverName":"github","message":"Allow create_issue?","mode":"form","requestedSchema":{"type":"object","properties":{}},"_meta":{"codex_approval_kind":"mcp_tool_call","persist":["session"],"tool_name":"create_issue","tool_params":{"title":"Bug"}}}`),
+			})
+			if len(sink.approvals) != 1 {
+				t.Fatalf("approvals=%d, want 1", len(sink.approvals))
+			}
+			got := sink.approvals[0]
+			if got.Summary != "Allow create_issue?" || got.Tool != "create_issue" || !slices.Equal(got.Options, []string{"allow", "always", "deny"}) {
+				t.Fatalf("unexpected approval: %+v", got)
+			}
+			if err := session.RespondApproval(got.ID, Decision{Action: tc.action}); err != nil {
+				t.Fatal(err)
+			}
+			var resp struct {
+				Result struct {
+					Action  string          `json:"action"`
+					Content json.RawMessage `json:"content"`
+					Meta    json.RawMessage `json:"_meta"`
+				} `json:"result"`
+			}
+			if err := json.Unmarshal(writer.Bytes(), &resp); err != nil {
+				t.Fatal(err)
+			}
+			if resp.Result.Action != tc.wantAction || string(resp.Result.Meta) != tc.wantMeta {
+				t.Fatalf("got action=%q meta=%s, want action=%q meta=%s", resp.Result.Action, resp.Result.Meta, tc.wantAction, tc.wantMeta)
+			}
+		})
+	}
+
+	writer := &approvalBuffer{}
+	session := &codexAppSession{
+		stdin: writer,
+		approvals: map[string]pendingApproval{
+			"cmd":  {rpcID: json.RawMessage(`2`), method: "item/commandExecution/requestApproval"},
+			"perm": {rpcID: json.RawMessage(`3`), method: "item/permissions/requestApproval", permissions: json.RawMessage(`{"network":{"enabled":true}}`)},
+		},
+	}
+	if err := session.RespondApproval("cmd", Decision{Action: "always"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(writer.String(), `"decision":"acceptForSession"`) {
+		t.Fatalf("expected acceptForSession, got %s", writer.String())
+	}
+	writer.Reset()
+	if err := session.RespondApproval("perm", Decision{Action: "always"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(writer.String(), `"scope":"session"`) {
+		t.Fatalf("expected session scope, got %s", writer.String())
+	}
+}

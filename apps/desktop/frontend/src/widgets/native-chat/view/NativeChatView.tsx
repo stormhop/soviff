@@ -19,8 +19,10 @@ import { isAntigravity } from "../../../entities/provider/model/types";
 import { api } from "../../../shared/api/client";
 import { useWorkers } from "../../../shared/api/orchestration";
 import {
+  useAgentHealth,
   modelControls,
   useProviderModelsQuery,
+  useProvidersQuery,
 } from "../../../shared/api/query-client";
 import { registerFocusHandler } from "../../../shared/commands";
 import {
@@ -50,14 +52,25 @@ import {
   type ReviewScope,
 } from "../../../entities/diff/model/review-store";
 import {
+  attachLocalFile,
+  attachLocalPath,
+  attachProjectPath,
+} from "../composer/model/attachments";
+import {
+  appendInlineReference,
   formatNativeChatFileReference,
+  formatNativeChatImageReference,
   mentionedFileTokens,
+  removeImageReferenceToken,
 } from "../composer/model/file-references";
 import type { FollowupDelivery } from "../composer/model/types";
 import { NativeChatComposer } from "../composer/NativeChatComposer";
 import { NativeChatMessageList } from "../transcript/NativeChatMessageList";
 import { agentLabel } from "../transcript/NativeChatEmptyState";
+import { isAuthenticationFailure } from "../transcript/lib/agent-cycle";
 import { HandoffDialog } from "./HandoffDialog";
+import { NativeChatDropOverlay } from "./NativeChatDropOverlay";
+import { useNativeChatFileDrop } from "./useNativeChatFileDrop";
 import { NativeChatUsageLimitCard } from "./NativeChatUsageLimitCard";
 
 const Workers = lazy(() => import("../composer/Workers").then((m) => ({ default: m.Workers })));
@@ -306,7 +319,9 @@ export function NativeChatView({
     (id || !isolated ? repo : "");
   const providerID =
     currentThread?.provider || (!id || currentThread ? settings.provider : "");
-  const currentProvider = providers.find((p) => p.id === providerID);
+  const configured = useProvidersQuery(true);
+  const currentProvider = providers.find((p) => p.id === providerID) ??
+    configured.data?.find(p => p.id === providerID && !p.ready && !settings.disabledAgents.includes(p.id));
   const draftModel = route?.provider === providerID ? route?.model : undefined;
   const profileModel = currentProvider?.model || "";
   const selectedModel =
@@ -316,12 +331,16 @@ export function NativeChatView({
         profileModel;
   const modelQuery = useProviderModelsQuery(
     currentProvider ?? null,
-    Boolean(currentProvider?.ready),
+    Boolean(currentProvider),
     workspace || repo,
+    currentProvider && isAntigravity(currentProvider) ? currentThread?.id : undefined,
   );
   const catalog = modelQuery.data;
   const loadingModels = Boolean(currentProvider?.ready && modelQuery.isFetching);
-  const ready = currentProvider?.ready && !catalog?.signInRequired;
+  const cli = currentProvider?.kind === "codex" || currentProvider?.kind === "claude";
+  const cliHealth = useAgentHealth(cli ? currentProvider : undefined, cli);
+  const signInRequired = catalog?.signInRequired || cliHealth.data?.signInRequired;
+  const ready = currentProvider?.ready && !signInRequired;
 
   const turnSettings = { ...currentThread?.settings, ...draft.settings };
   const planMode = Boolean(turnSettings.plan);
@@ -344,6 +363,17 @@ export function NativeChatView({
   );
   const codex = currentProvider?.kind === "codex";
   const isAntigravityAgent = currentProvider && isAntigravity(currentProvider);
+  const openProviderSetup = useCallback((action?: "sign-in" | "install") => {
+    if (action === "sign-in" && isAntigravityAgent) {
+      useRouterStore.getState().navigate({
+        screen: "settings",
+        settingsSection: "accounts",
+        target: "antigravity",
+      });
+    } else {
+      onSetup(currentProvider?.id);
+    }
+  }, [currentProvider?.id, isAntigravityAgent, onSetup]);
   const agentEffort = turnSettings.effort || currentProvider?.effort;
   const controls = modelControls(
     currentProvider,
@@ -376,8 +406,9 @@ export function NativeChatView({
     const previous = mentionedFileTokens(current.prompt);
     const next = mentionedFileTokens(value);
     const attachments = current.attachments?.filter((a) => {
-      if (!a.path || (a.kind !== "file" && a.kind !== "folder")) return true;
-      const token = formatNativeChatFileReference(a.path);
+      const ref = a.path || a.label;
+      if (!ref || (a.kind !== "file" && a.kind !== "folder")) return true;
+      const token = formatNativeChatFileReference(ref);
       return !previous.has(token) || next.has(token);
     });
     setDraft(repo, id, { ...current, prompt: value, attachments });
@@ -403,22 +434,26 @@ export function NativeChatView({
 
   function addAttachment(value: Attachment, mentionPrompt?: string) {
     const current = getDraft(repo, id);
-    const rest = (current.attachments || []).filter(
-      (a) =>
-        a.kind !== value.kind ||
-        a.path !== value.path ||
-        a.label !== value.label,
-    );
-    const prompt =
-      mentionPrompt === current.prompt
-        ? current.prompt.replace(
-            /@[^\s@]*$/,
-            () =>
-              formatNativeChatFileReference(value.path || value.label || "") +
-              " ",
-          )
-        : current.prompt;
-    setDraft(repo, id, { ...current, prompt, attachments: [...rest, value] });
+    const isDuplicate = (a: Attachment) =>
+      a.kind === value.kind && a.path === value.path && a.label === value.label;
+    const rest = (current.attachments || []).filter((a) => !isDuplicate(a));
+    const nextAttachments = [...rest, value];
+    let prompt = current.prompt;
+    if (value.kind === "file" || value.kind === "folder") {
+      const token = formatNativeChatFileReference(value.path || value.label || "");
+      if (mentionPrompt === current.prompt) {
+        prompt = current.prompt.replace(/@[^\s@]*$/, () => `${token} `);
+      } else if (!mentionedFileTokens(current.prompt).has(token)) {
+        prompt = appendInlineReference(current.prompt, token);
+      }
+    } else if (value.kind === "image") {
+      const imageIndex = nextAttachments.filter((a) => a.kind === "image").length;
+      const token = formatNativeChatImageReference(imageIndex);
+      if (!current.prompt.includes(token)) {
+        prompt = appendInlineReference(current.prompt, token);
+      }
+    }
+    setDraft(repo, id, { ...current, prompt, attachments: nextAttachments });
   }
 
   async function changeHistory(turnId: string, fork: boolean, text?: string) {
@@ -472,7 +507,9 @@ export function NativeChatView({
     ) => {
       const effectiveAttachments = retryAttachments ?? attachments;
       const hasAttachment = effectiveAttachments.some(
-        (a) => a.kind === "image" || (a.kind === "file" && Boolean(a.path?.startsWith("/"))),
+        (a) =>
+          a.kind === "image" ||
+          ((a.kind === "file" || a.kind === "folder") && Boolean(a.path?.startsWith("/"))),
       );
       if (
         readOnly ||
@@ -485,7 +522,7 @@ export function NativeChatView({
         return;
       if (!allowWhileRunning && running) return;
       if (!ready) {
-        onSetup(currentProvider?.id);
+        openProviderSetup(signInRequired ? "sign-in" : undefined);
         return;
       }
       setBusy(true);
@@ -561,8 +598,8 @@ export function NativeChatView({
       loading,
       running,
       ready,
-      onSetup,
-      currentProvider,
+      signInRequired,
+      openProviderSetup,
       attachments,
       turnSettings.mode,
       effectiveEffort,
@@ -665,6 +702,13 @@ export function NativeChatView({
     }
     return null;
   });
+  const { refetch: refetchModels } = modelQuery;
+  useEffect(() => {
+    if (visible && !running && isAntigravityAgent && latestErrorPayload &&
+        isAuthenticationFailure(latestErrorPayload)) {
+      void refetchModels();
+    }
+  }, [visible, running, isAntigravityAgent, latestErrorPayload, refetchModels]);
 
   const showPromptExpanded = Boolean(pendingApproval && !readOnly && !approvalsCollapsed);
   const showUsageLimitCard = Boolean(
@@ -704,6 +748,42 @@ export function NativeChatView({
       );
   }
 
+  const composerDisabled = !repo || !providerID || busy || loading || catalogPending;
+  const inlineImages = Boolean(currentProvider?.capabilities?.images);
+  const effectiveRepo = worktreePath || repo;
+  const { dropTargetRef, dragActive, dropTargetProps } = useNativeChatFileDrop({
+    disabled: readOnly || !visible || composerDisabled,
+    onDropFiles: (files) => {
+      files.forEach((file) => {
+        void attachLocalFile(file, {
+          inlineImages,
+          onAttach: addAttachment,
+          onError: setError,
+        });
+      });
+      promptInput.current?.focus();
+    },
+    onDropProjectPath: (path) => {
+      void attachProjectPath(path, {
+        repo: effectiveRepo,
+        workspaceId: checkout?.id,
+        onAttach: addAttachment,
+        onError: setError,
+      });
+      promptInput.current?.focus();
+    },
+    onDropLocalPaths: (paths) => {
+      paths.forEach((path) => {
+        void attachLocalPath(path, {
+          inlineImages,
+          onAttach: addAttachment,
+          onError: setError,
+        });
+      });
+      promptInput.current?.focus();
+    },
+  });
+
   return (
     <div className="relative flex h-full min-h-0 min-w-0 w-full" data-chat-thread={id} hidden={!visible}>
       {handoff && (
@@ -735,11 +815,13 @@ export function NativeChatView({
         />
       )}
       <div
+        ref={dropTargetRef}
         data-native-chat-root="true"
         data-native-chat-working={running}
         data-chat-width={settings.chatWidth}
         tabIndex={-1}
         className="native-chat-appearance relative flex h-full min-h-0 w-full flex-col bg-chat-canvas focus:outline-none [container-type:size]"
+        {...dropTargetProps}
       >
         {paneActions && (
           <div className="chat-pane-actions" role="toolbar" aria-label={msg("Chat actions")}>
@@ -860,12 +942,6 @@ export function NativeChatView({
             </span>
           </div>
         )}
-        {!readOnly && !ready && currentProvider && (
-          <div className="error-banner" role="status">
-            <span>{currentProvider.name}{msg(" needs authentication or setup before sending messages.")}</span>
-            <button className="btn" onClick={() => onSetup(currentProvider.id)}>{msg("Sign in / Configure")}</button>
-          </div>
-        )}
         {error && (
           <div className="error-banner" role="alert">
             <span>{error}</span>
@@ -894,7 +970,7 @@ export function NativeChatView({
           onRetryLoad={() => {
             if (id) void loadThread(id);
           }}
-          onSetup={() => onSetup(currentProvider?.id)}
+          onSetup={openProviderSetup}
           agent={agentLabel(currentProvider?.kind, currentProvider?.name)}
           onOpenFile={(filePath) => {
             if (readOnly) return;
@@ -992,6 +1068,7 @@ export function NativeChatView({
         {!readOnly && (
           <NativeChatComposer
             threadId={id}
+            needsSignIn={Boolean(currentProvider && !ready)}
             joinedTop={showUsageLimitCard}
             onConversationCommand={async (cmd, sidePrompt) => {
               if (cmd === "/handoff") {
@@ -1025,17 +1102,11 @@ export function NativeChatView({
             value={prompt}
             promptSuggestion={running ? "" : promptSuggestion}
             onChange={updatePrompt}
-            onSend={(text) => {
-              if (!ready) {
-                onSetup(currentProvider?.id);
-                return;
-              }
-              void start(text);
-            }}
+            onSend={(text) => void start(text)}
             onStop={() => void handleStop()}
             running={running}
             stopping={stopping}
-            disabled={!repo || !providerID || busy || loading || catalogPending}
+            disabled={composerDisabled}
             hasMessages={hasMessages}
             hasHandoffTarget={providers.some((p) => p.id !== providerID && p.ready)}
             provider={currentProvider}
@@ -1107,6 +1178,7 @@ export function NativeChatView({
                     ? "diff"
                     : "file",
               label: a.path?.startsWith("/") ? a.label || a.path : a.path || a.label || a.kind,
+              path: a.path,
               mimeType: a.mimeType,
               previewUrl:
                 a.kind === "image" && a.content && a.mimeType
@@ -1116,11 +1188,28 @@ export function NativeChatView({
             onRemoveAttachment={(key) => {
               const index = Number(key);
               if (attachment && index === 0) removeAttachedDiff();
-              else
+              else {
+                const current = getDraft(repo, id);
+                const draftIndex = index - (attachment ? 1 : 0);
+                const draftAttachments = current.attachments || [];
+                const removed = draftAttachments[draftIndex];
+                let nextPrompt = current.prompt;
+                if (removed?.kind === "image") {
+                  const removedImageIndex =
+                    draftAttachments
+                      .slice(0, draftIndex)
+                      .filter((a) => a.kind === "image").length + 1;
+                  nextPrompt = removeImageReferenceToken(
+                    current.prompt,
+                    removedImageIndex,
+                  );
+                }
                 setDraft(repo, id, {
-                  ...draft,
-                  attachments: (draft.attachments || []).filter((_, i) => i !== index - (attachment ? 1 : 0)),
+                  ...current,
+                  prompt: nextPrompt,
+                  attachments: draftAttachments.filter((_, i) => i !== draftIndex),
                 });
+              }
             }}
             onAttachDiff={canAttachDiff ? attachCurrentDiff : undefined}
             onAttachComments={
@@ -1180,6 +1269,7 @@ export function NativeChatView({
             onOpenSettings={(targetId) => onSetup(targetId || currentProvider?.id)}
           />
         )}
+        {dragActive && <NativeChatDropOverlay />}
       </div>
     </div>
   );

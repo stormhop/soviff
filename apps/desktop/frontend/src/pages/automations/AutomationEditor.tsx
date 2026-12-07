@@ -189,7 +189,7 @@ export function AutomationEditor({
                   className="w-full min-w-0"
                   options={availableModes(agent).map((v) => ({
                     value: v,
-                    label: approvalModeInfo(v).name,
+                    label: approvalModeInfo(v, agent).name,
                   }))}
                 />
               </label>

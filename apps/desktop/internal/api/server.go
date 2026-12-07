@@ -49,6 +49,7 @@ type API struct {
 	StartSystemDictation func() (bool, error)
 	indexUndos           sync.Map
 	gitWrites            sync.Map
+	iconAttempts         sync.Map
 	watcherOnce          sync.Once
 
 	NotificationPermission   func(context.Context) (string, error)
@@ -91,13 +92,15 @@ type Request struct {
 	Always          bool   `json:"always"`
 	Search          string `json:"query"`
 
-	WorkspaceID string   `json:"workspaceId"`
-	ProjectID   string   `json:"projectId"`
-	IDs         []string `json:"ids"`
-	Repos       []string `json:"repos"`
-	AuthMethod  string   `json:"authMethod"`
-	Undoable    bool     `json:"undoable"`
-	ReadSeq     uint64   `json:"readSeq"`
+	WorkspaceID string                     `json:"workspaceId"`
+	ProjectID   string                     `json:"projectId"`
+	IDs         []string                   `json:"ids"`
+	Repos       []string                   `json:"repos"`
+	CopyLink    bool                       `json:"copyLink"`
+	AuthMethod  string                     `json:"authMethod"`
+	AuthConfig  *AntigravityChatAuthConfig `json:"config,omitempty"`
+	Undoable    bool                       `json:"undoable"`
+	ReadSeq     uint64                     `json:"readSeq"`
 	Query
 	GitAction
 	LineEdit
@@ -117,6 +120,7 @@ type Request struct {
 	Prompt                string                 `json:"prompt"`
 	Delivery              string                 `json:"delivery"`
 	Attachments           []Attachment           `json:"attachments"`
+	InlineImages          bool                   `json:"inlineImages"`
 	Settings              TurnSettings           `json:"settings"`
 	HandoffContext        string                 `json:"handoffContext"`
 	IncludeArchived       bool                   `json:"includeArchived"`
@@ -166,6 +170,11 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if route == "fs/sound" {
 		w.Header().Del("Content-Type")
 		a.notificationSound(w, r)
+		return
+	}
+	if route == "fs/raw" && (r.Method == "GET" || r.Method == "HEAD") {
+		w.Header().Del("Content-Type")
+		a.serveWorkspaceFile(w, r)
 		return
 	}
 	if route == "terminal/image" && r.Method == "POST" && r.Header.Get("Content-Type") == "application/octet-stream" {
@@ -334,7 +343,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, err = terminalColors(req.Name, req.Text)
 	case "quick-commands/list", "quick-commands/save", "quick-commands/delete":
 		result, err = a.Harness.DB().QuickCommands(route, req.ProjectID, req.QuickCommand)
-	case "diff/prepare", "diff/comments", "diff/comment", "diff/files", "diff/section", "fs/read", "fs/link-target", "fs/read-linked", "fs/write", "sessions/search", "sessions/rebuild", "sessions/agents", "sessions/scan", "sessions/original-workspace", "sessions/preview", "sessions/transcript", "sessions/import", "sessions/delete", "ports/list", "ports/open", "ports/stop", "fs/index", "fs/list", "fs/search", "fs/create", "fs/rename", "fs/duplicate", "fs/trash", "fs/reveal", "git/branches", "git/checkout", "git/pull", "git/fast-forward", "git/rebase", "git/sync", "git/amend", "git/operation/state", "git/operation/continue", "git/operation/abort", "git/graph", "git/history", "git/numstat-breakdown", "git/submodule-changes", "git/stage-all", "git/unstage-all", "git/force-with-lease", "git/conflict-deletion", "git/discard-selection", "git/discard-file", "git/agent-action", "git/cherry-pick", "git/revert":
+	case "diff/prepare", "diff/comments", "diff/comment", "diff/files", "diff/section", "fs/read", "fs/link-target", "fs/read-linked", "fs/write", "sessions/search", "sessions/rebuild", "sessions/agents", "sessions/scan", "sessions/original-workspace", "sessions/preview", "sessions/transcript", "sessions/import", "sessions/delete", "ports/list", "ports/open", "ports/stop", "fs/index", "fs/list", "fs/search", "fs/create", "fs/rename", "fs/duplicate", "fs/trash", "fs/reveal", "fs/open-default", "git/branches", "git/checkout", "git/pull", "git/fast-forward", "git/rebase", "git/sync", "git/amend", "git/operation/state", "git/operation/continue", "git/operation/abort", "git/graph", "git/history", "git/numstat-breakdown", "git/submodule-changes", "git/stage-all", "git/unstage-all", "git/force-with-lease", "git/conflict-deletion", "git/discard-selection", "git/discard-file", "git/agent-action", "git/cherry-pick", "git/revert":
 		result, err = a.sidebarRoute(r.Context(), route, req)
 	case "events/subscription":
 		client, ok := a.eventClients.Load(req.ID)
@@ -387,6 +396,8 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, err = a.composerSkills(req)
 	case "project/files", "project/attachment":
 		result, err = a.composerPaths(r.Context(), req, route == "project/attachment")
+	case "chat/attachment/path":
+		result, err = chatAttachmentFromPath(req.Path, req.InlineImages)
 	case "project/open", "project/init":
 		result, err = openProjectFolder(req.Repo, route == "project/init")
 	case "git/state", "git/preview", "git/index", "git/index/undo", "git/commit", "git/push", "git/fetch", "git/remote", "git/edit-preview", "git/edit", "git/discard", "git/discard/undo":
@@ -630,7 +641,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			binary, args, err = a.Harness.loginCommand(selected)
 			if err == nil && a.Harness != nil {
 				var env []string
-				env, err = a.Harness.profileEnvironment(selected)
+				env, err = a.Harness.profileEnvironment(selected, "")
 				if selected.Kind == "claude" && a.Harness.cliRuntime.Owns(binary) {
 					env = append(env, "DISABLE_AUTOUPDATER=1")
 				}

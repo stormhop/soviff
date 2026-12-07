@@ -16,6 +16,7 @@ import { effortLabel, shortEffortLabel } from "../../../entities/harness/model/t
 import { NativeChatSessionSpeedButton } from "./NativeChatSessionSpeedButton";
 import { useNativeChatPickerFocusReturn } from "./native-chat-picker-focus-return";
 import { modelPickerModels, modelSearchMatches, modelSearchTerms } from "./model/model-picker";
+import { invalidateProviderModels } from "../../../shared/api/query-client";
 import type { NativeChatComposerProps } from "./model/types";
 
 const NO_MODELS: string[] = [];
@@ -92,6 +93,8 @@ export function SessionOptions({
 
   function changeOpen(next: boolean) {
     onOpenChange(next);
+    if (next && provider?.ready && modelCatalog?.partialModels && !loadingModels)
+      invalidateProviderModels(provider.id);
     if (!next) {
       setSearch("");
       setExpanded(null);
@@ -197,7 +200,7 @@ export function SessionOptions({
               {!terms.length && provider && !needsSetup && !models.length && !loadingModels && (
                 <CommandItem value="Default model" onSelect={() => onSelectModel("")}>{msg("Default model")}</CommandItem>
               )}
-              {!terms.length && needsSetup && (
+              {!terms.length && needsSetup && !catalogModels.length && (
                 <CommandItem
                   value={"Configure " + provider.name}
                   onSelect={() => {

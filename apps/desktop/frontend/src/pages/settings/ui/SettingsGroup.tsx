@@ -6,18 +6,26 @@ export function SettingsGroup({
   action,
   children,
   id,
+  actionInline = false,
+  transparent = false,
 }: {
   title?: ReactNode;
   description?: string;
   action?: ReactNode;
   children?: ReactNode;
   id?: string;
+  actionInline?: boolean;
+  transparent?: boolean;
 }) {
   return (
     <section id={id} className="settings-group space-y-3">
       {(title || action) && (
-        <div className="flex flex-wrap items-end justify-between gap-3 px-1">
-          <div className="min-w-0 space-y-1">
+        <div
+          className={`flex ${actionInline ? "flex-nowrap items-end" : "flex-wrap items-end"} justify-between gap-3 px-1`}
+        >
+          <div
+            className={`${actionInline ? "min-w-0 flex-1" : "min-w-0"} space-y-1`}
+          >
             {title && (
               <h2
                 data-settings-group-heading=""
@@ -30,13 +38,17 @@ export function SettingsGroup({
               <p className="text-xs text-muted-foreground">{description}</p>
             )}
           </div>
-          {action}
+          {action && (
+            <div className={actionInline ? "shrink-0" : undefined}>
+              {action}
+            </div>
+          )}
         </div>
       )}
       {children && (
         <div
           data-settings-group-card=""
-          className="rounded-xl border border-border bg-card/50 px-5 shadow-xs"
+          className={`rounded-xl border border-border px-5 shadow-xs ${transparent ? "bg-transparent" : "bg-card/50"}`}
         >
           {children}
         </div>

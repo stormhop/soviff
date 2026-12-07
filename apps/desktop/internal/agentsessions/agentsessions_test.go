@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/klauspost/compress/zstd"
 	_ "modernc.org/sqlite"
 )
 
@@ -229,5 +230,128 @@ func TestScannerReadsAntigravityTranscripts(t *testing.T) {
 	cancel()
 	if canceled := s.SearchContext(ctx, ""); len(canceled) != 0 {
 		t.Fatalf("expected empty result for canceled context, got %+v", canceled)
+	}
+}
+
+func writeZst(t *testing.T, path string, rows ...string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw, err := zstd.NewWriter(f)
+	if err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	if _, err := zw.Write([]byte(strings.Join(rows, "\n") + "\n")); err != nil {
+		zw.Close()
+		f.Close()
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestScannerReadsCompressedCodexTranscripts(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, ".codex", "sessions", "2026", "03", "27", "rollout-z.jsonl.zst")
+	writeZst(t, path,
+		`{"timestamp":"2026-03-27T10:00:00Z","type":"session_meta","payload":{"id":"cx-zst","cwd":"/work/archive","timestamp":"2026-03-27T10:00:00Z","git":{"branch":"main"}}}`,
+		`{"timestamp":"2026-03-27T10:00:01Z","type":"turn_context","payload":{"model":"gpt-5.4"}}`,
+		`{"timestamp":"2026-03-27T10:00:02Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Audit compressed history"}]}}`,
+		`{"timestamp":"2026-03-27T10:00:05Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Decoded zstd archive cleanly."}]}}`,
+	)
+	s := NewScanner(home)
+	list := s.List()
+	if st := s.Status(); st.Agents[1] != (AgentScan{"codex", 1, 1}) {
+		t.Fatalf("scan status %+v", st)
+	}
+	if len(list) != 1 || list[0].ID != "cx-zst" || list[0].Cwd != "/work/archive" || list[0].Model != "gpt-5.4" || list[0].Preview != "Audit compressed history" {
+		t.Fatalf("compressed codex session %+v", list)
+	}
+	if matched := s.Search("zstd archive"); len(matched) != 1 || matched[0].ID != "cx-zst" {
+		t.Fatalf("compressed search %+v", matched)
+	}
+	loaded, exchanges, ok := s.Load(path)
+	if !ok || loaded.ID != "cx-zst" || len(exchanges) != 1 || exchanges[0].Answer != "Decoded zstd archive cleanly." {
+		t.Fatalf("compressed load %+v %+v %v", loaded, exchanges, ok)
+	}
+	if err := s.Delete(path, nil); err != nil {
+		t.Fatalf("delete compressed codex: %v", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("compressed codex file still exists")
+	}
+}
+
+func TestScannerReadsBothAntigravityStores(t *testing.T) {
+	home := t.TempDir()
+	setupDB := func(root, id, title, uri string) {
+		if err := os.MkdirAll(root, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		db, err := sql.Open("sqlite", filepath.Join(root, "conversation_summaries.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		if _, err := db.Exec(`CREATE TABLE conversation_summaries (
+			conversation_id text PRIMARY KEY,
+			title text NOT NULL DEFAULT "",
+			preview text NOT NULL DEFAULT "",
+			last_modified_time datetime NOT NULL,
+			workspace_uris text NOT NULL,
+			parent_conversation_id text NOT NULL DEFAULT ""
+		)`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`INSERT INTO conversation_summaries VALUES (?, ?, ?, '2026-12-05 13:12:00+00:00', ?, '')`, id, title, title, `["`+uri+`"]`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cliRoot := filepath.Join(home, ".gemini", "antigravity-cli")
+	ideRoot := filepath.Join(home, ".gemini", "antigravity")
+	setupDB(cliRoot, "agy-shared", "CLI Title", "file:///work/cli")
+	setupDB(ideRoot, "agy-ide", "IDE Title", "file:///work/ide")
+	write(t, filepath.Join(cliRoot, "brain", "agy-shared", ".system_generated", "logs", "transcript.jsonl"),
+		`{"step_index":0,"type":"USER_INPUT","created_at":"2026-12-05T13:10:00Z","content":"cli prompt"}`,
+	)
+	write(t, filepath.Join(ideRoot, "brain", "agy-shared", ".system_generated", "logs", "transcript.jsonl"),
+		`{"step_index":0,"type":"USER_INPUT","created_at":"2026-12-05T13:09:00Z","content":"dup prompt"}`,
+	)
+	idePath := filepath.Join(ideRoot, "brain", "agy-ide", ".system_generated", "logs", "transcript.jsonl")
+	write(t, idePath,
+		`{"step_index":0,"type":"USER_INPUT","created_at":"2026-12-05T13:11:00Z","content":"ide prompt"}`,
+	)
+
+	s := NewScanner(home)
+	list := s.List()
+	if st := s.Status(); st.Agents[2] != (AgentScan{"antigravity", 2, 2}) {
+		t.Fatalf("scan status %+v", st)
+	}
+	if len(list) != 2 {
+		t.Fatalf("expected 2 deduplicated antigravity sessions, got %+v", list)
+	}
+	byID := map[string]Session{}
+	for _, item := range list {
+		byID[item.ID] = item
+	}
+	if byID["agy-shared"].Title != "CLI Title" || byID["agy-ide"].Title != "IDE Title" || byID["agy-ide"].Cwd != "/work/ide" {
+		t.Fatalf("unexpected antigravity sessions %+v", byID)
+	}
+	if err := s.Delete(idePath, nil); err != nil {
+		t.Fatalf("delete antigravity ide session: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(ideRoot, "brain", "agy-ide")); !os.IsNotExist(err) {
+		t.Fatal("antigravity ide dir still exists")
 	}
 }

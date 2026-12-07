@@ -15,11 +15,15 @@ import {
 export function WorkerDetailsDialog({
   worker,
   status,
+  action,
+  tokens,
   close,
   open,
 }: {
   worker: Worker;
   status: string;
+  action?: string;
+  tokens?: string;
   close: () => void;
   open: () => void;
 }) {
@@ -27,7 +31,10 @@ export function WorkerDetailsDialog({
   const [error, setError] = useState("");
   const rows = [
     ["Status", status],
+    ["Workflow stage", worker.stage],
+    ["Last action", action],
     ["Agent", [worker.agent, worker.model].filter(Boolean).join(" · ")],
+    ["Tokens", tokens],
     ["Task ID", worker.taskId],
     ["Dispatch ID", worker.id],
   ] as const;

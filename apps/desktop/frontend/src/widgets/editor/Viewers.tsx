@@ -17,6 +17,25 @@ import Papa from "papaparse";
 import { Lexer } from "marked";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { FileDocument } from "./document";
+import {
+  isCsvExt,
+  isImageExt,
+  isImageMime,
+  isMarkdownExt,
+  isMediaExt,
+  isMediaMime,
+  isMermaidExt,
+  isNotebookExt,
+  isPdfExt,
+  isPdfMime,
+  isSvgExt,
+  mimeTypeForFile,
+  rawFileUrl,
+} from "./file-types";
+import { ImageViewer } from "./ImageViewer";
+import { MediaViewer } from "./MediaViewer";
+import { IpynbViewer } from "./IpynbViewer";
+import { OpenDefaultAppButton } from "./OpenDefaultAppButton";
 const Pdf = lazy(() => import("./Pdf"));
 function Rows({
   count,
@@ -196,34 +215,69 @@ export default function Viewers({
 }) {
   const file = doc.disk!,
     text = doc.model.getValue();
-  if (ext === "csv" || ext === "tsv") return <Csv text={text} ext={ext} />;
-  if (["md", "mdx", "markdown"].includes(ext))
-    return <MarkdownPreview text={text} />;
-  if (ext === "pdf")
-    return (
-      <Suspense fallback={<div aria-label={msg("PDF")} aria-busy="true" />}>
-        <Pdf data={file.content} binary={file.binary} />
-      </Suspense>
-    );
-  if (ext === "mmd" || ext === "mermaid")
+  const isLinked = doc.path.startsWith("/");
+  const mime = mimeTypeForFile(doc.path, file.mimeType || file.imageType);
+  const rawUrl = !isLinked ? rawFileUrl(doc.workspaceId, doc.path, file.mtime) : undefined;
+
+  if (isCsvExt(ext)) return <Csv text={text} ext={ext} />;
+  if (isMarkdownExt(ext)) return <MarkdownPreview text={text} />;
+  if (isMermaidExt(ext))
     return (
       <div className="editor-reader">
         <Diagram source={text} />
       </div>
     );
-  if (file.imageType || ["svg", "png", "apng", "jpg", "jpeg", "webp", "gif", "ico", "bmp", "avif"].includes(ext)) {
-    const url =
-      ext === "svg" && !file.binary
-        ? "data:image/svg+xml," + encodeURIComponent(text)
-        : "data:" +
-          (file.imageType || "image/" + (ext === "jpg" ? "jpeg" : ext)) +
-          ";base64," +
-          file.content;
+  if (isNotebookExt(ext)) return <IpynbViewer text={text} />;
+  if (isPdfExt(ext) || isPdfMime(mime))
     return (
-      <div className="editor-reader">
-        <img alt={doc.path} src={url} />
-      </div>
+      <Suspense fallback={<div aria-label={msg("PDF")} aria-busy="true" />}>
+        <Pdf
+          src={rawUrl}
+          data={rawUrl ? undefined : file.content}
+          binary={file.binary}
+          filePath={doc.path}
+          preferenceKey={`${doc.workspaceId}::${doc.path}`}
+        />
+      </Suspense>
+    );
+  if (isSvgExt(ext) && !file.binary) {
+    return (
+      <ImageViewer
+        svgSource={text}
+        mimeType="image/svg+xml"
+        byteSize={file.size}
+        filePath={doc.path}
+      />
     );
   }
-  return <div className="editor-reader">{msg("Binary file")}</div>;
+  if (isImageExt(ext) || isImageMime(mime)) {
+    return (
+      <ImageViewer
+        src={rawUrl}
+        base64={rawUrl ? undefined : file.content}
+        mimeType={mime || "image/png"}
+        byteSize={file.size}
+        filePath={doc.path}
+      />
+    );
+  }
+  if (isMediaExt(ext) || isMediaMime(mime)) {
+    const mediaSrc =
+      rawUrl || (file.content ? `data:${mime || "video/mp4"};base64,${file.content}` : "");
+    return (
+      <MediaViewer
+        src={mediaSrc}
+        mimeType={mime || "video/mp4"}
+        filePath={doc.path}
+        workspaceId={doc.workspaceId}
+        canOpenExternal={!isLinked}
+      />
+    );
+  }
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
+      <span>{msg("Binary file — cannot display")}</span>
+      {!isLinked && <OpenDefaultAppButton workspaceId={doc.workspaceId} path={doc.path} />}
+    </div>
+  );
 }

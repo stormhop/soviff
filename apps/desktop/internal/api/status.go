@@ -8,6 +8,7 @@ import (
 	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
 	"github.com/stormhop/hunklo/apps/desktop/internal/pty"
 	"github.com/stormhop/hunklo/apps/desktop/internal/resources"
+	"github.com/stormhop/hunklo/apps/desktop/internal/tracker"
 	"github.com/stormhop/hunklo/apps/desktop/internal/usage"
 	"log"
 	"os"
@@ -74,11 +75,60 @@ func (h *Harness) accountCatalog() (accounts.Catalog, error) {
 }
 func (a *API) accountsRoute(ctx context.Context, r Request) (any, error) {
 	h := a.Harness
+	if r.Provider == "antigravity" {
+		switch r.Action {
+		case "chat-auth-read", "chat-auth-detect":
+			p, ok := h.antigravityProvider()
+			if !ok {
+				return nil, errors.New("Antigravity is unavailable")
+			}
+			return h.antigravityAuthState(ctx, p)
+		case "chat-auth-save":
+			config := AntigravityChatAuthConfig{Method: "oauth-personal"}
+			if r.AuthConfig != nil {
+				config = *r.AuthConfig
+			}
+			if err := h.saveAntigravityChatAuth(config); err != nil {
+				return nil, err
+			}
+			p, ok := h.antigravityProvider()
+			if !ok {
+				return nil, errors.New("Antigravity is unavailable")
+			}
+			return h.antigravityAuthState(ctx, p)
+		case "chat-api-key-save":
+			key := strings.TrimSpace(r.Text)
+			if err := validateAntigravityAPIKey(ctx, key, nil); err != nil {
+				return nil, err
+			}
+			if err := tracker.DefaultSecretStore.Save(ctx, antigravityAPIKeyService, antigravityAPIKeyAccount, key); err != nil {
+				return nil, errors.New("Gemini API key could not be saved in Keychain")
+			}
+			p, ok := h.antigravityProvider()
+			if !ok {
+				return nil, errors.New("Antigravity is unavailable")
+			}
+			return h.antigravityAuthState(ctx, p)
+		case "chat-api-key-clear":
+			if tracker.DefaultSecretStore.Has(ctx, antigravityAPIKeyService, antigravityAPIKeyAccount) {
+				if err := tracker.DefaultSecretStore.Delete(ctx, antigravityAPIKeyService, antigravityAPIKeyAccount); err != nil {
+					return nil, errors.New("Gemini API key could not be removed from Keychain")
+				}
+			}
+			p, ok := h.antigravityProvider()
+			if !ok {
+				return nil, errors.New("Antigravity is unavailable")
+			}
+			return h.antigravityAuthState(ctx, p)
+		}
+	}
 	switch r.Action {
-	case "sign-in-status", "sign-in-answer", "sign-in-cancel":
+	case "pending-sign-in", "sign-in-status", "sign-in-answer", "sign-in-cancel":
 		return h.accountSignInAction(r)
-	case "check", "read-system-identity", "login-command", "sign-in", "add-and-sign-in":
-		return h.accountConnection(ctx, r)
+	case "check", "read-system-identity", "login-command", "sign-in-active", "sign-in", "add-and-sign-in":
+		return h.accountConnection(ctx, r, func(from, to string) {
+			a.moveAccountTerminals(ctx, r.Provider, from, to)
+		})
 	}
 	h.accountsMu.Lock()
 	defer h.accountsMu.Unlock()
@@ -86,21 +136,42 @@ func (a *API) accountsRoute(ctx context.Context, r Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if r.Provider == "antigravity" && r.Action == "save-current-account" {
+		return h.saveCurrentAntigravityAccount(ctx, &c, r.Name)
+	}
 	i := slices.IndexFunc(c.Accounts, func(v accounts.Account) bool { return v.Provider == r.Provider && v.ID == r.ID })
 	switch r.Action {
 	case "", "list":
+		if r.Provider == "antigravity" {
+			p, ok := h.antigravityProvider()
+			if ok {
+				h.enrichAntigravityAccountEmails(ctx, p, &c)
+			}
+		}
 		return c, nil
 	case "add":
 		_, err = h.addAccount(&c, r.Provider, r.Name)
 		return c, err
 	case "select":
+		previousAccount := c.Active[r.Provider]
 		if r.ID != "" && i < 0 {
 			return nil, errors.New("Unknown account")
 		}
+		var rollbackNative func() error
+		if r.Provider == "antigravity" && r.ID != previousAccount {
+			rollbackNative, err = h.selectAntigravityNativeAccount(ctx, &c, r.ID)
+			if err != nil {
+				return nil, err
+			}
+		}
 		c.Active[r.Provider] = r.ID
 		if err := h.saveAccountCatalog(c); err != nil {
+			if rollbackNative != nil {
+				return nil, errors.Join(err, rollbackNative())
+			}
 			return nil, err
 		}
+		a.moveAccountTerminals(ctx, r.Provider, previousAccount, r.ID)
 		busy := h.pool.ReleaseOffAccount(r.Provider, r.ID)
 		h.retriggerAccountRetries(r.Provider)
 		return map[string]any{"accounts": c.Accounts, "active": c.Active, "busyThreads": busy}, nil
@@ -139,18 +210,84 @@ func (h *Harness) saveAccountCatalog(c accounts.Catalog) error {
 }
 
 func (h *Harness) publishLimits(key string) {
+	h.publishProviderUsage(key, false)
+}
+
+func (h *Harness) publishProviderUsage(key string, authChanged bool) {
 	if windows := h.limits.Get(key); len(windows) > 0 {
 		if err := h.db.RecordUsageWindows(key, windows, time.Now()); err != nil {
 			log.Print(err)
 		}
 	}
-	_ = h.db.TerminalEvent("usage.updated", map[string]string{"scope": "provider", "key": key})
+	_ = h.db.TerminalEvent("usage.updated", map[string]any{"scope": "provider", "key": key, "authChanged": authChanged})
 }
 func (h *Harness) cacheLimits(key string, windows []usage.Window) {
 	if len(windows) > 0 && h.limits.Put(key, windows) {
 		h.publishLimits(key)
 	}
 }
+
+func (h *Harness) refreshAntigravityUsage(ctx context.Context, force bool) error {
+	h.antigravityUsageMu.Lock()
+	defer h.antigravityUsageMu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	c, err := h.accountCatalog()
+	if err != nil {
+		return err
+	}
+	key := "antigravity:" + c.Active["antigravity"]
+	interval := 5 * time.Minute
+	if force {
+		interval = 0
+	}
+	if !h.limits.StartPoll(key, interval) {
+		return nil
+	}
+	p, ok := h.antigravityProvider()
+	if !ok {
+		return errors.New("Antigravity is not configured")
+	}
+	path, err := h.agentExecutable(p)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, path, "usage", "--json")
+	cmd.Env, _, err = c.Environment(h.store.Dir, "antigravity", h.providerCLIEnvironment(p, path))
+	if err != nil {
+		return err
+	}
+	cmd.WaitDelay = time.Second
+	output := limitedBuffer{limit: 512 * 1024}
+	diagnostics := limitedBuffer{limit: 64 * 1024}
+	cmd.Stdout, cmd.Stderr = &output, &diagnostics
+	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		detail := strings.ToLower(diagnostics.data.String() + "\n" + output.data.String())
+		if strings.Contains(detail, "sign in") || strings.Contains(detail, "authentication required") {
+			if h.limits.RequireSignIn(key) {
+				h.publishProviderUsage(key, true)
+			}
+			return nil
+		}
+		return errors.New("Could not read quota with agy usage --json")
+	}
+	windows, err := usage.ParseAntigravity(output.data.Bytes())
+	if err != nil {
+		return err
+	}
+	_, _, _, wasSignedOut := h.limits.Snapshot(key)
+	if h.limits.Put(key, windows) {
+		h.publishProviderUsage(key, wasSignedOut)
+	}
+	return nil
+}
+
 func (a *API) readUsage(ctx context.Context, r Request) (any, error) {
 	h := a.Harness
 	if r.Provider == "codex" && (r.Action == "refresh" || r.Action == "poll") {
@@ -166,62 +303,33 @@ func (a *API) readUsage(ctx context.Context, r Request) (any, error) {
 	if r.Provider == "claude" {
 		interval = 15 * time.Minute
 	}
-	refresh := r.Action == "refresh" || r.Action == "poll" && h.limits.StartPoll(key, interval)
+	refresh := r.Action == "refresh" || r.Action == "poll" && (r.Provider == "antigravity" || h.limits.StartPoll(key, interval))
 	if refresh && r.Provider == "antigravity" {
-		p, ok := h.antigravityProvider()
-		if !ok {
-			return nil, errors.New("Antigravity is not configured")
-		}
-		path, err := h.agentExecutable(p)
-		if err != nil {
+		if err := h.refreshAntigravityUsage(ctx, r.Action == "refresh"); err != nil {
 			return nil, err
-		}
-		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, path, "usage", "--json")
-		cmd.Env, _, err = c.Environment(h.store.Dir, "antigravity", h.providerCLIEnvironment(p, path))
-		if err != nil {
-			return nil, err
-		}
-		cmd.WaitDelay = time.Second
-		output := limitedBuffer{limit: 512 * 1024}
-		diagnostics := limitedBuffer{limit: 64 * 1024}
-		cmd.Stdout, cmd.Stderr = &output, &diagnostics
-		err = cmd.Run()
-		if err != nil {
-			if strings.Contains(strings.ToLower(diagnostics.data.String()), "sign in") {
-				if h.limits.Put(key, nil) {
-					h.publishLimits(key)
-				}
-				return nil, errors.New("Sign in to Antigravity to read usage")
-			}
-			return nil, errors.New("Could not read quota with agy usage --json")
-		}
-		windows, err := usage.ParseAntigravity(output.data.Bytes())
-		if err != nil {
-			return nil, err
-		}
-		if h.limits.Put(key, windows) {
-			h.publishLimits(key)
 		}
 	}
 	if refresh && r.Provider == "codex" {
-		ctx, cancel := context.WithTimeout(ctx, 7*time.Second)
-		defer cancel()
-		raw, found, err := h.pool.ReadLimits(ctx, c.Active["codex"])
+		probeCtx, cancel := context.WithTimeout(ctx, 7*time.Second)
+		path, env, cliErr := h.codexUsageCLI(c)
+		raw, found, err := h.pool.ReadLimits(probeCtx, c.Active["codex"])
 		if !found {
-			if path, env, e := h.codexUsageCLI(c); e == nil {
-				raw, err = provider.ProbeCodex(ctx, path, env)
+			if cliErr == nil {
+				raw, err = provider.ProbeCodex(probeCtx, path, env)
 			} else {
-				err = e
+				err = cliErr
 			}
 		}
+		cancel()
 		if err == nil {
-			if h.limits.PutCodex(key, raw) {
+			creditCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+			credits := provider.ReadCodexResetCredits(creditCtx, env, raw)
+			cancel()
+			if h.limits.PutCodex(key, raw, credits) {
 				h.publishLimits(key)
 			}
 		} else {
-			if strings.Contains(err.Error(), "authentication required") && h.limits.PutCodex(key, nil) {
+			if strings.Contains(err.Error(), "authentication required") && h.limits.PutCodex(key, nil, nil) {
 				h.publishLimits(key)
 			}
 			return nil, err
@@ -252,12 +360,15 @@ func (a *API) readUsage(ctx context.Context, r Request) (any, error) {
 }
 
 func (h *Harness) usageSnapshot(kind string, c accounts.Catalog) map[string]any {
-	windows, updatedAt, credits := h.limits.Snapshot(kind + ":" + c.Active[kind])
+	windows, updatedAt, credits, signInRequired := h.limits.Snapshot(kind + ":" + c.Active[kind])
 	plan := ""
 	if len(windows) > 0 {
 		plan = windows[0].Plan
 	}
 	result := map[string]any{"windows": windows, "updatedAt": updatedAt, "plan": plan, "account": c.Active[kind], "accounts": c.Accounts}
+	if signInRequired {
+		result["signInRequired"] = true
+	}
 	if credits != nil {
 		result["resetCredits"] = credits
 	}

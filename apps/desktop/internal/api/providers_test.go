@@ -81,10 +81,12 @@ exec sleep 5
 	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
 		t.Fatal(err)
 	}
-	h := NewHarness(&Store{Dir: t.TempDir()})
-	defer h.Close()
+	dir := t.TempDir()
+	h := NewHarness(&Store{Dir: dir})
+	t.Cleanup(func() { h.Close() })
+	req := AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex CLI", Kind: "codex", Binary: binary}}}
 	start := time.Now()
-	result, err := h.Models(context.Background(), AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex CLI", Kind: "codex", Binary: binary}}})
+	result, err := h.Models(context.Background(), req)
 	if err != nil || !result.OK || result.Executable != binary || !reflect.DeepEqual(result.Models, []string{"gpt-a", "gpt-b"}) || time.Since(start) > time.Second {
 		t.Fatalf("%+v %v elapsed %v", result, err, time.Since(start))
 	}
@@ -95,6 +97,21 @@ exec sleep 5
 		len(result.ModelOptions) != 2 || result.ModelOptions["gpt-a"].DisplayName != "GPT-A" || result.ModelOptions["gpt-a"].Description != "A test model." || result.ModelOptions["gpt-a"].SupportedReasoningEfforts[0].Effort != "xhigh" {
 		t.Fatalf("unexpected model controls: %+v", result)
 	}
+	h.Close()
+	if err := os.Remove(binary); err != nil {
+		t.Fatal(err)
+	}
+	h = NewHarness(&Store{Dir: dir})
+	cached, err := h.Models(context.Background(), req)
+	if err != nil || cached.OK || !reflect.DeepEqual(cached.ModelOptions, result.ModelOptions) || cached.ConfiguredServiceTier != "priority" || !reflect.DeepEqual(cached.Models, result.Models) {
+		t.Fatalf("unavailable CLI after restart: %+v %v", cached, err)
+	}
+	req.Cwd = t.TempDir()
+	separate, err := h.Models(context.Background(), req)
+	if err != nil || len(separate.Models) != 0 {
+		t.Fatalf("unexpected workspace catalog: %+v %v", separate, err)
+	}
+
 }
 
 func TestLoadClaudeModelsFallsBackToInitializeWithoutPrompt(t *testing.T) {
@@ -118,6 +135,56 @@ exec sleep 5
 	result, err := h.Models(context.Background(), AgentRequest{Providers: []Provider{{ID: "claude", Name: "Claude Code", Kind: "claude", Binary: binary}}})
 	if err != nil || !result.OK || result.Executable != binary || !reflect.DeepEqual(result.Models, []string{"claude-opus-current", "claude-sonnet-current"}) || time.Since(start) > time.Second {
 		t.Fatalf("%+v %v elapsed %v", result, err, time.Since(start))
+	}
+}
+
+func TestAntigravityModelCatalogRestoresAfterLogout(t *testing.T) {
+	dir := t.TempDir()
+	binary := filepath.Join(dir, "agy")
+	marker := filepath.Join(dir, "models-available")
+	script := "#!/bin/sh\n" +
+		"if [ \"$1\" = acp ]; then exit 1; fi\n" +
+		"if [ \"$1\" = models ]; then if [ -f \"$MODEL_MARKER\" ]; then printf 'gemini-4-neon\\tGemini 4 Neon\\n'; fi; exit 0; fi\n" +
+		"exit 2\n"
+	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	config := fmt.Sprintf(`[{"id":"antigravity","name":"Antigravity","kind":"acp","binary":%q,"args":["acp"],"env":{"MODEL_MARKER":%q}}]`, binary, marker)
+	if err := os.WriteFile(filepath.Join(dir, "agent-providers.json"), []byte(config), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h := NewHarness(&Store{Dir: dir})
+	defer h.Close()
+	catalog, err := h.accountCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	account, err := catalog.Add(dir, "antigravity", "Saved", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog.Active["antigravity"] = account.ID
+	if err := h.saveAccountCatalog(catalog); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(marker, []byte("models"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	req := AgentRequest{Providers: []Provider{{ID: "antigravity", Name: "Antigravity", Kind: "acp", Binary: binary}}}
+	first, err := h.Models(context.Background(), req)
+	if err != nil || !reflect.DeepEqual(first.Models, []string{"gemini-4-neon"}) {
+		t.Fatalf("initial Antigravity models: %+v %v", first, err)
+	}
+	if err := os.Remove(marker); err != nil {
+		t.Fatal(err)
+	}
+	catalog.Active["antigravity"] = ""
+	if err := h.saveAccountCatalog(catalog); err != nil {
+		t.Fatal(err)
+	}
+	loggedOut, err := h.Models(context.Background(), req)
+	if err != nil || !reflect.DeepEqual(loggedOut.Models, first.Models) {
+		t.Fatalf("model catalog after logout: %+v %v", loggedOut, err)
 	}
 }
 

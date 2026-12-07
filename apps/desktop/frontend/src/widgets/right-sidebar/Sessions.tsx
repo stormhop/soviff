@@ -484,10 +484,13 @@ export function Sessions({ ws }: { ws: string }) {
   const { refresh, refreshing } = useRefresh(() => Promise.all([chats.refetch(), agents.refetch()]), chats.isFetching || agents.isFetching);
   return (
     <>
-      <div className="shrink-0 border-b border-sidebar-border px-2.5 py-2">
+      <div className="@container/sessions-header shrink-0 border-b border-sidebar-border px-2.5 py-2">
         <div className="flex items-center gap-1.5">
           <div className="min-w-0 flex-1">
-            <div className="truncate text-xs font-semibold text-foreground">{msg("Agent Session History")}</div>
+            <div className="truncate text-xs font-semibold text-foreground">
+              <span className="hidden @[320px]/sessions-header:inline">{msg("Agent Session History")}</span>
+              <span className="@[320px]/sessions-header:hidden">{msg("Agents")}</span>
+            </div>
             <div className="truncate text-[11px] text-muted-foreground">
               {query || chats.isSuccess || agents.isSuccess ? msg("Indexed history") : msg("Resume past sessions")}
             </div>
@@ -498,11 +501,11 @@ export function Sessions({ ws }: { ws: string }) {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-6 max-w-24 shrink-0 gap-1 px-1.5 text-[11px] font-medium text-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                  className="h-6 max-w-24 shrink-0 gap-1 px-1.5 text-[11px] font-medium text-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground @max-[290px]/sessions-header:max-w-[72px] @max-[260px]/sessions-header:w-6 @max-[260px]/sessions-header:max-w-6 @max-[260px]/sessions-header:gap-0 @max-[260px]/sessions-header:px-0"
                   aria-label={msg("Session History host: Local")}
                 >
                   <Server className="size-3 shrink-0" />
-                  <span className="min-w-0 truncate">{msg("Local")}</span>
+                  <span className="min-w-0 truncate @max-[260px]/sessions-header:hidden">{msg("Local")}</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" sideOffset={6} className="w-44">

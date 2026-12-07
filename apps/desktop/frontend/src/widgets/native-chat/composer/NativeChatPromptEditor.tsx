@@ -5,6 +5,7 @@ import { EditorContent, Node, ReactNodeViewRenderer, useEditor, type JSONContent
 import StarterKit from "@tiptap/starter-kit";
 import { promptTokens } from "./model/file-references";
 import { NativeChatFileReferencePill } from "./NativeChatFileReferencePill";
+import { NativeChatImageReferencePill } from "./NativeChatImageReferencePill";
 import { NativeChatSkillPill } from "./NativeChatSkillPill";
 
 import { NativeChatHardBreakParagraphs } from "./native-chat-hard-break-paragraphs";
@@ -26,6 +27,13 @@ const extensions = [
     addNodeView: () => ReactNodeViewRenderer(NativeChatFileReferencePill),
   }),
   Node.create({
+    name: "imageReference", group: "inline", inline: true, atom: true, selectable: true,
+    addAttributes: () => ({ token: { default: "" } }),
+    renderHTML: ({ node }) => ["span", { "data-native-chat-image-reference": node.attrs.token }],
+    renderText: ({ node }) => node.attrs.token,
+    addNodeView: () => ReactNodeViewRenderer(NativeChatImageReferencePill),
+  }),
+  Node.create({
     name: "skill", group: "inline", inline: true, atom: true,
     addAttributes: () => ({ token: { default: "" } }),
     renderHTML: ({ node }) => ["span", { "data-skill": node.attrs.token }, node.attrs.token],
@@ -34,18 +42,25 @@ const extensions = [
   }),
 ];
 
-function documentFor(value: string, skills: readonly string[], files: ReadonlyMap<string,string>): JSONContent {
+function documentFor(
+  value: string,
+  skills: readonly string[],
+  files: ReadonlyMap<string, string>,
+  images: ReadonlySet<string>,
+): JSONContent {
   return { type: "doc", content: value.split("\n").map(line => ({
     type: "paragraph",
     content: promptTokens(line).map(text =>
       files.has(text) ? { type: "fileReference", attrs: {token:text, path:files.get(text)} } :
+      images.has(text) ? { type: "imageReference", attrs: { token: text } } :
       skills.includes(text) ? { type: "skill", attrs: { token: text } } : { type: "text", text }),
   })) };
 }
 
-export function NativeChatPromptEditor({ value, onChange, disabled, inputRef, insertTextRef, skills, files, promptSuggestion, onAcceptSuggestion }: {
+export function NativeChatPromptEditor({ value, onChange, disabled, inputRef, insertTextRef, skills, files, images, promptSuggestion, onAcceptSuggestion }: {
   value: string; onChange: (value: string) => void; disabled: boolean;
   inputRef: RefObject<HTMLElement | null>; skills: readonly string[]; files: ReadonlyMap<string,string>;
+  images: ReadonlySet<string>;
   insertTextRef?: RefObject<((text: string) => boolean) | null>;
   promptSuggestion?: string;
   onAcceptSuggestion?: () => void;
@@ -57,7 +72,7 @@ export function NativeChatPromptEditor({ value, onChange, disabled, inputRef, in
   useLayoutEffect(() => { change.current = onChange; }, [onChange]);
   const editor = useEditor({
     extensions,
-    content: documentFor(value, skills, files),
+    content: documentFor(value, skills, files, images),
     editable: !disabled,
     enableInputRules: false,
     enablePasteRules: false,
@@ -90,13 +105,13 @@ export function NativeChatPromptEditor({ value, onChange, disabled, inputRef, in
   useLayoutEffect(() => {
     if (!editor || editor.view.composing) return;
     if (editor.getText({ blockSeparator: "\n" }) === value) {
-      const expected = documentFor(value, skills, files);
+      const expected = documentFor(value, skills, files, images);
       if (editor.state.doc.eq(editor.schema.nodeFromJSON(expected))) return;
-      if (!skills.some(token => value.includes(token)) && files.size === 0) return;
+      if (!skills.some(token => value.includes(token)) && files.size === 0 && images.size === 0) return;
     }
-    editor.commands.setContent(documentFor(value, skills, files), { emitUpdate: false });
+    editor.commands.setContent(documentFor(value, skills, files, images), { emitUpdate: false });
     editor.commands.setTextSelection(editor.state.doc.content.size - 1);
-  }, [editor, value, skills, files]);
+  }, [editor, value, skills, files, images]);
   return <div className="relative">
     {!value && (
       <div
