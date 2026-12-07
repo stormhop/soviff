@@ -1,10 +1,14 @@
 import type {
+  JiraConnectionStatus,
+  JiraCreateField,
   JiraCreateFieldAllowedValue,
   JiraIssue,
   JiraProjectStatusOrder,
   JiraSortColumn,
   JiraSortDirection,
   JiraStatus,
+  JiraTransition,
+  JiraUser,
 } from "./types";
 
 export type JiraListColumnId =
@@ -45,6 +49,41 @@ export const JIRA_LIST_COLUMNS: readonly JiraListColumn[] = [
 const COLUMNS_STORAGE_KEY = "hunklo.jira.list-columns.v1";
 const PROJECT_STORAGE_KEY = "hunklo.jira.selected-project.v1";
 const VIEW_MODE_STORAGE_KEY = "hunklo.jira.view-mode.v1";
+const SAVED_PRESETS_STORAGE_KEY = "hunklo.jira.saved-presets.v1";
+
+export type JiraSavedPreset = {
+  id: string;
+  name: string;
+  projectKey: string;
+  filter: string;
+  statuses: string[];
+  currentSprint: boolean;
+  query: string;
+  favouriteFilterId: string;
+};
+
+export function loadSavedJiraPresets(): JiraSavedPreset[] {
+  try {
+    const raw = localStorage.getItem(SAVED_PRESETS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (p): p is JiraSavedPreset =>
+        Boolean(p && typeof p === "object" && typeof p.id === "string" && typeof p.name === "string"),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveSavedJiraPresets(presets: readonly JiraSavedPreset[]) {
+  try {
+    localStorage.setItem(SAVED_PRESETS_STORAGE_KEY, JSON.stringify(presets));
+  } catch {
+    return;
+  }
+}
 
 export function defaultJiraListColumnIds(): Set<JiraListColumnId> {
   return new Set(JIRA_LIST_COLUMNS.filter((c) => c.defaultVisible).map((c) => c.id));
@@ -119,25 +158,25 @@ export function jiraStatusTone(status?: JiraStatus): {
   const key = (status?.categoryKey || "").toLowerCase();
   if (key === "done") {
     return {
-      bg: "bg-emerald-500/12",
-      text: "text-emerald-600 dark:text-emerald-400",
+      bg: "bg-emerald-500/10",
+      text: "text-emerald-700 dark:text-emerald-200",
       dot: "bg-emerald-500",
-      border: "border-emerald-500/25",
+      border: "border-emerald-500/30",
     };
   }
   if (key === "indeterminate") {
     return {
-      bg: "bg-blue-500/12",
-      text: "text-blue-600 dark:text-blue-400",
-      dot: "bg-blue-500",
-      border: "border-blue-500/25",
+      bg: "bg-sky-500/10",
+      text: "text-sky-700 dark:text-sky-200",
+      dot: "bg-sky-500",
+      border: "border-sky-500/30",
     };
   }
   return {
-    bg: "bg-muted/70",
+    bg: "bg-muted/40",
     text: "text-muted-foreground",
     dot: "bg-muted-foreground/70",
-    border: "border-border",
+    border: "border-border/50",
   };
 }
 
@@ -152,19 +191,67 @@ export function formatJiraEstimate(seconds?: number): string {
   return `${minutes}m`;
 }
 
-export function formatRelativeDate(iso?: string): string {
+export function formatRelativeDate(iso?: string, locale?: string): string {
   if (!iso) return "—";
   const ts = Date.parse(iso);
   if (Number.isNaN(ts)) return iso.slice(0, 10);
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 60) return "just now";
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 14) return `${diffDay}d ago`;
-  return iso.slice(0, 10);
+  const resolvedLocale =
+    locale ||
+    (typeof document !== "undefined" && document.documentElement.lang) ||
+    (typeof navigator !== "undefined" && navigator.language) ||
+    "en";
+  try {
+    const rtf = new Intl.RelativeTimeFormat(resolvedLocale, { numeric: "auto" });
+    if (diffSec < 60) return rtf.format(0, "second");
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return rtf.format(-diffMin, "minute");
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return rtf.format(-diffHr, "hour");
+    const diffDay = Math.floor(diffHr / 24);
+    if (diffDay < 60) return rtf.format(-diffDay, "day");
+    const diffMonth = Math.floor(diffDay / 30);
+    if (diffMonth < 12) return rtf.format(-diffMonth, "month");
+    return iso.slice(0, 10);
+  } catch {
+    if (diffSec < 60) return "just now";
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr}h ago`;
+    const diffDay = Math.floor(diffHr / 24);
+    if (diffDay < 60) return `${diffDay}d ago`;
+    return iso.slice(0, 10);
+  }
+}
+
+export function issueMatchesWorkspace(
+  issue: Pick<JiraIssue, "key" | "url">,
+  workspaces: ReadonlyArray<{
+    isArchived?: boolean;
+    branch?: string;
+    linkedItems?: ReadonlyArray<{ url?: string; identifier?: string }>;
+  }>,
+): boolean {
+  const keyLower = issue.key.toLowerCase();
+  const urlLower = (issue.url || "").toLowerCase();
+  for (const ws of workspaces) {
+    if (ws.isArchived) continue;
+    if (ws.branch && ws.branch.toLowerCase().includes(keyLower)) {
+      return true;
+    }
+    if (ws.linkedItems) {
+      for (const item of ws.linkedItems) {
+        if (item.identifier && item.identifier.toLowerCase() === keyLower) {
+          return true;
+        }
+        if (urlLower && item.url && item.url.toLowerCase() === urlLower) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 export function sortJiraIssues(
@@ -294,4 +381,76 @@ export function allowedValueOptions(values: readonly JiraCreateFieldAllowedValue
     options.push({ value, label: av.name || av.value || av.id || "" });
   }
   return options;
+}
+
+export function buildJiraBranchName(issue: Pick<JiraIssue, "key" | "title">): string {
+  const slug = issue.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 52)
+    .replace(/-+$/, "");
+  return `${issue.key.toLowerCase()}${slug ? `-${slug}` : ""}`;
+}
+
+export function buildJiraIssuePrompt(issue: Pick<JiraIssue, "key" | "title" | "url" | "description">): string {
+  const description = issue.description?.trim();
+  return `Complete Jira issue ${issue.key}: ${issue.title}\n\n${issue.url}${description ? `\n\n${description}` : ""}`;
+}
+
+export function parseJiraLabels(draft: string): string[] {
+  return draft
+    .split(",")
+    .map((label) => label.trim())
+    .filter(Boolean);
+}
+
+export function jiraSelfUser(
+  status: JiraConnectionStatus | undefined,
+  siteId?: string,
+): JiraUser | null {
+  if (!status?.connected) return null;
+  const site =
+    status.sites.find((s) => s.id === (siteId || status.activeSiteId)) ??
+    (status.sites.length === 1 ? status.sites[0] : undefined);
+  if (!site?.accountId) return null;
+  return { accountId: site.accountId, displayName: site.displayName || site.email };
+}
+
+export type JiraTransitionRequirement =
+  | { kind: "none" }
+  | { kind: "form"; fields: JiraCreateField[] }
+  | { kind: "unsupported"; fields: JiraCreateField[] };
+
+export function classifyJiraTransition(transition: JiraTransition): JiraTransitionRequirement {
+  const required = (transition.fields ?? []).filter((f) => f.required);
+  if (required.length === 0) return { kind: "none" };
+  const unsupported = required.filter((f) => !f.allowedValues || f.allowedValues.length === 0);
+  if (unsupported.length > 0) return { kind: "unsupported", fields: unsupported };
+  return { kind: "form", fields: required };
+}
+
+export function jiraTransitionFieldValue(
+  field: JiraCreateField,
+  selected: string,
+): Record<string, string> | null {
+  const match = (field.allowedValues ?? []).find(
+    (av) => av.id === selected || av.value === selected || av.name === selected,
+  );
+  if (!match) return null;
+  if (match.id) return { id: match.id };
+  if (match.value) return { value: match.value };
+  return match.name ? { name: match.name } : null;
+}
+
+const LIST_GRID_GAP_PX = 12;
+const LIST_ROW_PADDING_PX = 32;
+const LIST_ACTION_WIDTH_PX = 118;
+
+export function jiraListMinWidth(columns: readonly Pick<JiraListColumn, "width">[]): number {
+  const columnsWidth = columns.reduce((sum, column) => {
+    const match = column.width.match(/(\d+)px/);
+    return sum + (match ? Number(match[1]) : 0);
+  }, 0);
+  return columnsWidth + LIST_ACTION_WIDTH_PX + columns.length * LIST_GRID_GAP_PX + LIST_ROW_PADDING_PX;
 }

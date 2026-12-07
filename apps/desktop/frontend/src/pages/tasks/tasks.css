@@ -99,6 +99,10 @@
   font-size: 0.875rem;
   color: var(--muted-foreground);
 }
+.task-page-step:disabled {
+  pointer-events: none;
+  opacity: 0.4;
+}
 .task-page-step:hover:enabled {
   color: var(--foreground);
   background: var(--muted);

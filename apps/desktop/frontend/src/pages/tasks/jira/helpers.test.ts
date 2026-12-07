@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
   allowedValueOptions,
+  buildJiraBranchName,
+  buildJiraIssuePrompt,
+  classifyJiraTransition,
   formatJiraEstimate,
+  formatRelativeDate,
   groupIssuesForBoard,
+  issueMatchesWorkspace,
+  jiraListMinWidth,
+  jiraSelfUser,
   jiraStatusTone,
+  jiraTransitionFieldValue,
+  loadSavedJiraPresets,
+  parseJiraLabels,
+  saveSavedJiraPresets,
   sortJiraIssues,
 } from "./helpers";
 import type { JiraIssue } from "./types";
@@ -39,7 +50,7 @@ describe("Jira helpers", () => {
 
   it("maps status categories to semantic tones", () => {
     expect(jiraStatusTone({ id: "1", name: "Done", categoryKey: "done", categoryName: "Done" }).dot).toContain("emerald");
-    expect(jiraStatusTone({ id: "2", name: "In Progress", categoryKey: "indeterminate", categoryName: "In Progress" }).dot).toContain("blue");
+    expect(jiraStatusTone({ id: "2", name: "In Progress", categoryKey: "indeterminate", categoryName: "In Progress" }).dot).toContain("sky");
     expect(jiraStatusTone({ id: "3", name: "To Do", categoryKey: "new", categoryName: "To Do" }).dot).toContain("muted");
   });
 
@@ -92,5 +103,138 @@ describe("allowedValueOptions", () => {
       { value: "web", label: "Web" },
       { value: "Mobile", label: "Mobile" },
     ]);
+  });
+});
+
+describe("formatRelativeDate", () => {
+  it("formats recent timestamps in Russian and English locales", () => {
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000 - 1000).toISOString();
+    expect(formatRelativeDate(twoDaysAgo, "ru")).toBe("позавчера");
+    expect(formatRelativeDate(twoDaysAgo, "en")).toBe("2 days ago");
+    expect(formatRelativeDate(undefined)).toBe("—");
+  });
+});
+
+describe("issueMatchesWorkspace", () => {
+  it("matches active workspaces by branch or linked item and ignores archived ones", () => {
+    const issue = makeIssue({ key: "SUP-42" });
+    expect(
+      issueMatchesWorkspace(issue, [{ branch: "feat/sup-42-fix", isArchived: false }]),
+    ).toBe(true);
+    expect(
+      issueMatchesWorkspace(issue, [
+        { linkedItems: [{ identifier: "SUP-42" }], isArchived: false },
+      ]),
+    ).toBe(true);
+    expect(
+      issueMatchesWorkspace(issue, [
+        { linkedItems: [{ url: issue.url }], isArchived: false },
+      ]),
+    ).toBe(true);
+    expect(
+      issueMatchesWorkspace(issue, [{ branch: "sup-42", isArchived: true }]),
+    ).toBe(false);
+    expect(
+      issueMatchesWorkspace(issue, [{ branch: "main", isArchived: false }]),
+    ).toBe(false);
+  });
+});
+
+describe("saved Jira presets", () => {
+  it("persists and reloads presets from localStorage", () => {
+    const storage = new Map<string, string>();
+    const prev = globalThis.localStorage;
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (k: string) => storage.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          storage.set(k, v);
+        },
+        removeItem: (k: string) => {
+          storage.delete(k);
+        },
+      },
+    });
+    try {
+      expect(loadSavedJiraPresets()).toEqual([]);
+      const preset = {
+        id: "p1",
+        name: "My sprint",
+        projectKey: "ENG",
+        filter: "assigned",
+        statuses: ["In Progress"],
+        currentSprint: true,
+        query: "bug",
+        favouriteFilterId: "",
+      };
+      saveSavedJiraPresets([preset]);
+      expect(loadSavedJiraPresets()).toEqual([preset]);
+    } finally {
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        value: prev,
+      });
+    }
+  });
+
+  it("builds the suggested branch name and prompt from an issue", () => {
+    const issue = makeIssue({ key: "ENG-42", title: "Fix login: SSO redirect loop!", description: "  Steps  " });
+    expect(buildJiraBranchName(issue)).toBe("eng-42-fix-login-sso-redirect-loop");
+    expect(buildJiraBranchName({ key: "ENG-1", title: "Привет" })).toBe("eng-1");
+    expect(buildJiraIssuePrompt(issue)).toBe(
+      "Complete Jira issue ENG-42: Fix login: SSO redirect loop!\n\nhttps://acme.atlassian.net/browse/ENG-42\n\nSteps",
+    );
+    expect(buildJiraIssuePrompt({ ...issue, description: "" })).toBe(
+      "Complete Jira issue ENG-42: Fix login: SSO redirect loop!\n\nhttps://acme.atlassian.net/browse/ENG-42",
+    );
+  });
+
+  it("parses comma-separated labels", () => {
+    expect(parseJiraLabels(" backend, bug ,, ")).toEqual(["backend", "bug"]);
+    expect(parseJiraLabels("")).toEqual([]);
+  });
+
+  it("finds the signed-in user for the issue site", () => {
+    const status = {
+      connected: true,
+      activeSiteId: "a",
+      sites: [
+        { id: "a", siteUrl: "", email: "a@x", displayName: "Ann", accountId: "acc-a" },
+        { id: "b", siteUrl: "", email: "b@x", displayName: "", accountId: "acc-b" },
+      ],
+    };
+    expect(jiraSelfUser(status, "b")).toEqual({ accountId: "acc-b", displayName: "b@x" });
+    expect(jiraSelfUser(status)).toEqual({ accountId: "acc-a", displayName: "Ann" });
+    expect(jiraSelfUser({ ...status, connected: false }, "a")).toBeNull();
+    expect(jiraSelfUser(undefined)).toBeNull();
+  });
+
+  it("classifies transitions by their required fields", () => {
+    const to = { id: "3", name: "Done", categoryKey: "done", categoryName: "Done" };
+    const resolution = {
+      key: "resolution",
+      name: "Resolution",
+      required: true,
+      allowedValues: [{ id: "10", name: "Fixed" }],
+    };
+    expect(classifyJiraTransition({ id: "1", name: "Done", to })).toEqual({ kind: "none" });
+    expect(classifyJiraTransition({ id: "1", name: "Done", to, fields: [resolution] })).toEqual({
+      kind: "form",
+      fields: [resolution],
+    });
+    const free = { key: "customfield_1", name: "Root cause", required: true };
+    expect(classifyJiraTransition({ id: "1", name: "Done", to, fields: [resolution, free] })).toEqual({
+      kind: "unsupported",
+      fields: [free],
+    });
+    expect(jiraTransitionFieldValue(resolution, "10")).toEqual({ id: "10" });
+    expect(jiraTransitionFieldValue(resolution, "nope")).toBeNull();
+  });
+
+  it("sizes the list to its fixed columns so long titles truncate instead of scrolling sideways", () => {
+    expect(jiraListMinWidth([{ width: "100px" }, { width: "minmax(220px, 1fr)" }, { width: "140px" }])).toBe(
+      100 + 220 + 140 + 118 + 3 * 12 + 32,
+    );
   });
 });

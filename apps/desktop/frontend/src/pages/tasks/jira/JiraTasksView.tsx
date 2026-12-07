@@ -1,38 +1,46 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
   Columns3,
-  Kanban,
   List,
+  ListFilter,
   Loader2,
   Plus,
   Search,
-  SlidersHorizontal,
+  Star,
+  Trash2,
   X,
 } from "lucide-react";
 import { Button } from "../../../shared/ui/button";
 import { SelectField } from "../../../shared/ui/select";
+import { Switch } from "../../../shared/ui/switch";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../shared/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { openNewWorkspace } from "../../../shared/commands/new-workspace";
 import { useRouterStore } from "../../../shared/router/hash-router";
+import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { cn } from "@/lib/utils";
 import { msg } from "../../../shared/i18n/use-translate";
 import { getReviewPreferences } from "../preferences";
 import { jiraApi } from "./api";
 import {
   JIRA_LIST_COLUMNS,
+  issueMatchesWorkspace,
   loadJiraListColumnIds,
+  loadSavedJiraPresets,
   loadSavedProjectKey,
   loadSavedViewMode,
   saveJiraListColumnIds,
+  saveSavedJiraPresets,
   saveSelectedProjectKey,
   saveViewMode,
   sortJiraIssues,
   type JiraListColumnId,
+  type JiraSavedPreset,
 } from "./helpers";
+import { RailPageHeader } from "../../rail-page/RailPage";
 import { JiraProjectPicker } from "./JiraProjectPicker";
 import { JiraIssueList } from "./JiraIssueList";
 import { JiraIssueBoard } from "./JiraIssueBoard";
@@ -46,8 +54,18 @@ import type {
   JiraViewMode,
 } from "./types";
 
+type JiraTabFilter = JiraIssueFilter | "has-workspace";
+
+const JIRA_TABS: readonly { id: JiraTabFilter; label: string }[] = [
+  { id: "assigned", label: "Assigned" },
+  { id: "reported", label: "Created by me" },
+  { id: "all", label: "All open" },
+  { id: "done", label: "Done" },
+  { id: "has-workspace", label: "Has workspace" },
+];
+
 interface JiraTasksViewProps {
-  headerLeft?: React.ReactNode;
+  headerScope?: React.ReactNode;
 }
 
 function startWorkspaceFromJiraIssue(issue: JiraIssue) {
@@ -62,12 +80,17 @@ function startWorkspaceFromJiraIssue(issue: JiraIssue) {
   openNewWorkspace("", issue.url, branch, context);
 }
 
-export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
+export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
   const queryClient = useQueryClient();
+  const workspacesById = useWorkspacesStore((s) => s.byId);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [siteId, setSiteId] = useState<string>("");
   const [projectKey, setProjectKey] = useState<string>(() => loadSavedProjectKey());
-  const [filter, setFilter] = useState<JiraIssueFilter>("all");
+  const [tab, setTab] = useState<JiraTabFilter>("assigned");
+  const [favouriteFilterId, setFavouriteFilterId] = useState<string>("");
+  const [savedPresets, setSavedPresets] = useState<JiraSavedPreset[]>(() => loadSavedJiraPresets());
+  const [presetName, setPresetName] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
@@ -80,11 +103,26 @@ export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
   const [sortDirection, setSortDirection] = useState<JiraSortDirection>("desc");
   const [selectedIssue, setSelectedIssue] = useState<JiraIssue | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [favouritesOpen, setFavouritesOpen] = useState(false);
+  const [savedOpen, setSavedOpen] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(searchInput.trim()), 250);
     return () => clearTimeout(timer);
   }, [searchInput]);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
+        if (createOpen || selectedIssue) return;
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [createOpen, selectedIssue]);
 
   const statusQuery = useQuery({
     queryKey: ["jira-connection-status"],
@@ -110,6 +148,16 @@ export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
 
   const projects = projectsQuery.data ?? [];
 
+  const favouriteFiltersQuery = useQuery({
+    queryKey: ["jira-favourite-filters", siteId],
+    enabled: connected,
+    staleTime: 120_000,
+    queryFn: ({ signal }) => jiraApi.listFavouriteFilters(siteId || undefined, signal),
+  });
+
+  const favouriteFilters = favouriteFiltersQuery.data ?? [];
+  const activeFavouriteFilter = favouriteFilters.find((f) => f.id === favouriteFilterId);
+
   useEffect(() => {
     if (projects.length === 0) return;
     if (projectKey && !projects.some((p) => p.key === projectKey)) {
@@ -118,12 +166,15 @@ export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
     }
   }, [projects, projectKey]);
 
+  const apiFilter: JiraIssueFilter = tab === "has-workspace" ? "all" : tab;
+
   const issuesQuery = useQuery({
     queryKey: [
       "jira-issues",
       siteId,
       projectKey,
-      filter,
+      apiFilter,
+      favouriteFilterId,
       debouncedQuery,
       selectedStatuses.join(","),
       currentSprint,
@@ -135,7 +186,8 @@ export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
         {
           siteId: siteId || undefined,
           projectKey: projectKey || undefined,
-          filter,
+          filter: apiFilter,
+          filterId: favouriteFilterId || undefined,
           query: debouncedQuery || undefined,
           statuses: selectedStatuses.length > 0 ? selectedStatuses : undefined,
           currentSprint,
@@ -152,10 +204,16 @@ export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
       jiraApi.getProjectStatusOrder(projectKey, siteId || undefined, signal),
   });
 
-  const issues = useMemo(
-    () => sortJiraIssues(issuesQuery.data ?? [], sortColumn, sortDirection),
-    [issuesQuery.data, sortColumn, sortDirection],
-  );
+  const workspaces = useMemo(() => Object.values(workspacesById), [workspacesById]);
+
+  const issues = useMemo(() => {
+    const raw = issuesQuery.data ?? [];
+    const filtered =
+      tab === "has-workspace"
+        ? raw.filter((issue) => issueMatchesWorkspace(issue, workspaces))
+        : raw;
+    return sortJiraIssues(filtered, sortColumn, sortDirection);
+  }, [issuesQuery.data, tab, workspaces, sortColumn, sortDirection]);
 
   const availableStatuses = useMemo(() => {
     const names = new Set<string>();
@@ -170,6 +228,7 @@ export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
     await Promise.all([
       statusQuery.refetch(),
       projectsQuery.refetch(),
+      favouriteFiltersQuery.refetch(),
       issuesQuery.refetch(),
     ]);
   });
@@ -211,61 +270,106 @@ export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
     void queryClient.invalidateQueries({ queryKey: ["jira-issues"] });
   }
 
+  function handleSavePreset(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = presetName.trim();
+    if (!trimmed) return;
+    const nextPreset: JiraSavedPreset = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      name: trimmed,
+      projectKey,
+      filter: tab,
+      statuses: selectedStatuses,
+      currentSprint,
+      query: searchInput.trim(),
+      favouriteFilterId,
+    };
+    const next = [nextPreset, ...savedPresets];
+    setSavedPresets(next);
+    saveSavedJiraPresets(next);
+    setPresetName("");
+  }
+
+  function handleApplyPreset(preset: JiraSavedPreset) {
+    setProjectKey(preset.projectKey);
+    saveSelectedProjectKey(preset.projectKey);
+    const validTab: JiraTabFilter = JIRA_TABS.some((t) => t.id === preset.filter)
+      ? (preset.filter as JiraTabFilter)
+      : "assigned";
+    setTab(validTab);
+    setSelectedStatuses(preset.statuses ?? []);
+    setCurrentSprint(Boolean(preset.currentSprint));
+    setSearchInput(preset.query ?? "");
+    setFavouriteFilterId(preset.favouriteFilterId ?? "");
+    setSavedOpen(false);
+  }
+
+  function handleDeletePreset(id: string) {
+    const next = savedPresets.filter((p) => p.id !== id);
+    setSavedPresets(next);
+    saveSavedJiraPresets(next);
+  }
+
+  const hasActiveFilters =
+    Boolean(searchInput) ||
+    selectedStatuses.length > 0 ||
+    currentSprint ||
+    Boolean(favouriteFilterId) ||
+    tab !== "all";
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {headerLeft}
-          {connected && sites.length > 1 && (
-            <SelectField
-              size="sm"
-              className="h-7 max-w-[180px] text-xs"
-              aria-label={msg("Jira site")}
-              value={siteId}
-              onValueChange={(value) => {
-                setSiteId(value);
-                setProjectKey("");
-                saveSelectedProjectKey("");
-              }}
-              options={[
-                { value: "all", label: msg("All Jira sites") },
-                ...sites.map((s) => ({ value: s.id, label: s.displayName })),
-              ]}
-            />
-          )}
-          {connected && (
-            <JiraProjectPicker
-              projects={projects}
-              selectedProjectKey={projectKey}
-              onSelect={handleSelectProject}
-              loading={projectsQuery.isLoading}
-            />
-          )}
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <Button
-            aria-label={msg("Refresh")}
-            size="icon-toolbar"
-            variant="ghost"
-            aria-busy={refreshing}
-            disabled={refreshing}
-            onClick={() => void refresh()}
-          >
-            <RefreshIcon busy={refreshing} size={14} />
+      <RailPageHeader
+        title={msg("Tasks")}
+        scope={
+          <>
+            {headerScope}
+            {connected && sites.length > 1 && (
+              <SelectField
+                size="xs"
+                className="max-w-[180px] min-w-0"
+                aria-label={msg("Jira site")}
+                value={siteId}
+                onValueChange={(value) => {
+                  setSiteId(value);
+                  setProjectKey("");
+                  saveSelectedProjectKey("");
+                  setFavouriteFilterId("");
+                }}
+                options={[
+                  { value: "all", label: msg("All Jira sites") },
+                  ...sites.map((s) => ({ value: s.id, label: s.displayName })),
+                ]}
+              />
+            )}
+            {connected && (
+              <JiraProjectPicker
+                projects={projects}
+                selectedProjectKey={projectKey}
+                onSelect={handleSelectProject}
+                loading={projectsQuery.isLoading}
+              />
+            )}
+          </>
+        }
+      >
+        <Button
+          aria-label={msg("Refresh")}
+          size="icon-toolbar"
+          variant="ghost"
+          aria-busy={refreshing}
+          disabled={refreshing}
+          onClick={() => void refresh()}
+        >
+          <RefreshIcon busy={refreshing} size={14} />
+        </Button>
+        {connected && projects.length > 0 && (
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="size-3.5" />
+            {msg("Create")}
           </Button>
-          {connected && projects.length > 0 && (
-            <Button
-              size="sm"
-              className="h-7 gap-1 px-2.5 text-xs"
-              onClick={() => setCreateOpen(true)}
-            >
-              <Plus className="size-3.5" />
-              {msg("New issue")}
-            </Button>
-          )}
-        </div>
-      </header>
+        )}
+      </RailPageHeader>
 
       {!statusQuery.isLoading && !connected ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center">
@@ -288,61 +392,169 @@ export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
         </div>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 px-4 py-2">
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <div className="relative flex items-center">
-                <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
-                <input
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder={msg("Search issues or key…")}
-                  aria-label={msg("Search Jira issues")}
-                  className="h-7 w-[210px] rounded-md border border-input bg-background pr-7 pl-8 text-xs outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
-                />
-                {searchInput && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4">
+            <div role="tablist" aria-label={msg("Jira issue views")} className="flex items-center gap-4">
+              {JIRA_TABS.map((item) => {
+                const active = tab === item.id && !favouriteFilterId;
+                return (
                   <button
+                    key={item.id}
                     type="button"
-                    onClick={() => setSearchInput("")}
-                    className="absolute right-2 text-muted-foreground hover:text-foreground"
-                    aria-label={msg("Clear search")}
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setTab(item.id);
+                      if (favouriteFilterId) setFavouriteFilterId("");
+                    }}
+                    className={cn(
+                      "-mb-px border-b-2 py-2.5 text-xs font-medium whitespace-nowrap transition-colors",
+                      active
+                        ? "border-foreground text-foreground"
+                        : "border-transparent text-muted-foreground hover:text-foreground",
+                    )}
                   >
-                    <X className="size-3" />
+                    {msg(item.label)}
                   </button>
-                )}
-              </div>
+                );
+              })}
+            </div>
 
-              <ToggleGroup
-                type="single"
-                size="sm"
-                value={filter}
-                onValueChange={(val) => {
-                  if (val) setFilter(val as JiraIssueFilter);
-                }}
-                className="rounded-md border border-border p-0.5"
-              >
-                <ToggleGroupItem value="all" className="h-6 px-2 text-xs">
-                  {msg("All")}
-                </ToggleGroupItem>
-                <ToggleGroupItem value="assigned" className="h-6 px-2 text-xs">
-                  {msg("Assigned")}
-                </ToggleGroupItem>
-                <ToggleGroupItem value="reported" className="h-6 px-2 text-xs">
-                  {msg("Reported")}
-                </ToggleGroupItem>
-                <ToggleGroupItem value="done" className="h-6 px-2 text-xs">
-                  {msg("Done")}
-                </ToggleGroupItem>
-              </ToggleGroup>
+            <div className="flex flex-wrap items-center gap-1.5 py-1.5">
+              <Popover open={favouritesOpen} onOpenChange={setFavouritesOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant={favouriteFilterId ? "secondary" : "ghost"}
+                    size="sm"
+                    className="h-7 gap-1.5 px-2 text-xs font-normal text-muted-foreground hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
+                  >
+                    <Star className={cn("size-3.5", favouriteFilterId && "fill-current text-amber-500")} />
+                    <span className="max-w-[140px] truncate">
+                      {activeFavouriteFilter ? activeFavouriteFilter.name : msg("Favourite filters")}
+                    </span>
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-[240px] p-1">
+                  {favouriteFilterId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFavouriteFilterId("");
+                        setFavouritesOpen(false);
+                      }}
+                      className="mb-1 flex w-full items-center gap-1.5 rounded-sm px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                    >
+                      <X className="size-3" />
+                      {msg("Clear filter")}
+                    </button>
+                  )}
+                  {favouriteFiltersQuery.isLoading ? (
+                    <div className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
+                      <Loader2 className="size-3.5 animate-spin" />
+                      {msg("Loading…")}
+                    </div>
+                  ) : favouriteFilters.length === 0 ? (
+                    <p className="px-2 py-2 text-xs text-muted-foreground">
+                      {msg("No favourite filters")}
+                    </p>
+                  ) : (
+                    favouriteFilters.map((flt) => {
+                      const active = favouriteFilterId === flt.id;
+                      return (
+                        <button
+                          key={flt.id}
+                          type="button"
+                          onClick={() => {
+                            setFavouriteFilterId(active ? "" : flt.id);
+                            setFavouritesOpen(false);
+                          }}
+                          className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent"
+                        >
+                          <Check className={cn("size-3.5 shrink-0", active ? "opacity-100" : "opacity-0")} />
+                          <span className="truncate">{flt.name}</span>
+                        </button>
+                      );
+                    })
+                  )}
+                </PopoverContent>
+              </Popover>
+
+              <Popover open={savedOpen} onOpenChange={setSavedOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 gap-1.5 px-2 text-xs font-normal text-muted-foreground hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
+                  >
+                    <ListFilter className="size-3.5" />
+                    <span>{msg("Saved filters")}</span>
+                    {savedPresets.length > 0 && (
+                      <span className="rounded-full bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">
+                        {savedPresets.length}
+                      </span>
+                    )}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-[260px] p-2">
+                  <form onSubmit={handleSavePreset} className="mb-2 flex items-center gap-1.5">
+                    <input
+                      value={presetName}
+                      onChange={(e) => setPresetName(e.target.value)}
+                      placeholder={msg("Filter name…")}
+                      aria-label={msg("Filter name…")}
+                      className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
+                    />
+                    <Button
+                      type="submit"
+                      size="sm"
+                      variant="secondary"
+                      disabled={!presetName.trim()}
+                      className="h-7 shrink-0 px-2 text-xs"
+                    >
+                      {msg("Save")}
+                    </Button>
+                  </form>
+                  {savedPresets.length === 0 ? (
+                    <p className="px-1 py-1.5 text-xs text-muted-foreground">
+                      {msg("No saved filters")}
+                    </p>
+                  ) : (
+                    <div className="max-h-[220px] space-y-0.5 overflow-y-auto">
+                      {savedPresets.map((preset) => (
+                        <div
+                          key={preset.id}
+                          className="group flex items-center justify-between gap-1 rounded-sm hover:bg-accent"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => handleApplyPreset(preset)}
+                            className="min-w-0 flex-1 truncate px-2 py-1.5 text-left text-xs"
+                          >
+                            {preset.name}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePreset(preset.id)}
+                            aria-label={msg("Delete")}
+                            className="mr-1 rounded p-1 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-destructive"
+                          >
+                            <Trash2 className="size-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </PopoverContent>
+              </Popover>
 
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
-                    variant={selectedStatuses.length > 0 ? "secondary" : "outline"}
+                    variant={selectedStatuses.length > 0 ? "secondary" : "ghost"}
                     size="sm"
-                    className="h-7 gap-1.5 px-2.5 text-xs font-normal"
+                    className="h-7 gap-1.5 px-2 text-xs font-normal text-muted-foreground hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
                   >
-                    <SlidersHorizontal className="size-3" />
-                    {msg("Status")}
+                    <ListFilter className="size-3.5" />
+                    <span>{msg("Filters")}</span>
                     {selectedStatuses.length > 0 && (
                       <span className="rounded-full bg-primary/15 px-1.5 font-mono text-[10px] text-primary">
                         {selectedStatuses.length}
@@ -350,7 +562,10 @@ export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
                     )}
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent align="start" className="w-[210px] p-1">
+                <PopoverContent align="end" className="w-[220px] p-1">
+                  <div className="px-2 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                    {msg("Status")}
+                  </div>
                   {selectedStatuses.length > 0 && (
                     <button
                       type="button"
@@ -361,7 +576,7 @@ export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
                     </button>
                   )}
                   {availableStatuses.length === 0 ? (
-                    <p className="px-2 py-2 text-xs text-muted-foreground">
+                    <p className="px-2 py-1.5 text-xs text-muted-foreground">
                       {msg("No statuses loaded")}
                     </p>
                   ) : (
@@ -378,56 +593,81 @@ export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
                           }
                           className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent"
                         >
-                          <Check className={cn("size-3.5", active ? "opacity-100" : "opacity-0")} />
+                          <Check className={cn("size-3.5 shrink-0", active ? "opacity-100" : "opacity-0")} />
                           <span className="truncate">{st}</span>
                         </button>
                       );
                     })
                   )}
+
+                  {viewMode === "list" && (
+                    <>
+                      <div className="my-1 border-t border-border" />
+                      <div className="px-2 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                        {msg("Columns")}
+                      </div>
+                      {JIRA_LIST_COLUMNS.filter((c) => !c.locked).map((col) => {
+                        const checked = visibleColumns.has(col.id);
+                        return (
+                          <button
+                            key={col.id}
+                            type="button"
+                            onClick={() => handleToggleColumn(col.id)}
+                            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent"
+                          >
+                            <Check className={cn("size-3.5 shrink-0", checked ? "opacity-100" : "opacity-0")} />
+                            <span>{msg(col.label)}</span>
+                          </button>
+                        );
+                      })}
+                    </>
+                  )}
                 </PopoverContent>
               </Popover>
 
-              <Button
-                variant={currentSprint ? "secondary" : "outline"}
-                size="sm"
-                className="h-7 px-2.5 text-xs font-normal"
-                onClick={() => setCurrentSprint((v) => !v)}
-              >
-                {msg("Current sprint")}
-              </Button>
+              <div className="relative flex items-center">
+                <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
+                <input
+                  ref={searchInputRef}
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder={msg("Search issues…")}
+                  aria-label={msg("Search Jira issues")}
+                  className="h-7 w-[195px] rounded-md border border-input bg-background pr-9 pl-8 text-xs outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
+                />
+                {searchInput ? (
+                  <button
+                    type="button"
+                    onClick={() => setSearchInput("")}
+                    className="absolute right-2 text-muted-foreground hover:text-foreground"
+                    aria-label={msg("Clear search")}
+                  >
+                    <X className="size-3" />
+                  </button>
+                ) : (
+                  <kbd className="pointer-events-none absolute right-1.5 rounded border border-border bg-muted/60 px-1 py-0.5 font-sans text-[10px] leading-none text-muted-foreground">
+                    ⌘F
+                  </kbd>
+                )}
+              </div>
             </div>
+          </div>
 
-            <div className="flex items-center gap-1.5">
-              {viewMode === "list" && (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7 gap-1.5 px-2.5 text-xs font-normal"
-                    >
-                      <Columns3 className="size-3.5" />
-                      {msg("Columns")}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="end" className="w-[190px] p-1">
-                    {JIRA_LIST_COLUMNS.filter((c) => !c.locked).map((col) => {
-                      const checked = visibleColumns.has(col.id);
-                      return (
-                        <button
-                          key={col.id}
-                          type="button"
-                          onClick={() => handleToggleColumn(col.id)}
-                          className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent"
-                        >
-                          <Check className={cn("size-3.5", checked ? "opacity-100" : "opacity-0")} />
-                          <span>{msg(col.label)}</span>
-                        </button>
-                      );
-                    })}
-                  </PopoverContent>
-                </Popover>
-              )}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 bg-muted/20 px-4 py-1.5">
+            <span className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
+              {msg("Jira issues")}
+            </span>
+
+            <div className="flex items-center gap-4">
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground select-none hover:text-foreground">
+                <Switch
+                  size="compact"
+                  checked={currentSprint}
+                  onCheckedChange={setCurrentSprint}
+                  aria-label={msg("Current sprint")}
+                />
+                <span>{msg("Current sprint")}</span>
+              </label>
 
               <ToggleGroup
                 type="single"
@@ -436,16 +676,22 @@ export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
                 onValueChange={(val) => {
                   if (val === "list" || val === "board") handleViewModeChange(val);
                 }}
-                className="rounded-md border border-border p-0.5"
+                className="rounded-md border border-border bg-background/60 p-0.5"
               >
-                <ToggleGroupItem value="list" aria-label={msg("List view")} className="h-6 px-2">
+                <ToggleGroupItem value="list" className="h-6 gap-1.5 px-2.5 text-xs">
                   <List className="size-3.5" />
+                  <span>{msg("List")}</span>
                 </ToggleGroupItem>
-                <ToggleGroupItem value="board" aria-label={msg("Board view")} className="h-6 px-2">
-                  <Kanban className="size-3.5" />
+                <ToggleGroupItem value="board" className="h-6 gap-1.5 px-2.5 text-xs">
+                  <Columns3 className="size-3.5" />
+                  <span>{msg("Board")}</span>
                 </ToggleGroupItem>
               </ToggleGroup>
             </div>
+
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {msg("Showing {{count}}", { count: issues.length })}
+            </span>
           </div>
 
           {issuesQuery.error && (
@@ -465,7 +711,7 @@ export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
           ) : issues.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-12 text-center">
               <p className="text-sm text-muted-foreground">{msg("No matching Jira issues")}</p>
-              {(searchInput || selectedStatuses.length > 0 || currentSprint || filter !== "all") && (
+              {hasActiveFilters && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -474,7 +720,8 @@ export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
                     setSearchInput("");
                     setSelectedStatuses([]);
                     setCurrentSprint(false);
-                    setFilter("all");
+                    setFavouriteFilterId("");
+                    setTab("all");
                   }}
                 >
                   {msg("Reset filters")}
@@ -500,7 +747,6 @@ export function JiraTasksView({ headerLeft }: JiraTasksViewProps) {
               selectedKey={selectedIssue?.key}
               onSelectIssue={setSelectedIssue}
               onStartWorkspace={startWorkspaceFromJiraIssue}
-              onRefresh={handleIssueMutated}
             />
           )}
         </>

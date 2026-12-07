@@ -7,9 +7,10 @@ import {
   formatJiraEstimate,
   formatRelativeDate,
   JIRA_LIST_COLUMNS,
+  jiraListMinWidth,
+  jiraStatusTone,
   type JiraListColumnId,
 } from "./helpers";
-import { JiraStatusTransitionControl } from "./JiraStatusTransitionControl";
 import type { JiraIssue, JiraSortColumn, JiraSortDirection } from "./types";
 
 interface JiraIssueListProps {
@@ -20,7 +21,6 @@ interface JiraIssueListProps {
   onToggleSort: (column: JiraSortColumn) => void;
   onSelectIssue: (issue: JiraIssue) => void;
   onStartWorkspace: (issue: JiraIssue) => void;
-  onRefresh: () => void;
   selectedKey?: string | null;
 }
 
@@ -47,7 +47,6 @@ export function JiraIssueList({
   onToggleSort,
   onSelectIssue,
   onStartWorkspace,
-  onRefresh,
   selectedKey,
 }: JiraIssueListProps) {
   const columns = useMemo(
@@ -59,10 +58,11 @@ export function JiraIssueList({
     () => [...columns.map((c) => c.width), "118px"].join(" "),
     [columns],
   );
+  const minWidth = useMemo(() => jiraListMinWidth(columns), [columns]);
 
   return (
-    <div className="min-h-0 flex-1 overflow-auto">
-      <div className="min-w-max">
+    <div className="min-h-0 flex-1 overflow-auto overscroll-x-none">
+      <div style={{ minWidth }}>
         <div
           className="sticky top-0 z-10 grid items-center gap-3 border-b border-border bg-background/95 px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground backdrop-blur"
           style={{ gridTemplateColumns }}
@@ -152,16 +152,23 @@ export function JiraIssueList({
                           )}
                         </div>
                       );
-                    case "status":
+                    case "status": {
+                      const tone = jiraStatusTone(issue.status);
                       return (
-                        <div key={col.id} className="min-w-0">
-                          <JiraStatusTransitionControl
-                            issue={issue}
-                            compact
-                            onTransitioned={onRefresh}
-                          />
+                        <div key={col.id} className="flex min-w-0">
+                          <span
+                            className={cn(
+                              "inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                              tone.bg,
+                              tone.text,
+                              tone.border,
+                            )}
+                          >
+                            <span className="truncate">{issue.status.name}</span>
+                          </span>
                         </div>
                       );
+                    }
                     case "priority":
                       return (
                         <div
@@ -208,7 +215,6 @@ export function JiraIssueList({
                         <div
                           key={col.id}
                           className="truncate font-mono text-[11px] text-muted-foreground"
-                          title={issue.parent?.title}
                         >
                           {issue.parent ? issue.parent.key : "—"}
                         </div>
@@ -243,7 +249,6 @@ export function JiraIssueList({
                           key={col.id}
                           dateTime={issue.updatedAt}
                           className="truncate text-muted-foreground"
-                          title={issue.updatedAt}
                         >
                           {formatRelativeDate(issue.updatedAt)}
                         </time>

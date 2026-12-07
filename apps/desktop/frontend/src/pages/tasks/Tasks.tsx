@@ -1,4 +1,4 @@
-import { msg } from "../../shared/i18n/use-translate";
+import { msg, t } from "../../shared/i18n/use-translate";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { SelectField } from "@/components/ui/select";
@@ -7,10 +7,12 @@ import { Button } from "../../shared/ui/button";
 import { getReviewPreferences, useReviewPreferences } from "./preferences";
 import { TrackerFields } from "./TrackerFields";
 import { JiraTasksView } from "./jira/JiraTasksView";
+import { jiraApi } from "./jira/api";
+import { JiraIcon } from "../settings/ui/integrations/JiraIcon";
 import { useState, useEffect } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import Markdown from "react-markdown";
-import { ChevronLeft, ChevronRight, Search, ExternalLink } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, ExternalLink, Github, Gitlab } from "lucide-react";
 import { api } from "../../shared/api/client";
 import {
   useProjectsStore,
@@ -42,10 +44,35 @@ const start = (item: Task) => {
     [item.title, item.body].filter(Boolean).join("\n\n").slice(0, 16000),
   );
 };
+const PROVIDER_STORAGE_KEY = "hunklo.tasks.provider.v1";
+
+function loadSavedProvider(): string {
+  try {
+    return localStorage.getItem(PROVIDER_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function saveSelectedProvider(provider: string) {
+  try {
+    localStorage.setItem(PROVIDER_STORAGE_KEY, provider);
+  } catch {
+    return;
+  }
+}
+
+function ProviderIcon({ provider }: { provider: string }) {
+  if (provider === "GitHub") return <Github className="size-3.5" />;
+  if (provider === "GitLab") return <Gitlab className="size-3.5" />;
+  if (provider === "Jira") return <JiraIcon className="size-3.5" />;
+  return <span className="text-[11px] font-medium">{provider}</span>;
+}
+
 export function Tasks() {
   const ids = [...useProjectIds(), "Jira"],
     projects = useProjectsStore((s) => s.byId);
-  const [provider, choose] = useState(""),
+  const [provider, choose] = useState(() => loadSavedProvider()),
     [repo, scope] = useState(""),
     [text, search] = useState(""),
     [state, status] = useState(""),
@@ -70,23 +97,33 @@ export function Tasks() {
       staleTime: 60000,
     })),
   });
+  const jiraStatusQuery = useQuery({
+    queryKey: ["jira-connection-status"],
+    staleTime: 30_000,
+    queryFn: ({ signal }) => jiraApi.status(signal),
+  });
+  const jiraConnected = jiraStatusQuery.data?.connected ?? false;
   const enabled = useReviewPreferences().sources;
   const available = ids
     .map((id, i) => ({ id, provider: sources[i].data }))
     .filter((s) => s.provider && enabled[s.provider] !== false);
-  const providerList = [...new Set(available.map((s) => s.provider!))];
-  if (!providerList.includes("Jira") && enabled["Jira"] !== false) {
+  const providerList = [...new Set(available.map((s) => s.provider!))].filter(
+    (p) => p !== "Jira",
+  );
+  if (enabled["Jira"] !== false) {
     providerList.push("Jira");
   }
-  const useJiraView =
-    provider === "Jira" ||
-    (provider === "" &&
-      available.length > 0 &&
-      available.every((s) => s.provider === "Jira"));
+  const activeProvider =
+    provider && providerList.includes(provider)
+      ? provider
+      : jiraConnected && providerList.includes("Jira")
+        ? "Jira"
+        : (providerList[0] ?? "Jira");
+  const useJiraView = activeProvider === "Jira";
   const targets = useJiraView
     ? []
     : available.filter(
-        (s) => (!provider || s.provider === provider) && (!repo || s.id === repo),
+        (s) => s.provider === activeProvider && (!repo || s.id === repo),
       );
   const [view, setView] = useState("");
   const views = useQuery({
@@ -149,43 +186,39 @@ export function Tasks() {
       />
     );
   }
-  const sourceToggle = (
+  const sourceToggle = providerList.length > 1 ? (
     <ToggleGroup
       type="single"
       size="sm"
       aria-label={msg("Task sources")}
-      value={useJiraView ? "Jira" : provider || "all"}
-      className="shrink-0 rounded-md border border-border p-0.5"
+      value={activeProvider}
+      className="shrink-0 rounded-md border border-border bg-muted/30 p-0.5"
       onValueChange={(value) => {
         if (!value) return;
-        choose(value === "all" ? "" : value);
+        choose(value);
+        saveSelectedProvider(value);
         scope("");
         setView("");
         paginate(1);
       }}
     >
-      <ToggleGroupItem value="all">{msg("All sources")}</ToggleGroupItem>
       {providerList.map((src) => (
-        <ToggleGroupItem key={src} value={src}>
-          {src}
+        <ToggleGroupItem
+          key={src}
+          value={src}
+          aria-label={src}
+          className="h-6 w-7 px-0"
+        >
+          <ProviderIcon provider={src} />
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
-  );
+  ) : null;
 
   if (useJiraView) {
     return (
       <RailPage className="tasks-page">
-        <JiraTasksView
-          headerLeft={
-            <>
-              <h1 className="text-sm font-semibold text-foreground">
-                {msg("Tasks")}
-              </h1>
-              {sourceToggle}
-            </>
-          }
-        />
+        <JiraTasksView headerScope={sourceToggle} />
       </RailPage>
     );
   }
@@ -207,7 +240,7 @@ export function Tasks() {
             options={[
               { value: "", label: msg("All repositories") },
               ...available
-                .filter((s) => !provider || s.provider === provider)
+                .filter((s) => s.provider === activeProvider)
                 .map((s) => ({ value: s.id, label: projects[s.id]?.displayName ?? s.provider })),
             ]}
           />
@@ -345,9 +378,9 @@ export function Tasks() {
       </div>
       <nav aria-label={msg("Pagination")} className="flex items-center justify-center gap-1 border-t border-border/50 px-4 py-3">
         <button className="task-page-step" aria-label={msg("Previous page")} disabled={page === 1} onClick={() => paginate(page - 1)}>
-          <ChevronLeft className="size-4" />{msg(" Previous")}</button>
+          <ChevronLeft className="size-4" />{t("tasks.pagination.previous", "Previous")}</button>
         <span aria-current="page" aria-label={msg("Page ") + page} className="inline-flex size-8 items-center justify-center rounded-md bg-primary text-sm font-medium text-primary-foreground">{page}</span>
-        <button className="task-page-step" aria-label={msg("Next page")} disabled={!results.some((r) => (r.data?.length ?? 0) >= 100)} onClick={() => paginate(page + 1)}>{msg("Next ")}<ChevronRight className="size-4" />
+        <button className="task-page-step" aria-label={msg("Next page")} disabled={!results.some((r) => (r.data?.length ?? 0) >= 100)} onClick={() => paginate(page + 1)}>{t("tasks.pagination.next", "Next")}<ChevronRight className="size-4" />
         </button>
       </nav>
       {item && <Item item={item} />}
