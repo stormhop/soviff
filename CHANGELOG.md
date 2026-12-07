@@ -4,7 +4,8 @@
 
 ### Changed
 
-- Tasks gains a full Jira view: pick a project and filter, browse issues as a list or board, open an issue with its fields and comments, create and edit issues, and change their status without leaving Hunklo.
+- Tasks remembers the selected source. In Jira, browse a list or board, filter by status or sprint, save views, and choose which list columns to show. Create issues and use the preview to edit fields, add comments, change status, or copy the issue key, URL, branch name, or prompt.
+- Run separate chats in the same workspace at the same time. Follow-up messages still queue within the chat that is running.
 - Settings → Integrations is rebuilt like Orca. GitHub and GitLab cards show the CLI status with install, sign-in and re-check actions that work, and Jira supports several sites, each with its own access test and disconnect. Onboarding uses the same cards.
 - Claude usage limits are read from the account's OAuth usage, including the monthly window and extra usage.
 - Projects in the sidebar can be dragged as a whole block with their workspaces, with an insertion line showing where they will land.
