@@ -429,13 +429,13 @@ func TestSessionKeepsProviderAndCanChangeModelPerTurn(t *testing.T) {
 	}
 }
 
-func TestAgentCancellationAndExclusion(t *testing.T) {
+func TestAgentCancellationAndParallelChatsInWorkspace(t *testing.T) {
 	d := repo(t)
-	entered := make(chan struct{})
+	entered := make(chan struct{}, 2)
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
 	p := installScriptAgent(t, h, func(ctx context.Context, _ provider.SessionConfig, _ provider.TurnInput, _ provider.Sink) error {
-		close(entered)
+		entered <- struct{}{}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
@@ -452,14 +452,22 @@ func TestAgentCancellationAndExclusion(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("agent did not start")
 	}
-	if _, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: p.ID, Prompt: "second"}); err == nil {
-		t.Fatal("concurrent writer allowed")
+	second, err := h.SendThread(ThreadSendRequest{Repo: d, Provider: p.ID, Prompt: "second"})
+	if err != nil {
+		t.Fatalf("parallel chat in the same workspace was refused: %v", err)
 	}
-	if err := h.InterruptThread(s.Thread.ID); err != nil {
-		t.Fatal(err)
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		t.Fatal("second agent did not start")
 	}
-	if s = waitThread(t, h, s.Thread.ID); s.Thread.Status != model.ThreadStopped {
-		t.Fatalf("%+v", s)
+	for _, id := range []string{s.Thread.ID, second.Thread.ID} {
+		if err := h.InterruptThread(id); err != nil {
+			t.Fatal(err)
+		}
+		if snap := waitThread(t, h, id); snap.Thread.Status != model.ThreadStopped {
+			t.Fatalf("%+v", snap)
+		}
 	}
 }
 

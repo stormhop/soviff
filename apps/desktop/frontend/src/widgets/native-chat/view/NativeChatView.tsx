@@ -304,14 +304,6 @@ export function NativeChatView({
     currentThread?.workspacePath ||
     currentThread?.worktree ||
     (id || !isolated ? repo : "");
-  const active = threads.find(
-    (s) =>
-      (s.status === "running" ||
-        s.status === "starting" ||
-        s.status === "waiting_approval") &&
-      workspace &&
-      (s.workspacePath || s.worktree || s.repo) === workspace,
-  );
   const providerID =
     currentThread?.provider || (!id || currentThread ? settings.provider : "");
   const currentProvider = providers.find((p) => p.id === providerID);
@@ -491,7 +483,7 @@ export function NativeChatView({
         catalogPending
       )
         return;
-      if (!allowWhileRunning && active) return;
+      if (!allowWhileRunning && running) return;
       if (!ready) {
         onSetup(currentProvider?.id);
         return;
@@ -567,7 +559,7 @@ export function NativeChatView({
       prompt,
       busy,
       loading,
-      active,
+      running,
       ready,
       onSetup,
       currentProvider,
@@ -925,12 +917,6 @@ export function NativeChatView({
             </button>
           </div>
         )}
-        {active && active.id !== id && !readOnly && (
-          <div className="pause-strip">
-            <button className="agent-active-link" onClick={() => select(active)}>{msg("An agent is working in this repository. Open its session")}<ChevronRight size={13} />
-            </button>
-          </div>
-        )}
         {!!currentThread?.workspaceId && (
           <Suspense fallback={null}>
           <Workers
@@ -1049,7 +1035,7 @@ export function NativeChatView({
             onStop={() => void handleStop()}
             running={running}
             stopping={stopping}
-            disabled={!repo || !providerID || busy || loading || catalogPending || (!!active && active.id !== id)}
+            disabled={!repo || !providerID || busy || loading || catalogPending}
             hasMessages={hasMessages}
             hasHandoffTarget={providers.some((p) => p.id !== providerID && p.ready)}
             provider={currentProvider}

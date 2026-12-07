@@ -154,7 +154,7 @@ func (h *Harness) dispatchAutoContinue(ctx context.Context, threadID, repo, turn
 		if err == nil {
 			return
 		}
-		if !errors.Is(err, orchestrator.ErrWorkspaceBusy) && !errors.Is(err, orchestrator.ErrGitWriteInProgress) {
+		if !errors.Is(err, orchestrator.ErrGitWriteInProgress) {
 			return
 		}
 		select {

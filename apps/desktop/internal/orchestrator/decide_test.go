@@ -67,22 +67,10 @@ func TestDecideStatusTransitions(t *testing.T) {
 			wantErr:    ErrGitWriteInProgress,
 		},
 		{
-			name: "send blocked by another running thread in same workspace",
-			state: func() ThreadState {
-				s := baseThreadState(model.ThreadCompleted)
-				s.WorkspaceBusyBy = "other-thread"
-				return s
-			},
-			cmd:        CmdSend{Now: now, TurnID: "turn-2", Prompt: "Fix bug"},
-			wantStatus: model.ThreadCompleted,
-			wantErr:    ErrWorkspaceBusy,
-		},
-		{
 			name: "send while running enqueues persistently",
 			state: func() ThreadState {
 				s := baseThreadState(model.ThreadRunning)
 				s.ActiveTurn = &model.Turn{ID: "turn-1", ThreadID: "t1", Index: 1, Status: "running", StartedAt: now}
-				s.WorkspaceBusyBy = "t1"
 				return s
 			},
 			cmd:            CmdSend{Now: now, QueueID: "q-1", Prompt: "Follow up"},
@@ -229,7 +217,6 @@ func TestDecideStatusTransitions(t *testing.T) {
 				s := baseThreadState(model.ThreadWaitingApproval)
 				s.ActiveTurn = &model.Turn{ID: "turn-1", ThreadID: "t1", Index: 1, Status: "running", StartedAt: now}
 				s.PendingApprovals = 1
-				s.WorkspaceBusyBy = "t1"
 				return s
 			},
 			cmd:            CmdRecover{Now: now},

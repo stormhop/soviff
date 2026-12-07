@@ -100,9 +100,6 @@ func decideSend(state ThreadState, cmd CmdSend) Decision {
 	if state.GitWriteLocked {
 		return Decision{Next: state, Err: ErrGitWriteInProgress}
 	}
-	if state.WorkspaceBusyBy != "" && state.WorkspaceBusyBy != state.Thread.ID {
-		return Decision{Next: state, Err: ErrWorkspaceBusy}
-	}
 
 	return startTurnDecision(state, now, cmd.TurnID, cmd.UserItemID, cmd.Provider, cmd.Model, cmd.Prompt, cmd.Settings, cmd.Attachments)
 }
@@ -114,9 +111,6 @@ func decideContinue(state ThreadState, cmd CmdContinue) Decision {
 	}
 	if state.GitWriteLocked {
 		return Decision{Next: state, Err: ErrGitWriteInProgress}
-	}
-	if state.WorkspaceBusyBy != "" && state.WorkspaceBusyBy != state.Thread.ID {
-		return Decision{Next: state, Err: ErrWorkspaceBusy}
 	}
 	settings := cmd.Settings
 	if settings.Mode == "" {
@@ -157,7 +151,6 @@ func startTurnDecision(
 	state.Thread.Settings = settings
 	state.Thread.UpdatedAt = now
 	state.ActiveTurn = &turn
-	state.WorkspaceBusyBy = state.Thread.ID
 
 	events := []model.Event{
 		{
@@ -456,9 +449,6 @@ func decideTurnFinished(state ThreadState, cmd CmdTurnFinished) Decision {
 	state.PendingApprovals = 0
 	state.Thread.Status = threadStatus
 	state.Thread.UpdatedAt = now
-	if state.WorkspaceBusyBy == state.Thread.ID {
-		state.WorkspaceBusyBy = ""
-	}
 
 	events = append(events,
 		model.Event{
@@ -585,9 +575,6 @@ func decideRecover(state ThreadState, cmd CmdRecover) Decision {
 	state.Thread.Status = model.ThreadStopped
 	state.Thread.UpdatedAt = now
 	state.PendingApprovals = 0
-	if state.WorkspaceBusyBy == state.Thread.ID {
-		state.WorkspaceBusyBy = ""
-	}
 	return Decision{
 		Next: state,
 		Events: []model.Event{
