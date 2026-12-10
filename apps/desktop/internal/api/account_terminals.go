@@ -27,10 +27,8 @@ func (a *API) moveAccountTerminals(ctx context.Context, kind, from, to string) {
 	if err != nil {
 		return
 	}
-	settings := h.appSettingsLocked()
-	change := pty.AccountSwitch{Provider: kind, Binary: binary, From: from, To: to, HomeKey: "HOME", SystemHome: os.Getenv("HOME"), Policy: settings.AntigravityAccountSwitchRunningSessions}
+	change := pty.AccountSwitch{Provider: kind, Binary: binary, From: from, To: to, HomeKey: "HOME", SystemHome: os.Getenv("HOME"), Policy: "ask"}
 	if kind == "claude" {
-		change.Policy = settings.ClaudeAccountSwitchRunningSessions
 		change.HomeKey = "CLAUDE_CONFIG_DIR"
 		change.SystemHome = os.Getenv("CLAUDE_CONFIG_DIR")
 		if change.SystemHome == "" {

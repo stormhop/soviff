@@ -4,7 +4,7 @@ import { SidebarProject } from "./SidebarProject";
 import { useProvidersQuery } from "../../../shared/api/query-client";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { ChatRow } from "./ChatRow";
-import { useWorkers } from "../../../shared/api/orchestration";
+import { useWorkerIndex } from "../../../shared/api/orchestration";
 import { useReviewCardRef } from "../../../pages/tasks/visible";
 import { memo, useMemo, useCallback, useState, useRef, useEffect, type ReactNode } from "react";
 import {
@@ -215,7 +215,7 @@ const slotLabels: Record<string, string> = { branch: "Branch", diff: "Changed li
 const slotsDefault = ["branch", "diff", "status", "links", "comment", "chats"];
 export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
   const language = useLanguage();
-  const workers = useWorkers();
+  const workers = useWorkerIndex();
   const { data: agents } = useProvidersQuery();
   const cacheTtl=useSettingsStore(s=>s.settings.promptCacheTimerEnabled?s.settings.promptCacheTtlMs:0);
   const defaultProvider = useSettingsStore(s => s.settings.provider);
@@ -248,12 +248,11 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
     : !currentProject || currentProject.hiddenAt ? msg("The current project is hidden")
     : undefined;
   const projects = useMemo(() => Object.values(projectMap), [projectMap]);
-  const customStatuses = useSettingsStore((s) => s.settings.workspaceStatuses);
   const boardStatuses = useSettingsStore((s) => s.settings.workspaceBoardStatuses);
   const statuses = useMemo(() => workspaceStatusDefinitions(
-    { workspaceStatuses: customStatuses, workspaceBoardStatuses: boardStatuses },
+    { workspaceBoardStatuses: boardStatuses },
     Object.values(catalog).map((w) => w.workspaceStatus),
-  ).filter((status) => !status.hidden), [boardStatuses, catalog, customStatuses]);
+  ).filter((status) => !status.hidden), [boardStatuses, catalog]);
   const [filters, setFilters] = usePreference<Filters>("filters", defaultFilters);
   const [collapse, setCollapse] = usePreference<Collapse>("collapse", { sleeping: true });
   const [slots, setSlots] = usePreference("slots", slotsDefault);

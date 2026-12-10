@@ -19,11 +19,19 @@ for (const file of files.filter(name => name.endsWith(".css") && path.basename(n
       scope = prefix + "/" + scope;
     }
     for (const selector of rule.selectors) {
+      if (/:has\([^{]*:root/.test(selector)) errors.push(rule.error(":root inside :has() restyles the whole page on every DOM change in WebKit").message);
       const key = scope + selector.trim();
       if (seen.has(key)) errors.push(rule.error("Repeated selector " + selector).message);
       seen.add(key);
     }
   });
+}
+for (const file of files.filter(name => /\.[jt]sx?$/.test(name))) {
+  const source = fs.readFileSync(new URL(file, dir), "utf8");
+  for (const match of source.matchAll(/\bhas-focus-visible\b/g)) {
+    const line = source.slice(0, match.index).split("\n").length;
+    errors.push(file + ":" + line + ": has-focus-visible puts :root inside :has(), which restyles the whole page on every DOM change in WebKit; use has-[:focus-visible]");
+  }
 }
 for (const file of files.filter(name => /\.[jt]sx?$/.test(name) && !name.startsWith("shared/ui/"))) {
   const source = fs.readFileSync(new URL(file, dir), "utf8");

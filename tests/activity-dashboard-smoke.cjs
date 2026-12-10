@@ -65,7 +65,13 @@ async function smoke() {
     await post("settings/set", { patch: {
       onboarding: { done: true },
       dashboardShowIdle: false,
-      workspaceStatuses: "ready-for-release",
+      workspaceBoardStatuses: [
+        { id: "todo", label: "Todo", color: "neutral", icon: "circle" },
+        { id: "in-progress", label: "In progress", color: "amber", icon: "progress" },
+        { id: "in-review", label: "In review", color: "green", icon: "review" },
+        { id: "completed", label: "Done", color: "sand", icon: "done" },
+        { id: "ready-for-release", label: "Ready for release", color: "neutral", icon: "dot" },
+      ],
       workspaceDirectory: path.join(preview.dir, "worktrees"),
     } });
     const project = await post("project/add", { path: repo }),

@@ -105,33 +105,8 @@ export function TrackerSettings({ name }: { name: string }) {
 }
 export function ReviewSettings() {
   const prefs = useReviewPreferences();
-  const q = useQuery({
-    queryKey: ["github-budget"],
-    queryFn: () =>
-      api<{ resources: Record<string, { remaining: number; limit: number }> }>(
-        "hosted/budget",
-      ),
-    staleTime: 60000,
-  });
   return (
     <>
-      <SettingRow
-        name="GitHub API budget"
-        detail={
-          q.error
-            ? String(q.error)
-            : ["core", "graphql", "search"]
-                .map(
-                  (k) =>
-                    k +
-                    " " +
-                    (q.data?.resources?.[k]?.remaining ?? "—") +
-                    "/" +
-                    (q.data?.resources?.[k]?.limit ?? "—"),
-                )
-                .join(" · ")
-        }
-      />
       {(
         [
           ["draft", "Draft by default"],

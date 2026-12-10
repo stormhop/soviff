@@ -317,8 +317,14 @@ func (h *Harness) applyRemoval(route string, req Request, r workspaces.RemovalPr
 	force := req.ForceRemoval || (!archive && alwaysForce) || (archive && req.LossToken != "" && len(r.Changes)+len(r.Submodules) > 0)
 	if !w.IsArchived {
 		if archive && !(req.SkipHook && w.ID == req.ID) {
-			if err = workspaces.RunArchiveHook(h.ctx, p, w); err != nil {
-				return "", err
+			approvedHash, hookErr := workspaces.RunArchiveHook(h.ctx, p, w, req.ArchiveHashes)
+			if req.TrustArchive && approvedHash != "" {
+				if _, err = h.db.UpdateProject(p.ID, func(project *model.Project) error { project.TrustedArchiveHash = approvedHash; return nil }); err != nil {
+					return "", err
+				}
+			}
+			if hookErr != nil && !(req.SkipUntrusted && errors.Is(hookErr, workspaces.ErrArchiveUntrusted)) {
+				return "", hookErr
 			}
 		}
 		fresh := workspaces.InspectRemoval(h.ctx, p, w, gitWithContext)

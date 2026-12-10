@@ -4,11 +4,16 @@ import {
   buildJiraBranchName,
   buildJiraIssuePrompt,
   classifyJiraTransition,
+  findIssueWorkspaces,
   formatJiraEstimate,
   formatRelativeDate,
   groupIssuesForBoard,
+  groupJiraIssuesByStatus,
   issueMatchesWorkspace,
+  JIRA_LIST_COLUMNS,
+  jiraListGridStyle,
   jiraListMinWidth,
+  jiraPriorityTone,
   jiraSelfUser,
   jiraStatusTone,
   jiraTransitionFieldValue,
@@ -236,5 +241,53 @@ describe("saved Jira presets", () => {
     expect(jiraListMinWidth([{ width: "100px" }, { width: "minmax(220px, 1fr)" }, { width: "140px" }])).toBe(
       100 + 220 + 140 + 118 + 3 * 12 + 32,
     );
+  });
+
+  it("groups issues into collapsible status sections respecting board status order", () => {
+    const todo = makeIssue({
+      key: "ENG-1",
+      status: { id: "s1", name: "To Do", categoryKey: "new", categoryName: "To Do" },
+    });
+    const inProg = makeIssue({
+      key: "ENG-2",
+      status: { id: "s2", name: "In Progress", categoryKey: "indeterminate", categoryName: "In Progress" },
+    });
+    const done = makeIssue({
+      key: "ENG-3",
+      status: { id: "s3", name: "Done", categoryKey: "done", categoryName: "Done" },
+    });
+    const sections = groupJiraIssuesByStatus([done, todo, inProg], {
+      statusIdsByColumn: [["s1"], ["s2"], ["s3"]],
+      columns: [],
+    });
+    expect(sections.map((s) => s.label)).toEqual(["To Do", "In Progress", "Done"]);
+    const reversed = groupJiraIssuesByStatus(
+      [done, todo, inProg],
+      { statusIdsByColumn: [["s1"], ["s2"], ["s3"]], columns: [] },
+      "desc",
+    );
+    expect(reversed.map((s) => s.label)).toEqual(["Done", "In Progress", "To Do"]);
+  });
+
+  it("computes Orca responsive grid styles and priority tones", () => {
+    const defaultCols = JIRA_LIST_COLUMNS.filter((c) => c.defaultVisible);
+    const style = jiraListGridStyle(defaultCols);
+    expect(style["--jira-cols-md"]).toContain("minmax(180px,1fr)");
+    expect(style["--jira-cols-md"]).toContain("104px");
+    expect(style["--jira-cols-xl"]).toContain("160px");
+    expect(jiraPriorityTone("High")).toBe("text-jira-priority-high");
+    expect(jiraPriorityTone("Medium")).toBe("text-jira-priority-medium");
+    expect(jiraPriorityTone("Low")).toBe("text-jira-priority-low");
+    expect(jiraPriorityTone(undefined)).toBe("text-muted-foreground");
+  });
+
+  it("returns all active workspaces linked to an issue", () => {
+    const issue = makeIssue({ key: "ENG-7" });
+    const matches = findIssueWorkspaces(issue, [
+      { id: "w1", branch: "feat/eng-7", isArchived: false },
+      { id: "w2", branch: "feat/eng-7-old", isArchived: true },
+      { id: "w3", linkedItems: [{ identifier: "ENG-7" }], isArchived: false },
+    ]);
+    expect(matches.map((w) => w.id)).toEqual(["w1", "w3"]);
   });
 });

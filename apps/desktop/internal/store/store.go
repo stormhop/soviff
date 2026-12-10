@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
 	_ "modernc.org/sqlite"
@@ -465,6 +466,8 @@ type approvalMeta struct {
 	Answers           []model.QuestionAnswer     `json:"answers,omitempty"`
 	Feedback          string                     `json:"feedback,omitempty"`
 	ResolvedBy        string                     `json:"resolvedBy,omitempty"`
+	Agent             string                     `json:"agent,omitempty"`
+	AgentItemID       string                     `json:"agentItemId,omitempty"`
 }
 
 func encodeApprovalMeta(a model.Approval) string {
@@ -480,6 +483,8 @@ func encodeApprovalMeta(a model.Approval) string {
 		Answers:           a.Answers,
 		Feedback:          a.Feedback,
 		ResolvedBy:        a.ResolvedBy,
+		Agent:             a.Agent,
+		AgentItemID:       a.AgentItemID,
 	})
 }
 
@@ -502,6 +507,8 @@ func applyApprovalMeta(a *model.Approval, raw string) {
 	a.Answers = m.Answers
 	a.Feedback = m.Feedback
 	a.ResolvedBy = m.ResolvedBy
+	a.Agent = m.Agent
+	a.AgentItemID = m.AgentItemID
 }
 
 const threadReadColumns = `COALESCE((SELECT path FROM workspaces WHERE id=threads.workspace_id),''),workspace_id,id, repo, worktree, branch, base_commit, target_branch, outcome, finish_cleanup, title, provider, model, status, settings_json, usage_json, created_at, updated_at, archived, remote_id, meta_json,
@@ -962,7 +969,7 @@ func (s *Store) CompleteTurn(threadID, turnID, turnStatus string, threadStatus m
 }
 
 func (s *Store) closeOpenItemsTx(tx *sql.Tx, threadID, turnID, turnStatus string, now time.Time) ([]model.Event, error) {
-	rows, err := tx.Query(`SELECT id, kind, payload_json FROM items WHERE thread_id=? AND turn_id=? AND status=? ORDER BY seq_order, rowid`, threadID, turnID, string(model.ItemInProgress))
+	rows, err := tx.Query(`SELECT id, kind, payload_json FROM items WHERE thread_id=? AND turn_id=? AND status=? AND COALESCE(json_extract(payload_json,'$.background'),0)=0 ORDER BY seq_order, rowid`, threadID, turnID, string(model.ItemInProgress))
 	if err != nil {
 		return nil, err
 	}
@@ -1046,38 +1053,118 @@ func (s *Store) StartItem(threadID string, item model.Item) (model.Event, error)
 	return outEv, err
 }
 
+const MaxStreamedText = 64 * 1024
+
+const streamTruncatedMarker = "\n[output truncated]"
+
+type ItemDelta struct {
+	TurnID string
+	ItemID string
+	Delta  string
+}
+
 func (s *Store) AppendItemDelta(threadID, turnID, itemID, delta string) (model.Event, error) {
+	evs, err := s.AppendItemDeltas(threadID, []ItemDelta{{TurnID: turnID, ItemID: itemID, Delta: delta}})
+	if err != nil {
+		return model.Event{}, err
+	}
+	if len(evs) == 0 {
+		return model.Event{}, nil
+	}
+	return evs[0], nil
+}
+
+func (s *Store) AppendItemDeltas(threadID string, deltas []ItemDelta) ([]model.Event, error) {
 	now := time.Now().UTC()
-	var outEv model.Event
-	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
-		var kind, payloadJSON string
-		err := tx.QueryRow(`SELECT kind, payload_json FROM items WHERE id=?`, itemID).Scan(&kind, &payloadJSON)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
-		}
-		if err != nil {
-			return nil, err
-		}
-		var obj map[string]any
-		if json.Unmarshal([]byte(payloadJSON), &obj) == nil {
+	return s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
+		var evs []model.Event
+		for _, d := range deltas {
+			if d.Delta == "" {
+				continue
+			}
+			var kind, payloadJSON string
+			err := tx.QueryRow(`SELECT kind, payload_json FROM items WHERE id=?`, d.ItemID).Scan(&kind, &payloadJSON)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			var obj map[string]any
+			if json.Unmarshal([]byte(payloadJSON), &obj) != nil || obj == nil {
+				obj = map[string]any{}
+			}
 			field := "text"
 			switch model.ItemKind(kind) {
 			case model.ItemCommand, model.ItemMCPTool, model.ItemRead, model.ItemSearch, model.ItemWeb:
 				field = "output"
 			}
 			existing, _ := obj[field].(string)
+			delta := clipStreamDelta(existing, d.Delta)
+			if delta == "" {
+				continue
+			}
 			obj[field] = existing + delta
 			updated, _ := json.Marshal(obj)
-			if _, err := tx.Exec(`UPDATE items SET payload_json=? WHERE id=?`, string(updated), itemID); err != nil {
+			if _, err := tx.Exec(`UPDATE items SET payload_json=? WHERE id=?`, string(updated), d.ItemID); err != nil {
 				return nil, err
 			}
+			data, _ := json.Marshal(model.ItemDeltaEventData{Delta: delta})
+			ev, err := s.appendEventTx(tx, model.Event{
+				ThreadID: threadID,
+				TurnID:   d.TurnID,
+				ItemID:   d.ItemID,
+				Type:     model.EventItemDelta,
+				Time:     now,
+				Data:     data,
+			})
+			if err != nil {
+				return nil, err
+			}
+			evs = append(evs, ev)
 		}
-		data, _ := json.Marshal(model.ItemDeltaEventData{Delta: delta})
+		return evs, nil
+	})
+}
+
+func clipStreamDelta(existing, delta string) string {
+	if strings.HasSuffix(existing, streamTruncatedMarker) {
+		return ""
+	}
+	room := MaxStreamedText - len(existing)
+	if room >= len(delta) {
+		return delta
+	}
+	if room < 0 {
+		room = 0
+	}
+	cut := delta[:room]
+	for len(cut) > 0 && !utf8.ValidString(cut) {
+		cut = cut[:len(cut)-1]
+	}
+	return cut + streamTruncatedMarker
+}
+
+func (s *Store) UpdateItem(threadID string, item model.Item) (model.Event, error) {
+	now := time.Now().UTC()
+	if item.Status == "" {
+		item.Status = model.ItemInProgress
+	}
+	var outEv model.Event
+	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
+		res, err := tx.Exec(`UPDATE items SET status=?, payload_json=? WHERE id=? AND thread_id=?`, string(item.Status), mustJSON(item.Payload), item.ID, threadID)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil, ErrNotFound
+		}
+		data, _ := json.Marshal(item)
 		ev, err := s.appendEventTx(tx, model.Event{
 			ThreadID: threadID,
-			TurnID:   turnID,
-			ItemID:   itemID,
-			Type:     model.EventItemDelta,
+			TurnID:   item.TurnID,
+			ItemID:   item.ID,
+			Type:     model.EventItemUpdated,
 			Time:     now,
 			Data:     data,
 		})
@@ -1699,6 +1786,9 @@ func (s *Store) RecoverRunningThreads() ([]model.Event, error) {
 			ids = append(ids, id)
 		}
 		rows.Close()
+		if _, err := tx.Exec(`UPDATE items SET status='failed' WHERE status='in_progress' AND COALESCE(json_extract(payload_json,'$.background'),0)=1`); err != nil {
+			return nil, err
+		}
 		var evs []model.Event
 		for _, id := range ids {
 			if _, err := tx.Exec(`UPDATE threads SET status=?, updated_at=? WHERE id=?`, string(model.ThreadStopped), formatTime(now), id); err != nil {
@@ -1856,7 +1946,53 @@ func (s *Store) ListThreads(repo string, includeArchived bool) (model.ThreadList
 
 func (s *Store) GetThread(id string) (model.ThreadSnapshot, error) { return s.ReadChat(id, false) }
 
+type chatReadMode int
+
+const (
+	chatReadFull chatReadMode = iota
+	chatReadPreview
+	chatReadState
+)
+
+func (s *Store) GetThreadState(id string) (model.ThreadSnapshot, error) {
+	return s.readChat(id, chatReadState)
+}
+
 func (s *Store) ReadChat(id string, preview bool) (model.ThreadSnapshot, error) {
+	if preview {
+		return s.readChat(id, chatReadPreview)
+	}
+	return s.readChat(id, chatReadFull)
+}
+
+func (s *Store) RecentItems(threadID string, limit int) ([]model.Item, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows, err := s.db.Query(`SELECT id,turn_id,kind,status,payload_json,0 FROM (SELECT rowid AS r,seq_order,id,turn_id,kind,status,payload_json FROM items WHERE thread_id=? ORDER BY seq_order DESC,rowid DESC LIMIT ?) ORDER BY seq_order,r`, threadID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return readChatItems(rows)
+}
+
+func (s *Store) GetItem(threadID, itemID string) (model.Item, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows, err := s.db.Query(`SELECT id,turn_id,kind,status,payload_json,0 FROM items WHERE thread_id=? AND id=?`, threadID, itemID)
+	if err != nil {
+		return model.Item{}, err
+	}
+	items, err := readChatItems(rows)
+	if err != nil {
+		return model.Item{}, err
+	}
+	if len(items) == 0 {
+		return model.Item{}, ErrNotFound
+	}
+	return items[0], nil
+}
+
+func (s *Store) readChat(id string, mode chatReadMode) (model.ThreadSnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
@@ -1896,7 +2032,10 @@ func (s *Store) ReadChat(id string, preview bool) (model.ThreadSnapshot, error) 
 
 	query := "SELECT id,turn_id,kind,status,payload_json,0 FROM items WHERE thread_id=? ORDER BY seq_order,rowid"
 	args := []any{id}
-	if preview {
+	if mode == chatReadState {
+		query = "SELECT id,turn_id,kind,status,payload_json,0 FROM items WHERE 0 AND thread_id=?"
+	}
+	if mode == chatReadPreview {
 		query = `WITH tail AS (SELECT rowid FROM items WHERE thread_id=? ORDER BY seq_order DESC,rowid DESC LIMIT 200)
  SELECT id,turn_id,kind,status,CASE WHEN rowid IN tail THEN payload_json ELSE json_object('text',substr(json_extract(payload_json,'$.text'),1,192)) END,rowid NOT IN tail FROM items WHERE thread_id=? ORDER BY seq_order,rowid`
 		args = append(args, id)
@@ -1941,6 +2080,9 @@ func (s *Store) ReadChat(id string, preview bool) (model.ThreadSnapshot, error) 
 	}
 
 	checkpoints := []model.Checkpoint{}
+	if mode == chatReadState {
+		return model.ThreadSnapshot{Thread: t, Turns: turns, Items: items, Approvals: approvals, Queue: queue, Checkpoints: checkpoints, Seq: seq}, nil
+	}
 	cpRows, err := tx.Query(
 		`SELECT c.id, thread_id, turn_id, phase, ref, commit_hash, created_at, COALESCE(d.payload,'{}') FROM checkpoints c LEFT JOIN checkpoint_details d ON c.id=d.id WHERE thread_id=? ORDER BY created_at ASC`, id,
 	)

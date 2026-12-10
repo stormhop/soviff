@@ -47,6 +47,7 @@ type API struct {
 	SignIn               func(context.Context, string, []string) error
 	NotifyAuthorization  func() (bool, error)
 	StartSystemDictation func() (bool, error)
+	RestartApp           func() error
 	indexUndos           sync.Map
 	gitWrites            sync.Map
 	iconAttempts         sync.Map
@@ -65,6 +66,9 @@ type Request struct {
 	ForceRemoval      bool                   `json:"forceRemoval"`
 	WithChildren      bool                   `json:"withChildren"`
 	SkipHook          bool                   `json:"skipHook"`
+	SkipUntrusted     bool                   `json:"skipUntrustedArchive"`
+	ArchiveHashes     []string               `json:"archiveHashes"`
+	TrustArchive      bool                   `json:"trustArchive"`
 	Draft             bool                   `json:"draft"`
 	Account           tracker.Account        `json:"account"`
 	Jira              json.RawMessage        `json:"jira"`
@@ -129,6 +133,7 @@ type Request struct {
 	Answers               []model.QuestionAnswer `json:"answers"`
 	ThreadID              string                 `json:"threadId"`
 	TurnID                string                 `json:"turnId"`
+	ItemID                string                 `json:"itemId"`
 	LatestTurnID          string                 `json:"latestTurnId"`
 	UndoToken             string                 `json:"undoToken"`
 	Patch                 json.RawMessage        `json:"patch"`
@@ -232,6 +237,12 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var result any
 	var err error
 	switch route {
+	case "app/restart":
+		if a.RestartApp == nil {
+			result = map[string]bool{"restarted": false}
+		} else if err = a.RestartApp(); err == nil {
+			result = map[string]bool{"restarted": true}
+		}
 	case "system/dictation/start":
 		if a.StartSystemDictation == nil {
 			err = errors.New("System dictation is unavailable on this platform")
@@ -243,7 +254,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				err = errors.New("macOS Dictation is unavailable or the focused field cannot receive dictation")
 			}
 		}
-	case "orchestration/workers", "orchestration/coverage", "orchestration/install", "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open", "orchestration/worker-clear-failed", "orchestration/worker-approve":
+	case "orchestration/workers", "orchestration/worker-index", "orchestration/coverage", "orchestration/install", "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open", "orchestration/worker-clear-failed", "orchestration/worker-approve":
 		result, err = a.Harness.orchestrationUI(route, req)
 	case "integrations/status", "integrations/cli-status", "integrations/cli-login", "integrations/jira/status", "integrations/jira/connect", "integrations/jira/test", "integrations/jira/disconnect":
 		result, err = a.integrationsRoute(r.Context(), route, req)
@@ -434,8 +445,12 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		err = openLocalFile(req.Repo, req.Path, target)
 		result = err == nil
 	case "settings/system-permissions":
-		err = openPrivacySettings(r.Context())
+		err = openDeveloperPermissionSettings(r.Context(), req.ID)
 		result = err == nil
+	case "settings/developer-permissions/status":
+		result = developerPermissionsStatus()
+	case "settings/developer-permissions/request":
+		result, err = requestDeveloperPermission(r.Context(), req.ID)
 	case "settings/diagnostics":
 		result = settingsDiagnostics()
 	case "settings/github":
@@ -462,7 +477,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		result = true
 	case "agent/providers", "agent/update", "agent/browser-sign-in", "agent/configure", "agent/check-provider", "agent/models", "agent/cli-updates", "agent/cli-update", "agent/runtime-status", "agent/runtime-install", "agent/runtime-cancel", "agent/runtime-remove",
-		"threads/list", "thread/read", "thread/get", "chat/read", "chat/page", "chat/find", "chat/create", "thread/send", "thread/continue", "thread/interrupt", "thread/cancel-auto-continue",
+		"threads/list", "thread/read", "thread/get", "chat/read", "chat/page", "chat/find", "chat/create", "thread/send", "thread/continue", "thread/interrupt", "thread/stop-task", "thread/cancel-auto-continue",
 		"thread/compact", "thread/handoff", "thread/rewind", "thread/fork", "thread/rename", "thread/archive", "thread/restore", "thread/delete", "thread/finish/preview", "thread/finish",
 		"approval/respond", "approval/cancel", "queue/remove", "queue/update", "queue/steer", "queue/resume", "queue/clear", "queue/send-all", "queue/retry", "turn/undo":
 		if a.Harness == nil {
@@ -560,6 +575,9 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			result, err = a.Harness.ContinueThread(req.ID)
 		case "thread/interrupt":
 			err = a.Harness.InterruptThread(req.ID)
+			result = err == nil
+		case "thread/stop-task":
+			err = a.Harness.StopBackgroundItem(req.ID, req.ItemID)
 			result = err == nil
 		case "thread/cancel-auto-continue":
 			err = a.Harness.CancelChatAutoContinue(req.ID)

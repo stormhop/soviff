@@ -34,17 +34,16 @@
 }
 .usage-filters {
   flex-wrap: wrap;
-  justify-content: space-between;
-  padding-right: 118px;
+  justify-content: flex-end;
   min-height: 32px;
 }
 .usage-share {
-  position: absolute;
-  right: 0;
-  top: 2px;
+  display: inline-flex;
+  align-items: center;
 }
 .usage-share button {
   gap: 6px;
+  white-space: nowrap;
 }
 .usage-export {
   position: fixed;

@@ -3,7 +3,7 @@ import { UsageStatsPane } from "./stats/UsageStatsPane";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 import { AgentConnections } from "./AgentConnections";
-import { MCPServers, Permissions } from "./PolicyEditors";
+import { MCPServers } from "./PolicyEditors";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import {
   ArrowLeft,
@@ -13,15 +13,11 @@ import {
   Blocks,
   Bot,
   Brush,
-  CalendarClock,
-  FlaskConical,
   FolderGit2,
   GitBranch,
   Globe,
-  History,
   Keyboard,
   ListChecks,
-  Lock,
   MessageSquare,
   Network,
   Palette,
@@ -33,7 +29,6 @@ import {
   SquareTerminal,
   TextCursorInput,
   UserCog,
-  Wrench,
 } from "lucide-react";
 import { Button } from "../../../shared/ui/button";
 import { Input } from "../../../shared/ui/input";
@@ -71,10 +66,7 @@ const sectionIcons = {
   general: SlidersHorizontal,
   "workspace-cleanup": Brush,
   integrations: Blocks,
-  automations: CalendarClock,
-  "session-history": History,
   git: GitBranch,
-  "task-sources": ListChecks,
   terminal: SquareTerminal,
   "quick-commands": Play,
   browser: Globe,
@@ -85,10 +77,6 @@ const sectionIcons = {
   shortcuts: Keyboard,
   stats: BarChart3,
   "developer-permissions": ShieldCheck,
-  privacy: Lock,
-  advanced: Wrench,
-  "dev-tools": Wrench,
-  experimental: FlaskConical,
 };
 
 function MatchLabel({ name, query }: { name: string; query: string }) {
@@ -138,7 +126,7 @@ export function useSettingsColumns(props: SettingsProps): ShellColumn[] {
   )
     tab = "input";
   if (tab === "agents" && target === "agent-session-search")
-    tab = "session-history";
+    tab = "general";
   if (tab === "agents" && target === "generated-chat-titles") tab = "chat-ui";
   if (tab === "agents" && target === "share-codex-history-across-accounts")
     tab = "accounts";
@@ -209,7 +197,7 @@ export function useSettingsColumns(props: SettingsProps): ShellColumn[] {
     let frame = 0;
     const reveal = () => {
       const element = document.getElementById(
-        tab === "session-history" && target === "agent-session-search"
+        tab === "general" && target === "agent-session-search"
           ? "rebuild-search-index"
           : target,
       );
@@ -537,9 +525,6 @@ export function useSettingsColumns(props: SettingsProps): ShellColumn[] {
             {project && <ProjectSettings project={project} />}
             {tab === "agents" && (
               <AgentConnections {...props} target={target} />
-            )}
-            {tab === "developer-permissions" && (
-              <Permissions repo={props.repo} />
             )}
             {tab === "mcp-servers" && <MCPServers />}
           </div>

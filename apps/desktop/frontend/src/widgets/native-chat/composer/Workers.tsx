@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  Bot,
   Check,
   ChevronDown,
   ChevronUp,
@@ -13,12 +14,14 @@ import {
   Settings2,
   Shield,
   Square,
+  SquareTerminal,
   Trash2,
   X,
 } from "lucide-react";
 import {
   approveWorkerPrompt,
   clearFailedWorkers,
+  stopBackgroundTask,
   stopWorker,
   useWorkers,
   type Worker,
@@ -33,6 +36,8 @@ import { Button } from "../../../shared/ui/button";
 import { Hint } from "../../../shared/ui/Hint";
 import { VirtualizedList } from "../../../shared/ui/virtualized-list";
 import "./workers.css";
+import { useBackgroundWork, type BackgroundWork } from "../model/background-work";
+import { useSubagentPanelStore } from "../model/subagent-panel-store";
 
 function workerDisplayState(w: Worker): {
   category: "running" | "needs-you" | "failed" | "done" | "idle";
@@ -137,6 +142,69 @@ function WorkerDotWave() {
   );
 }
 
+function BackgroundWorkRow({
+  work,
+  now,
+  busy,
+  onOpen,
+  onStop,
+}: {
+  work: BackgroundWork;
+  now: number;
+  busy: boolean;
+  onOpen: () => void;
+  onStop: () => void;
+}) {
+  const age = relativeTime(work.startedAt, now);
+  const isAgent = work.kind === "subagent";
+  const state = work.needsYou ? msg("Waiting on you") : isAgent ? msg("Running") : msg("Running in background");
+  return (
+    <li data-background-work-row={work.kind} className="group/brow flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-accent">
+      <button
+        type="button"
+        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        disabled={!isAgent}
+        onClick={onOpen}
+      >
+        <span className="relative flex size-5 shrink-0 items-center justify-center text-chat-foreground-faint">
+          {isAgent ? <Bot className="size-3.5" /> : <SquareTerminal className="size-3.5" />}
+          <span className="worker-status-badge" data-worker-state={work.needsYou ? "needs-you" : "running"}>
+            {work.needsYou ? <AlertCircle className="size-2.5" /> : <Loader2 className="size-2.5 animate-spin" />}
+          </span>
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={`block truncate font-medium text-chat-foreground-strong ${isAgent ? "" : "font-mono text-[11px]"}`}>
+            {work.title}
+          </span>
+          <span className="block truncate text-[11px] text-chat-foreground-faint">
+            {isAgent ? msg("Subagent") : msg("Command")} · {state}
+            {work.detail ? <> · <span className="text-chat-foreground">{work.detail}</span></> : null}
+          </span>
+        </span>
+      </button>
+      {age && <span className="shrink-0 tabular-nums text-[11px] text-chat-foreground-faint group-hover/brow:hidden">{age}</span>}
+      <div className="hidden shrink-0 items-center gap-1 group-hover/brow:flex group-focus-within/brow:flex">
+        {work.taskId && (
+          <Hint label={msg("Stop")}>
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              aria-label={msg("Stop {{v0}}", { v0: work.title })}
+              disabled={busy}
+              onClick={onStop}
+            >
+              <Square className="size-3" />
+            </Button>
+          </Hint>
+        )}
+        {isAgent && (
+          <Button size="xs" variant="ghost" onClick={onOpen}>{msg("Show")}</Button>
+        )}
+      </div>
+    </li>
+  );
+}
+
 export function Workers({
   threadId,
   open,
@@ -155,7 +223,9 @@ export function Workers({
   const [now, setNow] = useState(() => Date.now());
   const dockRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
-  const query = useWorkers();
+  const query = useWorkers(threadId);
+  const background = useBackgroundWork(threadId);
+  const openSubagent = useSubagentPanelStore((s) => s.openSubagent);
 
   const workers = useMemo(
     () => (query.data || []).filter((w) => w.coordinator === threadId),
@@ -180,14 +250,18 @@ export function Workers({
         }
       }
     }
+    for (const work of background) {
+      if (work.needsYou) needsYou++;
+      else running++;
+    }
     return { running, needsYou, failed, done, pendingApprovals };
-  }, [workers, dismissedApprovals]);
+  }, [workers, background, dismissedApprovals]);
 
   useEffect(() => {
-    if (!workers.length) return;
+    if (!workers.length && !background.length) return;
     const id = window.setInterval(() => setNow(Date.now()), 30000);
     return () => window.clearInterval(id);
-  }, [workers.length]);
+  }, [workers.length, background.length]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -200,16 +274,39 @@ export function Workers({
     return () => window.removeEventListener("keydown", onKey);
   }, [expanded]);
 
-  if (!workers.length) return null;
+  if (!workers.length && !background.length) return null;
 
-  const summary =
-    stats.failed > 0
-      ? msg("{{count}} failed", { count: stats.failed })
-      : stats.needsYou > 0
-        ? msg("{{count}} needs you", { count: stats.needsYou })
-        : stats.running > 0
-          ? msg("{{count}} workers running", { count: stats.running, defaultValue_one: "{{count}} worker running" })
-          : msg("{{count}} workers", { count: workers.length, defaultValue_one: "{{count}} worker" });
+  const subagentCount = background.filter((w) => w.kind === "subagent").length;
+  const commandCount = background.length - subagentCount;
+  const workerRunning = workers.filter((w) => workerDisplayState(w).category === "running").length;
+  const parts: string[] = [];
+  if (stats.failed > 0) parts.push(msg("{{count}} failed", { count: stats.failed }));
+  if (stats.needsYou > 0) parts.push(msg("{{count}} needs you", { count: stats.needsYou }));
+  if (!parts.length) {
+    if (workers.length) {
+      parts.push(
+        workerRunning > 0
+          ? msg("{{count}} workers running", { count: workerRunning, defaultValue_one: "{{count}} worker running" })
+          : msg("{{count}} workers", { count: workers.length, defaultValue_one: "{{count}} worker" }),
+      );
+    }
+    if (subagentCount) parts.push(msg("{{count}} subagents", { count: subagentCount, defaultValue_one: "{{count}} subagent" }));
+    if (commandCount) parts.push(msg("{{count}} background commands", { count: commandCount, defaultValue_one: "{{count}} background command" }));
+  }
+  const summary = parts.join(" · ");
+  const regionLabel = workers.length
+    ? subagentCount && commandCount
+      ? msg("Workers, subagents, and background commands")
+      : subagentCount
+        ? msg("Workers and subagents")
+        : commandCount
+          ? msg("Workers and background commands")
+          : msg("Orchestration workers")
+    : subagentCount && commandCount
+      ? msg("Subagents and background commands")
+      : subagentCount
+        ? msg("Subagents")
+        : msg("Background commands");
 
   const details = workers.find((worker) => worker.id === detailsId);
   const activeApproval = stats.pendingApprovals[0] || null;
@@ -244,10 +341,25 @@ export function Workers({
     setBusyId("all");
     try {
       const active = workers.filter((w) => workerDisplayState(w).category === "running");
-      await Promise.all(active.map((w) => stopWorker(w.id)));
+      await Promise.all([
+        ...active.map((w) => stopWorker(w.id)),
+        ...background.filter((w) => w.taskId).map((w) => stopBackgroundTask(threadId, w.id)),
+      ]);
       await queryClient.invalidateQueries({ queryKey: ["orchestration"] });
     } catch (e) {
       onError?.(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function handleStopBackground(work: BackgroundWork) {
+    setBusyId(work.id);
+    setActionError("");
+    try {
+      await stopBackgroundTask(threadId, work.id);
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyId("");
     }
@@ -357,11 +469,12 @@ export function Workers({
         <div
           data-worker-dock-panel="true"
           role="region"
-          aria-label={msg("Orchestration workers")}
+          aria-label={regionLabel}
           className="worker-dock-panel mx-auto w-full max-w-[36.25rem] rounded-xl border border-floating-border bg-floating-surface p-2 text-xs shadow-floating"
         >
           <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
-            <span className="font-medium text-chat-foreground-strong">{msg("Workers (")}{workers.length})
+            <span className="font-medium text-chat-foreground-strong">
+              {regionLabel} ({workers.length + background.length})
             </span>
             <div className="flex items-center gap-1" data-worker-dock-actions="true">
               <Button size="icon-xs" variant="ghost" aria-label={msg("Orchestration settings")} onClick={() => openSettingsScreen("orchestration")}><Settings2 /></Button>
@@ -393,6 +506,26 @@ export function Workers({
               </Button>
             </div>
           </div>
+          {background.length > 0 && (
+            <ul data-background-work-list="true" className="flex flex-col">
+              {background.map((work) => (
+                <BackgroundWorkRow
+                  key={work.id}
+                  work={work}
+                  now={now}
+                  busy={busyId === work.id}
+                  onOpen={() => {
+                    if (work.kind === "subagent") {
+                      openSubagent(threadId, work.id);
+                      setExpanded(false);
+                    }
+                  }}
+                  onStop={() => void handleStopBackground(work)}
+                />
+              ))}
+            </ul>
+          )}
+          {workers.length > 0 && (
           <div ref={setScroll} className="orch-worker-list">
             <VirtualizedList<Worker>
               scrollElement={scroll}
@@ -501,6 +634,7 @@ export function Workers({
               }}
             />
           </div>
+          )}
         </div>
       )}
 
@@ -522,7 +656,7 @@ export function Workers({
       <button
         type="button"
         data-worker-dock-chip="true"
-        aria-label={msg("Orchestration workers")}
+        aria-label={regionLabel}
         data-worker-dock-state={
           stats.failed > 0
             ? "failed"

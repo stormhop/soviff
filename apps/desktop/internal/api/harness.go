@@ -77,6 +77,8 @@ type Harness struct {
 	adapters                     map[string]provider.Adapter
 	providers                    []Provider
 	active                       map[string]context.CancelFunc
+	backgroundTurns              map[string]backgroundTurn
+	sinks                        sync.Map
 	activeWorkspaces             map[string]string
 	retryDelay                   time.Duration
 	OnNotify                     func(threadID, kind string)
@@ -133,6 +135,7 @@ func NewHarness(stateStore *Store) *Harness {
 			"acp":    provider.ACPAdapter{},
 		},
 		active:           map[string]context.CancelFunc{},
+		backgroundTurns:  map[string]backgroundTurn{},
 		activeWorkspaces: map[string]string{},
 		steerNext:        map[string]string{},
 		retryCancels:     map[string]context.CancelFunc{},
@@ -1174,7 +1177,7 @@ func (h *Harness) UndoTurn(threadID, turnID, latestTurnID string) (int, error) {
 		delete(h.activeWorkspaces, threadID)
 		h.mu.Unlock()
 	}()
-	session, err := h.pool.Acquire(ctx, threadID, adapter, cfg, &threadSink{h: h, threadID: threadID})
+	session, err := h.pool.Acquire(ctx, threadID, adapter, cfg, h.sinkFor(threadID))
 	if err != nil {
 		return 0, err
 	}
@@ -1275,40 +1278,14 @@ func (h *Harness) commitTurnComplete(threadID, turnID string, dec orchestrator.D
 	return h.sink.CommitTurnComplete(threadID, turnID, dec)
 }
 
-type threadSink struct {
-	h            *Harness
-	threadID     string
-	emittedItems atomic.Bool
-}
-
 func (s *threadSink) RemoteID(id string) {
 	if s.h.db != nil && id != "" {
 		_ = s.h.db.UpdateThreadRemoteID(s.threadID, id)
 	}
 }
 
-func (s *threadSink) ItemStarted(item model.Item) {
-	s.emittedItems.Store(true)
-	if s.h.db != nil {
-		_, _ = s.h.db.StartItem(s.threadID, item)
-	}
-}
-
-func (s *threadSink) ItemDelta(turnID, itemID, delta string) {
-	if s.h.db != nil && delta != "" {
-		s.emittedItems.Store(true)
-		_, _ = s.h.db.AppendItemDelta(s.threadID, turnID, itemID, delta)
-	}
-}
-
-func (s *threadSink) ItemCompleted(item model.Item) {
-	s.emittedItems.Store(true)
-	if s.h.db != nil {
-		_, _ = s.h.db.CompleteItem(s.threadID, item)
-	}
-}
-
 func (s *threadSink) ApprovalRequested(a model.Approval) {
+	s.flushDeltas()
 	if s.h.db != nil {
 		if a.ThreadID == "" {
 			a.ThreadID = s.threadID
@@ -1317,7 +1294,7 @@ func (s *threadSink) ApprovalRequested(a model.Approval) {
 		if len(a.Paths) > 0 {
 			target = a.Paths[0]
 		}
-		if snap, err := s.h.db.GetThread(s.threadID); err == nil && a.Kind != "question" && a.Kind != "plan" && !a.PersonOnly {
+		if snap, err := s.h.db.GetThreadState(s.threadID); err == nil && a.Kind != "question" && a.Kind != "plan" && !a.PersonOnly {
 			settings := s.h.currentAppSettings()
 			workspace := threadWorkspace(snap.Thread)
 			action, rule, matched := settings.Permissions.Match(snap.Thread.Provider, a.Tool, target, workspace)
@@ -1383,7 +1360,7 @@ func (s *threadSink) UsageUpdated(turnID string, u model.Usage) {
 		return
 	}
 	s.h.mu.Lock()
-	snap, err := s.h.db.GetThread(s.threadID)
+	snap, err := s.h.db.GetThreadState(s.threadID)
 	if err != nil {
 		s.h.mu.Unlock()
 		return
@@ -1399,6 +1376,7 @@ func (s *threadSink) UsageUpdated(turnID string, u model.Usage) {
 }
 
 func (s *threadSink) Error(turnID, msg, code, resetAt string) {
+	s.flushDeltas()
 	s.h.recordError(s.threadID, turnID, msg, code, resetAt)
 }
 
@@ -2248,7 +2226,7 @@ func (h *Harness) startAndLaunchLocked(
 				_ = h.db.SetSetting(accountKey, cfg.Account)
 			}
 		}
-		sink := &threadSink{h: h, threadID: threadCopy.ID}
+		sink := h.sinkFor(threadCopy.ID)
 		runErr := orchestrator.RunWithRetry(ctx, retryEnabled, 3, retryDelay, func(attempt int) error {
 			if cfgErr != nil {
 				return cfgErr
@@ -2300,131 +2278,136 @@ func (h *Harness) startAndLaunchLocked(
 			}
 			h.pool.Release(threadCopy.ID, broken)
 			return err
-		}, func() bool { return !sink.emittedItems.Load() })
+		}, func() bool { return !sink.emittedFor(turnID) })
 
 		if runErr != nil {
 			h.workerReady(threadCopy.ID, runErr)
 		}
-		if class := orchestrator.ClassifyError(runErr, time.Now()); class.Code == "usage_limit" && class.ResetAt == "" {
-			if reset := h.limits.Reset(selectedProvider.Kind + ":" + cfg.Account); reset > time.Now().Unix() {
-				runErr = fmt.Errorf("%w (resets at %s)", runErr, time.Unix(reset, 0).UTC().Format(time.RFC3339))
-			}
-		}
+		sink.flushDeltas()
 		ctxCanceled := ctx.Err() != nil
 		cancel()
-		errItemID, _ := newID()
-		h.deliveryMu.Lock()
-		defer h.deliveryMu.Unlock()
-		h.mu.Lock()
-		latestSnap, snapErr := h.db.GetThread(threadCopy.ID)
-		if snapErr != nil {
-			delete(h.active, threadCopy.ID)
-			h.syncAwakeLocked()
-			delete(h.activeWorkspaces, threadCopy.ID)
-			h.mu.Unlock()
-			return
-		}
-		state := h.threadStateLocked(latestSnap, threadWorkspace(latestSnap.Thread))
-		dec := orchestrator.Decide(state, orchestrator.CmdTurnFinished{
-			Now:       time.Now().UTC(),
-			TurnID:    turnID,
-			Err:       runErr,
-			Canceled:  ctxCanceled,
-			ErrorItem: errItemID,
-			Account:   cfg.Account,
-		})
-		closed := h.closed
+		h.finishTurn(threadCopy, turnID, selectedProvider.Kind, cfg.Account, runErr, ctxCanceled, enabled)
+	}()
+	return snap, nil
+}
 
-		nextSteer := h.steerNext[threadCopy.ID]
-		delete(h.steerNext, threadCopy.ID)
-		popped, commitErr := h.commitTurnComplete(threadCopy.ID, turnID, dec)
-		if nextSteer != "" && popped == nil && commitErr == nil && !closed {
-			for _, q := range latestSnap.Queue {
-				if q.ID == nextSteer {
-					if _, _, err := h.db.RemoveQueuedMessage(q.ID); err == nil {
-						popped = &q
-					}
-					break
-				}
-			}
+func (h *Harness) finishTurn(threadCopy model.Thread, turnID, providerKind, account string, runErr error, ctxCanceled, checkpoints bool) {
+	if class := orchestrator.ClassifyError(runErr, time.Now()); class.Code == "usage_limit" && class.ResetAt == "" {
+		if reset := h.limits.Reset(providerKind + ":" + account); reset > time.Now().Unix() {
+			runErr = fmt.Errorf("%w (resets at %s)", runErr, time.Unix(reset, 0).UTC().Format(time.RFC3339))
 		}
-		if commitErr != nil {
-			h.recordError(threadCopy.ID, turnID, "The turn could not be saved", "turn_persist_failed", "")
-			_, _ = h.db.CompleteTurn(threadCopy.ID, turnID, "failed", model.ThreadFailed, model.Usage{})
-			delete(h.active, threadCopy.ID)
-			h.syncAwakeLocked()
-			delete(h.activeWorkspaces, threadCopy.ID)
-			h.mu.Unlock()
-			return
-		}
-		if enabled {
-			checkpoint, checkpointErr := CreateCheckpoint(threadWorkspace(threadCopy), threadCopy.ID, turnID, "after")
-			if checkpointErr == nil {
-				_, checkpointErr = h.db.SaveCheckpoint(checkpoint)
-				if checkpointErr != nil {
-					_, _ = git(threadWorkspace(threadCopy), "update-ref", "-d", checkpoint.Ref, checkpoint.Commit)
-				}
-			}
-			if checkpointErr != nil {
-				h.recordError(threadCopy.ID, turnID, "The turn completed, but its after-turn checkpoint could not be saved: "+checkpointErr.Error(), "checkpoint_failed", "")
-			}
-		}
+	}
+	errItemID, _ := newID()
+	h.deliveryMu.Lock()
+	defer h.deliveryMu.Unlock()
+	h.mu.Lock()
+	latestSnap, snapErr := h.db.GetThreadState(threadCopy.ID)
+	if snapErr != nil {
 		delete(h.active, threadCopy.ID)
 		h.syncAwakeLocked()
 		delete(h.activeWorkspaces, threadCopy.ID)
-		if popped == nil && runErr != nil && !ctxCanceled {
-			if snap, err := h.db.GetThread(threadCopy.ID); err == nil {
-				h.scheduleChatRetry(snap)
-			}
-		}
 		h.mu.Unlock()
-		if !closed && popped == nil && h.runtime.Load() != nil {
-			reason := "idle"
-			detail := ""
-			if runErr == nil && !ctxCanceled && h.orchestration.HasActiveDispatch(threadCopy.ID) {
-				detail = h.turnOutput(threadCopy.ID, turnID)
-			}
-			if ctxCanceled {
-				reason = "stopped"
-				detail = "Stopped by user"
-			} else if runErr != nil {
-				reason = "errored"
-				detail = runErr.Error()
-				if strings.Contains(strings.ToLower(detail), "exited") || strings.Contains(detail, "exit status") {
-					reason = "exited"
-				}
-				if orchestrator.ClassifyError(runErr, time.Now()).Code == "usage_limit" {
-					reason = "usage_limit"
-				}
-			}
-			h.orchestration.WorkerEvent(threadCopy.ID, reason, detail)
-		}
-		orchestrator.DispatchEffects(dec.Effects, orchestrator.EffectHandlers{
-			Notify: h.OnNotify,
-		})
+		return
+	}
+	state := h.threadStateLocked(latestSnap, threadWorkspace(latestSnap.Thread))
+	dec := orchestrator.Decide(state, orchestrator.CmdTurnFinished{
+		Now:       time.Now().UTC(),
+		TurnID:    turnID,
+		Err:       runErr,
+		Canceled:  ctxCanceled,
+		ErrorItem: errItemID,
+		Account:   account,
+	})
+	closed := h.closed
 
-		if popped != nil && !closed {
-			h.wg.Add(1)
-			go func(q model.QueuedMessage) {
-				defer h.wg.Done()
-				_, drainErr := h.sendThreadInternal(ThreadSendRequest{
-					Repo:        threadCopy.Repo,
-					ID:          threadCopy.ID,
-					Provider:    q.Provider,
-					Model:       q.Model,
-					Prompt:      q.Prompt,
-					Attachments: q.Attachments,
-					Settings:    q.Settings,
-				}, "", q.FromOrchestration, q.FromSender)
-				if drainErr != nil && h.db != nil {
-					q.State = "returned"
-					q.ReturnError = drainErr.Error()
-					_, _ = h.db.EnqueueMessage(q)
+	nextSteer := h.steerNext[threadCopy.ID]
+	delete(h.steerNext, threadCopy.ID)
+	popped, commitErr := h.commitTurnComplete(threadCopy.ID, turnID, dec)
+	if nextSteer != "" && popped == nil && commitErr == nil && !closed {
+		for _, q := range latestSnap.Queue {
+			if q.ID == nextSteer {
+				if _, _, err := h.db.RemoveQueuedMessage(q.ID); err == nil {
+					popped = &q
 				}
-			}(*popped)
+				break
+			}
 		}
-	}()
-	return snap, nil
+	}
+	if commitErr != nil {
+		h.recordError(threadCopy.ID, turnID, "The turn could not be saved", "turn_persist_failed", "")
+		_, _ = h.db.CompleteTurn(threadCopy.ID, turnID, "failed", model.ThreadFailed, model.Usage{})
+		delete(h.active, threadCopy.ID)
+		h.syncAwakeLocked()
+		delete(h.activeWorkspaces, threadCopy.ID)
+		h.mu.Unlock()
+		return
+	}
+	if checkpoints {
+		checkpoint, checkpointErr := CreateCheckpoint(threadWorkspace(threadCopy), threadCopy.ID, turnID, "after")
+		if checkpointErr == nil {
+			_, checkpointErr = h.db.SaveCheckpoint(checkpoint)
+			if checkpointErr != nil {
+				_, _ = git(threadWorkspace(threadCopy), "update-ref", "-d", checkpoint.Ref, checkpoint.Commit)
+			}
+		}
+		if checkpointErr != nil {
+			h.recordError(threadCopy.ID, turnID, "The turn completed, but its after-turn checkpoint could not be saved: "+checkpointErr.Error(), "checkpoint_failed", "")
+		}
+	}
+	delete(h.active, threadCopy.ID)
+	h.syncAwakeLocked()
+	delete(h.activeWorkspaces, threadCopy.ID)
+	if popped == nil && runErr != nil && !ctxCanceled {
+		if snap, err := h.db.GetThread(threadCopy.ID); err == nil {
+			h.scheduleChatRetry(snap)
+		}
+	}
+	h.mu.Unlock()
+	if !closed && popped == nil && h.runtime.Load() != nil {
+		reason := "idle"
+		detail := ""
+		if runErr == nil && !ctxCanceled && h.orchestration.HasActiveDispatch(threadCopy.ID) {
+			detail = h.turnOutput(threadCopy.ID, turnID)
+		}
+		if ctxCanceled {
+			reason = "stopped"
+			detail = "Stopped by user"
+		} else if runErr != nil {
+			reason = "errored"
+			detail = runErr.Error()
+			if strings.Contains(strings.ToLower(detail), "exited") || strings.Contains(detail, "exit status") {
+				reason = "exited"
+			}
+			if orchestrator.ClassifyError(runErr, time.Now()).Code == "usage_limit" {
+				reason = "usage_limit"
+			}
+		}
+		h.orchestration.WorkerEvent(threadCopy.ID, reason, detail)
+	}
+	orchestrator.DispatchEffects(dec.Effects, orchestrator.EffectHandlers{
+		Notify: h.OnNotify,
+	})
+
+	if popped != nil && !closed {
+		h.wg.Add(1)
+		go func(q model.QueuedMessage) {
+			defer h.wg.Done()
+			_, drainErr := h.sendThreadInternal(ThreadSendRequest{
+				Repo:        threadCopy.Repo,
+				ID:          threadCopy.ID,
+				Provider:    q.Provider,
+				Model:       q.Model,
+				Prompt:      q.Prompt,
+				Attachments: q.Attachments,
+				Settings:    q.Settings,
+			}, "", q.FromOrchestration, q.FromSender)
+			if drainErr != nil && h.db != nil {
+				q.State = "returned"
+				q.ReturnError = drainErr.Error()
+				_, _ = h.db.EnqueueMessage(q)
+			}
+		}(*popped)
+	}
 }
 
 func (h *Harness) turnOutput(threadID, turnID string) string {

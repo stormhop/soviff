@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fileExtension,
@@ -49,6 +49,7 @@ describe("ImageViewer", () => {
   });
 
   afterEach(() => {
+    cleanup();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -77,6 +78,31 @@ describe("ImageViewer", () => {
     expect(view.getByLabelText("Actual size").textContent).toBe("125%");
     fireEvent.click(view.getByLabelText("Actual size"));
     expect(view.getByLabelText("Actual size").textContent).toBe("100%");
+  });
+
+  it("zooms with ctrl-wheel and pans a zoomed image with the wheel", () => {
+    const view = render(
+      <ImageViewer src="/api/fs/raw?workspaceId=ws-1&path=hero.png" mimeType="image/png" filePath="hero.png" />,
+    );
+    const img = view.getByAltText("hero.png") as HTMLImageElement;
+    Object.defineProperty(img, "naturalWidth", { value: 800, configurable: true });
+    Object.defineProperty(img, "naturalHeight", { value: 600, configurable: true });
+    fireEvent.load(img);
+    const surface = view.container.querySelector("[data-image-viewer] > div") as HTMLElement;
+
+    const plain = new WheelEvent("wheel", { deltaY: 40, cancelable: true });
+    fireEvent(surface, plain);
+    expect(plain.defaultPrevented).toBe(false);
+
+    const zoom = new WheelEvent("wheel", { deltaY: -10, ctrlKey: true, cancelable: true });
+    fireEvent(surface, zoom);
+    expect(zoom.defaultPrevented).toBe(true);
+    expect(view.getByLabelText("Actual size").textContent).toBe("125%");
+
+    const pan = new WheelEvent("wheel", { deltaX: 15, deltaY: 40, cancelable: true });
+    fireEvent(surface, pan);
+    expect(pan.defaultPrevented).toBe(true);
+    expect(img.style.transform).toBe("translate3d(-15px, -40px, 0px)");
   });
 });
 

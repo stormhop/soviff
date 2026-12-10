@@ -24,7 +24,14 @@ type RemovalPreview struct {
 	Ahead      int             `json:"ahead"`
 	Behind     int             `json:"behind"`
 	Unknown    string          `json:"unknown,omitempty"`
+
+	ArchiveScript  string `json:"archiveScript,omitempty"`
+	ArchiveFile    string `json:"archiveFile,omitempty"`
+	ArchiveHash    string `json:"archiveHash,omitempty"`
+	ArchiveTrusted bool   `json:"archiveTrusted,omitempty"`
 }
+
+var ErrArchiveUntrusted = errors.New("Archive script needs approval")
 
 func InspectRemoval(ctx context.Context, p model.Project, w model.Workspace, git GitCommand) (r RemovalPreview) {
 	r.Workspace = w
@@ -40,6 +47,12 @@ func InspectRemoval(ctx context.Context, p model.Project, w model.Workspace, git
 	}
 	if w.IsArchived {
 		return
+	}
+	if hooks, err := EffectiveHooks(p, p.Path, false); err == nil && hooks.Archive != "" {
+		r.ArchiveScript = hooks.Archive
+		r.ArchiveFile = hooks.File
+		r.ArchiveHash = ArchiveHash(hooks.Archive)
+		r.ArchiveTrusted = ArchiveTrusted(p, hooks, nil)
 	}
 	run := func(args ...string) (string, error) { return git(ctx, 30*time.Second, w.Path, args...) }
 	common := func(path string) (string, error) {
@@ -126,13 +139,19 @@ func InspectRemoval(ctx context.Context, p model.Project, w model.Workspace, git
 	return
 }
 
-func RunArchiveHook(ctx context.Context, p model.Project, w model.Workspace) error {
+func RunArchiveHook(ctx context.Context, p model.Project, w model.Workspace, approved []string) (approvedHash string, err error) {
 	hooks, err := EffectiveHooks(p, p.Path, false)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if hooks.Archive == "" {
-		return nil
+		return "", nil
+	}
+	if !ArchiveTrusted(p, hooks, nil) {
+		if !ArchiveTrusted(p, hooks, approved) {
+			return "", ErrArchiveUntrusted
+		}
+		approvedHash = ArchiveHash(hooks.Archive)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -141,9 +160,9 @@ func RunArchiveHook(ctx context.Context, p model.Project, w model.Workspace) err
 	cmd.Env = append(os.Environ(), SetupEnvironment(p, w)...)
 	cmd.WaitDelay = time.Second
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("Archive script failed: %w %s", err, strings.TrimSpace(string(out)))
+		return approvedHash, fmt.Errorf("Archive script failed: %w %s", err, strings.TrimSpace(string(out)))
 	}
-	return nil
+	return approvedHash, nil
 }
 
 func RemoveTree(ctx context.Context, p model.Project, w model.Workspace, force bool, git GitCommand) error {

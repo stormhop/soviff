@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/stormhop/hunklo/apps/desktop/internal/model"
@@ -27,6 +28,7 @@ type Hooks struct {
 	Tabs         []model.WorkspaceTab `json:"defaultTabs"`
 	Shared       []string             `json:"sharedDirectories"`
 	Hash         string               `json:"hash"`
+	ArchiveLocal bool                 `json:"-"`
 }
 
 var tabColor = regexp.MustCompile("^#([a-fA-F0-9]{3}|[a-fA-F0-9]{6})$")
@@ -172,6 +174,18 @@ func (h *Hooks) hashCommands() {
 	h.Hash = fmt.Sprintf("%x", sha256.Sum256(raw))
 }
 
+func ArchiveHash(script string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(script)))
+}
+
+func ArchiveTrusted(p model.Project, h Hooks, approved []string) bool {
+	if h.Archive == "" || h.ArchiveLocal {
+		return true
+	}
+	hash := ArchiveHash(h.Archive)
+	return hash == p.TrustedArchiveHash || slices.Contains(approved, hash)
+}
+
 func EffectiveHooks(p model.Project, root string, agent bool) (Hooks, error) {
 	h, err := ReadHooks(root)
 	if err != nil {
@@ -197,7 +211,7 @@ func EffectiveHooks(p model.Project, root string, agent bool) (Hooks, error) {
 	if local {
 		h.IssueCommand = ""
 	}
-	h.Archive, _ = effective(h.Archive, p.LocalArchive)
+	h.Archive, h.ArchiveLocal = effective(h.Archive, p.LocalArchive)
 	if p.SetupAgentStartupPolicy == "wait-for-setup" {
 		h.Policy = p.SetupAgentStartupPolicy
 	}

@@ -11,7 +11,7 @@ export type Route =
 
 const SETTINGS_TABS = new Set<SettingsTab>([
   ...sections.map(([,id])=>id),
-  "agents", "shortcuts", "developer-permissions", "integrations", "workspace-cleanup", "advanced", "privacy", "mcp-servers",
+  "agents", "shortcuts", "developer-permissions", "integrations", "workspace-cleanup", "mcp-servers",
   "general",
   "accounts","appearance","terminal","quick-commands",
   "notifications",

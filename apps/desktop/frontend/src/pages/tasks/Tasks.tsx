@@ -1,25 +1,39 @@
-import { msg, t } from "../../shared/i18n/use-translate";
-import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import Markdown from "react-markdown";
+import { ExternalLink, Plus } from "lucide-react";
+import { msg } from "../../shared/i18n/use-translate";
+import { useRefresh } from "@/components/ui/refresh-icon";
 import { SelectField } from "@/components/ui/select";
-import { RailPage, RailPageHeader, RailPageFilters } from "../rail-page/RailPage";
-import { Button } from "../../shared/ui/button";
+import { cn } from "@/lib/utils";
+import {
+  RailPage,
+  RailPageBody,
+  RailPageFilterButton,
+  RailPageHeader,
+  RailPagePrimaryButton,
+  RailPageRefreshButton,
+  RailPageSearchInput,
+  RailPageToolbar,
+  RailPageViews,
+} from "../rail-page/RailPage";
+import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/popover";
 import { getReviewPreferences, useReviewPreferences } from "./preferences";
 import { TrackerFields } from "./TrackerFields";
 import { JiraTasksView } from "./jira/JiraTasksView";
 import { jiraApi } from "./jira/api";
-import { JiraIcon } from "../settings/ui/integrations/JiraIcon";
-import { useState, useEffect } from "react";
-import { useQueries, useQuery } from "@tanstack/react-query";
-import Markdown from "react-markdown";
-import { ChevronLeft, ChevronRight, Search, ExternalLink, Github, Gitlab } from "lucide-react";
+import { TaskSourceBar } from "./TaskSourceBar";
+import { PaginationBar } from "./PaginationBar";
+import { GitHubTaskList, type AttachedWorkspaceInfo } from "./GitHubTaskList";
+import { GitLabTaskList } from "./GitLabTaskList";
 import { api } from "../../shared/api/client";
 import {
   useProjectsStore,
   useProjectIds,
 } from "../../entities/project/model/projects-store";
+import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
+import { useRouterStore } from "../../shared/router/hash-router";
 import { Dialog, DialogContent, DialogTitle } from "../../shared/ui/dialog";
-import { VirtualizedList } from "../../shared/ui/virtualized-list";
 import { openNewWorkspace } from "../../shared/commands/new-workspace";
 import {
   openItem,
@@ -30,6 +44,9 @@ import {
   type Task,
 } from "./data";
 import "./tasks.css";
+
+type GitHubTaskTab = "issues" | "prs";
+type GitLabTaskTab = "issues" | "mrs" | "todos";
 
 const start = (item: Task) => {
   useTaskDialog.setState({ item: null });
@@ -44,6 +61,7 @@ const start = (item: Task) => {
     [item.title, item.body].filter(Boolean).join("\n\n").slice(0, 16000),
   );
 };
+
 const PROVIDER_STORAGE_KEY = "hunklo.tasks.provider.v1";
 
 function loadSavedProvider(): string {
@@ -62,34 +80,74 @@ function saveSelectedProvider(provider: string) {
   }
 }
 
-function ProviderIcon({ provider }: { provider: string }) {
-  if (provider === "GitHub") return <Github className="size-3.5" />;
-  if (provider === "GitLab") return <Gitlab className="size-3.5" />;
-  if (provider === "Jira") return <JiraIcon className="size-3.5" />;
-  return <span className="text-[11px] font-medium">{provider}</span>;
+function FilterChip({
+  label,
+  active,
+  onSelect,
+}: {
+  label: string;
+  active: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onSelect}
+      className={cn(
+        "rounded-md border px-2 py-1 text-xs font-medium transition",
+        active
+          ? "border-border/50 bg-foreground/90 text-background shadow-xs"
+          : "border-border/60 bg-background text-foreground hover:bg-muted/60",
+      )}
+    >
+      {label}
+    </button>
+  );
 }
 
 export function Tasks() {
-  const ids = [...useProjectIds(), "Jira"],
-    projects = useProjectsStore((s) => s.byId);
-  const [provider, choose] = useState(() => loadSavedProvider()),
-    [repo, scope] = useState(""),
-    [text, search] = useState(""),
-    [state, status] = useState(""),
-    [label, tag] = useState(""),
-    [person, assign] = useState(""),
-    [mine, todos] = useState(false),
-    [page, paginate] = useState(1),
-    [query, setQuery] = useState("");
-  const [creating, create] = useState(false),
-    [scroll, scrollRef] = useState<HTMLDivElement | null>(null);
+  const ids = [...useProjectIds(), "Jira"];
+  const projects = useProjectsStore((s) => s.byId);
+  const workspacesById = useWorkspacesStore((s) => s.byId);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [provider, choose] = useState(() => loadSavedProvider());
+  const [repo, scope] = useState("");
+  const [githubTab, setGithubTab] = useState<GitHubTaskTab>("issues");
+  const [gitlabTab, setGitlabTab] = useState<GitLabTaskTab>("issues");
+  const [text, search] = useState("");
+  const [state, status] = useState("");
+  const [label, tag] = useState("");
+  const [person, assign] = useState("");
+  const [mine, todos] = useState(false);
+  const [page, paginate] = useState(1);
+  const [query, setQuery] = useState("");
+  const [creating, create] = useState(false);
+
   useEffect(() => {
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       setQuery(text.trim());
       paginate(1);
     }, 220);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [text]);
+
+  const item = useTaskDialog((s) => s.item);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
+        if (creating || item) return;
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [creating, item]);
+
   const sources = useQueries({
     queries: ids.map((id) => ({
       queryKey: ["hosted-source", id],
@@ -120,31 +178,18 @@ export function Tasks() {
         ? "Jira"
         : (providerList[0] ?? "Jira");
   const useJiraView = activeProvider === "Jira";
+  const isGitLab = activeProvider === "GitLab";
   const targets = useJiraView
     ? []
     : available.filter(
         (s) => s.provider === activeProvider && (!repo || s.id === repo),
       );
-  const [view, setView] = useState("");
-  const views = useQuery({
-    queryKey: ["task-views", provider],
-    enabled: false,
-    queryFn: () =>
-      api<{ id: string; name: string }[]>("hosted/options", {
-        projectId: "Jira",
-        entityId: "filters",
-      }),
-  });
+
   const results = useQueries({
     queries: targets.map((s) => {
-      const q =
-        view && provider === "Jira"
-          ? "jql:filter = " +
-            view +
-            (query ? " AND text ~ " + JSON.stringify(query) : "")
-          : [query, mine && s.provider === "GitHub" ? "involves:@me" : ""]
-              .filter(Boolean)
-              .join(" ");
+      const q = [query, mine && s.provider === "GitHub" ? "involves:@me" : ""]
+        .filter(Boolean)
+        .join(" ");
       return {
         queryKey: ["tasks", s.id, q, page],
         queryFn: ({ signal }: { signal: AbortSignal }) =>
@@ -152,19 +197,69 @@ export function Tasks() {
       };
     }),
   });
-  const { refresh, refreshing } = useRefresh(() => Promise.all([...sources, ...results].map((query) => query.refetch())));
-  const all = results.flatMap((r) => r.data ?? []),
-    rows = all
-      .filter(
-        (t) =>
-          (!state || state === t.state) &&
+
+  const { refresh, refreshing } = useRefresh(() =>
+    Promise.all([...sources, ...results].map((q) => q.refetch())),
+  );
+
+  const all = results.flatMap((r) => r.data ?? []);
+  const rows = useMemo(() => {
+    return all
+      .filter((t) => {
+        if (activeProvider === "GitHub") {
+          const isPR = t.kind === "PR";
+          if (githubTab === "prs" && !isPR) return false;
+          if (githubTab === "issues" && isPR) return false;
+        } else if (activeProvider === "GitLab") {
+          const isMR = t.kind === "MR" || t.kind === "PR";
+          if (gitlabTab === "mrs" && !isMR) return false;
+          if (gitlabTab === "issues" && isMR) return false;
+        }
+        return (
+          (!state || state.toLowerCase() === t.state.toLowerCase()) &&
           (!person || t.assignees?.includes(person)) &&
-          (!label || t.labels?.includes(label)),
-      )
+          (!label || t.labels?.includes(label))
+        );
+      })
       .sort((a, b) => b.updated.localeCompare(a.updated));
+  }, [all, activeProvider, githubTab, gitlabTab, state, person, label]);
+
   const error = [...results, ...sources].find((r) => r.error)?.error;
-  const item = useTaskDialog((s) => s.item);
-  function filter(
+  const isLoading = [...results, ...sources].some((r) => r.isFetching);
+  const hasNext = results.some((r) => (r.data?.length ?? 0) >= 100);
+
+  const repoNameById = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const [id, proj] of Object.entries(projects)) {
+      map[id] = proj.displayName;
+    }
+    return map;
+  }, [projects]);
+
+  const workspaces = useMemo(() => Object.values(workspacesById), [workspacesById]);
+
+  const getAttachedWorkspace = (task: Task): AttachedWorkspaceInfo | null => {
+    const urlLower = (task.url || "").toLowerCase();
+    const branchLower = (task.branch || "").toLowerCase();
+    for (const ws of workspaces) {
+      if (ws.isArchived) continue;
+      if (task.projectId && ws.projectId !== task.projectId) continue;
+      const matchesLinked = ws.linkedItems?.some(
+        (linked) => urlLower && linked.url?.toLowerCase() === urlLower,
+      );
+      const matchesBranch = Boolean(branchLower && ws.branch?.toLowerCase() === branchLower);
+      if (matchesLinked || matchesBranch) {
+        return { id: ws.id, label: ws.displayName || ws.branch || ws.path };
+      }
+    }
+    return null;
+  };
+
+  const openWorkspace = (workspaceId: string) => {
+    useRouterStore.getState().navigate({ screen: "workspaces", workspaceId });
+  };
+
+  function filterSelect(
     name: string,
     value: string,
     set: (v: string) => void,
@@ -174,8 +269,8 @@ export function Tasks() {
       <SelectField
         aria-label={msg(name)}
         value={value}
-        onValueChange={(value) => {
-          set(value);
+        onValueChange={(next) => {
+          set(next);
           paginate(1);
         }}
         size="xs"
@@ -186,34 +281,23 @@ export function Tasks() {
       />
     );
   }
-  const sourceToggle = providerList.length > 1 ? (
-    <ToggleGroup
-      type="single"
-      size="sm"
-      aria-label={msg("Task sources")}
-      value={activeProvider}
-      className="shrink-0 rounded-md border border-border bg-muted/30 p-0.5"
-      onValueChange={(value) => {
-        if (!value) return;
+
+  const sourceToggle = (
+    <TaskSourceBar
+      providers={providerList}
+      activeProvider={activeProvider}
+      onSelect={(value) => {
         choose(value);
         saveSelectedProvider(value);
         scope("");
-        setView("");
+        status("");
+        assign("");
+        tag("");
+        todos(false);
         paginate(1);
       }}
-    >
-      {providerList.map((src) => (
-        <ToggleGroupItem
-          key={src}
-          value={src}
-          aria-label={src}
-          className="h-6 w-7 px-0"
-        >
-          <ProviderIcon provider={src} />
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
-  ) : null;
+    />
+  );
 
   if (useJiraView) {
     return (
@@ -223,168 +307,193 @@ export function Tasks() {
     );
   }
 
+  const activeFilterCount = [state, person, label, mine ? "mine" : ""].filter(Boolean).length;
+
   return (
     <RailPage className="tasks-page">
-      <RailPageHeader title={msg("Tasks")} scope={
-        <>
-          {sourceToggle}
-          <SelectField
-            aria-label={msg("Repository")}
-            value={repo}
-            onValueChange={(value) => {
-              scope(value);
-              paginate(1);
-            }}
-            size="xs"
-            className="max-w-55 min-w-0"
-            options={[
-              { value: "", label: msg("All repositories") },
-              ...available
-                .filter((s) => s.provider === activeProvider)
-                .map((s) => ({ value: s.id, label: projects[s.id]?.displayName ?? s.provider })),
-            ]}
+      <RailPageHeader
+        title={msg("Tasks")}
+        scope={
+          <>
+            {sourceToggle}
+            <SelectField
+              aria-label={msg("Repository")}
+              value={repo}
+              onValueChange={(value) => {
+                scope(value);
+                paginate(1);
+              }}
+              size="xs"
+              className="max-w-55 min-w-0"
+              options={[
+                { value: "", label: msg("All repositories") },
+                ...available
+                  .filter((s) => s.provider === activeProvider)
+                  .map((s) => ({ value: s.id, label: projects[s.id]?.displayName ?? s.provider! })),
+              ]}
+            />
+          </>
+        }
+      >
+        <RailPageRefreshButton
+          label={msg("Refresh")}
+          busy={refreshing}
+          onRefresh={() => void refresh()}
+        />
+        {targets.length > 0 ? (
+          <RailPagePrimaryButton
+            label={msg("New issue")}
+            icon={<Plus className="size-3.5" />}
+            onClick={() => create(true)}
           />
-        </>
-      }>
-        <Button aria-label={msg("Refresh")} size="icon-toolbar" variant="ghost"
-          aria-busy={refreshing} disabled={refreshing} onClick={() => void refresh()}
-        >
-          <RefreshIcon busy={refreshing} size={14} />
-        </Button>
-        {targets.length > 0 && (
-          <Button size="sm" onClick={() => create(true)}>{msg("New issue")}</Button>
-        )}
+        ) : null}
       </RailPageHeader>
 
-      <section className="task-filters">
-        <label>
-          <Search size={14} />
-          <input
-            aria-label={msg("Search tasks")}
-            placeholder={msg("Search tasks…")}
-            value={text}
-            onChange={(e) => search(e.target.value)}
+      <RailPageToolbar
+        start={
+          isGitLab ? (
+            <RailPageViews
+              label="GitLab"
+              value={gitlabTab}
+              onValueChange={(next) => {
+                setGitlabTab(next);
+                paginate(1);
+              }}
+              items={[
+                { value: "issues", label: msg("Issues") },
+                { value: "mrs", label: msg("MRs") },
+                { value: "todos", label: msg("My Todos") },
+              ]}
+            />
+          ) : (
+            <RailPageViews
+              label="GitHub"
+              value={githubTab}
+              onValueChange={(next) => {
+                setGithubTab(next);
+                paginate(1);
+              }}
+              items={[
+                { value: "issues", label: msg("Issues") },
+                { value: "prs", label: msg("PRs") },
+              ]}
+            />
+          )
+        }
+        end={
+          <>
+            <Popover>
+              <PopoverTrigger asChild>
+                <RailPageFilterButton activeCount={activeFilterCount} />
+              </PopoverTrigger>
+              <PopoverContent align="end" className="grid w-64 gap-2.5 p-3 text-xs">
+                {!isGitLab ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    <FilterChip
+                      label={msg("All")}
+                      active={!state && !mine}
+                      onSelect={() => {
+                        status("");
+                        todos(false);
+                        paginate(1);
+                      }}
+                    />
+                    <FilterChip
+                      label={msg("Open")}
+                      active={state.toLowerCase() === "open"}
+                      onSelect={() => {
+                        status(state.toLowerCase() === "open" ? "" : "open");
+                        paginate(1);
+                      }}
+                    />
+                    <FilterChip
+                      label={msg("Closed")}
+                      active={state.toLowerCase() === "closed"}
+                      onSelect={() => {
+                        status(state.toLowerCase() === "closed" ? "" : "closed");
+                        paginate(1);
+                      }}
+                    />
+                    <FilterChip
+                      label={msg("My Todos")}
+                      active={mine}
+                      onSelect={() => {
+                        todos(!mine);
+                        paginate(1);
+                      }}
+                    />
+                  </div>
+                ) : null}
+                {filterSelect(
+                  "State",
+                  state,
+                  status,
+                  all.map((t) => t.state),
+                )}
+                {filterSelect(
+                  "Assignee",
+                  person,
+                  assign,
+                  all.flatMap((t) => t.assignees ?? []),
+                )}
+                {filterSelect(
+                  "Label",
+                  label,
+                  tag,
+                  all.flatMap((t) => t.labels ?? []),
+                )}
+              </PopoverContent>
+            </Popover>
+
+            <RailPageSearchInput
+              inputRef={searchInputRef}
+              value={text}
+              onChange={search}
+              onClear={() => search("")}
+              placeholder={msg("Search tasks…")}
+              ariaLabel={msg("Search tasks")}
+            />
+          </>
+        }
+      />
+
+      <RailPageBody>
+        {isGitLab ? (
+          <GitLabTaskList
+            rows={rows}
+            loading={isLoading}
+            error={error}
+            hasSources={available.length > 0}
+            onOpenItem={openItem}
+            onStartWorkspace={start}
+            onOpenExternal={(url) => void browse(url)}
           />
-        </label>
-        {views.data && (
-          <SelectField
-            aria-label={msg("Saved views")}
-            value={view}
-            onValueChange={(value) => {
-              setView(value);
-              paginate(1);
-            }}
-            size="xs"
-            options={[
-              { value: "", label: msg("All views") },
-              ...views.data.map((v) => ({ value: v.id, label: v.name })),
-            ]}
+        ) : (
+          <GitHubTaskList
+            rows={rows}
+            mode={githubTab}
+            loading={isLoading}
+            error={error}
+            hasSources={available.length > 0}
+            multiRepo={targets.length > 1}
+            repoNameById={repoNameById}
+            getAttachedWorkspace={getAttachedWorkspace}
+            onOpenItem={openItem}
+            onOpenWorkspace={openWorkspace}
+            onStartWorkspace={start}
+            onOpenExternal={(url) => void browse(url)}
           />
         )}
-        {targets.some((t) => t.provider === "GitHub") && (
-          <button
-            aria-pressed={mine}
-            onClick={() => {
-              todos(!mine);
-              paginate(1);
-            }}
-          >
-            {msg("My Todos")}
-          </button>
-        )}
-        <RailPageFilters count={[state, person, label].filter(Boolean).length}>
-          {filter(
-            "State",
-            state,
-            status,
-            all.map((t) => t.state),
-          )}
-          {filter(
-            "Assignee",
-            person,
-            assign,
-            all.flatMap((t) => t.assignees ?? []),
-          )}
-          {filter(
-            "Label",
-            label,
-            tag,
-            all.flatMap((t) => t.labels ?? []),
-          )}
-        </RailPageFilters>
-      </section>
-      {error && <p role="alert">{String(error)}</p>}
-      <div className="task-rows" ref={scrollRef}>
-        {rows.length > 0 && <div className="task-grid task-columns">
-          {[
-            "Source",
-            "ID",
-            "Title / Context",
-            "Type / State",
-            "Checks",
-            "Reviewers",
-            "Assignees",
-            "Updated",
-            "Action",
-          ].map((s) => (
-            <b key={s}>{msg(s)}</b>
-          ))}
-        </div>}
-        <VirtualizedList
-          rows={rows}
-          scrollElement={scroll}
-          estimateRowHeightPx={46}
-          getRowKey={(t) => t.url}
-          renderRow={(t) => (
-            <div
-              key={t.url}
-              className="task-grid task-row"
-              onClick={() => openItem(t)}
-            >
-              <span>{t.provider}</span>
-              <code>{t.id}</code>
-              <button className="task-title">
-                {t.title}
-                <small>{t.labels?.join(" · ")}</small>
-              </button>
-              <span className="flex flex-wrap items-center gap-1">
-                {t.kind}<span className="rounded-full border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground">{t.state}</span>
-              </span>
-              <span>{t.checks?.toLowerCase() || "—"}</span>
-              <span>{t.reviewers?.join(", ") || "—"}</span>
-              <span>{t.assignees?.join(", ") || "—"}</span>
-              <time>{t.updated.slice(0, 10)}</time>
-              <button
-                className="btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  start(t);
-                }}
-              >
-                {msg("Start workspace")}
-              </button>
-            </div>
-          )}
+        <PaginationBar
+          page={page}
+          hasNext={hasNext}
+          disabled={isLoading}
+          onPageChange={paginate}
         />
-        {!rows.length && (
-          <p className="px-6 py-10 text-center text-sm text-muted-foreground">
-            {[...results, ...sources].some((r) => r.isFetching)
-              ? msg("Loading tasks…")
-              : available.length
-                ? msg("No matching tasks")
-                : msg("Connect a task source in Settings or add a hosted repository.")}
-          </p>
-        )}
-      </div>
-      <nav aria-label={msg("Pagination")} className="flex items-center justify-center gap-1 border-t border-border/50 px-4 py-3">
-        <button className="task-page-step" aria-label={msg("Previous page")} disabled={page === 1} onClick={() => paginate(page - 1)}>
-          <ChevronLeft className="size-4" />{t("tasks.pagination.previous", "Previous")}</button>
-        <span aria-current="page" aria-label={msg("Page ") + page} className="inline-flex size-8 items-center justify-center rounded-md bg-primary text-sm font-medium text-primary-foreground">{page}</span>
-        <button className="task-page-step" aria-label={msg("Next page")} disabled={!results.some((r) => (r.data?.length ?? 0) >= 100)} onClick={() => paginate(page + 1)}>{t("tasks.pagination.next", "Next")}<ChevronRight className="size-4" />
-        </button>
-      </nav>
-      {item && <Item item={item} />}
-      {creating && (
+      </RailPageBody>
+
+      {item ? <Item item={item} /> : null}
+      {creating ? (
         <Issue
           projects={targets.map((s) => ({
             id: s.id,
@@ -393,10 +502,11 @@ export function Tasks() {
           close={() => create(false)}
           refresh={() => results.forEach((r) => void r.refetch())}
         />
-      )}
+      ) : null}
     </RailPage>
   );
 }
+
 function Item({ item }: { item: Task }) {
   const comments = useQuery({
     queryKey: ["task-comments", item.url],
@@ -427,13 +537,18 @@ function Item({ item }: { item: Task }) {
         ))}
         <footer>
           <button className="btn" onClick={() => void browse(item.url)}>
-            <ExternalLink size={14} />{msg("Open in browser")}</button>
-          <button className="btn primary" onClick={() => start(item)}>{msg("Start workspace")}</button>
+            <ExternalLink size={14} />
+            {msg("Open in browser")}
+          </button>
+          <button className="btn primary" onClick={() => start(item)}>
+            {msg("Start workspace")}
+          </button>
         </footer>
       </DialogContent>
     </Dialog>
   );
 }
+
 function Issue({
   projects,
   close,
@@ -444,13 +559,14 @@ function Issue({
   refresh: () => void;
 }) {
   const [fields, setFields] = useState<Record<string, unknown>>({});
-  const [id, project] = useState(projects[0]?.id),
-    [title, name] = useState(""),
-    [body, describe] = useState(""),
-    [labels, label] = useState(""),
-    [preview, show] = useState(false),
-    [busy, wait] = useState(false),
-    [error, fail] = useState("");
+  const [id, project] = useState(projects[0]?.id);
+  const [title, name] = useState("");
+  const [body, describe] = useState("");
+  const [labels, label] = useState("");
+  const [preview, show] = useState(false);
+  const [busy, wait] = useState(false);
+  const [error, fail] = useState("");
+
   async function save() {
     wait(true);
     try {
@@ -472,6 +588,7 @@ function Issue({
       wait(false);
     }
   }
+
   return (
     <Dialog
       open
@@ -481,7 +598,9 @@ function Issue({
     >
       <DialogContent className="task-dialog">
         <DialogTitle>{msg("New issue")}</DialogTitle>
-        <label>{msg("Repository")}<SelectField
+        <label>
+          {msg("Repository")}
+          <SelectField
             value={id}
             onValueChange={project}
             aria-label={msg("Repository")}
@@ -492,10 +611,14 @@ function Issue({
         {id === "Jira" && (
           <TrackerFields key={id} provider={id} change={setFields} />
         )}
-        <label>{msg("Title")}<input value={title} onChange={(e) => name(e.target.value)} />
+        <label>
+          {msg("Title")}
+          <input value={title} onChange={(e) => name(e.target.value)} />
         </label>
         {id !== "Jira" && (
-          <label>{msg("Labels")}<input value={labels} onChange={(e) => label(e.target.value)} />
+          <label>
+            {msg("Labels")}
+            <input value={labels} onChange={(e) => label(e.target.value)} />
           </label>
         )}
         <button onClick={() => show(!preview)}>
@@ -504,7 +627,9 @@ function Issue({
         {preview ? (
           <Markdown>{body}</Markdown>
         ) : (
-          <label>{msg("Description")}<textarea value={body} onChange={(e) => describe(e.target.value)} />
+          <label>
+            {msg("Description")}
+            <textarea value={body} onChange={(e) => describe(e.target.value)} />
           </label>
         )}
         {error && <p role="alert">{error}</p>}

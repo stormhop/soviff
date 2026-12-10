@@ -61,7 +61,7 @@ export function WelcomeHome({ onQuickActions }: { onQuickActions?: () => void })
         )}
         {welcomeError && <p role="alert" className="mt-3 text-sm text-destructive">{welcomeError}</p>}
         {commands.length > 0 && (
-          <dl className="mt-8 grid w-full max-w-80 grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2.5 text-left text-sm text-muted-foreground">
+          <dl className="mt-8 grid w-full max-w-md grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2.5 text-left text-sm text-muted-foreground">
             {commands.map(({ id, label, keys }) => (
               <div key={id} className="contents">
                 <dt>{msg(label)}</dt>

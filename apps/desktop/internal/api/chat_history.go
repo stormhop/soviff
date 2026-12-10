@@ -106,7 +106,7 @@ func (h *Harness) ChangeChatHistory(id, turnID, latest string, fork bool) (Threa
 		}
 		return h.db.GetThread(id)
 	}
-	session, err := h.pool.Acquire(ctx, id, h.adapters[p.Kind], cfg, &threadSink{h: h, threadID: id})
+	session, err := h.pool.Acquire(ctx, id, h.adapters[p.Kind], cfg, h.sinkFor(id))
 	if err != nil {
 		return ThreadSnapshot{}, err
 	}

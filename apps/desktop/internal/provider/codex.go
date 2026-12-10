@@ -136,6 +136,8 @@ type codexAppSession struct {
 	retries           retryNotice
 	sampleUnsupported atomic.Bool
 	sampleSeq         atomic.Int64
+	children          map[string]*codexChild
+	orphans           map[string][]rpcEnvelope
 }
 
 const codexPromptSuggestionPrompt = "Do not call any tools and do not continue the task. Write the message the user is most likely to send you next, worded the way they write to you: a short, direct request of at most 20 words. Prefer a concrete next step that follows from your last reply. Reply with only that message, no quotes or preamble. Reply NO_PREDICTION only if the user has said they are done."
@@ -489,6 +491,10 @@ func (s *codexAppSession) ensureStarted(turnID, localID string, kind model.ItemK
 }
 
 func (s *codexAppSession) mapCodexItem(turnID string, raw json.RawMessage, status model.ItemStatus) (model.Item, bool) {
+	return s.mapCodexItemWith(turnID, raw, status, s.localItemID)
+}
+
+func (s *codexAppSession) mapCodexItemWith(turnID string, raw json.RawMessage, status model.ItemStatus, localItemID func(string) string) (model.Item, bool) {
 	var base struct {
 		ID               string   `json:"id"`
 		Type             string   `json:"type"`
@@ -522,9 +528,9 @@ func (s *codexAppSession) mapCodexItem(turnID string, raw json.RawMessage, statu
 			return model.Item{}, false
 		}
 		b, _ := json.Marshal(model.StatusPayload{Kind: "compacted", Label: "Context compacted"})
-		return model.Item{ID: s.localItemID(base.ID), TurnID: turnID, Kind: model.ItemStatusNotice, Status: model.ItemCompleted, Payload: b}, true
+		return model.Item{ID: localItemID(base.ID), TurnID: turnID, Kind: model.ItemStatusNotice, Status: model.ItemCompleted, Payload: b}, true
 	}
-	localID := s.localItemID(base.ID)
+	localID := localItemID(base.ID)
 	itemStatus := status
 	switch strings.ToLower(base.Status) {
 	case "failed":
@@ -539,37 +545,7 @@ func (s *codexAppSession) mapCodexItem(turnID string, raw json.RawMessage, statu
 
 	switch base.Type {
 	case "collabAgentToolCall":
-		var call struct {
-			Tool         string                                      `json:"tool"`
-			Prompt       string                                      `json:"prompt"`
-			AgentsStates map[string]struct{ Status, Message string } `json:"agentsStates"`
-		}
-		_ = json.Unmarshal(raw, &call)
-		states := make(map[string]any, len(call.AgentsStates))
-		var resultParts []string
-		subStatus := "working"
-		if itemStatus == model.ItemFailed {
-			subStatus = "failed"
-		} else if itemStatus == model.ItemCompleted {
-			subStatus = "completed"
-		}
-		for k, v := range call.AgentsStates {
-			states[k] = map[string]string{"Status": v.Status, "Message": v.Message}
-			if v.Message != "" {
-				resultParts = append(resultParts, v.Message)
-			}
-		}
-		payload, _ := json.Marshal(model.SubagentPayload{
-			ID:           localID,
-			Tool:         call.Tool,
-			Name:         call.Tool,
-			GroupID:      turnID,
-			Prompt:       TruncateText(call.Prompt),
-			Result:       TruncateText(strings.Join(resultParts, "\n\n")),
-			Status:       subStatus,
-			AgentsStates: states,
-		})
-		return model.Item{ID: localID, TurnID: turnID, Kind: model.ItemSubagent, Status: itemStatus, Payload: payload}, true
+		return s.collabItem(turnID, localID, itemStatus, raw)
 	case "agentMessage":
 		b, _ := json.Marshal(model.MessagePayload{
 			Text:         TruncateText(base.Text),
@@ -683,6 +659,10 @@ func parsePatchChangeKind(raw json.RawMessage) string {
 }
 
 func (s *codexAppSession) handleNotification(env rpcEnvelope) {
+	if thread := codexParamsThread(env.Params); s.isChildThread(thread) {
+		s.handleChildNotification(thread, env)
+		return
+	}
 	turnID := s.currentTurnID()
 	switch env.Method {
 	case "account/rateLimits/updated":
@@ -947,7 +927,7 @@ func (s *codexAppSession) handleServerRequest(env rpcEnvelope) {
 			summary = "Run command: " + p.Command
 		}
 		if s.sink != nil {
-			s.sink.ApprovalRequested(model.Approval{
+			s.requestApproval(env.Params, model.Approval{
 				ID:             reqID,
 				ThreadID:       s.cfg.ThreadID,
 				TurnID:         turnID,
@@ -1022,7 +1002,7 @@ func (s *codexAppSession) handleServerRequest(env rpcEnvelope) {
 		if len(p.Questions) > 1 {
 			summary = fmt.Sprintf("%s (+%d more)", summary, len(p.Questions)-1)
 		}
-		s.sink.ApprovalRequested(model.Approval{
+		s.requestApproval(env.Params, model.Approval{
 			ID:         reqID,
 			ThreadID:   s.cfg.ThreadID,
 			TurnID:     turnID,
@@ -1069,7 +1049,7 @@ func (s *codexAppSession) handleServerRequest(env rpcEnvelope) {
 		}
 		structured = append(structured, model.ApprovalOption{ID: "deny", Label: "Deny", Intent: "reject_once"})
 		if s.sink != nil {
-			s.sink.ApprovalRequested(model.Approval{
+			s.requestApproval(env.Params, model.Approval{
 				ID:                reqID,
 				ThreadID:          s.cfg.ThreadID,
 				TurnID:            turnID,
@@ -1111,7 +1091,7 @@ func (s *codexAppSession) handleServerRequest(env rpcEnvelope) {
 		}
 		structured = append(structured, model.ApprovalOption{ID: "deny", Label: "Deny", Intent: "reject_once"})
 		if s.sink != nil {
-			s.sink.ApprovalRequested(model.Approval{
+			s.requestApproval(env.Params, model.Approval{
 				ID:                reqID,
 				ThreadID:          s.cfg.ThreadID,
 				TurnID:            turnID,
@@ -1213,7 +1193,7 @@ func (s *codexAppSession) handleCodexElicitation(turnID string, env rpcEnvelope)
 		command = TruncateText(string(bytes.TrimSpace(p.Meta.ToolParams)))
 	}
 	if s.sink != nil {
-		s.sink.ApprovalRequested(model.Approval{
+		s.requestApproval(env.Params, model.Approval{
 			ID:                reqID,
 			ThreadID:          s.cfg.ThreadID,
 			TurnID:            turnID,
@@ -1411,6 +1391,7 @@ func (s *codexAppSession) Interrupt() error {
 }
 
 func (s *codexAppSession) RespondApproval(requestID string, d Decision) error {
+	defer s.clearChildNeedsYou()
 	s.mu.Lock()
 	pending, ok := s.approvals[requestID]
 	if ok {

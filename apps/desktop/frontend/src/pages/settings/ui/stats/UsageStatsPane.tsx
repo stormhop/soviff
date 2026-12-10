@@ -170,54 +170,21 @@ function StatsContent({
   data,
   days,
   provider,
+  card,
+  error,
 }: {
   data: Stats;
   days: number;
   provider: string;
+  card: React.RefObject<HTMLDivElement | null>;
+  error: string;
 }) {
   const summary = useMemo(() => summarize(data, days), [data, days]);
   const { totals } = summary;
-  const card = useRef<HTMLDivElement>(null);
-  const [saving, setSaving] = useState(false),
-    [error, setError] = useState("");
   const period =
     msg("{{scope}} · Last {{count}} days", { scope: provider ? providerName(provider) : msg("Overview"), count: days });
-  async function save() {
-    if (!card.current || saving) return;
-    setSaving(true);
-    setError("");
-    try {
-      const { toPng } = await import("html-to-image");
-      const content = await toPng(card.current, {
-        pixelRatio: 2,
-        skipFonts: true,
-        backgroundColor: getComputedStyle(card.current).backgroundColor,
-      });
-      if ((await saveUsageCard(content)) === "download") {
-        const link = document.createElement("a");
-        link.download = "hunklo-usage.png";
-        link.href = content;
-        link.click();
-      }
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setSaving(false);
-    }
-  }
   return (
     <>
-      <div className="usage-share">
-        <button
-          id="share-usage"
-          className="btn"
-          disabled={saving}
-          onClick={save}
-        >
-          <Download size={14} />
-          {saving ? msg("Saving…") : msg("Share usage")}
-        </button>
-      </div>
       {error && <p role="alert">{error}</p>}
       <div className="usage-export" aria-hidden="true">
         <div ref={card} className="usage-export-card">
@@ -295,10 +262,36 @@ function StatsContent({
 export function UsageStatsPane() {
   const [provider, setProvider] = useState(""),
     [days, setDays] = useState(30);
+  const card = useRef<HTMLDivElement>(null);
+  const [saving, setSaving] = useState(false),
+    [shareError, setShareError] = useState("");
   const query = useQuery({
     queryKey: ["usage-stats", days, provider],
     queryFn: ({ signal }) => readStats(days, provider, signal),
   });
+  async function save() {
+    if (!card.current || saving) return;
+    setSaving(true);
+    setShareError("");
+    try {
+      const { toPng } = await import("html-to-image");
+      const content = await toPng(card.current, {
+        pixelRatio: 2,
+        skipFonts: true,
+        backgroundColor: getComputedStyle(card.current).backgroundColor,
+      });
+      if ((await saveUsageCard(content)) === "download") {
+        const link = document.createElement("a");
+        link.download = "hunklo-usage.png";
+        link.href = content;
+        link.click();
+      }
+    } catch (e) {
+      setShareError(String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
   return (
     <div className="usage-stats">
       <div className="usage-filters">
@@ -334,6 +327,19 @@ export function UsageStatsPane() {
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+        {query.data && (
+          <div className="usage-share">
+            <button
+              id="share-usage"
+              className="btn"
+              disabled={saving}
+              onClick={save}
+            >
+              <Download size={14} />
+              {saving ? msg("Saving…") : msg("Share usage")}
+            </button>
+          </div>
+        )}
       </div>
       {query.isError && <p role="alert">{query.error.message}</p>}
       {query.isPending && <p role="status">{msg("Loading usage…")}</p>}
@@ -343,6 +349,8 @@ export function UsageStatsPane() {
           data={query.data}
           days={days}
           provider={provider}
+          card={card}
+          error={shareError}
         />
       )}
     </div>

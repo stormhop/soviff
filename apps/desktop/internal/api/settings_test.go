@@ -103,7 +103,7 @@ func TestGlobalSettingsStoredBeforeSettingsScreen(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := a.GetSettings()
-	if err != nil || s.UILanguage != "system" || s.ThemeMode != "light" || !s.Worktree || s.AgentPermissionDefault != "full-access" || !s.AgentWorkspaceTrustEnabled || s.GeneratedChatTitles || s.CleanupMerged || s.CleanupInactiveDays != 30 || s.CleanupUnchangedDays != 1 || s.TerminalShortcutPolicy != "hunklo-first" {
+	if err != nil || s.UILanguage != "system" || s.ThemeMode != "light" || !s.Worktree || s.AgentPermissionDefault != "full-access" || !s.AgentWorkspaceTrustEnabled || s.GeneratedChatTitles || s.CleanupInactiveDays != 30 || s.TerminalShortcutPolicy != "hunklo-first" {
 		t.Fatalf("Read settings: %+v %v", s, err)
 	}
 	if !s.EditorPreviewTabsEnabled || !s.ConfirmClosePinnedTab || s.CtrlTabOrderMode != "mru" ||

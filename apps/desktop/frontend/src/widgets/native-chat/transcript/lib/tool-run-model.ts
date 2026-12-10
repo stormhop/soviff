@@ -55,6 +55,7 @@ export type ToolEntry = {
   results?: WebSearchResult[];
   exitCode?: number;
   durationMs?: number;
+  background?: boolean;
 };
 
 const CATEGORY_ICONS: Record<ToolCategory, ToolIconName> = {
@@ -158,6 +159,7 @@ export function itemToToolEntries(item: Item): ToolEntry[] {
           output: cmd.output || "",
           exitCode: cmd.exitCode,
           durationMs: cmd.durationMs,
+          background: cmd.background,
         },
       ];
     }

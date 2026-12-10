@@ -4,14 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { OnboardingChecklist } from "../../onboarding/Onboarding";
 import { openCleanup } from "../../../features/workspace-cleanup/cleanup";
-import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
-import { useStatusWorkspace } from "../../../widgets/status-bar/workspace";
-import { showRightPanel } from "../../../entities/workspace/model/workspace-actions";
-import { useRouterStore } from "../../../shared/router/hash-router";
-import {
-  ReviewSettings,
-  TaskSourceSettings,
-} from "../../tasks/TrackerSettings";
+import { ReviewSettings } from "../../tasks/TrackerSettings";
 import { IntegrationsPane } from "./integrations/IntegrationsPane";
 import { SessionSettings } from "../../../widgets/terminal-pane/SessionSettings";
 import { QuickCommandSettings } from "../../../widgets/terminal-pane/QuickCommands";
@@ -27,6 +20,7 @@ import { SettingsFileButton } from "./SettingsFileButton";
 import { SettingsGroup } from "./SettingsGroup";
 import { Shortcuts } from "./Shortcuts";
 import { NotificationPreferences } from "./NotificationPreferences";
+import { DeveloperPermissionsPane } from "./DeveloperPermissionsPane";
 
 const OrchestrationCoverage = lazy(() => import("./OrchestrationCoverage").then((m) => ({ default: m.OrchestrationCoverage })));
 const ProviderAccounts = lazy(() => import("./ProviderAccounts").then((m) => ({ default: m.ProviderAccounts })));
@@ -80,17 +74,6 @@ const statusSegments = {
 };
 
 export function GlobalSections({ tab }: { tab: string }) {
-  const currentWorkspaceId = useStatusWorkspace();
-  const sessionSearchWorkspaceId = useWorkspacesStore(({ byId }) => {
-    if (tab !== "session-history") return "";
-    const isAvailable = (workspace: (typeof byId)[string] | undefined) =>
-      workspace && !workspace.isArchived && !workspace.prunable && workspace.setupState !== "creating";
-    const current = byId[currentWorkspaceId];
-    if (isAvailable(current)) return current.id;
-    const focused = byId[localStorage.getItem("hunklo.focusedWorkspaceId") || ""];
-    if (isAvailable(focused)) return focused.id;
-    return Object.values(byId).find((workspace) => workspace.isMain && isAvailable(workspace))?.id || "";
-  });
   const s = useSettingsStore((state) => state.settings);
   const update = useSettingsStore((state) => state.updateSettings);
   const [message, setMessage] = useState("");
@@ -205,10 +188,6 @@ export function GlobalSections({ tab }: { tab: string }) {
                 ["zed", "Zed"],
               ],
             })}
-            {row(
-              "workspaceStatuses",
-              "Custom workspace statuses (comma-separated)",
-            )}
           </SettingsGroup>
           <SettingsGroup title={msg("Confirmations")}>
             {row("confirmClosePinnedTab", "Confirm closing pinned tabs")}
@@ -249,6 +228,36 @@ export function GlobalSections({ tab }: { tab: string }) {
               />
             </SettingRow>
           </SettingsGroup>
+          <SettingsGroup title={msg("Maintenance")}>
+            <SettingRow
+              name="Rebuild search index"
+              detail={msg("Rebuild the search index for chat messages.")}
+            >
+              {runButton(msg("Rebuild"), async () => {
+                await api("sessions/rebuild");
+                setMessage(msg("Search index rebuilt"));
+              })}
+            </SettingRow>
+            <SettingRow
+              name="Export diagnostics"
+              detail={msg("Download the app, platform and runtime versions for a support report.")}
+            >
+              {runButton(msg("Export"), async () => {
+                const data = await api("settings/diagnostics");
+                const href = URL.createObjectURL(
+                  new Blob([JSON.stringify(data, null, 2)], {
+                    type: "application/json",
+                  }),
+                );
+                const link = document.createElement("a");
+                link.href = href;
+                link.download = "hunklo-diagnostics.json";
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(href), 1000);
+              })}
+            </SettingRow>
+          </SettingsGroup>
+          {feedback}
           {(registerCLI.error || cli.error) && (
             <p role="alert" className="text-sm text-destructive">
               {String(registerCLI.error || cli.error)}
@@ -277,6 +286,10 @@ export function GlobalSections({ tab }: { tab: string }) {
                 ["dark", "Dark"],
               ],
             })}
+          </SettingsGroup>
+          <SettingsGroup title={msg("Sidebar")}>
+            {row("agentDashboard", "Agent dashboard")}
+            {row("showAutomations", "Show automations button")}
           </SettingsGroup>
           <SettingsGroup title={msg("Status bar")} id="status-bar">
             {Object.entries(statusSegments).map(([id, name]) => (
@@ -520,17 +533,11 @@ export function GlobalSections({ tab }: { tab: string }) {
           {row("terminalMiddleClickBehavior", "Middle click", { options: linkClickOptions, segmented: true, detail: msg("Choose what a mouse-wheel click does on a detected URL.") })}
         </SettingsGroup>
         <SettingsGroup title={msg("Browsing")}>
-          {row("browserHome", "Default home page", {
-            placeholder: msg("Blank tab"),
-          })}
           {row("browserZoom", "Default zoom", {
             options: [75, 90, 100, 110, 125, 150, 175, 200].map((n) => [
               String(n),
               n + "%",
             ]),
-          })}
-          {row("browserSearch", "Default search engine", {
-            options: ["Google", "DuckDuckGo", "Bing"].map((n) => [n, n]),
           })}
           {row("browserLabels", "Localhost worktree labels")}
           {row("browserRouting", "Link routing", {
@@ -564,78 +571,22 @@ export function GlobalSections({ tab }: { tab: string }) {
         </Suspense>
       );
     case "onboarding":
-      return <OnboardingChecklist />;
-    case "dev-tools":
       return (
-        <SettingsGroup>
-          <SettingRow name="Reset onboarding">
-            <OnboardingChecklist reset />
-          </SettingRow>
-        </SettingsGroup>
-      );
-    case "automations":
-      return (
-        <SettingsGroup>
-          {row("showAutomations", "Show automations button")}
-          <SettingRow
-            name="Open automations"
-            detail={msg("Create schedules and inspect recent runs.")}
-          >
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                useRouterStore.getState().navigate({ screen: "automations" })
-              }
-            >
-              {msg("Open automations")}
-            </Button>
-          </SettingRow>
-        </SettingsGroup>
+        <>
+          <OnboardingChecklist />
+          <SettingsGroup>
+            <SettingRow name="Reset onboarding">
+              <OnboardingChecklist reset />
+            </SettingRow>
+          </SettingsGroup>
+        </>
       );
     case "accounts":
       return <Suspense fallback={null}><ProviderAccounts /></Suspense>;
     case "quick-commands":
       return <QuickCommandSettings />;
-    case "session-history":
-      return (
-        <SettingsGroup title={msg("Session search")}>
-          <SettingRow
-            name="Open in the sidebar"
-            detail={sessionSearchWorkspaceId ? msg("Search chats and imported agent sessions.") : msg("Open a workspace to search sessions in its sidebar.")}
-          >
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!sessionSearchWorkspaceId}
-              onClick={() => {
-                useRouterStore.getState().navigate({ screen: "workspaces", workspaceId: sessionSearchWorkspaceId });
-                showRightPanel("Sessions");
-              }}
-            >
-              {msg("Open")}
-            </Button>
-          </SettingRow>
-          <SettingRow
-            name="Rebuild search index"
-            detail={msg("Rebuild the search index for chat messages.")}
-          >
-            {runButton(msg("Rebuild"), async () => {
-              await api("sessions/rebuild");
-              setMessage(msg("Search index rebuilt"));
-            })}
-            {feedback}
-          </SettingRow>
-        </SettingsGroup>
-      );
     case "notifications":
       return <NotificationPreferences />;
-    case "experimental":
-      return (
-        <SettingsGroup>
-          {row("agentDashboard", "Agent dashboard")}
-        </SettingsGroup>
-      );
     case "workspace-cleanup":
       return (
         <>
@@ -712,55 +663,9 @@ export function GlobalSections({ tab }: { tab: string }) {
         </>
       );
     case "developer-permissions":
-      return (
-        <SettingsGroup title={msg("System access")}>
-          <SettingRow
-            name="macOS permissions"
-            detail={msg("Review disk access, accessibility, automation, screen recording and local network access in System Settings.")}
-          >
-            {runButton(msg("Open System Settings"), async () => {
-              await api("settings/system-permissions");
-            })}
-            {feedback}
-          </SettingRow>
-        </SettingsGroup>
-      );
-    case "privacy":
-      return (
-        <SettingsGroup title={msg("Diagnostics")}>
-          <SettingRow
-            name="Export diagnostics"
-            detail={msg("Download the app, platform and runtime versions for a support report.")}
-          >
-            {runButton(msg("Export"), async () => {
-              const data = await api("settings/diagnostics");
-              const href = URL.createObjectURL(
-                new Blob([JSON.stringify(data, null, 2)], {
-                  type: "application/json",
-                }),
-              );
-              const link = document.createElement("a");
-              link.href = href;
-              link.download = "hunklo-diagnostics.json";
-              link.click();
-              setTimeout(() => URL.revokeObjectURL(href), 1000);
-            })}
-            {feedback}
-          </SettingRow>
-        </SettingsGroup>
-      );
-    case "advanced":
-      return (
-        <SettingsGroup>{row("retry", "Retry transient errors")}</SettingsGroup>
-      );
+      return <DeveloperPermissionsPane />;
     case "shortcuts":
       return <Shortcuts />;
-    case "task-sources":
-      return (
-        <SettingsGroup title={msg("Connected sources")}>
-          <TaskSourceSettings />
-        </SettingsGroup>
-      );
     case "integrations":
       return <IntegrationsPane />;
     default:

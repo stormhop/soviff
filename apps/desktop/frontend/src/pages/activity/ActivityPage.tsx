@@ -208,12 +208,12 @@ export function ActivityPage() {
             }))}
           />
         </div>
-        <div className="activity-toolbar">
-          <label><Checkbox checked={showRead} onCheckedChange={(checked) => setShowRead(checked === true)} />{msg(" Show read activity")}</label>
-          <button className="ml-auto" onClick={() => void changeActivity("read-all")}><CheckCheck size={14} />{msg(" Mark all read")}</button>
+        <div className="activity-toolbar flex-wrap">
+          <label className="whitespace-nowrap"><Checkbox checked={showRead} onCheckedChange={(checked) => setShowRead(checked === true)} />{msg(" Show read activity")}</label>
+          <button className="ml-auto" onClick={() => void changeActivity("read-all")}><CheckCheck size={14} className="shrink-0" />{msg(" Mark all read")}</button>
         </div>
         {selected.length > 0 && (
-          <div className="activity-toolbar">
+          <div className="activity-toolbar flex-wrap">
             {selected.length}{msg(" selected")}{" "}
             {(["read", "unread", "clear"] as const).map((action) => (
               <button
@@ -307,7 +307,7 @@ export function ActivityPage() {
             </div>
           </>
         ) : (
-          <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
+          <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 px-6 text-center text-sm text-muted-foreground">
             {rows.length ? <><SquareTerminal className="size-7" />{msg("Select an agent to view its activity")}</> : <><MessageSquareText className="size-7" />{msg("No activity yet.")}</>}
           </div>
         )}

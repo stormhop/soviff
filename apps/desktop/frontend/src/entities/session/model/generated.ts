@@ -149,7 +149,6 @@ export interface GlobalSettings {
   maximumParallelWorkers: number;
   nestedWorkerMaxDepth: number;
   orchestrationAutoCloseWorkers: boolean;
-  idleStopMinutes: number;
   workersInheritPermissions: boolean;
   coordinatorApprovals: boolean;
   chatQueueFollowups: boolean;
@@ -169,13 +168,7 @@ export interface GlobalSettings {
   autoCleanup: boolean;
   deleteWorkspaceChats: boolean;
   alwaysForceDelete: boolean;
-  cleanupMerged: boolean;
-  cleanupUnchanged: boolean;
-  cleanupUnchangedDays: number;
-  cleanupInactive: boolean;
   cleanupInactiveDays: number;
-  cleanupAction: string;
-  cleanupKeepWhen: string;
   newWorkspaceAgent?: string;
   newWorkspaceMode?: string;
   workspaceDirectory?: string;
@@ -197,7 +190,6 @@ export interface GlobalSettings {
   frameMode: string;
   reviewLayout: string;
   gitFileDiffLayout: string;
-  dockLayout: string;
   editorPreviewTabsEnabled: boolean;
   ctrlTabOrderMode: string;
   confirmClosePinnedTab: boolean;
@@ -223,9 +215,7 @@ export interface GlobalSettings {
   suppressWhileFocused: boolean;
   notifyBell: boolean;
   notifyChecks: boolean;
-  browserHome: string;
   browserZoom: number;
-  browserSearch: string;
   terminalMiddleClickBehavior: string;
   chatLinkClickBehavior: string;
   browserRouting: string;
@@ -235,7 +225,6 @@ export interface GlobalSettings {
   dashboardShowIdle: boolean;
   notificationSound: string;
   notificationVolume: number;
-  workspaceStatuses: string;
   workspaceBoardStatuses?: BoardStatus[];
   workspaceBoardColumnWidth?: number;
   notifyApproval: boolean;
@@ -324,6 +313,7 @@ export const EventTurnCompleted: EventType = "turn.completed";
 export const EventItemStarted: EventType = "item.started";
 export const EventItemDelta: EventType = "item.delta";
 export const EventItemCompleted: EventType = "item.completed";
+export const EventItemUpdated: EventType = "item.updated";
 export const EventApprovalRequested: EventType = "approval.requested";
 export const EventApprovalResolved: EventType = "approval.resolved";
 export const EventUsageUpdated: EventType = "usage.updated";
@@ -485,6 +475,8 @@ export interface Approval {
   answers?: QuestionAnswer[];
   feedback?: string;
   resolvedBy?: string;
+  agent?: string;
+  agentItemId?: string;
   autoDecision?: string;
   rule?: PermissionRule;
   status: string;
@@ -552,6 +544,8 @@ export interface CommandPayload {
   durationMs?: number;
   action?: string;
   target?: string;
+  background?: boolean;
+  taskId?: string;
 }
 export interface FileChangeEntry {
   path: string;
@@ -619,7 +613,23 @@ export interface SubagentPayload {
   completedAt?: string;
   durationMs?: number;
   tokenCount?: number;
+  toolUses?: number;
+  agentType?: string;
+  taskId?: string;
+  background?: boolean;
+  needsYou?: boolean;
+  steps?: SubagentStep[];
+  stepsDropped?: number;
   agentsStates?: { [key: string]: any};
+}
+export interface SubagentStep {
+  id: string;
+  kind: string;
+  title: string;
+  detail?: string;
+  status: string;
+  startedAt?: string;
+  durationMs?: number;
 }
 export interface StatusPayload {
   kind: string;

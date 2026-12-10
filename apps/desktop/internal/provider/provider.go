@@ -80,6 +80,23 @@ type Sink interface {
 	Error(turnID, message, code, resetAt string)
 }
 
+type ItemUpdateSink interface {
+	ItemUpdated(item model.Item)
+}
+
+func EmitItemUpdated(sink Sink, item model.Item) {
+	if u, ok := sink.(ItemUpdateSink); ok {
+		u.ItemUpdated(item)
+	}
+}
+
+var ErrTurnBusy = errors.New("The chat is already running a turn")
+
+type BackgroundTurnSink interface {
+	BeginBackgroundTurn(reason string) (string, error)
+	EndBackgroundTurn(turnID string, err error)
+}
+
 type PromptSuggestionSink interface {
 	PromptSuggestion(text string)
 }

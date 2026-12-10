@@ -913,6 +913,11 @@ export function AgentConnections(props: AgentProps) {
           ]}
           onSave={(keepComputerAwake) => updateSettings({ keepComputerAwake })}
         />
+        <SettingRow
+          name="Retry transient errors"
+          value={settings.retry}
+          onSave={(v) => updateSettings({ retry: v === "true" })}
+        />
       </SettingsGroup>
       <SettingsGroup title={msg("Prompt cache timer")}
         description={msg("Claude caches your conversation between turns. The countdown shows how long your current cache may last.")}>

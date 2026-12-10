@@ -195,6 +195,9 @@ func main() {
 		app.Menu.Set(menu)
 	}
 	srv.SyncMenu = applyMenu
+	srv.RestartApp = func() error {
+		return scheduleRestart(app.Quit)
+	}
 	applyMenu(nil, "en")
 	if e = app.Run(); e != nil {
 		log.Fatal(e)

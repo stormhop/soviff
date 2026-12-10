@@ -12,11 +12,11 @@ const defaultStatuses: WorkspaceBoardStatus[] = [
 ];
 
 export function workspaceStatusDefinitions(
-  settings: Pick<AppSettings, "workspaceStatuses" | "workspaceBoardStatuses">,
+  settings: Pick<AppSettings, "workspaceBoardStatuses">,
   assigned: (string | undefined)[] = [],
 ) {
   const definitions = new Map(defaultStatuses.map((status) => [status.id, status]));
-  for (const id of [...settings.workspaceStatuses.split(",").map((status) => status.trim()), ...assigned]) {
+  for (const id of assigned) {
     if (!id || definitions.has(id)) continue;
     definitions.set(id, {
       id,

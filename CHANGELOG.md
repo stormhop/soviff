@@ -4,6 +4,15 @@
 
 ### Changed
 
+- Subagents can be opened from the chat while they work: their steps update live, with the prompt, current state, duration, tokens and the result. A subagent waiting for approval is marked in the chat, and its approval card names the subagent. Codex subagent steps no longer mix into the main chat.
+- The panel above the composer now lists running subagents and background commands next to orchestration workers, and Claude background tasks can be stopped from there or from the subagent view.
+- Claude background commands and subagents keep running after the turn ends. When they finish, Claude's follow-up appears as its own turn instead of being attached to your next message, and a late reply can no longer end the next turn early.
+- Long agent replies and command output stream with less overhead: Hunklo saves streamed text in batches and caps live output at 64 KB.
+- The workers panel loads only the workers of the open chat and refreshes less often while agents are busy.
+- Fixed: pressing Esc to close a subagent view no longer stops the running agent.
+
+- Rebuilt Settings → macOS Permissions to match Orca with per-permission status badges, request/open actions for all 9 macOS privacy categories, and focus refresh, removing the legacy tool permission rule editor from that page.
+- Streamlined Settings by merging single-item sections into existing ones: Rebuild search index and Export diagnostics moved to General → Maintenance, Agent dashboard and Show automations button moved to Appearance → Sidebar, Task sources moved to Integrations, Retry transient errors moved to Agents, and Reset onboarding moved to Onboarding checklist. Removed redundant terminal account-switch policies, external browser home/search settings, comma-separated workspace statuses, the GitHub API budget row, and unused backend settings fields.
 - Provider accounts now start sign-in directly from Settings. A new Codex account becomes active after verification. Claude keeps the current selection and can copy a sign-in link for a private browser window. Chat and Settings share pending sign-ins, including Google's callback code.
 - Antigravity account settings support Google accounts, Gemini Enterprise, Gemini API keys and Google Agent Platform credentials.
 - Antigravity sign-in on macOS now recognizes Google OAuth credentials stored without an ID token. The chat refreshes its sign-in state automatically.
@@ -21,6 +30,9 @@
 - Claude usage limits are read from the account's OAuth usage, including the monthly window and extra usage.
 - Projects in the sidebar can be dragged as a whole block with their workspaces, with an insertion line showing where they will land.
 - The chat question rail opens a filterable list on hover when there are more questions than fit, jumping to a question no longer snaps the chat back to the bottom, and a slow history load shows a delayed spinner instead of a loading screen.
+
+- PDF previews no longer flash dark while scrolling quickly: page rendering waits until the scroll settles. Zoomed images pan with the scroll wheel or trackpad.
+- Scrolling in the file editor no longer stutters on macOS: a chat style rule no longer forces the whole window to restyle on every change, and trackpad swipes no longer jump when mistaken for mouse wheel notches.
 
 - Added disk deletion (move to Trash) for discovered agent sessions in the Sessions sidebar tab, dedicated trash/delete actions for untracked files and folders in Source Control (with context menu support and confirmation copy), Tab/Right-Arrow prompt suggestion autocomplete in the chat composer powered by provider suggestions, and Russian localization layout fixes across Settings and the Sessions scope bar.
 - Clicking the Activity bell in the left sidebar toggles an in-place Activity Inbox (with bulk select, Unreads filter, status filter, inline search, quick read/clear actions, and inline approvals) without leaving the current workspace.

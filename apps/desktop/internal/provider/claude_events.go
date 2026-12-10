@@ -14,10 +14,13 @@ import (
 )
 
 type claudeUsage struct {
-	Input   int `json:"input_tokens"`
-	Output  int `json:"output_tokens"`
-	Cached  int `json:"cache_read_input_tokens"`
-	Created int `json:"cache_creation_input_tokens"`
+	Input       int   `json:"input_tokens"`
+	Output      int   `json:"output_tokens"`
+	Cached      int   `json:"cache_read_input_tokens"`
+	Created     int   `json:"cache_creation_input_tokens"`
+	TotalTokens int   `json:"total_tokens"`
+	ToolUses    int   `json:"tool_uses"`
+	DurationMS  int64 `json:"duration_ms"`
 }
 
 type claudeModelUsage struct {
@@ -63,6 +66,19 @@ type claudeFrame struct {
 	MaxRetries      int                         `json:"max_retries"`
 	ErrorStatus     int                         `json:"error_status"`
 	Error           json.RawMessage             `json:"error"`
+	TaskID          string                      `json:"task_id"`
+	ToolUseID       string                      `json:"tool_use_id"`
+	Description     string                      `json:"description"`
+	TaskType        string                      `json:"task_type"`
+	SubagentType    string                      `json:"subagent_type"`
+	IsBackgrounded  *bool                       `json:"is_backgrounded"`
+	Status          string                      `json:"status"`
+	Summary         string                      `json:"summary"`
+	OutputFile      string                      `json:"output_file"`
+	LastToolName    string                      `json:"last_tool_name"`
+	Patch           json.RawMessage             `json:"patch"`
+	UserMessageUUID string                      `json:"user_message_uuid"`
+	UserMessageIDs  []string                    `json:"user_message_uuids"`
 	Event           struct {
 		Type    string        `json:"type"`
 		Index   int           `json:"index"`
@@ -207,39 +223,6 @@ func (t *claudeTurn) stream(f claudeFrame) {
 	}
 }
 
-func (t *claudeTurn) handleSubagentFrame(f claudeFrame) {
-	call, ok := t.tools[f.ParentToolUseID]
-	if !ok || call.item.Kind != model.ItemSubagent {
-		return
-	}
-	var payload model.SubagentPayload
-	if json.Unmarshal(call.item.Payload, &payload) != nil {
-		return
-	}
-	if f.Usage != nil {
-		payload.TokenCount += f.Usage.Input + f.Usage.Output
-	}
-	if f.Type == "assistant" {
-		var msg claudeMessage
-		if json.Unmarshal(f.Message, &msg) == nil {
-			if msg.Usage != nil {
-				payload.TokenCount += msg.Usage.Input + msg.Usage.Output
-			}
-			var content []claudeBlock
-			if json.Unmarshal(msg.Content, &content) == nil {
-				for _, b := range content {
-					if b.Type == "tool_use" && b.Name != "" {
-						payload.Label = b.Name
-					}
-				}
-			}
-		}
-	}
-	payload.DurationMS = time.Since(call.startedAt).Milliseconds()
-	call.item.Payload, _ = json.Marshal(payload)
-	t.tools[f.ParentToolUseID] = call
-}
-
 func (t *claudeTurn) message(m claudeMessage) {
 	var content []claudeBlock
 	if json.Unmarshal(m.Content, &content) != nil {
@@ -288,14 +271,24 @@ func (t *claudeTurn) message(m claudeMessage) {
 				continue
 			}
 			delete(t.tools, b.ToolUseID)
+			t.recordImplicitDecision(call)
+			resultText := claudeResultText(b.Content)
+			if !b.IsError && t.s.detach(b.ToolUseID, call, resultText) {
+				continue
+			}
 			it := call.item
 			dur := time.Since(call.startedAt).Milliseconds()
-			t.recordImplicitDecision(call)
 			status := model.ItemCompleted
 			if b.IsError {
 				status = model.ItemFailed
 			}
-			resultText := claudeResultText(b.Content)
+			if finished := t.s.finishedTask(b.ToolUseID); finished != nil {
+				if finished.output != "" {
+					resultText = finished.output
+				} else if finished.summary != "" && it.Kind == model.ItemSubagent {
+					resultText = finished.summary
+				}
+			}
 			switch it.Kind {
 			case model.ItemCommand:
 				var cmd model.CommandPayload
@@ -341,18 +334,7 @@ func (t *claudeTurn) message(m claudeMessage) {
 				wp.Results = extractWebResults(resultText)
 				it.Payload, _ = json.Marshal(wp)
 			case model.ItemSubagent:
-				var payload model.SubagentPayload
-				if json.Unmarshal(it.Payload, &payload) == nil {
-					payload.Result = resultText
-					payload.CompletedAt = time.Now().UTC().Format(time.RFC3339)
-					payload.DurationMS = dur
-					if b.IsError {
-						payload.Status = "failed"
-					} else {
-						payload.Status = "completed"
-					}
-					it.Payload, _ = json.Marshal(payload)
-				}
+				it.Payload = t.s.closeAgent(b.ToolUseID, it.Payload, resultText, dur, b.IsError)
 			}
 			t.completed(it, status)
 		}
@@ -437,15 +419,19 @@ func (t *claudeTurn) startTool(b claudeBlock) {
 		if name == "" {
 			name = b.Name
 		}
+		background, _ := b.Input["run_in_background"].(bool)
 		it = t.item(model.ItemSubagent, model.SubagentPayload{
-			ID:        b.ID,
-			Tool:      name,
-			Name:      name,
-			GroupID:   t.id,
-			Prompt:    TruncateText(prompt),
-			Status:    "working",
-			StartedAt: now.Format(time.RFC3339),
+			ID:         b.ID,
+			Tool:       name,
+			Name:       name,
+			AgentType:  subType,
+			GroupID:    t.id,
+			Prompt:     TruncateText(prompt),
+			Status:     "working",
+			Background: background,
+			StartedAt:  now.Format(time.RFC3339),
 		})
+		t.s.openAgent(b.ID, it)
 	case "TodoWrite":
 		data, _ := json.Marshal(b.Input["todos"])
 		var todos []struct {
@@ -485,7 +471,8 @@ func (t *claudeTurn) startTool(b claudeBlock) {
 			it = t.item(model.ItemFileChange, model.FileChangePayload{Changes: []model.FileChangeEntry{entry}})
 		}
 	case "Bash":
-		it = t.item(model.ItemCommand, model.CommandPayload{Command: target, Cwd: t.s.cfg.Workspace})
+		background, _ := b.Input["run_in_background"].(bool)
+		it = t.item(model.ItemCommand, model.CommandPayload{Command: target, Cwd: t.s.cfg.Workspace, Background: background})
 	case "Grep", "Glob":
 		pattern, _ := b.Input["pattern"].(string)
 		path, _ := b.Input["path"].(string)
@@ -690,8 +677,12 @@ func (t *claudeTurn) finishOpenItems() {
 	for index := range t.blocks {
 		t.finishBlock(index)
 	}
-	for _, call := range t.tools {
+	for id, call := range t.tools {
 		call.item.EndedAs = "interrupted"
+		if call.item.Kind == model.ItemSubagent {
+			call.item.Payload = t.s.closeAgent(id, call.item.Payload, "", time.Since(call.startedAt).Milliseconds(), true)
+		}
 		t.completed(call.item, model.ItemFailed)
 	}
+	t.tools = map[string]claudeToolCall{}
 }

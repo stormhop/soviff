@@ -6,6 +6,7 @@ import "pdfjs-dist/legacy/web/pdf_viewer.css";
 import { ChevronDown, ChevronUp, FileWarning, Maximize2, Search, X, ZoomIn, ZoomOut } from "lucide-react";
 import { msg } from "../../shared/i18n/use-translate";
 import { fileName } from "./file-types";
+import { pauseRenderingDuringFastScroll } from "./pdf-scroll-pause";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = worker;
 (globalThis as { pdfjsLib?: typeof pdfjsLib }).pdfjsLib ??= pdfjsLib;
@@ -143,7 +144,6 @@ function PdfFindBar({
         className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
         disabled={!total}
         onClick={() => dispatchFind("again", true)}
-        title={msg("Previous match")}
         aria-label={msg("Previous match")}
       >
         <ChevronUp size={14} />
@@ -153,7 +153,6 @@ function PdfFindBar({
         className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
         disabled={!total}
         onClick={() => dispatchFind("again", false)}
-        title={msg("Next match")}
         aria-label={msg("Next match")}
       >
         <ChevronDown size={14} />
@@ -162,7 +161,6 @@ function PdfFindBar({
         type="button"
         className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
         onClick={onClose}
-        title={msg("Close")}
         aria-label={msg("Close")}
       >
         <X size={14} />
@@ -240,8 +238,20 @@ export default function Pdf({
           removePageBorders: true,
           maxCanvasPixels: 4_194_304,
           minDurationToUpdateCanvas: 1_000_000_000,
+          abortSignal: abort.signal,
         } as ConstructorParameters<typeof PdfJsViewer>[0]);
         linkService.setViewer(viewer);
+        const pdfViewer = viewer;
+        if (pdfViewer.renderingQueue) {
+          pauseRenderingDuringFastScroll({
+            container,
+            queue: pdfViewer.renderingQueue,
+            onResume: () => {
+              if (!disposed && pdfViewer.pagesCount > 0) pdfViewer.update();
+            },
+            signal: abort.signal,
+          });
+        }
         eventBusRef.current = eventBus;
         viewerRef.current = viewer;
 
@@ -306,7 +316,6 @@ export default function Pdf({
 
     return () => {
       disposed = true;
-      abort.abort();
       ro?.disconnect();
       if (resizeTimer) clearTimeout(resizeTimer);
       if (eventBus && onScaleChanging) eventBus.off("scalechanging", onScaleChanging);
@@ -319,6 +328,8 @@ export default function Pdf({
           viewer.setDocument(null as never);
         } catch {}
       }
+      abort.abort();
+      void viewer?.l10n?.destroy().catch(() => {});
       if (task) void task.destroy();
     };
   }, [src, data, binary, prefKey, saveScalePref]);
@@ -400,7 +411,6 @@ export default function Pdf({
             className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
             onClick={() => zoom("out")}
             disabled={scale <= MIN_SCALE + 0.001}
-            title={msg("Zoom out")}
             aria-label={msg("Zoom out")}
           >
             <ZoomOut size={14} />
@@ -409,7 +419,6 @@ export default function Pdf({
             type="button"
             className="rounded p-1 hover:bg-accent hover:text-foreground"
             onClick={fitToWidth}
-            title={msg("Fit to width")}
             aria-label={msg("Fit to width")}
           >
             <Maximize2 size={14} />
@@ -419,7 +428,6 @@ export default function Pdf({
             className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
             onClick={() => zoom("in")}
             disabled={scale >= MAX_SCALE - 0.001}
-            title={msg("Zoom in")}
             aria-label={msg("Zoom in")}
           >
             <ZoomIn size={14} />
@@ -430,12 +438,11 @@ export default function Pdf({
           type="button"
           className="rounded p-1 hover:bg-accent hover:text-foreground"
           onClick={() => setFindOpen(true)}
-          title={msg("Find in PDF")}
           aria-label={msg("Find in PDF")}
         >
           <Search size={14} />
         </button>
-        <span className="min-w-0 truncate" title={name}>
+        <span className="min-w-0 truncate">
           {name}
         </span>
         <span>{msg("PDF preview")}</span>

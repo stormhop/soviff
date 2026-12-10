@@ -265,8 +265,8 @@ export function AutomationEditor({
                 )}
               </div>
             )}
-            <div className="automation-pair">
-              <label>{msg("Workspace")}<SelectField
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="min-w-44 flex-1">{msg("Workspace")}<SelectField
                   value={form.workspaceMode}
                   onValueChange={(value) =>
                     patch({
@@ -283,7 +283,7 @@ export function AutomationEditor({
                   ]}
                 />
               </label>
-              <div>
+              <div className="grid shrink-0 gap-1 text-xs font-medium">
                 <span>{msg("Session")}</span>
                 <ToggleGroup type="single" variant="segmented-card" size="sm" spacing={1}
                   aria-label={msg("Session")} value={form.sessionMode} disabled={form.workspaceMode !== "existing"}

@@ -29,6 +29,7 @@ const EVENT_TYPES: EventType[] = [
   "item.started",
   "item.delta",
   "item.completed",
+  "item.updated",
   "approval.requested",
   "approval.resolved",
   "usage.updated",

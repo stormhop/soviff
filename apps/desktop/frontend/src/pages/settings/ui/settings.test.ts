@@ -31,7 +31,6 @@ describe("Settings", () => {
       themeMode: "system",
       agentPermissionDefault: "full-access",
       cleanupInactiveDays: 30,
-      cleanupMerged: false,
       generatedChatTitles: false,
       agentWorkspaceTrustEnabled: true,
     });
