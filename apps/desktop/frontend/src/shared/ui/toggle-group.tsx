@@ -56,7 +56,7 @@ function ToggleGroup({
         "group/toggle-group flex w-fit items-center gap-[--spacing(var(--gap))] rounded-md data-[spacing=default]:data-[variant=outline]:shadow-xs",
         variant === "segmented-card" &&
           "grid w-full grid-cols-2 rounded-md bg-muted p-0.5",
-        variant === "segmented-pill" && "shrink-0 bg-foreground/7 p-0.5",
+        variant === "segmented-pill" && "shrink-0 rounded-full bg-muted p-0.5",
 
         variant === "underline" &&
           "h-full shrink-0 items-stretch gap-4.5 rounded-none",
@@ -108,7 +108,7 @@ function ToggleGroupItem({
           "h-7 rounded-sm border-0 bg-transparent text-muted-foreground shadow-none hover:bg-card/70 hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-card-foreground data-[state=on]:shadow-xs data-[state=on]:inset-ring-1 data-[state=on]:inset-ring-foreground/12",
 
         selectedVariant === "segmented-pill" &&
-          "h-5 rounded-sm border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-card-foreground data-[state=on]:inset-ring-1 data-[state=on]:inset-ring-foreground/12",
+          "h-5 data-[spacing=0]:rounded-full data-[spacing=0]:first:rounded-l-full data-[spacing=0]:last:rounded-r-full border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-card-foreground data-[state=on]:inset-ring-1 data-[state=on]:inset-ring-foreground/12",
         selectedVariant === "underline" && RAIL_UNDERLINE_ITEM_CLASS,
         className,
       )}

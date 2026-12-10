@@ -218,8 +218,9 @@ async function smoke() {
     await card("child").waitFor({ state: "hidden" });
     await card("retry").getByRole("button", { name: "Show child workspaces" }).click();
     await card("child").waitFor();
-    await sleeping.click();
-    await post("workspace/wake", { ids: ["retry", "child"] });
+    await card("retry").locator("..").getByRole("button", { name: "Wake up" }).click();
+    await side.getByRole("button", { name: "Sleeping · 1" }).click();
+    await post("workspace/wake", { ids: ["child"] });
     await sleeping.waitFor({ state: "hidden" });
     await side.getByRole("button",{name:"Filter workspace visibility"}).click();
     await page.getByRole("menuitem",{name:"Projects",exact:true}).hover();

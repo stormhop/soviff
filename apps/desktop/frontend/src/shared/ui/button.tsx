@@ -5,7 +5,7 @@ import * as Slot from "radix-ui/slot";
 import { cn } from "@/lib/utils";
 
 const outlineButtonClasses =
-  "border border-border bg-background text-foreground shadow-xs hover:border-muted-foreground/35 hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50";
+  "border border-input bg-card text-foreground shadow-xs hover:border-muted-foreground/35 hover:bg-accent hover:text-accent-foreground";
 
 const mutedGhostButtonClasses =
   "text-muted-foreground hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50";
@@ -105,7 +105,7 @@ const buttonVariants = cva(
           "border border-worktree-sidebar-foreground/8 bg-worktree-sidebar-foreground/8 text-worktree-sidebar-foreground hover:bg-worktree-sidebar-foreground/14 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring dark:border-worktree-sidebar-foreground/10 dark:bg-worktree-sidebar-foreground/10 dark:hover:bg-worktree-sidebar-foreground/16",
       },
       size: {
-        default: "h-9 px-4 py-2 has-[>svg]:px-3",
+        default: "h-[26px] px-2.5 text-xs",
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
 
         "xs-notice": "h-6 gap-1 rounded-sm px-2.5 text-[13px]",

@@ -120,7 +120,7 @@ async function smoke() {
         await page.evaluate(() => window.dispatchEvent(new CustomEvent("workspace-tab-command", { detail: "changes" })));
         return;
       }
-      await page.getByRole("group", { name: "New tab actions" }).getByRole("button", { name: label, exact: true }).click();
+      await page.getByRole("group", { name: "New tab actions" }).getByRole("menuitem", { name: label, exact: true }).click();
     };
     await open("New Terminal");
     const terminal = page.locator('.workspace-tab[data-kind="terminal"] [role="tab"]');
@@ -304,7 +304,7 @@ async function smoke() {
     await page.keyboard.press("Meta+Shift+t");
     await diff.waitFor();
     await page.keyboard.press("Meta+t");
-    await page.getByRole("group", { name: "New tab actions" }).getByRole("button", { name: "Open Markdown...", exact: true }).click();
+    await page.getByRole("group", { name: "New tab actions" }).getByRole("menuitem", { name: "Open Markdown...", exact: true }).click();
     await page.getByRole("dialog", { name: "Open file" }).getByRole("option", { name: "README.md", exact: true }).click();
     const file = page.getByRole("tab", { name: "README.md" });
     assert.equal(await file.locator("..").getAttribute("data-preview"), "true");

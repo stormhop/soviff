@@ -51,6 +51,7 @@ async function smoke() {
     await dock.waitFor();
     const nav = side.getByRole("navigation", { name: "App navigation" });
     const titlebar = page.locator(".shell-titlebar").first();
+    assert.equal(await titlebar.evaluate(bar => getComputedStyle(bar).boxShadow), "none");
     const tabs = page.locator(".workspace-tab-bar").first();
     assert.ok(Math.abs((await titlebar.boundingBox()).y - (await tabs.boundingBox()).y) <= 1);
     assert.equal(await titlebar.getByRole("button", {name: "Search"}).count(), 0);
@@ -58,6 +59,12 @@ async function smoke() {
     await page.getByRole("dialog", {name:"Jump to..."}).waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await nav.getByRole("button", { name: "Automations" }).count(), 0);
+    await nav.getByRole("button", { name: /^Activity/ }).click();
+    await page.waitForURL(/screen=activity/);
+    await nav.getByRole("button", { name: "Agents", exact: true }).click();
+    await dock.getByLabel("Session scope").waitFor();
+    await side.locator('[data-card=pagination]').hover();
+    await page.getByRole("tooltip").getByText("ATL-42", { exact: true }).waitFor();
     await nav.getByRole("button", { name: "Tasks" }).click();
     await page.waitForURL(/screen=tasks/);
     await page.getByRole("button", {name:"Go back"}).click();
@@ -122,7 +129,7 @@ async function smoke() {
       const arrow = bar.querySelector('[aria-label="Go forward"]').getBoundingClientRect();
       return { top, center: arrow.top + arrow.height / 2, gutter: right - arrow.right };
     });
-    assert.deepEqual(await historyGeometry(), { top: 0, center: 18, gutter: 12 });
+    assert.deepEqual(await historyGeometry(), { top: 0, center: 22, gutter: 12 });
     const narrowHandle = await page.locator(".col-side .resizer").boundingBox();
     await page.mouse.move(narrowHandle.x + narrowHandle.width / 2, narrowHandle.y + 100);
     await page.mouse.down();
@@ -143,7 +150,7 @@ async function smoke() {
         path: path.join(process.env.REVIEW_SCREENSHOTS, "sidebar-narrow.png"),
       });
     }
-    assert.deepEqual(await historyGeometry(), { top: 0, center: 18, gutter: 12 });
+    assert.deepEqual(await historyGeometry(), { top: 0, center: 22, gutter: 12 });
     await appIcon.hover();
     await page.getByRole("tooltip", { name: "Hunklo", exact: true }).waitFor();
     await page.mouse.move(narrowBar.width, 100);
@@ -185,13 +192,13 @@ async function smoke() {
     }
     await side.waitFor({state: "hidden"});
     await waitForInset("80px");
-    assert.deepEqual(await historyGeometry(), { top: 0, center: 18, gutter: 12 });
+    assert.deepEqual(await historyGeometry(), { top: 0, center: 22, gutter: 12 });
     if (process.env.REVIEW_SCREENSHOTS) {
       await page.screenshot({ animations: "disabled", path: path.join(process.env.REVIEW_SCREENSHOTS, "sidebar-collapsed.png") });
     }
     await page.evaluate(() => { document.documentElement.dataset.fullscreen = "true"; });
     await waitForInset("8px");
-    assert.deepEqual(await historyGeometry(), { top: 0, center: 18, gutter: 12 });
+    assert.deepEqual(await historyGeometry(), { top: 0, center: 22, gutter: 12 });
     await page.evaluate(() => { document.documentElement.dataset.fullscreen = "false"; });
     await waitForInset("80px");
     assert.deepEqual(errors, []);

@@ -4,6 +4,12 @@
 
 ### Changed
 
+- Workspace tabs now use compact pills with pinned, color, unread and preview indicators. The new-tab menu shows labeled commands and shortcuts, and each eligible pane has a split button.
+
+- Redesigned the workspace sidebar with Activity, Tasks and Agents navigation, workspace details on hover, agent status indicators, inline permissions and wake actions.
+
+- Updated the light and dark palettes, bundled IBM Plex Sans and Mono, and refreshed shared controls and dialogs.
+
 - Removed the Automations section and its scheduling backend, settings toggle, and sidebar entry.
 - Fixed horizontal scrollbar jumps and overscroll bounce in the Jira Tasks toolbar, Jira board, tabs, status bar, and scrollable panels across the app.
 - Improved Git Source Control error handling and recovery: commit hooks, push rejections, remote hooks, index lock conflicts, missing commit identity, partial Commit & Push failures, and unborn-branch unstaging now report full diagnostic output with dismissible error banners and targeted recovery actions instead of generic failures.

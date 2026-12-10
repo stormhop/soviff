@@ -1,6 +1,6 @@
 import { msg } from "../../../shared/i18n/use-translate";
 import { useState } from "react";
-import { EyeOff, FolderTree, MoreHorizontal, Plus, Shapes, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ChevronDown, EyeOff, FolderTree, MoreHorizontal, Plus, Shapes, SlidersHorizontal, Trash2 } from "lucide-react";
 import type { Project } from "../../../entities/workspace/model/generated-workspace";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { updateProject } from "../../../shared/api/workspaces";
@@ -16,6 +16,7 @@ import {
   DropdownMenuSubContent,
 } from "../../../shared/ui/dropdown-menu";
 import { reportError } from "./WorkspaceMenu";
+import { SidebarStatus } from "./SidebarStatus";
 import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import { confirmProjectRemoval, ProjectGroupDialog, projectGroups } from "./ProjectGroupDialog";
 
@@ -24,6 +25,8 @@ export function SidebarProject({
   project,
   projects,
   collapsed,
+  count,
+  status,
   toggle,
   hide,
   canCreate,
@@ -31,6 +34,8 @@ export function SidebarProject({
   project: Project;
   projects: Project[];
   collapsed: boolean;
+  count: number;
+  status?: string;
   toggle: () => void;
   hide: () => void;
   canCreate: boolean;
@@ -44,7 +49,7 @@ export function SidebarProject({
     updateProject(project.id, { projectGroupId: id, projectGroupName: name });
   return (
     <div
-      className="ws-project group mx-2 flex h-9 items-center gap-1 rounded-md px-1.5"
+      className="ws-project group mx-2 flex h-7 items-center gap-1 rounded-md px-1.5"
       data-menu-open={menu || undefined}
       onContextMenu={(event) => {
         event.preventDefault();
@@ -56,9 +61,12 @@ export function SidebarProject({
         aria-expanded={!collapsed}
         onClick={toggle}
       >
+        <ChevronDown size={12} className={collapsed ? "-rotate-90" : ""} />
         <ProjectBadge project={project} />
         <span className="truncate">{project.displayName}</span>
       </button>
+      {status && status !== "idle" && <SidebarStatus state={status} />}
+      <span className="ws-project-count">{count}</span>
       {canCreate && project.kind === "git" && (
         <button aria-label={msg("Create workspace for project")} onClick={() => openNewWorkspace(project.id)}>
           <Plus size={13} />

@@ -22,7 +22,7 @@ const toggleVariants = cva(
           'border border-border bg-background text-foreground shadow-xs transition-[color,background-color,border-color,box-shadow] hover:border-muted-foreground/35 hover:bg-accent hover:text-accent-foreground data-[state=on]:border-foreground data-[state=on]:bg-foreground data-[state=on]:text-background data-[state=on]:hover:border-foreground/90 data-[state=on]:hover:bg-foreground/90 dark:border-input dark:bg-input/30 dark:hover:bg-input/50 dark:data-[state=on]:border-foreground dark:data-[state=on]:bg-foreground dark:data-[state=on]:text-background'
       },
       size: {
-        default: 'h-9 min-w-9 px-2',
+        default: 'h-[26px] min-w-[26px] px-2',
         xs: 'h-6 min-w-6 px-2 text-xs',
 
         'toolbar-compact': 'h-6 min-w-6 shrink-0 gap-1 rounded-md px-2 text-xs',

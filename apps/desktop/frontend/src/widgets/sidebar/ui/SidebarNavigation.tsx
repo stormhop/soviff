@@ -1,5 +1,8 @@
 import { msg } from "../../../shared/i18n/use-translate";
 import {
+  Activity,
+  Bell,
+  Bot,
   CircleHelp,
   Crosshair,
   ExternalLink,
@@ -8,6 +11,7 @@ import {
   Kanban,
   Keyboard,
   List,
+  Plus,
   RefreshCw,
   RotateCw,
   Search,
@@ -18,7 +22,7 @@ import { useRouterStore } from "../../../shared/router/hash-router";
 import { runCommand, getCommandShortcut } from "../../../shared/commands";
 import { formatKeys, nativeWindow } from "../../../app/platform";
 import { api } from "../../../shared/api/client";
-import { openSettingsScreen } from "../../../entities/workspace/model/workspace-actions";
+import { openSettingsScreen, showRightPanel } from "../../../entities/workspace/model/workspace-actions";
 import { useProjectIds } from "../../../entities/project/model/projects-store";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
@@ -95,38 +99,39 @@ function MilestoneRing({ completed, total }: { completed: number; total: number 
   );
 }
 
-export function SidebarNav() {
+export function SidebarNav({ unread, workspaceId }: { unread: number; workspaceId?: string }) {
   const screen = useRouterStore((s) => s.route.screen);
   const navigate = useRouterStore((s) => s.navigate);
-  const style =
-    "group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] font-medium tracking-tight text-worktree-sidebar-foreground/60 hover:bg-worktree-sidebar-foreground/8 aria-[current=page]:bg-worktree-sidebar-accent aria-[current=page]:text-worktree-sidebar-foreground";
   return (
-    <nav
-      aria-label={msg("App navigation")}
-      className="flex shrink-0 flex-col gap-0.5 border-b border-worktree-sidebar-divider px-2 pt-2 pb-2"
-    >
-      <button
-        aria-label={msg("Search")}
-        className={style + " bg-worktree-sidebar-foreground/5"}
-        onClick={() => runCommand("jump-palette")}
-      >
-        <Search size={16} />
-        <span>{msg("Search")}</span>
-        <kbd className="ml-auto hidden group-hover:block group-focus-visible:block">
-          {formatKeys(getCommandShortcut("jump-palette") ?? [])}
-        </kbd>
+    <nav aria-label={msg("App navigation")} className="ws-nav">
+      <button aria-label={msg("Search")} className="ws-find" onClick={() => runCommand("jump-palette")}>
+        <Search size={15} />
+        <span>{msg("Jump to anything")}</span>
+        <kbd>{formatKeys(getCommandShortcut("jump-palette") ?? [])}</kbd>
       </button>
-      <button
-        className={style}
-        aria-current={screen === "tasks" ? "page" : undefined}
-        onClick={() => navigate({ screen: "tasks" })}
-      >
-        <List size={16} />{msg("Tasks")}</button>
+      <button aria-current={screen === "activity" ? "page" : undefined} onClick={() => navigate({ screen: "activity" })}>
+        <Bell size={15} />{msg("Activity")}
+        {unread > 0 && <span className="ws-nav-count">{unread}</span>}
+      </button>
+      <button aria-current={screen === "tasks" ? "page" : undefined} onClick={() => navigate({ screen: "tasks" })}>
+        <List size={15} />{msg("Tasks")}
+      </button>
+      <button disabled={!workspaceId} onClick={() => {
+        if (screen !== "workspaces") navigate({ screen: "workspaces", workspaceId });
+        showRightPanel("Sessions");
+      }}>
+        <Bot size={15} />{msg("Agents")}
+      </button>
     </nav>
   );
 }
 
-export function SidebarToolbar({ reveal, revealUnavailable }: { reveal: () => void; revealUnavailable?: string }) {
+export function SidebarToolbar({ reveal, revealUnavailable, create }: {
+  reveal: () => void;
+  revealUnavailable?: string;
+  create?: () => void;
+}) {
+  const dashboardEnabled = useSettingsStore(s => s.settings.agentDashboard);
   const boardPage = useRouterStore((s) => s.route.screen === "workspace-board");
   const boardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen) || boardPage;
   const onboarding = useSettingsStore((s) => s.settings.onboarding);
@@ -190,6 +195,11 @@ export function SidebarToolbar({ reveal, revealUnavailable }: { reveal: () => vo
           <Crosshair size={14} />
         </button>
       </Hint>
+      {dashboardEnabled && <Hint label={msg("Agent dashboard")}>
+        <button aria-label={msg("Agent dashboard")} onClick={() => runCommand("toggle-agent-dashboard")}>
+          <Activity size={14} />
+        </button>
+      </Hint>}
       <Hint label={boardOpen ? msg("Close workspace board") : msg("Workspace board")}>
         <button
           aria-label={msg("Workspace board")}
@@ -199,6 +209,9 @@ export function SidebarToolbar({ reveal, revealUnavailable }: { reveal: () => vo
           <Kanban size={14} />
         </button>
       </Hint>
+      {create && <button className="ws-create" aria-label={msg("Create workspace")} onClick={create}>
+        <Plus size={13} />{msg("Create")}
+      </button>}
     </footer>
   );
 }

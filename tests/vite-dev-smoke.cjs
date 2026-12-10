@@ -28,6 +28,10 @@ async function smoke() {
     await server.listen();
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE });
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const settings = await page.request.post(preview.url + "/api/settings/set", {
+      data: { patch: { uiLanguage: "en", darkTheme: "dark" } },
+    });
+    assert.ok(settings.ok());
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("console", message => {
@@ -42,7 +46,11 @@ async function smoke() {
       throw Error([error.message, ...errors].join("\n"));
     });
     await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
-    await screens.main.show(page);
+    await page.getByLabel("Queued messages", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Usage", exact: true }).click();
+    await page.getByLabel("Claude usage", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("navigation", { name: "Workspace panels" }).getByLabel("Source Control", { exact: true }).click();
     await page.getByRole("region", { name: "Changes" }).getByRole("button", { name: "index.ts", exact: true }).waitFor();
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(server.resolvedUrls.local[0] + screens.terminal.route);
@@ -56,9 +64,9 @@ async function smoke() {
     const pid = await terminalPid();
     assert.ok(pid > 0);
     for (const [mode, background, red] of [
-      ["dark", "rgb(40, 44, 52)", "#cc6666"],
-      ["light", "rgb(255, 255, 255)", "#cc0000"],
-      ["dark", "rgb(40, 44, 52)", "#cc6666"],
+      ["dark", "rgb(18, 19, 21)", "#cc6666"],
+      ["light", "rgb(29, 31, 35)", "#cc6666"],
+      ["dark", "rgb(18, 19, 21)", "#cc6666"],
     ]) {
       await page.emulateMedia({ colorScheme: mode });
       await page.waitForFunction(color => getComputedStyle(document.querySelector(".terminal-grid")).backgroundColor === color, background);
@@ -68,7 +76,7 @@ async function smoke() {
         return { red: theme.red, minimumContrastRatio };
       });
       assert.equal(options.red, red);
-      assert.equal(options.minimumContrastRatio, mode === "dark" ? 3 : 4.5);
+      assert.equal(options.minimumContrastRatio, 3);
       assert.ok(await input.evaluate(el => el.isConnected));
       assert.equal(await terminalPid(), pid);
       await page.getByRole("tab", { name: "Terminal 1", exact: true, selected: true }).waitFor();

@@ -85,7 +85,7 @@
   @apply flex flex-col gap-2.5;
 }
 .hk-window .cli-waiting {
-  @apply flex items-center gap-2 rounded-md bg-worktree-sidebar-accent text-accent;
+  @apply flex items-center gap-2 rounded-md bg-worktree-sidebar-accent text-primary;
   padding: 8px 10px;
   font-size: 0.75rem;
 }
@@ -178,7 +178,7 @@
   font-size: 0.8125rem;
 }
 .hk-window .provider-guide a {
-  @apply text-accent;
+  @apply text-primary;
   overflow-wrap: anywhere;
 }
 .hk-window .provider-add-field textarea,

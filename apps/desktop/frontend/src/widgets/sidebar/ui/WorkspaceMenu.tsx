@@ -238,36 +238,16 @@ export function WorkspaceMenu({
           {children}
         </ContextMenuTrigger>
         {open && (
-          <ContextMenuContent className="min-w-52">
+          <ContextMenuContent className="ws-context-menu min-w-52">
             {!single && (
               <ContextMenuLabel>{ids.length}{msg(" workspaces")}</ContextMenuLabel>
             )}
-            {subtree.length > 1 ? (
-              <ContextMenuSub>
-                <ContextMenuSubTrigger><Moon className="size-3.5" />{msg("Sleep")}</ContextMenuSubTrigger>
-                <ContextMenuSubContent>
-                  {action(msg("This Workspace"), () => sleepWorkspaces(ids), Moon)}
-                  {action(msg("With Descendants ({{count}})", { count: subtree.length - 1 }), () => sleepWorkspaces(subtree), Network)}
-                </ContextMenuSubContent>
-              </ContextMenuSub>
-            ) : action(allSleeping ? msg("Wake") : msg("Sleep"), () => (allSleeping ? wakeWorkspaces : sleepWorkspaces)(ids), allSleeping ? Sun : Moon)}
-            {single && toggle("isUnread", msg("Mark Read"), msg("Mark Unread"))}
-            {single && toggle("isMuted", msg("Unmute Notifications"), msg("Mute Notifications"))}
-            {single && !chat && workspace.isMain && project && (
-              action(msg("Remove Project from Hunklo"), () => confirmProjectRemoval(project), Trash2, true)
-            )}
-            {!chat && removable.length > 0 && (
-              <>
-                {action(
-                  msg("Delete workspace…"),
-                  () => openCleanup("delete", removable.map((w) => w.id)),
-                  Trash2,
-                  true,
-                )}
-                {action(msg("Archive"), () => openCleanup("archive", removable.map((w) => w.id)), Archive)}
-              </>
-            )}
-            <ContextMenuSeparator />
+            {single && !chat && !workspace.isSleeping && action(msg("New chat"), async () => {
+              const thread = await api<Thread>("chat/create", { workspaceId: workspace.id, title: "New chat", provider: settings.provider });
+              await openSidebarTab(workspace.id, "agent-session", thread.id, thread.title);
+            }, MessageSquare)}
+            {canCreateChild && single && !chat && action(msg("Create child workspace"), () =>
+              openNewWorkspace(workspace.projectId, "", "", "", workspace.id), GitBranchPlus)}
             {single && action(msg("Edit Details…"), edit, Pencil)}
             {single && toggle("isPinned", msg("Unpin"), msg("Pin"))}
             <ContextMenuSub>
@@ -376,6 +356,32 @@ export function WorkspaceMenu({
                 </>
               )}
             </>}
+            <ContextMenuSeparator />
+            {subtree.length > 1 ? (
+              <ContextMenuSub>
+                <ContextMenuSubTrigger><Moon className="size-3.5" />{msg("Sleep")}</ContextMenuSubTrigger>
+                <ContextMenuSubContent>
+                  {action(msg("This Workspace"), () => sleepWorkspaces(ids), Moon)}
+                  {action(msg("With Descendants ({{count}})", { count: subtree.length - 1 }), () => sleepWorkspaces(subtree), Network)}
+                </ContextMenuSubContent>
+              </ContextMenuSub>
+            ) : action(allSleeping ? msg("Wake") : msg("Sleep"), () => (allSleeping ? wakeWorkspaces : sleepWorkspaces)(ids), allSleeping ? Sun : Moon)}
+            {single && toggle("isUnread", msg("Mark Read"), msg("Mark Unread"))}
+            {single && toggle("isMuted", msg("Unmute Notifications"), msg("Mute Notifications"))}
+            {single && !chat && workspace.isMain && project && (
+              action(msg("Remove Project from Hunklo"), () => confirmProjectRemoval(project), Trash2, true)
+            )}
+            {!chat && removable.length > 0 && (
+              <>
+                {action(
+                  msg("Delete workspace…"),
+                  () => openCleanup("delete", removable.map((w) => w.id)),
+                  Trash2,
+                  true,
+                )}
+                {action(msg("Archive"), () => openCleanup("archive", removable.map((w) => w.id)), Archive)}
+              </>
+            )}
           </ContextMenuContent>
         )}
       </ContextMenu>

@@ -171,7 +171,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   terminalShell: "",
   terminalLimit: 0,
   terminalScrollback: 10000,
-  terminalFont: "SF Mono, Menlo, Monaco, monospace",
+  terminalFont: "IBM Plex Mono, SF Mono, Menlo, Monaco, monospace",
   terminalSize: 14,
   terminalWeight: "500",
   terminalLineHeight: 1.0,

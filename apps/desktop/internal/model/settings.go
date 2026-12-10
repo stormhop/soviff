@@ -248,7 +248,7 @@ func DefaultGlobalSettings() GlobalSettings {
 		TerminalShellArgs:          "-l", AskBeforeClosingRunningTerminals: true, TerminalLightTheme: "hunklo", TerminalDarkTheme: "hunklo", TerminalShell: "",
 		TerminalLimit:           0,
 		TerminalScrollback:      10000,
-		TerminalFont:            "SF Mono, Menlo, Monaco, monospace",
+		TerminalFont:            "IBM Plex Mono, SF Mono, Menlo, Monaco, monospace",
 		TerminalSize:            14,
 		TerminalWeight:          "500",
 		TerminalLineHeight:      1.0,
