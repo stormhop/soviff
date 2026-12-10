@@ -105,13 +105,19 @@ export function RailPageToolbar({
     <div
       data-rail-page-toolbar=""
       className={cn(
-        "flex h-10.5 shrink-0 items-center justify-between gap-2 border-b border-border",
+        "flex min-h-10.5 shrink-0 flex-wrap items-center justify-between gap-x-2 border-b border-border",
         RAIL_PAGE_GUTTER_X,
         className,
       )}
     >
-      {start ? <div className="flex h-full min-w-0 items-stretch overflow-x-auto">{start}</div> : <div />}
-      {end ? <div className="flex min-w-0 shrink-0 items-center gap-1.5">{end}</div> : null}
+      {start ? (
+        <div className="scrollbar-none flex h-10.5 min-w-0 items-stretch overflow-x-auto overflow-y-hidden">
+          {start}
+        </div>
+      ) : (
+        <div />
+      )}
+      {end ? <div className="flex h-10.5 min-w-0 shrink-0 items-center gap-1.5">{end}</div> : null}
     </div>
   );
 }
@@ -280,7 +286,7 @@ export function RailPageSearchInput({
   shortcutKeys?: readonly string[];
 }) {
   return (
-    <div className="group/rail-search relative flex w-[204px] min-w-0 flex-none items-center @max-[40rem]/rail-page:w-[152px]">
+    <div className="group/rail-search relative flex w-[204px] min-w-0 flex-none items-center @max-[48rem]/rail-page:w-[152px]">
       <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
       <Input
         ref={inputRef}
@@ -310,7 +316,7 @@ export function RailPageSearchInput({
       ) : (
         <span
           aria-hidden
-          className="pointer-events-none absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5 group-focus-within/rail-search:hidden"
+          className="pointer-events-none absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5 group-focus-within/rail-search:hidden @max-[40rem]/rail-page:hidden"
         >
           {shortcutKeys.map((key) => (
             <kbd

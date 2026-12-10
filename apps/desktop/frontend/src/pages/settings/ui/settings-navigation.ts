@@ -67,7 +67,7 @@ export const sections = [
     "Interface",
     "appearance",
     "Appearance",
-    "Interface language|Theme|Dark theme|Agent dashboard|Show automations button|Status bar|Codex usage|Claude usage|Antigravity usage|Agent activity|Ports|Resource Manager|Keep awake|Git blame|CLI updates|Usage format|Usage detail",
+    "Interface language|Theme|Dark theme|Agent dashboard|Status bar|Codex usage|Claude usage|Antigravity usage|Agent activity|Ports|Resource Manager|Keep awake|Git blame|CLI updates|Usage format|Usage detail",
   ],
   [
     "Interface",
@@ -151,7 +151,7 @@ const sectionKeywords: Record<string, string> = {
   agents:
     "provider antigravity agy codex claude subscription model install launch options retries",
   shortcuts: "keyboard bindings conflict hotkeys",
-  appearance: "light dark catppuccin mocha colors font display theme sidebar automations dashboard",
+  appearance: "light dark catppuccin mocha colors font display theme sidebar dashboard",
   general: "path command line shell diagnostics support export session search index",
   git: "git push commit viewed branch",
   "mcp-servers": "model context protocol command arguments environment stdio",

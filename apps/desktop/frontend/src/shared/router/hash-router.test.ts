@@ -5,8 +5,9 @@ describe("hash router", () => {
   it("round trips workspace, tab and future screen links", () => {
     const route = { screen: "workspaces" as const, workspaceId: "work+1", tabId: "chat/thread" };
     expect(parseHash(formatHash(route))).toEqual(route);
-    for (const screen of ["tasks", "automations", "activity", "dashboard"] as const)
+    for (const screen of ["tasks", "activity", "dashboard"] as const)
       expect(parseHash(formatHash({ screen }))).toEqual({ screen });
+    expect(parseHash("#screen=automations")).toEqual({ screen: "workspaces" });
     expect(parseHash("#thread=old")).toEqual({ screen: "workspaces", threadId: "old" });
     expect(parseHash("#screen=review")).toEqual({ screen: "workspaces" });
   });

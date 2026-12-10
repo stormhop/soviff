@@ -8,7 +8,7 @@ import { FileListing } from "./FileListing";
 import { ChangedFileMenu } from "./ChangedFileMenu";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
-import { useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { osPlatform } from "../../app/platform";
 import { useTabsStore } from "../../entities/workspace-layout/model/tabs-store";
 import { Popover, PopoverTrigger, PopoverContent } from "../../shared/ui/popover";
@@ -77,6 +77,65 @@ import { fileDiffEntity, fileDiffHeaderSuffix } from "../diff/file-diff-entity";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error:\s*/, "");
 
+type ScmError = {
+  summary: string;
+  detail?: string;
+  code?: string;
+  hookFix?: boolean;
+  pushRejected?: boolean;
+  needsIdentity?: boolean;
+};
+
+class ScmStepError extends Error {
+  code?: string;
+  allowHookFix?: boolean;
+  overrideSummary?: string;
+  constructor(err: unknown, opts: { allowHookFix?: boolean; overrideSummary?: string } = {}) {
+    super(message(err));
+    this.code = errorCodeOf(err);
+    this.allowHookFix = opts.allowHookFix;
+    this.overrideSummary = opts.overrideSummary;
+  }
+}
+
+function errorCodeOf(e: unknown): string | undefined {
+  return e && typeof e === "object" && "code" in e && typeof (e as { code?: unknown }).code === "string"
+    ? (e as { code: string }).code
+    : undefined;
+}
+
+function toScmError(e: unknown): ScmError {
+  const raw = message(e).trim();
+  const code = errorCodeOf(e);
+  const allowHookFix = e instanceof ScmStepError ? Boolean(e.allowHookFix) : false;
+  const overrideSummary = e instanceof ScmStepError ? e.overrideSummary : undefined;
+  const lines = raw ? raw.split(/\r?\n/) : [];
+  const syncPrefix = "Pulled changes, but push failed: ";
+  const rawSummary = lines[0] || "";
+  const summary =
+    overrideSummary ??
+    (rawSummary
+      ? rawSummary.startsWith(syncPrefix)
+        ? `${translate("Pulled changes, but push failed")}: ${translate(rawSummary.slice(syncPrefix.length))}`
+        : translate(rawSummary)
+      : translate("Git operation failed"));
+  const detail = overrideSummary
+    ? raw || undefined
+    : lines.length > 1
+      ? lines.slice(1).join("\n").trim() || undefined
+      : undefined;
+  const needsIdentity = code === "git_identity_required";
+  const pushRejected = code === "git_push_rejected";
+  const hookFix =
+    allowHookFix &&
+    (code === "git_hook_failed" ||
+      (!code &&
+        !/enter a commit message|changed\. refresh|already in progress|wait for the agent|resolve conflicts|stage at least one|cannot amend|closing/i.test(
+          raw,
+        )));
+  return { summary, detail, code, hookFix, pushRejected, needsIdentity };
+}
+
 export function primaryAction(
   s: Pick<GitState, "staged" | "unstaged" | "upstreamBranch" | "ahead" | "behind">,
 ) {
@@ -139,10 +198,15 @@ export function SourceControl({
   const git = useGitStateQuery(repo),
     s = git.data,
     client = useQueryClient();
+  const errorRef = useRef<HTMLDivElement>(null);
   const [msg, setMsg] = usePanelMemory<string>("draft", ws, "");
   const [busy, setBusy] = useState(""),
-    [error, fail] = useState(""),
-    [hook, setHook] = useState(false),
+    [error, setError] = useState<ScmError | null>(null),
+    [identityPending, setIdentityPending] = useState<
+      "Commit" | "Amend" | "Commit & Push" | "Commit & Sync" | null
+    >(null),
+    [authorName, setAuthorName] = useState(""),
+    [authorEmail, setAuthorEmail] = useState(""),
     [picker, pick] = useState(false),
     [branch, branchName] = useState(""),
     [confirm, ask] = useState<{
@@ -154,6 +218,10 @@ export function SourceControl({
       discards?: string[];
       untracked?: boolean;
     } | null>(null);
+  const fail = (err: unknown) => setError(err ? toScmError(err) : null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [error]);
   const post = <T,>(route: string, data: object = {}) =>
     api<T>("git/" + route, { repo, workspaceId: ws, ...data });
   const operation = useQuery({
@@ -221,9 +289,16 @@ export function SourceControl({
   const branchRefresh = useRefresh(refresh);
   if (!s)
     return git.error ? (
-      <p role="alert">
-        {message(git.error)} <button onClick={() => void git.refetch()}>{translate("Retry")}</button>
-      </p>
+      <div className="rs-banner error">
+        <span role="alert" className="rs-error-summary">
+          {message(git.error)}
+        </span>
+        <div className="rs-line">
+          <button type="button" className="rs-btn" onClick={() => void git.refetch()}>
+            {translate("Retry")}
+          </button>
+        </div>
+      </div>
     ) : (
       <div aria-busy="true" aria-label={translate("Source Control")} />
     );
@@ -252,7 +327,7 @@ export function SourceControl({
       setBasePicker(false);
     });
   }
-  const remote = state.upstreamRemote || state.preferredRemote || state.remotes[0];
+  const remote = state.preferredRemote || state.upstreamRemote || state.remotes[0];
   const comparisonRemote = state.remotes
     .filter((remote) => base.startsWith(remote + "/"))
     .sort((a, b) => b.length - a.length)[0];
@@ -303,20 +378,22 @@ export function SourceControl({
     if (busy) return;
     setBusy(label);
     fail("");
-    setHook(false);
     try {
       await fn();
     } catch (e) {
-      fail(message(e));
-      if (label === "Commit" || label === "Amend" || label === "Commit & Push") setHook(true);
+      fail(e);
     } finally {
-      if (after === "blocking") {
-        await refresh();
+      try {
+        if (after === "blocking") {
+          await refresh();
+        } else if (after === "push") {
+          refreshAfterPush();
+        } else {
+          void refresh();
+        }
+      } catch {
+      } finally {
         setBusy("");
-      } else {
-        setBusy("");
-        if (after === "push") refreshAfterPush();
-        else void refresh();
       }
     }
   }
@@ -327,7 +404,10 @@ export function SourceControl({
       destination: g.upstreamBranch || g.branch,
       expectedRemoteURLs: g.remoteURLs[remote],
     });
-  async function commit(kind: "Commit" | "Amend" | "Commit & Push" | "Commit & Sync") {
+  async function commit(
+    kind: "Commit" | "Amend" | "Commit & Push" | "Commit & Sync",
+    identity?: { authorName: string; authorEmail: string },
+  ) {
     if (!msg.trim() && kind !== "Amend") {
       fail(translate("Enter a commit message"));
       return;
@@ -336,24 +416,62 @@ export function SourceControl({
       fail(conflicts.length ? translate("Resolve conflicts before committing") : translate("Stage at least one file to commit"));
       return;
     }
-    const pushingAfter = kind === "Commit & Push" || (kind === "Commit" && prefs.pushAfter);
-    await run(kind, async () => {
-      const committed = await post<{ message?: string; head?: string }>(kind === "Amend" ? "amend" : "commit", { ...expected(), message: msg });
-      setMsg("");
-      if (kind === "Commit & Sync") {
-        const fresh = await post<GitState>("state");
-        await post("sync", {
-          ...expected(fresh),
-          remote: fresh.upstreamRemote,
-          destination: fresh.upstreamBranch,
-          expectedRemoteURLs: fresh.remoteURLs[fresh.upstreamRemote],
-        });
-      } else if (pushingAfter) {
-        const nextState = committed?.head ? { ...state, head: committed.head } : await post<GitState>("state");
-        await push(nextState);
-        optimisticPush(nextState);
-      }
-    }, pushingAfter ? "background" : "blocking");
+    const pushingAfter =
+      kind === "Commit & Push" ||
+      (kind === "Commit" && prefs.pushAfter && state.remotes.length > 0 && Boolean(state.branch));
+    await run(
+      kind,
+      async () => {
+        let committedHead = "";
+        try {
+          const committed = await post<{ message?: string; head?: string }>(
+            kind === "Amend" ? "amend" : "commit",
+            {
+              ...expected(),
+              message: msg,
+              ...(identity ? { authorName: identity.authorName, authorEmail: identity.authorEmail } : {}),
+            },
+          );
+          committedHead = committed?.head ?? "";
+          setMsg("");
+          setIdentityPending(null);
+          setAuthorName("");
+          setAuthorEmail("");
+        } catch (e) {
+          if (errorCodeOf(e) === "git_identity_required") {
+            setIdentityPending(kind);
+          }
+          throw new ScmStepError(e, { allowHookFix: true });
+        }
+        try {
+          if (kind === "Commit & Sync") {
+            const fresh = await post<GitState>("state");
+            await post("sync", {
+              ...expected(fresh),
+              remote: fresh.upstreamRemote,
+              destination: fresh.upstreamBranch,
+              expectedRemoteURLs: fresh.remoteURLs[fresh.upstreamRemote],
+            });
+          } else if (pushingAfter) {
+            const nextState = committedHead ? { ...state, head: committedHead } : await post<GitState>("state");
+            await push(nextState);
+            optimisticPush(nextState);
+          }
+        } catch (pushErr) {
+          const shortHead = committedHead ? committedHead.slice(0, 7) : "";
+          const summary =
+            kind === "Commit & Sync"
+              ? shortHead
+                ? translate("Committed {{v0}}, but sync failed", { v0: shortHead })
+                : translate("Committed, but sync failed")
+              : shortHead
+                ? translate("Committed {{v0}}, but push failed", { v0: shortHead })
+                : translate("Committed, but push failed");
+          throw new ScmStepError(pushErr, { allowHookFix: false, overrideSummary: summary });
+        }
+      },
+      pushingAfter ? "background" : "blocking",
+    );
   }
   function changePaths(files: GitFile[], unstage: boolean) {
     return post(unstage ? "unstage-all" : "stage-all", {
@@ -431,7 +549,8 @@ export function SourceControl({
       case "Generate with AI":
         return run(a, async () => setMsg(await post<string>("agent-action", { action: "generate" })));
       case "Resolve":
-      case "Fix with AI":
+      case "Fix with AI": {
+        const hookErrorText = [error?.summary, error?.detail].filter(Boolean).join("\n");
         return run(a, () =>
           post("agent-action", {
             action: "fix",
@@ -439,13 +558,14 @@ export function SourceControl({
               a === "Resolve"
                 ? "Resolve the current Git conflicts in this workspace."
                 : "Fix this failed commit hook.\n" +
-                  error +
+                  hookErrorText +
                   "\nMessage: " +
                   msg +
                   "\nStaged files: " +
                   state.staged.map((f) => f.path).join("\n"),
           }),
         );
+      }
     }
   }
   async function confirmed() {
@@ -512,8 +632,34 @@ export function SourceControl({
   const disabledPrimary =
     !!busy ||
     (primary === "Commit" && (!msg.trim() || !!conflicts.length)) ||
-    (["Push", "Publish Branch"].includes(primary) && !state.remotes.length) ||
-    (primary === "Push" && !state.ahead && !state.rewriteLease);
+    (["Push", "Publish Branch"].includes(primary) && (!state.remotes.length || !state.branch || !state.head)) ||
+    (primary === "Push" && !state.ahead && !state.rewriteLease) ||
+    (["Pull", "Sync"].includes(primary) && (!state.branch || !state.upstreamBranch));
+  const disabledPrimaryReason = busy
+    ? undefined
+    : primary === "Commit" && conflicts.length
+      ? translate("Resolve conflicts before committing")
+      : primary === "Commit" && !msg.trim()
+        ? translate("Enter a commit message")
+        : primary === "Publish Branch" && !state.remotes.length
+          ? translate("Add a Git remote before publishing")
+          : primary === "Publish Branch" && !state.branch
+            ? translate("Check out a branch before publishing")
+            : primary === "Publish Branch" && !state.head
+              ? translate("Create a commit before publishing")
+              : primary === "Push" && !state.remotes.length
+                ? translate("Add a Git remote before pushing")
+                : primary === "Push" && !state.branch
+                  ? translate("Check out a branch before pushing")
+                  : primary === "Push" && !state.head
+                    ? translate("Create a commit before pushing")
+              : primary === "Push" && !state.ahead && !state.rewriteLease
+                ? translate("No local commits to push")
+                : ["Pull", "Sync"].includes(primary) && !state.branch
+                  ? translate("Check out a branch before pulling")
+                  : ["Pull", "Sync"].includes(primary) && !state.upstreamBranch
+                    ? translate("No upstream branch configured")
+                    : undefined;
   const uncommittedFiles = new Set([...state.staged, ...state.unstaged].map((f) => f.path)).size;
   const allFiles = new Set(
     [...state.staged, ...state.unstaged, ...(branchEntity ? (branchFiles.data ?? []) : [])].map(
@@ -814,7 +960,14 @@ export function SourceControl({
                         <Plus />{translate("Create branch ")}{branch.trim()}
                       </CommandItem>
                     )}
-                    {branches.error && <p role="alert">{message(branches.error)}</p>}
+                    {branches.error && (
+                      <div className="p-2 text-xs text-destructive" role="alert">
+                        {message(branches.error)}{" "}
+                        <button type="button" className="underline" onClick={() => void branches.refetch()}>
+                          {translate("Retry")}
+                        </button>
+                      </div>
+                    )}
                   </CommandList>
                 </Command>
               </PopoverContent>
@@ -940,20 +1093,24 @@ export function SourceControl({
               </div>
             )}
             <div className="mt-1 flex min-w-0 items-stretch">
-              <Button
-                variant="outline"
-                size="xs"
-                className="min-w-0 flex-1 rounded-r-none px-3 text-[11px]"
-                disabled={disabledPrimary}
-                onClick={() => void act(primary)}
-              >
-                {busy === primary ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  PrimaryIcon && <PrimaryIcon className="size-3.5" />
-                )}
-                <span className="truncate">{busy && busy === primary ? translate(primary) + "…" : translate(primary)}</span>
-              </Button>
+              <Hint label={disabledPrimaryReason}>
+                <span className="flex min-w-0 flex-1">
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    className="min-w-0 flex-1 rounded-r-none px-3 text-[11px]"
+                    disabled={disabledPrimary}
+                    onClick={() => void act(primary)}
+                  >
+                    {busy === primary ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      PrimaryIcon && <PrimaryIcon className="size-3.5" />
+                    )}
+                    <span className="truncate">{busy && busy === primary ? translate(primary) + "…" : translate(primary)}</span>
+                  </Button>
+                </span>
+              </Hint>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -975,7 +1132,7 @@ export function SourceControl({
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={
-                      !msg.trim() || !state.staged.length || !!conflicts.length || !state.remotes.length
+                      !msg.trim() || !state.staged.length || !!conflicts.length || !state.remotes.length || !state.branch
                     }
                     onSelect={() => void act("Commit & Push")}
                   >
@@ -983,7 +1140,7 @@ export function SourceControl({
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     disabled={
-                      !state.upstreamBranch || !msg.trim() || !state.staged.length || !!conflicts.length
+                      !state.upstreamBranch || !msg.trim() || !state.staged.length || !!conflicts.length || !state.branch
                     }
                     onSelect={() => void act("Commit & Sync")}
                   >
@@ -992,14 +1149,14 @@ export function SourceControl({
                   <DropdownMenuItem disabled={!state.head} onSelect={() => void act("Amend")}>{translate("Amend Last Commit")}</DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    disabled={!state.remotes.length || !state.upstreamBranch}
+                    disabled={!state.remotes.length || !state.upstreamBranch || !state.branch || !state.head}
                     onSelect={() => void act("Push")}
                   >
                     {translate("Push")}
                   </DropdownMenuItem>
-                  <DropdownMenuItem disabled={!state.upstreamBranch} onSelect={() => void act("Pull")}>{translate("Pull")}</DropdownMenuItem>
+                  <DropdownMenuItem disabled={!state.upstreamBranch || !state.branch} onSelect={() => void act("Pull")}>{translate("Pull")}</DropdownMenuItem>
                   <DropdownMenuItem
-                    disabled={!state.upstreamBranch}
+                    disabled={!state.upstreamBranch || !state.branch}
                     onSelect={() => void act("Fast-forward")}
                   >
                     {translate("Fast-forward only")}
@@ -1015,10 +1172,10 @@ export function SourceControl({
                     onSelect={() => void act("Rebase")}
                   >{translate("Rebase onto ")}{base}…
                   </DropdownMenuItem>
-                  <DropdownMenuItem disabled={!state.upstreamBranch} onSelect={() => void act("Sync")}>{translate("Sync")}</DropdownMenuItem>
+                  <DropdownMenuItem disabled={!state.upstreamBranch || !state.branch} onSelect={() => void act("Sync")}>{translate("Sync")}</DropdownMenuItem>
                   {!state.upstreamBranch && (
                     <DropdownMenuItem
-                      disabled={!state.remotes.length}
+                      disabled={!state.remotes.length || !state.branch || !state.head}
                       onSelect={() => void act("Publish Branch")}
                     >
                       {translate("Publish Branch")}
@@ -1109,12 +1266,92 @@ export function SourceControl({
           </div>
         )}
         {error && (
-          <div className="rs-banner error">
-            <span role="alert">{error}</span>
-            {hook && (
+          <div ref={errorRef} className="rs-banner error">
+            <div className="rs-error-head">
+              <span role="alert" className="rs-error-summary">
+                {error.summary}
+              </span>
+              <button
+                type="button"
+                className="rs-error-dismiss"
+                aria-label={translate("Dismiss error")}
+                onClick={() => {
+                  fail("");
+                  setIdentityPending(null);
+                }}
+              >
+                <X />
+              </button>
+            </div>
+            {error.detail && <pre className="rs-error-detail scrollbar-sleek">{error.detail}</pre>}
+            {error.needsIdentity && (
+              <form
+                className="rs-identity-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void commit(identityPending ?? "Commit", { authorName, authorEmail });
+                }}
+              >
+                <input
+                  aria-label={translate("Author name")}
+                  placeholder={translate("Author name")}
+                  value={authorName}
+                  onChange={(e) => setAuthorName(e.target.value)}
+                />
+                <input
+                  aria-label={translate("Author email")}
+                  placeholder={translate("Author email")}
+                  value={authorEmail}
+                  onChange={(e) => setAuthorEmail(e.target.value)}
+                />
+                <div className="rs-line">
+                  <button
+                    type="submit"
+                    className="rs-btn primary"
+                    disabled={!!busy || !authorName.trim() || !authorEmail.trim()}
+                  >
+                    {translate("Retry Commit")}
+                  </button>
+                </div>
+              </form>
+            )}
+            {(error.hookFix || error.pushRejected) && (
               <div className="rs-line">
-                <button className="rs-btn" onClick={() => void act("Fix with AI")}>
-                  <Sparkles />{translate(" Fix with AI")}</button>
+                {error.hookFix && (
+                  <button type="button" className="rs-btn" disabled={!!busy} onClick={() => void act("Fix with AI")}>
+                    <Sparkles />
+                    {translate(" Fix with AI")}
+                  </button>
+                )}
+                {error.pushRejected && (
+                  <>
+                    {state.upstreamBranch && (
+                      <>
+                        <button type="button" className="rs-btn" disabled={!!busy} onClick={() => void act("Pull")}>
+                          {translate("Pull")}
+                        </button>
+                        <button type="button" className="rs-btn" disabled={!!busy} onClick={() => void act("Sync")}>
+                          {translate("Sync")}
+                        </button>
+                      </>
+                    )}
+                    {state.remotes.length > 0 && (
+                      <button type="button" className="rs-btn" disabled={!!busy} onClick={() => void act("Fetch")}>
+                        {translate("Fetch")}
+                      </button>
+                    )}
+                    {state.rewriteLease && (
+                      <button
+                        type="button"
+                        className="rs-btn danger"
+                        disabled={!!busy}
+                        onClick={() => void act("Force push with lease")}
+                      >
+                        {translate("Force Push with Lease")}
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -1178,11 +1415,22 @@ export function SourceControl({
               </Command>
               {choices.isPending && <p role="status">{translate("Loading branches…")}</p>}
               {choices.error && (
-                <p role="alert">
-                  {message(choices.error)} <button onClick={() => void choices.refetch()}>{translate("Retry")}</button>
+                <div className="rs-banner error">
+                  <span role="alert" className="rs-error-summary">
+                    {message(choices.error)}
+                  </span>
+                  <div className="rs-line">
+                    <button type="button" className="rs-btn" onClick={() => void choices.refetch()}>
+                      {translate("Retry")}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {error && (
+                <p className="text-xs text-destructive" role="alert">
+                  {error.summary}
                 </p>
               )}
-              {error && <p role="alert">{error}</p>}
             </DialogContent>
           </Dialog>
         )}
@@ -1298,7 +1546,23 @@ export function SourceControl({
           />
         </div>
         {scope.kind === "all" && (history.error || branchFiles.error) && (
-          <p role="alert">{message(history.error || branchFiles.error)}</p>
+          <div className="rs-banner error">
+            <span role="alert" className="rs-error-summary">
+              {message(history.error || branchFiles.error)}
+            </span>
+            <div className="rs-line">
+              <button
+                type="button"
+                className="rs-btn"
+                onClick={() => {
+                  if (history.error) void history.refetch();
+                  if (branchFiles.error) void branchFiles.refetch();
+                }}
+              >
+                {translate("Retry")}
+              </button>
+            </div>
+          </div>
         )}
         {filterQuery &&
           (scope.kind !== "commit" || commitFiles.data) &&
@@ -1335,10 +1599,16 @@ export function SourceControl({
             />
             {!collapsed.includes("commit") &&
               (commitFiles.error ? (
-                <p role="alert">
-                  {message(commitFiles.error)}{" "}
-                  <button onClick={() => void commitFiles.refetch()}>{translate("Retry")}</button>
-                </p>
+                <div className="rs-banner error">
+                  <span role="alert" className="rs-error-summary">
+                    {message(commitFiles.error)}
+                  </span>
+                  <div className="rs-line">
+                    <button type="button" className="rs-btn" onClick={() => void commitFiles.refetch()}>
+                      {translate("Retry")}
+                    </button>
+                  </div>
+                </div>
               ) : !commitFiles.data ? (
                 <div className="h-6" aria-label={translate("Commit files")} aria-busy="true" />
               ) : !commitFiles.data.length ? (

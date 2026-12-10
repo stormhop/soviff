@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"github.com/stormhop/hunklo/apps/desktop/internal/automations"
 	"strconv"
 	"time"
 
@@ -188,28 +187,7 @@ func (s *Store) activityEvents(tx *sql.Tx, events []model.Event) ([]model.Event,
 			default:
 				continue
 			}
-		case "automation.run.updated":
-			var run automations.AutomationRun
-			if err := json.Unmarshal(ev.Data, &run); err != nil {
-				return nil, err
-			}
-			if run.EndedAt.IsZero() {
-				continue
-			}
-			a.ID = "automation:" + run.ID
-			a.Kind = "automation." + run.Status
-			a.Body = run.Status
-			if run.Reason != "" {
-				a.Body += " · " + run.Reason
-			}
-			if err := tx.QueryRow(`SELECT json_extract(definition,'$.name'),coalesce((SELECT id FROM workspaces WHERE id=?),(SELECT id FROM workspaces WHERE project_id=json_extract(definition,'$.projectId') ORDER BY is_main DESC LIMIT 1),'') FROM automation_runs WHERE id=?`, run.WorkspaceID, run.ID).Scan(&a.Title, &a.WorkspaceID); err != nil {
-				return nil, err
-			}
-			a.ThreadID = run.ThreadID
-			if run.ThreadID != "" {
-				a.TabID = "chat:" + run.ThreadID
-			}
-		case "checks.failed", "automation.failed":
+		case "checks.failed":
 			var failure struct{ ID, WorkspaceID, Title, Body string }
 			if err := json.Unmarshal(ev.Data, &failure); err != nil {
 				return nil, err

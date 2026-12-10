@@ -57,6 +57,7 @@
 
 .native-chat-table-scroll {
   overscroll-behavior: none auto;
+  scrollbar-gutter: auto;
 }
 
 .native-chat-markdown a {

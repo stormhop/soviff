@@ -621,7 +621,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
       )}
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <div className="scrollbar-sleek flex min-w-0 flex-1 flex-col overflow-x-auto">
+        <div className="scrollbar-sleek flex min-w-0 flex-1 flex-col overflow-x-auto overflow-y-hidden [scrollbar-gutter:auto]">
           <div
             className="grid h-7 shrink-0 items-center border-b border-border px-3 text-[11px] font-medium text-muted-foreground"
             style={{ gridTemplateColumns: columns, minWidth: minTableWidth }}

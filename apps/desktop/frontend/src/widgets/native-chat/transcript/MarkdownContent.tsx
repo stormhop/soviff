@@ -123,7 +123,7 @@ const CodeBlock = memo(function CodeBlock({
           <Icon name={copied ? "check" : "copy"} size={12} />
         </button>
       </div>
-      <pre data-native-chat-code-content className="scrollbar-sleek m-0 max-w-full overflow-x-auto px-3 pb-3 font-mono text-chat-code text-chat-code-foreground">
+      <pre data-native-chat-code-content className="scrollbar-sleek m-0 max-w-full overflow-x-auto overflow-y-hidden [scrollbar-gutter:auto] px-3 pb-3 font-mono text-chat-code text-chat-code-foreground">
         <code>
           {lines.map((line, i) => (
             <Fragment key={i}>

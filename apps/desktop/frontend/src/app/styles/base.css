@@ -1,7 +1,7 @@
 @reference "./main.css";
 
 * {
-  overscroll-behavior-y: none;
+  overscroll-behavior: none;
 }
 
 html,

@@ -220,7 +220,6 @@ export interface GlobalSettings {
   chatLinkClickBehavior: string;
   browserRouting: string;
   browserLabels: boolean;
-  showAutomations: boolean;
   agentDashboard: boolean;
   dashboardShowIdle: boolean;
   notificationSound: string;

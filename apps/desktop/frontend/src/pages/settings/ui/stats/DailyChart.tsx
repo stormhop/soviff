@@ -27,7 +27,7 @@ export function DailyChart({
         <p className="rounded-lg border border-dashed border-border/60 px-4 py-5 text-xs text-muted-foreground">{msg("No usage in this period.")}</p>
       ) : (
         <>
-          <div className="overflow-x-auto" ref={scroller}>
+          <div className="scrollbar-sleek overflow-x-auto overflow-y-hidden [scrollbar-gutter:auto]" ref={scroller}>
             <div className="grid h-56 grid-flow-col auto-cols-[max(3rem,calc((100%-6.75rem)/10))] items-end gap-3">
               {series.map((entry) => (
                 <div data-usage-day={entry.day} key={entry.day} className="flex h-full min-w-0 flex-col justify-end gap-2">

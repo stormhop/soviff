@@ -7,7 +7,7 @@ dev:
 	sh scripts/dev.sh
 
 types:
-	cd $(DESKTOP_DIR) && go tool tygo generate && go tool tygo generate --config tygo-workspace.yaml && for file in frontend/src/entities/automation/model/generated-automations.ts frontend/src/entities/session/model/generated.ts frontend/src/entities/workspace/model/generated-workspace.ts; do awk '!/^\/\// { gsub(/ \/\*[^*]*\*\//, ""); print }' "$$file" > "$$file.tmp" && mv "$$file.tmp" "$$file" || exit 1; done
+	cd $(DESKTOP_DIR) && go tool tygo generate && go tool tygo generate --config tygo-workspace.yaml && for file in frontend/src/entities/session/model/generated.ts frontend/src/entities/workspace/model/generated-workspace.ts; do awk '!/^\/\// { gsub(/ \/\*[^*]*\*\//, ""); print }' "$$file" > "$$file.tmp" && mv "$$file.tmp" "$$file" || exit 1; done
 
 frontend: types
 	cd $(DESKTOP_DIR)/frontend && npm run dev

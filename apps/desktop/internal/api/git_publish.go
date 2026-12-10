@@ -10,12 +10,41 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"golang.org/x/sync/errgroup"
 )
+
+type codedError struct {
+	code string
+	err  error
+}
+
+func (e codedError) Error() string {
+	return e.err.Error()
+}
+
+func (e codedError) Unwrap() error {
+	return e.err
+}
+
+func withErrorCode(code string, err error) error {
+	if err == nil || code == "" {
+		return err
+	}
+	return codedError{code: code, err: err}
+}
+
+func errorCode(err error) string {
+	var coded codedError
+	if errors.As(err, &coded) {
+		return coded.code
+	}
+	return ""
+}
 
 type checkoutVersion struct {
 	Branch     string `json:"branch"`
@@ -247,12 +276,15 @@ func gitPublishStateFromInputs(v reviewInputs) (publishState, error) {
 		}
 		s.Remotes = remotes
 		for _, name := range remotes {
+			s.RemoteURLs[name] = []string{}
 			out, err := git(v.root, "remote", "get-url", "--push", "--all", "--", name)
 			if err != nil {
-				return err
+				continue
 			}
 			for raw := range strings.SplitSeq(strings.TrimSuffix(out, "\n"), "\n") {
-				s.RemoteURLs[name] = append(s.RemoteURLs[name], displayRemote(raw))
+				if raw != "" {
+					s.RemoteURLs[name] = append(s.RemoteURLs[name], displayRemote(raw))
+				}
 			}
 		}
 		return nil
@@ -284,11 +316,28 @@ func (a *API) beginGitWrite(repo string) (func(), error) {
 	return func() { writes.Delete(repo) }, nil
 }
 
+var remoteCredentialPattern = regexp.MustCompile(`https?://[^\s/@]+@`)
+
+func sanitizeRemoteText(text string) string {
+	return remoteCredentialPattern.ReplaceAllStringFunc(text, func(match string) string {
+		if scheme, _, ok := strings.Cut(match, "://"); ok {
+			return scheme + "://"
+		}
+		return match
+	})
+}
+
 func friendlyRemoteError(err error) error {
 	if err == nil {
 		return nil
 	}
-	msg := err.Error()
+	msg := sanitizeRemoteText(err.Error())
+	if existing := errorCode(err); existing != "" {
+		if msg == err.Error() {
+			return err
+		}
+		return withErrorCode(existing, errors.New(msg))
+	}
 	lower := strings.ToLower(msg)
 	if strings.Contains(lower, "could not read username") || strings.Contains(lower, "terminal prompts disabled") {
 		host := "this remote"
@@ -298,7 +347,53 @@ func friendlyRemoteError(err error) error {
 				host = rest[:end]
 			}
 		}
-		return fmt.Errorf("Authentication required for %s. Run git fetch in Terminal once to save credentials in your keychain, or switch the remote to SSH.", host)
+		return withErrorCode("git_push_auth", fmt.Errorf("Authentication required for %s. Run git fetch in Terminal once to save credentials in your keychain, or switch the remote to SSH.", host))
+	}
+	if strings.Contains(lower, "authentication failed") ||
+		strings.Contains(lower, "invalid username or token") ||
+		strings.Contains(lower, "invalid username or password") ||
+		strings.Contains(lower, "returned error: 401") ||
+		strings.Contains(lower, "returned error: 403") {
+		return withErrorCode("git_push_auth", fmt.Errorf("Authentication failed for remote. Check your credentials or token permissions.\n%s", msg))
+	}
+	if strings.Contains(lower, "permission denied (publickey)") ||
+		strings.Contains(lower, "host key verification failed") ||
+		(strings.Contains(lower, "could not read from remote repository") &&
+			(strings.Contains(lower, "ssh") || strings.Contains(lower, "publickey") || strings.Contains(lower, "git@"))) {
+		return withErrorCode("git_push_auth", fmt.Errorf("SSH authentication failed. Verify your SSH key, ssh-agent, or known_hosts configuration.\n%s", msg))
+	}
+	if strings.Contains(lower, "[remote rejected]") ||
+		strings.Contains(lower, "pre-receive hook declined") ||
+		strings.Contains(lower, "protected branch") ||
+		strings.Contains(lower, "denied to ") {
+		return withErrorCode("git_push_remote_rejected", fmt.Errorf("Remote rejected the push.\n%s", msg))
+	}
+	if strings.Contains(lower, "non-fast-forward") ||
+		strings.Contains(lower, "fetch first") ||
+		strings.Contains(lower, "stale info") ||
+		strings.Contains(lower, "[rejected]") {
+		return withErrorCode("git_push_rejected", fmt.Errorf("Push rejected because the remote branch has newer commits. Pull or sync before pushing.\n%s", msg))
+	}
+	if strings.Contains(lower, "conflict (") ||
+		strings.Contains(lower, "automatic merge failed") ||
+		strings.Contains(lower, "could not apply ") ||
+		strings.Contains(lower, "need to resolve your current index first") ||
+		strings.Contains(lower, "resolve all conflicts") {
+		return withErrorCode("git_conflict", fmt.Errorf("Operation stopped due to conflicts. Resolve the conflicted files and continue.\n%s", msg))
+	}
+	if strings.Contains(lower, "could not resolve host") ||
+		strings.Contains(lower, "failed to connect") ||
+		strings.Contains(lower, "connection refused") ||
+		strings.Contains(lower, "unable to access") ||
+		strings.Contains(lower, "does not appear to be a git repository") ||
+		strings.Contains(lower, "repository not found") ||
+		strings.Contains(lower, "git timed out") ||
+		strings.Contains(lower, "connection timed out") ||
+		strings.Contains(lower, "network is unreachable") {
+		return withErrorCode("git_remote_unreachable", fmt.Errorf("Could not reach the remote repository.\n%s", msg))
+	}
+	if msg != err.Error() {
+		return errors.New(msg)
 	}
 	return err
 }
@@ -471,6 +566,9 @@ func lockReviewedIndex(ctx context.Context, repo string, expected checkoutVersio
 	idx := &reviewedIndex{path: path, lock: path + ".lock"}
 	file, err := os.OpenFile(idx.lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0666)
 	if err != nil {
+		if errors.Is(err, os.ErrExist) {
+			return nil, withErrorCode("git_index_locked", fmt.Errorf("Another Git process appears to be running (%s exists). Wait for it to finish, or remove the stale lock file if no Git process is running.", idx.lock))
+		}
 		return nil, fmt.Errorf("Lock the Git index: %w", err)
 	}
 	ready := false
@@ -520,25 +618,61 @@ func lockReviewedIndex(ctx context.Context, repo string, expected checkoutVersio
 	return idx, nil
 }
 
+func classifyCommitError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if code := errorCode(err); code != "" {
+		return err
+	}
+	lower := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(lower, "nothing to commit"),
+		strings.Contains(lower, "nothing added to commit"),
+		strings.Contains(lower, "no changes added to commit"):
+		return withErrorCode("git_nothing_to_commit", err)
+	case strings.Contains(lower, "gpg failed"),
+		strings.Contains(lower, "failed to sign"),
+		strings.Contains(lower, "secret key not available"):
+		return withErrorCode("git_signing_failed", err)
+	default:
+		return withErrorCode("git_hook_failed", err)
+	}
+}
+
 func commitStaged(ctx context.Context, repo string, expected checkoutVersion, action GitAction) (string, error) {
 	message := action.Message
 	if expected.Conflicted {
-		return "", errors.New("Resolve and stage the conflicting files before committing")
+		return "", withErrorCode("git_conflict", errors.New("Resolve and stage the conflicting files before committing"))
 	}
-	if strings.TrimSpace(message) == "" || len(message) > 64*1024 || strings.ContainsRune(message, 0) {
-		return "", errors.New("Enter a commit message of up to 64 KB")
-	}
-	args := []string{"commit", "-F", "-"}
 	if action.Amend {
 		if expected.Head == "" {
 			return "", errors.New("Cannot amend without an existing commit")
 		}
+		if len(message) > 64*1024 || strings.ContainsRune(message, 0) {
+			return "", errors.New("Enter a commit message of up to 64 KB")
+		}
+	} else if strings.TrimSpace(message) == "" || len(message) > 64*1024 || strings.ContainsRune(message, 0) {
+		return "", errors.New("Enter a commit message of up to 64 KB")
+	}
+	var stdin io.Reader
+	args := []string{"commit"}
+	if action.Amend {
 		args = append(args, "--amend")
+		if strings.TrimSpace(message) == "" {
+			args = append(args, "--no-edit")
+		} else {
+			args = append(args, "-F", "-")
+			stdin = strings.NewReader(message)
+		}
+	} else {
+		args = append(args, "-F", "-")
+		stdin = strings.NewReader(message)
 	}
 	if _, err := gitWithContext(ctx, 15*time.Second, repo, "var", "GIT_AUTHOR_IDENT"); err != nil {
 		identity, err := validatedCommitIdentity(ctx, repo, action.AuthorName, action.AuthorEmail)
 		if err != nil {
-			return "", err
+			return "", withErrorCode("git_identity_required", err)
 		}
 		args = append([]string{"-c", "user.name=" + identity[0], "-c", "user.email=" + identity[1]}, args...)
 	}
@@ -547,12 +681,12 @@ func commitStaged(ctx context.Context, repo string, expected checkoutVersion, ac
 		return "", err
 	}
 	defer idx.close()
-	_, commitErr := gitCommand(ctx, 5*time.Minute, repo, strings.NewReader(message), idx.env(), args...)
+	_, commitErr := gitCommand(ctx, 5*time.Minute, repo, stdin, idx.env(), args...)
 	if err := idx.install(); err != nil {
 		return "", fmt.Errorf("Check git log before retrying. %w", err)
 	}
 	if commitErr != nil {
-		return "", commitErr
+		return "", classifyCommitError(commitErr)
 	}
 	head, err := gitWithContext(ctx, 15*time.Second, repo, "rev-parse", "--short", "HEAD")
 	if err != nil {
@@ -622,7 +756,7 @@ func pushBranch(ctx context.Context, repo string, version checkoutVersion, remot
 		return "", namesErr
 	}
 	if !slices.Contains(names, remote) {
-		return "", errors.New("Choose a configured Git remote")
+		return "", withErrorCode("git_no_remote", errors.New("Choose a configured Git remote"))
 	}
 	if refFormatErr != nil {
 		return "", errors.New("Enter a valid destination branch name")
@@ -651,7 +785,7 @@ func pushBranch(ctx context.Context, repo string, version checkoutVersion, remot
 				detail = strings.ReplaceAll(detail, raw, displayRemote(raw))
 			}
 		}
-		return "", fmt.Errorf("Push to %s/%s: %s", remote, destination, detail)
+		return "", friendlyRemoteError(fmt.Errorf("Push to %s/%s: %s", remote, destination, detail))
 	}
 	message := "Pushed to " + remote + "/" + destination
 	localHead, err := gitWithContext(ctx, 15*time.Second, repo, "rev-parse", "--verify", "refs/heads/"+version.Branch)

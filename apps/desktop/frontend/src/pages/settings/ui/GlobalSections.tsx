@@ -289,7 +289,6 @@ export function GlobalSections({ tab }: { tab: string }) {
           </SettingsGroup>
           <SettingsGroup title={msg("Sidebar")}>
             {row("agentDashboard", "Agent dashboard")}
-            {row("showAutomations", "Show automations button")}
           </SettingsGroup>
           <SettingsGroup title={msg("Status bar")} id="status-bar">
             {Object.entries(statusSegments).map(([id, name]) => (

@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
-	"github.com/stormhop/hunklo/apps/desktop/internal/automations"
 	"github.com/stormhop/hunklo/apps/desktop/internal/cliruntime"
 	"github.com/stormhop/hunklo/apps/desktop/internal/orchestration"
 	"github.com/stormhop/hunklo/apps/desktop/internal/power"
@@ -37,7 +36,6 @@ type Harness struct {
 	workerStarts                 sync.Map
 	runtime                      atomic.Pointer[orchestration.Runtime]
 	orchestration                *orchestration.Service
-	automations                  *automations.Service
 	preservedBranches            map[string]preservedBranch
 	removalMu                    sync.Mutex
 	workspaceSizes               workspaces.Sizes
@@ -203,12 +201,6 @@ func NewHarness(stateStore *Store) *Harness {
 			}
 			h.wg.Add(1)
 			go h.checkpointGC()
-			h.automations, err = db.Automations(h.automationTarget, h.launchAutomation)
-			if err != nil {
-				h.loadErr = err
-			} else {
-				h.wg.Go(func() { h.automations.Run(h.ctx) })
-			}
 			h.wg.Add(1)
 			go h.scheduledCleanup()
 			h.wg.Go(h.pollManagedCLIs)
@@ -1653,15 +1645,10 @@ func (h *Harness) SendThread(req ThreadSendRequest) (ThreadSnapshot, error) {
 }
 
 func (h *Harness) sendThread(req ThreadSendRequest, retryTurn string) (ThreadSnapshot, error) {
-	return h.sendIdleThread(req, retryTurn, false)
+	return h.sendThreadInternal(req, retryTurn, false, "")
 }
 
-func (h *Harness) sendIdleThread(req ThreadSendRequest, retryTurn string, requireIdle bool) (ThreadSnapshot, error) {
-	return h.sendThreadInternal(req, retryTurn, false, "", requireIdle)
-}
-
-func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fromOrch bool, fromSender string, requireIdle ...bool) (ThreadSnapshot, error) {
-	needIdle := len(requireIdle) > 0 && requireIdle[0]
+func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fromOrch bool, fromSender string) (ThreadSnapshot, error) {
 	root, err := Root(req.Repo)
 	if err != nil && req.ID != "" && h.db != nil {
 		if snap, e := h.db.GetThread(req.ID); e == nil && snap.Thread.WorkspaceID != "" && filepath.Clean(req.Repo) == snap.Thread.Repo {
@@ -1920,10 +1907,6 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 		return ThreadSnapshot{}, dec.Err
 	}
 	if dec.Queued != nil {
-		if needIdle {
-			h.mu.Unlock()
-			return ThreadSnapshot{}, errors.New("Automation chat is busy")
-		}
 		if fromOrch {
 			dec.Queued.FromOrchestration = true
 			dec.Queued.FromSender = fromSender

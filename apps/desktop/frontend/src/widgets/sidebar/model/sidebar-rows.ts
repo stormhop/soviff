@@ -6,7 +6,6 @@ import { workspaceStatusDefinitions, workspaceStatusId, type WorkspaceBoardStatu
 export const visibilityOptions = {
   sleeping: "Sleeping",
   primary: "Default branch",
-  automation: "Automation-created",
   orchestration: "Orchestration-created",
   detached: "Detached HEAD",
 };
@@ -98,7 +97,7 @@ export function buildSidebarRows(
         !(w.isMain && filters.hidden.includes("primary")) &&
         !(w.kind !== "folder" && !w.branch && filters.hidden.includes("detached")) &&
         !filters.hidden.some(
-          (f) => (f === "automation" || f === "orchestration") && w.creationSource === f,
+          (f) => f === "orchestration" && w.creationSource === f,
         ) &&
         [w.displayName, w.branch, names.get(w.projectId)].some((s) => s?.toLowerCase().includes(query)),
     )

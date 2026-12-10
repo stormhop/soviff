@@ -7,7 +7,6 @@ import {DashboardPage} from "../pages/dashboard/DashboardPage";
 import {WorkspaceBoard} from "../pages/dashboard/WorkspaceBoard";
 import {useActivityNavigation} from "../pages/activity/use-activity-navigation";
 import { CleanupDialogs } from "../features/workspace-cleanup/CleanupDialog";
-import { AutomationsPage } from "../pages/automations/AutomationsPage";
 import { Tasks } from "../pages/tasks/Tasks";
 import { HostedReviews } from "../pages/tasks/HostedReviews";
 import { NewWorkspaceDialogs } from "../features/new-workspace/NewWorkspaceDialogs";
@@ -45,7 +44,6 @@ function AppRoot() {
   const welcomeColumns = useWelcomeColumns(agentColumns[0]);
 
   const page = screen === "tasks" ? <Tasks />
-    : screen === "automations" ? <AutomationsPage />
     : screen === "activity" ? <ActivityPage />
     : screen === "workspace-board" ? <WorkspaceBoard />
     : screen === "dashboard" ? (dashboardEnabled ? <DashboardPage /> : <WorkspaceBoard />) : null;

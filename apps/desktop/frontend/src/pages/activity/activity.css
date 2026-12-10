@@ -158,9 +158,9 @@
 .board-viewport {
   flex: 1;
   min-height: 0;
-  overflow-x: scroll;
+  overflow-x: auto;
   overflow-y: hidden;
-  overscroll-behavior-x: contain;
+  scrollbar-gutter: auto;
   margin: 12px;
 }
 .agent-board {

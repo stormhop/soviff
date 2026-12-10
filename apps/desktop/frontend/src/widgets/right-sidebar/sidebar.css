@@ -399,6 +399,65 @@ button.rs-chip:hover {
 .rs-banner .rs-line {
   flex-wrap: wrap;
 }
+.rs-error-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rs-error-summary {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--destructive);
+  overflow-wrap: anywhere;
+}
+.rs-error-dismiss {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-sm);
+  color: var(--muted-foreground);
+}
+.rs-error-dismiss:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.rs-error-detail {
+  margin: 0;
+  padding: 6px 8px;
+  max-height: 12rem;
+  overflow-y: auto;
+  overflow-x: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--chat-code-surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+}
+.rs-identity-form {
+  display: grid;
+  gap: 6px;
+  padding: 0;
+}
+.rs-identity-form input {
+  width: 100%;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  background: var(--background);
+  font-size: var(--text-xs);
+  color: var(--foreground);
+}
 .rs-empty {
   display: grid;
   justify-items: center;

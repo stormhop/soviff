@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Removed the Automations section and its scheduling backend, settings toggle, and sidebar entry.
+- Fixed horizontal scrollbar jumps and overscroll bounce in the Jira Tasks toolbar, Jira board, tabs, status bar, and scrollable panels across the app.
+- Improved Git Source Control error handling and recovery: commit hooks, push rejections, remote hooks, index lock conflicts, missing commit identity, partial Commit & Push failures, and unborn-branch unstaging now report full diagnostic output with dismissible error banners and targeted recovery actions instead of generic failures.
+
 - Subagents can be opened from the chat while they work: their steps update live, with the prompt, current state, duration, tokens and the result. A subagent waiting for approval is marked in the chat, and its approval card names the subagent. Codex subagent steps no longer mix into the main chat.
 - The panel above the composer now lists running subagents and background commands next to orchestration workers, and Claude background tasks can be stopped from there or from the subagent view.
 - Claude background commands and subagents keep running after the turn ends. When they finish, Claude's follow-up appears as its own turn instead of being attached to your next message, and a late reply can no longer end the next turn early.

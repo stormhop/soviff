@@ -180,7 +180,7 @@ func (h *Harness) newWorkspace(p model.Project, r Request) (model.Workspace, err
 	branch := r.BranchName
 	existing := false
 	switch r.Source.Kind {
-	case "", "smart", "name", "automation", "orchestration", "github", "gitlab", "jira":
+	case "", "smart", "name", "orchestration", "github", "gitlab", "jira":
 	case "branch":
 		value := r.Source.Value
 		if value == "" || strings.HasPrefix(value, "-") {

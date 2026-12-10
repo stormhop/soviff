@@ -40,7 +40,8 @@ async function main() {
     await side.getByRole("button", { name: "Source Control" }).click();
     await side.getByRole("button", { name: "example.txt", exact: true }).click();
     const section = page.locator("[data-file-diff]:visible");
-    await section.getByRole("button", { name: "Hunks" }).click();
+    await section.getByRole("button", { name: "More diff actions" }).click();
+    await page.getByRole("menuitem", { name: "Show hunk actions" }).click();
     await section.getByText("Stage hunk 2", { exact: true }).waitFor();
     const [stage] = await Promise.all([
       page.waitForResponse(response => response.url().endsWith("/api/git/index")),

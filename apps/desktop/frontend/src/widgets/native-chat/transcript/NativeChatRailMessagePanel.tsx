@@ -243,7 +243,7 @@ export function NativeChatRailMessagePanel({
       </div>
       <div
         ref={listRef}
-        className="scrollbar-sleek relative min-h-0 shrink overflow-y-auto overscroll-contain px-2"
+        className="scrollbar-sleek relative min-h-0 shrink overflow-y-auto overscroll-none px-2"
         style={{ height: listHeight }}
       >
         {noMatches === null ? null : (
