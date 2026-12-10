@@ -131,3 +131,95 @@ func TestCodingAgentsCatalogAndUpdateFields(t *testing.T) {
 		t.Fatalf("reset codex = %+v", h.providers[0])
 	}
 }
+
+func TestCLIAgentsIncludesExternalAntigravityAndSkipsManaged(t *testing.T) {
+	if !cliruntime.Supported("agy") {
+		t.Skip("Managed runtimes are supported on macOS")
+	}
+	external := t.TempDir()
+	writeCLI(t, filepath.Join(external, "agy"))
+	t.Setenv("PATH", external+":/usr/bin:/bin")
+
+	state := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h := &Harness{
+		cliRuntime: cliruntime.New(ctx, state, nil),
+		providers: []Provider{
+			{ID: "antigravity", Name: "Antigravity", Kind: "acp", Binary: "agy"},
+			{ID: "cursor", Name: "Cursor", Kind: "acp", Binary: "cursor-agent"},
+		},
+	}
+
+	agents, err := h.cliAgents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(agents) != 1 || agents[0].ID != "antigravity" || agents[0].Kind != "antigravity" || agents[0].Binary != "agy" {
+		t.Fatalf("external cliAgents = %+v", agents)
+	}
+
+	// Installing a managed agy runtime hands updates over to cliruntime.
+	root := filepath.Join(state, "agent-runtimes", "agy")
+	managed := filepath.Join(root, "1.5.25--test", "agy")
+	writeCLI(t, managed)
+	if err := os.Symlink("1.5.25--test", filepath.Join(root, "current")); err != nil {
+		t.Fatal(err)
+	}
+
+	agents, err = h.cliAgents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(agents) != 0 {
+		t.Fatalf("expected managed agy to be skipped by cliAgents, got %+v", agents)
+	}
+
+	// Overriding binary to a custom path returns it to cliAgents.
+	custom := filepath.Join(t.TempDir(), "agy")
+	writeCLI(t, custom)
+	h.providers[0].Binary = custom
+	agents, err = h.cliAgents()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(agents) != 1 || agents[0].Binary != custom {
+		t.Fatalf("custom binary cliAgents = %+v", agents)
+	}
+}
+
+func TestCheckManagedCLIsRunsWhenExternalAlsoExists(t *testing.T) {
+	if !cliruntime.Supported("agy") {
+		t.Skip("Managed runtimes are supported on macOS")
+	}
+	external := t.TempDir()
+	writeCLI(t, filepath.Join(external, "agy"))
+	t.Setenv("PATH", external+":/usr/bin:/bin")
+
+	state := t.TempDir()
+	root := filepath.Join(state, "agent-runtimes", "agy")
+	managed := filepath.Join(root, "1.5.25--test", "agy")
+	writeCLI(t, managed)
+	if err := os.Symlink("1.5.25--test", filepath.Join(root, "current")); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	// Cancel context after starting so Start would fail only if called; use an uncanceled
+	// child context with immediate cancel in Start check via Operation counter.
+	defer cancel()
+	h := &Harness{
+		cliRuntime: cliruntime.New(ctx, state, nil),
+	}
+	if !h.externalCLI("agy") {
+		t.Fatal("expected external agy to be detected")
+	}
+	// Pre-cancel after verifying Start is invoked so no real network download happens.
+	h.checkManagedCLIs()
+	status := h.cliRuntime.Status("agy")
+	cancel()
+	h.cliRuntime.Wait()
+	if status.Operation == "" {
+		t.Fatal("checkManagedCLIs skipped managed agy because external agy exists on PATH")
+	}
+}

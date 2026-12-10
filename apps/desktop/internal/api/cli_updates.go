@@ -16,13 +16,20 @@ func (h *Harness) cliAgents() ([]cliupdate.Agent, error) {
 	}
 	agents := []cliupdate.Agent{}
 	for _, p := range providers {
-		if p.Kind == "codex" || p.Kind == "claude" {
-			resolved, _ := h.agentExecutable(p)
-			if h.cliRuntime.Owns(resolved) {
-				continue
-			}
-			agents = append(agents, cliupdate.Agent{ID: p.ID, Kind: p.Kind, Name: p.Name, Binary: p.Binary})
+		kind := ""
+		switch {
+		case p.Kind == "codex" || p.Kind == "claude":
+			kind = p.Kind
+		case isAntigravity(p):
+			kind = "antigravity"
+		default:
+			continue
 		}
+		resolved, _ := h.agentExecutable(p)
+		if h.cliRuntime.Owns(resolved) {
+			continue
+		}
+		agents = append(agents, cliupdate.Agent{ID: p.ID, Kind: kind, Name: p.Name, Binary: p.Binary})
 	}
 	return agents, nil
 }

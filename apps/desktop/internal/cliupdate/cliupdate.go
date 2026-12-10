@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -58,6 +59,10 @@ func Newer(latest, installed string) bool {
 	return semver.Compare("v"+latest, "v"+installed) > 0
 }
 
+func Supported(kind string) bool {
+	return kind == "codex" || kind == "claude" || kind == "antigravity"
+}
+
 func Package(kind string) string {
 	switch kind {
 	case "codex":
@@ -101,6 +106,14 @@ func PlanFor(kind, installed, realPath string) Plan {
 			return Plan{Runnable: true, Args: []string{"update"}}
 		}
 		return Plan{Command: "npm install -g @openai/codex@latest"}
+	case "antigravity":
+		if command := homebrew("antigravity", path); command != "" {
+			return Plan{Command: command}
+		}
+		if command := homebrew("agy", path); command != "" {
+			return Plan{Command: command}
+		}
+		return Plan{Runnable: true, Args: []string{"update"}}
 	}
 	return Plan{}
 }
@@ -120,7 +133,42 @@ type cached struct {
 }
 
 func New(resolve func(string) (string, error)) *Checker {
-	return &Checker{Resolve: resolve, Exec: runCommand, Latest: npmLatest}
+	return &Checker{Resolve: resolve, Exec: runCommand, Latest: defaultLatest}
+}
+
+const antigravityManifestBase = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/"
+
+func defaultLatest(ctx context.Context, kind string) (string, error) {
+	if kind == "antigravity" {
+		return antigravityLatest(ctx)
+	}
+	pkg := Package(kind)
+	if pkg == "" {
+		return "", fmt.Errorf("unknown CLI kind %q", kind)
+	}
+	return npmLatest(ctx, pkg)
+}
+
+func antigravityLatest(ctx context.Context) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, antigravityManifestBase+runtime.GOOS+"_"+runtime.GOARCH+".json", nil)
+	if err != nil {
+		return "", err
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("antigravity manifest answered %d", res.StatusCode)
+	}
+	var body struct {
+		Version string `json:"version"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(body.Version), nil
 }
 
 func runCommand(ctx context.Context, path string, args ...string) (string, error) {
@@ -150,24 +198,24 @@ func npmLatest(ctx context.Context, pkg string) (string, error) {
 	return body.Version, nil
 }
 
-func (c *Checker) latest(ctx context.Context, pkg string) string {
+func (c *Checker) latest(ctx context.Context, kind string) string {
 	c.mu.Lock()
 	if c.cache == nil {
 		c.cache = map[string]cached{}
 	}
-	hit, ok := c.cache[pkg]
+	hit, ok := c.cache[kind]
 	c.mu.Unlock()
-	if ok && time.Since(hit.at) < time.Hour {
+	if ok && hit.version != "" && time.Since(hit.at) < time.Hour {
 		return hit.version
 	}
 	lookup, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	version, err := c.Latest(lookup, pkg)
-	if err != nil {
-		version = hit.version
+	version, err := c.Latest(lookup, kind)
+	if err != nil || version == "" {
+		return hit.version
 	}
 	c.mu.Lock()
-	c.cache[pkg] = cached{version: version, at: time.Now()}
+	c.cache[kind] = cached{version: version, at: time.Now()}
 	c.mu.Unlock()
 	return version
 }
@@ -198,8 +246,7 @@ func (c *Checker) Check(ctx context.Context, agents []Agent) []Update {
 	updates := []Update{}
 	seen := map[string]bool{}
 	for _, agent := range agents {
-		pkg := Package(agent.Kind)
-		if pkg == "" || seen[agent.Kind+agent.Binary] {
+		if !Supported(agent.Kind) || seen[agent.Kind+agent.Binary] {
 			continue
 		}
 		seen[agent.Kind+agent.Binary] = true
@@ -212,7 +259,7 @@ func (c *Checker) Check(ctx context.Context, agents []Agent) []Update {
 		if !plan.Runnable && plan.Command == "" {
 			continue
 		}
-		latest := c.latest(ctx, pkg)
+		latest := c.latest(ctx, agent.Kind)
 		if !Newer(latest, installed) {
 			continue
 		}

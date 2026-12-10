@@ -197,3 +197,79 @@ func TestManagedRuntimeRemovesInstalledVersion(t *testing.T) {
 		t.Fatalf("second Remove should be idempotent: %v", err)
 	}
 }
+
+func TestPruneOldGenerationsKeepsCurrentAndRecent(t *testing.T) {
+	if !Supported("claude") {
+		t.Skip("Managed runtimes are supported on macOS")
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		_, _ = fmt.Fprint(w, fixtureCLI(strings.TrimPrefix(req.URL.Path, "/")))
+	}))
+	defer server.Close()
+
+	stateDir := t.TempDir()
+	manager := New(context.Background(), stateDir, nil)
+	version := "1.0.0"
+	manager.lookup = func(context.Context, string) (release, error) {
+		return release{
+			version: version,
+			url:     server.URL + "/" + version,
+			digest:  fmt.Sprintf("%x", sha256.Sum256([]byte(fixtureCLI(version)))),
+		}, nil
+	}
+
+	if err := manager.Start("claude", Install); err != nil {
+		t.Fatal(err)
+	}
+	manager.Wait()
+	gen1Bin, _ := manager.Installed("claude")
+	gen1Dir := filepath.Dir(gen1Bin)
+
+	// Age gen1 beyond 24h while it is still current, then publish gen2.
+	// gen1 must remain alive right after publish (its mtime is refreshed on retirement).
+	oldTime := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(gen1Dir, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	version = "2.0.0"
+	if err := manager.Start("claude", Automatic); err != nil {
+		t.Fatal(err)
+	}
+	manager.Wait()
+	gen2Bin, installed := manager.Installed("claude")
+	if installed != "2.0.0" {
+		t.Fatalf("expected 2.0.0 installed, got %q", installed)
+	}
+	if _, err := os.Stat(gen1Dir); err != nil {
+		t.Fatalf("recently retired generation was deleted too early: %v", err)
+	}
+
+	// Next check while gen1 is still < 24h retired must keep gen1.
+	if err := manager.Start("claude", Automatic); err != nil {
+		t.Fatal(err)
+	}
+	manager.Wait()
+	if _, err := os.Stat(gen1Dir); err != nil {
+		t.Fatalf("generation retired <24h ago was pruned: %v", err)
+	}
+
+	// Once gen1 is > 24h past retirement (and even if current gen2 is also > 24h old),
+	// the next check prunes gen1 while preserving current gen2.
+	gen2Dir := filepath.Dir(gen2Bin)
+	if err := os.Chtimes(gen1Dir, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(gen2Dir, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Start("claude", Automatic); err != nil {
+		t.Fatal(err)
+	}
+	manager.Wait()
+	if _, err := os.Stat(gen1Dir); !os.IsNotExist(err) {
+		t.Fatalf("stale retired generation should have been pruned, err=%v", err)
+	}
+	if _, err := os.Stat(gen2Dir); err != nil {
+		t.Fatalf("current generation should never be pruned: %v", err)
+	}
+}
