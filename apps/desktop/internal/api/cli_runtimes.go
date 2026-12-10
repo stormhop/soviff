@@ -107,7 +107,7 @@ func (h *Harness) checkManagedCLIs() {
 		return
 	}
 	for _, kind := range []string{"codex", "claude", "agy"} {
-		if path, _ := h.cliRuntime.Installed(kind); path != "" && !h.externalCLI(kind) {
+		if path, _ := h.cliRuntime.Installed(kind); path != "" {
 			_ = h.cliRuntime.Start(kind, cliruntime.Automatic)
 		}
 	}

@@ -203,6 +203,7 @@ func (m *Manager) install(ctx context.Context, kind string, mode InstallMode, jo
 	if err := cleanStaging(root); err != nil {
 		return err
 	}
+	pruneOldGenerations(root, obsoleteGenerationMaxAge)
 	lookupCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	r, err := m.lookup(lookupCtx, kind)
 	cancel()
@@ -248,6 +249,8 @@ func (m *Manager) install(ctx context.Context, kind string, mode InstallMode, jo
 	return err
 }
 
+const obsoleteGenerationMaxAge = 24 * time.Hour
+
 func cleanStaging(root string) error {
 	entries, err := os.ReadDir(root)
 	if err != nil {
@@ -261,6 +264,29 @@ func cleanStaging(root string) error {
 		}
 	}
 	return nil
+}
+
+func pruneOldGenerations(root string, maxAge time.Duration) {
+	current, _ := os.Readlink(filepath.Join(root, "current"))
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() || name == current || strings.HasPrefix(name, ".") {
+			continue
+		}
+		version, id, ok := strings.Cut(name, "--")
+		if !ok || !validVersion(version) || id == "" {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || time.Since(info.ModTime()) < maxAge {
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(root, name))
+	}
 }
 
 type updateAttempts struct {
@@ -363,9 +389,14 @@ func (m *Manager) publish(ctx context.Context, kind, root string, r release, job
 	if err := os.Rename(tree, target); err != nil {
 		return err
 	}
+	previous, _ := os.Readlink(filepath.Join(root, "current"))
 	if err := os.Rename(pointer, filepath.Join(root, "current")); err != nil {
 		_ = os.RemoveAll(target)
 		return err
+	}
+	if previous != "" && previous != generation {
+		now := time.Now()
+		_ = os.Chtimes(filepath.Join(root, previous), now, now)
 	}
 	return nil
 }
