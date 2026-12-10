@@ -91,6 +91,55 @@ func (s *codexAppSession) collabItem(turnID, localID string, itemStatus model.It
 	return model.Item{}, false
 }
 
+func codexAgentName(path string) string {
+	path = strings.TrimRight(path, "/")
+	if at := strings.LastIndex(path, "/"); at >= 0 {
+		path = path[at+1:]
+	}
+	return strings.TrimSpace(strings.NewReplacer("_", " ", "-", " ").Replace(path))
+}
+
+func (s *codexAppSession) subAgentActivityItem(turnID, localID string, raw json.RawMessage) (model.Item, bool) {
+	var act struct {
+		Kind          string `json:"kind"`
+		AgentThreadID string `json:"agentThreadId"`
+		AgentPath     string `json:"agentPath"`
+	}
+	if json.Unmarshal(raw, &act) != nil || act.AgentThreadID == "" {
+		return model.Item{}, false
+	}
+	switch act.Kind {
+	case "started":
+		if existing := s.childFor(act.AgentThreadID); existing != nil && existing.item.ID != localID {
+			return model.Item{}, false
+		}
+		child, replay := s.ensureChild(turnID, localID, "", []string{act.AgentThreadID})
+		s.mu.Lock()
+		child.payload.Tool = "subAgentActivity"
+		if name := codexAgentName(act.AgentPath); name != "" {
+			child.payload.Name = clipStep(name)
+		}
+		s.mu.Unlock()
+		for _, env := range replay {
+			s.handleChildNotification(codexParamsThread(env.Params), env)
+		}
+		s.mu.Lock()
+		payload := child.payload
+		item := child.item
+		s.mu.Unlock()
+		item.Payload, _ = json.Marshal(payload)
+		item.Status = model.ItemInProgress
+		return item, true
+	case "completed":
+		s.applyChildState(act.AgentThreadID, "completed", "")
+	case "interrupted":
+		s.applyChildState(act.AgentThreadID, "interrupted", "")
+	case "interacted":
+		s.applyChildState(act.AgentThreadID, "running", "")
+	}
+	return model.Item{}, false
+}
+
 func (s *codexAppSession) ensureChild(turnID, localID, prompt string, threads []string) (*codexChild, []rpcEnvelope) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -261,7 +310,11 @@ func (s *codexAppSession) handleChildNotification(threadID string, env rpcEnvelo
 			ID   string `json:"id"`
 			Type string `json:"type"`
 		}
-		if json.Unmarshal(p.Item, &base) != nil || base.Type == "userMessage" || base.Type == "reasoning" || base.Type == "collabAgentToolCall" {
+		if json.Unmarshal(p.Item, &base) != nil || base.Type == "reasoning" || base.Type == "collabAgentToolCall" || base.Type == "subAgentActivity" {
+			return
+		}
+		if base.Type == "userMessage" {
+			s.childPrompt(child, p.Item)
 			return
 		}
 		it, ok := s.mapChildItem(p.Item, status)
@@ -292,6 +345,11 @@ func (s *codexAppSession) handleChildNotification(threadID string, env rpcEnvelo
 		}
 		if step.Kind != "message" {
 			child.payload.Label = step.Kind
+		} else if status == model.ItemCompleted {
+			var msg model.MessagePayload
+			if json.Unmarshal(it.Payload, &msg) == nil && strings.TrimSpace(msg.Text) != "" {
+				child.payload.Result = TruncateText(msg.Text)
+			}
 		}
 		s.mu.Unlock()
 		s.markChild(child)
@@ -310,6 +368,33 @@ func (s *codexAppSession) handleChildNotification(threadID string, env rpcEnvelo
 			s.markChild(child)
 		}
 	}
+}
+
+func (s *codexAppSession) childPrompt(child *codexChild, raw json.RawMessage) {
+	var msg struct {
+		Content []struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		} `json:"content"`
+	}
+	if json.Unmarshal(raw, &msg) != nil {
+		return
+	}
+	var parts []string
+	for _, c := range msg.Content {
+		if c.Type == "text" && strings.TrimSpace(c.Text) != "" {
+			parts = append(parts, c.Text)
+		}
+	}
+	prompt := strings.TrimSpace(strings.Join(parts, "\n"))
+	s.mu.Lock()
+	if prompt == "" || child.payload.Prompt != "" {
+		s.mu.Unlock()
+		return
+	}
+	child.payload.Prompt = TruncateText(prompt)
+	s.mu.Unlock()
+	s.markChild(child)
 }
 
 func (s *codexAppSession) mapChildItem(raw json.RawMessage, status model.ItemStatus) (model.Item, bool) {

@@ -54,3 +54,40 @@ func TestCodexChildThreadEventsBecomeSubagentSteps(t *testing.T) {
 		t.Fatalf("steps: %+v", payload.Steps)
 	}
 }
+
+func TestCodexSubAgentActivityBecomesSubagentCard(t *testing.T) {
+	sink := newRecordingSink()
+	s := &codexAppSession{sink: sink, itemIDs: map[string]string{}, startedItems: map[string]bool{}, approvals: map[string]pendingApproval{}, remoteThreadID: "parent", activeTurnID: "turn-1"}
+	started := map[string]any{"type": "subAgentActivity", "id": "call-1", "kind": "started", "agentThreadId": "child", "agentPath": "/root/list_files", "model": "gpt-6-luna"}
+	s.handleNotification(codexNote("item/started", map[string]any{"threadId": "parent", "item": started}))
+	s.handleNotification(codexNote("item/completed", map[string]any{"threadId": "parent", "item": started}))
+	wait := map[string]any{"type": "collabAgentToolCall", "id": "call-2", "tool": "wait", "status": "inProgress", "senderThreadId": "parent"}
+	s.handleNotification(codexNote("item/started", map[string]any{"threadId": "parent", "item": wait}))
+	s.handleNotification(codexNote("item/started", map[string]any{"threadId": "child", "item": map[string]any{"type": "commandExecution", "id": "exec-1", "command": "/bin/zsh -lc ls", "status": "inProgress"}}))
+	s.handleNotification(codexNote("item/completed", map[string]any{"threadId": "child", "item": map[string]any{"type": "commandExecution", "id": "exec-1", "command": "/bin/zsh -lc ls", "status": "completed", "exitCode": 0}}))
+	s.handleNotification(codexNote("item/completed", map[string]any{"threadId": "child", "item": map[string]any{"type": "agentMessage", "id": "msg-1", "text": "The folder is empty."}}))
+	done := map[string]any{"type": "subAgentActivity", "id": "subagent-completed-1", "kind": "completed", "agentThreadId": "child", "agentPath": "/root/list_files"}
+	s.handleNotification(codexNote("item/started", map[string]any{"threadId": "parent", "item": done}))
+	s.handleNotification(codexNote("item/completed", map[string]any{"threadId": "parent", "item": done}))
+	wait["status"] = "completed"
+	s.handleNotification(codexNote("item/completed", map[string]any{"threadId": "parent", "item": wait}))
+
+	sink.mu.Lock()
+	defer sink.mu.Unlock()
+	cards := map[string]bool{}
+	for _, it := range append(append([]model.Item{}, sink.started...), sink.completed...) {
+		if it.Kind != model.ItemSubagent {
+			t.Fatalf("unexpected item in the parent feed: %+v", it)
+		}
+		cards[it.ID] = true
+	}
+	if len(cards) != 1 {
+		t.Fatalf("expected one subagent card, got %d", len(cards))
+	}
+	final := sink.completed[len(sink.completed)-1]
+	var payload model.SubagentPayload
+	_ = json.Unmarshal(final.Payload, &payload)
+	if final.Status != model.ItemCompleted || payload.Name != "list files" || payload.Result != "The folder is empty." || len(payload.Steps) != 2 || payload.Steps[0].Title != "ls" {
+		t.Fatalf("final = %+v payload = %+v", final, payload)
+	}
+}

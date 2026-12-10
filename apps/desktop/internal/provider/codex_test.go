@@ -146,6 +146,7 @@ type recordingSink struct {
 	started    []model.Item
 	deltas     []string
 	completed  []model.Item
+	updated    []model.Item
 	approvals  []model.Approval
 	resolved   []string
 	usages     []model.Usage
@@ -184,6 +185,12 @@ func (s *recordingSink) ItemDelta(turnID, itemID, delta string) {
 func (s *recordingSink) ItemCompleted(item model.Item) {
 	s.mu.Lock()
 	s.completed = append(s.completed, item)
+	s.mu.Unlock()
+}
+
+func (s *recordingSink) ItemUpdated(item model.Item) {
+	s.mu.Lock()
+	s.updated = append(s.updated, item)
 	s.mu.Unlock()
 }
 

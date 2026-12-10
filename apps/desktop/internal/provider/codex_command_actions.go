@@ -1,5 +1,10 @@
 package provider
 
+import (
+	"regexp"
+	"strings"
+)
+
 type codexCommandAction struct {
 	Type  string `json:"type"`
 	Path  string `json:"path"`
@@ -33,4 +38,25 @@ func classifyCodexCommandActions(actions []codexCommandAction) (string, string) 
 		}
 	}
 	return class, target
+}
+
+var (
+	codexShellWrapper = regexp.MustCompile(`^(?:/[^\s'"\\]*/)?(?:ba|z)?sh -l?c (.+)$`)
+	codexSingleQuoted = regexp.MustCompile(`^'[^']*'(?:\\''[^']*')*$`)
+	codexBareWord     = regexp.MustCompile(`^[A-Za-z0-9_./:=@%+,-]+$`)
+)
+
+func unwrapCodexShell(command string) string {
+	m := codexShellWrapper.FindStringSubmatch(command)
+	if m == nil {
+		return command
+	}
+	body := m[1]
+	switch {
+	case codexSingleQuoted.MatchString(body):
+		return strings.ReplaceAll(body[1:len(body)-1], `'\''`, `'`)
+	case codexBareWord.MatchString(body):
+		return body
+	}
+	return command
 }

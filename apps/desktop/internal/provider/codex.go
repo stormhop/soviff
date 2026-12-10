@@ -138,6 +138,8 @@ type codexAppSession struct {
 	sampleSeq         atomic.Int64
 	children          map[string]*codexChild
 	orphans           map[string][]rpcEnvelope
+	itemTurns         map[string]string
+	terminals         map[string]*codexTerminal
 }
 
 const codexPromptSuggestionPrompt = "Do not call any tools and do not continue the task. Write the message the user is most likely to send you next, worded the way they write to you: a short, direct request of at most 20 words. Prefer a concrete next step that follows from your last reply. Reply with only that message, no quotes or preamble. Reply NO_PREDICTION only if the user has said they are done."
@@ -238,6 +240,7 @@ func openCodexConnection(ctx context.Context, cfg SessionConfig, sink Sink, args
 			"title":   "Hunklo",
 			"version": "0.1.0",
 		},
+		"capabilities": map[string]bool{"experimentalApi": true},
 	}); err != nil {
 		_ = s.Close()
 		if ctx.Err() != nil {
@@ -402,6 +405,7 @@ func (s *codexAppSession) call(ctx context.Context, method string, params any) (
 func (s *codexAppSession) readLoop(stdout io.Reader) {
 	defer func() {
 		close(s.readerDone)
+		s.stopTerminals("interrupted")
 		s.mu.Lock()
 		for id, p := range s.pending {
 			close(p.ch)
@@ -546,6 +550,8 @@ func (s *codexAppSession) mapCodexItemWith(turnID string, raw json.RawMessage, s
 	switch base.Type {
 	case "collabAgentToolCall":
 		return s.collabItem(turnID, localID, itemStatus, raw)
+	case "subAgentActivity":
+		return s.subAgentActivityItem(turnID, localID, raw)
 	case "agentMessage":
 		b, _ := json.Marshal(model.MessagePayload{
 			Text:         TruncateText(base.Text),
@@ -571,7 +577,7 @@ func (s *codexAppSession) mapCodexItemWith(turnID string, raw json.RawMessage, s
 			out = base.Output
 		}
 		payload := model.CommandPayload{
-			Command:  base.Command,
+			Command:  unwrapCodexShell(base.Command),
 			Cwd:      base.Cwd,
 			Output:   TruncateText(out),
 			ExitCode: base.ExitCode,
@@ -692,9 +698,11 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 		}
 		if json.Unmarshal(env.Params, &p) == nil {
 			if it, ok := s.mapCodexItem(turnID, p.Item, model.ItemInProgress); ok {
+				it.TurnID = s.itemTurn(it.ID, turnID)
 				s.mu.Lock()
 				s.startedItems[it.ID] = true
 				s.mu.Unlock()
+				s.trackTerminal(it, p.Item)
 				if s.sink != nil {
 					s.sink.ItemStarted(it)
 				}
@@ -707,6 +715,8 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 		}
 		if json.Unmarshal(env.Params, &p) == nil {
 			if it, ok := s.mapCodexItem(turnID, p.Item, model.ItemCompleted); ok {
+				it.TurnID = s.itemTurn(it.ID, turnID)
+				it = s.finishTerminal(it)
 				if s.sink != nil {
 					s.sink.ItemCompleted(it)
 				}
@@ -746,9 +756,11 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 		}
 		if json.Unmarshal(env.Params, &p) == nil && p.Delta != "" {
 			localID := s.localItemID(p.ItemID)
-			s.ensureStarted(turnID, localID, model.ItemCommand, model.CommandPayload{})
+			itemTurn := s.itemTurn(localID, turnID)
+			s.ensureStarted(itemTurn, localID, model.ItemCommand, model.CommandPayload{})
+			s.terminalOutput(localID, p.Delta)
 			if s.sink != nil {
-				s.sink.ItemDelta(turnID, localID, p.Delta)
+				s.sink.ItemDelta(itemTurn, localID, p.Delta)
 			}
 		}
 
@@ -763,7 +775,7 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 		if json.Unmarshal(env.Params, &p) == nil {
 			steps := make([]model.PlanStep, 0, len(p.Plan))
 			for _, st := range p.Plan {
-				steps = append(steps, model.PlanStep{Text: st.Step, Status: st.Status})
+				steps = append(steps, model.PlanStep{Text: st.Step, Status: normalizePlanStatus(st.Status)})
 			}
 			planID := s.localItemID("plan:" + turnID)
 			payload, _ := json.Marshal(model.PlanPayload{Title: p.Explanation, Steps: steps})
@@ -858,6 +870,7 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 		case "interrupted":
 			turnErr = context.Canceled
 		}
+		s.detachTerminals(turnID)
 		s.mu.Lock()
 		ch := s.turnDone
 		threadID := s.remoteThreadID
@@ -922,6 +935,7 @@ func (s *codexAppSession) handleServerRequest(env rpcEnvelope) {
 		s.mu.Lock()
 		s.approvals[reqID] = pendingApproval{rpcID: env.ID, method: env.Method}
 		s.mu.Unlock()
+		p.Command = unwrapCodexShell(p.Command)
 		summary := p.Reason
 		if summary == "" {
 			summary = "Run command: " + p.Command
