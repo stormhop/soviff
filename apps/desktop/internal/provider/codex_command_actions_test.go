@@ -48,3 +48,18 @@ func TestCodexCommandItemCarriesActionAndDuration(t *testing.T) {
 		t.Fatalf("payload %+v", payload)
 	}
 }
+
+func TestUnwrapCodexShell(t *testing.T) {
+	for in, want := range map[string]string{
+		"/bin/zsh -lc 'cat sample.txt'":     "cat sample.txt",
+		"/bin/zsh -lc pwd":                  "pwd",
+		"bash -c 'echo '\\''hi'\\'''":       "echo 'hi'",
+		"/bin/zsh -lc \"echo $HOME && ls\"": "/bin/zsh -lc \"echo $HOME && ls\"",
+		"npm test":                          "npm test",
+		"/bin/zsh -lc 'a' extra":            "/bin/zsh -lc 'a' extra",
+	} {
+		if got := unwrapCodexShell(in); got != want {
+			t.Errorf("unwrapCodexShell(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

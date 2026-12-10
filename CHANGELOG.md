@@ -20,6 +20,9 @@
 - Long agent replies and command output stream with less overhead: Hunklo saves streamed text in batches and caps live output at 64 KB.
 - The workers panel loads only the workers of the open chat and refreshes less often while agents are busy.
 - Fixed: pressing Esc to close a subagent view no longer stops the running agent.
+- Codex commands that keep running after the turn ends, such as dev servers and watchers, stay in the chat as background commands with live output. They appear in the panel above the composer and can be stopped from there.
+- Codex subagents started by newer Codex versions now open as subagent cards with live steps and the result. Codex shell commands show without the `zsh -lc` wrapper, and the current step of a Codex plan is highlighted.
+- Antigravity tool calls now use the same cards as Codex and Claude: file reads, commands with output and exit code, file edits as diff cards with only the changed lines, web searches and plans. Command and file-edit approvals look like the other agents' approvals.
 
 - Rebuilt Settings → macOS Permissions to match Orca with per-permission status badges, request/open actions for all 9 macOS privacy categories, and focus refresh, removing the legacy tool permission rule editor from that page.
 - Streamlined Settings by merging single-item sections into existing ones: Rebuild search index and Export diagnostics moved to General → Maintenance, Agent dashboard and Show automations button moved to Appearance → Sidebar, Task sources moved to Integrations, Retry transient errors moved to Agents, and Reset onboarding moved to Onboarding checklist. Removed redundant terminal account-switch policies, external browser home/search settings, comma-separated workspace statuses, the GitHub API budget row, and unused backend settings fields.

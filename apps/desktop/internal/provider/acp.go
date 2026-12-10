@@ -9,7 +9,6 @@ import (
 	"io"
 	"maps"
 	"os/exec"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -49,6 +48,7 @@ type acpSession struct {
 	held        bool
 	limitNotice string
 	tools       map[acp.ToolCallId]*acpTool
+	planItem    string
 	permissions map[string]chan string
 	turnDone    chan struct{}
 	usage       model.Usage
@@ -252,6 +252,7 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 	s.turn, s.turnDone = in.TurnID, make(chan struct{})
 	s.permissions = map[string]chan string{}
 	s.tools = map[acp.ToolCallId]*acpTool{}
+	s.planItem = ""
 	s.answer.Reset()
 	s.held, s.limitNotice = false, ""
 	s.mu.Unlock()
@@ -271,10 +272,13 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 	s.turn = ""
 	s.finishText()
 	for id, tool := range s.tools {
-		tool.item.Status = model.ItemFailed
-		tool.item.EndedAs = "interrupted"
-		s.sink.ItemCompleted(tool.item)
 		delete(s.tools, id)
+		if _, ok := tool.planSteps(); ok {
+			continue
+		}
+		item := s.renderTool(tool, model.ItemFailed)
+		item.EndedAs = "interrupted"
+		s.sink.ItemCompleted(item)
 	}
 	if err != nil {
 		return s.turnError(ctx, err)
@@ -445,12 +449,6 @@ func acpLimitNotice(text string) string {
 	return notice
 }
 
-type acpTool struct {
-	item    model.Item
-	content []acp.ToolCallContent
-	output  json.RawMessage
-}
-
 func (s *acpSession) SessionUpdate(_ context.Context, n acp.SessionNotification) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -466,17 +464,26 @@ func (s *acpSession) SessionUpdate(_ context.Context, n acp.SessionNotification)
 	case u.ToolCall != nil:
 		s.finishText()
 		call := u.ToolCall
-		item := model.Item{ID: NewID(), TurnID: s.turn, Kind: model.ItemMCPTool, Status: model.ItemInProgress,
-			Payload: rawJSON(model.MCPToolPayload{Tool: call.Title, Input: TruncateText(string(call.RawInput))})}
-		s.tools[call.ToolCallId] = &acpTool{item: item}
-		s.sink.ItemStarted(item)
-		s.updateTool(call.ToolCallId, call.Status, call.RawOutput, call.Content)
+		tool := s.tools[call.ToolCallId]
+		if tool == nil {
+			tool = &acpTool{item: model.Item{ID: NewID(), TurnID: s.turn}, started: time.Now()}
+			s.tools[call.ToolCallId] = tool
+		}
+		update := acp.ToolCallUpdate{ToolCallId: call.ToolCallId, Kind: acp.PatchSet(call.Kind), Title: acp.PatchSet(call.Title), RawInput: acp.PatchSet(call.RawInput), Locations: acp.PatchSet(call.Locations), Content: acp.PatchSet(call.Content), RawOutput: acp.PatchSet(call.RawOutput), Status: acp.PatchSet(call.Status)}
+		if call.Name != nil {
+			update.Name = acp.PatchSet(*call.Name)
+		}
+		s.updateTool(update)
 	case u.ToolCallUpdate != nil:
 		call := u.ToolCallUpdate
-		status, _ := call.Status.Value()
-		output, _ := call.RawOutput.Value()
-		content, _ := call.Content.Value()
-		s.updateTool(call.ToolCallId, status, output, content)
+		s.updateTool(acp.ToolCallUpdate{ToolCallId: call.ToolCallId, Kind: call.Kind, Name: call.Name, Title: call.Title, RawInput: call.RawInput, Locations: call.Locations, Content: call.Content, RawOutput: call.RawOutput, Status: call.Status})
+	case u.Plan != nil:
+		s.finishText()
+		steps := make([]model.PlanStep, 0, len(u.Plan.Entries))
+		for _, entry := range u.Plan.Entries {
+			steps = append(steps, model.PlanStep{Text: entry.Content, Status: normalizePlanStatus(string(entry.Status))})
+		}
+		s.emitPlan(model.Item{Kind: model.ItemPlan, Payload: rawJSON(model.PlanPayload{Steps: steps})})
 	case u.UsageUpdate != nil:
 		s.usage.ContextTokens, s.usage.ContextWindow = int(u.UsageUpdate.Used), int(u.UsageUpdate.Size)
 		s.sink.UsageUpdated(s.turn, s.usage)
@@ -484,64 +491,58 @@ func (s *acpSession) SessionUpdate(_ context.Context, n acp.SessionNotification)
 	return nil
 }
 
-func (s *acpSession) updateTool(id acp.ToolCallId, status acp.ToolCallStatus, output json.RawMessage, content []acp.ToolCallContent) {
-	tool := s.tools[id]
+func (s *acpSession) emitPlan(item model.Item) {
+	started := s.planItem != ""
+	if !started {
+		s.planItem = NewID()
+	}
+	item.ID, item.TurnID, item.Status = s.planItem, s.turn, model.ItemCompleted
+	if !started {
+		start := item
+		start.Status = model.ItemInProgress
+		s.sink.ItemStarted(start)
+	}
+	s.sink.ItemCompleted(item)
+}
+
+func (s *acpSession) updateTool(u acp.ToolCallUpdate) {
+	tool := s.tools[u.ToolCallId]
 	if tool == nil {
 		return
 	}
-	if output != nil {
-		tool.output = output
-	}
-	if content != nil {
-		tool.content = content
-	}
-	if status != "completed" && status != "failed" {
+	tool.merge(u)
+	status, _ := u.Status.Value()
+	if status != acp.ToolCallStatusCompleted && status != acp.ToolCallStatusFailed {
+		if _, ok := tool.planSteps(); ok {
+			return
+		}
+		item := s.renderTool(tool, model.ItemInProgress)
+		if tool.item.Kind == "" {
+			s.sink.ItemStarted(item)
+		} else if string(item.Payload) != string(tool.item.Payload) {
+			EmitItemUpdated(s.sink, item)
+		}
+		tool.item = item
 		return
 	}
-	item := tool.item
-	item.Status = model.ItemCompleted
-	if status == "failed" {
-		item.Status = model.ItemFailed
+	delete(s.tools, u.ToolCallId)
+	itemStatus := model.ItemCompleted
+	if status == acp.ToolCallStatusFailed {
+		itemStatus = model.ItemFailed
 	}
-	var files []model.FileChangeEntry
-	var text []string
-	for _, block := range tool.content {
-		if block.Content != nil && block.Content.Content.Text != nil {
-			text = append(text, block.Content.Content.Text.Text)
+	item := s.renderTool(tool, itemStatus)
+	if item.Kind == model.ItemPlan {
+		if itemStatus == model.ItemCompleted {
+			s.emitPlan(item)
 		}
-		if diff := block.Diff; diff != nil && status == "completed" {
-			path := diff.Path
-			if filepath.IsAbs(path) {
-				if rel, err := filepath.Rel(s.cfg.Workspace, path); err == nil {
-					path = rel
-				}
-			}
-			kind := "edit"
-			oldText := ""
-			if diff.OldText == nil {
-				kind = "add"
-			} else {
-				oldText = *diff.OldText
-			}
-			patch, added, deleted := buildEditDiff(oldText, diff.NewText)
-			files = append(files, model.FileChangeEntry{Path: path, Kind: kind, Diff: patch, Added: added, Deleted: deleted})
-		}
+		return
 	}
-	var payload model.MCPToolPayload
-	_ = json.Unmarshal(item.Payload, &payload)
-	payload.Output = TruncateText(strings.Join(text, "\n"))
-	if payload.Output == "" {
-		payload.Output = TruncateText(string(tool.output))
+	if tool.item.Kind == "" {
+		start := item
+		start.Status = model.ItemInProgress
+		s.sink.ItemStarted(start)
 	}
-	item.Payload = rawJSON(payload)
 	s.sink.ItemCompleted(item)
-	if len(files) > 0 {
-		change := model.Item{ID: NewID(), TurnID: s.turn, Kind: model.ItemFileChange, Status: model.ItemInProgress, Payload: rawJSON(model.FileChangePayload{Changes: files})}
-		s.sink.ItemStarted(change)
-		change.Status = model.ItemCompleted
-		s.sink.ItemCompleted(change)
-	}
-	delete(s.tools, id)
 }
 
 func (s *acpSession) RequestPermission(ctx context.Context, req acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
@@ -554,10 +555,42 @@ func (s *acpSession) RequestPermission(ctx context.Context, req acp.RequestPermi
 	id, reply := NewID(), make(chan string, 1)
 	s.permissions[id] = reply
 	turnID, done := s.turn, s.turnDone
+	tool := s.tools[req.ToolCall.ToolCallId]
+	if tool == nil {
+		tool = &acpTool{}
+	}
+	tool.merge(req.ToolCall)
+	itemID := tool.item.ID
+	if tool.item.Kind != "" {
+		if item := s.renderTool(tool, model.ItemInProgress); string(item.Payload) != string(tool.item.Payload) {
+			tool.item = item
+			EmitItemUpdated(s.sink, item)
+		}
+	}
+	if itemID == "" {
+		itemID = NewID()
+	}
+	title := tool.title
+	if title == "" {
+		title = tool.toolName()
+	}
+	command := tool.inputString("CommandLine", "command", "cmd")
+	description := tool.inputString("toolSummary", "description")
+	input := TruncateText(string(tool.input))
+	var paths []string
+	for _, loc := range tool.locations {
+		if loc.Path == "" {
+			continue
+		}
+		if canon := CanonicalWorkspacePath(s.cfg.Workspace, loc.Path); canon != "" {
+			paths = append(paths, canon)
+		} else {
+			paths = append(paths, loc.Path)
+		}
+	}
+	kind := tool.kind
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); delete(s.permissions, id); s.mu.Unlock() }()
-	title, _ := req.ToolCall.Title.Value()
-	raw, _ := req.ToolCall.RawInput.Value()
 	options := []string{"allow", "deny"}
 	structured := []model.ApprovalOption{{ID: "allow", Label: "Allow", Intent: "allow_once"}}
 	if slices.ContainsFunc(req.Options, func(option acp.PermissionOption) bool { return option.Kind == "allow_always" }) {
@@ -565,32 +598,26 @@ func (s *acpSession) RequestPermission(ctx context.Context, req acp.RequestPermi
 		structured = append(structured, model.ApprovalOption{ID: "always", Label: "Always allow", Intent: "allow_always"})
 	}
 	structured = append(structured, model.ApprovalOption{ID: "deny", Label: "Deny", Intent: "reject_once"})
-	var paths []string
-	if locations, ok := req.ToolCall.Locations.Value(); ok {
-		for _, loc := range locations {
-			if loc.Path == "" {
-				continue
-			}
-			if canon := CanonicalWorkspacePath(s.cfg.Workspace, loc.Path); canon != "" {
-				paths = append(paths, canon)
-			} else {
-				paths = append(paths, loc.Path)
-			}
-		}
-	}
 	a := model.Approval{
 		ID:                id,
 		TurnID:            turnID,
 		ThreadID:          s.cfg.ThreadID,
+		ItemID:            itemID,
 		Summary:           "Allow " + title + "?",
 		DisplayName:       title,
 		Kind:              "tool",
 		Tool:              title,
-		Command:           TruncateText(string(raw)),
+		Command:           input,
 		Paths:             paths,
 		Options:           options,
 		StructuredOptions: structured,
 		Status:            "pending",
+	}
+	switch {
+	case kind == acp.ToolKindExecute && command != "":
+		a.Kind, a.Tool, a.DisplayName, a.Command, a.Summary, a.Description = "command", "Bash", "Bash", command, "Run command: "+command, description
+	case kind == acp.ToolKindEdit || kind == acp.ToolKindDelete || kind == acp.ToolKindMove:
+		a.Kind, a.Tool, a.DisplayName, a.Command, a.Summary = "file_change", "Write", "File change", "", "Apply file changes"
 	}
 	s.sink.ApprovalRequested(a)
 	var preferred []acp.PermissionOptionKind
