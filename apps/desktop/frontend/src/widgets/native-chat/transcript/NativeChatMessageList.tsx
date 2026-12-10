@@ -15,7 +15,6 @@ import type {
   PlanPayload,
   ReasoningPayload,
   StatusPayload,
-  SubagentPayload,
   Thread,
   Turn,
 } from "../../../entities/session/model/types";
@@ -43,22 +42,19 @@ import {
   type ToolEntry,
 } from "./lib/tool-run-model";
 import {
-  AlertCircle,
   Check,
   Copy,
   FileImage,
   FileVideo,
   GitFork,
-  Loader2,
   Pencil,
   Play,
   ShieldCheck,
   Undo2,
-  X,
 } from "lucide-react";
 import { Button } from "../../../shared/ui/WorkspaceControls";
 import { Button as ActionButton } from "../../../shared/ui/button";
-import { useWorkers } from "../../../shared/api/orchestration";
+import { useWorkerIndex } from "../../../shared/api/orchestration";
 import { AnimatedHeight } from "../../../shared/ui/AnimatedHeight";
 import { MarkdownContent } from "./MarkdownContent";
 import { NativeChatTranscriptViewport } from "./NativeChatTranscriptViewport";
@@ -74,6 +70,10 @@ import {
 import { isTurnActivityLive } from "./lib/tool-activity";
 import "./transcript.css";
 import { NativeChatEmptyState } from "./NativeChatEmptyState";
+import { NativeChatSubagentRow } from "./NativeChatSubagentRow";
+import { NativeChatSubagentPanel } from "./NativeChatSubagentPanel";
+import { useSubagentPanelStore } from "../model/subagent-panel-store";
+import { subagentView, type SubagentView } from "./lib/subagent-view";
 
 function copyText(text: string) {
   if (navigator.clipboard?.writeText) {
@@ -168,20 +168,9 @@ function InlineDiffBlock({ diff }: { diff: string }) {
   );
 }
 
-type SubagentDisplay = {
-  id: string;
-  name: string;
-  label?: string;
-  status: string;
-  prompt: string;
-  result: string;
-  durationMs?: number;
-  tokenCount?: number;
-};
-
 type TimelineBlock =
   | { kind: "status"; id: string; text: string; statusKind?: string; detail?: string }
-  | { kind: "subagent"; id: string; data: SubagentDisplay }
+  | { kind: "subagent"; id: string; data: SubagentView }
   | { kind: "history"; id: string; text: string }
   | { kind: "approval"; approval: Approval }
   | { kind: "turn"; id: string }
@@ -220,41 +209,6 @@ type TurnStatusEntry = {
 type RenderEntry = TimelineEntry | TurnStatusEntry;
 
 const FOLDED_KINDS = new Set(["thinking", "tools", "assistant", "status"]);
-
-function parseSubagent(item: Item): SubagentDisplay {
-  const raw = (item.payload || {}) as SubagentPayload & {
-    Tool?: string;
-    Prompt?: string;
-    Result?: string;
-    AgentsStates?: Record<string, { Status?: string; Message?: string }>;
-  };
-  const states = raw.agentsStates || raw.AgentsStates || {};
-  const extra = Object.values(states)
-    .map((s) => {
-      const st = s as { status?: string; Status?: string; message?: string; Message?: string };
-      return [st.status || st.Status, st.message || st.Message].filter(Boolean).join(" · ");
-    })
-    .filter(Boolean)
-    .join("\n\n");
-  const status =
-    raw.status ||
-    (item.status === "in_progress"
-      ? "working"
-      : item.status === "failed"
-        ? "failed"
-        : "completed");
-  const primaryResult = raw.result || raw.Result || "";
-  return {
-    id: raw.id || item.id,
-    name: raw.name || raw.tool || raw.Tool || "Subagent",
-    label: raw.label,
-    status,
-    prompt: raw.prompt || raw.Prompt || "",
-    result: primaryResult || extra,
-    durationMs: raw.durationMs,
-    tokenCount: raw.tokenCount,
-  };
-}
 
 function buildBlocks(items: Item[], approvals: Approval[]): TimelineBlock[] {
   const blocks: TimelineBlock[] = [];
@@ -313,7 +267,7 @@ function buildBlocks(items: Item[], approvals: Approval[]): TimelineBlock[] {
         details: err.details,
       });
     } else if (it.kind === "subagent") {
-      blocks.push({ kind: "subagent", id: it.id, data: parseSubagent(it) });
+      blocks.push({ kind: "subagent", id: it.id, data: subagentView(it) });
     } else if (it.kind === "plan") {
       const plan = (it.payload || {}) as PlanPayload;
       blocks.push({
@@ -392,7 +346,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
 }: NativeChatMessageListProps) {
   const language = useLanguage();
   const turnDiffSummaryHidden = useWorkspaceStore((s) => s.turnDiffSummaryHidden);
-  const { data: workers = [] } = useWorkers();
+  const { data: workers = [] } = useWorkerIndex();
   const structure = useThreadsStore(
     useShallow((s) =>
       (s.itemIdsByThread[thread?.id || ""] || []).map((id) => {
@@ -401,7 +355,8 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
           item.status === "in_progress" &&
           (item.kind === "assistant_message" ||
             item.kind === "reasoning" ||
-            item.kind === "command")
+            item.kind === "command" ||
+            item.kind === "subagent")
           ? id
           : item;
       }),
@@ -411,7 +366,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
     () => structure.map((it) => (typeof it === "string" ? useThreadsStore.getState().itemsById[it] : it)),
     [structure],
   );
-  const [subagentSheet, setSubagentSheet] = useState<SubagentDisplay | null>(null);
+  const openSubagentId = useSubagentPanelStore((s) => (thread?.id ? s.openByThread[thread.id] : undefined));
   const [rewind, setRewind] = useState<{ turn: string; text: string } | null>(null);
   const [pending, setPending] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -422,15 +377,6 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
     const id = window.setInterval(() => setNow(Date.now()), 30000);
     return () => window.clearInterval(id);
   }, []);
-
-  useEffect(() => {
-    if (!subagentSheet) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSubagentSheet(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [subagentSheet]);
 
   const blocks = useMemo<RenderEntry[]>(() => {
     const ordered: RenderEntry[] = [];
@@ -634,35 +580,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
         render={(idx) => {
           const block = visible[idx];
           if (block.kind === "subagent") {
-            const d = block.data;
-            const isLive = d.status === "working";
-            const isFailed = d.status === "failed" || d.status === "stopped";
-            const dur = formatDurationMs(d.durationMs);
-            return (
-              <button
-                type="button"
-                className="group flex w-fit max-w-full items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-2.5 py-1 text-left text-xs text-chat-foreground hover:bg-accent"
-                onClick={() => setSubagentSheet(d)}
-              >
-                {isLive ? (
-                  <Loader2 className="size-3.5 shrink-0 animate-spin text-amber-500" />
-                ) : isFailed ? (
-                  <AlertCircle className="size-3.5 shrink-0 text-destructive" />
-                ) : (
-                  <Check className="size-3.5 shrink-0 text-status-success" />
-                )}
-                <span className={`truncate font-medium ${isLive ? "shimmer" : ""}`}>{msg("Subagent · ")}{d.name}
-                </span>
-                {d.label && isLive && (
-                  <span className="truncate text-chat-foreground-faint">{d.label}</span>
-                )}
-                {dur && <span className="shrink-0 tabular-nums text-chat-foreground-faint">{dur}</span>}
-                {d.tokenCount ? (
-                  <span className="shrink-0 tabular-nums text-chat-foreground-faint">
-                    {Math.round(d.tokenCount / 1000)}{msg("k tok")}</span>
-                ) : null}
-              </button>
-            );
+            return <NativeChatSubagentRow threadId={thread?.id || ""} itemId={block.id} />;
           }
 
           if (block.kind === "turn-status") {
@@ -697,7 +615,15 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
             }
             return (
               <NativeChatDividerRow
-                label={block.detail ? `${block.text} · ${block.detail}` : block.text}
+                label={
+                  block.statusKind === "background"
+                    ? block.text === "A background agent needs you"
+                      ? msg("A background agent needs you")
+                      : msg("Background work finished")
+                    : block.detail
+                      ? `${block.text} · ${block.detail}`
+                      : block.text
+                }
               />
             );
           }
@@ -1080,67 +1006,8 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
         )}
       </NativeChatTranscriptViewport>
 
-      {subagentSheet && (
-        <div
-          data-native-chat-subagent-sheet="true"
-          className="absolute inset-0 z-30 flex flex-col justify-end bg-black/35"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setSubagentSheet(null);
-          }}
-        >
-          <div className="native-chat-subagent-sheet flex max-h-[80%] flex-col overflow-hidden rounded-t-xl border-t border-border bg-chat-canvas shadow-xl">
-            <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2.5 text-xs">
-              <div className="flex min-w-0 items-center gap-2">
-                <button
-                  type="button"
-                  aria-label={msg("Back to main agent")}
-                  onClick={() => setSubagentSheet(null)}
-                  className="shrink-0 rounded px-1 py-0.5 text-chat-foreground-faint hover:bg-accent hover:text-chat-foreground"
-                >
-                  {msg("Main agent")}
-                </button>
-                <span className="text-chat-foreground-faint">/</span>
-                <span className="truncate font-semibold text-chat-foreground-strong">
-                  {subagentSheet.name}
-                </span>
-                {formatDurationMs(subagentSheet.durationMs) && (
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
-                    {formatDurationMs(subagentSheet.durationMs)}
-                  </span>
-                )}
-                {subagentSheet.tokenCount ? (
-                  <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
-                    {Math.round(subagentSheet.tokenCount / 1000)}{msg("k tokens")}</span>
-                ) : null}
-              </div>
-              <button
-                type="button"
-                aria-label={msg("Close subagent details")}
-                onClick={() => setSubagentSheet(null)}
-                className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-            <div className="scrollbar-sleek flex-1 space-y-3 overflow-y-auto p-4 text-sm">
-              {subagentSheet.prompt && (
-                <div className="rounded-xl border border-chat-user-border bg-chat-user-surface px-3.5 py-2.5 text-xs">
-                  <div className="mb-1 font-medium text-chat-foreground-faint">{msg("Prompt")}</div>
-                  <div className="whitespace-pre-wrap">{subagentSheet.prompt}</div>
-                </div>
-              )}
-              {subagentSheet.result ? (
-                <MarkdownContent text={subagentSheet.result} />
-              ) : (
-                <p className="text-xs text-chat-foreground-faint">
-                  {subagentSheet.status === "working"
-                    ? msg("Subagent is still working…")
-                    : msg("No output recorded.")}
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
+      {openSubagentId && thread?.id && (
+        <NativeChatSubagentPanel threadId={thread.id} itemId={openSubagentId} />
       )}
 
       {rewind && (

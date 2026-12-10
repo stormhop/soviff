@@ -326,7 +326,12 @@ func (h *Harness) cliWorktree(ctx context.Context, caller, cmd string, f orchest
 }
 func (h *Harness) orchestrationUI(route string, req Request) (any, error) {
 	switch route {
+	case "orchestration/worker-index":
+		return h.orchestration.Workers("")
 	case "orchestration/workers":
+		if req.ThreadID == "" {
+			return nil, errors.New("Coordinator chat is required")
+		}
 		rows, err := h.orchestration.Workers(req.ThreadID)
 		if err != nil {
 			return nil, err
@@ -336,7 +341,10 @@ func (h *Harness) orchestrationUI(route string, req Request) (any, error) {
 			if threadID == "" {
 				continue
 			}
-			if snap, err := h.db.GetThread(threadID); err == nil {
+			if snap, err := h.db.GetThreadState(threadID); err == nil {
+				if recent, recentErr := h.db.RecentItems(threadID, 40); recentErr == nil {
+					snap.Items = recent
+				}
 				row["threadStatus"] = snap.Thread.Status
 				row["updatedAt"] = snap.Thread.UpdatedAt
 				row["model"] = snap.Thread.Model

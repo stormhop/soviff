@@ -41,6 +41,8 @@ export function RemovalDialog({
   const [details, setDetails] = useState(false);
   const settings = useSettingsStore((s) => s.settings);
   const [force, setForce] = useState(settings.alwaysForceDelete);
+  const [runScripts, setRunScripts] = useState(false);
+  const [trustScripts, setTrustScripts] = useState(false);
   const preview = useQuery({
     queryKey: ["removal", ids, children],
     queryFn: ({ signal }) =>
@@ -77,6 +79,9 @@ export function RemovalDialog({
       : (rows.length || ids.length) + msg(" workspaces")) +
     "?";
   const hookFailed = archive && error.includes("Archive script failed");
+  const untrusted = archive
+    ? rows.filter((r) => r.archiveScript && !r.archiveTrusted)
+    : [];
   const hasBlocker = rows.some((r) => Boolean(r.blockers?.length));
   const deleteDisabled =
     busy ||
@@ -100,6 +105,9 @@ export function RemovalDialog({
         withChildren: children,
         forceRemoval: !archive && force,
         skipHook: hookFailed,
+        skipUntrustedArchive: !runScripts,
+        archiveHashes: runScripts ? untrusted.map((r) => r.archiveHash) : [],
+        trustArchive: runScripts && trustScripts,
         id: rows.find((r) =>
           error.startsWith("Error: " + r.workspace.displayName + ":"),
         )?.workspace.id,
@@ -173,6 +181,11 @@ export function RemovalDialog({
                 <div key={b}>{b}</div>
               ))}
               {r.unknown && <div>{r.unknown}</div>}
+              {archive && r.archiveScript && !r.archiveTrusted && (
+                <div>{msg("Archive script from ")}{r.archiveFile || "hunklo.yaml"}{msg(" is not approved")}
+                  <pre>{r.archiveScript}</pre>
+                </div>
+              )}
             </section>
           ))}
         </div>
@@ -193,6 +206,23 @@ export function RemovalDialog({
               checked={!children}
               onCheckedChange={() => setChildren(!children)}
             />{" "}{msg("Keep children")}</label>
+        )}
+        {untrusted.length > 0 && (
+          <label>
+            <Checkbox
+              checked={runScripts}
+              onCheckedChange={(v) => {
+                setRunScripts(v === true);
+                if (v !== true) setTrustScripts(false);
+              }}
+            />{" "}{msg("Run the archive script")}</label>
+        )}
+        {untrusted.length > 0 && runScripts && (
+          <label>
+            <Checkbox
+              checked={trustScripts}
+              onCheckedChange={(v) => setTrustScripts(v === true)}
+            />{" "}{msg("Trust this script for future archives")}</label>
         )}
         <p>
           {archive || !settings.deleteWorkspaceChats

@@ -126,8 +126,6 @@ async function waitForServer(url, timeoutMs = 15000) {
       "Workflows",
       "Interface",
       "Privacy & Security",
-      "Advanced",
-      "Experimental",
       "Projects",
     ]);
     await nav
@@ -282,13 +280,12 @@ async function waitForServer(url, timeoutMs = 15000) {
       .getByRole("status")
       .filter({ hasText: "Test notification sent" })
       .waitFor();
-    await open("session-history");
+    await open("general");
     await page.getByRole("button", { name: "Rebuild", exact: true }).click();
     await page
       .getByRole("status")
       .filter({ hasText: "Search index rebuilt" })
       .waitFor();
-    await open("privacy");
     const downloaded = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export", exact: true }).click();
     assert.equal(
@@ -313,11 +310,9 @@ async function waitForServer(url, timeoutMs = 15000) {
       .getByRole("option", { name: "Accept edits", exact: true })
       .click();
     await open("developer-permissions");
-    await page.getByRole("button", { name: "Add rule" }).click();
-    await page.getByLabel("Rule pattern").fill("go test ./...");
-    await page.getByLabel("Tool", { exact: true }).fill("Bash");
-    await page.getByRole("button", { name: "Save rule" }).click();
-    await page.getByRole("button", { name: "Remove rule" }).waitFor();
+    await page.getByText("Full Disk Access", { exact: true }).waitFor();
+    await page.getByText("Local network", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await open("mcp-servers");
     await page.getByRole("button", { name: "Add server" }).click();
     await page.getByLabel("Server name").fill("test-server");
@@ -392,7 +387,6 @@ async function waitForServer(url, timeoutMs = 15000) {
     assert.equal(JSON.parse(saved.terminalDarkColors).background, "#123456");
     assert.equal(saved.mcpServers[0].command, "node");
     assert.equal(saved.mcpServers[0].env.TEST_VALUE, "example");
-    assert.equal(saved.permissions.rules[0].tool, "Bash");
     assert.equal(saved.shortcutOverrides["open-settings"].length, 2);
     await open("repo-" + project.id);
     assert.equal(
@@ -456,9 +450,6 @@ async function waitForServer(url, timeoutMs = 15000) {
     const [workspace] = await workspaces.json();
     await page.goto(url + "/#screen=workspaces&ws=" + workspace.id);
     await page.getByRole("button", { name: "Quick actions" }).waitFor();
-    await open("session-history", "open-in-the-sidebar");
-    await page.getByRole("button", { name: "Open", exact: true }).click();
-    await page.getByLabel("Search sessions", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Quick actions" }).click();
     await page.getByRole("button", { name: "New tab", exact: true }).last().click();
     await page

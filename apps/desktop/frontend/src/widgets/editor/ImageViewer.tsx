@@ -134,6 +134,32 @@ export function ImageViewer({
     setOffset({ x: 0, y: 0 });
   }, []);
 
+  const wheelRef = useRef({ zoomBy, canPan: false, hasImage: false });
+  wheelRef.current = { zoomBy, canPan: mode === "manual", hasImage: !!imageSize };
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || layout === "intrinsic") return;
+    const onWheel = (e: WheelEvent) => {
+      const state = wheelRef.current;
+      if (!state.hasImage) return;
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        state.zoomBy(e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP);
+        return;
+      }
+      if (!state.canPan) return;
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1;
+      const sideways = e.shiftKey && e.deltaX === 0;
+      const dx = (sideways ? e.deltaY : e.deltaX) * unit;
+      const dy = sideways ? 0 : e.deltaY * unit;
+      setOffset((prev) => ({ x: prev.x - dx, y: prev.y - dy }));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [layout]);
+
   const sizeLabel = useMemo(() => {
     if (svgSource) return formatByteSize(new Blob([svgSource]).size);
     if (byteSize !== undefined) return formatByteSize(byteSize);
@@ -179,13 +205,6 @@ export function ImageViewer({
           "relative min-h-0 flex-1 overflow-hidden bg-muted/20 select-none " +
           (dragging ? "cursor-grabbing" : mode === "manual" ? "cursor-grab" : "cursor-default")
         }
-        onWheel={(e) => {
-          if (!imageSize) return;
-          if (e.ctrlKey || e.metaKey) {
-            e.preventDefault();
-            zoomBy(e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP);
-          }
-        }}
         onPointerDown={(e) => {
           if (e.button !== 0 || mode !== "manual") return;
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -250,7 +269,6 @@ export function ImageViewer({
             className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
             onClick={() => zoomBy(1 / ZOOM_STEP)}
             disabled={!canZoomOut}
-            title={msg("Zoom out")}
             aria-label={msg("Zoom out")}
           >
             <ZoomOut size={14} />
@@ -260,7 +278,6 @@ export function ImageViewer({
             className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
             onClick={fit}
             disabled={isFitted}
-            title={msg("Fit to view")}
             aria-label={msg("Fit to view")}
           >
             <Maximize2 size={14} />
@@ -270,7 +287,6 @@ export function ImageViewer({
             className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
             onClick={() => zoomBy(ZOOM_STEP)}
             disabled={!canZoomIn}
-            title={msg("Zoom in")}
             aria-label={msg("Zoom in")}
           >
             <ZoomIn size={14} />
@@ -280,13 +296,12 @@ export function ImageViewer({
             className="ml-1 rounded px-1 tabular-nums hover:bg-accent hover:text-foreground disabled:hover:bg-transparent"
             onClick={showActualSize}
             disabled={!imageSize || percent === 100}
-            title={msg("Actual size")}
             aria-label={msg("Actual size")}
           >
             {imageSize ? `${percent}%` : "—"}
           </button>
         </div>
-        <span className="min-w-0 truncate" title={name}>
+        <span className="min-w-0 truncate">
           {name}
         </span>
         {imageSize && (

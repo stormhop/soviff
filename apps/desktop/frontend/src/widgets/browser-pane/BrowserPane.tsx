@@ -44,7 +44,7 @@ export default function BrowserPane({ tab }: { tab: Tab }) {
   const ws = tab.worktreeId;
   const settings = useSettingsStore((s) => s.settings);
   const initial = tab.location?.browser;
-  const initialURL = initial?.entries[initial.index] ?? settings.browserHome;
+  const initialURL = initial?.entries[initial.index] ?? "";
   const [request, load] = useState(initialURL);
   const [input, edit] = useState(initialURL);
   const [session, setSession] = useState<Session & { upstream: string }>();
@@ -133,7 +133,7 @@ export default function BrowserPane({ tab }: { tab: Tab }) {
   }
   async function navigate(value: string) {
     try {
-      const url = address(value, settings.browserSearch);
+      const url = address(value);
       if (!localAddress(url)) {
         await api("terminal/open-link", { text: url.href });
         edit(page);

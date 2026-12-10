@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 )
 
 func main() {
@@ -94,7 +95,7 @@ func main() {
 		return nil
 	}
 	srv.WatchActivity(ctx, func() bool { return true })
-	server := &http.Server{Addr: *addr, Handler: mux}
+	server := &http.Server{Addr: *addr, Handler: api.LoopbackOnly(mux), ReadHeaderTimeout: 5 * time.Second}
 	go func() { <-ctx.Done(); server.Close() }()
 	listener, err := net.Listen("tcp", *addr)
 	if err != nil {

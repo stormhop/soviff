@@ -28,11 +28,23 @@ export type Worker = {
   pendingApprovals?: Approval[];
 };
 
-export function useWorkers() {
+export function useWorkers(coordinatorId: string) {
   return useQuery({
-    queryKey: ["orchestration"],
-    queryFn: () => api<Worker[]>("orchestration/workers"),
+    queryKey: ["orchestration", "dock", coordinatorId],
+    queryFn: () => api<Worker[]>("orchestration/workers", { threadId: coordinatorId }),
+    enabled: !!coordinatorId,
   });
+}
+
+export function useWorkerIndex() {
+  return useQuery({
+    queryKey: ["orchestration", "index"],
+    queryFn: () => api<Worker[]>("orchestration/worker-index"),
+  });
+}
+
+export function stopBackgroundTask(threadId: string, itemId: string) {
+  return api<boolean>("thread/stop-task", { id: threadId, itemId });
 }
 
 export function stopWorker(dispatchId: string) {

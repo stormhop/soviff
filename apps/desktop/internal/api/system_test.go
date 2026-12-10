@@ -1,9 +1,13 @@
 package api
 
 import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -68,5 +72,43 @@ func TestOpenFileUsesTextEditorWhenConfiguredEditorIsUnavailable(t *testing.T) {
 	t.Setenv("TEST_FILE", "")
 	if err := openLocalFile(t.TempDir(), file, "goland"); err == nil {
 		t.Fatal("failed launch reported success")
+	}
+}
+
+func TestAppRestartRoute(t *testing.T) {
+	store := &Store{Dir: t.TempDir()}
+	harness := NewHarness(store)
+	defer harness.Close()
+
+	post := func(srv *API) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/app/restart", strings.NewReader(`{}`))
+		req.Header.Set("Content-Type", "application/json")
+		srv.ServeHTTP(rec, req)
+		return rec
+	}
+
+	srv := &API{Store: store, Harness: harness}
+	rec := post(srv)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"restarted":false`) {
+		t.Fatalf("without handler = %d %q", rec.Code, rec.Body.String())
+	}
+
+	called := false
+	srv.RestartApp = func() error {
+		called = true
+		return nil
+	}
+	rec = post(srv)
+	if rec.Code != http.StatusOK || !called || !strings.Contains(rec.Body.String(), `"restarted":true`) {
+		t.Fatalf("with handler = %d %q called=%v", rec.Code, rec.Body.String(), called)
+	}
+
+	srv.RestartApp = func() error {
+		return errors.New("restart failed")
+	}
+	rec = post(srv)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "restart failed") {
+		t.Fatalf("with error = %d %q", rec.Code, rec.Body.String())
 	}
 }

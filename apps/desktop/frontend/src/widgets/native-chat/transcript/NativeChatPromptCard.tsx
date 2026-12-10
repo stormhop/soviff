@@ -25,6 +25,7 @@ import { ButtonKeyHint } from "../../../shared/ui/ButtonKeyHint";
 import { MarkdownContent } from "./MarkdownContent";
 import { NativeChatQuestionOption } from "./NativeChatQuestionOption";
 import { NativeChatQuestionConfirmButton } from "./NativeChatQuestionConfirmButton";
+import { useSubagentPanelStore } from "../model/subagent-panel-store";
 
 export type PromptRespondArgs = {
   id: string;
@@ -70,6 +71,7 @@ export function NativeChatPromptCard({
   respond: (args: PromptRespondArgs) => Promise<void>;
   onCancel: (id: string) => Promise<void>;
 }) {
+  const openSubagent = useSubagentPanelStore((s) => s.openSubagent);
   const [activeIdx, setActiveIdx] = useState(0);
   const safeIdx = Math.min(activeIdx, Math.max(0, approvals.length - 1));
   const approval = approvals[safeIdx];
@@ -318,6 +320,7 @@ export function NativeChatPromptCard({
               <ShieldQuestion className="size-3.5 shrink-0 text-chat-foreground-faint" />
             )}
             <span className="min-w-0 flex-1 truncate font-medium">
+              {approval.agent ? `${msg("Subagent · ")}${approval.agent}: ` : ""}
               {approval.summary}
             </span>
             {approvals.length > 1 && (
@@ -637,6 +640,18 @@ export function NativeChatPromptCard({
             aria-label={approvalTitle}
             className="flex min-h-0 w-full flex-1 flex-col gap-1.5 overflow-hidden rounded-lg border border-border bg-card px-2.5 pt-1.5 pb-2 dark:border-foreground/10 dark:bg-[color-mix(in_srgb,var(--foreground)_4.5%,var(--card))]"
           >
+            {approval.agent && (
+              <button
+                type="button"
+                data-native-chat-prompt-agent="true"
+                disabled={!approval.agentItemId}
+                onClick={() => approval.agentItemId && openSubagent(approval.threadId, approval.agentItemId)}
+                className="ml-5 w-fit max-w-full truncate rounded px-1 text-left text-[11px] font-medium text-amber-600 hover:bg-accent dark:text-amber-400"
+              >
+                {msg("Subagent · ")}
+                {approval.agent}
+              </button>
+            )}
             <div className="flex min-h-6 shrink-0 items-start gap-1.5">
               <ShieldQuestion className="mt-[5px] size-3.5 shrink-0 text-chat-foreground-faint" />
               <p className="line-clamp-2 min-w-0 flex-1 break-words text-sm font-medium leading-relaxed text-chat-foreground">

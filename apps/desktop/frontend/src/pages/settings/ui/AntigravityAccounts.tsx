@@ -2,7 +2,6 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
-import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useAccountLogin } from "../../../entities/provider/model/use-account-login";
 import { api } from "../../../shared/api/client";
 import { invalidateProviderModels } from "../../../shared/api/query-client";
@@ -44,9 +43,6 @@ type AuthState = {
     adc: boolean;
     project?: string;
     location?: string;
-  };
-  terminalPolicy: {
-    antigravityAccountSwitchRunningSessions: "ask" | "restart" | "keep";
   };
 };
 type AccountHealth = {
@@ -93,10 +89,6 @@ export function AntigravityAccounts({
   onCatalogReload: () => void;
 }) {
   const client = useQueryClient();
-  const updateSettings = useSettingsStore((state) => state.updateSettings);
-  const runningPolicy = useSettingsStore(
-    (state) => state.settings.antigravityAccountSwitchRunningSessions,
-  );
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [keyDraft, setKeyDraft] = useState("");
@@ -309,7 +301,7 @@ export function AntigravityAccounts({
         </span>
       }
       description={msg(
-        "Chats and agy in the terminal share Google accounts. Chats can also use a Gemini API key or gcloud.",
+        "Use a Google account, Gemini API key, or gcloud credentials.",
       )}
       action={
         <Button
@@ -576,51 +568,6 @@ export function AntigravityAccounts({
               "Antigravity CLI is unavailable. Set up agy to use Google account sign-in.",
             )}
           </p>
-        )}
-        {state && (
-          <div className="mt-2 border-t border-border pt-2">
-            <SettingRow
-              name="When you switch accounts while agy is running in terminals"
-              detail={msg(
-                "Inactive resumable sessions switch automatically. Busy sessions and sessions without a saved chat keep running with a restart button.",
-              )}
-            >
-              <Select
-                value={
-                  runningPolicy ??
-                  state.terminalPolicy.antigravityAccountSwitchRunningSessions
-                }
-                onValueChange={(value) => {
-                  if (
-                    value === "ask" ||
-                    value === "restart" ||
-                    value === "keep"
-                  )
-                    void updateSettings({
-                      antigravityAccountSwitchRunningSessions: value,
-                    });
-                }}
-              >
-                <SelectTrigger
-                  className="h-auto! max-w-full py-0.5 *:data-[slot=select-value]:line-clamp-none *:data-[slot=select-value]:whitespace-normal"
-                  aria-label={msg(
-                    "When you switch accounts while agy is running in terminals",
-                  )}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ask">
-                    {msg("Restart idle sessions")}
-                  </SelectItem>
-                  <SelectItem value="restart">
-                    {msg("Always restart")}
-                  </SelectItem>
-                  <SelectItem value="keep">{msg("Never restart")}</SelectItem>
-                </SelectContent>
-              </Select>
-            </SettingRow>
-          </div>
         )}
         {error && (
           <p

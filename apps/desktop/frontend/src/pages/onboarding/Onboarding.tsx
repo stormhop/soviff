@@ -79,33 +79,45 @@ const descriptions = [
 ];
 const initial = { step: 0, done: false, completed: [] as number[] };
 
+export function countCompletedOnboardingSteps(
+  progress: { completed: number[] } | undefined,
+  hasProject: boolean,
+): number {
+  return (
+    (progress?.completed.filter((step) => step >= 0 && step < 4).length ?? 0) +
+    Number(hasProject)
+  );
+}
+
+export async function openOnboardingWizard(step = 0, clear = false): Promise<boolean> {
+  const progress = useSettingsStore.getState().settings.onboarding ?? initial;
+  const saved = await useSettingsStore.getState().updateSettings({
+    onboarding: {
+      ...progress,
+      step,
+      done: false,
+      completed: clear ? [] : progress.completed,
+    },
+  });
+  if (saved) {
+    useRouterStore.getState().navigate({ screen: "welcome" });
+  }
+  return saved;
+}
+
 export function OnboardingChecklist({ reset = false }: { reset?: boolean }) {
   const progress = useSettingsStore((s) => s.settings.onboarding) ?? initial;
   const hasProject = useProjectIds().length > 0;
-  async function resume(index: number, clear = false) {
-    if (
-      await useSettingsStore.getState().updateSettings({
-        onboarding: {
-          ...progress,
-          step: index,
-          done: false,
-          completed: clear ? [] : progress.completed,
-        },
-      })
-    ) {
-      useRouterStore.getState().navigate({ screen: "welcome" });
-    }
-  }
   if (reset)
     return (
-      <Button variant="outline" onClick={() => void resume(0, true)}>{msg("Reset onboarding")}</Button>
+      <Button variant="outline" onClick={() => void openOnboardingWizard(0, true)}>{msg("Reset onboarding")}</Button>
     );
   return (
     <div className="ob-options">
       {steps.map((label, i) => {
         const done = i === 4 ? hasProject : progress.completed.includes(i);
         return (
-          <button key={msg(label)} onClick={() => void resume(i)}>
+          <button key={msg(label)} onClick={() => void openOnboardingWizard(i)}>
             <span>{msg(label)}</span>
             <small>{done ? msg("Complete") : msg("To do")}</small>
             {done ? <Check size={16} /> : <ChevronRight size={16} />}

@@ -141,7 +141,7 @@ async function smoke() {
     await shoot("empty");
     await restart();
     await heading("Hunklo");
-    await page.goto(preview.url + "/#/settings/dev-tools");
+    await page.goto(preview.url + "/#/settings/onboarding");
     await btn("Reset onboarding").click();
     await heading("Make it feel like home");
     await btn("Continue").click();

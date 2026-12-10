@@ -5,7 +5,7 @@ export const sections = [
     "AI Capabilities",
     "agents",
     "Agents",
-    "Default agent|Agent permissions|Keep computer awake|Trust the folder when Hunklo starts an agent|Check for agent CLI updates|Cache timer|Timer duration",
+    "Default agent|Agent permissions|Keep computer awake|Trust the folder when Hunklo starts an agent|Check for agent CLI updates|Retry transient errors|Cache timer|Timer duration",
   ],
   ["AI Capabilities", "mcp-servers", "MCP servers", "MCP configuration"],
   [
@@ -20,12 +20,12 @@ export const sections = [
     "Orchestration",
     "Agent orchestration|Maximum parallel workers|Maximum nested worker depth|Auto-close finished workers|Workers inherit permissions|Let coordinators approve worker permission prompts|Orchestration skill|Agent coverage|How to use it",
   ],
-  ["Set Up", "onboarding", "Onboarding checklist", ""],
+  ["Set Up", "onboarding", "Onboarding checklist", "Reset onboarding"],
   [
     "Set Up",
     "general",
     "General",
-    "Open files in|Default new-worktree name|Workspace directory|Hunklo CLI|Custom workspace statuses (comma-separated)|Preview tabs|Cycle tabs in|Confirm closing pinned tabs|Ask before closing running terminals",
+    "Open files in|Default new-worktree name|Workspace directory|Hunklo CLI|Preview tabs|Cycle tabs in|Confirm closing pinned tabs|Ask before closing running terminals|Rebuild search index|Export diagnostics",
   ],
   [
     "Set Up",
@@ -37,27 +37,14 @@ export const sections = [
     "Set Up",
     "integrations",
     "Integrations",
-    "GitHub|GitLab|Jira",
-  ],
-  [
-    "Workflows",
-    "automations",
-    "Automations",
-    "Show automations button|Open automations",
-  ],
-  [
-    "Workflows",
-    "session-history",
-    "Agent Session Search",
-    "Open in the sidebar|Rebuild search index",
+    "GitHub|GitLab|Jira|Task sources",
   ],
   [
     "Workflows",
     "git",
     "Git & Source Control",
-    "Push after commit|Commit message recipe|Compare against the upstream branch|Source control group order|Mark file viewed collapses it|Branch prefix|Refresh local base|Draft by default|Open review after creation|Use pull request template|Jira key casing|GitHub API budget",
+    "Push after commit|Commit message recipe|Compare against the upstream branch|Source control group order|Mark file viewed collapses it|Branch prefix|Refresh local base|Draft by default|Open review after creation|Use pull request template|Jira key casing",
   ],
-  ["Workflows", "task-sources", "Task Sources", "GitHub|GitLab|Jira"],
   [
     "Workflows",
     "terminal",
@@ -74,13 +61,13 @@ export const sections = [
     "Workflows",
     "browser",
     "Browser",
-    "Plain click|Middle click|Default home page|Default zoom|Default search engine|Localhost worktree labels|Link routing",
+    "Plain click|Middle click|Default zoom|Localhost worktree labels|Link routing",
   ],
   [
     "Interface",
     "appearance",
     "Appearance",
-    "Interface language|Theme|Dark theme|Status bar|Codex usage|Claude usage|Antigravity usage|Agent activity|Ports|Resource Manager|Keep awake|Git blame|CLI updates|Usage format|Usage detail",
+    "Interface language|Theme|Dark theme|Agent dashboard|Show automations button|Status bar|Codex usage|Claude usage|Antigravity usage|Agent activity|Ports|Resource Manager|Keep awake|Git blame|CLI updates|Usage format|Usage detail",
   ],
   [
     "Interface",
@@ -115,18 +102,9 @@ export const sections = [
   [
     "Privacy & Security",
     "developer-permissions",
-    "Developer Permissions",
-    "macOS permissions|Permission rules|Allowed without asking|Always blocked",
+    "macOS Permissions",
+    "Microphone|Camera|Screen recording|Accessibility|Full Disk Access|Automation|Local network|USB devices|Bluetooth",
   ],
-  [
-    "Privacy & Security",
-    "privacy",
-    "Privacy & Telemetry",
-    "Export diagnostics",
-  ],
-  ["Advanced", "advanced", "Advanced", "Retry transient errors"],
-  ["Advanced", "dev-tools", "Dev Tools", "Reset onboarding"],
-  ["Experimental", "experimental", "Experimental", "Agent dashboard"],
 ] as const;
 
 export const sectionDescriptions: Record<string, string> = {
@@ -134,21 +112,16 @@ export const sectionDescriptions: Record<string, string> = {
   "mcp-servers": "Servers your agents can use. Changes apply to new sessions.",
   accounts: "Use system logins or add separate profiles for Codex, Claude and Antigravity.",
   orchestration: "Coordinate multiple coding agents through Hunklo.",
-  "dev-tools": "Manage the onboarding state.",
   "workspace-cleanup":
     "Review saved cleanup rules and preview eligible workspaces.",
   onboarding: "Finish the onboarding checklist for core Hunklo workflows.",
   general: "Workspace defaults, app setup, and maintenance.",
   integrations: "Connect GitHub, GitLab, Jira, and source-hosting services.",
-  automations:
-    "Schedule agent work and choose whether Automations appears in the sidebar.",
-  "session-history": "Manage the local chat search index.",
   git: "Branch naming, base refs, and commit behavior.",
-  "task-sources": "Choose which providers appear in Tasks.",
   terminal: "Shells, renderer, sessions, and terminal behavior.",
   "quick-commands": "Saved terminal commands, scoped globally or per project.",
-  browser: "Home page, zoom, search engine, and link routing.",
-  appearance: "Customize the app theme and status bar.",
+  browser: "Zoom, link clicks, and localhost link routing.",
+  appearance: "Customize the app theme, sidebar, and status bar.",
   "chat-ui": "Choose how chats look and behave.",
   input: "File editing, diff display, and Markdown.",
   notifications: "Native desktop notifications for agent and terminal events.",
@@ -156,9 +129,6 @@ export const sectionDescriptions: Record<string, string> = {
   stats: "Token usage by session, project, and model.",
   "developer-permissions":
     "macOS privacy access for terminal-launched developer tools.",
-  privacy: "Local usage data and diagnostics.",
-  advanced: "Low-level compatibility settings for troubleshooting.",
-  experimental: "New features that are still taking shape. Give them a try.",
 };
 
 export type SettingsTab =
@@ -179,19 +149,17 @@ export const projectRows =
 
 const sectionKeywords: Record<string, string> = {
   agents:
-    "provider antigravity agy codex claude subscription model install launch options",
+    "provider antigravity agy codex claude subscription model install launch options retries",
   shortcuts: "keyboard bindings conflict hotkeys",
-  appearance: "light dark catppuccin mocha colors font display theme",
-  general: "path command line shell",
+  appearance: "light dark catppuccin mocha colors font display theme sidebar automations dashboard",
+  general: "path command line shell diagnostics support export session search index",
   git: "git push commit viewed branch",
   "mcp-servers": "model context protocol command arguments environment stdio",
-  integrations: "gh glab authentication status github gitlab jira",
+  integrations: "gh glab authentication status github gitlab jira tasks",
   "developer-permissions":
-    "macos privacy accessibility disk access screen recording local network automation rules tool defaults",
-  privacy: "telemetry diagnostics support export",
+    "macos privacy microphone camera accessibility disk access screen recording local network automation usb bluetooth",
   "workspace-cleanup": "idle merged archive inactive unchanged retention",
   notifications: "alerts approval completed",
-  advanced: "provider temporary failures retries",
 };
 export type Section = readonly [string, SettingsTab, string, string];
 export function searchSettings(

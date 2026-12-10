@@ -27,6 +27,8 @@
   padding: 4px 8px;
   color: var(--foreground);
   font-size: 0.6875rem;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .activity-toolbar button:not([data-slot]):hover,
 .activity-actions button:hover,

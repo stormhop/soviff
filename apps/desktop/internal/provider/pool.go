@@ -137,6 +137,22 @@ func (p *Pool) evictIdle(threadID string, target *poolEntry) {
 		p.mu.Unlock()
 		return
 	}
+	if bg, ok := entry.session.(interface{ BackgroundBusy() bool }); ok && !p.closed {
+		p.mu.Unlock()
+		if bg.BackgroundBusy() {
+			p.mu.Lock()
+			if current, ok := p.entries[threadID]; ok && current == target && !current.busy {
+				current.timer = time.AfterFunc(p.idleTimeout, func() { p.evictIdle(threadID, target) })
+			}
+			p.mu.Unlock()
+			return
+		}
+		p.mu.Lock()
+		if current, ok := p.entries[threadID]; !ok || current != target || current.busy {
+			p.mu.Unlock()
+			return
+		}
+	}
 	delete(p.entries, threadID)
 	sess := entry.session
 	p.mu.Unlock()

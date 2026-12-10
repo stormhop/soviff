@@ -72,8 +72,27 @@ func startPermissionPrompt(session *claudeSession) (*permissionPromptServer, err
 		target := permissionTarget(session.cfg.Workspace, request.ToolName, input)
 		id := NewID()
 		decision := make(chan Decision, 1)
+		session.procMu.Lock()
+		agent := session.agentForPermission(request.ToolName, target)
+		agentName, agentItem, agentTool := "", "", ""
+		if agent != nil {
+			agentName, agentItem, agentTool = agent.payload.Name, agent.item.ID, agent.toolUseID
+			session.setAgentNeedsYou(agentTool, true)
+		}
+		session.procMu.Unlock()
+		if agentTool != "" {
+			defer func() {
+				session.procMu.Lock()
+				session.setAgentNeedsYou(agentTool, false)
+				session.procMu.Unlock()
+			}()
+		}
+		approvalTurn := session.ensureApprovalTurn(claudeBackgroundAskNote)
 		session.mu.Lock()
 		turnID := session.turnID
+		if turnID == "" {
+			turnID = approvalTurn
+		}
 		if turnID == "" {
 			session.mu.Unlock()
 			http.Error(w, "no active turn", http.StatusConflict)
@@ -95,6 +114,8 @@ func startPermissionPrompt(session *claudeSession) (*permissionPromptServer, err
 				TurnID:      turnID,
 				ItemID:      NewID(),
 				Kind:        "tool_permission",
+				Agent:       agentName,
+				AgentItemID: agentItem,
 				Tool:        request.ToolName,
 				DisplayName: request.ToolName,
 				Description: desc,
@@ -167,8 +188,12 @@ func handleClaudeQuestion(w http.ResponseWriter, r *http.Request, session *claud
 	}
 	id := NewID()
 	reply := make(chan Decision, 1)
+	approvalTurn := session.ensureApprovalTurn(claudeBackgroundAskNote)
 	session.mu.Lock()
 	turn := session.turnID
+	if turn == "" {
+		turn = approvalTurn
+	}
 	if turn == "" || session.sink == nil {
 		session.mu.Unlock()
 		http.Error(w, "No active turn", http.StatusConflict)
@@ -279,8 +304,12 @@ func handleClaudeQuestion(w http.ResponseWriter, r *http.Request, session *claud
 func handleClaudePlanReview(w http.ResponseWriter, r *http.Request, session *claudeSession, input map[string]any) {
 	id := NewID()
 	reply := make(chan Decision, 1)
+	approvalTurn := session.ensureApprovalTurn(claudeBackgroundAskNote)
 	session.mu.Lock()
 	turn := session.turnID
+	if turn == "" {
+		turn = approvalTurn
+	}
 	if turn == "" || session.sink == nil {
 		session.mu.Unlock()
 		http.Error(w, "No active turn", http.StatusConflict)

@@ -13,6 +13,7 @@ import {
 import { msg } from "../../../../shared/i18n/use-translate";
 import { api } from "../../../../shared/api/client";
 import { Button } from "../../../../shared/ui/button";
+import { TaskSourceSettings } from "../../../tasks/TrackerSettings";
 import { SettingsGroup } from "../SettingsGroup";
 import {
   IntegrationCardDetails,
@@ -559,6 +560,14 @@ export function IntegrationsPane() {
           <ProviderRow id="jira">
             <JiraIntegrationCard />
           </ProviderRow>
+        </SettingsGroup>
+
+        <SettingsGroup
+          id="task-sources"
+          title={msg("Task sources")}
+          description={msg("Choose which providers appear in Tasks.")}
+        >
+          <TaskSourceSettings />
         </SettingsGroup>
       </div>
     </IntegrationCardPresentationProvider>

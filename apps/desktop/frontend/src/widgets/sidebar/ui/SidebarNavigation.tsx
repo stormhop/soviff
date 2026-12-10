@@ -1,18 +1,100 @@
 import { msg } from "../../../shared/i18n/use-translate";
-import { CalendarClock, CircleHelp, Crosshair, Kanban, List, Search, Settings } from "lucide-react";
+import {
+  CalendarClock,
+  CircleHelp,
+  Crosshair,
+  ExternalLink,
+  Github,
+  House,
+  Kanban,
+  Keyboard,
+  List,
+  RefreshCw,
+  RotateCw,
+  Search,
+  Settings,
+  TrendingUp,
+} from "lucide-react";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { runCommand, getCommandShortcut } from "../../../shared/commands";
-import { formatKeys } from "../../../app/platform";
+import { formatKeys, nativeWindow } from "../../../app/platform";
+import { api } from "../../../shared/api/client";
 import { openSettingsScreen } from "../../../entities/workspace/model/workspace-actions";
+import { useProjectIds } from "../../../entities/project/model/projects-store";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
+import {
+  countCompletedOnboardingSteps,
+  openOnboardingWizard,
+} from "../../../pages/onboarding/Onboarding";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
 } from "../../../shared/ui/dropdown-menu";
 import { Hint } from "../../../shared/ui/Hint";
+
+const githubRepositoryUrl = "https://github.com/stormhop/hunklo";
+const githubReleasesUrl = "https://github.com/stormhop/hunklo/releases";
+
+function openExternalUrl(url: string) {
+  if (nativeWindow) {
+    void api("terminal/open-link", { text: url }).catch((error) =>
+      useWorkspaceStore.getState().setToast(String(error)),
+    );
+    return;
+  }
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+async function restartHunklo() {
+  try {
+    const result = await api<{ restarted?: boolean }>("app/restart", {});
+    if (!result?.restarted) {
+      window.location.reload();
+    }
+  } catch (error) {
+    useWorkspaceStore.getState().setToast(String(error));
+  }
+}
+
+function MilestoneRing({ completed, total }: { completed: number; total: number }) {
+  const ratio = total > 0 ? Math.max(0, Math.min(1, completed / total)) : 0;
+  const radius = 5.5;
+  const circumference = 2 * Math.PI * radius;
+  return (
+    <svg
+      className="ml-auto size-3.5 shrink-0 -rotate-90 text-muted-foreground"
+      viewBox="0 0 14 14"
+      aria-hidden="true"
+    >
+      <circle
+        cx="7"
+        cy="7"
+        r={radius}
+        fill="none"
+        stroke="currentColor"
+        strokeOpacity="0.25"
+        strokeWidth="1.5"
+      />
+      {ratio > 0 && (
+        <circle
+          cx="7"
+          cy="7"
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - ratio)}
+        />
+      )}
+    </svg>
+  );
+}
 
 export function SidebarNav() {
   const screen = useRouterStore((s) => s.route.screen);
@@ -57,7 +139,9 @@ export function SidebarNav() {
 export function SidebarToolbar({ reveal, revealUnavailable }: { reveal: () => void; revealUnavailable?: string }) {
   const boardPage = useRouterStore((s) => s.route.screen === "workspace-board");
   const boardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen) || boardPage;
-  const dashboard = useSettingsStore((s) => s.settings.agentDashboard);
+  const onboarding = useSettingsStore((s) => s.settings.onboarding);
+  const hasProject = useProjectIds().length > 0;
+  const completedSteps = countCompletedOnboardingSteps(onboarding, hasProject);
   return (
     <footer className="ws-toolbar">
       <Hint label={msg("Settings")}>
@@ -66,17 +150,44 @@ export function SidebarToolbar({ reveal, revealUnavailable }: { reveal: () => vo
         </button>
       </Hint>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button aria-label={msg("Help")}>
-            <CircleHelp size={14} />
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="start">
-          <DropdownMenuItem onSelect={() => openSettingsScreen("shortcuts")}>{msg("Keyboard shortcuts")}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => openSettingsScreen("accounts")}>{msg("Manage accounts…")}</DropdownMenuItem>
-          {dashboard && (
-            <DropdownMenuItem onSelect={() => useRouterStore.getState().navigate({ screen: "dashboard" })}>{msg("Agent dashboard")}</DropdownMenuItem>
-          )}
+        <Hint label={msg("Help")}>
+          <DropdownMenuTrigger asChild>
+            <button aria-label={msg("Help")}>
+              <CircleHelp size={14} />
+            </button>
+          </DropdownMenuTrigger>
+        </Hint>
+        <DropdownMenuContent side="top" align="start" className="w-56">
+          <DropdownMenuItem onSelect={() => openSettingsScreen("shortcuts")}>
+            <Keyboard />
+            <span>{msg("Keyboard shortcuts")}</span>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => openSettingsScreen("onboarding")}>
+            <TrendingUp />
+            <span>{msg("Milestones")}</span>
+            <MilestoneRing completed={completedSteps} total={5} />
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void openOnboardingWizard()}>
+            <House />
+            <span>{msg("Initial setup")}</span>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => openExternalUrl(githubRepositoryUrl)}>
+            <Github />
+            <span>{msg("GitHub")}</span>
+            <ExternalLink className="ml-auto size-3.5 text-muted-foreground" />
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => openExternalUrl(githubReleasesUrl)}>
+            <RefreshCw />
+            <span>{msg("Check for updates")}</span>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => void restartHunklo()}>
+            <RotateCw />
+            <span>{msg("Restart Hunklo")}</span>
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <span className="grow" />

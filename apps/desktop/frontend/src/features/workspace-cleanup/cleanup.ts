@@ -30,6 +30,10 @@ export type Row = {
   ahead: number;
   behind: number;
   unknown?: string;
+  archiveScript?: string;
+  archiveFile?: string;
+  archiveHash?: string;
+  archiveTrusted?: boolean;
 };
 export type Plan = { rows: Row[]; token: string };
 export const safe = (r: Row) =>

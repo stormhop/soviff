@@ -187,12 +187,10 @@ func (h *Harness) antigravityAuthState(ctx context.Context, p Provider) (map[str
 	if keyStatus["saved"] == true {
 		detection.GeminiAPIKey = true
 	}
-	settings := h.appSettingsLocked()
 	return map[string]any{
-		"config":         config,
-		"apiKey":         keyStatus,
-		"detection":      detection,
-		"terminalPolicy": map[string]string{"antigravityAccountSwitchRunningSessions": settings.AntigravityAccountSwitchRunningSessions},
+		"config":    config,
+		"apiKey":    keyStatus,
+		"detection": detection,
 	}, nil
 }
 

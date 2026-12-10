@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type {
   JiraConnectionStatus,
   JiraCreateField,
@@ -30,20 +31,21 @@ export type JiraListColumn = {
   locked?: boolean;
   defaultVisible: boolean;
   width: string;
+  widths: readonly [number, number, number];
 };
 
 export const JIRA_LIST_COLUMNS: readonly JiraListColumn[] = [
-  { id: "key", label: "Key", locked: true, defaultVisible: true, width: "100px" },
-  { id: "title", label: "Issue", locked: true, defaultVisible: true, width: "minmax(220px, 1fr)" },
-  { id: "status", label: "Status", defaultVisible: true, width: "140px" },
-  { id: "priority", label: "Priority", defaultVisible: true, width: "110px" },
-  { id: "assignee", label: "Assignee", defaultVisible: true, width: "150px" },
-  { id: "parent", label: "Parent", defaultVisible: false, width: "140px" },
-  { id: "sprint", label: "Sprint", defaultVisible: false, width: "120px" },
-  { id: "storyPoints", label: "Points", defaultVisible: false, width: "68px" },
-  { id: "originalEstimate", label: "Estimate", defaultVisible: false, width: "86px" },
-  { id: "remainingEstimate", label: "Remaining", defaultVisible: false, width: "86px" },
-  { id: "updated", label: "Updated", defaultVisible: true, width: "100px" },
+  { id: "key", label: "Key", locked: true, defaultVisible: true, width: "100px", widths: [90, 96, 104] },
+  { id: "title", label: "Issue", locked: true, defaultVisible: true, width: "minmax(220px, 1fr)", widths: [180, 180, 180] },
+  { id: "status", label: "Status", defaultVisible: true, width: "140px", widths: [128, 132, 144] },
+  { id: "priority", label: "Priority", defaultVisible: true, width: "110px", widths: [92, 120, 132] },
+  { id: "assignee", label: "Assignee", defaultVisible: true, width: "150px", widths: [0, 136, 160] },
+  { id: "parent", label: "Parent", defaultVisible: false, width: "140px", widths: [150, 150, 150] },
+  { id: "sprint", label: "Sprint", defaultVisible: false, width: "120px", widths: [110, 110, 110] },
+  { id: "storyPoints", label: "Points", defaultVisible: false, width: "68px", widths: [60, 60, 60] },
+  { id: "originalEstimate", label: "Estimate", defaultVisible: false, width: "86px", widths: [88, 88, 88] },
+  { id: "remainingEstimate", label: "Remaining", defaultVisible: false, width: "86px", widths: [88, 88, 88] },
+  { id: "updated", label: "Updated", defaultVisible: true, width: "100px", widths: [80, 96, 128] },
 ];
 
 const COLUMNS_STORAGE_KEY = "hunklo.jira.list-columns.v1";
@@ -113,7 +115,7 @@ export function saveJiraListColumnIds(ids: ReadonlySet<JiraListColumnId>) {
   try {
     localStorage.setItem(COLUMNS_STORAGE_KEY, JSON.stringify([...ids]));
   } catch {
-    // ignore storage errors
+    return;
   }
 }
 
@@ -129,7 +131,7 @@ export function saveSelectedProjectKey(key: string) {
   try {
     localStorage.setItem(PROJECT_STORAGE_KEY, key);
   } catch {
-    // ignore
+    return;
   }
 }
 
@@ -145,7 +147,7 @@ export function saveViewMode(mode: "list" | "board") {
   try {
     localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode);
   } catch {
-    // ignore
+    return;
   }
 }
 
@@ -453,4 +455,136 @@ export function jiraListMinWidth(columns: readonly Pick<JiraListColumn, "width">
     return sum + (match ? Number(match[1]) : 0);
   }, 0);
   return columnsWidth + LIST_ACTION_WIDTH_PX + columns.length * LIST_GRID_GAP_PX + LIST_ROW_PADDING_PX;
+}
+
+export function jiraPriorityTone(priorityName?: string): string {
+  switch (priorityName?.toLowerCase()) {
+    case "highest":
+    case "blocker":
+    case "critical":
+    case "high":
+    case "major":
+      return "text-jira-priority-high";
+    case "medium":
+    case "normal":
+      return "text-jira-priority-medium";
+    case "low":
+    case "minor":
+    case "lowest":
+    case "trivial":
+      return "text-jira-priority-low";
+    default:
+      return "text-muted-foreground";
+  }
+}
+
+export function jiraListColumnVisibility(column: JiraListColumnId): string | undefined {
+  return column === "assignee" ? "@max-5xl:!hidden" : undefined;
+}
+
+function jiraListGridTemplate(columns: readonly JiraListColumn[], tier: 0 | 1 | 2): string {
+  return [
+    ...columns
+      .filter((column) => column.widths[tier] > 0)
+      .map((column) => (column.id === "title" ? "minmax(180px,1fr)" : `${column.widths[tier]}px`)),
+    "104px",
+  ].join(" ");
+}
+
+function jiraListMinimumWidth(columns: readonly JiraListColumn[], tier: 0 | 1 | 2): string {
+  const shown = columns.filter((column) => column.widths[tier] > 0);
+  const tracks = shown.reduce((sum, column) => sum + column.widths[tier], 104);
+  return `${tracks + shown.length * 12 + 24}px`;
+}
+
+export type JiraGridStyle = CSSProperties & {
+  "--jira-cols-md": string;
+  "--jira-cols-lg": string;
+  "--jira-cols-xl": string;
+  "--jira-min-md": string;
+  "--jira-min-lg": string;
+  "--jira-min-xl": string;
+};
+
+export function jiraListGridStyle(columns: readonly JiraListColumn[]): JiraGridStyle {
+  return {
+    "--jira-cols-md": jiraListGridTemplate(columns, 0),
+    "--jira-cols-lg": jiraListGridTemplate(columns, 1),
+    "--jira-cols-xl": jiraListGridTemplate(columns, 2),
+    "--jira-min-md": jiraListMinimumWidth(columns, 0),
+    "--jira-min-lg": jiraListMinimumWidth(columns, 1),
+    "--jira-min-xl": jiraListMinimumWidth(columns, 2),
+  };
+}
+
+export type JiraIssueSection = {
+  key: string;
+  label: string;
+  issues: JiraIssue[];
+};
+
+export function groupJiraIssuesByStatus(
+  issues: readonly JiraIssue[],
+  statusOrder?: JiraProjectStatusOrder,
+  statusDirection: JiraSortDirection = "asc",
+): JiraIssueSection[] {
+  const sections = new Map<string, JiraIssueSection>();
+  for (const issue of issues) {
+    const key = `status:${issue.status.name}`;
+    const existing = sections.get(key);
+    if (existing) {
+      existing.issues.push(issue);
+    } else {
+      sections.set(key, { key, label: issue.status.name, issues: [issue] });
+    }
+  }
+  const ranks = new Map<string, number>();
+  for (const [columnIndex, statusIds] of (statusOrder?.statusIdsByColumn ?? []).entries()) {
+    for (const statusId of statusIds) {
+      if (!ranks.has(statusId)) {
+        ranks.set(statusId, columnIndex);
+      }
+    }
+  }
+  const sectionRank = (section: JiraIssueSection): number => {
+    let rank = Number.POSITIVE_INFINITY;
+    for (const issue of section.issues) {
+      rank = Math.min(rank, ranks.get(issue.status.id) ?? Number.POSITIVE_INFINITY);
+    }
+    return rank;
+  };
+  const sorted = [...sections.values()].sort((a, b) => {
+    const rankA = sectionRank(a);
+    const rankB = sectionRank(b);
+    if (rankA !== rankB) return rankA - rankB;
+    const catA = statusCategoryRank(a.issues[0]?.status.categoryKey ?? "");
+    const catB = statusCategoryRank(b.issues[0]?.status.categoryKey ?? "");
+    return catA !== catB ? catA - catB : a.label.localeCompare(b.label);
+  });
+  return statusDirection === "desc" ? sorted.reverse() : sorted;
+}
+
+export function findIssueWorkspaces<
+  W extends {
+    id: string;
+    isArchived?: boolean;
+    branch?: string;
+    displayName?: string;
+    path?: string;
+    linkedItems?: ReadonlyArray<{ url?: string; identifier?: string }>;
+  },
+>(issue: Pick<JiraIssue, "key" | "url">, workspaces: readonly W[]): W[] {
+  const keyLower = issue.key.toLowerCase();
+  const urlLower = (issue.url || "").toLowerCase();
+  return workspaces.filter((ws) => {
+    if (ws.isArchived) return false;
+    if (ws.branch && ws.branch.toLowerCase().includes(keyLower)) return true;
+    if (ws.linkedItems) {
+      for (const item of ws.linkedItems) {
+        if (item.identifier && item.identifier.toLowerCase() === keyLower) return true;
+        if (urlLower && item.url && item.url.toLowerCase() === urlLower) return true;
+      }
+    }
+    return false;
+  });
 }

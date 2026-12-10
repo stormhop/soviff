@@ -120,9 +120,6 @@ function ProviderAccountGroup({
 }) {
   const client = useQueryClient();
   const remaining = useSettingsStore((state) => state.settings.usageRemaining);
-  const terminalPolicy = useSettingsStore(
-    (state) => state.settings.claudeAccountSwitchRunningSessions,
-  );
   const pollClaudeUsage = useSettingsStore(
     (state) => state.settings.pollClaudeUsage,
   );
@@ -364,26 +361,6 @@ function ProviderAccountGroup({
           detail={msg("Share Codex sessions between profiles added in Hunklo.")}
           value={shareHistory}
           onSave={(value) => update({ shareCodexHistory: value === "true" })}
-        />
-      )}
-      {id === "claude" && (
-        <SettingRow
-          name="When you switch accounts while Claude is running in terminals"
-          detail={msg(
-            "Idle resumable sessions move automatically. Busy sessions or ones without a saved chat stay running with an option to restart.",
-          )}
-          value={terminalPolicy}
-          options={[
-            ["ask", "Restart idle sessions"],
-            ["restart", "Always restart"],
-            ["keep", "Never restart"],
-          ]}
-          onSave={(value) =>
-            update({
-              claudeAccountSwitchRunningSessions:
-                value as typeof terminalPolicy,
-            })
-          }
         />
       )}
       {id === "claude" && (

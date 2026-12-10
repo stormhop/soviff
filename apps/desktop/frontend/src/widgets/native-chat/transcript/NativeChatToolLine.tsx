@@ -170,6 +170,14 @@ export function NativeChatToolLine({
           <DiffStat added={item.added || 0} deleted={item.deleted || 0} hideZero />
         ) : null}
         <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
+          {item.background ? (
+            <span
+              data-native-chat-background-command={live ? "running" : "done"}
+              className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-sans text-[10px] font-medium leading-none text-muted-foreground"
+            >
+              {live ? msg("Running in background") : msg("Background")}
+            </span>
+          ) : null}
           {exitCode !== undefined || duration ? (
             <span className="flex shrink-0 gap-1.5 font-sans text-xs tabular-nums text-chat-foreground-faint">
               {exitCode !== undefined ? (

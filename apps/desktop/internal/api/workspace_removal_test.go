@@ -5,6 +5,7 @@ import (
 	"github.com/stormhop/hunklo/apps/desktop/internal/workspaces"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -58,17 +59,52 @@ func TestRemovalLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	w = makeTree("archive-test", "")
-	write(t, p.Path, "hunklo.yaml", "scripts: {archive: 'exit 1'}\n")
-	req, _ = preview([]string{w.ID}, false)
-	if _, err = h.removalRoute("workspace/archive", req); err == nil {
-		t.Fatal("failed script ignored")
+	write(t, p.Path, "hunklo.yaml", "scripts: {archive: 'touch ../ran; exit 1'}\n")
+	req, plan = preview([]string{w.ID}, false)
+	row = plan.Rows[0]
+	if row.ArchiveScript != "touch ../ran; exit 1" || row.ArchiveTrusted || row.ArchiveHash != workspaces.ArchiveHash(row.ArchiveScript) || row.ArchiveFile != "hunklo.yaml" {
+		t.Fatal(row)
+	}
+	if _, err = h.removalRoute("workspace/archive", req); err == nil || !strings.Contains(err.Error(), workspaces.ErrArchiveUntrusted.Error()) {
+		t.Fatal("untrusted script accepted", err)
+	}
+	if _, err = os.Stat(filepath.Join(filepath.Dir(w.Path), "ran")); !os.IsNotExist(err) {
+		t.Fatal("untrusted script ran", err)
+	}
+	req.ArchiveHashes = []string{workspaces.ArchiveHash("other")}
+	if _, err = h.removalRoute("workspace/archive", req); err == nil || !strings.Contains(err.Error(), workspaces.ErrArchiveUntrusted.Error()) {
+		t.Fatal("script approved by a different hash", err)
+	}
+	req.ArchiveHashes = []string{row.ArchiveHash}
+	if _, err = h.removalRoute("workspace/archive", req); err == nil || !strings.Contains(err.Error(), "Archive script failed") {
+		t.Fatal("failed script ignored", err)
+	}
+	if _, err = os.Stat(filepath.Join(filepath.Dir(w.Path), "ran")); err != nil {
+		t.Fatal("approved script did not run", err)
 	}
 	if _, err = os.Stat(w.Path); err != nil {
 		t.Fatal(err)
 	}
+	if project, _ := h.db.Project(p.ID); project.TrustedArchiveHash != "" {
+		t.Fatal("trust saved without consent")
+	}
 	write(t, p.Path, "hunklo.yaml", "scripts: {archive: 'test -f hello.go'}\n")
+	if _, err = h.removalRoute("workspace/archive", req); err == nil || !strings.Contains(err.Error(), "Review the deletion preview again") {
+		t.Fatal("changed script ran with a stale approval", err)
+	}
+	req, _ = preview([]string{w.ID}, false)
+	req.ArchiveHashes = []string{workspaces.ArchiveHash("touch ../ran; exit 1")}
+	if _, err = h.removalRoute("workspace/archive", req); err == nil || !strings.Contains(err.Error(), workspaces.ErrArchiveUntrusted.Error()) {
+		t.Fatal("changed script ran with an old approval", err)
+	}
+	req, plan = preview([]string{w.ID}, false)
+	req.ArchiveHashes = []string{plan.Rows[0].ArchiveHash}
+	req.TrustArchive = true
 	if _, err = h.removalRoute("workspace/archive", req); err != nil {
 		t.Fatal(err)
+	}
+	if project, _ := h.db.Project(p.ID); project.TrustedArchiveHash != plan.Rows[0].ArchiveHash {
+		t.Fatal("trust not saved", project.TrustedArchiveHash)
 	}
 	if _, err = h.removalRoute("workspace/restore", Request{ID: w.ID}); err != nil {
 		t.Fatal(err)
@@ -81,12 +117,14 @@ func TestRemovalLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	write(t, p.Path, "hunklo.yaml", "scripts: {archive: 'touch ../skipped; exit 1'}\n")
 	req, _ = preview([]string{w.ID}, false)
-	write(t, p.Path, "hunklo.yaml", "scripts: {archive: 'exit 1'}\n")
-	req.SkipHook = true
-	req.ID = w.ID
+	req.SkipUntrusted = true
 	if _, err = h.removalRoute("workspace/archive", req); err != nil {
 		t.Fatal(err)
+	}
+	if _, err = os.Stat(filepath.Join(filepath.Dir(w.Path), "skipped")); !os.IsNotExist(err) {
+		t.Fatal("skipped script ran", err)
 	}
 	history, err := h.db.SearchChatsInScope(primary.ID, "project", "")
 	if err != nil || len(history) != 1 || history[0].ID != chat.ID || history[0].WorkspaceID != w.ID {

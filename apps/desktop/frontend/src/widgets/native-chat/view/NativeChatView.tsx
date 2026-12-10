@@ -17,7 +17,7 @@ import { Hint } from "../../../shared/ui/Hint";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "../../../shared/ui/dropdown-menu";
 import { isAntigravity } from "../../../entities/provider/model/types";
 import { api } from "../../../shared/api/client";
-import { useWorkers } from "../../../shared/api/orchestration";
+import { useWorkerIndex } from "../../../shared/api/orchestration";
 import {
   useAgentHealth,
   modelControls,
@@ -250,7 +250,7 @@ export function NativeChatView({
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
   const promptInput = useRef<HTMLElement>(null);
-  const { data: allWorkers = [] } = useWorkers();
+  const { data: allWorkers = [] } = useWorkerIndex();
   const workerSelf = useMemo(
     () => (id ? allWorkers.find((w) => w.threadId === id) : undefined),
     [allWorkers, id],
@@ -673,7 +673,7 @@ export function NativeChatView({
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (
         document.querySelector(
-          '[role="dialog"], [role="menu"], [role="listbox"], [data-native-chat-find="true"], [data-native-chat-subagent-sheet="true"], [data-worker-dock-panel="true"], [data-queue-editing="true"]',
+          '[role="dialog"], [role="menu"], [role="listbox"], [data-native-chat-find="true"], [data-native-chat-subagent-panel], [data-worker-dock-panel="true"], [data-queue-editing="true"]',
         )
       ) {
         return;

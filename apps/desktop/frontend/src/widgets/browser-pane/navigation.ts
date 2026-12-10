@@ -12,7 +12,7 @@ export function localAddress(url: URL) {
     !url.password
   );
 }
-export function address(input: string, engine: string) {
+export function address(input: string, engine = "Google") {
   const value = input.trim();
   if (!value) throw Error(msg("Enter a URL or search term"));
   if (/^(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/?#]|$)/i.test(value))

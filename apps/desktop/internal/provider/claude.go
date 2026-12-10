@@ -53,7 +53,18 @@ type claudeSession struct {
 	approvals    map[string]chan Decision
 	prompted     map[claudePermission]int
 	proc         *claudeProcess
+	liveProc     *claudeProcess
 	retries      retryNotice
+	procMu       sync.Mutex
+	run          *claudeRun
+	held         []claudeFrame
+	holdTimer    *time.Timer
+	lastTurnID   string
+	uuidResults  bool
+	tasks        map[string]*claudeTask
+	agents       map[string]*claudeAgent
+	detached     map[string]*claudeDetached
+	agentTimer   *time.Timer
 }
 
 func (s *claudeSession) ProcessLiveness() string {
@@ -253,7 +264,11 @@ func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 	}
 	s.pid.Store(int64(cmd.Process.Pid))
 	started = true
-	p := &claudeProcess{profile: profile, stdin: stdin, cancel: cancel, frames: make(chan claudeFrame, 8), done: make(chan struct{})}
+	p := &claudeProcess{profile: profile, stdin: stdin, cancel: cancel, frames: make(chan claudeFrame, 64), done: make(chan struct{})}
+	s.mu.Lock()
+	s.liveProc = p
+	s.mu.Unlock()
+	go s.pump(p)
 	go func() {
 		defer func() {
 			s.mu.Lock()
@@ -320,19 +335,21 @@ func (s *claudeSession) SendTurn(ctx context.Context, in TurnInput) error {
 		s.mu.Unlock()
 		return errors.New("Claude session is closed")
 	}
+	if s.run != nil {
+		s.mu.Unlock()
+		return ErrTurnBusy
+	}
 	s.turnID = in.TurnID
 	s.prompted = make(map[claudePermission]int)
 	s.cancel = cancel
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
-		s.turnID = ""
+		if s.turnID == in.TurnID {
+			s.turnID = ""
+		}
 		s.prompted = nil
 		s.cancel = nil
-		for id, ch := range s.approvals {
-			delete(s.approvals, id)
-			ch <- Decision{Action: "deny"}
-		}
 		s.mu.Unlock()
 	}()
 	if err := ctx.Err(); err != nil {
@@ -358,8 +375,12 @@ func (s *claudeSession) SendTurn(ctx context.Context, in TurnInput) error {
 		}
 	}
 	if s.proc != nil && s.proc.profile != profile {
-		s.proc.close()
-		s.proc = nil
+		if s.BackgroundBusy() {
+			profile = s.proc.profile
+		} else {
+			s.proc.close()
+			s.proc = nil
+		}
 	}
 	if s.proc == nil {
 		var err error
@@ -369,10 +390,36 @@ func (s *claudeSession) SendTurn(ctx context.Context, in TurnInput) error {
 		}
 	}
 	p := s.proc
-	content := claudeUserContent(in)
 	promptID := uuid.NewString()
-	frame := map[string]any{"uuid": promptID, "type": "user", "session_id": "default", "parent_tool_use_id": nil, "message": map[string]any{"role": "user", "content": content}}
+	run := newClaudeRun(s, in.TurnID, p, false)
+	run.pending[promptID] = true
+	run.promptID = promptID
+	s.procMu.Lock()
+	s.mu.Lock()
+	if s.run != nil {
+		s.mu.Unlock()
+		s.procMu.Unlock()
+		return ErrTurnBusy
+	}
+	s.run = run
+	s.steerProcess = p
+	s.mu.Unlock()
+	held := s.held
+	s.held = nil
+	if s.holdTimer != nil {
+		s.holdTimer.Stop()
+		s.holdTimer = nil
+	}
+	for _, f := range held {
+		s.deliver(run, f, true)
+	}
+	s.procMu.Unlock()
+	defer func() { s.mu.Lock(); s.steerProcess = nil; s.mu.Unlock() }()
+	frame := map[string]any{"uuid": promptID, "type": "user", "session_id": "default", "parent_tool_use_id": nil, "message": map[string]any{"role": "user", "content": claudeUserContent(in)}}
 	if err := p.write(ctx, frame); err != nil {
+		s.procMu.Lock()
+		s.finishRun(run, err, false)
+		s.procMu.Unlock()
 		p.close()
 		s.proc = nil
 		return err
@@ -380,61 +427,316 @@ func (s *claudeSession) SendTurn(ctx context.Context, in TurnInput) error {
 	if s.cfg.OnSessionReady != nil {
 		s.cfg.OnSessionReady()
 	}
-	s.mu.Lock()
-	s.steerProcess = p
-	s.mu.Unlock()
-	defer func() { s.mu.Lock(); s.steerProcess = nil; s.mu.Unlock() }()
-	turn := newClaudeTurn(s, in.TurnID)
-	defer turn.finishOpenItems()
-	for {
+	select {
+	case err := <-run.done:
+		if run.closeProc {
+			p.close()
+			s.proc = nil
+		}
 		select {
-		case <-ctx.Done():
-			s.interruptProcess(p)
-			return ctx.Err()
-		case f, ok := <-p.frames:
-			if !ok {
-				<-p.done
-				s.proc = nil
-				if p.err != nil {
-					return p.err
-				}
-				return errors.New("Claude process exited before reporting a turn result")
-			}
-			if f.ParentToolUseID != "" {
-				turn.handleSubagentFrame(f)
-				continue
-			}
+		case <-p.done:
+			s.proc = nil
+		default:
+		}
+		return err
+	case <-ctx.Done():
+		s.interruptRun(p, run)
+		return ctx.Err()
+	}
+}
+
+type claudeRun struct {
+	turn         *claudeTurn
+	proc         *claudeProcess
+	background   bool
+	pending      map[string]bool
+	promptID     string
+	done         chan error
+	finished     bool
+	closeProc    bool
+	interrupting bool
+	lastFrame    time.Time
+	watchdog     *time.Timer
+}
+
+func newClaudeRun(s *claudeSession, turnID string, p *claudeProcess, background bool) *claudeRun {
+	return &claudeRun{turn: newClaudeTurn(s, turnID), proc: p, background: background, pending: map[string]bool{}, done: make(chan error, 1), lastFrame: time.Now()}
+}
+
+const (
+	claudeHeldLimit         = 4000
+	claudeHoldRetry         = 300 * time.Millisecond
+	claudeBackgroundIdle    = 60 * time.Second
+	claudeBackgroundWatch   = 15 * time.Second
+	claudeBackgroundReason  = "Background work finished"
+	claudeBackgroundAskNote = "A background agent needs you"
+)
+
+func (s *claudeSession) pump(p *claudeProcess) {
+	for f := range p.frames {
+		s.procMu.Lock()
+		s.process(p, f)
+		s.procMu.Unlock()
+	}
+	<-p.done
+	s.procMu.Lock()
+	defer s.procMu.Unlock()
+	s.mu.Lock()
+	run := s.run
+	if s.liveProc == p {
+		s.liveProc = nil
+	}
+	s.mu.Unlock()
+	if run != nil && run.proc == p {
+		err := p.err
+		if err == nil {
+			err = errors.New("Claude process exited before reporting a turn result")
+		}
+		if run.interrupting {
+			err = context.Canceled
+		}
+		s.finishRun(run, err, false)
+	}
+	s.held = nil
+	if s.holdTimer != nil {
+		s.holdTimer.Stop()
+		s.holdTimer = nil
+	}
+	s.stopDetached("interrupted")
+}
+
+func claudeOpensTurn(f claudeFrame) bool {
+	switch f.Type {
+	case "assistant":
+		return true
+	case "stream_event":
+		return f.Event.Type == "message_start"
+	case "system":
+		return f.Subtype == "api_retry"
+	}
+	return false
+}
+
+func (s *claudeSession) process(p *claudeProcess, f claudeFrame) {
+	if isTaskFrame(f) {
+		s.handleTask(f)
+		return
+	}
+	if f.ParentToolUseID != "" {
+		s.handleAgentFrame(f)
+		return
+	}
+	s.mu.Lock()
+	run := s.run
+	s.mu.Unlock()
+	if run != nil && run.proc == p {
+		s.deliver(run, f, false)
+		return
+	}
+	if len(s.held) == 0 && !claudeOpensTurn(f) {
+		s.idleFrame(f)
+		return
+	}
+	s.held = append(s.held, f)
+	if over := len(s.held) - claudeHeldLimit; over > 0 {
+		s.held = append([]claudeFrame(nil), s.held[over:]...)
+	}
+	s.tryBackgroundRun(p, claudeBackgroundReason)
+}
+
+func (s *claudeSession) idleFrame(f claudeFrame) {
+	switch f.Type {
+	case "rate_limit_event":
+		if s.cfg.Limits != nil {
+			s.cfg.Limits(f.RateLimitInfo)
+		}
+	case "result", "system":
+		if f.SessionID != "" && f.SessionID != "default" {
 			s.remember(f.SessionID)
-			if promptID != "" && f.SessionID != "" && s.cfg.Turns != nil {
-				data, _ := json.Marshal(claudeCursor{Session: f.SessionID, Entry: promptID})
-				if err := s.cfg.Turns.SaveProviderTurn(in.TurnID, ClaudePromptKey, string(data)); err != nil {
-					p.close()
-					s.proc = nil
-					return err
-				}
-				promptID = ""
-			}
-			if f.Type == "assistant" && f.UUID != "" && f.SessionID != "" && s.cfg.Turns != nil {
-				cursor, _ := json.Marshal(claudeCursor{Session: f.SessionID, Entry: f.UUID})
-				if err := s.cfg.Turns.SaveProviderTurn(in.TurnID, ClaudeHistoryKey, string(cursor)); err != nil {
-					p.close()
-					s.proc = nil
-					return err
-				}
-			}
-			done, err := turn.handle(f)
-			if done {
-				if f.Type != "result" {
-					p.close()
-					s.proc = nil
-				}
-				return err
-			}
 		}
 	}
 }
 
-func (s *claudeSession) interruptProcess(p *claudeProcess) {
+func (s *claudeSession) tryBackgroundRun(p *claudeProcess, reason string) *claudeRun {
+	bg, ok := s.sink.(BackgroundTurnSink)
+	if !ok {
+		return nil
+	}
+	s.mu.Lock()
+	closed := s.closed
+	busy := s.run != nil || s.cancel != nil
+	s.mu.Unlock()
+	if closed || busy {
+		return nil
+	}
+	turnID, err := bg.BeginBackgroundTurn(reason)
+	if err != nil {
+		if s.holdTimer == nil && len(s.held) > 0 {
+			s.holdTimer = time.AfterFunc(claudeHoldRetry, func() {
+				s.procMu.Lock()
+				defer s.procMu.Unlock()
+				s.holdTimer = nil
+				s.mu.Lock()
+				idle := s.run == nil && s.liveProc == p
+				s.mu.Unlock()
+				if idle && len(s.held) > 0 {
+					s.tryBackgroundRun(p, reason)
+				}
+			})
+		}
+		return nil
+	}
+	run := newClaudeRun(s, turnID, p, true)
+	s.mu.Lock()
+	s.run = run
+	s.turnID = turnID
+	s.prompted = make(map[claudePermission]int)
+	s.mu.Unlock()
+	held := s.held
+	s.held = nil
+	if s.holdTimer != nil {
+		s.holdTimer.Stop()
+		s.holdTimer = nil
+	}
+	s.watchBackground(run)
+	for _, f := range held {
+		if run.finished {
+			s.held = append(s.held, f)
+			continue
+		}
+		s.deliver(run, f, false)
+	}
+	return run
+}
+
+func (s *claudeSession) watchBackground(run *claudeRun) {
+	run.watchdog = time.AfterFunc(claudeBackgroundWatch, func() {
+		s.procMu.Lock()
+		defer s.procMu.Unlock()
+		if run.finished {
+			return
+		}
+		s.mu.Lock()
+		waiting := len(s.approvals) > 0
+		s.mu.Unlock()
+		busy := waiting || len(s.detached) > 0
+		for _, task := range s.tasks {
+			if !task.done {
+				busy = true
+			}
+		}
+		if !busy && time.Since(run.lastFrame) > claudeBackgroundIdle {
+			s.finishRun(run, nil, false)
+			return
+		}
+		s.watchBackground(run)
+	})
+}
+
+func (s *claudeSession) deliver(run *claudeRun, f claudeFrame, preamble bool) {
+	if run.finished {
+		return
+	}
+	run.lastFrame = time.Now()
+	if f.SessionID != "" && f.SessionID != "default" {
+		s.remember(f.SessionID)
+	}
+	if !run.background && !preamble && s.cfg.Turns != nil && f.SessionID != "" && f.SessionID != "default" {
+		if run.promptID != "" {
+			data, _ := json.Marshal(claudeCursor{Session: f.SessionID, Entry: run.promptID})
+			if err := s.cfg.Turns.SaveProviderTurn(run.turn.id, ClaudePromptKey, string(data)); err != nil {
+				s.finishRun(run, err, true)
+				return
+			}
+			run.promptID = ""
+		}
+		if f.Type == "assistant" && f.UUID != "" {
+			cursor, _ := json.Marshal(claudeCursor{Session: f.SessionID, Entry: f.UUID})
+			if err := s.cfg.Turns.SaveProviderTurn(run.turn.id, ClaudeHistoryKey, string(cursor)); err != nil {
+				s.finishRun(run, err, true)
+				return
+			}
+		}
+	}
+	done, err := run.turn.handle(f)
+	if !done {
+		return
+	}
+	if f.Type != "result" {
+		s.finishRun(run, err, true)
+		return
+	}
+	if err != nil || run.interrupting || run.background {
+		s.finishRun(run, err, false)
+		return
+	}
+	ids := f.UserMessageIDs
+	if f.UserMessageUUID != "" {
+		ids = append(ids, f.UserMessageUUID)
+	}
+	if preamble {
+		run.turn.answered = false
+		return
+	}
+	if len(ids) == 0 {
+		if s.uuidResults {
+			run.turn.answered = false
+			return
+		}
+		s.finishRun(run, nil, false)
+		return
+	}
+	s.uuidResults = true
+	for _, id := range ids {
+		delete(run.pending, id)
+	}
+	if len(run.pending) > 0 {
+		run.turn.answered = false
+		return
+	}
+	s.finishRun(run, nil, false)
+}
+
+func (s *claudeSession) finishRun(run *claudeRun, err error, closeProc bool) {
+	if run.finished {
+		return
+	}
+	run.finished = true
+	run.closeProc = closeProc
+	if run.watchdog != nil {
+		run.watchdog.Stop()
+	}
+	run.turn.finishOpenItems()
+	s.flushAgents()
+	s.mu.Lock()
+	if s.run == run {
+		s.run = nil
+		s.lastTurnID = run.turn.id
+		if run.background {
+			s.turnID = ""
+			s.prompted = nil
+		}
+	}
+	for id, ch := range s.approvals {
+		delete(s.approvals, id)
+		ch <- Decision{Action: "deny"}
+	}
+	s.mu.Unlock()
+	run.done <- err
+	if run.background {
+		if closeProc && run.proc != nil {
+			go run.proc.close()
+		}
+		if bg, ok := s.sink.(BackgroundTurnSink); ok {
+			go bg.EndBackgroundTurn(run.turn.id, err)
+		}
+	}
+}
+
+func (s *claudeSession) interruptRun(p *claudeProcess, run *claudeRun) {
+	s.procMu.Lock()
+	run.interrupting = true
+	s.procMu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	defer cancel()
 	request := map[string]any{
@@ -442,26 +744,65 @@ func (s *claudeSession) interruptProcess(p *claudeProcess) {
 		"request": map[string]string{"subtype": "interrupt"},
 	}
 	if err := p.write(ctx, request); err == nil {
-		for {
-			select {
-			case frame, open := <-p.frames:
-				if !open {
-					s.proc = nil
-					return
-				}
-				if frame.Type == "result" && frame.ParentToolUseID == "" {
-					s.remember(frame.SessionID)
-					return
-				}
-			case <-ctx.Done():
-				p.close()
-				s.proc = nil
-				return
-			}
+		select {
+		case <-run.done:
+			return
+		case <-ctx.Done():
 		}
 	}
 	p.close()
 	s.proc = nil
+	s.procMu.Lock()
+	s.finishRun(run, context.Canceled, false)
+	s.procMu.Unlock()
+}
+
+func (s *claudeSession) interruptBackground() {
+	s.mu.Lock()
+	run := s.run
+	s.mu.Unlock()
+	if run == nil || !run.background || run.proc == nil {
+		return
+	}
+	s.procMu.Lock()
+	run.interrupting = true
+	s.procMu.Unlock()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+		defer cancel()
+		request := map[string]any{
+			"type": "control_request", "request_id": NewID(),
+			"request": map[string]string{"subtype": "interrupt"},
+		}
+		if err := run.proc.write(ctx, request); err == nil {
+			select {
+			case <-run.done:
+				return
+			case <-ctx.Done():
+			}
+		}
+		s.procMu.Lock()
+		s.finishRun(run, context.Canceled, false)
+		s.procMu.Unlock()
+	}()
+}
+
+func (s *claudeSession) ensureApprovalTurn(reason string) string {
+	s.mu.Lock()
+	turn := s.turnID
+	p := s.liveProc
+	s.mu.Unlock()
+	if turn != "" || p == nil {
+		return turn
+	}
+	s.procMu.Lock()
+	defer s.procMu.Unlock()
+	if run := s.tryBackgroundRun(p, reason); run != nil {
+		return run.turn.id
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.turnID
 }
 
 func (p *claudeProcess) write(ctx context.Context, value any) error {
@@ -492,7 +833,13 @@ func (s *claudeSession) Steer(ctx context.Context, in TurnInput) error {
 	if p == nil || turn != in.TurnID {
 		return errors.New("The active turn changed")
 	}
-	return p.write(ctx, map[string]any{"type": "user", "session_id": "default", "parent_tool_use_id": nil, "message": map[string]any{"role": "user", "content": claudeUserContent(in)}})
+	id := uuid.NewString()
+	s.procMu.Lock()
+	if run := s.run; run != nil && run.proc == p && !run.finished {
+		run.pending[id] = true
+	}
+	s.procMu.Unlock()
+	return p.write(ctx, map[string]any{"uuid": id, "type": "user", "priority": "now", "session_id": "default", "parent_tool_use_id": nil, "message": map[string]any{"role": "user", "content": claudeUserContent(in)}})
 }
 
 func claudeUserContent(in TurnInput) any {
@@ -523,10 +870,13 @@ func (s *claudeSession) remember(remoteID string) {
 
 func (s *claudeSession) Interrupt() error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.cancel != nil {
-		s.cancel()
+	cancel := s.cancel
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+		return nil
 	}
+	s.interruptBackground()
 	return nil
 }
 

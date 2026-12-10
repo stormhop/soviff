@@ -8,6 +8,7 @@ export interface Project {
   setupAgentStartupPolicy?: string;
   setupRunPolicy?: string;
   trustedSetupHash?: string;
+  trustedArchiveHash?: string;
   sharedPaths?: string[];
   branchPrefix?: string;
   sparsePresets?: { [key: string]: string[]};

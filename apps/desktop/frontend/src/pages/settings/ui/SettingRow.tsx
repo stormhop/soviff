@@ -16,8 +16,6 @@ import { api } from "../../../shared/api/client";
 import { rowId } from "./settings-navigation";
 
 export const descriptions: Record<string, string> = {
-  "Default home page":
-    "Open a localhost HTTP or HTTPS URL in new tabs. Leave empty for a blank tab.",
   "Link routing":
     "Choose where chat and terminal links to localhost open. External sites open in your system browser.",
   "Search command or keys":
@@ -143,7 +141,7 @@ export function SettingRow({
         data-settings-row=""
         className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2"
       >
-        <div className="min-w-0 grow basis-48 space-y-1">
+        <div className="min-w-48 max-w-full flex-[1_1_12rem] space-y-1">
           {onSave && !segmented && children == null ? (
             <label htmlFor={controlId} className="settings-label">
               {msg(name)}

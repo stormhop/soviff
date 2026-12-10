@@ -69,6 +69,7 @@ const (
 	EventItemStarted          EventType = "item.started"
 	EventItemDelta            EventType = "item.delta"
 	EventItemCompleted        EventType = "item.completed"
+	EventItemUpdated          EventType = "item.updated"
 	EventApprovalRequested    EventType = "approval.requested"
 	EventApprovalResolved     EventType = "approval.resolved"
 	EventUsageUpdated         EventType = "usage.updated"
@@ -258,6 +259,8 @@ type Approval struct {
 	Answers           []QuestionAnswer     `json:"answers,omitempty"`
 	Feedback          string               `json:"feedback,omitempty"`
 	ResolvedBy        string               `json:"resolvedBy,omitempty"`
+	Agent             string               `json:"agent,omitempty"`
+	AgentItemID       string               `json:"agentItemId,omitempty"`
 	AutoDecision      string               `json:"autoDecision,omitempty"`
 	Rule              *PermissionRule      `json:"rule,omitempty"`
 	Status            string               `json:"status"`
@@ -332,6 +335,8 @@ type CommandPayload struct {
 	DurationMS int64  `json:"durationMs,omitempty"`
 	Action     string `json:"action,omitempty"`
 	Target     string `json:"target,omitempty"`
+	Background bool   `json:"background,omitempty"`
+	TaskID     string `json:"taskId,omitempty"`
 }
 
 type FileChangeEntry struct {
@@ -409,7 +414,24 @@ type SubagentPayload struct {
 	CompletedAt  string         `json:"completedAt,omitempty"`
 	DurationMS   int64          `json:"durationMs,omitempty"`
 	TokenCount   int            `json:"tokenCount,omitempty"`
+	ToolUses     int            `json:"toolUses,omitempty"`
+	AgentType    string         `json:"agentType,omitempty"`
+	TaskID       string         `json:"taskId,omitempty"`
+	Background   bool           `json:"background,omitempty"`
+	NeedsYou     bool           `json:"needsYou,omitempty"`
+	Steps        []SubagentStep `json:"steps,omitempty"`
+	StepsDropped int            `json:"stepsDropped,omitempty"`
 	AgentsStates map[string]any `json:"agentsStates,omitempty"`
+}
+
+type SubagentStep struct {
+	ID         string `json:"id"`
+	Kind       string `json:"kind"`
+	Title      string `json:"title"`
+	Detail     string `json:"detail,omitempty"`
+	Status     string `json:"status"`
+	StartedAt  string `json:"startedAt,omitempty"`
+	DurationMS int64  `json:"durationMs,omitempty"`
 }
 
 type StatusPayload struct {

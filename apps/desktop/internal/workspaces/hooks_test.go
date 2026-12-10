@@ -93,3 +93,29 @@ func TestEffectiveHookSources(t *testing.T) {
 		t.Fatal("Unexpected shared trust", err)
 	}
 }
+
+func TestArchiveTrust(t *testing.T) {
+	shared := Hooks{Archive: "rm -rf build"}
+	hash := ArchiveHash(shared.Archive)
+	if ArchiveTrusted(model.Project{}, shared, nil) {
+		t.Fatal("shared archive script trusted by default")
+	}
+	if !ArchiveTrusted(model.Project{TrustedArchiveHash: hash}, shared, nil) || !ArchiveTrusted(model.Project{}, shared, []string{hash}) {
+		t.Fatal("approved archive script rejected")
+	}
+	if ArchiveTrusted(model.Project{TrustedArchiveHash: ArchiveHash("echo old")}, shared, nil) {
+		t.Fatal("changed archive script kept old trust")
+	}
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "hunklo.yaml"), []byte("scripts: {archive: 'shared'}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	local, err := EffectiveHooks(model.Project{LocalArchive: "mine"}, root, false)
+	if err != nil || local.Archive != "mine" || !ArchiveTrusted(model.Project{}, local, nil) {
+		t.Fatal(local, err)
+	}
+	both, err := EffectiveHooks(model.Project{LocalArchive: "mine", CommandSourcePolicy: "run-both"}, root, false)
+	if err != nil || ArchiveTrusted(model.Project{}, both, nil) {
+		t.Fatal(both, err)
+	}
+}

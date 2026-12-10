@@ -272,8 +272,8 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
                     className={cn(
                       "h-[2px] rounded-full transition-[width,background-color] duration-150 ease-out motion-reduce:transition-none",
                       lit
-                        ? "w-2.5 bg-foreground/30 group-hover/rail:w-5 group-hover/rail:bg-foreground group-has-focus-visible/rail:w-5 group-has-focus-visible/rail:bg-foreground group-data-[state=open]/rail:w-5 group-data-[state=open]/rail:bg-foreground group-data-list-open/rail:w-5 group-data-list-open/rail:bg-foreground"
-                        : "w-2 bg-foreground/18 group-hover/rail:w-3 group-hover/rail:bg-foreground/50 group-has-focus-visible/rail:w-3 group-has-focus-visible/rail:bg-foreground/50 group-data-[state=open]/rail:w-3 group-data-[state=open]/rail:bg-foreground/50 group-data-list-open/rail:w-3 group-data-list-open/rail:bg-foreground/50"
+                        ? "w-2.5 bg-foreground/30 group-hover/rail:w-5 group-hover/rail:bg-foreground group-has-[:focus-visible]/rail:w-5 group-has-[:focus-visible]/rail:bg-foreground group-data-[state=open]/rail:w-5 group-data-[state=open]/rail:bg-foreground group-data-list-open/rail:w-5 group-data-list-open/rail:bg-foreground"
+                        : "w-2 bg-foreground/18 group-hover/rail:w-3 group-hover/rail:bg-foreground/50 group-has-[:focus-visible]/rail:w-3 group-has-[:focus-visible]/rail:bg-foreground/50 group-data-[state=open]/rail:w-3 group-data-[state=open]/rail:bg-foreground/50 group-data-list-open/rail:w-3 group-data-list-open/rail:bg-foreground/50"
                     )}
                   />
                 </button>

@@ -44,7 +44,7 @@ export function selectRange(order: string[], anchor: string, target: string) {
     b = order.indexOf(target);
   return a < 0 || b < 0 ? [target] : order.slice(Math.min(a, b), Math.max(a, b) + 1);
 }
-const defaultStatuses = workspaceStatusDefinitions({ workspaceStatuses: "" });
+const defaultStatuses = workspaceStatusDefinitions({});
 
 export function workspaceGroup(w: Workspace, mode: Filters["group"], statuses = defaultStatuses) {
   if (mode === "status") {

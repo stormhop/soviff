@@ -155,27 +155,6 @@
   background-color: color-mix(in srgb, var(--chat-foreground) 5%, transparent);
 }
 
-.native-chat-subagent-sheet {
-  animation: native-chat-sheet-up 160ms ease-out;
-}
-
-@keyframes native-chat-sheet-up {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .native-chat-subagent-sheet {
-    animation: none;
-  }
-}
-
 @keyframes native-chat-spinner-rotate {
   from {
     transform: rotate(0turn);

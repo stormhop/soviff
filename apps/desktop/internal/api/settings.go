@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/stormhop/hunklo/apps/desktop/internal/browser"
 	"github.com/stormhop/hunklo/apps/desktop/internal/orchestration"
 	"io"
 	"os"
@@ -27,12 +26,6 @@ var settingNamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 func sanitizeAppSettings(s AppSettings) AppSettings {
 	def := model.DefaultAppSettings()
-	if !slices.Contains([]string{"ask", "restart", "keep"}, s.ClaudeAccountSwitchRunningSessions) {
-		s.ClaudeAccountSwitchRunningSessions = def.ClaudeAccountSwitchRunningSessions
-	}
-	if !slices.Contains([]string{"ask", "restart", "keep"}, s.AntigravityAccountSwitchRunningSessions) {
-		s.AntigravityAccountSwitchRunningSessions = def.AntigravityAccountSwitchRunningSessions
-	}
 	if progress := s.Onboarding; progress != nil {
 		progress.Step = min(4, max(0, progress.Step))
 		if progress.Completed == nil {
@@ -105,9 +98,6 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	if s.GitFileDiffLayout != "split" && s.GitFileDiffLayout != "unified" {
 		s.GitFileDiffLayout = def.GitFileDiffLayout
 	}
-	if s.DockLayout != "split" && s.DockLayout != "unified" {
-		s.DockLayout = def.DockLayout
-	}
 	if s.EditorAutoSaveDelayMs < 100 || s.EditorAutoSaveDelayMs > 60000 {
 		s.EditorAutoSaveDelayMs = def.EditorAutoSaveDelayMs
 	}
@@ -149,13 +139,8 @@ func validateAppSettings(s AppSettings) error {
 	if !slices.Contains([]string{"actions", "open", "none"}, s.ChatLinkClickBehavior) || !slices.Contains([]string{"actions", "open", "none"}, s.TerminalMiddleClickBehavior) {
 		return errors.New("Unknown chat link click behavior")
 	}
-	if !slices.Contains([]int{75, 90, 100, 110, 125, 150, 175, 200}, s.BrowserZoom) || !slices.Contains([]string{"Google", "DuckDuckGo", "Bing"}, s.BrowserSearch) || !slices.Contains([]string{"hunklo", "system"}, s.BrowserRouting) {
+	if !slices.Contains([]int{75, 90, 100, 110, 125, 150, 175, 200}, s.BrowserZoom) || !slices.Contains([]string{"hunklo", "system"}, s.BrowserRouting) {
 		return errors.New("Unknown browser setting")
-	}
-	if s.BrowserHome != "" {
-		if _, e := browser.ParseAddress(s.BrowserHome); e != nil {
-			return errors.New("Enter a localhost HTTP or HTTPS home page")
-		}
 	}
 	if s.MaximumParallelWorkers < 1 || s.MaximumParallelWorkers > 64 {
 		return errors.New("Maximum parallel workers must be between 1 and 64")
@@ -191,10 +176,10 @@ func validateAppSettings(s AppSettings) error {
 			return errors.New("Unknown permission override")
 		}
 	}
-	if s.CleanupInactiveDays < 1 || s.CleanupInactiveDays > 3650 || s.CleanupUnchangedDays < 1 || s.CleanupUnchangedDays > 3650 {
+	if s.CleanupInactiveDays < 1 || s.CleanupInactiveDays > 3650 {
 		return errors.New("Cleanup interval must be between 1 and 3650 days")
 	}
-	if !slices.Contains([]string{"off", "agent", "on"}, s.KeepComputerAwake) || !slices.Contains([]string{"hunklo-first", "terminal-first"}, s.TerminalShortcutPolicy) || !slices.Contains([]string{"archive", "delete"}, s.CleanupAction) || !slices.Contains([]string{"any-local-files", "uncommitted"}, s.CleanupKeepWhen) {
+	if !slices.Contains([]string{"off", "agent", "on"}, s.KeepComputerAwake) || !slices.Contains([]string{"hunklo-first", "terminal-first"}, s.TerminalShortcutPolicy) {
 		return errors.New("Unknown settings option")
 	}
 
@@ -325,13 +310,6 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 		}
 	}
 	return current, nil
-}
-
-func openPrivacySettings(ctx context.Context) error {
-	if runtime.GOOS != "darwin" {
-		return errors.New("System Settings requires macOS")
-	}
-	return exec.CommandContext(ctx, "/usr/bin/open", "x-apple.systempreferences:com.apple.preference.security?Privacy").Run()
 }
 
 func settingsDiagnostics() map[string]string {

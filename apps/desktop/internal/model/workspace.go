@@ -11,6 +11,7 @@ type Project struct {
 
 	SetupRunPolicy        string              `json:"setupRunPolicy,omitempty"`
 	TrustedSetupHash      string              `json:"trustedSetupHash,omitempty"`
+	TrustedArchiveHash    string              `json:"trustedArchiveHash,omitempty"`
 	SharedPaths           []string            `json:"sharedPaths,omitempty"`
 	BranchPrefix          string              `json:"branchPrefix,omitempty"`
 	SparsePresets         map[string][]string `json:"sparsePresets,omitempty"`

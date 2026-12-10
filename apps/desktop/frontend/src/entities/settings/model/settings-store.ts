@@ -17,9 +17,10 @@ export type AppSettings = {
   promptCacheTtlMs:number;
   checkAgentCliUpdates: boolean;
   shareCodexHistory: boolean;
-  claudeAccountSwitchRunningSessions: "ask" | "restart" | "keep";
-  antigravityAccountSwitchRunningSessions: "ask" | "restart" | "keep";
-terminalShellArgs:string;askBeforeClosingRunningTerminals:boolean;terminalLightTheme:string;terminalDarkTheme:string;
+  terminalShellArgs: string;
+  askBeforeClosingRunningTerminals: boolean;
+  terminalLightTheme: string;
+  terminalDarkTheme: string;
   terminalShell: string;
   terminalLimit: number;
   terminalScrollback: number;
@@ -67,13 +68,7 @@ terminalShellArgs:string;askBeforeClosingRunningTerminals:boolean;terminalLightT
   autoCleanup: boolean;
   deleteWorkspaceChats: boolean;
   alwaysForceDelete: boolean;
-  cleanupMerged: boolean;
-  cleanupUnchanged: boolean;
-  cleanupUnchangedDays: number;
-  cleanupInactive: boolean;
   cleanupInactiveDays: number;
-  cleanupAction: string;
-  cleanupKeepWhen: string;
 
   newWorkspaceAgent?: string;
   newWorkspaceMode?: ApprovalMode;
@@ -95,7 +90,6 @@ terminalShellArgs:string;askBeforeClosingRunningTerminals:boolean;terminalLightT
   frameMode: FrameMode;
   reviewLayout: "unified" | "split";
   gitFileDiffLayout: "unified" | "split";
-  dockLayout: "unified" | "split";
   editorPreviewTabsEnabled: boolean;
   ctrlTabOrderMode: "mru" | "visual";
   confirmClosePinnedTab: boolean;
@@ -122,13 +116,14 @@ terminalShellArgs:string;askBeforeClosingRunningTerminals:boolean;terminalLightT
   notifyChecks: boolean;
   terminalMiddleClickBehavior: string;
   chatLinkClickBehavior: string;
-  browserHome:string; browserZoom:number; browserSearch:string; browserRouting:string; browserLabels:boolean;
-  showAutomations:boolean;
+  browserZoom: number;
+  browserRouting: string;
+  browserLabels: boolean;
+  showAutomations: boolean;
   agentDashboard: boolean;
   dashboardShowIdle: boolean;
   notificationSound: string;
   notificationVolume: number;
-  workspaceStatuses: string;
   workspaceBoardStatuses?: import("../../workspace/model/workspace-statuses").WorkspaceBoardStatus[];
   workspaceBoardColumnWidth?: number;
   notifyApproval: boolean;
@@ -170,9 +165,10 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   promptCacheTtlMs: 300000,
   checkAgentCliUpdates: true,
   shareCodexHistory: true,
-  claudeAccountSwitchRunningSessions: "ask",
-  antigravityAccountSwitchRunningSessions: "ask",
-terminalShellArgs:"-l",askBeforeClosingRunningTerminals:true,terminalLightTheme:"hunklo",terminalDarkTheme:"hunklo",
+  terminalShellArgs: "-l",
+  askBeforeClosingRunningTerminals: true,
+  terminalLightTheme: "hunklo",
+  terminalDarkTheme: "hunklo",
   terminalShell: "",
   terminalLimit: 0,
   terminalScrollback: 10000,
@@ -221,13 +217,7 @@ terminalShellArgs:"-l",askBeforeClosingRunningTerminals:true,terminalLightTheme:
   autoCleanup: false,
   deleteWorkspaceChats: false,
   alwaysForceDelete: false,
-  cleanupMerged: false,
-  cleanupUnchanged: false,
-  cleanupUnchangedDays: 1,
-  cleanupInactive: false,
   cleanupInactiveDays: 30,
-  cleanupAction: "archive",
-  cleanupKeepWhen: "any-local-files",
 
   provider: "",
   automaticAgent: false,
@@ -242,7 +232,6 @@ terminalShellArgs:"-l",askBeforeClosingRunningTerminals:true,terminalLightTheme:
   frameMode: "csd",
   reviewLayout: "unified",
   gitFileDiffLayout: "unified",
-  dockLayout: "unified",
   editorPreviewTabsEnabled: true,
   ctrlTabOrderMode: "mru",
   confirmClosePinnedTab: true,
@@ -259,13 +248,14 @@ terminalShellArgs:"-l",askBeforeClosingRunningTerminals:true,terminalLightTheme:
   hostedReview:{sources:{},draft:false,open:false,template:true,jiraCasing:"uppercase"},
   terminalMiddleClickBehavior: "open",
   chatLinkClickBehavior: "actions",
-  browserHome:"",browserZoom:100,browserSearch:"Google",browserRouting:"hunklo",browserLabels:true,
-  showAutomations:true,
+  browserZoom: 100,
+  browserRouting: "hunklo",
+  browserLabels: true,
+  showAutomations: true,
   agentDashboard: true,
   dashboardShowIdle: false,
   notificationSound: "System Default",
   notificationVolume: 80,
-  workspaceStatuses: "",
   notifyApproval: true,
   notifyDone: true,
   defaultEditor: "goland",

@@ -449,6 +449,7 @@ export function reduceThreadsEvent(
     }
 
     case "item.started":
+    case "item.updated":
     case "item.completed": {
       const item = ev.data as Item | undefined;
       if (!ev.threadId || !item?.id) {
