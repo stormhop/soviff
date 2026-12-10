@@ -1,29 +1,33 @@
 import type { ITheme } from '@xterm/xterm'
 
+const hunkloAnsi = {
+  black: '#1d1f21',
+  red: '#cc6666',
+  green: '#b5bd68',
+  yellow: '#f0c674',
+  blue: '#81a2be',
+  magenta: '#b294bb',
+  cyan: '#8abeb7',
+  white: '#c5c8c6',
+  brightBlack: '#666666',
+  brightRed: '#d54e53',
+  brightGreen: '#b9ca4a',
+  brightYellow: '#e7c547',
+  brightBlue: '#7aa6da',
+  brightMagenta: '#c397d8',
+  brightCyan: '#70c0b1',
+  brightWhite: '#eaeaea'
+}
+
 export const terminalThemes = {
   dark: {
-    background: '#0a0a0a',
-    foreground: '#f0f0f0',
-    cursor: '#f0f0f0',
-    cursorAccent: '#0a0a0a',
+    background: '#121315',
+    foreground: '#ece8e1',
+    cursor: '#ece8e1',
+    cursorAccent: '#121315',
     selectionBackground: '#404040',
-    selectionForeground: '#f0f0f0',
-    black: '#1d1f21',
-    red: '#cc6666',
-    green: '#b5bd68',
-    yellow: '#f0c674',
-    blue: '#81a2be',
-    magenta: '#b294bb',
-    cyan: '#8abeb7',
-    white: '#c5c8c6',
-    brightBlack: '#666666',
-    brightRed: '#d54e53',
-    brightGreen: '#b9ca4a',
-    brightYellow: '#e7c547',
-    brightBlue: '#7aa6da',
-    brightMagenta: '#c397d8',
-    brightCyan: '#70c0b1',
-    brightWhite: '#eaeaea'
+    selectionForeground: '#ece8e1',
+    ...hunkloAnsi
   },
 
   catppuccinMocha: {
@@ -52,28 +56,13 @@ export const terminalThemes = {
   },
 
   light: {
-    background: '#ffffff',
-    foreground: '#2e3434',
-    cursor: '#2e3434',
-    cursorAccent: '#ffffff',
-    selectionBackground: '#accef7',
-    selectionForeground: '#2e3434',
-    black: '#2e3436',
-    red: '#cc0000',
-    green: '#4e9a06',
-    yellow: '#8e7700',
-    blue: '#3465a4',
-    magenta: '#75507b',
-    cyan: '#05727e',
-    white: '#6a6a6a',
-    brightBlack: '#555753',
-    brightRed: '#ef2929',
-    brightGreen: '#1b7a1b',
-    brightYellow: '#6d5a00',
-    brightBlue: '#204a87',
-    brightMagenta: '#ad7fa8',
-    brightCyan: '#034b50',
-    brightWhite: '#3d3d3d'
+    background: '#1d1f23',
+    foreground: '#d5d8de',
+    cursor: '#d5d8de',
+    cursorAccent: '#1d1f23',
+    selectionBackground: '#404040',
+    selectionForeground: '#d5d8de',
+    ...hunkloAnsi
   }
 } satisfies Record<"dark" | "catppuccinMocha" | "light", ITheme>
 

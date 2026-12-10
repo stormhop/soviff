@@ -114,7 +114,7 @@ async function smoke() {
     page.setDefaultTimeout(12000);
     await page.goto(preview.url + "/#screen=activity");
     const button = (name) => page.getByRole("button", { name, exact: true });
-    await button("Allow").waitFor();
+    await page.locator(".activity-row").getByRole("button", { name: "Allow", exact: true }).waitFor();
     assert.match(log, /desktop notification approval/);
     const shot = async (name) => {
       if (!process.env.STAGE12_SHOTS) return;
@@ -177,7 +177,9 @@ async function smoke() {
     await popup.locator('.agent-lane[data-state="Idle"] .agent-title').filter({ hasText: "Idle agent" }).waitFor();
     await popup.close();
     await page.bringToFront();
-    await button("Allow").click();
+    const inlinePermission = page.locator(".ws-permission");
+    await inlinePermission.getByRole("button", { name: "Allow", exact: true }).click();
+    await inlinePermission.waitFor({ state: "hidden" });
     const needsYou = page.locator('.agent-lane[data-state="Needs You"]');
     await needsYou.getByRole("button", { name: /Include draft releases/ }).click();
     const question = page.getByRole("region", { name: "Agent question" });

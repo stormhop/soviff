@@ -24,7 +24,7 @@ import { SortableContext, useSortable, arrayMove, verticalListSortingStrategy } 
 import {
   ChevronDown,
   Workflow,
-  Home,
+  Moon,
   Bell,
   SlidersHorizontal,
   Folder,
@@ -45,12 +45,17 @@ import { api } from "../../../shared/api/client";
 import type { Workspace } from "../../../entities/workspace/model/generated-workspace";
 import { workspaceStatusDefinitions } from "../../../entities/workspace/model/workspace-statuses";
 import { AddProjectMenu } from "./AddProjectMenu";
-import { updateProject, updateWorkspace } from "../../../shared/api/workspaces";
+import { updateProject, updateWorkspace, wakeWorkspaces } from "../../../shared/api/workspaces";
 import { commandRegistry, runCommand } from "../../../shared/commands/app-commands";
 import { routedThreadId, useRouterStore } from "../../../shared/router/hash-router";
-import { changeActivity, useUnread } from "../../../shared/api/activity";
+import { changeActivity, useActivity, useUnread, type Activity } from "../../../shared/api/activity";
 import { SidebarActivityInbox } from "./SidebarActivityInbox";
 import { Hint } from "../../../shared/ui/Hint";
+import { openCleanup } from "../../../features/workspace-cleanup/cleanup";
+import { SidebarPermission } from "./SidebarPermission";
+import { Tooltip, TooltipTrigger } from "../../../shared/ui/tooltip";
+import { WorkspacePreview } from "./WorkspacePreview";
+import { sidebarState, SidebarStatus, statusPriority } from "./SidebarStatus";
 import { SidebarNav, SidebarToolbar } from "./SidebarNavigation";
 import { DiffStat } from "../../../shared/ui/DiffStat";
 import {
@@ -220,6 +225,17 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
   const cacheTtl=useSettingsStore(s=>s.settings.promptCacheTimerEnabled?s.settings.promptCacheTtlMs:0);
   const defaultProvider = useSettingsStore(s => s.settings.provider);
   const unread = useUnread();
+  const activity = useActivity();
+  const permissions = useMemo(() => {
+    const groups = new Map<string, Activity[]>();
+    for (const item of activity.data ?? []) {
+      if (item.kind !== "approval" || item.resolvedAt) continue;
+      const group = groups.get(item.workspaceId) ?? [];
+      group.push(item);
+      groups.set(item.workspaceId, group);
+    }
+    return groups;
+  }, [activity.data]);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60000);
@@ -230,6 +246,19 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
   const projectMap = useProjectsStore((s) => s.byId);
   const catalog = useWorkspacesStore((s) => s.byId);
   const threads = useThreadsStore((s) => s.threadsById);
+  const { workspaceStates, projectStates } = useMemo(() => {
+    const unreadFinished = new Set(Object.values(threads)
+      .filter(t => !t.archived && t.status === "completed" && t.unread).map(t => t.workspaceId));
+    const workspaceStates = new Map<string, string>();
+    const projectStates = new Map<string, string>();
+    for (const w of Object.values(catalog)) {
+      if (w.isArchived || w.isSleeping) continue;
+      const state = sidebarState(w.status, w.isUnread || unreadFinished.has(w.id));
+      workspaceStates.set(w.id, state);
+      if (statusPriority(state) > statusPriority(projectStates.get(w.projectId))) projectStates.set(w.projectId, state);
+    }
+    return { workspaceStates, projectStates };
+  }, [catalog, threads]);
   const route = useRouterStore((s) => s.route);
   const currentThread = useThreadsStore((s) => s.activeThreadId);
   const activeRepo = useWorkspaceStore((s) => s.activeRepo);
@@ -240,6 +269,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
       Object.values(catalog).find((w) => w.isMain && w.path === activeRepo)?.id ||
       ""
     : "";
+  const sessionWorkspaceId = current || Object.values(catalog).find(w => w.path === activeRepo && !w.isArchived)?.id
+    || Object.values(catalog).find(w => !w.isArchived)?.id;
   const currentWorkspace = catalog[current];
   const currentProject = currentWorkspace && projectMap[currentWorkspace.projectId];
   const revealUnavailable = route.screen !== "workspaces" ? msg("This page has no workspace to reveal")
@@ -594,6 +625,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
             >
               <SidebarProject
                 project={p}
+                count={row.count}
+                status={projectStates.get(p.id)}
                 projects={projects}
                 collapsed={!!collapse[p.id]}
                 toggle={() => toggle(p.id)}
@@ -655,156 +688,161 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                     current === w.id && route.screen === "workspaces" ? "primary" : undefined
                   }
                   data-worktree-card-selected={selection.includes(w.id) || undefined}
-                  style={{ marginInlineStart: 7 + Math.min(row.depth, 4) * 10 }}
+                  style={{ marginInlineStart: 26 + Math.min(row.depth, 4) * 12 }}
                 >
-                  <div
-                    data-card={w.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={w.displayName}
-                    className="cursor-pointer rounded-md outline-none focus-visible:ring-1"
-                    onClick={(e) => {
-                      if (!rename) select(w, e);
-                    }}
-                    onDoubleClick={() => {
-                      if (!rename) setDetails(w.id);
-                    }}
-                    onKeyDown={(e) => {
-                      if (rename || e.target !== e.currentTarget) return;
-                      if (e.key === "Enter") select(w, e);
-                      else if (e.key === "F2") setRename(w.id);
-                      else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                        const next =
-                          order[
-                            Math.max(
-                              0,
-                              Math.min(
-                                order.length - 1,
-                                order.indexOf(w.id) + (e.key === "ArrowDown" ? 1 : -1),
-                              ),
-                            )
-                          ];
-                        setFocus({ id: next });
-                        setSelection([next]);
-                      } else return;
-                      e.preventDefault();
-                    }}
-                  >
-                    <div className="ws-title flex min-w-0 items-center gap-1.5 text-xs">
-                      {w.kind === "folder" ? (
-                        <Folder size={13} className="shrink-0 text-muted-foreground" />
-                      ) : (
-                        <GitBranch size={13} className="shrink-0 text-muted-foreground" />
-                      )}
-                      {rename === w.id ? (
-                        <input
-                          autoFocus
-                          aria-label={msg("Workspace name")}
-                          defaultValue={w.displayName}
-                          onFocus={(e) => e.target.select()}
-                          onBlur={() => setRename("")}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === "Escape") {
-                              e.stopPropagation();
-                              const name = displayName(e.currentTarget.value.trim());
-                              if (e.key === "Enter" && name && name !== w.displayName)
-                                void updateWorkspace(w.id, { displayName: name }).catch(reportError);
-                              setRename("");
-                            }
-                          }}
-                        />
-                      ) : (
-                        <span
-                          className={w.isUnread ? "unread truncate font-semibold" : "truncate"}
-                          onDoubleClick={(e) => {
-                            e.stopPropagation();
-                            setRename(w.id);
-                          }}
-                        >
-                          {name}
-                        </span>
-                      )}
-                      {w.isMain && (
-                        <Home
-                          size={12}
-                          aria-label={msg("Primary workspace")}
-                          className="shrink-0 text-muted-foreground"
-                        />
-                      )}
-                      {slots.includes("diff") && !!(w.added || w.deleted) && (
-                        <DiffStat added={w.added} deleted={w.deleted} />
-                      )}
-                      <time
-                        className="ml-auto shrink-0 text-2xs text-muted-foreground"
-                        dateTime={w.lastActivityAt}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <div
+                        data-card={w.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={w.displayName}
+                        className="cursor-pointer rounded-md outline-none focus-visible:ring-1"
+                        onClick={(e) => {
+                          if (!rename) select(w, e);
+                        }}
+                        onDoubleClick={() => {
+                          if (!rename) setDetails(w.id);
+                        }}
+                        onKeyDown={(e) => {
+                          if (rename || e.target !== e.currentTarget) return;
+                          if (e.key === "Enter") select(w, e);
+                          else if (e.key === "F2") setRename(w.id);
+                          else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                            const next =
+                              order[
+                                Math.max(
+                                  0,
+                                  Math.min(
+                                    order.length - 1,
+                                    order.indexOf(w.id) + (e.key === "ArrowDown" ? 1 : -1),
+                                  ),
+                                )
+                              ];
+                            setFocus({ id: next });
+                            setSelection([next]);
+                          } else return;
+                          e.preventDefault();
+                        }}
                       >
-                        {shortAge(w.lastActivityAt, now)}
-                      </time>
-                    </div>
-                    <div className="ws-meta flex flex-wrap items-center gap-1 pl-[19px] text-2xs text-muted-foreground empty:hidden">
-                      {slots.includes("branch") && w.branch && !showBranchAsName && name !== w.branch && (
-                        <>
-                          <GitBranch size={11} />
-                          <code className="min-w-0 max-w-full truncate">
-                            {w.branch.replace(/^hunklo\//, "")}
-                          </code>
-                        </>
-                      )}
-                      {slots.includes("status") && w.workspaceStatus &&
-                        <small aria-label={msg("Workspace status: ") + w.workspaceStatus}>{statuses.find((status) => status.id === w.workspaceStatus)?.label ?? w.workspaceStatus}</small>}
-                      {slots.includes("links") && w.review && (
-                        <small aria-label={w.review.state} className="inline-flex items-center gap-0.5">
-                          {w.review.provider === "GitLab" ? "!" : "#"}
-                          {w.review.number}
-                          {w.review.isDraft && msg(" Draft")}
-                          {w.review.checks?.failed ? (
+                        <div className="ws-title flex min-w-0 items-center gap-1.5 text-xs">
+                          {w.isSleeping ? <Moon size={11} /> : <SidebarStatus state={workspaceStates.get(w.id)} />}
+                          {rename === w.id ? (
+                            <input
+                              autoFocus
+                              aria-label={msg("Workspace name")}
+                              defaultValue={w.displayName}
+                              onFocus={(e) => e.target.select()}
+                              onBlur={() => setRename("")}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === "Escape") {
+                                  e.stopPropagation();
+                                  const name = displayName(e.currentTarget.value.trim());
+                                  if (e.key === "Enter" && name && name !== w.displayName)
+                                    void updateWorkspace(w.id, { displayName: name }).catch(reportError);
+                                  setRename("");
+                                }
+                              }}
+                            />
+                          ) : (
+                            <span
+                              className={w.isUnread ? "unread truncate font-semibold" : "truncate"}
+                              onDoubleClick={(e) => {
+                                e.stopPropagation();
+                                setRename(w.id);
+                              }}
+                            >
+                              {name}
+                            </span>
+                          )}
+                          <span className="ws-kind" data-worktree={!w.isMain && w.kind === "worktree" || undefined}>
+                            {w.isMain ? msg("main folder") : w.kind === "worktree" ? msg("worktree") : msg("Folder")}
+                          </span>
+                          {slots.includes("diff") && !!(w.added || w.deleted) && (
+                            <DiffStat added={w.added} deleted={w.deleted} />
+                          )}
+                          <time
+                            className="ml-auto shrink-0 text-2xs text-muted-foreground"
+                            dateTime={w.lastActivityAt}
+                          >
+                            {shortAge(w.lastActivityAt, now)}
+                          </time>
+                        </div>
+                        <div className="ws-meta flex flex-wrap items-center gap-1 pl-[19px] text-2xs text-muted-foreground empty:hidden">
+                          {w.isMain && slots.includes("branch") && <><span className="inline-flex min-w-0 max-w-full items-center gap-1"><Folder size={11} /><code className="truncate">{w.path}</code></span></>}
+                          {slots.includes("branch") && w.branch && !showBranchAsName && name !== w.branch && (
                             <>
-                              <FailedIcon size={11} className="text-destructive" />
-                              {w.review.checks.failed}
+                              <GitBranch size={11} />
+                              <code className="min-w-0 max-w-full truncate">
+                                {w.branch.replace(/^hunklo\//, "")}
+                              </code>
                             </>
-                          ) : w.review.checks?.pending ? (
-                            <Clock3 size={11} />
-                          ) : w.review.checks?.passed ? (
-                            <CheckIcon size={11} className="text-status-success" />
-                          ) : null}
-                        </small>
-                      )}
-                      {row.childCount > 0 && (
-                        <button
-                          type="button"
-                          className="inline-flex min-h-4 items-center gap-1 rounded-sm bg-worktree-sidebar-accent px-1 tabular-nums"
-                          aria-label={
-                            collapse["children:" + w.id] ? msg("Show child workspaces") : msg("Hide child workspaces")
-                          }
-                          aria-expanded={!collapse["children:" + w.id]}
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onDoubleClick={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toggle("children:" + w.id);
-                          }}
-                        >
-                          <Workflow className="size-2.5" />
-                          {row.childCount}
-                          <ChevronDown
-                            className={
-                              "size-2.5 shrink-0 transition-transform motion-reduce:transition-none" +
-                              (collapse["children:" + w.id] ? " -rotate-90" : "")
-                            }
-                          />
-                        </button>
-                      )}
-                      {slots.includes("links") &&
-                        w.linkedItems
-                          ?.filter((l) => !/review|pull|merge|^(pr|mr)$/i.test(l.type))
-                          .map((l) => (
-                            <small key={l.provider + (l.identifier || l.number)}>
-                              {l.identifier || l.provider + " #" + l.number}
+                          )}
+                          {slots.includes("status") && w.workspaceStatus &&
+                            <small aria-label={msg("Workspace status: ") + w.workspaceStatus}>{statuses.find((status) => status.id === w.workspaceStatus)?.label ?? w.workspaceStatus}</small>}
+                          {slots.includes("links") && w.review && (
+                            <small aria-label={w.review.state} className="inline-flex items-center gap-0.5">
+                              {w.review.provider === "GitLab" ? "!" : "#"}
+                              {w.review.number}
+                              {w.review.isDraft && msg(" Draft")}
+                              {w.review.checks?.failed ? (
+                                <>
+                                  <FailedIcon size={11} className="text-destructive" />
+                                  {w.review.checks.failed}
+                                </>
+                              ) : w.review.checks?.pending ? (
+                                <Clock3 size={11} />
+                              ) : w.review.checks?.passed ? (
+                                <CheckIcon size={11} className="text-status-success" />
+                              ) : null}
                             </small>
-                          ))}
-                    </div>
-                    {slots.includes("comment") && w.comment && <div className="ws-comment">{w.comment}</div>}
-                  </div>
+                          )}
+                          {row.childCount > 0 && (
+                            <button
+                              type="button"
+                              className="inline-flex min-h-4 items-center gap-1 rounded-sm bg-worktree-sidebar-accent px-1 tabular-nums"
+                              aria-label={
+                                collapse["children:" + w.id] ? msg("Show child workspaces") : msg("Hide child workspaces")
+                              }
+                              aria-expanded={!collapse["children:" + w.id]}
+                              onPointerDown={(e) => e.stopPropagation()}
+                              onDoubleClick={(e) => e.stopPropagation()}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggle("children:" + w.id);
+                              }}
+                            >
+                              <Workflow className="size-2.5" />
+                              {row.childCount}
+                              <ChevronDown
+                                className={
+                                  "size-2.5 shrink-0 transition-transform motion-reduce:transition-none" +
+                                  (collapse["children:" + w.id] ? " -rotate-90" : "")
+                                }
+                              />
+                            </button>
+                          )}
+                          {slots.includes("links") &&
+                            w.linkedItems
+                              ?.filter((l) => !/review|pull|merge|^(pr|mr)$/i.test(l.type))
+                              .map((l) => (
+                                <small key={l.provider + (l.identifier || l.number)}>
+                                  {l.identifier || l.provider + " #" + l.number}
+                                </small>
+                              ))}
+                        </div>
+                        {slots.includes("comment") && w.comment && <div className="ws-comment">{w.comment}</div>}
+                      </div>
+                    </TooltipTrigger>
+                    <WorkspacePreview workspace={w} threads={row.threads} name={name} />
+                  </Tooltip>
+                  {w.isSleeping && <div className="ws-wake-actions" onPointerDown={e => e.stopPropagation()}>
+                    <button className="ws-wake" onClick={() => void wakeWorkspaces([w.id]).catch(reportError)}>{msg("Wake up")}</button>
+                    {!w.isMain && w.kind === "worktree" && <button onClick={() => openCleanup("archive", [w.id])}>{msg("Archive")}</button>}
+                  </div>}
+                  {permissions.get(w.id)?.map(item => (
+                    <SidebarPermission key={item.id} item={item} agentName={agents?.find(agent => agent.id === item.provider)?.name} />
+                  ))}
                   {slots.includes("chats") && row.threads.length > 0 && (
                     <div className="ws-chats">
                       {row.threads.map((thread) => (
@@ -831,6 +869,9 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
       }
     },
     [
+      permissions,
+      projectStates,
+      workspaceStates,
       language,
       agents,
       defaultProvider,
@@ -908,7 +949,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
       className="ws-sidebar flex min-h-0 flex-1 flex-col bg-worktree-sidebar text-worktree-sidebar-foreground"
       aria-label={msg("Workspace sidebar")}
     >
-      <SidebarNav />
+      <SidebarNav unread={unread} workspaceId={sessionWorkspaceId} />
       <header className="ws-heading">
         {activityOpen ? (
           <span className="ws-heading-title">{msg("Activity")}</span>
@@ -931,7 +972,6 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
             onClick={() => setSidebarBody((currentBody) => (currentBody === "activity" ? "workspaces" : "activity"))}
           >
             <Bell size={14} />
-            {unread > 0 && <span className="activity-count">{unread}</span>}
           </button>
         </Hint>
         {activityOpen ? (
@@ -1071,7 +1111,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
           <SidebarDragOverlay />
         </DndContext>
       )}
-      <SidebarToolbar reveal={reveal} revealUnavailable={revealUnavailable} />
+      <SidebarToolbar create={create} reveal={reveal} revealUnavailable={revealUnavailable} />
       {catalog[details] && (
         <EditWorkspaceDetails key={details} workspace={catalog[details]} close={() => setDetails("")} />
       )}

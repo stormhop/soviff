@@ -24,7 +24,7 @@
   @apply w-4.5 h-4.5;
 }
 .hk-window .ib {
-  @apply inline-grid place-items-center flex-none relative w-7 h-7 rounded-sm text-muted-foreground;
+  @apply inline-grid place-items-center flex-none relative size-[26px] rounded-md text-muted-foreground;
   transition:
     background 120ms,
     color 120ms;
@@ -37,10 +37,10 @@
 }
 .hk-window .ib.sm {
   @apply w-6 h-6;
-  border-radius: 5px;
+  border-radius: 6px;
 }
 .hk-window .btn {
-  @apply inline-flex items-center justify-center font-medium whitespace-nowrap flex-none gap-1.5 h-7 rounded-sm text-foreground bg-worktree-sidebar-accent;
+  @apply inline-flex items-center justify-center font-medium whitespace-nowrap flex-none gap-1.5 h-[26px] rounded-md border border-input text-foreground bg-card;
   padding: 0 10px;
   font-size: 0.75rem;
   transition:
@@ -52,6 +52,7 @@
   @apply bg-input;
 }
 .hk-window .btn.ghost {
+  border-color: transparent;
   @apply text-muted-foreground;
   background: transparent;
 }
@@ -60,20 +61,18 @@
 }
 .hk-window .btn.outline {
   background: transparent;
-  box-shadow: inset 0 0 0 1px var(--input);
 }
 .hk-window .btn.outline:hover {
   @apply bg-accent;
 }
 .hk-window .btn.primary {
-  @apply bg-primary text-primary-foreground;
+  @apply border-primary bg-primary text-primary-foreground;
 }
 .hk-window .btn.primary:hover {
   filter: brightness(1.08);
 }
 .hk-window .btn.accent {
-  @apply bg-callout-note;
-  color: #fff;
+  @apply border-primary bg-primary text-primary-foreground;
 }
 .hk-window .btn.accent:hover {
   filter: brightness(1.1);
@@ -91,7 +90,7 @@
   @apply h-6;
   padding: 0 8px;
   font-size: 0.75rem;
-  border-radius: 5px;
+  border-radius: 6px;
 }
 .hk-window .btn[disabled] {
   opacity: 0.4;
@@ -112,6 +111,7 @@
   font-size: 0.75rem;
 }
 .hk-window .num {
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 .hk-window .add {
@@ -124,12 +124,12 @@
   @apply inline-flex items-center whitespace-nowrap overflow-hidden h-5.5 text-muted-foreground bg-accent;
   gap: 5px;
   padding: 0 7px;
-  border-radius: 5px;
+  border-radius: 999px;
   font-size: 0.75rem;
   max-width: 100%;
 }
 .hk-window .chip.accent {
-  @apply text-accent bg-worktree-sidebar-accent;
+  @apply text-primary bg-accent;
 }
 .hk-window .chip.amber {
   @apply text-status-warning-foreground bg-status-warning-background;
@@ -162,7 +162,7 @@
   color: var(--shiki-light, inherit);
 }
 .hk-window .text-input {
-  @apply min-w-0 h-7.5 rounded-sm bg-chat-composer-surface;
+  @apply min-w-0 h-7.5 rounded-md bg-card;
   padding: 0 10px;
   border: 1px solid var(--input);
   outline: none;
@@ -181,7 +181,7 @@
 .hk-window .modal {
   @apply overflow-hidden w-140 bg-popover;
   max-width: calc(100% - 40px);
-  border-radius: 14px;
+  border-radius: 12px;
   box-shadow: var(--shadow-floating);
   animation: pop-in 180ms cubic-bezier(0.2, 0, 0, 1);
 }
@@ -216,6 +216,7 @@
 }
 .hk-window .diff-stat {
   @apply inline-flex whitespace-nowrap items-baseline gap-1;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 .hk-window .text-xs {

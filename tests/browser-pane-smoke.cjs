@@ -199,7 +199,7 @@ async function smoke() {
     await page.getByLabel("New tab", { exact: true }).click();
     await page
       .getByRole("group", { name: "New tab actions" })
-      .getByRole("button", { name: "New Browser Tab", exact: true })
+      .getByRole("menuitem", { name: "New Browser Tab", exact: true })
       .click();
     await frame.getByRole("heading", { name: "Workspace changes" }).waitFor();
     await pane.getByText("110%", { exact: true }).waitFor();

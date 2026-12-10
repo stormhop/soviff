@@ -142,6 +142,12 @@ describe("TabBar inline rename", () => {
     expect(action).toHaveBeenCalledWith("rename", tab, "Updated chat");
   });
 
+  it("splits the pane from the tab bar", () => {
+    const { action } = renderTabBar([makeChatTab()]);
+    fireEvent.click(screen.getByRole("button", { name: "Split right" }));
+    expect(action).toHaveBeenCalledWith("new-split");
+  });
+
   it("promotes preview tabs on double-click instead of renaming", () => {
     const previewTab = makeChatTab({
       id: "tab-file",

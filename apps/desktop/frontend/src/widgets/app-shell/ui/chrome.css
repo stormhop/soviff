@@ -148,9 +148,6 @@
 .workspace-titlebar + .col-side {
   padding-top: var(--app-header-height);
 }
-.workspace-titlebar .shell-titlebar {
-  box-shadow: inset 0 -1px 0 var(--border);
-}
 .titlebar-spacer {
   flex: 0 0 var(--workspace-titlebar-width);
 }

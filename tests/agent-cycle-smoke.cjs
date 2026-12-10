@@ -91,11 +91,11 @@ async function post(url, method, data) {
           border: style?.borderTopColor === "rgba(0, 0, 0, 0)" && style?.borderRightColor !== "rgba(0, 0, 0, 0)",
         };
       }));
-    for (const where of ["sidebar", "tab"]) {
-      const found = spinners.filter((spinner) => spinner.where === where);
-      assert.ok(found.length > 0, where + " spinner missing: " + JSON.stringify(spinners));
-      for (const spinner of found) assert.deepEqual([spinner.animation, spinner.border], ["agent-spinner-rotate", true], JSON.stringify(spinner));
-    }
+    const tabSpinners = spinners.filter(spinner => spinner.where === "tab");
+    assert.ok(tabSpinners.length > 0, "Tab spinner missing");
+    for (const spinner of tabSpinners) assert.deepEqual([spinner.animation, spinner.border], ["agent-spinner-rotate", true]);
+    const pulse = page.locator('[data-sidebar-chat] .ws-dot[data-state="working"]').first();
+    assert.equal(await pulse.evaluate(node => getComputedStyle(node).animationName), "ws-pulse");
     await page.screenshot({ path: path.join(out, "1-live-spinners.png"), clip: { x: 0, y: 0, width: 1280, height: 320 }, animations: "disabled" });
 
     await open("cyc-think");

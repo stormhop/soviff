@@ -9,7 +9,7 @@ const SidebarRow = memo(function SidebarRow({ row, render }: { row: Row; render:
 
 let savedAnchor: { key: string; offset: number } | undefined;
 
-const rowHeight = { workspace: 32, project: 36, "section-header": 40, empty: 24 };
+const rowHeight = { workspace: 32, project: 28, "section-header": 32, empty: 24 };
 
 function isStickyRow(row: Row) {
   return row.type === "section-header" || row.type === "project";

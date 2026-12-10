@@ -454,7 +454,7 @@ async function waitForServer(url, timeoutMs = 15000) {
     await page.getByRole("button", { name: "New tab", exact: true }).last().click();
     await page
       .getByRole("group", { name: "New tab actions" })
-      .getByRole("button", { name: "Open Markdown...", exact: true })
+      .getByRole("menuitem", { name: "Open Markdown...", exact: true })
       .click();
     const picker = page.getByRole("dialog", { name: "Open file" });
     const fileSearch = picker.getByPlaceholder("Search files", { exact: true });

@@ -183,7 +183,7 @@ async function smoke() {
       await page.getByRole("button", { name: "New tab", exact: true }).click();
       await page
         .getByRole("group", { name: "New tab actions" })
-        .getByRole("button", { name: "New Terminal", exact: true })
+        .getByRole("menuitem", { name: "New Terminal", exact: true })
         .click();
       await input.waitFor({ state: "attached" });
     }

@@ -4,7 +4,7 @@ import { memo } from "react";
 import { chatDisplayTitle } from "../../../entities/provider/model/types";
 import type { Thread } from "../../../entities/session/model/types";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
-import { AgentStateDot } from "../../../shared/ui/agent-state-dot";
+import { sidebarState, SidebarStatus } from "./SidebarStatus";
 import { openWorkspace } from "./WorkspaceMenu";
 
 function shortModel(model: string) {
@@ -39,13 +39,13 @@ export const ChatRow = memo(function ChatRow({
       type="button"
       data-sidebar-chat={thread.id}
       className={
-        "ws-chat flex h-6 w-full min-w-0 items-center gap-1 rounded-md px-1 text-[11px] leading-none text-muted-foreground hover:bg-worktree-sidebar-accent/55" +
+        "ws-chat flex h-6 w-full min-w-0 items-center gap-1.5 rounded-md px-1 text-xs leading-none text-muted-foreground hover:bg-worktree-sidebar-accent/55" +
         (current ? " bg-worktree-sidebar-accent" : "")
       }
       aria-current={current || undefined}
       onClick={() => openWorkspace(thread.workspaceId!, thread.id)}
     >
-      <AgentStateDot status={thread.status} />
+      <SidebarStatus state={sidebarState(thread.status, thread.unread)} />
       <AgentIcon agent={agentName?.toLowerCase().includes("antigravity") ? "antigravity" : provider} className="size-3.5 shrink-0" />
       <span className="min-w-0 flex-1 truncate text-left">
         {chatDisplayTitle(thread.title, agentName, provider)}

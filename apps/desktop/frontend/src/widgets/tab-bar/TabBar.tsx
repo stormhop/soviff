@@ -3,7 +3,7 @@ import { chatDisplayTitle } from "../../entities/provider/model/types";
 import { DockToggle, TitlebarSpacer } from "../app-shell/ui/ShellChrome";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { AgentIcon } from "../../shared/ui/agent-icon";
-import { AgentStateDot } from "../../shared/ui/agent-state-dot";
+import { agentState, AgentStateDot } from "../../shared/ui/agent-state-dot";
 import { Input } from "../../shared/ui/input";
 import { dirtyTabPaths, useDirty } from "../editor/buffers";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -102,26 +102,26 @@ function TabButton({
   const providerIcon = providerAgent?.name.toLowerCase().includes("antigravity") ? "antigravity" : provider;
   const Icon = tabIcons[tab.contentType],
     label = tab.customLabel ?? (thread ? chatDisplayTitle(thread.title, providerAgent?.name, provider) : tab.generatedLabel ?? defaultTabLabel(tab));
+  const unread = !!thread?.unread && !active;
+  const unreadDone = unread && agentState(thread.status) === "done";
   const leading = tab.contentType === "agent-session" ? (
     <>
-      <AgentStateDot status={thread?.status ?? "idle"} size="md" />
+      {!unreadDone && <AgentStateDot status={thread?.status ?? "idle"} />}
       <AgentIcon agent={providerIcon} />
     </>
-  ) : tab.contentType === "terminal" ? (
-    <span aria-hidden="true" className="font-mono">$</span>
-  ) : <Icon size={14} />;
+  ) : <Icon size={13} />;
   const contents = (
     <>
       {leading}
       <span className="tab-name">{label}</span>
-      {dirty && <span aria-label={msg("Unsaved changes")}>●</span>}
-      {tab.color && <i style={{ background: tab.color }} />}
-      {thread?.unread && !active && <span aria-label={msg("Unread")}>•</span>}
-      {tab.isPinned && <span aria-label={msg("Pinned")}>•</span>}
+      {tab.color && <i className="tab-color" style={{ background: tab.color }} />}
+      {unread && <span className="tab-unread" data-done={unreadDone} role="img" aria-label={msg("Unread")} />}
+      {tab.isPinned && <Pin className="tab-pin" size={11} role="img" aria-label={msg("Pinned")} />}
     </>
   );
   const drag = useDraggable({ id: tab.id, data: { group: tab.groupId, contents } });
   const [rename, setRename] = useState<string | null>(null);
+  const clickedPreview = useRef(false);
   const renameInitial = useRef("");
   const renameCommitted = useRef(false);
   const renameRaf = useRef<number | null>(null);
@@ -176,6 +176,7 @@ function TabButton({
           data-kind={tab.contentType}
           data-before={drop.isOver && !drag.isDragging}
           data-active={active}
+          data-pinned={!!tab.isPinned}
           data-preview={!!tab.isPreview}
           data-renaming={rename !== null}
           style={{ opacity: drag.isDragging ? 0.5 : 1 }}
@@ -222,11 +223,14 @@ function TabButton({
                 role="tab"
                 aria-label={label}
                 aria-selected={active}
-                onClick={() => action("select", tab)}
+                onClick={event => {
+                  if (event.detail === 1) clickedPreview.current = !!tab.isPreview;
+                  action("select", tab);
+                }}
                 onDoubleClick={event => {
                   event.stopPropagation();
                   if (tab.isPreview) action("promote", tab);
-                  else openRename();
+                  else if (!clickedPreview.current) openRename();
                 }}
               >
                 {contents}
@@ -236,32 +240,16 @@ function TabButton({
                 aria-label={msg("Close ") + label}
                 onClick={() => action("close", tab)}
               >
-                <X size={12} />
+                {dirty && <span className="tab-dirty" role="img" aria-label={msg("Unsaved changes")} />}
+                <X size={11} />
               </button>
             </>
           )}
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent onCloseAutoFocus={event => { if (rename !== null) event.preventDefault(); }}>
-        {thread && agents.some(a=>a.id!==provider) && <ContextMenuSub><ContextMenuSubTrigger>{msg("Hand off to agent")}</ContextMenuSubTrigger>
-          <ContextMenuSubContent>{agents.filter(a=>a.id!==provider).map(a=><ContextMenuItem key={a.id} onSelect={()=>action("handoff",tab,a.id)}>{a.name}</ContextMenuItem>)}</ContextMenuSubContent>
-        </ContextMenuSub>}
-        {item(tab.isPinned ? "Unpin" : "Pin", "pin", Pin)}
-        {item("Duplicate", "duplicate", Copy)}
-        {canSplit && item("Split right", "horizontal", Columns2)}
-        {canSplit && item("Split down", "vertical", Rows2)}
-        {groups.length > 1 && <ContextMenuSub>
-          <ContextMenuSubTrigger>{msg("Move to…")}</ContextMenuSubTrigger>
-          <ContextMenuSubContent>{groups.map((group, i) => group.id !== tab.groupId &&
-            <ContextMenuItem key={group.id} onSelect={() => action("move", tab, group.id)}>{msg("Pane ")}{i + 1}</ContextMenuItem>)}</ContextMenuSubContent>
-        </ContextMenuSub>}
-        <ContextMenuSeparator />
-        {item("Close", "close")}
-        {item("Close Others", "close-others", CopyX)}
-        {thread && item("Archive chat", "archive", Archive)}
-        {thread && !thread.worktree && item("Delete chat…", "delete", Trash2, "destructive")}
-        <ContextMenuSeparator />
         {item("Change Title", "rename", Pencil)}
+        {item(tab.isPinned ? "Unpin" : "Pin", "pin", Pin)}
         <div className="px-2.5 py-1.5">
           <div className="mb-1.5 text-2xs font-semibold text-muted-foreground">{msg("Tab Color")}</div>
           <div className="flex flex-wrap gap-2">{Object.entries(colors).map(([name, value]) => (
@@ -272,6 +260,23 @@ function TabButton({
               {!value && <span className="absolute block h-px w-3 rotate-45 bg-muted-foreground/80" />}
             </ContextMenuItem>))}</div>
         </div>
+        <ContextMenuSeparator />
+        {item("Duplicate", "duplicate", Copy)}
+        {canSplit && item("Split right", "horizontal", Columns2)}
+        {canSplit && item("Split down", "vertical", Rows2)}
+        {groups.length > 1 && <ContextMenuSub>
+          <ContextMenuSubTrigger>{msg("Move to…")}</ContextMenuSubTrigger>
+          <ContextMenuSubContent>{groups.map((group, i) => group.id !== tab.groupId &&
+            <ContextMenuItem key={group.id} onSelect={() => action("move", tab, group.id)}>{msg("Pane ")}{i + 1}</ContextMenuItem>)}</ContextMenuSubContent>
+        </ContextMenuSub>}
+        {thread && agents.some(a=>a.id!==provider) && <ContextMenuSub><ContextMenuSubTrigger>{msg("Hand off to agent")}</ContextMenuSubTrigger>
+          <ContextMenuSubContent>{agents.filter(a=>a.id!==provider).map(a=><ContextMenuItem key={a.id} onSelect={()=>action("handoff",tab,a.id)}>{a.name}</ContextMenuItem>)}</ContextMenuSubContent>
+        </ContextMenuSub>}
+        <ContextMenuSeparator />
+        {item("Close", "close")}
+        {item("Close Others", "close-others", CopyX)}
+        {thread && item("Archive chat", "archive", Archive)}
+        {thread && !thread.worktree && item("Delete chat…", "delete", Trash2, "destructive")}
         {tab.contentType === "editor" && (
           <>
             {item("Copy Path", "path", Copy)}
@@ -304,7 +309,15 @@ export function TabBar({
     [overflow, setOverflow] = useState(false);
   const drop = useDroppable({ id: "strip:" + group.id });
   useEffect(() => {
-    strip.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({block: "nearest", inline: "nearest"});
+    const el = strip.current;
+    if (!el) return;
+    const revealActive = () => {
+      el.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    };
+    revealActive();
+    const observer = new ResizeObserver(revealActive);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [group.activeTabId]);
   useEffect(() => {
     const el = strip.current;
@@ -374,6 +387,11 @@ export function TabBar({
             {createMenu}
           </DropdownMenuContent>
         </DropdownMenu>
+      )}
+      {!hideActions && canSplit && (
+        <button className="tab-split" aria-label={msg("Split right")} onClick={() => action("new-split")}>
+          <Columns2 size={14} />
+        </button>
       )}
       {!hideActions && (
         <DropdownMenu modal={false}>

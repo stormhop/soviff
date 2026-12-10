@@ -25,7 +25,6 @@ import {
   DropdownMenuSubTrigger,
   useDropdownMenuClose,
 } from "../../shared/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../../shared/ui/tooltip";
 import {
   isAntigravity,
   providerDisplayName,
@@ -471,31 +470,20 @@ export function NewTabMenu(props: NewTabMenuActions) {
         </div>
       ) : (
         <>
-          <div role="group" aria-label={msg("New tab actions")} className="flex items-center gap-0.5 px-1 pt-1.5 pb-1">
+          {agentItems}
+          {props.agents.length > 0 && <DropdownMenuSeparator />}
+          <div role="group" aria-label={msg("New tab actions")}>
             {icons.map((item) => {
               const keys = formatKeys(getCommandShortcut(item.command) ?? []);
               return (
-                <Tooltip key={item.id}>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label={item.label}
-                      className="grid size-8 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:outline-none"
-                      onClick={() => run(item.run)}
-                    >
-                      <item.icon className="size-4" />
-                    </button>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom" sideOffset={6}>
-                    {item.label}
-                    {keys ? <span className="ml-1.5 text-muted-foreground">{keys}</span> : null}
-                  </TooltipContent>
-                </Tooltip>
+                <DropdownMenuItem key={item.id} aria-label={item.label} onSelect={item.run}>
+                  <item.icon />
+                  <span>{item.label}</span>
+                  {keys && <kbd className="ml-auto rounded border px-1 font-mono text-2xs text-muted-foreground">{keys}</kbd>}
+                </DropdownMenuItem>
               );
             })}
           </div>
-          {props.agents.length > 0 && <DropdownMenuSeparator />}
-          {agentItems}
           {props.extra}
         </>
       )}
