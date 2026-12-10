@@ -94,10 +94,10 @@
   font-size: var(--text-2xs);
 }
 .ws-scroll {
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   flex: 1;
   min-height: 0;
-  overscroll-behavior-x: contain;
   scrollbar-width: thin;
 }
 .ws-sticky {

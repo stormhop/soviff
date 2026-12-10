@@ -57,14 +57,13 @@ async function smoke() {
     await nav.getByRole("button", { name: "Search", exact: true }).click();
     await page.getByRole("dialog", {name:"Jump to..."}).waitFor();
     await page.keyboard.press("Escape");
+    assert.equal(await nav.getByRole("button", { name: "Automations" }).count(), 0);
     await nav.getByRole("button", { name: "Tasks" }).click();
     await page.waitForURL(/screen=tasks/);
-    await nav.getByRole("button", { name: "Automations" }).click();
-    await page.waitForURL(/screen=automations/);
     await page.getByRole("button", {name:"Go back"}).click();
-    await page.waitForURL(/screen=tasks/);
+    await page.waitForURL(/screen=workspaces/);
     await page.getByRole("button", {name:"Go forward"}).click();
-    await page.waitForURL(/screen=automations/);
+    await page.waitForURL(/screen=tasks/);
     await side.getByRole("button", { name: "Settings", exact: true }).click();
     await page.waitForURL(/screen=settings/);
     const settingsTitlebar = page.locator(".shell-page-title");

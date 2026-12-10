@@ -1,6 +1,5 @@
 import { msg } from "../../../shared/i18n/use-translate";
 import {
-  CalendarClock,
   CircleHelp,
   Crosshair,
   ExternalLink,
@@ -99,7 +98,6 @@ function MilestoneRing({ completed, total }: { completed: number; total: number 
 export function SidebarNav() {
   const screen = useRouterStore((s) => s.route.screen);
   const navigate = useRouterStore((s) => s.navigate);
-  const automations = useSettingsStore((s) => s.settings.showAutomations);
   const style =
     "group flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] font-medium tracking-tight text-worktree-sidebar-foreground/60 hover:bg-worktree-sidebar-foreground/8 aria-[current=page]:bg-worktree-sidebar-accent aria-[current=page]:text-worktree-sidebar-foreground";
   return (
@@ -124,14 +122,6 @@ export function SidebarNav() {
         onClick={() => navigate({ screen: "tasks" })}
       >
         <List size={16} />{msg("Tasks")}</button>
-      {automations && (
-        <button
-          className={style}
-          aria-current={screen === "automations" ? "page" : undefined}
-          onClick={() => navigate({ screen: "automations" })}
-        >
-          <CalendarClock size={16} />{msg("Automations")}</button>
-      )}
     </nav>
   );
 }

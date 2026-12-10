@@ -34,7 +34,7 @@ export function JiraIssueBoard({
   );
 
   return (
-    <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-4 py-3">
+    <div className="scrollbar-sleek min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-4 py-3 [scrollbar-gutter:auto]">
       <div className="flex h-full items-start gap-3">
         {columns.map((col) => {
           const tone = jiraStatusTone({
@@ -93,7 +93,7 @@ export function JiraIssueBoard({
                           variant="ghost"
                           size="sm"
                           className="size-5 p-0 opacity-0 transition-opacity group-hover:opacity-100"
-                          title={msg("Start workspace")}
+                          aria-label={msg("Start workspace")}
                           onClick={(e) => {
                             e.stopPropagation();
                             onStartWorkspace(issue);

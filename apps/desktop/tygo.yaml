@@ -9,9 +9,3 @@ packages:
     type_mappings:
       time.Time: "string"
       json.RawMessage: "unknown"
-  - path: "github.com/stormhop/hunklo/apps/desktop/internal/automations"
-    output_path: "frontend/src/entities/automation/model/generated-automations.ts"
-    include_files:
-      - "types.go"
-    type_mappings:
-      time.Time: "string"

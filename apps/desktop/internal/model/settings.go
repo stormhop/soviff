@@ -147,7 +147,6 @@ type GlobalSettings struct {
 	ChatLinkClickBehavior               string             `json:"chatLinkClickBehavior"`
 	BrowserRouting                      string             `json:"browserRouting"`
 	BrowserLabels                       bool               `json:"browserLabels"`
-	ShowAutomations                     bool               `json:"showAutomations"`
 	AgentDashboard                      bool               `json:"agentDashboard"`
 	DashboardShowIdle                   bool               `json:"dashboardShowIdle"`
 	NotificationSound                   string             `json:"notificationSound"`
@@ -297,7 +296,6 @@ func DefaultGlobalSettings() GlobalSettings {
 		NotifyBell:           true,
 		NotifyChecks:         true,
 		HostedReview:         ReviewPreferences{Sources: map[string]bool{}, Template: true, JiraCasing: "uppercase"},
-		ShowAutomations:      true,
 		BrowserZoom:          100, BrowserRouting: "hunklo", ChatLinkClickBehavior: "actions", TerminalMiddleClickBehavior: "open", BrowserLabels: true,
 		AgentDashboard:     true,
 		DashboardShowIdle:  false,

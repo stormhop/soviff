@@ -47,7 +47,7 @@ export function WorkspaceSourceTabs({
   change: (source: string) => void;
 }) {
   return (
-    <div className="scrollbar-sleek flex min-w-0 items-center gap-2 overflow-x-auto overflow-y-hidden border-b border-border/40">
+    <div className="scrollbar-none flex min-w-0 items-center gap-2 overflow-x-auto overflow-y-hidden border-b border-border/40">
       <Tabs
         value={active}
         onValueChange={change}

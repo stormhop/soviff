@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -384,5 +385,177 @@ func TestNetworkGitExtraEnvRespectsCoreSSHCommand(t *testing.T) {
 	run(t, dir, "config", "core.sshCommand", "ssh -i ~/.ssh/custom")
 	if got := networkGitExtraEnv(ctx, dir); len(got) != 0 {
 		t.Fatalf("configured core.sshCommand should not be overridden, got %v", got)
+	}
+}
+
+func TestCommitHookStdoutAndCommitMsgFailure(t *testing.T) {
+	t.Parallel()
+	dir := repo(t)
+	write(t, dir, "hooked.txt", "changed\n")
+	run(t, dir, "add", "hooked.txt")
+	beforeHead := run(t, dir, "rev-parse", "HEAD")
+	var s publishState
+	if code, msg := publishRequest(t, &API{}, "state", Query{Repo: dir}, &s); code != 200 {
+		t.Fatalf("state: %d %s", code, msg)
+	}
+
+	preCommit := filepath.Join(dir, ".git", "hooks", "pre-commit")
+	if err := os.WriteFile(preCommit, []byte("#!/bin/sh\necho 'Stdout lint failure line 1'\necho 'Stdout lint failure line 2'\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	req := Request{Query: Query{Repo: dir}, GitAction: guardedAction(s)}
+	req.Message = "Trigger stdout hook"
+	var errResp map[string]string
+	code, body := publishRequest(t, &API{}, "commit", req, nil)
+	_ = json.Unmarshal([]byte(body), &errResp)
+	if code != 400 || errResp["code"] != "git_hook_failed" || !strings.Contains(errResp["error"], "Stdout lint failure line 1") || !strings.Contains(errResp["error"], "Stdout lint failure line 2") {
+		t.Fatalf("unexpected pre-commit failure: code=%d body=%s", code, body)
+	}
+	if got := run(t, dir, "rev-parse", "HEAD"); got != beforeHead {
+		t.Fatalf("HEAD changed after failed hook: %s", got)
+	}
+	if err := os.Remove(preCommit); err != nil {
+		t.Fatal(err)
+	}
+
+	commitMsg := filepath.Join(dir, ".git", "hooks", "commit-msg")
+	if err := os.WriteFile(commitMsg, []byte("#!/bin/sh\necho 'Invalid commit-msg subject' >&2\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	errResp = nil
+	code, body = publishRequest(t, &API{}, "commit", req, nil)
+	_ = json.Unmarshal([]byte(body), &errResp)
+	if code != 400 || errResp["code"] != "git_hook_failed" || !strings.Contains(errResp["error"], "Invalid commit-msg subject") {
+		t.Fatalf("unexpected commit-msg failure: code=%d body=%s", code, body)
+	}
+}
+
+func TestAmendWithoutMessageUsesNoEdit(t *testing.T) {
+	t.Parallel()
+	dir := repo(t)
+	origMsg := run(t, dir, "log", "-1", "--format=%B")
+	write(t, dir, "extra.txt", "amended\n")
+	run(t, dir, "add", "extra.txt")
+	var s publishState
+	if code, msg := publishRequest(t, &API{}, "state", Query{Repo: dir}, &s); code != 200 {
+		t.Fatalf("state: %d %s", code, msg)
+	}
+	req := Request{Query: Query{Repo: dir}, GitAction: guardedAction(s)}
+	req.Amend = true
+	req.Message = ""
+	if code, msg := publishRequest(t, &API{}, "commit", req, nil); code != 200 {
+		t.Fatalf("amend without message failed: %d %s", code, msg)
+	}
+	if got := run(t, dir, "log", "-1", "--format=%B"); got != origMsg {
+		t.Fatalf("amended message = %q, want %q", got, origMsg)
+	}
+	if got := run(t, dir, "show", "HEAD:extra.txt"); got != "amended" {
+		t.Fatalf("amended file missing: %q", got)
+	}
+}
+
+func TestIndexLockCodeAndBrokenRemoteState(t *testing.T) {
+	t.Parallel()
+	dir := repo(t)
+	write(t, dir, "one.txt", "one\n")
+	run(t, dir, "add", "one.txt")
+	run(t, dir, "config", "remote.broken.url", "")
+
+	var s publishState
+	if code, msg := publishRequest(t, &API{}, "state", Query{Repo: dir}, &s); code != 200 {
+		t.Fatalf("state with broken remote failed: %d %s", code, msg)
+	}
+	if urls, ok := s.RemoteURLs["broken"]; !ok || len(urls) != 0 {
+		t.Fatalf("expected empty URL list for broken remote, got %+v", s.RemoteURLs)
+	}
+
+	lock := filepath.Join(dir, ".git", "index.lock")
+	if err := os.WriteFile(lock, []byte("locked"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	req := Request{Query: Query{Repo: dir}, GitAction: guardedAction(s)}
+	req.Message = "Blocked by lock"
+	code, body := publishRequest(t, &API{}, "commit", req, nil)
+	var errResp map[string]string
+	_ = json.Unmarshal([]byte(body), &errResp)
+	if code != 400 || errResp["code"] != "git_index_locked" || !strings.Contains(errResp["error"], "index.lock") {
+		t.Fatalf("expected git_index_locked, got code=%d body=%s", code, body)
+	}
+}
+
+func TestMissingIdentityCodeAndRemoteHookPushRejection(t *testing.T) {
+	t.Parallel()
+	dir := repo(t)
+	bare := t.TempDir()
+	run(t, bare, "init", "--bare", "-b", "main")
+	run(t, dir, "remote", "add", "origin", bare)
+	hook := filepath.Join(bare, "hooks", "pre-receive")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho 'Protected branch main requires PR' >&2\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	var s publishState
+	if code, msg := publishRequest(t, &API{}, "state", Query{Repo: dir}, &s); code != 200 {
+		t.Fatalf("state: %d %s", code, msg)
+	}
+	pushReq := Request{Query: Query{Repo: dir}, GitAction: guardedAction(s)}
+	pushReq.Remote = "origin"
+	pushReq.Destination = "main"
+	pushReq.ExpectedRemoteURLs = s.RemoteURLs["origin"]
+	code, body := publishRequest(t, &API{}, "push", pushReq, nil)
+	var errResp map[string]string
+	_ = json.Unmarshal([]byte(body), &errResp)
+	if code != 400 || errResp["code"] != "git_push_remote_rejected" || !strings.Contains(errResp["error"], "Protected branch main requires PR") {
+		t.Fatalf("expected git_push_remote_rejected, got code=%d body=%s", code, body)
+	}
+}
+
+func TestMissingIdentityReturnsErrorCode(t *testing.T) {
+	dir := t.TempDir()
+	globalConfig := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(globalConfig, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", globalConfig)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	run(t, dir, "init", "-b", "main")
+	run(t, dir, "config", "user.useConfigOnly", "true")
+	write(t, dir, "first.txt", "first\n")
+	run(t, dir, "add", "first.txt")
+	var s publishState
+	if code, msg := publishRequest(t, &API{}, "state", Query{Repo: dir}, &s); code != 200 {
+		t.Fatalf("state: %d %s", code, msg)
+	}
+	req := Request{Query: Query{Repo: dir}, GitAction: guardedAction(s)}
+	req.Message = "First"
+	code, body := publishRequest(t, &API{}, "commit", req, nil)
+	var errResp map[string]string
+	_ = json.Unmarshal([]byte(body), &errResp)
+	if code != 400 || errResp["code"] != "git_identity_required" {
+		t.Fatalf("expected git_identity_required, got code=%d body=%s", code, body)
+	}
+}
+
+func TestFriendlyRemoteErrorClassificationAndRedaction(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		raw      string
+		wantCode string
+		noSecret string
+	}{
+		{"fatal: could not read Username for 'https://user:secret_token@github.com': terminal prompts disabled", "git_push_auth", "secret_token"},
+		{"remote: Invalid username or token.\nfatal: Authentication failed for 'https://alice:topsecret@example.com/repo.git/'", "git_push_auth", "topsecret"},
+		{"git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.", "git_push_auth", ""},
+		{"To https://example.com/repo.git\n ! [rejected] main -> main (non-fast-forward)\nerror: failed to push some refs", "git_push_rejected", ""},
+		{"fatal: Could not resolve host: offline.example.invalid", "git_remote_unreachable", ""},
+		{"CONFLICT (content): Merge conflict in app.ts\nAutomatic merge failed; fix conflicts and then commit the result.", "git_conflict", ""},
+	}
+	for _, tc := range cases {
+		got := friendlyRemoteError(errors.New(tc.raw))
+		if errorCode(got) != tc.wantCode {
+			t.Fatalf("friendlyRemoteError(%q) code = %q, want %q", tc.raw, errorCode(got), tc.wantCode)
+		}
+		if tc.noSecret != "" && strings.Contains(got.Error(), tc.noSecret) {
+			t.Fatalf("credential leaked in %q", got.Error())
+		}
 	}
 }

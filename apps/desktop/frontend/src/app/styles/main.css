@@ -276,6 +276,7 @@
 @utility scrollbar-none {
   -ms-overflow-style: none;
   scrollbar-width: none;
+  scrollbar-gutter: auto;
 
   &::-webkit-scrollbar {
     width: 0;

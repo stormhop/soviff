@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/stormhop/hunklo/apps/desktop/internal/automations"
 	"github.com/stormhop/hunklo/apps/desktop/internal/browser"
 	"github.com/stormhop/hunklo/apps/desktop/internal/github"
 	"github.com/stormhop/hunklo/apps/desktop/internal/gitlab"
@@ -58,30 +57,29 @@ type API struct {
 }
 
 type Request struct {
-	ImportIntoCurrent bool                   `json:"importIntoCurrent"`
-	Days              int                    `json:"days"`
-	Automation        automations.Automation `json:"automation"`
-	FileSearch        fileSearchOptions      `json:"fileSearch"`
-	Paths             []string               `json:"paths"`
-	ForceRemoval      bool                   `json:"forceRemoval"`
-	WithChildren      bool                   `json:"withChildren"`
-	SkipHook          bool                   `json:"skipHook"`
-	SkipUntrusted     bool                   `json:"skipUntrustedArchive"`
-	ArchiveHashes     []string               `json:"archiveHashes"`
-	TrustArchive      bool                   `json:"trustArchive"`
-	Draft             bool                   `json:"draft"`
-	Account           tracker.Account        `json:"account"`
-	Jira              json.RawMessage        `json:"jira"`
-	TrackerFields     map[string]any         `json:"trackerFields"`
-	Comment           store.DiffComment      `json:"comment"`
-	QuickCommand      store.QuickCommand     `json:"quickCommand"`
-	ExpectedMtime     string                 `json:"expectedMtime"`
-	Content           string                 `json:"content"`
-	EntityID          string                 `json:"entityId"`
-	Offset            int                    `json:"offset"`
-	Dir               string                 `json:"dir"`
-	Layout            json.RawMessage        `json:"layout"`
-	Name              string                 `json:"name"`
+	ImportIntoCurrent bool               `json:"importIntoCurrent"`
+	Days              int                `json:"days"`
+	FileSearch        fileSearchOptions  `json:"fileSearch"`
+	Paths             []string           `json:"paths"`
+	ForceRemoval      bool               `json:"forceRemoval"`
+	WithChildren      bool               `json:"withChildren"`
+	SkipHook          bool               `json:"skipHook"`
+	SkipUntrusted     bool               `json:"skipUntrustedArchive"`
+	ArchiveHashes     []string           `json:"archiveHashes"`
+	TrustArchive      bool               `json:"trustArchive"`
+	Draft             bool               `json:"draft"`
+	Account           tracker.Account    `json:"account"`
+	Jira              json.RawMessage    `json:"jira"`
+	TrackerFields     map[string]any     `json:"trackerFields"`
+	Comment           store.DiffComment  `json:"comment"`
+	QuickCommand      store.QuickCommand `json:"quickCommand"`
+	ExpectedMtime     string             `json:"expectedMtime"`
+	Content           string             `json:"content"`
+	EntityID          string             `json:"entityId"`
+	Offset            int                `json:"offset"`
+	Dir               string             `json:"dir"`
+	Layout            json.RawMessage    `json:"layout"`
+	Name              string             `json:"name"`
 	Source            struct {
 		Kind  string `json:"kind"`
 		Value string `json:"value"`
@@ -266,8 +264,6 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else {
 			result, err = a.hostedRoute(r.Context(), route, req)
 		}
-	case "automations/list", "automations/get", "automations/create", "automations/update", "automations/delete", "automations/pause", "automations/resume", "automations/run-now", "automations/runs":
-		result, err = a.Harness.automationRoute(strings.TrimPrefix(route, "automations/"), req)
 	case "activity/unread":
 		result, err = a.Harness.DB().UnreadActivity()
 	case "activity/list":
@@ -726,6 +722,9 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		body := map[string]string{"error": err.Error()}
 		if errors.Is(err, errEditorConflict) {
 			code = http.StatusConflict
+		}
+		if errCode := errorCode(err); errCode != "" {
+			body["code"] = errCode
 		}
 		if errors.Is(err, errAgentFolderTrustRequired) {
 			body["code"] = "agent_folder_trust_required"

@@ -80,7 +80,6 @@ export function refreshActivity(type?: string) {
   if (!type || type === "orchestration.updated") { pending.add("orchestration"); pending.add("dashboard"); }
   if (type && /^(thread\.status|turn\.|approval\.)/.test(type)) pending.add("orchestration");
   else if (type && /^(item\.started|item\.completed|usage\.updated)/.test(type)) scheduleDockRefresh();
-  if (!type || type.startsWith("automation.")) pending.add("automations");
   if (
     !type ||
     type.startsWith("activity.") ||

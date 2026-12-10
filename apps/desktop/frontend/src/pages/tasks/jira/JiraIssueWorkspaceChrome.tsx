@@ -125,7 +125,7 @@ export function JiraIssueMetadataBar({
             {pendingField === "priority" ? <LoaderCircle className="ml-1 inline size-3 animate-spin" /> : null}
           </button>
         </PopoverTrigger>
-        <PopoverContent className="scrollbar-sleek w-48 p-1 max-h-[min(15rem,var(--radix-popover-content-available-height,15rem))] overflow-x-hidden overflow-y-auto overscroll-contain" align="start" wheelScroll>
+        <PopoverContent className="scrollbar-sleek w-48 p-1 max-h-[min(15rem,var(--radix-popover-content-available-height,15rem))] overflow-x-hidden overflow-y-auto overscroll-none" align="start" wheelScroll>
           <button
             type="button"
             onClick={() => choosePriority(null)}
@@ -403,7 +403,7 @@ function JiraIssueAssigneeControl({
               {loading ? <LoaderCircle className="size-3 shrink-0 animate-spin" /> : null}
             </button>
           </PopoverTrigger>
-          <PopoverContent className="scrollbar-sleek w-64 p-1 max-h-[min(15rem,var(--radix-popover-content-available-height,15rem))] overflow-x-hidden overflow-y-auto overscroll-contain" align="start" wheelScroll>
+          <PopoverContent className="scrollbar-sleek w-64 p-1 max-h-[min(15rem,var(--radix-popover-content-available-height,15rem))] overflow-x-hidden overflow-y-auto overscroll-none" align="start" wheelScroll>
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}

@@ -448,25 +448,33 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
             end={
               <>
                 <Popover open={favouritesOpen} onOpenChange={setFavouritesOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      variant={favouriteFilterId ? "secondary" : "outline"}
-                      size="toolbar"
-                      className="max-w-44"
-                    >
-                      <Star
-                        className={cn(
-                          "size-3.5 shrink-0",
-                          favouriteFilterId && "fill-current text-amber-500",
-                        )}
-                      />
-                      <span className="truncate">
-                        {activeFavouriteFilter
-                          ? activeFavouriteFilter.name
-                          : msg("Jira favourites")}
-                      </span>
-                    </Button>
-                  </PopoverTrigger>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant={favouriteFilterId ? "secondary" : "outline"}
+                          size="toolbar"
+                          aria-label={activeFavouriteFilter ? activeFavouriteFilter.name : msg("Jira favourites")}
+                          className="max-w-44"
+                        >
+                          <Star
+                            className={cn(
+                              "size-3.5 shrink-0",
+                              favouriteFilterId && "fill-current text-amber-500",
+                            )}
+                          />
+                          <span className="truncate @max-[78rem]/rail-page:hidden">
+                            {activeFavouriteFilter
+                              ? activeFavouriteFilter.name
+                              : msg("Jira favourites")}
+                          </span>
+                        </Button>
+                      </PopoverTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={6}>
+                      {activeFavouriteFilter ? activeFavouriteFilter.name : msg("Jira favourites")}
+                    </TooltipContent>
+                  </Tooltip>
                   <PopoverContent align="end" className="w-[240px] p-1">
                     {favouriteFilterId ? (
                       <button
@@ -518,17 +526,32 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
                 </Popover>
 
                 <Popover open={savedOpen} onOpenChange={setSavedOpen}>
-                  <PopoverTrigger asChild>
-                    <Button variant="outline" size="toolbar">
-                      <ListFilter className="size-3.5 shrink-0" />
-                      <span>{msg("Saved filters")}</span>
-                      {savedPresets.length > 0 ? (
-                        <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-muted px-1 text-3xs font-semibold tabular-nums text-foreground">
-                          {savedPresets.length}
-                        </span>
-                      ) : null}
-                    </Button>
-                  </PopoverTrigger>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="outline"
+                          size="toolbar"
+                          aria-label={
+                            savedPresets.length > 0
+                              ? `${msg("Saved filters")} (${savedPresets.length})`
+                              : msg("Saved filters")
+                          }
+                        >
+                          <ListFilter className="size-3.5 shrink-0" />
+                          <span className="@max-[78rem]/rail-page:hidden">{msg("Saved filters")}</span>
+                          {savedPresets.length > 0 ? (
+                            <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-muted px-1 text-3xs font-semibold tabular-nums text-foreground">
+                              {savedPresets.length}
+                            </span>
+                          ) : null}
+                        </Button>
+                      </PopoverTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={6}>
+                      {msg("Saved filters")}
+                    </TooltipContent>
+                  </Tooltip>
                   <PopoverContent align="end" className="w-[260px] p-2">
                     <form onSubmit={handleSavePreset} className="mb-2 flex items-center gap-1.5">
                       <input
@@ -726,7 +749,13 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
                 </div>
               </div>
 
-              <RailPageScroll className="min-h-0 flex-1 overflow-auto scrollbar-sleek">
+              <RailPageScroll
+                className={
+                  viewMode === "board"
+                    ? "flex min-h-0 flex-1 flex-col overflow-hidden"
+                    : "min-h-0 flex-1 overflow-auto scrollbar-sleek"
+                }
+              >
                 {viewMode === "list" ? (
                   <JiraIssueSortHeader
                     columns={visibleColumnDefs}

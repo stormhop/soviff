@@ -37,7 +37,7 @@ function stripAnsi(text: string): string {
 function NotebookCellOutput({ output }: { output: NotebookOutput }) {
   if (output.output_type === "stream") {
     return (
-      <pre className="overflow-x-auto rounded bg-muted/40 px-3 py-2 font-mono text-xs whitespace-pre-wrap">
+      <pre className="overflow-x-auto overflow-y-hidden [scrollbar-gutter:auto] rounded bg-muted/40 px-3 py-2 font-mono text-xs whitespace-pre-wrap">
         {joinLines(output.text)}
       </pre>
     );
@@ -47,7 +47,7 @@ function NotebookCellOutput({ output }: { output: NotebookOutput }) {
       ? stripAnsi(output.traceback.join("\n"))
       : `${output.ename || "Error"}: ${output.evalue || ""}`;
     return (
-      <pre className="overflow-x-auto rounded border border-destructive/30 bg-destructive/10 px-3 py-2 font-mono text-xs text-destructive whitespace-pre-wrap">
+      <pre className="overflow-x-auto overflow-y-hidden [scrollbar-gutter:auto] rounded border border-destructive/30 bg-destructive/10 px-3 py-2 font-mono text-xs text-destructive whitespace-pre-wrap">
         {trace}
       </pre>
     );
@@ -68,7 +68,7 @@ function NotebookCellOutput({ output }: { output: NotebookOutput }) {
   }
   if (data["text/plain"]) {
     return (
-      <pre className="overflow-x-auto rounded bg-muted/40 px-3 py-2 font-mono text-xs whitespace-pre-wrap">
+      <pre className="overflow-x-auto overflow-y-hidden [scrollbar-gutter:auto] rounded bg-muted/40 px-3 py-2 font-mono text-xs whitespace-pre-wrap">
         {joinLines(data["text/plain"])}
       </pre>
     );
@@ -114,7 +114,7 @@ export function IpynbViewer({ text }: { text: string }) {
               <span className="w-10 shrink-0 select-none font-mono text-xs text-muted-foreground">
                 [{cell.execution_count ?? " "}]
               </span>
-              <pre className="min-w-0 flex-1 overflow-x-auto font-mono text-xs leading-relaxed">
+              <pre className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden [scrollbar-gutter:auto] font-mono text-xs leading-relaxed">
                 <code>{source}</code>
               </pre>
             </div>

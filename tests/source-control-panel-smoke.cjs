@@ -39,7 +39,8 @@ async function smoke(engine) {
       ),
     );
     browser = await engine.launch();
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: "en-US" });
+    await page.addInitScript(() => localStorage.setItem("hunklo.uiLanguage", "en"));
     page.setDefaultTimeout(18000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -48,6 +49,7 @@ async function smoke(engine) {
       assert.ok(response.ok(), await response.text());
       return response.json();
     };
+    await post("settings/set", { patch: { uiLanguage: "en" } });
     const project = await post("project/add", { path: repo });
     const [ws] = await post("workspaces/list", { projectId: project.id });
     await post("chat/create", { workspaceId: ws.id, title: "Review changes" });
@@ -70,7 +72,7 @@ async function smoke(engine) {
     await button("Search file contents").click();
     const contentSearch = side.getByRole("searchbox", { name: "Search file contents" });
     await contentSearch.fill("RECORD 319");
-    const result = button("1 · record 319");
+    const result = side.locator('.explorer-search-match[data-path="records/item-319.txt"]', { hasText: "record 319" });
     await result.waitFor();
     await button("Match Case").click();
     await side.getByText("No matches", { exact: true }).waitFor();

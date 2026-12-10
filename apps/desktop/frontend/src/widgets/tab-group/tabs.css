@@ -154,6 +154,11 @@
   margin-top: var(--tab-strip-top-inset);
   overflow: auto hidden;
   scrollbar-width: none;
+  scrollbar-gutter: auto;
+}
+.workspace-tab-strip::-webkit-scrollbar {
+  width: 0;
+  height: 0;
 }
 .workspace-tab-strip:has(.workspace-tab) {
   border-right: 1px solid color-mix(in srgb, var(--border) 70%, transparent);

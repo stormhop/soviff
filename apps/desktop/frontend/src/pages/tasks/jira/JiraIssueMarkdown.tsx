@@ -25,7 +25,7 @@ const DOCUMENT_COMPONENTS: Components = {
     <code className={cn("rounded bg-accent px-1 py-px font-mono text-[0.9em]", className)}>{children}</code>
   ),
   pre: ({ children }) => (
-    <pre className="my-2 max-w-full overflow-x-auto rounded-md bg-accent p-3 font-mono text-[12px] [&_code]:bg-transparent [&_code]:p-0">
+    <pre className="my-2 max-w-full overflow-x-auto overflow-y-hidden [scrollbar-gutter:auto] rounded-md bg-accent p-3 font-mono text-[12px] [&_code]:bg-transparent [&_code]:p-0">
       {children}
     </pre>
   ),
@@ -48,7 +48,7 @@ const DOCUMENT_COMPONENTS: Components = {
     <img src={typeof src === "string" ? src : undefined} alt={alt ?? ""} className="my-2 max-w-full rounded-md" />
   ),
   table: ({ children }) => (
-    <div className="my-3 max-w-full overflow-x-auto rounded-md border border-border/60">
+    <div className="my-3 max-w-full overflow-x-auto overflow-y-hidden [scrollbar-gutter:auto] rounded-md border border-border/60">
       <table className="min-w-full border-collapse text-[13px] [&_td]:border [&_td]:border-border/50 [&_td]:px-2 [&_td]:py-1.5 [&_th]:border [&_th]:border-border/50 [&_th]:bg-muted/60 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-start [&_th]:font-semibold">
         {children}
       </table>

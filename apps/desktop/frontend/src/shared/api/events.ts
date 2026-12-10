@@ -3,8 +3,6 @@ import type { Event, EventType } from "../../entities/session/model/generated";
 const EVENT_TYPES: EventType[] = [
   "orchestration.updated",
   "orchestration.worker.closed",
-  "automation.updated",
-  "automation.run.updated",
   "activity.created",
   "activity.updated",
   "settings.updated",

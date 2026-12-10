@@ -39,9 +39,9 @@ async function smoke() {
     const heading = name => page.getByRole("heading", { name, exact: true });
     await nav().getByRole("button", { name: "Tasks", exact: true }).click();
     await heading("Tasks").waitFor();
-    await nav().getByRole("button", { name: "Automations", exact: true }).click();
-    await heading("Automations").waitFor();
     await page.getByRole("button", { name: "Go back" }).click();
+    await page.waitForURL(workspaceURL);
+    await page.getByRole("button", { name: "Go forward" }).click();
     await heading("Tasks").waitFor();
 
     await context.close();
@@ -49,16 +49,14 @@ async function smoke() {
     page = await open();
     await page.waitForURL(/#screen=tasks$/);
     await heading("Tasks").waitFor();
-    await nav().getByRole("button", { name: "Automations", exact: true }).click();
-    await heading("Automations").waitFor();
 
     const popout = await open("/?popout=dashboard#screen=dashboard");
     await popout.close();
     await page.close();
     page = await open();
-    await page.waitForURL(/#screen=automations$/);
-    await heading("Automations").waitFor();
-    await screenshot(page, "automations-reopened");
+    await page.waitForURL(/#screen=tasks$/);
+    await heading("Tasks").waitFor();
+    await screenshot(page, "tasks-reopened");
 
     await page.close();
     page = await open("/#/settings/terminal");

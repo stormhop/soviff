@@ -119,7 +119,6 @@ export type AppSettings = {
   browserZoom: number;
   browserRouting: string;
   browserLabels: boolean;
-  showAutomations: boolean;
   agentDashboard: boolean;
   dashboardShowIdle: boolean;
   notificationSound: string;
@@ -251,7 +250,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   browserZoom: 100,
   browserRouting: "hunklo",
   browserLabels: true,
-  showAutomations: true,
   agentDashboard: true,
   dashboardShowIdle: false,
   notificationSound: "System Default",

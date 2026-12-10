@@ -160,7 +160,7 @@ function ThemeChoices() {
       </div>
       <section className="space-y-2.5">
         <h3 className="text-sm font-medium text-foreground">{msg("Theme")}</h3>
-        <div className="flex gap-2 overflow-x-auto p-1">
+        <div className="flex flex-wrap gap-2 p-1">
           {(["dark", "light"] as const).map((mode) => (
             <button
               key={mode}

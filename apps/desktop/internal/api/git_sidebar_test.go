@@ -563,3 +563,111 @@ func TestSidebarUnstageAllBeforeFirstCommit(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestSidebarUnstageListedPathsBeforeFirstCommit(t *testing.T) {
+	t.Parallel()
+	r := t.TempDir()
+	run(t, r, "init", "-b", "main")
+	write(t, r, "a.txt", "alpha\n")
+	write(t, r, "b.txt", "beta\n")
+	run(t, r, "add", "a.txt", "b.txt")
+	current, err := readCheckout(r, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := &API{}
+	if _, err = api.sidebarGit(t.Context(), r, "git/unstage-all", Request{
+		Paths:     []string{"a.txt"},
+		GitAction: GitAction{ExpectedBranch: &current.Branch, ExpectedHead: &current.Head, ExpectedIndex: &current.IndexTree},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := run(t, r, "status", "--porcelain")
+	if !strings.Contains(got, "A  b.txt") || !strings.Contains(got, "?? a.txt") {
+		t.Fatalf("unexpected status after partial unborn unstage: %q", got)
+	}
+}
+
+func TestSidebarPullAndSyncErrors(t *testing.T) {
+	t.Parallel()
+	bare := t.TempDir()
+	run(t, bare, "init", "--bare", "-b", "main")
+	cloneA := filepath.Join(t.TempDir(), "a")
+	run(t, filepath.Dir(cloneA), "clone", bare, cloneA)
+	run(t, cloneA, "config", "user.name", "User A")
+	run(t, cloneA, "config", "user.email", "a@example.invalid")
+	write(t, cloneA, "hello.go", "base\n")
+	run(t, cloneA, "add", "hello.go")
+	run(t, cloneA, "commit", "-m", "Base")
+	run(t, cloneA, "push", "-u", "origin", "main")
+
+	cloneB := filepath.Join(t.TempDir(), "b")
+	run(t, filepath.Dir(cloneB), "clone", bare, cloneB)
+	run(t, cloneB, "config", "user.name", "User B")
+	run(t, cloneB, "config", "user.email", "b@example.invalid")
+	write(t, cloneB, "hello.go", "from B\n")
+	run(t, cloneB, "commit", "-am", "Change from B")
+	run(t, cloneB, "push")
+
+	write(t, cloneA, "hello.go", "from A\n")
+	run(t, cloneA, "commit", "-am", "Change from A")
+
+	api := &API{}
+	var s publishState
+	if code, msg := publishRequest(t, api, "state", Query{Repo: cloneA}, &s); code != 200 {
+		t.Fatalf("state: %d %s", code, msg)
+	}
+	_, err := api.sidebarGit(t.Context(), cloneA, "git/pull", Request{
+		Query:     Query{Repo: cloneA},
+		GitAction: guardedAction(s),
+	})
+	if err == nil || errorCode(err) != "git_conflict" || !strings.Contains(err.Error(), "hello.go") {
+		t.Fatalf("expected git_conflict mentioning hello.go, got: %v (code=%q)", err, errorCode(err))
+	}
+	run(t, cloneA, "merge", "--abort")
+
+	run(t, cloneA, "reset", "--hard", "HEAD^")
+	run(t, cloneA, "pull", "--ff-only")
+	write(t, cloneB, "remote-only.txt", "r\n")
+	run(t, cloneB, "add", "remote-only.txt")
+	run(t, cloneB, "commit", "-m", "Remote only")
+	run(t, cloneB, "push")
+
+	write(t, cloneA, "local-only.txt", "l\n")
+	run(t, cloneA, "add", "local-only.txt")
+	run(t, cloneA, "commit", "-m", "Local only")
+
+	hook := filepath.Join(bare, "hooks", "pre-receive")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho 'Sync push declined by policy' >&2\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if code, msg := publishRequest(t, api, "state", Query{Repo: cloneA}, &s); code != 200 {
+		t.Fatalf("state: %d %s", code, msg)
+	}
+	syncAction := guardedAction(s)
+	syncAction.Remote = "origin"
+	syncAction.Destination = "main"
+	syncAction.ExpectedRemoteURLs = s.RemoteURLs["origin"]
+	_, err = api.sidebarGit(t.Context(), cloneA, "git/sync", Request{
+		Query:     Query{Repo: cloneA},
+		GitAction: syncAction,
+	})
+	if err == nil || errorCode(err) != "git_push_remote_rejected" || !strings.Contains(err.Error(), "Pulled changes, but push failed:") || !strings.Contains(err.Error(), "Sync push declined by policy") {
+		t.Fatalf("expected partial sync error with remote hook text, got: %v (code=%q)", err, errorCode(err))
+	}
+	if _, err := os.Stat(filepath.Join(cloneA, "remote-only.txt")); err != nil {
+		t.Fatalf("expected pull portion of sync to have applied remote-only.txt: %v", err)
+	}
+
+	run(t, cloneA, "switch", "--detach", "HEAD")
+	if code, msg := publishRequest(t, api, "state", Query{Repo: cloneA}, &s); code != 200 {
+		t.Fatalf("state: %d %s", code, msg)
+	}
+	_, err = api.sidebarGit(t.Context(), cloneA, "git/pull", Request{
+		Query:     Query{Repo: cloneA},
+		GitAction: guardedAction(s),
+	})
+	if err == nil || !strings.Contains(err.Error(), "Check out a branch before pulling") {
+		t.Fatalf("expected detached pull error, got: %v", err)
+	}
+}

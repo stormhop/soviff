@@ -3,7 +3,7 @@ import { sections,type SettingsTab } from "../../pages/settings/ui/settings-navi
 import { startScreenTransition, type TransitionDirection } from "../lib/view-transition";
 
 export type Route =
-  | { screen: "tasks" | "automations" | "activity" | "dashboard" | "workspace-board" }
+  | { screen: "tasks" | "activity" | "dashboard" | "workspace-board" }
   | { screen: "welcome" }
   | { screen: "workspaces"; threadId?: string; workspaceId?: string; tabId?: string }
   | { screen: "review"; mode?: string; repo?: string; base?: string; head?: string; path?: string; sourceRepo?: string }
@@ -41,7 +41,7 @@ export function parseHash(hash: string): Route {
       const target = params.get("target");
       return { screen, ...(target && {target}), settingsSection: normalizeSettingsTab(params.get("sec") ?? undefined), ...(providerId && { providerId }) };
     }
-    if (screen === "tasks" || screen === "automations" || screen === "activity" || screen === "dashboard" || screen === "workspace-board") return { screen };
+    if (screen === "tasks" || screen === "activity" || screen === "dashboard" || screen === "workspace-board") return { screen };
     const workspaceId = params.get("ws");
     const tabId = params.get("tab");
     const threadId = params.get("thread");

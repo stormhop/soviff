@@ -260,11 +260,15 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		if err = verifyGitAction(r.GitAction, after, true); err != nil {
 			return nil, err
 		}
-		return gitWithContext(ctx, 2*time.Minute, repo, "rebase", baseRef)
+		out, err := gitWithContext(ctx, 2*time.Minute, repo, "rebase", baseRef)
+		return out, friendlyRemoteError(err)
 	case "git/pull", "git/fast-forward", "git/sync":
 		before, e := readCheckoutWithContext(ctx, repo, false)
 		if e != nil {
 			return nil, e
+		}
+		if before.Branch == "" {
+			return nil, errors.New("Check out a branch before pulling")
 		}
 		if e = verifyGitAction(r.GitAction, before, false); e != nil {
 			return nil, e
@@ -281,8 +285,11 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		if route == "git/pull" && e != nil && strings.Contains(strings.ToLower(e.Error()), "how to reconcile") {
 			out, e = gitCommand(ctx, 2*time.Minute, repo, nil, sshEnv, "pull", "--no-rebase")
 		}
-		if e != nil || route != "git/sync" {
-			return out, e
+		if e != nil {
+			return nil, friendlyRemoteError(e)
+		}
+		if route != "git/sync" {
+			return out, nil
 		}
 		after, e := readCheckoutWithContext(ctx, repo, false)
 		if e != nil {
@@ -291,7 +298,11 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		if before.Branch != after.Branch {
 			return nil, errors.New("Branch changed during pull")
 		}
-		return pushBranch(ctx, repo, after, r.Remote, r.Destination, r.ExpectedRemoteURLs)
+		pushed, e := pushBranch(ctx, repo, after, r.Remote, r.Destination, r.ExpectedRemoteURLs)
+		if e != nil {
+			return nil, withErrorCode(errorCode(e), fmt.Errorf("Pulled changes, but push failed: %w", e))
+		}
+		return pushed, nil
 	case "git/force-with-lease":
 		v, e := readCheckoutWithContext(ctx, repo, false)
 		if e != nil {
@@ -332,6 +343,9 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 			if v.Conflicted {
 				return nil, errors.New("Resolve conflicts before unstaging all files")
 			}
+			if v.Head == "" {
+				return run("rm", "--cached", "-r", "--ignore-unmatch", "-f", "--", ".")
+			}
 			return run("reset", "-q", "--", ".")
 		}
 		if v.Conflicted {
@@ -371,12 +385,14 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		if e != nil || op == "" || op != r.Action {
 			return nil, errors.New("Git operation changed")
 		}
-		return gitCommand(ctx, time.Minute, repo, nil, []string{"GIT_EDITOR=true"}, op, "--"+strings.TrimPrefix(route, "git/operation/"))
+		out, e := gitCommand(ctx, time.Minute, repo, nil, []string{"GIT_EDITOR=true"}, op, "--"+strings.TrimPrefix(route, "git/operation/"))
+		return out, friendlyRemoteError(e)
 	case "git/cherry-pick", "git/revert":
 		if !validCommitHash(r.Head) {
 			return nil, errors.New("Invalid commit")
 		}
-		return gitCommand(ctx, time.Minute, repo, nil, []string{"GIT_EDITOR=true"}, strings.TrimPrefix(route, "git/"), r.Head)
+		out, e := gitCommand(ctx, time.Minute, repo, nil, []string{"GIT_EDITOR=true"}, strings.TrimPrefix(route, "git/"), r.Head)
+		return out, friendlyRemoteError(e)
 	}
 	return nil, errors.New("Unknown git action")
 }
@@ -498,7 +514,12 @@ func updateListedIndexPaths(ctx context.Context, repo string, unstage bool, path
 	}
 	mode, command := "unstaged", []string{"add", "-A"}
 	if unstage {
-		mode, command = "staged", []string{"reset", "-q"}
+		mode = "staged"
+		if _, headErr := gitWithContext(ctx, 15*time.Second, repo, "rev-parse", "--verify", "--quiet", "HEAD^{commit}"); headErr == nil {
+			command = []string{"reset", "-q"}
+		} else {
+			command = []string{"rm", "--cached", "-r", "--ignore-unmatch", "-f"}
+		}
 	}
 	snapshot, err := Status(Query{Repo: repo, Mode: mode})
 	if err != nil {

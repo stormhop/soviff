@@ -395,7 +395,7 @@ export function JumpPalette({ close }: { close: () => void }) {
         scope?.length ? (
           <div className="mx-3 mt-2 flex items-center gap-1.5 pl-3.5 text-[11px] text-muted-foreground">
             <ListFilter className="size-3 shrink-0" />
-            <div className="scrollbar-sleek flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+            <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden">
               {scope.map((id) => (
                 <button
                   key={id}

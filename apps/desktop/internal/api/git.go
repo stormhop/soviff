@@ -31,6 +31,46 @@ type limitedBuffer struct {
 	err   error
 }
 
+type gitExecError struct {
+	output string
+	err    error
+}
+
+func (e gitExecError) Error() string {
+	if e.output != "" {
+		return e.output
+	}
+	return e.err.Error()
+}
+
+func (e gitExecError) Unwrap() error {
+	return e.err
+}
+
+func combineGitOutput(stderr, stdout string) string {
+	const maxLen = 16 * 1024
+	const suffix = "\n… (output truncated)"
+	errPart := strings.TrimSpace(stderr)
+	outPart := strings.TrimSpace(stdout)
+	var combined string
+	switch {
+	case errPart != "" && outPart != "":
+		combined = errPart + "\n" + outPart
+	case errPart != "":
+		combined = errPart
+	default:
+		combined = outPart
+	}
+	if len(combined) > maxLen {
+		cut := maxLen - len(suffix)
+		for cut > 0 && !utf8.RuneStart(combined[cut]) {
+			cut--
+		}
+		combined = combined[:cut] + suffix
+	}
+	return combined
+}
+
 func (b *limitedBuffer) Write(p []byte) (int, error) {
 	if b.data.Len()+len(p) > b.limit {
 		b.err = errDiffTooLarge
@@ -209,7 +249,7 @@ func gitCommandLimit(parent context.Context, timeout time.Duration, repo string,
 		if ctx.Err() != nil {
 			return "", errors.New("Git timed out")
 		}
-		return "", fmt.Errorf("%s: %w", strings.TrimSpace(stderr.String()), err)
+		return "", gitExecError{output: combineGitOutput(stderr.String(), out.data.String()), err: err}
 	}
 	return out.data.String(), nil
 }

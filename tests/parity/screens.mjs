@@ -110,7 +110,6 @@ export const screens = {
     label(p, "Search agents").waitFor(),
   ),
   tasks: screen("#screen=tasks", (p) => heading(p, "Tasks")),
-  automations: screen("#screen=automations", (p) => heading(p, "Automations")),
   stats: settings("stats", "Stats & Usage"),
   onboarding: screen("#/welcome", (p) =>
     p
