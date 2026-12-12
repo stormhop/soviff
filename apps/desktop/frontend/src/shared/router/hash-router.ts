@@ -103,7 +103,7 @@ export function routedThreadId(route: Route) {
   return route.threadId || (route.tabId?.startsWith("chat:") ? route.tabId.slice(5) : undefined);
 }
 
-const startupRouteKey = "hunklo.startupRoute";
+const startupRouteKey = "soviff.startupRoute";
 
 function startupHash(route: Route): string {
   if (route.screen === "workspaces" || route.screen === "review" || route.screen === "welcome") {
@@ -136,7 +136,7 @@ function readWindowHash(restore = false): Route {
   return route;
 }
 
-const historyKey = "hunkloHistoryIndex";
+const historyKey = "soviffHistoryIndex";
 
 function historyIndex() {
   return typeof window === "undefined" ? 0 : Number(window.history.state?.[historyKey]) || 0;

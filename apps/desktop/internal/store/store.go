@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"github.com/stormhop/hunklo/apps/desktop/internal/orchestration"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	_ "modernc.org/sqlite"
 )
 

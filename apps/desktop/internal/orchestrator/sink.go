@@ -3,8 +3,8 @@ package orchestrator
 import (
 	"encoding/json"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	dbstore "github.com/stormhop/hunklo/apps/desktop/internal/store"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	dbstore "github.com/stormhop/soviff/apps/desktop/internal/store"
 )
 
 type Sink struct {

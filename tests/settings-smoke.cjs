@@ -24,7 +24,7 @@ async function waitForServer(url, timeoutMs = 15000) {
   const desktopDir = path.join(rootDir, "apps", "desktop");
   const goBin = process.env.GO_BIN || "/usr/local/go/bin/go";
   const dir = await fs.mkdtemp(
-    path.join(os.tmpdir(), "hunklo-settings-smoke-"),
+    path.join(os.tmpdir(), "soviff-settings-smoke-"),
   );
   const repo = path.join(dir, "repo");
   const stateDir = path.join(dir, "state");
@@ -40,7 +40,7 @@ async function waitForServer(url, timeoutMs = 15000) {
   const git = (...args) =>
     execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
   git("init", "-b", "main");
-  git("config", "user.name", "Hunklo Settings Test");
+  git("config", "user.name", "Soviff Settings Test");
   git("config", "user.email", "test@example.invalid");
   git("add", ".");
   git("commit", "-m", "Initial");
@@ -117,7 +117,7 @@ async function waitForServer(url, timeoutMs = 15000) {
     await nav.getByRole("button", { name: "General", exact: true }).waitFor();
     await nav.getByText("Projects", { exact: true }).waitFor();
     await page
-      .getByRole("switch", { name: "Hunklo CLI", exact: true })
+      .getByRole("switch", { name: "Soviff CLI", exact: true })
       .waitFor();
     const groups = await nav.locator("nav p").allTextContents();
     assert.deepEqual(groups, [
@@ -290,7 +290,7 @@ async function waitForServer(url, timeoutMs = 15000) {
     await page.getByRole("button", { name: "Export", exact: true }).click();
     assert.equal(
       (await downloaded).suggestedFilename(),
-      "hunklo-diagnostics.json",
+      "soviff-diagnostics.json",
     );
     await open("shortcuts");
     const record = page.getByRole("button", {
@@ -323,7 +323,7 @@ async function waitForServer(url, timeoutMs = 15000) {
     await page.getByLabel("Server environment").fill("TEST_VALUE=example");
     await page.getByRole("button", { name: "Save server" }).click();
     await page.getByRole("button", { name: "Remove server" }).waitFor();
-    await fs.writeFile(path.join(repo, "hunklo.yaml"), "scripts: [");
+    await fs.writeFile(path.join(repo, "soviff.yaml"), "scripts: [");
     await open("repo-" + project.id);
     const trust = page.getByRole("radiogroup", { name: "Agent Folder Trust" });
     await trust.getByRole("radio", { name: "Trust repository", checked: true }).waitFor();
@@ -335,11 +335,11 @@ async function waitForServer(url, timeoutMs = 15000) {
     await waitForRevealed("agent-folder-trust");
     await trust.getByRole("radio", { name: "Let agents ask", checked: true }).waitFor();
     await page
-      .locator("#hunklo-yaml [role=alert]")
-      .filter({ hasText: "hunklo.yaml" })
+      .locator("#soviff-yaml [role=alert]")
+      .filter({ hasText: "soviff.yaml" })
       .waitFor();
     assert.equal(
-      await page.locator("#hunklo-yaml pre").textContent(),
+      await page.locator("#soviff-yaml pre").textContent(),
       "scripts: [",
     );
     await page

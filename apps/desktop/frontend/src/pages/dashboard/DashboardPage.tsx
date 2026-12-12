@@ -186,7 +186,7 @@ export function DashboardPage() {
               const popup = () =>
                 window.open(
                   "/?popout=dashboard#screen=dashboard",
-                  "hunklo-dashboard",
+                  "soviff-dashboard",
                 );
               if (!nativeWindow) popup();
               else void api("dashboard/popout").catch(reportError);

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/workspaces"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
 )
 
 var tinyPNGBytes, _ = base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=")

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/tracker"
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 )
 
 type Viewer struct {
@@ -122,7 +122,7 @@ func ResolveGatewayBaseURL(ctx context.Context, httpClient *http.Client, siteURL
 		return "", err
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "Hunklo")
+	req.Header.Set("User-Agent", "Soviff")
 	client := httpClient
 	if client == nil {
 		client = &http.Client{Timeout: 15 * time.Second}

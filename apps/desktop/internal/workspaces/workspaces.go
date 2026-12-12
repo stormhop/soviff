@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 func identity(parts string) string {

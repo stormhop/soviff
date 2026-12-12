@@ -11,17 +11,17 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/orchestration"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
 	_ "modernc.org/sqlite"
 )
 
 func TestCLIProcess(t *testing.T) {
-	if os.Getenv("HUNKLO_TEST_CLI") != "1" {
+	if os.Getenv("SOVIFF_TEST_CLI") != "1" {
 		return
 	}
 	for i, s := range os.Args {
 		if s == "--" {
-			os.Args = append([]string{"hunklo"}, os.Args[i+1:]...)
+			os.Args = append([]string{"soviff"}, os.Args[i+1:]...)
 			main()
 			os.Exit(0)
 		}
@@ -64,13 +64,13 @@ func TestCommandsOnRuntimeSocket(t *testing.T) {
 	if e != nil || st.Mode().Perm() != 0600 {
 		t.Fatal(st, e)
 	}
-	token := func(id string) string { return strings.TrimPrefix(rt.Environment(id)[2], "HUNKLO_CALLER_TOKEN=") }
+	token := func(id string) string { return strings.TrimPrefix(rt.Environment(id)[2], "SOVIFF_CALLER_TOKEN=") }
 	owner := token("owner")
 	worker := token("worker-a")
 	invoke := func(caller, code string, args ...string) json.RawMessage {
 		t.Helper()
 		cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestCLIProcess$", "--"}, append(args, "--json")...)...)
-		cmd.Env = append(os.Environ(), "GORACE=atexit_sleep_ms=0", "HUNKLO_TEST_CLI=1", "HUNKLO_RUNTIME_SOCKET="+rt.Path, "HUNKLO_CALLER_TOKEN="+caller)
+		cmd.Env = append(os.Environ(), "GORACE=atexit_sleep_ms=0", "SOVIFF_TEST_CLI=1", "SOVIFF_RUNTIME_SOCKET="+rt.Path, "SOVIFF_CALLER_TOKEN="+caller)
 		out, err := cmd.CombinedOutput()
 		var receipt struct {
 			OK     bool

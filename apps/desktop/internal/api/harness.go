@@ -7,12 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
-	"github.com/stormhop/hunklo/apps/desktop/internal/cliruntime"
-	"github.com/stormhop/hunklo/apps/desktop/internal/orchestration"
-	"github.com/stormhop/hunklo/apps/desktop/internal/power"
-	"github.com/stormhop/hunklo/apps/desktop/internal/pty"
-	"github.com/stormhop/hunklo/apps/desktop/internal/usage"
+	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
+	"github.com/stormhop/soviff/apps/desktop/internal/cliruntime"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
+	"github.com/stormhop/soviff/apps/desktop/internal/power"
+	"github.com/stormhop/soviff/apps/desktop/internal/pty"
+	"github.com/stormhop/soviff/apps/desktop/internal/usage"
 	"maps"
 	"net/http"
 	"os"
@@ -24,11 +24,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
-	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
-	dbstore "github.com/stormhop/hunklo/apps/desktop/internal/store"
-	"github.com/stormhop/hunklo/apps/desktop/internal/workspaces"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	dbstore "github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
 )
 
 type Harness struct {
@@ -149,7 +149,7 @@ func NewHarness(stateStore *Store) *Harness {
 				h.providers = loadCodingAgents(saved)
 			}
 		}
-		db, err := dbstore.Open(filepath.Join(stateStore.Dir, "hunklo.db"))
+		db, err := dbstore.Open(filepath.Join(stateStore.Dir, "soviff.db"))
 		if err != nil {
 			h.loadErr = fmt.Errorf("Open database: %w", err)
 		} else {
@@ -1186,7 +1186,7 @@ func (h *Harness) UndoTurn(threadID, turnID, latestTurnID string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	ref := fmt.Sprintf("refs/hunklo/pre-rewind/%s/%d", threadID, time.Now().UnixNano())
+	ref := fmt.Sprintf("refs/soviff/pre-rewind/%s/%d", threadID, time.Now().UnixNano())
 	if _, err = git(workspace, "update-ref", ref, safety.Commit); err != nil {
 		return 0, err
 	}
@@ -1498,7 +1498,7 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 			return provider.SessionConfig{}, err
 		}
 		if version, ok := h.accountSignInVersions.Load(kind + ":" + account); ok {
-			launchEnv["hunklo-account-sign-in"] = version.(string)
+			launchEnv["soviff-account-sign-in"] = version.(string)
 		}
 		if kind == "antigravity" {
 			var missing string
@@ -1510,9 +1510,9 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 				return provider.SessionConfig{}, fmt.Errorf("%w: %s", orchestrator.ErrAuthenticationRequired, missing)
 			}
 			args = antigravityHomeArgs(args, env)
-			launchEnv["hunklo-antigravity-auth"] = antigravityAuthFingerprint(authMethod, env)
+			launchEnv["soviff-antigravity-auth"] = antigravityAuthFingerprint(authMethod, env)
 			if version, ok := h.accountSignInVersions.Load("antigravity:"); ok {
-				launchEnv["hunklo-system-sign-in"] = version.(string)
+				launchEnv["soviff-system-sign-in"] = version.(string)
 			}
 		}
 	}

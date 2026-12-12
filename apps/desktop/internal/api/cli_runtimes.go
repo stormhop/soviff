@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/cliruntime"
+	"github.com/stormhop/soviff/apps/desktop/internal/cliruntime"
 )
 
 func managedCommand(p Provider) bool {
@@ -54,7 +54,7 @@ func managedPathEnvironment(current string, dirs []string) []string {
 	}
 	return []string{
 		"PATH=" + strings.Join(path, string(os.PathListSeparator)),
-		"HUNKLO_MANAGED_AGENT_PATH=" + strings.Join(dirs, string(os.PathListSeparator)),
+		"SOVIFF_MANAGED_AGENT_PATH=" + strings.Join(dirs, string(os.PathListSeparator)),
 	}
 }
 

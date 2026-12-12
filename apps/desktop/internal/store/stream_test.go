@@ -6,12 +6,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 func openStreamStore(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(filepath.Join(t.TempDir(), "hunklo.db"))
+	s, err := Open(filepath.Join(t.TempDir(), "soviff.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

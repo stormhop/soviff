@@ -182,7 +182,7 @@ export function RemovalDialog({
               ))}
               {r.unknown && <div>{r.unknown}</div>}
               {archive && r.archiveScript && !r.archiveTrusted && (
-                <div>{msg("Archive script from ")}{r.archiveFile || "hunklo.yaml"}{msg(" is not approved")}
+                <div>{msg("Archive script from ")}{r.archiveFile || "soviff.yaml"}{msg(" is not approved")}
                   <pre>{r.archiveScript}</pre>
                 </div>
               )}

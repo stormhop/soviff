@@ -17,8 +17,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kballard/go-shellquote"
-	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
-	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
+	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 )
 
 const antigravityLoginCallback = "https://antigravity.google/oauth-callback"
@@ -459,7 +459,7 @@ func (h *Harness) launchAccountSignIn(kind, accountID, binary string, args, env 
 	}
 	var linkFile string
 	if copyLink {
-		dir, err := os.MkdirTemp("", "hunklo-sign-in-")
+		dir, err := os.MkdirTemp("", "soviff-sign-in-")
 		if err != nil {
 			cleanup()
 			cancel()

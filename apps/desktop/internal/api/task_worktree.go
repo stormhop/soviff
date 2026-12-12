@@ -152,7 +152,7 @@ func createTaskBranch(ctx context.Context, repo, title, sessionID, base string) 
 		return "", err
 	}
 	for idLength := startLength; idLength <= len(sessionID); idLength++ {
-		branch := "hunklo/" + slug + "-" + sessionID[:idLength]
+		branch := "soviff/" + slug + "-" + sessionID[:idLength]
 		ref := "refs/heads/" + branch
 		if strings.Contains(worktrees, "\x00branch "+ref+"\x00") {
 			continue

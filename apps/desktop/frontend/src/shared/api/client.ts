@@ -14,7 +14,7 @@ export async function api<T>(
   });
   const text = await response.text();
   if (response.status === 404 && text.trim() === "404 page not found") {
-    throw new Error(msg("The running version of Hunklo does not have this API. Reopen the updated app, or restart make dev."));
+    throw new Error(msg("The running version of Soviff does not have this API. Reopen the updated app, or restart make dev."));
   }
   let data;
   try {

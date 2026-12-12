@@ -6,8 +6,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
-	"github.com/stormhop/hunklo/apps/desktop/internal/pty"
+	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
+	"github.com/stormhop/soviff/apps/desktop/internal/pty"
 )
 
 func (a *API) moveAccountTerminals(ctx context.Context, kind, from, to string) {

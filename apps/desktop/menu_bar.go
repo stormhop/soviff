@@ -19,13 +19,13 @@ func configureMenuBar(app *application.App, showWindow, openSettings func(), qui
 	update := func() {
 
 		menu := app.NewMenu()
-		menu.Add(nativeText("Open Hunklo")).OnClick(func(*application.Context) { showWindow() })
+		menu.Add(nativeText("Open Soviff")).OnClick(func(*application.Context) { showWindow() })
 		menu.AddSeparator()
 		menu.Add(nativeText("Settings")).OnClick(func(*application.Context) { openSettings() })
 		menu.Add(nativeText("Check for Updates…")).OnClick(func(*application.Context) {
-			if err := app.Browser.OpenURL("https://github.com/stormhop/hunklo/releases"); err != nil {
+			if err := app.Browser.OpenURL("https://github.com/stormhop/soviff/releases"); err != nil {
 				log.Print(err)
-				app.Dialog.Error().SetTitle(nativeText("Could not open Hunklo releases")).SetMessage(err.Error()).Show()
+				app.Dialog.Error().SetTitle(nativeText("Could not open Soviff releases")).SetMessage(err.Error()).Show()
 			}
 		})
 		menu.AddSeparator()

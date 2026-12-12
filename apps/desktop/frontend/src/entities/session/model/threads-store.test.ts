@@ -114,7 +114,7 @@ describe("threads normalized event reducer", () => {
           threadId: "t1",
           turnId: "turn-1",
           phase: "after",
-          ref: "refs/hunklo/1",
+          ref: "refs/soviff/1",
           commit: "abc123",
           createdAt: "2026-12-01T10:00:09Z",
         },

@@ -183,8 +183,8 @@ export function WorkspaceTabs({
     const r = useRouterStore.getState().route;
     if (r.screen !== "workspaces" || (r.workspaceId && r.workspaceId !== ws))
       return;
-    localStorage.setItem("hunklo.focusedWorkspaceId", ws);
-    localStorage.setItem("hunklo.focusedTabId", id ?? "");
+    localStorage.setItem("soviff.focusedWorkspaceId", ws);
+    localStorage.setItem("soviff.focusedTabId", id ?? "");
     if (r.workspaceId !== ws || r.tabId !== id)
       useRouterStore
         .getState()

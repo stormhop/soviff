@@ -293,7 +293,7 @@ function JiraIssueTransitionControl({
                 {msg("Complete “{{name}}” in Jira", { name: selected?.name })}
               </p>
               <p className="text-xs text-muted-foreground">
-                {msg("Jira requires fields Hunklo cannot collect yet: {{fields}}.", {
+                {msg("Jira requires fields Soviff cannot collect yet: {{fields}}.", {
                   fields: requirement.fields.map((field) => field.name).join(", "),
                 })}
               </p>

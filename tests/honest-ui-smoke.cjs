@@ -11,13 +11,13 @@ const { chromium, webkit } = require(
 );
 
 (async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-honest-ui-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-honest-ui-"));
   const repo = path.join(dir, "sample-repo");
   await fs.mkdir(repo);
   const git = (...args) =>
     execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
   git("init", "-b", "main");
-  git("config", "user.name", "Hunklo Test");
+  git("config", "user.name", "Soviff Test");
   git("config", "user.email", "test@example.invalid");
   await fs.writeFile(
     path.join(repo, "app.ts"),
@@ -48,7 +48,7 @@ const { chromium, webkit } = require(
   await new Promise((resolve) => mock.listen(0, "127.0.0.1", resolve));
   const mockUrl = `http://127.0.0.1:${mock.address().port}/v1`;
 
-  const preview = await startTempPreview("hunklo-honest-preview-");
+  const preview = await startTempPreview("soviff-honest-preview-");
   const browser = await (
     process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium
   ).launch({

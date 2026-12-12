@@ -6,8 +6,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
 )
 
 const usageLimitContinueBuffer = 15 * time.Second

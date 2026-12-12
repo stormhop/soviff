@@ -9,13 +9,13 @@ const { chromium, webkit } = require(
 );
 
 (async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-sse-smoke-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-sse-smoke-"));
   const repo = path.join(dir, "sse-repo");
   await fs.mkdir(repo);
   const git = (...args) =>
     execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
   git("init", "-b", "main");
-  git("config", "user.name", "Hunklo Test");
+  git("config", "user.name", "Soviff Test");
   git("config", "user.email", "test@example.invalid");
   await fs.writeFile(path.join(repo, "README.md"), "SSE transport fixture\n");
   git("add", "README.md");

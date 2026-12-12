@@ -23,7 +23,7 @@ export function applyTerminalAppearance(
   const mocha =
     dark &&
     (selected === "catppuccin-mocha" ||
-      (selected === "hunklo" && s.darkTheme === "catppuccin-mocha"));
+      (selected === "soviff" && s.darkTheme === "catppuccin-mocha"));
   const base =
     selected === "solarized"
       ? solarizedThemes[dark ? "dark" : "light"]

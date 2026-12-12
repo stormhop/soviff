@@ -49,10 +49,10 @@ async function stopPreview(proc) {
   const rootDir = process.cwd();
   const desktopDir = path.join(rootDir, "apps", "desktop");
   const goBin = process.env.GO_BIN || "/usr/local/go/bin/go";
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-provider-smoke-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-provider-smoke-"));
   const repo = path.join(dir, "repo");
   const stateDir = path.join(dir, "state");
-  const shotsDir = process.env.REVIEW_SCREENSHOTS || "/private/tmp/hunklo-stage3-shots";
+  const shotsDir = process.env.REVIEW_SCREENSHOTS || "/private/tmp/soviff-stage3-shots";
   await fs.mkdir(repo);
   await fs.mkdir(stateDir);
   await fs.mkdir(shotsDir, { recursive: true });
@@ -65,7 +65,7 @@ async function stopPreview(proc) {
   const git = (...args) =>
     execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
   git("init", "-b", "main");
-  git("config", "user.name", "Hunklo Test");
+  git("config", "user.name", "Soviff Test");
   git("config", "user.email", "test@example.invalid");
   await fs.writeFile(path.join(repo, "README.md"), "# Demo\n");
   git("add", ".");

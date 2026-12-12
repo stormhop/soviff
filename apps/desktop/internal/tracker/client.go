@@ -72,18 +72,18 @@ func Keychain(ctx context.Context, provider, op string, account Account) (Accoun
 	if provider != "Jira" {
 		return Account{}, errors.New("Unknown tracker")
 	}
-	service := "dev.hunklo.app." + strings.ToLower(provider)
+	service := "dev.soviff.app." + strings.ToLower(provider)
 	switch op {
 	case "connect":
 		data, err := json.Marshal(account)
 		if err != nil {
 			return Account{}, err
 		}
-		return account, DefaultSecretStore.Save(ctx, service, "Hunklo", string(data))
+		return account, DefaultSecretStore.Save(ctx, service, "Soviff", string(data))
 	case "disconnect":
-		return Account{}, DefaultSecretStore.Delete(ctx, service, "Hunklo")
+		return Account{}, DefaultSecretStore.Delete(ctx, service, "Soviff")
 	case "status":
-		if !DefaultSecretStore.Has(ctx, service, "Hunklo") {
+		if !DefaultSecretStore.Has(ctx, service, "Soviff") {
 			return Account{}, errors.New("Account is unavailable in Keychain")
 		}
 		return Account{}, nil
@@ -181,7 +181,7 @@ func (c Client) Request(ctx context.Context, method, path string, body, out any)
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "Hunklo")
+	req.Header.Set("User-Agent", "Soviff")
 	if c.Email != "" {
 		req.SetBasicAuth(c.Email, c.Token)
 	} else if c.Token != "" {

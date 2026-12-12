@@ -44,8 +44,8 @@ export function ShellTitlebar({ toggle = true }: { toggle?: boolean }) {
   const end = useRouterStore((s) => s.historyEnd);
   return (
     <div className="shell-titlebar">
-      <Hint label={msg("Hunklo")}>
-        <img className="shell-app-icon" src="/hunklo.png" alt="Hunklo" width={16} height={16} draggable={false} />
+      <Hint label={msg("Soviff")}>
+        <img className="shell-app-icon" src="/soviff.png" alt="Soviff" width={16} height={16} draggable={false} />
       </Hint>
       {toggle && (
         <Hint label={msg("Toggle sidebar")} keys="mod,B">

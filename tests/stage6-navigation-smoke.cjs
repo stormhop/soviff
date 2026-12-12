@@ -25,7 +25,7 @@ async function stopPreview(proc) {
 (async () => {
   const root = process.cwd();
   const desktop = path.join(root, "apps", "desktop");
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-stage6-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-stage6-"));
   const alpha = path.join(dir, "Alpha");
   const beta = path.join(dir, "Beta");
   const state = path.join(dir, "state");
@@ -43,7 +43,7 @@ async function stopPreview(proc) {
     for (const repo of [alpha, beta]) {
       const git = (...args) => execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
       git("init", "-b", "main");
-      git("config", "user.name", "Hunklo Test");
+      git("config", "user.name", "Soviff Test");
       git("config", "user.email", "test@example.invalid");
       await fs.writeFile(path.join(repo, "README.md"), `# ${path.basename(repo)}\n`);
       git("add", ".");

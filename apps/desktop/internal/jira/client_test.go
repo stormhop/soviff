@@ -3,7 +3,7 @@ package jira
 import (
 	"context"
 	"encoding/json"
-	"github.com/stormhop/hunklo/apps/desktop/internal/tracker"
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 	"net/http"
 	"net/http/httptest"
 	"os"

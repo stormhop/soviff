@@ -197,7 +197,7 @@ func (m *Manager) install(ctx context.Context, kind string, mode InstallMode, jo
 	}
 	defer lock.Close()
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return errors.New("This runtime is being installed by another Hunklo process")
+		return errors.New("This runtime is being installed by another Soviff process")
 	}
 
 	if err := cleanStaging(root); err != nil {
@@ -425,7 +425,7 @@ func (m *Manager) Remove(kind string) error {
 	}
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		lock.Close()
-		return errors.New("This runtime is being installed by another Hunklo process")
+		return errors.New("This runtime is being installed by another Soviff process")
 	}
 	err = os.RemoveAll(root)
 	lock.Close()

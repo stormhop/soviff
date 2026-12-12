@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/stormhop/hunklo/apps/desktop/internal/store"
+	"github.com/stormhop/soviff/apps/desktop/internal/store"
 	"log"
 )
 

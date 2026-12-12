@@ -6,7 +6,7 @@ const engines = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("hunklo-editor09-");
+  const preview = await startTempPreview("soviff-editor09-");
   let browser;
   try {
     const repo = path.join(preview.dir, "manual");

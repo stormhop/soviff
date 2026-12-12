@@ -7,7 +7,7 @@ const { once } = require("node:events");
 const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 
 (async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-status-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-status-"));
   const state = path.join(dir, "state");
   await fs.mkdir(state);
   const repo = path.join(dir, "Workspace");
@@ -187,7 +187,7 @@ if(command==="acp --login"){
       } catch {}
       await new Promise((r) => setTimeout(r, 100));
     }
-    throw new Error("Hunklo preview did not start");
+    throw new Error("Soviff preview did not start");
   }
   let browser;
   try {
@@ -224,7 +224,7 @@ if(command==="acp --login"){
     assert.ok(
       execFileSync("/usr/bin/pmset", ["-g", "assertions"], {
         encoding: "utf8",
-      }).includes("Hunklo Keep awake"),
+      }).includes("Soviff Keep awake"),
     );
     await post("settings/set", { patch: { keepComputerAwake: "off" } });
     let updated = 0;
@@ -488,7 +488,7 @@ if(command==="acp --login"){
     await page.locator('html[data-theme="catppuccin-mocha"]').waitFor();
     await page.screenshot({ path: path.join(shots, "dark-1440-accounts.png"), animations: "disabled" });
     await page.locator("section#claude").getByRole("button", { name: "Remove account" }).click();
-    await page.getByRole("dialog", { name: /^Remove .+ from Hunklo\?$/ }).getByRole("button", { name: "Remove", exact: true }).click();
+    await page.getByRole("dialog", { name: /^Remove .+ from Soviff\?$/ }).getByRole("button", { name: "Remove", exact: true }).click();
     await page.getByText("Claude Staging", { exact: true }).waitFor({ state: "detached" });
     const savedAccounts = await post("accounts/manage", {});
     assert.equal(savedAccounts.accounts.length, 2);
@@ -609,7 +609,7 @@ if(command==="acp --login"){
     const limited = await post("chat/create", { workspaceId: ws, provider: "codex" });
     const at = new Date().toISOString();
     const errorPayload = JSON.stringify({ code: "usage_limit", message: "Test Codex quota reached", resetAt: new Date(Date.now() + 3600000).toISOString() });
-    execFileSync("sqlite3", [path.join(state, "hunklo.db")], {
+    execFileSync("sqlite3", [path.join(state, "soviff.db")], {
       input: `PRAGMA trusted_schema=ON; BEGIN;
         INSERT INTO turns(id,thread_id,turn_index,status,started_at,ended_at)
           VALUES('reset-test','${limited.id}',1,'failed','${at}','${at}');

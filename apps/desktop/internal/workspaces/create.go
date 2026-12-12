@@ -9,7 +9,7 @@ import (
 
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 type GitCommand func(context.Context, time.Duration, string, ...string) (string, error)
@@ -81,7 +81,7 @@ func ConfigureSparse(ctx context.Context, w model.Workspace, git GitCommand) err
 	return err
 }
 func SetupEnvironment(p model.Project, w model.Workspace) []string {
-	return []string{"HUNKLO_ROOT_PATH=" + p.Path, "HUNKLO_WORKTREE_PATH=" + w.Path, "HUNKLO_WORKSPACE_NAME=" + filepath.Base(w.Path), "ORCA_ROOT_PATH=" + p.Path, "ORCA_WORKTREE_PATH=" + w.Path, "ORCA_WORKSPACE_NAME=" + filepath.Base(w.Path), "CONDUCTOR_ROOT_PATH=" + p.Path, "GHOSTX_ROOT_PATH=" + p.Path, "CONDUCTOR_WORKSPACE_PATH=" + w.Path, "CONDUCTOR_WORKSPACE_NAME=" + filepath.Base(w.Path)}
+	return []string{"SOVIFF_ROOT_PATH=" + p.Path, "SOVIFF_WORKTREE_PATH=" + w.Path, "SOVIFF_WORKSPACE_NAME=" + filepath.Base(w.Path), "ORCA_ROOT_PATH=" + p.Path, "ORCA_WORKTREE_PATH=" + w.Path, "ORCA_WORKSPACE_NAME=" + filepath.Base(w.Path), "CONDUCTOR_ROOT_PATH=" + p.Path, "GHOSTX_ROOT_PATH=" + p.Path, "CONDUCTOR_WORKSPACE_PATH=" + w.Path, "CONDUCTOR_WORKSPACE_NAME=" + filepath.Base(w.Path)}
 }
 func refreshBase(base, current string, run func(...string) (string, error)) (string, error) {
 	remote, remoteBranch, isRemote := strings.Cut(base, "/")

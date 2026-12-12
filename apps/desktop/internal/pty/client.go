@@ -52,7 +52,7 @@ func (c *Client) Connect(ctx context.Context, state string) (*http.Client, error
 			if replacing {
 				return false, nil
 			}
-			if res.Header.Get("Hunklo-Handover") == "1" {
+			if res.Header.Get("Soviff-Handover") == "1" {
 				exe, err := os.Executable()
 				if err != nil {
 					return false, err
@@ -137,7 +137,7 @@ func socketPath(state string) (string, func(), error) {
 	if len(path) < 100 {
 		return path, func() {}, nil
 	}
-	dir, err := os.MkdirTemp("/tmp", "hunklo-socket-")
+	dir, err := os.MkdirTemp("/tmp", "soviff-socket-")
 	if err != nil {
 		return "", nil, err
 	}

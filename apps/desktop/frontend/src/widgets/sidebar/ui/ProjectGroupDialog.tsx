@@ -22,7 +22,7 @@ export function projectGroups(projects: Project[]) {
 export async function confirmProjectRemoval(project: Project) {
   if (await confirmAction({
     title: msg("Remove ") + project.displayName + "?",
-    description: msg("Remove this project and its workspaces from Hunklo."),
+    description: msg("Remove this project and its workspaces from Soviff."),
     confirmLabel: msg("Remove project"),
     destructive: true,
   })) {

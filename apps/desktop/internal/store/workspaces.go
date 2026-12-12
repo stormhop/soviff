@@ -6,8 +6,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/workspaces"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
 )
 
 type catalogReader interface {
@@ -402,7 +402,7 @@ func (s *Store) MigrateWorkspaceSetup() error {
 		if err != nil || n == 0 {
 			return nil, err
 		}
-		_, err = tx.Exec("UPDATE projects SET data=json_set(data,'$.branchPrefix','hunklo/') WHERE json_type(data,'$.branchPrefix') IS NULL")
+		_, err = tx.Exec("UPDATE projects SET data=json_set(data,'$.branchPrefix','soviff/') WHERE json_type(data,'$.branchPrefix') IS NULL")
 		return nil, err
 	})
 	return err

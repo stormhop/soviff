@@ -1,6 +1,6 @@
 package api
 
-import "github.com/stormhop/hunklo/apps/desktop/internal/model"
+import "github.com/stormhop/soviff/apps/desktop/internal/model"
 
 type (
 	Query                   = model.Query

@@ -2,8 +2,8 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/stormhop/hunklo/apps/desktop/internal/api"
-	"github.com/stormhop/hunklo/apps/desktop/internal/store"
+	"github.com/stormhop/soviff/apps/desktop/internal/api"
+	"github.com/stormhop/soviff/apps/desktop/internal/store"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/dock"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
@@ -70,7 +70,7 @@ func configureNotifications(srv *api.API, app *application.App, window *applicat
 		if err := service.SendNotification(options); err != nil {
 			return notificationDeliveryError(err)
 		}
-		window.ExecJS("window.dispatchEvent(new Event('hunklo:notification-sound'))")
+		window.ExecJS("window.dispatchEvent(new Event('soviff:notification-sound'))")
 		return nil
 	}
 	service.OnNotificationResponse(func(r notifications.NotificationResult) {

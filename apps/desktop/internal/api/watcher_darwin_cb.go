@@ -12,8 +12,8 @@ import (
 	"unsafe"
 )
 
-//export hunkloFSEventsGoCallback
-func hunkloFSEventsGoCallback(handle C.uintptr_t, count C.int, paths **C.char) {
+//export soviffFSEventsGoCallback
+func soviffFSEventsGoCallback(handle C.uintptr_t, count C.int, paths **C.char) {
 	if handle == 0 || count <= 0 || paths == nil {
 		return
 	}

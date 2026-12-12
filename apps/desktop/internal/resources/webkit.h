@@ -1,1 +1,1 @@
-int hunkloWebProcesses(int *ids, int capacity);
+int soviffWebProcesses(int *ids, int capacity);

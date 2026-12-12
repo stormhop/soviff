@@ -193,9 +193,9 @@ export type AgentMail = {
 };
 
 export function parseAgentMail(text: string): AgentMail | null {
-  if (!text.startsWith("[Hunklo mail · ")) return null;
+  if (!text.startsWith("[Soviff mail · ")) return null;
   const [header, ...rest] = text.split("\n");
-  const match = /^\[Hunklo mail · ([^\]]+)\] ?(.*)$/.exec(header);
+  const match = /^\[Soviff mail · ([^\]]+)\] ?(.*)$/.exec(header);
   if (!match) return null;
   let meta = "";
   if (/^(From|Run|Message): /.test(rest[0] || "")) meta = rest.shift() || "";

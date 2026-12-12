@@ -6,14 +6,14 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("hunklo-new-workspace-");
+  const preview = await startTempPreview("soviff-new-workspace-");
   let browser;
   try {
     const repo = path.join(preview.dir, "notebook");
     execFileSync("git", ["init", "-q", "-b", "main", repo]);
     await fs.writeFile(
-      path.join(repo, "hunklo.yaml"),
-      'scripts:\n  setup: |\n    test ! -f "$HUNKLO_ROOT_PATH/fail-setup"\n    echo "$HUNKLO_WORKSPACE_NAME" > installed\nsetupAgentStartupPolicy: wait-for-setup\n',
+      path.join(repo, "soviff.yaml"),
+      'scripts:\n  setup: |\n    test ! -f "$SOVIFF_ROOT_PATH/fail-setup"\n    echo "$SOVIFF_WORKSPACE_NAME" > installed\nsetupAgentStartupPolicy: wait-for-setup\n',
     );
     execFileSync("git", ["-C", repo, "add", "."]);
     execFileSync("git", [
@@ -121,7 +121,7 @@ async function smoke() {
         );
         await page.keyboard.press("Meta+n");
         await dialog.waitFor();
-        await dialog.getByText("hunklo.yaml", { exact: true }).waitFor();
+        await dialog.getByText("soviff.yaml", { exact: true }).waitFor();
         for (const tab of [
           "Smart",
           hosted,

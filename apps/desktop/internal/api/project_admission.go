@@ -11,9 +11,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kballard/go-shellquote"
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/pty"
-	"github.com/stormhop/hunklo/apps/desktop/internal/workspaces"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/pty"
+	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
 )
 
 func projectDestination(parent, name string) (string, error) {

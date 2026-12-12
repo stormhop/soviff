@@ -21,7 +21,7 @@ const row = {
   ahead: 0,
   behind: 0,
   archiveScript: "docker compose down",
-  archiveFile: "hunklo.yaml",
+  archiveFile: "soviff.yaml",
   archiveHash: "abc",
   archiveTrusted: false,
 };

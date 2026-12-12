@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/store"
-	"github.com/stormhop/hunklo/apps/desktop/internal/usage"
+	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/soviff/apps/desktop/internal/usage"
 )
 
 func (a *API) usageStats(ctx context.Context, r Request) (any, error) {
@@ -70,7 +70,7 @@ func (a *API) saveUsageImage(content string) (string, error) {
 	if err != nil || !strings.HasPrefix(string(data), "\x89PNG\r\n\x1a\n") {
 		return "", errors.New("Invalid usage card")
 	}
-	saved, err := a.Export("hunklo-usage.png", string(data))
+	saved, err := a.Export("soviff-usage.png", string(data))
 	if !saved {
 		return "cancelled", err
 	}

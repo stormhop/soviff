@@ -39,8 +39,8 @@ import {
 } from "../../../shared/ui/dropdown-menu";
 import { Hint } from "../../../shared/ui/Hint";
 
-const githubRepositoryUrl = "https://github.com/stormhop/hunklo";
-const githubReleasesUrl = "https://github.com/stormhop/hunklo/releases";
+const githubRepositoryUrl = "https://github.com/stormhop/soviff";
+const githubReleasesUrl = "https://github.com/stormhop/soviff/releases";
 
 function openExternalUrl(url: string) {
   if (nativeWindow) {
@@ -52,7 +52,7 @@ function openExternalUrl(url: string) {
   window.open(url, "_blank", "noopener,noreferrer");
 }
 
-async function restartHunklo() {
+async function restartSoviff() {
   try {
     const result = await api<{ restarted?: boolean }>("app/restart", {});
     if (!result?.restarted) {
@@ -179,9 +179,9 @@ export function SidebarToolbar({ reveal, revealUnavailable, create }: {
             <span>{msg("Check for updates")}</span>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => void restartHunklo()}>
+          <DropdownMenuItem onSelect={() => void restartSoviff()}>
             <RotateCw />
-            <span>{msg("Restart Hunklo")}</span>
+            <span>{msg("Restart Soviff")}</span>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

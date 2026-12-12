@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 func TestWorkspaceSharedFakeAgent(t *testing.T) {
@@ -66,7 +66,7 @@ func TestWorkspaceSharedFakeAgent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if refs := run(t, root, "for-each-ref", "refs/hunklo/checkpoints"); refs != "" {
+	if refs := run(t, root, "for-each-ref", "refs/soviff/checkpoints"); refs != "" {
 		t.Fatal(refs)
 	}
 	for i, status := range []model.ThreadStatus{model.ThreadFailed, model.ThreadWaitingApproval} {

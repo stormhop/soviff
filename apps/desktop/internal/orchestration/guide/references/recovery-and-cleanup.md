@@ -9,7 +9,7 @@ Retry a failed or stopped attempt on the same Task; `--spec` would create a new
 one. Placement is not inherited:
 
 ```text
-hunklo orchestration worker-start --task <task_id> --retry-of <dispatch_id> --worktree <placement> --agent <agent>
+soviff orchestration worker-start --task <task_id> --retry-of <dispatch_id> --worktree <placement> --agent <agent>
 ```
 
 `--retry-of` names the newest failed attempt. Retry only after the cause
@@ -26,7 +26,7 @@ Silence, a startup timeout, or `unverifiable` liveness alone never proves exit o
 authorizes autonomous stop, abandon, retry, or release.
 
 For explicit user cancellation of an unsettled attempt, including an unknown
-start, request `hunklo orchestration worker-stop --dispatch <dispatch_id>`.
+start, request `soviff orchestration worker-stop --dispatch <dispatch_id>`.
 Prior exit is not required: guarded stop can attempt cancellation of an exact
 owned live agent or one with exact identity but unverifiable liveness. Respect
 identity, custody, and Keep open refusals; never close or reuse an unknown or
@@ -35,7 +35,7 @@ user-owned process. Claim cancellation only on a confirmed stopped result. On
 blocker; do not blindly repeat stop, retry, or start fresh.
 
 For explicit intentional abandonment, use
-`hunklo orchestration worker-abandon --dispatch <dispatch_id>` to fence and
+`soviff orchestration worker-abandon --dispatch <dispatch_id>` to fence and
 settle the assignment while retaining possibly-live resources. This does not
 cancel physical work or prove exit; never silently substitute it for cancellation.
 A same-runtime in-flight stop must finish first. Reopen only after the Dispatch
@@ -44,7 +44,7 @@ is settled; never reuse an unproven or still-busy predecessor.
 Reopen and start the same Task in its owning Run:
 
 ```text
-hunklo orchestration task-update --id <task_id> --status ready --run <owning_run_id>
-hunklo orchestration worker-start --task <task_id> --run <owning_run_id> --worktree <placement> --agent <agent>
+soviff orchestration task-update --id <task_id> --status ready --run <owning_run_id>
+soviff orchestration worker-start --task <task_id> --run <owning_run_id> --worktree <placement> --agent <agent>
 ```
 

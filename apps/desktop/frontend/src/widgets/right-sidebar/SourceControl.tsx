@@ -190,7 +190,7 @@ export function SourceControl({
   }
   const [tree, setTree] = useState(() => {
     try {
-      return localStorage.getItem("hunklo.scm.tree") === "true";
+      return localStorage.getItem("soviff.scm.tree") === "true";
     } catch {
       return false;
     }
@@ -750,7 +750,7 @@ export function SourceControl({
           draggable={!deleted}
           onDragStart={(event) => {
             event.dataTransfer.setData("text/plain", repo + "/" + f.path);
-            event.dataTransfer.setData("application/x-hunklo-path", f.path);
+            event.dataTransfer.setData("application/x-soviff-path", f.path);
             event.dataTransfer.effectAllowed = "copy";
           }}
           onClick={(event) => {
@@ -1496,7 +1496,7 @@ export function SourceControl({
                     onClick={() => {
                       setTree(!tree);
                       try {
-                        localStorage.setItem("hunklo.scm.tree", String(!tree));
+                        localStorage.setItem("soviff.scm.tree", String(!tree));
                       } catch {}
                     }}
                   >

@@ -151,7 +151,7 @@ export function normalizeMode(
 }
 
 export const SLASH_COMMANDS: Array<{ cmd: string; desc: string }> = [
-  { cmd: "/hunklo-orchestration", desc: "Coordinate worker chats" },
+  { cmd: "/soviff-orchestration", desc: "Coordinate worker chats" },
   { cmd: "/review", desc: "Review current git changes" },
   { cmd: "/test", desc: "Run project tests and report failures" },
   { cmd: "/commit-msg", desc: "Draft a commit message from current changes" },

@@ -120,10 +120,10 @@ func TestLoadClaudeModelsFallsBackToInitializeWithoutPrompt(t *testing.T) {
 [ "$1" = --output-format ] || exit 2
 IFS= read -r listing
 case "$listing" in *list_models*) ;; *) exit 3 ;; esac
-printf '%s\n' '{"type":"control_response","response":{"subtype":"error","request_id":"hunklo-model-discovery","error":"Unsupported control request"}}'
+printf '%s\n' '{"type":"control_response","response":{"subtype":"error","request_id":"soviff-model-discovery","error":"Unsupported control request"}}'
 IFS= read -r initialize
 case "$initialize" in *initialize*) ;; *) exit 4 ;; esac
-printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"hunklo-model-discovery","response":{"models":[{"value":"claude-opus-current"},{"value":"claude-sonnet-current"}]}}}'
+printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"soviff-model-discovery","response":{"models":[{"value":"claude-opus-current"},{"value":"claude-sonnet-current"}]}}}'
 exec sleep 5
 `
 	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {

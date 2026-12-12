@@ -9,10 +9,10 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 
 async function smoke() {
   const desktop = path.resolve("apps/desktop");
-  const preview = await startTempPreview("hunklo-checkpoints-");
+  const preview = await startTempPreview("soviff-checkpoints-");
   const { dir, url } = preview;
   const repo = path.join(dir, "sample-project");
-  const shots = process.env.REVIEW_SCREENSHOTS || path.join(os.tmpdir(), "hunklo-screens");
+  const shots = process.env.REVIEW_SCREENSHOTS || path.join(os.tmpdir(), "soviff-screens");
   let browser;
   try {
     await Promise.all([repo, shots].map(p => fs.mkdir(p, { recursive: true })));
@@ -20,7 +20,7 @@ async function smoke() {
     execFileSync("go", ["build", "-o", fake, "./cmd/fakeagent"], { cwd: desktop });
     const git = (...args) => execFileSync("git", ["-C", repo, ...args]);
     git("init", "-b", "main");
-    git("config", "user.name", "Hunklo Test");
+    git("config", "user.name", "Soviff Test");
     git("config", "user.email", "test@example.invalid");
     const filename = path.join(repo, "config.txt");
     const reviewers = "reviewer_".repeat(300) + "owner";

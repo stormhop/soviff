@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/api"
+	"github.com/stormhop/soviff/apps/desktop/internal/api"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -34,7 +34,7 @@ func TestAppHandlerKeepsAPIAndFrontendDevServerRoutesSeparate(t *testing.T) {
 	}
 
 	models := httptest.NewRecorder()
-	request = httptest.NewRequest(http.MethodPost, "/api/agent/models", strings.NewReader(`{"agent":{"providers":[{"id":"fixture","name":"Codex","kind":"codex","binary":"/nonexistent-hunklo-fixture"}]}}`))
+	request = httptest.NewRequest(http.MethodPost, "/api/agent/models", strings.NewReader(`{"agent":{"providers":[{"id":"fixture","name":"Codex","kind":"codex","binary":"/nonexistent-soviff-fixture"}]}}`))
 	request.Header.Set("Content-Type", "application/json")
 	handler.ServeHTTP(models, request)
 	if models.Code != http.StatusOK || !strings.Contains(models.Body.String(), `"ok":false`) || !strings.Contains(models.Body.String(), "not found") {

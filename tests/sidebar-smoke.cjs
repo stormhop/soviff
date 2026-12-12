@@ -7,17 +7,17 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const launcher = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-sidebar-launcher-"));
+  const launcher = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-sidebar-launcher-"));
   const launchLog = path.join(launcher, "launch.log");
   let preview;
   let browser;
   try {
     await fs.writeFile(path.join(launcher, "open"),
-      '#!/bin/sh\nprintf "%s\\n" "$@" >> "$HUNKLO_LAUNCH_LOG"\n', { mode: 0o700 });
-    preview = await startTempPreview("hunklo-sidebar-", {
+      '#!/bin/sh\nprintf "%s\\n" "$@" >> "$SOVIFF_LAUNCH_LOG"\n', { mode: 0o700 });
+    preview = await startTempPreview("soviff-sidebar-", {
       ...process.env,
       PATH: launcher + path.delimiter + process.env.PATH,
-      HUNKLO_LAUNCH_LOG: launchLog,
+      SOVIFF_LAUNCH_LOG: launchLog,
     });
     const isWebKit = process.env.REVIEW_BROWSER === "webkit";
     browser = await (isWebKit ? webkit : chromium).launch();
@@ -67,7 +67,7 @@ async function smoke() {
     });
     const stamp = new Date().toISOString();
     function sql(statement) {
-      execFileSync("sqlite3", [path.join(preview.state, "hunklo.db")], { input: statement });
+      execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], { input: statement });
     }
     function row(project, id, name, patch = {}) {
       return {
@@ -86,7 +86,7 @@ async function smoke() {
         kind: "folder",
         projectId: project.id,
         path: path.join(preview.dir, id),
-        branch: "hunklo/" + id,
+        branch: "soviff/" + id,
         lastActivityAt: stamp,
         createdAt: stamp,
         ...patch,
@@ -179,7 +179,7 @@ async function smoke() {
     assert.ok(badgePadding.every(padding => padding >= 1), "WW must fit inside the project badge");
     const primarySurface = card(primary.id).locator("..");
     await primarySurface.click({ button: "right", position: { x: 3, y: 3 } });
-    const removeProject = option("Remove Project from Hunklo");
+    const removeProject = option("Remove Project from Soviff");
     assert.equal(await option("Delete Worktree").count(), 0);
     const shots = process.env.REVIEW_SCREENSHOTS;
     if (shots) {
@@ -338,7 +338,7 @@ async function smoke() {
     for (const [label, expected] of [
       ["Path", path.join(preview.dir, "retry")],
       ["Worktree Name", "Retry failed turns"],
-      ["Branch", "hunklo/retry"],
+      ["Branch", "soviff/retry"],
     ]) {
       await chatMenu("Copy");
       await option(label).click();

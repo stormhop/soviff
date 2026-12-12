@@ -159,14 +159,14 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 		return nil, "", err
 	}
 	if method == "status" {
-		return Record{"version": 1, "runtime": "Hunklo"}, "", nil
+		return Record{"version": 1, "runtime": "Soviff"}, "", nil
 	}
 	if strings.HasPrefix(method, "worktree.") {
 		r, e := s.host.Worktree(ctx, caller, strings.TrimPrefix(method, "worktree."), f)
 		return r, "", e
 	}
 	if !strings.HasPrefix(method, "orchestration.") || caller == "" {
-		return nil, "", Fail("invalid_caller", "Run orchestration commands from a Hunklo chat")
+		return nil, "", Fail("invalid_caller", "Run orchestration commands from a Soviff chat")
 	}
 	if !s.host.Options().Enabled {
 		return nil, "", Fail("disabled", "Enable agent orchestration in Settings")
@@ -240,7 +240,7 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 			return nil, "", Fail("invalid_argument", "Choose --task or --spec")
 		}
 		result, err = s.start(ctx, runID, caller, f, nil)
-		next = "End your turn. Hunklo wakes you when mail arrives."
+		next = "End your turn. Soviff wakes you when mail arrives."
 	case "worker-list":
 		workers, e := records(s.db, "SELECT * FROM orch_dispatches WHERE runId=? ORDER BY rowid DESC", runID)
 		seen := map[string]bool{}
@@ -256,7 +256,7 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 	case "send", "ask", "reply":
 		result, err = s.send(ctx, cmd, caller, run, f)
 		if cmd == "ask" && f["wait"] != "true" {
-			next = "End your turn. Hunklo wakes you with the answer."
+			next = "End your turn. Soviff wakes you with the answer."
 		}
 		if f["type"] == "worker_done" {
 			next = "End your turn. Your report has settled the task."
@@ -346,17 +346,17 @@ func createTask(tx *sql.Tx, run string, f Flags) (Record, error) {
 	return rec, nil
 }
 func preamble(task, dispatch, spec string) string {
-	return fmt.Sprintf(`You are working inside Hunklo, a multi-agent IDE. You are a dispatched worker.
+	return fmt.Sprintf(`You are working inside Soviff, a multi-agent IDE. You are a dispatched worker.
 Your task ID is: %[1]s
 Your dispatch ID is: %[2]s
 
 The coordinator cannot see this chat. Reach it with the commands below. Ask, report a blocker, and finish with one worker_done. It needs no progress mail unless the task asks. Do only this task yourself unless the task asks for help.
 
-To ask the coordinator, run this command, then end your turn. Hunklo wakes you with the answer. Use ask for questions instead of a local interactive question prompt.
-"$HUNKLO_CLI_COMMAND" orchestration ask --question "<your question>"
+To ask the coordinator, run this command, then end your turn. Soviff wakes you with the answer. Use ask for questions instead of a local interactive question prompt.
+"$SOVIFF_CLI_COMMAND" orchestration ask --question "<your question>"
 
 To finish, send exactly once. Give the coordinator three sentences: what you did, what you found, and what is left. Use --outcome failed only if you could not finish. Finished work is succeeded even when results are bad; list the problems in the body. Add --files-modified only with real values.
-"$HUNKLO_CLI_COMMAND" orchestration send --to coordinator --type worker_done --subject "<short status>" --body "<summary>" --task-id %[1]s --dispatch-id %[2]s --outcome succeeded
+"$SOVIFF_CLI_COMMAND" orchestration send --to coordinator --type worker_done --subject "<short status>" --body "<summary>" --task-id %[1]s --dispatch-id %[2]s --outcome succeeded
 
 After worker_done, end your turn. Do not start other work or run a sleep or poll loop. A direct user request is new work. More supervised work arrives in this chat as a fresh preamble and TASK block; follow it under its new Dispatch.
 

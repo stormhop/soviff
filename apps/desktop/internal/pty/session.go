@@ -112,7 +112,7 @@ func start(spec Spec, notify func(Event)) (*session, error) {
 		cmd = exec.Command("/bin/bash", "-e", "-c", spec.Script)
 	}
 	cmd.Dir = spec.Cwd
-	cmd.Env = append(cmd.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor", "TERM_PROGRAM=Hunklo", "HUNKLO_WORKSPACE_PATH="+spec.Cwd, "HUNKLO_TERMINAL_ID="+spec.ID)
+	cmd.Env = append(cmd.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor", "TERM_PROGRAM=Soviff", "SOVIFF_WORKSPACE_PATH="+spec.Cwd, "SOVIFF_TERMINAL_ID="+spec.ID)
 	if os.Getenv("LANG") == "" {
 		cmd.Env = append(cmd.Env, "LANG=en_US.UTF-8")
 	}

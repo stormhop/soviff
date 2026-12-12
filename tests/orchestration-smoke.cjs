@@ -7,8 +7,8 @@ const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-crew-home-"));
-  const preview = await startTempPreview("hunklo-crew-", {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-crew-home-"));
+  const preview = await startTempPreview("soviff-crew-", {
     ...process.env,
     HOME: home,
     CODEX_HOME: path.join(home, ".codex"),
@@ -20,9 +20,9 @@ async function smoke() {
       execFileSync("go", ["build", "-o", target, source], {
         cwd: "apps/desktop",
       });
-    const cli = path.join(preview.dir, "hunklo");
+    const cli = path.join(preview.dir, "soviff");
     const binary = path.join(preview.dir, "fakeagent");
-    build(cli, "./cmd/hunklo");
+    build(cli, "./cmd/soviff");
     build(binary, "./cmd/fakeagent");
     const repo = path.join(preview.dir, "release-check");
     execFileSync("git", ["init", "-q", repo]);
@@ -51,7 +51,7 @@ async function smoke() {
     };
     const plan = "Run release checks";
     const command = (...args) => ({
-      op: "hunklo",
+      op: "soviff",
       args: ["orchestration", ...args],
       when: plan,
     });
@@ -96,7 +96,7 @@ async function smoke() {
       await fixture(agent, [
         { op: "sleep", ms: agent === "build-check" ? 350 : 800 },
         {
-          op: "hunklo",
+          op: "soviff",
           args: [
             "orchestration",
             "send",
@@ -126,12 +126,12 @@ async function smoke() {
       },
       {
         op: "text_delta",
-        when: "[Hunklo mail · worker_done] Build",
+        when: "[Soviff mail · worker_done] Build",
         text: "Build verification passed.",
       },
       {
         op: "text_delta",
-        when: "[Hunklo mail · worker_done] Schema",
+        when: "[Soviff mail · worker_done] Schema",
         text: "Both workers reported success. Build and schema checks passed.",
       },
     );
@@ -169,7 +169,7 @@ async function smoke() {
       snap.items.filter(
         (i) =>
           i.kind === "user_message" &&
-          i.payload.text.startsWith("[Hunklo mail · worker_done]"),
+          i.payload.text.startsWith("[Soviff mail · worker_done]"),
       ).length,
       2,
     );
@@ -261,7 +261,7 @@ async function smoke() {
     await page
       .getByRole("button", { name: "Install orchestration skill" })
       .click();
-    const install = page.getByRole("dialog", { name: "Install hunklo-orchestration" });
+    const install = page.getByRole("dialog", { name: "Install soviff-orchestration" });
     await capture("skill-install");
     await install.getByRole("button", { name: "Install skill", exact: true }).click();
     await page.getByText("Codex · Ready").waitFor();
@@ -273,12 +273,12 @@ async function smoke() {
             home,
             "." + agent,
             "skills",
-            "hunklo-orchestration",
+            "soviff-orchestration",
             "SKILL.md",
           ),
           "utf8",
         ),
-        /HUNKLO_CLI_COMMAND/,
+        /SOVIFF_CLI_COMMAND/,
       );
     console.log(
       "Coordinator resumed, received exactly two reports and summarized both child workspaces.",

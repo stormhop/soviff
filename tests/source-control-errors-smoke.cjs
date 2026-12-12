@@ -8,7 +8,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function main() {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-scm-errors-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-scm-errors-"));
   const repo = path.join(dir, "repo");
   const bare = path.join(dir, "bare.git");
   const other = path.join(dir, "other");
@@ -34,7 +34,7 @@ async function main() {
   let preview;
   let browser;
   try {
-    preview = await startTempPreview("hunklo-scm-errors-preview-");
+    preview = await startTempPreview("soviff-scm-errors-preview-");
     browser = await chromium.launch({
       headless: true,
       executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,

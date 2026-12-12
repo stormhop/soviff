@@ -154,7 +154,7 @@ function theme() {
   const dark = document.documentElement.classList.contains("dark");
   const variant = document.documentElement.dataset.theme;
   const mocha = dark && variant === "catppuccin-mocha";
-  const name = !dark ? "hunklo-light" : mocha ? "hunklo-catppuccin-mocha" : "hunklo-dark";
+  const name = !dark ? "soviff-light" : mocha ? "soviff-catppuccin-mocha" : "soviff-dark";
   const styles = getComputedStyle(document.documentElement);
   const bg = toHexColor(
     styles.getPropertyValue("--editor-surface") || styles.getPropertyValue("--background"),

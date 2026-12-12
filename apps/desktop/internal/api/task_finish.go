@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
-	dbstore "github.com/stormhop/hunklo/apps/desktop/internal/store"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
+	dbstore "github.com/stormhop/soviff/apps/desktop/internal/store"
 )
 
 type ThreadFinishPreview struct {

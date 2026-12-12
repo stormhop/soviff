@@ -27,7 +27,7 @@ async function waitForServer(url, proc, listening, timeoutMs = 15000) {
   throw new Error(`Preview did not start at ${url}`);
 }
 
-async function startTempPreview(prefix = "hunklo-smoke-", env = process.env, options = {}) {
+async function startTempPreview(prefix = "soviff-smoke-", env = process.env, options = {}) {
   const root = process.cwd();
   const desktop = path.join(root, "apps", "desktop");
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));

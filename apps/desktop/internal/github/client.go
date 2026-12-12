@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/stormhop/hunklo/apps/desktop/internal/tracker"
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 	"os"
 	"os/exec"
 	"regexp"

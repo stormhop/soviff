@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
-	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
-	"github.com/stormhop/hunklo/apps/desktop/internal/usage"
+	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/soviff/apps/desktop/internal/usage"
 )
 
 type codexUsageReset struct {
@@ -145,7 +145,7 @@ func (a *API) resetCodexUsage(ctx context.Context, r codexUsageReset) (any, erro
 			if err := h.db.SetSetting(codexResetAttemptKey(account), ""); err != nil {
 				return nil, err
 			}
-			return nil, errors.New("Update the Codex CLI to reset usage from Hunklo")
+			return nil, errors.New("Update the Codex CLI to reset usage from Soviff")
 		}
 		return nil, err
 	}

@@ -86,7 +86,7 @@ export const screens = {
       await tool.click();
   }),
   "tabs-empty": screen("#screen=workspaces&ws=beacon-main", (p) =>
-    p.locator("[data-workspace-layout]").getByRole("heading", { name: "Hunklo", exact: true }).waitFor(),
+    p.locator("[data-workspace-layout]").getByRole("heading", { name: "Soviff", exact: true }).waitFor(),
   ),
   "right-explorer": panel("Explorer"),
   "right-checks": panel("Checks"),

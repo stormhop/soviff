@@ -9,7 +9,7 @@ import (
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
-	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
 )
 
 type ACPAuthMethod struct {
@@ -42,7 +42,7 @@ type TerminalLogin func(context.Context, string, []string) error
 
 func InspectACP(ctx context.Context, cfg SessionConfig, method string, openTerminal TerminalLogin, models bool) (ACPSetup, error) {
 	var result ACPSetup
-	dir, err := os.MkdirTemp("", "hunklo-provider-check-")
+	dir, err := os.MkdirTemp("", "soviff-provider-check-")
 	if err != nil {
 		return result, err
 	}

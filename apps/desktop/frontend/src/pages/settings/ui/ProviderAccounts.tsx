@@ -186,7 +186,7 @@ function ProviderAccountGroup({
       }
       description={msg(
         id === "claude"
-          ? "Hunklo can use your normal Claude login. Add accounts for quick switching without moving chat sessions."
+          ? "Soviff can use your normal Claude login. Add accounts for quick switching without moving chat sessions."
           : "Use your system Codex login or add accounts to switch between them. New sessions use the active account.",
       )}
     >
@@ -268,7 +268,7 @@ function ProviderAccountGroup({
               remove={async () => {
                 if (
                   await confirmAction({
-                    title: msg("Remove {{v0}} from Hunklo?", {
+                    title: msg("Remove {{v0}} from Soviff?", {
                       v0: account.name,
                     }),
                     confirmLabel: msg("Remove"),
@@ -358,7 +358,7 @@ function ProviderAccountGroup({
       {id === "codex" && (
         <SettingRow
           name="Share Codex history across accounts"
-          detail={msg("Share Codex sessions between profiles added in Hunklo.")}
+          detail={msg("Share Codex sessions between profiles added in Soviff.")}
           value={shareHistory}
           onSave={(value) => update({ shareCodexHistory: value === "true" })}
         />

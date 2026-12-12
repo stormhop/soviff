@@ -7,9 +7,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
-	dbstore "github.com/stormhop/hunklo/apps/desktop/internal/store"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	dbstore "github.com/stormhop/soviff/apps/desktop/internal/store"
 )
 
 const deltaFlushInterval = 60 * time.Millisecond
@@ -208,7 +208,7 @@ func (h *Harness) StopBackgroundItem(threadID, itemID string) error {
 	_ = json.Unmarshal(it.Payload, &payload)
 	stopper, ok := h.pool.Get(threadID).(interface{ StopTask(string) error })
 	if !ok || payload.TaskID == "" {
-		return errors.New("This agent can't stop the task from Hunklo")
+		return errors.New("This agent can't stop the task from Soviff")
 	}
 	return stopper.StopTask(payload.TaskID)
 }

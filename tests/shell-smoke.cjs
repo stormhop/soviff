@@ -5,7 +5,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("hunklo-shell-", process.env, { fixture: "orca-parity" });
+  const preview = await startTempPreview("soviff-shell-", process.env, { fixture: "orca-parity" });
   let browser;
   try {
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();
@@ -138,7 +138,7 @@ async function smoke() {
     const narrowBar = await nativeTitlebar.boundingBox();
     assert.equal(narrowBar.width, 220);
     assert.equal((await tabs.boundingBox()).x, narrowBar.x + narrowBar.width);
-    const appIcon = nativeTitlebar.getByRole("img", { name: "Hunklo", exact: true });
+    const appIcon = nativeTitlebar.getByRole("img", { name: "Soviff", exact: true });
     await appIcon.evaluate((image) => image.decode());
     const iconBounds = await appIcon.boundingBox();
     assert.equal(iconBounds.width, 16);
@@ -152,7 +152,7 @@ async function smoke() {
     }
     assert.deepEqual(await historyGeometry(), { top: 0, center: 22, gutter: 12 });
     await appIcon.hover();
-    await page.getByRole("tooltip", { name: "Hunklo", exact: true }).waitFor();
+    await page.getByRole("tooltip", { name: "Soviff", exact: true }).waitFor();
     await page.mouse.move(narrowBar.width, 100);
     await page.mouse.down();
     await page.mouse.move(narrowBar.width + 90, 100);

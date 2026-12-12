@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -514,7 +514,7 @@ func TestStructuredGraphExcludesInternalRefsAndCreatesBranch(t *testing.T) {
 	rootHash := run(t, repo, "rev-parse", "HEAD")
 	run(t, repo, "commit", "--allow-empty", "-m", "Tip commit", "-m", "Body details")
 	tipHash := run(t, repo, "rev-parse", "HEAD")
-	run(t, repo, "update-ref", "refs/hunklo/checkpoints/test-checkpoint", rootHash)
+	run(t, repo, "update-ref", "refs/soviff/checkpoints/test-checkpoint", rootHash)
 	api := &API{}
 	got, err := api.sidebarGit(t.Context(), repo, "git/graph", Request{Action: "structured"})
 	if err != nil {
@@ -526,7 +526,7 @@ func TestStructuredGraphExcludesInternalRefsAndCreatesBranch(t *testing.T) {
 	}
 	for _, c := range page.Commits {
 		for _, ref := range c.Refs {
-			if strings.Contains(ref.ID, "refs/hunklo/") || strings.Contains(ref.Name, "hunklo/") {
+			if strings.Contains(ref.ID, "refs/soviff/") || strings.Contains(ref.Name, "soviff/") {
 				t.Fatalf("internal ref leaked: %+v", ref)
 			}
 		}

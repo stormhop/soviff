@@ -3,8 +3,8 @@ package jira
 import (
 	"context"
 	"errors"
-	"github.com/stormhop/hunklo/apps/desktop/internal/github"
-	"github.com/stormhop/hunklo/apps/desktop/internal/tracker"
+	"github.com/stormhop/soviff/apps/desktop/internal/github"
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 	"net/url"
 	"regexp"
 	"strconv"

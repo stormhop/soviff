@@ -78,12 +78,12 @@ it("handles internal workspace file drags and ignores non-file drags", () => {
   expect(screen.queryByText("Drop to attach to this chat")).toBeNull();
 
   const workspaceTransfer = {
-    types: ["application/x-hunklo-path"],
+    types: ["application/x-soviff-path"],
     files: [],
     effectAllowed: "copy",
     dropEffect: "none",
     getData: (type: string) =>
-      type === "application/x-hunklo-path" ? "src/app.ts" : "",
+      type === "application/x-soviff-path" ? "src/app.ts" : "",
   };
   fireEvent.dragOver(pane, { dataTransfer: workspaceTransfer });
   expect(screen.getByText("Drop to attach to this chat")).toBeTruthy();
@@ -115,7 +115,7 @@ it("reacts to Wails native file-drop hover class and drop events", async () => {
 
   act(() => {
     window.dispatchEvent(
-      new CustomEvent("hunklo:files-dropped", {
+      new CustomEvent("soviff:files-dropped", {
         detail: {
           targetKind: "chat",
           targetId: "other-pane",
@@ -129,7 +129,7 @@ it("reacts to Wails native file-drop hover class and drop events", async () => {
   act(() => {
     pane.classList.remove("file-drop-target-active");
     window.dispatchEvent(
-      new CustomEvent("hunklo:files-dropped", {
+      new CustomEvent("soviff:files-dropped", {
         detail: {
           targetKind: "chat",
           targetId,

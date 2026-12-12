@@ -14,7 +14,7 @@ const {
 } = require("./lib/workspace-smoke.cjs");
 
 (async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-agy-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-agy-"));
   const bin = path.join(dir, ".local", "bin");
   let preview, browser;
   try {
@@ -123,7 +123,7 @@ else if (process.argv[2] === "app-server") {
       "-m",
       "Initial",
     ]);
-    preview = await startTempPreview("hunklo-agy-preview-", {
+    preview = await startTempPreview("soviff-agy-preview-", {
       ...process.env,
       HOME: dir,
       GEMINI_HOME: path.join(dir, ".gemini"),

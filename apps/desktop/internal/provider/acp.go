@@ -17,8 +17,8 @@ import (
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
 )
 
 type ACPAdapter struct{}
@@ -79,7 +79,7 @@ func startACP(ctx context.Context, cfg SessionConfig, sink Sink) (*acpSession, e
 		return nil, err
 	}
 	s.conn = acp.NewClientSideConnection(s, stdin, stdout)
-	s.info, err = s.conn.Initialize(ctx, acp.InitializeRequest{ProtocolVersion: acp.ProtocolVersionNumber, ClientInfo: &acp.Implementation{Name: "hunklo", Version: "1"}})
+	s.info, err = s.conn.Initialize(ctx, acp.InitializeRequest{ProtocolVersion: acp.ProtocolVersionNumber, ClientInfo: &acp.Implementation{Name: "soviff", Version: "1"}})
 	if err != nil || s.info.ProtocolVersion != acp.ProtocolVersionNumber {
 		s.Close()
 		if err != nil {

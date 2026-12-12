@@ -166,8 +166,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   shareCodexHistory: true,
   terminalShellArgs: "-l",
   askBeforeClosingRunningTerminals: true,
-  terminalLightTheme: "hunklo",
-  terminalDarkTheme: "hunklo",
+  terminalLightTheme: "soviff",
+  terminalDarkTheme: "soviff",
   terminalShell: "",
   terminalLimit: 0,
   terminalScrollback: 10000,
@@ -212,7 +212,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   keepComputerAwake: "off",
   agentWorkspaceTrustEnabled: true,
   shortcutOverrides: {},
-  terminalShortcutPolicy: "hunklo-first",
+  terminalShortcutPolicy: "soviff-first",
   autoCleanup: false,
   deleteWorkspaceChats: false,
   alwaysForceDelete: false,
@@ -248,7 +248,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   terminalMiddleClickBehavior: "open",
   chatLinkClickBehavior: "actions",
   browserZoom: 100,
-  browserRouting: "hunklo",
+  browserRouting: "soviff",
   browserLabels: true,
   agentDashboard: true,
   dashboardShowIdle: false,
@@ -327,7 +327,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         const saved = await api<AppSettings>("settings/set", { patch });
         if (("usageDetailed" in patch && !("usageDetailed" in saved)) ||
             ("usageRemaining" in patch && !("usageRemaining" in saved))) {
-          throw new Error(msg("Reopen Hunklo to use the updated usage panel."));
+          throw new Error(msg("Reopen Soviff to use the updated usage panel."));
         }
         confirmed = { ...DEFAULT_APP_SETTINGS, ...saved };
         return true;

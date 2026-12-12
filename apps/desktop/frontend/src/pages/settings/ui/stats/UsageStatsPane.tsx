@@ -188,7 +188,7 @@ function StatsContent({
       {error && <p role="alert">{error}</p>}
       <div className="usage-export" aria-hidden="true">
         <div ref={card} className="usage-export-card">
-          <h2>{msg("Hunklo · Stats & Usage")}</h2>
+          <h2>{msg("Soviff · Stats & Usage")}</h2>
           <p>{period}</p>
           <strong>{compact(totals.tokens)}{msg(" tokens")}</strong>
           <p>
@@ -282,7 +282,7 @@ export function UsageStatsPane() {
       });
       if ((await saveUsageCard(content)) === "download") {
         const link = document.createElement("a");
-        link.download = "hunklo-usage.png";
+        link.download = "soviff-usage.png";
         link.href = content;
         link.click();
       }

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/orchestration"
-	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 )
 
 type mailTurn struct {
@@ -118,7 +118,7 @@ func TestOrchestrationMailboxAdmissionAndProcessExit(t *testing.T) {
 	waitThread(t, h, owner.ID)
 	long := strings.Repeat("x", 70000)
 	call(owner.ID, "send", orchestration.Flags{"to": "dispatch:" + dispatch, "body": long})
-	pointer := turn(id, "hunklo orchestration check --run")
+	pointer := turn(id, "soviff orchestration check --run")
 	if strings.Contains(pointer.prompt, long) {
 		t.Fatal("Oversized mail injected into transcript")
 	}

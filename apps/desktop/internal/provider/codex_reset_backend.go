@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/usage"
+	"github.com/stormhop/soviff/apps/desktop/internal/usage"
 )
 
 const codexResetCreditsURL = "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits"

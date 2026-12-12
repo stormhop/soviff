@@ -1,4 +1,4 @@
-module github.com/stormhop/hunklo/apps/desktop
+module github.com/stormhop/soviff/apps/desktop
 
 go 1.26.0
 

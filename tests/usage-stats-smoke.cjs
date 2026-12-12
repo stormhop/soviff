@@ -7,7 +7,7 @@ const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-stats-home-"));
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-stats-home-"));
   let preview, browser;
   try {
     const fake = path.join(home, "codex");
@@ -27,7 +27,7 @@ require("node:readline").createInterface({input:process.stdin}).on("line",line=>
 `,
       { mode: 0o700 },
     );
-    preview = await startTempPreview("hunklo-usage-", {
+    preview = await startTempPreview("soviff-usage-", {
       ...process.env,
       HOME: home,
       PATH: home + ":" + process.env.PATH,
@@ -70,7 +70,7 @@ for i,(title,provider,model) in enumerate([('Review keyboard navigation','codex'
         db.execute("INSERT INTO usage_turn VALUES(?,?,?,?,?,?,?,?,?,?,?)",(chat+'-'+str(day),chat,ended,provider,model,sys.argv[3],tokens,tokens//5,tokens//3,tokens/90000 if source else None,source))
 db.commit()
 `,
-      path.join(preview.state, "hunklo.db"),
+      path.join(preview.state, "soviff.db"),
       ws.id,
       project.id,
       repo,
@@ -136,7 +136,7 @@ db.commit()
     const download = page.waitForEvent("download");
     await stats.getByRole("button", { name: "Share usage" }).click();
     const file = await download;
-    assert.equal(file.suggestedFilename(), "hunklo-usage.png");
+    assert.equal(file.suggestedFilename(), "soviff-usage.png");
     const bytes = await fs.readFile(await file.path());
     assert.equal(bytes.subarray(1, 4).toString(), "PNG");
     assert.ok(bytes.length > 2000);

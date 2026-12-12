@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
+	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
 )
 
 func TestSignInReadsOnlyCompleteProviderLinks(t *testing.T) {

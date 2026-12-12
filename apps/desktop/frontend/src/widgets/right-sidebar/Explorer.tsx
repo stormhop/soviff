@@ -256,7 +256,7 @@ export function Explorer({
   async function drop(e: React.DragEvent, dir: string) {
     e.preventDefault();
     e.stopPropagation();
-    const source = e.dataTransfer.getData("application/x-hunklo-path");
+    const source = e.dataTransfer.getData("application/x-soviff-path");
     if (source) {
       await mutate("rename", source, [dir, name(source)].filter(Boolean).join("/"));
       return;
@@ -550,7 +550,7 @@ export function Explorer({
                     draggable
                     onDragStart={(e) => {
                       e.dataTransfer.setData("text/plain", repo + "/" + r.path);
-                      e.dataTransfer.setData("application/x-hunklo-path", r.path);
+                      e.dataTransfer.setData("application/x-soviff-path", r.path);
                     }}
                     onDragOver={(e) => {
                       if (r.directory) e.preventDefault();

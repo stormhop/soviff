@@ -9,7 +9,7 @@ import { formatShortcut, getCommandShortcut, runCommand } from "../../../shared/
 import { Button } from "../../../shared/ui/button";
 import { showAdmission } from "../../onboarding/admission";
 
-const repositoryUrl = "https://github.com/stormhop/hunklo";
+const repositoryUrl = "https://github.com/stormhop/soviff";
 
 export function WelcomeHome({ onQuickActions }: { onQuickActions?: () => void }) {
   const hasProjects = useProjectsStore((s) => s.ids.length > 0);
@@ -37,8 +37,8 @@ export function WelcomeHome({ onQuickActions }: { onQuickActions?: () => void })
   return (
     <section className="flex h-full min-h-0 w-full flex-col overflow-y-auto px-5 py-5">
       <div className="my-auto flex shrink-0 flex-col items-center py-6 text-center">
-        <img src="/hunklo.png" alt="" className="size-18 rounded-2xl shadow-lg" />
-        <h1 className="mt-4 text-4xl font-semibold tracking-tight">{msg("Hunklo")}</h1>
+        <img src="/soviff.png" alt="" className="size-18 rounded-2xl shadow-lg" />
+        <h1 className="mt-4 text-4xl font-semibold tracking-tight">{msg("Soviff")}</h1>
         <p className="mt-3 text-sm text-muted-foreground">
           {onQuickActions
             ? msg("Start a chat or open a tab in this workspace.")

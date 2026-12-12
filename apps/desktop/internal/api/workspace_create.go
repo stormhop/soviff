@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/kballard/go-shellquote"
-	"github.com/stormhop/hunklo/apps/desktop/internal/pty"
+	"github.com/stormhop/soviff/apps/desktop/internal/pty"
 	"io"
 	"math/rand/v2"
 	"os"
@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/workspaces"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
 )
 
 func (h *Harness) creationRoute(route string, r Request) (any, error) {
@@ -424,7 +424,7 @@ func (h *Harness) setupWorkspace(p model.Project, w model.Workspace, r Request) 
 		run = false
 	}
 	if hooks.IssueCommand != "" && len(w.LinkedItems) > 0 {
-		command := strings.ReplaceAll(hooks.IssueCommand, "{{artifact_url}}", "${HUNKLO_ARTIFACT_URL}")
+		command := strings.ReplaceAll(hooks.IssueCommand, "{{artifact_url}}", "${SOVIFF_ARTIFACT_URL}")
 		hooks.Setup = strings.TrimSpace(hooks.Setup + "\n" + command)
 	}
 	commands := hooks.Setup != ""
@@ -491,7 +491,7 @@ func (h *Harness) setupWorkspace(p model.Project, w model.Workspace, r Request) 
 		spec.Script = workspaces.BashScript(hooks.Setup)
 		spec.Env = workspaces.SetupEnvironment(p, w)
 		if len(w.LinkedItems) > 0 {
-			spec.Env = append(spec.Env, "HUNKLO_ARTIFACT_URL="+w.LinkedItems[0].URL)
+			spec.Env = append(spec.Env, "SOVIFF_ARTIFACT_URL="+w.LinkedItems[0].URL)
 		}
 		spec.Log = w.SetupLog
 		req := pty.Request{Spec: spec}

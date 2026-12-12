@@ -25,7 +25,7 @@ export function preloadJump() {
       preload = undefined;
     }));
 }
-const focusKey = "hunklo.jump.workspaceFocus";
+const focusKey = "soviff.jump.workspaceFocus";
 function readFocus(): Record<string, number> {
   try {
     return JSON.parse(localStorage.getItem(focusKey) ?? "{}") ?? {};

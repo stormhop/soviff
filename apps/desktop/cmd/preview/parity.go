@@ -11,9 +11,9 @@ import (
 	"os/exec"
 	"path/filepath"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/ports"
-	"github.com/stormhop/hunklo/apps/desktop/internal/resources"
-	"github.com/stormhop/hunklo/apps/desktop/internal/usage"
+	"github.com/stormhop/soviff/apps/desktop/internal/ports"
+	"github.com/stormhop/soviff/apps/desktop/internal/resources"
+	"github.com/stormhop/soviff/apps/desktop/internal/usage"
 )
 
 const fixtureTime = "2026-12-04T10:00:00Z"
@@ -124,7 +124,7 @@ func prepareParity(parent string) (string, error) {
 }
 
 func seedParity(dir string, agentCycle bool) error {
-	conn, err := sql.Open("sqlite", filepath.Join(dir, "hunklo.db"))
+	conn, err := sql.Open("sqlite", filepath.Join(dir, "soviff.db"))
 	if err != nil {
 		return err
 	}
@@ -181,8 +181,8 @@ func registerParityIndex(mux *http.ServeMux, dist string) {
 			return
 		}
 		const init = `<head><script>
-if (!location.hash && !localStorage.getItem("hunklo.startupRoute")) history.replaceState(null, "", "#screen=workspaces&ws=pagination&tab=chat:search");
-if (!localStorage.getItem("hunklo.right.panel.pagination")) localStorage.setItem("hunklo.right.panel.pagination", JSON.stringify("Source Control"));
+if (!location.hash && !localStorage.getItem("soviff.startupRoute")) history.replaceState(null, "", "#screen=workspaces&ws=pagination&tab=chat:search");
+if (!localStorage.getItem("soviff.right.panel.pagination")) localStorage.setItem("soviff.right.panel.pagination", JSON.stringify("Source Control"));
 </script>`
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Write(bytes.Replace(index, []byte("<head>"), []byte(init), 1))

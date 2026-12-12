@@ -14,7 +14,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = worker;
 const MIN_SCALE = 0.25;
 const MAX_SCALE = 5;
 const ZOOM_STEP = 1.25;
-const SCALE_STORAGE_KEY = "hunklo.pdf.scale-preferences.v1";
+const SCALE_STORAGE_KEY = "soviff.pdf.scale-preferences.v1";
 
 type ScalePref = "page-width" | number;
 

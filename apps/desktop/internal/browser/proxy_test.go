@@ -35,7 +35,7 @@ func TestPreview(t *testing.T) {
 	for _, auth := range []bool{false, true} {
 		raw := s.Origin + "/page?q=1"
 		if auth {
-			raw += "&__hunklo_preview=" + s.ID
+			raw += "&__soviff_preview=" + s.ID
 		}
 		req, _ := http.NewRequest("GET", raw, nil)
 		req.Header.Set("Cookie", "private=test")
@@ -48,7 +48,7 @@ func TestPreview(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if auth && (res.StatusCode != 200 || !strings.Contains(string(body), "hunklo-preview") || res.Header.Get("Set-Cookie") != "") {
+		if auth && (res.StatusCode != 200 || !strings.Contains(string(body), "soviff-preview") || res.Header.Get("Set-Cookie") != "") {
 			t.Fatal("missing or unsafe preview")
 		}
 		if !auth && res.StatusCode != 403 {
@@ -70,7 +70,7 @@ func TestPreviewRedirects(t *testing.T) {
 		case "/out":
 			http.Redirect(w, r, "https://example.org/notes", http.StatusFound)
 		default:
-			if r.URL.Query().Has("__hunklo_preview") {
+			if r.URL.Query().Has("__soviff_preview") {
 				t.Error("preview key reached upstream")
 			}
 			w.Header().Set("Content-Type", "text/html")
@@ -85,7 +85,7 @@ func TestPreviewRedirects(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, item := range []struct{ path, want string }{{"/start", "<h1>Notes</h1>"}, {"/out", "Open redirect destination"}} {
-		resp, err := http.Get(s.Origin + item.path + "?__hunklo_preview=" + s.ID)
+		resp, err := http.Get(s.Origin + item.path + "?__soviff_preview=" + s.ID)
 		if err != nil {
 			t.Fatal(err)
 		}

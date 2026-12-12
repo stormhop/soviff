@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
-	"github.com/stormhop/hunklo/apps/desktop/internal/tracker"
+	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 )
 
 type antigravitySecretStore struct {

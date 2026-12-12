@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 type retryNotice struct {

@@ -34,7 +34,7 @@ const defaults: View = {
   sort: "updated",
   searchSort: "relevance",
 };
-const storageKey = "hunklo.history.view";
+const storageKey = "soviff.history.view";
 type AgentChoice = { id: string; label: string };
 export function useSessionView() {
   const [view, setView] = useState<View>(() => {

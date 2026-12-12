@@ -17,7 +17,7 @@ function playwrightModule() {
 const { chromium } = require(playwrightModule());
 const root = path.resolve(__dirname, "..");
 const desktop = path.join(root, "apps/desktop");
-const out = path.join(root, "reports/orca-ui/agent-cycle/hunklo");
+const out = path.join(root, "reports/orca-ui/agent-cycle/soviff");
 
 async function start(dir) {
   const binary = path.join(dir, "preview");
@@ -47,7 +47,7 @@ async function post(url, method, data) {
 }
 
 (async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-agent-cycle-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-agent-cycle-"));
   await fs.mkdir(path.join(dir, "state"));
   await fs.mkdir(out, { recursive: true });
   const preview = await start(dir);
@@ -58,7 +58,7 @@ async function post(url, method, data) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 820 }, colorScheme: "dark", locale: "en-US", reducedMotion: "no-preference" });
     page.setDefaultTimeout(8000);
     page.on("pageerror", (err) => errors.push(err.message));
-    await page.addInitScript(() => localStorage.setItem("hunklo.right.panel.harbor-main", JSON.stringify("")));
+    await page.addInitScript(() => localStorage.setItem("soviff.right.panel.harbor-main", JSON.stringify("")));
     const view = () => page.locator("[data-native-chat-root]:visible");
     const open = async (chat) => {
       await page.goto(preview.url + "/#screen=workspaces&ws=harbor-main&tab=chat:" + chat);
@@ -224,7 +224,7 @@ async function post(url, method, data) {
 
     assert.deepEqual(errors, []);
     await page.close();
-    console.log("PASS: agent cycle rows render as in Orca; screenshots in reports/orca-ui/agent-cycle/hunklo");
+    console.log("PASS: agent cycle rows render as in Orca; screenshots in reports/orca-ui/agent-cycle/soviff");
   } finally {
     await browser.close();
     await preview.close();

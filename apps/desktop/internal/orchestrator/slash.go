@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 type SlashAction string
@@ -39,8 +39,8 @@ func ParseSlashCommand(raw string, caps model.ProviderCapabilities, testCommand 
 	cmd = strings.ToLower(cmd)
 
 	switch cmd {
-	case "/hunklo-orchestration", "/orchestration":
-		return SlashResult{Action: SlashSend, Command: cmd, Prompt: strings.TrimSpace("Use the hunklo-orchestration skill. Read the guide with the executable in HUNKLO_CLI_COMMAND: skills get hunklo-orchestration. " + rest)}, nil
+	case "/soviff-orchestration", "/orchestration":
+		return SlashResult{Action: SlashSend, Command: cmd, Prompt: strings.TrimSpace("Use the soviff-orchestration skill. Read the guide with the executable in SOVIFF_CLI_COMMAND: skills get soviff-orchestration. " + rest)}, nil
 	case "/plan":
 		if !caps.Plan && !hasMode(caps.Modes, "plan") {
 			return SlashResult{}, errors.New("This provider does not support /plan mode")

@@ -523,7 +523,7 @@ export function AntigravityAccounts({
                 remove={async () => {
                   if (
                     await confirmAction({
-                      title: msg("Remove {{v0}} from Hunklo?", {
+                      title: msg("Remove {{v0}} from Soviff?", {
                         v0: account.name,
                       }),
                       confirmLabel: msg("Remove"),

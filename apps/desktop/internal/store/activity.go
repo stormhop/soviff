@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 const activitySchema = `CREATE TABLE IF NOT EXISTS activity(

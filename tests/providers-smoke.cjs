@@ -10,7 +10,7 @@ const { post } = require("./lib/workspace-smoke.cjs");
 
 async function main() {
   const home = await fs.mkdtemp(
-    path.join(os.tmpdir(), "hunklo-agent-catalog-"),
+    path.join(os.tmpdir(), "soviff-agent-catalog-"),
   );
   let preview, browser;
   try {
@@ -21,7 +21,7 @@ async function main() {
         mode: 0o700,
       });
     }
-    preview = await startTempPreview("hunklo-providers-", {
+    preview = await startTempPreview("soviff-providers-", {
       ...process.env,
       HOME: home,
       PATH: bin + path.delimiter + "/usr/bin:/bin",

@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 func TestCodexTurnStartPolicies(t *testing.T) {
@@ -231,7 +231,7 @@ var (
 func buildFakeAgent(t *testing.T) string {
 	t.Helper()
 	fakeBinOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "hunklo-fakeagent-*")
+		dir, err := os.MkdirTemp("", "soviff-fakeagent-*")
 		if err != nil {
 			fakeBinErr = err
 			return

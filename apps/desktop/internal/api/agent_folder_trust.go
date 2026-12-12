@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/workspaces"
+	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
 )
 
 var errAgentFolderTrustRequired = errors.New("Trust this folder before starting an agent.")

@@ -6,9 +6,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/ports"
-	"github.com/stormhop/hunklo/apps/desktop/internal/store"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/ports"
+	"github.com/stormhop/soviff/apps/desktop/internal/store"
 	"io"
 	"io/fs"
 	"net/http"
@@ -827,7 +827,7 @@ func (a *API) importFile(r *http.Request) error {
 	if e != nil {
 		return e
 	}
-	tmp := filepath.Join(filepath.Dir(dest), ".hunklo-import-"+id)
+	tmp := filepath.Join(filepath.Dir(dest), ".soviff-import-"+id)
 	f, e := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if e != nil {
 		return e

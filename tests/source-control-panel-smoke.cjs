@@ -7,8 +7,8 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke(engine) {
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-panel-home-"));
-  const preview = await startTempPreview("hunklo-scm-panel-", { ...process.env, HOME: home });
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-panel-home-"));
+  const preview = await startTempPreview("soviff-scm-panel-", { ...process.env, HOME: home });
   let browser;
   try {
     const repo = path.join(preview.dir, "notebook");
@@ -40,7 +40,7 @@ async function smoke(engine) {
     );
     browser = await engine.launch();
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: "en-US" });
-    await page.addInitScript(() => localStorage.setItem("hunklo.uiLanguage", "en"));
+    await page.addInitScript(() => localStorage.setItem("soviff.uiLanguage", "en"));
     page.setDefaultTimeout(18000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));

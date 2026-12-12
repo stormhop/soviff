@@ -8,7 +8,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function main() {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-git-review-smoke-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-git-review-smoke-"));
   const repo = path.join(dir, "repo");
   const file = path.join(repo, "example.txt");
   const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trimEnd();
@@ -26,7 +26,7 @@ async function main() {
   let preview;
   let browser;
   try {
-    preview = await startTempPreview("hunklo-git-preview-");
+    preview = await startTempPreview("soviff-git-preview-");
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch({
       headless: true,
       executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,

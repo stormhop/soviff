@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const antigravityOwnedHomeEnvKey = "HUNKLO_ANTIGRAVITY_OWNED_HOME"
+const antigravityOwnedHomeEnvKey = "SOVIFF_ANTIGRAVITY_OWNED_HOME"
 const antigravityACPHome = "antigravity-acp"
 
 func antigravityMethodEnvironment(env []string, method string) []string {
@@ -39,7 +39,7 @@ func antigravityMethodEnvironment(env []string, method string) []string {
 
 func (h *Harness) antigravityOwnedHomeEnv() ([]string, error) {
 	if h == nil || h.store == nil || h.store.Dir == "" {
-		return nil, errors.New("Hunklo data directory is unavailable")
+		return nil, errors.New("Soviff data directory is unavailable")
 	}
 	home := filepath.Join(h.store.Dir, "antigravity-agy-chat")
 	if err := os.MkdirAll(home, 0700); err != nil {
@@ -47,7 +47,7 @@ func (h *Harness) antigravityOwnedHomeEnv() ([]string, error) {
 	}
 	info, err := os.Lstat(home)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-		return nil, errors.New("Hunklo Antigravity home is unavailable")
+		return nil, errors.New("Soviff Antigravity home is unavailable")
 	}
 	if err := os.Chmod(home, 0700); err != nil {
 		return nil, err

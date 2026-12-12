@@ -44,11 +44,11 @@ func RunPermissionMCP(address, token string) error {
 		var result any
 		switch req.Method {
 		case "initialize":
-			result = map[string]any{"protocolVersion": "2024-11-05", "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]string{"name": "hunklo-permission", "version": "1.0"}}
+			result = map[string]any{"protocolVersion": "2024-11-05", "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]string{"name": "soviff-permission", "version": "1.0"}}
 		case "ping":
 			result = map[string]any{}
 		case "tools/list":
-			result = map[string]any{"tools": []any{map[string]any{"name": "approve", "description": "Request a Hunklo permission decision", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"tool_name": map[string]string{"type": "string"}, "tool_input": map[string]any{"type": "object"}}, "required": []string{"tool_name", "tool_input"}}}}}
+			result = map[string]any{"tools": []any{map[string]any{"name": "approve", "description": "Request a Soviff permission decision", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"tool_name": map[string]string{"type": "string"}, "tool_input": map[string]any{"type": "object"}}, "required": []string{"tool_name", "tool_input"}}}}}
 		case "tools/call":
 			if req.Params.Name != "approve" {
 				if err := writePermissionMCPError(req.ID, -32601, "unknown tool"); err != nil {

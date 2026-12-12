@@ -21,7 +21,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 type ClaudeAdapter struct{}
@@ -203,9 +203,9 @@ func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 		if err != nil {
 			return nil, err
 		}
-		extra["hunklo_permission"] = map[string]any{"command": s.cfg.HelperBinary, "args": []string{"permission-mcp", bridge.address, bridge.token}}
-		args = append(args, "--permission-prompt-tool", "mcp__hunklo_permission__approve")
-		tools += ",mcp__hunklo_permission__approve"
+		extra["soviff_permission"] = map[string]any{"command": s.cfg.HelperBinary, "args": []string{"permission-mcp", bridge.address, bridge.token}}
+		args = append(args, "--permission-prompt-tool", "mcp__soviff_permission__approve")
+		tools += ",mcp__soviff_permission__approve"
 	} else if profile.mode == "ask" {
 		return nil, errors.New("Claude approval helper is unavailable")
 	}

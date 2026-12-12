@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/usage"
+	"github.com/stormhop/soviff/apps/desktop/internal/usage"
 )
 
 type ObservedWindow struct {

@@ -134,7 +134,7 @@ func TestAuditRollbackRestoresSafetySnapshot(t *testing.T) {
 	if err != nil || !bytes.Equal(data, actual) || run(t, dir, "status", "--porcelain") != before {
 		t.Fatal("failed to restore safety snapshot")
 	}
-	if len(adapter.session.rollbacks) != 1 || run(t, dir, "for-each-ref", "refs/hunklo/pre-rewind") != "" {
+	if len(adapter.session.rollbacks) != 1 || run(t, dir, "for-each-ref", "refs/soviff/pre-rewind") != "" {
 		t.Fatal("unexpected rewind state")
 	}
 	h.restoreTurnFiles = restoreCheckpointPaths

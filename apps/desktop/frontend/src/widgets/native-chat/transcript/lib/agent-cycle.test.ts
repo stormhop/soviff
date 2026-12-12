@@ -98,7 +98,7 @@ describe("turn failures", () => {
 describe("agent mail", () => {
   it("reads the sender and splits the subject from the body", () => {
     const mail = parseAgentMail(
-      "[Hunklo mail · escalation] Worker finished its turn without a report\nFrom: thread-1 · Run: r1 · Message: m1 · Dispatch: d1\n\nThe worker ended its turn without sending worker_done.",
+      "[Soviff mail · escalation] Worker finished its turn without a report\nFrom: thread-1 · Run: r1 · Message: m1 · Dispatch: d1\n\nThe worker ended its turn without sending worker_done.",
     );
     expect(mail).toEqual({
       kind: "escalation",

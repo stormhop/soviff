@@ -6,7 +6,7 @@ const { execFileSync, spawn } = require("node:child_process");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 async function smoke() {
-  const preview = await startTempPreview("hunklo-tabs-");
+  const preview = await startTempPreview("soviff-tabs-");
   let browser, restarted;
   try {
     const repo = path.join(preview.dir, "notebook");
@@ -338,7 +338,7 @@ async function smoke() {
     const [other] = await post("workspaces/list", { projectId: another.id });
     await page.goto(preview.url + "/#screen=workspaces&ws=" + other.id);
     const emptyWorkspace = page.locator('[data-workspace-layout="' + other.id + '"]');
-    const welcome = emptyWorkspace.getByRole("heading", { name: "Hunklo", exact: true });
+    const welcome = emptyWorkspace.getByRole("heading", { name: "Soviff", exact: true });
     await welcome.waitFor();
     assert.equal(await page.getByRole("tab").count(), 0);
     await emptyWorkspace.getByRole("button", { name: "Quick actions" }).click();

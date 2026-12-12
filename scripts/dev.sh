@@ -29,14 +29,14 @@ npm --prefix frontend run build
 
 review_port=${PORT:-5176}
 review_bin_dir="build/bin"
-review_bundle="$review_bin_dir/Hunklo Dev.app"
-review_pending_bundle="$review_bin_dir/Hunklo Dev.pending.app"
-review_candidate_bundle="$review_bin_dir/Hunklo Dev.candidate.app"
+review_bundle="$review_bin_dir/Soviff Dev.app"
+review_pending_bundle="$review_bin_dir/Soviff Dev.pending.app"
+review_candidate_bundle="$review_bin_dir/Soviff Dev.candidate.app"
 review_vite_pid=
 review_app_pid=
 review_pending=false
 
-rm -rf build/Hunklo\ Dev-*.app "build/Hunklo Dev Package.app" build/hunklo-dev \
+rm -rf build/Soviff\ Dev-*.app "build/Soviff Dev Package.app" build/soviff-dev \
        "$review_pending_bundle" "$review_candidate_bundle"
 
 review_process_running() {
@@ -85,17 +85,17 @@ review_build_bundle() {
     mkdir -p "$review_target_bundle/Contents/MacOS" "$review_target_bundle/Contents/Resources" || return $?
     cp packaging/Info.plist "$review_target_bundle/Contents/Info.plist" || return $?
     cp packaging/icon.icns "$review_target_bundle/Contents/Resources/icon.icns" || return $?
-    /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier dev.hunklo.app.dev' "$review_target_bundle/Contents/Info.plist" || return $?
-    CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_target_bundle/Contents/MacOS/hunklo-desktop" . || return $?
-    CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_target_bundle/Contents/MacOS/hunklo" ./cmd/hunklo || return $?
+    /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier dev.soviff.app.dev' "$review_target_bundle/Contents/Info.plist" || return $?
+    CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_target_bundle/Contents/MacOS/soviff-desktop" . || return $?
+    CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_target_bundle/Contents/MacOS/soviff" ./cmd/soviff || return $?
     codesign --force --deep --sign - "$review_target_bundle"
 }
 
 review_launch_app() {
     if [ -n "$review_vite_pid" ]; then
-        FRONTEND_DEVSERVER_URL="http://127.0.0.1:$review_port" "$review_bundle/Contents/MacOS/hunklo-desktop" "$@" &
+        FRONTEND_DEVSERVER_URL="http://127.0.0.1:$review_port" "$review_bundle/Contents/MacOS/soviff-desktop" "$@" &
     else
-        "$review_bundle/Contents/MacOS/hunklo-desktop" "$@" &
+        "$review_bundle/Contents/MacOS/soviff-desktop" "$@" &
     fi
     review_app_pid=$!
 }
@@ -163,7 +163,7 @@ while :; do
             mv "$review_pending_bundle" "$review_bundle"
             review_pending=false
             review_launch_app "$@"
-            printf '%s\n' 'Hunklo reopened with latest build.'
+            printf '%s\n' 'Soviff reopened with latest build.'
             continue
         fi
         exit "$review_app_exit"

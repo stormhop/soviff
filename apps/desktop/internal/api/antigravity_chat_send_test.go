@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
+	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
 )
 
 func addAntigravityTestAccount(t *testing.T, root, name string, credential []byte) accounts.Account {

@@ -1,6 +1,6 @@
 import type { ITheme } from '@xterm/xterm'
 
-const hunkloAnsi = {
+const soviffAnsi = {
   black: '#1d1f21',
   red: '#cc6666',
   green: '#b5bd68',
@@ -27,7 +27,7 @@ export const terminalThemes = {
     cursorAccent: '#121315',
     selectionBackground: '#404040',
     selectionForeground: '#ece8e1',
-    ...hunkloAnsi
+    ...soviffAnsi
   },
 
   catppuccinMocha: {
@@ -62,7 +62,7 @@ export const terminalThemes = {
     cursorAccent: '#1d1f23',
     selectionBackground: '#404040',
     selectionForeground: '#d5d8de',
-    ...hunkloAnsi
+    ...soviffAnsi
   }
 } satisfies Record<"dark" | "catppuccinMocha" | "light", ITheme>
 

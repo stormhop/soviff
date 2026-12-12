@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/cliruntime"
+	"github.com/stormhop/soviff/apps/desktop/internal/cliruntime"
 )
 
 func writeCLI(t *testing.T, path string) {
@@ -72,7 +72,7 @@ func TestAgentExecutableFollowsManagedRuntimeOrder(t *testing.T) {
 
 	t.Setenv("PATH", filepath.Dir(managed)+":/usr/bin:/bin")
 	if h.externalCLI("codex") {
-		t.Fatal("Hunklo's own copy is reported as external")
+		t.Fatal("Soviff's own copy is reported as external")
 	}
 	if dirs := h.managedCLIPath(); !slices.Equal(dirs, []string{filepath.Dir(managed)}) {
 		t.Fatalf("managed path = %v", dirs)
@@ -86,7 +86,7 @@ func TestManagedPathEnvironmentAppendsAfterUserPath(t *testing.T) {
 	got := managedPathEnvironment("/opt/homebrew/bin:/usr/bin:/managed/codex", []string{"/managed/claude", "/managed/codex"})
 	want := []string{
 		"PATH=/opt/homebrew/bin:/usr/bin:/managed/codex:/managed/claude",
-		"HUNKLO_MANAGED_AGENT_PATH=/managed/claude:/managed/codex",
+		"SOVIFF_MANAGED_AGENT_PATH=/managed/claude:/managed/codex",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("env = %v", got)

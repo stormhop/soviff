@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/stormhop/hunklo/apps/desktop/internal/orchestration"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
 	"io"
 	"os"
 	"os/exec"
@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/kballard/go-shellquote"
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 const appSettingsKey = "app"
@@ -80,12 +80,12 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 		s.TerminalMinimumContrast = def.TerminalMinimumContrast
 	}
 	switch s.TerminalDarkTheme {
-	case "hunklo", "dark", "catppuccin-mocha", "solarized":
+	case "soviff", "dark", "catppuccin-mocha", "solarized":
 	default:
 		s.TerminalDarkTheme = def.TerminalDarkTheme
 	}
 	switch s.TerminalLightTheme {
-	case "hunklo", "solarized":
+	case "soviff", "solarized":
 	default:
 		s.TerminalLightTheme = def.TerminalLightTheme
 	}
@@ -139,7 +139,7 @@ func validateAppSettings(s AppSettings) error {
 	if !slices.Contains([]string{"actions", "open", "none"}, s.ChatLinkClickBehavior) || !slices.Contains([]string{"actions", "open", "none"}, s.TerminalMiddleClickBehavior) {
 		return errors.New("Unknown chat link click behavior")
 	}
-	if !slices.Contains([]int{75, 90, 100, 110, 125, 150, 175, 200}, s.BrowserZoom) || !slices.Contains([]string{"hunklo", "system"}, s.BrowserRouting) {
+	if !slices.Contains([]int{75, 90, 100, 110, 125, 150, 175, 200}, s.BrowserZoom) || !slices.Contains([]string{"soviff", "system"}, s.BrowserRouting) {
 		return errors.New("Unknown browser setting")
 	}
 	if s.MaximumParallelWorkers < 1 || s.MaximumParallelWorkers > 64 {
@@ -179,7 +179,7 @@ func validateAppSettings(s AppSettings) error {
 	if s.CleanupInactiveDays < 1 || s.CleanupInactiveDays > 3650 {
 		return errors.New("Cleanup interval must be between 1 and 3650 days")
 	}
-	if !slices.Contains([]string{"off", "agent", "on"}, s.KeepComputerAwake) || !slices.Contains([]string{"hunklo-first", "terminal-first"}, s.TerminalShortcutPolicy) {
+	if !slices.Contains([]string{"off", "agent", "on"}, s.KeepComputerAwake) || !slices.Contains([]string{"soviff-first", "terminal-first"}, s.TerminalShortcutPolicy) {
 		return errors.New("Unknown settings option")
 	}
 
@@ -317,7 +317,7 @@ func settingsDiagnostics() map[string]string {
 	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
 		version = info.Main.Version
 	}
-	return map[string]string{"app": "Hunklo", "version": version, "platform": runtime.GOOS, "architecture": runtime.GOARCH, "runtime": runtime.Version()}
+	return map[string]string{"app": "Soviff", "version": version, "platform": runtime.GOOS, "architecture": runtime.GOARCH, "runtime": runtime.Version()}
 }
 
 func githubStatus(ctx context.Context) string {
@@ -375,7 +375,7 @@ func settingsCLI(route string) (map[string]any, error) {
 	exe := orchestration.Command()
 	if route == "settings/cli/register" {
 		if _, err = os.Stat(exe); err != nil {
-			return nil, errors.New("The bundled Hunklo CLI is unavailable")
+			return nil, errors.New("The bundled Soviff CLI is unavailable")
 		}
 	}
 	return settingsCLILink(route, exe, home, filepath.SplitList(os.Getenv("PATH")))
@@ -385,17 +385,17 @@ func settingsCLILink(route, exe, home string, search []string) (map[string]any, 
 	var err error
 	dir := filepath.Join(home, ".local", "bin")
 	systemBin := "/usr/local/bin"
-	localTarget, _ := os.Readlink(filepath.Join(dir, "hunklo"))
-	systemTarget, _ := os.Readlink(filepath.Join(systemBin, "hunklo"))
+	localTarget, _ := os.Readlink(filepath.Join(dir, "soviff"))
+	systemTarget, _ := os.Readlink(filepath.Join(systemBin, "soviff"))
 	if localTarget != exe && (systemTarget == exe || (!slices.Contains(search, dir) && slices.Contains(search, systemBin))) {
 		dir = systemBin
 	}
-	path := filepath.Join(dir, "hunklo")
+	path := filepath.Join(dir, "soviff")
 	target, _ := os.Readlink(path)
 	installed := target == exe
 	if route == "settings/cli/register" && !installed {
 		if filepath.Base(exe) == "preview" {
-			return nil, errors.New("Open Hunklo desktop to register its executable")
+			return nil, errors.New("Open Soviff desktop to register its executable")
 		}
 		if err = os.MkdirAll(dir, 0755); err == nil {
 			err = os.Symlink(exe, path)
@@ -429,7 +429,7 @@ func (a *API) settingsProjectFiles(id string) (map[string]any, error) {
 		}
 	}
 	var yaml, filename string
-	for _, name := range []string{"hunklo.yaml", "orca.yaml"} {
+	for _, name := range []string{"soviff.yaml", "orca.yaml"} {
 		info, e := root.Stat(name)
 		if os.IsNotExist(e) {
 			continue

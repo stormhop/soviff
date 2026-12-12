@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/cliupdate"
+	"github.com/stormhop/soviff/apps/desktop/internal/cliupdate"
 )
 
 var cliUpdates = cliupdate.New(executable)

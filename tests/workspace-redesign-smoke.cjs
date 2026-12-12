@@ -18,7 +18,7 @@ async function waitForWorkspace(post, projectId, id, expected) {
 }
 
 async function smoke() {
-  const preview = await startTempPreview("hunklo-workspace-redesign-");
+  const preview = await startTempPreview("soviff-workspace-redesign-");
   let browser;
   try {
     const repo = path.join(preview.dir, "notebook");
@@ -26,7 +26,7 @@ async function smoke() {
     execFileSync("git", ["init", "-q", "-b", "main", repo]);
     await fs.writeFile(path.join(repo, "config.ini"), "[editor]\nwrap=false\n");
     execFileSync("git", ["-C", repo, "add", "config.ini"]);
-    execFileSync("git", ["-C", repo, "-c", "user.name=Hunklo Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "Initial"]);
+    execFileSync("git", ["-C", repo, "-c", "user.name=Soviff Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "Initial"]);
     const fake = path.join(preview.dir, "fakeagent");
     execFileSync(process.env.GO_BIN || "/usr/local/go/bin/go", ["build", "-o", fake, "./cmd/fakeagent"], { cwd: "apps/desktop" });
     const scenario = path.join(preview.dir, "wrap.jsonl");

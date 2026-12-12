@@ -1,5 +1,5 @@
 packages:
-  - path: "github.com/stormhop/hunklo/apps/desktop/internal/model"
+  - path: "github.com/stormhop/soviff/apps/desktop/internal/model"
     output_path: "frontend/src/entities/workspace/model/generated-workspace.ts"
     include_files:
       - "workspace.go"

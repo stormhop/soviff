@@ -58,7 +58,7 @@ func Coverage(roots map[string]string, install bool) (map[string]string, error) 
 	}
 	paths := make(map[string]string, len(roots))
 	for _, agent := range []string{"claude", "codex"} {
-		path := filepath.Join(roots[agent], "skills", "hunklo-orchestration", "SKILL.md")
+		path := filepath.Join(roots[agent], "skills", "soviff-orchestration", "SKILL.md")
 		data, err := os.ReadFile(path)
 		switch {
 		case err == nil && string(data) == string(stub):

@@ -89,9 +89,9 @@ INSERT INTO items(id,thread_id,turn_id,seq_order,kind,status,payload_json) VALUE
  ('k3','cyc-queue','cyc-queue-1',3,'file_change','in_progress','{"changes":[{"path":"CHANGELOG.md","kind":"modified"}]}'),
  ('m1','cyc-mail','cyc-mail-1',1,'user_message','completed','{"text":"Run the release checks with two workers."}'),
  ('m2','cyc-mail','cyc-mail-1',2,'assistant_message','completed','{"text":"I dispatched Build verification and Docs review."}'),
- ('m3','cyc-mail','cyc-mail-2',1,'user_message','completed','{"text":"[Hunklo mail · worker_done] Build passes on main\nFrom: cyc-worker · Run: run-1 · Message: mail-1 · Dispatch: dispatch-1\n\nThe build and unit tests pass. No changes were needed."}'),
+ ('m3','cyc-mail','cyc-mail-2',1,'user_message','completed','{"text":"[Soviff mail · worker_done] Build passes on main\nFrom: cyc-worker · Run: run-1 · Message: mail-1 · Dispatch: dispatch-1\n\nThe build and unit tests pass. No changes were needed."}'),
  ('m4','cyc-mail','cyc-mail-2',2,'assistant_message','completed','{"text":"Build verification is done. Waiting for Docs review."}'),
- ('m5','cyc-mail','cyc-mail-3',1,'user_message','completed','{"text":"[Hunklo mail · escalation] Worker finished its turn without a report\nFrom: cyc-worker · Run: run-1 · Message: mail-2 · Dispatch: dispatch-2\n\nThe worker ended its turn without sending worker_done. If it is idle on purpose, leave it: its later idle turns are not reported until you write to it.\n\nLast output:\nI checked the docs links; two are broken."}'),
+ ('m5','cyc-mail','cyc-mail-3',1,'user_message','completed','{"text":"[Soviff mail · escalation] Worker finished its turn without a report\nFrom: cyc-worker · Run: run-1 · Message: mail-2 · Dispatch: dispatch-2\n\nThe worker ended its turn without sending worker_done. If it is idle on purpose, leave it: its later idle turns are not reported until you write to it.\n\nLast output:\nI checked the docs links; two are broken."}'),
  ('m6','cyc-mail','cyc-mail-3',2,'assistant_message','completed','{"text":"Docs review stopped without a report. I asked it to send the two broken links."}');
 
 INSERT INTO items(id,thread_id,turn_id,seq_order,kind,status,payload_json) VALUES
@@ -116,10 +116,10 @@ INSERT INTO approvals(id,thread_id,turn_id,item_id,kind,summary,options_json,cre
 INSERT INTO queue(id,thread_id,prompt,created_at) SELECT 'cyc-q1','cyc-queue','Also mention the new page size default.',stamp FROM fixture;
 INSERT INTO queue(id,thread_id,prompt,created_at) SELECT 'cyc-q2','cyc-queue','Then open a pull request.',strftime('%Y-%m-%dT%H:%M:%SZ',stamp,'+1 second') FROM fixture;
 
-INSERT INTO checkpoints(id,thread_id,turn_id,phase,ref,commit_hash,created_at) SELECT 'cyc-cp','cyc-done','cyc-done-1','after','refs/hunklo/cyc-done-1','0000000000000000000000000000000000000000',stamp FROM fixture;
-INSERT INTO checkpoint_details(id,payload) SELECT 'cyc-cp',json_object('id','cyc-cp','threadId','cyc-done','turnId','cyc-done-1','phase','after','ref','refs/hunklo/cyc-done-1','commit','0000000000000000000000000000000000000000','createdAt',stamp,
+INSERT INTO checkpoints(id,thread_id,turn_id,phase,ref,commit_hash,created_at) SELECT 'cyc-cp','cyc-done','cyc-done-1','after','refs/soviff/cyc-done-1','0000000000000000000000000000000000000000',stamp FROM fixture;
+INSERT INTO checkpoint_details(id,payload) SELECT 'cyc-cp',json_object('id','cyc-cp','threadId','cyc-done','turnId','cyc-done-1','phase','after','ref','refs/soviff/cyc-done-1','commit','0000000000000000000000000000000000000000','createdAt',stamp,
  'files',json('[{"path":"src/search.ts","status":"M","added":12,"deleted":19},{"path":"src/search.test.ts","status":"M","added":8,"deleted":0},{"path":"src/legacy-search.ts","status":"D","added":0,"deleted":41}]')) FROM fixture;
-UPDATE turns SET checkpoint_after='refs/hunklo/cyc-done-1' WHERE id='cyc-done-1';
+UPDATE turns SET checkpoint_after='refs/soviff/cyc-done-1' WHERE id='cyc-done-1';
 
 WITH tabs(id,entity,label,n) AS (VALUES
  ('chat:cyc-live','cyc-live','Run the pagination tests',0),

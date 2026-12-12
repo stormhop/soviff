@@ -2,7 +2,7 @@ package store
 
 import (
 	"encoding/json"
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"path/filepath"
 	"testing"
 	"time"
