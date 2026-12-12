@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/stormhop/hunklo/apps/desktop/internal/orchestration"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,7 +45,7 @@ func run(args []string) orchestration.Receipt {
 		flags[key] = value
 	}
 	method := strings.Join(words, ".")
-	if method == "skills.get.hunklo-orchestration" {
+	if method == "skills.get.soviff-orchestration" {
 		method = "skills.get.orchestration"
 	}
 	if err := orchestration.Validate(method, flags); err != nil {
@@ -59,12 +59,12 @@ func run(args []string) orchestration.Receipt {
 		return orchestration.Receipt{OK: true, Result: s}
 	}
 	flags["cwd"], _ = os.Getwd()
-	path := os.Getenv("HUNKLO_RUNTIME_SOCKET")
+	path := os.Getenv("SOVIFF_RUNTIME_SOCKET")
 	if path == "" {
 		home, _ := os.UserHomeDir()
-		path = filepath.Join(home, "Library", "Application Support", "Hunklo", "runtime.sock")
+		path = filepath.Join(home, "Library", "Application Support", "Soviff", "runtime.sock")
 	}
-	return orchestration.Call(context.Background(), path, os.Getenv("HUNKLO_CALLER_TOKEN"), strings.Join(words, "."), flags)
+	return orchestration.Call(context.Background(), path, os.Getenv("SOVIFF_CALLER_TOKEN"), strings.Join(words, "."), flags)
 }
 func main() {
 	r := run(os.Args[1:])

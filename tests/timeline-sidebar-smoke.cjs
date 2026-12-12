@@ -37,7 +37,7 @@ async function stopPreview(proc) {
 async function smoke() {
   const root = process.cwd();
   const desktop = path.join(root, "apps", "desktop");
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-timeline-sidebar-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-timeline-sidebar-"));
   const repo = path.join(dir, "repo");
   const state = path.join(dir, "state");
   const port = 22100 + Math.floor(Math.random() * 7000);
@@ -50,7 +50,7 @@ async function smoke() {
     await fs.mkdir(state);
     const git = (...args) => execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
     git("init", "-b", "main");
-    git("config", "user.name", "Hunklo UI Smoke");
+    git("config", "user.name", "Soviff UI Smoke");
     git("config", "user.email", "test@example.invalid");
     await fs.writeFile(path.join(repo, "README.md"), "# Timeline and sidebar smoke\n");
     git("add", ".");

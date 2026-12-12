@@ -1,7 +1,7 @@
 .PHONY: dev types frontend package-dev build build-frontend test test-race run preview clean
 
 DESKTOP_DIR := apps/desktop
-APP_BUNDLE := $(DESKTOP_DIR)/build/bin/Hunklo.app
+APP_BUNDLE := $(DESKTOP_DIR)/build/bin/Soviff.app
 
 dev:
 	sh scripts/dev.sh
@@ -22,8 +22,8 @@ build: build-frontend
 	mkdir -p "$(APP_BUNDLE)/Contents/MacOS" "$(APP_BUNDLE)/Contents/Resources"
 	cp $(DESKTOP_DIR)/packaging/Info.plist "$(APP_BUNDLE)/Contents/Info.plist"
 	cp $(DESKTOP_DIR)/packaging/icon.icns "$(APP_BUNDLE)/Contents/Resources/icon.icns"
-	cd $(DESKTOP_DIR) && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "build/bin/Hunklo.app/Contents/MacOS/hunklo-desktop" .
-	cd $(DESKTOP_DIR) && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "build/bin/Hunklo.app/Contents/MacOS/hunklo" ./cmd/hunklo
+	cd $(DESKTOP_DIR) && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "build/bin/Soviff.app/Contents/MacOS/soviff-desktop" .
+	cd $(DESKTOP_DIR) && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "build/bin/Soviff.app/Contents/MacOS/soviff" ./cmd/soviff
 	codesign --force --deep --sign - "$(APP_BUNDLE)"
 
 test:

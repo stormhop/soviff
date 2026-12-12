@@ -66,7 +66,7 @@ func (m *Manager) Open(raw, appHost string) (Session, error) {
 	port := u.Port()
 	_, appPort, _ := net.SplitHostPort(appHost)
 	if port == appPort {
-		return Session{}, errors.New("This port serves Hunklo")
+		return Session{}, errors.New("This port serves Soviff")
 	}
 	host := "127.0.0.1"
 	if u.Hostname() == "::1" {
@@ -145,7 +145,7 @@ func handler(s Session, target *url.URL, originalHost string) http.Handler {
 				r.Header.Set("Location", s.Origin+dest.RequestURI())
 				if r.Request.Context().Value(bootstrapKey{}) == true {
 					q := dest.Query()
-					q.Set("__hunklo_preview", s.ID)
+					q.Set("__soviff_preview", s.ID)
 					dest.RawQuery = q.Encode()
 					r.Header.Set("Location", s.Origin+dest.RequestURI())
 				}
@@ -189,14 +189,14 @@ func handler(s Session, target *url.URL, originalHost string) http.Handler {
 		ref, _ := url.Parse(r.Referer())
 		localRef := ref != nil && ref.Scheme+"://"+ref.Host == s.Origin
 		q := r.URL.Query()
-		bootstrap := q.Get("__hunklo_preview") == s.ID && r.Method == "GET"
+		bootstrap := q.Get("__soviff_preview") == s.ID && r.Method == "GET"
 		if (!bootstrap && !localRef && origin != s.Origin) || (origin != "" && origin != s.Origin && !bootstrap) || r.Header.Get("Service-Worker") != "" {
 			http.Error(w, "Preview request rejected", 403)
 			return
 		}
 		if bootstrap {
 			r = r.WithContext(context.WithValue(r.Context(), bootstrapKey{}, true))
-			q.Del("__hunklo_preview")
+			q.Del("__soviff_preview")
 			r.URL.RawQuery = q.Encode()
 		}
 		proxy.ServeHTTP(w, r)

@@ -48,10 +48,10 @@ export const JIRA_LIST_COLUMNS: readonly JiraListColumn[] = [
   { id: "updated", label: "Updated", defaultVisible: true, width: "100px", widths: [80, 96, 128] },
 ];
 
-const COLUMNS_STORAGE_KEY = "hunklo.jira.list-columns.v1";
-const PROJECT_STORAGE_KEY = "hunklo.jira.selected-project.v1";
-const VIEW_MODE_STORAGE_KEY = "hunklo.jira.view-mode.v1";
-const SAVED_PRESETS_STORAGE_KEY = "hunklo.jira.saved-presets.v1";
+const COLUMNS_STORAGE_KEY = "soviff.jira.list-columns.v1";
+const PROJECT_STORAGE_KEY = "soviff.jira.selected-project.v1";
+const VIEW_MODE_STORAGE_KEY = "soviff.jira.view-mode.v1";
+const SAVED_PRESETS_STORAGE_KEY = "soviff.jira.saved-presets.v1";
 
 export type JiraSavedPreset = {
   id: string;

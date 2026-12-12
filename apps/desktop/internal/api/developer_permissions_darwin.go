@@ -5,12 +5,12 @@ package api
 /*
 #cgo CFLAGS: -x objective-c
 #cgo LDFLAGS: -framework AVFoundation -framework ApplicationServices -framework CoreGraphics -framework Foundation
-int hunklo_av_permission_status(int mediaType);
-int hunklo_av_request_permission(int mediaType);
-int hunklo_screen_permission_status(void);
-int hunklo_screen_request_permission(void);
-int hunklo_accessibility_status(void);
-int hunklo_accessibility_request(void);
+int soviff_av_permission_status(int mediaType);
+int soviff_av_request_permission(int mediaType);
+int soviff_screen_permission_status(void);
+int soviff_screen_request_permission(void);
+int soviff_accessibility_status(void);
+int soviff_accessibility_request(void);
 */
 import "C"
 
@@ -72,16 +72,16 @@ func developerPermissionsStatus() []DeveloperPermissionStatus {
 func developerPermissionSingleStatus(id string) string {
 	switch id {
 	case "microphone":
-		return avStatusString(C.hunklo_av_permission_status(0))
+		return avStatusString(C.soviff_av_permission_status(0))
 	case "camera":
-		return avStatusString(C.hunklo_av_permission_status(1))
+		return avStatusString(C.soviff_av_permission_status(1))
 	case "screen":
-		if C.hunklo_screen_permission_status() != 0 {
+		if C.soviff_screen_permission_status() != 0 {
 			return "granted"
 		}
 		return "not-determined"
 	case "accessibility":
-		if C.hunklo_accessibility_status() != 0 {
+		if C.soviff_accessibility_status() != 0 {
 			return "granted"
 		}
 		return "not-determined"
@@ -99,7 +99,7 @@ func requestDeveloperPermission(ctx context.Context, id string) (DeveloperPermis
 	switch id {
 	case "microphone":
 		if developerPermissionSingleStatus(id) == "not-determined" {
-			granted := C.hunklo_av_request_permission(0) != 0
+			granted := C.soviff_av_request_permission(0) != 0
 			status := "denied"
 			if granted {
 				status = "granted"
@@ -108,7 +108,7 @@ func requestDeveloperPermission(ctx context.Context, id string) (DeveloperPermis
 		}
 	case "camera":
 		if developerPermissionSingleStatus(id) == "not-determined" {
-			granted := C.hunklo_av_request_permission(1) != 0
+			granted := C.soviff_av_request_permission(1) != 0
 			status := "denied"
 			if granted {
 				status = "granted"
@@ -116,12 +116,12 @@ func requestDeveloperPermission(ctx context.Context, id string) (DeveloperPermis
 			return DeveloperPermissionStatus{ID: id, Status: status}, nil
 		}
 	case "accessibility":
-		if C.hunklo_accessibility_request() != 0 {
+		if C.soviff_accessibility_request() != 0 {
 			return DeveloperPermissionStatus{ID: id, Status: "granted"}, nil
 		}
 		return DeveloperPermissionStatus{ID: id, Status: developerPermissionSingleStatus(id)}, nil
 	case "screen":
-		if C.hunklo_screen_request_permission() != 0 {
+		if C.soviff_screen_request_permission() != 0 {
 			return DeveloperPermissionStatus{ID: id, Status: "granted"}, nil
 		}
 	}

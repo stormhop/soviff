@@ -2,7 +2,7 @@
 #import <WebKit/WebKit.h>
 #include "webkit.h"
 
-@interface WKWebView (HunkloResources)
+@interface WKWebView (SoviffResources)
 - (pid_t)_webProcessIdentifier;
 @end
 
@@ -15,7 +15,7 @@ static void collect(NSView *view, int *ids, int capacity, int *count) {
     for (NSView *child in view.subviews) collect(child, ids, capacity, count);
 }
 
-int hunkloWebProcesses(int *ids, int capacity) {
+int soviffWebProcesses(int *ids, int capacity) {
     if (!NSApp) return 0;
     __block int count = 0;
     void (^read)(void) = ^{

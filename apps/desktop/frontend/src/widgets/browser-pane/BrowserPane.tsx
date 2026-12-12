@@ -195,7 +195,7 @@ export default function BrowserPane({ tab }: { tab: Tab }) {
   function controls() {
     if (session)
       frame.current?.contentWindow?.postMessage(
-        { channel: "hunklo-controls", annotate, zoom },
+        { channel: "soviff-controls", annotate, zoom },
         session.origin,
       );
   }
@@ -218,7 +218,7 @@ export default function BrowserPane({ tab }: { tab: Tab }) {
         !session ||
         event.origin !== session.origin ||
         event.source !== frame.current?.contentWindow ||
-        event.data?.channel !== "hunklo-preview"
+        event.data?.channel !== "soviff-preview"
       )
         return;
       const { kind, data } = event.data;
@@ -326,7 +326,7 @@ export default function BrowserPane({ tab }: { tab: Tab }) {
     src.pathname = target.pathname;
     src.search = target.search;
     src.hash = target.hash;
-    src.searchParams.set("__hunklo_preview", session.id);
+    src.searchParams.set("__soviff_preview", session.id);
   }
   return (
     <section className="browser-pane" aria-label={msg("Workspace browser")}>

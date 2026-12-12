@@ -13,7 +13,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"gopkg.in/yaml.v3"
 )
 
@@ -54,7 +54,7 @@ func smallFile(root, name string) ([]byte, error) {
 	return data, err
 }
 func ReadHooks(root string) (Hooks, error) {
-	for _, name := range []string{"hunklo.yaml", "orca.yaml"} {
+	for _, name := range []string{"soviff.yaml", "orca.yaml"} {
 		data, err := smallFile(root, name)
 		if os.IsNotExist(err) {
 			continue

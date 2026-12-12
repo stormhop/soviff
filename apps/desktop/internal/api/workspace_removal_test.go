@@ -1,8 +1,8 @@
 package api
 
 import (
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/workspaces"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
 	"os"
 	"path/filepath"
 	"strings"
@@ -59,10 +59,10 @@ func TestRemovalLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	w = makeTree("archive-test", "")
-	write(t, p.Path, "hunklo.yaml", "scripts: {archive: 'touch ../ran; exit 1'}\n")
+	write(t, p.Path, "soviff.yaml", "scripts: {archive: 'touch ../ran; exit 1'}\n")
 	req, plan = preview([]string{w.ID}, false)
 	row = plan.Rows[0]
-	if row.ArchiveScript != "touch ../ran; exit 1" || row.ArchiveTrusted || row.ArchiveHash != workspaces.ArchiveHash(row.ArchiveScript) || row.ArchiveFile != "hunklo.yaml" {
+	if row.ArchiveScript != "touch ../ran; exit 1" || row.ArchiveTrusted || row.ArchiveHash != workspaces.ArchiveHash(row.ArchiveScript) || row.ArchiveFile != "soviff.yaml" {
 		t.Fatal(row)
 	}
 	if _, err = h.removalRoute("workspace/archive", req); err == nil || !strings.Contains(err.Error(), workspaces.ErrArchiveUntrusted.Error()) {
@@ -88,7 +88,7 @@ func TestRemovalLifecycle(t *testing.T) {
 	if project, _ := h.db.Project(p.ID); project.TrustedArchiveHash != "" {
 		t.Fatal("trust saved without consent")
 	}
-	write(t, p.Path, "hunklo.yaml", "scripts: {archive: 'test -f hello.go'}\n")
+	write(t, p.Path, "soviff.yaml", "scripts: {archive: 'test -f hello.go'}\n")
 	if _, err = h.removalRoute("workspace/archive", req); err == nil || !strings.Contains(err.Error(), "Review the deletion preview again") {
 		t.Fatal("changed script ran with a stale approval", err)
 	}
@@ -117,7 +117,7 @@ func TestRemovalLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, p.Path, "hunklo.yaml", "scripts: {archive: 'touch ../skipped; exit 1'}\n")
+	write(t, p.Path, "soviff.yaml", "scripts: {archive: 'touch ../skipped; exit 1'}\n")
 	req, _ = preview([]string{w.ID}, false)
 	req.SkipUntrusted = true
 	if _, err = h.removalRoute("workspace/archive", req); err != nil {

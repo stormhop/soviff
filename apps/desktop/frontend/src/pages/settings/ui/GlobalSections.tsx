@@ -198,7 +198,7 @@ export function GlobalSections({ tab }: { tab: string }) {
           </SettingsGroup>
           <SettingsGroup title={msg("Command line")}>
             <SettingRow
-              name="Hunklo CLI"
+              name="Soviff CLI"
               detail={
                 cli.data
                   ? cli.data.path +
@@ -221,7 +221,7 @@ export function GlobalSections({ tab }: { tab: string }) {
                 <RefreshIcon busy={refreshing} />
               </Button>
               <Switch
-                aria-label={msg("Hunklo CLI")}
+                aria-label={msg("Soviff CLI")}
                 checked={cli.data?.installed ?? false}
                 disabled={!cli.data || registerCLI.isPending}
                 onCheckedChange={(enabled) => registerCLI.mutate(enabled)}
@@ -251,7 +251,7 @@ export function GlobalSections({ tab }: { tab: string }) {
                 );
                 const link = document.createElement("a");
                 link.href = href;
-                link.download = "hunklo-diagnostics.json";
+                link.download = "soviff-diagnostics.json";
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(href), 1000);
               })}
@@ -431,7 +431,7 @@ export function GlobalSections({ tab }: { tab: string }) {
             })}
             {row("terminalDarkTheme", "Dark theme", {
               options: [
-                ["hunklo", "Match app"],
+                ["soviff", "Match app"],
                 ["dark", "Dark"],
                 ["catppuccin-mocha", "Catppuccin Mocha"],
                 ["solarized", "Solarized Dark"],
@@ -439,7 +439,7 @@ export function GlobalSections({ tab }: { tab: string }) {
             })}
             {row("terminalLightTheme", "Light theme", {
               options: [
-                ["hunklo", "Builtin Tango Light"],
+                ["soviff", "Builtin Tango Light"],
                 ["solarized", "Solarized Light"],
               ],
             })}
@@ -541,7 +541,7 @@ export function GlobalSections({ tab }: { tab: string }) {
           {row("browserLabels", "Localhost worktree labels")}
           {row("browserRouting", "Link routing", {
             options: [
-              ["hunklo", "Localhost in Hunklo"],
+              ["soviff", "Localhost in Soviff"],
               ["system", "System browser"],
             ],
           })}

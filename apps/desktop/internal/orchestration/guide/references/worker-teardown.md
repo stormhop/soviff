@@ -11,7 +11,7 @@ can still have live or unverifiable resources.
 - `worker_done` settles the Dispatch and its Task: `succeeded` completes both,
   `failed` fails both. A reported failure is a conclusion; never mark it
   completed.
-- If a worker exits without reporting, Hunklo mails the coordinator with its stop reason. Inspect worker-show before retrying.
+- If a worker exits without reporting, Soviff mails the coordinator with its stop reason. Inspect worker-show before retrying.
 
 ## Ended: the session is dormant, not destroyed
 

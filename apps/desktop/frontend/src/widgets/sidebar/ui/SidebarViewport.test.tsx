@@ -75,15 +75,15 @@ describe("SidebarViewport", () => {
       projectRow("p-kurlo", "kurlo"),
       workspaceRow("w-1", "p-kurlo"),
       workspaceRow("w-2", "p-kurlo"),
-      projectRow("p-hunklo", "hunklo"),
-      workspaceRow("w-3", "p-hunklo"),
-      workspaceRow("w-4", "p-hunklo"),
+      projectRow("p-soviff", "soviff"),
+      workspaceRow("w-3", "p-soviff"),
+      workspaceRow("w-4", "p-soviff"),
     ];
     const offsets: Record<string, number> = {
       "p-kurlo": 0,
       "w-1": 36,
       "w-2": 68,
-      "p-hunklo": 100,
+      "p-soviff": 100,
       "w-3": 136,
       "w-4": 168,
     };
@@ -134,12 +134,12 @@ describe("SidebarViewport", () => {
     scrollTop = 100;
     scroller.scrollTop = scrollTop;
     fireEvent.scroll(scroller);
-    expect(stickyKeys()).toEqual(["p-hunklo"]);
+    expect(stickyKeys()).toEqual(["p-soviff"]);
 
     scrollTop = 140;
     scroller.scrollTop = scrollTop;
     fireEvent.scroll(scroller);
-    expect(stickyKeys()).toEqual(["p-hunklo"]);
+    expect(stickyKeys()).toEqual(["p-soviff"]);
 
     scrollTop = 80;
     scroller.scrollTop = scrollTop;

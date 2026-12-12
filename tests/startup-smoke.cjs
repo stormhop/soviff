@@ -5,7 +5,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("hunklo-startup-", process.env, { fixture: "orca-parity" });
+  const preview = await startTempPreview("soviff-startup-", process.env, { fixture: "orca-parity" });
   const engine = process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium;
   const launch = () => engine.launchPersistentContext(path.join(preview.dir, "browser"), { reducedMotion: "reduce" });
   let context;

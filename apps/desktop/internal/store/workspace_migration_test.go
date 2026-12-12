@@ -6,11 +6,11 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 func TestWorkspaceMigrationBeforeWorkspaceColumn(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "hunklo.db")
+	path := filepath.Join(t.TempDir(), "soviff.db")
 	old, err := sql.Open("sqlite", path)
 	if err != nil {
 		t.Fatal(err)

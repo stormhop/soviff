@@ -17,13 +17,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
-	"github.com/stormhop/hunklo/apps/desktop/internal/tracker"
+	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 )
 
 const (
 	antigravityChatAuthKey   = "antigravityChatAuth"
-	antigravityAPIKeyService = "dev.hunklo.app.antigravity"
+	antigravityAPIKeyService = "dev.soviff.app.antigravity"
 	antigravityAPIKeyAccount = "chat-api-key"
 )
 
@@ -366,7 +366,7 @@ func (h *Harness) saveCurrentAntigravityAccount(ctx context.Context, catalog *ac
 
 func atomicWritePrivateFile(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	file, err := os.CreateTemp(dir, ".hunklo-antigravity-*")
+	file, err := os.CreateTemp(dir, ".soviff-antigravity-*")
 	if err != nil {
 		return err
 	}
@@ -482,11 +482,11 @@ func (h *Harness) antigravityChatEnvironment(ctx context.Context, _ Provider, en
 func (h *Harness) prepareOwnedACPSettings(env []string, config AntigravityChatAuthConfig) error {
 	geminiHome, ok := envValue(env, "GEMINI_HOME")
 	if !ok || geminiHome == "" || !isAntigravityOwnedHome(h.store.Dir, env) {
-		return errors.New("The Hunklo Antigravity home could not be resolved")
+		return errors.New("The Soviff Antigravity home could not be resolved")
 	}
 	home := filepath.Join(geminiHome, antigravityACPHome)
 	if err := ensurePrivateDirectory(home); err != nil {
-		return errors.New("The Hunklo Antigravity ACP home could not be prepared")
+		return errors.New("The Soviff Antigravity ACP home could not be prepared")
 	}
 	return writeAntigravityACPSettings(home, config, env)
 }

@@ -191,7 +191,7 @@ export default function TerminalPane({
         }
         if (
           !search &&
-          prefs.terminalShortcutPolicy === "hunklo-first" &&
+          prefs.terminalShortcutPolicy === "soviff-first" &&
           !e.defaultPrevented &&
           handleGlobalCommandKey(e.nativeEvent)
         ) {

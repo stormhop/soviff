@@ -4,13 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/stormhop/hunklo/apps/desktop/internal/browser"
-	"github.com/stormhop/hunklo/apps/desktop/internal/github"
-	"github.com/stormhop/hunklo/apps/desktop/internal/gitlab"
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/pty"
-	"github.com/stormhop/hunklo/apps/desktop/internal/store"
-	"github.com/stormhop/hunklo/apps/desktop/internal/tracker"
+	"github.com/stormhop/soviff/apps/desktop/internal/browser"
+	"github.com/stormhop/soviff/apps/desktop/internal/github"
+	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/pty"
+	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 	"io"
 	"net/http"
 	"net/url"
@@ -315,7 +315,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		settings, e := a.GetSettings()
 		err = e
 		if err == nil && a.DeliverActivity != nil {
-			err = a.DeliverActivity(store.Activity{ID: "test", Title: "Hunklo", Body: "Test notification"}, settings)
+			err = a.DeliverActivity(store.Activity{ID: "test", Title: "Soviff", Body: "Test notification"}, settings)
 		}
 		result = err == nil
 		if route == "notifications/test-onboarding" {

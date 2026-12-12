@@ -9,9 +9,9 @@ package api
 #include <stdlib.h>
 #include <stdint.h>
 
-extern void hunkloFSEventsGoCallback(uintptr_t handle, int count, char **paths);
+extern void soviffFSEventsGoCallback(uintptr_t handle, int count, char **paths);
 
-static void hunkloFSEventsBridge(
+static void soviffFSEventsBridge(
 	ConstFSEventStreamRef streamRef,
 	void *clientCallBackInfo,
 	size_t numEvents,
@@ -22,19 +22,19 @@ static void hunkloFSEventsBridge(
 	(void)streamRef;
 	(void)eventFlags;
 	(void)eventIds;
-	hunkloFSEventsGoCallback((uintptr_t)clientCallBackInfo, (int)numEvents, (char **)eventPaths);
+	soviffFSEventsGoCallback((uintptr_t)clientCallBackInfo, (int)numEvents, (char **)eventPaths);
 }
 
-static void hunkloDispatchNoop(void *ctx) {
+static void soviffDispatchNoop(void *ctx) {
 	(void)ctx;
 }
 
 typedef struct {
 	FSEventStreamRef stream;
 	dispatch_queue_t queue;
-} HunkloFSEventHandle;
+} SoviffFSEventHandle;
 
-static HunkloFSEventHandle *hunkloStartFSEvents(const char **paths, int count, uintptr_t handle) {
+static SoviffFSEventHandle *soviffStartFSEvents(const char **paths, int count, uintptr_t handle) {
 	if (count <= 0) {
 		return NULL;
 	}
@@ -65,7 +65,7 @@ static HunkloFSEventHandle *hunkloStartFSEvents(const char **paths, int count, u
 	FSEventStreamCreateFlags flags = kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer;
 	FSEventStreamRef stream = FSEventStreamCreate(
 		kCFAllocatorDefault,
-		hunkloFSEventsBridge,
+		soviffFSEventsBridge,
 		&ctx,
 		arr,
 		kFSEventStreamEventIdSinceNow,
@@ -76,7 +76,7 @@ static HunkloFSEventHandle *hunkloStartFSEvents(const char **paths, int count, u
 	if (stream == NULL) {
 		return NULL;
 	}
-	dispatch_queue_t queue = dispatch_queue_create("dev.hunklo.fsevents", DISPATCH_QUEUE_SERIAL);
+	dispatch_queue_t queue = dispatch_queue_create("dev.soviff.fsevents", DISPATCH_QUEUE_SERIAL);
 	if (queue == NULL) {
 		FSEventStreamRelease(stream);
 		return NULL;
@@ -88,7 +88,7 @@ static HunkloFSEventHandle *hunkloStartFSEvents(const char **paths, int count, u
 		dispatch_release(queue);
 		return NULL;
 	}
-	HunkloFSEventHandle *h = (HunkloFSEventHandle *)malloc(sizeof(HunkloFSEventHandle));
+	SoviffFSEventHandle *h = (SoviffFSEventHandle *)malloc(sizeof(SoviffFSEventHandle));
 	if (h == NULL) {
 		FSEventStreamStop(stream);
 		FSEventStreamInvalidate(stream);
@@ -101,14 +101,14 @@ static HunkloFSEventHandle *hunkloStartFSEvents(const char **paths, int count, u
 	return h;
 }
 
-static void hunkloStopFSEvents(HunkloFSEventHandle *h) {
+static void soviffStopFSEvents(SoviffFSEventHandle *h) {
 	if (h == NULL) {
 		return;
 	}
 	FSEventStreamStop(h->stream);
 	FSEventStreamInvalidate(h->stream);
 	FSEventStreamRelease(h->stream);
-	dispatch_sync_f(h->queue, NULL, hunkloDispatchNoop);
+	dispatch_sync_f(h->queue, NULL, soviffDispatchNoop);
 	dispatch_release(h->queue);
 	free(h);
 }
@@ -125,7 +125,7 @@ import (
 type darwinFSEventWatch struct {
 	mu     sync.Mutex
 	closed bool
-	native *C.HunkloFSEventHandle
+	native *C.SoviffFSEventHandle
 	handle cgo.Handle
 }
 
@@ -144,7 +144,7 @@ func startPlatformWatch(paths []string, onEvents func([]string)) (platformWatch,
 	}()
 
 	handle := cgo.NewHandle(onEvents)
-	native := C.hunkloStartFSEvents((**C.char)(unsafe.Pointer(&cPaths[0])), C.int(len(cPaths)), C.uintptr_t(handle))
+	native := C.soviffStartFSEvents((**C.char)(unsafe.Pointer(&cPaths[0])), C.int(len(cPaths)), C.uintptr_t(handle))
 	if native == nil {
 		handle.Delete()
 		return nil, errors.New("Could not start macOS FSEvents stream")
@@ -167,6 +167,6 @@ func (w *darwinFSEventWatch) Close() {
 	w.native = nil
 	w.mu.Unlock()
 
-	C.hunkloStopFSEvents(native)
+	C.soviffStopFSEvents(native)
 	handle.Delete()
 }

@@ -6,7 +6,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview, freePort } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const home = await fs.mkdtemp(path.join(require("node:os").tmpdir(), "hunklo-sidebar07-home-"));
+  const home = await fs.mkdtemp(path.join(require("node:os").tmpdir(), "soviff-sidebar07-home-"));
   const sessions = path.join(home, ".codex", "sessions", "2026", "12", "04");
   await fs.mkdir(sessions, { recursive: true });
   const line = (type, payload) => JSON.stringify({ timestamp: "2026-12-04T10:00:00Z", type, payload });
@@ -18,7 +18,7 @@ async function smoke() {
       line("response_item", { type: "message", role: "assistant", content: [{ type: "output_text", text: "Done." }] }),
     ].join("\n") + "\n",
   );
-  const preview = await startTempPreview("hunklo-sidebar07-", { ...process.env, HOME: home });
+  const preview = await startTempPreview("soviff-sidebar07-", { ...process.env, HOME: home });
   let browser, server;
   try {
     const repo = path.join(preview.dir, "notebook"),
@@ -280,7 +280,7 @@ async function smoke() {
       .getByRole("button", { name: "Discard", exact: true })
       .click();
     await button("Discard discard.txt").waitFor({ state: "detached" });
-    assert.equal(git("for-each-ref", "refs/hunklo/discard").trim(), "");
+    assert.equal(git("for-each-ref", "refs/soviff/discard").trim(), "");
     git("switch", "-qc", "topic");
     await fs.writeFile(path.join(repo, "README.md"), "topic\n");
     git("commit", "-qam", "Topic");

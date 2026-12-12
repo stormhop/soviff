@@ -54,8 +54,8 @@ async function restartPreview(preview, env) {
 }
 
 async function smoke() {
-  const fakeHome = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-session-history-home-"));
-  const preview = await startTempPreview("hunklo-session-history-", { ...process.env, HOME: fakeHome });
+  const fakeHome = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-session-history-home-"));
+  const preview = await startTempPreview("soviff-session-history-", { ...process.env, HOME: fakeHome });
   let browser;
   try {
     const post = async (route, data) => {
@@ -118,7 +118,7 @@ async function smoke() {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     assert.equal(originalB.turns.at(-1)?.status, "completed");
-    assert.ok(execFileSync("sqlite3", [path.join(preview.state, "hunklo.db"), `SELECT remote_id FROM threads WHERE id='${chatB.id}'`], { encoding: "utf8" }).trim());
+    assert.ok(execFileSync("sqlite3", [path.join(preview.state, "soviff.db"), `SELECT remote_id FROM threads WHERE id='${chatB.id}'`], { encoding: "utf8" }).trim());
     const originalA = await post("thread/get", { id: chatA.id });
     browser = await chromium.launch();
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });

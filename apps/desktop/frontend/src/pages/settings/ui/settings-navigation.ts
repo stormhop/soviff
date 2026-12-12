@@ -5,7 +5,7 @@ export const sections = [
     "AI Capabilities",
     "agents",
     "Agents",
-    "Default agent|Agent permissions|Keep computer awake|Trust the folder when Hunklo starts an agent|Check for agent CLI updates|Retry transient errors|Cache timer|Timer duration",
+    "Default agent|Agent permissions|Keep computer awake|Trust the folder when Soviff starts an agent|Check for agent CLI updates|Retry transient errors|Cache timer|Timer duration",
   ],
   ["AI Capabilities", "mcp-servers", "MCP servers", "MCP configuration"],
   [
@@ -25,7 +25,7 @@ export const sections = [
     "Set Up",
     "general",
     "General",
-    "Open files in|Default new-worktree name|Workspace directory|Hunklo CLI|Preview tabs|Cycle tabs in|Confirm closing pinned tabs|Ask before closing running terminals|Rebuild search index|Export diagnostics",
+    "Open files in|Default new-worktree name|Workspace directory|Soviff CLI|Preview tabs|Cycle tabs in|Confirm closing pinned tabs|Ask before closing running terminals|Rebuild search index|Export diagnostics",
   ],
   [
     "Set Up",
@@ -111,10 +111,10 @@ export const sectionDescriptions: Record<string, string> = {
   agents: "Manage AI agents, set a default, and customize commands.",
   "mcp-servers": "Servers your agents can use. Changes apply to new sessions.",
   accounts: "Use system logins or add separate profiles for Codex, Claude and Antigravity.",
-  orchestration: "Coordinate multiple coding agents through Hunklo.",
+  orchestration: "Coordinate multiple coding agents through Soviff.",
   "workspace-cleanup":
     "Review saved cleanup rules and preview eligible workspaces.",
-  onboarding: "Finish the onboarding checklist for core Hunklo workflows.",
+  onboarding: "Finish the onboarding checklist for core Soviff workflows.",
   general: "Workspace defaults, app setup, and maintenance.",
   integrations: "Connect GitHub, GitLab, Jira, and source-hosting services.",
   git: "Branch naming, base refs, and commit behavior.",
@@ -145,7 +145,7 @@ export const rowId = (name: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 export const projectRows =
-  "Display name|Project icon|Icon image|Badge color|Agent Folder Trust|Default worktree base|Project branch prefix|Refresh local base|Worktree location|Worktree shared paths|Setup script|Archive script|When to run setup|Command source|Agent startup|Shared setup trust|hunklo.yaml|Sparse checkout presets|MCP configs|Instruction files|Remove project";
+  "Display name|Project icon|Icon image|Badge color|Agent Folder Trust|Default worktree base|Project branch prefix|Refresh local base|Worktree location|Worktree shared paths|Setup script|Archive script|When to run setup|Command source|Agent startup|Shared setup trust|soviff.yaml|Sparse checkout presets|MCP configs|Instruction files|Remove project";
 
 const sectionKeywords: Record<string, string> = {
   agents:

@@ -3,7 +3,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 (async () => {
-  const preview = await startTempPreview("hunklo-language-");
+  const preview = await startTempPreview("soviff-language-");
   const engine = process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium;
   const browser = await engine.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
   try {

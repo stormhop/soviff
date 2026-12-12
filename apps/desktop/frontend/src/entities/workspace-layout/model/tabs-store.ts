@@ -20,7 +20,7 @@ type TabsState = {
   activeGroupIdByWorktree: Record<string, string>;
   closed: Record<string, Tab[]>;
 };
-const closedKey = "hunklo.closedWorkspaceTabs";
+const closedKey = "soviff.closedWorkspaceTabs";
 function readClosed(): Record<string, Tab[]> {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(closedKey) || "{}");
@@ -125,7 +125,7 @@ async function flush(id: string, keepalive = false) {
     if (pending.has(id)) schedule(id, success ? 0 : 2000);
   }
 }
-const recoveryKey = (id: string) => "hunklo.pendingWorkspaceLayout." + id;
+const recoveryKey = (id: string) => "soviff.pendingWorkspaceLayout." + id;
 function flushAll() {
   for (const [id, layout] of pending) {
     try {

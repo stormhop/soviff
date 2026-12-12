@@ -101,7 +101,7 @@ func TestPermissionMCPStdioHandshakeAndCall(t *testing.T) {
 	if err := json.Unmarshal(responses[0]["result"], &initialize); err != nil {
 		t.Fatal(err)
 	}
-	if initialize.ProtocolVersion != "2024-11-05" || initialize.ServerInfo.Name != "hunklo-permission" {
+	if initialize.ProtocolVersion != "2024-11-05" || initialize.ServerInfo.Name != "soviff-permission" {
 		t.Fatalf("unexpected initialize response: %+v", initialize)
 	}
 	var listed struct {

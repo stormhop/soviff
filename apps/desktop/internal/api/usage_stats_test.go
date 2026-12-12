@@ -16,7 +16,7 @@ func TestUsageCardNativeSave(t *testing.T) {
 		called := false
 		a.Export = func(name, data string) (bool, error) {
 			called = true
-			if name != "hunklo-usage.png" || data != image {
+			if name != "soviff-usage.png" || data != image {
 				t.Fatal(name, data)
 			}
 			return save, nil

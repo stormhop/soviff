@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 func TestStoreEventSeqOrderAndReplay(t *testing.T) {
-	s, err := Open(filepath.Join(t.TempDir(), "hunklo.db"))
+	s, err := Open(filepath.Join(t.TempDir(), "soviff.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestStoreEventSeqOrderAndReplay(t *testing.T) {
 }
 
 func TestStoreTransactionRollback(t *testing.T) {
-	s, err := Open(filepath.Join(t.TempDir(), "hunklo.db"))
+	s, err := Open(filepath.Join(t.TempDir(), "soviff.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +118,7 @@ func TestStoreTransactionRollback(t *testing.T) {
 }
 
 func TestStoreEventWindowTrim(t *testing.T) {
-	s, err := Open(filepath.Join(t.TempDir(), "hunklo.db"))
+	s, err := Open(filepath.Join(t.TempDir(), "soviff.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestHubDisconnectsSlowClient(t *testing.T) {
 }
 
 func TestStorePersistenceAcrossReopen(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "hunklo.db")
+	dbPath := filepath.Join(t.TempDir(), "soviff.db")
 	s, err := Open(dbPath)
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +205,7 @@ func TestStorePersistenceAcrossReopen(t *testing.T) {
 	if _, err := s.EnqueueMessage(model.QueuedMessage{ID: "q-1", ThreadID: "th-p", Prompt: "next step"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SaveCheckpoint(model.Checkpoint{ID: "cp-1", ThreadID: "th-p", TurnID: "turn-1", Phase: "before", Ref: "refs/hunklo/checkpoints/th-p/turn-1-before", Commit: "abc123"}); err != nil {
+	if _, err := s.SaveCheckpoint(model.Checkpoint{ID: "cp-1", ThreadID: "th-p", TurnID: "turn-1", Phase: "before", Ref: "refs/soviff/checkpoints/th-p/turn-1-before", Commit: "abc123"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetSetting("harness.defaults", `{"mode":"auto"}`); err != nil {
@@ -379,7 +379,7 @@ func TestListThreadsMarksBinaryCheckpointChanges(t *testing.T) {
 		ThreadID:  thread.ID,
 		TurnID:    turn.ID,
 		Phase:     "after",
-		Ref:       "refs/hunklo/older",
+		Ref:       "refs/soviff/older",
 		Commit:    "older",
 		Branch:    "feature/older",
 		CreatedAt: checkpointTime,
@@ -391,7 +391,7 @@ func TestListThreadsMarksBinaryCheckpointChanges(t *testing.T) {
 		ThreadID:  thread.ID,
 		TurnID:    turn.ID,
 		Phase:     "after",
-		Ref:       "refs/hunklo/binary",
+		Ref:       "refs/soviff/binary",
 		Commit:    "checkpoint",
 		Branch:    "feature/binary-change",
 		CreatedAt: checkpointTime.Add(time.Minute),
@@ -417,7 +417,7 @@ func TestWorktreeFinishMigrationKeepsExistingThread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacy := model.Thread{ID: "previous", Repo: "/project", Title: "Earlier task", Branch: "hunklo/task-123456abcdef", Worktree: "/worktrees/previous", BaseCommit: "base"}
+	legacy := model.Thread{ID: "previous", Repo: "/project", Title: "Earlier task", Branch: "soviff/task-123456abcdef", Worktree: "/worktrees/previous", BaseCommit: "base"}
 	if _, _, err := s.CreateThread(legacy); err != nil {
 		t.Fatal(err)
 	}
@@ -498,7 +498,7 @@ func TestFinishedTurnClosesItemsLeftInProgress(t *testing.T) {
 }
 
 func TestCurrentChatAccountFollowsSelectionUntilFirstLaunch(t *testing.T) {
-	s, err := Open(filepath.Join(t.TempDir(), "hunklo.db"))
+	s, err := Open(filepath.Join(t.TempDir(), "soviff.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

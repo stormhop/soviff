@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
 )
 
 func TestAntigravityACPAuthenticatesBeforeUsingSession(t *testing.T) {
-	if method := os.Getenv("HUNKLO_TEST_ACP_AUTH_METHOD"); method != "" {
+	if method := os.Getenv("SOVIFF_TEST_ACP_AUTH_METHOD"); method != "" {
 		serveAuthFixture(method)
 		os.Exit(0)
 	}
@@ -23,7 +23,7 @@ func TestAntigravityACPAuthenticatesBeforeUsingSession(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			cfg := SessionConfig{Binary: binary, Args: []string{"-test.run=^TestAntigravityACPAuthenticatesBeforeUsingSession$"}, Env: []string{"HUNKLO_TEST_ACP_AUTH_METHOD=" + method}, AuthMethod: method, Antigravity: true, Workspace: t.TempDir()}
+			cfg := SessionConfig{Binary: binary, Args: []string{"-test.run=^TestAntigravityACPAuthenticatesBeforeUsingSession$"}, Env: []string{"SOVIFF_TEST_ACP_AUTH_METHOD=" + method}, AuthMethod: method, Antigravity: true, Workspace: t.TempDir()}
 			setup, err := InspectACP(context.Background(), cfg, "", nil, false)
 			if err != nil || setup.NeedsLogin {
 				t.Fatal(setup, err)

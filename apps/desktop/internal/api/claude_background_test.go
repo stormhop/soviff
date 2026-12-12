@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 func claudeScriptHarness(t *testing.T, script string) (*Harness, string) {

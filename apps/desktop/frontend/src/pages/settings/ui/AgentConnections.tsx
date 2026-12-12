@@ -705,7 +705,7 @@ function AgentRow({
               {importDefault && (
                 <LaunchField
                   label={msg("Import {{v0}} conversations from", { v0: p.name })}
-                  labelTooltip={`Directory Hunklo scans to import existing ${p.name} CLI sessions.`}
+                  labelTooltip={`Directory Soviff scans to import existing ${p.name} CLI sessions.`}
                   value={p.importDir || importDefault}
                   placeholder={importDefault}
                   initial={importDefault}
@@ -892,12 +892,12 @@ export function AgentConnections(props: AgentProps) {
       <SettingsGroup title={msg("Local host")}>
         <SettingRow
           name="Check for agent CLI updates"
-          detail={msg("Keep Hunklo-managed agents up to date and show updates for other installed agents in the status bar.")}
+          detail={msg("Keep Soviff-managed agents up to date and show updates for other installed agents in the status bar.")}
           value={settings.checkAgentCliUpdates}
           onSave={(v) => updateSettings({ checkAgentCliUpdates: v === "true" })}
         />
         <SettingRow
-          name="Trust the folder when Hunklo starts an agent"
+          name="Trust the folder when Soviff starts an agent"
           value={settings.agentWorkspaceTrustEnabled}
           onSave={(v) =>
             updateSettings({ agentWorkspaceTrustEnabled: v === "true" })

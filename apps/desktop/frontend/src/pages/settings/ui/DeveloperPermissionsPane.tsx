@@ -75,7 +75,7 @@ const permissionItems: PermissionItem[] = [
     id: "full-disk-access",
     label: "Full Disk Access",
     description:
-      "macOS names Hunklo when the agents it runs read other apps' data, because Hunklo is the responsible process for terminal commands. Grant this to Hunklo to reduce those prompts. Then quit and reopen Hunklo.",
+      "macOS names Soviff when the agents it runs read other apps' data, because Soviff is the responsible process for terminal commands. Grant this to Soviff to reduce those prompts. Then quit and reopen Soviff.",
     actionLabel: "Open settings",
     icon: <HardDrive className="size-4" />,
   },
@@ -90,7 +90,7 @@ const permissionItems: PermissionItem[] = [
     id: "local-network",
     label: "Local network",
     description:
-      "Allows terminals and development tools to connect to services on your local network. macOS does not report this permission's current status to Hunklo.",
+      "Allows terminals and development tools to connect to services on your local network. macOS does not report this permission's current status to Soviff.",
     actionLabel: "Request access",
     icon: <Wifi className="size-4" />,
   },
@@ -218,11 +218,11 @@ export function DeveloperPermissionsPane() {
         title={
           <span className="flex items-center gap-2">
             <ShieldCheck className="size-4" />
-            {msg("Terminal tools inherit Hunklo's macOS privacy envelope.")}
+            {msg("Terminal tools inherit Soviff's macOS privacy envelope.")}
           </span>
         }
         description={msg(
-          "Use these controls when a CLI, local app, or automation tool needs macOS privacy access. Hunklo does not ask at startup.",
+          "Use these controls when a CLI, local app, or automation tool needs macOS privacy access. Soviff does not ask at startup.",
         )}
         action={
           <Button

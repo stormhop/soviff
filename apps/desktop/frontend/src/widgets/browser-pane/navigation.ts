@@ -54,7 +54,7 @@ export function routeLink(ws: string | undefined, href: string) {
   const url = new URL(href);
   return ws &&
     localAddress(url) &&
-    useSettingsStore.getState().settings.browserRouting === "hunklo"
+    useSettingsStore.getState().settings.browserRouting === "soviff"
     ? openBrowserTab(ws, url.href)
     : api("terminal/open-link", { text: url.href });
 }

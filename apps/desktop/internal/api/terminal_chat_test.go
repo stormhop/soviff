@@ -4,9 +4,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
-	"github.com/stormhop/hunklo/apps/desktop/internal/pty"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/soviff/apps/desktop/internal/pty"
 )
 
 func TestForkChatIntoTerminal(t *testing.T) {

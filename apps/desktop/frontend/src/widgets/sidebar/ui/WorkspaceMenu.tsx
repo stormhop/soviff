@@ -369,7 +369,7 @@ export function WorkspaceMenu({
             {single && toggle("isUnread", msg("Mark Read"), msg("Mark Unread"))}
             {single && toggle("isMuted", msg("Unmute Notifications"), msg("Mute Notifications"))}
             {single && !chat && workspace.isMain && project && (
-              action(msg("Remove Project from Hunklo"), () => confirmProjectRemoval(project), Trash2, true)
+              action(msg("Remove Project from Soviff"), () => confirmProjectRemoval(project), Trash2, true)
             )}
             {!chat && removable.length > 0 && (
               <>

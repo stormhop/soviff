@@ -177,7 +177,7 @@ function ThemeChoices() {
                 )}
               </div>
               <div className="px-0.5 pt-1.5 text-xs font-medium">
-                {mode === "dark" ? msg("Hunklo Dark") : msg("Hunklo Light")}
+                {mode === "dark" ? msg("Soviff Dark") : msg("Soviff Light")}
               </div>
               <div className="px-0.5 text-2xs text-muted-foreground">{msg("Built-in")}</div>
             </button>
@@ -361,9 +361,9 @@ function NotificationPermissionCard({
           <Check className="mt-0.5 size-4 shrink-0" />
           <div className="min-w-0 space-y-0.5">
             <h3 className="text-sm font-medium">
-              {enableNotifications ? msg("Notifications are off in Hunklo") : msg("Notifications are enabled")}
+              {enableNotifications ? msg("Notifications are off in Soviff") : msg("Notifications are enabled")}
             </h3>
-            <p className="text-[13px] leading-relaxed text-muted-foreground">{msg("macOS allows Hunklo to send desktop notifications.")}</p>
+            <p className="text-[13px] leading-relaxed text-muted-foreground">{msg("macOS allows Soviff to send desktop notifications.")}</p>
           </div>
         </div>
         {enableNotifications && (
@@ -387,11 +387,11 @@ function NotificationPermissionCard({
           )}
           <div className="min-w-0 space-y-0.5">
             <h3 className="text-sm font-medium">
-              {blocked ? msg("macOS is not delivering Hunklo notifications") : msg("Allow notifications for Hunklo")}
+              {blocked ? msg("macOS is not delivering Soviff notifications") : msg("Allow notifications for Soviff")}
             </h3>
             <p className="max-w-[58ch] text-[13px] leading-relaxed text-muted-foreground">
               {blocked
-                ? msg("Turn on Allow notifications for Hunklo in System Settings.")
+                ? msg("Turn on Allow notifications for Soviff in System Settings.")
                 : msg("Click Allow in the macOS dialog.")}
             </p>
           </div>
@@ -509,7 +509,7 @@ export function OnboardingPage() {
     wait(true);
     try {
       if (!(await useSettingsStore.getState().updateSettings({ notificationsEnabled: true }))) {
-        notify(msg("Could not enable Hunklo notifications."));
+        notify(msg("Could not enable Soviff notifications."));
       }
     } finally {
       wait(false);
@@ -543,7 +543,7 @@ export function OnboardingPage() {
             }}
           >
             <div className="flex items-center gap-3 text-base font-semibold tracking-tight">
-              <img src="/hunklo.png" alt="" className="size-7" />{msg("Hunklo")}</div>
+              <img src="/soviff.png" alt="" className="size-7" />{msg("Soviff")}</div>
             <nav
               className="mt-10 flex items-center gap-2"
               aria-label={msg("Setup progress")}
@@ -576,7 +576,7 @@ export function OnboardingPage() {
             </nav>
             <header className="mt-8 shrink-0">
               {step === 0 && (
-                <div className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">{msg("Welcome to Hunklo")}</div>
+                <div className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">{msg("Welcome to Soviff")}</div>
               )}
               <DialogTitle
                 className="text-[34px] font-semibold leading-[1.15] tracking-tight"

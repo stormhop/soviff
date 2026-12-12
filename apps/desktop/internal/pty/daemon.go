@@ -330,7 +330,7 @@ func (d *daemon) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if op == "version" {
-		w.Header().Set("Hunklo-Handover", "1")
+		w.Header().Set("Soviff-Handover", "1")
 		fmt.Fprint(w, d.version)
 		return
 	}

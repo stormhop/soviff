@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 func (a *API) diffQuery(w model.Workspace, entity string) (Query, error) {

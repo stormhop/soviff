@@ -229,7 +229,7 @@ export function ProjectSettings({ project: p }: { project: Project }) {
         />
       </SettingsGroup>
       <SettingsGroup title={msg("Project files")}>
-        <SettingRow name="hunklo.yaml" detail={files.data?.filename}>
+        <SettingRow name="soviff.yaml" detail={files.data?.filename}>
           {(files.error || hooks.error || hooks.data?.error) && (
             <span role="alert" className="text-destructive">
               {String(files.error || hooks.error || hooks.data?.error)}
@@ -265,7 +265,7 @@ export function ProjectSettings({ project: p }: { project: Project }) {
               if (
                 !(await confirmAction({
                   title: msg("Remove ") + p.displayName + "?",
-                  description: msg("Remove this project from Hunklo."),
+                  description: msg("Remove this project from Soviff."),
                   confirmLabel: msg("Remove project"),
                   destructive: true,
                 }))

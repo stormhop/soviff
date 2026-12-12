@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 func TestAntigravityMethodEnvironment(t *testing.T) {

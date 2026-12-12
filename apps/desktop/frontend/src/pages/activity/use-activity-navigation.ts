@@ -105,7 +105,7 @@ export function useActivityNavigation() {
     window.addEventListener("focus", presence);
     window.addEventListener("blur", presence);
     document.addEventListener("visibilitychange", presence);
-    window.addEventListener("hunklo:notification-sound", playNotificationSound);
+    window.addEventListener("soviff:notification-sound", playNotificationSound);
     return () => {
       leaving = true;
       pending.abort();
@@ -118,7 +118,7 @@ export function useActivityNavigation() {
       window.removeEventListener("focus", presence);
       window.removeEventListener("blur", presence);
       document.removeEventListener("visibilitychange", presence);
-      window.removeEventListener("hunklo:notification-sound", playNotificationSound);
+      window.removeEventListener("soviff:notification-sound", playNotificationSound);
     };
   }, []);
 }

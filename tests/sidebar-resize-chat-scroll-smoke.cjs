@@ -6,7 +6,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("hunklo-resize-scroll-", process.env, { fixture: "orca-parity" });
+  const preview = await startTempPreview("soviff-resize-scroll-", process.env, { fixture: "orca-parity" });
   let browser;
   try {
     const state = path.join(preview.state, (await fs.readdir(preview.state)).find(name => name.startsWith("orca-parity-")));
@@ -17,7 +17,7 @@ async function smoke() {
       `Paragraph ${i + 1} describes how the pagination results and the next page are checked.`,
     ).join("\n\n");
     const payload = JSON.stringify({ text: [paragraphs, table, paragraphs].join("\n\n") });
-    execFileSync("sqlite3", [path.join(state, "hunklo.db")], {
+    execFileSync("sqlite3", [path.join(state, "soviff.db")], {
       input: `
         PRAGMA trusted_schema=ON;
         UPDATE threads SET status='completed' WHERE id='search';

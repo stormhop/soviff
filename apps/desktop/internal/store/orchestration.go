@@ -1,6 +1,6 @@
 package store
 
-import "github.com/stormhop/hunklo/apps/desktop/internal/orchestration"
+import "github.com/stormhop/soviff/apps/desktop/internal/orchestration"
 
 func (s *Store) Orchestration(host orchestration.Host) *orchestration.Service {
 	return orchestration.New(s.db, host)

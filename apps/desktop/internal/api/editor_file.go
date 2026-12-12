@@ -206,7 +206,7 @@ func (a *API) writeEditorFile(root *os.Root, r Request) (editorFile, error) {
 	if len(data) > 64<<20 {
 		return editorFile{}, errors.New("File exceeds 64 MiB")
 	}
-	tmp := filepath.Join(filepath.Dir(r.Path), ".hunklo-edit-"+rand.Text())
+	tmp := filepath.Join(filepath.Dir(r.Path), ".soviff-edit-"+rand.Text())
 	file, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return editorFile{}, err
@@ -325,7 +325,7 @@ func (a *API) writeEditorFilePath(fullPath string, r Request) (editorFile, error
 	if len(data) > 64<<20 {
 		return editorFile{}, errors.New("File exceeds 64 MiB")
 	}
-	tmp := filepath.Join(filepath.Dir(resolved), ".hunklo-edit-"+rand.Text())
+	tmp := filepath.Join(filepath.Dir(resolved), ".soviff-edit-"+rand.Text())
 	file, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return editorFile{}, err

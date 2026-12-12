@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 func baseThreadState(status model.ThreadStatus) ThreadState {

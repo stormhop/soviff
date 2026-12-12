@@ -7,10 +7,10 @@ const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-browser-home-"));
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-browser-home-"));
   let preview, browser, site;
   try {
-    preview = await startTempPreview("hunklo-browser-", {
+    preview = await startTempPreview("soviff-browser-", {
       ...process.env,
       HOME: home,
       CODEX_HOME: path.join(home, "codex"),

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/jira"
-	"github.com/stormhop/hunklo/apps/desktop/internal/tracker"
+	"github.com/stormhop/soviff/apps/desktop/internal/jira"
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 )
 
 type IntegrationCLIStatus struct {

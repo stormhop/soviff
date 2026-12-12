@@ -7,7 +7,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 const playwright = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 
 async function smoke() {
-  const home = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-setup-home-"));
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-setup-home-"));
   const browser =
     await playwright[process.env.REVIEW_BROWSER || "chromium"].launch();
   let preview, page;
@@ -21,7 +21,7 @@ async function smoke() {
       '#!/bin/sh\ncase "$1" in\n--version) echo "codex-cli 1.0 (fixture)";;\nlogin) if [ "$2" = status ]; then if [ -f "$HOME/login-fixture" ]; then echo "Logged in"; else echo "Not logged in"; exit 1; fi; else echo fixture > "$HOME/login-fixture"; fi;;\n*) exit 1;;\nesac\n',
       { mode: 0o755 },
     );
-    preview = await startTempPreview("hunklo-onboarding-", {
+    preview = await startTempPreview("soviff-onboarding-", {
       ...process.env,
       HOME: home,
       PATH: bin + path.delimiter + process.env.PATH,
@@ -131,7 +131,7 @@ async function smoke() {
       .getByRole("dialog", { name: "Skip onboarding?" })
       .getByRole("button", { name: "Skip", exact: true })
       .click();
-    await heading("Hunklo");
+    await heading("Soviff");
     await page.getByText("Add a project to get started.", { exact: true }).waitFor();
     assert.equal(await btn("Create worktree").isDisabled(), true);
     await btn("Add project").click();
@@ -140,7 +140,7 @@ async function smoke() {
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     await shoot("empty");
     await restart();
-    await heading("Hunklo");
+    await heading("Soviff");
     await page.goto(preview.url + "/#/settings/onboarding");
     await btn("Reset onboarding").click();
     await heading("Make it feel like home");
@@ -245,7 +245,7 @@ async function smoke() {
     } finally {
       testResponse.resolve();
     }
-    const permissionWarning = page.getByRole("alert").filter({ hasText: "macOS is not delivering Hunklo notifications" });
+    const permissionWarning = page.getByRole("alert").filter({ hasText: "macOS is not delivering Soviff notifications" });
     await permissionWarning.waitFor();
     assert.equal(settingsOpened, 0);
     assert.equal(await page.getByText("Notifications are not allowed for this application").count(), 0);
@@ -268,7 +268,7 @@ async function smoke() {
     ]);
     assert.equal(settingsOpened, 1);
     systemPermission = "enabled";
-    await heading("Notifications are off in Hunklo");
+    await heading("Notifications are off in Soviff");
     assert.equal((await post("settings/get")).notificationsEnabled, false);
     await btn("Enable notifications").click();
     await heading("Notifications are enabled");
@@ -295,7 +295,7 @@ async function smoke() {
     await shoot("existing");
     await btn("Open").click();
     await addProject().waitFor();
-    await page.locator("[data-workspace-layout]").getByRole("heading", { name: "Hunklo", exact: true }).waitFor();
+    await page.locator("[data-workspace-layout]").getByRole("heading", { name: "Soviff", exact: true }).waitFor();
     await shoot("primary");
     assert.equal((await post("projects/list"))[0].displayName, "sample");
     assert.equal((await post("projects/list"))[0].agentTrust, "trusted");
@@ -327,12 +327,12 @@ async function smoke() {
     assert.ok(grouped[0].projectGroupId);
     assert.equal(new Set(grouped.map((p) => p.projectGroupId)).size, 1);
     await page.goto(preview.url + "/#/welcome");
-    await heading("Hunklo");
+    await heading("Soviff");
     const welcome = page.getByRole("main");
     await sidebar().waitFor();
     assert.equal(
       await welcome.getByRole("link", { name: "Star on GitHub" }).getAttribute("href"),
-      "https://github.com/stormhop/hunklo",
+      "https://github.com/stormhop/soviff",
     );
     await welcome.getByRole("button", { name: "Create worktree" }).click();
     await page.getByRole("dialog", { name: "New workspace" }).waitFor();

@@ -26,7 +26,7 @@ export const descriptions: Record<string, string> = {
   "Agent permissions":
     "Default mode for new chats. Existing chats keep their mode.",
   "Generated chat titles": "Name chats from the first prompt.",
-  "Trust the folder when Hunklo starts an agent":
+  "Trust the folder when Soviff starts an agent":
     "Automatically trust project settings and hooks. Turn off to let agents ask for unconfirmed folders.",
   "Inactive for days": "Count from the last workspace activity.",
   "Workspace directory": "Parent folder for new worktrees.",

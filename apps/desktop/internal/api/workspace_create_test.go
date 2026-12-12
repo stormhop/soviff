@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 func stageFourFixture(t *testing.T) (*Harness, model.Project) {
@@ -45,8 +45,8 @@ func awaitSetup(t *testing.T, h *Harness, id, state string) model.Workspace {
 }
 func TestWorkspaceSetupTrustAndRetry(t *testing.T) {
 	h, p := stageFourFixture(t)
-	write(t, p.Path, "hunklo.yaml", "scripts: {setup: 'echo one; exit 1'}\n")
-	run(t, p.Path, "add", "hunklo.yaml")
+	write(t, p.Path, "soviff.yaml", "scripts: {setup: 'echo one; exit 1'}\n")
+	run(t, p.Path, "add", "soviff.yaml")
 	run(t, p.Path, "commit", "-m", "Setup fixture")
 	r := Request{ProjectID: p.ID, Name: "Example"}
 	value, err := h.creationRoute("workspace/create", r)
@@ -58,7 +58,7 @@ func TestWorkspaceSetupTrustAndRetry(t *testing.T) {
 	r.ID = w.ID
 	r.Hash = w.SetupHash
 	r.Always = true
-	write(t, w.Path, "hunklo.yaml", "scripts: {setup: 'echo two; exit 1'}\n")
+	write(t, w.Path, "soviff.yaml", "scripts: {setup: 'echo two; exit 1'}\n")
 	if _, err = h.creationRoute("project/hooks/trust", r); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestWorkspaceSetupTrustAndRetry(t *testing.T) {
 	if err != nil || strings.TrimSpace(string(b)) != "two" {
 		t.Fatal(string(b), err)
 	}
-	write(t, w.Path, "hunklo.yaml", "scripts: {setup: 'echo done'}\n")
+	write(t, w.Path, "soviff.yaml", "scripts: {setup: 'echo done'}\n")
 	if _, err = h.creationRoute("workspace/setup/retry", r); err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestWorkspaceCancelCreation(t *testing.T) {
 
 func TestWorkspaceWaitForSuccessfulSetup(t *testing.T) {
 	h, p := stageFourFixture(t)
-	write(t, p.Path, "hunklo.yaml", "setupAgentStartupPolicy: wait-for-setup\nscripts: {setup: 'exit 1'}\ndefaultTabs: [{title: Agent, command: never}, {title: Logs, command: tail}]\n")
+	write(t, p.Path, "soviff.yaml", "setupAgentStartupPolicy: wait-for-setup\nscripts: {setup: 'exit 1'}\ndefaultTabs: [{title: Agent, command: never}, {title: Logs, command: tail}]\n")
 	run(t, p.Path, "add", ".")
 	run(t, p.Path, "commit", "-m", "Setup fixture")
 	r := Request{ProjectID: p.ID, Name: "Wait"}
@@ -147,7 +147,7 @@ func TestWorkspaceWaitForSuccessfulSetup(t *testing.T) {
 	if w.StartupThreadID != "" || len(w.DefaultTabs) != 2 || w.DefaultTabs[0].Command != "" || w.DefaultTabs[1].Command != "tail" {
 		t.Fatal(w)
 	}
-	write(t, w.Path, "hunklo.yaml", "setupAgentStartupPolicy: wait-for-setup\nscripts: {setup: 'echo ready'}\n")
+	write(t, w.Path, "soviff.yaml", "setupAgentStartupPolicy: wait-for-setup\nscripts: {setup: 'echo ready'}\n")
 	if _, err = h.creationRoute("workspace/setup/retry", r); err != nil {
 		t.Fatal(err)
 	}
@@ -200,11 +200,11 @@ func TestWorkspaceUsesConfigurationFromEachCheckout(t *testing.T) {
 	h, p := stageFourFixture(t)
 	write(t, p.Path, ".gitignore", "cache/\n")
 	write(t, p.Path, "cache/db", "shared")
-	write(t, p.Path, "hunklo.yaml", "scripts: {setup: 'echo primary'}\nworktree: {sharedDirectories: [cache]}\n")
+	write(t, p.Path, "soviff.yaml", "scripts: {setup: 'echo primary'}\nworktree: {sharedDirectories: [cache]}\n")
 	run(t, p.Path, "add", ".")
 	run(t, p.Path, "commit", "-m", "Primary setup")
 	run(t, p.Path, "switch", "-c", "feature")
-	write(t, p.Path, "hunklo.yaml", "scripts: {setup: 'echo feature'}\n")
+	write(t, p.Path, "soviff.yaml", "scripts: {setup: 'echo feature'}\n")
 	run(t, p.Path, "add", ".")
 	run(t, p.Path, "commit", "-m", "Feature setup")
 	run(t, p.Path, "switch", "main")

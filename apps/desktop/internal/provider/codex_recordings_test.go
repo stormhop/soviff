@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
 )
 
 func TestRecordedCodexTurns(t *testing.T) {
@@ -86,7 +86,7 @@ func TestRecordedCodexTurns(t *testing.T) {
 			}
 			switch name {
 			case "message":
-				if strings.Join(sink.deltas, "") != "HUNKLO_READY" || len(sink.usages) == 0 || sink.usages[len(sink.usages)-1].ContextWindow <= 0 {
+				if strings.Join(sink.deltas, "") != "SOVIFF_READY" || len(sink.usages) == 0 || sink.usages[len(sink.usages)-1].ContextWindow <= 0 {
 					t.Fatal("missing streamed text or usage")
 				}
 			case "edit", "shell", "denied":

@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
-	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
+	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 )
 
 type antigravityNativeCredential struct {

@@ -7,7 +7,7 @@ const { execFileSync } = require("node:child_process");
 (async () => {
   const root = path.resolve(__dirname, "../..");
   const scratch = await fs.mkdtemp(
-    path.join(os.tmpdir(), "hunklo-parity-smoke-"),
+    path.join(os.tmpdir(), "soviff-parity-smoke-"),
   );
   const prefix = path.basename(scratch);
   const runs = [prefix + "-first", prefix + "-second"];

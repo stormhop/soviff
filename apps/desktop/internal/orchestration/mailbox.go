@@ -22,9 +22,9 @@ func (s *Service) deliver(message string, interrupt bool) error {
 	if err != nil {
 		return err
 	}
-	envelope := fmt.Sprintf("[Hunklo mail · %s] %s\nFrom: %s · Run: %s · Message: %s · Dispatch: %s\n\n%s", m.str("type"), m.str("subject"), m.str("sender"), m.str("runId"), message, m.str("dispatchId"), m.str("body"))
+	envelope := fmt.Sprintf("[Soviff mail · %s] %s\nFrom: %s · Run: %s · Message: %s · Dispatch: %s\n\n%s", m.str("type"), m.str("subject"), m.str("sender"), m.str("runId"), message, m.str("dispatchId"), m.str("body"))
 	if len(envelope) > 64000 {
-		envelope = fmt.Sprintf("[Hunklo mail · %s] Message exceeds the chat limit\nMessage: %s · Run hunklo orchestration check --run %s", m.str("type"), message, m.str("runId"))
+		envelope = fmt.Sprintf("[Soviff mail · %s] Message exceeds the chat limit\nMessage: %s · Run soviff orchestration check --run %s", m.str("type"), message, m.str("runId"))
 	}
 	if s.host.Delivered == nil || !s.host.Delivered(m.str("recipient"), envelope) {
 		if err = s.host.Deliver(m.str("recipient"), envelope, interrupt); err != nil {
@@ -257,7 +257,7 @@ func (s *Service) describeWorker(d Record, current bool) {
 	}
 	switch d.str("status") {
 	case "starting", "running":
-		d["next"] = "End your turn. Hunklo wakes you when mail arrives."
+		d["next"] = "End your turn. Soviff wakes you when mail arrives."
 	case "lost", "stopping":
 		d["next"] = "Inspect worker-read and the mailbox before taking further action."
 	default:

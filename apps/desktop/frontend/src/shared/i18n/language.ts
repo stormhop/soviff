@@ -12,7 +12,7 @@ export function resolveLanguage(preference: string | null, languages: readonly s
   return "en";
 }
 
-const storageKey = "hunklo.uiLanguage";
+const storageKey = "soviff.uiLanguage";
 const listeners = new Set<() => void>();
 let preference = typeof window === "undefined" ? "system" : window.localStorage.getItem(storageKey);
 

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/agentsessions"
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/store"
+	"github.com/stormhop/soviff/apps/desktop/internal/agentsessions"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/store"
 )
 
 var sessionScanners sync.Map

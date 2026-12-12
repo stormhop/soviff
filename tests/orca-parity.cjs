@@ -150,7 +150,7 @@ async function capture(
     await page.addInitScript(() => {
       localStorage.setItem("split-diff-open", "true");
       localStorage.setItem(
-        "hunklo.right.panel.pagination",
+        "soviff.right.panel.pagination",
         JSON.stringify("Source Control"),
       );
     });
@@ -197,7 +197,7 @@ function html(rows) {
       .map((row) => {
         const images = [
           ["Orca", row.reference],
-          ["Hunklo", row.shot],
+          ["Soviff", row.shot],
           ["50% overlay", row.overlay],
           ["Pixel difference", row.diff],
         ].filter(([, src]) => src);
@@ -209,7 +209,7 @@ function html(rows) {
               )
               .join("")
           : "";
-        return `<section><h2>${row.id} · ${row.theme} · ${row.width} × ${row.height}</h2><p>${row.error ? escapeHTML(row.error) : row.percent ? "Compared" : "Hunklo only"}</p>${images.map(([name, src]) => `<figure><a href="${src}"><img loading="lazy" src="${src}"></a><figcaption>${name}</figcaption></figure>`).join("")}${metrics ? "<table>" + metrics + "</table>" : ""}</section>`;
+        return `<section><h2>${row.id} · ${row.theme} · ${row.width} × ${row.height}</h2><p>${row.error ? escapeHTML(row.error) : row.percent ? "Compared" : "Soviff only"}</p>${images.map(([name, src]) => `<figure><a href="${src}"><img loading="lazy" src="${src}"></a><figcaption>${name}</figcaption></figure>`).join("")}${metrics ? "<table>" + metrics + "</table>" : ""}</section>`;
       })
       .join("")
   );
@@ -248,7 +248,7 @@ async function main() {
   if (!/^[a-zA-Z0-9_-]+$/.test(run)) throw Error("Invalid run name");
   const out = path.join(reports, "parity", run);
   await fs.mkdir(out, { recursive: true });
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-parity-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-parity-"));
   let preview, browser;
   const rows = [];
   try {

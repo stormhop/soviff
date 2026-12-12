@@ -6,7 +6,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke(browserType, name) {
-  const preview = await startTempPreview("hunklo-diff-opening-");
+  const preview = await startTempPreview("soviff-diff-opening-");
   let browser;
   try {
     const repo = path.join(preview.dir, "repo");

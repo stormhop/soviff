@@ -15,7 +15,7 @@ describe("MarkdownContent", () => {
       "- [x] Done task",
       "- [ ] Open task",
       "",
-      "> A quoted line with `inline()` code and [Hunklo](https://hunklo.dev).",
+      "> A quoted line with `inline()` code and [Soviff](https://soviff.dev).",
       "",
       "| File | Status |",
       "| --- | --- |",
@@ -34,7 +34,7 @@ describe("MarkdownContent", () => {
     expect(html).toContain('role="checkbox"');
     expect(html).toContain("<blockquote>");
     expect(html).toContain('<code>inline()</code>');
-    expect(html).toContain('href="https://hunklo.dev"');
+    expect(html).toContain('href="https://soviff.dev"');
     expect(html).toContain('target="_blank"');
     expect(html).toContain('class="native-chat-table-scroll scrollbar-sleek overflow-x-auto overflow-y-hidden"');
     expect(html).toContain("<th>File</th>");
@@ -62,7 +62,7 @@ describe("MarkdownContent", () => {
   it("renders local file links as buttons instead of navigating the webview", () => {
     const html = renderToStaticMarkup(
       createElement(MarkdownContent, {
-        text: "[Doc](</Users/storm/Library/Application Support/Hunklo/worktrees/abc/docs/spec.md:88>)",
+        text: "[Doc](</Users/storm/Library/Application Support/Soviff/worktrees/abc/docs/spec.md:88>)",
       }),
     );
     expect(html).not.toContain("<a ");

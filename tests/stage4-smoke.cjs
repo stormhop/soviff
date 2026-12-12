@@ -25,7 +25,7 @@ async function stopPreview(proc, signal = "SIGTERM") {
 (async () => {
   const root = process.cwd();
   const desktop = path.join(root, "apps", "desktop");
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "hunklo-stage4-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-stage4-"));
   const repo = path.join(dir, "repo");
   const state = path.join(dir, "state");
   const previewBin = path.join(dir, "preview");
@@ -41,7 +41,7 @@ async function stopPreview(proc, signal = "SIGTERM") {
     execFileSync("go", ["build", "-o", fakeBin, "./cmd/fakeagent"], { cwd: desktop, stdio: "inherit" });
     const git = (...args) => execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
     git("init", "-b", "main");
-    git("config", "user.name", "Hunklo Test");
+    git("config", "user.name", "Soviff Test");
     git("config", "user.email", "test@example.invalid");
     await fs.writeFile(path.join(repo, "README.md"), "# Stage 4\n");
     git("add", ".");

@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/stormhop/hunklo/apps/desktop/internal/pty"
+	"github.com/stormhop/soviff/apps/desktop/internal/pty"
 	"io/fs"
 	"log"
 	"net/http"
@@ -14,8 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/api"
-	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
+	"github.com/stormhop/soviff/apps/desktop/internal/api"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
@@ -55,9 +55,9 @@ func main() {
 	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
 		srv.Initial = os.Args[1]
 	}
-	app := application.New(application.Options{Name: "Hunklo", Description: "Local Git diff and review", Assets: application.AssetOptions{Handler: appHandler(srv, assets)}, Services: []application.Service{application.NewService(notificationService)}})
+	app := application.New(application.Options{Name: "Soviff", Description: "Local Git diff and review", Assets: application.AssetOptions{Handler: appHandler(srv, assets)}, Services: []application.Service{application.NewService(notificationService)}})
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "Hunklo",
+		Title:            "Soviff",
 		Width:            1440,
 		Height:           940,
 		MinWidth:         940,
@@ -90,7 +90,7 @@ func main() {
 		if err != nil {
 			return
 		}
-		window.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('hunklo:files-dropped',{detail:%s}))", string(payload)))
+		window.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('soviff:files-dropped',{detail:%s}))", string(payload)))
 	})
 	syncFullscreen := func(*application.WindowEvent) {
 		window.ExecJS(fmt.Sprintf("document.documentElement.dataset.fullscreen = '%t'", window.IsFullscreen()))
@@ -136,10 +136,10 @@ func main() {
 		if err != nil {
 			return
 		}
-		window.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('hunklo:command',{detail:%s}))", string(quoted)))
+		window.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('soviff:command',{detail:%s}))", string(quoted)))
 	}
 	quitCompletely := func(*application.Context) {
-		d := app.Dialog.Question().SetTitle(nativeText("Quit completely?")).SetMessage(nativeText("Close all terminal sessions and quit Hunklo?"))
+		d := app.Dialog.Question().SetTitle(nativeText("Quit completely?")).SetMessage(nativeText("Close all terminal sessions and quit Soviff?"))
 		d.AddButton(nativeText("Cancel")).SetAsCancel()
 		d.AddButton(nativeText("Quit Completely")).OnClick(func() {
 			go func() {

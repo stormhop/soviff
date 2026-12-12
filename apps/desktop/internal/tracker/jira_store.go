@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-const jiraKeychainService = "dev.hunklo.app.jira"
-const jiraKeychainAccount = "Hunklo"
+const jiraKeychainService = "dev.soviff.app.jira"
+const jiraKeychainAccount = "Soviff"
 
 type JiraAccount struct {
 	ID          string `json:"id"`

@@ -15,7 +15,7 @@ import {
 } from "../../../shared/ui/dialog";
 import { SettingsGroup } from "./SettingsGroup";
 
-const skill = "hunklo-orchestration";
+const skill = "soviff-orchestration";
 const examples = [
   {
     get title() { return msg("Split independent changes"); },
@@ -179,8 +179,8 @@ export function OrchestrationCoverage({ children }: { children: ReactNode }) {
         }}
       >
         <DialogContent size="form">
-          <DialogTitle>{msg("Install hunklo-orchestration")}</DialogTitle>
-          <DialogDescription>{msg("Hunklo installs this skill in the active Codex and Claude profiles. The skill loads the guide from the Hunklo CLI used by the chat.")}</DialogDescription>
+          <DialogTitle>{msg("Install soviff-orchestration")}</DialogTitle>
+          <DialogDescription>{msg("Soviff installs this skill in the active Codex and Claude profiles. The skill loads the guide from the Soviff CLI used by the chat.")}</DialogDescription>
           {install.error && (
             <p role="alert" className="text-sm text-destructive">
               {install.error.message}

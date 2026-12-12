@@ -22,8 +22,8 @@ export function webActions(href: string, ws?: string) {
   if (ws) {
     try {
       if (localAddress(new URL(href))) {
-        const internal = { label: msg("Open in Hunklo"), run: () => openBrowserTab(ws, href) };
-        if (settings.browserRouting === "hunklo") actions.unshift(internal);
+        const internal = { label: msg("Open in Soviff"), run: () => openBrowserTab(ws, href) };
+        if (settings.browserRouting === "soviff") actions.unshift(internal);
         else actions.push(internal);
       }
     } catch {}

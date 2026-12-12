@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 var gitItemPath = regexp.MustCompile(`/(issues|pull|merge_requests)/([0-9]+)/?$`)

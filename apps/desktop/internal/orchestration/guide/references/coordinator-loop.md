@@ -6,10 +6,10 @@ A Task needs a Run, so create one first. Workers editing the same files at once
 need separate workspaces.
 
 ```text
-hunklo orchestration run-create --objective "<goal>"
-hunklo orchestration task-create --spec "<dependent work>" --deps <json_array>
-hunklo orchestration task-list --ready --brief
-hunklo orchestration worker-start --task <task_id> --worktree current --agent <agent>
+soviff orchestration run-create --objective "<goal>"
+soviff orchestration task-create --spec "<dependent work>" --deps <json_array>
+soviff orchestration task-list --ready --brief
+soviff orchestration worker-start --task <task_id> --worktree current --agent <agent>
 ```
 
 On every wake, start the Tasks `task-list --ready` shows.

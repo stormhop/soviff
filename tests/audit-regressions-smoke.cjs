@@ -8,7 +8,7 @@ const { installRenderProfile } = require("./lib/render-profile.cjs");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("hunklo-audit-");
+  const preview = await startTempPreview("soviff-audit-");
   let browser;
   try {
     const repo = path.join(preview.dir, "demo");
@@ -19,7 +19,7 @@ async function smoke() {
     const updated = main.replace('"hi"', '"hello, world"');
     const readme = path.join(repo, "README.md");
     git("init", "-b", "main");
-    git("config", "user.name", "Hunklo Test");
+    git("config", "user.name", "Soviff Test");
     git("config", "user.email", "test@example.invalid");
     await fs.writeFile(path.join(repo, "main.go"), main);
     await fs.writeFile(readme, "# Demo\n");

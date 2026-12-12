@@ -170,7 +170,7 @@ func ApplyPaths(ctx context.Context, root, dest string, personal, shared []strin
 			}
 			budget.bytes -= size
 		}
-		temp, err := os.MkdirTemp(filepath.Dir(dst), ".hunklo-copy-")
+		temp, err := os.MkdirTemp(filepath.Dir(dst), ".soviff-copy-")
 		if err != nil {
 			return err
 		}

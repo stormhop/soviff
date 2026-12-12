@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 func TestHookParsing(t *testing.T) {
@@ -107,7 +107,7 @@ func TestArchiveTrust(t *testing.T) {
 		t.Fatal("changed archive script kept old trust")
 	}
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "hunklo.yaml"), []byte("scripts: {archive: 'shared'}\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "soviff.yaml"), []byte("scripts: {archive: 'shared'}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	local, err := EffectiveHooks(model.Project{LocalArchive: "mine"}, root, false)

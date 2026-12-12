@@ -1,6 +1,6 @@
 package api
 
-import "github.com/stormhop/hunklo/apps/desktop/internal/state"
+import "github.com/stormhop/soviff/apps/desktop/internal/state"
 
 type Store struct {
 	Dir string

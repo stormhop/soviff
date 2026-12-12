@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 func checkpointRevertPaths(repo, targetRef, expectedRef string, turns []model.Turn, start int) ([]string, error) {
@@ -88,7 +88,7 @@ func validateCheckpointPaths(repo, targetCommit, expectedCommit string, paths []
 	if err != nil {
 		return err
 	}
-	current, err := snapshotCommit(repo, "Hunklo checkpoint guard")
+	current, err := snapshotCommit(repo, "Soviff checkpoint guard")
 	if err != nil {
 		return err
 	}

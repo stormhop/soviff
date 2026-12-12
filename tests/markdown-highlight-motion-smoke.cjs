@@ -9,7 +9,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 async function smoke() {
   const root = process.cwd();
   const desktop = path.join(root, "apps", "desktop");
-  const preview = await startTempPreview("hunklo-md-shiki-motion-");
+  const preview = await startTempPreview("soviff-md-shiki-motion-");
   const { dir, url } = preview;
   const repo = path.join(dir, "repo");
   const screensDir = process.env.REVIEW_SCREENSHOTS || process.env.SCREENSHOT_DIR || path.join(dir, "screens");
@@ -23,7 +23,7 @@ async function smoke() {
 
     const git = (...args) => execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
     git("init", "-b", "main");
-    git("config", "user.name", "Hunklo Smoke");
+    git("config", "user.name", "Soviff Smoke");
     git("config", "user.email", "test@example.invalid");
 
     const sampleFile = path.join(repo, "worker.ts");
@@ -87,7 +87,7 @@ async function smoke() {
       "- [x] Copy button on fenced code blocks",
       "- [ ] Next roadmap milestone",
       "",
-      "> Unified dark and light Shiki themes keep code blocks and diffs consistent. See [Hunklo](https://hunklo.dev).",
+      "> Unified dark and light Shiki themes keep code blocks and diffs consistent. See [Soviff](https://soviff.dev).",
       "",
       "| Surface | Engine | Theme Pair |",
       "| --- | --- | --- |",
@@ -156,7 +156,7 @@ async function smoke() {
     await page.locator(".native-chat-markdown h3", { hasText: "Example" }).waitFor();
     await page.locator(".native-chat-markdown ol li").first().waitFor();
     assert.equal(await page.locator(".native-chat-markdown [role=checkbox][disabled]").count(), 3);
-    await page.locator(".native-chat-markdown blockquote a[href='https://hunklo.dev'][target='_blank']").waitFor();
+    await page.locator(".native-chat-markdown blockquote a[href='https://soviff.dev'][target='_blank']").waitFor();
     await page.locator(".native-chat-markdown table tbody tr").first().waitFor();
 
     await page.waitForFunction(() => {

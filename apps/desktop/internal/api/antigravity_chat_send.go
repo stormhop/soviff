@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/accounts"
-	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
+	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
 )
 
 func (h *Harness) prepareAntigravityChatSend(ctx context.Context, account string, env []string) error {
@@ -118,7 +118,7 @@ func hasAntigravityAccount(catalog accounts.Catalog, id string) bool {
 func (h *Harness) prepareOwnedGoogleLogin(ctx context.Context, account string, config AntigravityChatAuthConfig, env []string) error {
 	geminiHome, ok := envValue(env, "GEMINI_HOME")
 	if !ok || !isAntigravityOwnedHome(h.store.Dir, env) {
-		return errors.New("The Hunklo Antigravity home could not be verified")
+		return errors.New("The Soviff Antigravity home could not be verified")
 	}
 	var credential []byte
 	if account != "" {
@@ -149,14 +149,14 @@ func (h *Harness) prepareOwnedGoogleLogin(ctx context.Context, account string, c
 	}
 	acpHome := filepath.Join(geminiHome, antigravityACPHome)
 	if err := ensurePrivateDirectory(acpHome); err != nil {
-		return errors.New("The Hunklo Antigravity home could not be prepared")
+		return errors.New("The Soviff Antigravity home could not be prepared")
 	}
 	tokenDir := filepath.Join(geminiHome, "antigravity-cli")
 	if err := ensurePrivateDirectory(tokenDir); err != nil {
-		return errors.New("The Hunklo Antigravity home could not be prepared")
+		return errors.New("The Soviff Antigravity home could not be prepared")
 	}
 	if err := atomicWritePrivateFile(filepath.Join(tokenDir, "antigravity-oauth-token"), credential); err != nil {
-		return errors.New("The Google login could not be copied to the Hunklo Antigravity home")
+		return errors.New("The Google login could not be copied to the Soviff Antigravity home")
 	}
 	return writeAntigravityACPSettings(acpHome, config, env)
 }

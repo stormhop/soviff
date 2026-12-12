@@ -7,7 +7,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE ||
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("hunklo-chat-");
+  const preview = await startTempPreview("soviff-chat-");
   let browser;
   try {
     const repo = path.join(preview.dir, "notebook");
@@ -96,7 +96,7 @@ async function smoke() {
     });
     assert.equal(thread.settings.mode, "full-access");
     assert.match(thread.id, /^[a-z0-9-]+$/i);
-    execFileSync("sqlite3", [path.join(preview.state, "hunklo.db")], {
+    execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], {
       input: `PRAGMA trusted_schema=ON; BEGIN;
        INSERT INTO turns(id,thread_id,turn_index,status,started_at) VALUES('one','${thread.id}',1,'completed','2026-01-01T12:00:00Z');
        WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<2000)
@@ -465,7 +465,7 @@ async function smoke() {
       provider: "fake",
     });
     const at = new Date().toISOString();
-    execFileSync("sqlite3", [path.join(preview.state, "hunklo.db")], {
+    execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], {
       input: `
       PRAGMA trusted_schema=ON; BEGIN;
       INSERT INTO turns(id,thread_id,turn_index,status,started_at,ended_at) VALUES('handoff','${

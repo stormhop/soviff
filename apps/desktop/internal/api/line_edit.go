@@ -233,7 +233,7 @@ func (e *editableRange) write(req Request, inserted []byte) error {
 	if len(e.data)-(e.after-e.first)+len(inserted) > editFileLimit {
 		return errors.New("The edited file would exceed 2 MB")
 	}
-	name := ".hunklo-edit-" + rand.Text()
+	name := ".soviff-edit-" + rand.Text()
 	f, err := e.parent.OpenFile(name, os.O_WRONLY|os.O_EXCL|os.O_CREATE, 0600)
 	if err != nil {
 		return err

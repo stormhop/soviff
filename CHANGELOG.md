@@ -4,6 +4,7 @@
 
 ### Changed
 
+- The app is now called Soviff. Use the `soviff` command, `SOVIFF_` environment variables and `soviff.yaml` for workspace hooks. Existing local data stays in its original location.
 - Workspace tabs now use compact pills with pinned, color, unread and preview indicators. The new-tab menu shows labeled commands and shortcuts, and each eligible pane has a split button.
 
 - Redesigned the workspace sidebar with Activity, Tasks and Agents navigation, workspace details on hover, agent status indicators, inline permissions and wake actions.
@@ -17,7 +18,7 @@
 - Subagents can be opened from the chat while they work: their steps update live, with the prompt, current state, duration, tokens and the result. A subagent waiting for approval is marked in the chat, and its approval card names the subagent. Codex subagent steps no longer mix into the main chat.
 - The panel above the composer now lists running subagents and background commands next to orchestration workers, and Claude background tasks can be stopped from there or from the subagent view.
 - Claude background commands and subagents keep running after the turn ends. When they finish, Claude's follow-up appears as its own turn instead of being attached to your next message, and a late reply can no longer end the next turn early.
-- Long agent replies and command output stream with less overhead: Hunklo saves streamed text in batches and caps live output at 64 KB.
+- Long agent replies and command output stream with less overhead: Soviff saves streamed text in batches and caps live output at 64 KB.
 - The workers panel loads only the workers of the open chat and refreshes less often while agents are busy.
 - Fixed: pressing Esc to close a subagent view no longer stops the running agent.
 - Codex commands that keep running after the turn ends, such as dev servers and watchers, stay in the chat as background commands with live output. They appear in the panel above the composer and can be stopped from there.
@@ -31,7 +32,7 @@
 - Antigravity sign-in on macOS now recognizes Google OAuth credentials stored without an ID token. The chat refreshes its sign-in state automatically.
 - Antigravity chats offer sign-in when authorization expires. A failed sign-in shows a short retry message, and an invalid old login no longer blocks signing in again.
 - Antigravity quota percentages refresh automatically after sign-in.
-- When a quota check detects that Antigravity is signed out, Hunklo rechecks open chats and shows sign-in for chats that need it.
+- When a quota check detects that Antigravity is signed out, Soviff rechecks open chats and shows sign-in for chats that need it.
 
 - The chat sign-in menu opens the provider’s other sign-in methods. Closing a pointer-opened menu no longer leaves a keyboard focus ring on its button.
 
@@ -57,35 +58,35 @@
 
 - Double-click a workspace tab to rename it inline like Orca while keeping its icon visible. Chat tab renames persist to the thread title across reloads, reject empty names, and clear stale tab overrides; preview editor tabs still promote on double-click first.
 - Chat turns read like Orca while an agent works and after it stops. Each prompt shows how long the turn has been working, then "Worked for", "Interrupted after" or "Failed after", which folds the turn's tools, reasoning and interim replies behind the final answer. A spinner line shows the current step, including live reasoning. Provider retries appear as a warning with the attempt count and cause. Turn failures use plain sentences with Details, Sign in, Install or Continue where they apply, and the usage-limit card says when the agent is back. Changed files appear as a summary card with per-file diffs. Queued messages, approval prompts and worker mail use the Orca layout. Tool calls, failed commands and finished reasoning between them collapse into one run such as "Read 2 files and ran 3 commands · 1 failed"; empty reasoning steps are hidden, and Codex commands that only read, search or list files are summarized as such. File edits inside a run open as diff cards with line numbers, gaps between hunks and a copy button, and runs with 50 or more rows draw only what is on screen. Plan reviews offer Approve plan and Keep planning.
-- Attach any file to a chat message, including videos, PDFs and large text files, by picking, dropping or pasting it. Files up to 50 MB are saved in Hunklo's app data and sent to the agent as a path; PNG, JPEG, GIF and WebP images up to 5 MB are still sent inline. A message can be sent with attachments alone.
+- Attach any file to a chat message, including videos, PDFs and large text files, by picking, dropping or pasting it. Files up to 50 MB are saved in Soviff's app data and sent to the agent as a path; PNG, JPEG, GIF and WebP images up to 5 MB are still sent inline. A message can be sent with attachments alone.
 - Working agents show the same spinning ring in workspace tabs and sidebar chat rows.
-- Source Control, diffs and the file tree now pick up Git changes made outside the workspace checkout: commits, fetches, pushes and branch moves done from the main checkout or another worktree update ahead/behind counts and HEAD for linked worktrees. Hunklo also rechecks the open repository every minute and when its window regains focus, and checks large repositories less often so slow `git status` runs do not pile up.
+- Source Control, diffs and the file tree now pick up Git changes made outside the workspace checkout: commits, fetches, pushes and branch moves done from the main checkout or another worktree update ahead/behind counts and HEAD for linked worktrees. Soviff also rechecks the open repository every minute and when its window regains focus, and checks large repositories less often so slow `git status` runs do not pile up.
 
-- Codex Usage shows the active account's saved reset count, including zero, below its quota windows. When a reset is available, the card shows the next expiration and a Reset now button. You can also redeem a reset from a chat that hit its limit, skip future confirmations, and retry unfinished attempts after reopening Hunklo.
+- Codex Usage shows the active account's saved reset count, including zero, below its quota windows. When a reset is available, the card shows the next expiration and a Reset now button. You can also redeem a reset from a chat that hit its limit, skip future confirmations, and retry unfinished attempts after reopening Soviff.
 
 - Click a file link in chat to open it, use the system default app, reveal it in the file manager, or copy its path. Web links offer browser actions and URL copying. Modifier-click opens directly, and Settings → Browser controls plain and middle clicks in terminals and chats. Open file displays screenshots in an image tab, opens text at its line in the editor, and reveals application bundles in Finder. Files linked outside a registered workspace open in a read-only tab.
 
 - Chat actions sit together at the right edge. Completed replies show their timestamp on hover and retain file change summaries. File links on macOS fall back to the system text editor if the configured editor cannot open them. Session imports and terminal resumes use the original checkout unless the user explicitly imports elsewhere.
 
-- Hand off to agent opens an Orca-style dialog: pick the agent with its model and effort, choose Latest status (recommended) or Full transcript, and start the new session. Hunklo saves the chat record to its app data and gives the new agent a recent excerpt plus the record path, or asks it to read the whole record, with instructions to check the workspace and continue where the previous session stopped.
+- Hand off to agent opens an Orca-style dialog: pick the agent with its model and effort, choose Latest status (recommended) or Full transcript, and start the new session. Soviff saves the chat record to its app data and gives the new agent a recent excerpt plus the record path, or asks it to read the whole record, with instructions to check the workspace and continue where the previous session stopped.
 - Usage limits from every agent show a single limit card with a reset time. Claude's synthetic "You've hit your limit" reply no longer appears as an answer, "5-hour limit reached ∙ resets 3am" is recognised, and Codex no longer adds a duplicate raw error and reads "try again at 3:05 PM" as the reset time. The card says "back at" like Orca.
 - The latest prompt in a chat moves to the top of the view with room below it, so a short failed turn no longer sits flush against the composer, and the Jump to latest arrow hides once the chat is at the end even after the layout changes.
 
-- Antigravity chats work again with Antigravity 1.5.24, which renamed its permission modes. Hunklo now picks a mode the agent actually advertises instead of sending the old `yolo` and `auto_edit` values, Antigravity reports its quota as a "⚠ Individual quota reached… Resets in 2h57m22s" reply rather than an error; Hunklo now turns that reply into the usage-limit card with the exact reset time instead of showing it as an answer. The card menu matches Orca: Hand off to agent, Show details with a collapsible Details block, Copy error and Auto-continue settings.
+- Antigravity chats work again with Antigravity 1.5.24, which renamed its permission modes. Soviff now picks a mode the agent actually advertises instead of sending the old `yolo` and `auto_edit` values, Antigravity reports its quota as a "⚠ Individual quota reached… Resets in 2h57m22s" reply rather than an error; Soviff now turns that reply into the usage-limit card with the exact reset time instead of showing it as an answer. The card menu matches Orca: Hand off to agent, Show details with a collapsible Details block, Copy error and Auto-continue settings.
 
 - Rebuilt the native chat experience and multi-provider agentic loop to match Orca: unified approvals, plan reviews (`ExitPlanMode`), and multi-question prompts with keyboard shortcuts, deny-with-feedback, and collapse-to-strip; a collapsible message queue supporting pause/resume, steer/interrupt delivery, drag reorder, inline editing, Send All, and returned-card retries; a seamlessly joined Usage Limit card with live countdown, one-click account switching (which evicts off-account processes and resumes waiting turns), and auto-continue toggles; a floating bottom-center worker dock with animated activity dots, inline worker approvals, Stop/Clear Failed actions, and coordinator breadcrumbs; and richer CLI action rendering with inline unified diffs, ANSI-stripped expandable outputs, MCP input/output inspection, web search results, live working timers, and a subagent bottom sheet.
 
-- Reopening Hunklo returns to the last screen in the main window, including the selected Settings section. Workspaces reopen with the last active tab, and explicit links open their own destination.
+- Reopening Soviff returns to the last screen in the main window, including the selected Settings section. Workspaces reopen with the last active tab, and explicit links open their own destination.
 
 - Settings adds breadcrumb navigation, keyboard search with results that jump to individual controls, and grouped preferences. Configure preview tabs, Ctrl+Tab order, pinned-tab confirmation, and diff whitespace. The Terminal pane previews theme and font changes and adds contrast, bright text, and inline image controls.
 
 - Add projects from the workspace sidebar with Browse folder, Clone from URL, or Create new project. Successful clones open automatically. Projects allow Codex, Claude, and Antigravity to load agent settings by default, including projects saved before folder trust was introduced. Choose Let agents ask in Project Settings to review folder trust when an agent starts.
 - Open workspace actions from the entire sidebar card or with Shift+F10. Remove a project from its primary workspace, organize projects into groups, or set a workspace's parent. Workspace options can group cards by project, status or review, and sort by agent activity.
 
-- Install Codex, Claude Code, and Antigravity from Settings → Agents. Hunklo shows download progress, keeps its own copies up to date, and can retry a cancelled or failed installation.
+- Install Codex, Claude Code, and Antigravity from Settings → Agents. Soviff shows download progress, keeps its own copies up to date, and can retry a cancelled or failed installation.
 
 - Sign in to Codex, Claude, and Antigravity from AI Provider Accounts without opening a workspace. Check the connection, switch between saved profiles, and refresh rate limits for the active account. Account cards show the email, plan, and organization when provided by the CLI.
-- Install `hunklo-orchestration` for the active agent profiles, configure nested worker depth and automatic closing, and inspect, keep, or close worker chats from the coordinator’s worker menu.
+- Install `soviff-orchestration` for the active agent profiles, configure nested worker depth and automatic closing, and inspect, keep, or close worker chats from the coordinator’s worker menu.
 - Save or cancel new MCP servers and permission rules explicitly. Open session search in the workspace sidebar from Settings.
 
 - Chats reopen with their saved draft, including model and permission settings, without blanking the workspace.
@@ -138,7 +139,7 @@
 
 - Source Control includes untracked text files in the fork-point totals. Review links open the requested revision in a workspace diff tab. Narrow diff panes open inline with the file tree collapsed and file actions on one line. Choose a new or existing chat from the Fix dialog to send failed check logs.
 
-- Settings opens on General. Find workspace defaults and the Hunklo CLI there, manage each coding agent in one place, and inspect configuration errors alongside the project’s YAML.
+- Settings opens on General. Find workspace defaults and the Soviff CLI there, manage each coding agent in one place, and inspect configuration errors alongside the project’s YAML.
 
 - Workspace tabs show chat agents and their status. Move tabs between split panes from the tab menu, or search for a file or agent in an empty pane. Restarting restores the focused tab, and workspace setup leaves the startup chat selected.
 
@@ -146,7 +147,7 @@
 
 - The chat composer adapts to narrow panes with a More menu. Select a model, reasoning level and permissions, attach files, and insert workspace skills directly in the prompt.
 
-- Drag a workspace tab to any edge of a pane to split it on that side, or to the center of another pane to move it there. Workspace tabs now share the window title bar with navigation history. Opening and closing the left sidebar keeps its title bar controls and the start of the tab strip at the same horizontal positions, including after resizing the sidebar. Back and Forward stay centered with a 12 px gap before the divider at every sidebar width. The title bar shows the Hunklo app icon with the full name in its tooltip. Sidebar toggles use the same icon style and alignment in both positions. The sidebar contains Search, Tasks, Automations and the project tree. Projects can be grouped, hidden and given custom icons. The footer opens settings, locates the active workspace and shows account usage when available.
+- Drag a workspace tab to any edge of a pane to split it on that side, or to the center of another pane to move it there. Workspace tabs now share the window title bar with navigation history. Opening and closing the left sidebar keeps its title bar controls and the start of the tab strip at the same horizontal positions, including after resizing the sidebar. Back and Forward stay centered with a 12 px gap before the divider at every sidebar width. The title bar shows the Soviff app icon with the full name in its tooltip. Sidebar toggles use the same icon style and alignment in both positions. The sidebar contains Search, Tasks, Automations and the project tree. Projects can be grouped, hidden and given custom icons. The footer opens settings, locates the active workspace and shows account usage when available.
 
 - The desktop interface uses Geist and a neutral light and dark palette. System appearance follows the OS from the first paint.
 
@@ -165,13 +166,13 @@
 
 - English and Russian interfaces follow the system language by default. Switch languages in Settings → Appearance.
 
-- On macOS, the menu bar icon reopens Hunklo, opens Settings or GitHub Releases, and offers Quit to leave terminal sessions running or Quit Completely to stop them.
+- On macOS, the menu bar icon reopens Soviff, opens Settings or GitHub Releases, and offers Quit to leave terminal sessions running or Quit Completely to stop them.
 
-- Hunklo detects the existing Antigravity (`agy`) login during setup and when you return from signing in through the terminal. The detailed status bar groups quota windows by model family and shows one meter per agent. Open Usage to restore a hidden provider, even when all meters are hidden. The same switches are available by right-clicking the status bar. Hover over an agent in the usage menu to see each window’s consumption, reset time and last update. Refresh icons throughout the app spin until the operation finishes, including quick local checks.
+- Soviff detects the existing Antigravity (`agy`) login during setup and when you return from signing in through the terminal. The detailed status bar groups quota windows by model family and shows one meter per agent. Open Usage to restore a hidden provider, even when all meters are hidden. The same switches are available by right-clicking the status bar. Hover over an agent in the usage menu to see each window’s consumption, reset time and last update. Refresh icons throughout the app spin until the operation finishes, including quick local checks.
 
 - The status bar shows available agent updates. The update action runs the installed updater or offers a command to copy for package-manager installations.
 
-- First-run setup includes light and dark previews, step navigation and a notification sound picker with a test alert. The sound menu stays anchored to its picker, and you can continue while a test notification is sending. If macOS blocks notifications, setup links directly to Hunklo's notification settings and updates when permission changes. The project landing screen offers folder, clone, create and import actions.
+- First-run setup includes light and dark previews, step navigation and a notification sound picker with a test alert. The sound menu stays anchored to its picker, and you can continue while a test notification is sending. If macOS blocks notifications, setup links directly to Soviff's notification settings and updates when permission changes. The project landing screen offers folder, clone, create and import actions.
 
 - Sort workspaces by name, activity, or manual order in the sidebar. Create a child workspace from its parent’s menu, and rename, archive, or delete a chat from its row. Chat rows show the agent icon and compact model name.
 
@@ -181,13 +182,13 @@
 
 - Run `make smoke-vite-dev` to verify that the workspace chat and Source Control panel open without browser errors on the development server.
 
-- Browse Codex and Claude Code sessions saved on this Mac from the Sessions panel, alongside Hunklo chats. Filter by workspace, project or all folders, open any session as a Hunklo chat that continues the same agent session, or copy its resume command.
+- Browse Codex and Claude Code sessions saved on this Mac from the Sessions panel, alongside Soviff chats. Filter by workspace, project or all folders, open any session as a Soviff chat that continues the same agent session, or copy its resume command.
 
 - Source Control shows the branch, pull request and change totals. Stage Files prepares changes for review. Cmd/Ctrl+Enter commits staged files, and Commit & Sync also synchronizes the branch. File actions are available on hover.
 
-- Combined diffs grow to fit each file instead of scrolling inside a fixed box, and the editor and diff colors follow the Hunklo theme. File content search works without ripgrep installed.
+- Combined diffs grow to fit each file instead of scrolling inside a fixed box, and the editor and diff colors follow the Soviff theme. File content search works without ripgrep installed.
 
-- Coordinate local Codex and Claude chats with the Hunklo CLI. Assign tasks in child workspaces, receive worker reports in the coordinator chat, and open workers from the chat or Agent dashboard. Configure parallelism, permissions and the agent skill in Settings → Orchestration.
+- Coordinate local Codex and Claude chats with the Soviff CLI. Assign tasks in child workspaces, receive worker reports in the coordinator chat, and open workers from the chat or Agent dashboard. Configure parallelism, permissions and the agent skill in Settings → Orchestration.
 
 - Preview a localhost app from workspace ports or a browser tab. Use Annotate to attach an element’s HTML, selector and computed styles to a chat draft. External links open in the system browser.
 
@@ -267,7 +268,7 @@
 - Automatic change refresh after agent runs and editable follow-up tasks from review feedback.
 - Harness integration tests and a browser smoke test covering the agent-to-review workflow.
 
-- The native app and development build use the Hunklo Dock icon. The development launcher prepares backend updates while the current window stays open.
+- The native app and development build use the Soviff Dock icon. The development launcher prepares backend updates while the current window stays open.
 
 - Standalone Wails v3 and React desktop Git review application.
 - Local repository picker and recent repository list.

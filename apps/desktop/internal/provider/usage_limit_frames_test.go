@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/orchestrator"
+	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
 )
 
 func TestClaudeUsageLimitFramesBecomeLimitError(t *testing.T) {

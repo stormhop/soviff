@@ -8,7 +8,7 @@ const { chromium, webkit } = require(
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("hunklo-activity-");
+  const preview = await startTempPreview("soviff-activity-");
   let browser,
     log = "";
   preview.process.stderr.on("data", (chunk) => (log += chunk));
@@ -329,7 +329,7 @@ async function smoke() {
     await button("Send test notification").click();
     await page.getByText("Test notification sent").waitFor();
     assert.match(log, /desktop notification  test/);
-    execFileSync("sqlite3", [path.join(preview.state, "hunklo.db")], {
+    execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], {
       input: `
     WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<160)
     INSERT INTO activity(id,workspace_id,kind,title,body,created_at)

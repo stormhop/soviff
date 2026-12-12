@@ -300,8 +300,8 @@ export function showRightPanel(panel: string) {
       (w) => w.path === useWorkspaceStore.getState().activeRepo,
     )?.id ||
     "";
-  localStorage.setItem("hunklo.right.panel", JSON.stringify(panel));
-  localStorage.setItem("hunklo.right.panel." + ws, JSON.stringify(panel));
+  localStorage.setItem("soviff.right.panel", JSON.stringify(panel));
+  localStorage.setItem("soviff.right.panel." + ws, JSON.stringify(panel));
   useWorkspaceStore.getState().setDockOpen(true);
   window.dispatchEvent(
     new CustomEvent("workspace-right-panel", { detail: panel }),

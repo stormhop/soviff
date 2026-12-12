@@ -3,7 +3,7 @@ package api
 import (
 	"strings"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 )
 
 func agentPath(root, path string) (string, error) {

@@ -152,7 +152,7 @@ export function QueuedMessages({
               )}
               draggable={!editing}
               onDragStart={(e) => {
-                e.dataTransfer.setData("text/hunklo-queue", message.id);
+                e.dataTransfer.setData("text/soviff-queue", message.id);
               }}
               onDragOver={(e) => {
                 e.preventDefault();
@@ -163,7 +163,7 @@ export function QueuedMessages({
               }}
               onDrop={(e) => {
                 e.preventDefault();
-                reorder(e.dataTransfer.getData("text/hunklo-queue"), message.id);
+                reorder(e.dataTransfer.getData("text/soviff-queue"), message.id);
               }}
             >
               {isDragTarget ? (

@@ -170,7 +170,7 @@ func main() {
 	_ = fs.Parse(args)
 	scenarioPath := *scenarioFlag
 	if scenarioPath == "" {
-		scenarioPath = os.Getenv("HUNKLO_FAKE_SCENARIO")
+		scenarioPath = os.Getenv("SOVIFF_FAKE_SCENARIO")
 	}
 	wd, _ := os.Getwd()
 	srv := &server{
@@ -463,13 +463,13 @@ func (s *server) runTurn(tid, turnID string, turnIdx int, prompt, modelName, eff
 			break
 		}
 
-		if step.Op == "hunklo" {
+		if step.Op == "soviff" {
 			args := make([]string, 0, len(step.Args)+1)
 			for _, arg := range step.Args {
 				args = append(args, os.Expand(arg, func(key string) string { return values[key] }))
 			}
 			args = append(args, "--json")
-			command := exec.Command(os.Getenv("HUNKLO_CLI_COMMAND"), args...)
+			command := exec.Command(os.Getenv("SOVIFF_CLI_COMMAND"), args...)
 			command.Dir = s.cwd
 			data, e := command.CombinedOutput()
 			var reply struct {
@@ -478,7 +478,7 @@ func (s *server) runTurn(tid, turnID string, turnIdx int, prompt, modelName, eff
 			}
 			if e != nil || json.Unmarshal(data, &reply) != nil || !reply.OK {
 				status = "failed"
-				turnErrMsg = fmt.Sprintf("hunklo %s: %s (%v)", step.Args[0], data, e)
+				turnErrMsg = fmt.Sprintf("soviff %s: %s (%v)", step.Args[0], data, e)
 				break
 			}
 			var fields map[string]any

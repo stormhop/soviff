@@ -29,8 +29,8 @@ import {
 } from "./WorkspaceBoardControls";
 import "./workspace-board.css";
 
-const dragType = "application/x-hunklo-workspace";
-const filterKey = "hunklo.workspaceBoardFilters";
+const dragType = "application/x-soviff-workspace";
+const filterKey = "soviff.workspaceBoardFilters";
 const defaultFilters: BoardFilters = { hiddenProjectIds: [], showPrimary: true, showSleeping: true, sort: "activity" };
 const keyOf = (workspace: Workspace) => workspace.id;
 const manualOrder = (a: Workspace, b: Workspace) =>

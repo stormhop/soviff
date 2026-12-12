@@ -47,7 +47,7 @@ func Failed(err error) Receipt {
 	next := ""
 	switch failure.Code {
 	case "runtime_unavailable":
-		next = "Open Hunklo and run hunklo status --json."
+		next = "Open Soviff and run soviff status --json."
 	case "agent_readiness", "dispatch_inactive":
 		next = "Inspect the dispatch with worker-show before retrying."
 	case "answer_conflict":
@@ -77,11 +77,11 @@ type Runtime struct {
 }
 
 func Command() string {
-	if s := os.Getenv("HUNKLO_CLI_COMMAND"); s != "" {
+	if s := os.Getenv("SOVIFF_CLI_COMMAND"); s != "" {
 		return s
 	}
 	exe, _ := os.Executable()
-	return filepath.Join(filepath.Dir(exe), "hunklo")
+	return filepath.Join(filepath.Dir(exe), "soviff")
 }
 func Listen(state string, handle Handle) (*Runtime, error) {
 	path := filepath.Join(state, "runtime.sock")
@@ -159,7 +159,7 @@ func (r *Runtime) Environment(thread string) []string {
 	token := rand.Text()
 	r.tokens[thread] = token
 	r.callers[token] = thread
-	return []string{"HUNKLO_CLI_COMMAND=" + r.command, "HUNKLO_RUNTIME_SOCKET=" + r.Path, "HUNKLO_CALLER_TOKEN=" + token}
+	return []string{"SOVIFF_CLI_COMMAND=" + r.command, "SOVIFF_RUNTIME_SOCKET=" + r.Path, "SOVIFF_CALLER_TOKEN=" + token}
 }
 func (r *Runtime) Close() {
 	r.cancel()
@@ -183,7 +183,7 @@ func Call(ctx context.Context, path, token, method string, flags Flags) Receipt 
 	}
 	res, err := (&http.Client{Transport: tr}).Do(q)
 	if err != nil {
-		return Failed(Fail("runtime_unavailable", fmt.Sprintf("Cannot reach Hunklo runtime: %v", err)))
+		return Failed(Fail("runtime_unavailable", fmt.Sprintf("Cannot reach Soviff runtime: %v", err)))
 	}
 	defer res.Body.Close()
 	var reply response

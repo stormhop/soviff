@@ -23,7 +23,7 @@ func (s *Service) Recover() error {
 		if _, e = tx.Exec("UPDATE orch_tasks SET status='ready' WHERE id=? AND status='dispatched'", d.str("taskId")); e != nil {
 			return e
 		}
-		if _, e = insertMail(tx, d.str("runId"), d.str("threadId"), d.str("coordinator"), "escalation", "Worker connection lost", "Hunklo restarted before this worker reported. Inspect the dispatch before taking further action.", d.str("taskId"), d.str("id"), "lost", ""); e != nil {
+		if _, e = insertMail(tx, d.str("runId"), d.str("threadId"), d.str("coordinator"), "escalation", "Worker connection lost", "Soviff restarted before this worker reported. Inspect the dispatch before taking further action.", d.str("taskId"), d.str("id"), "lost", ""); e != nil {
 			return e
 		}
 	}

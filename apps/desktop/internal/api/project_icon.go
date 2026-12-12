@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 const (
@@ -163,7 +163,7 @@ func fetchHTTPImage(ctx context.Context, client *http.Client, rawURL string) []b
 	if err != nil {
 		return nil
 	}
-	req.Header.Set("User-Agent", "Hunklo")
+	req.Header.Set("User-Agent", "Soviff")
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil
@@ -205,7 +205,7 @@ func fetchGitLabProjectJSON(ctx context.Context, client *http.Client, dir, host,
 	if err != nil {
 		return nil
 	}
-	req.Header.Set("User-Agent", "Hunklo")
+	req.Header.Set("User-Agent", "Soviff")
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil

@@ -69,7 +69,7 @@ type Order = "name" | "cpu" | "rss";
 type ResourceGroup = Metrics & { id: string; name: string; rows: Process[] };
 
 const owners = [
-  { get label() { return msg("Hunklo"); }, color: "bg-blue-500 dark:bg-blue-400" },
+  { get label() { return msg("Soviff"); }, color: "bg-blue-500 dark:bg-blue-400" },
   { get label() { return msg("Agents"); }, color: "bg-teal-500 dark:bg-teal-400" },
   { get label() { return msg("Other terminals"); }, color: "bg-foreground/45" },
 ];
@@ -108,7 +108,7 @@ function groupResources(
     if (!group) {
       group = {
         id,
-        name: id ? workspaceName(id) : "Hunklo",
+        name: id ? workspaceName(id) : "Soviff",
         cpu: 0,
         rss: 0,
         rows: [],

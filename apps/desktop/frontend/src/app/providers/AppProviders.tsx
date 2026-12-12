@@ -174,8 +174,8 @@ function SettingsSync() {
     document.documentElement.classList.toggle("dark", !light);
     document.documentElement.classList.toggle("light", light);
     document.documentElement.dataset.theme = appTheme;
-    localStorage.setItem("hunklo.themeMode", themeMode);
-    localStorage.setItem("hunklo.darkTheme", darkTheme || "catppuccin-mocha");
+    localStorage.setItem("soviff.themeMode", themeMode);
+    localStorage.setItem("soviff.darkTheme", darkTheme || "catppuccin-mocha");
   }, [themeMode, darkTheme, systemLight, settingsLoaded]);
 
   useEffect(() => {
@@ -205,7 +205,7 @@ function WorkspaceBootstrap() {
     const initialRoute = useRouterStore.getState().route;
     const getRoute = () => useRouterStore.getState().route;
     const isCurrent = () => getRoute() === initialRoute;
-    const focusedWorkspaceId = localStorage.getItem("hunklo.focusedWorkspaceId");
+    const focusedWorkspaceId = localStorage.getItem("soviff.focusedWorkspaceId");
     api<{ repo: string; recent: string[] }>("preferences")
       .then(async (p) => {
         useWorkspaceStore.getState().setRecent(p.recent || []);
@@ -227,7 +227,7 @@ function WorkspaceBootstrap() {
         const target = workspaces.find(w => w.id === focusedWorkspaceId)
           ?? workspaces.find(w => w.isMain && w.path === p.repo)
           ?? workspaces.find(w => w.isMain);
-        const tabId = target && target.id === focusedWorkspaceId ? localStorage.getItem("hunklo.focusedTabId") || undefined : undefined;
+        const tabId = target && target.id === focusedWorkspaceId ? localStorage.getItem("soviff.focusedTabId") || undefined : undefined;
         const workspaceRoute: Route = target
           ? { screen: "workspaces", workspaceId: target.id, tabId }
           : { screen: "welcome" };
@@ -280,7 +280,7 @@ function ReviewDataSync() {
     if (route.screen === "review") {
       if (!catalogLoaded) return;
       const workspaces = useWorkspacesStore.getState().byId;
-      const focused = workspaces[localStorage.getItem("hunklo.focusedWorkspaceId") || ""];
+      const focused = workspaces[localStorage.getItem("soviff.focusedWorkspaceId") || ""];
       const repo = route.repo || activeRepo || (focused && !focused.isArchived && focused.path) ||
         Object.values(workspaces).find(w => w.isMain && !w.isArchived)?.path || "";
       navigateReview({ repo, mode: route.mode || "working", base: route.base || "", head: route.head }, route.path, route.sourceRepo, true);
@@ -576,10 +576,10 @@ function CommandSync() {
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("hunklo:command", onNativeCommand);
+    window.addEventListener("soviff:command", onNativeCommand);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("hunklo:command", onNativeCommand);
+      window.removeEventListener("soviff:command", onNativeCommand);
     };
   }, []);
 

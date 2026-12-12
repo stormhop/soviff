@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 )
 
 func (h *Harness) loginCommand(provider Provider) (string, []string, error) {
@@ -570,7 +570,7 @@ func (h *Harness) discoverCodexModels(parent context.Context, p Provider, cwd st
 		}
 		return nil, io.EOF
 	}
-	if err := write(map[string]any{"id": 1, "method": "initialize", "params": map[string]any{"clientInfo": map[string]string{"name": "hunklo", "title": "Hunklo", "version": "1"}}}); err != nil {
+	if err := write(map[string]any{"id": 1, "method": "initialize", "params": map[string]any{"clientInfo": map[string]string{"name": "soviff", "title": "Soviff", "version": "1"}}}); err != nil {
 		return ProviderCheck{Detail: "Unable to initialize Codex model discovery.", Models: []string{}, Executable: path}, nil
 	}
 	if _, err := readResponse(1); err != nil {
@@ -780,7 +780,7 @@ func (h *Harness) discoverClaudeModels(parent context.Context, p Provider) (Prov
 	}
 	defer process.stop()
 	encoder := json.NewEncoder(process.stdin)
-	const requestID = "hunklo-model-discovery"
+	const requestID = "soviff-model-discovery"
 	subtype := "list_models"
 	send := func() error {
 		return encoder.Encode(map[string]any{

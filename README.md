@@ -1,4 +1,4 @@
-# Hunklo
+# Soviff
 
 A local coding-agent harness and Git review app for macOS, built with Go, Wails v3.1 and React 19. Use the left navigation to switch between Agent, Changes, and Providers. Git review works without an account or external service.
 
@@ -8,7 +8,7 @@ Run from the project directory:
 make dev
 ```
 
-For everyday use, open **apps/desktop/build/bin/Hunklo.app** in Finder after running `make build` once. The app includes its frontend and backend. `make dev` opens a development app with Vite hot reload. When Go sources change, it prepares a replacement and reports when you can quit the development app with Cmd+Q to apply it. Closing the window keeps the session running. Click the Dock icon to show it again. Use `PORT=5177 make dev` to choose another frontend port.
+For everyday use, open **apps/desktop/build/bin/Soviff.app** in Finder after running `make build` once. The app includes its frontend and backend. `make dev` opens a development app with Vite hot reload. When Go sources change, it prepares a replacement and reports when you can quit the development app with Cmd+Q to apply it. Closing the window keeps the session running. Click the Dock icon to show it again. Use `PORT=5177 make dev` to choose another frontend port.
 
 ## From project to push
 
@@ -26,7 +26,7 @@ For everyday use, open **apps/desktop/build/bin/Hunklo.app** in Finder after run
 
 An isolated task keeps its branch and worktree across turns and app restarts. Task setup uses local Git and works with any remote configuration, including repositories without a remote. Current-checkout sessions, including sessions saved by earlier versions, work directly in the original checkout and can see its existing changes. One agent can run per worktree at a time. Use **Stop agent** to cancel a run. Unfinished runs are marked interrupted when the app restarts.
 
-Hunklo detects Antigravity in **Settings → Agents**. Choose it when opening a chat or set it as the default agent during onboarding. You can set a custom path to `agy` and sign in from its settings row. The status bar shows model quotas from `agy usage --json` for the selected account. Click Used or Remaining to see all agents, quota windows and reset times. Accounts settings can keep separate Google sign-ins for Antigravity. Existing chats keep the account that started them.
+Soviff detects Antigravity in **Settings → Agents**. Choose it when opening a chat or set it as the default agent during onboarding. You can set a custom path to `agy` and sign in from its settings row. The status bar shows model quotas from `agy usage --json` for the selected account. Click Used or Remaining to see all agents, quota windows and reset times. Accounts settings can keep separate Google sign-ins for Antigravity. Existing chats keep the account that started them.
 
 For Codex, choose **Ask** to let the agent edit project files and request extra access in the conversation, including for Git branch changes. **Read-only** is for inspection. **Full access** runs commands with your account’s permissions. Older CLI versions require app-server support for interactive approvals. The composer shows the modes and effort levels available for the selected connection and model.
 
@@ -52,7 +52,7 @@ Git is required on PATH. Install Apple's command-line tools if Git is unavailabl
 
 ## Local data
 
-Review state, recent repositories, provider settings, and agent session history live under `~/Library/Application Support/Hunklo/`. The app keeps isolated task worktrees in the `worktrees` directory under the same application data directory. They contain the task’s actual files, including uncommitted work. The app stores notes per worktree and comparison. Commit reviews use the resolved pair of Git object IDs. Saved files use owner-only permissions. Agent history can include prompts, source content, and tool output. The UI retains the latest 500 events, with 16 KB per agent output event and up to 64 KB per user task. Drafts (including any attached patches), theme, and panel layout are stored in the app's WebKit storage.
+Review state, recent repositories, provider settings, and agent session history live under `~/Library/Application Support/Soviff/`. The app keeps isolated task worktrees in the `worktrees` directory under the same application data directory. They contain the task’s actual files, including uncommitted work. The app stores notes per worktree and comparison. Commit reviews use the resolved pair of Git object IDs. Saved files use owner-only permissions. Agent history can include prompts, source content, and tool output. The UI retains the latest 500 events, with 16 KB per agent output event and up to 64 KB per user task. Drafts (including any attached patches), theme, and panel layout are stored in the app's WebKit storage.
 
 Coding agents use their own authentication, settings and session storage.
 
@@ -73,7 +73,7 @@ For browser development, run `make preview` after building the frontend and visi
 
 Backend tests cover working/staged/branch comparisons, diverged merge bases, unborn repositories, unusual file names, binary files, empty files, deletions, symbolic links, invalid inputs, persisted review state, and HTTP origin checks. Harness tests use local HTTP fixtures for all three API protocols and local fake CLI executables to verify edits, tool results, continuation after restart, key handling, concurrent-run exclusion, and process-group cancellation. They do not call paid providers.
 
-For browser smoke tests, launch a preview with disposable state (for example, `go run ./apps/desktop/cmd/preview -state /tmp/hunklo-test-state`) and set `PLAYWRIGHT_MODULE` to an installed Playwright module. Set `REVIEW_URL` to override the default preview address and `REVIEW_BROWSER=webkit` to exercise the desktop rendering engine.
+For browser smoke tests, launch a preview with disposable state (for example, `go run ./apps/desktop/cmd/preview -state /tmp/soviff-test-state`) and set `PLAYWRIGHT_MODULE` to an installed Playwright module. Set `REVIEW_URL` to override the default preview address and `REVIEW_BROWSER=webkit` to exercise the desktop rendering engine.
 
 - `node tests/providers-smoke.cjs` checks agent detection, installation links and availability, and verifies that direct API-key profiles are rejected.
 - `node tests/harness-smoke.cjs` runs a local agent through an edit and review feedback, then verifies continuation, cancellation, and persistence.

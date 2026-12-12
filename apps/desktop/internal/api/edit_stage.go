@@ -203,7 +203,7 @@ func mapFileRange(repo string, working, indexed [][]byte, first, after int) (int
 	if slices.EqualFunc(working, indexed, bytes.Equal) {
 		return first, after, nil
 	}
-	dir, err := os.MkdirTemp("", "hunklo-edit-stage-")
+	dir, err := os.MkdirTemp("", "soviff-edit-stage-")
 	if err != nil {
 		return 0, 0, err
 	}

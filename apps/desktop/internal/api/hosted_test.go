@@ -1,7 +1,7 @@
 package api
 
 import (
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"os"
 	"strings"
 	"testing"
@@ -9,8 +9,8 @@ import (
 
 func TestLinkedIssueCommand(t *testing.T) {
 	h, p := stageFourFixture(t)
-	write(t, p.Path, "hunklo.yaml", "issueCommand: 'echo \"{{artifact_url}}\"'\n")
-	run(t, p.Path, "add", "hunklo.yaml")
+	write(t, p.Path, "soviff.yaml", "issueCommand: 'echo \"{{artifact_url}}\"'\n")
+	run(t, p.Path, "add", "soviff.yaml")
 	run(t, p.Path, "commit", "-m", "Setup issue command")
 	r := Request{ProjectID: p.ID}
 	r.Source.Kind = "github"

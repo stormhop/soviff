@@ -62,7 +62,7 @@ const start = (item: Task) => {
   );
 };
 
-const PROVIDER_STORAGE_KEY = "hunklo.tasks.provider.v1";
+const PROVIDER_STORAGE_KEY = "soviff.tasks.provider.v1";
 
 function loadSavedProvider(): string {
   try {

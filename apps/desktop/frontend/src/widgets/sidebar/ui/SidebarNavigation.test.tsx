@@ -65,7 +65,7 @@ describe("SidebarToolbar help menu", () => {
       "Initial setup",
       "GitHub",
       "Check for updates",
-      "Restart Hunklo",
+      "Restart Soviff",
     ]);
   });
 
@@ -112,7 +112,7 @@ describe("SidebarToolbar help menu", () => {
     openHelpMenu();
     fireEvent.click(await screen.findByRole("menuitem", { name: "GitHub" }));
     expect(openSpy).toHaveBeenCalledWith(
-      "https://github.com/stormhop/hunklo",
+      "https://github.com/stormhop/soviff",
       "_blank",
       "noopener,noreferrer",
     );
@@ -120,16 +120,16 @@ describe("SidebarToolbar help menu", () => {
     openHelpMenu();
     fireEvent.click(await screen.findByRole("menuitem", { name: "Check for updates" }));
     expect(openSpy).toHaveBeenCalledWith(
-      "https://github.com/stormhop/hunklo/releases",
+      "https://github.com/stormhop/soviff/releases",
       "_blank",
       "noopener,noreferrer",
     );
   });
 
-  it("calls app/restart when clicking Restart Hunklo", async () => {
+  it("calls app/restart when clicking Restart Soviff", async () => {
     renderToolbar();
     openHelpMenu();
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Restart Hunklo" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Restart Soviff" }));
 
     await waitFor(() => {
       expect(apiMock).toHaveBeenCalledWith("app/restart", {});

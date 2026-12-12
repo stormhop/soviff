@@ -103,7 +103,7 @@ func TestGlobalSettingsStoredBeforeSettingsScreen(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := a.GetSettings()
-	if err != nil || s.UILanguage != "system" || s.ThemeMode != "light" || !s.Worktree || s.AgentPermissionDefault != "full-access" || !s.AgentWorkspaceTrustEnabled || s.GeneratedChatTitles || s.CleanupInactiveDays != 30 || s.TerminalShortcutPolicy != "hunklo-first" {
+	if err != nil || s.UILanguage != "system" || s.ThemeMode != "light" || !s.Worktree || s.AgentPermissionDefault != "full-access" || !s.AgentWorkspaceTrustEnabled || s.GeneratedChatTitles || s.CleanupInactiveDays != 30 || s.TerminalShortcutPolicy != "soviff-first" {
 		t.Fatalf("Read settings: %+v %v", s, err)
 	}
 	if !s.EditorPreviewTabsEnabled || !s.ConfirmClosePinnedTab || s.CtrlTabOrderMode != "mru" ||
@@ -130,7 +130,7 @@ func TestGlobalSettingsStoredBeforeSettingsScreen(t *testing.T) {
 func TestSettingsCLILinkOwnership(t *testing.T) {
 	home := t.TempDir()
 	bin := filepath.Join(home, ".local", "bin")
-	exe := filepath.Join(home, "Hunklo")
+	exe := filepath.Join(home, "Soviff")
 	call := func(route string) (map[string]any, error) {
 		return settingsCLILink("settings/cli/"+route, exe, home, []string{bin})
 	}
@@ -143,7 +143,7 @@ func TestSettingsCLILinkOwnership(t *testing.T) {
 	if _, err := call("remove"); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(bin, "hunklo")
+	path := filepath.Join(bin, "soviff")
 	if err := os.WriteFile(path, []byte("existing"), 0600); err != nil {
 		t.Fatal(err)
 	}

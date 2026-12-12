@@ -94,7 +94,7 @@ func terminalImage(bytes []byte) (string, error) {
 	if ext == "" {
 		return "", errors.New("Unsupported clipboard image")
 	}
-	f, err := os.CreateTemp("", "hunklo-clipboard-*"+ext)
+	f, err := os.CreateTemp("", "soviff-clipboard-*"+ext)
 	if err != nil {
 		return "", err
 	}

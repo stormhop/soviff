@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
-	"github.com/stormhop/hunklo/apps/desktop/internal/provider"
-	dbstore "github.com/stormhop/hunklo/apps/desktop/internal/store"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	dbstore "github.com/stormhop/soviff/apps/desktop/internal/store"
 )
 
 func TestAutoDeniedPermissionPublishesMatchedRule(t *testing.T) {
-	store, err := dbstore.Open(filepath.Join(t.TempDir(), "hunklo.db"))
+	store, err := dbstore.Open(filepath.Join(t.TempDir(), "soviff.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

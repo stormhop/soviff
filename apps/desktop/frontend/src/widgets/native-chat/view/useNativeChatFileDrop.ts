@@ -16,7 +16,7 @@ export interface UseNativeChatFileDropOptions {
 function hasDroppablePayload(dataTransfer: DataTransfer | null): boolean {
   if (!dataTransfer) return false;
   const types = Array.from(dataTransfer.types || []);
-  return types.includes("application/x-hunklo-path") || types.includes("Files");
+  return types.includes("application/x-soviff-path") || types.includes("Files");
 }
 
 function setCopyDropEffect(dataTransfer: DataTransfer, allow: boolean) {
@@ -81,9 +81,9 @@ export function useNativeChatFileDrop(options: UseNativeChatFileDropOptions) {
       setHtmlDragActive(false);
       callbacksRef.current.onDropLocalPaths(detail.files);
     };
-    window.addEventListener("hunklo:files-dropped", onNativeDrop);
+    window.addEventListener("soviff:files-dropped", onNativeDrop);
     return () => {
-      window.removeEventListener("hunklo:files-dropped", onNativeDrop);
+      window.removeEventListener("soviff:files-dropped", onNativeDrop);
     };
   }, [disabled, dropTargetId]);
 
@@ -136,7 +136,7 @@ export function useNativeChatFileDrop(options: UseNativeChatFileDropOptions) {
   const onDropCapture = (event: DragEvent<HTMLDivElement>) => {
     setHtmlDragActive(false);
     setNativeDragActive(false);
-    const projectPath = event.dataTransfer.getData("application/x-hunklo-path");
+    const projectPath = event.dataTransfer.getData("application/x-soviff-path");
     const files = Array.from(event.dataTransfer.files || []);
     if (!projectPath && files.length === 0) return;
     event.preventDefault();

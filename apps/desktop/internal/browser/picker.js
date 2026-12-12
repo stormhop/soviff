@@ -1,11 +1,11 @@
 (() => {
   const clean = new URL(location.href);
-  clean.searchParams.delete("__hunklo_preview");
+  clean.searchParams.delete("__soviff_preview");
   history.replaceState(history.state, "", clean);
   let enabled = false;
   let outline;
   const send = (kind, data) =>
-    parent.postMessage({ channel: "hunklo-preview", kind, data }, "*");
+    parent.postMessage({ channel: "soviff-preview", kind, data }, "*");
   const report = () =>
     send("page", {
       path: location.pathname + location.search + location.hash,
@@ -16,7 +16,7 @@
     outline = undefined;
   };
   addEventListener("message", (event) => {
-    if (event.source !== parent || event.data?.channel !== "hunklo-controls")
+    if (event.source !== parent || event.data?.channel !== "soviff-controls")
       return;
     enabled = event.data.annotate === true;
     document.documentElement.style.zoom = String(event.data.zoom / 100);

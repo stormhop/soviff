@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 export function usePanelMemory<T extends string | string[]>(name: string, workspace: string, initial: T) {
-  const key = "hunklo.scm." + name + "." + workspace;
+  const key = "soviff.scm." + name + "." + workspace;
   const [value, setValue] = useState<T>(() => {
     try {
       const stored = JSON.parse(localStorage.getItem(key) ?? "null");

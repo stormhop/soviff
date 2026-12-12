@@ -540,7 +540,7 @@ export function IntegrationsPane() {
         <SettingsGroup
           title={msg("Review providers")}
           description={msg(
-            "Connect the source hosts Hunklo can use for pull requests, merge requests, checks, and review status.",
+            "Connect the source hosts Soviff can use for pull requests, merge requests, checks, and review status.",
           )}
         >
           <ProviderRow id="github">
@@ -554,7 +554,7 @@ export function IntegrationsPane() {
         <SettingsGroup
           title={msg("Task providers")}
           description={msg(
-            "Connect issue trackers Hunklo can use to browse tasks and start workspaces with linked context.",
+            "Connect issue trackers Soviff can use to browse tasks and start workspaces with linked context.",
           )}
         >
           <ProviderRow id="jira">

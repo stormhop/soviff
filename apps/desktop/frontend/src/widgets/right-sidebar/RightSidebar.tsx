@@ -71,7 +71,7 @@ export function RightSidebar({
   const workspaceBoardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen);
   const nav = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(350);
-  const [position, setPosition] = useState<"top" | "side">(() => read("hunklo.right.position", "top"));
+  const [position, setPosition] = useState<"top" | "side">(() => read("soviff.right.position", "top"));
   const [target, setTarget] = useState<Panel>();
   useEffect(() => {
     const el = nav.current;
@@ -81,11 +81,11 @@ export function RightSidebar({
     return () => obs.disconnect();
   }, [position]);
   const [preferredPanel, select] = useState<Panel>(() => {
-    const saved = read<Panel>("hunklo.right.panel", read("hunklo.right.panel." + ws, "Explorer"));
+    const saved = read<Panel>("soviff.right.panel", read("soviff.right.panel." + ws, "Explorer"));
     return panels.includes(saved) ? saved : "Explorer";
   });
   const [order, reorder] = useState<Panel[]>(() => {
-    const saved = read<Panel[]>("hunklo.right.order", [...panels]);
+    const saved = read<Panel[]>("soviff.right.order", [...panels]);
     const valid = Array.isArray(saved) ? saved.filter((p) => panels.includes(p)) : [];
     return [...new Set([...valid, ...panels])];
   });
@@ -115,7 +115,7 @@ export function RightSidebar({
   function choose(p: Panel, path = "") {
     useWorkspaceStore.getState().setWorkspaceBoardOpen(false);
     setRevealPath(path);
-    store("hunklo.right.panel", p);
+    store("soviff.right.panel", p);
     select(p);
   }
   useEffect(() => {
@@ -149,7 +149,7 @@ export function RightSidebar({
     next.splice(order.indexOf(from), 1);
     next.splice(order.indexOf(to), 0, from);
     reorder(next);
-    store("hunklo.right.order", next);
+    store("soviff.right.order", next);
   };
   const navBar = (
     <ContextMenu>
@@ -238,7 +238,7 @@ export function RightSidebar({
         <ContextMenuItem
           onSelect={() => {
             reorder([...panels]);
-            store("hunklo.right.order", panels);
+            store("soviff.right.order", panels);
           }}
         >
           {msg("Reset tab order")}
@@ -252,7 +252,7 @@ export function RightSidebar({
             aria-checked={position === value}
             onSelect={() => {
               setPosition(value);
-              store("hunklo.right.position", value);
+              store("soviff.right.position", value);
             }}
           >
             {position === value ? <Check /> : <span className="size-4" />}

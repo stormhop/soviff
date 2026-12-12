@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stormhop/hunklo/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 func restoreTestCheckpoint(repo string, before, after Checkpoint) error {
@@ -47,7 +47,7 @@ func TestCheckpointSnapshotPreservesIndexAndStatus(t *testing.T) {
 	if checkpoint.Head != head || checkpoint.Branch != "main" || checkpoint.IndexTree != strings.TrimSpace(indexTree) || run(t, dir, "reflog", "show", "HEAD") != reflog {
 		t.Fatalf("checkpoint metadata or reflog changed: %+v", checkpoint)
 	}
-	if checkpoint.Ref != "refs/hunklo/checkpoints/thread1/turn1-before" {
+	if checkpoint.Ref != "refs/soviff/checkpoints/thread1/turn1-before" {
 		t.Fatalf("unexpected ref: %s", checkpoint.Ref)
 	}
 	if got := run(t, dir, "status", "--porcelain=v2", "-z"); got != beforeStatus {

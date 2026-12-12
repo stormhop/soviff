@@ -6,15 +6,15 @@
     <meta http-equiv="Content-Security-Policy" content="frame-src http://127.0.0.1:*" />
     <meta name="color-scheme" content="dark light" />
     <script>
-      const mode = localStorage.getItem("hunklo.themeMode");
-      const darkTheme = localStorage.getItem("hunklo.darkTheme") === "dark" ? "dark" : "catppuccin-mocha";
+      const mode = localStorage.getItem("soviff.themeMode");
+      const darkTheme = localStorage.getItem("soviff.darkTheme") === "dark" ? "dark" : "catppuccin-mocha";
       const light = mode === "light" || (mode !== "dark" && matchMedia("(prefers-color-scheme: light)").matches);
       document.documentElement.classList.add(light ? "light" : "dark");
       document.documentElement.dataset.theme = light ? "light" : darkTheme;
     </script>
     <style>html.dark { color-scheme: dark; background: #1d1c1a } html.dark[data-theme="catppuccin-mocha"] { background: #1e1e2d } html.light { color-scheme: light; background: #fbfaf8 }</style>
-    <link rel="icon" type="image/png" href="/hunklo.png" />
-    <title>Hunklo</title>
+    <link rel="icon" type="image/png" href="/soviff.png" />
+    <title>Soviff</title>
   </head>
   <body spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off">
     <div id="root"></div>

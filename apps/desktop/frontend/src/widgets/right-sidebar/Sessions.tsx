@@ -122,7 +122,7 @@ export function Sessions({ ws }: { ws: string }) {
   const client = useQueryClient();
   const [scope, setScope] = useState<Scope>(() => {
     try {
-      const saved = localStorage.getItem("hunklo.sessions.scope") as Scope;
+      const saved = localStorage.getItem("soviff.sessions.scope") as Scope;
       return scopes.includes(saved) ? saved : "workspace";
     } catch {
       return "workspace";
@@ -544,7 +544,7 @@ export function Sessions({ ws }: { ws: string }) {
                   void client.cancelQueries({ queryKey: ["agent-sessions", ws, scope] });
                   setScope(s);
                   try {
-                    localStorage.setItem("hunklo.sessions.scope", s);
+                    localStorage.setItem("soviff.sessions.scope", s);
                   } catch {}
                 } else {
                   void refresh();

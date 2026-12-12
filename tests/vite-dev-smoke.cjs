@@ -9,7 +9,7 @@ async function smoke() {
   const root = path.resolve("apps/desktop/frontend");
   const vite = require.resolve("vite", { paths: [root] });
   const { createServer } = await import(pathToFileURL(vite).href);
-  const preview = await startTempPreview("hunklo-vite-", process.env, {
+  const preview = await startTempPreview("soviff-vite-", process.env, {
     fixture: "orca-parity",
     port: process.env.PORT,
   });
