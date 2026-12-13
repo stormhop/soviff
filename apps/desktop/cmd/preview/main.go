@@ -38,10 +38,10 @@ func main() {
 	assets := flag.String("assets", "", "Frontend build directory")
 	flag.Parse()
 	if *fixture != "" {
-		if *fixture != "orca-parity" && *fixture != "agent-cycle" {
+		if *fixture != "demo" && *fixture != "agent-cycle" {
 			log.Fatalf("Unknown fixture %q", *fixture)
 		}
-		state, err := prepareParity(*dir)
+		state, err := prepareDemo(*dir)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -68,10 +68,10 @@ func main() {
 	srv := &api.API{Store: store, Harness: harness}
 	defer srv.Close()
 	if *fixture != "" {
-		if err := seedParity(store.Dir, *fixture == "agent-cycle"); err != nil {
+		if err := seedDemo(store.Dir, *fixture == "agent-cycle"); err != nil {
 			log.Fatal(err)
 		}
-		registerParity(mux)
+		registerDemo(mux)
 		defer srv.QuitTerminals(context.Background())
 	}
 	mux.Handle("/api/", srv)
@@ -83,7 +83,7 @@ func main() {
 		dist = *assets
 	}
 	if *fixture != "" {
-		registerParityIndex(mux, dist)
+		registerDemoIndex(mux, dist)
 	}
 	mux.Handle("/", http.FileServer(http.Dir(dist)))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

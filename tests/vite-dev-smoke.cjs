@@ -6,17 +6,17 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const { screens } = await import("./parity/screens.mjs");
+  const { screens } = await import("./lib/screens.mjs");
   const root = path.resolve("apps/desktop/frontend");
   const vite = require.resolve("vite", { paths: [root] });
   const { createServer } = await import(pathToFileURL(vite).href);
   const preview = await startTempPreview("soviff-vite-", process.env, {
-    fixture: "orca-parity",
+    fixture: "demo",
     port: process.env.PORT,
   });
   let server, browser;
   try {
-    const fixture = (await fs.readdir(preview.state)).find(name => name.startsWith("orca-parity-"));
+    const fixture = (await fs.readdir(preview.state)).find(name => name.startsWith("demo-"));
     await fs.writeFile(path.join(preview.state, fixture, "pagination", "preview.ts"), "export const preview = true;\n");
     server = await createServer({
       root,

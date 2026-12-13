@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { agentLabel, emptyStateCopy } from "./NativeChatEmptyState";
 
 describe("native chat empty state", () => {
-  it("names the agent like Orca", () => {
+  it("names the agent", () => {
     expect(agentLabel("codex", "Codex CLI")).toBe("Codex");
     expect(agentLabel("claude", "Claude Code")).toBe("Claude");
     expect(agentLabel("acp", "Gemini")).toBe("Gemini");

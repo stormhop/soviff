@@ -94,7 +94,7 @@ func TestScannerIncludesValidEmptySessions(t *testing.T) {
 	}
 }
 
-func TestScannerCountsPaginatedCodexMessagesLikeOrca(t *testing.T) {
+func TestScannerCountsPaginatedCodexMessages(t *testing.T) {
 	home := t.TempDir()
 	path := filepath.Join(home, ".codex", "sessions", "2026", "12", "04", "rollout-p.jsonl")
 	long := strings.Repeat("Long first prompt. ", 40)

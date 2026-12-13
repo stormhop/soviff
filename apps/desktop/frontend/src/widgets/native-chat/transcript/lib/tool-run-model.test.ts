@@ -137,7 +137,7 @@ describe("tool-run-model", () => {
     });
   });
 
-  it("selects Orca row verbs for settled, live, and failed tools", () => {
+  it("selects row verbs for settled, live, and failed tools", () => {
     const readDone = itemToToolEntries(makeItem({ id: "r1", kind: "read", payload: { path: "a.ts" } }))[0];
     const readFail = itemToToolEntries(
       makeItem({ id: "r2", kind: "read", status: "failed", payload: { path: "b.ts" } }),

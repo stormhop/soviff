@@ -44,14 +44,6 @@ clean:
 	       $(DESKTOP_DIR)/frontend/dist/assets \
 	       $(DESKTOP_DIR)/frontend/dist/index.html
 
-.PHONY: parity
-parity: export SCREENS := $(SCREENS)
-parity: export PORT := $(PORT)
-parity: export STATE := $(STATE)
-parity: export RUN := $(RUN)
-parity:
-	node tests/orca-parity.cjs --screens "$$SCREENS" --port "$$PORT" --state "$$STATE" --run "$$RUN"
-
 .PHONY: smoke-vite-dev
 smoke-vite-dev:
 	node tests/vite-dev-smoke.cjs

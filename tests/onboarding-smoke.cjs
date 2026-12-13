@@ -75,7 +75,7 @@ async function smoke() {
     }
     const heading = (name) =>
       page.getByRole("heading", { name, exact: true }).waitFor();
-    const shots = path.resolve(process.env.REVIEW_SCREENSHOTS || "reports/orca-ui/parity/2E-smoke");
+    const shots = path.resolve(process.env.REVIEW_SCREENSHOTS || "reports/ui/2E-smoke");
     async function shoot(name) {
       if (process.env.REVIEW_BROWSER === "webkit") return;
       await fs.mkdir(shots, { recursive: true });

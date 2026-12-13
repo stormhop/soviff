@@ -54,7 +54,7 @@ func smallFile(root, name string) ([]byte, error) {
 	return data, err
 }
 func ReadHooks(root string) (Hooks, error) {
-	for _, name := range []string{"soviff.yaml", "orca.yaml"} {
+	for _, name := range []string{"soviff.yaml"} {
 		data, err := smallFile(root, name)
 		if os.IsNotExist(err) {
 			continue

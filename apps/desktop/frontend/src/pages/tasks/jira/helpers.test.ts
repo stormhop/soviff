@@ -269,7 +269,7 @@ describe("saved Jira presets", () => {
     expect(reversed.map((s) => s.label)).toEqual(["Done", "In Progress", "To Do"]);
   });
 
-  it("computes Orca responsive grid styles and priority tones", () => {
+  it("computes responsive grid styles and priority tones", () => {
     const defaultCols = JIRA_LIST_COLUMNS.filter((c) => c.defaultVisible);
     const style = jiraListGridStyle(defaultCols);
     expect(style["--jira-cols-md"]).toContain("minmax(180px,1fr)");

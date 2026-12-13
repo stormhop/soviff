@@ -3,7 +3,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function run() {
-  const preview = await startTempPreview("soviff-sidebar-activity-", process.env, { fixture: "orca-parity" });
+  const preview = await startTempPreview("soviff-sidebar-activity-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await (process.env.WEBKIT ? webkit : chromium).launch();

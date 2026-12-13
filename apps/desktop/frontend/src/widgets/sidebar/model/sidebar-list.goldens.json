@@ -3,25 +3,25 @@
     "pinned feat-a 0",
     "pinned feat-b 1",
     "pinned feat-c 2",
-    "project:p-orca orca 0",
-    "project:p-orca Zeta 0"
+    "project:p-atlas atlas 0",
+    "project:p-atlas Zeta 0"
   ],
   "scenario-hide-sleeping": [
     "pinned feat-a 0",
-    "project:p-orca orca 0"
+    "project:p-atlas atlas 0"
   ],
   "scenario-repo-filter": [
     "pinned feat-a 0",
     "pinned feat-b 1",
     "pinned feat-c 2",
-    "project:p-orca orca 0",
-    "project:p-orca Zeta 0"
+    "project:p-atlas atlas 0",
+    "project:p-atlas Zeta 0"
   ],
   "scenario-hide-default-branch": [
     "pinned feat-a 0",
     "pinned feat-b 1",
     "pinned feat-c 2",
-    "project:p-orca Zeta 0"
+    "project:p-atlas Zeta 0"
   ],
   "scenario-name-order": [
     "project:repo:r-eclair Eclair 0",

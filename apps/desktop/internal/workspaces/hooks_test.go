@@ -75,7 +75,7 @@ func TestIncludeAndShareOrder(t *testing.T) {
 
 func TestEffectiveHookSources(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "orca.yaml"), []byte("scripts: {setup: shared}\ndefaultTabs: [{title: First, command: first}, {command: second}]"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "soviff.yaml"), []byte("scripts: {setup: shared}\ndefaultTabs: [{title: First, command: first}, {command: second}]"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	p := model.Project{LocalSetup: "local"}
