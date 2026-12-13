@@ -1,4 +1,3 @@
-// Compute the active tick after scrolling settles to avoid expensive, flickering position reports mid-scroll.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -18,24 +17,18 @@ import {
 
 export const NATIVE_CHAT_RAIL_IDLE_MS = 120;
 
-/** Hide the rail in narrow panes where its preview would cover the transcript. */
 export const NATIVE_CHAT_RAIL_MIN_WIDTH_PX = 512;
 
 export type NativeChatMessageRailState = {
   items: readonly NativeChatRailItem[];
-  /** More loaded prompts than the pane has ticks for: hovering the rail lists them instead of previewing one. */
   listMode: boolean;
-  /** Ticks the list pane's height allows; longer threads are sampled down to this. */
   maxTicks: number;
   activeId: string | null;
-  /** Light a tick now, ahead of the scroll that is taking the reader to it. */
   onActivate: (id: string) => void;
   visible: boolean;
   previewId: string | null;
   focusId: string | null;
-  /** Keep the focused item's tick mounted so arrow keys can reach unsampled messages. */
   onFocusItem: (id: string | null) => void;
-  /** Reply to the previewed turn; empty without a reply. */
   previewReply: string;
   onPreview: (id: string | null) => void;
 };
@@ -47,7 +40,6 @@ export function useNativeChatMessageRail({
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>;
   rows: readonly ChatRow[];
-  /** Returns visible/measured row offsets in scrollTop's coordinate space when scroll settles. */
   getVirtualItems: () => readonly NativeChatRailVirtualItem[];
 }): NativeChatMessageRailState {
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -68,7 +60,6 @@ export function useNativeChatMessageRail({
   const getVirtualItemsRef = useRef(getVirtualItems);
   getVirtualItemsRef.current = getVirtualItems;
 
-  // Keep a clicked tick lit at its settled row offset; clamped jumps cannot place the row at the fold.
   const clickedRef = useRef<{ id: string; offset: number | null } | null>(null);
 
   const readActiveId = useCallback(() => {
@@ -131,14 +122,12 @@ export function useNativeChatMessageRail({
     };
   }, [scheduleRead, scrollRef]);
 
-  // Prompt changes need a read without waiting for scroll; in-flight jumps wait until settled.
   useEffect(() => {
     if (clickedRef.current?.offset !== null) {
       readActiveId();
     }
   }, [items, readActiveId]);
 
-  // Measure before paint because rail-dependent padding would otherwise shift transcript text.
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!element) {
@@ -166,7 +155,6 @@ export function useNativeChatMessageRail({
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
 
-  // Jumps that do not move the view fire no scroll event; schedule their landing read here.
   const onActivate = useCallback(
     (id: string) => {
       clickedRef.current = { id, offset: null };

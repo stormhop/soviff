@@ -19,6 +19,7 @@ import type {
   Turn,
 } from "../../../entities/session/model/types";
 import { Icon } from "../../../shared/ui/Icon";
+import { Hint } from "../../../shared/ui/Hint";
 import { NativeChatCardFrame } from "./NativeChatCardFrame";
 import { NativeChatUserBubble } from "./NativeChatUserBubble";
 import { NativeChatDividerRow } from "./NativeChatDividerRow";
@@ -33,6 +34,7 @@ import {
   failureNotice,
   parseAgentMail,
   retryNoticeText,
+  turnStatusLabel,
   turnVerdict,
   workedSeconds,
 } from "./lib/agent-cycle";
@@ -57,7 +59,8 @@ import { Button as ActionButton } from "../../../shared/ui/button";
 import { useWorkerIndex } from "../../../shared/api/orchestration";
 import { AnimatedHeight } from "../../../shared/ui/AnimatedHeight";
 import { MarkdownContent } from "./MarkdownContent";
-import { NativeChatTranscriptViewport } from "./NativeChatTranscriptViewport";
+import { NativeChatDiffLines } from "./NativeChatDiffCard";
+import { NativeChatTranscriptViewport, retainedFolds } from "./NativeChatTranscriptViewport";
 import { NativeChatLoadingCue } from "./NativeChatLoadingCue";
 import { openTurnChanges, NativeChatTurnRow } from "./NativeChatTurnRow";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
@@ -99,19 +102,21 @@ function fallbackCopy(text: string) {
 
 function CopyButton({
   text,
-  label = "Copy",
+  timestamp,
 }: {
-  text: string;
-  label?: string;
+  text: string | (() => string);
+  timestamp?: string;
 }) {
   const [copied, setCopied] = useState(false);
+  const label = copied ? msg("Copied") : msg("Copy");
   return (
+    <Hint label={timestamp ? label + " · " + timestamp : label}>
     <button
       type="button"
-      aria-label={copied ? msg("Copied") : label}
+      aria-label={label}
       className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
       onClick={() => {
-        void copyText(text).then(() => {
+        void copyText(typeof text === "string" ? text : text()).then(() => {
           setCopied(true);
           window.setTimeout(() => setCopied(false), 1500);
         });
@@ -119,14 +124,14 @@ function CopyButton({
     >
       {copied ? <Check className="size-3.5 text-status-success" /> : <Copy className="size-3.5" />}
     </button>
+    </Hint>
   );
 }
 
 function InlineDiffBlock({ diff }: { diff: string }) {
   const [copied, setCopied] = useState(false);
-  const lines = diff.split("\n");
   return (
-    <div className="native-chat-inline-diff relative overflow-hidden rounded-md border border-chat-code-border bg-chat-code-surface font-mono text-[11px]">
+    <div className="native-chat-inline-diff relative overflow-hidden rounded-lg border border-border bg-card font-mono text-xs leading-[1.7]">
       <button
         type="button"
         aria-label={copied ? msg("Diff copied") : msg("Copy diff")}
@@ -136,33 +141,13 @@ function InlineDiffBlock({ diff }: { diff: string }) {
             window.setTimeout(() => setCopied(false), 1500);
           });
         }}
-        className="absolute right-1.5 top-1.5 flex items-center gap-1 rounded bg-background/85 px-1.5 py-0.5 text-[10px] text-muted-foreground hover:text-foreground"
+        className="absolute right-1.5 top-1.5 z-10 flex items-center gap-1 rounded bg-card/90 px-1.5 py-0.5 font-sans text-3xs text-[var(--tertiary-foreground)] hover:text-foreground"
       >
         {copied ? <Check className="size-3 text-status-success" /> : <Copy className="size-3" />}
         {copied ? msg("Copied") : msg("Copy diff")}
       </button>
-      <div className="max-h-64 overflow-auto py-1">
-        {lines.map((line, i) => {
-          const isAdd = line.startsWith("+") && !line.startsWith("+++");
-          const isDel = line.startsWith("-") && !line.startsWith("---");
-          const isHunk = line.startsWith("@@");
-          return (
-            <div
-              key={i}
-              className={`px-2 whitespace-pre-wrap break-all ${
-                isAdd
-                  ? "native-chat-diff-add"
-                  : isDel
-                    ? "native-chat-diff-del"
-                    : isHunk
-                      ? "native-chat-diff-hunk"
-                      : "text-chat-code-foreground"
-              }`}
-            >
-              {line || " "}
-            </div>
-          );
-        })}
+      <div className="max-h-64 overflow-auto py-0.5 scrollbar-sleek">
+        <NativeChatDiffLines diff={diff} />
       </div>
     </div>
   );
@@ -175,7 +160,7 @@ type TimelineBlock =
   | { kind: "approval"; approval: Approval }
   | { kind: "turn"; id: string }
   | { kind: "user"; id: string; text: string; attachments?: Attachment[]; createdAt?: string }
-  | { kind: "assistant"; id: string; createdAt?: string }
+  | { kind: "assistant"; id: string; createdAt?: string; durationLabel?: string }
   | { kind: "thinking"; id: string; summary?: string; durationMs?: number; streaming?: boolean; hasText: boolean }
   | { kind: "tools"; items: ToolEntry[]; asides?: ToolRunAsides }
   | { kind: "plan"; id: string; title: string; filePath?: string; steps: Array<{ text: string; status: string }> }
@@ -203,7 +188,6 @@ type TurnStatusEntry = {
   kind: "turn-status";
   id: string;
   turn: Turn;
-  live: boolean;
   foldId?: string;
 };
 type RenderEntry = TimelineEntry | TurnStatusEntry;
@@ -351,6 +335,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
     useShallow((s) =>
       (s.itemIdsByThread[thread?.id || ""] || []).map((id) => {
         const item = s.itemsById[id];
+        if (item.kind === "assistant_message" && !(item.payload as MessagePayload)?.text?.trim()) return null;
         return !item.preview &&
           item.status === "in_progress" &&
           (item.kind === "assistant_message" ||
@@ -363,20 +348,31 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
     ),
   );
   const items = useMemo(
-    () => structure.map((it) => (typeof it === "string" ? useThreadsStore.getState().itemsById[it] : it)),
+    () => structure.filter((it) => it !== null).map((it) => (typeof it === "string" ? useThreadsStore.getState().itemsById[it] : it)),
     [structure],
   );
   const openSubagentId = useSubagentPanelStore((s) => (thread?.id ? s.openByThread[thread.id] : undefined));
   const [rewind, setRewind] = useState<{ turn: string; text: string } | null>(null);
   const [pending, setPending] = useState(false);
   const [searching, setSearching] = useState(false);
-  const [folds, setFolds] = useState<Record<string, boolean>>({});
+  const [folds, setFolds] = useState(() => retainedFolds(thread?.id));
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 30000);
     return () => window.clearInterval(id);
   }, []);
+
+  const { afterByTurn, beforeCommits } = useMemo(() => {
+    const afterByTurn = new Map<string, Checkpoint>();
+    const beforeCommits = new Set<string>();
+    for (const checkpoint of checkpoints) {
+      if (checkpoint.phase === "before" && checkpoint.commit) beforeCommits.add(checkpoint.turnId);
+      if (checkpoint.phase === "after" && !afterByTurn.has(checkpoint.turnId))
+        afterByTurn.set(checkpoint.turnId, checkpoint);
+    }
+    return { afterByTurn, beforeCommits };
+  }, [checkpoints]);
 
   const blocks = useMemo<RenderEntry[]>(() => {
     const ordered: RenderEntry[] = [];
@@ -390,7 +386,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
     const lastCompleted = liveTurns.reduce((n, turn, index) => (turn.status === "completed" ? index : n), -1);
     for (const [i, turn] of liveTurns.entries()) {
       const turnItems = byTurn.get(turn.id) || [];
-      const after = checkpoints.find((cp) => cp.turnId === turn.id && cp.phase === "after");
+      const after = afterByTurn.get(turn.id);
       const firstPrompt = turnItems.find((it) => it.kind === "user_message")?.id;
       const lastResponse = turnItems
         .slice()
@@ -426,18 +422,23 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
       }
       const folding = !liveActivity && turnBlocks.some((block, b) => b !== answer && FOLDED_KINDS.has(block.kind));
       const foldId = folding ? `turn-fold-${turn.id}` : undefined;
+      const showStatus = !liveActivity && (folding || turnVerdict(turn.status) !== "success");
+      const response = turnBlocks[answer];
+      if (!liveActivity && !showStatus && response?.kind === "assistant") {
+        const worked = workedSeconds(turn.startedAt, turn.endedAt);
+        if (worked != null) response.durationLabel = turnStatusLabel(worked);
+      }
       const statusEntry: TurnStatusEntry = {
         kind: "turn-status",
         id: "turn-status-" + turn.id,
         turn,
-        live: liveActivity,
         foldId,
       };
       const promptIndex = turnBlocks.findIndex((block) => block.kind === "user");
-      if (promptIndex < 0) ordered.push(statusEntry);
+      if (showStatus && promptIndex < 0) ordered.push(statusEntry);
       for (const [b, block] of turnBlocks.entries()) {
         ordered.push(foldId && b !== answer && FOLDED_KINDS.has(block.kind) ? { ...block, activityGroupId: foldId } : block);
-        if (b === promptIndex) ordered.push(statusEntry);
+        if (showStatus && b === promptIndex) ordered.push(statusEntry);
       }
       byTurn.delete(turn.id);
       if (
@@ -467,7 +468,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
       );
     }
     return ordered;
-  }, [language, items, approvals, checkpoints, turns, running, agent, turnDiffSummaryHidden]);
+  }, [language, items, approvals, afterByTurn, turns, running, agent, turnDiffSummaryHidden]);
 
   const pendingApprovals = useMemo(
     () => approvals.filter((a) => a.status === "pending"),
@@ -509,6 +510,15 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
     [blocks, folds, searching],
   );
 
+  const lastBlock = visible.at(-1);
+  const showActivity = running && pendingApprovals.length === 0;
+  const activeTools = showActivity && !stopping && !liveStatusInfo.reasoningId &&
+    lastBlock?.kind === "tools" && lastBlock.items.some((item) => item.status === "in_progress")
+    ? lastBlock : undefined;
+  const latestTurn = turns.at(-1);
+  const startedAt = latestTurn && isTurnActivityLive(latestTurn.status, running, true, false)
+    ? latestTurn.startedAt : undefined;
+
   const rows = useMemo(
     () =>
       visible.map((b) => {
@@ -525,6 +535,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
             key: b.approval.id,
             kind: b.kind,
             text: b.approval.summary || b.approval.command || "",
+            question: b.approval.kind === "question",
           };
         }
         if (b.kind === "subagent") {
@@ -574,7 +585,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
       <NativeChatTranscriptViewport
         onSearch={setSearching}
         threadId={thread?.id || ""}
-        key={thread?.id}
+        folds={folds}
         rows={rows}
         running={running}
         render={(idx) => {
@@ -585,13 +596,10 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
 
           if (block.kind === "turn-status") {
             const turn = block.turn;
-            const worked = block.live ? null : workedSeconds(turn.startedAt, turn.endedAt);
-            if (!block.live && worked == null) return null;
             const foldId = block.foldId;
             return (
               <NativeChatTurnStatus
-                startedAt={turn.startedAt}
-                workedSeconds={worked}
+                workedSeconds={workedSeconds(turn.startedAt, turn.endedAt)}
                 verdict={turnVerdict(turn.status)}
                 expanded={foldId ? searching || isFoldOpen(foldId, false) : false}
                 onToggleExpanded={foldId ? () => toggleFold(foldId, false) : undefined}
@@ -630,7 +638,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
 
           if (block.kind === "history") {
             return (
-              <div className="h-5 w-44 animate-pulse rounded bg-muted/50 px-2 text-[11px] leading-5 text-chat-foreground-faint">
+              <div className="h-5 w-44 animate-pulse rounded bg-muted/50 px-2 text-2xs leading-5 text-chat-foreground-faint">
                 {block.text}
               </div>
             );
@@ -783,7 +791,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
                   )}
                 </NativeChatUserBubble>
                 <div className="native-chat-row-actions">
-                  {ts && <span className="px-1 text-[11px] tabular-nums">{ts}</span>}
+                  {ts && <span className="px-1 text-2xs tabular-nums">{ts}</span>}
                   <CopyButton text={mainText} />
                   {!readOnly && (
                     <button
@@ -823,26 +831,23 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
 
           if (block.kind === "tools") {
             const open = searching || isFoldOpen(foldKey, false);
+            const reviewTurn = thread?.workspaceId && block.after?.commit && block.turn && beforeCommits.has(block.turn.id)
+              ? block.turn : undefined;
             return (
               <NativeChatToolRun
                 key={idx}
                 items={block.items}
+                active={block === activeTools}
+                startedAt={startedAt}
                 asides={block.asides}
                 open={open}
                 forceLineOpen={searching}
+                openLabel={reviewTurn ? msg("Open diff") : msg("Open file")}
                 onToggle={() => toggleFold(foldKey, false)}
                 onOpenPath={(item) => {
                   if (!item.path) return;
-                  const canReview =
-                    item.category === "fileChange" &&
-                    !!block.turn &&
-                    ["before", "after"].every((phase) =>
-                      checkpoints.some(
-                        (cp) => cp.turnId === block.turn?.id && cp.phase === phase && cp.commit,
-                      ),
-                    );
-                  if (canReview && block.turn && thread) {
-                    openTurnChanges(thread, block.turn.id, item.path);
+                  if (item.category === "fileChange" && reviewTurn && thread) {
+                    openTurnChanges(thread, reviewTurn.id, item.path);
                   } else {
                     onOpenFile(item.path);
                   }
@@ -960,6 +965,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
             <div
               key={idx}
               data-native-chat-message-author="agent"
+              data-intermediate={!block.historyAction && !isLatestResponse || undefined}
               data-native-chat-message-id={block.id}
               className="group relative max-w-full select-text text-sm leading-relaxed text-chat-foreground"
             >
@@ -968,7 +974,8 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
                 className={`native-chat-row-actions ${isLatestResponse ? "opacity-100" : ""}`}
               >
                 <CopyButton
-                  text={
+                  timestamp={ts}
+                  text={() =>
                     (useThreadsStore.getState().itemsById[block.id]?.payload as MessagePayload)
                       ?.text || ""
                   }
@@ -982,15 +989,20 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
                     <GitFork />
                   </button>
                 )}
-                {ts && <span className="px-1 text-[11px] tabular-nums">{ts}</span>}
+                {ts && (
+                  <Hint label={block.durationLabel}>
+                    <span className="px-1 text-2xs tabular-nums">{ts}</span>
+                  </Hint>
+                )}
               </div>
             </div>
           );
         }}
       >
-        {running && pendingApprovals.length === 0 && (
+        {showActivity && !activeTools && (
           <div className="mt-5">
             <NativeChatTurnActivityLine
+              startedAt={startedAt}
               activityText={liveStatusInfo.liveLabel}
               thinking={Boolean(liveStatusInfo.reasoningId)}
               stopping={stopping}

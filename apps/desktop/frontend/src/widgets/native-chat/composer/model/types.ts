@@ -29,6 +29,7 @@ export type NativeChatComposerProps = {
   onSelectModel: (model: string) => void;
   modelCatalog?: ModelsResponse;
   loadingModels: boolean;
+  onRefreshModels: () => void;
   supportedEfforts: ReasoningOption[];
   tiers: ServiceTier[];
   serviceTier: string;
@@ -43,9 +44,6 @@ export type NativeChatComposerProps = {
   onTogglePlanMode?: (next: boolean) => void;
   attachments: AttachmentChip[];
   onRemoveAttachment: (id: string) => void;
-  onAttachDiff?: () => void;
-  onAttachComments?: () => void;
-  commentCount?: number;
   queued: QueuedPrompt[];
   queuePaused?: boolean;
   queuePauseReason?: string;

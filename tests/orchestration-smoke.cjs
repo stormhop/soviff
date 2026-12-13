@@ -185,9 +185,12 @@ async function smoke() {
     const workspaces = await post("workspaces/list", { projectId: project.id });
     assert.equal(workspaces.filter((w) => w.parentId === main.id).length, 2);
     const dashboard = await post("dashboard/list");
-    assert.equal(dashboard.find((a) => a.id === thread.id).children.length, 2);
+    const children = dashboard.find((a) => a.id === thread.id).children;
+    assert.equal(children.length, 2);
+    for (const worker of workers)
+      assert.ok(children.some((child) => child.workspaceId === worker.workspaceId && child.threadId === worker.threadId));
     browser = await playwright[process.env.REVIEW_BROWSER || "chromium"].launch();
-    const page = await browser.newPage({ reducedMotion: "reduce" });
+    const page = await browser.newPage({ reducedMotion: "reduce", locale: "en-US" });
     page.on("pageerror", (e) => console.error(e.message));
     const shots = process.env.STAGE20_SHOTS;
     async function capture(name) {
@@ -238,14 +241,56 @@ async function smoke() {
       exact: true,
     });
     assert.equal(await panes.count(), 2);
+    const verification = workers.find((w) => w.title === "Build verification");
+    const verifyRow = page.locator('[data-sidebar-chat="' + verification.threadId + '"]');
+    const coordinatorRow = page.locator('[data-sidebar-chat="' + thread.id + '"]');
+    const checkSplit = async () => {
+      await page.locator(".worker-breadcrumb").getByRole("button", { name: "Release coordinator" }).waitFor();
+      await verifyRow.locator(".ws-chat-branch").waitFor();
+      assert.equal(await panes.count(), 2);
+      assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get("ws"), main.id);
+      assert.equal(await page.locator("[data-native-chat-root]:visible").count(), 2);
+    };
+    await checkSplit();
+    const split = await until(
+      () => post("workspace/layout/get", { workspaceId: main.id }),
+      (layout) => layout?.groups.length === 2,
+    );
+    const linked = split.tabs.find((tab) => tab.entityId === verification.threadId);
+    assert.equal(linked.location.linkedWorkspaceId, verification.workspaceId);
+    assert.notEqual(verification.workspaceId, main.id);
+    await page.reload();
+    await checkSplit();
+    await coordinatorRow.click();
+    await page.locator('[data-sidebar-chat="' + thread.id + '"][aria-current="true"]').waitFor();
+    await verifyRow.click();
+    await page.locator('[data-sidebar-chat="' + verification.threadId + '"][aria-current="true"]').waitFor();
+    await checkSplit();
+    await page.locator(".worker-breadcrumb").getByRole("button", { name: "Release coordinator" }).click();
+    await page.locator('[data-sidebar-chat="' + thread.id + '"][aria-current="true"]').waitFor();
+    await checkSplit();
     if (!(await menu.isVisible())) await roster.click();
     await menu.locator("[data-worker-dock-row] button").first().click();
     assert.equal(await panes.count(), 2);
+    await verifyRow.click({ button: "middle" });
+    await verifyRow.waitFor({ state: "detached" });
+    await coordinatorRow.waitFor();
+    await page.getByRole("button", { name: "Reopen tab", exact: true }).click();
+    await verifyRow.locator(".ws-chat-branch").waitFor();
+    await page.locator(".worker-breadcrumb").waitFor();
+    assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get("ws"), main.id);
+    const restored = await post("thread/get", { id: verification.threadId });
+    assert.equal(restored.thread.workspaceId, verification.workspaceId);
     await page.goto(preview.url + "/#screen=dashboard");
     const show = page.getByText("Show 2 child agents", { exact: true });
     await show.waitFor();
     await show.click();
     await capture("dashboard");
+    const workerLinks = page.locator(".dashboard-children button");
+    assert.equal(await workerLinks.count(), 2);
+    await workerLinks.filter({ hasText: verification.title }).first().click();
+    await page.waitForURL((url) => new URLSearchParams(url.hash.slice(1)).get("tab") === "chat:" + verification.threadId);
+    await page.locator(".worker-breadcrumb").waitFor();
     await page.goto(preview.url + "/#screen=settings&sec=orchestration");
     await page
       .getByRole("button", { name: "Install orchestration skill" })

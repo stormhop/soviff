@@ -112,6 +112,7 @@ async function smoke() {
           : process.env.CHROMIUM_EXECUTABLE) || undefined,
     });
     const page = await browser.newPage({
+      locale: "en-US",
       viewport: { width: 1440, height: 900 },
       storageState: {
         cookies: [],
@@ -160,6 +161,7 @@ async function smoke() {
     await page.getByText("Restored draft", { exact: true }).waitFor();
     const rail = page.getByRole("toolbar", { name: "Your messages" });
     await rail.waitFor();
+    await rail.getByRole("button", { name: /^Message 1000 of 1000:/ }).waitFor();
     assert.equal(await rail.getByRole("button").count(), 20);
     assert.ok((await page.locator("[data-index]").count()) < 60);
     const metric = await page
@@ -197,17 +199,16 @@ async function smoke() {
       });
     console.log(JSON.stringify({ browser: engine.name(), ...metric }));
     assert.ok(metric.maxRows < 60 && metric.empty <= 1);
-    await rail
-      .getByRole("button", { name: "Prompt 474", exact: true })
-      .click({ force: true });
-    await page.getByText("Inspect release item 947", { exact: true }).waitFor();
-    const tick = rail.getByRole("button", {name: "Prompt 474"});
+    const tick = rail.getByRole("button", { name: /^Message 474 of 1000:/ });
+    await tick.click({ force: true });
+    await page.locator("[data-native-chat-scroll]").getByText("Inspect release item 947", { exact: true }).waitFor();
     await tick.focus();
     await tick.press("Alt+ArrowDown");
-    const railFilter = page.getByRole("textbox", { name: "Filter messages" });
+    const railFilter = page.getByRole("combobox", { name: "Filter your messages" });
+    assert.equal(await railFilter.evaluate((node) => node === document.activeElement), true);
     await railFilter.fill("release item 899");
     await railFilter.press("Enter");
-    await page.getByText("Inspect release item 899", { exact: true }).waitFor();
+    await page.locator("[data-native-chat-scroll]").getByText("Inspect release item 899", { exact: true }).waitFor();
     const composer = page.locator("[data-native-chat-prompt-editor]:visible");
     const dictationRequests = [];
     page.on("request", request => {
@@ -243,7 +244,11 @@ async function smoke() {
     const unavailableDictation = page.getByRole("button", { name: "Start dictation" });
     await unavailableDictation.waitFor();
     assert.equal(await unavailableDictation.isDisabled(), true);
-    assert.equal(await unavailableDictation.getAttribute("title"), "Dictation is unavailable in this browser");
+    const unavailable = "Dictation is unavailable in this browser";
+    assert.equal(await unavailableDictation.getAttribute("aria-description"), unavailable);
+    await page.mouse.move(8, 8);
+    await unavailableDictation.locator("..").hover();
+    await page.locator('[data-slot="tooltip-content"]').filter({ hasText: unavailable }).waitFor({ timeout: 3500 });
     await composer.fill("");
     await composer.fill("@release");
     await page.getByRole("option", {name: "release.md"}).click();
@@ -263,6 +268,7 @@ async function smoke() {
     const find = page.getByLabel("Find in chat");
     await find.fill("release item 1763");
     await page
+      .locator("[data-native-chat-scroll]")
       .getByText("Inspect release item 1763", { exact: true })
       .waitFor();
     await find.press("Escape");
@@ -298,8 +304,8 @@ async function smoke() {
       .getByRole("button", { name: "Permissions: Full access" })
       .click();
     await shot("permissions");
-    await page.getByRole("menuitemradio", { name: "Ask", exact: true }).click();
-    await page.getByRole("button", { name: "Permissions: Ask" }).waitFor();
+    await page.getByRole("menuitemradio", { name: /^Ask for approval/ }).click();
+    await page.getByRole("button", { name: "Permissions: Ask for approval" }).waitFor();
     const active = await post("chat/create", {
       workspaceId: w.id,
       title: "Release checks",
@@ -368,9 +374,9 @@ async function smoke() {
       await linkMenu.getByRole("menuitem", { name: /^Open file/ }).click();
     };
     await readLink("Screenshot");
-    const screenshot = page.locator(".editor-reader img:visible");
+    const screenshot = page.locator("[data-image-viewer] img:visible");
     await screenshot.waitFor();
-    await page.waitForFunction(() => Array.from(document.querySelectorAll(".editor-reader img")).some(img => img.naturalWidth > 0));
+    await page.waitForFunction(() => Array.from(document.querySelectorAll("[data-image-viewer] img")).some(img => img.naturalWidth > 0));
     await shot("linked-image");
     await page.reload();
     await screenshot.waitFor();
@@ -413,11 +419,11 @@ async function smoke() {
     const count = await collapsedTools.count();
     for (let i = 0; i < count; i++) await collapsedTools.first().click();
     await shot("tools");
-    await page.getByRole("button", { name: /^Subagent ·/ }).click();
+    await page.getByRole("button", { name: /^Show subagent / }).click();
     await page.getByText("Tag metadata verified.", { exact: false }).waitFor();
     await shot("subagent");
-    await page.getByRole("button", { name: "Back to main agent" }).click();
-    await page.getByRole("button", { name: "Permissions: Ask" }).click();
+    await page.getByRole("button", { name: "Close subagent" }).click();
+    await page.getByRole("button", { name: "Permissions: Ask for approval" }).click();
     await page.getByRole("menuitemradio", { name: "Full access", exact: true }).click();
     await page.getByRole("button", { name: "Model" }).click();
     await page.getByRole("option", { name: /Fake Agent Model/ }).click();
@@ -493,12 +499,16 @@ async function smoke() {
     const handoffComposer = page.locator(`[data-chat-thread="${failure.id}"] [data-native-chat-prompt-editor]`);
     await handoffComposer.fill("/handoff");
     await handoffComposer.press("Tab");
-    await page.getByRole("dialog", { name: "Hand off chat…" }).getByRole("button", {name: "Release reviewer"}).click();
+    const handoff = page.getByRole("dialog", { name: "Hand off to another agent" });
+    await handoff.getByRole("button", { name: "Agent", exact: true }).click();
+    await page.getByRole("menuitem", { name: /Release reviewer$/ }).click();
+    await handoff.getByRole("combobox", { name: "Context" }).getByText("Latest status (recommended)").waitFor();
+    await handoff.getByRole("button", { name: "Start session" }).click();
     await page
       .getByRole("tab", { name: "Release handoff (handoff)", exact: true })
       .waitFor();
     await page
-      .locator("[data-native-chat-message-author='agent']:visible")
+      .locator("[data-native-chat-message-author='user']:visible")
       .filter({ hasText: "Prepare the release handoff." })
       .waitFor();
     assert.equal((await post("thread/get", { id: failure.id })).thread.provider, "fake");

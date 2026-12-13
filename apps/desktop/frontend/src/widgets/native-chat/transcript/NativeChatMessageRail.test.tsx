@@ -183,7 +183,6 @@ describe("NativeChatMessageRail integration", () => {
     );
     const scroller = getByTestId("scroller");
 
-    // Initial read settles after idle ms
     act(() => {
       vi.advanceTimersByTime(NATIVE_CHAT_RAIL_IDLE_MS);
     });
@@ -193,7 +192,6 @@ describe("NativeChatMessageRail integration", () => {
         ?.getAttribute("aria-current"),
     ).toBe("true");
 
-    // Scroll to the second prompt (slot 2 -> start 300)
     scroller.scrollTop = 320;
     fireEvent.scroll(scroller);
     act(() => {
@@ -205,7 +203,6 @@ describe("NativeChatMessageRail integration", () => {
         ?.getAttribute("aria-current"),
     ).toBe("true");
 
-    // Click the third prompt tick
     const thirdTick = container.querySelector<HTMLButtonElement>(
       '[data-native-chat-rail-tick="u-2"]',
     );

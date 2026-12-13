@@ -72,21 +72,20 @@ function TurnDiffFileRow({
   const dir = shown.slice(0, -name.length);
   const content = (
     <>
-      <span className="flex size-5 shrink-0 items-center justify-center rounded bg-chat-code-surface [&_svg]:size-3.5">
+      <span className="flex size-4 shrink-0 items-center justify-center [&_svg]:size-3.5">
         <ChangeFileIcon path={path} />
       </span>
-      <span className="min-w-0 truncate font-mono text-chat-foreground">{name}</span>
-      <span className="min-w-0 flex-1 truncate text-right font-mono">{dir}</span>
-      <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">
-        <DiffStat added={added} deleted={deleted} hideZero />
-        <span>
-          {"· "}
-          {removed ? msg("Deleted") : nativeChatFileType(path)}
-        </span>
+      <span className="flex min-w-0 items-baseline truncate">
+        {dir ? <span className="min-w-0 truncate">{dir}</span> : null}
+        <span className="shrink-0 font-medium text-chat-foreground-strong">{name}</span>
+      </span>
+      <DiffStat added={added} deleted={deleted} hideZero />
+      <span className="ml-auto shrink-0 whitespace-nowrap font-mono text-2xs">
+        {removed ? msg("Deleted") : nativeChatFileType(path)}
       </span>
     </>
   );
-  const rowClass = "flex h-6 min-w-0 flex-1 items-center gap-2 rounded-md pl-1.5 pr-2 text-left text-xs text-chat-foreground-faint";
+  const rowClass = "flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md pl-1 pr-1.5 text-left text-detail text-[var(--tertiary-foreground)]";
   return (
     <div>
       <div className="flex min-w-0 items-center gap-0.5">
@@ -118,7 +117,7 @@ function TurnDiffFileRow({
       </div>
       {patch ? (
         <AnimatedHeight open={open}>
-          <div className="pl-2 pt-1">{patch}</div>
+          <div className="pb-1.5 pt-0.5">{patch}</div>
         </AnimatedHeight>
       ) : null}
     </div>
@@ -153,9 +152,9 @@ export function NativeChatTurnRow({
   return (
     <div
       data-native-chat-turn-diff="true"
-      className="group/chat-card rounded-lg border border-chat-code-border p-2 text-xs text-chat-foreground-faint"
+      className="group/chat-card overflow-hidden rounded-lg border border-border bg-card text-xs text-[var(--tertiary-foreground)]"
     >
-      <div className="flex min-w-0 items-center gap-1.5 px-1 pb-1">
+      <div className="flex min-h-8 min-w-0 items-center gap-1.5 border-b border-border bg-chat-code-surface py-1 pr-1.5 pl-2.5 text-detail">
         <span className="min-w-0 truncate">
           {msg("{{count}} changed files", { count: files.length, defaultValue_one: "{{count}} changed file" })}
         </span>
@@ -177,7 +176,7 @@ export function NativeChatTurnRow({
           </Hint>
         </span>
       </div>
-      <div className="space-y-0.5">
+      <div className="space-y-0.5 px-1.5 py-1">
         {visible.map((file) => (
           <TurnDiffFileRow
             key={file.path}

@@ -14,10 +14,10 @@ function playwrightModule() {
     return path.join(os.homedir(), "GolandProjects/kurlo/node_modules/playwright");
   }
 }
-const { chromium } = require(playwrightModule());
+const { chromium, webkit } = require(playwrightModule());
 const root = path.resolve(__dirname, "..");
 const desktop = path.join(root, "apps/desktop");
-const out = path.join(root, "reports/orca-ui/agent-cycle/soviff");
+const out = process.env.REVIEW_SCREENSHOTS || path.join(root, "reports/orca-ui/agent-cycle/soviff");
 
 async function start(dir) {
   const binary = path.join(dir, "preview");
@@ -51,7 +51,7 @@ async function post(url, method, data) {
   await fs.mkdir(path.join(dir, "state"));
   await fs.mkdir(out, { recursive: true });
   const preview = await start(dir);
-  const browser = await chromium.launch();
+  const browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();
   const errors = [];
   try {
     await post(preview.url, "settings/set", { patch: { uiLanguage: "en", themeMode: "dark" } });
@@ -65,7 +65,7 @@ async function post(url, method, data) {
       await page.waitForFunction((id) => {
         const root = [...document.querySelectorAll("[data-native-chat-root]")].find((node) => node.getBoundingClientRect().width > 0);
         return root?.querySelector(`[data-native-chat-message-id^="${id}"]`);
-      }, { cyc_live: "l1", cyc_think: "t1", cyc_approval: "a1", cyc_question: "q1", cyc_retry: "r1", cyc_errors: "e1", cyc_limit: "u1", cyc_done: "d1", cyc_queue: "k1", cyc_mail: "m", cyc_long: "g0", cyc_plan: "p0" }[chat.replace("-", "_")]);
+      }, { cyc_live: "l1", cyc_think: "t1", cyc_approval: "a1", cyc_question: "q1", cyc_retry: "r1", cyc_errors: "e1", cyc_limit: "u1", cyc_done: "d1", cyc_queue: "k1", cyc_mail: "m", cyc_long: "g0", cyc_plan: "p0", cyc_quota: "qa1" }[chat.replace("-", "_")]);
       await page.evaluate(() => document.fonts.ready);
     };
     const transcript = () => view();
@@ -75,10 +75,12 @@ async function post(url, method, data) {
     };
 
     await open("cyc-live");
-    await view().locator('[data-native-chat-turn-status="active"]').getByText(/^Working for \d/).waitFor();
+    assert.equal(await view().locator("[data-native-chat-turn-status]").count(), 0);
+    await view().locator("[data-native-chat-turn-activity]").getByText(/^\d+s$/).waitFor();
     await view().locator('[data-native-chat-tool-run-state="settled"]').getByText("Ran 1 command and edited 1 file", { exact: true }).waitFor();
     await view().locator('[data-native-chat-tool-run-state="live"]').getByText("Running 1 command", { exact: true }).waitFor();
-    await view().locator("[data-native-chat-turn-activity]").getByText("Running npm test -- pagination", { exact: true }).waitFor();
+    assert.equal(await view().locator("[data-native-chat-turn-activity]").count(), 1);
+    assert.equal(await view().getByText(/npm test -- pagination/).count(), 1);
     await shot("1-live");
     const spinners = await page.evaluate(() => [...document.querySelectorAll('[data-agent-state="working"]')]
       .filter((node) => node.getBoundingClientRect().width > 0)
@@ -94,8 +96,8 @@ async function post(url, method, data) {
     const tabSpinners = spinners.filter(spinner => spinner.where === "tab");
     assert.ok(tabSpinners.length > 0, "Tab spinner missing");
     for (const spinner of tabSpinners) assert.deepEqual([spinner.animation, spinner.border], ["agent-spinner-rotate", true]);
-    const pulse = page.locator('[data-sidebar-chat] .ws-dot[data-state="working"]').first();
-    assert.equal(await pulse.evaluate(node => getComputedStyle(node).animationName), "ws-pulse");
+    const spinner = page.locator('[data-sidebar-chat] .ws-dot[data-state="working"]').first();
+    assert.equal(await spinner.evaluate(node => getComputedStyle(node).animationName), "agent-spinner-rotate");
     await page.screenshot({ path: path.join(out, "1-live-spinners.png"), clip: { x: 0, y: 0, width: 1280, height: 320 }, animations: "disabled" });
 
     await open("cyc-think");
@@ -122,6 +124,9 @@ async function post(url, method, data) {
     await retry.getByText(/Codex hit a temporary problem and is retrying\. Retry 2 of 5\./).waitFor();
     await retry.getByText(/stream disconnected before completion/).waitFor();
     assert.equal(await view().locator('[role="separator"][aria-label^="Retrying request"]').count(), 0);
+    await view().locator("[data-native-chat-turn-activity]").getByText("Working…", { exact: true }).waitFor();
+    assert.equal(await view().locator("[data-native-chat-turn-status]").count(), 0);
+    assert.equal(await view().locator('[data-native-chat-message-author="agent"]').count(), 0);
     await shot("3-retry");
 
     await page.setViewportSize({ width: 1280, height: 1500 });
@@ -146,9 +151,26 @@ async function post(url, method, data) {
     await view().getByText(/^Failed after /).waitFor();
     await page.screenshot({ path: path.join(out, "4-usage-limit.png"), animations: "disabled", caret: "hide", clip: await transcript().boundingBox() });
 
+    await open("cyc-quota");
+    const quotaCard = view().locator("[data-native-chat-usage-card]");
+    await quotaCard.getByText("Codex is back", { exact: true }).waitFor();
+    const continueCalls = [];
+    const trackContinue = (request) => {
+      if (/\/api\/thread\/(send|continue)$/.test(request.url())) continueCalls.push(request.url().split("/").pop() + " " + (request.postData() || ""));
+    };
+    page.on("request", trackContinue);
+    await quotaCard.getByRole("button", { name: "Continue", exact: true }).click();
+    await page.waitForResponse((response) => response.url().endsWith("/api/thread/send"));
+    page.off("request", trackContinue);
+    assert.equal(continueCalls.length, 1);
+    assert.match(continueCalls[0], /^send .*Continue where you left off\./);
+    assert.equal(await view().getByRole("alert").filter({ hasText: "Thread is not paused" }).count(), 0);
+
     await open("cyc-done");
     const worked = view().getByRole("button", { name: /^Worked for 2m 0s/ });
     await worked.waitFor();
+    assert.equal(await worked.innerText(), "Worked for 2m 0s");
+    assert.equal(await worked.locator("svg").count(), 1);
     await view().getByRole("button", { name: /^Interrupted after 7s/ }).waitFor();
     assert.equal(await view().getByText(/merged the duplicated normalization/).count(), 1);
     assert.equal(await view().getByText("Two helpers duplicate the query normalization.").count(), 0);
@@ -182,7 +204,10 @@ async function post(url, method, data) {
     await mail.getByText("Build verification", { exact: true }).waitFor();
     await mail.getByText("Worker finished its turn without a report", { exact: true }).waitFor();
     assert.equal(await view().locator(".orch-envelope").count(), 0);
+    assert.equal(await view().locator("[data-native-chat-turn-status]").count(), 0);
     await shot("7-mail");
+    await view().locator('[data-native-chat-message-id="m4"] .native-chat-row-actions > span').hover();
+    await page.getByRole("tooltip", { name: "Worked for 18s" }).waitFor();
     await mail.getByRole("button").first().click();
     await view().getByText(/I checked the docs links; two are broken\./).waitFor();
     await shot("7-mail-opened");
@@ -190,24 +215,48 @@ async function post(url, method, data) {
     await open("cyc-long");
     await view().getByRole("button", { name: /^Worked for/ }).click();
     const longRun = view().locator('[data-native-chat-tool-run-state="settled"]').filter({ hasText: "Ran 60 commands and edited 1 file" });
+    const settle = (element) => element.evaluate(async (node) => {
+      const frame = () => new Promise(requestAnimationFrame);
+      await frame();
+      const row = node.closest("[data-index]");
+      const transitions = row.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition);
+      await Promise.allSettled(transitions.map((animation) => animation.finished));
+      await frame();
+      await frame();
+    });
+    await longRun.waitFor();
+    await settle(longRun);
+    const top = (await longRun.boundingBox()).y;
     await longRun.click();
     const members = view().locator("[data-native-chat-tool-run-members]");
     await members.locator("[data-native-chat-tool-run-windowed]").waitFor();
+    await settle(members);
+    const expandedTop = (await longRun.boundingBox()).y;
+    assert.ok(Math.abs(expandedTop - top) <= 1, JSON.stringify({ top, expandedTop }));
     const drawnRows = await members.locator("[data-native-chat-tool-run-row]").count();
     assert.ok(drawnRows > 0 && drawnRows < 61, "drawn rows " + drawnRows);
+    assert.equal(await members.locator("[data-native-chat-tool-run-row][data-index]").count(), 0);
+    assert.equal(await members.locator("[data-native-chat-tool-run-row][data-tool-index]").count(), drawnRows);
     const scroller = view().locator("[data-native-chat-scroll]");
     for (let i = 0; i < 40; i++) {
       if (await members.locator('[data-native-chat-diff-card="packages/core/src/index.ts"]').count()) break;
-      await scroller.evaluate((node) => { node.scrollTop += 400; });
-      await page.waitForTimeout(50);
+      const { before, after } = await scroller.evaluate(async (node) => {
+        node.scrollTop += 240;
+        const before = node.scrollTop;
+        for (let frame = 0; frame < 4; frame++) await new Promise(requestAnimationFrame);
+        return { before, after: node.scrollTop };
+      });
+      assert.ok(after >= before - 1, JSON.stringify({ before, after }));
     }
     const card = members.locator('[data-native-chat-diff-card="packages/core/src/index.ts"]');
     await card.getByText("index.ts", { exact: true }).waitFor();
     await card.getByRole("button", { expanded: false }).click();
     const code = card.locator("[data-native-chat-code-content]");
     await code.getByText("const result = run();").waitFor();
+    await settle(code);
     assert.equal(await code.locator('[role="separator"]').count(), 1);
-    assert.match(await code.innerText(), /41\s*\+\s*const result = run\(\);/);
+    assert.match(await code.innerText(), /41\s*\+?\s*const result = run\(\);/);
+    assert.equal(await code.locator('[data-native-chat-diff-line="add"]').filter({ hasText: "const result = run();" }).count(), 1);
     assert.ok((await members.locator("[data-native-chat-tool-run-row]").count()) < 61);
     await card.scrollIntoViewIfNeeded();
     await shot("8-long-run");

@@ -7,7 +7,6 @@ import {
   ChevronRight,
   ChevronUp,
   FileText,
-  MessageCircleQuestion,
   MessageSquare,
   Pencil,
   ShieldQuestion,
@@ -310,7 +309,7 @@ export function NativeChatPromptCard({
             type="button"
             data-native-chat-prompt-strip="true"
             onClick={() => onToggleCollapse(false)}
-            className="flex w-full items-center gap-2 rounded-lg border border-input bg-card py-1.5 pr-2 pl-3 text-left text-xs text-chat-foreground shadow-xs hover:bg-accent/60"
+            className="native-chat-need flex w-full items-center gap-2 rounded-t-xl border border-b-0 border-input py-1.5 pr-2 pl-3 text-left text-xs text-chat-foreground"
           >
             {isQuestion ? (
               <MessageSquare className="size-3.5 shrink-0 text-primary" />
@@ -324,7 +323,7 @@ export function NativeChatPromptCard({
               {approval.summary}
             </span>
             {approvals.length > 1 && (
-              <span className="shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+              <span className="shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-3xs font-medium text-primary">
                 {approvals.length}{msg(" pending")}</span>
             )}
             <ChevronUp className="size-3.5 shrink-0 text-muted-foreground" />
@@ -335,7 +334,7 @@ export function NativeChatPromptCard({
   }
 
   const queueSwitcher = approvals.length > 1 && (
-    <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
+    <div className="flex items-center gap-1 text-2xs text-muted-foreground">
       <Button
         size="icon-xs"
         variant="ghost"
@@ -382,16 +381,16 @@ export function NativeChatPromptCard({
       role="region"
       aria-label={isQuestion ? msg("Agent question") : isPlan ? msg("Plan review") : msg("Approval request")}
       aria-busy={sending}
-      className="native-chat-composer-gutter [--composer-atomic-width:calc(var(--spacing)*10)] flex max-h-[55%] min-h-0 shrink-0 flex-col bg-chat-pane pb-3 pt-1.5"
+      className="native-chat-composer-gutter [--composer-atomic-width:calc(var(--spacing)*10)] flex max-h-[55%] min-h-0 shrink-0 flex-col bg-chat-pane pt-1.5"
     >
-      <div className="scrollbar-sleek relative mx-auto min-h-0 w-full max-w-(--chat-content-max-width) overflow-y-auto rounded-xl">
+      <div className="scrollbar-sleek relative mx-auto min-h-0 w-full max-w-(--chat-content-max-width) overflow-y-auto rounded-t-xl">
         {isQuestion && currentQ ? (
-          <div className="native-chat-question-card-surface relative flex min-h-0 flex-col overflow-hidden rounded-xl border border-primary/28 bg-chat-canvas bg-[linear-gradient(var(--color-chat-composer-surface),var(--color-chat-composer-surface))] shadow-sm">
-            <div className="flex min-h-9 shrink-0 items-start gap-1.5 bg-primary/9 py-2 pr-1.5 pl-3.5 text-xs text-foreground">
-              <MessageCircleQuestion aria-hidden className="mt-0.75 size-3.5 shrink-0 text-primary" />
+          <div className="native-chat-question-card-surface relative flex min-h-0 flex-col overflow-hidden rounded-t-xl border border-b-0 border-input bg-chat-composer-surface">
+            <div className="native-chat-need flex min-h-9 shrink-0 items-start gap-2.5 border-b border-border py-2 pr-1.5 pl-3 text-xs text-foreground">
+              <span aria-hidden className="native-chat-need-mark mt-px">?</span>
               <div className="min-w-0 flex-1">
                 {currentQ.header && (
-                  <div className="mb-0.5 text-[11px] font-medium text-chat-foreground-faint">
+                  <div className="mb-0.5 text-2xs font-medium text-chat-foreground-faint">
                     {currentQ.header}
                   </div>
                 )}
@@ -564,7 +563,7 @@ export function NativeChatPromptCard({
             data-native-chat-approval-card="true"
             role="group"
             aria-label={approvalTitle}
-            className="flex min-h-0 w-full flex-1 flex-col gap-2 overflow-hidden rounded-lg border border-border bg-card px-4 py-3 shadow-xs dark:border-foreground/10 dark:bg-[color-mix(in_srgb,var(--foreground)_4.5%,var(--card))]"
+            className="flex min-h-0 w-full flex-1 flex-col gap-2 overflow-hidden rounded-t-xl border border-b-0 border-input bg-chat-composer-surface px-4 py-3"
           >
             <div className="flex shrink-0 items-start gap-2">
               <ShieldQuestion className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -638,7 +637,7 @@ export function NativeChatPromptCard({
             data-native-chat-approval-card="true"
             role="group"
             aria-label={approvalTitle}
-            className="flex min-h-0 w-full flex-1 flex-col gap-1.5 overflow-hidden rounded-lg border border-border bg-card px-2.5 pt-1.5 pb-2 dark:border-foreground/10 dark:bg-[color-mix(in_srgb,var(--foreground)_4.5%,var(--card))]"
+            className="native-chat-need flex min-h-0 w-full flex-1 flex-col gap-1 overflow-hidden rounded-t-xl border border-b-0 border-input py-2 pr-2 pl-3"
           >
             {approval.agent && (
               <button
@@ -646,40 +645,81 @@ export function NativeChatPromptCard({
                 data-native-chat-prompt-agent="true"
                 disabled={!approval.agentItemId}
                 onClick={() => approval.agentItemId && openSubagent(approval.threadId, approval.agentItemId)}
-                className="ml-5 w-fit max-w-full truncate rounded px-1 text-left text-[11px] font-medium text-amber-600 hover:bg-accent dark:text-amber-400"
+                className="ml-7 w-fit max-w-full truncate rounded px-1 text-left text-2xs font-medium text-agent-question-text hover:bg-accent"
               >
                 {msg("Subagent · ")}
                 {approval.agent}
               </button>
             )}
-            <div className="flex min-h-6 shrink-0 items-start gap-1.5">
-              <ShieldQuestion className="mt-[5px] size-3.5 shrink-0 text-chat-foreground-faint" />
-              <p className="line-clamp-2 min-w-0 flex-1 break-words text-sm font-medium leading-relaxed text-chat-foreground">
-                {approvalTitle}
-              </p>
-              {queueSwitcher}
-              <Hint label={msg("Collapse")} keys="escape">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+              <span aria-hidden className="native-chat-need-mark">?</span>
+              <div className="min-w-0 flex-1 basis-48">
+                <p className="line-clamp-2 break-words text-xs text-[var(--tertiary-foreground)]">{approvalTitle}</p>
+                {detailContent && (
+                  <p
+                    className={`whitespace-pre-wrap break-words font-mono text-xs text-chat-foreground-strong ${
+                      showDetails ? "max-h-60 overflow-auto scrollbar-sleek" : "line-clamp-3"
+                    }`}
+                  >
+                    {detailContent}
+                  </p>
+                )}
+              </div>
+              <div data-native-chat-approval-actions="true" className="ml-auto flex shrink-0 items-center gap-1">
                 <button
                   type="button"
-                  aria-label={msg("Collapse prompt")}
-                  className="flex size-6 shrink-0 items-center justify-center rounded-md text-chat-foreground-faint transition-colors hover:bg-chat-foreground/5 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => onToggleCollapse(true)}
+                  data-native-chat-prompt-card-focus-target
+                  disabled={sending}
+                  className={`${QUIET_OPTION} bg-primary text-primary-foreground hover:bg-primary/90`}
+                  onClick={() => void submitPrompt({ id: approval.id, decision: "allow" })}
                 >
-                  <ChevronDown className="size-3.5" />
+                  <span className="inline-flex items-center gap-1.5">
+                    {msg("Allow")}
+                    <ButtonKeyHint />
+                  </span>
                 </button>
-              </Hint>
-              <button
-                type="button"
-                aria-label={msg("Cancel")}
-                disabled={sending}
-                className="flex size-6 shrink-0 items-center justify-center rounded-md text-chat-foreground-faint transition-colors hover:bg-chat-foreground/5 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={() => void handleCancelPrompt()}
-              >
-                <X className="size-3.5" />
-              </button>
+                <button
+                  type="button"
+                  disabled={sending}
+                  className={`${QUIET_OPTION} text-chat-foreground hover:bg-chat-foreground/5`}
+                  onClick={() => void submitPrompt({ id: approval.id, decision: "deny" })}
+                >
+                  {msg("Deny")}
+                </button>
+                {detailContent.split("\n").length > 3 && (
+                  <button
+                    type="button"
+                    className="inline-flex h-6 items-center gap-0.5 rounded-md px-1.5 text-xs font-medium text-chat-foreground-faint transition-colors hover:bg-chat-foreground/5 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => setShowDetails((v) => !v)}
+                  >
+                    {msg("Details")}
+                    <ChevronDown className={`size-3.5 ${showDetails ? "rotate-180" : ""}`} aria-hidden />
+                  </button>
+                )}
+                {queueSwitcher}
+                <Hint label={msg("Collapse")} keys="escape">
+                  <button
+                    type="button"
+                    aria-label={msg("Collapse prompt")}
+                    className="flex size-6 shrink-0 items-center justify-center rounded-md text-[var(--tertiary-foreground)] transition-colors hover:bg-chat-foreground/5 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => onToggleCollapse(true)}
+                  >
+                    <ChevronDown className="size-3.5" />
+                  </button>
+                </Hint>
+                <button
+                  type="button"
+                  aria-label={msg("Cancel")}
+                  disabled={sending}
+                  className="flex size-6 shrink-0 items-center justify-center rounded-md text-[var(--tertiary-foreground)] transition-colors hover:bg-chat-foreground/5 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => void handleCancelPrompt()}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
             </div>
-            {(approvalSubline || approval.description || approval.decisionReason || approval.blockedPath || detailContent) && (
-              <div className="max-h-72 min-h-0 shrink space-y-1.5 overflow-auto pl-5 text-sm text-chat-foreground-faint scrollbar-sleek">
+            {(approvalSubline || approval.description || approval.decisionReason || approval.blockedPath) && (
+              <div className="max-h-40 min-h-0 shrink space-y-1 overflow-auto pl-7 text-xs text-chat-foreground-faint scrollbar-sleek">
                 {approvalSubline && <p className="whitespace-pre-wrap break-words">{approvalSubline}</p>}
                 {approval.description && <p className="whitespace-pre-wrap break-words">{approval.description}</p>}
                 {approval.decisionReason &&
@@ -692,49 +732,8 @@ export function NativeChatPromptCard({
                     <span className="font-mono">{approval.blockedPath}</span>
                   </p>
                 )}
-                {detailContent && (
-                  <p
-                    className={`whitespace-pre-wrap break-words font-mono text-[12px] text-chat-code-foreground ${
-                      showDetails ? "" : "line-clamp-3"
-                    }`}
-                  >
-                    {detailContent}
-                  </p>
-                )}
               </div>
             )}
-            <div data-native-chat-approval-actions="true" className="flex shrink-0 flex-wrap gap-1.5 pl-5">
-              <button
-                type="button"
-                data-native-chat-prompt-card-focus-target
-                disabled={sending}
-                className={`${QUIET_OPTION} bg-primary text-primary-foreground hover:bg-primary/90`}
-                onClick={() => void submitPrompt({ id: approval.id, decision: "allow" })}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  {msg("Allow")}
-                  <ButtonKeyHint />
-                </span>
-              </button>
-              <button
-                type="button"
-                disabled={sending}
-                className={`${QUIET_OPTION} bg-chat-foreground/5 text-chat-foreground hover:bg-chat-foreground/10`}
-                onClick={() => void submitPrompt({ id: approval.id, decision: "deny" })}
-              >
-                {msg("Deny")}
-              </button>
-              {detailContent.split("\n").length > 3 && (
-                <button
-                  type="button"
-                  className="inline-flex h-6 items-center gap-0.5 rounded-md px-1.5 text-xs font-medium text-chat-foreground-faint transition-colors hover:bg-chat-foreground/5 hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => setShowDetails((v) => !v)}
-                >
-                  {msg("Details")}
-                  <ChevronDown className={`size-3.5 ${showDetails ? "rotate-180" : ""}`} aria-hidden />
-                </button>
-              )}
-            </div>
           </div>
         )}
       </div>

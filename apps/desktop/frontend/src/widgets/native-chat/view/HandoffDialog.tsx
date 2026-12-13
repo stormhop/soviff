@@ -56,7 +56,7 @@ function AgentRow({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="flex min-h-9 items-stretch rounded-[7px] has-[[data-highlighted]]:bg-accent has-[[data-state=open]]:bg-accent">
+    <div className="flex min-h-9 items-stretch rounded-control has-[[data-highlighted]]:bg-accent has-[[data-state=open]]:bg-accent">
       <DropdownMenuItem
         variant="launch"
         className="min-w-0 flex-1 rounded-r-none px-2 py-1.5 focus:bg-transparent dark:focus:bg-transparent"
@@ -70,7 +70,7 @@ function AgentRow({
           variant="launch-row"
           hideChevron
           aria-label={msg("Choose {{agent}} model", { agent: providerDisplayName(agent.name) })}
-          className="flex w-9 shrink-0 items-center justify-center rounded-l-none rounded-r-[7px] border-l border-menu-separator px-0 py-0 text-muted-foreground"
+          className="flex w-9 shrink-0 items-center justify-center rounded-l-none rounded-r-control border-l border-menu-separator px-0 py-0 text-muted-foreground"
         >
           <ChevronRight className="size-3.5 shrink-0 opacity-75" />
         </DropdownMenuSubTrigger>
@@ -139,13 +139,13 @@ export function HandoffDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="grid min-w-0 gap-1.5">
-          <span className="text-[13px] font-medium">{msg("Agent")}</span>
+          <span className="text-ui font-medium">{msg("Agent")}</span>
           <DropdownMenu>
             <DropdownMenuTrigger asChild disabled={busy || !agent}>
               <button
                 type="button"
                 aria-label={msg("Agent")}
-                className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-transparent px-3 text-left text-[13px] outline-none transition-colors hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30"
+                className="flex h-9 w-full min-w-0 items-center gap-2 rounded-md border border-input bg-transparent px-3 text-left text-ui outline-none transition-colors hover:bg-accent/50 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 dark:bg-input/30"
               >
                 {agent ? (
                   <>
@@ -179,7 +179,7 @@ export function HandoffDialog({
           )}
         </div>
         <div className="grid min-w-0 gap-1.5">
-          <span className="text-[13px] font-medium">{msg("Context")}</span>
+          <span className="text-ui font-medium">{msg("Context")}</span>
           <SelectField
             aria-label={msg("Context")}
             className="w-full min-w-0"

@@ -346,14 +346,14 @@ export function NativeChatUsageLimitCard({
           type="button"
           aria-expanded="true"
           onClick={() => setShowDetails(false)}
-          className="mt-2 inline-flex items-center gap-1 text-[12px] text-chat-foreground-faint hover:text-chat-foreground"
+          className="mt-2 inline-flex items-center gap-1 text-xs text-chat-foreground-faint hover:text-chat-foreground"
         >
           {msg("Details")}
           <ChevronDown aria-hidden="true" className="size-3.5" />
         </button>
       )}
       {showDetails && errorText && (
-        <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-chat-code-surface p-2 font-mono text-[11px] text-chat-foreground-faint">
+        <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-chat-code-surface p-2 font-mono text-2xs text-chat-foreground-faint">
           {errorText}
         </pre>
       )}

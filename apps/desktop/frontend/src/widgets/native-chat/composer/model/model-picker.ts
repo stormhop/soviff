@@ -1,3 +1,5 @@
+import { useEffect, useMemo, useRef } from "react";
+import { isAntigravity, type Provider } from "../../../../entities/provider/model/types";
 import type { ModelsResponse } from "../../../../shared/api/query-client";
 
 function compareVersions(a: number[], b: number[]) {
@@ -58,6 +60,39 @@ export function modelPickerModels(models: string[], kind?: string, catalog?: Mod
     hidden.delete(catalog.defaultModel);
   }
   return { older, hidden };
+}
+
+const emptyModels: string[] = [];
+
+export function usePickerModels(
+  provider: Provider | undefined,
+  catalog: ModelsResponse | undefined,
+  model: string,
+  open: boolean,
+  loading: boolean,
+  refresh: () => void,
+) {
+  const refreshed = useRef(false);
+  const partial = provider?.ready && catalog?.partialModels && !catalog.signInRequired;
+  useEffect(() => {
+    if (!open) refreshed.current = false;
+    else if (partial && !loading && !refreshed.current) {
+      refreshed.current = true;
+      refresh();
+    }
+  }, [open, partial, loading, refresh]);
+
+  const listed = catalog?.models ?? emptyModels;
+  const pending = loading && (!listed.length || Boolean(provider && isAntigravity(provider) && catalog?.signInRequired));
+  const models = useMemo(() => {
+    if (pending) return emptyModels;
+    return model && !listed.includes(model) ? [model, ...listed] : listed;
+  }, [listed, model, pending]);
+  const groups = useMemo(
+    () => modelPickerModels(models, provider?.kind, catalog),
+    [models, provider?.kind, catalog],
+  );
+  return { models, pending, ...groups };
 }
 
 function normalizeModelSearch(text: string) {

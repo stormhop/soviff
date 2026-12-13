@@ -2,6 +2,7 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Mic, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Hint } from "@/components/ui/Hint";
 import { nativeWindow, osPlatform } from "../../../app/platform";
 import { api } from "../../../shared/api/client";
 
@@ -129,27 +130,29 @@ export function NativeChatDictationButton({
     }
   }
 
+  const label = active ? msg("Stop dictation") : msg("Start dictation");
+  const hint = unavailable
+    ? msg("Dictation is unavailable in this browser")
+    : native
+      ? msg("Start macOS Dictation")
+      : label;
   return (
-    <Button
-      type="button"
-      variant={active ? "secondary" : "ghost"}
-      size="icon-sm"
-      aria-label={active ? msg("Stop dictation") : msg("Start dictation")}
-      aria-pressed={active}
-      title={
-        unavailable
-          ? msg("Dictation is unavailable in this browser")
-          : native
-            ? msg("Start macOS Dictation")
-            : active
-              ? msg("Stop dictation")
-              : msg("Start dictation")
-      }
-      disabled={disabled || unavailable || starting}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={() => void toggle()}
-    >
-      {active ? <Square className="size-3.5 fill-current" /> : <Mic className="size-4" />}
-    </Button>
+    <Hint label={hint}>
+      <span className="inline-flex">
+        <Button
+          type="button"
+          variant={active ? "secondary" : "ghost"}
+          size="icon-sm"
+          aria-label={label}
+          aria-description={unavailable ? hint : undefined}
+          aria-pressed={active}
+          disabled={disabled || unavailable || starting}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => void toggle()}
+        >
+          {active ? <Square className="size-3.5 fill-current" /> : <Mic className="size-4" />}
+        </Button>
+      </span>
+    </Hint>
   );
 }

@@ -96,7 +96,7 @@ export function NativeChatContextUsageRing({ usage, onCompact }: {
             aria-expanded={open}
             data-native-chat-context-usage={filled}
             className={cn(
-              'flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11',
+              'flex h-7 min-w-7 items-center justify-center gap-1 rounded-md px-1.5 text-2xs tabular-nums text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11',
               critical && 'text-destructive'
             )}
 
@@ -135,6 +135,9 @@ export function NativeChatContextUsageRing({ usage, onCompact }: {
                 strokeDashoffset={RING_CIRCUMFERENCE * (1 - filled / 100)}
               />
             </svg>
+            <span className="native-chat-context-percent">
+              <span className="native-chat-context-label">{msg("Context")} </span>{filled}%
+            </span>
           </button>
         </PopoverTrigger>
         <PopoverContent

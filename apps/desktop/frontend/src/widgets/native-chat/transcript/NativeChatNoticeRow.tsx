@@ -31,7 +31,7 @@ export function NativeChatDetailsDisclosure({
       </summary>
       <pre
         data-native-chat-code-content
-        className="scrollbar-sleek mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted p-2 font-mono text-[12px] text-foreground"
+        className="scrollbar-sleek mt-1 max-h-64 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted p-2 font-mono text-xs text-foreground"
       >
         {children}
       </pre>

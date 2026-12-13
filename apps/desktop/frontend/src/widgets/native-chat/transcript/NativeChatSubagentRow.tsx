@@ -30,9 +30,9 @@ export const NativeChatSubagentRow = memo(function NativeChatSubagentRow({
       onClick={() => openSubagent(threadId, itemId)}
     >
       {view.state === "needs-you" ? (
-        <AlertCircle className="size-3.5 shrink-0 text-amber-500" />
+        <AlertCircle className="size-3.5 shrink-0 text-status-warning-text" />
       ) : live ? (
-        <Loader2 className="size-3.5 shrink-0 animate-spin text-amber-500" />
+        <Loader2 className="size-3.5 shrink-0 animate-spin text-status-warning-text" />
       ) : view.state === "failed" ? (
         <X className="size-3.5 shrink-0 text-destructive" />
       ) : view.state === "stopped" ? (
@@ -45,12 +45,12 @@ export const NativeChatSubagentRow = memo(function NativeChatSubagentRow({
         {view.name}
       </span>
       {view.state === "needs-you" && (
-        <span className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium leading-none text-amber-600 dark:text-amber-400">
+        <span className="shrink-0 rounded bg-status-warning/15 px-1.5 py-0.5 text-3xs font-medium leading-none text-status-warning-text">
           {msg("Needs you")}
         </span>
       )}
       {view.background && live && (
-        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground">
+        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground">
           {msg("Background")}
         </span>
       )}

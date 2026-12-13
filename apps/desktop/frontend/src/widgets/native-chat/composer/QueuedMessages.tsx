@@ -26,6 +26,7 @@ export function QueuedMessages({
   paused = false,
   running = false,
   steerHeadPreview = false,
+  joinedTop = false,
   onEdit,
   onReorder,
   onRemove,
@@ -40,6 +41,7 @@ export function QueuedMessages({
   pauseReason?: string;
   running?: boolean;
   steerHeadPreview?: boolean;
+  joinedTop?: boolean;
   onEdit: (id: string, text: string) => Promise<boolean>;
   onReorder: (ids: string[]) => void;
   onRemove: (id: string) => void;
@@ -83,7 +85,10 @@ export function QueuedMessages({
   return (
     <div
       data-native-chat-queue="true"
-      className="mb-1.5 rounded-lg border border-border bg-muted/50 text-xs text-muted-foreground shadow-xs"
+      className={cn(
+        "border border-b-0 border-chat-composer-border bg-chat-composer-surface text-xs text-muted-foreground",
+        !joinedTop && "rounded-t-xl",
+      )}
     >
       <div className={cn("flex items-center gap-1 px-1.5", sendAll || paused ? "min-h-8 flex-wrap" : "h-8")}>
         <button

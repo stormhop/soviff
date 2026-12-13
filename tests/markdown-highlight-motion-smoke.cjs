@@ -187,12 +187,12 @@ async function smoke() {
     await toggle.click();
     await side.waitFor({ state: "hidden" });
     await toggle.click();
-    await side.getByRole("button", { name: "Source Control" }).click();
-    await side.getByRole("button", { name: "worker.ts" }).click();
-    await page.getByRole("tab", { name: "worker.ts", exact: true }).waitFor();
+    await side.getByRole("button", { name: "Git", exact: true }).click();
+    await side.getByRole("button", { name: "worker.ts", exact: true }).click();
+    await page.locator('.workspace-tab[data-kind="diff"]').getByRole("tab", { name: "worker.ts", exact: true }).waitFor();
     const diff = page.locator(".monaco-diff-editor:visible");
     await diff.locator(".modified .view-line").first().waitFor().catch(async error => { throw Error(error.message + "\n" + await page.locator("body").ariaSnapshot()); });
-    assert.match(await diff.locator(".modified .view-lines").innerText(), /formatLabel/);
+    assert.match(await diff.locator(".modified .view-lines:not(.line-delete)").innerText(), /formatLabel/);
     await page.screenshot({ path: path.join(screensDir, "diff-light.png") });
     await page.getByRole("tab", { name: "Smoke review" }).click();
     await page.getByRole("heading", { name: "Rendering Pipeline" }).waitFor();

@@ -27,13 +27,21 @@ function observeMembersOffset(
   const stopScroll = observeElementOffset(instance, (_, isScrolling) => readOffset(isScrolling));
   readOffset(false);
   if (typeof ResizeObserver === "undefined") return stopScroll;
-  const observer = new ResizeObserver(() => readOffset(instance.isScrolling));
-  for (let element: HTMLElement | null = members; element; element = element.parentElement) {
-    observer.observe(element);
-    if (element === viewport) break;
-  }
+  let frame = 0;
+  const observer = new ResizeObserver(() => {
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      readOffset(instance.isScrolling);
+    });
+  });
+  observer.observe(members);
+  const content = members.closest("[data-native-chat-transcript-column]")?.firstElementChild;
+  if (content) observer.observe(content);
+  observer.observe(viewport);
   return () => {
     stopScroll?.();
+    cancelAnimationFrame(frame);
     observer.disconnect();
   };
 }
@@ -43,6 +51,8 @@ function WindowedMembers({ rows }: { rows: readonly ToolRunMemberRow[] }) {
   const getItemKey = useCallback((index: number) => rows[index]?.key ?? index, [rows]);
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
     count: rows.length,
+    indexAttribute: "data-tool-index",
+    useAnimationFrameWithResizeObserver: true,
     getScrollElement: () => membersRef.current?.closest<HTMLDivElement>("[data-native-chat-scroll]") ?? null,
     observeElementOffset: (instance, onOffset) => observeMembersOffset(membersRef.current, instance, onOffset),
     scrollToFn: () => undefined,
@@ -54,27 +64,24 @@ function WindowedMembers({ rows }: { rows: readonly ToolRunMemberRow[] }) {
   const total = virtualizer.getTotalSize();
   const drawn = items.length
     ? items
-    : rows.slice(0, OVERSCAN).map((_, index) => ({ index, start: index * ROW_ESTIMATE_PX, end: (index + 1) * ROW_ESTIMATE_PX }));
-  const children: ReactNode[] = [];
-  let previousEnd = 0;
-  for (const { index, start, end } of drawn) {
-    const row = rows[index];
-    if (!row) continue;
-    children.push(
-      <Fragment key={row.key}>
-        {start > previousEnd + 0.5 ? <div aria-hidden style={{ height: start - previousEnd }} /> : null}
-        <div ref={virtualizer.measureElement} data-index={index} data-native-chat-tool-run-row={row.key}>
-          {row.render()}
-        </div>
-      </Fragment>,
-    );
-    previousEnd = Math.max(previousEnd, end);
-  }
-  const trailing = total - previousEnd;
+    : rows.slice(0, OVERSCAN).map((_, index) => ({ index, start: index * ROW_ESTIMATE_PX }));
   return (
-    <div ref={membersRef} data-native-chat-tool-run-windowed="">
-      {children}
-      {trailing > 0.5 ? <div aria-hidden style={{ height: trailing }} /> : null}
+    <div ref={membersRef} data-native-chat-tool-run-windowed="" className="relative" style={{ height: total }}>
+      {drawn.map(({ index, start }) => {
+        const row = rows[index];
+        return row && (
+          <div
+            key={row.key}
+            ref={virtualizer.measureElement}
+            data-tool-index={index}
+            data-native-chat-tool-run-row={row.key}
+            className="absolute inset-x-0 top-0"
+            style={{ transform: "translateY(" + start + "px)" }}
+          >
+            {row.render()}
+          </div>
+        );
+      })}
     </div>
   );
 }

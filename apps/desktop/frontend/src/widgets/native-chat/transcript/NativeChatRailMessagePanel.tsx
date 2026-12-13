@@ -1,4 +1,3 @@
-// The long-chat list beside the rail: inline (no portal, no global Escape) so hover mode never owns focus or keys.
 
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -20,7 +19,6 @@ const ROW_PX = 28;
 const LIST_PAD_TOP_PX = 8;
 const LIST_PAD_BOTTOM_PX = 8;
 const TIME_CLASS = "text-xs whitespace-nowrap tabular-nums";
-// Bold accent text, not a fill: a translucent fill over the muted row text reads muddy in dark.
 const MARK_CLASS = "bg-transparent p-0 font-semibold text-theme-accent";
 
 export function NativeChatRailMessagePanel({
@@ -40,9 +38,7 @@ export function NativeChatRailMessagePanel({
 }: {
   panelRef: React.RefObject<HTMLDivElement | null>;
   panelId: string;
-  /** Loaded prompts, oldest first. */
   items: readonly NativeChatRailItem[];
-  /** Each message's place in the whole conversation, as its tick numbers it. */
   positions: ReadonlyMap<string, number>;
   activeId: string | null;
   mode: NativeChatRailListMode;
@@ -92,7 +88,6 @@ export function NativeChatRailMessagePanel({
     paddingEnd: LIST_PAD_BOTTOM_PX,
   });
 
-  // Keep the highlight in view when it or the results move; wheel browsing changes neither.
   useLayoutEffect(() => {
     if (highlightIndex < 0 || !listRef.current?.clientHeight) {
       return;
@@ -101,7 +96,6 @@ export function NativeChatRailMessagePanel({
     alignRef.current = "auto";
   }, [highlightIndex, results, virtualizer]);
 
-  // A keyboard open moves focus to the filter, also when hover had already mounted the panel.
   useLayoutEffect(() => {
     if (focused && focusRequest > 0) {
       filterRef.current?.focus();
@@ -119,7 +113,6 @@ export function NativeChatRailMessagePanel({
     }
   };
 
-  // Enter acts on what the reader can see: an offscreen highlight is scrolled in first.
   const pickHighlighted = (): void => {
     const list = listRef.current;
     if (!highlighted || !list) {
@@ -142,7 +135,6 @@ export function NativeChatRailMessagePanel({
     ? msg("{{v0}} of {{v1}}", { v0: results.length, v1: items.length })
     : null;
   const noMatches = results.length === 0 ? msg("No messages match") : null;
-  // The list keeps the full list's height while filtering, so the field never moves.
   const listHeight = items.length * ROW_PX + LIST_PAD_TOP_PX + LIST_PAD_BOTTOM_PX;
   const filterLabel = msg("Filter your messages");
   const listId = `${panelId}-list`;
@@ -157,7 +149,6 @@ export function NativeChatRailMessagePanel({
       data-native-chat-typing-redirect-ignore="true"
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
-      // A hover-opened list leaves focus where it was: only the filter takes it.
       onPointerDown={(event) => {
         if (event.target !== filterRef.current) {
           event.preventDefault();
@@ -173,7 +164,6 @@ export function NativeChatRailMessagePanel({
         if (next instanceof Node && event.currentTarget.contains(next)) {
           return;
         }
-        // The window losing focus keeps the panel; the filter regains focus with it.
         if (next === null && !document.hasFocus()) {
           return;
         }
@@ -195,7 +185,7 @@ export function NativeChatRailMessagePanel({
       }}
       className={cn(
         MENU_SURFACE_CLASS,
-        "absolute top-1/2 right-[44px] z-20 flex max-h-[60%] w-[300px] -translate-y-1/2 flex-col rounded-[10px] p-0"
+        "absolute top-1/2 right-[44px] z-20 flex max-h-[60%] w-[300px] -translate-y-1/2 flex-col rounded-lg p-0"
       )}
     >
       <div className="relative m-2 mb-0 flex shrink-0 items-center gap-2">
@@ -277,7 +267,6 @@ export function NativeChatRailMessagePanel({
                 aria-setsize={focused ? results.length : undefined}
                 aria-posinset={focused ? virtualItem.index + 1 : undefined}
                 tabIndex={-1}
-                // Only a keyboard cursor fills the row; the pointer's row shows by hover.
                 data-selected={focused && selected}
                 data-current={current || undefined}
                 onPointerMove={() => {
@@ -288,7 +277,6 @@ export function NativeChatRailMessagePanel({
                 onClick={() => onPick(item.id)}
                 className={cn(
                   "jump-palette-item absolute top-0 left-0 flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-                  // The reader's place: an accent bar and bold title, kept apart from the hover and keyboard fill.
                   "data-current:text-foreground data-current:before:absolute data-current:before:top-1/2 data-current:before:left-0.5 data-current:before:h-3.5 data-current:before:w-[3px] data-current:before:-translate-y-1/2 data-current:before:rounded-full data-current:before:bg-theme-accent"
                 )}
                 style={{ transform: `translateY(${virtualItem.start}px)` }}

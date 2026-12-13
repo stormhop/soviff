@@ -32,6 +32,7 @@ else if (process.argv[2] === "app-server") {
   const effort = (reasoningEffort) => ({reasoningEffort});
   const data = [
     {id: "${terra}", displayName: "GPT-6.1 Terra", isDefault: true, supportedReasoningEfforts: ["ultra", "low", "xhigh", "medium", "high"].map(effort), defaultReasoningEffort: "medium", serviceTiers: [{id:"priority", name:"Fast"}]},
+    {id: "gpt-6.3-astra", displayName: "GPT-6.3-Astra", description: "For large projects with long conversations and many files across several workspaces.", supportedReasoningEfforts: ["low", "medium", "high", "xhigh", "max", "ultra", "persistent"].map(effort), defaultReasoningEffort: "medium", serviceTiers: [{id:"priority", name:"Fast"}]},
     {id: "${archive}", displayName: "GPT-5.6 Terra", supportedReasoningEfforts: ["low", "medium"].map(effort), defaultReasoningEffort: "low"},
   ];
   require("node:readline").createInterface({input: process.stdin}).on("line", (line) => {
@@ -158,6 +159,48 @@ else require("node:readline").createInterface({input: process.stdin}).on("line",
     await model.click();
     await option("More models (1)").waitFor();
     assert.equal(await option("GPT-5.6 Terra").count(), 0);
+    const panel = page.locator(".session-model-picker");
+    await panel.getByText("Codex", { exact: true }).waitFor();
+    assert.ok(await panel.evaluate((el) => el.offsetWidth <= 304));
+    assert.equal(await option("GPT-6.1 Terra").evaluate((el) => getComputedStyle(el).fontSize), "12px");
+    const beforeSearch = await panel.evaluate((el) => el.offsetHeight);
+    await picker.fill("does-not-exist");
+    await panel.getByText("No models match your search.").waitFor();
+    assert.equal(await panel.evaluate((el) => el.offsetHeight), beforeSearch);
+    await panel.getByRole("button", { name: "Clear search" }).click();
+    assert.ok(await picker.evaluate((el) => el === document.activeElement));
+    await picker.fill("several workspaces");
+    await option("GPT-6.3-Astra").waitFor();
+    await picker.press("Enter");
+    await level("Persistent").waitFor();
+    await page.keyboard.press("Escape");
+    await post(preview.url, "settings/set", {patch: {uiLanguage: "ru"}});
+    await page.reload();
+    await page.getByRole("button", {name: "Модель", exact: true}).click();
+    await panel.getByRole("radio", {name: "Постоянная"}).waitFor();
+    const radios = panel.getByRole("radio");
+    assert.equal(await radios.count(), 7);
+    assert.ok(await radios.evaluateAll((items) => items.every((el) =>
+      el.offsetHeight <= 24 && el.innerText.trim() && !el.querySelector("svg, img, [aria-hidden=true]"),
+    )));
+    for (const width of [1280, 369]) {
+      await page.setViewportSize({width, height: 640});
+      await page.waitForFunction(() => document.querySelector(".session-model-picker").offsetWidth < innerWidth);
+      await panel.screenshot({path: path.join(shots, "effort-" + width + ".png"), animations: "disabled"});
+      const positions = await radios.evaluateAll((items) => items.map((el) => ({
+        y: el.offsetTop,
+        fits: el.lastElementChild.scrollWidth <= el.lastElementChild.clientWidth &&
+          el.getBoundingClientRect().right <= innerWidth,
+      })));
+      assert.ok(positions.every((p) => p.fits), JSON.stringify(positions));
+      if (width === 1280) assert.equal(new Set(positions.map((p) => p.y)).size, 1);
+    }
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({width: 1280, height: 820});
+    await post(preview.url, "settings/set", {patch: {uiLanguage: "en"}});
+    await page.reload();
+    await model.click();
+    await level("Persistent").waitFor();
     await page.screenshot({ path: path.join(shots, "codex.png"), animations: "disabled" });
     await picker.fill("gpt-5.6 terra");
     await option("GPT-5.6 Terra").click();
@@ -169,6 +212,7 @@ else require("node:readline").createInterface({input: process.stdin}).on("line",
     await option("GPT-6.1 Terra").click();
     assert.deepEqual(await effort.getByRole("radio").allTextContents(), ["Low", "Med", "High", "XHigh", "Ultra"]);
     await fast.click();
+    assert.equal(await fast.getAttribute("aria-pressed"), "true");
     await level("Ultra").click();
     await picker.waitFor({ state: "hidden" });
     await codexChat.composer.fill("Check Codex model options");
@@ -189,6 +233,7 @@ else require("node:readline").createInterface({input: process.stdin}).on("line",
     });
     await checkColdCatalog("claude", "Fable 5.2");
     await model.click();
+    await panel.getByText("Claude Code", { exact: true }).waitFor();
     await option("More models (1)").waitFor();
     assert.equal(await option("Opus Plan").count(), 0);
     assert.equal(await option("update-required").count(), 0);

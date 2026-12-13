@@ -1119,6 +1119,7 @@ export function NativeChatView({
             }}
             modelCatalog={catalog}
             loadingModels={loadingModels}
+            onRefreshModels={modelQuery.refetch}
             supportedEfforts={controls.efforts}
             tiers={controls.tiers}
             serviceTier={serviceTier}
@@ -1211,18 +1212,6 @@ export function NativeChatView({
                 });
               }
             }}
-            onAttachDiff={canAttachDiff ? attachCurrentDiff : undefined}
-            onAttachComments={
-              feedback.trim()
-                ? () =>
-                    addAttachment({
-                      kind: "review_comments",
-                      label: msg("Review comments"),
-                      content: feedback,
-                    })
-                : undefined
-            }
-            commentCount={commentCount}
             queued={queued}
             queuePaused={currentThread?.queuePaused}
             queuePauseReason={currentThread?.queuePauseReason}

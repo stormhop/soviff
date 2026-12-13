@@ -34,7 +34,7 @@ export function NativeChatQuestionOption({
 
     <div
       className={cn(
-        'rounded-[10px] outline-offset-2 outline-foreground/45 transition-colors has-[>button:focus-visible]:outline-2 has-[>button:focus-visible]:outline-solid',
+        'rounded-lg outline-offset-2 outline-foreground/45 transition-colors has-[>button:focus-visible]:outline-2 has-[>button:focus-visible]:outline-solid',
         selected
           ? 'bg-accent text-accent-foreground ring-[1.5px] ring-inset ring-foreground/45'
           : 'bg-foreground/5 text-foreground has-[>button:hover]:bg-foreground/8'
@@ -61,7 +61,7 @@ export function NativeChatQuestionOption({
           }
         }}
         aria-pressed={selected}
-        className="flex w-full items-start gap-2.5 rounded-[10px] px-3 py-2.5 text-left focus-visible:outline-none disabled:pointer-events-none"
+        className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left focus-visible:outline-none disabled:pointer-events-none"
       >
         <span
           className={cn(

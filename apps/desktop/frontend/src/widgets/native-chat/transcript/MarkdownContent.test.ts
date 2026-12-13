@@ -33,7 +33,7 @@ describe("MarkdownContent", () => {
     expect(html).toContain("<li>First item</li>");
     expect(html).toContain('role="checkbox"');
     expect(html).toContain("<blockquote>");
-    expect(html).toContain('<code>inline()</code>');
+    expect(html).toContain('<code class="whitespace-nowrap">inline()</code>');
     expect(html).toContain('href="https://soviff.dev"');
     expect(html).toContain('target="_blank"');
     expect(html).toContain('class="native-chat-table-scroll scrollbar-sleek overflow-x-auto overflow-y-hidden"');
@@ -43,6 +43,14 @@ describe("MarkdownContent", () => {
     expect(html).toContain('data-lang="go"');
     expect(html).toContain('aria-label="Copy code"');
     expect(html).toContain("func main() {}");
+  });
+
+  it("keeps a short shortcut on one line and lets long commands wrap", () => {
+    const html = renderToStaticMarkup(
+      createElement(MarkdownContent, { text: "Press `⌘ F` to find `git diff --stat HEAD`." }),
+    );
+    expect(html).toContain('<code class="whitespace-nowrap">⌘ F</code>');
+    expect(html).toContain("<code>git diff --stat HEAD</code>");
   });
 
   it("preserves local file URLs with a line reference", () => {
