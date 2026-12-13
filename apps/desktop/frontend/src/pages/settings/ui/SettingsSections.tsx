@@ -1,6 +1,6 @@
 import { msg } from "../../../shared/i18n/use-translate";
 import { UsageStatsPane } from "./stats/UsageStatsPane";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 import { AgentConnections } from "./AgentConnections";
 import { MCPServers } from "./PolicyEditors";
@@ -29,18 +29,32 @@ import {
   SquareTerminal,
   TextCursorInput,
   UserCog,
+  Monitor,
+  PanelLeft,
+  Wrench,
+  ChevronRight,
+  FileText,
+  Workflow,
+  ListFilter,
 } from "lucide-react";
+import { Hint } from "../../../shared/ui/Hint";
 import { Button } from "../../../shared/ui/button";
 import { Input } from "../../../shared/ui/input";
 import {
   formatShortcut,
   getCommandShortcut,
-  readCommandContext,
   registerFocusHandler,
 } from "../../../shared/commands";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
-import type { ShellColumn } from "../../../widgets/app-shell/ui/AppShell";
+import { Dialog, DialogContent, DialogTitle } from "../../../shared/ui/dialog";
+import { SelectField } from "../../../shared/ui/select";
+import {
+  agentKind,
+  providerDisplayName,
+} from "../../../entities/provider/model/types";
+import { AgentIcon } from "../../../shared/ui/agent-icon";
+import { changedNames } from "./setting-defaults";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import {
   sections,
@@ -59,6 +73,7 @@ import "./settings.css";
 
 const sectionIcons = {
   agents: Bot,
+  maintenance: Wrench,
   "mcp-servers": Plug,
   accounts: UserCog,
   orchestration: Network,
@@ -95,11 +110,52 @@ function MatchLabel({ name, query }: { name: string; query: string }) {
 }
 
 type SettingsProps = ComponentProps<typeof AgentConnections> & {
-  active: boolean;
   initialTab: SettingsTab;
   onBack: () => void;
 };
-export function useSettingsColumns(props: SettingsProps): ShellColumn[] {
+const projectPanels = [
+  ["project", "General", FolderGit2],
+  ["worktrees", "Worktrees", GitBranch],
+  ["scripts", "Setup and archive", Workflow],
+  ["files", "Project files", FileText],
+] as const;
+
+export function projectPanel(target?: string) {
+  if (!target) return "project";
+  if (
+    [
+      "worktrees",
+      "default-worktree-base",
+      "project-branch-prefix",
+      "refresh-local-base",
+      "worktree-location",
+      "worktree-shared-paths",
+    ].includes(target)
+  )
+    return "worktrees";
+  if (
+    [
+      "scripts",
+      "setup-script",
+      "archive-script",
+      "when-to-run-setup",
+      "command-source",
+      "agent-startup",
+      "shared-setup-trust",
+      "sparse-checkout-presets",
+    ].includes(target)
+  )
+    return "scripts";
+  if (
+    ["files", "soviff-yaml", "mcp-configs", "instruction-files"].includes(
+      target,
+    )
+  )
+    return "files";
+  return "project";
+}
+
+export function SettingsSections(props: SettingsProps) {
   const projects = useProjectsStore((state) => state.byId);
   const ids = useProjectsStore((state) => state.ids);
   const currentProjectId = ids.find((id) => projects[id].path === props.repo);
@@ -111,9 +167,13 @@ export function useSettingsColumns(props: SettingsProps): ShellColumn[] {
     instructions: currentProjectId ? `repo-${currentProjectId}` : "mcp-servers",
   };
   const route = useRouterStore((state) => state.route);
-  const routeTarget = route.screen === "settings" ? route.target : undefined;
+  const routeTarget =
+    route.screen === "settings"
+      ? (route.target ??
+        (props.initialTab === "instructions" ? "instruction-files" : undefined))
+      : undefined;
   const target =
-    routeTarget === "delete-agent-history-with-workspace"
+    routeTarget === "save-summary-as-png" ? "share-png" : routeTarget === "delete-agent-history-with-workspace"
       ? "delete-chats-with-deleted-workspaces"
       : routeTarget;
   const requestedTab = legacy[props.initialTab] || props.initialTab;
@@ -125,8 +185,9 @@ export function useSettingsColumns(props: SettingsProps): ShellColumn[] {
     inputSettings?.[3].split("|").some((name) => rowId(name) === target)
   )
     tab = "input";
+  if (tab === "agents" && target === "keep-computer-awake") tab = "general";
   if (tab === "agents" && target === "agent-session-search")
-    tab = "general";
+    tab = "maintenance";
   if (tab === "agents" && target === "generated-chat-titles") tab = "chat-ui";
   if (tab === "agents" && target === "share-codex-history-across-accounts")
     tab = "accounts";
@@ -134,25 +195,70 @@ export function useSettingsColumns(props: SettingsProps): ShellColumn[] {
     tab = "workspace-cleanup";
   if (tab === "terminal" && target === "ask-before-closing-running-terminals")
     tab = "general";
+  if (
+    tab === "general" &&
+    (target === "rebuild-search-index" ||
+      target === "export-diagnostics" ||
+      target === "agent-session-search")
+  )
+    tab = "maintenance";
+  if (
+    tab === "general" &&
+    (target === "workspace-directory" || target === "default-new-worktree-name")
+  )
+    tab = "workspace-cleanup";
+  if (tab === "appearance" && target === "interface-language") tab = "general";
   const project = tab.startsWith("repo-") ? projects[tab.slice(5)] : undefined;
+  const panel = projectPanel(target);
+  const [modified, setModified] = useState(false);
+  const [showNav, setShowNav] = useState(false);
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState(0);
+  const [selection, setSelected] = useState(0);
   const searchId = useId();
   const searchInput = useRef<HTMLInputElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const previousTarget = useRef<string | undefined>(undefined);
-  const shortcutOverrides = useSettingsStore(
-    (s) => s.settings.shortcutOverrides,
-  );
+  const settings = useSettingsStore((s) => s.settings);
+  const { shortcutOverrides } = settings;
   const searchShortcut =
     "search-settings" in shortcutOverrides
       ? shortcutOverrides["search-settings"][0]
       : getCommandShortcut("search-settings");
-  const onboarding = useSettingsStore((s) => s.settings.onboarding);
-  const completedSteps =
-    (onboarding?.completed.filter((step) => step >= 0 && step < 4).length ??
-      0) + Number(ids.length > 0);
-  const showChecklist = completedSteps < 5 || tab === "onboarding";
+  const changed = changedNames(settings);
+  const provider =
+    tab === "agents" || tab === "accounts"
+      ? props.providers.find((p) =>
+          props.providerId
+            ? p.id === props.providerId
+            : target &&
+              (p.id === target ||
+                agentKind(p) === target ||
+                [
+                  p.name + " permissions",
+                  p.name + " command",
+                  p.name + " arguments",
+                  "Enable " + p.name,
+                ].some((n) => rowId(n) === target) ||
+                (tab === "accounts" &&
+                  (target === agentKind(p) + "-rate-limits" ||
+                    (p.kind === "codex" &&
+                      target === "share-codex-history-across-accounts") ||
+                    (p.kind === "claude" && target === "poll-claude-usage")))),
+        )
+      : undefined;
+  const kind = provider && agentKind(provider);
+  const accountProvider =
+    kind && ["codex", "claude", "antigravity"].includes(kind)
+      ? kind
+      : undefined;
+  const activeTab =
+    tab === "accounts"
+      ? "agents"
+      : tab === "quick-commands"
+        ? "terminal"
+        : tab === "onboarding"
+          ? "maintenance"
+          : tab;
   const agentRows = props.providers.flatMap((p) => [
     "Enable " + p.name,
     p.name + " permissions",
@@ -172,12 +278,46 @@ export function useSettingsColumns(props: SettingsProps): ShellColumn[] {
       projectRows,
     ]),
   ];
-  const nav = searchSettings(items, "");
-  const isSearching = query.trim() !== "";
-  const matches = isSearching
-    ? rankSettingsResults(items, query, descriptions)
-    : [];
-  const results = matches.slice(0, 40);
+  const nav = searchSettings(
+    sections.filter((item) => item[0] !== "More"),
+    "",
+  );
+  const isSearching = modified || query.trim() !== "";
+  const projectChanges = project
+    ? [
+        project.branchPrefix && "Project branch prefix",
+        project.keepLocalMainUpToDate != null && "Refresh local base",
+        project.worktreeBasePath && "Worktree location",
+      ]
+        .filter(Boolean)
+        .join("|")
+    : "";
+  const modifiedSections: readonly Section[] = project
+    ? [["Projects", tab, project.displayName, projectChanges]]
+    : sections;
+  const matches = modified
+    ? modifiedSections.flatMap(([, id, title, names]) =>
+        names
+          .split("|")
+          .filter(
+            (name) =>
+              name &&
+              (project || changed.has(name)) &&
+              (name + " " + msg(name) + " " + msg(title))
+                .toLowerCase()
+                .includes(query.trim().toLowerCase()) &&
+              !(id === "appearance" && name === "Dark theme"),
+          )
+          .map((name) => ({
+            id,
+            title: msg(name),
+            subtitle: project ? title : msg(title),
+            target: rowId(name),
+          })),
+      )
+    : rankSettingsResults(items, query, descriptions);
+  const results = modified ? matches : matches.slice(0, 40);
+  const selected = Math.min(selection, Math.max(0, results.length - 1));
   const activeResult = results[selected];
   const optionId = (index: number) => searchId + "-" + index;
   function changeQuery(value: string) {
@@ -186,27 +326,37 @@ export function useSettingsColumns(props: SettingsProps): ShellColumn[] {
   }
   const section = items.find((item) => item[1] === tab);
   function open(id: SettingsTab, target?: string) {
+    setShowNav(false);
     useRouterStore
       .getState()
       .navigate({ screen: "settings", settingsSection: id, target });
   }
-  useEffect(() => {
-    if (!props.active || !target) return;
-    const root = content.current;
-    if (!root) return;
+  const attachContent = useCallback((root: HTMLDivElement | null) => {
+    content.current = root;
+    if (
+      !root ||
+      !target ||
+      target === kind ||
+      projectPanels.some(([id]) => id === target)
+    )
+      return;
     let frame = 0;
+    let highlighted: HTMLElement | undefined;
     const reveal = () => {
-      const element = document.getElementById(
-        tab === "general" && target === "agent-session-search"
-          ? "rebuild-search-index"
-          : target,
-      );
+      const id =
+        target === "agent-session-search" ? "rebuild-search-index" : target;
+      const element = root.querySelector<HTMLElement>("#" + CSS.escape(id));
       if (!element || !root.contains(element)) return;
+      highlighted = element;
+      element.classList.add("setting-revealed");
       const details = element.closest("details");
       if (details) details.open = true;
-      frame = requestAnimationFrame(() =>
-        element.scrollIntoView({ block: "center" }),
-      );
+      frame = requestAnimationFrame(() => {
+        const viewport = root.parentElement?.getBoundingClientRect();
+        const rect = element.getBoundingClientRect();
+        if (viewport && rect.top >= viewport.top && rect.bottom <= viewport.bottom) return;
+        element.scrollIntoView({ block: "center" });
+      });
       observer.disconnect();
     };
     const observer = new MutationObserver(reveal);
@@ -214,45 +364,23 @@ export function useSettingsColumns(props: SettingsProps): ShellColumn[] {
     reveal();
     return () => {
       observer.disconnect();
+      content.current = null;
+      highlighted?.classList.remove("setting-revealed");
       cancelAnimationFrame(frame);
     };
-  }, [props.active, target, tab, project?.id]);
-  useEffect(() => {
-    if (!props.active) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.key !== "Escape" ||
-        e.defaultPrevented ||
-        readCommandContext().dialogOpen
-      )
-        return;
-      if (
-        e.target !== searchInput.current &&
-        e.target instanceof HTMLElement &&
-        e.target.closest("input, textarea, select, [contenteditable=true]")
-      )
-        return;
-      props.onBack();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [props.active, props.onBack]);
+  }, [target, kind]);
 
   useEffect(() => {
-    if (!props.active) return;
     return registerFocusHandler("settings-search", () => {
+      if (window.innerWidth <= 680) setShowNav(true);
       searchInput.current?.focus();
       searchInput.current?.select();
     });
-  }, [props.active]);
+  }, []);
 
   const navRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
-    if (!props.active) {
-      changeQuery("");
-      previousTarget.current = undefined;
-      return;
-    }
+    if (showNav) searchInput.current?.focus();
     if (isSearching) return;
     const nav = navRef.current;
     const active = nav?.querySelector("[aria-current=page]");
@@ -261,16 +389,15 @@ export function useSettingsColumns(props: SettingsProps): ShellColumn[] {
     const item = active.getBoundingClientRect();
     if (item.top < bounds.top || item.bottom > bounds.bottom)
       active.scrollIntoView({ block: "center" });
-  }, [props.active, tab, isSearching, ids.length]);
+  }, [tab, isSearching, ids.length, showNav]);
 
   useEffect(() => {
-    if (!props.active) return;
     if (!target && previousTarget.current)
       content.current?.parentElement?.scrollTo(0, 0);
     previousTarget.current = target;
-  }, [props.active, target]);
+  }, [target]);
 
-  function renderIcon(id: SettingsTab, className = "size-4 shrink-0") {
+  function renderIcon(id: SettingsTab, className = "size-3.5 shrink-0") {
     const repo = id.startsWith("repo-") ? projects[id.slice(5)] : undefined;
     if (repo)
       return (
@@ -282,255 +409,435 @@ export function useSettingsColumns(props: SettingsProps): ShellColumn[] {
     return <Icon className={className} />;
   }
 
-  const navCol: ShellColumn = {
-    id: "settings-nav",
-    kind: "side",
-    width: 280,
-    toolbar: null,
-    body: (
-      <aside className="set-nav flex min-h-0 flex-1 flex-col bg-worktree-sidebar">
-        <div className="flex h-12 shrink-0 items-center border-b border-worktree-sidebar-divider px-3">
+  const title = provider
+    ? providerDisplayName(provider.name)
+    : project
+      ? msg(projectPanels.find(([key]) => key === panel)![1])
+      : msg(section?.[2] || "Project unavailable");
+  const clear = () => {
+    changeQuery("");
+    setModified(false);
+  };
+  function navButton(
+    id: SettingsTab,
+    name: string,
+    current: boolean,
+    icon: React.ReactNode,
+    anchor?: string,
+  ) {
+    return (
+      <button
+        key={anchor || id}
+        type="button"
+        className="settings-nav-item"
+        data-settings-section={id}
+        aria-current={current ? "page" : undefined}
+        onClick={() => {
+          clear();
+          open(id, anchor);
+        }}
+      >
+        {icon}
+        <span className="min-w-0">{name}</span>
+      </button>
+    );
+  }
+  const navigation = (
+    <aside className="set-nav flex min-h-0 flex-1 flex-col bg-worktree-sidebar">
+      <div className="flex h-[46px] shrink-0 items-center justify-between px-4">
+        <Button
+          className="settings-nav-toggle"
+          size="icon-sm"
+          variant="ghost"
+          aria-label={msg("Back")}
+          onClick={() => setShowNav(false)}
+        >
+          <ArrowLeft />
+        </Button>
+        <DialogTitle className="text-base font-semibold">
+          {msg("Settings")}
+        </DialogTitle>
+        <Hint label={msg("Show modified settings")}>
           <Button
-            variant="ghost"
-            size="sm"
-            className="w-full justify-start gap-2 text-[13px] text-muted-foreground"
-            onClick={props.onBack}
+            size="icon-xs"
+            variant={modified ? "secondary" : "ghost"}
+            aria-label={msg("Show modified settings")}
+            aria-pressed={modified}
+            onClick={() => {
+              setModified(!modified);
+              setSelected(0);
+            }}
           >
-            <ArrowLeft className="size-4" />{msg("Back to app")}</Button>
-        </div>
-        <div className="border-b border-worktree-sidebar-divider px-3 py-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              ref={searchInput}
-              className="bg-background/60 pl-9 pr-14 text-[13px]"
-              role="combobox"
-              aria-expanded={isSearching && results.length > 0}
-              aria-autocomplete="list"
-              aria-controls={results.length ? searchId : undefined}
-              aria-activedescendant={
-                activeResult ? optionId(selected) : undefined
+            <ListFilter />
+          </Button>
+        </Hint>
+      </div>
+      <div className="px-3 pb-2 space-y-2">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            ref={searchInput}
+            className="h-7 bg-card pl-8 pr-10 text-ui"
+            role="combobox"
+            aria-expanded={isSearching && results.length > 0}
+            aria-autocomplete="list"
+            aria-controls={results.length ? searchId : undefined}
+            aria-activedescendant={
+              activeResult ? optionId(selected) : undefined
+            }
+            placeholder={msg("Search settings")}
+            aria-label={msg("Search settings")}
+            value={query}
+            onChange={(e) => changeQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Escape" && query !== "") {
+                e.preventDefault();
+                changeQuery("");
               }
-              placeholder={msg("Search settings")}
-              aria-label={msg("Search settings")}
-              value={query}
-              onChange={(e) => changeQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
-                if (e.key === "Escape" && query !== "") {
-                  e.preventDefault();
-                  changeQuery("");
-                }
-                if (!results.length) return;
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                  e.preventDefault();
-                  const next =
-                    (selected +
-                      (e.key === "ArrowDown" ? 1 : -1) +
-                      results.length) %
-                    results.length;
-                  setSelected(next);
-                  document
-                    .getElementById(optionId(next))
-                    ?.scrollIntoView({ block: "nearest" });
-                }
-                if (e.key === "Enter" && activeResult) {
-                  e.preventDefault();
-                  open(activeResult.id, activeResult.target);
-                }
+              if (!results.length) return;
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                const next =
+                  (selected +
+                    (e.key === "ArrowDown" ? 1 : -1) +
+                    results.length) %
+                  results.length;
+                setSelected(next);
+                document
+                  .getElementById(optionId(next))
+                  ?.scrollIntoView({ block: "nearest" });
+              }
+              if (e.key === "Enter" && activeResult) {
+                e.preventDefault();
+                open(activeResult.id, activeResult.target);
+              }
+            }}
+          />
+          {query ? (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="absolute right-1.5 top-1/2 -translate-y-1/2"
+              aria-label={msg("Clear search")}
+              onClick={() => {
+                changeQuery("");
+                searchInput.current?.focus();
               }}
-            />
-            {query ? (
+            >
+              <X />
+            </Button>
+          ) : searchShortcut?.length ? (
+            <kbd className="settings-search-hint pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+              {formatShortcut(searchShortcut)}
+            </kbd>
+          ) : null}
+        </div>
+        <SelectField
+          aria-label={msg("Settings scope")}
+          className="w-full min-w-0"
+          size="sm"
+          value={project ? project.id : ""}
+          onValueChange={(id) => {
+            clear();
+            open(
+              id ? `repo-${id}` : "general",
+              id && project ? panel : undefined,
+            );
+          }}
+          options={[
+            {
+              value: "",
+              label: (
+                <span className="flex items-center gap-2">
+                  <Monitor className="size-4" />
+                  {msg("Application")}
+                </span>
+              ),
+            },
+            ...ids.map((id) => ({
+              value: id,
+              label: (
+                <span className="flex min-w-0 items-center gap-2">
+                  <ProjectBadge project={projects[id]} />
+                  <span className="truncate">{projects[id].displayName}</span>
+                </span>
+              ),
+            })),
+          ]}
+        />
+      </div>
+      {modified && (
+        <div className="px-4 py-1 text-xs text-muted-foreground">
+          {msg("Modified settings")}
+        </div>
+      )}
+      {isSearching ? (
+        <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pt-2 pb-4">
+          {results.length > 0 ? (
+            <div
+              id={searchId}
+              role="listbox"
+              aria-label={msg("Settings search results")}
+              className="settings-results space-y-0.5"
+            >
+              {results.map((result, index) => (
+                <button
+                  key={result.id + ":" + (result.target || result.title)}
+                  id={optionId(index)}
+                  type="button"
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={selected === index}
+                  className={`flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-1 text-left outline-none transition-colors duration-150 ${selected === index ? "bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/25" : "hover:bg-worktree-sidebar-accent/60"}`}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setSelected(index);
+                    open(result.id, result.target);
+                  }}
+                >
+                  {renderIcon(
+                    result.id,
+                    "size-4 shrink-0 text-muted-foreground",
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block wrap-break-word text-ui leading-[18px]">
+                      <MatchLabel name={result.title} query={query} />
+                    </span>
+                    <span className="block wrap-break-word text-xs text-muted-foreground">
+                      {result.subtitle}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p
+              role="status"
+              className="px-3 py-6 text-center text-xs text-muted-foreground"
+            >
+              {modified && !query ? (
+                msg("No modified settings")
+              ) : (
+                <>
+                  {msg("No settings match “")}
+                  {query.trim()}
+                  {msg("”")}
+                </>
+              )}
+            </p>
+          )}
+          {matches.length > results.length && (
+            <p className="px-3 pt-3 text-xs text-muted-foreground">
+              {matches.length - results.length}
+              {msg(" more · keep typing to narrow")}
+            </p>
+          )}
+        </div>
+      ) : (
+        <>
+          <nav
+            ref={navRef}
+            aria-label={msg("Settings")}
+            className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pb-3"
+          >
+            {project ? (
+              <>
+                <p>{msg("Project")}</p>
+                {projectPanels.map(([id, name, Icon]) =>
+                  navButton(tab, msg(name), panel === id, <Icon />, id),
+                )}
+              </>
+            ) : (
+              Array.from(new Set(nav.map((item) => item.group))).map(
+                (group) => (
+                  <div key={group}>
+                    <p>{group}</p>
+                    {nav
+                      .filter((entry) => entry.group === group)
+                      .map(({ id, title }) =>
+                        navButton(id, title, activeTab === id, renderIcon(id)),
+                      )}
+                  </div>
+                ),
+              )
+            )}
+          </nav>
+        </>
+      )}
+      <div className="mx-3 shrink-0 border-t border-border py-2">
+        {isSearching ? (
+          <button className="settings-nav-item" onClick={clear}>
+            <ArrowLeft />
+            {msg("All sections")}
+          </button>
+        ) : project ? (
+          navButton("general", msg("Application"), false, <ArrowLeft />)
+        ) : (
+          navButton(
+            "stats",
+            msg("Stats & Usage"),
+            tab === "stats",
+            <BarChart3 />,
+          )
+        )}
+      </div>
+    </aside>
+  );
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) props.onBack();
+      }}
+    >
+      <DialogContent
+        size="flush"
+        showCloseButton={false}
+        aria-label={msg("Settings")}
+        aria-describedby={undefined}
+        className="settings-dialog"
+        overlayClassName="settings-scrim"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault();
+          content.current?.focus({ preventScroll: true });
+        }}
+        onEscapeKeyDown={(e) => {
+          if (showNav) {
+            e.preventDefault();
+            setShowNav(false);
+          } else if (isSearching) {
+            e.preventDefault();
+            clear();
+          } else if (
+            e.target instanceof HTMLElement &&
+            e.target.closest(
+              '[data-settings-draft="true"],[contenteditable=true]',
+            )
+          )
+            e.preventDefault();
+          else if (provider || tab === "accounts") {
+            e.preventDefault();
+            open("agents");
+          }
+        }}
+      >
+        <div className="settings-layout" data-nav-open={showNav}>
+          {navigation}
+          <div className="flex min-h-0 min-w-0 flex-col">
+            <header className="settings-header">
+              <Button
+                className="settings-nav-toggle"
+                size="icon-sm"
+                variant="ghost"
+                aria-label={msg("Settings sections")}
+                onClick={() => setShowNav(!showNav)}
+              >
+                <PanelLeft />
+              </Button>
+              {provider || tab === "accounts" ? (
+                <>
+                  <button
+                    className="inline-flex items-center gap-2"
+                    onClick={() => {
+                      clear();
+                      open("agents");
+                    }}
+                  >
+                    <ArrowLeft className="size-4" />
+                    {msg("Providers")}
+                  </button>
+                  <ChevronRight className="size-3" />
+                  {title}
+                </>
+              ) : project ? (
+                <span className="truncate">{project.displayName}</span>
+              ) : tab === "stats" ? (
+                msg("Application")
+              ) : (
+                msg(
+                  sections.find(([, id]) => id === activeTab)?.[0] ||
+                    "Settings",
+                )
+              )}
+              <span className="flex-1" />
+              <kbd>esc</kbd>
               <Button
                 variant="ghost"
-                size="icon-xs"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2"
-                aria-label={msg("Clear search")}
-                onClick={() => {
-                  changeQuery("");
-                  searchInput.current?.focus();
-                }}
+                size="icon-sm"
+                aria-label={msg("Close settings")}
+                onClick={props.onBack}
               >
                 <X />
               </Button>
-            ) : searchShortcut?.length ? (
-              <kbd className="settings-search-hint pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
-                {formatShortcut(searchShortcut)}
-              </kbd>
-            ) : null}
-          </div>
-        </div>
-        {isSearching ? (
-          <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 pt-2 pb-4">
-            {results.length > 0 ? (
-              <div
-                id={searchId}
-                role="listbox"
-                aria-label={msg("Settings search results")}
-                className="space-y-0.5"
-              >
-                {results.map((result, index) => (
-                  <button
-                    key={result.id + ":" + result.title}
-                    id={optionId(index)}
-                    type="button"
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={selected === index}
-                    className={`flex min-h-10 w-full items-center gap-2 rounded-lg px-3 py-1 text-left outline-none transition-colors duration-150 ${selected === index ? "bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/25" : "hover:bg-worktree-sidebar-accent/60"}`}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => {
-                      setSelected(index);
-                      open(result.id, result.target);
-                    }}
-                  >
-                    {renderIcon(
-                      result.id,
-                      "size-4 shrink-0 text-muted-foreground",
-                    )}
-                    <span className="min-w-0 flex-1">
-                      <span className="block wrap-break-word text-[13px] leading-[18px]">
-                        <MatchLabel name={result.title} query={query} />
-                      </span>
-                      <span className="block wrap-break-word text-xs text-muted-foreground">
-                        {result.subtitle}
-                      </span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p
-                role="status"
-                className="px-3 py-6 text-center text-xs text-muted-foreground"
-              >{msg("No settings match “")}{query.trim()}”
-              </p>
-            )}
-            {matches.length > results.length && (
-              <p className="px-3 pt-3 text-xs text-muted-foreground">
-                {matches.length - results.length}{msg(" more · keep typing to narrow")}</p>
-            )}
-          </div>
-        ) : (
-          <>
-            {showChecklist && (
-              <div className="border-b border-worktree-sidebar-divider px-3 py-3">
-                <button
-                  type="button"
-                  aria-current={tab === "onboarding" ? "page" : undefined}
-                  aria-description={msg("{{v0}} of 5 complete", { v0: completedSteps })}
-                  className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-medium focus-visible:ring-[3px] focus-visible:ring-worktree-sidebar-ring/50 ${tab === "onboarding" ? "bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground" : "text-worktree-sidebar-foreground/60 hover:bg-worktree-sidebar-accent/60 hover:text-worktree-sidebar-foreground"}`}
-                  onClick={() => open("onboarding")}
-                >
-                  <span
-                    className="settings-progress size-4 rounded-full"
-                    aria-hidden="true"
-                    style={{
-                      background: `conic-gradient(currentColor ${completedSteps * 20}%, var(--border) 0)`,
-                    }}
-                  />{msg("Onboarding checklist")}</button>
-              </div>
-            )}
-            <nav
-              ref={navRef}
-              aria-label={msg("Settings")}
-              className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-3 py-4"
-            >
-              <div className="space-y-5">
-                {Array.from(
-                  new Set([...nav.map((item) => item.group), msg("Projects")]),
-                ).map((group) => (
-                  <div key={group} className="space-y-2">
-                    <p className="px-3 text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-                      {group}
-                    </p>
-                    <div className="space-y-1">
-                      {nav
-                        .filter(
-                          (item) =>
-                            item.group === group && item.id !== "onboarding",
-                        )
-                        .map(({ id, title }) => (
-                          <button
-                            key={id}
-                            type="button"
-                            data-settings-section={id}
-                            aria-current={tab === id ? "page" : undefined}
-                            className={`flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-[13px] outline-none transition-colors duration-150 focus-visible:ring-[3px] focus-visible:ring-worktree-sidebar-ring/50 ${tab === id ? "bg-worktree-sidebar-accent font-medium text-worktree-sidebar-accent-foreground ring-1 ring-worktree-sidebar-ring/25" : "text-worktree-sidebar-foreground/60 hover:bg-worktree-sidebar-accent/60 hover:text-worktree-sidebar-foreground"}`}
-                            onClick={() => open(id)}
-                          >
-                            {renderIcon(id)}
-                            <span className="truncate">{title}</span>
-                          </button>
-                        ))}
-                      {group === msg("Projects") && ids.length === 0 && (
-                        <span className="block px-3 text-xs text-muted-foreground">{msg("No projects added yet.")}</span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </nav>
-          </>
-        )}
-      </aside>
-    ),
-  };
-
-  const title = project?.displayName ?? msg(section?.[2] || "Project unavailable");
-  const mainCol: ShellColumn = {
-    id: "settings-main",
-    kind: "main",
-    toolbar: null,
-    body: (
-      <>
-        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border bg-background px-5 text-sm">
-          <nav
-            aria-label={msg("Settings breadcrumb")}
-            className="flex min-w-0 flex-1 items-center gap-2"
-          >
-            <span className="text-muted-foreground">{msg("Settings")}</span>
-            <span aria-hidden="true" className="text-muted-foreground">
-              /
-            </span>
-            <span aria-current="page" className="truncate">
-              {title}
-            </span>
-          </nav>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={msg("Close settings")}
-            onClick={props.onBack}
-          >
-            <X className="size-4" />
-          </Button>
-        </header>
-        <div
-          key={tab}
-          className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek bg-background [scrollbar-gutter:stable]"
-        >
-          <div
-            ref={content}
-            className="set-inner mx-auto w-full max-w-[784px] px-8 pt-6 pb-24 select-text"
-          >
-            <header className="mb-6 space-y-2 border-b border-border/60 pb-5">
-              <h1 className="text-2xl font-semibold leading-tight">{title}</h1>
-              <p className="text-sm leading-6 text-muted-foreground">
-                {project ? project.path : msg(sectionDescriptions[tab] || "")}
-              </p>
             </header>
-            <GlobalSections key={tab} tab={tab} />
-            {tab === "stats" && <UsageStatsPane />}
-            {project && <ProjectSettings project={project} />}
-            {tab === "agents" && (
-              <AgentConnections {...props} target={target} />
-            )}
-            {tab === "mcp-servers" && <MCPServers />}
+            <div
+              key={tab + panel + (provider?.id || "")}
+              className="settings-scroll min-h-0 flex-1 overflow-y-auto scrollbar-sleek"
+            >
+              <div
+                ref={attachContent}
+                tabIndex={-1}
+                className="set-inner w-full select-text outline-none"
+              >
+                {tab !== "stats" && (
+                  <header className="mb-5 space-y-1">
+                    <h1 className="flex items-center gap-2 font-semibold">
+                      {provider && (
+                        <span aria-hidden="true">
+                          <AgentIcon agent={provider.id} className="size-6" />
+                        </span>
+                      )}
+                      {title}
+                    </h1>
+                    {!provider && (
+                      <p className="text-sm text-muted-foreground wrap-anywhere">
+                        {project
+                          ? project.path
+                          : msg(sectionDescriptions[tab] || "")}
+                      </p>
+                    )}
+                  </header>
+                )}
+                {project && <ProjectSettings project={project} panel={panel} />}
+                {tab === "stats" && <UsageStatsPane />}
+                {tab === "mcp-servers" && <MCPServers target={target} />}
+                {tab === "agents" || tab === "accounts" ? (
+                  <>
+                    {(accountProvider || (tab === "accounts" && !provider)) && (
+                      <GlobalSections
+                        tab="accounts"
+                        provider={accountProvider}
+                      />
+                    )}
+                    {(tab === "agents" || provider) && (
+                      <AgentConnections
+                        key={provider?.id || "all"}
+                        {...props}
+                        providerId={provider?.id || ""}
+                        target={target}
+                      />
+                    )}
+                  </>
+                ) : (
+                  !project && (
+                    <GlobalSections
+                      key={tab === "terminal" ? target : tab}
+                      tab={activeTab === "terminal" ? "terminal" : tab}
+                      target={
+                        tab === "quick-commands"
+                          ? target || "quick-commands"
+                          : target
+                      }
+                    />
+                  )
+                )}
+              </div>
+            </div>
           </div>
         </div>
-      </>
-    ),
-  };
-  return [navCol, mainCol];
+      </DialogContent>
+    </Dialog>
+  );
 }

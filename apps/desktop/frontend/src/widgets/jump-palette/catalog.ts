@@ -1,5 +1,4 @@
 import { msg } from "../../shared/i18n/use-translate";
-import { create } from "zustand";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useThreadsStore } from "../../entities/session/model/threads-store";
@@ -10,21 +9,8 @@ import {
   loadLayout,
   makeTab,
 } from "../../entities/workspace-layout/model/tabs-store";
-import type { Tab } from "../../entities/workspace-layout/model/layout";
 import { useRouterStore } from "../../shared/router/hash-router";
-import { api } from "../../shared/api/client";
 import type { Target } from "./ranking";
-export const useStoredTabs = create<{ tabs: Record<string, Tab[]> }>(() => ({
-  tabs: {},
-}));
-let preload: Promise<void> | undefined;
-export function preloadJump() {
-  return (preload ??= api<Record<string, Tab[]>>("workspace/tabs/list")
-    .then((tabs) => useStoredTabs.setState({ tabs }))
-    .catch(() => {
-      preload = undefined;
-    }));
-}
 const focusKey = "soviff.jump.workspaceFocus";
 function readFocus(): Record<string, number> {
   try {
@@ -44,10 +30,7 @@ export function catalog() {
   const times = readFocus();
   const projects = useProjectsStore.getState().byId;
   const workspaces = useWorkspacesStore.getState().byId;
-  const tabs = {
-    ...useStoredTabs.getState().tabs,
-    ...useTabsStore.getState().tabsByWorktree,
-  };
+  const tabs = useTabsStore.getState().tabsByWorktree;
   const threads = useThreadsStore.getState().threadsById;
   const route = useRouterStore.getState().route;
   const targets: Target[] = [];

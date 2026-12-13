@@ -296,6 +296,38 @@ describe("threads normalized event reducer", () => {
     expect(selectRepoThreads(state, "/repo/a")).toEqual([]);
   });
 
+  it("partitions a shared thread list without losing fresher events or sessions in other projects", () => {
+    let state = hydrateThreadListState(createInitialThreadsNormalizedState(), "/other", {
+      seq: 1,
+      threads: [makeThread({ id: "untouched", repo: "/other" })],
+    });
+    state = reduceThreadsEvent(state, {
+      seq: 9,
+      threadId: "newer",
+      type: "thread.created",
+      time: "2026-12-01T10:00:00Z",
+      data: makeThread({ id: "newer", status: "running" }),
+    });
+    state = hydrateThreadListState(state, ["/repo/a", "/repo/b", "/empty"], {
+      seq: 7,
+      threads: [
+        makeThread({ id: "newer", status: "idle" }),
+        makeThread({ id: "second", repo: "/repo/b" }),
+        makeThread({ id: "unknown", repo: "/ignore" }),
+      ],
+    });
+    expect(state.threadIdsByRepo).toEqual({
+      "/repo/a": ["newer"],
+      "/repo/b": ["second"],
+      "/empty": [],
+      "/other": ["untouched"],
+    });
+    expect(state.loadedRepos["/empty"]).toBe(true);
+    expect(state.threadsById.newer.status).toBe("running");
+    expect(state.threadsById.unknown).toBeUndefined();
+    expect(state.lastSeq).toBe(9);
+  });
+
   it("prunes stale deleted threads for the hydrated repo during list hydration", () => {
     let state = reduceThreadsEvent(createInitialThreadsNormalizedState(), {
       seq: 3,

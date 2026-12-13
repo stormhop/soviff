@@ -43,7 +43,7 @@ async function smoke() {
       assert.ok(response.ok(), await response.text());
       return response.json();
     }
-    await post("settings/set", { patch: { onboarding: { done: true } } });
+    await post("settings/set", { patch: { onboarding: { done: true }, uiLanguage: "en" } });
     const projects = [];
     for (const name of ["Atlas", "Notebook", "Workbench"]) {
       const repo = path.join(preview.dir, name);
@@ -57,10 +57,12 @@ async function smoke() {
     execFileSync(process.env.GO_BIN || "/usr/local/go/bin/go", ["build", "-o", bin, "./cmd/fakeagent"], {
       cwd: "apps/desktop",
     });
+    const scenario = path.join(preview.dir, "status.jsonl");
+    await fs.writeFile(scenario, '{"op":"sleep","ms":800}\n{"op":"text_delta","text":"Done"}\n');
     await post("agent/configure", {
       agent: {
         providers: [
-          { id: "fake", name: "Fake agent", kind: "fake", model: "fake-pro", binary: bin },
+          { id: "fake", name: "Fake agent", kind: "fake", model: "fake-pro", binary: bin, scenario },
           { id: "second-fake", name: "Second fake agent", kind: "fake", model: "fake-pro", binary: bin },
         ],
       },
@@ -162,9 +164,39 @@ async function smoke() {
     const primary = (await post("workspaces/list", {projectId:atlas.id})).find(w=>w.isMain);
     await page.goto(preview.url + "/#screen=workspaces&ws=" + primary.id);
     const side = page.getByRole("complementary", { name: "Workspace sidebar" });
+    await side.getByRole("button", { name: "Filter workspace visibility" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Workspace details" }).click();
     const card = (id) => side.locator('[data-card="' + id + '"]');
     const option = (name) => page.getByRole("menuitem", { name, exact: true });
     await card("retry").waitFor();
+    await card("palette").waitFor();
+    assert.doesNotMatch(await card("palette").innerText(), /\+214|−38/);
+    const session = thread => side.locator('[data-sidebar-chat="' + thread.id + '"]');
+    for (const [thread, state] of [
+      [openChats.palette[0], "working"],
+      [openChats.palette[1], "needs"],
+      [openChats.layout[0], "done"],
+      [openChats.child[0], "failed"],
+      [openChats.retry[0], "idle"],
+    ]) {
+      const badge = session(thread).locator('.session-agent-icon [data-agent-state="' + state + '"]');
+      await badge.waitFor();
+      assert.equal(await badge.evaluate(el => getComputedStyle(el).opacity), "1");
+      assert.equal(await session(thread).locator(".ws-chat-trailing .ws-dot").count(), 0);
+    }
+    const background = openChats.layout[0];
+    const location = page.url();
+    await post("thread/send", { id: background.id, repo: background.repo, provider: "fake", prompt: "Check layout" });
+    await session(background).locator('[data-agent-state="working"]').waitFor();
+    await session(background).locator('[data-agent-state="done"]').waitFor();
+    assert.equal(page.url(), location);
+    await session(background).hover();
+    await session(background).locator('[data-agent-state="done"]').waitFor();
+    await card("palette").hover();
+    const previewCard = page.locator(".ws-preview:visible").first();
+    await previewCard.locator("dt").filter({ hasText: "Folder" }).waitFor();
+    assert.equal(await previewCard.getByText("Changes", { exact: true }).count(), 0);
+    await page.mouse.move(0, 0);
     const atlasBadge = side.locator(".ws-project").filter({ hasText: "Atlas" }).getByText("WW", { exact: true });
     await atlasBadge.waitFor();
     await page.evaluate(() => document.fonts.ready);
@@ -230,6 +262,11 @@ async function smoke() {
     await side.getByRole("button",{name:"Filter workspace visibility"}).click();
     await page.getByRole("menuitem",{name:"Clear",exact:true}).click();
     await side.getByRole("button", { name: "Filter workspace visibility" }).click();
+    await option("Show on workspace cards").hover();
+    await page.getByRole("menuitemcheckbox", { name: "Branch", exact: true }).waitFor();
+    assert.equal(await page.getByRole("menuitemcheckbox", { name: "Changed lines" }).count(), 0);
+    await page.keyboard.press("Escape");
+    await side.getByRole("button", { name: "Filter workspace visibility" }).click();
     await option("Group by").hover();
     await page.getByRole("menuitemcheckbox", { name: "Status", exact: true }).click();
     await side.locator('[data-row="status:in-progress"]').waitFor();
@@ -237,8 +274,11 @@ async function smoke() {
     await option("Group by").hover();
     await page.getByRole("menuitemcheckbox", { name: "Project", exact: true }).click();
     const projectRow = side.locator(".ws-project").filter({ hasText: "Notebook" });
-    const projectAction = (name) => side.getByRole("button", { name: "Actions for " + name });
-    await projectAction("Notebook").click();
+    const projectAction = async (name) => {
+      await side.locator(".ws-project-title").filter({ hasText: name }).hover();
+      await side.getByRole("button", { name: "Actions for " + name }).click();
+    };
+    await projectAction("Notebook");
     await page.getByRole("menuitem", { name: "New group from project…" }).click();
     const groupDialog = page.getByRole("dialog", { name: "New project group" });
     await groupDialog.getByLabel("Group name").fill("Product");
@@ -248,21 +288,21 @@ async function smoke() {
     assert.ok(grouped.projectGroupId);
     assert.equal(grouped.projectGroupName, "Product");
     await side.getByRole("button", { name: /^Product · 1$/ }).waitFor();
-    await projectAction("Workbench").click();
+    await projectAction("Workbench");
     await page.getByRole("menuitem", { name: "Move to group" }).hover();
     const move = page.waitForResponse(response => response.url().endsWith("/api/project/update"));
     await page.getByRole("menuitem", { name: "Product", exact: true }).click();
     assert.equal((await (await move).json()).projectGroupId, grouped.projectGroupId);
-    await projectAction("Workbench").click();
+    await projectAction("Workbench");
     const leave = page.waitForResponse(response => response.url().endsWith("/api/project/update"));
     await page.getByRole("menuitem", { name: "Remove from group" }).click();
     assert.ok(!(await (await leave).json()).projectGroupId);
-    await projectAction("Notebook").click();
+    await projectAction("Notebook");
     await page.getByRole("menuitem", { name: "Change project icon" }).click();
     await page.waitForURL(/target=project-icon/);
-    await page.getByRole("button", { name: "Back to app" }).click();
+    await page.getByRole("button", { name: "Close settings" }).click();
     await projectRow.hover();
-    await projectRow.getByLabel("Create workspace for project").click();
+    await projectRow.getByLabel("Create worktree in Notebook").click();
     const createDialog = page.getByRole("dialog");
     await createDialog.waitFor();
     assert.match(await createDialog.getByRole("button", { name: "Project", exact: true }).innerText(), /Notebook/);
@@ -304,6 +344,7 @@ async function smoke() {
     }
     const retryWorkspace = async () => (await post("workspaces/list")).find((workspace) => workspace.id === "retry");
     await emptyChat.click();
+    await page.locator('[data-native-chat-prompt-editor]:focus').waitFor();
     await emptyChat.focus();
     await page.keyboard.press("Shift+F10");
     await option("Edit Details…").click();
@@ -320,9 +361,12 @@ async function smoke() {
       ["Unpin", "isPinned", false],
     ]) {
       await chatMenu();
-      const patch = page.waitForResponse(response => response.url().endsWith("/api/workspace/update"));
-      await option(label).click();
-      assert.equal((await (await patch).json())[field], value);
+      await option(label).waitFor();
+      const [patch] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith("/api/workspace/update")),
+        option(label).click(),
+      ]);
+      assert.equal((await patch.json())[field], value);
     }
     await chatMenu("Move to Status");
     await option("In review").click();
@@ -410,7 +454,8 @@ async function smoke() {
     await transferred.click({ button: "right" });
     await option("Hand off to agent").hover();
     await option("Fake agent").click();
-    await page.getByText("Original request: Continue from the sidebar", { exact: false }).first().waitFor();
+    await page.locator("[data-native-chat-message-author='user']:visible")
+      .filter({ hasText: /Recent saved chat context:[\s\S]*## User\s+Continue from the sidebar/ }).first().waitFor();
     await emptyChat.click();
     await chatMenu("Chat");
     await page.getByRole("menuitem", { name: "Rename chat" }).click();
@@ -432,7 +477,7 @@ async function smoke() {
     await page.locator('[data-tab-id="chat:' + deleteId + '"]').waitFor({ state: "detached" });
     const deleted = await page.request.post(preview.url + "/api/thread/get", { data: { id: deleteId } });
     assert.equal(deleted.ok(), false);
-    for (const label of ["Working", "Needs attention", "Done", "Failed"])
+    for (const label of ["Working", "Needs attention", "Unread", "Failed"])
       await side.getByRole("img", { name: label, exact: true }).first().waitFor();
     await card("retry").getByRole("button", { name: "Hide child workspaces" }).click();
     await card("child").waitFor({ state: "hidden" });
@@ -526,7 +571,7 @@ async function smoke() {
     await filter.fill("notebook");
     await page.keyboard.press("Escape");
     await card("layout").waitFor({ state: "hidden" });
-    const reveal = side.getByRole("button", { name: "Reveal current", exact: true });
+    const reveal = side.locator(".ws-nav").getByRole("button", { name: "Projects", exact: true });
     const layoutRevealed = () => {
       const card = document.querySelector('[data-card="layout"]');
       const sidebar = card?.closest(".ws-scroll");

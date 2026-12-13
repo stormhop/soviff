@@ -48,7 +48,7 @@ async function smoke() {
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch({
       executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
     });
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: "en-US", viewport: { width: 1440, height: 900 } });
     if (process.env.REVIEW_BROWSER !== "webkit") await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: url });
     page.setDefaultTimeout(10000);
     const errors = [];
@@ -78,7 +78,7 @@ async function smoke() {
       name: "demo.mp4", mimeType: "video/mp4",
       buffer: Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypmp42 sample video")]),
     });
-    await page.getByRole("button", { name: "Remove attachment demo.mp4" }).waitFor();
+    await composer.locator("[data-native-chat-file-reference]").filter({ hasText: "demo.mp4" }).waitFor();
     await pair("composer");
     const sending = page.waitForRequest((req) => req.url().endsWith("/api/thread/send"));
     await composer.press("Enter");

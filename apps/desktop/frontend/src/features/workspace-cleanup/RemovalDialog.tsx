@@ -247,7 +247,7 @@ export function RemovalDialog({
               variant="destructive"
               size="sm"
               className={
-                "h-8 text-[13px]" + (archive ? "" : " rounded-r-none")
+                "h-8 text-ui" + (archive ? "" : " rounded-r-none")
               }
               disabled={deleteDisabled}
               onClick={() => void submit()}
@@ -266,7 +266,7 @@ export function RemovalDialog({
                   <Button
                     variant="destructive"
                     size="icon-sm"
-                    className="h-8 w-8 rounded-l-none border-l border-white/25"
+                    className="h-8 w-8 rounded-l-none border-l border-current/25"
                     disabled={busy || preview.isFetching || !rows.length || hasBlocker}
                     aria-label={msg("Deletion options")}
                   >

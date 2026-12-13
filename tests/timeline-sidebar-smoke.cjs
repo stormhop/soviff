@@ -199,6 +199,8 @@ async function smoke() {
 
     await openChat(worktree.id, retryThread.id, retryThread.title);
     const side = page.locator(".ws-sidebar");
+    await side.getByRole("button", { name: "Filter workspace visibility" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Workspace details" }).click();
     const worktreeCard = side.locator(`[data-card="${worktree.id}"]`);
     await worktreeCard.click({ button: "right" });
     await page.getByRole("menuitem", { name: "Delete workspace…", exact: true }).click();

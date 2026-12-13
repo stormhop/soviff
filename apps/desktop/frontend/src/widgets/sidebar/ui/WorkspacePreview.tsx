@@ -1,3 +1,7 @@
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../../shared/api/client";
+import { useProjectsStore } from "../../../entities/project/model/projects-store";
+import { WorkspaceKind } from "./WorkspaceKind";
 import { Fragment } from "react";
 import type { Thread } from "../../../entities/session/model/types";
 import type { Workspace } from "../../../entities/workspace/model/generated-workspace";
@@ -5,7 +9,29 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { SidebarStatus, sidebarState } from "./SidebarStatus";
 import { TooltipContent } from "../../../shared/ui/tooltip";
 
-export function WorkspacePreview({ workspace: w, name, threads }: { workspace: Workspace; name: string; threads: Thread[] }) {
+type PreviewProps = { workspace: Workspace; name: string; threads: Thread[] };
+
+type GitSummary = { base: string; ahead?: number; behind?: number };
+
+export function WorkspacePreview(props: PreviewProps) {
+  return (
+    <TooltipContent variant="tab-preview" className="ws-preview" side="right" sideOffset={10} collisionPadding={8} showArrow={false}>
+      <PreviewDetails {...props} />
+    </TooltipContent>
+  );
+}
+
+function PreviewDetails({ workspace: w, name, threads }: PreviewProps) {
+  const projectBase = useProjectsStore(s => s.byId[w.projectId]?.comparisonBaseRef);
+  const base = w.comparisonBaseRef || projectBase || (!w.isMain && w.baseRef) || "";
+  const { data: stats } = useQuery({
+    queryKey: ["workspace-git-summary", w.id, w.path, w.head, base],
+    enabled: w.kind !== "folder" && !w.prunable,
+    queryFn: ({ signal }) => api<GitSummary>("git/workspace-summary", { workspaceId: w.id, base }, signal),
+    staleTime: 5000,
+  });
+  const comparison = stats?.base || base;
+  const divergence = stats?.ahead != null && stats.behind != null ? `↑${stats.ahead} ↓${stats.behind}` : "";
   const checks = w.review?.checks;
   const totalChecks = checks ? checks.passed + checks.failed + checks.pending : 0;
   const review = w.review && [
@@ -17,24 +43,21 @@ export function WorkspacePreview({ workspace: w, name, threads }: { workspace: W
     ["Folder", w.path],
     ["Branch", w.branch],
     ["Base", w.baseRef],
-    ["Comparison", w.comparisonBaseRef],
-    ["Changed lines", w.added || w.deleted ? `+${w.added} −${w.deleted}` : ""],
+    ["Comparison", [comparison, divergence || (stats && comparison ? msg("Unavailable") : "")].filter(Boolean).join(" · ")],
     [w.review?.provider === "GitLab" ? "MR" : "PR", review],
     ["Linked items", w.linkedItems?.map(item => item.identifier || item.title || item.number).join(", ")],
     ["Agents", threads.map(t => t.provider).filter(Boolean).join(", ")],
   ];
   return (
-    <TooltipContent variant="tab-preview" className="ws-preview" side="right" sideOffset={10} collisionPadding={8} showArrow={false}>
+    <>
       <div className="flex items-center gap-2">
         <SidebarStatus state={sidebarState(w.status, w.isUnread || threads.some(thread => thread.unread && thread.status === "completed"))} />
         <strong className="truncate">{name}</strong>
-        <span className="ws-kind" data-worktree={!w.isMain && w.kind === "worktree" || undefined}>
-          {w.isMain ? msg("main folder") : w.kind === "worktree" ? msg("worktree") : msg("Folder")}
-        </span>
+        <WorkspaceKind workspace={w} />
       </div>
       <dl>{rows.map(([label, value]) => value && label && (
         <Fragment key={label}><dt>{msg(label)}</dt><dd>{value}</dd></Fragment>
       ))}</dl>
-    </TooltipContent>
+    </>
   );
 }

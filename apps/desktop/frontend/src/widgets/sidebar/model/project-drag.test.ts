@@ -4,6 +4,7 @@ import type { Row } from "./sidebar-rows";
 import {
   collectProjectBlocks,
   computeProjectDragPreview,
+  projectDropBoundary,
   reorderProjectIds,
 } from "./project-drag";
 
@@ -99,5 +100,17 @@ describe("project-drag", () => {
     expect(preview.rowOffsets.get("w2")).toBe(-72);
     expect(preview.rowOffsets.has("p3")).toBe(false);
     expect(preview.indicator).toEqual({ rowKey: "w2", edge: "bottom" });
+  });
+
+  it("limits drops to the visible pinned section and preserves other projects' positions", () => {
+    const blocks = collectProjectBlocks(rows);
+    const pinned = new Set(["p1", "p2"]);
+    expect(projectDropBoundary(blocks, "p1", "p3", pinned)).toEqual({ targetProjectId: "p2", placement: "after" });
+    expect(projectDropBoundary(blocks, "p3", "p1", pinned)).toEqual({ targetProjectId: "p3", placement: "before" });
+    expect(projectDropBoundary(blocks, "p2", "p1", pinned)).toBeNull();
+    const ids = ["p1", "p3", "p2", "p4"];
+    expect(reorderProjectIds(ids, "p1", "p2", "after", pinned)).toEqual(["p2", "p3", "p1", "p4"]);
+    expect(reorderProjectIds(ids, "p4", "p3", "before", pinned)).toEqual(["p1", "p4", "p2", "p3"]);
+    expect(reorderProjectIds(ids, "p1", "p4", "after", pinned)).toEqual(ids);
   });
 });

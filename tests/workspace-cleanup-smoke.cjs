@@ -122,10 +122,15 @@ async function smoke() {
       ["Toggle Workspace Board", "workspace-board"],
     ]) {
       await (await findCommand(command)).click();
-      await page.waitForURL((url) => url.hash.includes(screen));
+      if (screen === "workspace-board")
+        await page.getByRole("region", { name: "Workspace board", exact: true }).waitFor();
+      else await page.waitForURL((url) => url.hash.includes(screen));
       await (await findCommand(command)).click();
+      await page.getByRole("region", { name: "Workspace board", exact: true }).waitFor({ state: "hidden" });
       await page.waitForURL((url) => url.hash.includes(primary.id));
     }
+    await page.getByRole("button", { name: "Filter workspace visibility" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Workspace details" }).click();
     await page
       .locator('[data-card="' + clean.id + '"]')
       .click({ button: "right" });
@@ -149,7 +154,7 @@ async function smoke() {
     );
     await page.goto(preview.url + "/#screen=settings&sec=workspace-cleanup");
     await page
-      .getByRole("button", { name: "Preview cleanup", exact: true })
+      .getByRole("button", { name: "Preview", exact: true })
       .click();
     const rules = page.getByRole("dialog", { name: "Preview cleanup" });
     await rules.getByText("No matching workspaces").waitFor();

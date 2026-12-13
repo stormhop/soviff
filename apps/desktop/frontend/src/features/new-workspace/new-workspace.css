@@ -1,14 +1,14 @@
 .nw-dialog label {
   display: grid;
   gap: 4px;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 500;
   color: var(--muted-foreground);
 }
 .nw-group {
   display: grid;
   gap: 4px;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 500;
   color: var(--muted-foreground);
 }
@@ -21,7 +21,7 @@
   background: var(--background);
   color: var(--foreground);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: 6px 10px;
   height: 36px;
   width: 100%;
@@ -31,11 +31,11 @@
 }
 .nw-dialog small {
   color: var(--muted-foreground);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
 }
 .nw-default {
   color: var(--muted-foreground);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   justify-self: start;
 }
 .nw-dialog .nw-check {
@@ -50,19 +50,21 @@
 }
 .nw-dialog pre {
   background: var(--muted);
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   padding: 10px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 180px;
   overflow: auto;
-  font-size: 0.75rem;
+  overscroll-behavior: none;
+  font-size: var(--text-xs);
 }
 .nw-dialog .nw-actions {
   justify-content: flex-end;
   flex-wrap: wrap;
   border-top: 1px solid var(--border);
-  padding-top: 10px;
+  padding: 12px 18px;
+  background: var(--sidebar);
   flex-shrink: 0;
 }
 .nw-properties {
@@ -87,3 +89,52 @@
 .nw-dialog p[role="alert"] {
   color: var(--destructive);
 }
+.nw-dialog {
+  top: min(10vh, 90px);
+  translate: -50% 0;
+  width: min(600px, calc(100vw - 24px));
+  max-width: none;
+  max-height: 85dvh;
+  padding: 0;
+  gap: 0;
+  border-color: var(--input);
+  border-radius: 14px;
+}
+.nw-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 18px 6px;
+  padding-right: 46px;
+}
+.nw-header .nw-group { min-width: 0; }
+.nw-header button { max-width: 42vw; overflow: hidden; }
+.nw-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: none;
+  padding: 8px 18px 14px;
+}
+.nw-body > * { flex-shrink: 0; }
+.nw-body > button { align-self: flex-start; }
+.nw-body textarea { min-height: 84px; }
+.nw-body :is(input, [data-slot="select-trigger"]) { width: 100%; min-width: 0; height: 34px; }
+.nw-destination {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.nw-destination code {
+  border-radius: 3px;
+  padding: 1px 4px;
+  background: var(--muted);
+  font: var(--text-2xs) var(--font-mono);
+}
+
+.nw-source-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.nw-source-heading > div { border: 0; }

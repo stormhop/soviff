@@ -26,6 +26,7 @@
 }
 .terminal-grid .xterm-viewport {
   overflow-y: scroll;
+  overscroll-behavior-y: none;
 }
 .terminal-grid .xterm:not(.allow-transparency) .xterm-viewport {
   background-color: transparent;
@@ -34,7 +35,7 @@
   forced-color-adjust: none;
 }
 .terminal-grid .xterm-slider {
-  border-radius: 4px;
+  border-radius: var(--radius-row);
 }
 .terminal-status,
 .terminal-context {

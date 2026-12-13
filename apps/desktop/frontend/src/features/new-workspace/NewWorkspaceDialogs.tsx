@@ -110,7 +110,11 @@ function TrustDialog({ workspace }: { workspace: Workspace }) {
             name: workspace.displayName,
           })}
         </DialogTitle>
-        <DialogDescription>{msg("Review the commands from ")}{config?.hooks.file || msg("the worktree")}{msg(" before running them.")}</DialogDescription>
+        <DialogDescription>
+          {msg("Review the commands from ")}
+          {config?.hooks.file || msg("the worktree")}
+          {msg(" before running them.")}
+        </DialogDescription>
         <pre>{commands(config, Boolean(workspace.createdWithAgent))}</pre>
         {(error || config?.error) && (
           <p role="alert">{error || config?.error}</p>
@@ -208,17 +212,50 @@ function Composer({
   const external = integrations.includes(activeSource);
   const linked = (activeSource === "Smart" || external) && linkedSource(value);
   const [search, setSearch] = useState("");
+  const [previewBranch, setPreviewBranch] = useState(branch);
   useEffect(() => {
-    const timer = setTimeout(() => setSearch(value.trim()), 200);
+    const timer = setTimeout(() => {
+      setSearch(value);
+      setPreviewBranch(branch);
+    }, 200);
     return () => clearTimeout(timer);
-  }, [value]);
+  }, [value, branch]);
+  const previewReady =
+    Boolean(project) &&
+    (!external || Boolean(linked)) &&
+    search === value &&
+    previewBranch === branch;
+  const destination = useQuery({
+    queryKey: [
+      "workspace-destination",
+      project?.id,
+      activeSource,
+      search,
+      previewBranch,
+    ],
+    queryFn: ({ signal }) =>
+      api<{ name: string; branch: string; path: string; existing: boolean }>(
+        "workspace/create/preview",
+        {
+          projectId: project?.id,
+          source: { kind: activeSource.toLowerCase(), value: search },
+          branchName: previewBranch,
+        },
+        signal,
+      ),
+    enabled: previewReady && (activeSource !== "Branch" || Boolean(value)),
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  const preview = previewReady ? destination.data : undefined;
   const sourceId = activeSource === "Jira" ? activeSource : project?.id;
   const items = useQuery({
     queryKey: ["workspace-source-items", sourceId, search],
     queryFn: ({ signal }) =>
       api<{ url: string; title: string; id: string }[]>(
         "hosted/tasks",
-        { projectId: sourceId, query: search, offset: 1 },
+        { projectId: sourceId, query: search.trim(), offset: 1 },
         signal,
       ),
     enabled: external && !linked && Boolean(sourceId),
@@ -260,8 +297,9 @@ function Composer({
     try {
       const workspace = await createWorkspace({
         projectId: project.id,
-        workspaceStatus: useNewWorkspaceDialog.getState().workspaceStatus || undefined,
-        name: value,
+        workspaceStatus:
+          useNewWorkspaceDialog.getState().workspaceStatus || undefined,
+        name: value.trim() ? value : preview?.name || value,
         source: { kind: activeSource.toLowerCase(), value },
         note,
         baseRef: base,
@@ -279,6 +317,7 @@ function Composer({
         created(workspace);
         close();
       } else {
+        if (!value && !branch) void destination.refetch();
         setValue("");
         setNote("");
         setBranch("");
@@ -304,11 +343,20 @@ function Composer({
             nameInput.current.focus();
           }
         }}
-        className="nw-dialog flex max-h-[min(85vh,720px)] flex-col overflow-hidden sm:max-w-lg data-[state=open]:[--tw-enter-scale:1]! data-[state=closed]:[--tw-exit-scale:1]!"
+        overlayClassName="nw-scrim"
+        className="nw-dialog flex flex-col overflow-hidden data-[state=open]:[--tw-enter-scale:1]! data-[state=closed]:[--tw-exit-scale:1]!"
       >
-        <DialogTitle className="text-base font-semibold">
-          {t("newWorkspace.title", "New workspace")}
-        </DialogTitle>
+        <header className="nw-header">
+          <DialogTitle className="text-base font-semibold">
+            {t("newWorkspace.title", "New workspace")}
+          </DialogTitle>
+          <ProjectPicker
+            projects={projects}
+            selected={project}
+            choose={setProject}
+            onError={setError}
+          />
+        </header>
         <form
           data-workspace-composer-root="true"
           className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 rounded-md"
@@ -324,33 +372,19 @@ function Composer({
             }
           }}
         >
-          <div className="scrollbar-sleek -mx-2 min-h-0 flex-1 space-y-4 overflow-y-auto px-2 pt-3 pb-1">
-            <div className="nw-grid">
-              <ProjectPicker
-                projects={projects}
-                selected={project}
-                choose={setProject}
-                onError={setError}
-              />
-              <label>
-                {t("auto.components.NewWorkspaceComposerCard.runOn", "Run on")}
-                <span className="nw-host">
-                  <Monitor size={14} /> {t("newWorkspace.thisMac", "This Mac")}
-                </span>
-              </label>
-            </div>
+          <div className="nw-body scrollbar-sleek">
             <div className="nw-group">
-              <span>{msg("Create From")}{" "}
-                <span className="text-muted-foreground/70">{msg("[Optional]")}</span>
-              </span>
-              <WorkspaceSourceTabs
-                active={activeSource}
-                sources={sources}
-                change={(s) => {
-                  setSource(s);
-                  if (external || integrations.includes(s)) setValue("");
-                }}
-              />
+              <div className="nw-source-heading">
+                <span>{msg("Name, branch or task link")}</span>
+                <WorkspaceSourceTabs
+                  active={activeSource}
+                  sources={sources}
+                  change={(s) => {
+                    setSource(s);
+                    if (external || integrations.includes(s)) setValue("");
+                  }}
+                />
+              </div>
               {linked ? (
                 <Button
                   type="button"
@@ -378,6 +412,15 @@ function Composer({
                   }
                 />
               )}
+              {preview ? (
+                <p className="nw-destination" aria-live="polite">
+                  {preview.existing
+                    ? msg("Use existing branch")
+                    : msg("Create branch")}{" "}
+                  <code>{preview.branch}</code> {msg("in folder")}{" "}
+                  <code>{preview.path}</code>
+                </p>
+              ) : null}
               {external && !linked && (
                 <div className="max-h-40 overflow-auto">
                   {items.isFetching && <small>{msg("Searching…")}</small>}
@@ -395,7 +438,10 @@ function Composer({
                 </div>
               )}
               {source === "Branch" && value && !branches.includes(value) && (
-                <small>{msg("Create new branch ")}{value}</small>
+                <small>
+                  {msg("Create new branch ")}
+                  {value}
+                </small>
               )}
             </div>
             <datalist id="nw-branches">
@@ -412,8 +458,40 @@ function Composer({
                   <option key={b} value={b} />
                 ))}
             </datalist>
+            <div className="nw-grid">
+              <label>
+                {t("newWorkspace.startFrom", "Start from")}
+                <Input
+                  list="nw-branches"
+                  placeholder={
+                    project?.worktreeBaseRef || msg("Current branch")
+                  }
+                  value={base}
+                  onChange={(e) => setBase(e.target.value)}
+                />
+              </label>
+              <label>
+                {t("newWorkspace.parent", "Parent workspace")}
+                <SelectField
+                  value={parent}
+                  onValueChange={setParent}
+                  aria-label={t("newWorkspace.parent", "Parent workspace")}
+                  className="w-full min-w-0"
+                  options={[
+                    { value: "", label: msg("None") },
+                    ...Object.values(rows)
+                      .filter(
+                        (w) => w.projectId === project?.id && !w.isArchived,
+                      )
+                      .map((w) => ({ value: w.id, label: w.displayName })),
+                  ]}
+                />
+              </label>
+            </div>
             <div className={agent ? "nw-grid" : "nw-group"}>
-              <div className="nw-group">{msg("Agent [Optional]")}<Select
+              <div className="nw-group">
+                {msg("Agent [Optional]")}
+                <Select
                   value={agent?.id || "none"}
                   onValueChange={(value) =>
                     setProvider(value === "none" ? "" : value)
@@ -427,7 +505,9 @@ function Composer({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">
-                      <Terminal className="size-3.5" />{msg("No agent")}</SelectItem>
+                      <Terminal className="size-3.5" />
+                      {msg("No agent")}
+                    </SelectItem>
                     {agents.map((a) => (
                       <SelectItem value={a.id} key={a.id}>
                         <AgentIcon agent={agentKind(a)} className="size-3.5" />
@@ -472,6 +552,29 @@ function Composer({
                 {t("newWorkspace.setDefault", "Set as default")}
               </button>
             )}
+            <label>
+              <span>
+                {agent
+                  ? t("newWorkspace.firstMessage", "First message to the agent")
+                  : msg("Note")}{" "}
+                <small>{msg("[Optional]")}</small>
+              </span>
+              <Textarea
+                placeholder={t(
+                  "auto.components.NewWorkspaceComposerCard.090cfedeb4",
+                  "Write a note",
+                )}
+                value={note}
+                onChange={(e) => {
+                  if (new TextEncoder().encode(e.target.value).length > 65536)
+                    setError(msg("Paste is too large for the note field"));
+                  else {
+                    setNote(e.target.value);
+                    setError("");
+                  }
+                }}
+              />
+            </label>
             <Button
               type="button"
               variant="disclosure"
@@ -486,31 +589,19 @@ function Composer({
               )}{" "}
               <ChevronDown size={13} />
             </Button>
-            {(advanced || agent || note) && (
-              <label>
-                {t(
-                  "auto.components.NewWorkspaceComposerCard.f8728aa4f9",
-                  "Note",
-                )}{" "}
-                <small>
-                  {t("newWorkspace.firstMessage", "First message to the agent")}
-                </small>
-                <Textarea
-                  placeholder={t(
-                    "auto.components.NewWorkspaceComposerCard.090cfedeb4",
-                    "Write a note",
+            {advanced && (
+              <div className="nw-grid">
+                <label>
+                  {t(
+                    "auto.components.NewWorkspaceComposerCard.runOn",
+                    "Run on",
                   )}
-                  value={note}
-                  onChange={(e) => {
-                    if (new TextEncoder().encode(e.target.value).length > 65536)
-                      setError(msg("Paste is too large for the note field"));
-                    else {
-                      setNote(e.target.value);
-                      setError("");
-                    }
-                  }}
-                />
-              </label>
+                  <span className="nw-host">
+                    <Monitor size={14} />{" "}
+                    {t("newWorkspace.thisMac", "This Mac")}
+                  </span>
+                </label>
+              </div>
             )}
             {(advanced || config?.hooks.file) && (
               <label className="nw-check">
@@ -541,30 +632,6 @@ function Composer({
                     onChange={(e) => setBranch(e.target.value)}
                   />
                 </label>
-                <label>
-                  {t("newWorkspace.startFrom", "Start from")}
-                  <Input
-                    list="nw-branches"
-                    placeholder={project?.worktreeBaseRef || msg("Current branch")}
-                    value={base}
-                    onChange={(e) => setBase(e.target.value)}
-                  />
-                </label>
-                <label>
-                  {t("newWorkspace.parent", "Parent workspace")}
-                  <SelectField
-                    value={parent}
-                    onValueChange={setParent}
-                    aria-label={t("newWorkspace.parent", "Parent workspace")}
-                    className="w-full min-w-0"
-                    options={[
-                      { value: "", label: msg("None") },
-                      ...Object.values(rows)
-                        .filter((w) => w.projectId === project?.id && !w.isArchived)
-                        .map((w) => ({ value: w.id, label: w.displayName })),
-                    ]}
-                  />
-                </label>
                 {Object.keys(project?.sparsePresets || {}).length > 0 && (
                   <label>
                     {t(
@@ -574,11 +641,17 @@ function Composer({
                     <SelectField
                       value={preset}
                       onValueChange={setPreset}
-                      aria-label={t("auto.components.NewWorkspaceComposerCard.d861de981b", "Sparse checkout")}
+                      aria-label={t(
+                        "auto.components.NewWorkspaceComposerCard.d861de981b",
+                        "Sparse checkout",
+                      )}
                       className="w-full min-w-0"
                       options={[
                         { value: "", label: msg("Full checkout") },
-                        ...Object.keys(project!.sparsePresets!).map((key) => ({ value: key, label: key })),
+                        ...Object.keys(project!.sparsePresets!).map((key) => ({
+                          value: key,
+                          label: key,
+                        })),
                       ]}
                     />
                   </label>
@@ -598,9 +671,14 @@ function Composer({
               className="group mr-auto flex w-fit cursor-pointer items-center gap-2 rounded-md text-xs outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
             >
               <SwitchIndicator checked={more} />
-              <span className="text-muted-foreground group-hover:text-foreground">{msg("Create more")}</span>
+              <span className="text-muted-foreground group-hover:text-foreground">
+                {msg("Create more")}
+              </span>
             </button>
 
+            <Button type="button" size="sm" variant="outline" onClick={close}>
+              {msg("Cancel")}
+            </Button>
             <Button
               className="text-xs"
               size="sm"

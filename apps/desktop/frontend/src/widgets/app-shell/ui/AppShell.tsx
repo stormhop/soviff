@@ -7,8 +7,11 @@ import {
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
+import type { Workspace } from "../../../entities/workspace/model/generated-workspace";
+import { StatusWorkspace } from "../../status-bar/workspace";
+import { WorkspaceHeader } from "./WorkspaceHeader";
 import { nativeWindow, osPlatform } from "../../../app/platform";
-import { ShellTitlebar, ShellStatusBar } from "./ShellChrome";
+import { ShellResources } from "./ShellChrome";
 import "./chrome.css";
 import {
   ToastStack,
@@ -24,13 +27,12 @@ export type ShellColumn = {
   maxWidth?: number;
   onResize?: (width: number) => void;
   overlay?: boolean;
-  toolbar: ReactNode | ((ctx: { overlay: boolean }) => ReactNode);
   body: ReactNode;
 };
 
 type AppShellProps = {
   columns: ShellColumn[];
-  showPageTitlebarContent?: boolean;
+  workspace?: Workspace;
   frame?: "csd" | "system";
   codeFontSize?: number;
   toasts?: ToastItem[];
@@ -53,7 +55,7 @@ function ShellColumnView({
   covered: boolean;
   onStartResize: (col: ShellColumn, event: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
-  if (col.open === false) {
+  if (col.open === false && col.id !== "sidebar") {
     return null;
   }
 
@@ -65,25 +67,18 @@ function ShellColumnView({
     .filter(Boolean)
     .join(" ");
 
-  const width = colW ? `var(--panel-draft-width, ${colW}px)` : undefined;
-
-  const toolbarContent =
-    typeof col.toolbar === "function"
-      ? col.toolbar({ overlay: isOverlay })
-      : col.toolbar;
+  const width = colW;
 
   return (
     <section
       className={cls}
+      data-folded={col.open === false || undefined}
       style={{ width }}
       aria-hidden={covered || undefined}
       inert={covered || undefined}
     >
-      {toolbarContent !== null && (
-        <header className="tb">{toolbarContent}</header>
-      )}
       {col.body}
-      {col.onResize && (
+      {col.onResize && col.open !== false && (
         <div
           className="resizer"
           onPointerDown={(event) => onStartResize(col, event)}
@@ -95,7 +90,7 @@ function ShellColumnView({
 
 export function AppShell({
   columns,
-  showPageTitlebarContent = true,
+  workspace,
   frame = "csd",
   codeFontSize = 12,
   toasts = [],
@@ -136,15 +131,14 @@ export function AppShell({
   const dockMin = dockCol?.minWidth ?? 280;
   const dockMax = dockCol?.maxWidth ?? 640;
   const fitDock = mainCol?.minWidth !== undefined;
-  const sideBudget =
-    winWidth - minMainWidth - (fitDock && dockOpen ? dockMin : 0);
+  const sideBudget = winWidth - minMainWidth;
   const sideMin = sideCol?.minWidth ?? 220;
   const sideMax = sideCol?.maxWidth ?? 380;
   const sideLimit = Math.max(sideMin, Math.min(sideMax, sideBudget));
   const effectiveSideW = sideCol
     ? Math.max(sideMin, Math.min(sideCol.width ?? 268, sideLimit))
     : 0;
-  const layoutSideW = sideOpen ? effectiveSideW : 0;
+  const layoutSideW = sideOpen ? effectiveSideW : workspaceSidebar ? 46 : 0;
 
   const availForDock = winWidth - layoutSideW - minMainWidth;
   const autoOverlayDock = Boolean(
@@ -166,7 +160,7 @@ export function AppShell({
   const dockWidth = dockCol?.width ?? (autoOverlayDock ? 420 : 480);
   const dockWidthAt = (sideWidth: number) => Math.max(dockMin, Math.min(dockWidth, dockLimit(sideWidth)));
   const effectiveDockW = dockCol ? dockWidthAt(layoutSideW) : 0;
-  const sideWidth = `var(--shell-side-draft-width, ${effectiveSideW}px)`;
+  const sideWidth = `var(--shell-side-draft-width, ${layoutSideW}px)`;
 
   function startResize(col: ShellColumn, event: ReactPointerEvent<HTMLDivElement>) {
     const commit = col.onResize;
@@ -189,19 +183,21 @@ export function AppShell({
     let frame: number | null = null;
     const listeners = new AbortController();
     const options = { signal: listeners.signal };
+    const panelWidth = panel.style.width;
+    const initialDockWidth = dock?.style.width;
     const setDraft = (width: number) => {
-      panel.style.setProperty("--panel-draft-width", `${width}px`);
+      panel.style.width = `${width}px`;
       if (isSide) {
         cols.style.setProperty("--shell-side-draft-width", `${width}px`);
-        dock?.style.setProperty("--panel-draft-width", `${dockWidthAt(width)}px`);
+        if (dock) dock.style.width = `${dockWidthAt(width)}px`;
       }
     };
     const cancel = () => {
       listeners.abort();
       if (frame !== null) cancelAnimationFrame(frame);
       if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId);
-      panel.style.removeProperty("--panel-draft-width");
-      dock?.style.removeProperty("--panel-draft-width");
+      panel.style.width = panelWidth;
+      if (dock) dock.style.width = initialDockWidth ?? "";
       cols.style.removeProperty("--shell-side-draft-width");
       delete cols.dataset.resizing;
       cancelResize.current = null;
@@ -224,15 +220,8 @@ export function AppShell({
     handle.addEventListener("pointerup", (up) => {
       if (up.pointerId !== pointerId) return;
       const width = up.clientX === startX ? startWidth : widthAt(up.clientX);
-      try {
-        if (width !== startWidth) {
-          setDraft(width);
-          flushSync(() => commit(width));
-          panel.getBoundingClientRect();
-        }
-      } finally {
-        cancel();
-      }
+      cancel();
+      if (width !== startWidth) flushSync(() => commit(width));
     }, options);
     handle.addEventListener("lostpointercapture", cancel, options);
     window.addEventListener("blur", cancel, options);
@@ -247,11 +236,7 @@ export function AppShell({
       data-frame={frame}
       style={{ ["--code-fs" as string]: `${codeFontSize}px` }}
     >
-      {sideCol?.id !== "sidebar" && (
-        <header className="shell-page-title">
-          {showPageTitlebarContent && <ShellTitlebar toggle={false} />}
-        </header>
-      )}
+      {!workspaceSidebar && <div className="shell-page-title" />}
       <div
         ref={colsRef}
         className="cols"
@@ -266,19 +251,16 @@ export function AppShell({
         }}
       >
         {workspaceSidebar && (
-          <div
-            className="workspace-titlebar"
-            data-floating={!sideOpen}
-          >
-            <ShellTitlebar />
-          </div>
+          <header className="shell-header">
+            <WorkspaceHeader key={workspace?.id} workspace={workspace} />
+          </header>
         )}
         {columns.map((col) => {
           const isOverlay =
             col.kind === "dock" && (col.overlay ?? autoOverlayDock);
           const colW =
             col.kind === "side"
-              ? effectiveSideW
+              ? layoutSideW
               : col.kind === "dock"
                 ? effectiveDockW
                 : undefined;
@@ -294,12 +276,16 @@ export function AppShell({
           );
         })}
         {mainOverlay && (
-          <div className="shell-main-overlay" style={{ insetInlineStart: sideOpen ? sideWidth : 0 }}>
+          <div className="shell-main-overlay" style={{ insetInlineStart: sideWidth }}>
             {mainOverlay}
           </div>
         )}
       </div>
-      <ShellStatusBar />
+      {workspaceSidebar && (
+        <StatusWorkspace value={workspace?.id ?? ""}>
+          <ShellResources />
+        </StatusWorkspace>
+      )}
       {overlays}
       <ToastStack items={toasts} onDismiss={onDismissToast ?? (() => {})} />
     </div>

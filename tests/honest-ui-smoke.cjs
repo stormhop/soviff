@@ -2,7 +2,6 @@ const { openChat, post } = require("./lib/workspace-smoke.cjs");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
-const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
@@ -30,25 +29,11 @@ const { chromium, webkit } = require(
     "export const a = 10;\nexport const b = 20;\nexport const c = 3;\n",
   );
 
-  const mock = http.createServer(async (req, res) => {
-    if (req.method === "GET" && req.url === "/v1/models") {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ data: [{ id: "mock-model" }] }));
-      return;
-    }
-    let body = "";
-    for await (const chunk of req) body += chunk;
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(
-      JSON.stringify({
-        choices: [{ message: { role: "assistant", content: "Mock reply complete." } }],
-      }),
-    );
-  });
-  await new Promise((resolve) => mock.listen(0, "127.0.0.1", resolve));
-  const mockUrl = `http://127.0.0.1:${mock.address().port}/v1`;
-
-  const preview = await startTempPreview("soviff-honest-preview-");
+  const fake = path.join(dir, "fakeagent");
+  const scenario = path.join(dir, "scenario.jsonl");
+  execFileSync("go", ["build", "-o", fake, "./cmd/fakeagent"], { cwd: "apps/desktop" });
+  await fs.writeFile(scenario, JSON.stringify({ op: "text_delta", text: "Mock reply complete." }) + "\n");
+  const preview = await startTempPreview("soviff-honest-preview-", { ...process.env, HOME: dir });
   const browser = await (
     process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium
   ).launch({
@@ -59,7 +44,7 @@ const { chromium, webkit } = require(
   });
 
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: "en-US", viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     page.setDefaultTimeout(12000);
@@ -70,19 +55,28 @@ const { chromium, webkit } = require(
           {
             id: "mock-api",
             name: "Local Mock",
-            kind: "openai-compatible",
-            baseURL: mockUrl,
+            kind: "fake",
+            binary: fake,
+            scenario,
             model: "mock-model",
           },
         ],
       },
     });
 
+    await page.route("**/api/agent/models", (route) => route.fulfill({
+      json: {
+        ok: true,
+        models: ["mock-model"],
+        defaultModel: "mock-model",
+        modelOptions: { "mock-model": { displayName: "mock-model", supportedReasoningEfforts: [] } },
+      },
+    }));
     const { thread, workspace, composer } = await openChat(page, url, repo, { provider: "mock-api" });
     assert.equal(await page.getByRole("region", { name: "Approval request" }).count(), 0);
     await page.getByRole("button", { name: /^Permissions:/ }).click();
-    await page.getByRole("menuitemradio", { name: "Ask", exact: true }).click();
-    await page.getByRole("button", { name: "Permissions: Ask" }).waitFor();
+    await page.getByRole("menuitemradio", { name: "Ask for approval", exact: true }).click();
+    await page.getByRole("button", { name: "Permissions: Ask for approval" }).waitFor();
     await page.getByRole("button", { name: "Model", exact: true }).click();
     await page.getByRole("option", { name: "mock-model", exact: true }).waitFor();
     assert.equal(await page.getByRole("radiogroup", { name: "Reasoning effort" }).count(), 0);
@@ -91,28 +85,36 @@ const { chromium, webkit } = require(
     await composer.press("Enter");
     await page.getByText("Mock reply complete.", { exact: true }).waitFor();
     const sidebar = page.getByRole("complementary", { name: "Workspace sidebar" });
-    await sidebar.getByRole("button", { name: /Smoke review/ }).click({ button: "right" });
+    await sidebar.locator("[data-sidebar-chat]", { hasText: "Smoke review" }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Chat", exact: true }).hover();
     await page.getByRole("menuitem", { name: "Rename chat" }).click();
     await page.getByRole("textbox", { name: "Chat name" }).fill("Honest renamed thread");
     await page.getByRole("button", { name: "Save", exact: true }).click();
-    await sidebar.getByRole("button", { name: /Honest renamed thread/ }).waitFor();
+    const renamed = sidebar.locator("[data-sidebar-chat]", { hasText: "Honest renamed thread" });
+    await renamed.waitFor();
     await page.reload();
-    await sidebar.getByRole("button", { name: /Honest renamed thread/ }).waitFor();
+    await renamed.waitFor();
     assert.equal((await post(url, "thread/get", { id: thread.id })).thread.title, "Honest renamed thread");
     const side = page.getByRole("complementary", { name: "Right sidebar" });
-    await side.getByRole("button", { name: "Source Control" }).click();
+    await side.getByRole("button", { name: "Git", exact: true }).click();
     await side.getByRole("button", { name: "View all", exact: true }).click();
     const section = page.locator(".diff-section:visible");
+    await section.locator(".modified .line-insert").first().waitFor();
     for (const [line, note] of ["First review note", "Second review note"].entries()) {
-      await section.locator(".modified .view-line").nth(line).getByText("export", { exact: true }).click();
-      await page.keyboard.press("c");
+      const changed = section.locator(".modified .view-line").filter({ hasText: line ? "export const b = 20;" : "export const a = 10;" }).last();
+      await changed.waitFor();
+      await changed.hover({ position: { x: 10, y: 7 } });
+      const bounds = await changed.boundingBox();
+      const gutter = await section.locator(".modified .glyph-margin").last().boundingBox();
+      await page.mouse.click(gutter.x + gutter.width / 2, bounds.y + bounds.height / 2);
       const editor = section.getByLabel("Review note");
       await editor.fill(note);
+      const saved = page.waitForResponse(response => response.url().endsWith("/api/diff/comment") && response.ok());
       await editor.press("Enter");
+      await saved;
       await section.getByText(note, { exact: true }).waitFor();
     }
-    const notes = await post(url, "diff/comments", { workspaceId: workspace.id, entityId: "diff:working" });
+    const notes = await post(url, "diff/comments", { workspaceId: workspace.id, entityId: "diff:unstaged" });
     assert.deepEqual(notes.map(note => note.body).sort(), ["First review note", "Second review note"]);
     await page.getByLabel("Send notes to").click();
     await page.getByRole("menuitem", { name: "Honest renamed thread", exact: true }).click();
@@ -131,7 +133,6 @@ const { chromium, webkit } = require(
   } finally {
     await browser.close();
     await preview.close();
-    await new Promise((resolve) => mock.close(resolve));
     await fs.rm(dir, { recursive: true, force: true });
   }
 })().catch((e) => {

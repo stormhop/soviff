@@ -35,33 +35,12 @@ import {
   DropdownMenuTrigger,
 } from "../../../shared/ui/dropdown-menu";
 import { VirtualizedList } from "../../../shared/ui/virtualized-list";
+import { Hint } from "../../../shared/ui/Hint";
+import { activityContext, activityCopy, activityStatuses, category } from "../../../pages/activity/events";
+import { eventAge } from "../../../pages/activity/event-age";
 import { ApprovalButtons } from "../../../pages/activity/ActivityPage";
 
-type StatusFilter = "all" | "attention" | "done" | "failed";
-
-function shortTime(stamp: string, now: number) {
-  const minutes = Math.floor((now - Date.parse(stamp)) / 60000);
-  if (!Number.isFinite(minutes)) return "";
-  if (minutes < 1) return msg("now");
-  if (minutes < 60) return minutes + msg("m");
-  if (minutes < 1440) return Math.floor(minutes / 60) + msg("h");
-  return Math.floor(minutes / 1440) + msg("d");
-}
-
-function activityLane(a: Activity): "attention" | "failed" | "done" | "todo" {
-  if (a.resolvedAt) return "done";
-  if (a.kind === "question" || a.kind === "approval") return "attention";
-  if (a.kind.includes("failed")) return "failed";
-  return a.readAt ? "done" : "todo";
-}
-
-function localizedActivity(a: Activity): Activity {
-  return {
-    ...a,
-    title: a.kind === "bell" ? msg(a.title) : a.title,
-    body: a.kind === "completed" || a.kind === "failed" ? msg(a.body) : a.body,
-  };
-}
+type StatusFilter = (typeof activityStatuses)[number];
 
 const rowKey = (a: Activity) => a.id;
 
@@ -89,19 +68,19 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
   onClear: (id: string) => void;
 }) {
   useLanguage();
-  const lane = activityLane(item);
-  const isTodo = lane === "attention";
+  const lane = category(item);
+  const isTodo = lane === "Needs you";
   const read = !isTodo && Boolean(item.readAt);
   const badge =
-    lane === "attention"
+    lane === "Needs you"
       ? msg("Needs you")
-      : lane === "failed"
+      : lane === "Failed"
         ? msg("Failed")
         : "";
   const Glyph =
-    lane === "attention"
+    lane === "Needs you"
       ? CircleHelp
-      : lane === "failed"
+      : lane === "Failed"
         ? CircleAlert
         : item.kind === "bell"
           ? Bell
@@ -164,7 +143,7 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
             <div className="flex min-w-0 items-start gap-1.5">
               <span
                 className={
-                  "block min-w-0 flex-1 truncate text-[12px] leading-4 " +
+                  "block min-w-0 flex-1 truncate text-xs leading-4 " +
                   (read
                     ? "font-medium text-foreground/70"
                     : "font-semibold text-foreground")
@@ -172,34 +151,37 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
               >
                 {item.title}
               </span>
-              {badge && (
-                <span className="shrink-0 rounded-sm border border-border px-1 text-[10px] font-medium leading-4 text-muted-foreground">
-                  {badge}
-                </span>
-              )}
               <time
                 dateTime={item.createdAt}
                 className={
-                  "shrink-0 whitespace-nowrap text-[11px] font-medium tabular-nums text-muted-foreground " +
+                  "shrink-0 whitespace-nowrap text-2xs font-medium tabular-nums text-muted-foreground " +
                   (picking
                     ? ""
-                    : "group-focus-within/inbox-row:invisible group-hover/inbox-row:invisible")
+                    : "group-focus-within/inbox-row:invisible group-hover/inbox-row:invisible " +
+                      (isTodo
+                        ? "group-focus-within/inbox-row:min-w-5 group-hover/inbox-row:min-w-5"
+                        : "group-focus-within/inbox-row:min-w-11 group-hover/inbox-row:min-w-11"))
                 }
               >
-                {shortTime(item.createdAt, now)}
+                {eventAge(item.createdAt, now)}
               </time>
             </div>
+            {badge && (
+              <span className="self-start rounded-sm border border-border px-1 text-3xs font-medium leading-4 text-muted-foreground">
+                {badge}
+              </span>
+            )}
             {item.body && (
               <p
                 className={
-                  "line-clamp-2 min-w-0 break-words text-[12px] leading-4 " +
+                  "line-clamp-2 min-w-0 break-words text-xs leading-4 " +
                   (read ? "text-muted-foreground" : "text-foreground/80")
                 }
               >
                 {item.body}
               </p>
             )}
-            <div className="flex min-w-0 items-center gap-1 pt-0.5 text-[11px] text-muted-foreground">
+            <div className="flex min-w-0 items-center gap-1 pt-0.5 text-2xs text-muted-foreground">
               <FolderGit2 className="size-3 shrink-0" />
               <span className="truncate">{context || msg("Workspace")}</span>
             </div>
@@ -269,12 +251,12 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
 });
 
 export function SidebarActivityInbox() {
-  useLanguage();
+  const language = useLanguage();
   const query = useActivity();
   const workspaces = useWorkspacesStore((s) => s.byId);
   const projects = useProjectsStore((s) => s.byId);
   const [unreadsOnly, setUnreadsOnly] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [pickedIds, setPickedIds] = useState<string[]>([]);
@@ -290,15 +272,15 @@ export function SidebarActivityInbox() {
   }, []);
 
   const allEntries = useMemo(
-    () => (query.data ?? []).map(localizedActivity),
-    [query.data],
+    () => (query.data ?? []).map(activityCopy),
+    [query.data, language],
   );
 
   const contextByWorkspace = useMemo(() => {
     const map = new Map<string, string>();
     for (const w of Object.values(workspaces)) {
       const p = projects[w.projectId];
-      map.set(w.id, [p?.displayName, w.displayName].filter(Boolean).join(" · "));
+      map.set(w.id, activityContext(p?.displayName, w.displayName) || "");
     }
     return map;
   }, [workspaces, projects]);
@@ -306,11 +288,9 @@ export function SidebarActivityInbox() {
   const shownEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return allEntries.filter((a) => {
-      const lane = activityLane(a);
-      if (unreadsOnly && a.readAt && lane !== "attention") return false;
-      if (statusFilter === "attention" && lane !== "attention") return false;
-      if (statusFilter === "done" && lane !== "done") return false;
-      if (statusFilter === "failed" && lane !== "failed") return false;
+      const lane = category(a);
+      if (unreadsOnly && a.readAt && lane !== "Needs you") return false;
+      if (statusFilter !== "All" && lane !== statusFilter) return false;
       if (!q) return true;
       const ctx = contextByWorkspace.get(a.workspaceId) ?? "";
       return [a.title, a.body, ctx].join(" ").toLowerCase().includes(q);
@@ -393,7 +373,7 @@ export function SidebarActivityInbox() {
 
   const handleOpen = useCallback((item: Activity) => {
     setSelectedId(item.id);
-    if (!item.readAt && activityLane(item) !== "attention") {
+    if (!item.readAt && category(item) !== "Needs you") {
       void changeActivity("read", [item.id]);
     }
     openTarget(item.workspaceId, item.tabId);
@@ -418,25 +398,18 @@ export function SidebarActivityInbox() {
     [pickedEntries],
   );
 
-  const statusLabels: Record<StatusFilter, string> = {
-    all: msg("All statuses"),
-    attention: msg("Needs you"),
-    done: msg("Done"),
-    failed: msg("Failed"),
-  };
-
   const isSearchVisible = searchOpen || searchQuery.length > 0;
-  const hasFilters = statusFilter !== "all" || searchQuery.trim().length > 0;
+  const hasFilters = statusFilter !== "All" || searchQuery.trim().length > 0;
 
   return (
     <div
       className="flex min-h-0 flex-1 flex-col"
       role="region"
-      aria-label={msg("Activity")}
+      aria-label={msg("Activity inbox")}
     >
       {allEntries.length > 0 && (
-        <div className="shrink-0 border-b border-border/60 px-2 pt-0.5 pb-1.5">
-          <div className="flex h-6 min-w-0 items-center gap-1">
+        <div className="inbox-toolbar shrink-0 border-b border-border/60 px-2 pt-0.5 pb-1.5">
+          <div className="flex min-h-6 min-w-0 flex-wrap items-center gap-1">
             <div className="inline-flex h-6 shrink-0 items-center">
               <span className="inline-flex h-full items-center rounded-l-md border border-border bg-background px-1.5 shadow-xs">
                 <Checkbox
@@ -489,7 +462,7 @@ export function SidebarActivityInbox() {
               <>
                 <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
                   {pickedCount}
-                  {msg(" selected")}
+                  <span className="inbox-action-label">{msg(" selected")}</span>
                 </span>
                 <Button
                   type="button"
@@ -517,33 +490,37 @@ export function SidebarActivityInbox() {
                   type="button"
                   variant="outline"
                   size="xs"
-                  className="h-6 px-1.5 text-[11px]"
+                  className="h-6 px-1.5 text-2xs"
+                  aria-label={msg("Clear")}
                   onClick={() => runBulk("clear")}
                 >
                   <X className="size-3" />
-                  <span>{msg("Clear")}</span>
+                  <span className="inbox-action-label">{msg("Clear")}</span>
                 </Button>
               </>
             ) : (
               <>
-                <Button
-                  type="button"
-                  variant={unreadsOnly ? "secondary" : "outline"}
-                  size="xs"
-                  className="h-6 gap-1 px-1.5 text-[11px]"
-                  aria-pressed={unreadsOnly}
-                  onClick={() => setUnreadsOnly((value) => !value)}
-                >
-                  <MessageSquareDot className="size-3 shrink-0" />
-                  <span className="truncate">{msg("Unreads")}</span>
-                </Button>
+                <Hint label={msg("Unreads")}>
+                  <Button
+                    type="button"
+                    variant={unreadsOnly ? "secondary" : "outline"}
+                    size="xs"
+                    className="h-6 gap-1 px-1.5 text-2xs"
+                    aria-label={msg("Unreads")}
+                    aria-pressed={unreadsOnly}
+                    onClick={() => setUnreadsOnly((value) => !value)}
+                  >
+                    <MessageSquareDot className="size-3 shrink-0" />
+                    <span className="inbox-action-label">{msg("Unreads")}</span>
+                  </Button>
+                </Hint>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
                       type="button"
-                      variant={statusFilter === "all" ? "outline" : "secondary"}
+                      variant={statusFilter === "All" ? "outline" : "secondary"}
                       size="xs"
-                      className="h-6 gap-0.5 px-1.5 text-[11px]"
+                      className="h-6 gap-0.5 px-1.5 text-2xs"
                       aria-label={msg("Filter by status")}
                     >
                       <ListFilter className="size-3" />
@@ -551,12 +528,12 @@ export function SidebarActivityInbox() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="min-w-40">
-                    {(["all", "attention", "done", "failed"] as const).map((status) => (
+                    {activityStatuses.map((status) => (
                       <DropdownMenuItem
                         key={status}
                         onSelect={() => setStatusFilter(status)}
                       >
-                        <span className="flex-1">{statusLabels[status]}</span>
+                        <span className="flex-1">{msg(status === "All" ? "All statuses" : status)}</span>
                         {statusFilter === status && <Check className="size-3.5" />}
                       </DropdownMenuItem>
                     ))}
@@ -628,7 +605,7 @@ export function SidebarActivityInbox() {
 
       <div
         ref={setScrollElement}
-        className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pt-1.5 pb-2"
+        className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto pt-1.5 pr-4 pb-2 pl-1.5"
       >
         {query.isError ? (
           <p role="alert" className="p-2 text-xs text-destructive">
@@ -677,7 +654,7 @@ export function SidebarActivityInbox() {
                 variant="outline"
                 size="xs"
                 onClick={() => {
-                  setStatusFilter("all");
+                  setStatusFilter("All");
                   setSearchQuery("");
                   setSearchOpen(false);
                 }}

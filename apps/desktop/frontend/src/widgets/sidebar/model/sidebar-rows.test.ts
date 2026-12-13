@@ -164,3 +164,82 @@ describe("sidebar rows", () => {
     ]);
   });
 });
+
+describe("open sessions sidebar", () => {
+  it("keeps a pinned project visible above its collapsed group without duplicating it", () => {
+    const projects = [project, { ...project, id: "b" }, { ...project, id: "c" }].map(p => ({
+      ...p, projectGroupId: "team", projectGroupName: "Team",
+    }));
+    const options = { pinned: new Set(["c"]), permissions: new Map(), branches: true };
+    const keys = (collapsed: boolean) => buildSidebarRows(
+      projects, [], [], defaultFilters, { "group:team": collapsed }, {}, undefined, options,
+    ).map(row => row.key);
+    expect(keys(true)).toEqual(["c", "group:team"]);
+    expect(keys(false)).toEqual(["c", "group:team", "a", "b"]);
+  });
+
+  const other = { ...project, id: "b", displayName: "Beacon", sortOrder: 1 };
+  const chat = (id: string, workspaceId: string, updatedAt = "1") =>
+    ({ id, workspaceId, status: "completed", title: id, provider: "codex", updatedAt }) as Thread;
+  const threads = [
+    chat("newer", "primary", "9"),
+    chat("older", "primary", "8"),
+    chat("closed", "primary"),
+    { ...chat("archived", "primary"), archived: true },
+    { ...chat("retry", "last"), provider: "claude", status: "waiting_approval" },
+    chat("fork", "child"),
+    chat("pinned", "pin"),
+    chat("suspended", "sleep"),
+    chat("stale", "archive"),
+    chat("moved", "child"),
+  ];
+  const open = {
+    primary: new Set(["older", "newer", "archived", "moved"]),
+    last: new Set(["retry"]),
+    child: new Set(["fork"]),
+    pin: new Set(["pinned"]),
+    sleep: new Set(["suspended"]),
+    archive: new Set(["stale"]),
+  };
+
+  function sessions(filters = {}, collapsed = false, branches = true, pending = false) {
+    return buildSidebarRows(
+      [project, other],
+      [...catalog, workspace("other", { projectId: "b" })],
+      threads,
+      { ...defaultFilters, ...filters },
+      { a: collapsed, "children:first": true },
+      open,
+      undefined,
+      { pinned: new Set(["b"]), permissions: pending ? new Map([["other", true]]) : new Map(), branches },
+    );
+  }
+  it("keeps pinned projects first and worktrees flat, showing only open sessions in their own project", () => {
+    const rows = sessions();
+    expect(rows.map((r) => r.key)).toEqual([
+      "b", "a", "chat:pinned", "chat:older", "chat:newer", "chat:fork", "chat:retry", "chat:suspended",
+    ]);
+    expect(rows[1]).toMatchObject({ type: "project", count: 6 });
+    expect(rows[3]).toMatchObject({ branch: "" });
+    expect(rows[6]).toMatchObject({ branch: "needle" });
+    expect(sessions({}, false, false)[6]).toMatchObject({ branch: "" });
+  });
+  it("preserves counts on collapse, includes pending approvals and can hide empty projects", () => {
+    const rows = sessions({ onlyOpen: true }, true);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ key: "a", count: 6 });
+    expect(sessions({ onlyOpen: true }, true, true, true).map((r) => r.key)).toEqual([
+      "b", "permissions:other", "a",
+    ]);
+    expect(sessions({ hidden: ["sleeping", "primary"] })[1]).toMatchObject({ count: 3 });
+  });
+  it("searches visible sessions by title, agent, project and branch", () => {
+    for (const query of ["retrY", "CLAUDE", "needle"])
+      expect(sessions({ query }).map((r) => r.key)).toEqual(["a", "chat:retry"]);
+    expect(sessions({ query: "atlas" })[0]).toMatchObject({ count: 6 });
+    expect(sessions({ query: "closed" }).map((r) => r.key)).toEqual(["empty"]);
+    expect(sessions({ sort: "name" })[3]).toMatchObject({ key: "chat:fork" });
+    expect(sessions({ sort: "agent" })[3]).toMatchObject({ key: "chat:retry" });
+    expect(sessions({ sort: "activity" }).map((r) => r.key).slice(3, 5)).toEqual(["chat:newer", "chat:older"]);
+  });
+});

@@ -14,15 +14,11 @@ import {
 import { VirtualizedList } from "../../../shared/ui/virtualized-list";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { AgentStateDot } from "../../../shared/ui/agent-state-dot";
-import {
-  File,
-  Folder,
-  MessageSquare,
-  Terminal,
-  Command,
-  Layers,
-} from "lucide-react";
-import { commandItemVariants } from "../../../shared/ui/command-list-variants";
+import { File } from "lucide-react";
+import { Icon, type IconName } from "../../../shared/ui/Icon";
+import { getCommandShortcut } from "../../../shared/commands";
+import { formatKeys } from "../../../app/platform";
+import "./palette.css";
 
 import { AgentIcon } from "../../../shared/ui/agent-icon";
 
@@ -32,7 +28,7 @@ export interface PaletteRow {
   detail?: string;
   hint?: string;
   heading?: string;
-  icon?: keyof typeof icons;
+  icon?: IconName;
   status?: string;
   agent?: string;
   keep?: boolean;
@@ -40,16 +36,12 @@ export interface PaletteRow {
   ranges?: readonly { start: number; end: number }[];
   run: (split: boolean) => void | Promise<void>;
 }
-const icons = {
-  file: File,
-  folder: Folder,
-  chat: MessageSquare,
-  terminal: Terminal,
-  command: Command,
-  project: Layers,
-};
 const keyOf = (row: PaletteRow) => row.id;
-function highlight(text: string, ranges: PaletteRow["ranges"]) {
+function highlight(text: string, ranges: PaletteRow["ranges"], term?: string) {
+  if (!ranges && term) {
+    const start = text.toLowerCase().indexOf(term.toLowerCase());
+    if (start >= 0) ranges = [{ start, end: start + term.length }];
+  }
   const parts: ReactNode[] = [];
   let last = 0;
   for (const { start, end } of ranges ?? []) {
@@ -82,7 +74,7 @@ export function PaletteSurface({
   kind,
   message,
   onTab,
-  trailing,
+  matchText,
 }: {
   title: string;
   query: string;
@@ -92,10 +84,16 @@ export function PaletteSurface({
   extra?: ReactNode;
   kind: "jump" | "quick" | "commands";
   message?: string;
-  trailing?: ReactNode;
+  matchText?: string;
   onTab?: () => void;
 }) {
   const jump = kind === "jump";
+  const paletteId = jump
+    ? "jump-palette"
+    : kind === "quick"
+      ? "quick-open"
+      : "command-palette";
+  const shortcut = getCommandShortcut(paletteId);
   const [selected, select] = useState("");
   const [scroll, setScroll] = useState<HTMLDivElement | null>(null);
   const index = Math.max(
@@ -148,32 +146,23 @@ export function PaletteSurface({
       title={title}
       description={
         jump
-          ? msg("Search chats, terminals, workspaces, tasks, settings, and actions")
+          ? msg(
+              "Search chats, terminals, workspaces, tasks, settings, and actions",
+            )
           : kind === "quick"
             ? msg("Search for a file to open")
             : msg("Search for a command to run...")
       }
-      surface={jump ? "palette" : "default"}
       shouldFilter={false}
-      contentClassName={
-        jump
-          ? "navigation-palette @container/palette top-[min(10%,4rem)] w-[900px] max-w-[96vw] max-h-[min(90vh,calc(100vh-1.5rem))] overflow-hidden"
-          : "navigation-palette"
-      }
-      commandProps={{
-        onKeyDownCapture: key,
-        className: jump ? "jump-palette-command bg-transparent" : undefined,
-      }}
+      overlayClassName="navigation-scrim"
+      contentClassName="navigation-palette"
+      commandProps={{ onKeyDownCapture: key }}
     >
       <CommandInput
-        variant={jump ? "palette" : "default"}
-        wrapperClassName={
-          jump
-            ? "ml-3 mr-[calc(12px+var(--palette-scrollbar-gutter,0px))] mt-3"
-            : undefined
-        }
-        className={jump ? "h-12 min-w-0 flex-1" : "!h-9 !py-2"}
-        trailing={trailing}
+        wrapperClassName="palette-search"
+        iconClassName={kind === "quick" ? "hidden" : "mr-0"}
+        leading={kind === "quick" && <File size={16} />}
+        trailing={shortcut && <kbd>{formatKeys(shortcut)}</kbd>}
         autoFocus
         placeholder={title}
         aria-label={title}
@@ -188,35 +177,21 @@ export function PaletteSurface({
         }}
       />
       {extra}
-      <CommandList
-        ref={setScroll}
-        variant={jump ? "palette" : "default"}
-        className={jump ? "max-h-[min(600px,calc(100vh-14rem))]" : "p-2"}
-      >
+      <CommandList ref={setScroll} className="palette-results">
         <VirtualizedList
           rows={rows}
           scrollElement={scroll}
           getRowKey={keyOf}
           activeRowKey={rows[index]?.id}
-          estimateRowHeightPx={jump ? 42 : 28}
+          estimateRowHeightPx={34}
           renderRow={(row) => {
-            const Icon = icons[row.icon ?? "command"];
             return (
               <Fragment key={row.id}>
                 {row.heading && (
-                  <h3 className="mx-0.5 px-3 pt-3 pb-1.5 text-xs font-medium text-muted-foreground">
-                    {msg(row.heading)}
-                  </h3>
+                  <h3 className="palette-heading">{msg(row.heading)}</h3>
                 )}
                 <button
-                  className={
-                    jump
-                      ? commandItemVariants({
-                          shape: "palette-row",
-                          selection: "palette",
-                        }) + " w-[calc(100%-4px)]"
-                      : "flex w-full min-w-0 items-center gap-2 rounded-sm px-3 py-1 text-left text-sm data-[selected=true]:bg-accent"
-                  }
+                  className="palette-result"
                   data-selected={row === rows[index]}
                   role="option"
                   aria-selected={row === rows[index]}
@@ -229,28 +204,26 @@ export function PaletteSurface({
                   {row.agent ? (
                     <AgentIcon agent={row.agent} className="size-4 shrink-0" />
                   ) : (
-                    <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                    <Icon
+                      name={row.icon || "keyboard"}
+                      size={14}
+                      className="shrink-0 text-muted-foreground"
+                    />
                   )}
-                  <span
-                    className={
-                      jump
-                        ? "result-title truncate text-[14px] font-semibold"
-                        : "result-title max-w-full shrink-0 truncate"
-                    }
-                  >
-                    {highlight(row.title, row.ranges)}
+                  <span className="result-title truncate">
+                    {highlight(row.title, row.ranges, matchText)}
                   </span>
                   {row.detail && (
                     <small
                       className="min-w-0 truncate text-xs text-muted-foreground"
                       dir="auto"
                     >
-                      {highlight(row.detail, row.detailRanges)}
+                      {highlight(row.detail, row.detailRanges, matchText)}
                     </small>
                   )}
                   {row.hint && (
-                    <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">
-                      {row.hint}
+                    <span className="palette-hint">
+                      {kind === "commands" ? <kbd>{row.hint}</kbd> : row.hint}
                     </span>
                   )}
                 </button>
@@ -267,22 +240,24 @@ export function PaletteSurface({
           </p>
         )}
       </CommandList>
-      <footer
-        data-slot="palette-footer"
-        className="flex flex-wrap items-center justify-end gap-2 border-t border-border/60 px-3.5 py-2.5 text-[11px] text-muted-foreground/82"
-      >
+      <footer data-slot="palette-footer" className="palette-footer">
         {[
-          ["Enter", "Open"],
-          ["Esc", "Close"],
-          ["↑↓", "Move"],
-          ...(jump ? [["Tab", "Filter"]] : []),
+          ["↑↓", msg("Navigate")],
+          [
+            formatKeys(["enter"]),
+            kind === "commands" ? msg("Run command") : msg("Open"),
+          ],
+          ...(kind !== "commands"
+            ? [[formatKeys(["shift", "enter"]), msg("Open to the side")]]
+            : []),
+          ...(jump ? [["Tab", msg("Filter")]] : []),
+          ...(kind === "quick" ? [[":42", msg("Go to line")]] : []),
+          ["Esc", msg("Close")],
         ].map(([key, label]) => (
-          <Fragment key={key}>
-            <kbd className="rounded-full border border-border/60 bg-muted/35 px-2 py-0.5 font-sans text-[10px] font-medium text-foreground/85">
-              {key}
-            </kbd>
-            <span>{label}</span>
-          </Fragment>
+          <span key={key}>
+            <kbd>{key}</kbd>
+            {label}
+          </span>
         ))}
       </footer>
     </CommandDialog>

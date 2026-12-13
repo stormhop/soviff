@@ -9,7 +9,7 @@ const SidebarRow = memo(function SidebarRow({ row, render }: { row: Row; render:
 
 let savedAnchor: { key: string; offset: number } | undefined;
 
-const rowHeight = { workspace: 32, project: 28, "section-header": 32, empty: 24 };
+const rowHeight = { workspace: 32, project: 38, session: 30, permissions: 76, "section-header": 32, empty: 24 };
 
 function isStickyRow(row: Row) {
   return row.type === "section-header" || row.type === "project";
@@ -19,42 +19,51 @@ export function SidebarViewport({
   rows,
   focus,
   render,
+  filtered = false,
+  permissionKey = "",
 }: {
   rows: Row[];
   focus: { id: string; reveal?: boolean };
   render: (row: Row) => ReactNode;
+  filtered?: boolean;
+  permissionKey?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const restore = useRef(savedAnchor);
+  const restore = useRef(filtered ? undefined : savedAnchor);
+  const previousFilter = useRef(filtered);
+  const previousPermissions = useRef(permissionKey);
+  const toggled = useRef<string | null>(null);
   const revealAnimation = useRef<Animation | null>(null);
   const scrollTarget = useRef<number | null>(null);
   const sticky = useRef(-1);
   const large = rows.length > 50;
-  const headers = useMemo(() => rows.flatMap((r, i) => (isStickyRow(r) ? [i] : [])), [rows]);
-  const [activeSticky, setActiveSticky] = useState(() => (headers[0] === 0 ? 0 : -1));
+  const headerAt = useMemo(() => {
+    let header = -1;
+    return rows.map((row, i) => {
+      if (isStickyRow(row)) header = i;
+      return header;
+    });
+  }, [rows]);
+  const [activeSticky, setActiveSticky] = useState(() => headerAt[0] ?? -1);
   const syncSticky = useCallback(() => {
     const el = ref.current;
-    if (!el || !headers.length) {
-      setActiveSticky(-1);
-      return;
-    }
-    if (!el.clientHeight) {
-      setActiveSticky(headers[0] === 0 ? 0 : -1);
+    if (!el?.clientHeight || !el.firstElementChild) {
+      setActiveSticky(headerAt[0] ?? -1);
       return;
     }
     const top = el.getBoundingClientRect().top;
     let current = -1;
-    for (const index of headers) {
-      const key = rows[index]?.key;
-      if (!key) continue;
-      const rowEl = el.querySelector<HTMLElement>('[data-row="' + CSS.escape(key) + '"]');
+    const children = el.firstElementChild.children;
+    for (let index = 0; index < headerAt.length; index++) {
+      if (headerAt[index] !== index) continue;
+      const rowEl = children.item(index);
       if (!rowEl) continue;
       if (rowEl.getBoundingClientRect().top - top <= 0.5) current = index;
       else break;
     }
     setActiveSticky((previous) => (previous === current ? previous : current));
-  }, [headers, rows]);
-  const active = rows.findIndex((r) => r.key === focus.id);
+  }, [headerAt]);
+  const active = useMemo(() => focus.id ? rows.findIndex((r) => r.key === focus.id) : -1, [focus.id, rows]);
   const virtual = useVirtualizer({
     enabled: large,
     count: rows.length,
@@ -64,7 +73,10 @@ export function SidebarViewport({
     },
     getScrollElement: () => ref.current,
     getItemKey: useCallback((i: number) => rows[i].key, [rows]),
-    estimateSize: (i) => rowHeight[rows[i].type],
+    estimateSize: (i) => {
+      const row = rows[i];
+      return row.type === "session" && row.branch ? 45 : rowHeight[row.type];
+    },
     measureElement: (el, entry, instance) => {
       const height = entry?.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height;
       return (
@@ -75,18 +87,43 @@ export function SidebarViewport({
     },
     rangeExtractor: useCallback(
       (range: Range) => {
-        sticky.current = headers.filter((i) => i <= range.startIndex).at(-1) ?? -1;
+        sticky.current = headerAt[range.startIndex] ?? -1;
         return extractPinnedVirtualRange(range, [active, sticky.current]);
       },
-      [headers, active],
+      [headerAt, active],
     ),
     overscan: 10,
     scrollPaddingStart: 0,
   });
   useLayoutEffect(() => {
-    const anchor = restore.current;
     const element = ref.current;
-    if (focus.id || !element || !anchor || !element.clientHeight) return;
+    if (!element || !element.clientHeight) return;
+    const permissionsChanged = permissionKey !== previousPermissions.current;
+    previousPermissions.current = permissionKey;
+    if (previousFilter.current !== filtered) {
+      previousFilter.current = filtered;
+      restore.current = filtered ? undefined : savedAnchor;
+      if (!restore.current) {
+        element.scrollTop = 0;
+        if (large) virtual.scrollToOffset(0);
+      }
+    }
+    if (toggled.current) {
+      const key = toggled.current;
+      toggled.current = null;
+      const index = rows.findIndex((row) => row.key === key);
+      if (index >= 0) {
+        if (large) virtual.scrollToIndex(index, { align: "start" });
+        else {
+          const row = element.querySelector<HTMLElement>('[data-row="' + CSS.escape(key) + '"]');
+          if (row) element.scrollTop += row.getBoundingClientRect().top - element.getBoundingClientRect().top;
+        }
+        if (!filtered) savedAnchor = { key, offset: 0 };
+      }
+      return;
+    }
+    const anchor = restore.current ?? (permissionsChanged && !filtered && element.scrollTop > 0 ? savedAnchor : undefined);
+    if (!anchor) return;
     const index = rows.findIndex((row) => row.key === anchor.key);
     if (index < 0) return;
     restore.current = undefined;
@@ -95,11 +132,12 @@ export function SidebarViewport({
       if (offset) virtual.scrollToOffset(offset[0] + anchor.offset);
     } else {
       const row = element.querySelector<HTMLElement>('[data-row="' + CSS.escape(anchor.key) + '"]');
-      if (row)
-        element.scrollTop +=
-          row.getBoundingClientRect().top - element.getBoundingClientRect().top + anchor.offset;
+      if (row) {
+        const delta = row.getBoundingClientRect().top - element.getBoundingClientRect().top + anchor.offset;
+        element.scrollTop = Math.round(element.scrollTop + delta);
+      }
     }
-  }, [focus.id, large, rows, virtual]);
+  }, [filtered, large, rows, virtual, permissionKey]);
   useLayoutEffect(() => {
     if (!large) syncSticky();
   }, [large, syncSticky]);
@@ -112,23 +150,25 @@ export function SidebarViewport({
     }
     const element = ref.current;
     if (last.current === focus || active < 0 || !element?.clientHeight) return;
-    if (large && !focus.reveal) virtual.scrollToIndex(active, { align: "auto" });
     const card = element.querySelector<HTMLElement>(
-      '[data-row="' + CSS.escape(focus.id) + '"] [data-card]',
+      '[data-row="' + CSS.escape(focus.id) + '"] :is([data-card], [data-sidebar-chat], .ws-project-title)',
     );
     if (!card) return;
     last.current = focus;
     restore.current = undefined;
+    const surface = card.closest<HTMLElement>(".ws-card") ?? card;
+    const viewport = element.getBoundingClientRect();
+    const bounds = surface.getBoundingClientRect();
+    const header = element.querySelector<HTMLElement>("[data-sticky-section]");
+    const inset = header && !header.contains(card) ? header.getBoundingClientRect().height : 0;
+    const top = viewport.top + inset;
+    if (bounds.top < top || bounds.bottom > viewport.bottom) {
+      if (large && focus.reveal) virtual.scrollToIndex(active, { align: "center" });
+      else element.scrollTop += bounds.top < top
+        ? Math.floor(bounds.top - top)
+        : Math.ceil(bounds.bottom - viewport.bottom);
+    }
     if (focus.reveal) {
-      const surface = card.closest<HTMLElement>(".ws-card") ?? card;
-      const viewport = element.getBoundingClientRect();
-      const bounds = surface.getBoundingClientRect();
-      const header = element.querySelector<HTMLElement>(".ws-sticky, [data-sticky-section]");
-      const top = viewport.top + (header?.getBoundingClientRect().height ?? 0);
-      if (bounds.top < top || bounds.bottom > viewport.bottom) {
-        if (large) virtual.scrollToIndex(active, { align: "center" });
-        else element.scrollTop += bounds.top < top ? bounds.top - top : bounds.bottom - viewport.bottom;
-      }
       revealAnimation.current?.cancel();
       const glow = "inset 0 0 0 2px var(--terminal-pane-locate)";
       revealAnimation.current = surface.animate(
@@ -138,13 +178,22 @@ export function SidebarViewport({
       );
       return;
     }
-    if (!large) card.scrollIntoView({ block: "nearest" });
     card.focus({ preventScroll: true });
   }, [active, focus, large, virtual]);
   return (
     <div
       ref={ref}
-      className="ws-scroll"
+      className="ws-scroll scrollbar-sleek"
+      onClickCapture={(event) => {
+        const title = (event.target as Element).closest(".ws-project-title[aria-expanded]");
+        const row = title?.closest<HTMLElement>("[data-sticky-section]");
+        if (row) toggled.current = row.dataset.row ?? null;
+      }}
+      onKeyDownCapture={(event) => {
+        const title = (event.target as Element).closest(".ws-project-title[aria-expanded]");
+        if (!title || event.key !== (title.getAttribute("aria-expanded") === "true" ? "ArrowLeft" : "ArrowRight")) return;
+        toggled.current = title.closest<HTMLElement>("[data-sticky-section]")?.dataset.row ?? null;
+      }}
       onScroll={(event) => {
         const el = event.currentTarget;
         if (!el.clientHeight) return;
@@ -155,6 +204,7 @@ export function SidebarViewport({
         if (target !== null && Math.abs(offset - Math.min(target, el.scrollHeight - el.clientHeight)) < 2)
           return;
         restore.current = undefined;
+        if (filtered) return;
         if (large) {
           const row = virtual.getVirtualItemForOffset(offset);
           if (row) savedAnchor = { key: String(row.key), offset: offset - row.start };

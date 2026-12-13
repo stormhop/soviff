@@ -29,7 +29,7 @@
   flex: 1;
   min-height: 0;
   border: 0;
-  background: white;
+  background: var(--document-paper);
 }
 .browser-empty {
   margin: auto;

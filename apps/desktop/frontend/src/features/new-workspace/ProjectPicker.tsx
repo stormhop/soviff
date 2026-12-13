@@ -34,7 +34,6 @@ export function ProjectPicker({
   const [query, setQuery] = useState("");
   return (
     <div className="nw-group">
-      {t("auto.components.NewWorkspaceComposerCard.969a8bff66", "Project")}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button

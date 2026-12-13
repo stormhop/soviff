@@ -1,138 +1,51 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "../../../shared/ui/tooltip";
-import { useRouterStore } from "../../../shared/router/hash-router";
+import { parseHash, useRouterStore } from "../../../shared/router/hash-router";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
-import { useProjectsStore } from "../../../entities/project/model/projects-store";
-import { SidebarToolbar } from "./SidebarNavigation";
+import { SidebarNav } from "./SidebarNavigation";
 
-const apiMock = vi.fn();
-
-vi.mock("../../../shared/api/client", () => ({
-  api: (...args: unknown[]) => apiMock(...args),
-}));
-
-vi.mock("../../../app/platform", async () => {
-  const actual = await vi.importActual<typeof import("../../../app/platform")>("../../../app/platform");
-  return {
-    ...actual,
-    nativeWindow: false,
-  };
-});
-
-function renderToolbar() {
-  return render(
+function navigation(waiting = 0, reveal = vi.fn()) {
+  return (
     <TooltipProvider>
-      <SidebarToolbar reveal={() => {}} />
-    </TooltipProvider>,
+      <SidebarNav unread={2} waiting={waiting} reveal={reveal} />
+    </TooltipProvider>
   );
 }
 
-function openHelpMenu() {
-  const trigger = screen.getByRole("button", { name: "Help" });
-  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-}
-
-describe("SidebarToolbar help menu", () => {
+describe("Sidebar navigation", () => {
   beforeEach(() => {
-    apiMock.mockReset();
-    apiMock.mockResolvedValue({ restarted: true });
     useRouterStore.setState({ route: { screen: "workspaces", workspaceId: "w-1" } });
-    useProjectsStore.setState({ ids: ["p-1"], byId: {}, loaded: true });
     useSettingsStore.setState((state) => ({
-      ...state,
-      settings: {
-        ...state.settings,
-        onboarding: { step: 4, done: true, completed: [0, 1] },
-      },
+      settings: { ...state.settings, agentDashboard: true },
     }));
   });
 
-  afterEach(() => {
-    cleanup();
-    vi.restoreAllMocks();
-  });
+  afterEach(cleanup);
 
-  it("renders the six Orca help menu items and excludes omitted links", async () => {
-    renderToolbar();
-    openHelpMenu();
-
-    const items = await screen.findAllByRole("menuitem");
-    expect(items.map((item) => item.textContent)).toEqual([
-      "Keyboard shortcuts",
-      "Milestones",
-      "Initial setup",
-      "GitHub",
-      "Check for updates",
-      "Restart Soviff",
+  it("places activity next to settings and keeps workspace reveal on Projects", () => {
+    const reveal = vi.fn();
+    render(navigation(0, reveal));
+    expect(screen.getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual([
+      "Projects", "Search", "Agents", "Tasks", "Workspace board", "Agent dashboard", "Activity", "Settings",
     ]);
+    fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+    expect(reveal).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(useRouterStore.getState().route).toMatchObject({ screen: "settings", settingsSection: "general" });
   });
 
-  it("opens keyboard shortcuts and milestones in settings", async () => {
-    renderToolbar();
-    openHelpMenu();
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Keyboard shortcuts" }));
-    expect(useRouterStore.getState().route).toEqual({
-      screen: "settings",
-      settingsSection: "shortcuts",
-      providerId: undefined,
-    });
-
-    openHelpMenu();
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Milestones" }));
-    expect(useRouterStore.getState().route).toEqual({
-      screen: "settings",
-      settingsSection: "onboarding",
-      providerId: undefined,
-    });
+  it("keeps the dashboard indicator separate from the unread activity count", () => {
+    const { rerender } = render(navigation(1));
+    const dashboard = screen.getByRole("button", { name: "Agent dashboard" });
+    expect(dashboard.querySelector(".ws-nav-count")).toBeTruthy();
+    rerender(navigation());
+    expect(dashboard.querySelector(".ws-nav-count")).toBeNull();
+    expect(screen.getByRole("button", { name: "Activity" }).textContent).toBe("2");
   });
 
-  it("reopens initial setup wizard from step 0", async () => {
-    const updateSpy = vi
-      .spyOn(useSettingsStore.getState(), "updateSettings")
-      .mockResolvedValue(true);
-
-    renderToolbar();
-    openHelpMenu();
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Initial setup" }));
-
-    await waitFor(() => {
-      expect(updateSpy).toHaveBeenCalledWith({
-        onboarding: { step: 0, done: false, completed: [0, 1] },
-      });
-    });
-    expect(useRouterStore.getState().route).toEqual({ screen: "welcome" });
-  });
-
-  it("opens GitHub repository and releases URLs externally", async () => {
-    const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
-
-    renderToolbar();
-    openHelpMenu();
-    fireEvent.click(await screen.findByRole("menuitem", { name: "GitHub" }));
-    expect(openSpy).toHaveBeenCalledWith(
-      "https://github.com/stormhop/soviff",
-      "_blank",
-      "noopener,noreferrer",
-    );
-
-    openHelpMenu();
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Check for updates" }));
-    expect(openSpy).toHaveBeenCalledWith(
-      "https://github.com/stormhop/soviff/releases",
-      "_blank",
-      "noopener,noreferrer",
-    );
-  });
-
-  it("calls app/restart when clicking Restart Soviff", async () => {
-    renderToolbar();
-    openHelpMenu();
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Restart Soviff" }));
-
-    await waitFor(() => {
-      expect(apiMock).toHaveBeenCalledWith("app/restart", {});
-    });
+  it("opens the workspace for a saved reviews link", () => {
+    expect(parseHash("#screen=reviews&ws=w-1&view=checks")).toEqual({ screen: "workspaces", workspaceId: "w-1" });
   });
 });

@@ -223,7 +223,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
       <DialogContent
         showCloseButton={false}
         aria-describedby={undefined}
-        className="hk-cleanup flex h-[min(820px,90vh)] w-[calc(100vw-3rem)] max-w-[calc(100vw-3rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[calc(100vw-3rem)] xl:w-[980px] xl:max-w-[980px]"
+        className="hk-cleanup flex h-[min(820px,90vh)] w-[calc(100vw-3rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[980px]"
       >
         <header className="flex items-center justify-between gap-4 border-b border-border px-4 py-3">
           <DialogTitle size="compact">

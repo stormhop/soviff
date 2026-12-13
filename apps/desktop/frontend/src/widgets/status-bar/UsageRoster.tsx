@@ -5,11 +5,14 @@ import {
   useQueries,
   useQueryClient,
 } from "@tanstack/react-query";
-import { Check, ChevronRight, Loader2 } from "lucide-react";
+import { BarChart3, Check, ChevronRight, Loader2, SlidersHorizontal, Users } from "lucide-react";
 import { api } from "../../shared/api/client";
 import { useRouterStore } from "../../shared/router/hash-router";
 import {
+  formatUsageRefreshError,
   refreshProviderUsage,
+  usageProviderNames,
+  useProviderUsage,
   type UsageData,
   type UsageWindow,
 } from "../../shared/api/provider-usage";
@@ -24,6 +27,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuTrigger,
   DropdownMenuSub,
   DropdownMenuSubTrigger,
 } from "../../shared/ui/dropdown-menu";
@@ -33,13 +37,7 @@ import { SettingsSegmentedControl } from "../../pages/settings/ui/SettingsSegmen
 import { UsageMeter } from "./UsageMeter";
 import { UsageFooter } from "./UsageFooter";
 import { ProviderUsagePanel, UsageDisplayToggle } from "./ProviderUsagePanel";
-import { quotaPercent, resetTime } from "./usage-format";
-
-export const usageProviderNames: Record<string, string> = {
-  codex: "Codex",
-  antigravity: "Antigravity",
-  claude: "Claude",
-};
+import { mostLimitedWindow, quotaPercent, resetTime } from "./usage-format";
 
 export function findUsageProvider(providers: Provider[] | undefined, id: string) {
   return providers?.find((provider) =>
@@ -59,7 +57,32 @@ function windowLabel(w: UsageWindow) {
           : w.windowDurationMins + msg(" min"))
   );
 }
-export function UsageRoster({ providers }: { providers: Provider[] | undefined }) {
+export function useUsageRefresh(ids: string[]) {
+  const client = useQueryClient();
+  const pollClaude = useSettingsStore((s) => s.settings.pollClaudeUsage);
+  const targets = ids.filter((id) => id !== "claude" || pollClaude);
+  const fetching = useIsFetching({
+    predicate: ({ queryKey: [action, id] }) =>
+      (action === "usage-refresh" || action === "usage-poll") &&
+      targets.includes(String(id)),
+  });
+  const state = useRefresh(async () => {
+    const results = await Promise.allSettled(
+      targets.map((id) => refreshProviderUsage(client, id)),
+    );
+    const errors = results.flatMap((result, index) =>
+      result.status === "rejected"
+        ? [formatUsageRefreshError(targets[index], result.reason)]
+        : [],
+    );
+    if (errors.length) {
+      useWorkspaceStore.getState().setToast(errors.join(" · "));
+    }
+  }, fetching > 0);
+  return { ...state, canRefresh: targets.length > 0 };
+}
+
+export function UsageRoster({ providers, compact }: { providers: Provider[] | undefined; compact?: boolean }) {
   const { settings, updateSettings } = useSettingsStore();
   const client = useQueryClient();
   const installed = (id: string) => findUsageProvider(providers, id);
@@ -71,13 +94,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
       !settings.hiddenStatusSegments?.includes(id) &&
       (id !== "antigravity" || installed(id)),
   );
-  const reads = useQueries({
-    queries: ids.map((provider) => ({
-      queryKey: ["status-usage", provider],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        api<UsageData>("usage/read", { provider }, signal),
-    })),
-  });
+  const reads = useProviderUsage(ids);
   const polls = useQueries({
     queries: ids.map((provider) => ({
       queryKey: ["usage-poll", provider],
@@ -109,9 +126,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
         (id === "claude" && !settings.pollClaudeUsage && !data.account))
     )
       return [];
-    const top = windows.length
-      ? windows.reduce((a, b) => (a.usedPercent >= b.usedPercent ? a : b))
-      : null;
+    const top = windows.length ? mostLimitedWindow(windows) : null;
     const resets = windows
       .map((window) => window.resetsAt)
       .filter((time) => time > 0);
@@ -121,14 +136,9 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
       : data.signInRequired
         ? msg("Sign in required")
         : polls[i].error
-          ? String(polls[i].error.message)
+          ? formatUsageRefreshError(id, polls[i].error)
           : msg("No usage data yet");
     return [{ id, data, windows, top, nextReset, message }];
-  });
-  const fetching = useIsFetching({
-    predicate: ({ queryKey: [action, id] }) =>
-      (action === "usage-refresh" || action === "usage-poll") &&
-      ids.includes(String(id)),
   });
   const missingAntigravity = rows.some(
     (row) => row.id === "antigravity" && !row.top,
@@ -157,13 +167,15 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
   const navigating = useRef(false);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    if (!open && !settings.usageDetailed) return;
+    if (!rows.length) return;
     setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 60000);
     return () => window.clearInterval(timer);
-  }, [open, settings.usageDetailed]);
+  }, [open, rows.length]);
   function report(error: unknown) {
-    useWorkspaceStore.getState().setToast(String(error));
+    useWorkspaceStore
+      .getState()
+      .setToast(error instanceof Error ? error.message : String(error));
   }
   const codexReset = useCodexUsageReset(
     rows.find(({ id }) => id === "codex")?.data,
@@ -171,6 +183,12 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
     (message) => useWorkspaceStore.getState().setToast(message),
   );
   const resetExpiry = resetTime(codexReset.nextExpiresAt, now, true);
+  const resetButton = (
+    <Button size="xs" variant="outline" disabled={codexReset.busy}>
+      {codexReset.busy && <Loader2 className="size-3.5 animate-spin" />}
+      {codexReset.busy ? msg("Using reset…") : codexReset.retry ? codexReset.label : msg("Apply reset")}
+    </Button>
+  );
   const resetFooter = (codexReset.count !== undefined || codexReset.retry) && (
     <div className="flex items-center justify-between gap-2">
       <div className="min-w-0 text-muted-foreground">
@@ -206,23 +224,12 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
             void codexReset.run();
           }}
         >
-          <Button size="xs" variant="outline" disabled={codexReset.busy}>
-            {codexReset.busy && <Loader2 className="size-3.5 animate-spin" />}
-            {codexReset.busy ? msg("Using reset…") : codexReset.label}
-          </Button>
+          {resetButton}
         </DropdownMenuItem>
       )}
     </div>
   );
-  const { refresh, refreshing } = useRefresh(async () => {
-    const results = await Promise.allSettled(
-      rows
-        .filter(({ id }) => id !== "claude" || settings.pollClaudeUsage)
-        .map(({ id }) => refreshProviderUsage(client, id)),
-    );
-    for (const result of results)
-      if (result.status === "rejected") report(result.reason);
-  }, fetching > 0);
+  const { refresh, refreshing, canRefresh } = useUsageRefresh(rows.map(({ id }) => id));
   function loadMissingWindows() {
     for (const { id, top } of rows) {
       if (
@@ -233,7 +240,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
         void refreshProviderUsage(client, id).catch(() => {});
     }
   }
-  function openSettings(section: "accounts" | "agents" | "stats", target?: string) {
+  function openSettings(section: "accounts" | "agents" | "stats" | "appearance", target?: string) {
     navigating.current = true;
     useRouterStore.getState().navigate({ screen: "settings", settingsSection: section, target });
   }
@@ -259,32 +266,35 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
         }}
         modal={false}
       >
-        <UsageFooter
-          rows={rows}
-          detailed={detailed}
-          remaining={settings.usageRemaining}
-          now={now}
-        />
+        {compact ? (
+          <DropdownMenuTrigger asChild>
+            <button type="button" className="inline-flex items-center" aria-label={msg("Usage")}>
+              <SlidersHorizontal size={13} />
+              {msg("Details")}
+            </button>
+          </DropdownMenuTrigger>
+        ) : (
+          <UsageFooter rows={rows} detailed={detailed} remaining={settings.usageRemaining} now={now} />
+        )}
         <DropdownMenuContent
-          side="top"
-          align="start"
+          side={compact ? "bottom" : "top"}
+          align={compact ? "end" : "start"}
           sideOffset={8}
           variant="picker"
-          className="w-[440px] max-w-[calc(100vw-1rem)] border-border"
+          className="usage-menu w-[396px] max-w-[calc(100vw-1rem)] border-border"
           aria-label={msg("Usage")}
           onCloseAutoFocus={(event) => {
             if (navigating.current) event.preventDefault();
           }}
         >
-          <div className="flex items-center gap-1.5 pt-3 pr-[30px] pb-2 pl-3.5 text-muted-foreground">
-            <strong className="text-[13px] font-semibold text-foreground">{msg("Usage")}</strong>
+          <div className="flex items-center gap-1.5 pt-2.5 pr-2 pb-2 pl-3.5 text-muted-foreground">
+            <strong className="text-ui font-semibold text-foreground">{msg("Usage limits")}</strong>
             {hasRows && (
               <>
-                <span className="text-[11px]">{msg("· all agents")}</span>
                 <DropdownMenuItem
                   aria-busy={refreshing}
                   aria-label={msg("Refresh rate limits")}
-                  disabled={refreshing}
+                  disabled={refreshing || !canRefresh}
                   className="size-5 justify-center p-0"
                   onSelect={(e) => {
                     e.preventDefault();
@@ -301,7 +311,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
             )}
           </div>
           {hasRows && (
-            <div className="px-3.5 pb-2.5 [&_[aria-checked=true]]:bg-secondary">
+            <div className="px-3 pb-2.5">
               <SettingsSegmentedControl
                 ariaLabel={msg("Usage footer detail")}
                 size="sm"
@@ -312,8 +322,8 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
                   void updateSettings({ usageDetailed: v === "detailed" });
                 }}
                 options={[
-                  { value: "detailed", label: msg("Detailed") },
                   { value: "compact", label: msg("Compact") },
+                  { value: "detailed", label: msg("Detailed") },
                 ]}
               />
             </div>
@@ -334,7 +344,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
                       <span className="grid size-5 place-items-center rounded-md border border-border/70 bg-muted/40">
                         <AgentIcon agent={id} className="size-3.5" />
                       </span>
-                      <span className="text-[13px] font-medium">
+                      <span className="min-w-0 truncate text-ui font-medium">
                         {usageProviderNames[id]}
                         {(data.plan ||
                           data.accounts?.find((a) => a.id === data.account)
@@ -351,14 +361,14 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
                           </span>
                         )}
                       </span>
-                      <span className="ml-auto text-[11px] text-muted-foreground">
+                      <span className="ml-auto shrink-0 text-2xs text-muted-foreground">
                         {top
-                          ? resetTime(detailed ? nextReset : top.resetsAt, now)
+                          ? msg(resetTime(detailed ? nextReset : top.resetsAt, now, true))
                           : !detailed && message}
                       </span>
                       {top && !detailed && (
                         <>
-                          <UsageMeter value={percent(top)} />
+                          <UsageMeter value={percent(top)} usedPercent={top.usedPercent} className="h-1 w-16" />
                           <span className="w-9 text-right text-xs font-medium tabular-nums">
                             {percent(top)}%
                           </span>
@@ -369,7 +379,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
                       <div
                         role="group"
                         aria-label={usageProviderNames[id] + msg(" quota windows")}
-                        className="grid gap-1.5 pl-[30px] text-[11px]"
+                        className="grid gap-1.5 pl-[30px] text-2xs"
                       >
                         {windows.length ? (
                           windows.map((w, i) => (
@@ -377,7 +387,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
                               <span className="min-w-0 flex-1 text-muted-foreground">
                                 {windowLabel(w)}
                               </span>
-                              <UsageMeter value={percent(w)} />
+                              <UsageMeter value={percent(w)} usedPercent={w.usedPercent} className="h-1 w-16" />
                               <span className="w-8 text-right tabular-nums">
                                 {percent(w)}%
                               </span>
@@ -385,7 +395,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
                           ))
                         ) : (
                           <span className="text-muted-foreground">
-                            {fetching ? msg("Checking usage…") : message}
+                            {refreshing ? msg("Checking usage…") : message}
                           </span>
                         )}
                       </div>
@@ -465,7 +475,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
           {hiddenProviders.map(([id, name]) => (
             <DropdownMenuItem
               key={id}
-              className="gap-2.5 px-3.5 py-2.5 text-[13px]"
+              className="gap-2.5 px-3.5 py-2.5 text-ui"
               onSelect={() => {
                 const hidden =
                   useSettingsStore.getState().settings.hiddenStatusSegments ?? [];
@@ -478,18 +488,21 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
           ))}
           <div className="border-t border-border/70" />
           <DropdownMenuItem
-            className="justify-between rounded-none px-3.5 py-[8.5px] text-[13px]"
+            className="px-3.5 py-2 text-ui"
             onSelect={() => openSettings("stats")}
-          >{msg("Usage details & history")}<ChevronRight className="size-3.5" />
+          ><BarChart3/>{msg("Usage details & history")}<ChevronRight className="ml-auto size-3.5" />
           </DropdownMenuItem>
           <DropdownMenuItem
-            className="justify-between rounded-none px-3.5 py-[8.5px] text-[13px]"
+            className="px-3.5 py-2 text-ui"
             onSelect={() => openSettings("accounts")}
-          >{msg("Manage Accounts…")}<ChevronRight className="size-3.5" />
+          ><Users/>{msg("Manage Accounts…")}<ChevronRight className="ml-auto size-3.5" />
+          </DropdownMenuItem>
+          <DropdownMenuItem className="px-3.5 py-2 text-ui" onSelect={() => openSettings("appearance", "status-bar")}>
+            <SlidersHorizontal/>{msg("Status bar settings")}<ChevronRight className="ml-auto size-3.5"/>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {hasRows && (
+      {canRefresh && !compact && (
         <button
           aria-label={msg("Refresh usage")}
           aria-busy={refreshing}

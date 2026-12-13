@@ -2,7 +2,6 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { create } from "zustand";
 import { api } from "../../../shared/api/client";
 import {
-  comparisons,
   emptyNotes,
   type CommentAnchor,
   type Diff,
@@ -271,29 +270,4 @@ export function formatComparisonLabel(
   if (query.mode === "branch")
     return `Merge base of ${query.base} (${snapshot?.base}) → HEAD`;
   return `${before} → ${after}`;
-}
-
-export function buildReviewFeedback(
-  query: Query,
-  snapshot: Snapshot | null,
-  notes: Notes,
-  taskSourceRepo: string,
-): string {
-  const active = notes.comments.filter((c) => !c.resolved);
-  const comparison = formatComparisonLabel(query, snapshot);
-  const heading = msg("# Code review — {{v0}}\n\nBranch: {{v1}}\nHEAD: {{v2}}\nComparison: {{v3}} ({{v4}})", { v0: (taskSourceRepo || snapshot?.repo)?.split("/").pop(), v1: snapshot?.branch, v2: snapshot?.head, v3: comparisons[query.mode], v4: comparison });
-  return (
-    heading +
-    (notes.summary.trim() ? `\n\n## Summary\n\n${notes.summary.trim()}` : "") +
-    "\n\n## Feedback\n\n" +
-    (active.length
-      ? active
-          .map(
-            (c, i) =>
-              `${i + 1}. ${c.path}:${c.line} (${c.side === "old" ? "old" : "new"} side)\n\n   ${c.body.replace(/\n/g, "\n   ")}\n\n   Context: ${c.quote}\n   Diff fingerprint: ${c.hash}`,
-          )
-          .join("\n\n")
-      : "No open comments.") +
-    "\n"
-  );
 }

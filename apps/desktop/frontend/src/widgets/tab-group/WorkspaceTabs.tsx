@@ -17,11 +17,13 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { toggleNavigationPalette } from "../../shared/commands/navigation-palette";
+import { syncWorkspaceTab, confirmClosingPinnedTabs } from "./tab-navigation";
 import { SplitPaneLanding } from "./SplitPaneLanding";
 import type { Action, Tab } from "../../entities/workspace-layout/model/layout";
 import {
   apply,
   loadLayout,
+  makeChatTab,
   makeTab,
   reopen,
   tabPreferences,
@@ -52,7 +54,11 @@ const BrowserPane = lazy(() => import("../browser-pane/BrowserPane"));
 const Editor = lazy(() => import("../editor/Editor"));
 const CombinedDiff = lazy(() => import("../diff/CombinedDiff"));
 const FileDiff = lazy(() => import("../diff/FileDiff"));
-export type ChatPaneActions = { splitRight?: () => void; forkTerminal: () => Promise<void> };
+export type ChatPaneActions = {
+  linkedWorkspaceId?: string;
+  splitRight?: () => void;
+  forkTerminal: () => Promise<void>;
+};
 type Props = {
   workspaceId: string;
   path: string;
@@ -176,22 +182,7 @@ export function WorkspaceTabs({
   );
   const toast = useWorkspaceStore.getState().setToast;
   function sync() {
-    const l = currentLayout(ws)!,
-      id =
-        l.groups.find((g) => g.id === l.activeGroupId)?.activeTabId ??
-        undefined;
-    const r = useRouterStore.getState().route;
-    if (r.screen !== "workspaces" || (r.workspaceId && r.workspaceId !== ws))
-      return;
-    localStorage.setItem("soviff.focusedWorkspaceId", ws);
-    localStorage.setItem("soviff.focusedTabId", id ?? "");
-    if (r.workspaceId !== ws || r.tabId !== id)
-      useRouterStore
-        .getState()
-        .navigate(
-          { screen: "workspaces", workspaceId: ws, tabId: id },
-          { replace: true },
-        );
+    syncWorkspaceTab(ws);
   }
   function dispatch(action: Action) {
     apply(ws, action);
@@ -211,8 +202,12 @@ export function WorkspaceTabs({
           return;
         const l = currentLayout(ws)!,
           id = route.tabId;
-        if (routedChatId && (!routedChat || (routedChat.workspaceId && routedChat.workspaceId !== ws))) return;
         const t = l.tabs.find((t) => t.id === id);
+        if (routedChatId && !routedChat) return;
+        if (
+          routedChat?.workspaceId && routedChat.workspaceId !== ws &&
+          t?.location?.linkedWorkspaceId !== routedChat.workspaceId
+        ) return;
         if (t) {
           if (
             l.activeGroupId !== t.groupId ||
@@ -349,12 +344,7 @@ export function WorkspaceTabs({
       !(await confirmAction({ title: msg("Discard unsaved changes?"), description: msg("Your edits to the open files will be lost."), confirmLabel: msg("Discard"), destructive: true }))
     )
       return;
-    if (
-      tabPreferences().confirmPinned &&
-      layout.tabs.some((t) => ids.includes(t.id) && t.isPinned) &&
-      !(await confirmAction({ title: msg("Close pinned tabs?"), confirmLabel: msg("Close") }))
-    )
-      return;
+    if (!(await confirmClosingPinnedTabs(layout.tabs.filter((t) => ids.includes(t.id))))) return;
     const closingTerminals = layout.tabs.filter(
       (t) => ids.includes(t.id) && t.contentType === "terminal",
     );
@@ -407,7 +397,7 @@ export function WorkspaceTabs({
         latestTurnId: original.turns.at(-1)?.id,
       });
       useThreadsStore.getState().hydrateSnapshot(copy);
-      open(group, "agent-session", copy.thread.id, copy.thread.title);
+      dispatch({ type: "open", tab: makeChatTab(ws, group, copy.thread) });
     } catch (e) {
       toast(String(e));
     }
@@ -514,13 +504,7 @@ export function WorkspaceTabs({
               useThreadsStore.getState().hydrateSnapshot(snap);
               dispatch({
                 type: "open",
-                tab: makeTab(
-                  ws,
-                  group,
-                  "agent-session",
-                  snap.thread.id,
-                  snap.thread.title,
-                ),
+                tab: makeChatTab(ws, group, snap.thread),
               });
             })
             .catch((e) => toast(String(e)));
@@ -878,6 +862,7 @@ export function WorkspaceTabs({
                           </Suspense>
                         ) : tab.contentType === "agent-session" ? (
                           renderChat(tab.entityId, focused && selected, {
+                            linkedWorkspaceId: tab.location?.linkedWorkspaceId,
                             splitRight: layout.groups.length < 6 ? () => action(group, "new-split") : undefined,
                             forkTerminal: async () => {
                               const id = crypto.randomUUID();

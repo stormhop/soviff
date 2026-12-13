@@ -3,9 +3,10 @@ import "../../status-bar/StatusSegments";
 import {
   findUsageProvider,
   UsageRoster,
-  usageProviderNames,
 } from "../../status-bar/UsageRoster";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { usageProviderNames } from "../../../shared/api/provider-usage";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, PanelLeft, PanelRight, Pin, PinOff } from "lucide-react";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useRouterStore } from "../../../shared/router/hash-router";
@@ -19,74 +20,55 @@ import {
   ContextMenuTrigger,
 } from "../../../shared/ui/context-menu";
 import { Hint } from "../../../shared/ui/Hint";
+import { WorkspaceUsagePanel } from "../../status-bar/WorkspaceUsage";
 import { useStatusSegments } from "./registry";
 
-function SidebarToggleIcon({ side }: { side: "left" | "right" }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <rect x="1.5" y="3.5" width="13" height="9" rx="2.2" stroke="currentColor" strokeWidth="1.4" />
-      <path
-        transform={side === "right" ? "translate(16 0) scale(-1 1)" : undefined}
-        d="M3.7 3.5H6V12.5H3.7A2.2 2.2 0 0 1 1.5 10.3V5.7A2.2 2.2 0 0 1 3.7 3.5Z"
-        fill="currentColor"
-      />
-    </svg>
-  );
-}
-
-export function TitlebarSpacer() {
-  return <div className="titlebar-spacer" aria-hidden="true" />;
-}
-
-export function ShellTitlebar({ toggle = true }: { toggle?: boolean }) {
+export function ShellTitlebar({ children }: { children?: ReactNode }) {
   const sidebarOpen = useWorkspaceStore((s) => s.sidebarOpen);
   const index = useRouterStore((s) => s.historyIndex);
   const end = useRouterStore((s) => s.historyEnd);
   return (
     <div className="shell-titlebar">
-      <Hint label={msg("Soviff")}>
-        <img className="shell-app-icon" src="/soviff.png" alt="Soviff" width={16} height={16} draggable={false} />
+      <Hint label={msg("Toggle sidebar")} keys="mod,B">
+        <button
+          type="button"
+          aria-label={msg("Toggle sidebar")}
+          aria-expanded={sidebarOpen}
+          onClick={() => runCommand("toggle-sidebar")}
+        >
+          <PanelLeft size={16} />
+        </button>
       </Hint>
-      {toggle && (
-        <Hint label={msg("Toggle sidebar")} keys="mod,B">
-          <button
-            type="button"
-            aria-label={msg("Toggle sidebar")}
-            aria-expanded={sidebarOpen}
-            onClick={() => runCommand("toggle-sidebar")}
-          >
-            <SidebarToggleIcon side="left" />
-          </button>
-        </Hint>
-      )}
-      <div className="shell-history">
+      {sidebarOpen && <div className="shell-history">
         <Hint label={msg("Go back")}>
           <button type="button" aria-label={msg("Go back")} disabled={index === 0} onClick={() => window.history.back()}>
-            <ArrowLeft size={12} />
+            <ArrowLeft size={14} />
           </button>
         </Hint>
         <Hint label={msg("Go forward")}>
           <button type="button" aria-label={msg("Go forward")} disabled={index >= end} onClick={() => window.history.forward()}>
-            <ArrowRight size={12} />
+            <ArrowRight size={14} />
           </button>
         </Hint>
-      </div>
+      </div>}
+      {sidebarOpen && children}
     </div>
   );
 }
 
 export function DockToggle() {
   const open = useWorkspaceStore((s) => s.dockOpen);
+  const label = msg("Toggle right sidebar");
   return (
-    <Hint label={msg("Toggle right sidebar")} keys="mod,alt,B">
+    <Hint label={label} keys="mod,alt,B">
       <button
         type="button"
         className="dock-toggle"
-        aria-label={msg("Toggle right sidebar")}
+        aria-label={label}
         aria-expanded={open}
         onClick={() => runCommand("toggle-dock")}
       >
-        <SidebarToggleIcon side="right" />
+        <PanelRight size={16} />
       </button>
     </Hint>
   );
@@ -110,6 +92,10 @@ function attachStatusScroll(strip: HTMLDivElement | null) {
 }
 
 export function ShellStatusBar() {
+  const mode = useWorkspaceStore((s) => s.statusBar);
+  const setMode = useWorkspaceStore((s) => s.setStatusBar);
+  const pinned = mode === "pinned";
+  const pinLabel = pinned ? msg("Hide status bar") : msg("Pin status bar");
   const hidden = useSettingsStore((s) => s.settings.hiddenStatusSegments);
   const { data: providers } = useProvidersQuery();
   const usageEntries = Object.entries(usageProviderNames).filter(([id]) =>
@@ -146,7 +132,7 @@ export function ShellStatusBar() {
           }}
         >
           <div className="shell-status-usage">
-            <UsageRoster providers={providers} />
+            <UsageRoster providers={providers} compact={!pinned} />
             {renderSide("left")}
           </div>
           <div className="shell-status-right">
@@ -155,10 +141,20 @@ export function ShellStatusBar() {
             </div>
             {renderSide("end")}
           </div>
+          <Hint label={pinLabel}>
+            <button
+              type="button"
+              className="resource-pin"
+              aria-label={pinLabel}
+              onClick={() => setMode(pinned ? "hidden" : "pinned")}
+            >
+              {pinned ? <PinOff size={13} /> : <Pin size={13} />}
+            </button>
+          </Hint>
         </footer>
       </ContextMenuTrigger>
       {hasUsageEntries && (
-        <ContextMenuContent aria-label={msg("Status bar usage")}>
+        <ContextMenuContent animation="none" aria-label={msg("Status bar usage")}>
           {usageEntries.map(([id, name]) => (
             <ContextMenuCheckboxItem
               key={id}
@@ -177,5 +173,73 @@ export function ShellStatusBar() {
         </ContextMenuContent>
       )}
     </ContextMenu>
+  );
+}
+
+export function ShellResources() {
+  const panel = useRef<HTMLDivElement>(null);
+  const route = useRouterStore((s) => s.route.screen);
+  const mode = useWorkspaceStore((s) => s.statusBar);
+  const setMode = useWorkspaceStore((s) => s.setStatusBar);
+  const floating = mode === "popup";
+  useLayoutEffect(() => {
+    if (!floating) return;
+    const root = panel.current!;
+    const trigger = document.querySelector<HTMLElement>("[aria-controls='workspace-resources']");
+    const anchor = trigger?.parentElement;
+    if (!trigger || !anchor) {
+      setMode("hidden");
+      return;
+    }
+    const position = () => {
+      const bounds = anchor.getBoundingClientRect();
+      root.style.top = bounds.bottom + 6 + "px";
+      root.style.left = Math.max(8, Math.min(bounds.right, window.innerWidth - 8) - root.offsetWidth) + "px";
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(anchor);
+    observer.observe(anchor.parentElement!);
+    window.addEventListener("resize", position);
+    const dismiss = (event: Event) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest(".hk-window") && !root.contains(target) && !anchor.contains(target))
+        setMode("hidden");
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || document.querySelector("[role=menu], [role=dialog], [role=alertdialog]")) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setMode("hidden");
+      trigger.focus({ preventScroll: true });
+    };
+    root.querySelector<HTMLElement>(".resource-heading button[aria-pressed=true]")?.focus({ preventScroll: true });
+    document.addEventListener("pointerdown", dismiss, true);
+    document.addEventListener("focusin", dismiss);
+    window.addEventListener("keydown", escape, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", position);
+      document.removeEventListener("pointerdown", dismiss, true);
+      document.removeEventListener("focusin", dismiss);
+      window.removeEventListener("keydown", escape, true);
+    };
+  }, [floating, setMode]);
+  useEffect(() => {
+    if (useWorkspaceStore.getState().statusBar === "popup") setMode("hidden");
+  }, [route, setMode]);
+  return (
+    <div
+      ref={panel}
+      id="workspace-resources"
+      className="shell-resources"
+      role={floating ? "region" : undefined}
+      aria-label={floating ? msg("Limits and resources") : undefined}
+      data-floating={floating || undefined}
+      hidden={mode === "hidden"}
+    >
+      {floating && <WorkspaceUsagePanel />}
+      <ShellStatusBar />
+    </div>
   );
 }

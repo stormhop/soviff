@@ -16,6 +16,8 @@ export const groupingOptions = {
   none: "None",
 };
 export type Filters = {
+  view?: "sessions" | "workspaces";
+  onlyOpen?: boolean;
   sort?: "manual" | "name" | "activity" | "agent";
   group?: keyof typeof groupingOptions;
   query: string;
@@ -26,7 +28,9 @@ export const defaultFilters: Filters = { query: "", hiddenProjects: [], hidden: 
 export type Collapse = Record<string, boolean>;
 export type Row = (
   | { type: "section-header"; name: string; count?: number }
-  | { type: "project"; project: Project; count: number }
+  | { type: "project"; project: Project; count: number; workspaces?: Workspace[] }
+  | { type: "session"; workspace: Workspace; thread: Thread; branch: string }
+  | { type: "permissions"; workspace: Workspace }
   | { type: "workspace"; workspace: Workspace; depth: number; threads: Thread[]; childCount: number }
   | { type: "empty"; name: string }
 ) & { key: string };
@@ -56,7 +60,11 @@ export function workspaceGroup(w: Workspace, mode: Filters["group"], statuses = 
   }
   return { key: "", label: "" };
 }
-const activityRank: Record<string, number> = { needs: 0, failed: 1, working: 2 };
+const activityRank: Record<string, number> = {
+  needs: 0, blocked: 0, waiting_approval: 0, paused: 0,
+  failed: 1, error: 1,
+  working: 2, starting: 2, running: 2,
+};
 const recent = (a: Workspace, b: Workspace) => b.lastActivityAt.localeCompare(a.lastActivityAt) || a.id.localeCompare(b.id);
 const workspaceGroupOrder = new Map([
   "review:Open", "review:Draft", "review:Merged", "review:Closed", "review:No review",
@@ -69,12 +77,18 @@ export function buildSidebarRows(
   collapse: Collapse,
   openChats?: Record<string, ReadonlySet<string>>,
   statuses: WorkspaceBoardStatus[] = defaultStatuses,
+  sessions?: {
+    pinned: ReadonlySet<string>;
+    permissions: ReadonlyMap<string, unknown>;
+    branches: boolean;
+  },
 ): Row[] {
   const rows: Row[] = [];
   const query = filters.query.trim().toLowerCase();
+  const hidden = new Set(filters.hiddenProjects);
   const names = new Map(
     projects
-      .filter((p) => !p.hiddenAt && !filters.hiddenProjects.includes(p.id))
+      .filter((p) => !p.hiddenAt && !hidden.has(p.id))
       .map((p) => [p.id, [p.displayName, p.projectGroupName].filter(Boolean).join(" ")]),
   );
   const chats = new Map<string, Thread[]>();
@@ -88,6 +102,8 @@ export function buildSidebarRows(
   const hideSleeping = filters.hidden.includes("sleeping");
   const inSleepingSection = (w: Workspace) => w.isSleeping && !hideSleeping;
   const compareText = createSidebarTextComparator();
+  const matches = (w: Workspace) =>
+    !query || [w.displayName, w.branch, names.get(w.projectId)].some((s) => s?.toLowerCase().includes(query));
   const visible = workspaces
     .filter(
       (w) =>
@@ -99,7 +115,7 @@ export function buildSidebarRows(
         !filters.hidden.some(
           (f) => f === "orchestration" && w.creationSource === f,
         ) &&
-        [w.displayName, w.branch, names.get(w.projectId)].some((s) => s?.toLowerCase().includes(query)),
+        (matches(w) || (sessions && chats.has(w.id))),
     )
     .sort(
       filters.sort === "name"
@@ -113,7 +129,13 @@ export function buildSidebarRows(
   const byProject = new Map<string, Workspace[]>();
   const awakeChildren = new Map<string, Workspace[]>();
   for (const w of visible) {
-    if (w.parentId && !inSleepingSection(w)) {
+    if (!matches(w)) {
+      const results = chats.get(w.id)?.filter((t) =>
+        [t.title, t.provider, t.model].some((s) => s?.toLowerCase().includes(query)));
+      if (!results?.length) continue;
+      chats.set(w.id, results);
+    }
+    if (!sessions && w.parentId && !inSleepingSection(w)) {
       const siblings = awakeChildren.get(w.parentId) ?? [];
       siblings.push(w);
       awakeChildren.set(w.parentId, siblings);
@@ -156,7 +178,7 @@ export function buildSidebarRows(
     for (const w of list) if (!parents.has(w.id)) visit(w, 0);
   }
   const pinnedIds = new Set<string>();
-  const pending = visible.filter((w) => w.isPinned && !inSleepingSection(w));
+  const pending = sessions ? [] : visible.filter((w) => w.isPinned && !inSleepingSection(w));
   while (pending.length) {
     const parent = pending.pop()!;
     if (pinnedIds.has(parent.id)) continue;
@@ -166,7 +188,7 @@ export function buildSidebarRows(
     }
   }
   const pinned = visible.filter((w) => pinnedIds.has(w.id));
-  const sleeping = visible.filter(inSleepingSection);
+  const sleeping = sessions ? [] : visible.filter(inSleepingSection);
   function section(key: string, name: string, count?: number) {
     rows.push({ type: "section-header", key, name, count });
   }
@@ -174,7 +196,7 @@ export function buildSidebarRows(
     section("pinned", "Pinned");
     if (!collapse.pinned) tree(pinned);
   }
-  section("projects", "Projects");
+  if (!sessions) section("projects", "Projects");
   if (!collapse.projects && filters.group && filters.group !== "project") {
     const awake = visible.filter((w) => !pinnedIds.has(w.id) && !inSleepingSection(w));
     if (filters.group === "none") {
@@ -203,22 +225,62 @@ export function buildSidebarRows(
   } else if (!collapse.projects) {
     const groups = new Map<string, Project[]>();
     const sorted = [...projects].sort(
-      (a, b) => a.sortOrder - b.sortOrder || a.addedAt.localeCompare(b.addedAt),
+      (a, b) => Number(!!sessions?.pinned.has(b.id)) - Number(!!sessions?.pinned.has(a.id))
+        || a.sortOrder - b.sortOrder || a.addedAt.localeCompare(b.addedAt) || a.id.localeCompare(b.id),
     );
     for (const project of sorted) {
       const name = names.get(project.id);
       if (!name || (query && !byProject.has(project.id) && !name.toLowerCase().includes(query))) continue;
-      const key = project.projectGroupId ? "group:" + project.projectGroupId : project.id;
+      if (sessions && filters.onlyOpen && !byProject.get(project.id)?.some(w => chats.has(w.id) || sessions.permissions.has(w.id))) continue;
+      const key = project.projectGroupId && !sessions?.pinned.has(project.id) ? "group:" + project.projectGroupId : project.id;
       const members = groups.get(key);
       if (members) members.push(project);
       else groups.set(key, [project]);
     }
     for (const [key, members] of groups) {
-      if (members[0].projectGroupId) {
+      if (members[0].projectGroupId && !sessions?.pinned.has(members[0].id)) {
         section(key, members[0].projectGroupName || members[0].projectGroupId, members.length);
         if (collapse[key]) continue;
       }
       for (const project of members) {
+        if (sessions) {
+          const workspaces = (byProject.get(project.id) ?? []).sort(
+            (a, b) => Number(!!b.isPinned) - Number(!!a.isPinned),
+          );
+          const count = workspaces.reduce((n, w) => n + (chats.get(w.id)?.length ?? 0), 0);
+          rows.push({ type: "project", key: project.id, project, count, workspaces });
+          if (collapse[project.id]) continue;
+          const entries: Extract<Row, { type: "session" }>[] = [];
+          for (const workspace of workspaces) {
+            const id = workspace.id;
+            if (sessions.permissions.has(id)) rows.push({ type: "permissions", key: "permissions:" + id, workspace });
+            const threads = chats.get(id);
+            if (!threads?.length) continue;
+            if (threads.length > 1 && openChats?.[id]) {
+              const order = new Map(Array.from(openChats[id], (key, i) => [key, i]));
+              threads.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
+            }
+            const branch = sessions.branches && !workspace.isMain
+              ? workspace.branch || workspace.displayName : "";
+            for (const thread of threads) {
+              entries.push({ type: "session", key: "chat:" + thread.id, workspace, thread, branch });
+            }
+          }
+          if (filters.sort && filters.sort !== "manual") {
+            entries.sort((a, b) => {
+              const pin = Number(!!b.workspace.isPinned) - Number(!!a.workspace.isPinned);
+              if (pin) return pin;
+              if (filters.sort === "name") return compareText(a.thread.title, b.thread.title);
+              if (filters.sort === "agent") {
+                const rank = (activityRank[a.thread.status] ?? 3) - (activityRank[b.thread.status] ?? 3);
+                if (rank) return rank;
+              }
+              return b.thread.updatedAt.localeCompare(a.thread.updatedAt);
+            });
+          }
+          for (const entry of entries) rows.push(entry);
+          continue;
+        }
         const group = (byProject.get(project.id) ?? []).filter(
           (w) => !pinnedIds.has(w.id) && !inSleepingSection(w),
         );
@@ -231,7 +293,7 @@ export function buildSidebarRows(
     section("sleeping", "Sleeping", sleeping.length);
     if (collapse.sleeping === false) tree(sleeping);
   }
-  if (!visible.length)
+  if (sessions ? !rows.length : !visible.length)
     rows.push({
       type: "empty",
       key: "empty",

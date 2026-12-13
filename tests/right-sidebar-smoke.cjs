@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { execFileSync, spawn } = require("node:child_process");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview, freePort } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
@@ -51,8 +51,9 @@ async function smoke() {
       ["-m", "http.server", String(port), "--bind", "127.0.0.1"],
       { cwd: repo, stdio: "ignore" },
     );
-    browser = await chromium.launch();
+    browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();
     const page = await browser.newPage({
+      locale: "en-US",
       viewport: { width: 1440, height: 900 },
     });
     page.setDefaultTimeout(12000);
@@ -71,6 +72,7 @@ async function smoke() {
     });
     await page.addInitScript(() => {
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+        write: async ([item]) => { window.copiedPath = await (await item.getType("text/plain")).text(); },
         writeText: async value => { window.copiedPath = value; },
       } });
     });
@@ -79,9 +81,10 @@ async function smoke() {
     );
     const side = page.getByRole("complementary", { name: "Right sidebar" }),
       button = (name) => side.getByRole("button", { name, exact: true });
-    await button("Explorer").click();
+    await button("Files").click();
     await button("README.md").waitFor();
-    const defaultProvider = (await post("settings/get", {})).provider;
+    const provider = (await post("settings/get", {})).provider;
+    const defaultProvider = provider === "antigravity" ? "Antigravity" : provider || "Unknown agent";
     await page.locator('.workspace-tab[data-kind="agent-session"][data-active="true"]').getByRole("img", {name: defaultProvider, exact: true}).waitFor();
     await page.locator(".ws-chat[aria-current]").getByRole("img", {name: defaultProvider, exact: true}).waitFor();
     async function shot(name) {
@@ -122,6 +125,7 @@ async function smoke() {
     await page.getByRole("menuitem", {name: "Delete", exact: true}).click();
     await button("Move to Trash").click();
     await row("renamed.txt").waitFor({ state: "detached" });
+    await button("Find files").click();
     await button("Search file contents").click();
     const searchHint = side.getByText("Type to search in files", { exact: true });
     const contentSearch = side.getByRole("searchbox", { name: "Search file contents" });
@@ -132,7 +136,19 @@ async function smoke() {
     await searchHint.waitFor({ state: "hidden" });
     await contentSearch.fill("");
     await searchHint.waitFor();
-    await button("Source Control").click();
+    await button("Git").click();
+    await button("Switch branch: main").click();
+    const branches = page.locator(".scm-branches");
+    const branch = branches.getByRole("option", { name: "main", exact: true });
+    await branch.waitFor();
+    assert.ok((await branches.boundingBox()).width < (await side.boundingBox()).width);
+    assert.ok((await branch.boundingBox()).height <= 26);
+    assert.equal(await branch.evaluate(el => getComputedStyle(el).fontSize), "12px");
+    await shot("git-branches");
+    await branch.click();
+    await branches.waitFor({ state: "hidden" });
+    await button("More source control actions").click();
+    await page.getByRole("menuitemcheckbox", { name: "Git details" }).click();
     await button("Stage Files").waitFor();
     const relative = ".review/nested/note.md";
     await fs.mkdir(path.join(repo, ".review", "nested"), { recursive: true });
@@ -151,7 +167,7 @@ async function smoke() {
     await changed.click({ button: "right" });
     await fileMenu.getByRole("menuitem", { name: "Open in File Explorer" }).click();
     await side.locator('[data-path="' + relative + '"][data-selected="true"]').waitFor();
-    await button("Source Control").click();
+    await button("Git").click();
     await changed.click({ button: "right" });
     await fileMenu.getByRole("menuitem", { name: "Open Markdown Preview" }).click();
     await page.locator('.file-editor:visible [aria-label="Copy path ' + relative + '"]').waitFor();
@@ -159,7 +175,7 @@ async function smoke() {
     await fs.rm(path.join(repo, ".review"), { recursive: true });
     await changed.waitFor({ state: "detached" });
     await button("notes.md").click();
-    await page.getByRole("tab", { name: "notes.md (diff)", exact: true }).waitFor();
+    await page.locator('.workspace-tab[data-kind="diff"]').getByRole("tab", { name: "notes.md", exact: true }).waitFor();
     await page.locator("[data-file-diff]:visible .view-line").first().waitFor();
     await shot("source-control");
     await button("Stage Files").click();
@@ -213,7 +229,10 @@ async function smoke() {
     await scope.click();
     await scopeMenu.getByRole("menuitem", {name:"Older history in Git Graph"}).click();
     const graph = page.getByRole("region", {name:"Git Graph", exact:true});
-    await graph.getByRole("textbox", {name:"Search commit messages"}).fill("Add notes");
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/git/graph") && response.request().postDataJSON().query === "Add notes"),
+      graph.getByRole("textbox", {name:"Search commit messages"}).fill("Add notes"),
+    ]);
     const graphCommit = graph.getByRole("button", {name:/Add notes/});
     const addedNotesHash = git("rev-parse", "HEAD").trim();
     for (const [label, expected] of [["Copy commit hash", addedNotesHash], ["Copy commit message", commitMessage]]) {
@@ -267,19 +286,19 @@ async function smoke() {
     await fs.rm(path.join(repo, "list.md"));
     await fs.writeFile(path.join(repo, "discard.txt"), "unpublished");
     await scmRow("discard.txt").hover();
-    await button("Discard discard.txt").click();
+    await button("Delete discard.txt").click();
     await button("Cancel").click();
     assert.equal(
       await fs.readFile(path.join(repo, "discard.txt"), "utf8"),
       "unpublished",
     );
     await scmRow("discard.txt").hover();
-    await button("Discard discard.txt").click();
+    await button("Delete discard.txt").click();
     await side
       .getByRole("alertdialog")
-      .getByRole("button", { name: "Discard", exact: true })
+      .getByRole("button", { name: "Delete", exact: true })
       .click();
-    await button("Discard discard.txt").waitFor({ state: "detached" });
+    await button("Delete discard.txt").waitFor({ state: "detached" });
     assert.equal(git("for-each-ref", "refs/soviff/discard").trim(), "");
     git("switch", "-qc", "topic");
     await fs.writeFile(path.join(repo, "README.md"), "topic\n");
@@ -289,8 +308,8 @@ async function smoke() {
     git("commit", "-qam", "Main");
     git("switch", "-q", "topic");
     assert.throws(() => git("rebase", "main"));
-    await button("Explorer").click();
-    await button("Source Control").click();
+    await button("Files").click();
+    await button("Git").click();
     const conflict = side.getByRole("region", { name: "Conflicts", exact: true }).locator('[data-file="README.md"]');
     await conflict.waitFor();
     const operationBanner = side.getByRole("status").filter({ hasText: "Rebase in progress" });
@@ -320,19 +339,21 @@ async function smoke() {
     await side.getByText(/in progress$/).waitFor({ state: "detached" });
     for (let i = 0; i < 50 && git("branch", "--show-current").trim() !== "topic"; i++) await page.waitForTimeout(100);
     assert.equal(git("branch", "--show-current").trim(), "topic");
-    await button("Checks").click();
-    await button("Connect GitHub in Settings").waitFor();
-    await shot("checks");
+    assert.equal(await button("Checks").count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Reviews and checks" }).count(), 0);
     assert.equal(await button("Ports").count(), 0);
+    await page.getByRole("button", { name: "Limits and resources" }).click();
     await page.getByRole("button", { name: /^Ports, \d+ workspace ports?$/ }).click();
     const portGroup = page.locator("section").filter({ has: page.locator('[data-port="' + port + '"]') });
     await portGroup.getByText(w.displayName, { exact: true }).waitFor();
     await shot("ports");
     await page.keyboard.press("Escape");
-    await button("Sessions").click();
-    await side.getByRole("button", { name: /^Review notebook/ }).waitFor();
-    await side.getByRole("group", { name: "Session scope" }).getByRole("button", { name: "All", exact: true }).click();
-    await side.getByRole("button", { name: "Imported Codex task", exact: true }).waitFor();
+    await page.getByRole("navigation", { name: "App navigation" }).getByRole("button", { name: "Agents", exact: true }).click();
+    const history = page.locator(".agents-page");
+    await history.getByRole("button", { name: /^Review notebook/ }).waitFor();
+    await page.getByRole("button", { name: "Session scope" }).click();
+    await page.getByRole("menuitemradio", { name: "All projects" }).click();
+    await history.getByRole("button", { name: "Imported Codex task", exact: true }).waitFor();
     const otherRepo = path.join(preview.dir, "other-project");
     await fs.mkdir(otherRepo);
     const otherProject = await post("project/add", { path: otherRepo });
@@ -340,12 +361,13 @@ async function smoke() {
     const otherChat = await post("chat/create", { workspaceId: otherWorkspace.id, title: "Other project chat" });
     const originalBefore = await post("thread/get", { id: chat.id });
     const otherBefore = await post("thread/get", { id: otherChat.id });
-    await side.getByRole("button", { name: "Other project chat", exact: true }).waitFor();
-    await side.getByRole("button", { name: "Actions for Other project chat", exact: true }).click();
+    await history.getByRole("button", { name: "Other project chat", exact: true }).waitFor();
+    await history.getByRole("button", { name: "Actions for Other project chat", exact: true }).click();
     await page.getByRole("menuitem", { name: "Resume in Folder", exact: true }).click();
     await page.waitForURL(new RegExp("ws=" + otherWorkspace.id));
     await page.locator('.workspace-tab[data-kind="agent-session"][data-active="true"]').getByRole("tab", { name: "Other project chat" }).waitFor();
     await page.locator('.workspace-tab[data-active="true"] .tab-close').click();
+    await page.getByRole("button", { name: "Quick actions", exact: true }).click();
     await page.getByRole("option", { name: /Reopen closed tab/ }).click();
     await page.locator('.workspace-tab[data-kind="agent-session"][data-active="true"]').getByRole("tab", { name: "Other project chat" }).waitFor();
     await page.reload();
@@ -374,38 +396,10 @@ async function smoke() {
     await page.goto(preview.url + "/#/review");
     await page.waitForURL(/[#&]screen=workspaces/);
     await page.locator(".combined-toolbar").waitFor();
-    const fake = path.join(preview.dir, "fakeagent");
-    execFileSync("go", ["build", "-o", fake, "./cmd/fakeagent"], { cwd: "apps/desktop" });
-    await post("agent/configure", {
-      agent: { providers: [{ id: "fake", kind: "fake", binary: fake, name: "Test", model: "test" }] },
-    });
-    const target = await post("chat/create", { workspaceId: w.id, title: "CI investigation", provider: "fake" });
-    await page.route("**/api/hosted/source", (route) =>
-      route.fulfill({ json: route.request().postDataJSON().projectId === project.id ? "GitHub" : "" }));
-    await page.route("**/api/hosted/reviews", (route) => route.fulfill({ json: {
-      [w.id]: { number: 7, state: "Open", title: "Review notebook", reviewers: [], approvals: 0,
-        checks: [{ id: "ci", name: "Unit tests", status: "failed", run: "7" }], comments: [] },
-    } }));
-    await page.route("**/api/hosted/log", (route) => route.fulfill({ json: "Notebook assertion failed" }));
-    await page.goto("about:blank");
-    await page.goto(preview.url + "/#screen=workspaces&ws=" + w.id + "&tab=chat:" + chat.id);
-    await page.locator('[data-workspace-layout="' + w.id + '"]').waitFor();
-    await button("Checks").click();
-    await button("Fix").click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("combobox", { name: "Send to chat" }).click();
-    await page.getByRole("option", { name: "CI investigation" }).click();
-    const sent = page.waitForResponse(r => r.url().endsWith("/git/agent-action"));
-    await dialog.getByRole("button", { name: "Send to chat" }).click();
-    const response = await sent;
-    assert.equal(response.status(), 200, await response.text());
-    assert.equal(await response.json(), target.id);
-    const delivered = await post("thread/get", { id: target.id });
-    assert.match(JSON.stringify(delivered.items), /Notebook assertion failed/);
     const child = await post("workspace/create", {projectId: project.id, name: "Compare in worktree", baseRef: "review-base"});
     assert.equal(child.baseRef, "review-base");
     await page.goto(preview.url + "/#screen=workspaces&ws=" + child.id);
-    await side.getByRole("button", {name: "Source Control", exact: true}).click();
+    await side.getByRole("button", {name: "Git", exact: true}).click();
     await scope.click();
     await scopeMenu.getByRole("menuitem", {name: "Compare to review-base", exact: true}).click();
     await baseDialog.getByText("Pinned for this workspace").waitFor();

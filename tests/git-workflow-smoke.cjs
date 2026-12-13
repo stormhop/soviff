@@ -31,13 +31,13 @@ async function main() {
       headless: true,
       executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
     });
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: "en-US", viewport: { width: 1440, height: 900 } });
     page.setDefaultTimeout(12000);
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await openChat(page, preview.url, repo);
     const side = page.getByRole("complementary", { name: "Right sidebar" });
-    await side.getByRole("button", { name: "Source Control" }).click();
+    await side.getByRole("button", { name: "Git", exact: true }).click();
     await side.getByRole("button", { name: "example.txt", exact: true }).click();
     const section = page.locator("[data-file-diff]:visible");
     await section.getByRole("button", { name: "More diff actions" }).click();

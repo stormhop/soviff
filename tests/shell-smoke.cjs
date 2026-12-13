@@ -9,7 +9,7 @@ async function smoke() {
   let browser;
   try {
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();
-    const page = await browser.newPage({ reducedMotion: "reduce", viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: "en-US", reducedMotion: "reduce", viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(preview.url);
@@ -21,7 +21,15 @@ async function smoke() {
     assert.ok(popup.width > 0 && popup.x >= 0 && popup.x + popup.width <= 1440);
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
-    const newWorkspace = page.getByRole("button", { name: "New workspace", exact: true });
+    const projects = page.locator(".ws-catalog header");
+    await projects.getByRole("heading", { name: "Projects", exact: true }).waitFor();
+    assert.equal(await page.locator(".ws-nav").getByRole("button", { name: "Add project" }).count(), 0);
+    const addProject = projects.getByRole("button", { name: "Add project", exact: true });
+    const plus = await addProject.boundingBox();
+    await addProject.click();
+    const projectMenu = await menu.boundingBox();
+    assert.ok(projectMenu.x >= plus.x + plus.width && projectMenu.x + projectMenu.width <= 1440);
+    const newWorkspace = page.getByRole("menuitem", { name: "New workspace", exact: true });
     await newWorkspace.focus();
     await newWorkspace.press("Enter");
     await page.getByRole("dialog").waitFor();
@@ -31,9 +39,12 @@ async function smoke() {
     const dock = page.getByRole("complementary", { name: "Right sidebar" });
     await side.waitFor();
     await page.keyboard.press("Meta+b");
-    await side.waitFor({ state: "hidden" });
+    const catalog = side.locator(".ws-catalog");
+    await catalog.waitFor({ state: "hidden" });
+    await side.getByRole("button", { name: "Agents", exact: true }).waitFor();
+    assert.equal((await page.locator(".col-side").boundingBox()).width, 46);
     await page.keyboard.press("Meta+b");
-    await side.waitFor();
+    await catalog.waitFor();
     const initialWidth = (await side.boundingBox()).width;
     const start = await page.locator(".col-side .resizer").boundingBox();
     await page.mouse.move(start.x + start.width / 2, start.y + 100);
@@ -49,11 +60,29 @@ async function smoke() {
     await dock.waitFor({ state: "hidden" });
     await page.keyboard.press("Meta+Alt+b");
     await dock.waitFor();
+    const dockWidth = (await dock.boundingBox()).width;
+    const divider = await page.locator(".col-dock .resizer").boundingBox();
+    const dividerX = divider.x + divider.width / 2;
+    await page.mouse.move(dividerX, divider.y + 100);
+    await page.mouse.down();
+    await page.mouse.move(dividerX - 100, divider.y + 100, { steps: 12 });
+    await page.mouse.up();
+    assert.equal((await dock.boundingBox()).width, dockWidth + 100);
+    await page.reload();
+    await dock.waitFor();
+    assert.equal((await dock.boundingBox()).width, dockWidth + 100);
+    await page.mouse.move(dividerX - 100, divider.y + 100);
+    await page.mouse.down();
+    await page.mouse.move(dividerX, divider.y + 100);
+    await page.mouse.up();
     const nav = side.getByRole("navigation", { name: "App navigation" });
     const titlebar = page.locator(".shell-titlebar").first();
     assert.equal(await titlebar.evaluate(bar => getComputedStyle(bar).boxShadow), "none");
     const tabs = page.locator(".workspace-tab-bar").first();
-    assert.ok(Math.abs((await titlebar.boundingBox()).y - (await tabs.boundingBox()).y) <= 1);
+    const titlebarBounds = await titlebar.boundingBox();
+    assert.equal(titlebarBounds.height, 44);
+    assert.equal((await tabs.boundingBox()).height, 36);
+    assert.equal(titlebarBounds.y + titlebarBounds.height, (await tabs.boundingBox()).y);
     assert.equal(await titlebar.getByRole("button", {name: "Search"}).count(), 0);
     await nav.getByRole("button", { name: "Search", exact: true }).click();
     await page.getByRole("dialog", {name:"Jump to..."}).waitFor();
@@ -62,26 +91,38 @@ async function smoke() {
     await nav.getByRole("button", { name: /^Activity/ }).click();
     await page.waitForURL(/screen=activity/);
     await nav.getByRole("button", { name: "Agents", exact: true }).click();
-    await dock.getByLabel("Session scope").waitFor();
+    await page.getByRole("heading", { name: "Agents" }).waitFor();
+    await side.getByRole("button", { name: "Filter workspace visibility" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Workspace details" }).click();
+    const primary = side.locator('[data-card="atlas-main"]');
+    await primary.getByRole("img", { name: "main folder" }).waitFor();
+    await primary.hover();
+    const folder = page.locator(".ws-preview > dl > dd").first();
+    await folder.waitFor();
+    assert.ok((await folder.textContent()).endsWith("/Atlas"));
+    assert.ok(!(await primary.innerText()).includes(await folder.textContent()));
+    assert.ok(await folder.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientHeight > parseFloat(getComputedStyle(el).lineHeight)));
     await side.locator('[data-card=pagination]').hover();
     await page.getByRole("tooltip").getByText("ATL-42", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("tooltip").getByText("1 file · +1 −1", { exact: true }).count(), 0);
+    await page.getByRole("tooltip").getByText("main · ↑0 ↓0", { exact: true }).waitFor();
     await nav.getByRole("button", { name: "Tasks" }).click();
     await page.waitForURL(/screen=tasks/);
     await page.getByRole("button", {name:"Go back"}).click();
-    await page.waitForURL(/screen=workspaces/);
+    await page.waitForURL(/screen=agents/);
     await page.getByRole("button", {name:"Go forward"}).click();
     await page.waitForURL(/screen=tasks/);
     await side.getByRole("button", { name: "Settings", exact: true }).click();
     await page.waitForURL(/screen=settings/);
-    const settingsTitlebar = page.locator(".shell-page-title");
-    await settingsTitlebar.waitFor();
-    assert.equal(await settingsTitlebar.textContent(), "");
-    assert.equal(await settingsTitlebar.getByRole("button").count(), 0);
-    await page.getByRole("button", { name: "Back to app" }).click();
+    await page.locator(".settings-layout").waitFor();
+    await page.getByRole("dialog", { name:"Settings" }).waitFor();
+    assert.ok(await page.locator(".col-side").isVisible());
+    await titlebar.waitFor();
+    await page.getByRole("button", { name: "Close settings" }).click();
     await side.waitFor();
     await titlebar.getByRole("button", { name: "Go back" }).waitFor();
     await titlebar.getByRole("button", { name: "Go forward" }).waitFor();
-    await side.getByRole("button", { name: /Paginate search results/ }).click();
+    await side.locator(".ws-chat", { hasText: "Paginate search results" }).click();
     const chatActions = page.getByRole("toolbar", { name: "Chat actions" });
     await chatActions.getByRole("button", { name: "Chat settings" }).click();
     await page.getByRole("menuitemradio", { name: "Wide" }).click();
@@ -99,7 +140,7 @@ async function smoke() {
         await page.request.post(preview.url + "/api/settings/set", { data: { patch: { themeMode: theme } } });
         await page.reload();
         await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
-        await side.getByRole("button", { name: /Paginate search results/ }).waitFor();
+        await side.locator(".ws-chat", { hasText: "Paginate search results" }).waitFor();
         await page.locator(".workspace-tab-bar").first().waitFor();
         if (!await dock.isVisible()) await page.keyboard.press("Meta+Alt+b");
         await dock.waitFor();
@@ -123,26 +164,32 @@ async function smoke() {
     const waitForInset = width => page.waitForFunction(expected => [...document.querySelectorAll(".shell-titlebar")].some(
       el => el.getBoundingClientRect().width > 0 && getComputedStyle(el).paddingLeft === expected,
     ), width);
-    await waitForInset("80px");
+    await waitForInset("72px");
+    assert.equal(await nativeTitlebar.locator("img").count(), 0);
+    await page.mouse.move(600, 300);
     const historyGeometry = () => nativeTitlebar.evaluate((bar) => {
       const { top, right } = bar.getBoundingClientRect();
       const arrow = bar.querySelector('[aria-label="Go forward"]').getBoundingClientRect();
-      return { top, center: arrow.top + arrow.height / 2, gutter: right - arrow.right };
+      const filter = bar.querySelector(".ws-filter").getBoundingClientRect();
+      const toggle = bar.querySelector('[aria-label="Toggle sidebar"]').getBoundingClientRect();
+      if (toggle.left < 72 || toggle.right > bar.querySelector(".shell-history").getBoundingClientRect().left || arrow.right > filter.left)
+          throw Error("Title bar controls overlap");
+      return { top, center: arrow.top + arrow.height / 2, gutter: right - filter.right };
     });
-    assert.deepEqual(await historyGeometry(), { top: 0, center: 22, gutter: 12 });
+    assert.deepEqual(await historyGeometry(), { top: 0, center: 22, gutter: 8 });
     const narrowHandle = await page.locator(".col-side .resizer").boundingBox();
     await page.mouse.move(narrowHandle.x + narrowHandle.width / 2, narrowHandle.y + 100);
     await page.mouse.down();
     await page.mouse.move(100, narrowHandle.y + 100);
     await page.mouse.up();
     const narrowBar = await nativeTitlebar.boundingBox();
-    assert.equal(narrowBar.width, 220);
-    assert.equal((await tabs.boundingBox()).x, narrowBar.x + narrowBar.width);
-    const appIcon = nativeTitlebar.getByRole("img", { name: "Soviff", exact: true });
-    await appIcon.evaluate((image) => image.decode());
-    const iconBounds = await appIcon.boundingBox();
-    assert.equal(iconBounds.width, 16);
-    assert.equal(iconBounds.height, 16);
+    const sidebarBorder = await page.locator(".col-side").evaluate(el => parseFloat(getComputedStyle(el).borderRightWidth));
+    assert.equal(narrowBar.width + sidebarBorder, 220);
+    assert.equal((await tabs.boundingBox()).x, narrowBar.x + narrowBar.width + sidebarBorder);
+    const projectIcon = page.locator(".workspace-header .ws-project-badge");
+    const iconBounds = await projectIcon.boundingBox();
+    assert.equal(iconBounds.width, 17);
+    assert.equal(iconBounds.height, 17);
     if (process.env.REVIEW_SCREENSHOTS) {
       await page.screenshot({
         animations: "disabled",
@@ -150,9 +197,9 @@ async function smoke() {
         path: path.join(process.env.REVIEW_SCREENSHOTS, "sidebar-narrow.png"),
       });
     }
-    assert.deepEqual(await historyGeometry(), { top: 0, center: 22, gutter: 12 });
-    await appIcon.hover();
-    await page.getByRole("tooltip", { name: "Soviff", exact: true }).waitFor();
+    assert.deepEqual(await historyGeometry(), { top: 0, center: 22, gutter: 8 });
+    await projectIcon.hover();
+    await page.getByRole("tooltip", { name: "Switch project", exact: true }).waitFor();
     await page.mouse.move(narrowBar.width, 100);
     await page.mouse.down();
     await page.mouse.move(narrowBar.width + 90, 100);
@@ -160,47 +207,84 @@ async function smoke() {
     assert.equal((await nativeTitlebar.boundingBox()).width, narrowBar.width + 90);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     for (const expanded of [false, true, false]) {
-      const expectedWidth = expanded ? narrowBar.width + 90 : 212;
+      const expectedWidth = expanded ? narrowBar.width + 90 : 105;
       const frames = await nativeTitlebar.evaluate(async (bar) => {
         const toggle = bar.querySelector('[aria-label="Toggle sidebar"]');
+        const origin = toggle.getBoundingClientRect().left;
         const strip = document.querySelector(".workspace-tab-strip");
-        const anchored = [bar, bar.querySelector("img"), toggle];
-        const positions = () => anchored.map((el) => el.getBoundingClientRect().left);
-        const initial = positions();
-        const backBefore = bar.querySelector('[aria-label="Go back"]').getBoundingClientRect().left;
+        const tabBar = strip.closest(".workspace-tab-bar");
+        const rail = document.querySelector(".ws-nav");
         toggle.click();
         const samples = [];
         const started = performance.now();
         do {
-          await new Promise((resolve) => requestAnimationFrame(resolve));
+          await new Promise(resolve => requestAnimationFrame(resolve));
           const bounds = bar.getBoundingClientRect();
-          const backLeft = bar.querySelector('[aria-label="Go back"]').getBoundingClientRect().left;
+          const side = rail.closest(".col-side").getBoundingClientRect();
+          const project = document.querySelector(".workspace-header .workspace-project").getBoundingClientRect();
           samples.push({
-            anchored: bar.isConnected && positions().every((x, i) => Math.abs(x - initial[i]) < 0.5),
+            anchored: bar.isConnected && rail.getBoundingClientRect().left === 0 && Math.abs(toggle.getBoundingClientRect().left - origin) < 1.5,
             width: Math.round(bounds.width),
-            backMoved: backLeft !== backBefore,
-            gap: strip.getBoundingClientRect().left - bounds.right,
+            fits: project.left >= bounds.right && tabBar.getBoundingClientRect().left === side.right,
+            history: !!bar.querySelector(".shell-history"),
           });
         } while (performance.now() - started < 250);
         return samples;
       });
-      assert.ok(
-        frames.every((frame) => frame.anchored && frame.width === expectedWidth && frame.backMoved && frame.gap >= -0.5 && frame.gap <= 1),
-        JSON.stringify(frames),
-      );
+      assert.ok(frames.every(frame => frame.anchored && frame.width === expectedWidth && frame.fits && frame.history === expanded), JSON.stringify(frames));
       assert.equal(await nativeTitlebar.getByRole("button", { name: "Toggle sidebar" }).getAttribute("aria-expanded"), String(expanded));
     }
-    await side.waitFor({state: "hidden"});
-    await waitForInset("80px");
-    assert.deepEqual(await historyGeometry(), { top: 0, center: 22, gutter: 12 });
+    await catalog.waitFor({state: "hidden"});
+    await waitForInset("72px");
     if (process.env.REVIEW_SCREENSHOTS) {
       await page.screenshot({ animations: "disabled", path: path.join(process.env.REVIEW_SCREENSHOTS, "sidebar-collapsed.png") });
     }
     await page.evaluate(() => { document.documentElement.dataset.fullscreen = "true"; });
     await waitForInset("8px");
-    assert.deepEqual(await historyGeometry(), { top: 0, center: 22, gutter: 12 });
+    assert.equal((await nativeTitlebar.boundingBox()).width, 46);
     await page.evaluate(() => { document.documentElement.dataset.fullscreen = "false"; });
-    await waitForInset("80px");
+    await waitForInset("72px");
+    await nav.getByRole("button", { name: "Projects", exact: true }).click();
+    await catalog.waitFor();
+
+    const settingsSearch = page.locator(".set-nav input");
+    for (const width of [1440, 980]) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const expanded of [false, true]) {
+        const toggle = nativeTitlebar.getByRole("button", { name: "Toggle sidebar" });
+        if (await toggle.getAttribute("aria-expanded") !== String(expanded)) await toggle.click();
+        await page.waitForFunction(open => document.querySelector(".workspace-titlebar").dataset.floating === String(!open), expanded);
+        await page.goto(preview.url + "/#screen=settings&sec=general");
+        await settingsSearch.waitFor();
+        const bar = await nativeTitlebar.boundingBox();
+        const field = await settingsSearch.boundingBox();
+        assert.ok(field.x >= bar.x + bar.width || field.y >= bar.y + bar.height, JSON.stringify({ width, expanded, bar, field }));
+        await settingsSearch.click();
+        await settingsSearch.fill("workspace");
+        await page.locator(".set-nav [role=option]").first().waitFor();
+        await settingsSearch.press("Escape");
+        if (!expanded && width === 980) {
+          for (const theme of ["dark", "light"]) {
+            const saved = await page.request.post(preview.url + "/api/settings/set", { data: { patch: { themeMode: theme } } });
+            assert.ok(saved.ok());
+            await page.reload();
+            await settingsSearch.waitFor();
+            await page.waitForFunction(dark => document.documentElement.classList.contains("dark") === dark, theme === "dark");
+            const background = el => getComputedStyle(el).backgroundColor;
+            const sidebarColor = await page.locator(".set-nav").evaluate(background);
+            assert.notEqual(sidebarColor, "rgba(0, 0, 0, 0)");
+            assert.notEqual(await page.locator(".settings-dialog").evaluate(background), sidebarColor);
+            assert.ok((await page.locator(".set-nav").boundingBox()).y >= 36);
+            assert.equal(await page.locator(".settings-dialog").count(), 1);
+            if (process.env.REVIEW_SCREENSHOTS) {
+              await page.screenshot({ animations: "disabled", path: path.join(process.env.REVIEW_SCREENSHOTS, `settings-collapsed-${theme}.png`) });
+            }
+          }
+        }
+        await page.getByRole("button", {name:"Close settings"}).click();
+        await settingsSearch.waitFor({state:"detached"});
+      }
+    }
     assert.deepEqual(errors, []);
     console.log("Shell smoke passed");
   } finally {

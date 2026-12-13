@@ -2,11 +2,11 @@ import { msg } from "../../shared/i18n/use-translate";
 import { Button } from "../../shared/ui/button";
 import { Input } from "../../shared/ui/input";
 import { Textarea } from "../../shared/ui/textarea";
-import { SettingsGroup } from "../../pages/settings/ui/SettingsGroup";
+import { SettingsEmpty, SettingsGroup } from "../../pages/settings/ui/SettingsGroup";
 import { SettingRow } from "../../pages/settings/ui/SettingRow";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SelectField } from "@/components/ui/select";
-import { Play, Plus } from "lucide-react";
+import { Play, Plus, Settings, SquareTerminal } from "lucide-react";
 import {useRouterStore} from "../../shared/router/hash-router";
 import { useEffect,useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -94,6 +94,12 @@ export function QuickCommandMenu({
     );
   }
   return (
+    <>
+    {tab?.contentType === "terminal" && (
+      <DropdownMenuItem onSelect={() => useRouterStore.getState().navigate({ screen: "settings", settingsSection: "terminal" })}>
+        <Settings />{msg("Terminal settings")}
+      </DropdownMenuItem>
+    )}
     <DropdownMenuSub>
       <DropdownMenuSubTrigger><Play fill="currentColor" strokeWidth={0} />{msg("Quick Commands")}</DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-60">
@@ -107,6 +113,7 @@ export function QuickCommandMenu({
           <Plus />{msg("Add command")}</DropdownMenuItem>
       </DropdownMenuSubContent>
     </DropdownMenuSub>
+    </>
   );
 }
 export function QuickCommandSettings() {
@@ -149,27 +156,34 @@ export function QuickCommandSettings() {
       setSaving(false);
     }
   }
+  const empty = list.data?.length === 0;
+  const addButton = (
+    <Button
+      id="add-command"
+      size="sm"
+      variant="outline"
+      disabled={!list.isSuccess || saving}
+      onClick={add}
+    >
+      <Plus />
+      {msg("Add command")}
+    </Button>
+  );
   return (
     <>
       <SettingsGroup
         title={msg("Saved commands")}
         id="saved-commands"
-        action={
-          <Button
-            id="add-command"
-            size="sm"
-            variant="outline"
-            disabled={!list.isSuccess || saving}
-            onClick={add}
-          >
-            <Plus />{msg("Add command")}</Button>
-        }
+        action={!empty && addButton}
       >
         {list.isPending && (
           <p role="status" className="py-3 text-sm text-muted-foreground">{msg("Loading commands…")}</p>
         )}
-        {list.data?.length === 0 && (
-          <p className="py-3 text-sm text-muted-foreground">{msg("No saved commands")}</p>
+        {empty && (
+          <SettingsEmpty icon={<SquareTerminal className="size-5" />}>
+            {msg("No saved commands")}
+            {addButton}
+          </SettingsEmpty>
         )}
         {list.data?.map((q) => (
           <SettingRow

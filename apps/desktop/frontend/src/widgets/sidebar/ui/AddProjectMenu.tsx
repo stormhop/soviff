@@ -1,5 +1,5 @@
 import { msg } from "../../../shared/i18n/use-translate";
-import { ChevronRight, FolderOpen, FolderPlus, Globe, Plus } from "lucide-react";
+import { ChevronRight, FolderOpen, GitBranchPlus, Globe, Plus } from "lucide-react";
 import { nativeWindow } from "../../../app/platform";
 import { showAdmission } from "../../../pages/onboarding/admission";
 import { api } from "../../../shared/api/client";
@@ -8,6 +8,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -25,20 +26,26 @@ async function browseFolder() {
   if (path) showAdmission("existing", undefined, path);
 }
 
-export function AddProjectMenu() {
+export function AddProjectMenu({ create }: { create?: () => void }) {
   return (
     <DropdownMenu>
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger asChild>
             <button type="button" aria-label={msg("Add project")}>
-              <FolderPlus size={14} strokeWidth={2.25} />
+              <Plus size={16} />
             </button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={6}>{msg("Add project")}</TooltipContent>
+        <TooltipContent side="right" sideOffset={6}>{msg("Add project or workspace")}</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent side="bottom" align="start" sideOffset={4} className="min-w-60 w-max max-w-[calc(100vw-16px)]">
+      <DropdownMenuContent side="right" align="start" sideOffset={6} className="min-w-60 w-max max-w-[calc(100vw-16px)]">
+        {create && <>
+          <DropdownMenuItem onSelect={create}>
+            <GitBranchPlus />{msg("New workspace")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </>}
         <div className="flex min-h-[26px] items-center justify-between gap-3 py-0.5 pr-1 pl-2.5">
           <span className="shrink-0 whitespace-nowrap text-2xs font-semibold text-muted-foreground">{msg("Add project")}</span>
           <DropdownMenuSub>

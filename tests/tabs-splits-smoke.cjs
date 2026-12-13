@@ -14,6 +14,7 @@ async function smoke() {
     await fs.writeFile(path.join(repo, "README.md"), "# Notebook\n");
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();
     const page = await browser.newPage({
+      locale: "en-US",
       viewport: { width: 1440, height: 900 },
       reducedMotion: "reduce",
     });
