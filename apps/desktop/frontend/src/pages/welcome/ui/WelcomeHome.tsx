@@ -51,8 +51,11 @@ export function WelcomeHome({ onQuickActions }: { onQuickActions?: () => void })
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <Button onClick={() => showAdmission()}>
             <FolderPlus aria-hidden="true" />{msg("Add project")}</Button>
-          <Button variant="outline" disabled={!hasGitProjects} onClick={() => runCommand("new-workspace")}>
-            <GitBranchPlus aria-hidden="true" />{msg("Create worktree")}</Button>
+          {hasGitProjects && (
+            <Button variant="outline" onClick={() => runCommand("new-workspace")}>
+              <GitBranchPlus aria-hidden="true" />{msg("Create worktree")}
+            </Button>
+          )}
         </div>
         {onQuickActions && (
           <Button variant="ghost" size="sm" className="mt-2 text-muted-foreground" onClick={onQuickActions}>
