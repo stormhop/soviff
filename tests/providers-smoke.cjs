@@ -60,12 +60,9 @@ async function main() {
       }
     }
     await page.goto(preview.url + "/#screen=settings&sec=agents");
-    await page
-      .getByRole("heading", { name: "Installed", exact: true })
-      .waitFor();
-    await page
-      .getByRole("heading", { name: "Available to install", exact: true })
-      .waitFor();
+    await page.getByRole("heading", { name: "Providers", exact:true }).waitFor();
+    await page.locator(".provider-summary").filter({hasText:"Not installed"}).first().waitFor();
+    await page.locator(".provider-summary").filter({hasText:"Codex"}).click();
     assert.equal(
       await page
         .getByText(/OpenAI.compatible|API key|Add coding agent/i)
@@ -88,6 +85,8 @@ async function main() {
       ),
     );
     assert.equal(await page.locator('[data-agent-row="cursor"]').count(), 0);
+    await page.keyboard.press("Escape");
+    await page.locator(".provider-summary").filter({hasText:"Antigravity"}).click();
     const antigravity = page.locator('[data-agent-row="antigravity"]');
     await antigravity.getByRole("button", { name: "Antigravity actions" }).click();
     await page.getByRole("menuitem", { name: "Docs" }).waitFor();

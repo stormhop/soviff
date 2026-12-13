@@ -7,7 +7,6 @@ export function SettingsGroup({
   children,
   id,
   actionInline = false,
-  transparent = false,
 }: {
   title?: ReactNode;
   description?: string;
@@ -15,13 +14,12 @@ export function SettingsGroup({
   children?: ReactNode;
   id?: string;
   actionInline?: boolean;
-  transparent?: boolean;
 }) {
   return (
-    <section id={id} className="settings-group space-y-3">
+    <section id={id} className="settings-group space-y-2">
       {(title || action) && (
         <div
-          className={`flex ${actionInline ? "flex-nowrap items-end" : "flex-wrap items-end"} justify-between gap-3 px-1`}
+          className={`flex ${actionInline ? "flex-nowrap items-end" : "flex-wrap items-end"} justify-between gap-3`}
         >
           <div
             className={`${actionInline ? "min-w-0 flex-1" : "min-w-0"} space-y-1`}
@@ -46,13 +44,30 @@ export function SettingsGroup({
         </div>
       )}
       {children && (
-        <div
-          data-settings-group-card=""
-          className={`rounded-xl border border-border px-5 shadow-xs ${transparent ? "bg-transparent" : "bg-card/50"}`}
-        >
+        <div data-settings-group-card="" className="border-y border-border">
           {children}
         </div>
       )}
     </section>
+  );
+}
+
+export function SettingsEmpty({
+  icon,
+  children,
+}: {
+  icon: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-3 px-4 py-8 text-center text-sm text-muted-foreground">
+      <span
+        className="grid size-10 place-items-center rounded-xl border border-border bg-card text-foreground"
+        aria-hidden
+      >
+        {icon}
+      </span>
+      {children}
+    </div>
   );
 }

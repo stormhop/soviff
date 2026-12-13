@@ -1,3 +1,11 @@
+import { settingLabels, statusSegments } from "./setting-defaults";
+import {
+  ThemeChoices,
+  StatusPreview,
+  HeaderProviders,
+  EditorPreview,
+  ChatPreview,
+} from "./SettingsPreviews";
 import { msg } from "../../../shared/i18n/use-translate";
 import { lazy, Suspense, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -10,11 +18,9 @@ import { SessionSettings } from "../../../widgets/terminal-pane/SessionSettings"
 import { QuickCommandSettings } from "../../../widgets/terminal-pane/QuickCommands";
 import { Button } from "../../../shared/ui/button";
 import { Switch } from "../../../shared/ui/switch";
-import {
-  useSettingsStore,
-  type AppSettings,
-} from "../../../entities/settings/model/settings-store";
+import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { api } from "../../../shared/api/client";
+import { TerminalSections } from "./TerminalSections";
 import { SettingRow } from "./SettingRow";
 import { SettingsFileButton } from "./SettingsFileButton";
 import { SettingsGroup } from "./SettingsGroup";
@@ -22,8 +28,14 @@ import { Shortcuts } from "./Shortcuts";
 import { NotificationPreferences } from "./NotificationPreferences";
 import { DeveloperPermissionsPane } from "./DeveloperPermissionsPane";
 
-const OrchestrationCoverage = lazy(() => import("./OrchestrationCoverage").then((m) => ({ default: m.OrchestrationCoverage })));
-const ProviderAccounts = lazy(() => import("./ProviderAccounts").then((m) => ({ default: m.ProviderAccounts })));
+const OrchestrationCoverage = lazy(() =>
+  import("./OrchestrationCoverage").then((m) => ({
+    default: m.OrchestrationCoverage,
+  })),
+);
+const ProviderAccounts = lazy(() =>
+  import("./ProviderAccounts").then((m) => ({ default: m.ProviderAccounts })),
+);
 
 const TerminalPreview = lazy(() =>
   import("./TerminalPreview").then((m) => ({ default: m.TerminalPreview })),
@@ -37,12 +49,6 @@ export const modes = [
 ];
 
 type CLI = { path: string; installed: boolean; inPath: boolean };
-type EditableKey = {
-  [K in keyof AppSettings]-?: NonNullable<AppSettings[K]> extends
-    string | number | boolean
-    ? K
-    : never;
-}[keyof AppSettings];
 type RowOptions = Pick<
   React.ComponentProps<typeof SettingRow>,
   | "options"
@@ -55,25 +61,25 @@ type RowOptions = Pick<
   | "placeholder"
 >;
 
-const linkClickOptions = [["actions", "Actions"], ["open", "Open URL"], ["none", "Leave to terminal"]];
+const linkClickOptions = [
+  ["actions", "Actions"],
+  ["open", "Open URL"],
+  ["none", "Leave to terminal"],
+];
 
 const diffLayouts = [
   ["unified", "Unified"],
   ["split", "Split"],
 ];
-const statusSegments = {
-  codex: "Codex usage",
-  claude: "Claude usage",
-  antigravity: "Antigravity usage",
-  activity: "Agent activity",
-  ports: "Ports",
-  resources: "Resource Manager",
-  awake: "Keep awake",
-  blame: "Git blame",
-  "cli-updates": "CLI updates",
-};
-
-export function GlobalSections({ tab }: { tab: string }) {
+export function GlobalSections({
+  tab,
+  target,
+  provider,
+}: {
+  tab: string;
+  target?: string;
+  provider?: string;
+}) {
   const s = useSettingsStore((state) => state.settings);
   const update = useSettingsStore((state) => state.updateSettings);
   const [message, setMessage] = useState("");
@@ -96,12 +102,12 @@ export function GlobalSections({ tab }: { tab: string }) {
     onMutate: () => setMessage(""),
   });
 
-  function row(key: EditableKey, name: string, controls: RowOptions = {}) {
+  function row(key: keyof typeof settingLabels, controls: RowOptions = {}) {
     const value = s[key];
     return (
       <SettingRow
         key={key}
-        name={name}
+        name={settingLabels[key]}
         value={typeof value === "boolean" ? value : String(value ?? "")}
         {...controls}
         onSave={(v) =>
@@ -162,25 +168,15 @@ export function GlobalSections({ tab }: { tab: string }) {
     case "general":
       return (
         <>
-          <SettingsGroup title={msg("Tabs")}>
-            {row("editorPreviewTabsEnabled", "Preview tabs")}
-            {row("ctrlTabOrderMode", "Cycle tabs in", {
+          <SettingsGroup title={msg("Interface")}>
+            {row("uiLanguage", {
               options: [
-                ["mru", "Recently used order"],
-                ["visual", "Tab bar order"],
+                ["system", "System language"],
+                ["en", "English"],
+                ["ru", "Русский"],
               ],
-              segmented: true,
             })}
-          </SettingsGroup>
-          <SettingsGroup title={msg("Workspaces")}>
-            {row("workspaceDirectory", "Workspace directory", {
-              path: true,
-              placeholder: msg("Use default location"),
-            })}
-            {row("defaultWorktreeName", "Default new-worktree name", {
-              placeholder: msg("Auto"),
-            })}
-            {row("defaultEditor", "Open files in", {
+            {row("defaultEditor", {
               options: [
                 ["goland", "GoLand"],
                 ["vscode", "VS Code"],
@@ -189,14 +185,26 @@ export function GlobalSections({ tab }: { tab: string }) {
               ],
             })}
           </SettingsGroup>
-          <SettingsGroup title={msg("Confirmations")}>
-            {row("confirmClosePinnedTab", "Confirm closing pinned tabs")}
-            {row(
-              "askBeforeClosingRunningTerminals",
-              "Ask before closing running terminals",
-            )}
+          <SettingsGroup title={msg("Tabs")}>
+            {row("editorPreviewTabsEnabled")}
+            {row("ctrlTabOrderMode", {
+              options: [
+                ["mru", "Recently used order"],
+                ["visual", "Tab bar order"],
+              ],
+              segmented: true,
+            })}
+            {row("confirmClosePinnedTab", { detail: "" })}
+            {row("askBeforeClosingRunningTerminals", { detail: "" })}
           </SettingsGroup>
-          <SettingsGroup title={msg("Command line")}>
+          <SettingsGroup title={msg("On this Mac")}>
+            {row("keepComputerAwake", {
+              options: [
+                ["on", "On"],
+                ["agent", "While agents work"],
+                ["off", "Off"],
+              ],
+            })}
             <SettingRow
               name="Soviff CLI"
               detail={
@@ -228,7 +236,18 @@ export function GlobalSections({ tab }: { tab: string }) {
               />
             </SettingRow>
           </SettingsGroup>
-          <SettingsGroup title={msg("Maintenance")}>
+          {feedback}
+          {(registerCLI.error || cli.error) && (
+            <p role="alert" className="text-sm text-destructive">
+              {String(registerCLI.error || cli.error)}
+            </p>
+          )}
+        </>
+      );
+    case "maintenance":
+      return (
+        <>
+          <SettingsGroup title={msg("Diagnostics")}>
             <SettingRow
               name="Rebuild search index"
               detail={msg("Rebuild the search index for chat messages.")}
@@ -240,7 +259,9 @@ export function GlobalSections({ tab }: { tab: string }) {
             </SettingRow>
             <SettingRow
               name="Export diagnostics"
-              detail={msg("Download the app, platform and runtime versions for a support report.")}
+              detail={msg(
+                "Download the app, platform and runtime versions for a support report.",
+              )}
             >
               {runButton(msg("Export"), async () => {
                 const data = await api("settings/diagnostics");
@@ -258,56 +279,20 @@ export function GlobalSections({ tab }: { tab: string }) {
             </SettingRow>
           </SettingsGroup>
           {feedback}
-          {(registerCLI.error || cli.error) && (
-            <p role="alert" className="text-sm text-destructive">
-              {String(registerCLI.error || cli.error)}
-            </p>
-          )}
+          <h2>{msg("Onboarding checklist")}</h2>
+          <GlobalSections tab="onboarding" />
         </>
       );
     case "appearance":
       return (
         <>
-          <SettingsGroup title={msg("Interface")}>
-            {row("uiLanguage", "Interface language", {
-              options: [["system", "System language"], ["en", "English"], ["ru", "Русский"]],
-            })}
-            {row("themeMode", "Theme", {
-              options: [
-                ["system", "System"],
-                ["dark", "Dark"],
-                ["light", "Light"],
-              ],
-              segmented: true,
-            })}
-            {row("darkTheme", "Dark theme", {
-              options: [
-                ["catppuccin-mocha", "Catppuccin Mocha"],
-                ["dark", "Dark"],
-              ],
-            })}
-          </SettingsGroup>
+          <ThemeChoices />
           <SettingsGroup title={msg("Sidebar")}>
-            {row("agentDashboard", "Agent dashboard")}
+            {row("agentDashboard")}
           </SettingsGroup>
-          <SettingsGroup title={msg("Status bar")} id="status-bar">
-            {Object.entries(statusSegments).map(([id, name]) => (
-              <SettingRow
-                key={id}
-                name={name}
-                value={!s.hiddenStatusSegments?.includes(id)}
-                onSave={(value) => {
-                  const hidden = (
-                    useSettingsStore.getState().settings.hiddenStatusSegments ||
-                    []
-                  ).filter((key) => key !== id);
-                  return update({
-                    hiddenStatusSegments:
-                      value === "true" ? hidden : [...hidden, id],
-                  });
-                }}
-              />
-            ))}
+          <SettingsGroup title={msg("Status bar")} id="status-bar" action={<span className="text-xs text-muted-foreground">{msg("Sample")}</span>}>
+            <StatusPreview />
+            <HeaderProviders />
             <SettingRow
               name="Usage format"
               value={s.usageRemaining ? "remaining" : "used"}
@@ -328,29 +313,47 @@ export function GlobalSections({ tab }: { tab: string }) {
               segmented
               onSave={(v) => update({ usageDetailed: v === "detailed" })}
             />
+            {Object.entries(statusSegments).map(([id, name]) => (
+              <SettingRow
+                key={id}
+                name={name}
+                value={!s.hiddenStatusSegments?.includes(id)}
+                onSave={(value) => {
+                  const hidden = (
+                    useSettingsStore.getState().settings.hiddenStatusSegments ||
+                    []
+                  ).filter((key) => key !== id);
+                  return update({
+                    hiddenStatusSegments:
+                      value === "true" ? hidden : [...hidden, id],
+                  });
+                }}
+              />
+            ))}
           </SettingsGroup>
         </>
       );
     case "input":
       return (
         <>
+          <EditorPreview />
           <SettingsGroup title={msg("Saving")}>
-            {row("editorAutoSave", "Auto save files")}
-            {row("editorAutoSaveDelayMs", "Auto save delay (ms)", {
+            {row("editorAutoSave")}
+            {row("editorAutoSaveDelayMs", {
               number: { min: 100, max: 60000 },
               disabled: !s.editorAutoSave,
             })}
-            {row("editorFinalNewline", "Insert final newline")}
+            {row("editorFinalNewline")}
           </SettingsGroup>
           <SettingsGroup title={msg("Editor")}>
-            {row("editorFont", "Editor font family", {
+            {row("editorFont", {
               placeholder: msg("Use terminal font"),
             })}
-            {row("codeFontSize", "Code font size", {
-              number: { min: 10, max: 18 },
+            {row("codeFontSize", {
+              number: { min: 10, max: 18, unit: "px" },
             })}
-            {row("editorWordWrap", "Editor word wrap")}
-            {row("editorMinimap", "Editor minimap")}
+            {row("editorWordWrap")}
+            {row("editorMinimap")}
           </SettingsGroup>
           <SettingsGroup title={msg("Diffs")}>
             <SettingRow
@@ -366,24 +369,25 @@ export function GlobalSections({ tab }: { tab: string }) {
                 });
               }}
             />
-            {row("wrapLines", "Wrap long lines")}
-            {row("diffShowWhitespace", "Show whitespace in diffs")}
-            {row("collapseUnchanged", "Collapse unchanged regions")}
+            {row("wrapLines")}
+            {row("diffShowWhitespace")}
+            {row("collapseUnchanged")}
           </SettingsGroup>
           <SettingsGroup title={msg("Markdown")}>
-            {row("markdownView", "Default Markdown view", {
+            {row("markdownView", {
               options: ["Rich", "Source", "Preview"].map((v) => [v, v]),
               segmented: true,
             })}
-            {row("editorSpellcheck", "Markdown spellcheck")}
+            {row("editorSpellcheck")}
           </SettingsGroup>
         </>
       );
     case "chat-ui":
       return (
         <>
+          <ChatPreview />
           <SettingsGroup title={msg("Appearance")}>
-            {row("chatWidth", "Chat width", {
+            {row("chatWidth", {
               options: [
                 ["comfortable", "Comfortable"],
                 ["wide", "Wide"],
@@ -393,179 +397,255 @@ export function GlobalSections({ tab }: { tab: string }) {
             })}
           </SettingsGroup>
           <SettingsGroup title={msg("Chat behavior")}>
-            {row("generatedChatTitles", "Generated chat titles")}
-            {row("chatQueueFollowups", "Queue follow-ups")}
-            {row("chatSendWithModifier", "Send with Command or Ctrl + Enter")}
-            {row("chatAutoContinue", "Continue when a usage limit resets")}
-            {row("skipCodexResetConfirmation", "Skip Codex reset confirmation")}
+            {row("generatedChatTitles")}
+            {row("chatQueueFollowups")}
+            {row("chatSendWithModifier")}
+            {row("chatAutoContinue")}
+            {row("skipCodexResetConfirmation")}
           </SettingsGroup>
         </>
       );
     case "terminal":
       return (
         <>
-          <Suspense fallback={null}>
-            <TerminalPreview />
-          </Suspense>
-          <SettingsGroup title={msg("Shell")}>
-            {row("terminalShell", "Default shell", {
-              placeholder: msg("Use login shell"),
-            })}
-            {row("terminalShellArgs", "Shell arguments")}
-            {row("terminalLimit", "Running terminal limit", {
-              number: { min: 0, max: 4096 },
-              detail: msg("Use 0 for no limit."),
-            })}
-            {row("terminalScrollback", "Scrollback rows", {
-              number: { min: 1, max: 100000 },
-            })}
-          </SettingsGroup>
-          <SettingsGroup title={msg("Terminal appearance")}>
-            {row("terminalTheme", "Theme mode", {
-              options: [
-                ["match", "Match app"],
-                ["dark", "Dark"],
-                ["light", "Light"],
-              ],
-              segmented: true,
-            })}
-            {row("terminalDarkTheme", "Dark theme", {
-              options: [
-                ["soviff", "Match app"],
-                ["dark", "Dark"],
-                ["catppuccin-mocha", "Catppuccin Mocha"],
-                ["solarized", "Solarized Dark"],
-              ],
-            })}
-            {row("terminalLightTheme", "Light theme", {
-              options: [
-                ["soviff", "Builtin Tango Light"],
-                ["solarized", "Solarized Light"],
-              ],
-            })}
-            <SettingRow
-              name="Import terminal theme"
-              detail={msg("Import colors for the active terminal theme.")}
-            >
-              <SettingsFileButton
-                label={msg("Import terminal theme")}
-                disabled={action.isPending}
-                onFile={(file) =>
-                  action.mutate(async () =>
-                    importTheme(
-                      /\.ya?ml$/i.test(file.name) ? "yaml" : "config",
-                      await file.text(),
-                    ),
-                  )
-                }
-              />
-              {runButton(msg("Import Ghostty config"), () => importTheme("ghostty"))}
-            </SettingRow>
-            {row("terminalDarkColors", "Dark color overrides", {
-              multiline: true,
-            })}
-            {row("terminalLightColors", "Light color overrides", {
-              multiline: true,
-            })}
-          </SettingsGroup>
-          <SettingsGroup title={msg("Typography")}>
-            {row("terminalFont", "Font family")}
-            {row("terminalSize", "Font size", { number: { min: 6, max: 96 } })}
-            {row("terminalWeight", "Font weight", {
-              options: [
-                ["normal", "Normal"],
-                ["500", "Medium"],
-                ["bold", "Bold"],
-              ],
-            })}
-            {row("terminalLineHeight", "Line height", {
-              number: { min: 1, max: 4, step: 0.1 },
-            })}
-            {row("terminalLigatures", "Ligatures")}
-          </SettingsGroup>
-          <SettingsGroup title={msg("Terminal Cursor")}>
-            {row("terminalCursor", "Cursor shape", {
-              options: [
-                ["block", "Block"],
-                ["underline", "Underline"],
-                ["bar", "Bar"],
-              ],
-              segmented: true,
-            })}
-            {row("terminalBlink", "Blink cursor")}
-            {row("terminalCursorOpacity", "Cursor opacity", {
-              number: { min: 0, max: 1, step: 0.05 },
-            })}
-          </SettingsGroup>
-          <SettingsGroup title={msg("Rendering")}>
-            {row("terminalGPU", "GPU acceleration")}
-            {row("terminalBoldBright", "Draw bold text in bright colors")}
-            {row("terminalMinimumContrast", "Minimum contrast ratio", {
-              options: [
-                ["0", "Auto"],
-                ...[1, 2, 3, 4.5, 7, 21].map((n) => [String(n), String(n)]),
-              ],
-            })}
-            {row("terminalInlineImages", "Inline images")}
-            {row("terminalInactiveOpacity", "Inactive pane opacity", {
-              number: { min: 0.1, max: 1, step: 0.05 },
-            })}
-          </SettingsGroup>
-          <SettingsGroup title={msg("Interaction")}>
-            {row("terminalOptionAlt", "Option as Alt")}
-            {row("terminalCopySelect", "Copy on select")}
-            {row("terminalRightPaste", "Right-click paste")}
-            {row("terminalFocusMouse", "Focus follows mouse")}
-            {row("terminalClipboard", "OSC 52 clipboard")}
-          </SettingsGroup>
-          <SettingsGroup title={msg("Manage sessions")} id="manage-sessions">
-            <SessionSettings />
-          </SettingsGroup>
+          <TerminalSections
+            target={target}
+            panels={{
+              shell: (
+                <>
+                  <SettingsGroup title={msg("Shell")}>
+                    {row("terminalShell", {
+                      placeholder: msg("Use login shell"),
+                    })}
+                    {row("terminalShellArgs")}
+                    {row("terminalLimit", {
+                      number: { min: 0, max: 4096 },
+                      detail: msg("Use 0 for no limit."),
+                    })}
+                    {row("terminalScrollback", {
+                      number: { min: 1, max: 100000 },
+                    })}
+                  </SettingsGroup>
+                </>
+              ),
+              appearance: (
+                <>
+                  <Suspense fallback={null}>
+                    <TerminalPreview />
+                  </Suspense>
+                  <SettingsGroup title={msg("Terminal appearance")}>
+                    {row("terminalTheme", {
+                      options: [
+                        ["match", "Match app"],
+                        ["dark", "Dark"],
+                        ["light", "Light"],
+                      ],
+                      segmented: true,
+                    })}
+                    {row("terminalDarkTheme", {
+                      options: [
+                        ["soviff", "Match app"],
+                        ["dark", "Dark"],
+                        ["catppuccin-mocha", "Catppuccin Mocha"],
+                        ["solarized", "Solarized Dark"],
+                      ],
+                    })}
+                    {row("terminalLightTheme", {
+                      options: [
+                        ["soviff", "Builtin Tango Light"],
+                        ["solarized", "Solarized Light"],
+                      ],
+                    })}
+                  </SettingsGroup>
+                  <SettingsGroup title={msg("Typography")}>
+                    {row("terminalFont")}
+                    {row("terminalSize", { number: { min: 6, max: 96, unit: "px" } })}
+                    {row("terminalWeight", {
+                      options: [
+                        ["normal", "Normal"],
+                        ["500", "Medium"],
+                        ["bold", "Bold"],
+                      ],
+                    })}
+                    {row("terminalLineHeight", {
+                      number: { min: 1, max: 4, step: 0.1 },
+                    })}
+                    {row("terminalLigatures")}
+                  </SettingsGroup>
+                  <SettingsGroup title={msg("Terminal Cursor")}>
+                    {row("terminalCursor", {
+                      options: [
+                        ["block", "Block cursor"],
+                        ["underline", "Underline"],
+                        ["bar", "Bar"],
+                      ],
+                      segmented: true,
+                    })}
+                    {row("terminalBlink")}
+                    {row("terminalCursorOpacity", {
+                      number: { min: 0, max: 1, step: 0.05 },
+                    })}
+                  </SettingsGroup>
+                  <SettingsGroup title={msg("Custom colors")}>
+                    <SettingRow
+                      name="Import terminal theme"
+                      detail={msg(
+                        "Import colors for the active terminal theme.",
+                      )}
+                    >
+                      <SettingsFileButton
+                        label={msg("Import terminal theme")}
+                        disabled={action.isPending}
+                        onFile={(file) =>
+                          action.mutate(async () =>
+                            importTheme(
+                              /\.ya?ml$/i.test(file.name) ? "yaml" : "config",
+                              await file.text(),
+                            ),
+                          )
+                        }
+                      />
+                      {runButton(msg("Import Ghostty config"), () =>
+                        importTheme("ghostty"),
+                      )}
+                    </SettingRow>
+                    {row("terminalDarkColors", {
+                      multiline: true,
+                    })}
+                    {row("terminalLightColors", {
+                      multiline: true,
+                    })}
+                  </SettingsGroup>
+                </>
+              ),
+              rendering: (
+                <>
+                  <SettingsGroup title={msg("Rendering")}>
+                    {row("terminalGPU")}
+                    {row("terminalBoldBright")}
+                    {row("terminalMinimumContrast", {
+                      options: [
+                        ["0", "Auto"],
+                        ...[1, 2, 3, 4.5, 7, 21].map((n) => [
+                          String(n),
+                          String(n),
+                        ]),
+                      ],
+                    })}
+                    {row("terminalInlineImages")}
+                    {row("terminalInactiveOpacity", {
+                      number: { min: 0.1, max: 1, step: 0.05 },
+                    })}
+                  </SettingsGroup>
+                </>
+              ),
+              interaction: (
+                <>
+                  <SettingsGroup title={msg("Interaction")}>
+                    {row("terminalOptionAlt")}
+                    {row("terminalCopySelect")}
+                    {row("terminalRightPaste")}
+                    {row("terminalFocusMouse")}
+                    {row("terminalClipboard")}
+                  </SettingsGroup>
+                </>
+              ),
+              sessions: (
+                <>
+                  <SettingsGroup
+                    title={msg("Manage sessions")}
+                    id="manage-sessions"
+                  >
+                    <SessionSettings />
+                  </SettingsGroup>
+                </>
+              ),
+              commands: <QuickCommandSettings />,
+            }}
+          />
           {feedback}
         </>
       );
     case "browser":
       return (
         <>
-        <SettingsGroup id="terminal-url-clicks" title={msg("Terminal URL clicks")} description={msg("Configure clicks on detected URLs in terminal panes and chat transcripts.")}>
-          {row("chatLinkClickBehavior", "Plain click", { options: linkClickOptions, segmented: true, detail: msg("Choose what a left click does. Cmd/Ctrl-click always opens directly.") })}
-          {row("terminalMiddleClickBehavior", "Middle click", { options: linkClickOptions, segmented: true, detail: msg("Choose what a mouse-wheel click does on a detected URL.") })}
-        </SettingsGroup>
-        <SettingsGroup title={msg("Browsing")}>
-          {row("browserZoom", "Default zoom", {
-            options: [75, 90, 100, 110, 125, 150, 175, 200].map((n) => [
-              String(n),
-              n + "%",
-            ]),
-          })}
-          {row("browserLabels", "Localhost worktree labels")}
-          {row("browserRouting", "Link routing", {
-            options: [
-              ["soviff", "Localhost in Soviff"],
-              ["system", "System browser"],
-            ],
-          })}
-        </SettingsGroup>
+          <SettingsGroup
+            id="terminal-url-clicks"
+            title={msg("Terminal URL clicks")}
+            description={msg(
+              "Configure clicks on detected URLs in terminal panes and chat transcripts.",
+            )}
+          >
+            {row("chatLinkClickBehavior", {
+              options: linkClickOptions,
+              segmented: true,
+              detail: msg(
+                "Choose what a left click does. Cmd/Ctrl-click always opens directly.",
+              ),
+            })}
+            {row("terminalMiddleClickBehavior", {
+              options: linkClickOptions,
+              segmented: true,
+              detail: msg(
+                "Choose what a mouse-wheel click does on a detected URL.",
+              ),
+            })}
+          </SettingsGroup>
+          <SettingsGroup title={msg("Browsing")}>
+            {row("browserZoom", {
+              options: [75, 90, 100, 110, 125, 150, 175, 200].map((n) => [
+                String(n),
+                n + "%",
+              ]),
+            })}
+            {row("browserLabels")}
+            {row("browserRouting", {
+              options: [
+                ["soviff", "Localhost in Soviff"],
+                ["system", "System browser"],
+              ],
+            })}
+          </SettingsGroup>
         </>
       );
     case "orchestration":
       return (
         <Suspense fallback={null}>
           <OrchestrationCoverage>
-          <SettingsGroup title={msg("Agent orchestration")}>
-            {row("orchestrationEnabled", "Agent orchestration", { detail: msg("Allow coordinator chats to start and manage worker chats.") })}
-            {row("maximumParallelWorkers", "Maximum parallel workers", {
-              number: { min: 1, max: 64 },
-              detail: msg("Limit the number of workers running at the same time."),
-            })}
-            {row("nestedWorkerMaxDepth", "Maximum nested worker depth", {
-              number: { min: 1, max: 64 },
-              detail: msg("A depth of 1 lets only the coordinator start workers."),
-            })}
-            {row("orchestrationAutoCloseWorkers", "Auto-close finished workers", { detail: msg("Close a finished worker chat after two idle minutes unless you choose Keep open.") })}
-            {row("workersInheritPermissions", "Workers inherit permissions", { detail: msg("New workers use the permissions mode of their coordinator.") })}
-            {row("coordinatorApprovals", "Let coordinators approve worker permission prompts", { detail: msg("Allow a coordinator to answer a worker’s tool permission prompt. User questions still need a user reply.") })}
-          </SettingsGroup>
+            <SettingsGroup title={msg("Agent orchestration")}>
+              {row("orchestrationEnabled", {
+                detail: msg(
+                  "Allow coordinator chats to start and manage worker chats.",
+                ),
+              })}
+              {row("maximumParallelWorkers", {
+                number: { min: 1, max: 64 },
+                detail: msg(
+                  "Limit the number of workers running at the same time.",
+                ),
+              })}
+              {row("nestedWorkerMaxDepth", {
+                number: { min: 1, max: 64 },
+                detail: msg(
+                  "A depth of 1 lets only the coordinator start workers.",
+                ),
+              })}
+              {row("orchestrationAutoCloseWorkers", {
+                detail: msg(
+                  "Close a finished worker chat after two idle minutes unless you choose Keep open.",
+                ),
+              })}
+              {row("workersInheritPermissions", {
+                detail: msg(
+                  "New workers use the permissions mode of their coordinator.",
+                ),
+              })}
+              {row("coordinatorApprovals", {
+                detail: msg(
+                  "Allow a coordinator to answer a worker’s tool permission prompt. User questions still need a user reply.",
+                ),
+              })}
+            </SettingsGroup>
           </OrchestrationCoverage>
         </Suspense>
       );
@@ -581,29 +661,39 @@ export function GlobalSections({ tab }: { tab: string }) {
         </>
       );
     case "accounts":
-      return <Suspense fallback={null}><ProviderAccounts /></Suspense>;
-    case "quick-commands":
-      return <QuickCommandSettings />;
+      return (
+        <Suspense fallback={null}>
+          <ProviderAccounts provider={provider} />
+        </Suspense>
+      );
     case "notifications":
       return <NotificationPreferences />;
     case "workspace-cleanup":
       return (
         <>
-          <SettingsGroup title={msg("Automatic cleanup")}>
-            {row("autoCleanup", "Automatically delete merged workspaces", {
-              detail:
-                msg("Delete inactive workspaces with a merged review and no local changes."),
+          <SettingsGroup title={msg("Worktrees")}>
+            {row("workspaceDirectory", {
+              path: true,
+              placeholder: msg("Use default location"),
             })}
-            {row("cleanupInactiveDays", "Inactive for days", {
+            {row("defaultWorktreeName", {
+              placeholder: msg("Auto"),
+            })}
+          </SettingsGroup>
+          <SettingsGroup title={msg("Automatic cleanup")}>
+            {row("autoCleanup", {
+              detail: msg(
+                "Delete inactive workspaces with a merged review and no local changes.",
+              ),
+            })}
+            {row("cleanupInactiveDays", {
               number: { min: 1, max: 3650 },
             })}
-            {row(
-              "deleteWorkspaceChats",
-              "Delete chats with deleted workspaces",
-            )}
-            {row("alwaysForceDelete", "Always force delete", {
-              detail:
-                msg("Select force removal by default in the workspace deletion dialog."),
+            {row("deleteWorkspaceChats")}
+            {row("alwaysForceDelete", {
+              detail: msg(
+                "Select force removal by default in the workspace deletion dialog.",
+              ),
             })}
           </SettingsGroup>
           <SettingsGroup title={msg("Manual cleanup")}>
@@ -617,7 +707,9 @@ export function GlobalSections({ tab }: { tab: string }) {
               </Button>
             </SettingRow>
             <SettingRow name="Clean up workspaces">
-              <Button variant="outline" size="sm" onClick={() => openCleanup()}>{msg("Clean up workspaces…")}</Button>
+              <Button variant="outline" size="sm" onClick={() => openCleanup()}>
+                {msg("Clean up workspaces…")}
+              </Button>
             </SettingRow>
           </SettingsGroup>
         </>
@@ -626,7 +718,7 @@ export function GlobalSections({ tab }: { tab: string }) {
       return (
         <>
           <SettingsGroup title={msg("Branches")}>
-            {row("branchPrefix", "Branch prefix")}
+            {row("branchPrefix")}
             <SettingRow
               name="Refresh local base"
               value={s.keepLocalMainUpToDate ?? false}
@@ -634,15 +726,12 @@ export function GlobalSections({ tab }: { tab: string }) {
             />
           </SettingsGroup>
           <SettingsGroup title={msg("Source control")}>
-            {row("pushAfter", "Push after commit")}
-            {row("commitMessageRecipe", "Commit message recipe", {
+            {row("pushAfter")}
+            {row("commitMessageRecipe", {
               multiline: true,
               placeholder: msg("Use default instructions"),
             })}
-            {row(
-              "sourceControlCompareAgainstUpstream",
-              "Compare against the upstream branch",
-            )}
+            {row("sourceControlCompareAgainstUpstream")}
             <SettingRow
               name="Source control group order"
               value={s.sourceControlGroupOrder || "changes-first"}
@@ -654,7 +743,7 @@ export function GlobalSections({ tab }: { tab: string }) {
                 update({ sourceControlGroupOrder })
               }
             />
-            {row("collapseViewed", "Mark file viewed collapses it")}
+            {row("collapseViewed")}
           </SettingsGroup>
           <SettingsGroup title={msg("Reviews")}>
             <ReviewSettings />

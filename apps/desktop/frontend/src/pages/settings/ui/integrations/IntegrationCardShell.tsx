@@ -58,7 +58,7 @@ const STATUS_TONE_CLASSES: Record<IntegrationCardStatusTone, string> = {
   connected:
     "border-status-success-border bg-status-success-background text-status-success",
   attention:
-    "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+    "border-status-warning/30 bg-status-warning/10 text-status-warning-text",
   neutral: "border-border bg-background text-muted-foreground",
 };
 
@@ -82,7 +82,7 @@ export function IntegrationCardShell(props: {
   ) : (
     <span
       className={cn(
-        "inline-flex h-6 shrink-0 items-center rounded-full border px-2.5 text-[11px] font-medium",
+        "inline-flex h-6 shrink-0 items-center rounded-full border px-2.5 text-2xs font-medium",
         STATUS_TONE_CLASSES[props.statusTone],
       )}
     >

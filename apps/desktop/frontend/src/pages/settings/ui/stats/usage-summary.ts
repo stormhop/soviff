@@ -13,20 +13,40 @@ const money = (value: number) =>
     currency: "USD",
     maximumFractionDigits: value > 0 && value < 0.01 ? 4 : 2,
   });
-export const providerName = (id: string) =>
-  ({ codex: "Codex", claude: "Claude", antigravity: "Antigravity" })[id] || id || msg("Unknown");
+export const providerColors: Record<string, string> = {
+  codex: "var(--primary)",
+  claude: "var(--provider-claude)",
+  antigravity: "var(--provider-antigravity)",
+};
+export function providerName(id: string) {
+  const name = { codex: "Codex", claude: "Claude", antigravity: "Antigravity" }[
+    id
+  ];
+  if (name) return name;
+  return /^acp-[a-f0-9-]{16,}$/i.test(id)
+    ? "ACP · " + id.slice(4, 10)
+    : id || msg("Unknown");
+}
 export const estimate = (row: Cost) =>
   row.reportedTurns + row.inferredTurns
     ? money(row.reported + row.inferred)
     : msg("n/a");
 export function sources(row: Cost) {
+  if (row.turns > 0 && row.reportedTurns === row.turns) return msg("Provider-reported");
+  if (row.turns > 0 && row.inferredTurns === row.turns) return msg("Estimated from pricing");
   const values: string[] = [];
   if (row.reportedTurns)
     values.push(money(row.reported) + msg(" provider-reported"));
-  if (row.inferredTurns) values.push(money(row.inferred) + msg(" inferred pricing"));
+  if (row.inferredTurns)
+    values.push(money(row.inferred) + msg(" inferred pricing"));
   const unknown = row.turns - row.reportedTurns - row.inferredTurns;
   if (unknown)
-    values.push(msg("{{count}} unpriced turns", { count: unknown, defaultValue_one: "{{count}} unpriced turn" }));
+    values.push(
+      msg("{{count}} unpriced turns", {
+        count: unknown,
+        defaultValue_one: "{{count}} unpriced turn",
+      }),
+    );
   return values.join(" · ");
 }
 export function summarize(data: Stats, days: number) {
@@ -41,6 +61,7 @@ export function summarize(data: Stats, days: number) {
   const models = new Map<string, number>(),
     projects = new Map<string, number>();
   const providers = new Set<string>();
+  const modelProviders = new Map<string, string>();
   const series = Array.from({ length: days }, (_, index) => {
     const date = new Date(
       Date.parse(data.start + "T00:00:00Z") + index * 86400000,
@@ -57,6 +78,12 @@ export function summarize(data: Stats, days: number) {
       totals[key] += row[key];
     const model = row.model || msg("Unknown model"),
       project = row.project || msg("Unknown project");
+    modelProviders.set(
+      model,
+      modelProviders.has(model) && modelProviders.get(model) !== row.provider
+        ? ""
+        : row.provider,
+    );
     models.set(model, (models.get(model) || 0) + row.tokens);
     projects.set(project, (projects.get(project) || 0) + row.tokens);
     providers.add(row.provider);
@@ -69,5 +96,12 @@ export function summarize(data: Stats, days: number) {
       point.total += row.tokens;
     }
   }
-  return { totals, models, projects, series, providers: [...providers].sort() };
+  return {
+    totals,
+    models,
+    modelProviders,
+    projects,
+    series,
+    providers: [...providers].sort(),
+  };
 }

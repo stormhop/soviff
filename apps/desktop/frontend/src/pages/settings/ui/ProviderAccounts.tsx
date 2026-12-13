@@ -1,12 +1,14 @@
+import { RefreshButton } from "@/components/ui/refresh-icon";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Pencil, RefreshCw, Trash2, X } from "lucide-react";
+import { Check, Pencil, Trash2, X } from "lucide-react";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { isAntigravity } from "../../../entities/provider/model/types";
 import { openSettingsScreen } from "../../../entities/workspace/model/workspace-actions";
 import { api } from "../../../shared/api/client";
 import {
+  formatUsageRefreshError,
   refreshProviderUsage,
   type UsageData,
 } from "../../../shared/api/provider-usage";
@@ -25,12 +27,7 @@ import {
   DialogTitle,
 } from "../../../shared/ui/dialog";
 import { Input } from "../../../shared/ui/input";
-import { UsageMeter } from "../../../widgets/status-bar/UsageMeter";
-import {
-  quotaPercent,
-  quotaPeriod,
-  resetTime,
-} from "../../../widgets/status-bar/usage-format";
+import { AccountWindows } from "./AccountWindows";
 import { useAccountLogin } from "../../../entities/provider/model/use-account-login";
 import { AccountLoginButton, AccountLoginNotice } from "./ManagedLogin";
 import { AntigravityAccounts } from "./AntigravityAccounts";
@@ -47,11 +44,18 @@ type Account = { id: string; name: string; provider: string };
 type Catalog = { accounts: Account[] | null; active: Record<string, string> };
 const defaultAccount = { id: "", name: "System default" };
 
-export function ProviderAccounts() {
+export function ProviderAccounts({provider}: {provider?: string}) {
   const query = useQuery({
     queryKey: ["provider-accounts"],
     queryFn: ({ signal }) => api<Catalog>("accounts/manage", {}, signal),
   });
+  const pollClaudeUsage = useSettingsStore(
+    (state) => state.settings.pollClaudeUsage,
+  );
+  const shareHistory = useSettingsStore(
+    (state) => state.settings.shareCodexHistory,
+  );
+  const update = useSettingsStore((state) => state.updateSettings);
   const agents = useProvidersQuery(true);
   return (
     <>
@@ -60,16 +64,17 @@ export function ProviderAccounts() {
           <p role="alert" className="text-sm text-destructive">
             {query.error.message}
           </p>
-          <Button
+          <RefreshButton
             size="sm"
             variant="outline"
-            onClick={() => void query.refetch()}
+            pending={query.isFetching}
+            onRefresh={() => query.refetch()}
           >
             {msg("Retry")}
-          </Button>
+          </RefreshButton>
         </div>
       )}
-      {providers.map(({ id, name }) => {
+      {providers.filter(({id}) => !provider || id === provider).map(({ id, name }) => {
         const agent =
           agents.data?.find((p) => p.id === id) ??
           agents.data?.find((p) =>
@@ -83,12 +88,14 @@ export function ProviderAccounts() {
               agentId={agent?.id || id}
               ready={Boolean(agent?.ready)}
               loading={query.isPending || agents.isPending}
-              onCatalogReload={() => void query.refetch()}
+              single={!!provider}
+              onCatalogReload={() => query.refetch()}
             />
           );
         }
         return (
           <ProviderAccountGroup
+            single={!!provider}
             key={id}
             id={id}
             name={name}
@@ -99,11 +106,28 @@ export function ProviderAccounts() {
           />
         );
       })}
+      {provider !== "antigravity" && <SettingsGroup>
+        {provider !== "claude" && <SettingRow
+          name="Share Codex history across accounts"
+          detail={msg("Share Codex sessions between profiles added in Soviff.")}
+          value={shareHistory}
+          onSave={(value) => update({ shareCodexHistory: value === "true" })}
+        />}
+        {provider !== "codex" && <SettingRow
+          name="Poll Claude usage"
+          detail={msg(
+            "Automatically refresh Claude rate limits for the active account.",
+          )}
+          value={pollClaudeUsage}
+          onSave={(value) => update({ pollClaudeUsage: value === "true" })}
+        />}
+      </SettingsGroup>}
     </>
   );
 }
 
 function ProviderAccountGroup({
+  single,
   id,
   name,
   agentId,
@@ -111,6 +135,7 @@ function ProviderAccountGroup({
   loading,
   catalog,
 }: {
+  single: boolean;
   id: (typeof providers)[number]["id"];
   name: string;
   agentId: string;
@@ -119,20 +144,11 @@ function ProviderAccountGroup({
   catalog?: Catalog;
 }) {
   const client = useQueryClient();
-  const remaining = useSettingsStore((state) => state.settings.usageRemaining);
-  const pollClaudeUsage = useSettingsStore(
-    (state) => state.settings.pollClaudeUsage,
-  );
-  const shareHistory = useSettingsStore(
-    (state) => state.settings.shareCodexHistory,
-  );
-  const update = useSettingsStore((state) => state.updateSettings);
   const login = useAccountLogin(id, agentId);
   const [rename, setRename] = useState<typeof defaultAccount>();
   const [label, setLabel] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const active = catalog?.active[id] || "";
   const usage = useQuery({
     queryKey: ["status-usage", id],
@@ -141,7 +157,6 @@ function ProviderAccountGroup({
     enabled: !!catalog,
   });
   const currentUsage = usage.data?.account === active ? usage.data : undefined;
-  const windows = currentUsage?.windows || [];
   const accounts = catalog?.accounts?.filter((a) => a.provider === id) || [];
 
   async function change(action: string, accountId: string, nextName?: string) {
@@ -165,41 +180,38 @@ function ProviderAccountGroup({
 
   async function refresh() {
     setError("");
-    setRefreshing(true);
     try {
       await refreshProviderUsage(client, id);
     } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setRefreshing(false);
+      setError(formatUsageRefreshError(id, e));
     }
   }
 
   return (
     <SettingsGroup
       id={id}
-      title={
+      actionInline
+      title={single ? msg("Account profiles") :
         <span className="flex items-center gap-2">
           <AgentIcon agent={id} className="size-4" />
           {name}
         </span>
       }
-      description={msg(
+      description={single ? undefined : msg(
         id === "claude"
           ? "Soviff can use your normal Claude login. Add accounts for quick switching without moving chat sessions."
           : "Use your system Codex login or add accounts to switch between them. New sessions use the active account.",
       )}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-4 pb-3">
-        <div className="min-w-0 flex-1 basis-52">
-          <h3 className="text-sm font-semibold">{msg("Accounts")}</h3>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {msg(
-              "Showing accounts for this device. New accounts are added here.",
-            )}
-          </p>
-        </div>
+      action={
         <div className="flex items-center gap-1.5">
+          {catalog && ready && (
+            <RefreshButton
+              aria-label={msg("{{v0}} rate limits", { v0: name }) + " · " + msg("Refresh")}
+              variant="outline"
+              size="icon-xs"
+              onRefresh={refresh}
+            />
+          )}
           <AccountLoginButton
             add
             copyMenu={id === "claude"}
@@ -224,9 +236,10 @@ function ProviderAccountGroup({
             </Button>
           )}
         </div>
-      </div>
+      }
+    >
       <AccountLoginNotice provider={id} login={login} />
-      {!ready && !loading && (
+      {!single && !ready && !loading && (
         <SettingRow
           name="CLI unavailable"
           detail={msg("Set up {{v0}} to sign in or refresh usage.", {
@@ -248,7 +261,7 @@ function ProviderAccountGroup({
         </p>
       )}
       {catalog && (
-        <div className="space-y-2 pb-3">
+        <div id={id + "-rate-limits"} className="divide-y divide-border">
           {[defaultAccount, ...accounts].map((account) => (
             <AccountRow
               key={account.id}
@@ -257,6 +270,7 @@ function ProviderAccountGroup({
               active={account.id === active}
               ready={ready}
               busy={busy || login.busy}
+              windows={account.id === active ? currentUsage?.windows : usage.data?.accountWindows?.[account.id]}
               plan={account.id === active ? currentUsage?.plan : undefined}
               activate={() => void change("select", account.id)}
               signIn={(copy) => void login.start(account.id, copy)}
@@ -290,88 +304,6 @@ function ProviderAccountGroup({
             </p>
           )}
         </div>
-      )}
-      {catalog && ready && (
-        <SettingRow
-          name={`${name} rate limits`}
-          anchor={id + "-rate-limits"}
-          detail={
-            refreshing
-              ? msg("Checking usage…")
-              : windows.length
-                ? undefined
-                : msg("No usage data yet")
-          }
-        >
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={refreshing}
-            onClick={() => void refresh()}
-          >
-            <RefreshCw className={refreshing ? "animate-spin" : undefined} />{" "}
-            {msg("Refresh")}
-          </Button>
-        </SettingRow>
-      )}
-      {!!windows.length && (
-        <ul
-          className="space-y-2 border-t border-border py-3"
-          aria-label={msg("{{v0}} rate limits", { v0: name })}
-        >
-          {windows.map((window, index) => {
-            const label = window.label || quotaPeriod(window) || msg("Usage");
-            const percent = quotaPercent(window, remaining);
-            const reset = resetTime(window.resetsAt, Date.now());
-            return (
-              <li
-                key={index}
-                className="flex flex-wrap items-center justify-between gap-2 text-xs"
-              >
-                <span>
-                  {label}
-                  {reset && (
-                    <span className="text-muted-foreground">
-                      {" "}
-                      {msg("· Resets ")}
-                      {reset === "now"
-                        ? msg("now")
-                        : msg("in {{v0}}", { v0: reset })}
-                    </span>
-                  )}
-                </span>
-                <span className="inline-flex items-center gap-2">
-                  <UsageMeter
-                    value={percent}
-                    usedPercent={window.usedPercent}
-                    label={label}
-                  />
-                  <span className="w-20 text-right tabular-nums">
-                    {percent}% {remaining ? msg("left") : msg("used")}
-                  </span>
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {id === "codex" && (
-        <SettingRow
-          name="Share Codex history across accounts"
-          detail={msg("Share Codex sessions between profiles added in Soviff.")}
-          value={shareHistory}
-          onSave={(value) => update({ shareCodexHistory: value === "true" })}
-        />
-      )}
-      {id === "claude" && (
-        <SettingRow
-          name="Poll Claude usage"
-          detail={msg(
-            "Automatically refresh Claude rate limits for the active account.",
-          )}
-          value={pollClaudeUsage}
-          onSave={(value) => update({ pollClaudeUsage: value === "true" })}
-        />
       )}
       {error && !rename && (
         <p
@@ -447,6 +379,7 @@ function AccountRow({
   ready,
   busy,
   plan,
+  windows,
   activate,
   signIn,
   rename,
@@ -458,6 +391,7 @@ function AccountRow({
   ready: boolean;
   busy: boolean;
   plan?: string;
+  windows?: UsageData["windows"];
   activate: () => void;
   signIn: (copy?: boolean) => void;
   rename: () => void;
@@ -509,8 +443,9 @@ function AccountRow({
   return (
     <div
       id={account.id || `${provider}-system-default`}
-      className={`relative flex min-w-0 flex-wrap items-center justify-between gap-2.5 rounded-md border px-3 py-2.5 ${active ? "border-foreground/20 bg-accent/15" : "border-border/70 hover:bg-accent/10"}`}
+      className="relative flex min-w-0 flex-wrap items-center justify-between gap-2.5 py-2.5"
     >
+      <span aria-hidden="true" className={`size-3.5 rounded-full ${active ? "border-4 border-primary" : "border border-input"}`} />
       <button
         type="button"
         aria-pressed={active}
@@ -525,26 +460,27 @@ function AccountRow({
           if (!active) activate();
         }}
       >
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="flex min-w-0 max-w-full items-center gap-1.5">
           <span className="truncate text-sm font-medium">{title}</span>
           {active && (
-            <span className="inline-flex items-center gap-1 rounded bg-primary px-1.5 py-0.5 text-xs font-medium text-primary-foreground">
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
               <Check className="size-2.5" />
               {msg("Active")}
             </span>
           )}
         </span>
         {subtitle && subtitle !== account.name && (
-          <span className="truncate text-xs text-muted-foreground">
+          <span className="max-w-full truncate text-xs text-muted-foreground">
             {subtitle}
           </span>
         )}
         {!!metadata.length && (
-          <span className="truncate text-xs text-muted-foreground">
+          <span className="max-w-full truncate text-xs text-muted-foreground">
             {metadata.join(" · ")}
           </span>
         )}
       </button>
+      <AccountWindows windows={windows} />
       {account.id && (
         <div className="relative flex items-center gap-0.5">
           <Button
@@ -552,7 +488,6 @@ function AccountRow({
             variant="ghost-muted"
             disabled={busy}
             onClick={rename}
-            title={msg("Rename account")}
             aria-label={msg("Rename account")}
           >
             <Pencil />
@@ -569,7 +504,6 @@ function AccountRow({
             variant="ghost-muted-destructive"
             disabled={busy}
             onClick={remove}
-            title={msg("Remove account")}
             aria-label={msg("Remove account")}
           >
             <Trash2 />

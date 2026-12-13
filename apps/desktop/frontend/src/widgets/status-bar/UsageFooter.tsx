@@ -1,10 +1,11 @@
-import { msg } from "../../shared/i18n/use-translate";
 import { UsageMeter } from "./UsageMeter";
+import { msg, t } from "../../shared/i18n/use-translate";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import type { UsageWindow } from "../../shared/api/provider-usage";
 import { AgentIcon } from "../../shared/ui/agent-icon";
 import { DropdownMenuTrigger } from "../../shared/ui/dropdown-menu";
 import {
+  footerWindows,
   quotaGroups,
   quotaPercent,
   quotaPeriod,
@@ -13,7 +14,7 @@ import {
 } from "./usage-format";
 
 type Row = { id: string; top: UsageWindow | null; windows: UsageWindow[] };
-type Format = "full" | "text" | "headline";
+type Format = "full" | "text" | "headline" | "minimal";
 
 function WindowSummary({
   row,
@@ -37,8 +38,12 @@ function WindowSummary({
         </span>
       )}
       {[...windows].sort(shortestFirst).map((w, j) => {
-        const reset = resetTime(w.resetsAt, now);
-        const period = quotaPeriod(w, true);
+        const time = resetTime(w.resetsAt, now, true);
+        const reset = time === "now" ? msg("now") : time;
+        const period = t(
+          "Short quota " + quotaPeriod(w, true),
+          quotaPeriod(w, true),
+        );
         const caption = grouped
           ? [period, w.usedPercent >= 80 && reset ? "(" + reset + ")" : ""]
               .filter(Boolean)
@@ -59,7 +64,7 @@ function WindowSummary({
   ));
 }
 
-function FooterContents({
+export function UsageStrip({
   rows,
   detail,
   format,
@@ -76,41 +81,75 @@ function FooterContents({
 }) {
   return (
     <>
-      <span className="inline-flex items-center gap-3.5 text-muted-foreground">
-        {remaining ? msg("Remaining") : msg("Used")}
-        {!detail && (
-          <span aria-hidden className="h-3 w-px bg-muted-foreground/60" />
-        )}
-      </span>
-      {rows.map((row) => (
-        <span
-          key={row.id}
-          data-provider={row.id}
-          className="inline-flex items-center gap-1.5 text-foreground"
-        >
-          <AgentIcon agent={row.id} className="size-3 shrink-0" />
-          {!row.top ? (
-            <span aria-label={msg("Usage unavailable")}>—</span>
-          ) : format === "headline" ? (
-            <span>
-              {quotaPercent(row.top, remaining)}
-              <span className={detail ? undefined : "text-[0.82em] opacity-70"}>
-                %
-              </span>
-            </span>
-          ) : (
-            <>
-              {format === "full" && (
-                <UsageMeter
-                  value={quotaPercent(row.top, remaining)}
-                  className="usage-footer-meter h-[6px] w-[48px]"
-                />
-              )}
-              <WindowSummary row={row} remaining={remaining} now={now} />
-            </>
-          )}
+      {rows.length > 0 && format !== "minimal" && (
+        <span className="quota-mode">
+          {msg(remaining ? "Remaining" : "Used")}
         </span>
-      ))}
+      )}
+      {rows.map((row) => {
+        const windows = footerWindows(row.windows);
+        const resetMinutes = Math.max(
+          0,
+          Math.floor(((row.top?.resetsAt ?? 0) * 1000 - now) / 60000),
+        );
+        return (
+          <span
+            key={row.id}
+            data-provider={row.id}
+            className="quota-provider"
+            data-hot={(row.top?.usedPercent ?? 0) >= 80}
+          >
+            <AgentIcon agent={row.id} className="size-[15px] shrink-0" />
+            {!row.top ? (
+              <span aria-label={msg("Usage unavailable")}>—</span>
+            ) : format === "minimal" ? (
+              <span>{quotaPercent(row.top, remaining)}%</span>
+            ) : (
+              <>
+                {format !== "text" && (
+                  <span
+                    className="quota-mini"
+                    data-summary={detail && format === "full"}
+                  >
+                    {windows.map((w, i) => (
+                      <Fragment key={i}>
+                        <UsageMeter
+                          className="usage-footer-meter"
+                          value={quotaPercent(w, remaining)}
+                          usedPercent={w.usedPercent}
+                        />
+                        {(!detail || format === "headline") && (
+                          <span
+                            className="quota-caption"
+                            data-hot={w.usedPercent >= 80}
+                          >
+                            {quotaPercent(w, remaining)}%{" "}
+                            <em>
+                              {t(
+                                "Short quota " + quotaPeriod(w, true),
+                                quotaPeriod(w, true),
+                              )}
+                            </em>
+                          </span>
+                        )}
+                      </Fragment>
+                    ))}
+                  </span>
+                )}
+                {!detail && row.top.usedPercent >= 80 && resetMinutes > 0 && (
+                  <span className="quota-reset">
+                    ↻ {Math.floor(resetMinutes / 60)}:
+                    {String(resetMinutes % 60).padStart(2, "0")}
+                  </span>
+                )}
+                {detail && format !== "headline" && (
+                  <WindowSummary row={row} remaining={remaining} now={now} />
+                )}
+              </>
+            )}
+          </span>
+        );
+      })}
       {hidden > 0 && <span>+{hidden}</span>}
     </>
   );
@@ -137,7 +176,7 @@ export function UsageFooter({
     const slot = probes?.parentElement;
     const left = slot?.parentElement;
     if (!probes || !slot || !left) return;
-    const [full, headline, overflow] = Array.from(
+    const [full, text, headline, minimal, overflow] = Array.from(
       probes.children,
     ) as HTMLElement[];
     function resize() {
@@ -153,20 +192,21 @@ export function UsageFooter({
           0,
         );
       const narrativeWidth = full.getBoundingClientRect().width;
-      const stripBarsWidth =
-        full.querySelectorAll(".usage-footer-meter").length * 54;
+
       const format =
         detailed && narrativeWidth <= room
           ? "full"
-          : detailed && narrativeWidth - stripBarsWidth <= room
+          : detailed && text.getBoundingClientRect().width <= room
             ? "text"
-            : "headline";
+            : headline.getBoundingClientRect().width <= room
+              ? "headline"
+              : "minimal";
       const omitted: string[] = [];
-      let width = headline.getBoundingClientRect().width;
-      if (format === "headline" && width > room) {
+      let width = minimal.getBoundingClientRect().width;
+      if (format === "minimal" && width > room) {
         width += overflow.getBoundingClientRect().width + gap;
         const providerWidths = Array.from(
-          headline.querySelectorAll<HTMLElement>("[data-provider]"),
+          minimal.querySelectorAll<HTMLElement>("[data-provider]"),
         );
         const order = rows
           .map((row, i) => ({ urgency: (row.top?.usedPercent ?? 0) >= 80, i }))
@@ -176,7 +216,7 @@ export function UsageFooter({
           omitted.push(rows[i].id);
           width -=
             providerWidths[i].getBoundingClientRect().width +
-            parseFloat(getComputedStyle(headline).columnGap);
+            parseFloat(getComputedStyle(minimal).columnGap);
           if (width <= room) break;
         }
       }
@@ -188,7 +228,14 @@ export function UsageFooter({
     }
     resize();
     const observer = new ResizeObserver(resize);
-    for (const element of [left, full, headline, ...left.children])
+    for (const element of [
+      left,
+      full,
+      text,
+      headline,
+      minimal,
+      ...left.children,
+    ])
       observer.observe(element);
     return () => observer.disconnect();
   }, [detailed, rows, remaining, now]);
@@ -201,23 +248,32 @@ export function UsageFooter({
           aria-label={msg("Usage")}
           className="usage-roster-trigger"
           data-detailed={detailed}
+          data-format={layout.format}
         >
           {rows.length ? (
-            <FooterContents
+            <UsageStrip
               {...props}
-              format={detailed ? layout.format : "headline"}
+              format={layout.format}
               rows={rows.filter((row) => !layout.omitted.includes(row.id))}
               hidden={layout.omitted.length}
             />
-          ) : msg("Usage")}
+          ) : (
+            msg("Usage")
+          )}
         </button>
       </DropdownMenuTrigger>
       <div ref={measure} className="usage-footer-measures" aria-hidden inert>
         <span className="usage-roster-trigger" data-detailed={detailed}>
-          <FooterContents {...props} format="full" />
+          <UsageStrip {...props} format="full" />
         </span>
         <span className="usage-roster-trigger" data-detailed={detailed}>
-          <FooterContents {...props} format="headline" />
+          <UsageStrip {...props} format="text" />
+        </span>
+        <span className="usage-roster-trigger" data-detailed={detailed}>
+          <UsageStrip {...props} format="headline" />
+        </span>
+        <span className="usage-roster-trigger" data-detailed={detailed}>
+          <UsageStrip {...props} format="minimal" />
         </span>
         <span>+{rows.length}</span>
       </div>

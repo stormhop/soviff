@@ -1,3 +1,4 @@
+import { RefreshButton } from "@/components/ui/refresh-icon";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -13,6 +14,7 @@ import {
 import { msg } from "../../../../shared/i18n/use-translate";
 import { api } from "../../../../shared/api/client";
 import { Button } from "../../../../shared/ui/button";
+import {HostedAccounts,useHostedAccounts,useAccountSwitch} from "../../../tasks/HostedAccounts";
 import { TaskSourceSettings } from "../../../tasks/TrackerSettings";
 import { SettingsGroup } from "../SettingsGroup";
 import {
@@ -59,8 +61,7 @@ function ProviderRow({
   return (
     <div
       id={id}
-      data-settings-row=""
-      className="scroll-mt-6 border-t border-border first:border-t-0 [&_.border-t]:border-t-0 [&>*]:-mx-4"
+      className="scroll-mt-6 border-t border-border first:border-t-0 [&_.border-t]:border-t-0 [&>*]:px-0"
     >
       {children}
     </div>
@@ -75,8 +76,8 @@ function CLIIntegrationCard({
   onLogin?: () => void;
 }) {
   const isGitHub = provider === "github";
+ const name=isGitHub?"GitHub":"GitLab";const tokenActive=!!useHostedAccounts().data?.active[name];
   const [signingIn, setSigningIn] = useState(false);
-  const [manualChecking, setManualChecking] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const commandRowClass = useIntegrationCommandRowClass();
 
@@ -104,22 +105,26 @@ function CLIIntegrationCard({
   }, [query.data?.status, query.refetch]);
 
   const initialChecking = query.isPending && !query.data;
-  const refreshing = manualChecking || (query.isFetching && !initialChecking);
   const status: DisplayStatus = initialChecking
     ? "checking"
     : query.isError
       ? "unavailable"
       : (query.data?.status ?? "unavailable");
-  const connected = status === "connected";
+  const connected = tokenActive || status === "connected";
 
-  const handleRecheck = () => {
-    setLoginError(null);
-    setManualChecking(true);
-    void Promise.all([
-      query.refetch(),
-      new Promise((resolve) => setTimeout(resolve, 350)),
-    ]).finally(() => setManualChecking(false));
-  };
+  const recheck = (
+    <RefreshButton
+      variant="ghost"
+      size="sm"
+      pending={query.isFetching}
+      onRefresh={() => {
+        setLoginError(null);
+        return query.refetch();
+      }}
+    >
+      {msg("Re-check")}
+    </RefreshButton>
+  );
 
   const handleSignIn = async () => {
     if (onLogin) {
@@ -145,7 +150,7 @@ function CLIIntegrationCard({
   const authDocsUrl = isGitHub
     ? "https://cli.github.com/manual/gh_auth_login"
     : "https://gitlab.com/gitlab-org/cli/-/blob/main/docs/source/auth/login.md";
-  const cliName = isGitHub ? "gh" : "glab";
+
   const loginCommand = isGitHub ? "gh auth login" : "glab auth login";
 
   return (
@@ -158,18 +163,12 @@ function CLIIntegrationCard({
         )
       }
       name={isGitHub ? "GitHub" : "GitLab"}
-      description={
-        <>
-          {isGitHub
-            ? msg("Pull requests, issues, and checks via the")
-            : msg("Merge requests, issues, todos, and pipelines via the")}{" "}
-          <span className="font-mono text-[11px]">{cliName}</span> {msg("CLI.")}
-        </>
-      }
-      checking={initialChecking || refreshing}
+      description={msg("Connect with a personal token or use the CLI.")}
+      checking={initialChecking}
       statusTone={connected ? "connected" : "attention"}
-      statusLabel={integrationStatusLabel(status)}
+      statusLabel={tokenActive?msg("Connected"):integrationStatusLabel(status)}
     >
+ <IntegrationCardDetails><HostedAccounts provider={name} manage/></IntegrationCardDetails>
       {!initialChecking && !connected ? (
         <IntegrationCardDetails>
           {status === "unavailable" ? (
@@ -179,25 +178,12 @@ function CLIIntegrationCard({
                   ? msg("GitHub CLI status is not available in this runtime yet.")
                   : msg("GitLab CLI status is not available in this runtime yet.")}
               </p>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={refreshing}
-                onClick={handleRecheck}
-              >
-                {msg("Re-check")}
-              </Button>
+              {recheck}
             </>
           ) : status === "not-installed" ? (
             <>
               <p className="text-xs text-muted-foreground">
-                {isGitHub
-                  ? msg(
-                      "Install the GitHub CLI to enable pull requests, issues, and checks.",
-                    )
-                  : msg(
-                      "Install the GitLab CLI to enable merge requests, issues, and pipelines.",
-                    )}
+                {msg("Use a token or install the CLI to sign in.")}
               </p>
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" size="sm" asChild>
@@ -208,14 +194,7 @@ function CLIIntegrationCard({
                       : msg("Install GitLab CLI")}
                   </a>
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={refreshing}
-                  onClick={handleRecheck}
-                >
-                  {msg("Re-check")}
-                </Button>
+                {recheck}
               </div>
             </>
           ) : (
@@ -256,14 +235,7 @@ function CLIIntegrationCard({
                     {msg("Learn more")}
                   </a>
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={refreshing}
-                  onClick={handleRecheck}
-                >
-                  {msg("Re-check")}
-                </Button>
+                {recheck}
               </div>
             </>
           )}
@@ -290,9 +262,9 @@ export function GitLabIntegrationCard({
 }
 
 export function JiraIntegrationCard() {
+ const {change,busy}=useAccountSwitch()
   const client = useQueryClient();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [manualChecking, setManualChecking] = useState(false);
   const [testingSiteId, setTestingSiteId] = useState<string | null>(null);
   const [disconnectingSiteId, setDisconnectingSiteId] = useState<string | null>(
     null,
@@ -311,7 +283,6 @@ export function JiraIntegrationCard() {
   });
 
   const initialChecking = query.isPending && !query.data;
-  const refreshing = manualChecking || (query.isFetching && !initialChecking);
   const connected = Boolean(query.data?.connected);
   const sites = query.data?.sites ?? [];
   const siteCount = sites.length || (connected ? 1 : 0);
@@ -319,20 +290,17 @@ export function JiraIntegrationCard() {
     "flex items-center gap-3",
   );
 
-  const refreshJira = async (withMinDelay = false) => {
-    if (withMinDelay) setManualChecking(true);
-    try {
-      await Promise.all([
-        query.refetch(),
-        client.invalidateQueries({ queryKey: ["hosted-source", "Jira"] }),
-        ...(withMinDelay
-          ? [new Promise((resolve) => setTimeout(resolve, 350))]
-          : []),
-      ]);
-    } finally {
-      if (withMinDelay) setManualChecking(false);
-    }
-  };
+  const refreshJira = () =>
+    Promise.all([
+      query.refetch(),
+ client.resetQueries({predicate:q=>String(q.queryKey[0]).startsWith("jira-")}),
+ client.invalidateQueries({ queryKey: ["hosted-source", "Jira"] }),
+    ]);
+  const recheck = (
+    <RefreshButton variant="ghost" size="sm" pending={query.isFetching} onRefresh={refreshJira}>
+      {msg("Re-check")}
+    </RefreshButton>
+  );
 
   const handleDisconnect = async (siteId?: string) => {
     setDisconnectingSiteId(siteId ?? "__all__");
@@ -392,7 +360,7 @@ export function JiraIntegrationCard() {
             ? msg("Checking Jira access before showing setup actions.")
             : msg("Browse, create, and start work from Jira Cloud issues.")
       }
-      checking={initialChecking || refreshing}
+      checking={initialChecking}
       statusTone={connected ? "connected" : "attention"}
       statusLabel={connected ? msg("Connected") : msg("Not connected")}
       actions={
@@ -425,7 +393,8 @@ export function JiraIntegrationCard() {
                       {site.email ? ` · ${site.email}` : ""}
                     </p>
                   </div>
-                  {testResult?.state === "ok" ? (
+                  {sites.length>1&&(query.data?.activeSiteId===site.id?<span className="text-xs text-status-success">{msg("Active")}</span>:<Button variant="outline" size="sm" disabled={busy} onClick={()=>void change("Jira","select",site.id)}>{msg("Switch account")}</Button>)}
+ {testResult?.state === "ok" ? (
                     <span className="flex shrink-0 items-center gap-1 text-xs text-status-success">
                       <CheckCircle2 className="size-3.5" />
                       {msg("Verified")}
@@ -433,7 +402,7 @@ export function JiraIntegrationCard() {
                   ) : null}
                   {testResult?.state === "error" ? (
                     <span
-                      title={testResult.error}
+                      aria-label={testResult.error}
                       className="flex min-w-0 max-w-[220px] shrink items-center gap-1 truncate text-xs text-destructive"
                     >
                       <AlertCircle className="size-3.5 shrink-0" />
@@ -469,7 +438,7 @@ export function JiraIntegrationCard() {
                 </div>
               );
             })}
-            <p className="text-[11px] text-muted-foreground/70">
+            <p className="text-2xs text-muted-foreground/70">
               {msg(
                 "Each connected Jira site has its token stored securely in macOS Keychain.",
               )}
@@ -483,14 +452,7 @@ export function JiraIntegrationCard() {
               )}
             </p>
             <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={refreshing}
-                onClick={() => void refreshJira(true)}
-              >
-                {msg("Re-check")}
-              </Button>
+              {recheck}
               <Button
                 variant="ghost"
                 size="sm"
@@ -507,14 +469,7 @@ export function JiraIntegrationCard() {
                 "Connect a Jira Cloud site with an API token, or a self-hosted Jira with a personal access token or username and password. Credentials are stored locally in macOS Keychain.",
               )}
             </p>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={refreshing}
-              onClick={() => void refreshJira(true)}
-            >
-              {msg("Re-check")}
-            </Button>
+            {recheck}
           </>
         ) : null}
       </IntegrationCardDetails>

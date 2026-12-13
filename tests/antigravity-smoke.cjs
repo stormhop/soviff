@@ -13,6 +13,59 @@ const {
   post,
 } = require("./lib/workspace-smoke.cjs");
 
+async function checkPendingCatalog(browser, url, workspace) {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(7500);
+  const catalog = Promise.withResolvers();
+  let requests = 0;
+  try {
+    const thread = await post(url, "chat/create", {
+      workspaceId: workspace.id,
+      provider: "antigravity",
+      title: "Pending catalog",
+    });
+    await page.route("**/api/agent/models", async (route) => {
+      if (route.request().postDataJSON().agent.threadId !== thread.id)
+        return route.continue();
+      requests++;
+      if (requests === 1)
+        return route.fulfill({ json: { ok: true, partialModels: true, models: [] } });
+      await catalog.promise;
+      return route.fulfill({
+        json: {
+          ok: true,
+          models: ["large", "small"],
+          defaultModel: "small",
+          modelOptions: {
+            small: { displayName: "Gemini 4 Carbon" },
+            large: { displayName: "Gemini 4 Neon" },
+          },
+        },
+      });
+    });
+    await page.goto(url + "/#screen=workspaces&ws=" + workspace.id + "&tab=chat:" + thread.id);
+    await page.getByRole("tab", { name: thread.title, selected: true }).waitFor();
+    const trigger = page.getByRole("button", { name: "Model", exact: true });
+    await trigger.getByText("Select model", { exact: true }).waitFor();
+    await trigger.click();
+    await page.getByText("Loading models…", { exact: true }).waitFor();
+    assert.doesNotMatch(await trigger.innerText(), /Neon/);
+    assert.equal(await page.getByRole("option", { name: /Neon/ }).count(), 0);
+    catalog.resolve();
+    await trigger.getByText("Gemini 4 Carbon", { exact: true }).waitFor();
+    await page.getByRole("option", { name: "Gemini 4 Neon" }).waitFor();
+    await page.getByRole("option", { name: "Gemini 4 Carbon", selected: true }).waitFor();
+    await page.keyboard.press("Enter");
+    await page.getByRole("listbox").waitFor({ state: "hidden" });
+    await trigger.click();
+    await page.getByRole("option", { name: "Gemini 4 Carbon" }).waitFor();
+    assert.equal(requests, 2);
+  } finally {
+    catalog.resolve();
+    await page.close();
+  }
+}
+
 (async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-agy-"));
   const bin = path.join(dir, ".local", "bin");
@@ -139,6 +192,7 @@ else if (process.argv[2] === "app-server") {
       viewport: { width: 1280, height: 820 },
       deviceScaleFactor: 2,
     });
+    await page.context().route("https://accounts.google.com/**", (route) => route.abort());
     page.on("pageerror", (error) =>
       console.log("browser error", error.message),
     );
@@ -175,7 +229,7 @@ else if (process.argv[2] === "app-server") {
         settings: { mode: "ask" },
       },
     );
-    const shots = path.resolve(
+    const shots = process.env.REVIEW_SCREENSHOTS || path.resolve(
       "reports/antigravity",
       useWebKit ? "webkit" : ".",
     );
@@ -254,9 +308,8 @@ else if (process.argv[2] === "app-server") {
     );
     const accountsSection = page.locator("section#antigravity");
     await accountsSection.waitFor();
-    await accountsSection
-      .getByRole("heading", { name: "Antigravity", exact: true })
-      .waitFor();
+    await page.getByRole("heading", { name: "Antigravity", level: 1, exact: true }).waitFor();
+    await accountsSection.getByRole("heading", { name: "Способы входа", exact: true }).waitFor();
     await accountsSection
       .getByRole("heading", { name: "Учётные записи", exact: true })
       .waitFor();
@@ -275,14 +328,14 @@ else if (process.argv[2] === "app-server") {
         .count(),
       0,
     );
-    const policy = accountsSection.getByRole("combobox", {
-      name: "При смене учётной записи во время работы agy в терминалах",
+    const methodSelect = accountsSection.getByRole("combobox", {
+      name: "Войти через",
+      exact: true,
     });
     for (const width of [620, 1440]) {
       await page.setViewportSize({ width, height: 1100 });
-      await policy.waitFor();
-      assert.equal(await policy.innerText(), "Перезапускать неактивные сессии");
-      assert.equal(await policy.evaluate((trigger) => {
+      await methodSelect.waitFor();
+      assert.equal(await methodSelect.evaluate((trigger) => {
         const value = trigger.querySelector('[data-slot="select-value"]');
         const chevron = trigger.querySelector("svg").getBoundingClientRect();
         const range = document.createRange();
@@ -303,10 +356,6 @@ else if (process.argv[2] === "app-server") {
         width: sectionBounds.width + 24,
         height: sectionBounds.height + 24,
       },
-    });
-    const methodSelect = accountsSection.getByRole("combobox", {
-      name: "Войти через",
-      exact: true,
     });
     const triggerBounds = await methodSelect.boundingBox();
     await methodSelect.click();
@@ -484,9 +533,11 @@ else if (process.argv[2] === "app-server") {
       "signed-in",
       JSON.stringify(completedSignIn),
     );
+    await page.getByRole("button", { name: "Лимиты и ресурсы" }).click();
+    await page.getByRole("button", { name: "Закрепить строку состояния" }).click();
     await page
       .getByRole("button", { name: "Использование", exact: true })
-      .getByText("67%", { exact: true })
+      .locator('[data-provider="antigravity"]').getByText(/^67%/).first()
       .waitFor();
     await post(preview.url, "settings/set", {
       patch: { themeMode: "dark", uiLanguage: "en" },
@@ -550,7 +601,20 @@ else if (process.argv[2] === "app-server") {
     await page.reload();
     await signIn.waitFor();
     await page.goto(preview.url + "/#screen=settings&sec=agents");
-    const row = page.getByRole("button", { name: agent.name, exact: true });
+    const summary = page.locator(".provider-summary").filter({hasText:"Antigravity"});
+    await summary.click();
+    await page.getByRole("heading", { name: agent.name, level: 1, exact: true }).waitFor();
+    await page.locator("section#antigravity").getByRole("heading", { name: "Sign-in methods" }).waitFor();
+    assert.equal(await page.locator('.settings-dialog img[alt="Antigravity"]').count(), 1);
+    const refreshAccounts = page.getByRole("button", { name: "Refresh accounts", exact: true });
+    await refreshAccounts.click();
+    await refreshAccounts.locator("svg.animate-spin").waitFor();
+    assert.equal(await refreshAccounts.getAttribute("aria-busy"), "true");
+    assert.equal(await refreshAccounts.isDisabled(), true);
+    assert.equal(await refreshAccounts.locator("svg").evaluate((icon) => getComputedStyle(icon).animationName), "spin");
+    await refreshAccounts.locator("svg.animate-spin").waitFor({ state: "detached" });
+    assert.equal(await refreshAccounts.isEnabled(), true);
+    const row = page.locator('[data-agent-row="antigravity"]').getByRole("button", { name: agent.name, exact: true });
     if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
     await page.getByRole("button", { name: "Sign-in options" }).waitFor();
     await fs.writeFile(
@@ -561,10 +625,14 @@ else if (process.argv[2] === "app-server") {
     await page
       .getByText("Sign in required", { exact: true })
       .waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Close settings" }).click();
     await page
       .getByRole("button", { name: "Usage", exact: true })
-      .getByText("67%", { exact: true })
+      .locator('[data-provider="antigravity"]').getByText(/^67%/).first()
       .waitFor();
+    await page.goto(preview.url + "/#screen=settings&sec=agents");
+    await summary.click();
+    if ((await row.getAttribute("aria-expanded")) !== "true") await row.click();
     const discoveryRefresh = page
       .getByRole("button", { name: /^Refresh(ing…)?$/ })
       .first();
@@ -822,6 +890,7 @@ else if (process.argv[2] === "app-server") {
       mode: "default",
     });
     const status = page.getByLabel("Status bar", { exact: true });
+    await status.waitFor();
     const usage = status.getByRole("button", { name: "Usage", exact: true });
     await usage.click();
     const menu = page.getByRole("menu", { name: "Usage", exact: true });
@@ -883,7 +952,7 @@ else if (process.argv[2] === "app-server") {
     await toggle.click();
     assert.equal(await weekly.getAttribute("aria-valuenow"), "33");
     await toggle.click();
-    await menu.getByRole("menuitem", { name: "Codex usage" }).hover();
+    await menu.getByRole("menuitem", { name: "Codex usage" }).click();
     await page
       .getByRole("menu", { name: "Codex usage", exact: true })
       .getByRole("meter", { name: "Weekly" })
@@ -920,19 +989,19 @@ else if (process.argv[2] === "app-server") {
         els.map((el) => [el.clientWidth, el.clientHeight]),
       ),
       [
-        [48, 6],
-        [48, 6],
+        [52, 4],
+        [52, 4],
+        [52, 4],
       ],
     );
     await page.mouse.move(800, 360);
     await status.screenshot({ path: path.join(shots, "footer-detailed.png") });
     await page.setViewportSize({ width: 620, height: 820 });
-    await page.waitForFunction(
-      () =>
-        !document.querySelector(
-          'button[aria-label="Usage"] .usage-footer-meter',
-        ),
-    );
+    await page.waitForFunction(() => {
+      const usage = document.querySelector('button[aria-label="Usage"]');
+      const right = document.querySelector(".shell-status-right");
+      return usage && right && usage.getBoundingClientRect().right <= right.getBoundingClientRect().left;
+    });
     await usage.click();
     await menu.getByRole("menuitem", { name: "Antigravity usage" }).hover();
     await weekly.waitFor();
@@ -986,11 +1055,13 @@ else if (process.argv[2] === "app-server") {
     await page
       .getByRole("heading", { name: "Stats & Usage", exact: true })
       .waitFor();
+    await page.getByRole("button", { name: "Close settings" }).click();
     await usage.click();
     await menu.getByRole("menuitem", { name: "Manage Accounts…" }).click();
     await page
       .getByRole("heading", { name: "AI Provider Accounts", exact: true })
       .waitFor();
+    await page.getByRole("button", { name: "Close settings" }).click();
     let profileSignIn = await post(preview.url, "accounts/manage", {
       provider: "antigravity",
       action: "add-and-sign-in",
@@ -1110,7 +1181,7 @@ else if (process.argv[2] === "app-server") {
     await panel.getByRole("menuitem", { name: "Disable usage" }).click();
     await agySegment.waitFor({ state: "detached" });
     await page.reload();
-    await usage.getByText("72%", { exact: true }).waitFor();
+    await usage.getByText(/^72%/).first().waitFor();
     assert.equal(await agySegment.count(), 0);
     assert.ok(
       (await post(preview.url, "settings/get")).hiddenStatusSegments.includes(
@@ -1226,6 +1297,8 @@ else if (process.argv[2] === "app-server") {
       animations: "disabled",
     });
 
+    await post(preview.url, "settings/set", { patch: { uiLanguage: "en" } });
+    await checkPendingCatalog(browser, preview.url, workspace);
     console.log(
       "Antigravity discovery, authentication, chat, approval, quotas and refresh animation passed",
     );

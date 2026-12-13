@@ -1,3 +1,4 @@
+import { RefreshButton } from "@/components/ui/refresh-icon";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Accessibility,
@@ -6,7 +7,6 @@ import {
   HardDrive,
   Mic,
   Monitor,
-  RefreshCw,
   ShieldCheck,
   Usb,
   Wifi,
@@ -133,7 +133,7 @@ function statusLabel(id: string, status?: PermissionState) {
 
 function statusBadgeClass(status?: PermissionState) {
   if (status === "granted" || status === "ready") {
-    return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
+    return "border-status-success/30 bg-status-success/10 text-status-success-text";
   }
   if (status === "denied" || status === "restricted") {
     return "border-destructive/30 bg-destructive/10 text-destructive";
@@ -225,16 +225,15 @@ export function DeveloperPermissionsPane() {
           "Use these controls when a CLI, local app, or automation tool needs macOS privacy access. Soviff does not ask at startup.",
         )}
         action={
-          <Button
+          <RefreshButton
             variant="outline"
             size="sm"
             className="gap-1.5"
-            disabled={loading}
-            onClick={() => void refresh()}
+            pending={loading}
+            onRefresh={refresh}
           >
-            <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
             {msg("Refresh")}
-          </Button>
+          </RefreshButton>
         }
       >
         {permissionItems.map((item) => {
@@ -252,8 +251,7 @@ export function DeveloperPermissionsPane() {
             <div
               key={item.id}
               id={rowId(item.label)}
-              data-settings-row=""
-              className="flex flex-wrap items-center justify-between gap-4 py-3"
+              className="permission-row flex flex-wrap items-center justify-between gap-3 py-2.5"
             >
               <div className="flex min-w-0 flex-1 items-start gap-3">
                 <div className="mt-0.5 text-muted-foreground">{item.icon}</div>
@@ -261,12 +259,12 @@ export function DeveloperPermissionsPane() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-medium">{msg(item.label)}</span>
                     <span
-                      className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${statusBadgeClass(status)}`}
+                      className={`rounded-full border px-2 py-0.5 text-2xs font-medium ${statusBadgeClass(status)}`}
                     >
                       {statusLabel(item.id, status)}
                     </span>
                   </div>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
+                  <p className="text-xs leading-snug text-muted-foreground">
                     {msg(item.description)}
                   </p>
                 </div>

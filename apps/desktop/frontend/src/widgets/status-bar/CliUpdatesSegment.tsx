@@ -27,7 +27,7 @@ function UpdateRow({ row, state, onUpdate }: { row: CliUpdate; state?: RunState;
   return (
     <div className="flex h-9 items-center gap-2 rounded-md ps-2 pe-1">
       <AgentIcon agent={row.kind} className="size-3.5 shrink-0" />
-      <span className="truncate text-[13px]">{row.name}</span>
+      <span className="truncate text-ui">{row.name}</span>
       <span className="ms-auto flex shrink-0 items-center gap-1.5">
         {state?.phase === "running" ? (
           <>

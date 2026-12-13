@@ -76,14 +76,14 @@ db.commit()
       repo,
     ]);
     await post("usage/read", { provider: "codex", action: "refresh" });
+    await post("settings/set", { patch: { uiLanguage: "en" } });
     await page.goto(preview.url + "/#screen=settings&sec=appearance");
     await page
       .getByRole("button", { name: "Stats & Usage", exact: true })
       .click();
     const stats = page.locator(".usage-stats");
     await stats.getByRole("heading", { name: "Recent sessions" }).waitFor();
-    await stats.getByLabel("Usage period").click();
-    await page.getByRole("menuitemradio", { name: "Last 7 days", exact: true }).click();
+    await stats.getByRole("radiogroup", { name: "Usage period" }).getByRole("radio", { name: "7 d", exact: true }).click();
     await page.waitForFunction(
       () =>
         document.querySelectorAll(".usage-chart [data-usage-day]").length === 7,
@@ -91,17 +91,29 @@ db.commit()
     const seven = await post("stats/read", { days: 7 }),
       ninety = await post("stats/read", { days: 90 });
     assert.ok(ninety.sessions[0].turns > seven.sessions[0].turns);
-    await stats.getByLabel("Usage period").click();
-    await page.getByRole("menuitemradio", { name: "Last 90 days", exact: true }).click();
+    await stats.getByRole("radiogroup", { name: "Usage period" }).getByRole("radio", { name: "90 d", exact: true }).click();
     await page.waitForFunction(
       () =>
         document.querySelectorAll(".usage-chart [data-usage-day]").length === 90,
     );
-    await stats.getByLabel("Usage period").click();
-    await page.getByRole("menuitemradio", { name: "Last 30 days", exact: true }).click();
+    const previousViewport = page.viewportSize();
+    await page.setViewportSize({ width: 981, height: 800 });
+    const datesScrollWithBars = await stats.locator(".usage-bars").evaluate(bars => {
+      const timeline = bars.parentElement;
+      const scroller = timeline.parentElement;
+      const axis = timeline.querySelector(".usage-axis");
+      scroller.scrollLeft = 0;
+      const before = axis.getBoundingClientRect().left;
+      scroller.scrollLeft = scroller.scrollWidth;
+      return scroller.scrollLeft > 0 && axis.clientWidth === bars.clientWidth &&
+        Math.abs(before - axis.getBoundingClientRect().left - scroller.scrollLeft) < 1;
+    });
+    assert.ok(datesScrollWithBars);
+    await page.setViewportSize(previousViewport);
+    await stats.getByRole("radiogroup", { name: "Usage period" }).getByRole("radio", { name: "30 d", exact: true }).click();
     const shots = process.env.REVIEW_SCREENSHOTS;
     if (shots) await fs.mkdir(shots, { recursive: true });
-    for (const provider of ["Overview", "Codex", "Claude"]) {
+    for (const provider of ["All providers", "Codex", "Claude"]) {
       await stats.getByLabel("Usage provider").click();
       await page.getByRole("menuitemradio", { name: provider, exact: true }).click();
       await stats.locator(".usage-metrics").waitFor();
@@ -134,7 +146,7 @@ db.commit()
           }
     }
     const download = page.waitForEvent("download");
-    await stats.getByRole("button", { name: "Share usage" }).click();
+    await stats.getByRole("button", { name: "Save summary as PNG" }).click();
     const file = await download;
     assert.equal(file.suggestedFilename(), "soviff-usage.png");
     const bytes = await fs.readFile(await file.path());

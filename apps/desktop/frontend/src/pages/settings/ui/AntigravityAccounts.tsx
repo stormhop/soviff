@@ -1,7 +1,10 @@
+import { RefreshButton } from "@/components/ui/refresh-icon";
+import { AccountWindows } from "./AccountWindows";
+import type { UsageData } from "../../../shared/api/provider-usage";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
+import { Check, Plus, Save, Trash2 } from "lucide-react";
 import { useAccountLogin } from "../../../entities/provider/model/use-account-login";
 import { api } from "../../../shared/api/client";
 import { invalidateProviderModels } from "../../../shared/api/query-client";
@@ -80,13 +83,15 @@ export function AntigravityAccounts({
   agentId,
   ready,
   loading,
+  single,
   onCatalogReload,
 }: {
   catalog?: Catalog;
   agentId: string;
   ready: boolean;
   loading: boolean;
-  onCatalogReload: () => void;
+  single: boolean;
+  onCatalogReload: () => Promise<unknown>;
 }) {
   const client = useQueryClient();
   const [error, setError] = useState("");
@@ -118,6 +123,11 @@ export function AntigravityAccounts({
       (account) => account.provider === "antigravity",
     ) ?? [];
   const active = catalog?.active.antigravity ?? "";
+  const usage = useQuery({
+    queryKey: ["status-usage", "antigravity"],
+    queryFn: ({ signal }) => api<UsageData>("usage/read", { provider: "antigravity" }, signal),
+    enabled: !!catalog,
+  });
   const systemDefault = catalog?.systemDefault?.antigravity ?? "";
   const login = useAccountLogin("antigravity", agentId);
   const system = useQuery({
@@ -188,8 +198,7 @@ export function AntigravityAccounts({
         ["antigravity-chat-auth"],
         (current) => current && { ...current, detection: detected.detection },
       );
-      await Promise.all([auth.refetch(), system.refetch()]);
-      onCatalogReload();
+      await Promise.all([auth.refetch(), system.refetch(), onCatalogReload()]);
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -208,7 +217,7 @@ export function AntigravityAccounts({
         name,
       });
       client.setQueryData(["provider-accounts"], next);
-      onCatalogReload();
+      void onCatalogReload();
       if (action === "select" || action === "remove")
         invalidateProviderModels("antigravity");
     } catch (cause) {
@@ -227,7 +236,7 @@ export function AntigravityAccounts({
         action: "save-current-account",
       });
       client.setQueryData(["provider-accounts"], next);
-      onCatalogReload();
+      void onCatalogReload();
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
@@ -291,8 +300,7 @@ export function AntigravityAccounts({
     <SettingsGroup
       id="antigravity"
       actionInline
-      transparent
-      title={
+      title={single ? msg("Sign-in methods") :
         <span className="flex items-center gap-2">
           <span aria-hidden="true">
             <AgentIcon agent="antigravity" className="size-4" />
@@ -304,22 +312,33 @@ export function AntigravityAccounts({
         "Use a Google account, Gemini API key, or gcloud credentials.",
       )}
       action={
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={msg("Refresh accounts")}
-          disabled={busy || auth.isFetching}
-          onClick={() => void refresh()}
-        >
-          {auth.isFetching ? (
-            <Loader2 className="animate-spin" />
-          ) : (
-            <RefreshCw />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <RefreshButton
+            variant="outline"
+            size="icon-xs"
+            aria-label={msg("Refresh accounts")}
+            disabled={busy}
+            pending={auth.isFetching}
+            onRefresh={refresh}
+          />
+          {state && googleMethod && system.data?.ok && (
+            <Button
+              size="xs"
+              variant="default"
+              disabled={busy || login.busy || !methodReady}
+              onClick={() => void login.start()}
+            >
+              <Plus />
+              {msg("Add account")}
+            </Button>
           )}
-        </Button>
+        </div>
       }
     >
-      <div className="space-y-0 py-2">
+      <div
+        id={auth.isError || (state && !googleMethod) ? "antigravity-rate-limits" : undefined}
+        className="space-y-0 py-2"
+      >
         {auth.isPending && (
           <p role="status" className="py-2 text-sm text-muted-foreground">
             {msg("Loading sign-in settings…")}
@@ -359,82 +378,86 @@ export function AntigravityAccounts({
             </Select>
           </SettingRow>
         )}
-        {state && selectedMethod === "oauth-business" && (
-          <div className="space-y-2 pb-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input
-                aria-label={msg("Google Cloud project ID")}
-                placeholder={msg("Google Cloud project ID")}
-                value={projectDraft}
-                disabled={busy}
-                onChange={(event) => setProjectDraft(event.target.value)}
-              />
-              <Input
-                aria-label={msg("Google Cloud location")}
-                placeholder={msg("Google Cloud location")}
-                value={locationDraft}
-                disabled={busy}
-                onChange={(event) => setLocationDraft(event.target.value)}
-              />
-            </div>
-            <div className="flex justify-end">
-              <Button
-                size="sm"
-                disabled={busy || !projectDraft.trim() || !locationDraft.trim()}
-                onClick={() =>
-                  void saveAuth({
-                    method: "oauth-business",
-                    gcpProject: projectDraft.trim(),
-                    gcpLocation: locationDraft.trim(),
-                  })
-                }
+        {state &&
+          (selectedMethod === "oauth-business" ||
+            selectedMethod === "agent-platform") && (
+            <div className="space-y-2 pb-3">
+              <div
+                className="cloud-fields"
+                onBlur={(event) => {
+                  if (
+                    selectedMethod === "agent-platform" &&
+                    !event.currentTarget.contains(event.relatedTarget) &&
+                    (projectDraft !== (state.config.gcpProject ?? "") ||
+                      locationDraft !== (state.config.gcpLocation ?? ""))
+                  ) {
+                    void saveAuth({
+                      method: selectedMethod,
+                      gcpProject: projectDraft,
+                      gcpLocation: locationDraft,
+                    });
+                  }
+                }}
               >
-                {msg("Save sign-in method")}
-              </Button>
+                <label>
+                  {msg(
+                    selectedMethod === "oauth-business"
+                      ? "Google Cloud project ID"
+                      : "Google Cloud project ID (optional)",
+                  )}
+                  <Input
+                    value={projectDraft}
+                    disabled={busy}
+                    onChange={(event) => setProjectDraft(event.target.value)}
+                  />
+                </label>
+                <label>
+                  {msg(
+                    selectedMethod === "oauth-business"
+                      ? "Google Cloud location"
+                      : "Google Cloud location (optional)",
+                  )}
+                  <Input
+                    value={locationDraft}
+                    disabled={busy}
+                    onChange={(event) => setLocationDraft(event.target.value)}
+                  />
+                </label>
+              </div>
+              {selectedMethod === "oauth-business" && (
+                <div className="flex justify-end">
+                  <Button
+                    size="sm"
+                    disabled={
+                      busy || !projectDraft.trim() || !locationDraft.trim()
+                    }
+                    onClick={() =>
+                      void saveAuth({
+                        method: selectedMethod,
+                        gcpProject: projectDraft.trim(),
+                        gcpLocation: locationDraft.trim(),
+                      })
+                    }
+                  >
+                    {msg("Save sign-in method")}
+                  </Button>
+                </div>
+              )}
+              {selectedMethod === "agent-platform" && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  {state.detection.adc
+                    ? msg("Google Cloud credentials detected.")
+                    : msg("No Google Cloud credentials detected.")}
+                  {state.detection.project
+                    ? ` · ${state.detection.project}`
+                    : ""}
+                  {state.detection.location
+                    ? ` · ${state.detection.location}`
+                    : ""}
+                </p>
+              )}
             </div>
-          </div>
-        )}
-        {state && selectedMethod === "agent-platform" && (
-          <div className="space-y-2 pb-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input
-                aria-label={msg("Google Cloud project ID (optional)")}
-                placeholder={msg("Google Cloud project ID (optional)")}
-                value={projectDraft}
-                disabled={busy}
-                onChange={(event) => setProjectDraft(event.target.value)}
-                onBlur={() =>
-                  void saveAuth({
-                    method: "agent-platform",
-                    gcpProject: projectDraft,
-                    gcpLocation: locationDraft,
-                  })
-                }
-              />
-              <Input
-                aria-label={msg("Google Cloud location (optional)")}
-                placeholder={msg("Google Cloud location (optional)")}
-                value={locationDraft}
-                disabled={busy}
-                onChange={(event) => setLocationDraft(event.target.value)}
-                onBlur={() =>
-                  void saveAuth({
-                    method: "agent-platform",
-                    gcpProject: projectDraft,
-                    gcpLocation: locationDraft,
-                  })
-                }
-              />
-            </div>
-            <p role="status" className="text-xs text-muted-foreground">
-              {state.detection.adc
-                ? msg("Google Cloud credentials detected.")
-                : msg("No Google Cloud credentials detected.")}
-              {state.detection.project ? ` · ${state.detection.project}` : ""}
-              {state.detection.location ? ` · ${state.detection.location}` : ""}
-            </p>
-          </div>
-        )}
+          )}
         {state && selectedMethod === "gemini-api-key" && (
           <SettingRow
             name="Gemini API key"
@@ -479,21 +502,16 @@ export function AntigravityAccounts({
         {state && googleMethod && (
           <div className="space-y-2 border-t border-border pt-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-sm font-semibold">{msg("Accounts")}</h3>
-              {system.data?.ok && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy || login.busy || !methodReady}
-                  onClick={() => void login.start()}
-                >
-                  <Plus />
-                  {msg("Add account")}
-                </Button>
-              )}
+              <h3
+                id="antigravity-rate-limits"
+                className="text-sm font-semibold"
+              >
+                {msg("Accounts")}
+              </h3>
             </div>
             {!selectedAccount && (
               <SystemAccountRow
+                windows={usage.data?.accountWindows?.[""]}
                 health={system.data}
                 active={system.data?.ok === true}
                 loading={system.isFetching}
@@ -514,6 +532,12 @@ export function AntigravityAccounts({
             {accounts.map((account) => (
               <SavedAccountRow
                 key={account.id}
+                windows={
+                  account.id === selectedAccount &&
+                  usage.data?.account === active
+                    ? usage.data.windows
+                    : usage.data?.accountWindows?.[account.id]
+                }
                 account={account}
                 active={account.id === selectedAccount}
                 ready={ready}
@@ -585,6 +609,7 @@ export function AntigravityAccounts({
 function SystemAccountRow({
   health,
   active,
+  windows,
   loading,
   busy,
   flow,
@@ -601,6 +626,7 @@ function SystemAccountRow({
 }: {
   health?: AccountHealth;
   active: boolean;
+  windows?: UsageData["windows"];
   loading: boolean;
   busy: boolean;
   flow?: ReturnType<typeof useAccountLogin>["flow"];
@@ -636,14 +662,15 @@ function SystemAccountRow({
               {loading && !health ? msg("Loading accounts…") : title}
             </p>
             {active && (
-              <span className="inline-flex items-center gap-1 rounded bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
+              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                 <Check className="size-3" />
-                {msg("Active account")}
+                {msg("Active")}
               </span>
             )}
           </div>
           {detail && <p className="text-xs text-muted-foreground">{detail}</p>}
         </div>
+        <AccountWindows windows={windows} />
         <div className="flex items-center gap-2">
           {signedIn && !email && (
             <Button
@@ -685,6 +712,7 @@ function SystemAccountRow({
 function SavedAccountRow({
   account,
   active,
+  windows,
   ready,
   busy,
   activate,
@@ -701,6 +729,7 @@ function SavedAccountRow({
 }: {
   account: Account;
   active: boolean;
+  windows?: UsageData["windows"];
   ready: boolean;
   busy: boolean;
   activate: () => void;
@@ -728,34 +757,16 @@ function SavedAccountRow({
     retry: false,
   });
   return (
-    <div
-      role={active ? undefined : "button"}
-      tabIndex={active ? undefined : 0}
-      aria-pressed={active}
-      className={`space-y-2 rounded-lg border border-border px-3 py-3 ${active ? "" : "cursor-pointer hover:bg-accent/40"}`}
-      onClick={() => {
-        if (!active && !busy && ready) activate();
-      }}
-      onKeyDown={(event) => {
-        if (!active && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-          if (!busy && ready) activate();
-        }
-      }}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-2 rounded-lg border border-border px-3 py-3">
+      <div className="relative flex flex-wrap items-center justify-between gap-3">
+        <span aria-hidden="true" className={`size-3.5 rounded-full ${active ? "border-4 border-primary" : "border border-input"}`} />
         <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="break-all text-sm font-medium">
-              {health.data?.identity?.email || account.name}
-            </span>
-            {active && (
-              <span className="inline-flex items-center gap-1 rounded bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground">
-                <Check className="size-3" />
-                {msg("Active account")}
-              </span>
-            )}
-          </div>
+          <button type="button" aria-pressed={active} disabled={busy || !ready}
+            onClick={() => { if (!active) activate(); }}
+            className="flex max-w-full flex-wrap items-center gap-2 text-left after:absolute after:inset-0">
+            <span className="break-all text-sm font-medium">{health.data?.identity?.email || account.name}</span>
+            {active && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" />{msg("Active")}</span>}
+          </button>
           {health.isFetching ? (
             <p className="text-xs text-muted-foreground">
               {msg("Checking connection…")}
@@ -770,15 +781,14 @@ function SavedAccountRow({
             </p>
           ) : null}
         </div>
+        <AccountWindows windows={windows} />
         {health.data?.signInRequired && active ? (
           <Button
             size="sm"
             variant="outline"
+            className="relative"
             disabled={busy || !ready}
-            onClick={(event) => {
-              event.stopPropagation();
-              signIn();
-            }}
+            onClick={signIn}
           >
             {msg("Sign in again")}
           </Button>
@@ -787,11 +797,9 @@ function SavedAccountRow({
             size="icon-sm"
             variant="ghost"
             aria-label={msg("Remove")}
+            className="relative"
             disabled={busy}
-            onClick={(event) => {
-              event.stopPropagation();
-              remove();
-            }}
+            onClick={remove}
           >
             <Trash2 className="size-4" />
           </Button>

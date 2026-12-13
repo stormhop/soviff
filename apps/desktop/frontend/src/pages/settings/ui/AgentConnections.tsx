@@ -1,3 +1,4 @@
+import { ProviderSummary } from "./ProviderSummary";
 import { msg } from "../../../shared/i18n/use-translate";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -8,6 +9,7 @@ import {
   Loader2,
   MoreHorizontal,
   ShieldAlert,
+  SquareTerminal,
   X,
 } from "lucide-react";
 import { api } from "../../../shared/api/client";
@@ -119,7 +121,7 @@ function Tokens({
         {chips.map(({ label: name, remove }, i) => (
           <span
             key={i}
-            className="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground/85"
+            className="inline-flex items-center gap-1 rounded bg-muted/70 px-1.5 py-0.5 font-mono text-2xs text-foreground/85"
           >
             {name}
             <button
@@ -335,6 +337,10 @@ function AgentRow({
   const login = useRef<AbortController | null>(null);
   useEffect(() => () => login.current?.abort(), []);
   const health = useAgentHealth(p, open || menu || terminal, terminal);
+  const check = useRefresh(async () => {
+    const result = await health.refetch();
+    notify(result.data?.detail || String(result.error));
+  }, health.isFetching);
   const catalog = useProviderModelsQuery(
     p,
     open && p.ready,
@@ -472,10 +478,10 @@ function AgentRow({
   const permLabel = (label: string, full: boolean) => (
     <span
       className={
-        "inline-flex items-center gap-1" + (full ? " text-amber-500" : "")
+        "inline-flex items-center gap-1" + (full ? " text-status-warning-text" : "")
       }
     >
-      {full && <ShieldAlert className="size-3.5 text-amber-500" />}
+      {full && <ShieldAlert className="size-3.5 text-status-warning-text" />}
       {label}
     </span>
   );
@@ -563,10 +569,7 @@ function AgentRow({
         }}
       >
         <div className="grid size-8 shrink-0 place-items-center rounded-lg border border-border/50 bg-background/60">
-          <AgentIcon
-            agent={agy ? "antigravity" : p.kind === "acp" ? p.id : p.kind}
-            className="size-4"
-          />
+          <SquareTerminal aria-hidden className="size-4 text-muted-foreground" />
         </div>
         <div className={"min-w-32 flex-1 " + (!enabled ? "opacity-45" : "")}>
           <div className="flex items-center gap-2">
@@ -579,12 +582,12 @@ function AgentRow({
               {p.name}
             </button>
             {mode && (
-              <span className="inline-flex items-center rounded-full bg-muted px-2 text-[11px] text-muted-foreground">
+              <span className="inline-flex items-center rounded-full bg-muted px-2 text-2xs text-muted-foreground">
                 {approvalModeInfo(effective, p).name}
               </span>
             )}
           </div>
-          <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground">
+          <div className="mt-1 truncate font-mono text-2xs text-muted-foreground">
             {cmd}
           </div>
         </div>
@@ -634,12 +637,14 @@ function AgentRow({
               </DropdownMenuItem>
             )}
             <DropdownMenuItem
-              onSelect={() =>
-                void health
-                  .refetch()
-                  .then((r) => notify(r.data?.detail || String(r.error)))
-              }
+              aria-busy={check.refreshing}
+              disabled={check.refreshing}
+              onSelect={(event) => {
+                event.preventDefault();
+                void check.refresh().then(() => setMenu(false));
+              }}
             >
+              <RefreshIcon busy={check.refreshing} />
               {msg("Check connection")}
             </DropdownMenuItem>
           </DropdownMenuContent>
@@ -755,19 +760,13 @@ function AgentRow({
 export function AgentConnections(props: AgentProps) {
   const { settings, updateSettings } = useSettingsStore();
   const runtimes = useAgentRuntimeStatus();
-  const [expanded, setExpanded] = useState<string[]>(
-    props.providerId ? [props.providerId] : [],
-  );
-
+  const selected = props.providers.find(p => p.id === props.providerId);
+  const [open, setOpen] = useState(!selected?.ready);
   useEffect(() => {
-    const match = props.providers.find((p) =>
-      ["Enable " + p.name, p.name + " permissions", p.name + " arguments", p.name + " command"].some(
-        (name) => rowId(name) === props.target,
-      ),
-    );
-    const id = match?.id || props.providerId;
-    if (id) setExpanded((prev) => (prev.includes(id) ? prev : [...prev, id]));
-  }, [props.providers, props.target, props.providerId]);
+    if (selected && ["Enable " + selected.name, selected.name + " permissions", selected.name + " arguments", selected.name + " command"].some(
+      name => rowId(name) === props.target,
+    )) setOpen(true);
+  }, [selected, props.target]);
   const { refresh, refreshing } = useRefresh(async () => {
     try {
       await props.onReloadProviders();
@@ -780,8 +779,37 @@ export function AgentConnections(props: AgentProps) {
       props.onToast(String(e));
     }
   });
+  const refreshButton = (
+        <Button size="xs" variant="ghost" aria-busy={refreshing} disabled={refreshing} onClick={() => void refresh()}>
+          <RefreshIcon busy={refreshing} className="size-3" />{msg("Refresh")}
+        </Button>
+  );
+  if (selected) {
+    return (
+      <SettingsGroup title={msg("Launch options")} action={refreshButton}>
+        <AgentRow
+          key={selected.id}
+          p={selected}
+          open={open}
+          toggle={() => setOpen(old => !old)}
+          repo={props.repo}
+          runtime={runtimes.data?.[isAntigravity(selected) ? "agy" : selected.kind]}
+          reload={props.onReloadProviders}
+          notify={props.onToast}
+        />
+      </SettingsGroup>
+    );
+  }
   return (
-    <div className="space-y-8">
+    <div>
+      <SettingsGroup title={msg("Connections")} action={
+        <div className="flex items-center gap-2">
+          <Button size="xs" variant="ghost" onClick={() => useRouterStore.getState().navigate({screen:"settings",settingsSection:"accounts"})}>{msg("All accounts")}</Button>
+          {refreshButton}
+        </div>
+      }>
+        {props.providers.map(p => <ProviderSummary key={p.id} provider={p} />)}
+      </SettingsGroup>
       <SettingsGroup title={msg("New agents")} description={msg("Defaults for new agents on this host.")}>
         <SettingRow name="Default agent">
           <SelectField
@@ -843,52 +871,6 @@ export function AgentConnections(props: AgentProps) {
               <RefreshIcon busy={refreshing} className="size-3" />{msg(" Refresh")}</Button>
           </div>
         )}
-      {[true, false].map((installed) => {
-        const list = props.providers.filter((p) => p.ready === installed);
-        if (!list.length) return null;
-        return (
-          <section key={String(installed)} id={installed ? "installed" : "available-to-install"}>
-            <div className="mb-3 flex items-center gap-2 px-1">
-              <h2 className="text-settings-heading font-semibold">
-                {installed ? msg("Installed") : msg("Available to install")}
-              </h2>
-              {installed && (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  className="ml-auto"
-                  aria-busy={refreshing}
-                  disabled={refreshing}
-                  onClick={() => void refresh()}
-                >
-                  <RefreshIcon busy={refreshing} className="size-3" />
-                  {refreshing ? msg("Refreshing…") : msg("Refresh")}
-                </Button>
-              )}
-            </div>
-            <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card/50 dark:bg-background shadow-xs">
-              {list.map((p) => (
-                <AgentRow
-                  key={p.id}
-                  p={p}
-                  open={expanded.includes(p.id)}
-                  toggle={() =>
-                    setExpanded((old) =>
-                      old.includes(p.id)
-                        ? old.filter((id) => id !== p.id)
-                        : [...old, p.id],
-                    )
-                  }
-                  repo={props.repo}
-                  runtime={runtimes.data?.[isAntigravity(p) ? "agy" : p.kind]}
-                  reload={props.onReloadProviders}
-                  notify={props.onToast}
-                />
-              ))}
-            </div>
-          </section>
-        );
-      })}
       <SettingsGroup title={msg("Local host")}>
         <SettingRow
           name="Check for agent CLI updates"
@@ -902,16 +884,6 @@ export function AgentConnections(props: AgentProps) {
           onSave={(v) =>
             updateSettings({ agentWorkspaceTrustEnabled: v === "true" })
           }
-        />
-        <SettingRow
-          name="Keep computer awake"
-          value={settings.keepComputerAwake}
-          options={[
-            ["on", "On"],
-            ["agent", "While agents work"],
-            ["off", "Off"],
-          ]}
-          onSave={(keepComputerAwake) => updateSettings({ keepComputerAwake })}
         />
         <SettingRow
           name="Retry transient errors"

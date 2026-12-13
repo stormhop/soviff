@@ -48,7 +48,7 @@ function PortRow({ port, owner, ws, external }: { port: WorkspacePort; owner?: P
   const process = port.command || "PID " + port.pid;
   return (
     <div data-port={port.port} className="group/port grid min-w-0 grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent/50">
-      <span className="font-mono text-[12px] font-semibold tabular-nums text-foreground select-text">{port.port}</span>
+      <span className="font-mono text-xs font-semibold tabular-nums text-foreground select-text">{port.port}</span>
       <div className="min-w-0 space-y-0.5">
         <div className="relative flex h-5 min-w-0 items-center">
           <span className="block min-w-0 truncate text-2xs text-muted-foreground select-text">{process}</span>
@@ -83,7 +83,7 @@ function PortRow({ port, owner, ws, external }: { port: WorkspacePort; owner?: P
             </PortAction>
           </div>
         </div>
-        <div className="truncate text-[10px] text-muted-foreground/70 select-text">{external ? msg("external") : address(port)}</div>
+        <div className="truncate text-3xs text-muted-foreground/70 select-text">{external ? msg("external") : address(port)}</div>
       </div>
     </div>
   );
@@ -93,7 +93,7 @@ function GroupRows({ group, ws }: { group: PortGroup; ws: string }) {
   return (
     <section className="border-t border-border/40 first:border-t-0">
       <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border/40 bg-popover px-3 py-2">
-        <span className="min-w-0 truncate text-[12px] font-medium text-foreground">{group.owner.displayName}</span>
+        <span className="min-w-0 truncate text-xs font-medium text-foreground">{group.owner.displayName}</span>
         <div className="flex shrink-0 items-center gap-1">
           <PortAction
             label={msg("Go to Workspace")}
@@ -101,7 +101,7 @@ function GroupRows({ group, ws }: { group: PortGroup; ws: string }) {
           >
             <FolderOpen className="size-3" />
           </PortAction>
-          <span className="font-mono text-[10px] text-muted-foreground/70">{group.ports.length}</span>
+          <span className="font-mono text-3xs text-muted-foreground/70">{group.ports.length}</span>
         </div>
       </div>
       <div className="px-1 pb-1">
@@ -146,7 +146,7 @@ export function PortsSegment() {
               aria-label={msg("Ports, ") + workspaceCount + (workspaceCount === 1 ? msg(" workspace port") : msg(" workspace ports"))}
             >
               {q.isFetching && open ? <LoaderCircle className="size-3 animate-spin text-muted-foreground" /> : <Plug className="size-3 text-muted-foreground" />}
-              <span className="text-[11px] font-medium tabular-nums text-muted-foreground">{workspaceCount}</span>
+              <span className="text-2xs font-medium tabular-nums text-muted-foreground">{workspaceCount}</span>
             </button>
           </PopoverTrigger>
         </TooltipTrigger>
@@ -156,11 +156,11 @@ export function PortsSegment() {
       </Tooltip>
       <PopoverContent side="top" align="end" sideOffset={8} className="w-[24rem] max-w-[calc(100vw-2rem)] p-0" onOpenAutoFocus={(event) => event.preventDefault()}>
         <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
-          <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-foreground">
+          <div className="flex min-w-0 items-center gap-1.5 text-2xs font-medium text-foreground">
             <Plug className="size-3 shrink-0 text-muted-foreground" />
             <span className="truncate">{msg("Ports")}</span>
           </div>
-          <span className="text-[11px] tabular-nums text-muted-foreground">
+          <span className="text-2xs tabular-nums text-muted-foreground">
             {workspaceCount}{msg(" workspace · ")}{external.length}{msg(" external")}</span>
         </div>
         {q.error ? (
@@ -177,12 +177,12 @@ export function PortsSegment() {
             <section className="border-t border-border/60">
               <button
                 type="button"
-                className="sticky top-0 z-10 flex w-full items-center gap-1.5 border-b border-border/40 bg-popover px-3 py-2 text-left text-[11px] font-medium tracking-[0.05em] text-muted-foreground uppercase hover:bg-[color-mix(in_srgb,var(--accent)_50%,var(--popover))] hover:text-foreground"
+                className="sticky top-0 z-10 flex w-full items-center gap-1.5 border-b border-border/40 bg-popover px-3 py-2 text-left text-2xs font-medium tracking-[0.05em] text-muted-foreground uppercase hover:bg-[color-mix(in_srgb,var(--accent)_50%,var(--popover))] hover:text-foreground"
                 aria-expanded={externalOpen}
                 onClick={() => setExternalOpen((value) => !value)}
               >
                 <span className="min-w-0 truncate">{msg("External Ports")}</span>
-                <span className="ml-auto shrink-0 font-mono text-[10px]">{external.length}</span>
+                <span className="ml-auto shrink-0 font-mono text-3xs">{external.length}</span>
                 {externalOpen ? <ChevronDown className="size-3 shrink-0" /> : <ChevronRight className="size-3 shrink-0" />}
               </button>
               {externalOpen && (

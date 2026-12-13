@@ -2,120 +2,127 @@ import { msg } from "../../../shared/i18n/use-translate";
 
 export const sections = [
   [
-    "AI Capabilities",
-    "agents",
-    "Agents",
-    "Default agent|Agent permissions|Keep computer awake|Trust the folder when Soviff starts an agent|Check for agent CLI updates|Retry transient errors|Cache timer|Timer duration",
-  ],
-  ["AI Capabilities", "mcp-servers", "MCP servers", "MCP configuration"],
-  [
-    "AI Capabilities",
-    "accounts",
-    "AI Provider Accounts",
-    "Codex|Claude|Antigravity|Codex rate limits|Claude rate limits|Antigravity rate limits|Share Codex history across accounts|Poll Claude usage",
-  ],
-  [
-    "AI Capabilities",
-    "orchestration",
-    "Orchestration",
-    "Agent orchestration|Maximum parallel workers|Maximum nested worker depth|Auto-close finished workers|Workers inherit permissions|Let coordinators approve worker permission prompts|Orchestration skill|Agent coverage|How to use it",
-  ],
-  ["Set Up", "onboarding", "Onboarding checklist", "Reset onboarding"],
-  [
-    "Set Up",
+    "Application",
     "general",
     "General",
-    "Open files in|Default new-worktree name|Workspace directory|Soviff CLI|Preview tabs|Cycle tabs in|Confirm closing pinned tabs|Ask before closing running terminals|Rebuild search index|Export diagnostics",
+    "Open files in|Soviff CLI|Preview tabs|Cycle tabs in|Confirm closing pinned tabs|Ask before closing running terminals|Interface language|Keep computer awake",
   ],
   [
-    "Set Up",
-    "workspace-cleanup",
-    "Workspace Cleanup",
-    "Automatically delete merged workspaces|Inactive for days|Delete chats with deleted workspaces|Always force delete|Preview cleanup|Clean up workspaces",
-  ],
-  [
-    "Set Up",
-    "integrations",
-    "Integrations",
-    "GitHub|GitLab|Jira|Task sources",
-  ],
-  [
-    "Workflows",
-    "git",
-    "Git & Source Control",
-    "Push after commit|Commit message recipe|Compare against the upstream branch|Source control group order|Mark file viewed collapses it|Branch prefix|Refresh local base|Draft by default|Open review after creation|Use pull request template|Jira key casing",
-  ],
-  [
-    "Workflows",
-    "terminal",
-    "Terminal",
-    "Default shell|Running terminal limit|Scrollback rows|Shell arguments|Dark theme|Light theme|Import terminal theme|Font family|Font size|Font weight|Line height|Cursor shape|Blink cursor|GPU acceleration|Draw bold text in bright colors|Minimum contrast ratio|Inline images|Ligatures|Option as Alt|Copy on select|Right-click paste|Focus follows mouse|OSC 52 clipboard|Theme mode|Inactive pane opacity|Cursor opacity|Dark color overrides|Light color overrides|Manage sessions",
-  ],
-  [
-    "Workflows",
-    "quick-commands",
-    "Quick Commands",
-    "Add command|Saved commands",
-  ],
-  [
-    "Workflows",
-    "browser",
-    "Browser",
-    "Plain click|Middle click|Default zoom|Localhost worktree labels|Link routing",
-  ],
-  [
-    "Interface",
+    "Application",
     "appearance",
     "Appearance",
-    "Interface language|Theme|Dark theme|Agent dashboard|Status bar|Codex usage|Claude usage|Antigravity usage|Agent activity|Ports|Resource Manager|Keep awake|Git blame|CLI updates|Usage format|Usage detail",
+    "Theme|Dark theme|Agent dashboard|Status bar|Header providers|Codex usage|Claude usage|Antigravity usage|Agent activity|Ports|Resource Manager|Keep awake|Git blame|CLI updates|Usage format|Usage detail",
   ],
   [
-    "Interface",
-    "chat-ui",
-    "Chat UI",
-    "Chat width|Generated chat titles|Queue follow-ups|Send with Command or Ctrl + Enter|Continue when a usage limit resets|Skip Codex reset confirmation",
-  ],
-  [
-    "Interface",
-    "input",
-    "Input & Editing",
-    "Auto save files|Auto save delay (ms)|Insert final newline|Editor word wrap|Editor minimap|Editor font family|Code font size|Markdown spellcheck|Default diff view|Wrap long lines|Show whitespace in diffs|Collapse unchanged regions|Default Markdown view",
-  ],
-  [
-    "Interface",
+    "Application",
     "notifications",
     "Notifications",
     "Enable notifications|Agent needs input|Agent task complete|Terminal bell|PR check failures|Suppress while focused|Notification sound|Custom audio|Notification volume|Send test notification",
   ],
   [
-    "Interface",
+    "Application",
     "shortcuts",
-    "Shortcuts",
+    "Keyboard shortcuts",
     "Search command or keys|Shortcuts in terminal",
   ],
   [
-    "Interface",
-    "stats",
-    "Stats & Usage",
-    "Daily tokens|Recent sessions|By model|By project|Share usage",
+    "Agents",
+    "agents",
+    "Providers",
+    "Default agent|Agent permissions|Trust the folder when Soviff starts an agent|Check for agent CLI updates|Retry transient errors|Cache timer|Timer duration",
   ],
   [
-    "Privacy & Security",
+    "Agents",
+    "chat-ui",
+    "Chat",
+    "Chat width|Generated chat titles|Queue follow-ups|Send with Command or Ctrl + Enter|Continue when a usage limit resets|Skip Codex reset confirmation",
+  ],
+  [
+    "Agents",
+    "orchestration",
+    "Orchestration",
+    "Agent orchestration|Maximum parallel workers|Maximum nested worker depth|Auto-close finished workers|Workers inherit permissions|Let coordinators approve worker permission prompts|Orchestration skill|Agent coverage|How to use it",
+  ],
+  [
+    "Agents",
+    "mcp-servers",
+    "MCP servers",
+    "MCP configuration|Server name|Server command|Server arguments|Server environment",
+  ],
+  [
+    "Workspace preferences",
+    "input",
+    "Editor",
+    "Auto save files|Auto save delay (ms)|Insert final newline|Editor word wrap|Editor minimap|Editor font family|Code font size|Markdown spellcheck|Default diff view|Wrap long lines|Show whitespace in diffs|Collapse unchanged regions|Default Markdown view",
+  ],
+  [
+    "Workspace preferences",
+    "terminal",
+    "Terminal",
+    "Default shell|Running terminal limit|Scrollback rows|Shell arguments|Dark theme|Light theme|Import terminal theme|Font family|Font size|Font weight|Line height|Cursor shape|Blink cursor|GPU acceleration|Draw bold text in bright colors|Minimum contrast ratio|Inline images|Ligatures|Option as Alt|Copy on select|Right-click paste|Focus follows mouse|OSC 52 clipboard|Theme mode|Inactive pane opacity|Cursor opacity|Dark color overrides|Light color overrides|Manage sessions",
+  ],
+  [
+    "Workspace preferences",
+    "git",
+    "Git",
+    "Push after commit|Commit message recipe|Compare against the upstream branch|Source control group order|Mark file viewed collapses it|Branch prefix|Refresh local base|Draft by default|Open review after creation|Use pull request template|Jira key casing",
+  ],
+  [
+    "Workspace preferences",
+    "workspace-cleanup",
+    "Workspaces",
+    "Default new-worktree name|Workspace directory|Automatically delete merged workspaces|Inactive for days|Delete chats with deleted workspaces|Always force delete|Preview cleanup|Clean up workspaces",
+  ],
+  [
+    "Workspace preferences",
+    "browser",
+    "Browser",
+    "Plain click|Middle click|Default zoom|Localhost worktree labels|Link routing",
+  ],
+  [
+    "System settings",
+    "integrations",
+    "Integrations",
+    "GitHub|GitLab|Jira|Task sources",
+  ],
+  [
+    "System settings",
     "developer-permissions",
     "macOS Permissions",
     "Microphone|Camera|Screen recording|Accessibility|Full Disk Access|Automation|Local network|USB devices|Bluetooth",
   ],
+  [
+    "System settings",
+    "maintenance",
+    "Maintenance",
+    "Rebuild search index|Export diagnostics|Reset onboarding",
+  ],
+  [
+    "More",
+    "accounts",
+    "AI Provider Accounts",
+    "Codex|Claude|Antigravity|Codex rate limits|Claude rate limits|Antigravity rate limits|Share Codex history across accounts|Poll Claude usage",
+  ],
+  ["More", "quick-commands", "Quick Commands", "Add command|Saved commands"],
+  ["More", "onboarding", "Onboarding checklist", "Reset onboarding"],
+  [
+    "More",
+    "stats",
+    "Stats & Usage",
+    "Daily tokens|Recent sessions|By model|By project|Save summary as PNG",
+  ],
 ] as const;
 
 export const sectionDescriptions: Record<string, string> = {
-  agents: "Manage AI agents, set a default, and customize commands.",
+  agents: "Accounts, usage limits, and launch options on this Mac.",
+  maintenance: "Search index, diagnostics, and onboarding.",
   "mcp-servers": "Servers your agents can use. Changes apply to new sessions.",
-  accounts: "Use system logins or add separate profiles for Codex, Claude and Antigravity.",
+  accounts:
+    "Use system logins or add separate profiles for Codex, Claude and Antigravity.",
   orchestration: "Coordinate multiple coding agents through Soviff.",
-  "workspace-cleanup":
-    "Review saved cleanup rules and preview eligible workspaces.",
+  "workspace-cleanup": "Locations and cleanup rules for worktrees.",
   onboarding: "Finish the onboarding checklist for core Soviff workflows.",
-  general: "Workspace defaults, app setup, and maintenance.",
+  general: "Language, tabs, and app setup.",
   integrations: "Connect GitHub, GitLab, Jira, and source-hosting services.",
   git: "Branch naming, base refs, and commit behavior.",
   terminal: "Shells, renderer, sessions, and terminal behavior.",
@@ -150,16 +157,19 @@ export const projectRows =
 const sectionKeywords: Record<string, string> = {
   agents:
     "provider antigravity agy codex claude subscription model install launch options retries",
-  shortcuts: "keyboard bindings conflict hotkeys",
-  appearance: "light dark catppuccin mocha colors font display theme sidebar dashboard",
-  general: "path command line shell diagnostics support export session search index",
+  shortcuts: "keyboard bindings conflict hotkeys горячие клавиши",
+  terminal: "терминала",
+  appearance:
+    "light dark catppuccin mocha colors font display theme sidebar dashboard",
+  general: "path command line shell language",
+  maintenance: "diagnostics support export session search index onboarding",
   git: "git push commit viewed branch",
   "mcp-servers": "model context protocol command arguments environment stdio",
   integrations: "gh glab authentication status github gitlab jira tasks",
   "developer-permissions":
     "macos privacy microphone camera accessibility disk access screen recording local network automation usb bluetooth",
   "workspace-cleanup": "idle merged archive inactive unchanged retention",
-  notifications: "alerts approval completed",
+  notifications: "alerts approval completed звук оповещения пуши",
 };
 export type Section = readonly [string, SettingsTab, string, string];
 export function searchSettings(
@@ -170,13 +180,19 @@ export function searchSettings(
   const term = query.trim().toLowerCase();
   return items.flatMap(([group, id, sourceTitle, keywords]) => {
     const title = id.startsWith("repo-") ? sourceTitle : msg(sourceTitle);
+    const context = [title, sourceTitle, sectionKeywords[id]].join(" ");
     const matches = term
       ? keywords
           .split("|")
           .filter(
             (name) =>
               name &&
-              matchesQuery(term, [name, msg(name), msg(descriptions[name] || "")].join(" ")),
+              (matchesQuery(
+                term,
+                [name, msg(name), msg(descriptions[name] || "")].join(" "),
+              ) ||
+                (matchesQuery(term, [context, name, msg(name)].join(" ")) &&
+                  !matchesQuery(term, context))),
           )
       : [];
     return !term ||

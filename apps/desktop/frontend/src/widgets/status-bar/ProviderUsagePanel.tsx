@@ -1,5 +1,5 @@
-import { msg, t } from "../../shared/i18n/use-translate";
-import { UsageMeter } from "./UsageMeter";
+import { msg } from "../../shared/i18n/use-translate";
+import { QuotaWindows } from "./QuotaWindows";
 import { ArrowDownUp, Power } from "lucide-react";
 import type { ReactNode } from "react";
 import type { UsageData } from "../../shared/api/provider-usage";
@@ -8,13 +8,6 @@ import {
   DropdownMenuItem,
   DropdownMenuSubContent,
 } from "../../shared/ui/dropdown-menu";
-import {
-  quotaGroups,
-  quotaPercent,
-  quotaPeriod,
-  resetTime,
-} from "./usage-format";
-
 export function UsageDisplayToggle({
   remaining,
   onToggle,
@@ -37,7 +30,7 @@ export function UsageDisplayToggle({
   );
 }
 
-function updatedAgo(timestamp: number, now: number) {
+export function updatedAgo(timestamp: number, now: number) {
   const minutes = Math.max(0, Math.floor((now - timestamp) / 60000));
   if (!minutes) return msg("Updated just now");
   if (minutes < 60) return msg("Updated {{count}}m ago", { count: minutes });
@@ -69,49 +62,10 @@ export function ProviderUsagePanel({
   children: ReactNode;
 }) {
   const windows = data.windows ?? [];
-  const groups =
-    id === "antigravity"
-      ? quotaGroups(windows)
-      : [{ group: "", label: "", windows }];
   const updated = data.updatedAt ? updatedAgo(data.updatedAt, now) : null;
   const codex = id === "codex";
   const toggle = <UsageDisplayToggle remaining={remaining} onToggle={onToggle} />;
-  const windowsContent = (
-    <>
-      {groups.flatMap(({ group, label, windows: buckets }) =>
-        buckets.map((w, index) => {
-          const period = quotaPeriod(w);
-          const title = label
-            ? [label, period].filter(Boolean).join(" · ")
-            : w.label || (period === "Weekly" && codex ? t("Weekly usage", "Weekly") : period) || msg("Usage");
-          const reset = resetTime(w.resetsAt, now, codex);
-          const value = quotaPercent(w, remaining);
-          return (
-            <div key={group + ":" + index} className="space-y-1.5">
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="min-w-0">
-                  <strong className="font-semibold">{title}</strong>
-                  {reset && (
-                    <span className="text-muted-foreground">
-                      {" · "}{reset === "now" ? msg("Resets now") : msg("Resets in ") + reset}
-                    </span>
-                  )}
-                </span>
-                <strong className="font-semibold tabular-nums">{value}%</strong>
-              </div>
-              <UsageMeter
-                value={value}
-                usedPercent={w.usedPercent}
-                label={title}
-                className="h-[6px] w-full"
-              />
-            </div>
-          );
-        }),
-      )}
-      {!windows.length && <div className="text-muted-foreground">{message}</div>}
-    </>
-  );
+  const windowsContent = <QuotaWindows id={id} windows={windows} remaining={remaining} now={now} updatedAt={data.updatedAt} message={message} />;
   return (
     <DropdownMenuSubContent
       aria-label={name + msg(" usage details")}
@@ -123,7 +77,7 @@ export function ProviderUsagePanel({
       <div className="space-y-3 p-3.5 text-xs">
         <div>
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-medium">
+            <span className="inline-flex items-center gap-1.5 text-ui font-medium">
               <AgentIcon agent={id} className="size-3.5" />
               {name}
             </span>
