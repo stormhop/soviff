@@ -31,7 +31,7 @@ import "./workspace-board.css";
 
 const dragType = "application/x-soviff-workspace";
 const filterKey = "soviff.workspaceBoardFilters";
-const defaultFilters: BoardFilters = { hiddenProjectIds: [], showPrimary: true, showSleeping: true, sort: "activity" };
+const defaultFilters: BoardFilters = { hiddenProjectIds: [], showPrimary: false, showSleeping: true, sort: "activity" };
 const keyOf = (workspace: Workspace) => workspace.id;
 const manualOrder = (a: Workspace, b: Workspace) =>
   (a.manualOrder ?? a.sortOrder) - (b.manualOrder ?? b.sortOrder) || a.id.localeCompare(b.id);
@@ -176,7 +176,7 @@ export function WorkspaceBoard() {
   const compareName = (a: Workspace, b: Workspace) => workspaceBoardTitle(a, projectMap[a.projectId])
     .localeCompare(workspaceBoardTitle(b, projectMap[b.projectId]), undefined, { numeric: true });
   for (const w of visible) {
-    if (filters.hiddenProjectIds.includes(w.projectId) || (!filters.showPrimary && w.isMain) || (!filters.showSleeping && w.isSleeping)) continue;
+    if (filters.hiddenProjectIds.includes(w.projectId) || (!filters.showPrimary && w.isMain && !agents.get(w.id)?.length) || (!filters.showSleeping && w.isSleeping)) continue;
     if (term && ![w.displayName, w.branch, w.comment, projectMap[w.projectId].displayName,
       ...(agents.get(w.id)?.map((agent) => agent.title) ?? []),
     ].join(" ").toLowerCase().includes(term)) continue;

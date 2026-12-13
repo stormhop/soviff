@@ -13,10 +13,11 @@ import {
 } from "./agent-cycle";
 
 describe("turn status", () => {
-  it("formats durations like Orca", () => {
+  it("formats durations", () => {
     expect(formatTurnDuration(9)).toBe("9s");
     expect(formatTurnDuration(62)).toBe("1m 2s");
     expect(formatTurnDuration(3725)).toBe("1h 2m 5s");
+    expect(formatTurnDuration(776_050)).toBe("8d 23h");
   });
 
   it("labels settled turns even without a duration", () => {
@@ -58,7 +59,7 @@ describe("provider retries", () => {
 });
 
 describe("turn failures", () => {
-  it("words each failure code as Orca does", () => {
+  it("words each failure code", () => {
     expect(failureNotice({ agent: "Codex", code: "provider_exited" })).toMatchObject({
       text: "Codex stopped while this response was in progress. You can continue in this conversation.",
       canContinue: true,

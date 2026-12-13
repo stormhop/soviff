@@ -265,7 +265,7 @@ async function smoke() {
     const workspaceHash = new URL(page.url()).hash;
     const boardToggle = button("Workspace board");
     const board = page.getByRole("region", { name: "Workspace board", exact: true });
-    const mainCard = board.locator(".workspace-board-card").filter({ has: button("Open main in field-notes") });
+    const mainCard = board.locator(".workspace-board-card").filter({ has: button("Open field-notes · main in field-notes") });
     const lane = (name) => board.locator(".workspace-board-lane").filter({ has: page.getByRole("heading", { name }) });
     await boardToggle.click();
     await board.getByRole("heading", { name: "Workspace board", exact: true }).waitFor();
@@ -304,10 +304,8 @@ async function smoke() {
     await mainCard.locator(".board-card-state").getByRole("img", { name: "Done" }).waitFor();
     await button("Filter workspaces").click();
     const primaryFilter = page.getByRole("menuitemcheckbox", { name: "Default branch" });
-    await primaryFilter.click();
-    await mainCard.waitFor({ state: "hidden" });
-    await button("Filter workspaces").click();
-    await primaryFilter.click();
+    assert.equal(await primaryFilter.getAttribute("aria-checked"), "false");
+    await page.keyboard.press("Escape");
     await mainCard.waitFor();
 
     await page.setViewportSize({ width: 900, height: 800 });

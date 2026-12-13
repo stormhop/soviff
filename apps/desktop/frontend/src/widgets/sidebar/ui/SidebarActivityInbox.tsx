@@ -37,7 +37,7 @@ import {
 import { VirtualizedList } from "../../../shared/ui/virtualized-list";
 import { Hint } from "../../../shared/ui/Hint";
 import { activityContext, activityCopy, activityStatuses, category } from "../../../pages/activity/events";
-import { eventAge } from "../../../pages/activity/event-age";
+import { relativeTime } from "../../../shared/lib/relative-time";
 import { ApprovalButtons } from "../../../pages/activity/ActivityPage";
 
 type StatusFilter = (typeof activityStatuses)[number];
@@ -163,7 +163,7 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
                         : "group-focus-within/inbox-row:min-w-11 group-hover/inbox-row:min-w-11"))
                 }
               >
-                {eventAge(item.createdAt, now)}
+                {relativeTime(item.createdAt, now)}
               </time>
             </div>
             {badge && (

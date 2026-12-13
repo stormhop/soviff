@@ -4,12 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import type { ThreadSnapshot } from "../../entities/session/model/types";
 import { NativeChatPromptCard } from "../../widgets/native-chat/transcript/NativeChatPromptCard";
 import { activityContext, activityCopy, activityStatuses, category } from "./events";
-import { eventAge } from "./event-age";
+import { relativeTime } from "../../shared/lib/relative-time";
 import { Checkbox } from "@/components/ui/checkbox";
 import { memo, useState } from "react";
 import {
   Bell,
-  SquareTerminal,
   MessageSquareText,
   Search,
   Settings2,
@@ -105,7 +104,7 @@ export function ApprovalButtons({
         </button>
       )}
       <button disabled={busy} onClick={() => void respond("deny")}>
-        {msg("Deny")}
+        {question ? msg("Skip") : msg("Deny")}
       </button>
     </div>
   );
@@ -182,7 +181,7 @@ const ActivityRow = memo(function ActivityRow({
         )}
         <span>{a.kind === "question" && a.body ? a.body : a.title}</span>
       </button>
-      <time dateTime={a.createdAt}>{eventAge(a.createdAt)}</time>
+      <time dateTime={a.createdAt}>{relativeTime(a.createdAt)}</time>
       <small>
         <WorkspaceLabel id={a.workspaceId} />
         {a.kind === "question" && a.body ? " · " + a.title : ""}
@@ -233,7 +232,7 @@ function EventResponse({ event }: { event: Activity }) {
             )
           }
         >
-          {msg("Deny")}
+          {question ? msg("Skip") : msg("Deny")}
         </Button>
         <Button variant="outline" size="sm" onClick={open}>
           {msg("Open chat")}
@@ -329,7 +328,7 @@ export function ActivityPage() {
                 aria-pressed={filter === value}
                 onClick={() => setFilter(value)}
               >
-                {msg(value === "Needs you" ? "Needs You" : value)}
+                {msg(value === "Needs you" ? "Needs You" : value === "To do" ? "Unread activity" : value === "Failed" ? "Errors" : value)}
               </button>
             ))}
             <button
@@ -518,7 +517,7 @@ export function ActivityPage() {
             <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 px-6 text-center text-sm text-muted-foreground">
               {rows.length ? (
                 <>
-                  <SquareTerminal className="size-7" />
+                  <Inbox className="size-7" />
                   {msg("Select an event to see details")}
                 </>
               ) : (

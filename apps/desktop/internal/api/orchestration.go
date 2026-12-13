@@ -366,6 +366,11 @@ func (h *Harness) orchestrationUI(route string, req Request) (any, error) {
 			}
 		}
 		return rows, nil
+	case "orchestration/queue":
+		if req.ThreadID == "" {
+			return nil, errors.New("Coordinator chat is required")
+		}
+		return h.orchestration.QueuedTasks(req.ThreadID)
 	case "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open":
 		if req.ID == "" {
 			return nil, errors.New("Dispatch ID is required")

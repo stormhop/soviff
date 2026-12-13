@@ -253,7 +253,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				err = errors.New("macOS Dictation is unavailable or the focused field cannot receive dictation")
 			}
 		}
-	case "orchestration/workers", "orchestration/worker-index", "orchestration/coverage", "orchestration/install", "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open", "orchestration/worker-clear-failed", "orchestration/worker-approve":
+	case "orchestration/workers", "orchestration/queue", "orchestration/worker-index", "orchestration/coverage", "orchestration/install", "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open", "orchestration/worker-clear-failed", "orchestration/worker-approve":
 		result, err = a.Harness.orchestrationUI(route, req)
 	case "integrations/accounts":
 		result, err = a.hostedAccountsRoute(r.Context(), req)
