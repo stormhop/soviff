@@ -30,6 +30,7 @@ export type Tab = {
   createdAt: number;
   isPreview?: boolean;
   location?: {
+    linkedWorkspaceId?: string;
     diffPath?: string;
     line?: number;
     cwd?: string;
@@ -91,7 +92,7 @@ export function restoreTerminalLabels(layout: WorkspaceLayout) {
 
 type Direction = TabGroupSplitDirection;
 export type Action =
-  | { type: "open"; tab: Tab; background?: boolean }
+  | { type: "open"; tab: Tab; background?: boolean; restorePosition?: boolean }
   | { type: "focus"; group: string; id?: string; time?: number }
   | {
       type: "patch";
@@ -213,7 +214,9 @@ export function transition(
       }
       index.set(t.id, t);
       state.tabs.push(t);
-      g.tabOrder.push(t.id);
+      if (action.restorePosition && Number.isInteger(t.sortOrder) && t.sortOrder >= 0)
+        g.tabOrder.splice(t.sortOrder, 0, t.id);
+      else g.tabOrder.push(t.id);
       if (!action.background || !g.activeTabId) focus(g, t.id);
       break;
     }

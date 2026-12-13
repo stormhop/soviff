@@ -1,3 +1,4 @@
+import { eventAge } from "../activity/event-age";
 import { msg } from "../../shared/i18n/use-translate";
 import { ChevronDown, Folder, GitBranch, Home, Moon, Pin } from "lucide-react";
 import { useState, type DragEventHandler, type MouseEventHandler } from "react";
@@ -14,14 +15,6 @@ import { displayName } from "../../widgets/sidebar/ui/EditWorkspaceDetails";
 
 const priority = { needs: 5, blocked: 4, failed: 4, working: 3, done: 2, idle: 1 };
 
-function age(timestamp: string, now: number) {
-  const minutes = Math.max(0, Math.floor((now - Date.parse(timestamp)) / 60000));
-  if (!Number.isFinite(minutes)) return "";
-  if (minutes < 1) return msg("now");
-  if (minutes < 60) return minutes + msg("m");
-  if (minutes < 1440) return Math.floor(minutes / 60) + msg("h");
-  return Math.floor(minutes / 1440) + msg("d");
-}
 
 export function workspaceBoardTitle(workspace: Workspace, project: Project) {
   return displayName(workspace.isMain && workspace.displayName === project.displayName && workspace.branch
@@ -76,7 +69,7 @@ export function WorkspaceBoardCard({
           <span className="truncate">{title}</span>
           {workspace.isMain && <Home size={12} className="shrink-0 text-muted-foreground" aria-label={msg("Primary workspace")} />}
           {workspace.isPinned && <Pin size={11} className="ml-auto shrink-0 text-muted-foreground" aria-label={msg("Pinned")} />}
-          <time className="board-card-age" dateTime={workspace.lastActivityAt}>{age(workspace.lastActivityAt, now)}</time>
+          <time className="board-card-age" dateTime={workspace.lastActivityAt}>{eventAge(workspace.lastActivityAt, now)}</time>
         </button>
         {workspace.comment && <p className="board-card-comment">{workspace.comment}</p>}
         {agents.length > 1 && (
@@ -94,9 +87,9 @@ export function WorkspaceBoardCard({
           >
             <AgentStateDot status={agent.approvalId ? "needs" : agent.status} />
             <AgentIcon agent={agent.provider} className="size-3.5 shrink-0" />
-            <span className="board-agent-name">{chatDisplayTitle(agent.title, undefined, agent.provider)}</span>
+            <span className="board-agent-name">{chatDisplayTitle(agent.title)}</span>
             {agent.model && <span className="board-agent-model">{agent.model.split("/").at(-1)}</span>}
-            <time className="board-agent-age" dateTime={agent.updatedAt}>{age(agent.updatedAt, now)}</time>
+            <time className="board-agent-age" dateTime={agent.updatedAt}>{eventAge(agent.updatedAt, now)}</time>
           </button>
         ))}
       </article>

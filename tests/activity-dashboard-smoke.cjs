@@ -32,6 +32,7 @@ async function smoke() {
           reason: "Inspect local changes before preparing the release.",
         },
         { op: "question", text: "Include draft releases?" },
+        { op: "question", text: "Which release channel?" },
         { op: "subagent", text: "Check release metadata" },
         { op: "text_delta", text: "The release checklist is ready." },
       ]
@@ -64,6 +65,7 @@ async function smoke() {
     });
     await post("settings/set", { patch: {
       onboarding: { done: true },
+      uiLanguage: "en",
       dashboardShowIdle: false,
       workspaceBoardStatuses: [
         { id: "todo", label: "Todo", color: "neutral", icon: "circle" },
@@ -108,13 +110,15 @@ async function smoke() {
     });
     const page = await browser.newPage({
       viewport: { width: 1440, height: 900 },
+      locale: "en-US",
       reducedMotion: "reduce",
     });
     page.on("pageerror", (e) => console.error(e));
     page.setDefaultTimeout(12000);
     await page.goto(preview.url + "/#screen=activity");
     const button = (name) => page.getByRole("button", { name, exact: true });
-    await page.locator(".activity-row").getByRole("button", { name: "Allow", exact: true }).waitFor();
+    await page.locator(".activity-title").filter({hasText: "Review the release checklist"}).click();
+    await page.locator(".activity-detail").getByRole("button", { name: "Allow", exact: true }).waitFor();
     assert.match(log, /desktop notification approval/);
     const shot = async (name) => {
       if (!process.env.STAGE12_SHOTS) return;
@@ -156,31 +160,75 @@ async function smoke() {
     await page.getByLabel("Select Review the release checklist").check();
     await button("Mark as read").click();
     await page.getByText("You’re all caught up").waitFor();
+    await button("Activity settings").click();
     await page.getByLabel("Show read activity").check();
     await page.getByLabel("Select Review the release checklist").check();
     await button("Mark as unread").click();
+    await button("Limits and resources").click();
+    await button("Pin status bar").click();
     await page.getByRole("button", { name: /Agent Dashboard, .*needs you/ }).click();
     await page
-      .locator(".agent-lane")
-      .filter({ has: page.getByRole("heading", { name: /Needs You/ }) })
+      .locator('.dashboard-card[data-state="Needs You"]')
       .getByRole("button", { name: "Allow" })
       .waitFor();
-    await page.getByText("1 total", { exact: true }).waitFor();
+    const filters = page.getByRole("group", { name: "Agent status" });
+    await filters.getByRole("button", { name: /^All\s*1$/ }).waitFor();
+    const header = page.locator(".dashboard-header");
+    const headerTop = (await header.boundingBox()).y;
+    await button("Toggle sidebar").click();
+    await page.locator(".col-side[data-folded]").waitFor();
+    assert.equal((await header.boundingBox()).y, headerTop);
+    const rail = await page.locator(".workspace-titlebar").boundingBox();
+    assert.equal(headerTop, rail.y + rail.height);
+    await button("Toggle sidebar").click();
+    const waiting = filters.getByRole("button", { name: /^Waiting for you\s*1$/ });
+    await waiting.click();
+    assert.equal(await waiting.getAttribute("aria-pressed"), "true");
+    const command = page.locator(".dashboard-card .agent-step");
+    assert.equal(await command.innerText(), "git status");
+    await filters.getByRole("button", { name: /^In progress\s*0$/ }).click();
+    await page.getByText("No matching agents", { exact: true }).waitFor();
+    await button("Clear all filters").click();
+    const searchAgents = page.getByRole("textbox", { name: "Search agents" });
+    await page.keyboard.press("Control+f");
+    await searchAgents.and(page.locator(":focus")).waitFor();
+    await searchAgents.fill("git status");
+    await command.waitFor();
+    await searchAgents.press("Escape");
+    assert.equal(await searchAgents.inputValue(), "");
     await shot("dashboard");
     const popupPromise = page.waitForEvent("popup");
     await button("Pop out").click();
     const popup = await popupPromise;
     await popup.getByRole("button", { name: "Allow", exact: true }).waitFor();
     await popup.getByLabel("Show idle agents").check();
-    await page.locator('.agent-lane[data-state="Idle"]').waitFor();
-    await page.getByText("2 total", { exact: true }).waitFor();
-    await popup.locator('.agent-lane[data-state="Idle"] .agent-title').filter({ hasText: "Idle agent" }).waitFor();
+    await page.locator('.dashboard-card[data-state="Idle"]').waitFor();
+    await filters.getByRole("button", { name: /^All\s*2$/ }).waitFor();
+    await popup.locator('.dashboard-card[data-state="Idle"] .agent-title').filter({ hasText: "Idle agent" }).waitFor();
+    await page.locator('.dashboard-card[data-state="Idle"]').hover();
+    await button("Hide Idle agent").click();
+    await popup.locator('.dashboard-card[data-state="Idle"]').waitFor({ state: "hidden" });
+    await popup.getByRole("button", { name: "Restore hidden agents" }).click();
+    await page.locator('.dashboard-card[data-state="Idle"]').waitFor();
     await popup.close();
     await page.bringToFront();
     const inlinePermission = page.locator(".ws-permission");
+    const needsYou = page.locator('.dashboard-card[data-state="Needs You"]');
+    await needsYou.getByRole("button", { name: "Open chat" }).click();
+    const chatPermission = page.getByRole("region", { name: "Approval request" });
+    await chatPermission.waitFor();
+    await inlinePermission.waitFor({ state: "hidden" });
+    const dashboardDot = button("Agent dashboard").locator(".ws-nav-count");
+    await dashboardDot.waitFor({ state: "hidden" });
+    assert.equal(await page.locator('[data-sidebar-chat="' + thread.id + '"] [data-state="needs"]').count(), 0);
+    await page.goto(preview.url + "/#screen=workspaces&ws=" + encodeURIComponent(w.id) + "&tab=chat%3A" + encodeURIComponent(idle.id));
+    await chatPermission.waitFor({ state: "hidden" });
+    await inlinePermission.waitFor();
+    await dashboardDot.waitFor();
+    await button("Agent dashboard").click();
+    await needsYou.waitFor();
     await inlinePermission.getByRole("button", { name: "Allow", exact: true }).click();
     await inlinePermission.waitFor({ state: "hidden" });
-    const needsYou = page.locator('.agent-lane[data-state="Needs You"]');
     await needsYou.getByRole("button", { name: /Include draft releases/ }).click();
     const question = page.getByRole("region", { name: "Agent question" });
     await question.getByRole("button", { name: /^2\s*No$/ }).waitFor();
@@ -190,14 +238,22 @@ async function smoke() {
     await question.getByRole("button", { name: /Yes$/, pressed: true }).waitFor();
     await question.getByRole("button", { name: "Submit" }).click();
     await page.getByRole("group", { name: "Include draft releases?" }).getByText("Yes", { exact: true }).waitFor();
+    await page.goto(preview.url + "/#screen=activity");
+    await button("Activity settings").click();
+    await page.getByLabel("Show read activity").check();
+    await page.locator(".activity-title").filter({ hasText: "Which release channel?" }).click();
+    const detail = page.locator(".activity-detail");
+    await detail.getByRole("button", { name: /^(1\s*)?Yes$/ }).click();
+    await detail.getByRole("button", { name: "Submit", exact: true }).click();
+    await detail.getByRole("button", { name: "Submit", exact: true }).waitFor({ state: "hidden" });
     await page.goto(preview.url + "/#screen=dashboard");
     await page
-      .locator(".agent-lane[data-state=Done]")
+      .locator(".dashboard-card[data-state=Done]")
       .getByText("The release checklist is ready.")
       .waitFor();
-    assert.equal(await needsYou.locator("[data-row-id]").count(), 0);
+    assert.equal(await needsYou.count(), 0);
     await page.getByText("Show 1 child agent").click();
-    await page.getByText("reviewer · completed").waitFor();
+    await page.getByText("Check release metadata · completed").waitFor();
     const activities = await post("activity/list");
     assert(activities.some((a) => a.kind === "approval" && a.resolvedAt));
     assert(activities.some((a) => a.kind === "completed"));
@@ -222,7 +278,7 @@ async function smoke() {
     await page.getByRole("tab", { name: /Review the release checklist/ }).click();
     await boardToggle.click();
     const panels = page.getByRole("navigation", { name: "Workspace panels" });
-    await panels.getByRole("button", { name: "Explorer", exact: true }).click();
+    await panels.getByRole("button", { name: "Files", exact: true }).click();
     await board.waitFor({ state: "hidden" });
     await boardToggle.click();
 
@@ -343,6 +399,72 @@ async function smoke() {
       el.scrollTop = el.scrollHeight;
     });
     await page.getByText("Activity 1", { exact: true }).waitFor();
+    await fs.writeFile(scenario, JSON.stringify({ op: "sleep", ms: 60000 }) + "\n");
+    const interrupts = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/thread/interrupt")) interrupts.push(request.postDataJSON().id);
+    });
+    await post("thread/send", { repo, id: idle.id, provider: "fake", prompt: "Wait for the build" });
+    await button("Agent dashboard").click();
+    const active = page.locator('.dashboard-card[data-state=Working][data-row-id="' + idle.id + '"]');
+    await active.getByText("Wait for the build", { exact: true }).waitFor();
+    await active.getByRole("button", { name: "Stop the agent" }).click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    assert.deepEqual(interrupts, []);
+    await active.getByRole("button", { name: "Stop the agent" }).click();
+    await dialog.getByRole("button", { name: "Stop", exact: true }).click();
+    await active.waitFor({ state: "hidden" });
+    assert.deepEqual(interrupts, [idle.id]);
+    assert.equal((await post("thread/get", { id: idle.id })).thread.status, "stopped");
+    await button("Open session history").click();
+    await page.locator(".agents-page").waitFor();
+    execFileSync("sqlite3", [path.join(preview.state, "soviff.db")], {
+      input: `
+      WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<180)
+      INSERT INTO threads(id,workspace_id,repo,title,provider,status,created_at,updated_at)
+      SELECT 'dashboard-'||i,'${w.id}',path,'Agent session '||i,'fake','idle',created_at,created_at
+      FROM n CROSS JOIN workspaces WHERE workspaces.id='${w.id}';`,
+    });
+    await page.goto(preview.url + "/#screen=dashboard");
+    await page.reload();
+    await page.locator('[data-row-id="dashboard-1"]').waitFor();
+    await filters.getByRole("button", { name: /^Inactive/ }).click();
+    const list = page.locator(".dashboard-scroll");
+    assert.ok(await list.locator(".dashboard-card").count() < 60);
+    await list.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await list.locator('[data-row-id="dashboard-99"]').waitFor();
+    await searchAgents.fill("Agent session 101");
+    await list.locator('[data-row-id="dashboard-101"]').waitFor();
+    assert.equal(await list.locator(".dashboard-card").count(), 1);
+    assert.equal(await list.evaluate((el) => el.scrollTop), 0);
+    await searchAgents.press("Enter");
+    await page.getByRole("tab", { name: "Agent session 101", exact: true }).waitFor();
+    await button("Agent dashboard").click();
+    await page.keyboard.press("Meta+f");
+    await searchAgents.and(page.locator(":focus")).waitFor();
+    const requestApproval = async (title, command) => {
+      await fs.writeFile(scenario, JSON.stringify({ op: "approval", kind: "command", always_ask: true, command }) + "\n");
+      const session = await post("chat/create", { workspaceId: w.id, title, provider: "fake" });
+      await post("thread/send", { repo, id: session.id, provider: "fake", prompt: title, settings: { mode: "ask" } });
+      await inlinePermission.getByText(command, { exact: true }).waitFor();
+      return workspaceURL + encodeURIComponent(session.id);
+    };
+    const first = await requestApproval("Check the branch", "git branch");
+    const second = await requestApproval("Check the history", "git log -1");
+    await page.goto(first);
+    await chatPermission.waitFor();
+    await inlinePermission.getByText("git branch", { exact: true }).waitFor({ state: "hidden" });
+    await inlinePermission.getByText("git log -1", { exact: true }).waitFor();
+    await page.goto(second);
+    await inlinePermission.getByText("git branch", { exact: true }).waitFor();
+    await inlinePermission.getByText("git log -1", { exact: true }).waitFor({ state: "hidden" });
+    await page.getByRole("tab", { name: /Check the history/ }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
+    await chatPermission.nth(1).waitFor();
+    await inlinePermission.first().waitFor({ state: "hidden" });
+    await button("Agent dashboard").click();
+    await inlinePermission.nth(1).waitFor();
+    assert.equal(await needsYou.count(), 2);
     console.log(
       "Activity, dashboard, board tab switching, workspace moves, pin, status settings and creation passed",
     );

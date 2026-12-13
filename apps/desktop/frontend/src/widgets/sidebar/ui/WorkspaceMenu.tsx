@@ -40,7 +40,7 @@ import { useProjectsStore } from "../../../entities/project/model/projects-store
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
-import { apply, currentLayout } from "../../../entities/workspace-layout/model/tabs-store";
+import { apply, chatLayoutWorkspace, closedSessionToastId, currentLayout, loadLayout } from "../../../entities/workspace-layout/model/tabs-store";
 import { api } from "../../../shared/api/client";
 import { copyText } from "../../../shared/lib/clipboard";
 import {
@@ -65,8 +65,10 @@ import { confirmProjectRemoval, ProjectGroupDialog, projectGroups } from "./Proj
 import { eligibleParents, WorkspaceParentDialog } from "./WorkspaceParentDialog";
 import { ChatRowDialog } from "./ChatRowDialog";
 import { openSidebarTab } from "../../right-sidebar/tabs";
+import { confirmClosingPinnedTabs, syncWorkspaceTab } from "../../tab-group/tab-navigation";
 
 export function openWorkspace(id: string, chat?: string) {
+  useWorkspaceStore.getState().setWorkspaceBoardOpen(false);
   const workspace = useWorkspacesStore.getState().byId[id];
   const project =
     workspace && useProjectsStore.getState().byId[workspace.projectId];
@@ -78,8 +80,32 @@ export function openWorkspace(id: string, chat?: string) {
   }
   useRouterStore.getState().navigate({
     screen: "workspaces",
-    workspaceId: id,
+    workspaceId: chat ? chatLayoutWorkspace(id, chat) : id,
     ...(chat && { tabId: "chat:" + chat }),
+  });
+}
+export async function closeSidebarChat(thread: Thread) {
+  if (!thread.workspaceId) return;
+  const ws = chatLayoutWorkspace(thread.workspaceId, thread.id);
+  await loadLayout(ws);
+  const tabs = currentLayout(ws)?.tabs.filter((t) => t.contentType === "agent-session" && t.entityId === thread.id);
+  if (!tabs?.length || !(await confirmClosingPinnedTabs(tabs))) return;
+  const ids = tabs.map((t) => t.id);
+  if (!currentLayout(ws)?.tabs.some((t) => ids.includes(t.id))) return;
+  apply(ws, { type: "close", ids });
+  const { route } = useRouterStore.getState();
+  if (route.screen === "workspaces" && (route.workspaceId === ws || routedThreadId(route) === thread.id))
+    syncWorkspaceTab(ws);
+  useWorkspaceStore.getState().addUndoToast({
+    id: closedSessionToastId(thread.id),
+    compact: true,
+    text: msg("Session closed"),
+    actionLabel: msg("Reopen tab"),
+    onAction: () => {
+      const current = useThreadsStore.getState().threadsById[thread.id];
+      if (!current || current.archived || !useWorkspacesStore.getState().byId[ws]) return;
+      void openSidebarTab(ws, "agent-session", current.id, current.title).catch(reportError);
+    },
   });
 }
 export function reportError(error: unknown) {
@@ -106,6 +132,7 @@ export function WorkspaceMenu({
   const [dialog, setDialog] = useState<"group" | "parent">();
   const [chatId, setChatId] = useState<string>();
   const contextChatId = useRef<string>(undefined);
+  const contextOrigin = useRef<{ x: number; y: number } | null>(null);
   const [chatDialog, setChatDialog] = useState<{ type: "rename" | "delete"; thread: Thread }>();
   const [handingOff, setHandingOff] = useState(false);
   const chat = useThreadsStore((s) => chatId ? s.threadsById[chatId] : undefined);
@@ -182,6 +209,7 @@ export function WorkspaceMenu({
   const external = (text: string) => api("system/open-in", { workspaceId: workspace.id, text });
   function rememberContext(event: ReactMouseEvent<HTMLElement>) {
     if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
+    contextOrigin.current = { x: event.clientX, y: event.clientY };
     contextChatId.current = event.target.closest<HTMLElement>("[data-sidebar-chat]")?.dataset.sidebarChat;
   }
   async function handoff(thread: Thread, provider: string) {
@@ -196,14 +224,16 @@ export function WorkspaceMenu({
     }
   }
   async function removeChat(thread: Thread, operation: "archive" | "delete") {
+    const host = chatLayoutWorkspace(workspace.id, thread.id);
+    await loadLayout(host);
     await api("thread/" + operation, { id: thread.id });
-    const tabs = currentLayout(workspace.id)?.tabs ?? [];
+    const tabs = currentLayout(host)?.tabs ?? [];
     const ids = tabs.filter((tab) => tab.contentType === "agent-session" && tab.entityId === thread.id)
       .map((tab) => tab.id);
-    apply(workspace.id, { type: "close", ids, forget: true });
+    apply(host, { type: "close", ids, forget: true });
     const router = useRouterStore.getState();
     if (routedThreadId(router.route) === thread.id)
-      router.navigate({ screen: "workspaces", workspaceId: workspace.id }, { replace: true });
+      router.navigate({ screen: "workspaces", workspaceId: host }, { replace: true });
   }
   return (
     <>
@@ -238,10 +268,19 @@ export function WorkspaceMenu({
           {children}
         </ContextMenuTrigger>
         {open && (
-          <ContextMenuContent className="ws-context-menu min-w-52">
+          <ContextMenuContent
+            className="ws-context-menu min-w-52"
+            onPointerUpCapture={(event) => {
+              const point = contextOrigin.current;
+              contextOrigin.current = null;
+              if (point && Math.hypot(event.clientX - point.x, event.clientY - point.y) < 4)
+                event.preventDefault();
+            }}
+          >
             {!single && (
               <ContextMenuLabel>{ids.length}{msg(" workspaces")}</ContextMenuLabel>
             )}
+            {chat && action(msg("Close session"), () => closeSidebarChat(chat), CircleX)}
             {single && !chat && !workspace.isSleeping && action(msg("New chat"), async () => {
               const thread = await api<Thread>("chat/create", { workspaceId: workspace.id, title: "New chat", provider: settings.provider });
               await openSidebarTab(workspace.id, "agent-session", thread.id, thread.title);

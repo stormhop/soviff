@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEven
 import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
-import { loadLayout, useTabsStore } from "../../entities/workspace-layout/model/tabs-store";
+import { preloadTabs, useTabsStore } from "../../entities/workspace-layout/model/tabs-store";
 import type { Workspace } from "../../entities/workspace/model/generated-workspace";
 import { workspaceStatusLabel, workspaceStatusDefinitions, workspaceStatusId, type WorkspaceBoardStatus } from "../../entities/workspace/model/workspace-statuses";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
@@ -140,8 +140,8 @@ export function WorkspaceBoard() {
     [catalog, projectMap],
   );
   useEffect(() => {
-    for (const workspace of visible) void loadLayout(workspace.id).catch(() => undefined);
-  }, [visible]);
+    void preloadTabs();
+  }, []);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60000);
     return () => window.clearInterval(timer);
@@ -289,8 +289,8 @@ export function WorkspaceBoard() {
   }
 
   return (
-    <section className="board-page workspace-board" aria-label={msg("Workspace board")}>
-      <header>
+    <section className="rail-page board-page workspace-board" aria-label={msg("Workspace board")}>
+      <header className="section-header">
         <h1>{msg("Workspace board")}</h1>
         <label className="board-search">
           <Search size={14} />

@@ -23,6 +23,20 @@ function open(layout: WorkspaceLayout, id: string, preview = false) {
   return transition(layout, { type: "open", tab });
 }
 describe("workspace layout", () => {
+  it("returns a closed session to its original position without displacing pinned tabs", () => {
+    let layout = open(open(open(emptyLayout("ws"), "a"), "b"), "c");
+    const session = { ...layout.tabs[1], contentType: "agent-session" as const, customLabel: "Review" };
+    const closed = transition(layout, { type: "close", ids: ["b"] });
+    layout = transition(closed, { type: "open", tab: session, restorePosition: true });
+    expect(layout.groups[0].tabOrder).toEqual(["a", "b", "c"]);
+    expect(layout.groups[0].activeTabId).toBe("b");
+    expect(layout.tabs.find((t) => t.id === "b")).toMatchObject({ customLabel: "Review", sortOrder: 1 });
+    const pinned = transition(closed, { type: "patch", id: "c", patch: { isPinned: true } });
+    const next = transition(pinned, { type: "open", tab: session, restorePosition: true });
+    expect(next.groups[0].tabOrder).toEqual(["c", "b", "a"]);
+    expect(open(next, "new").groups[0].tabOrder).toEqual(["c", "b", "a", "new"]);
+  });
+
   it("restores idle terminal titles and reuses a free number without renaming other tabs", () => {
     const layout = open(emptyLayout("ws"), "old");
     const tab = { ...layout.tabs[0], contentType: "terminal" as const, label: "Terminal", generatedLabel: "sh" };
