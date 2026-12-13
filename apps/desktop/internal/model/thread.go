@@ -2,8 +2,18 @@ package model
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
+
+func ChatTitle(prompt string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(prompt), "\n")
+	title := []rune(strings.Join(strings.Fields(line), " "))
+	if len(title) > 70 {
+		return strings.TrimSpace(string(title[:69])) + "…"
+	}
+	return string(title)
+}
 
 type ThreadStatus string
 

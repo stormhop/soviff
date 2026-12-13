@@ -19,9 +19,12 @@ func TestHandoffChatCarriesModelEffortAndContext(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	started, err := h.SendThread(ThreadSendRequest{Repo: repoPath, Provider: "fake", Prompt: "Fix the login form"})
+	started, err := h.SendThread(ThreadSendRequest{Repo: repoPath, Provider: "fake", Prompt: "Fix the login form\nCheck the password field"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if started.Thread.Title != "Fix the login form" {
+		t.Fatalf("generated title = %q", started.Thread.Title)
 	}
 	waitThread(t, h, started.Thread.ID)
 	for _, mode := range []string{"focused", "full"} {
@@ -56,7 +59,7 @@ func TestHandoffChatCarriesModelEffortAndContext(t *testing.T) {
 		if !strings.Contains(prompt, `previous Fake session`) || !strings.Contains(prompt, "Briefly state where the previous session stopped") {
 			t.Fatalf("%s: prompt %q", mode, prompt)
 		}
-		if got := strings.Contains(prompt, "Fix the login form"); got != (mode == "focused") {
+		if got := strings.Contains(prompt, "Check the password field"); got != (mode == "focused") {
 			t.Fatalf("%s: inline context = %v in %q", mode, got, prompt)
 		}
 	}

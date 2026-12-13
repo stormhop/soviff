@@ -676,6 +676,11 @@ func (h *Harness) DeleteThreadConfirmed(id string, confirmWorktree bool) (thread
 	if _, err := h.db.DeleteThread(id); err != nil {
 		return result, err
 	}
+	if t.WorkspaceID != "" && t.Worktree == "" {
+		if w, err := h.db.Workspace(t.WorkspaceID); err == nil && w.Kind == "folder" {
+			return result, nil
+		}
+	}
 	if err := GCCheckpointRefs(t.Repo, id, time.Time{}); err != nil {
 		return result, fmt.Errorf("Thread deleted, but checkpoint references could not be collected: %w", err)
 	}
@@ -1941,14 +1946,10 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 		if existing.Thread.QueuePaused {
 			_ = h.db.SetQueuePause(existing.Thread.ID, false, "")
 		}
-		if appCfg.GeneratedChatTitles && len(existing.Turns) == 0 && (existing.Thread.Title == "New chat" || existing.Thread.Title == "New thread") {
-			title := []rune(strings.TrimSpace(req.Prompt))
-			if len(title) > 70 {
-				title = title[:70]
-			}
-			if len(title) > 0 {
-				existing.Thread.Title = string(title)
-				if _, _, err := h.db.UpdateThread(existing.Thread.ID, func(t *model.Thread) error { t.Title = string(title); return nil }); err != nil {
+		if appCfg.GeneratedChatTitles && len(existing.Turns) == 0 && (existing.Thread.Title == "" || existing.Thread.Title == "New chat" || existing.Thread.Title == "New thread") {
+			if title := model.ChatTitle(req.Prompt); title != "" {
+				existing.Thread.Title = title
+				if _, _, err := h.db.UpdateThread(existing.Thread.ID, func(t *model.Thread) error { t.Title = title; return nil }); err != nil {
 					h.mu.Unlock()
 					return ThreadSnapshot{}, err
 				}
@@ -1964,17 +1965,16 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 			h.mu.Unlock()
 			return ThreadSnapshot{}, err
 		}
-		titleRunes := []rune("New chat")
+		title := "New chat"
 		if appCfg.GeneratedChatTitles {
-			titleRunes = []rune(strings.TrimSpace(req.Prompt))
-		}
-		if len(titleRunes) > 70 {
-			titleRunes = titleRunes[:70]
+			if generated := model.ChatTitle(req.Prompt); generated != "" {
+				title = generated
+			}
 		}
 		thread = model.Thread{
 			ID:       id,
 			Repo:     root,
-			Title:    string(titleRunes),
+			Title:    title,
 			Provider: selectedProvider.ID,
 			Model:    selectedProvider.Model,
 			Status:   model.ThreadStarting,

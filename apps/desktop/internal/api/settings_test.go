@@ -103,7 +103,7 @@ func TestGlobalSettingsStoredBeforeSettingsScreen(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := a.GetSettings()
-	if err != nil || s.UILanguage != "system" || s.ThemeMode != "light" || !s.Worktree || s.AgentPermissionDefault != "full-access" || !s.AgentWorkspaceTrustEnabled || s.GeneratedChatTitles || s.CleanupInactiveDays != 30 || s.TerminalShortcutPolicy != "soviff-first" {
+	if err != nil || s.UILanguage != "system" || s.ThemeMode != "light" || !s.Worktree || s.AgentPermissionDefault != "full-access" || !s.AgentWorkspaceTrustEnabled || !s.GeneratedChatTitles || s.CleanupInactiveDays != 30 || s.TerminalShortcutPolicy != "soviff-first" {
 		t.Fatalf("Read settings: %+v %v", s, err)
 	}
 	if !s.EditorPreviewTabsEnabled || !s.ConfirmClosePinnedTab || s.CtrlTabOrderMode != "mru" ||
@@ -155,5 +155,16 @@ func TestSettingsCLILinkOwnership(t *testing.T) {
 	}
 	if data, err := os.ReadFile(path); err != nil || string(data) != "existing" {
 		t.Fatal("Foreign command changed")
+	}
+}
+
+func TestHeaderProviders(t *testing.T) {
+	settings := AppSettings{
+		HeaderProviders:      []string{"", "claude", "antigravity", "antigravity", "codex", "other"},
+		HiddenStatusSegments: []string{"claude"},
+	}
+	got := sanitizeAppSettings(settings).HeaderProviders
+	if !reflect.DeepEqual(got, []string{"antigravity", "codex", "other"}) {
+		t.Fatalf("unexpected header providers %v", got)
 	}
 }

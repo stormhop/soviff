@@ -86,6 +86,7 @@ func (a *API) agentSessions(ctx context.Context, w model.Workspace, scope, query
 		canonicalRoots = append(canonicalRoots, agentsessions.CanonicalPath(root))
 	}
 	gitRootCache := map[string]string{}
+	canonicalDirs := map[string]string{}
 	sessions := scanner.SearchContext(ctx, query)
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -103,7 +104,11 @@ func (a *API) agentSessions(ctx context.Context, w model.Workspace, scope, query
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		cwd := agentsessions.CanonicalPath(s.Cwd)
+		cwd, known := canonicalDirs[s.Cwd]
+		if !known {
+			cwd = agentsessions.CanonicalPath(s.Cwd)
+			canonicalDirs[s.Cwd] = cwd
+		}
 		gitRoot := sessionGitRoot(cwd, gitRootCache)
 		if location, ok := locations[s.ID]; ok {
 			s.ChatID = location.ID
@@ -191,12 +196,12 @@ func (a *API) importAgentSession(w model.Workspace, path string, importIntoCurre
 	if err != nil {
 		return ThreadSnapshot{}, err
 	}
+	a.agentSessionImport.Lock()
+	defer a.agentSessionImport.Unlock()
 	sess, exchanges, ok := scanner.Load(path)
 	if !ok {
 		return ThreadSnapshot{}, errors.New("Session transcript is unavailable")
 	}
-	a.agentSessionImport.Lock()
-	defer a.agentSessionImport.Unlock()
 	h := a.Harness
 	db := h.DB()
 	existing, err := db.ThreadsByRemote([]string{sess.ID})

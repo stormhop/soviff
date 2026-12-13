@@ -8,7 +8,7 @@ import {
 describe("appearance", () => {
   it("uses the system appearance by default", () => {
     expect(DEFAULT_APP_SETTINGS.themeMode).toBe("system");
-    expect(DEFAULT_APP_SETTINGS.darkTheme).toBe("catppuccin-mocha");
+    expect(DEFAULT_APP_SETTINGS.darkTheme).toBe("dark");
     expect(resolveLightTheme("system", true)).toBe(true);
     expect(resolveLightTheme("system", false)).toBe(false);
   });

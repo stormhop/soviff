@@ -219,7 +219,7 @@ func (s *Scanner) SearchContext(ctx context.Context, query string) []Session {
 		if p.hidden || p.session.ID == "" || p.session.Cwd == "" {
 			continue
 		}
-		if t := titles[p.session.ID]; t != "" {
+		if t := titles[p.session.ID]; p.session.Agent == "codex" && t != "" {
 			p.session.Title = t
 		}
 		if search != nil {
@@ -246,42 +246,49 @@ func (s *Scanner) SearchContext(ctx context.Context, query string) []Session {
 	return out
 }
 
-func (s *Scanner) Preview(path string) (string, []Message, bool) {
-	for _, f := range s.files() {
-		if f.path != path {
-			continue
+func (s *Scanner) lookup(path string) (parsed, bool) {
+	s.mu.Lock()
+	entry, known := s.cache[path]
+	s.mu.Unlock()
+	if known {
+		if info, err := os.Stat(path); err == nil && entry.mod.Equal(info.ModTime()) && entry.size == info.Size() {
+			return entry.p, true
 		}
-		p, ok := s.parse(f.path, f.agent)
-		if !ok || p.hidden {
-			return "", nil, false
-		}
-		return p.first, p.recent, true
 	}
-	return "", nil, false
+	for _, f := range s.files() {
+		if f.path == path {
+			return s.parse(path, f.agent)
+		}
+	}
+	return parsed{}, false
+}
+
+func (s *Scanner) Preview(path string) (string, []Message, bool) {
+	p, ok := s.lookup(path)
+	if !ok || p.hidden {
+		return "", nil, false
+	}
+	return p.first, p.recent, true
 }
 
 func (s *Scanner) Load(path string) (Session, []Exchange, bool) {
-	for _, f := range s.files() {
-		if f.path != path {
-			continue
-		}
-		p, ok := s.parse(f.path, f.agent)
-		if !ok {
-			return Session{}, nil, false
-		}
-		if f.agent == "antigravity" {
-			summaries := s.antigravitySummaries()
-			applyAntigravitySummary(&p, summaries[p.session.ID])
-		}
-		if p.hidden {
-			return Session{}, nil, false
-		}
+	p, ok := s.lookup(path)
+	if !ok {
+		return Session{}, nil, false
+	}
+	if p.session.Agent == "antigravity" {
+		summaries := s.antigravitySummaries()
+		applyAntigravitySummary(&p, summaries[p.session.ID])
+	}
+	if p.hidden {
+		return Session{}, nil, false
+	}
+	if p.session.Agent == "codex" {
 		if t := codexTitles(filepath.Join(s.codexDir(), "session_index.jsonl"))[p.session.ID]; t != "" {
 			p.session.Title = t
 		}
-		return p.session, p.exchanges, true
 	}
-	return Session{}, nil, false
+	return p.session, p.exchanges, true
 }
 
 func (s *Scanner) Delete(path string, remove func(string) error) error {
@@ -315,7 +322,9 @@ func (s *Scanner) Delete(path string, remove func(string) error) error {
 			if f.agent == "claude" {
 				sibling := strings.TrimSuffix(f.path, ".jsonl")
 				if info, err := os.Stat(sibling); err == nil && info.IsDir() {
-					_ = remove(sibling)
+					if err := remove(sibling); err != nil {
+						return err
+					}
 				}
 			}
 		}

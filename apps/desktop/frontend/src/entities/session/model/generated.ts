@@ -111,6 +111,7 @@ export interface GlobalSettings {
   onboarding?: OnboardingProgress;
   pollClaudeUsage: boolean;
   hiddenStatusSegments: string[];
+  headerProviders: string[];
   usageDetailed: boolean;
   usageRemaining: boolean;
   promptCacheTimerEnabled: boolean;

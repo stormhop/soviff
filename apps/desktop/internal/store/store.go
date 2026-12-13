@@ -217,6 +217,9 @@ func initSchema(db *sql.DB) error {
 	if err := migrateChatPermissions(db); err != nil {
 		return err
 	}
+	if err := migrateChatTitles(db); err != nil {
+		return err
+	}
 	if err := initWorkspaceSchema(db); err != nil {
 		return err
 	}
@@ -605,8 +608,14 @@ func (s *Store) UpdateThread(id string, mutate func(t *model.Thread) error) (mod
 		if err != nil {
 			return nil, err
 		}
+		wasArchived := t.Archived
 		if err := mutate(&t); err != nil {
 			return nil, err
+		}
+		if wasArchived && !t.Archived && t.WorkspaceID == "" {
+			if err := restoreChatWorkspace(tx, &t); err != nil {
+				return nil, err
+			}
 		}
 		t.UpdatedAt = time.Now().UTC()
 		archived := 0
@@ -1824,7 +1833,7 @@ func (s *Store) RecoverRunningThreads() ([]model.Event, error) {
 			}
 			evs = append(evs, ev)
 		}
-		return evs, nil
+		return s.recoverApprovalActivity(tx, evs)
 	})
 }
 

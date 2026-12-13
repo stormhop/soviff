@@ -83,35 +83,47 @@ func (s *Store) ChangeActivity(action string, ids []string, workspace string) er
 		default:
 			return nil, errors.New("Unknown activity action")
 		}
-		rows, err := tx.Query(query+" RETURNING workspace_id", args...)
-		if err != nil {
-			return nil, err
-		}
-		touched := map[string]bool{}
-		for rows.Next() {
-			var id string
-			if e := rows.Scan(&id); e != nil {
-				rows.Close()
-				return nil, e
-			}
-			touched[id] = true
-		}
-		if err := rows.Close(); err != nil {
-			return nil, err
-		}
-		if rows.Err() != nil {
-			return nil, rows.Err()
-		}
-		if len(touched) == 0 {
-			return nil, nil
-		}
-		ev, err := s.catalogEvent(tx, "activity.updated", map[string]string{"action": action})
-		if err != nil {
-			return nil, err
-		}
-		return s.activityWorkspaceDots(tx, []model.Event{ev}, touched)
+		return s.updateActivity(tx, nil, action, query, args...)
 	})
 	return err
+}
+
+func (s *Store) updateActivity(tx *sql.Tx, events []model.Event, action, query string, args ...any) ([]model.Event, error) {
+	rows, err := tx.Query(query+" RETURNING workspace_id", args...)
+	if err != nil {
+		return nil, err
+	}
+	touched := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if e := rows.Scan(&id); e != nil {
+			rows.Close()
+			return nil, e
+		}
+		touched[id] = true
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if rows.Err() != nil {
+		return nil, rows.Err()
+	}
+	if len(touched) == 0 {
+		return events, nil
+	}
+	ev, err := s.catalogEvent(tx, "activity.updated", map[string]string{"action": action})
+	if err != nil {
+		return nil, err
+	}
+	return s.activityWorkspaceDots(tx, append(events, ev), touched)
+}
+
+func (s *Store) recoverApprovalActivity(tx *sql.Tx, events []model.Event) ([]model.Event, error) {
+	return s.updateActivity(tx, events, "recover", `UPDATE activity
+		SET resolved_at=a.resolved_at, read_at=a.resolved_at
+		FROM approvals a
+		WHERE activity.resolved_at='' AND activity.kind IN ('approval','question')
+		AND activity.id='approval:'||a.id AND a.status='resolved' AND a.resolved_at<>''`)
 }
 
 func (s *Store) activityEvents(tx *sql.Tx, events []model.Event) ([]model.Event, error) {
@@ -286,28 +298,58 @@ func (s *Store) activityWorkspaceDots(tx *sql.Tx, events []model.Event, touched 
 }
 
 type DashboardAgent struct {
-	Children     json.RawMessage `json:"children"`
-	ID           string          `json:"id"`
-	WorkspaceID  string          `json:"workspaceId"`
-	Title        string          `json:"title"`
-	Provider     string          `json:"provider"`
-	Model        string          `json:"model"`
-	Status       string          `json:"status"`
-	UpdatedAt    string          `json:"updatedAt"`
-	Preview      string          `json:"preview"`
-	ApprovalID   string          `json:"approvalId"`
-	ApprovalKind string          `json:"approvalKind"`
+	Children        json.RawMessage `json:"children"`
+	ID              string          `json:"id"`
+	WorkspaceID     string          `json:"workspaceId"`
+	Title           string          `json:"title"`
+	Provider        string          `json:"provider"`
+	Model           string          `json:"model"`
+	Status          string          `json:"status"`
+	UpdatedAt       string          `json:"updatedAt"`
+	StartedAt       string          `json:"startedAt,omitempty"`
+	Preview         string          `json:"preview"`
+	PreviewKind     string          `json:"previewKind,omitempty"`
+	ApprovalID      string          `json:"approvalId"`
+	ApprovalKind    string          `json:"approvalKind"`
+	ApprovalCommand string          `json:"approvalCommand,omitempty"`
 }
 
 func (s *Store) DashboardAgents() ([]DashboardAgent, error) {
-	rows, err := s.db.Query(`SELECT t.id,t.workspace_id,t.title,t.provider,t.model,t.status,t.updated_at,coalesce(a.summary,(SELECT substr(json_extract(i.payload_json,'$.text'),1,500) FROM items i WHERE i.thread_id=t.id AND i.kind IN ('assistant_message','user_message') ORDER BY i.rowid DESC LIMIT 1),''),coalesce(a.id,''),coalesce(a.kind,''),
- (SELECT json_group_array(json_object('id',id,'name',name,'status',status)) FROM (
- SELECT coalesce(c.key,i.id) id,
- coalesce(c.key,json_extract(i.payload_json,'$.name'),json_extract(i.payload_json,'$.tool'),json_extract(i.payload_json,'$.Tool'),'Agent') name,
- coalesce(json_extract(c.value,'$.status'),json_extract(c.value,'$.Status'),json_extract(i.payload_json,'$.status'),i.status) status,max(i.seq_order)
- FROM items i LEFT JOIN json_each(coalesce(json_extract(i.payload_json,'$.agentsStates'),json_extract(i.payload_json,'$.AgentsStates'))) c ON c.type='object'
- WHERE i.kind='subagent' AND i.turn_id=(SELECT id FROM turns WHERE thread_id=t.id ORDER BY turn_index DESC LIMIT 1)
- GROUP BY coalesce(c.key,i.id) UNION ALL SELECT d.id,ct.title,d.status,0 FROM orch_dispatches d JOIN orch_runs r ON r.id=d.runId JOIN threads ct ON ct.id=d.threadId WHERE r.coordinator=t.id)) FROM threads t JOIN workspaces w ON w.id=t.workspace_id LEFT JOIN approvals a ON a.id=(SELECT id FROM approvals WHERE thread_id=t.id AND status='pending' ORDER BY created_at LIMIT 1) WHERE t.archived=0 AND coalesce(w.is_archived,0)=0 ORDER BY t.updated_at DESC`)
+	rows, err := s.db.Query(`
+SELECT t.id,t.workspace_id,t.title,t.provider,t.model,t.status,t.updated_at,
+  coalesce(a.created_at,turn.started_at,''),
+  coalesce(a.summary,substr(coalesce(
+    json_extract(step.payload_json,'$.command'),json_extract(step.payload_json,'$.changes[0].path'),
+    json_extract(step.payload_json,'$.query'),json_extract(step.payload_json,'$.path'),
+    json_extract(step.payload_json,'$.message'),json_extract(step.payload_json,'$.tool'),
+    json_extract(step.payload_json,'$.name'),json_extract(step.payload_json,'$.title'),
+    json_extract(step.payload_json,'$.text')),1,500),''),
+  coalesce(step.kind,''),coalesce(a.id,''),coalesce(a.kind,''),coalesce(a.command,''),
+  (SELECT json_group_array(json_object('id',id,'name',name,'status',status,'threadId',threadId,'workspaceId',workspaceId)) FROM (
+    SELECT coalesce(c.key,i.id) id,
+      coalesce(c.key,json_extract(i.payload_json,'$.name'),json_extract(i.payload_json,'$.tool'),json_extract(i.payload_json,'$.Tool'),'Agent') name,
+      coalesce(json_extract(c.value,'$.status'),json_extract(c.value,'$.Status'),json_extract(i.payload_json,'$.status'),i.status) status,
+      '' threadId,'' workspaceId,max(i.seq_order)
+    FROM items i LEFT JOIN json_each(coalesce(json_extract(i.payload_json,'$.agentsStates'),json_extract(i.payload_json,'$.AgentsStates'))) c ON c.type='object'
+    WHERE i.kind='subagent' AND i.turn_id=turn.id GROUP BY coalesce(c.key,i.id)
+    UNION ALL
+    SELECT d.id,ct.title,d.status,ct.id,ct.workspace_id,0 FROM orch_dispatches d
+    JOIN orch_runs r ON r.id=d.runId JOIN threads ct ON ct.id=d.threadId WHERE r.coordinator=t.id))
+FROM threads t
+JOIN workspaces w ON w.id=t.workspace_id
+LEFT JOIN turns turn ON turn.id=(SELECT id FROM turns WHERE thread_id=t.id ORDER BY turn_index DESC LIMIT 1)
+LEFT JOIN approvals a ON a.id=(SELECT id FROM approvals WHERE thread_id=t.id AND status='pending' ORDER BY created_at LIMIT 1)
+LEFT JOIN items step ON step.id=CASE WHEN a.id IS NULL THEN coalesce(
+  CASE
+    WHEN t.status IN ('running','starting') THEN
+      (SELECT id FROM items WHERE turn_id=turn.id AND status='in_progress'
+       AND kind IN ('command','file_change','read','search','mcp_tool','web','subagent','plan') ORDER BY seq_order DESC LIMIT 1)
+    WHEN t.status IN ('failed','paused') THEN
+      (SELECT id FROM items WHERE turn_id=turn.id AND kind='error' ORDER BY seq_order DESC LIMIT 1)
+  END,
+  (SELECT id FROM items WHERE turn_id=turn.id AND kind IN ('assistant_message','user_message') ORDER BY seq_order DESC LIMIT 1)
+) END
+WHERE t.archived=0 AND coalesce(w.is_archived,0)=0 ORDER BY t.updated_at DESC,t.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +358,8 @@ func (s *Store) DashboardAgents() ([]DashboardAgent, error) {
 	for rows.Next() {
 		var a DashboardAgent
 		var children string
-		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.Title, &a.Provider, &a.Model, &a.Status, &a.UpdatedAt, &a.Preview, &a.ApprovalID, &a.ApprovalKind, &children); err != nil {
+		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.Title, &a.Provider, &a.Model, &a.Status, &a.UpdatedAt,
+			&a.StartedAt, &a.Preview, &a.PreviewKind, &a.ApprovalID, &a.ApprovalKind, &a.ApprovalCommand, &children); err != nil {
 			return nil, err
 		}
 		a.Children = json.RawMessage(children)

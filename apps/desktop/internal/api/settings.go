@@ -35,6 +35,16 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	if s.PromptCacheTtlMs != 3600000 {
 		s.PromptCacheTtlMs = 300000
 	}
+	headerProviders := make([]string, 0, 3)
+	for _, id := range s.HeaderProviders {
+		if id != "" && !slices.Contains(s.HiddenStatusSegments, id) && !slices.Contains(headerProviders, id) {
+			headerProviders = append(headerProviders, id)
+			if len(headerProviders) == 3 {
+				break
+			}
+		}
+	}
+	s.HeaderProviders = headerProviders
 	if s.DisabledAgents == nil {
 		s.DisabledAgents = def.DisabledAgents
 	}

@@ -10,6 +10,7 @@ export type AppSettings = {
   onboarding?: OnboardingProgress;
  hostedReview:{sources:Record<string,boolean>;draft:boolean;open:boolean;template:boolean;jiraCasing:string};
   hiddenStatusSegments: string[];
+  headerProviders: string[];
   usageDetailed: boolean;
   usageRemaining: boolean;
   pollClaudeUsage: boolean;
@@ -157,6 +158,7 @@ export type MCPServer = {
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   hiddenStatusSegments: [],
+  headerProviders: [],
   usageDetailed: false,
   usageRemaining: false,
   pollClaudeUsage: false,
@@ -208,7 +210,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   disabledAgents: [],
   chatWidth: "comfortable",
   sourceControlCompareAgainstUpstream: false,
-  generatedChatTitles: false,
+  generatedChatTitles: true,
   keepComputerAwake: "off",
   agentWorkspaceTrustEnabled: true,
   shortcutOverrides: {},
@@ -227,7 +229,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   testCommand: "",
   uiLanguage: "system",
   themeMode: "system",
-  darkTheme: "catppuccin-mocha",
+  darkTheme: "dark",
   frameMode: "csd",
   reviewLayout: "unified",
   gitFileDiffLayout: "unified",
@@ -278,7 +280,7 @@ export function resolveAppTheme(
   systemLight: boolean,
 ): AppTheme {
   if (resolveLightTheme(mode, systemLight)) return "light";
-  return darkTheme === "dark" ? "dark" : "catppuccin-mocha";
+  return darkTheme === "catppuccin-mocha" ? "catppuccin-mocha" : "dark";
 }
 
 type SettingsState = {
@@ -325,7 +327,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const run = pendingSave.then(async () => {
       try {
         const saved = await api<AppSettings>("settings/set", { patch });
-        if (("usageDetailed" in patch && !("usageDetailed" in saved)) ||
+        if (("headerProviders" in patch && !("headerProviders" in saved)) ||
+            ("usageDetailed" in patch && !("usageDetailed" in saved)) ||
             ("usageRemaining" in patch && !("usageRemaining" in saved))) {
           throw new Error(msg("Reopen Soviff to use the updated usage panel."));
         }
