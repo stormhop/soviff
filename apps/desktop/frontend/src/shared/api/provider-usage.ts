@@ -1,5 +1,12 @@
-import type { QueryClient } from "@tanstack/react-query";
+import { useQueries, type QueryClient } from "@tanstack/react-query";
+import { msg } from "../i18n/use-translate";
 import { api } from "./client";
+
+export const usageProviderNames: Record<string, string> = {
+  codex: "Codex",
+  claude: "Claude",
+  antigravity: "Antigravity",
+};
 
 export type UsageWindow = {
   label?: string;
@@ -10,6 +17,7 @@ export type UsageWindow = {
   windowDurationMins: number;
 };
 export type UsageData = {
+  accountWindows?: Record<string, UsageWindow[] | null>;
   updatedAt?: number;
   windows: UsageWindow[] | null;
   account: string;
@@ -23,6 +31,17 @@ export type UsageData = {
   };
   resetPending?: boolean;
 };
+
+export function useProviderUsage(ids: string[], enabled = true) {
+  return useQueries({
+    queries: ids.map((provider) => ({
+      queryKey: ["status-usage", provider],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        api<UsageData>("usage/read", { provider }, signal),
+      enabled,
+    })),
+  });
+}
 
 export async function redeemCodexUsageReset(
   client: QueryClient,
@@ -43,6 +62,17 @@ export async function redeemCodexUsageReset(
   } finally {
     await client.invalidateQueries({ queryKey: ["status-usage", "codex"], exact: true });
   }
+}
+
+export function formatUsageRefreshError(provider: string, error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  const message = error instanceof Error ? error.message : String(error);
+  if (code === "usage_timeout" || /context deadline exceeded/i.test(message)) {
+    return msg("{{provider}} did not respond in time. Try refreshing again.", {
+      provider: usageProviderNames[provider] ?? provider,
+    });
+  }
+  return message;
 }
 
 export function refreshProviderUsage(client: QueryClient, provider: string) {

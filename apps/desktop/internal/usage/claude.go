@@ -82,8 +82,10 @@ type claudeOAuthResponse struct {
 	ExtraUsage    *claudeOAuthExtraUsage `json:"extra_usage"`
 }
 
+var claudeOAuthTimeout = 20 * time.Second
+
 func ClaudeOAuth(ctx context.Context, dir string) ([]Window, error) {
-	ctx, cancel := context.WithTimeout(ctx, 7*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, claudeOAuthTimeout)
 	defer cancel()
 	token, plan, err := readClaudeOAuthToken(ctx, dir)
 	if err != nil {
@@ -96,7 +98,7 @@ func ClaudeOAuth(ctx context.Context, dir string) ([]Window, error) {
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("User-Agent", "claude-code/2.1.0")
 	req.Header.Set("anthropic-beta", "oauth-2025-04-20")
-	client := http.Client{Timeout: 7 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := http.Client{Timeout: claudeOAuthTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
