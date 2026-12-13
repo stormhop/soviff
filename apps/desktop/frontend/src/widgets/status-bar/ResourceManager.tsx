@@ -69,8 +69,8 @@ type Order = "name" | "cpu" | "rss";
 type ResourceGroup = Metrics & { id: string; name: string; rows: Process[] };
 
 const owners = [
-  { get label() { return msg("Soviff"); }, color: "bg-blue-500 dark:bg-blue-400" },
-  { get label() { return msg("Agents"); }, color: "bg-teal-500 dark:bg-teal-400" },
+  { get label() { return msg("Soviff"); }, color: "bg-agent-working" },
+  { get label() { return msg("Agents"); }, color: "bg-primary" },
   { get label() { return msg("Other terminals"); }, color: "bg-foreground/45" },
 ];
 const columns: { key: Order; label: string }[] = [
@@ -372,7 +372,7 @@ export function ResourceManager() {
             >
               <MemoryStick className="size-3" />
               <Terminal className="size-3" />
-              <span className="text-[11px] tabular-nums">{terminalCount}</span>
+              <span className="text-2xs tabular-nums">{terminalCount}</span>
               {resources.error && (
                 <CircleAlert className="size-3 text-status-warning-text" />
               )}
@@ -555,7 +555,7 @@ export function ResourceManager() {
                                     />
                                   ) : (
                                     <span
-                                      className={`mx-[3px] size-1.5 shrink-0 rounded-full ${row.kind === "Terminal" ? "bg-green-300" : "bg-muted-foreground"}`}
+                                      className={`mx-[3px] size-1.5 shrink-0 rounded-full ${row.kind === "Terminal" ? "bg-status-success" : "bg-muted-foreground"}`}
                                       aria-hidden
                                     />
                                   )}

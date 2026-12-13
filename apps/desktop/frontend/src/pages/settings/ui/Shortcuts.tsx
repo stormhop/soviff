@@ -78,7 +78,7 @@ export function Shortcuts() {
         segmented
         onSave={(terminalShortcutPolicy) => update({ terminalShortcutPolicy })}
       />
-      <div className="mt-6 grid items-start gap-6 xl:grid-cols-[16rem_minmax(0,1fr)]">
+      <div className="shortcut-layout">
         <aside id="search-command-or-keys" className="flex flex-col gap-5">
           <div className="space-y-2">
             <label htmlFor="shortcut-filter-search" className="text-xs font-medium">{msg("Find shortcuts")}</label>
@@ -88,10 +88,10 @@ export function Shortcuts() {
             </div>
           </div>
           <nav aria-label={msg("Shortcut status filters")} className="space-y-2">
-            <p className="text-[11px] font-semibold tracking-[0.05em] text-muted-foreground uppercase">{msg("Status")}</p>
+            <p className="text-2xs font-semibold tracking-[0.05em] text-muted-foreground uppercase">{msg("Status")}</p>
             <div className="grid gap-1">{Object.entries(filters).map(([name, matches]) =>
               <button type="button" key={name} aria-pressed={filter === name} className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs ${filter === name ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`} onClick={() => select(name)}>
-                {msg(name)}<span className="text-[11px] tabular-nums opacity-80">{commands.filter(matches).length}</span>
+                {msg(name)}<span className="text-2xs tabular-nums opacity-80">{commands.filter(matches).length}</span>
               </button>)}</div>
           </nav>
         </aside>
@@ -99,6 +99,7 @@ export function Shortcuts() {
         {visible.map((c) => (
           <SettingRow
             key={c.id}
+            anchor={"shortcut-" + c.id}
             name={c.title}
             detail={conflicts.has(c.id) ? msg("Conflicting shortcut") : undefined}
           >
@@ -110,7 +111,10 @@ export function Shortcuts() {
             ))}
             <Button variant="ghost" size={record === c.id ? "sm" : "icon-xs"}
               aria-label={msg("Record shortcut for {{v0}}", { v0: c.title })}
-              onClick={() => setRecord(c.id)}
+              onClick={(event) => {
+                event.currentTarget.focus();
+                setRecord(c.id);
+              }}
               onBlur={() => setRecord("")}
               onKeyDown={(e) => {
                 if (record !== c.id) return;
@@ -122,7 +126,7 @@ export function Shortcuts() {
                 }
                 if (["Meta", "Control", "Shift", "Alt"].includes(e.key)) return;
                 const chord = [
-                  ...(e.metaKey || e.ctrlKey ? ["mod"] : []),
+                  ...(e.metaKey ? ["mod"] : e.ctrlKey ? ["ctrl"] : []),
                   ...(e.shiftKey ? ["shift"] : []),
                   ...(e.altKey ? ["alt"] : []),
                   e.key.toLowerCase(),

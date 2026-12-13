@@ -14,13 +14,13 @@ function writeStorage(key: string, value: string) {
   } catch {}
 }
 
+const wideWorkspace = typeof window !== "undefined" && window.matchMedia
+  ? window.matchMedia("(min-width: 1080px)")
+  : null;
+
 function readInitialDockOpen(): boolean {
   const stored = readStorage("split-diff-open");
-  if (stored !== null) return stored === "true";
-  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-    return window.matchMedia("(min-width: 1180px)").matches;
-  }
-  return true;
+  return stored === null ? wideWorkspace?.matches ?? true : stored === "true";
 }
 
 const compactReview = typeof window !== "undefined" && window.matchMedia
@@ -44,6 +44,8 @@ type WorkspaceState = {
   sourceBranch: string;
   sidebarOpen: boolean;
   sidebarWidth: number;
+  statusBar: "hidden" | "popup" | "pinned";
+  setStatusBar: (mode: WorkspaceState["statusBar"]) => void;
   workspaceBoardOpen: boolean;
   dockOpen: boolean;
   dockWidth: number;
@@ -96,10 +98,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   taskSourceRepo: "",
   sourceBranch: "",
   sidebarOpen: readStorage("hk-sidebar") !== "false",
-  sidebarWidth: Number(readStorage("hk-sidebar-w")) || 280,
+  sidebarWidth: Number(readStorage("hk-sidebar-w")) || 272,
+  statusBar: readStorage("hk-status-pinned") === "true" ? "pinned" : "hidden",
+  setStatusBar: (statusBar) => {
+    if (statusBar !== "popup") writeStorage("hk-status-pinned", String(statusBar === "pinned"));
+    set({ statusBar });
+  },
   workspaceBoardOpen: false,
   dockOpen: readInitialDockOpen(),
-  dockWidth: Number(readStorage("hk-dock-w")) || 350,
+  dockWidth: Number(readStorage("hk-dock-w")) || 286,
   treeWidth: Number(readStorage("hk-tree-w")) || 280,
   commitOpen: readCommitPanel(),
   turnDiffSummaryHidden: readStorage("hk-hide-turn-diff") === "true",
@@ -179,6 +186,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
 compactReview?.addEventListener("change", () => {
   useWorkspaceStore.setState({ commitOpen: readCommitPanel() });
+});
+
+wideWorkspace?.addEventListener("change", (event) => {
+  if (readStorage("split-diff-open") === null) useWorkspaceStore.setState({ dockOpen: event.matches });
 });
 
 export function selectProjects(state: Pick<WorkspaceState, "activeRepo" | "recent">): string[] {

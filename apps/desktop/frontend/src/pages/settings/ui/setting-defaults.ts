@@ -1,0 +1,161 @@
+import {
+  DEFAULT_APP_SETTINGS,
+  type AppSettings,
+} from "../../../entities/settings/model/settings-store";
+
+type EditableKey = {
+  [K in keyof AppSettings]-?: NonNullable<AppSettings[K]> extends
+    string | number | boolean
+    ? K
+    : never;
+}[keyof AppSettings];
+
+export const settingLabels = {
+  editorPreviewTabsEnabled: "Preview tabs",
+  ctrlTabOrderMode: "Cycle tabs in",
+  uiLanguage: "Interface language",
+  defaultEditor: "Open files in",
+  confirmClosePinnedTab: "Confirm closing pinned tabs",
+  askBeforeClosingRunningTerminals: "Ask before closing running terminals",
+  agentDashboard: "Agent dashboard",
+  editorAutoSave: "Auto save files",
+  editorAutoSaveDelayMs: "Auto save delay (ms)",
+  editorFinalNewline: "Insert final newline",
+  editorFont: "Editor font family",
+  codeFontSize: "Code font size",
+  editorWordWrap: "Editor word wrap",
+  editorMinimap: "Editor minimap",
+  wrapLines: "Wrap long lines",
+  diffShowWhitespace: "Show whitespace in diffs",
+  collapseUnchanged: "Collapse unchanged regions",
+  markdownView: "Default Markdown view",
+  editorSpellcheck: "Markdown spellcheck",
+  chatWidth: "Chat width",
+  generatedChatTitles: "Generated chat titles",
+  chatQueueFollowups: "Queue follow-ups",
+  chatSendWithModifier: "Send with Command or Ctrl + Enter",
+  chatAutoContinue: "Continue when a usage limit resets",
+  skipCodexResetConfirmation: "Skip Codex reset confirmation",
+  terminalShell: "Default shell",
+  terminalShellArgs: "Shell arguments",
+  terminalLimit: "Running terminal limit",
+  terminalScrollback: "Scrollback rows",
+  terminalTheme: "Theme mode",
+  terminalDarkTheme: "Dark theme",
+  terminalLightTheme: "Light theme",
+  terminalDarkColors: "Dark color overrides",
+  terminalLightColors: "Light color overrides",
+  terminalFont: "Font family",
+  terminalSize: "Font size",
+  terminalWeight: "Font weight",
+  terminalLineHeight: "Line height",
+  terminalLigatures: "Ligatures",
+  terminalCursor: "Cursor shape",
+  terminalBlink: "Blink cursor",
+  terminalCursorOpacity: "Cursor opacity",
+  terminalGPU: "GPU acceleration",
+  terminalBoldBright: "Draw bold text in bright colors",
+  terminalMinimumContrast: "Minimum contrast ratio",
+  terminalInlineImages: "Inline images",
+  terminalInactiveOpacity: "Inactive pane opacity",
+  terminalOptionAlt: "Option as Alt",
+  terminalCopySelect: "Copy on select",
+  terminalRightPaste: "Right-click paste",
+  terminalFocusMouse: "Focus follows mouse",
+  terminalClipboard: "OSC 52 clipboard",
+  chatLinkClickBehavior: "Plain click",
+  terminalMiddleClickBehavior: "Middle click",
+  browserZoom: "Default zoom",
+  browserLabels: "Localhost worktree labels",
+  browserRouting: "Link routing",
+  orchestrationEnabled: "Agent orchestration",
+  maximumParallelWorkers: "Maximum parallel workers",
+  nestedWorkerMaxDepth: "Maximum nested worker depth",
+  orchestrationAutoCloseWorkers: "Auto-close finished workers",
+  workersInheritPermissions: "Workers inherit permissions",
+  coordinatorApprovals: "Let coordinators approve worker permission prompts",
+  workspaceDirectory: "Workspace directory",
+  defaultWorktreeName: "Default new-worktree name",
+  autoCleanup: "Automatically delete merged workspaces",
+  cleanupInactiveDays: "Inactive for days",
+  deleteWorkspaceChats: "Delete chats with deleted workspaces",
+  alwaysForceDelete: "Always force delete",
+  branchPrefix: "Branch prefix",
+  pushAfter: "Push after commit",
+  commitMessageRecipe: "Commit message recipe",
+  sourceControlCompareAgainstUpstream: "Compare against the upstream branch",
+  collapseViewed: "Mark file viewed collapses it",
+  notifyApproval: "Agent needs input",
+  notifyDone: "Agent task complete",
+  notifyBell: "Terminal bell",
+  notifyChecks: "PR check failures",
+  suppressWhileFocused: "Suppress while focused",
+  notificationsEnabled: "Enable notifications",
+  notificationSound: "Notification sound",
+  notificationVolume: "Notification volume",
+  agentPermissionDefault: "Agent permissions",
+  checkAgentCliUpdates: "Check for agent CLI updates",
+  agentWorkspaceTrustEnabled: "Trust the folder when Soviff starts an agent",
+  keepComputerAwake: "Keep computer awake",
+  retry: "Retry transient errors",
+  promptCacheTimerEnabled: "Cache timer",
+  promptCacheTtlMs: "Timer duration",
+  pollClaudeUsage: "Poll Claude usage",
+  shareCodexHistory: "Share Codex history across accounts",
+  gitFileDiffLayout: "Default diff view",
+  usageDetailed: "Usage detail",
+  usageRemaining: "Usage format",
+  terminalShortcutPolicy: "Shortcuts in terminal",
+} satisfies Partial<Record<EditableKey, string>>;
+
+export const statusSegments = {
+  codex: "Codex usage",
+  claude: "Claude usage",
+  antigravity: "Antigravity usage",
+  activity: "Agent activity",
+  ports: "Ports",
+  resources: "Resource Manager",
+  awake: "Keep awake",
+  blame: "Git blame",
+  "cli-updates": "CLI updates",
+};
+
+const keys = new Map(
+  Object.entries(settingLabels).map(([key, label]) => [
+    label,
+    key as EditableKey,
+  ]),
+);
+const segments = new Map(
+  Object.entries(statusSegments).map(([key, label]) => [label, key]),
+);
+
+export function defaultValue(name: string) {
+  if (name === "Header providers") return "";
+  if (segments.has(name)) return true;
+  if (name === "Usage detail") return "compact";
+  if (name === "Usage format") return "used";
+  if (name === "Refresh local base") return false;
+  const key = keys.get(name);
+  if (!key) return undefined;
+  return DEFAULT_APP_SETTINGS[key] ?? "";
+}
+
+export function changedNames(settings: AppSettings) {
+  const changed = new Set<string>();
+  if (settings.headerProviders?.length) changed.add("Header providers");
+  for (const [label, key] of keys) {
+    if ((settings[key] ?? "") !== (DEFAULT_APP_SETTINGS[key] ?? ""))
+      changed.add(label);
+  }
+  for (const [label, id] of segments) {
+    if (settings.hiddenStatusSegments?.includes(id)) changed.add(label);
+  }
+  if (
+    settings.themeMode !== DEFAULT_APP_SETTINGS.themeMode ||
+    settings.darkTheme !== DEFAULT_APP_SETTINGS.darkTheme
+  )
+    changed.add("Theme");
+  if (settings.keepLocalMainUpToDate) changed.add("Refresh local base");
+  return changed;
+}

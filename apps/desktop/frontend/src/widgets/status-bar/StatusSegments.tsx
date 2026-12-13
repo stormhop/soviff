@@ -85,7 +85,7 @@ function Awake() {
             <DropdownMenuRadioItem key={value} value={value} className="py-1.5">
               <span className="flex flex-col">
                 <span>{label}</span>
-                <span className="text-[11px] font-normal text-muted-foreground">{description}</span>
+                <span className="text-2xs font-normal text-muted-foreground">{description}</span>
               </span>
             </DropdownMenuRadioItem>
           ))}
@@ -115,7 +115,7 @@ function Blame() {
       <TooltipTrigger asChild>
         <span className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-muted-foreground">
           <GitCommitHorizontal className="size-3 shrink-0" />
-          <span className="max-w-64 truncate text-[11px] font-medium">{q.data}</span>
+          <span className="max-w-64 truncate text-2xs font-medium">{q.data}</span>
         </span>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={6}>{msg("Git blame · ")}{q.data}</TooltipContent>

@@ -5,7 +5,7 @@ import {
   ExternalLink,
   Loader2,
   Plus,
-  RefreshCw,
+  LogIn,
 } from "lucide-react";
 import { useAccountLogin } from "../../../entities/provider/model/use-account-login";
 import { api } from "../../../shared/api/client";
@@ -39,7 +39,7 @@ export function AccountLoginButton({
   return (
     <div className="inline-flex items-stretch">
       <Button
-        variant={add ? "outline" : "ghost-muted"}
+        variant={add ? "default" : "ghost-muted"}
         size={add ? "xs" : "icon-xs"}
         title={add ? undefined : msg("Sign in again")}
         aria-label={add ? undefined : msg("Sign in again")}
@@ -52,7 +52,7 @@ export function AccountLoginButton({
         ) : add ? (
           <Plus />
         ) : (
-          <RefreshCw />
+          <LogIn />
         )}
         {add && msg("Add account")}
       </Button>
@@ -61,7 +61,7 @@ export function AccountLoginButton({
           <DropdownMenuTrigger asChild>
             <Button
               size="icon-xs"
-              variant={add ? "outline" : "ghost-muted"}
+              variant={add ? "default" : "ghost-muted"}
               className="rounded-l-none border-l-0"
               disabled={busy}
               aria-label={msg("Sign-in options")}
@@ -148,7 +148,7 @@ export function AccountLoginNotice({
               )}
           </p>
           <div className="flex items-center gap-2">
-            <span className="min-w-0 flex-1 select-all truncate rounded bg-muted px-1.5 py-1 font-mono text-[11px]">
+            <span className="min-w-0 flex-1 select-all truncate rounded bg-muted px-1.5 py-1 font-mono text-2xs">
               {link}
             </span>
             <Button variant="outline" size="xs" onClick={() => void copy(link)}>

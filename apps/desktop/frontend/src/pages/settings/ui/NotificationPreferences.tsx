@@ -85,7 +85,7 @@ export function NotificationPreferences() {
             s.notificationSound === "System Default" ||
             s.notificationSound === "Silent"
           }
-          number={{ min: 0, max: 100 }}
+          number={{ min: 0, max: 100, unit: "%" }}
           onSave={(v) => update({ notificationVolume: Number(v) })}
         />
         <SettingRow name="Send test notification">

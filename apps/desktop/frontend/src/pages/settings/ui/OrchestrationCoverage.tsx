@@ -1,7 +1,8 @@
+import { RefreshButton } from "@/components/ui/refresh-icon";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Download, RefreshCw, Workflow } from "lucide-react";
+import { Check, Copy, Download, Workflow } from "lucide-react";
 import { api } from "../../../shared/api/client";
 import { copyText } from "../../../shared/lib/clipboard";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
@@ -84,17 +85,13 @@ export function OrchestrationCoverage({ children }: { children: ReactNode }) {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Button
+              <RefreshButton
                 size="icon-sm"
                 variant="ghost"
                 aria-label={msg("Refresh agent coverage")}
-                disabled={coverage.isFetching}
-                onClick={() => void coverage.refetch()}
-              >
-                <RefreshCw
-                  className={coverage.isFetching ? "animate-spin" : undefined}
-                />
-              </Button>
+                pending={coverage.isFetching}
+                onRefresh={() => coverage.refetch()}
+              />
               {installed ? (
                 <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                   <Check className="size-4" />{msg(" Installed")}</span>
@@ -125,7 +122,7 @@ export function OrchestrationCoverage({ children }: { children: ReactNode }) {
               >
                 <AgentIcon agent={id} className="size-3.5" />
                 {name} ·{" "}
-                {coverage.data?.[id] ??
+                {(coverage.data?.[id] && msg(coverage.data[id])) ||
                   (coverage.isError ? msg("Unavailable") : msg("Checking…"))}
               </span>
             ))}

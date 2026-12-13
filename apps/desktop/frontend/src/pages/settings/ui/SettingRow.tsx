@@ -13,9 +13,19 @@ import {
   SelectItem,
 } from "../../../shared/ui/select";
 import { api } from "../../../shared/api/client";
+import { Minus, Plus, RotateCcw } from "lucide-react";
+import { Hint } from "../../../shared/ui/Hint";
+import { defaultValue } from "./setting-defaults";
 import { rowId } from "./settings-navigation";
 
 export const descriptions: Record<string, string> = {
+  "Header providers": "Choose up to three. The first stays visible in narrow windows. Clear the selection to switch back to automatic.",
+  "Usage detail": "Detailed shows periods in the header and reset times in the pinned bar when space allows.",
+  "Agent activity": "Shown when agents are working or waiting for approval.",
+  "Ports": "Shows the port count for the current workspace.",
+  "Keep awake": "Show the sleep control. Hiding it does not change the sleep setting.",
+  "Git blame": "Shows the last commit for the current line in the editor.",
+  "CLI updates": "Shown when update checks are enabled and updates are available.",
   "Link routing":
     "Choose where chat and terminal links to localhost open. External sites open in your system browser.",
   "Search command or keys":
@@ -65,9 +75,10 @@ type Props = {
   path?: boolean;
   multiline?: boolean;
   disabled?: boolean;
-  number?: { min: number; max: number; step?: number };
+  number?: { min: number; max: number; step?: number; unit?: string };
   placeholder?: string;
   anchor?: string;
+  resetValue?: string;
   commitOnChange?: boolean;
   onSave?: (value: string) => Promise<unknown>;
 };
@@ -85,35 +96,58 @@ export function SettingRow({
   number,
   placeholder,
   anchor,
+  resetValue,
   commitOnChange,
   onSave,
 }: Props) {
+  const initial = resetValue ?? defaultValue(name);
   const controlId = useId();
   const descriptionId = controlId + "-detail";
   const [draft, setDraft] = useState(String(value));
   const [error, setError] = useState("");
   useEffect(() => setDraft(String(value)), [value]);
+  const numericDraft = draft.trim() ? Number(draft.replace(",", ".")) : NaN;
+  function adjust(direction: number) {
+    if (!number || disabled) return;
+    const { min, max, step = 1 } = number;
+    const base = Number.isFinite(numericDraft) ? numericDraft : Number(value);
+    const ticks = Math.round((base - min) / step) + direction;
+    const next = String(
+      Math.max(min, Math.min(max, Number((min + ticks * step).toFixed(8)))),
+    );
+    setDraft(next);
+    void save(next);
+  }
   async function save(next: string) {
     try {
       if (number) {
-        const numeric = Number(next);
+        const numeric = Number(next.replace(",", "."));
+        const steps = (numeric - number.min) / (number.step ?? 1);
         if (
-          !next.trim() ||
+          !/^(?:\d+[.,]?|\d*[.,]\d+)$/.test(next.trim()) ||
           !Number.isFinite(numeric) ||
           numeric < number.min ||
-          numeric > number.max ||
-          ((number.step ?? 1) === 1 && !Number.isInteger(numeric))
+          numeric > number.max
         ) {
           throw new Error(
-            msg("Enter a value between {{v0}} and {{v1}}", { v0: number.min, v1: number.max }),
+            msg("Enter a value between {{v0}} and {{v1}}", {
+              v0: number.min,
+              v1: number.max,
+            }),
           );
         }
+        if (Math.abs(steps - Math.round(steps)) > 1e-8)
+          throw new Error(
+            msg("Use increments of {{step}}", { step: number.step ?? 1 }),
+          );
+        next = String(numeric);
+        setDraft(next);
       }
       if ((await onSave?.(next)) === false)
         throw new Error(msg("Could not save setting"));
       setError("");
     } catch (e) {
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e));
     }
   }
   const input = {
@@ -121,6 +155,7 @@ export function SettingRow({
     id: controlId,
     "aria-describedby": detail ? descriptionId : undefined,
     "aria-invalid": Boolean(error),
+    "data-settings-draft": draft !== String(value),
     value: draft,
     placeholder,
     disabled,
@@ -129,7 +164,23 @@ export function SettingRow({
     ) => {
       const next = event.target.value;
       setDraft(next);
+      setError("");
       if (commitOnChange) void save(next);
+    },
+    onKeyDown: (
+      event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>,
+    ) => {
+      if (event.nativeEvent.isComposing) return;
+      if (number && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+        event.preventDefault();
+        adjust(event.key === "ArrowUp" ? 1 : -1);
+      }
+      if (event.key === "Escape" && draft !== String(value)) {
+        event.preventDefault();
+        setDraft(String(value));
+        setError("");
+      }
+      if (!multiline && event.key === "Enter") event.currentTarget.blur();
     },
     onBlur: () => {
       if (!commitOnChange && draft !== String(value)) void save(draft);
@@ -159,6 +210,22 @@ export function SettingRow({
           )}
         </div>
         <div className="settings-row-control empty:hidden flex max-w-full flex-wrap items-center gap-2">
+          {initial !== undefined &&
+            onSave &&
+            String(initial) !== String(value) && (
+              <Hint label={msg("Reset {{name}}", { name: msg(name) })}>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  className="settings-reset"
+                  aria-label={msg("Reset {{name}}", { name: msg(name) })}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => void save(String(initial))}
+                >
+                  <RotateCcw className="size-3.5" />
+                </Button>
+              </Hint>
+            )}
           {children ??
             (typeof value === "boolean" ? (
               <Switch
@@ -210,22 +277,50 @@ export function SettingRow({
               <>
                 {multiline ? (
                   <Textarea {...input} variant="code" />
-                ) : (
-                  <Input
-                    {...input}
-                    density="row"
-                    type={number ? "number" : "text"}
-                    {...number}
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape" && draft !== String(value)) {
-                        e.preventDefault();
-                        setDraft(String(value));
-                        setError("");
+                ) : number ? (
+                  <div className="settings-stepper" data-disabled={!!disabled}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={msg("Decrease {{name}}", { name: msg(name) })}
+                      disabled={disabled || numericDraft <= number.min}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => adjust(-1)}
+                    >
+                      <Minus />
+                    </Button>
+                    <Input
+                      {...input}
+                      className="min-w-0 text-center tabular-nums"
+                      density="row"
+                      surface="embedded"
+                      inputMode={number.step ? "decimal" : "numeric"}
+                      role="spinbutton"
+                      aria-valuemin={number.min}
+                      aria-valuemax={number.max}
+                      aria-valuenow={
+                        Number.isFinite(numericDraft) ? numericDraft : undefined
                       }
-                      if (e.key === "Enter" && !e.nativeEvent.isComposing)
-                        e.currentTarget.blur();
-                    }}
-                  />
+                      aria-valuetext={
+                        number.unit ? draft + " " + number.unit : undefined
+                      }
+                    />
+                    {number.unit && <span aria-hidden>{number.unit}</span>}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={msg("Increase {{name}}", { name: msg(name) })}
+                      disabled={disabled || numericDraft >= number.max}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => adjust(1)}
+                    >
+                      <Plus />
+                    </Button>
+                  </div>
+                ) : (
+                  <Input {...input} density="row" />
                 )}
                 {path && (
                   <Button
@@ -237,7 +332,7 @@ export function SettingRow({
                         const folder = await api<string>("pick");
                         if (folder) await save(folder);
                       } catch (e) {
-                        setError(String(e));
+                        setError(e instanceof Error ? e.message : String(e));
                       }
                     }}
                   >
