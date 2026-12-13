@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 	"github.com/stormhop/soviff/apps/desktop/internal/pty"
@@ -227,6 +228,39 @@ func (h *Harness) cacheLimits(key string, windows []usage.Window) {
 	}
 }
 
+var (
+	antigravityUsageTimeout  = 30 * time.Second
+	codexLiveUsageTimeout    = 5 * time.Second
+	codexProbeUsageTimeout   = 25 * time.Second
+	codexResetCreditsTimeout = 6 * time.Second
+)
+
+func usageProviderDisplayName(kind string) string {
+	switch kind {
+	case "codex":
+		return "Codex"
+	case "claude":
+		return "Claude"
+	case "antigravity":
+		return "Antigravity"
+	default:
+		return kind
+	}
+}
+
+func usageRefreshError(kind string, parentCtx context.Context, err error) error {
+	if err == nil {
+		return nil
+	}
+	if parentCtx != nil && parentCtx.Err() != nil {
+		return parentCtx.Err()
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return withErrorCode("usage_timeout", fmt.Errorf("%s usage refresh timed out", usageProviderDisplayName(kind)))
+	}
+	return err
+}
+
 func (h *Harness) refreshAntigravityUsage(ctx context.Context, force bool) error {
 	h.antigravityUsageMu.Lock()
 	defer h.antigravityUsageMu.Unlock()
@@ -253,9 +287,9 @@ func (h *Harness) refreshAntigravityUsage(ctx context.Context, force bool) error
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	cmdCtx, cancel := context.WithTimeout(ctx, antigravityUsageTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, path, "usage", "--json")
+	cmd := exec.CommandContext(cmdCtx, path, "usage", "--json")
 	cmd.Env, _, err = c.Environment(h.store.Dir, "antigravity", h.providerCLIEnvironment(p, path))
 	if err != nil {
 		return err
@@ -265,8 +299,8 @@ func (h *Harness) refreshAntigravityUsage(ctx context.Context, force bool) error
 	diagnostics := limitedBuffer{limit: 64 * 1024}
 	cmd.Stdout, cmd.Stderr = &output, &diagnostics
 	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
+		if cmdCtx.Err() != nil {
+			return usageRefreshError("antigravity", ctx, cmdCtx.Err())
 		}
 		detail := strings.ToLower(diagnostics.data.String() + "\n" + output.data.String())
 		if strings.Contains(detail, "sign in") || strings.Contains(detail, "authentication required") {
@@ -310,19 +344,21 @@ func (a *API) readUsage(ctx context.Context, r Request) (any, error) {
 		}
 	}
 	if refresh && r.Provider == "codex" {
-		probeCtx, cancel := context.WithTimeout(ctx, 7*time.Second)
 		path, env, cliErr := h.codexUsageCLI(c)
-		raw, found, err := h.pool.ReadLimits(probeCtx, c.Active["codex"])
-		if !found {
+		liveCtx, liveCancel := context.WithTimeout(ctx, codexLiveUsageTimeout)
+		raw, found, err := h.pool.ReadLimits(liveCtx, c.Active["codex"])
+		liveCancel()
+		if !found || (err != nil && ctx.Err() == nil && !strings.Contains(err.Error(), "authentication required")) {
 			if cliErr == nil {
+				probeCtx, probeCancel := context.WithTimeout(ctx, codexProbeUsageTimeout)
 				raw, err = provider.ProbeCodex(probeCtx, path, env)
-			} else {
+				probeCancel()
+			} else if !found {
 				err = cliErr
 			}
 		}
-		cancel()
 		if err == nil {
-			creditCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+			creditCtx, cancel := context.WithTimeout(ctx, codexResetCreditsTimeout)
 			credits := provider.ReadCodexResetCredits(creditCtx, env, raw)
 			cancel()
 			if h.limits.PutCodex(key, raw, credits) {
@@ -332,7 +368,7 @@ func (a *API) readUsage(ctx context.Context, r Request) (any, error) {
 			if strings.Contains(err.Error(), "authentication required") && h.limits.PutCodex(key, nil, nil) {
 				h.publishLimits(key)
 			}
-			return nil, err
+			return nil, usageRefreshError("codex", ctx, err)
 		}
 	}
 	if r.Provider == "claude" && refresh && (r.Action == "refresh" || h.currentAppSettings().PollClaudeUsage) {
@@ -345,7 +381,7 @@ func (a *API) readUsage(ctx context.Context, r Request) (any, error) {
 		}
 		windows, err := usage.ClaudeOAuth(ctx, dir)
 		if err != nil {
-			return nil, err
+			return nil, usageRefreshError("claude", ctx, err)
 		}
 		h.cacheLimits(key, windows)
 	}
@@ -365,7 +401,13 @@ func (h *Harness) usageSnapshot(kind string, c accounts.Catalog) map[string]any 
 	if len(windows) > 0 {
 		plan = windows[0].Plan
 	}
-	result := map[string]any{"windows": windows, "updatedAt": updatedAt, "plan": plan, "account": c.Active[kind], "accounts": c.Accounts}
+	accountWindows := map[string][]usage.Window{"": h.limits.Get(kind + ":")}
+	for _, account := range c.Accounts {
+		if account.Provider == kind {
+			accountWindows[account.ID] = h.limits.Get(kind + ":" + account.ID)
+		}
+	}
+	result := map[string]any{"accountWindows": accountWindows, "windows": windows, "updatedAt": updatedAt, "plan": plan, "account": c.Active[kind], "accounts": c.Accounts}
 	if signInRequired {
 		result["signInRequired"] = true
 	}
