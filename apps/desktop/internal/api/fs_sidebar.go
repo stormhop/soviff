@@ -432,6 +432,7 @@ func searchFiles(ctx context.Context, root, dir, query string, opts fileSearchOp
 }
 
 type sessionPreview struct {
+	Files       []store.ChatPreviewFile    `json:"files,omitempty"`
 	FirstPrompt string                     `json:"firstPrompt"`
 	Messages    []store.ChatPreviewMessage `json:"messages"`
 }
@@ -444,7 +445,17 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 	if route == "sessions/rebuild" {
 		return true, db.RebuildChatSearch()
 	}
-	w, err := a.Harness.availableWorkspace(r.WorkspaceID)
+	var w model.Workspace
+	var err error
+	switch route {
+	case "sessions/search", "sessions/agents":
+		if r.Action != "all" {
+			w, err = db.Workspace(r.WorkspaceID)
+		}
+	case "sessions/scan", "sessions/preview", "sessions/transcript", "sessions/original-workspace", "sessions/delete":
+	default:
+		w, err = a.Harness.availableWorkspace(r.WorkspaceID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -480,7 +491,11 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 			if err != nil {
 				return nil, err
 			}
-			return sessionPreview{FirstPrompt: first, Messages: messages}, nil
+			files, err := db.ChatPreviewFiles(r.ID)
+			if err != nil {
+				return nil, err
+			}
+			return sessionPreview{FirstPrompt: first, Messages: messages, Files: files}, nil
 		}
 		scanner, err := a.sessionScanner()
 		if err != nil {
@@ -502,7 +517,17 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 	}
 	readMessages := route == "sessions/transcript"
 	if readMessages && r.ID != "" {
+		if r.Action == "latest" {
+			return db.ChatMessagesLatest(r.ID, r.Offset)
+		}
 		return db.ChatMessages(r.ID, r.Offset, false)
+	}
+	if route == "sessions/original-workspace" && r.ID != "" {
+		path, err := db.ArchivedChatPath(r.ID)
+		if err != nil {
+			return nil, err
+		}
+		return a.Harness.originalSessionWorkspace(path)
 	}
 	if route == "sessions/original-workspace" || readMessages {
 		scanner, err := a.sessionScanner()
@@ -516,40 +541,35 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		if !readMessages {
 			return a.Harness.originalSessionWorkspace(session.Cwd)
 		}
-		preview := route == "sessions/preview"
 		skip := max(0, r.Offset)
-		if preview {
-			exchanges = exchanges[max(0, len(exchanges)-3):]
-			skip = 0
-		}
-		messages := []store.ChatPreviewMessage{}
-		for _, exchange := range exchanges {
-			for _, message := range []store.ChatPreviewMessage{{Role: "User", Text: exchange.Prompt}, {Role: "Assistant", Text: exchange.Answer}} {
+		latest := r.Action == "latest"
+		messages := make([]store.ChatPreviewMessage, 0, 50)
+		for i := range exchanges {
+			index := i
+			if latest {
+				index = len(exchanges) - 1 - i
+			}
+			exchange := exchanges[index]
+			pair := [2]store.ChatPreviewMessage{{Role: "User", Text: exchange.Prompt}, {Role: "Assistant", Text: exchange.Answer}}
+			if latest {
+				pair[0], pair[1] = pair[1], pair[0]
+			}
+			for _, message := range pair {
 				if message.Text == "" {
 					continue
 				}
 				if skip > 0 {
 					skip--
-					continue
-				}
-				if preview {
-					for count, at := 0, 0; at < len(message.Text); count++ {
-						if count == 800 {
-							message.Text = message.Text[:at]
-							break
-						}
-						_, size := utf8.DecodeRuneInString(message.Text[at:])
-						at += size
-					}
-				}
-				messages = append(messages, message)
-				if len(messages) == 50 {
-					return messages, nil
+				} else if len(messages) < 50 {
+					messages = append(messages, message)
 				}
 			}
+			if len(messages) == 50 {
+				break
+			}
 		}
-		if preview {
-			messages = messages[max(0, len(messages)-3):]
+		if latest {
+			slices.Reverse(messages)
 		}
 		return messages, nil
 	}
@@ -563,6 +583,41 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		scanner, err := a.sessionScanner()
 		if err != nil {
 			return nil, err
+		}
+		session, _, ok := scanner.Load(r.Path)
+		if !ok {
+			return nil, errors.New("The original session is unavailable")
+		}
+		if r.ID != "" && r.ID != session.ID {
+			return nil, errors.New("The session changed before deletion")
+		}
+		a.agentSessionImport.Lock()
+		defer a.agentSessionImport.Unlock()
+		locations, err := db.ThreadsByRemote([]string{session.ID})
+		if err != nil {
+			return nil, err
+		}
+		if threadID := locations[session.ID]; threadID != "" {
+			h := a.Harness
+			h.mu.Lock()
+			if h.closed || h.active[threadID] != nil {
+				h.mu.Unlock()
+				return nil, errors.New("Stop the active chat before deleting its session")
+			}
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithCancel(ctx)
+			h.active[threadID] = cancel
+			h.historyChanges.Store(threadID, true)
+			h.wg.Add(1)
+			h.mu.Unlock()
+			defer func() {
+				cancel()
+				h.mu.Lock()
+				delete(h.active, threadID)
+				h.historyChanges.Delete(threadID)
+				h.mu.Unlock()
+				h.wg.Done()
+			}()
 		}
 		return true, scanner.Delete(r.Path, func(target string) error {
 			return trashLocalPath(ctx, target)

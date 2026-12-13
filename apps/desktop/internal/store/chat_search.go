@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 const chatMessages = "kind IN ('user_message','assistant_message')"
@@ -50,6 +52,8 @@ func (s *Store) RebuildChatSearch() error {
 }
 
 type ChatHit struct {
+	Archived      bool    `json:"archived,omitempty"`
+	Open          bool    `json:"open"`
 	Folder        string  `json:"folder"`
 	CreatedAt     string  `json:"createdAt"`
 	Preview       string  `json:"preview"`
@@ -63,6 +67,31 @@ type ChatHit struct {
 	Model         string  `json:"model"`
 	UpdatedAt     string  `json:"updatedAt"`
 	WorkspaceID   string  `json:"workspaceId"`
+}
+
+func (s *Store) ArchivedChatPath(id string) (string, error) {
+	var path string
+	err := s.db.QueryRow(`SELECT l.path FROM archived_thread_locations l JOIN threads t ON t.id=l.thread_id
+		JOIN projects p ON p.path=t.repo WHERE t.id=? AND t.archived AND t.workspace_id='' AND p.hidden_at IS NULL`, id).Scan(&path)
+	return path, err
+}
+
+func restoreChatWorkspace(tx *sql.Tx, t *model.Thread) error {
+	err := tx.QueryRow(`SELECT w.id,w.path FROM workspaces w JOIN projects p ON p.id=w.project_id
+		WHERE w.path=COALESCE((SELECT path FROM archived_thread_locations WHERE thread_id=?),NULLIF(?,''),?)
+		AND p.path=? AND p.hidden_at IS NULL AND NOT w.is_archived AND NOT w.is_sleeping
+		AND w.archived_checkout IS NULL AND NOT COALESCE(w.prunable,0) ORDER BY w.is_main DESC LIMIT 1`, t.ID, t.Worktree, t.Repo, t.Repo).Scan(&t.WorkspaceID, &t.WorkspacePath)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errors.New("The original workspace is unavailable")
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec("UPDATE threads SET workspace_id=? WHERE id=?", t.WorkspaceID, t.ID); err != nil {
+		return err
+	}
+	_, err = tx.Exec("DELETE FROM archived_thread_locations WHERE thread_id=?", t.ID)
+	return err
 }
 
 func (s *Store) SearchChats(workspace, query string) ([]ChatHit, error) {
@@ -83,7 +112,9 @@ func (s *Store) SearchChatsInScope(workspace, scope, query string) ([]ChatHit, e
  (t.workspace_id='' AND t.repo IN (SELECT path FROM projects WHERE hidden_at IS NULL))`
 		args = nil
 	}
-	columns := `SELECT t.id,t.title,t.provider,t.model,t.updated_at,t.created_at,
+	columns := `SELECT t.id,t.title,t.provider,t.model,t.updated_at,t.created_at,t.archived AND t.outcome='',
+ EXISTS(SELECT 1 FROM workspace_layouts l,json_each(l.layout_json,'$.tabs') tab WHERE l.workspace_id=t.workspace_id
+ AND json_extract(tab.value,'$.contentType')='agent-session' AND json_extract(tab.value,'$.entityId')=t.id),
  COALESCE((SELECT path FROM workspaces WHERE id=t.workspace_id),` + detachedPath + `),
  COALESCE((SELECT substr(json_extract(payload_json,'$.text'),1,240) FROM items
  WHERE thread_id=t.id AND kind='user_message' ORDER BY rowid LIMIT 1),''),
@@ -114,7 +145,7 @@ func (s *Store) SearchChatsInScope(workspace, scope, query string) ([]ChatHit, e
 	for rows.Next() {
 		var hit ChatHit
 		var rank sql.NullFloat64
-		if err := rows.Scan(&hit.ID, &hit.Title, &hit.Provider, &hit.Model, &hit.UpdatedAt, &hit.CreatedAt, &hit.Folder,
+		if err := rows.Scan(&hit.ID, &hit.Title, &hit.Provider, &hit.Model, &hit.UpdatedAt, &hit.CreatedAt, &hit.Archived, &hit.Open, &hit.Folder,
 			&hit.Preview, &hit.LatestMessage, &hit.HasMessages, &hit.WorkspaceID, &rank, &hit.Evidence); err != nil {
 			return nil, err
 		}
@@ -155,10 +186,48 @@ func (s *Store) ChatFirstPrompt(threadID string) (string, error) {
 	return text.String, err
 }
 
+type ChatPreviewFile struct {
+	Path    string `json:"path"`
+	Added   int    `json:"added,omitempty"`
+	Deleted int    `json:"deleted,omitempty"`
+}
+
+func (s *Store) ChatPreviewFiles(threadID string) ([]ChatPreviewFile, error) {
+	rows, err := s.db.Query(`SELECT change.value->>'path', COALESCE(change.value->>'added',0), COALESCE(change.value->>'deleted',0)
+ FROM (SELECT i.payload_json FROM items i JOIN turns t ON t.id=i.turn_id
+ WHERE i.thread_id=? AND i.kind='file_change' AND t.status!='reverted'
+ ORDER BY t.turn_index DESC,i.seq_order DESC,i.rowid DESC LIMIT 1) latest,
+ json_each(latest.payload_json,'$.changes') change WHERE change.value->>'path' != '' LIMIT 3`, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var files []ChatPreviewFile
+	for rows.Next() {
+		var file ChatPreviewFile
+		if err := rows.Scan(&file.Path, &file.Added, &file.Deleted); err != nil {
+			return nil, err
+		}
+		files = append(files, file)
+	}
+	return files, rows.Err()
+}
+
 func (s *Store) ChatMessages(threadID string, offset int, preview bool) ([]ChatPreviewMessage, error) {
+	return s.chatMessages(threadID, offset, preview, false)
+}
+
+func (s *Store) ChatMessagesLatest(threadID string, offset int) ([]ChatPreviewMessage, error) {
+	return s.chatMessages(threadID, offset, false, true)
+}
+
+func (s *Store) chatMessages(threadID string, offset int, preview, latest bool) ([]ChatPreviewMessage, error) {
 	order, body, limit := "ASC", "json_extract(i.payload_json,'$.text')", 50
 	if preview {
 		order, body, limit = "DESC", "substr(json_extract(i.payload_json,'$.text'),1,800)", 3
+	}
+	if latest {
+		order = "DESC"
 	}
 	rows, err := s.db.Query(`SELECT role, text FROM (
         SELECT CASE i.kind WHEN 'user_message' THEN 'User' ELSE 'Assistant' END AS role,

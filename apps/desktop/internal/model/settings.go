@@ -36,6 +36,7 @@ type GlobalSettings struct {
 	Onboarding                       *OnboardingProgress   `json:"onboarding,omitempty"`
 	PollClaudeUsage                  bool                  `json:"pollClaudeUsage"`
 	HiddenStatusSegments             []string              `json:"hiddenStatusSegments"`
+	HeaderProviders                  []string              `json:"headerProviders"`
 	UsageDetailed                    bool                  `json:"usageDetailed"`
 	UsageRemaining                   bool                  `json:"usageRemaining"`
 	PromptCacheTimerEnabled          bool                  `json:"promptCacheTimerEnabled"`
@@ -237,11 +238,12 @@ func DefaultAppSettings() AppSettings {
 
 func DefaultGlobalSettings() GlobalSettings {
 	return GlobalSettings{
-		MaximumParallelWorkers: 4, NestedWorkerMaxDepth: 4, OrchestrationAutoCloseWorkers: true, WorkersInheritPermissions: true, ChatQueueFollowups: true, ChatAutoContinue: true,
+		MaximumParallelWorkers: 4, NestedWorkerMaxDepth: 4, OrchestrationAutoCloseWorkers: true, WorkersInheritPermissions: true, ChatQueueFollowups: true, ChatAutoContinue: true, GeneratedChatTitles: true,
 		AgentPermissionDefault:   "full-access",
 		AgentPermissionOverrides: map[string]string{},
 		AgentDefaultArgs:         map[string]string{},
 		DisabledAgents:           []string{},
+		HeaderProviders:          []string{},
 		PromptCacheTtlMs:         300000, CheckAgentCliUpdates: true, ShareCodexHistory: true, KeepComputerAwake: "off",
 		AgentWorkspaceTrustEnabled: true,
 		ShortcutOverrides:          map[string][][]string{},
@@ -279,7 +281,7 @@ func DefaultGlobalSettings() GlobalSettings {
 		TestCommand:              "",
 		UILanguage:               "system",
 		ThemeMode:                "system",
-		DarkTheme:                "catppuccin-mocha",
+		DarkTheme:                "dark",
 		FrameMode:                "csd",
 		ChatWidth:                "comfortable",
 		EditorPreviewTabsEnabled: true,
