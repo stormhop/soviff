@@ -1,3 +1,4 @@
+import { RefreshButton } from "@/components/ui/refresh-icon";
 import { msg } from "../../shared/i18n/use-translate";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -5,10 +6,7 @@ import {
   BellRing,
   Check,
   ChevronRight,
-  Monitor,
-  Moon,
   Settings,
-  Sun,
   TriangleAlert,
 } from "lucide-react";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
@@ -33,7 +31,7 @@ import {
 import { activateProject, AdmissionOptions } from "./ProjectAdmission";
 import { showAdmission } from "./admission";
 import { SetupTerminal, type SetupSession } from "./SetupTerminal";
-import { ThemeLookCardPreview, palettes } from "./ThemeLookPreview";
+import { ThemeLookCardPreview } from "./ThemeLookPreview";
 import { OnboardingFooter } from "./OnboardingFooter";
 import { SettingsSegmentedControl } from "../settings/ui/SettingsSegmentedControl";
 import { WelcomeHome } from "../welcome/ui/WelcomeHome";
@@ -58,36 +56,26 @@ import "./onboarding.css";
 
 const steps = [
   "Theme",
-  "Agents",
+  "Agents and permissions",
   "Notifications",
   "Integrations",
   "First project",
 ];
 const headings = [
-  "Make it feel like home",
-  "Pick your default agent",
-  "Set up notifications",
-  "Connect your tools",
+  "How should Soviff look?",
+  "Which agents do you use?",
+  "Notify you when an agent needs you?",
+  "Connect code hosting and tasks",
   "Add your first project",
 ];
 const descriptions = [
-  "Change any time in Settings.",
-  "Select a default agent and the permissions it gets in a new chat.",
+  "You can change your theme at any time in Settings.",
+  "Soviff works with local CLIs. Choose your default agent and the permissions it gets in a new chat.",
   "Get a desktop notification when a chat needs your input or finishes.",
-  "Connect a task source to work with issues and pull requests.",
-  "Open a repository or folder to start working locally.",
+  "Work with pull requests, CI checks, review comments and issues in Soviff. You can connect these tools later.",
+  "A project can be a Git repository or a regular folder. Open one to start working locally.",
 ];
 const initial = { step: 0, done: false, completed: [] as number[] };
-
-export function countCompletedOnboardingSteps(
-  progress: { completed: number[] } | undefined,
-  hasProject: boolean,
-): number {
-  return (
-    (progress?.completed.filter((step) => step >= 0 && step < 4).length ?? 0) +
-    Number(hasProject)
-  );
-}
 
 export async function openOnboardingWizard(step = 0, clear = false): Promise<boolean> {
   const progress = useSettingsStore.getState().settings.onboarding ?? initial;
@@ -130,61 +118,42 @@ export function OnboardingChecklist({ reset = false }: { reset?: boolean }) {
 
 function ThemeChoices() {
   const theme = useSettingsStore((s) => s.settings.themeMode);
-  const light = useSettingsStore((s) => s.systemLight);
+  const language = useSettingsStore((s) => s.settings.uiLanguage);
+  const save = useSettingsStore((s) => s.updateSettings);
   const modes = [
-    { value: "system", label: msg("System"), icon: Monitor, hint: msg("Match OS") },
-    { value: "dark", label: msg("Dark"), icon: Moon, hint: msg("Easy on the eyes") },
-    { value: "light", label: msg("Light"), icon: Sun, hint: msg("Bright & crisp") },
+    ["light", "Light", "Warm paper for daylight"],
+    ["dark", "Dark", "Easy on the eyes at night"],
+    ["system", "System", "Follow your macOS appearance"],
   ] as const;
-  const save = (themeMode: (typeof modes)[number]["value"]) =>
-    void useSettingsStore.getState().updateSettings({ themeMode });
-  const base = theme === "system" ? (light ? "light" : "dark") : theme;
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-3">
+    <>
+      <div className="ob-themes">
         <SettingsSegmentedControl
-          size="icon"
           ariaLabel={msg("Color mode")}
           value={theme}
-          onChange={save}
-          options={modes.map(({ value, label, icon: Icon, hint }) => ({
+          onChange={(themeMode) => void save({ themeMode })}
+          options={modes.map(([value, name, hint]) => ({
             value,
-            label: <Icon className="size-4" />,
-            ariaLabel: label,
-            tooltip: label + " · " + hint,
+            ariaLabel: msg(name),
+            label: <>
+              <ThemeLookCardPreview mode={value} />
+              <strong>{msg(name)}</strong><small>{msg(hint)}</small>
+            </>,
           }))}
         />
-        <span className="text-sm text-muted-foreground">
-          {modes.find((item) => item.value === theme)?.label}
-        </span>
       </div>
-      <section className="space-y-2.5">
-        <h3 className="text-sm font-medium text-foreground">{msg("Theme")}</h3>
-        <div className="flex flex-wrap gap-2 p-1">
-          {(["dark", "light"] as const).map((mode) => (
-            <button
-              key={mode}
-              aria-pressed={mode === base}
-              onClick={() => save(mode)}
-              className="w-40 shrink-0 rounded-lg border border-border p-1.5 text-left hover:bg-accent/60 aria-pressed:border-foreground/60 aria-pressed:bg-accent"
-            >
-              <div className="relative h-[4.5rem] overflow-hidden rounded-md border border-border">
-                <ThemeLookCardPreview palette={palettes[mode]} />
-                {mode === base && (
-                  <span className="absolute right-1 top-1 grid size-4 place-items-center rounded-full bg-foreground text-background">
-                    <Check className="size-2.5" strokeWidth={3} />
-                  </span>
-                )}
-              </div>
-              <div className="px-0.5 pt-1.5 text-xs font-medium">
-                {mode === "dark" ? msg("Soviff Dark") : msg("Soviff Light")}
-              </div>
-              <div className="px-0.5 text-2xs text-muted-foreground">{msg("Built-in")}</div>
-            </button>
-          ))}
-        </div>
-      </section>
-    </div>
+      <h2 className="ob-subtitle">{msg("Interface language")}</h2>
+      <SettingsSegmentedControl
+        ariaLabel={msg("Interface language")}
+        value={language}
+        onChange={(uiLanguage) => void save({ uiLanguage })}
+        options={[
+          { value: "ru", label: "Русский" },
+          { value: "en", label: "English" },
+          { value: "system", label: msg("System language") },
+        ]}
+      />
+    </>
   );
 }
 
@@ -194,9 +163,11 @@ function AgentSignIn({ agent, login }: { agent: Provider; login: (id: string) =>
     return <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" />{msg(" Signed in")}</span>;
   if (health.data?.signInRequired)
     return <Button variant="outline" onClick={() => login(agent.id)}>{msg("Sign in")}</Button>;
-  return <Button variant="ghost" size="xs" disabled={health.isFetching} onClick={() => void health.refetch()}>
-    {health.isFetching ? msg("Checking…") : msg("Check connection")}
-  </Button>;
+  return (
+    <RefreshButton variant="ghost" size="xs" pending={health.isFetching} onRefresh={() => health.refetch()}>
+      {msg("Check connection")}
+    </RefreshButton>
+  );
 }
 
 function Agents({ login }: { login: (id: string) => void }) {
@@ -210,7 +181,7 @@ function Agents({ login }: { login: (id: string) => void }) {
     save = useSettingsStore((s) => s.updateSettings);
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="ob-card-grid">
         {(["codex", "claude", "antigravity"] as const).map((kind) => {
           const agent = providers.data?.find((p) => kind === "antigravity" ? isAntigravity(p) : p.kind === kind);
           const label = kind === "antigravity" ? msg("Antigravity") : kind === "claude" ? msg("Claude") : msg("Codex");
@@ -218,7 +189,7 @@ function Agents({ login }: { login: (id: string) => void }) {
           const version = loginId && versions.data?.[loginId];
           return (
             <div
-              className="ob-agent flex min-h-[54px] items-center gap-2.5 rounded-lg border border-border px-3 py-2.5 has-checked:border-foreground/60 has-checked:bg-accent"
+              className="ob-agent"
               key={kind}
             >
               <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
@@ -236,12 +207,12 @@ function Agents({ login }: { login: (id: string) => void }) {
                     })
                   }
                 />
-                <span className="grid size-7 place-items-center rounded-md bg-muted peer-focus-visible:ring-2">
-                  <AgentIcon agent={kind} className="size-4" />
+                <span className="peer-focus-visible:ring-2">
+                  <AgentIcon agent={kind} className="size-[22px]" />
                 </span>
                 <span>
                   <span className="block text-sm font-medium">{msg(label)}</span>
-                  <small className="block text-[11px] text-muted-foreground">
+                  <small className="block text-2xs text-muted-foreground">
                     {versions.isLoading
                       ? msg("Checking installation…")
                       : version || msg("Not installed")}
@@ -268,30 +239,22 @@ function Agents({ login }: { login: (id: string) => void }) {
           );
         })}
       </div>
-      <div className="flex items-center justify-between gap-6 border-t border-border pt-4">
-        <label htmlFor="default-permissions" className="text-sm font-medium">{msg("Default permissions")}</label>
-        <Select
+      <h2 className="ob-subtitle">{msg("Default permissions")}</h2>
+      <div className="ob-permissions">
+        <SettingsSegmentedControl
+          ariaLabel={msg("Default permissions")}
           value={mode}
-          onValueChange={(value) =>
-            void save({ agentPermissionDefault: value })
-          }
-        >
-          <SelectTrigger id="default-permissions" size="sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {[
-              ["ask", "Ask for approval"],
-              ["accept-edits", "Accept edits"],
-              ["auto", "Approve for me"],
-              ["full-access", "Full access"],
-            ].map(([value, label]) => (
-              <SelectItem key={value} value={value}>
-                {msg(label)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          onChange={(value) => void save({ agentPermissionDefault: value })}
+          options={[
+            ["ask", "Ask for approval", "Confirm commands and edits"],
+            ["accept-edits", "Accept edits", "Allow edits, confirm commands"],
+            ["auto", "Approve for me", "Ask before risky actions"],
+            ["full-access", "Full access", "Run without confirmation"],
+          ].map(([value, name, hint]) => ({
+            value, ariaLabel: msg(name),
+            label: <><strong>{msg(name)}</strong><small>{msg(hint)}</small></>,
+          }))}
+        />
       </div>
       {mode === "full-access" && (
         <p className="rounded-lg border border-status-warning-border bg-status-warning-background px-4 py-3 text-xs">{msg("Agents can edit files and run commands without asking. Use this in projects you trust.")}</p>
@@ -351,7 +314,7 @@ function NotificationPermissionCard({
   if (permission === "unsupported") return null;
   if (permission === "checking") {
     return (
-      <section role="status" className="rounded-lg border border-border px-4 py-3.5 text-[13px] text-muted-foreground">{msg("Checking notification permission…")}</section>
+      <section role="status" className="rounded-lg border border-border px-4 py-3.5 text-ui text-muted-foreground">{msg("Checking notification permission…")}</section>
     );
   }
   if (permission === "enabled") {
@@ -363,7 +326,7 @@ function NotificationPermissionCard({
             <h3 className="text-sm font-medium">
               {enableNotifications ? msg("Notifications are off in Soviff") : msg("Notifications are enabled")}
             </h3>
-            <p className="text-[13px] leading-relaxed text-muted-foreground">{msg("macOS allows Soviff to send desktop notifications.")}</p>
+            <p className="text-ui leading-relaxed text-muted-foreground">{msg("macOS allows Soviff to send desktop notifications.")}</p>
           </div>
         </div>
         {enableNotifications && (
@@ -389,7 +352,7 @@ function NotificationPermissionCard({
             <h3 className="text-sm font-medium">
               {blocked ? msg("macOS is not delivering Soviff notifications") : msg("Allow notifications for Soviff")}
             </h3>
-            <p className="max-w-[58ch] text-[13px] leading-relaxed text-muted-foreground">
+            <p className="max-w-[58ch] text-ui leading-relaxed text-muted-foreground">
               {blocked
                 ? msg("Turn on Allow notifications for Soviff in System Settings.")
                 : msg("Click Allow in the macOS dialog.")}
@@ -417,7 +380,8 @@ export function OnboardingPage() {
   const [notificationTestMessage, setNotificationTestMessage] = useState("");
   const state = progress ?? initial;
   const step = Math.max(0, Math.min(4, state.step));
-  const wizard = !state.done && (!!progress || !count);
+  const settingsOpen = useRouterStore((s) => s.route.screen === "settings");
+  const wizard = !settingsOpen && !state.done && (!!progress || !count);
   const notificationPermission = useQuery({
     queryKey: notificationPermissionKey,
     queryFn: ({ signal }) =>
@@ -449,10 +413,11 @@ export function OnboardingPage() {
     if (step === 3)
       return (
         ["GitHub", "GitLab"].some((name) =>
+ Boolean(queries.getQueryData<{active:Record<string,string>}>(["integration-accounts"])?.active[name])||
           /^(Authenticated|Connected)/.test(
             queries.getQueryData<string>(["hosted-login", name]) ?? "",
           ),
-        ) || Boolean(queries.getQueryData(["hosted-source", "Jira"]))
+        ) || Boolean(queries.getQueryData<{connected:boolean}>(["integration-jira"])?.connected)|| Boolean(queries.getQueryData(["hosted-source", "Jira"]))
       );
     return true;
   }
@@ -528,8 +493,8 @@ export function OnboardingPage() {
           <DialogContent
             showCloseButton={false}
             aria-describedby="onboarding-description"
-            overlayClassName="bg-black/50"
-            className="flex h-[calc(100dvh-2rem)] max-h-[960px] min-h-0 w-[calc(100vw-2rem)] flex-col gap-0 overflow-hidden rounded-xl border-border bg-card px-6 pb-6 pt-8 text-card-foreground shadow-[0_10px_24px_rgba(0,0,0,0.18)] sm:max-w-[1100px] sm:px-8 sm:pb-8 sm:pt-9"
+            surface="media"
+            className="ob-wizard"
             onKeyDown={(event) => {
               if (
                 (event.metaKey || event.ctrlKey) &&
@@ -542,126 +507,113 @@ export function OnboardingPage() {
               }
             }}
           >
-            <div className="flex items-center gap-3 text-base font-semibold tracking-tight">
-              <img src="/soviff.png" alt="" className="size-7" />{msg("Soviff")}</div>
-            <nav
-              className="mt-10 flex items-center gap-2"
-              aria-label={msg("Setup progress")}
-            >
-              {steps.map((label, i) => (
-                <Tooltip key={msg(label)}>
-                  <TooltipTrigger asChild>
-                    <button
-                      type="button"
-                      aria-label={msg(label)}
-                      aria-current={i === step ? "step" : undefined}
-                      disabled={busy}
-                      className={
-                        "relative h-1 rounded-full before:absolute before:-inset-x-1 before:-inset-y-2 " +
-                        (i === step
-                          ? "w-10 bg-foreground"
-                          : i < step
-                            ? "w-6 bg-muted-foreground/70"
-                            : "w-6 bg-muted-foreground/25 hover:bg-muted-foreground/45")
-                      }
-                      onClick={() => void move(i)}
-                    />
-                  </TooltipTrigger>
-                  <TooltipContent sideOffset={8}>{msg(label)}</TooltipContent>
-                </Tooltip>
-              ))}
-              <span className="ml-3 text-xs font-medium text-muted-foreground">
-                {step + 1}{msg(" of ")}{steps.length}
-              </span>
-            </nav>
-            <header className="mt-8 shrink-0">
-              {step === 0 && (
-                <div className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">{msg("Welcome to Soviff")}</div>
-              )}
-              <DialogTitle
-                className="text-[34px] font-semibold leading-[1.15] tracking-tight"
-                asChild
-              >
-                <h1>{msg(headings[step])}</h1>
-              </DialogTitle>
-              <p
-                id="onboarding-description"
-                className="mt-3 text-[15px] leading-relaxed text-muted-foreground"
-              >
-                {msg(descriptions[step])}
-              </p>
-            </header>
-            <div
-              key={step}
-              className="scrollbar-sleek mt-10 min-h-0 flex-1 overflow-y-auto pr-1"
-            >
-              {step === 0 ? (
-                <ThemeChoices />
-              ) : step === 1 ? (
-                <Agents
-                  login={(id) => {
-                    if (!busy) void login(id);
-                  }}
-                />
-              ) : step === 2 ? (
-                <div className="space-y-4">
-                  {notificationPermission.isError && !notificationPermission.data ? (
-                    <p role="status" className="text-[13px] text-muted-foreground">{msg("Could not check notification permission.")}</p>
-                  ) : (
-                    <NotificationPermissionCard
-                      permission={notificationPermission.data ?? "checking"}
-                      busy={busy}
-                      enableNotifications={notificationsEnabled ? undefined : () => void enableNotifications()}
-                      openSettings={() => void openNotificationSettings()}
-                    />
-                  )}
-                  <section className="space-y-3 rounded-lg border border-border px-4 py-3.5">
-                    <h3 className="text-sm font-medium">{msg("Notification sound")}</h3>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <NotificationSoundPicker />
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={busy || testingNotification}
-                        onClick={() => void testNotification()}
-                      >
-                        <BellRing className="size-3.5" />{msg("Send test notification")}</Button>
+            <aside className="ob-sidebar">
+              <h2>{msg("Welcome to Soviff")}</h2>
+              <p>{msg("A couple of minutes to get your agents ready.")}</p>
+              <nav aria-label={msg("Setup progress")}>
+                {steps.map((label, i) => (
+                  <Tooltip key={label}>
+                    <TooltipTrigger asChild>
+                      <button type="button" aria-label={msg(label)} aria-current={i === step ? "step" : undefined}
+                        disabled={busy} onClick={() => void move(i)}>
+                        <span className="ob-number" data-done={state.completed.includes(i)}>
+                          {state.completed.includes(i) && i !== step ? <Check size={14} /> : i + 1}
+                        </span>
+                        <span>{msg(label)}</span>
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>{msg(label)}</TooltipContent>
+                  </Tooltip>
+                ))}
+              </nav>
+              <div className="ob-later">
+                <button disabled={busy} onClick={() => setSkip(true)}>{msg("Set up later")}</button>
+                <span>{msg("Your checklist stays in Settings → Onboarding.")}</span>
+              </div>
+            </aside>
+            <div className="ob-main">
+              <div className="ob-scroll scrollbar-sleek" key={step}>
+                <header>
+                  <DialogTitle asChild><h1>{msg(headings[step])}</h1></DialogTitle>
+                  <p id="onboarding-description">{msg(descriptions[step])}</p>
+                </header>
+                {step === 0 ? (
+                  <ThemeChoices />
+                ) : step === 1 ? (
+                  <Agents
+                    login={(id) => {
+                      if (!busy) void login(id);
+                    }}
+                  />
+                ) : step === 2 ? (
+                  <div className="ob-notifications">
+                    <div className="ob-examples" aria-label={msg("Notification examples")}>
+                      {[
+                        ["Pagination · Codex", "Wants to run npm test -- search/pagination", "now"],
+                        ["docs-refresh · Claude Code", "Finished: 6 files changed", "2 min"],
+                      ].map(([title, detail, age]) => (
+                        <div key={title}>
+                          <img src="/soviff.png" alt="" />
+                          <span><strong>{title}</strong><small>{msg(detail)}</small></span>
+                          <small>{msg(age)}</small>
+                        </div>
+                      ))}
                     </div>
-                  </section>
-                  {notificationTestMessage && <p role="status">{notificationTestMessage}</p>}
-                </div>
-              ) : step === 3 ? (
-                <div className="space-y-3">
-                  <GitHubIntegrationCard onLogin={() => void login("GitHub")} />
-                  <GitLabIntegrationCard onLogin={() => void login("GitLab")} />
-                  <JiraIntegrationCard />
-                </div>
-              ) : (
-                <AdmissionOptions
-                  choose={(m) =>
-                    showAdmission(m, async (project) => {
-                      if (await move(4, true, true))
-                        await activateProject(project);
-                    })
-                  }
-                />
-              )}
-              {message && <p role="status">{message}</p>}
+                    {notificationPermission.isError && !notificationPermission.data ? (
+                      <p role="status" className="text-ui text-muted-foreground">{msg("Could not check notification permission.")}</p>
+                    ) : (
+                      <NotificationPermissionCard
+                        permission={notificationPermission.data ?? "checking"}
+                        busy={busy}
+                        enableNotifications={notificationsEnabled ? undefined : () => void enableNotifications()}
+                        openSettings={() => void openNotificationSettings()}
+                      />
+                    )}
+                    <section className="ob-notification-controls">
+                      <div><h3>{msg("Notification sound")}</h3><NotificationSoundPicker /></div>
+                      <div><h3>{msg("Test")}</h3>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busy || testingNotification}
+                          onClick={() => void testNotification()}
+                        >
+                          <BellRing className="size-3.5" />{msg("Send test notification")}</Button>
+                      </div>
+                    </section>
+                    {notificationTestMessage && <p role="status">{notificationTestMessage}</p>}
+                  </div>
+                ) : step === 3 ? (
+                  <div className="ob-card-grid ob-integrations">
+                    <GitHubIntegrationCard onLogin={() => void login("GitHub")} />
+                    <GitLabIntegrationCard onLogin={() => void login("GitLab")} />
+                    <JiraIntegrationCard />
+                  </div>
+                ) : (
+                  <AdmissionOptions cards
+                    choose={(m) =>
+                      showAdmission(m, async (project) => {
+                        if (await move(4, true, true))
+                          await activateProject(project);
+                      })
+                    }
+                  />
+                )}
+                {message && <p role="status">{message}</p>}
+              </div>
+              <OnboardingFooter
+                onSkipStep={step === 2 || step === 3 ? () => void move(step + 1) : undefined}
+                stepIndex={step}
+                onBack={() => void move(step - 1)}
+                showPrimary={step < 4 || count > 0}
+                primaryBusy={busy}
+                primaryLabel={step < 4 ? msg("Continue") : msg("Finish setup")}
+                shortcutModifierLabel={formatKeys(["mod"])}
+                onPrimary={() =>
+                  void move(Math.min(4, step + 1), stepComplete(), step === 4)
+                }
+              />
             </div>
-            <OnboardingFooter
-              shouldShowSetUpLater
-              busyLabel={busy ? "Working" : null}
-              onSetUpLater={() => setSkip(true)}
-              stepIndex={step}
-              onBack={() => void move(step - 1)}
-              showPrimary={step < 4 || count > 0}
-              primaryBusy={busy}
-              primaryLabel={step < 4 ? msg("Continue") : msg("Finish setup")}
-              shortcutModifierLabel={formatKeys(["mod"])}
-              onPrimary={() =>
-                void move(Math.min(4, step + 1), stepComplete(), step === 4)
-              }
-            />
           </DialogContent>
         </Dialog>
       ) : (
@@ -673,7 +625,7 @@ export function OnboardingPage() {
       <Dialog open={skip} onOpenChange={setSkip}>
         <DialogContent
           showCloseButton={false}
-          overlayClassName="z-[120] bg-black/35"
+          overlayClassName="z-[120] bg-scrim/35"
           className="z-[130] sm:max-w-[360px]"
         >
           <DialogHeader>

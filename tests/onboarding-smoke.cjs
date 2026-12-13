@@ -32,6 +32,7 @@ async function smoke() {
     async function openPage() {
       const fresh = await browser.newPage({
         viewport: { width: 1440, height: 900 },
+        locale: "en-US",
         reducedMotion: "reduce",
         colorScheme: "dark",
       });
@@ -70,8 +71,7 @@ async function smoke() {
       await btn("Open").click();
     }
     async function selectPermissions(label) {
-      await page.getByLabel("Default permissions").click();
-      await page.getByRole("option", { name: label, exact: true }).click();
+      await page.getByRole("radiogroup", { name: "Default permissions" }).getByRole("radio", { name: label, exact: true }).click();
     }
     const heading = (name) =>
       page.getByRole("heading", { name, exact: true }).waitFor();
@@ -110,11 +110,22 @@ async function smoke() {
     ]) {
       execFileSync("git", ["init", "-q", path.join(imports, folder)]);
     }
-    await post("settings/set", { patch: { notificationsEnabled: false } });
+    await post("settings/set", { patch: { notificationsEnabled: false, uiLanguage: "en" } });
     await page.goto(preview.url);
-    await heading("Make it feel like home");
-    await btn("Agents").hover();
-    await page.getByRole("tooltip", { name: "Agents", exact: true }).waitFor();
+    await heading("How should Soviff look?");
+    await page.getByRole("radio", { name: "Русский", exact: true }).click();
+    await heading("Как будет выглядеть Soviff?");
+    await page.getByRole("radio", { name: "English", exact: true }).click();
+    await heading("How should Soviff look?");
+    await btn("Notifications").click();
+    await btn("Skip").click();
+    await heading("Connect code hosting and tasks");
+    await btn("Later").click();
+    await heading("Add your first project");
+    assert.deepEqual((await post("settings/get")).onboarding.completed, []);
+    await btn("Theme").click();
+    await btn("Agents and permissions").hover();
+    await page.getByRole("tooltip", { name: "Agents and permissions", exact: true }).waitFor();
     await page.mouse.move(1, 1);
     await shoot("theme");
     await page.getByRole("radio", { name: "Dark", exact: true }).click();
@@ -133,7 +144,7 @@ async function smoke() {
       .click();
     await heading("Soviff");
     await page.getByText("Add a project to get started.", { exact: true }).waitFor();
-    assert.equal(await btn("Create worktree").isDisabled(), true);
+    assert.equal(await btn("Create worktree").count(), 0);
     await btn("Add project").click();
     await heading("Add project");
     await page.keyboard.press("Escape");
@@ -143,11 +154,11 @@ async function smoke() {
     await heading("Soviff");
     await page.goto(preview.url + "/#/settings/onboarding");
     await btn("Reset onboarding").click();
-    await heading("Make it feel like home");
+    await heading("How should Soviff look?");
     await btn("Continue").click();
-    await heading("Pick your default agent");
+    await heading("Which agents do you use?");
     assert.equal(
-      await page.getByLabel("Default permissions").innerText(),
+      await page.getByRole("radiogroup", { name: "Default permissions" }).getByRole("radio", { checked: true }).getAttribute("aria-label"),
       "Full access",
     );
     await Promise.all([
@@ -157,13 +168,13 @@ async function smoke() {
           r.request().postDataJSON()?.patch?.agentPermissionDefault === "ask" &&
           r.ok(),
       ),
-      selectPermissions("Ask"),
+      selectPermissions("Ask for approval"),
     ]);
     await restart();
-    await heading("Pick your default agent");
+    await heading("Which agents do you use?");
     assert.equal(
-      await page.getByLabel("Default permissions").innerText(),
-      "Ask",
+      await page.getByRole("radiogroup", { name: "Default permissions" }).getByRole("radio", { checked: true }).getAttribute("aria-label"),
+      "Ask for approval",
     );
     await selectPermissions("Full access");
     await page.getByText("codex-cli 1.0 (fixture)").waitFor();
@@ -201,7 +212,7 @@ async function smoke() {
       ] }),
     );
     await btn("Continue").click();
-    await heading("Set up notifications");
+    await heading("Notify you when an agent needs you?");
     await page.getByText("Click Allow in the macOS dialog.", { exact: true }).waitFor();
     const soundPicker = page.getByRole("combobox", { name: "Notification sound", includeHidden: true });
     const soundMenu = page.getByRole("listbox");
@@ -270,7 +281,14 @@ async function smoke() {
     systemPermission = "enabled";
     await heading("Notifications are off in Soviff");
     assert.equal((await post("settings/get")).notificationsEnabled, false);
-    await btn("Enable notifications").click();
+    await Promise.all([
+      page.waitForResponse((response) =>
+        response.url().endsWith("/api/settings/set") &&
+        response.request().postDataJSON()?.patch?.notificationsEnabled === true &&
+        response.ok(),
+      ),
+      btn("Enable notifications").click(),
+    ]);
     await heading("Notifications are enabled");
     assert.equal((await post("settings/get")).notificationsEnabled, true);
     await permissionWarning.waitFor({ state: "hidden" });
@@ -280,10 +298,17 @@ async function smoke() {
       btn("Send test notification").click(),
     ]);
     await shoot("notifications");
-    await btn("Continue").click();
-    await heading("Connect your tools");
+    await Promise.all([
+      page.waitForResponse((response) =>
+        response.url().endsWith("/api/settings/set") &&
+        response.request().postDataJSON()?.patch?.onboarding?.step === 3 &&
+        response.ok(),
+      ),
+      btn("Continue").click(),
+    ]);
+    await heading("Connect code hosting and tasks");
     assert.ok((await post("settings/get")).onboarding.completed.includes(2));
-    await btn("Add Jira access").waitFor();
+    await btn("Connect Jira").waitFor();
     await shoot("integrations");
     await btn("Continue").click();
     await heading("Add your first project");
@@ -295,7 +320,7 @@ async function smoke() {
     await shoot("existing");
     await btn("Open").click();
     await addProject().waitFor();
-    await page.locator("[data-workspace-layout]").getByRole("heading", { name: "Soviff", exact: true }).waitFor();
+    await page.locator("[data-workspace-layout]").getByText("Start a chat with Codex", { exact: true }).waitFor();
     await shoot("primary");
     assert.equal((await post("projects/list"))[0].displayName, "sample");
     assert.equal((await post("projects/list"))[0].agentTrust, "trusted");

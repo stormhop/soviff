@@ -41,8 +41,10 @@ const methods = [
 ] as const;
 export function AdmissionOptions({
   choose,
+  cards = false,
 }: {
   choose: (method: Method) => void;
+  cards?: boolean;
 }) {
   function action([id, label, Icon, description]: (typeof methods)[number]) {
     const primary = id === "existing";
@@ -76,6 +78,7 @@ export function AdmissionOptions({
       </button>
     );
   }
+  if (cards) return <div className="ob-projects">{methods.map(action)}</div>;
   return (
     <div className="space-y-3 pt-2">
       {action(methods[0])}
@@ -110,7 +113,7 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
   const [terminal, setTerminal] = useState<SetupSession | null>(null),
     [cloned, setCloned] = useState(false);
   const finishedClone = useRef("");
-  const [openingPickedFolder, setOpeningPickedFolder] = useState(method === "existing" && !!pickedPath);
+  const [openingPickedFolder, setOpeningPickedFolder] = useState(method === "existing" && nativeWindow);
   const scan = useRef<AbortController | null>(null);
   const close = () =>
     useAdmission.setState({ method: undefined, added: undefined, pickedPath: undefined });
@@ -133,6 +136,7 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
       setPath(value);
       setPlain(false);
       setFound(null);
+      if (method === "existing") await submit(value);
     }
   }
   async function finish(project: Project) {
@@ -144,17 +148,17 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
     const project = (await listProjects()).find((p) => p.path === folder.repo);
     await finish(project ?? await addProject(folder.repo));
   }
-  async function submit() {
+  async function submit(selectedPath?: string) {
     if (method === "existing") {
       const folder = await api<{ repo: string; needsGit: boolean }>(
         "project/open",
-        { repo: path },
+        { repo: selectedPath ?? path },
       );
       const known = (await listProjects()).find(
         (project) => project.path === folder.repo,
       );
       if (known) return finish(known);
-      if (folder.needsGit) {
+      if (folder.needsGit && !selectedPath) {
         setPath(folder.repo);
         setPlain(true);
         return;
@@ -208,8 +212,8 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
   useEffect(() => {
     if (method !== "existing" || !nativeWindow || picked.current) return;
     picked.current = true;
-    if (pickedPath) void perform(submit).finally(() => setOpeningPickedFolder(false));
-    else void perform(pick);
+    void perform(pickedPath ? () => submit(pickedPath) : pick)
+      .finally(() => setOpeningPickedFolder(false));
   }, [method, pickedPath]);
   if (openingPickedFolder) return null;
   const title = method === "new" ? msg("Create a new project") : methods.find(([id]) => id === method)?.[1] ?? msg("Add project");
