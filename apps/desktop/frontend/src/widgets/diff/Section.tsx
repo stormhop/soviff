@@ -1,12 +1,13 @@
+import { RefreshButton } from "@/components/ui/refresh-icon";
 import { useLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Markdown from "react-markdown";
 import { api } from "../../shared/api/client";
 import {
-  useGitStateQuery,
+  type GitState,
   invalidateRepoQueries,
 } from "../../shared/api/query-client";
 import {
@@ -16,7 +17,9 @@ import {
 } from "../../features/git-index/model/git-index";
 import { openSidebarTab } from "../right-sidebar/tabs";
 import { DiffSurface, type Anchor } from "../editor/DiffSurface";
-import type { DiskFile, FileDocument } from "../editor/document";
+import { bufferKey, useDirty } from "../editor/buffers";
+import { fileSectionQuery } from "./file-section-query";
+import type { FileDocument } from "../editor/document";
 import { sectionFileDocument } from "../editor/document";
 import type { FileEntry, Diff } from "../../entities/diff/model/types";
 import type { Note } from "./review";
@@ -27,9 +30,11 @@ import { confirmAction } from "../../shared/ui/confirm-dialog";
 import { isEditableFileDiffScope } from "./file-diff-entity";
 import { fileExtension, isImageExt, isPdfExt } from "../editor/file-types";
 import { ImageDiffViewer } from "./ImageDiffViewer";
+import { ScrollPreview } from "./ScrollPreview";
+import { scheduleEditor, type sectionQueue } from "./section-queue";
 const emptySubscribe = () => () => {};
 const emptySnapshot = () => 0;
-export function Section({
+export const Section = memo(function Section({
   tabId,
   ws,
   repo,
@@ -39,7 +44,14 @@ export function Section({
   whitespace,
   notes,
   visible,
+  first,
+  scrolling,
+  queue,
+  fittedFiles,
+  git,
   collapsed,
+  force,
+  load,
   toggle,
 }: {
   tabId: string;
@@ -51,12 +63,18 @@ export function Section({
   whitespace: boolean;
   notes: Note[];
   visible: boolean;
+  first: boolean;
+  scrolling: boolean;
+  queue: ReturnType<typeof sectionQueue>;
+  fittedFiles: WeakSet<FileEntry>;
+  git?: GitState;
   collapsed: boolean;
-  toggle: () => void;
+  force: boolean;
+  load: (path: string) => void;
+  toggle: (path: string) => void;
 }) {
   const language = useLanguage();
-  const [force, load] = useState(false),
-    [anchor, setAnchor] = useState<Anchor>(),
+  const [anchor, setAnchor] = useState<Anchor>(),
     [body, write] = useState(""),
     [reply, setReply] = useState(""),
     [error, fail] = useState(""),
@@ -66,58 +84,55 @@ export function Section({
   const editable = isEditableFileDiffScope(entity) && !file.submodule && file.status !== "D" && !file.binary;
   const ext = fileExtension(file.path);
   const image = isImageExt(ext) || isPdfExt(ext);
-  const documentEnabled = editable && visible && !collapsed && (!large || force) && !image;
-  const documentKey = tabId + ":" + entity + ":" + file.path;
-  const [documentLease, setDocumentLease] = useState<{ key: string; document: FileDocument } | null>(null);
-  const document = documentEnabled && documentLease?.key === documentKey ? documentLease.document : null;
+  const [ready, setReady] = useState(false);
+  const [prefetch, setPrefetch] = useState(false);
+  const enabled = !collapsed && (!large || force);
+  const query = fileSectionQuery(ws, entity, file.path, file.previousPath);
+  const read = useQuery({
+    ...query,
+    queryFn: ({ signal }) => queue(signal, visible, () => query.queryFn({ signal })),
+    enabled: enabled && (ready || prefetch || (first && !scrolling)),
+    staleTime: 15000,
+    gcTime: 60000,
+  });
+  const content = read.data;
+  const binary = content?.original.binary || content?.modified.binary;
+  const dirty = useDirty((s) => editable && !!s.keys[bufferKey(ws, file.path)]);
+  useEffect(() => {
+    if (ready || prefetch || !enabled) return;
+    const timer = window.setTimeout(() => setPrefetch(true), scrolling ? 36 : 90);
+    return () => window.clearTimeout(timer);
+  }, [ready, prefetch, enabled, scrolling]);
+  useEffect(() => {
+    if (ready || !enabled || !content || scrolling || !visible) return;
+    if (first) {
+      setReady(true);
+      return;
+    }
+    return scheduleEditor(() => setReady(true));
+  }, [scrolling, ready, first, visible, enabled, content]);
+  const documentEnabled = enabled && ready && editable && !image && !binary && !!content;
+  const [doc, setDoc] = useState<FileDocument | null>(null);
+  const document = documentEnabled ? doc : null;
+  const loading = !ready || !content || (documentEnabled && (!document || document.loading));
+  const preview = loading && enabled && content && !dirty && !binary && !image && !notes.length;
   useSyncExternalStore(document?.subscribe ?? emptySubscribe, document?.snapshot ?? emptySnapshot);
   useEffect(() => {
     if (!documentEnabled) {
-      setDocumentLease(null);
+      setDoc(null);
       return;
     }
     const lease = sectionFileDocument(tabId, ws, file.path);
-    setDocumentLease({ key: documentKey, document: lease.model });
-    void lease.model.refresh();
-    const changed = (event: Event) => {
-      const detail = (event as CustomEvent).detail;
-      if (detail?.workspaceId === ws && detail.paths?.some((path: string) => path === "." || path === file.path || file.path.startsWith(path + "/")))
-        void lease.model.refresh();
-    };
-    window.addEventListener("workspace-fs-changed", changed);
-    return () => {
-      window.removeEventListener("workspace-fs-changed", changed);
-      lease.release();
-    };
-  }, [tabId, ws, file.path, documentKey, documentEnabled]);
-  const read = useQuery({
-    queryKey: ["combined-diff", ws, entity, file.path, file.previousPath],
-    enabled: visible && !collapsed && (!large || force),
-    queryFn: ({ signal }) =>
-      api<{ original: DiskFile; modified: DiskFile }>(
-        "diff/section",
-        {
-          workspaceId: ws,
-          entityId: entity,
-          path: file.path,
-          name: file.previousPath,
-        },
-        signal,
-      ),
-    staleTime: 15000,
-  });
-  const mutable = ["diff:working", "diff:staged", "diff:unstaged"].includes(
-      entity,
-    ),
-    git = useGitStateQuery(repo, mutable);
-  const staged =
-    getFileStageState(git.data, file.path) === "full" ||
-    entity === "diff:staged";
-  const content = read.data;
+    setDoc(lease.model);
+    return lease.release;
+  }, [tabId, ws, file.path, documentEnabled]);
   useEffect(() => {
-    if (editable && document && !read.isStale && content?.modified)
-      document.seed(content.modified);
-  }, [editable, document, read.isStale, content?.modified]);
+    if (!document || !content || read.isStale) return;
+    document.seed(content.modified);
+    if (document.disk?.mtime !== content.modified.mtime) void document.refresh();
+  }, [document, read.isStale, content?.modified]);
+  const stageState = getFileStageState(git, file.path);
+  const staged = stageState === "full" || entity === "diff:staged";
   async function save() {
     if (!document) return;
     await document.save();
@@ -141,7 +156,7 @@ export function Section({
     }
   }
   async function fileAction(action: string, index?: number, hash?: string) {
-    const state = git.data;
+    const state = git;
     if (!state || applying) return;
     fail("");
     setApplying(true);
@@ -189,7 +204,6 @@ export function Section({
     }
   }
   const [inspectHunks, showHunks] = useState(false);
-  const stageState = getFileStageState(git.data, file.path);
   const main = useWorkspacesStore((s) => s.byId[ws]?.isMain);
   const hunkMode =
     entity === "diff:staged" ||
@@ -201,9 +215,9 @@ export function Section({
       repo,
       entity,
       file.path,
-      git.data?.indexTree,
+      git?.indexTree,
       content?.modified.mtime,
-      git.data?.head,
+      git?.head,
     ],
     enabled: inspectHunks && visible && !!hunkMode && !!content && !collapsed,
     queryFn: () =>
@@ -211,9 +225,9 @@ export function Section({
         repo,
         path: file.path,
         mode: staged ? "staged" : "unstaged",
-        expectedHead: git.data?.head,
-        expectedBranch: git.data?.branch,
-        expectedIndex: git.data?.indexTree,
+        expectedHead: git?.head,
+        expectedBranch: git?.branch,
+        expectedIndex: git?.indexTree,
       }),
   });
   const runAction = useRef(fileAction);
@@ -260,7 +274,7 @@ export function Section({
           {hunkMode && !file.binary && !file.submodule && (
             <Hint label={msg("Hunks")}><button aria-label={msg("Hunks")} aria-pressed={inspectHunks} onClick={() => showHunks(!inspectHunks)}><ListTree /></button></Hint>
           )}
-          {mutable && git.data && (
+          {git && (
             <>
               <Hint label={staged ? msg("Unstage file") : msg("Stage file")}>
                 <button aria-label={staged ? msg("Unstage file") : msg("Stage file")} disabled={applying} onClick={() => void fileAction("stage")}>
@@ -278,7 +292,7 @@ export function Section({
             </Hint>
           )}
           {editable && document?.dirty && <Hint label={msg("Save")}><button aria-label={msg("Save")} disabled={!!document.external} onClick={() => void save()}><Save /></button></Hint>}
-          <button aria-label={(collapsed ? msg("Expand ") : msg("Collapse ")) + file.path} aria-expanded={!collapsed} onClick={toggle}>
+          <button aria-label={(collapsed ? msg("Expand ") : msg("Collapse ")) + file.path} aria-expanded={!collapsed} onClick={() => toggle(file.path)}>
             {collapsed ? <ChevronRight /> : <ChevronDown />}
           </button>
         </div>
@@ -294,12 +308,20 @@ export function Section({
       {!collapsed && (
         <>
           {large && !force ? (
-            <button onClick={() => load(true)}>{msg("Large diff · Load changes")}</button>
+            <button onClick={() => load(file.path)}>{msg("Large diff · Load changes")}</button>
           ) : read.error ? (
-            <button onClick={() => void read.refetch()}>
-              {read.error.message}{msg(" · Retry")}</button>
-          ) : !visible || !content || (editable && (!document || document.loading)) ? (
-            <div aria-busy="true" className="diff-section-body diff-placeholder" style={{ height: Math.max(60, Math.min(4000, ((file.added ?? 0) + (file.deleted ?? 0) + 8) * 20 + 12)) }} />
+            <RefreshButton variant="ghost" size="xs" pending={read.isFetching} onRefresh={() => read.refetch()}>
+              {read.error.message}{msg(" · Retry")}</RefreshButton>
+          ) : preview ? (
+            <ScrollPreview
+              content={content}
+              split={split}
+              visible={visible}
+              prepare={!ready && (scrolling || !first)}
+              fitted={fittedFiles.has(file)}
+            />
+          ) : loading ? (
+            <div aria-busy="true" className="diff-section-body diff-placeholder" />
           ) : image ? (
             <ImageDiffViewer
               original={content.original}
@@ -309,19 +331,22 @@ export function Section({
               sideBySide={split}
               layout="intrinsic"
             />
-          ) : content.original.binary || content.modified.binary ? (
+          ) : binary ? (
             <p>{msg("Binary file")}</p>
           ) : (
             <div className="diff-section-body">
               <DiffSurface
                 fit
+                onEditor={(editor) => {
+                  if (editor) fittedFiles.add(file);
+                }}
                 path={file.path}
                 split={split}
                 notes={notes}
                 whitespace={whitespace}
                 hunks={hunkButtons}
                 original={content.original.content}
-                modified={editable && document ? document.model.getValue() : content.modified.content}
+                modified={content.modified.content}
                 modifiedModel={editable ? document?.model : undefined}
                 editable={editable}
                 onNote={(a) => {
@@ -336,7 +361,7 @@ export function Section({
             <div className="review-note">{msg("Line ")}{anchor.start} {form}
             </div>
           )}
-          {notes.map((n) => (
+          {(!loading || (large && !force) || read.isError) && notes.map((n) => (
             <div
               key={n.id}
               className="review-note"
@@ -377,4 +402,4 @@ export function Section({
       )}
     </article>
   );
-}
+});

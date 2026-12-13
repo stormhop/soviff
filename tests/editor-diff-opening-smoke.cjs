@@ -57,7 +57,7 @@ async function smoke(browserType, name) {
     });
 
     browser = await browserType.launch();
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: "en-US" });
     page.setDefaultTimeout(20000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -90,7 +90,7 @@ async function smoke(browserType, name) {
       observer.observe(document.documentElement, { childList: true, characterData: true, subtree: true });
     });
     await page.locator(".file-editor:visible").waitFor();
-    await page.getByLabel("Source Control", { exact: true }).click();
+    await page.getByLabel("Git", { exact: true }).click();
     const row = page.locator('.right-sidebar .rs-row[data-file="src/long-file.go"]');
 
     const coldStart = Date.now();
@@ -140,8 +140,10 @@ async function smoke(browserType, name) {
     await coldDiff.locator(".modified .view-line").filter({ hasText: "func Work4100() int { return 4101 }" }).waitFor();
     const coldDiffOpenMs = Date.now() - diffStart;
     await page.getByRole("tab", { name: "README.md", exact: true }).click();
-    await page.getByRole("tab", { name: "long-file.go (diff)", exact: true }).last().click();
+    const diffTab = page.locator('.workspace-tab[data-kind="diff"]').getByRole("tab", { name: "long-file.go", exact: true });
+    await diffTab.click();
     const diff = page.locator('.file-editor[data-file-diff="src/long-file.go"]:visible');
+    assert.equal(await diff.locator(".editor-header-path").textContent(), "src/long-file.go");
     await diff.locator(".modified .view-line").filter({ hasText: "func Work4100() int { return 4101 }" }).waitFor();
     const monacoDiff = diff.locator(".monaco-diff-editor").last();
     const diffOpenMs = coldDiffOpenMs;
@@ -198,17 +200,17 @@ async function smoke(browserType, name) {
       surface: getComputedStyle(document.documentElement).getPropertyValue("--editor-surface").trim(),
       background: getComputedStyle(editor.querySelector(".monaco-editor-background")).backgroundColor,
     }));
-    assert.deepEqual(lightColors, { surface: "#fff", background: "rgb(255, 255, 255)" });
+    assert.deepEqual(lightColors, { surface: "#fbfaf8", background: "rgb(251, 250, 248)" });
     await page.evaluate(() => document.documentElement.classList.add("dark"));
-    await page.waitForFunction(() => getComputedStyle(document.querySelector(".monaco-editor-background")).backgroundColor === "rgb(30, 30, 30)");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".monaco-editor-background")).backgroundColor === "rgb(29, 28, 26)");
     const darkColors = await monacoDiff.locator(".modified .monaco-editor").last().evaluate((editor) => ({
       surface: getComputedStyle(document.documentElement).getPropertyValue("--editor-surface").trim(),
       background: getComputedStyle(editor.querySelector(".monaco-editor-background")).backgroundColor,
     }));
-    assert.deepEqual(darkColors, { surface: "#1e1e1e", background: "rgb(30, 30, 30)" });
+    assert.deepEqual(darkColors, { surface: "#1d1c1a", background: "rgb(29, 28, 26)" });
     await page.screenshot({ path: path.join(path.dirname(screenshot), `diff-opening-${name}-dark.png`), fullPage: false });
     await page.evaluate(() => document.documentElement.classList.remove("dark"));
-    await page.waitForFunction(() => getComputedStyle(document.querySelector(".monaco-editor-background")).backgroundColor === "rgb(255, 255, 255)");
+    await page.waitForFunction(() => getComputedStyle(document.querySelector(".monaco-editor-background")).backgroundColor === "rgb(251, 250, 248)");
 
     await diff.locator(".modified .monaco-editor").last().click({ position: { x: 220, y: 64 } });
     await page.keyboard.press(modifier === "Meta" ? "Meta+ArrowDown" : "Control+End");

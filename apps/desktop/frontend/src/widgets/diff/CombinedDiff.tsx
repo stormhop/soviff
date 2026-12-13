@@ -4,16 +4,20 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { Checkbox } from "@/components/ui/checkbox";
 import { SelectField } from "@/components/ui/select";
 import { apply } from "../../entities/workspace-layout/model/tabs-store";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { defaultRangeExtractor, elementScroll, useVirtualizer, type Range, type VirtualItem } from "@tanstack/react-virtual";
+import {
+  measureVirtualRowRetainingHiddenSize,
+  shouldAdjustListScroll,
+} from "@/lib/list-interaction/virtualized-hidden-row-measurement";
+import { useGitStateQuery } from "../../shared/api/query-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "../../shared/ui/popover";
-import { Hint } from "../../shared/ui/Hint";
-import { PanelLeft, Settings2, WrapText, Space } from "lucide-react";
+import { Settings2, WrapText, Space } from "lucide-react";
 import { api } from "../../shared/api/client";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import type { Tab } from "../../entities/workspace-layout/model/layout";
@@ -25,15 +29,29 @@ import { useThreadsStore } from "../../entities/session/model/threads-store";
 import type { FileEntry } from "../../entities/diff/model/types";
 import { openSidebarTab } from "../right-sidebar/tabs";
 import { Section } from "./Section";
+import { sectionQueue } from "./section-queue";
+import { useSectionNotes } from "./use-section-notes";
 import { dirtyTabPaths, useDirty } from "../editor/buffers";
 import { fileDiffScopeLabel } from "./file-diff-entity";
-import { formatNotes, treeRows, type Note } from "./review";
+import { formatNotes, type Note } from "./review";
+import { useRegisterCombinedNavigation } from "./combined-navigation";
 import "../editor/editor.css";
 import "./diff.css";
-const remembered = new Map<
-  string,
-  { scroll: number; collapsed: Set<string> }
->();
+const noNotes: Note[] = [];
+function nearbyFiles(range: Range) {
+  const overscan = Math.max(2, Math.min(5, range.endIndex - range.startIndex));
+  return defaultRangeExtractor({ ...range, overscan });
+}
+type DiffPosition = {
+  entity: string;
+  scroll: number;
+  collapsed: Set<string>;
+  loaded: Set<string>;
+  sizes: VirtualItem[];
+  key?: VirtualItem["key"];
+  offset: number;
+};
+const remembered = new Map<string, DiffPosition>();
 export default function CombinedDiff({
   tab,
   repo,
@@ -48,6 +66,8 @@ export default function CombinedDiff({
       tab.entityId.startsWith("diff:") || tab.entityId.startsWith("turn:")
         ? tab.entityId
         : "diff:working";
+  const saved = useRef(remembered.get(tab.id));
+  const initial = saved.current?.entity === entity ? saved.current : undefined;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [refType, chooseRefType] = useState("commit");
   const setEntity = (entityId: string) => {
@@ -65,21 +85,13 @@ export default function CombinedDiff({
     });
   };
   const [ref, base] = useState(""),
-    [wideTree, showWideTree] = useState(true),
-    [compactTree, showCompactTree] = useState(false),
     [compactSplit, setCompactSplit] = useState<boolean>(),
     [compact, setCompact] = useState(false),
-    [closed, folders] = useState(new Set<string>()),
-    [collapsed, collapse] = useState(
-      remembered.get(tab.id)?.collapsed || new Set<string>(),
-    ),
-    [width, resize] = useState(
-      Number(localStorage.getItem("diff-tree-width")) || 170,
-    ),
+    [collapsed, collapse] = useState(() => initial?.collapsed ?? new Set<string>()),
+    [loaded, setLoaded] = useState(() => initial?.loaded ?? new Set<string>()),
     [error, fail] = useState(""),
     [sending, sendBusy] = useState(false);
-  const host = useRef<HTMLDivElement>(null),
-    nav = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLDivElement>(null);
   const qc = useQueryClient(),
     settings = useSettingsStore((s) => s.settings),
     threads = useThreadsStore((s) => s.threadsById);
@@ -87,14 +99,12 @@ export default function CombinedDiff({
   const container = useRef<HTMLElement>(null);
   useEffect(() => {
     const node = container.current!;
-    const measure = () => setCompact(node.clientWidth <= 620);
+    const measure = () => setCompact(node.clientWidth <= 640);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-  const tree = compact ? compactTree : wideTree;
-  const show = compact ? showCompactTree : showWideTree;
   const split = compact && compactSplit !== undefined ? compactSplit : settings.reviewLayout === "split";
   const files = useQuery({
     queryKey: ["combined-diff", ws, entity, "files"],
@@ -105,98 +115,115 @@ export default function CombinedDiff({
         signal,
       ),
   });
-  useEffect(() => {
-    if (!files.data?.length) return;
-    const changed = (event: Event) => {
-      const detail = (event as CustomEvent).detail;
-      if (
-        detail?.workspaceId !== ws ||
-        !(entity === "diff:working" || entity === "diff:unstaged" || entity.startsWith("diff:all:") || entity.startsWith("diff:base:"))
-      ) return;
-      const paths = detail.paths as string[] | undefined;
-      if (!paths?.length) return;
-      const affected = files.data.filter((file) => paths.some((path) => path === "." || path === file.path || file.path.startsWith(path + "/")));
-      if (!affected.length) return;
-      window.setTimeout(() => {
-        void (async () => {
-          await Promise.all(affected.map((file) => api("diff/section", { workspaceId: ws, entityId: entity, path: file.path, name: file.previousPath })));
-          const key = ["diff-comments", ws, entity];
-          await qc.cancelQueries({ queryKey: key, exact: true });
-          const refreshed = await api<Note[]>("diff/comments", { workspaceId: ws, entityId: entity });
-          qc.setQueryData(key, refreshed);
-        })();
-      }, 0);
-    };
-    window.addEventListener("workspace-fs-changed", changed);
-    return () => window.removeEventListener("workspace-fs-changed", changed);
-  }, [files.data, qc, ws, entity]);
-  const notes = useQuery({
-    queryKey: ["diff-comments", ws, entity],
-    queryFn: () =>
-      api<Note[]>("diff/comments", { workspaceId: ws, entityId: entity }),
-  });
-  const openNotes = (notes.data || []).filter((n) => n.status !== "resolved");
-  const rows = useMemo(
-    () =>
-      treeRows(
-        (files.data || []).map((f) => f.path),
-        closed,
-      ),
-    [files.data, closed],
+  const mutable = ["diff:working", "diff:staged", "diff:unstaged"].includes(entity);
+  const git = useGitStateQuery(repo, mutable);
+  const { notesByPath, openNotes } = useSectionNotes(ws, entity, files.data);
+  const fileIndices = useMemo(
+    () => new Map(files.data?.map((file, index) => [file.path, index])),
+    [files.data],
   );
+  const queue = useMemo(() => sectionQueue(3), []);
+  const fittedFiles = useMemo(() => new WeakSet<FileEntry>(), [
+    split,
+    settings.collapseUnchanged,
+    settings.wrapLines,
+    settings.codeFontSize,
+    settings.editorFont,
+    settings.terminalFont,
+  ]);
+  const sectionKey = useCallback((index: number) => {
+    const path = files.data![index].path;
+    return (collapsed.has(path) ? "closed:" : "open:") + path;
+  }, [files.data, collapsed]);
+  const scrollMemory = useRef(initial?.scroll ?? 0);
+  const fileState = useRef({ collapsed, loaded });
+  fileState.current = { collapsed, loaded };
   const sections = useVirtualizer({
+    initialMeasurementsCache: initial?.sizes,
+    initialOffset: initial?.scroll ?? 0,
+    anchorTo: scrollMemory.current > 0 ? "end" : "start",
     useAnimationFrameWithResizeObserver: true,
+    scrollToFn: (offset, options, list) => {
+      const top = options.adjustments && list.scrollElement ? list.scrollElement.scrollTop : offset;
+      elementScroll(top, options, list);
+    },
     count: files.data?.length || 0,
     getScrollElement: () => host.current,
     estimateSize: (i) => {
-      const f = files.data?.[i];
-      return (
-        36 +
-        Math.max(
-          60,
-          Math.min(4000, ((f?.added ?? 0) + (f?.deleted ?? 0) + 8) * 20 + 12),
-        )
-      );
+      const file = files.data![i];
+      if (collapsed.has(file.path)) return 30;
+      const changes = (file.added ?? 0) + (file.deleted ?? 0);
+      if (changes > 3000) return 60;
+      return 30 + Math.max(60, Math.min(4000, (changes + 8) * 20 + 12));
     },
-    overscan: 1,
-    getItemKey: (i) => files.data?.[i].path || i,
+    measureElement: measureVirtualRowRetainingHiddenSize,
+    rangeExtractor: nearbyFiles,
+    getItemKey: sectionKey,
   });
-  const treeList = useVirtualizer({
-    useAnimationFrameWithResizeObserver: true,
-    count: rows.length,
-    getScrollElement: () => nav.current,
-    estimateSize: () => 25,
-    overscan: 8,
-  });
-  const scrollMemory = useRef(remembered.get(tab.id)?.scroll || 0);
+  sections.shouldAdjustScrollPositionOnItemSizeChange = (item, delta, list) =>
+    item.end <= (list.scrollElement?.scrollTop ?? 0) || shouldAdjustListScroll(item, delta, list);
+  const [currentPath, setCurrentPath] = useState<string>();
+  const reveal = useCallback((path: string) => {
+    const index = fileIndices.get(path);
+    if (index === undefined) return false;
+    setCurrentPath(path);
+    collapse((current) => {
+      if (!current.has(path)) return current;
+      const next = new Set(current);
+      next.delete(path);
+      return next;
+    });
+    sections.scrollToIndex(index, { align: "start" });
+    return true;
+  }, [sections, fileIndices]);
+  const items = sections.getVirtualItems();
+  const first = sections.range?.startIndex ?? 0;
+  const last = sections.range?.endIndex ?? 0;
+  const top = items.find((item) => item.index === first)?.start ?? 0;
   useEffect(() => {
-    if (!files.data) return;
-    const index = files.data.findIndex(
-      (f) => f.path === (tab.location?.diffPath ?? tab.entityId),
-    );
-    if (scrollMemory.current && !tab.location?.diffPath)
-      sections.scrollToOffset(scrollMemory.current);
-    else if (index >= 0) jump(index);
+    if (sections.isScrolling) return;
+    const atEnd = last === fileIndices.size - 1 && sections.isAtEnd();
+    setCurrentPath((path) => {
+      const index = path ? fileIndices.get(path) : undefined;
+      if (atEnd && index !== undefined && index >= first && index <= last) return path;
+      return files.data?.[first]?.path;
+    });
+  }, [files.data, fileIndices, first, last, sections, sections.isScrolling]);
+  useRegisterCombinedNavigation(tab.id, reveal, currentPath);
+  useLayoutEffect(() => {
+    if (!files.data?.length) return;
+    if (tab.location?.diffPath && reveal(tab.location.diffPath)) return;
+    if (host.current && initial?.scroll) {
+      const row = sections.measurementsCache.find((item) => item.key === initial.key);
+      host.current.scrollTop = row ? row.start + initial.offset : initial.scroll;
+    }
   }, [!!files.data, tab.entityId, tab.location?.diffPath]);
-  function jump(index: number) {
-    const go = () => {
-      const offset = sections.getOffsetForIndex(index, "start")?.[0];
-      if (offset !== undefined) sections.scrollToOffset(offset);
-    };
-    go();
-    requestAnimationFrame(() => requestAnimationFrame(go));
-  }
+  useLayoutEffect(() => () => {
+    const scroll = scrollMemory.current;
+    const row = sections.getVirtualItemForOffset(scroll);
+    remembered.delete(tab.id);
+    remembered.set(tab.id, {
+      entity,
+      ...fileState.current,
+      scroll,
+      sizes: sections.takeSnapshot(),
+      key: row?.key,
+      offset: scroll - (row?.start ?? 0),
+    });
+    if (remembered.size > 24) remembered.delete(remembered.keys().next().value!);
+  }, [tab.id, entity, sections]);
   function toggle(set: Set<string>, key: string) {
     const next = new Set(set);
     if (next.has(key)) next.delete(key);
     else next.add(key);
     return next;
   }
-  function setWidth(n: number) {
-    const value = Math.max(100, Math.min(420, n));
-    resize(value);
-    localStorage.setItem("diff-tree-width", String(value));
-  }
+  const toggleSection = useCallback((path: string) => {
+    collapse((current) => toggle(current, path));
+  }, []);
+  const loadSection = useCallback((path: string) => {
+    setLoaded((current) => new Set(current).add(entity + "\0" + path));
+  }, [entity]);
   async function send(target: string) {
     if (sending || !target) return;
     sendBusy(true);
@@ -244,43 +271,19 @@ export default function CombinedDiff({
       sendBusy(false);
     }
   }
-  const offset = sections.scrollOffset || 0;
-  const candidates = sections
-    .getVirtualItems()
-    .filter((v) => !collapsed.has(files.data![v.index].path));
-  const distance = (v: (typeof candidates)[number]) =>
-    Math.max(
-      0,
-      offset - v.end,
-      v.start - offset - (host.current?.clientHeight || 0),
-    );
-  const live = new Set(
-    candidates
-      .sort((a, b) => distance(a) - distance(b))
-      .slice(0, 6)
-      .map((v) => v.index),
-  );
   return (
     <section className="combined-diff" ref={container}>
       <header className="combined-toolbar flex shrink-0 items-center justify-between gap-3 border-b border-border bg-background/50 px-3 py-1.5">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <Hint label={msg("Toggle file tree")}>
-            <button
-              aria-label={msg("Toggle file tree")}
-              aria-pressed={tree}
-              onClick={() => show(!tree)}
-            >
-              <PanelLeft size={14} />
-            </button>
-          </Hint>
           <span className="min-w-0 truncate text-xs text-muted-foreground">
-            {files.data?.length ?? "…"}{msg(" changed")}{" "}
-            {files.data?.length === 1 ? msg("file") : msg("files")}
+            {files.data
+              ? msg("{{count}} changed files", { count: files.data.length, defaultValue_one: "{{count}} changed file" })
+              : msg("Loading…")}
           </span>
-          {openNotes.length > 0 && (
+          {openNotes > 0 && (
             <DropdownMenu modal={false}>
               <DropdownMenuTrigger asChild>
-                <Button size="send-notes-sm" aria-label={msg("Send notes to")} disabled={sending}>{msg("Send ")}{openNotes.length}
+                <Button size="send-notes-sm" aria-label={msg("Send notes to")} disabled={sending}>{msg("Send ")}{openNotes}
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="min-w-[220px]">
@@ -404,111 +407,53 @@ export default function CombinedDiff({
       {(error || files.error) && (
         <p role="alert">{error || files.error?.message}</p>
       )}
-      <div className="combined-body">
-        {tree && (
-          <>
-            <div className="diff-tree" ref={nav} style={{ width }}>
-              <div
-                style={{
-                  height: treeList.getTotalSize(),
-                  position: "relative",
-                }}
-              >
-                {treeList.getVirtualItems().map((v) => {
-                  const r = rows[v.index];
-                  return (
-                    <button
-                      key={r.path}
-                      style={{ top: v.start, paddingLeft: r.depth * 12 + 8 }}
-                      onClick={() =>
-                        r.folder
-                          ? folders(toggle(closed, r.path))
-                          : jump(
-                              files.data!.findIndex((f) => f.path === r.path),
-                            )
-                      }
-                    >
-                      {r.folder ? (closed.has(r.path) ? "▸ " : "▾ ") : ""}
-                      {r.path.split("/").pop()}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div
-              className="diff-divider"
-              tabIndex={0}
-              role="separator"
-              aria-label={msg("File tree width")}
-              aria-orientation="vertical"
-              aria-valuenow={width}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowLeft" || e.key === "ArrowRight")
-                  setWidth(
-                    width +
-                      (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 30 : 8),
-                  );
-              }}
-              onPointerDown={(e) =>
-                e.currentTarget.setPointerCapture(e.pointerId)
-              }
-              onPointerMove={(e) => {
-                if (e.currentTarget.hasPointerCapture(e.pointerId))
-                  setWidth(
-                    e.clientX - nav.current!.getBoundingClientRect().left,
-                  );
-              }}
-            />
-          </>
-        )}
+      <div
+        className="diff-scroll"
+        ref={host}
+        onScroll={(e) => {
+          scrollMemory.current = e.currentTarget.scrollTop;
+        }}
+      >
         <div
-          className="diff-scroll"
-          ref={host}
-          onScroll={(e) => {
-            scrollMemory.current = e.currentTarget.scrollTop;
-            remembered.set(tab.id, { scroll: scrollMemory.current, collapsed });
-          }}
+          style={{ position: "relative", height: sections.getTotalSize(), paddingTop: Math.max(0, top), overflow: "clip" }}
         >
-          <div
-            style={{ position: "relative", height: sections.getTotalSize() }}
-          >
-            {sections.getVirtualItems().map((v) => {
-              const f = files.data![v.index];
-              return (
-                <div
-                  key={f.path}
-                  data-index={v.index}
-                  ref={sections.measureElement}
-                  style={{
-                    position: "absolute",
-                    width: "100%",
-                    transform: "translateY(" + v.start + "px)",
-                  }}
-                >
-                  <Section
-                    tabId={tab.id}
-                    ws={ws}
-                    repo={repo}
-                    entity={entity}
-                    file={f}
-                    split={split}
-                    whitespace={whitespace}
-                    notes={(notes.data || []).filter((n) => n.path === f.path)}
-                    visible={live.has(v.index)}
-                    collapsed={collapsed.has(f.path)}
-                    toggle={() => {
-                      const next = toggle(collapsed, f.path);
-                      collapse(next);
-                      remembered.set(tab.id, {
-                        scroll: scrollMemory.current,
-                        collapsed: next,
-                      });
-                    }}
-                  />
-                </div>
-              );
-            })}
-          </div>
+          {items.map((v) => {
+            const f = files.data![v.index];
+            return (
+              <div
+                key={entity + ':' + f.path}
+                data-index={v.index}
+                ref={sections.measureElement}
+                style={{
+                  position: v.index < first ? "absolute" : "relative",
+                  width: "100%",
+                  top: v.index < first ? v.start : undefined,
+                  "--diff-body-height": Math.max(60, v.size - 30) + "px",
+                } as React.CSSProperties}
+              >
+                <Section
+                  tabId={tab.id}
+                  ws={ws}
+                  repo={repo}
+                  entity={entity}
+                  file={f}
+                  split={split}
+                  whitespace={whitespace}
+                  git={mutable ? git.data : undefined}
+                  notes={notesByPath.get(f.path) ?? noNotes}
+                  visible={v.index >= first && v.index <= last}
+                  first={v.index === first}
+                  scrolling={sections.isScrolling}
+                  queue={queue}
+                  fittedFiles={fittedFiles}
+                  collapsed={collapsed.has(f.path)}
+                  force={loaded.has(entity + "\0" + f.path)}
+                  load={loadSection}
+                  toggle={toggleSection}
+                />
+              </div>
+            );
+          })}
         </div>
       </div>
     </section>

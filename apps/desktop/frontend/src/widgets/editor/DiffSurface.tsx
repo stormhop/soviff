@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { chrome, editorFont, monaco, observeLayout } from "./monaco";
+import { disposeAfterScroll, fitDiffViewport } from "./diff-viewport";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 export type Anchor = { side: string; start: number; end: number; text: string };
 export function DiffSurface({
@@ -59,7 +60,7 @@ export function DiffSurface({
       ...(fit
         ? {
             scrollbar: { vertical: "hidden", horizontal: "auto", alwaysConsumeMouseWheel: false, verticalScrollbarSize: 0, horizontalScrollbarSize: 10, useShadows: false },
-            renderOverviewRuler: false,
+            smoothScrolling: false,
           }
         : {}),
       readOnly: !editable,
@@ -119,7 +120,8 @@ export function DiffSurface({
     const previousView = savedView.current;
     instance.current = ed;
     editorCallback.current?.(ed);
-    ed.setModel({ original: left, modified: right });
+    const viewModel = ed.createViewModel({ original: left, modified: right });
+    ed.setModel(viewModel);
     ed.getModifiedEditor().updateOptions({ readOnly: !editable });
     let active = true;
     let didReveal = false;
@@ -133,7 +135,7 @@ export function DiffSurface({
       revealFrame = requestAnimationFrame(() => {
         if (!active || !child.getModel()) return;
         if (previousView) ed.restoreViewState(previousView);
-        else {
+        else if (!fit) {
           const line = revealLine
             ? Math.max(1, Math.min(child.getModel()!.getLineCount(), revealLine))
             : Math.max(1, changes[0].modifiedStartLineNumber);
@@ -281,19 +283,10 @@ export function DiffSurface({
     };
     window.addEventListener("keydown", reviewShortcut, true);
     actions.push({ dispose: () => window.removeEventListener("keydown", reviewShortcut, true) });
-    const fitHeight = () => {
-      if (!fit || !active) return;
-      const height = Math.max(ed.getOriginalEditor().getContentHeight(), ed.getModifiedEditor().getContentHeight()) + 12;
-      const next = Math.max(60, height) + "px";
-      if (node.style.height !== next) node.style.height = next;
-    };
-    const sizing = fit
-      ? [ed.getOriginalEditor().onDidContentSizeChange(fitHeight), ed.getModifiedEditor().onDidContentSizeChange(fitHeight), ed.onDidUpdateDiff(fitHeight)]
-      : [];
-    fitHeight();
-    const stop = observeLayout(node, ed);
+    const section = fit ? node.closest("article") : null;
+    const scroll = section?.closest<HTMLElement>(".diff-scroll");
+    const stop = scroll ? fitDiffViewport(node, scroll, ed, split, collapse) : observeLayout(node, ed);
     return () => {
-      sizing.forEach((d) => d.dispose());
       lineNumberSubscriptions.forEach((d) => d.dispose());
       diffUpdate.dispose();
       cancelAnimationFrame(revealFrame);
@@ -303,15 +296,12 @@ export function DiffSurface({
       actions.forEach((a) => a.dispose());
       instance.current = null;
       editorCallback.current?.(null);
-      const dispose = () => {
-        ed.setModel(null);
-        ed.dispose();
-        window.setTimeout(() => {
-          left.dispose();
-          if (!modifiedModel) right.dispose();
-        }, 0);
-      };
-      window.setTimeout(dispose, 210);
+      ed.setModel(null);
+      if (scroll?.isConnected && !section?.isConnected) disposeAfterScroll(scroll, ed);
+      else ed.dispose();
+      viewModel.dispose();
+      left.dispose();
+      if (!modifiedModel) right.dispose();
     };
   }, [
     original,
@@ -344,10 +334,12 @@ export function DiffSurface({
       return btn;
     });
     const position = () => {
+      const model = child.getModel();
+      if (!model) return;
       for (const [i, h] of hunks.entries()) {
         const line = Math.max(
           1,
-          Math.min(child.getModel()!.getLineCount(), h.line),
+          Math.min(model.getLineCount(), h.line),
         );
         const top = child.getTopForLineNumber(line) - child.getScrollTop();
         buttons[i].style.top = top + "px";

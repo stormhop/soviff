@@ -6,7 +6,6 @@ import "pdfjs-dist/legacy/web/pdf_viewer.css";
 import { ChevronDown, ChevronUp, FileWarning, Maximize2, Search, X, ZoomIn, ZoomOut } from "lucide-react";
 import { msg } from "../../shared/i18n/use-translate";
 import { fileName } from "./file-types";
-import { pauseRenderingDuringFastScroll } from "./pdf-scroll-pause";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = worker;
 (globalThis as { pdfjsLib?: typeof pdfjsLib }).pdfjsLib ??= pdfjsLib;
@@ -46,6 +45,27 @@ function applyScalePref(viewer: PDFViewer, pref: ScalePref) {
   } else {
     viewer.currentScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, pref));
   }
+}
+
+function prioritizeScrollingPages(viewer: PDFViewer, container: HTMLElement, signal: AbortSignal) {
+  const queue = viewer.renderingQueue;
+  if (!queue) return;
+  const priority = queue.getHighestPriority.bind(queue);
+  let top = container.scrollTop;
+  let time = performance.now();
+  let fastUntil = 0;
+  container.addEventListener("scroll", () => {
+    const now = performance.now();
+    const distance = Math.abs(container.scrollTop - top);
+    const elapsed = Math.max(1, now - time);
+    if (distance * 1000 > 2 * container.clientHeight * elapsed) fastUntil = now + 80;
+    top = container.scrollTop;
+    time = now;
+  }, { passive: true, signal });
+  queue.getHighestPriority = (visible, views, down, extra, ignoreDetails) => {
+    const fast = performance.now() < fastUntil;
+    return priority(visible, views, down, extra || fast, ignoreDetails || fast);
+  };
 }
 
 function PdfFindBar({
@@ -237,21 +257,10 @@ export default function Pdf({
           textLayerMode: 1,
           removePageBorders: true,
           maxCanvasPixels: 4_194_304,
-          minDurationToUpdateCanvas: 1_000_000_000,
           abortSignal: abort.signal,
         } as ConstructorParameters<typeof PdfJsViewer>[0]);
         linkService.setViewer(viewer);
-        const pdfViewer = viewer;
-        if (pdfViewer.renderingQueue) {
-          pauseRenderingDuringFastScroll({
-            container,
-            queue: pdfViewer.renderingQueue,
-            onResume: () => {
-              if (!disposed && pdfViewer.pagesCount > 0) pdfViewer.update();
-            },
-            signal: abort.signal,
-          });
-        }
+        prioritizeScrollingPages(viewer, container, abort.signal);
         eventBusRef.current = eventBus;
         viewerRef.current = viewer;
 

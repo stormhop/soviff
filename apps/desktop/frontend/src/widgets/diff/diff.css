@@ -1,49 +1,66 @@
-.combined-body {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
-.combined-body > :is(.diff-tree, .diff-scroll) {
+.diff-scroll {
   overflow: auto;
+  overscroll-behavior: none;
   min-height: 0;
   min-width: 0;
-}
-.diff-tree {
-  flex: none;
-  background: var(--worktree-sidebar);
-}
-.diff-tree button {
-  position: absolute;
-  height: 25px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  width: 100%;
-  text-align: left;
-  font-size: 0.75rem;
-}
-.diff-tree button:hover {
-  background: var(--accent);
-}
-.diff-divider {
-  width: 4px;
-  cursor: col-resize;
-  background: var(--border);
-}
-.diff-scroll {
   flex: 1;
   position: relative;
+  overflow-anchor: none;
 }
 .diff-section-body {
   display: flex;
+  height: var(--diff-body-height);
   min-height: 60px;
+  position: relative;
 }
 .diff-placeholder {
-  align-items: center;
-  justify-content: center;
-  color: var(--muted-foreground);
-  font-size: 0.75rem;
+  background: repeating-linear-gradient(to bottom, transparent 0 6px, color-mix(in srgb, var(--muted-foreground) 7%, transparent) 6px 12px, transparent 12px 18px);
+  margin-inline: 52px 25%;
+  border-radius: 3px;
 }
+.diff-scroll-preview {
+  min-height: 60px;
+  padding-bottom: 12px;
+  white-space: pre;
+  overflow: hidden;
+  tab-size: 4;
+  color: var(--foreground);
+}
+.diff-scroll-preview[data-split] .diff-preview-block {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.diff-preview-block > div {
+  overflow: hidden;
+}
+.diff-preview-lines {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  gap: 12px;
+  margin-left: 32px;
+}
+.diff-scroll-preview[data-split] .diff-preview-lines {
+  grid-template-columns: 36px minmax(0, 1fr);
+  margin-left: 18px;
+}
+.diff-preview-lines > span:first-child {
+  text-align: right;
+  color: var(--muted-foreground);
+  opacity: .7;
+}
+.diff-scroll-preview[data-wrap] .diff-preview-lines > span + span {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff-preview-fold {
+  height: 24px;
+  line-height: 24px;
+  text-align: center;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+.diff-scroll-preview [data-change="add"] { background: var(--diff-added-background); }
+.diff-scroll-preview [data-change="remove"] { background: var(--diff-removed-background); }
 .review-note {
   padding: 10px 16px;
   margin: 6px 12px;
@@ -68,15 +85,15 @@
   height: 24px;
   padding-inline: 8px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-row);
   color: var(--muted-foreground);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
 }
 .combined-pref[aria-pressed="true"] {
   background: var(--accent);
   color: var(--foreground);
 }
-@container (max-width: 620px) {
+@container (max-width: 640px) {
   .combined-pref span {
     display: none;
   }
@@ -85,7 +102,10 @@
   }
 }
 
-.diff-section-body > .editor-surface,
+.diff-section-body > .editor-surface {
+  position: absolute;
+  inset: 0 0 auto;
+}
 [data-file-diff] > .editor-surface {
   position: relative;
 }
@@ -101,12 +121,12 @@
   right: 16px;
   pointer-events: auto;
   font-family: var(--app-font-family);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   background: var(--card);
   color: var(--foreground);
   padding: 2px 6px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-row);
 }
 
 .review-note-pin::before {
@@ -116,7 +136,7 @@
 }
 
 .diff-section-header button {
-  border-radius: 4px;
+  border-radius: var(--radius-row);
   padding: 2px;
   color: var(--muted-foreground);
 }

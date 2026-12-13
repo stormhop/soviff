@@ -25,7 +25,7 @@ import { tabFileDocument } from "../editor/document";
 import { apply } from "../../entities/workspace-layout/model/tabs-store";
 import type { monaco } from "../editor/monaco";
 import { openSidebarTab } from "../right-sidebar/tabs";
-import { fileDiffHeaderSuffix, isEditableFileDiffScope, parseFileDiffEntity } from "./file-diff-entity";
+import { isEditableFileDiffScope, parseFileDiffEntity } from "./file-diff-entity";
 import { fileExtension, isImageExt, isImageMime, isPdfExt, isPdfMime, mimeTypeForFile } from "../editor/file-types";
 import { ImageDiffViewer } from "./ImageDiffViewer";
 import { OpenDefaultAppButton } from "../editor/OpenDefaultAppButton";
@@ -185,9 +185,8 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
             aria-label={msg("Copy path ") + path}
             onClick={() => void navigator.clipboard.writeText(path).catch(() => undefined)}
           >
-            <span className="editor-header-path-prefix">{(repo ? repo.replace(/\/$/, "") + "/" : "") + path.slice(0, slash + 1)}</span>
+            <span className="editor-header-path-prefix">{path.slice(0, slash + 1)}</span>
             <span className="editor-header-path-file">{path.slice(slash + 1)}</span>
-            <span className="editor-header-path-prefix ml-1">({fileDiffHeaderSuffix(scope)})</span>
           </button>
         </div>
         <Hint label={msg("Open file tab")}>
