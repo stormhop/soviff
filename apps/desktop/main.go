@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/api"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
@@ -66,6 +67,10 @@ func main() {
 		BackgroundColour: application.NewRGB(11, 12, 14),
 		EnableFileDrop:   true,
 		Mac:              application.MacWindow{TitleBar: application.MacTitleBarHidden},
+	})
+	var trafficLights sync.Once
+	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
+		trafficLights.Do(func() { placeTrafficLights(window) })
 	})
 	window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 		files := e.Context().DroppedFiles()

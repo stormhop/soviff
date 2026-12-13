@@ -8,7 +8,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-//go:embed packaging/menu-bar.png
+//go:embed frontend/public/peek.png
 var menuBarIcon []byte
 
 func configureMenuBar(app *application.App, showWindow, openSettings func(), quitCompletely func(*application.Context)) func() {

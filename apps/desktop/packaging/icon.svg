@@ -1,46 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1254 1254">
   <defs>
-    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#7161e9" />
-      <stop offset="1" stop-color="#37307f" />
+    <linearGradient id="sun" x2="0.5" y2="1">
+      <stop stop-color="#ffc400"/>
+      <stop offset="1" stop-color="#ffb400"/>
     </linearGradient>
-    <linearGradient id="sheet" x1="0" y1="0" x2="0.85" y2="1">
-      <stop offset="0" stop-color="#292742" />
-      <stop offset="1" stop-color="#1c1b30" />
+    <linearGradient id="plumage" x2="0.4" y2="1">
+      <stop stop-color="#321b17"/>
+      <stop offset="0.75" stop-color="#291411"/>
+      <stop offset="1" stop-color="#1b0c0b"/>
     </linearGradient>
-    <linearGradient id="agent" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#d8d1ff" />
-      <stop offset="1" stop-color="#aaa0ff" />
+    <linearGradient id="ivory" x2="0.6" y2="1">
+      <stop stop-color="#fff5e7"/>
+      <stop offset="1" stop-color="#f2e3ce"/>
     </linearGradient>
-    <filter id="shadow" x="-25%" y="-25%" width="150%" height="160%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="22" />
-      <feOffset dy="20" />
-      <feComponentTransfer>
-        <feFuncA type="linear" slope="0.32" />
-      </feComponentTransfer>
-      <feMerge>
-        <feMergeNode />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
+    <linearGradient id="talon" x2="0.7" y2="1">
+      <stop stop-color="#623126"/>
+      <stop offset="0.4" stop-color="#3a1c17"/>
+      <stop offset="1" stop-color="#1d0c0b"/>
+    </linearGradient>
+    <clipPath id="tile">
+      <path d="M383 51H854C978 51 1048 62 1115 130C1182 198 1200 270 1200 393V863C1200 990 1185 1066 1118 1132C1058 1192 973 1203 854 1203H383C253 1203 175 1184 114 1123C53 1062 37 982 37 863V393C37 264 51 196 118 130C185 64 253 51 383 51Z"/>
+    </clipPath>
+    <g id="feet" fill="url(#talon)">
+      <path d="M575 1110C544 1080 497 1117 493 1162C489 1210 523 1233 554 1173Z"/>
+      <path d="M550 1171C555 1106 609 1077 637 1123Q648 1140 644 1168C643 1176 622 1164 614 1176C593 1232 544 1222 550 1171Z"/>
+    </g>
   </defs>
-  <rect width="1024" height="1024" rx="230" fill="url(#background)" />
-  <path d="M0 805C245 690 507 720 1024 492V1024H0Z" fill="#211b58" fill-opacity=".18" />
-  <g filter="url(#shadow)">
-    <rect x="112" y="184" width="800" height="650" rx="82" fill="url(#sheet)" stroke="#bfb8ff" stroke-opacity=".5" stroke-width="10" />
-    <path d="M112 266a82 82 0 0 1 82-82h636a82 82 0 0 1 82 82v80H112z" fill="#ffffff" fill-opacity=".055" />
-    <path d="M113 346h798" stroke="#d7d2ff" stroke-opacity=".24" stroke-width="8" />
-    <circle cx="174" cy="265" r="18" fill="#b8aaff" />
-    <circle cx="174" cy="265" r="8" fill="#fff" />
-    <path d="M213 265h144" stroke="#cbc5ff" stroke-opacity=".6" stroke-width="18" stroke-linecap="round" />
-    <path d="M510 386v393" stroke="#9c91ff" stroke-opacity=".32" stroke-width="8" />
-    <path d="M178 431h225M178 512h183M178 596h220M178 680h152" stroke="#c4c0e5" stroke-width="27" stroke-linecap="round" />
-    <path d="M554 431h182M554 512h123" stroke="#ff99af" stroke-width="28" stroke-linecap="round" />
-    <path d="M554 596h216M554 680h157" stroke="#72e5c0" stroke-width="29" stroke-linecap="round" />
-    <path d="M506 511h36m-36 169h36" stroke="#292742" stroke-width="18" />
-    <circle cx="512" cy="512" r="11" fill="#ff99af" />
-    <circle cx="512" cy="680" r="11" fill="#72e5c0" />
-    <path d="M800 382l18 42 42 18-42 18-18 42-18-42-42-18 42-18z" fill="url(#agent)" />
-    <circle cx="800" cy="460" r="7" fill="#fff" />
+  <g clip-path="url(#tile)">
+    <path fill="url(#sun)" d="M0 0H1254V1254H0Z"/>
+    <path fill="url(#plumage)" d="M500 522C630 421 770 360 906 372C946 330 996 239 1030 192Q1052 157 1076 187C1127 243 1149 327 1142 424C1202 473 1238 521 1254 577V1254L1015 1171C805 1194 620 1200 508 1121C340 1003 309 828 363 707C295 661 270 579 274 507Q274 469 311 479C377 495 439 512 500 522Z"/>
+    <g fill="url(#ivory)">
+      <path d="M403 839C455 736 490 654 581 639C676 623 763 700 763 804C763 912 680 985 582 975C532 970 464 910 409 872Q390 860 403 839Z"/>
+      <path d="M796 692C802 590 873 510 963 514C1024 516 1096 584 1154 624Q1168 636 1158 653C1111 747 1057 858 962 861C865 866 789 788 796 692Z"/>
+    </g>
+    <g fill="#100c0c">
+      <ellipse cx="677.5" cy="790.5" rx="84.5" ry="87.5"/>
+      <ellipse cx="1034.5" cy="647.5" rx="84.5" ry="82.5"/>
+    </g>
+    <path fill="#ff8200" d="M832 856L889 891Q905 901 892 921L859 986Q850 1007 831 997L772 957Q758 949 768 931L804 863Q812 845 832 856Z"/>
   </g>
+  <use href="#feet"/>
+  <use href="#feet" x="370"/>
 </svg>
