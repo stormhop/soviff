@@ -84,39 +84,39 @@ function upsertId(list: string[] | undefined, id: string): string[] {
 
 export function hydrateThreadListState(
   state: ThreadsNormalizedState,
-  repo: string,
+  repo: string | string[],
   res: ThreadListResponse,
 ): ThreadsNormalizedState {
   const threadsById = { ...state.threadsById };
-  const ids: string[] = [];
-  const present = new Set<string>();
+  const threadIdsByRepo = { ...state.threadIdsByRepo };
+  const loadedRepos = { ...state.loadedRepos };
+  const repos = new Set(typeof repo === "string" ? [repo] : repo);
   const listSeq = res.seq || 0;
-  for (const t of res.threads || []) {
-    if (!t.archived || Boolean(t.outcome)) {
-      threadsById[t.id] = t;
-      ids.push(t.id);
-      present.add(t.id);
-    }
+  for (const path of repos) {
+    threadIdsByRepo[path] = [];
+    loadedRepos[path] = true;
   }
-  for (const [id, existing] of Object.entries(state.threadsById)) {
+  for (const existing of Object.values(state.threadsById)) {
     if (
-      existing.repo === repo &&
-      (!existing.archived || Boolean(existing.outcome)) &&
-      !present.has(id)
-    ) {
-      if ((state.seqByThread[id] || 0) <= listSeq) {
-        delete threadsById[id];
-      } else {
-        ids.push(id);
-      }
-    }
+      repos.has(existing.repo) &&
+      (!existing.archived || existing.outcome) &&
+      (state.seqByThread[existing.id] || 0) <= listSeq
+    ) delete threadsById[existing.id];
   }
-  const sortedIds = sortThreadIds(ids, threadsById);
+  for (const thread of res.threads || []) {
+    if (typeof repo !== "string" && !repos.has(thread.repo)) continue;
+    if ((state.seqByThread[thread.id] || 0) > listSeq) continue;
+    if (!thread.archived || thread.outcome) threadsById[thread.id] = thread;
+  }
+  for (const thread of Object.values(threadsById)) {
+    if (repos.has(thread.repo) && (!thread.archived || thread.outcome)) threadIdsByRepo[thread.repo].push(thread.id);
+  }
+  for (const path of repos) threadIdsByRepo[path] = sortThreadIds(threadIdsByRepo[path], threadsById);
   return {
     ...state,
     threadsById,
-    threadIdsByRepo: { ...state.threadIdsByRepo, [repo]: sortedIds },
-    loadedRepos: { ...state.loadedRepos, [repo]: true },
+    threadIdsByRepo,
+    loadedRepos,
     lastSeq: Math.max(state.lastSeq, listSeq),
   };
 }
@@ -753,11 +753,11 @@ type ThreadsStoreState = ThreadsNormalizedState & {
   setThreadError: (threadId: string, error: string) => void;
   setSseStatus: (status: "connected" | "reconnecting" | "offline") => void;
   advanceSeq: (seq: number) => void;
-  loadRepoThreads: (repo: string) => Promise<Thread[]>;
+  loadRepoThreads: (repos: string[]) => Promise<void>;
   loadThread: (threadId: string) => Promise<ThreadSnapshot | null>;
   catchUpThread: (threadId: string) => Promise<ThreadSnapshot | null>;
   catchUpOpenThreads: () => Promise<void>;
-  hydrateList: (repo: string, res: ThreadListResponse) => void;
+  hydrateList: (repo: string | string[], res: ThreadListResponse) => void;
   hydrateSnapshot: (snap: ThreadSnapshot) => void;
   applyDeltas: (events: Event[]) => void;
   applyEvent: (ev: Event) => { previousStatus?: string; thread?: Thread };
@@ -832,11 +832,10 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
       return next;
     });
   },
-  loadRepoThreads: async (repo) => {
-    if (!repo) return [];
-    const res = await api<ThreadListResponse>("threads/list", { repo });
-    get().hydrateList(repo, res);
-    return selectRepoThreads(get(), repo);
+  loadRepoThreads: async (repos) => {
+    if (!repos.length) return;
+    const res = await api<ThreadListResponse>("threads/list", repos.length === 1 ? { repo: repos[0] } : {});
+    get().hydrateList(repos, res);
   },
   loadThread: async (threadId) => {
     if (!threadId) {

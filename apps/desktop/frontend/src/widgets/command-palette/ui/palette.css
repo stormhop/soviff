@@ -1,0 +1,100 @@
+.navigation-scrim,
+.nw-scrim {
+  background: color-mix(in srgb, var(--scrim) 20%, transparent);
+  backdrop-filter: none;
+}
+.navigation-palette {
+  top: min(10vh, 90px);
+  width: min(640px, calc(100vw - 24px));
+  max-width: none;
+  border-radius: var(--radius-xl);
+  border-color: var(--input);
+  box-shadow: var(--dialog-shadow);
+}
+.palette-search {
+  height: 48px;
+  gap: 10px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+}
+.palette-search input {
+  min-width: 0;
+  font-size: var(--text-heading);
+  color: var(--foreground);
+}
+.navigation-palette kbd {
+  font: var(--text-2xs) var(--font-mono);
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  padding: 0 4px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-row);
+  background: var(--card);
+}
+.palette-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.palette-results {
+  padding: 6px;
+  max-height: min(420px, 55dvh);
+}
+.palette-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  text-align: left;
+  font-size: var(--text-ui);
+}
+.palette-result[data-selected="true"] {
+  background: var(--accent);
+}
+.palette-result small {
+  flex: 1;
+}
+.palette-result mark {
+  background: var(--note-background, var(--muted));
+  color: inherit;
+  border-radius: 2px;
+}
+.palette-hint {
+  font: var(--text-2xs) var(--font-mono);
+  color: var(--muted-foreground);
+  margin-left: auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.palette-heading {
+  padding: 8px 10px 4px;
+  color: var(--tertiary-foreground);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.palette-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+.palette-footer span {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.navigation-palette > [cmdk-root] {
+  border-radius: inherit;
+}

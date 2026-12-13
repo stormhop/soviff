@@ -5,16 +5,17 @@ import { NativeChatPromptCard, type PromptRespondArgs } from "../transcript/Nati
 import {
   apply,
   currentLayout,
-  makeTab,
+  makeChatTab,
 } from "../../../entities/workspace-layout/model/tabs-store";
 import { confirmAction } from "../../../shared/ui/confirm-dialog";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { useShallow } from "zustand/react/shallow";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronRight, X, MessageSquarePlus, SquareTerminal, SquareSplitVertical, Settings, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, Columns2, Ellipsis, Terminal, X, WifiOff } from "lucide-react";
 import type { ChatPaneActions } from "../../tab-group/WorkspaceTabs";
+import { syncWorkspaceTab } from "../../tab-group/tab-navigation";
 import { Hint } from "../../../shared/ui/Hint";
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "../../../shared/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "../../../shared/ui/dropdown-menu";
 import { isAntigravity } from "../../../entities/provider/model/types";
 import { api } from "../../../shared/api/client";
 import { useWorkerIndex } from "../../../shared/api/orchestration";
@@ -27,6 +28,7 @@ import {
 import { registerFocusHandler } from "../../../shared/commands";
 import {
   routedThreadId,
+  underlyingRoute,
   useRouterStore,
 } from "../../../shared/router/hash-router";
 import type { Provider } from "../../../entities/provider/model/types";
@@ -48,7 +50,6 @@ import {
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import {
   useReviewStore,
-  type ReviewContext,
   type ReviewScope,
 } from "../../../entities/diff/model/review-store";
 import {
@@ -95,10 +96,7 @@ export function NativeChatView({
   focused = true,
   paneActions,
   visible,
-  feedback,
-  commentCount = 0,
   onReview,
-  reviewContext,
   providers,
   onSetup,
   onOpenFile,
@@ -108,10 +106,7 @@ export function NativeChatView({
   threadId?: string;
   focused?: boolean;
   paneActions?: ChatPaneActions;
-  feedback: string;
-  commentCount?: number;
   onReview: (path?: string, scope?: ReviewScope) => void;
-  reviewContext?: ReviewContext | null;
   providers: Provider[];
   onSetup: (id?: string) => void;
   onOpenFile?: (path: string) => void;
@@ -161,7 +156,9 @@ export function NativeChatView({
   const repoLoaded = useThreadsStore((s) => s.loadedRepos[repo]);
   const userSelected = useThreadsStore((s) => s.selectedByUserByRepo[repo]);
   const settings = useSettingsStore((s) => s.settings);
-  const routeThreadId = useRouterStore((s) => routedThreadId(s.route));
+  const background = useRouterStore(underlyingRoute);
+  const settingsOpen = useRouterStore((s) => s.route.screen === "settings");
+  const routeThreadId = routedThreadId(background);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
   const setAgentScope = useReviewStore((s) => s.setAgentScope);
 
@@ -218,9 +215,7 @@ export function NativeChatView({
     window.addEventListener("focus", markRead);
     return () => window.removeEventListener("focus", markRead);
   }, [id, visible, focused, currentThread?.unread, unreadSeq]);
-  const routeWorkspace = useRouterStore((s) =>
-    s.route.screen === "workspaces" ? s.route.workspaceId : undefined,
-  );
+  const routeWorkspace = background.screen === "workspaces" ? background.workspaceId : undefined;
   const checkout = useWorkspacesStore(
     (s) => s.byId[currentThread?.workspaceId || routeWorkspace || ""],
   );
@@ -331,14 +326,14 @@ export function NativeChatView({
         profileModel;
   const modelQuery = useProviderModelsQuery(
     currentProvider ?? null,
-    Boolean(currentProvider),
+    Boolean(currentProvider) && !settingsOpen,
     workspace || repo,
     currentProvider && isAntigravity(currentProvider) ? currentThread?.id : undefined,
   );
   const catalog = modelQuery.data;
   const loadingModels = Boolean(currentProvider?.ready && modelQuery.isFetching);
   const cli = currentProvider?.kind === "codex" || currentProvider?.kind === "claude";
-  const cliHealth = useAgentHealth(cli ? currentProvider : undefined, cli);
+  const cliHealth = useAgentHealth(cli ? currentProvider : undefined, cli && !settingsOpen);
   const signInRequired = catalog?.signInRequired || cliHealth.data?.signInRequired;
   const ready = currentProvider?.ready && !signInRequired;
 
@@ -414,7 +409,6 @@ export function NativeChatView({
     setDraft(repo, id, { ...current, prompt: value, attachments });
   }
 
-  const canAttachDiff = !!reviewContext?.diff && !!reviewContext.path;
   const attachments = useMemo<Attachment[]>(
     () => [
       ...(attachment
@@ -456,6 +450,17 @@ export function NativeChatView({
     setDraft(repo, id, { ...current, prompt, attachments: nextAttachments });
   }
 
+  function openRelatedChat(thread: Pick<Thread, "id" | "title" | "workspaceId">) {
+    const host = routeWorkspace || currentThread?.workspaceId;
+    if (!host) return;
+    const layout = currentLayout(host);
+    if (!layout) return;
+    const existing = layout.tabs.find((tab) => tab.entityId === thread.id && tab.contentType === "agent-session");
+    if (existing) apply(host, { type: "focus", group: existing.groupId, id: existing.id });
+    else apply(host, { type: "open", tab: makeChatTab(host, layout.activeGroupId, thread) });
+    syncWorkspaceTab(host);
+  }
+
   async function changeHistory(turnId: string, fork: boolean, text?: string) {
     if (!currentThread?.workspaceId || !turns.length) return;
     try {
@@ -465,7 +470,7 @@ export function NativeChatView({
       );
       hydrateSnapshot(result);
       if (fork) {
-        const ws = currentThread.workspaceId;
+        const ws = routeWorkspace || currentThread.workspaceId;
         const layout = currentLayout(ws);
         if (!layout) return;
         if (text?.trim())
@@ -474,13 +479,7 @@ export function NativeChatView({
             attachment: null,
           });
         const group = layout.activeGroupId;
-        const tab = makeTab(
-          ws,
-          group,
-          "agent-session",
-          result.thread.id,
-          result.thread.title,
-        );
+        const tab = makeChatTab(ws, group, result.thread);
         apply(ws, { type: "open", tab });
         apply(ws, {
           type: "split",
@@ -489,6 +488,7 @@ export function NativeChatView({
           newGroup: crypto.randomUUID(),
           id: tab.id,
         });
+        syncWorkspaceTab(ws);
       } else {
         updatePrompt(text || "");
         promptInput.current?.focus();
@@ -634,12 +634,6 @@ export function NativeChatView({
     }
   }, [id, busy, hydrateSnapshot, setError, readOnly]);
 
-  function attachCurrentDiff() {
-    if (!reviewContext?.diff || !reviewContext.path) return;
-    setDraft(repo, id, { ...draft, attachment: reviewContext });
-    requestAnimationFrame(() => promptInput.current?.focus());
-  }
-
   function removeAttachedDiff() {
     setDraft(repo, id, { ...draft, attachment: null });
   }
@@ -749,6 +743,21 @@ export function NativeChatView({
   }
 
   const composerDisabled = !repo || !providerID || busy || loading || catalogPending;
+  const initialFocus = useRef(false);
+  const emptyChat = currentThread?.status === "idle" && hydrated && !hasMessages && !readOnly;
+  useEffect(() => {
+    if (initialFocus.current || !emptyChat || composerDisabled || !focused || !visible || settingsOpen) return;
+    const frame = requestAnimationFrame(() => {
+      const input = promptInput.current;
+      if (!input?.isContentEditable || input.closest("[inert]")) return;
+      initialFocus.current = true;
+      if (document.activeElement?.closest(
+        "input, textarea, [contenteditable=true], [role=menu], [role=dialog], [role=alertdialog], [role=listbox]",
+      )) return;
+      input.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [emptyChat, composerDisabled, focused, visible, settingsOpen]);
   const inlineImages = Boolean(currentProvider?.capabilities?.images);
   const effectiveRepo = worktreePath || repo;
   const { dropTargetRef, dragActive, dropTargetProps } = useNativeChatFileDrop({
@@ -804,12 +813,7 @@ export function NativeChatView({
               handoffContext: choice.context,
             });
             hydrateSnapshot(snap);
-            const layout = currentLayout(checkout.id);
-            if (layout)
-              apply(checkout.id, {
-                type: "open",
-                tab: makeTab(checkout.id, layout.activeGroupId, "agent-session", snap.thread.id, snap.thread.title),
-              });
+            openRelatedChat(snap.thread);
             setHandoff(false);
           }}
         />
@@ -832,7 +836,7 @@ export function NativeChatView({
                   disabled={!id || !hasMessages || busy || running}
                   onClick={() => setHandoff(true)}
                 >
-                  <MessageSquarePlus />
+                  <ArrowRight />
                 </button>
               </Hint>
             )}
@@ -852,7 +856,7 @@ export function NativeChatView({
                     }
                   }}
                 >
-                  <SquareTerminal />
+                  <Terminal />
                 </button>
               </Hint>
             )}
@@ -862,14 +866,14 @@ export function NativeChatView({
                 disabled={!paneActions.splitRight}
                 onClick={paneActions.splitRight}
               >
-                <SquareSplitVertical />
+                <Columns2 />
               </button>
             </Hint>
             <DropdownMenu>
               <Hint label={msg("Chat settings")}>
                 <DropdownMenuTrigger asChild>
                   <button aria-label={msg("Chat settings")}>
-                    <Settings />
+                    <Ellipsis />
                   </button>
                 </DropdownMenuTrigger>
               </Hint>
@@ -888,6 +892,10 @@ export function NativeChatView({
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => useRouterStore.getState().navigate({ screen: "settings", settingsSection: "chat-ui" })}>
+                  {msg("Chat settings")}
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -896,34 +904,11 @@ export function NativeChatView({
           <div className="worker-breadcrumb">
             <button
               type="button"
-              onClick={() => {
-                const ws = currentThread.workspaceId!;
-                const layout = currentLayout(ws);
-                if (!layout) return;
-                const existing = layout.tabs.find(
-                  (tab) =>
-                    tab.entityId === workerSelf.coordinator &&
-                    tab.contentType === "agent-session",
-                );
-                if (existing) {
-                  apply(ws, {
-                    type: "focus",
-                    group: existing.groupId,
-                    id: existing.id,
-                  });
-                } else {
-                  apply(ws, {
-                    type: "open",
-                    tab: makeTab(
-                      ws,
-                      layout.activeGroupId,
-                      "agent-session",
-                      workerSelf.coordinator,
-                      coordinatorThread?.title || "Coordinator",
-                    ),
-                  });
-                }
-              }}
+              onClick={() => openRelatedChat({
+                id: workerSelf.coordinator,
+                title: coordinatorThread?.title || "Coordinator",
+                workspaceId: coordinatorThread?.workspaceId,
+              })}
             >
               <ArrowLeft size={12} />
               <span>{coordinatorThread?.title || msg("Coordinator")}</span>
@@ -951,6 +936,7 @@ export function NativeChatView({
           </div>
         )}
         <NativeChatMessageList
+          key={currentThread?.id}
           thread={currentThread}
           readOnly={readOnly}
           approvals={approvals}
@@ -999,7 +985,7 @@ export function NativeChatView({
             threadId={id}
             onError={setError}
             open={(worker) => {
-              const ws = currentThread.workspaceId!;
+              const ws = routeWorkspace || currentThread.workspaceId!;
               const layout = currentLayout(ws);
               if (!layout) return;
               const coordinatorTab = layout.tabs.find(
@@ -1015,9 +1001,10 @@ export function NativeChatView({
                   group: existing.groupId,
                   id: existing.id,
                 });
+                syncWorkspaceTab(ws);
                 return;
               }
-              const tab = existing || makeTab(ws, group, "agent-session", worker.threadId, worker.title);
+              const tab = existing || makeChatTab(ws, group, { ...worker, id: worker.threadId });
               if (!existing) apply(ws, { type: "open", tab });
               if (Object.keys(layout.groups).length < 6) {
                 apply(ws, {
@@ -1030,6 +1017,7 @@ export function NativeChatView({
               } else {
                 apply(ws, { type: "focus", group: tab.groupId, id: tab.id });
               }
+              syncWorkspaceTab(ws);
             }}
           />
           </Suspense>
@@ -1059,7 +1047,10 @@ export function NativeChatView({
             account={currentThread?.usageLimitAccount || latestErrorPayload?.account}
             errorText={latestErrorPayload?.message}
             canHandoff={providers.some((p) => p.id !== providerID && p.ready)}
-            onContinue={() => void continuePaused()}
+            onContinue={() => {
+              if (paused) void continuePaused();
+              else void start("Continue where you left off.", false, []);
+            }}
             onHandoff={() => setHandoff(true)}
             onError={setError}
             joined
@@ -1069,7 +1060,7 @@ export function NativeChatView({
           <NativeChatComposer
             threadId={id}
             needsSignIn={Boolean(currentProvider && !ready)}
-            joinedTop={showUsageLimitCard}
+            joinedTop={showUsageLimitCard || Boolean(pendingApproval)}
             onConversationCommand={async (cmd, sidePrompt) => {
               if (cmd === "/handoff") {
                 setHandoff(true);
@@ -1088,12 +1079,7 @@ export function NativeChatView({
                   model: selectedModel,
                   settings: { mode: permissionMode },
                 });
-                const layout = currentLayout(checkout.id);
-                if (layout)
-                  apply(checkout.id, {
-                    type: "open",
-                    tab: makeTab(checkout.id, layout.activeGroupId, "agent-session", t.id, t.title),
-                  });
+                openRelatedChat(t);
               } catch (e) {
                 setError(message(e));
               }

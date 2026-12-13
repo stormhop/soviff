@@ -29,7 +29,7 @@ import {
   PaletteSurface,
   type PaletteRow,
 } from "../command-palette/ui/PaletteSurface";
-import { catalog, activateTarget, useStoredTabs } from "./catalog";
+import { catalog, activateTarget } from "./catalog";
 import {
   freezeRecent,
   visibleRecent,
@@ -58,8 +58,7 @@ export function JumpPalette({ close }: { close: () => void }) {
   const projects = useProjectsStore((s) => s.byId),
     workspaces = useWorkspacesStore((s) => s.byId),
     threads = useThreadsStore((s) => s.threadsById),
-    tabs = useTabsStore((s) => s.tabsByWorktree),
-    stored = useStoredTabs((s) => s.tabs);
+    tabs = useTabsStore((s) => s.tabsByWorktree);
   const commands = useMemo(
     () =>
       commandRegistry.getPaletteCommands({
@@ -85,7 +84,7 @@ export function JumpPalette({ close }: { close: () => void }) {
         section: "Actions & Settings",
       });
     return all;
-  }, [language, projects, workspaces, threads, tabs, stored, commands]);
+  }, [language, projects, workspaces, threads, tabs, commands]);
   const filtered = useMemo(
     () =>
       targets.filter((t) => !scope || !t.project || scope.includes(t.project)),
@@ -223,23 +222,24 @@ export function JumpPalette({ close }: { close: () => void }) {
           t.kind === "terminal"
             ? "terminal"
             : t.kind === "agent-session"
-              ? "chat"
+              ? "message"
               : t.kind
                 ? "file"
                 : t.section === "Workspaces"
                   ? "folder"
                   : t.section === "Projects & Groups"
-                    ? "project"
-                    : "command",
+                    ? "layers"
+                    : command?.icon || "keyboard",
         hint: [
           age !== null && t.kind
-            ? "Last active " +
-              (age < 60
-                ? age + "m"
-                : age < 1440
-                  ? Math.floor(age / 60) + "h"
-                  : Math.floor(age / 1440) + "d") +
-              " ago"
+            ? msg("Last active {{age}}", {
+                age:
+                  age < 60
+                    ? age + msg("m ago")
+                    : age < 1440
+                      ? Math.floor(age / 60) + msg("h ago")
+                      : Math.floor(age / 1440) + msg("d ago"),
+              })
             : "",
           keys ? formatKeys(keys) : "",
         ]
@@ -316,7 +316,9 @@ export function JumpPalette({ close }: { close: () => void }) {
       const url = /^https?:\/\//i.test(query);
       rows.push({
         id: "create",
-        title: url ? msg("Create workspace") : msg("Create worktree “") + query + "”",
+        title: url
+          ? msg("Create workspace")
+          : msg("Create worktree “") + query + "”",
         detail: url ? query : "",
         run: () => openNewWorkspace(scope?.[0], query.trim()),
       });
@@ -332,90 +334,100 @@ export function JumpPalette({ close }: { close: () => void }) {
       close={close}
       message={
         taskState ||
-        (searching ? msg("Searching…") : !rows.length ? msg("No matching results") : "")
+        (searching
+          ? msg("Searching…")
+          : !rows.length
+            ? msg("No matching results")
+            : "")
       }
       onTab={() => setMenu(true)}
-      trailing={
-        <Popover open={menu} onOpenChange={setMenu}>
-          <PopoverTrigger asChild>
-            <Button
-              ref={filterTrigger}
-              type="button"
-              variant={scope?.length ? "secondary" : "outline"}
-              size="xs"
-              aria-label={msg("Filter results")}
-              className="ml-2"
-            >
-              <ListFilter className="size-3.5" />{msg("Filter")}{scope?.length ? " " + scope.length : ""}
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent
-            portalContainer={filterTrigger.current?.closest<HTMLElement>(
-              '[data-slot="command-dialog-content"]',
-            )}
-            align="end"
-            sideOffset={6}
-            className="popover-wheel-scroll w-[290px] p-0"
-            onCloseAutoFocus={(event) => {
-              event.preventDefault();
-              filterTrigger.current
-                ?.closest('[data-slot="command-dialog-content"]')
-                ?.querySelector<HTMLInputElement>("[cmdk-input]")
-                ?.focus();
-            }}
-          >
-            <Command className="bg-transparent">
-              <CommandInput
-                placeholder={msg("Filter projects…")}
-                aria-label={msg("Filter projects")}
-              />
-              <CommandList className="scrollbar-sleek max-h-[280px] py-1">
-                <CommandEmpty>{msg("No matching projects")}</CommandEmpty>
-                {Object.values(projects)
-                  .filter((project) => !project.hiddenAt)
-                  .map((project) => (
-                    <CommandItem
-                      key={project.id}
-                      value={project.id + " " + project.displayName}
-                      className="mx-0.5 gap-2.5 rounded-md px-2 py-2 text-[13px]"
-                      onSelect={() => scopeToggle(project.id)}
-                    >
-                      <span className="min-w-0 flex-1 truncate">
-                        {project.displayName}
-                      </span>
-                      {scope?.includes(project.id) && <Check size={14} />}
-                    </CommandItem>
-                  ))}
-              </CommandList>
-            </Command>
-          </PopoverContent>
-        </Popover>
-      }
       extra={
-        scope?.length ? (
-          <div className="mx-3 mt-2 flex items-center gap-1.5 pl-3.5 text-[11px] text-muted-foreground">
-            <ListFilter className="size-3 shrink-0" />
-            <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden">
-              {scope.map((id) => (
-                <button
-                  key={id}
-                  className="group flex h-6 max-w-[140px] shrink-0 items-center gap-1 rounded-sm px-1.5 hover:text-foreground"
-                  onClick={() => scopeToggle(id)}
-                  aria-label={msg("Remove filter ") + projects[id]?.displayName}
-                >
-                  <span className="truncate">{projects[id]?.displayName}</span>
-                  <X className="size-2.5 opacity-0 group-hover:opacity-70 group-focus-visible:opacity-70" />
-                </button>
-              ))}
-            </div>
-            <button
-              className="mr-4 rounded-md px-1.5 py-0.5 hover:bg-accent"
-              onClick={() => setScope(null)}
+        <div className="palette-filters">
+          <Popover open={menu} onOpenChange={setMenu}>
+            <PopoverTrigger asChild>
+              <Button
+                ref={filterTrigger}
+                type="button"
+                variant={scope?.length ? "secondary" : "outline"}
+                size="xs"
+                aria-label={msg("Filter results")}
+                className="rounded-full"
+              >
+                <ListFilter className="size-3.5" />
+                {msg("Filter")}
+                {scope?.length ? " " + scope.length : ""}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              portalContainer={filterTrigger.current?.closest<HTMLElement>(
+                '[data-slot="command-dialog-content"]',
+              )}
+              align="start"
+              sideOffset={6}
+              className="popover-wheel-scroll w-[290px] p-0"
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                filterTrigger.current
+                  ?.closest('[data-slot="command-dialog-content"]')
+                  ?.querySelector<HTMLInputElement>("[cmdk-input]")
+                  ?.focus();
+              }}
             >
-              {msg("Clear all")}
-            </button>
-          </div>
-        ) : undefined
+              <Command className="bg-transparent">
+                <CommandInput
+                  placeholder={msg("Filter projects…")}
+                  aria-label={msg("Filter projects")}
+                />
+                <CommandList className="scrollbar-sleek max-h-[280px] py-1">
+                  <CommandEmpty>{msg("No matching projects")}</CommandEmpty>
+                  {Object.values(projects)
+                    .filter((project) => !project.hiddenAt)
+                    .map((project) => (
+                      <CommandItem
+                        key={project.id}
+                        value={project.id + " " + project.displayName}
+                        className="mx-0.5 gap-2.5 rounded-md px-2 py-2 text-ui"
+                        onSelect={() => scopeToggle(project.id)}
+                      >
+                        <span className="min-w-0 flex-1 truncate">
+                          {project.displayName}
+                        </span>
+                        {scope?.includes(project.id) && <Check size={14} />}
+                      </CommandItem>
+                    ))}
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
+          {scope?.length ? (
+            <div className="flex min-w-0 items-center gap-1.5 text-2xs text-muted-foreground">
+              <ListFilter className="size-3 shrink-0" />
+              <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden">
+                {scope.map((id) => (
+                  <button
+                    key={id}
+                    className="group flex h-6 max-w-[140px] shrink-0 items-center gap-1 rounded-sm px-1.5 hover:text-foreground"
+                    onClick={() => scopeToggle(id)}
+                    aria-label={
+                      msg("Remove filter ") + projects[id]?.displayName
+                    }
+                  >
+                    <span className="truncate">
+                      {projects[id]?.displayName}
+                    </span>
+                    <X className="size-2.5 opacity-0 group-hover:opacity-70 group-focus-visible:opacity-70" />
+                  </button>
+                ))}
+              </div>
+              <button
+                className="mr-4 rounded-md px-1.5 py-0.5 hover:bg-accent"
+                onClick={() => setScope(null)}
+              >
+                {msg("Clear all")}
+              </button>
+            </div>
+          ) : undefined}
+        </div>
       }
     />
   );

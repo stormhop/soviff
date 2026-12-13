@@ -15,7 +15,6 @@ export function buildSidebarColumn(props: SidebarProps): ShellColumn {
     minWidth: 220,
     maxWidth: 500,
     onResize: props.onResize,
-    toolbar: null,
     body: <WorkspaceSidebar />,
   };
 }

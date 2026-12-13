@@ -1,5 +1,6 @@
 import { setLanguagePreference, useLanguage } from "../../shared/i18n/language";
-import { apply, currentLayout } from "../../entities/workspace-layout/model/tabs-store";
+import { msg } from "../../shared/i18n/use-translate";
+import { apply, currentLayout, loadLayout } from "../../entities/workspace-layout/model/tabs-store";
 import {navigateReview} from "../../entities/workspace/model/workspace-actions";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { useWorkspacesStore, workspaceSubscription } from "../../entities/workspace/model/workspaces-store";
@@ -85,8 +86,13 @@ function RouterSync() {
     function routeToOwner(owner: string | undefined) {
       if (route.screen !== "workspaces" || !owner || !isCurrent() || (!route.threadId && owner === workspaceId)) return false;
       const tabId = "chat:" + targetId;
-      if (workspaceId && owner !== workspaceId && currentLayout(workspaceId)?.tabs.some(tab => tab.id === tabId)) {
-        apply(workspaceId, { type:"close", ids:[tabId], forget:true });
+      if (workspaceId && owner !== workspaceId) {
+        const tab = currentLayout(workspaceId)?.tabs.find((item) => item.id === tabId);
+        if (tab?.location?.linkedWorkspaceId === owner) {
+          if (!route.threadId) return false;
+        } else if (tab) {
+          apply(workspaceId, { type: "close", ids: [tabId], forget: true });
+        }
       }
       useRouterStore.getState().navigate({ screen: "workspaces", workspaceId: owner, tabId }, { replace: true });
       return true;
@@ -98,6 +104,7 @@ function RouterSync() {
       current.activeThreadId === targetId &&
       knownThread &&
       hasSnapshot &&
+      (!workspaceId || workspaceId === knownThread.workspaceId || currentLayout(workspaceId)) &&
       knownThread.repo === useWorkspaceStore.getState().activeRepo
     ) {
       routeToOwner(knownThread.workspaceId);
@@ -114,6 +121,8 @@ function RouterSync() {
         useThreadsStore.getState().hydrateSnapshot(snapshot);
         thread = snapshot.thread;
       }
+      if (workspaceId && thread.workspaceId && thread.workspaceId !== workspaceId && !route.threadId)
+        await loadLayout(workspaceId);
       if (!isCurrent() || routeToOwner(thread.workspaceId)) return;
       const owner = useWorkspacesStore.getState().byId[thread.workspaceId || workspaceId || ""];
       if (!owner) return;
@@ -175,7 +184,7 @@ function SettingsSync() {
     document.documentElement.classList.toggle("light", light);
     document.documentElement.dataset.theme = appTheme;
     localStorage.setItem("soviff.themeMode", themeMode);
-    localStorage.setItem("soviff.darkTheme", darkTheme || "catppuccin-mocha");
+    localStorage.setItem("soviff.darkTheme", darkTheme || "dark");
   }, [themeMode, darkTheme, systemLight, settingsLoaded]);
 
   useEffect(() => {
@@ -198,7 +207,14 @@ function WorkspaceBootstrap() {
   const settingsReady = useSettingsStore(s => s.loaded);
   const activeRepo = useWorkspaceStore((s) => s.activeRepo);
   const recent = useWorkspaceStore((s) => s.recent);
-  const projects = useMemo(() => selectProjects({ activeRepo, recent }), [activeRepo, recent]);
+  const catalog = useProjectsStore((s) => s.byId);
+  const loaded = useProjectsStore((s) => s.loaded);
+  const pending = useRef(new Set<string>());
+  const projects = useMemo(() => {
+    const paths = new Set(selectProjects({ activeRepo, recent }));
+    for (const project of Object.values(catalog)) if (!project.hiddenAt) paths.add(project.path);
+    return [...paths];
+  }, [activeRepo, recent, catalog]);
 
   useEffect(() => {
     if (!settingsReady) return;
@@ -255,12 +271,17 @@ function WorkspaceBootstrap() {
   }, [settingsReady]);
 
   useEffect(() => {
-    if (!projects.length) return;
-    const loadRepoThreads = useThreadsStore.getState().loadRepoThreads;
-    for (const repoPath of projects) {
-      void loadRepoThreads(repoPath).catch(() => {});
-    }
-  }, [projects]);
+    if (!loaded || !projects.length) return;
+    const store = useThreadsStore.getState();
+    const missing = projects.filter((path) => !store.loadedRepos[path] && !pending.current.has(path));
+    if (!missing.length) return;
+    for (const path of missing) pending.current.add(path);
+    void store.loadRepoThreads(missing)
+      .catch((error) => useWorkspaceStore.getState().setToast(String(error)))
+      .finally(() => {
+        for (const path of missing) pending.current.delete(path);
+      });
+  }, [projects, loaded]);
 
   return null;
 }
@@ -557,6 +578,7 @@ function CommandSync() {
   const themeMode = useSettingsStore((s) => s.settings.themeMode);
   const systemLight = useSettingsStore((s) => s.systemLight);
   const revisionsOpen = useWorkspaceStore((s) => s.revisionsOpen);
+  const workspaceBoardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -587,15 +609,23 @@ function CommandSync() {
     if (!nativeWindow) return;
     const menu = commandRegistry.getWailsMenuItems(readCommandContext());
     void api("menu/sync", { menu, language }).catch(() => {});
-  }, [screen, activeRepo, themeMode, systemLight, revisionsOpen, shortcuts, language]);
+  }, [screen, activeRepo, themeMode, systemLight, revisionsOpen, workspaceBoardOpen, shortcuts, language]);
 
   return null;
 }
 
 function ThemedToaster() {
+  useLanguage();
   const mode = useSettingsStore(s => s.settings.themeMode);
   const light = useSettingsStore(s => s.systemLight);
-  return <Toaster theme={resolveLightTheme(mode, light) ? "light" : "dark"} />;
+  const workspace = useRouterStore(s => s.route.screen === "workspaces");
+  return (
+    <Toaster
+      theme={resolveLightTheme(mode, light) ? "light" : "dark"}
+      className={workspace ? "workspace-toaster" : undefined}
+      toastOptions={{ closeButtonAriaLabel: msg("Dismiss notification") }}
+    />
+  );
 }
 
 export function AppProviders({ children }: { children: ReactNode }) {

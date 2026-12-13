@@ -1,6 +1,6 @@
 .hk-removal p {
   color: var(--muted-foreground);
-  font-size: 0.8125rem;
+  font-size: var(--text-ui);
 }
 .hk-cleanup-tools {
   display: flex;
@@ -16,7 +16,7 @@
   align-items: center;
   gap: 8px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-icon);
   padding: 4px 8px;
 }
 .hk-cleanup-tools input {
@@ -29,12 +29,14 @@
 }
 .hk-cleanup-scroll {
   overflow: auto;
+  overscroll-behavior: none;
   min-height: 0;
   flex: 1;
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
 }
 .hk-loss-list {
   overflow: auto;
+  overscroll-behavior: none;
   min-height: 0;
   max-height: 52vh;
 }
@@ -50,4 +52,5 @@
   overflow-wrap: anywhere;
   max-height: 160px;
   overflow: auto;
+  overscroll-behavior: none;
 }

@@ -239,6 +239,12 @@ if(command==="acp --login"){
     await post("settings/set", { patch: { hiddenStatusSegments: [] } });
     await page.goto(url + "/#screen=workspaces&ws=" + ws);
     const statusBar = page.getByLabel("Status bar", { exact: true });
+    const resourceToggle = page.getByRole("button", { name: "Limits and resources", exact: true });
+    await resourceToggle.waitFor();
+    await statusBar.waitFor({ state: "hidden" });
+    await resourceToggle.click();
+    await page.getByRole("button", { name: "Pin status bar" }).click();
+    await statusBar.waitFor();
     const awake = statusBar.getByRole("button", { name: /^Keep computer awake:/ });
     const resourceManager = statusBar.getByRole("button", { name: "Resource Manager", exact: true });
     const ports = statusBar.getByRole("button", { name: /^Ports, \d+ workspace ports?$/ });
@@ -392,7 +398,10 @@ if(command==="acp --login"){
           await page.keyboard.press("Escape");
         }
       }
-    await page.goto(url + "/#screen=settings&sec=appearance");
+    await page.getByRole("button", { name: "Usage", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Status bar settings" }).click();
+    const previewBar = page.locator(".settings-dialog #status-bar.setting-revealed");
+    await previewBar.locator(".usage-preview .usage-footer-meter").first().waitFor();
     const toggle = page.getByRole("switch", {
       name: "Resource Manager",
       exact: true,
@@ -433,7 +442,9 @@ if(command==="acp --login"){
         await addButton.click();
         await section.getByText(/^https:\/\/auth.openai.com/).waitFor();
         await section.screenshot({path:path.join(shots,"codex-account-login-ru.png"),animations:"disabled"});
-        await section.getByRole("button",{name:"Отмена",exact:true}).click();
+        const cancel = section.getByRole("button", { name: "Отмена", exact: true });
+        await cancel.click();
+        await cancel.waitFor({ state: "hidden" });
       }
       await post("settings/set", {patch:{uiLanguage:"en",themeMode:"light"}});
       await page.reload();
@@ -442,7 +453,9 @@ if(command==="acp --login"){
         await section.getByRole("button", { name: "Sign-in options" }).first().click();
         await page.getByRole("menuitem", { name: "Copy sign-in link instead" }).click();
         await section.getByText(/^https:\/\/claude.ai\/oauth/).waitFor();
-        await section.getByRole("button", { name: "Cancel", exact: true }).click();
+        const cancel = section.getByRole("button", { name: "Cancel", exact: true });
+        await cancel.click();
+        await cancel.waitFor({ state: "hidden" });
         assert.equal((await post("accounts/manage", {})).accounts.some(a => a.provider === "claude"), false);
       }
       await add.click();
@@ -484,7 +497,7 @@ if(command==="acp --login"){
     await page.setViewportSize({ width: 1440, height: 1710 });
     await page.getByRole("heading", { name: "AI Provider Accounts", level: 1 }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(shots, "light-1440-accounts.png"), animations: "disabled" });
-    await post("settings/set", { patch: { themeMode: "dark" } });
+    await post("settings/set", { patch: { themeMode: "dark", darkTheme: "catppuccin-mocha" } });
     await page.locator('html[data-theme="catppuccin-mocha"]').waitFor();
     await page.screenshot({ path: path.join(shots, "dark-1440-accounts.png"), animations: "disabled" });
     await page.locator("section#claude").getByRole("button", { name: "Remove account" }).click();
@@ -498,21 +511,63 @@ if(command==="acp --login"){
       offset: terminal.pid,
       action: "Terminal",
     });
-    await post("settings/set", { patch: { hiddenStatusSegments: ["codex", "claude", "blame"] } });
+    await post("settings/set", { patch: { hiddenStatusSegments: ["codex", "claude", "blame"], usageRemaining: true } });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(url + "/#screen=workspaces&ws=" + ws);
     await page.reload();
     const usageTrigger = statusBar.getByRole("button", { name: "Usage", exact: true });
     const antigravityChip = usageTrigger.locator('[data-provider="antigravity"]');
     await antigravityChip.waitFor();
+    const header = page.locator(".workspace-usage");
+    await header.waitFor({ state: "hidden" });
+    await statusBar.getByRole("button", { name: "Hide status bar" }).click();
+    await header.locator('[data-quota="antigravity"]').getByText("65%", { exact: true }).waitFor();
+    assert.equal(await header.locator("[data-quota]").count(), 1);
+    const usageReads = [];
+    const trackUsage = (request) => {
+      if (request.url().endsWith("/api/usage/read")) usageReads.push(request.postDataJSON());
+    };
+    page.on("request", trackUsage);
+    await header.click();
+    const limits = page.getByRole("region", { name: "Limits and resources", exact: true });
+    const weekly = limits.getByRole("meter", { name: "Gemini · Weekly" });
+    assert.equal(await weekly.getAttribute("aria-valuenow"), "65");
+    const usageSave = () => page.waitForResponse((response) =>
+      response.url().endsWith("/api/settings/set") && response.ok(),
+    );
+    const display = limits.getByRole("group", { name: "Switch quota display" });
+    await Promise.all([
+      usageSave(),
+      display.getByRole("button", { name: "Used", pressed: false }).click(),
+    ]);
+    await header.getByText("35%", { exact: true }).waitFor();
+    assert.equal(await weekly.getAttribute("aria-valuenow"), "35");
+    assert.equal((await post("settings/get", {})).usageRemaining, false);
+    await Promise.all([
+      usageSave(),
+      display.getByRole("button", { name: "Remaining", pressed: false }).click(),
+    ]);
+    await header.getByText("65%", { exact: true }).waitFor();
+    assert.equal((await post("settings/get", {})).usageRemaining, true);
+    await page.keyboard.press("Escape");
+    await limits.waitFor({ state: "hidden" });
+    assert.deepEqual(usageReads, []);
+    await header.click();
+    const refresh = limits.getByRole("button", { name: "Refresh rate limits" });
+    const refreshed = page.waitForResponse((response) =>
+      response.url().endsWith("/api/usage/read") && response.request().postDataJSON().action === "refresh"
+    );
+    await refresh.click();
+    assert.ok((await refreshed).ok());
+    page.off("request", trackUsage);
+    assert.deepEqual(usageReads, [{ provider: "antigravity", action: "refresh" }]);
+    await page.getByRole("button", { name: "Pin status bar" }).click();
+    await header.waitFor({ state: "hidden" });
     await usageTrigger.click();
     const usageMenu = page.getByRole("menu", { name: "Usage", exact: true });
     await usageMenu.getByRole("menuitem", { name: "Antigravity usage", exact: true }).press("ArrowRight");
     const usageDetails = page.getByRole("menu", { name: "Antigravity usage", exact: true });
     await usageDetails.getByRole("meter", { name: "Gemini · Weekly" }).waitFor();
-    const usageSave = () => page.waitForResponse((response) =>
-      response.url().endsWith("/api/settings/set") && response.ok(),
-    );
     const disabledUsage = usageSave();
     await usageDetails.getByRole("menuitem", { name: "Disable usage" }).click();
     assert.deepEqual((await (await disabledUsage).json()).hiddenStatusSegments, ["codex", "claude", "blame", "antigravity"]);
@@ -545,6 +600,23 @@ if(command==="acp --login"){
     const codexUsage = await post("usage/read", { provider: "codex", action: "refresh" });
     assert.equal(codexUsage.account, codexAccount);
     assert.equal(codexUsage.resetCredits.availableCount, 1);
+    await statusBar.getByRole("button", { name: "Hide status bar" }).click();
+    const codexQuota = header.locator('[data-quota="codex"]');
+    await codexQuota.getByText("16%", { exact: true }).waitFor();
+    await header.click();
+    const codexLimits = limits.getByRole("region", { name: "Codex" });
+    await codexLimits.getByRole("button", { name: "Pin Weekly in the header" }).click();
+    await codexQuota.getByText("88%", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.reload();
+    await codexQuota.getByText("88%", { exact: true }).waitFor();
+    await header.click();
+    await codexLimits.getByRole("button", { name: "Show the lowest remaining limit", pressed: true }).press("Enter");
+    await codexQuota.getByText("16%", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    await resourceToggle.click();
+    await page.getByRole("button", { name: "Pin status bar" }).click();
+    await header.waitFor({ state: "hidden" });
     const wrongAccountReset = await page.request.post(url + "/api/usage/reset", {
       data: {
         provider: "codex",
@@ -554,12 +626,20 @@ if(command==="acp --login"){
     assert.ok(!wrongAccountReset.ok());
     assert.match(await wrongAccountReset.text(), /active Codex account changed/);
     const codexDetails = page.getByRole("menu").and(page.locator('[aria-label="Codex usage details"]'));
-    const resetItem = codexDetails.getByRole("menuitem", { name: "Reset now", exact: true });
+    const resetItem = codexDetails.getByRole("menuitem", { name: "Apply reset", exact: true });
     const openCodexUsage = async () => {
       await usageTrigger.click();
       await usageMenu.getByRole("menuitem", { name: "Codex usage", exact: true }).press("ArrowRight");
     };
+    await usageTrigger.locator('[data-provider="codex"]').hover();
+    const hoverDetails = page.locator('[data-slot="hover-card-content"][aria-label="Codex usage details"]');
+    await page.waitForTimeout(350);
+    assert.equal(await hoverDetails.count(), 0);
+    assert.equal(await usageTrigger.locator('[data-provider="codex"] .usage-footer-meter').count(), 2);
     await openCodexUsage();
+    await resetItem.waitFor();
+    assert.equal(await hoverDetails.count(), 0);
+    assert.equal(await codexDetails.getByRole("meter").count(), 2);
     await codexDetails.getByText("1 rate-limit reset available", { exact: true }).waitFor();
     await codexDetails.getByText(/^Reset expires in /).waitFor();
     await page.screenshot({ path: path.join(shots, "codex-reset-menu.png"), animations: "disabled" });
@@ -748,6 +828,7 @@ if(command==="acp --login"){
     await activityPage.route("**/api/agent/cli-updates", (route) => route.fulfill({ json: [] }));
     await activityPage.route("**/api/dashboard/list", (route) => route.fulfill({ json: agents }));
     await activityPage.goto(url + "/#screen=workspaces&ws=" + ws);
+    await activityPage.getByRole("button", { name: "Limits and resources" }).click();
     const activity = activityPage.getByRole("button", { name: "Agent Dashboard, 1 working · 1 needs you" });
     await activity.getByText("1", { exact: true }).waitFor();
     await activity.click();

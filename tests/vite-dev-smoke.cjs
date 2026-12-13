@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
@@ -15,6 +16,8 @@ async function smoke() {
   });
   let server, browser;
   try {
+    const fixture = (await fs.readdir(preview.state)).find(name => name.startsWith("orca-parity-"));
+    await fs.writeFile(path.join(preview.state, fixture, "pagination", "preview.ts"), "export const preview = true;\n");
     server = await createServer({
       root,
       cacheDir: path.join(preview.dir, "vite-cache"),
@@ -47,11 +50,41 @@ async function smoke() {
     });
     await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
     await page.getByLabel("Queued messages", { exact: true }).waitFor();
+    const composer = await page.locator("[data-native-chat-prompt-editor]:visible").elementHandle();
+    await page.locator("button[data-native-chat-tool-run-state]").first().click();
+    const patch = page.locator('[data-native-chat-diff-card="index.ts"]');
+    await patch.locator('button[aria-expanded="false"]').click();
+    await patch.locator('[data-native-chat-diff-line="add"] .shiki-tok').first().waitFor();
+    assert.ok(await composer.evaluate(node => node.isConnected));
+    const chatUrl = page.url();
+    await page.getByRole("button", { name: "Chat settings" }).click();
+    await page.getByRole("menuitem", { name: "Chat settings" }).click();
+    const preferences = page.getByRole("dialog", { name: "Settings" });
+    await preferences.getByRole("heading", { name: "Chat", exact: true }).waitFor();
+    assert.ok(await composer.evaluate(node => node.isConnected));
+    await page.keyboard.press("Escape");
+    await preferences.waitFor({ state: "detached" });
+    assert.equal(page.url(), chatUrl);
+    assert.ok(await composer.evaluate(node => node.isConnected));
+    await page.getByRole("button", { name: "Limits and resources" }).click();
     await page.getByRole("button", { name: "Usage", exact: true }).click();
     await page.getByLabel("Claude usage", { exact: true }).waitFor();
     await page.keyboard.press("Escape");
-    await page.getByRole("navigation", { name: "Workspace panels" }).getByLabel("Source Control", { exact: true }).click();
-    await page.getByRole("region", { name: "Changes" }).getByRole("button", { name: "index.ts", exact: true }).waitFor();
+    await page.getByRole("menu", { name: "Usage", exact: true }).waitFor({ state: "hidden" });
+    await page.keyboard.press("Escape");
+    await page.locator("#workspace-resources").waitFor({ state: "hidden" });
+    await page.getByRole("navigation", { name: "Workspace panels" }).getByLabel("Git", { exact: true }).click();
+    const changes = page.getByRole("region", { name: "Changes", exact: true });
+    await changes.getByRole("button", { name: "index.ts", exact: true }).waitFor();
+    const start = await page.evaluate(() => performance.timeOrigin);
+    await changes.locator(".rs-section").hover();
+    await Promise.all([
+      page.waitForEvent("worker", worker => worker.url().includes("diff-preview.worker")),
+      changes.getByRole("button", { name: "View all", exact: true }).click(),
+    ]);
+    await page.locator(".combined-diff .diff-section").filter({ hasText: "preview.ts" })
+      .locator(".modified .view-line:visible").first().waitFor();
+    assert.equal(await page.evaluate(() => performance.timeOrigin), start);
     await page.emulateMedia({ colorScheme: "dark" });
     await page.goto(server.resolvedUrls.local[0] + screens.terminal.route);
     await screens.terminal.show(page);
@@ -63,6 +96,17 @@ async function smoke() {
     };
     const pid = await terminalPid();
     assert.ok(pid > 0);
+    await page.getByRole("button", {name: "Pane actions", exact: true}).click();
+    await page.getByRole("menuitem", {name: "Terminal settings", exact: true}).click();
+    await preferences.getByRole("heading", { name: "Terminal", exact: true }).waitFor();
+    await preferences.getByRole("combobox", {name: "Search settings"}).fill("terminal font size");
+    await preferences.getByRole("option", {name: /Font size/}).click();
+    await preferences.locator("#font-size.setting-revealed").waitFor();
+    assert.ok(await input.evaluate(node => node.isConnected));
+    await preferences.getByRole("button", {name:"Close settings"}).click();
+    await preferences.waitFor({state:"detached"});
+    assert.ok(await input.evaluate(node => node.isConnected));
+    assert.equal(await terminalPid(), pid);
     for (const [mode, background, red] of [
       ["dark", "rgb(18, 19, 21)", "#cc6666"],
       ["light", "rgb(29, 31, 35)", "#cc6666"],
@@ -82,16 +126,18 @@ async function smoke() {
       await page.getByRole("tab", { name: "Terminal 1", exact: true, selected: true }).waitFor();
     }
     await page.goto(server.resolvedUrls.local[0] + screens.activity.route);
-    const status = page.getByRole("combobox", { name: "Activity status" });
-    await status.focus();
+    const failed = page.getByRole("group", { name: "Activity status" }).getByRole("button", { name: "Failed" });
+    await failed.focus();
     await page.keyboard.press("Space");
-    await page.getByRole("listbox").waitFor();
-    await page.keyboard.press("End");
-    await page.waitForFunction(() => document.activeElement?.textContent === "Failed");
-    await page.keyboard.press("Enter");
-    await status.filter({ hasText: "Failed" }).waitFor();
+    assert.equal(await failed.getAttribute("aria-pressed"), "true");
+    await page.locator(".activity-row").getByText("Retry checks", { exact: true }).waitFor();
+    await page.goto(server.resolvedUrls.local[0] + screens["right-history"].route);
+    await screens["right-history"].show(page);
+    await page.locator(".agents-name").filter({ hasText: "Paginate search results" }).click();
+    await page.locator(".agents-preview").getByText("Paginate the search results and check the default page size.", { exact: true }).waitFor();
+    await page.locator(".agents-preview-file").getByText("index.ts", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
-    console.log("PASS Vite dev workspace, transcript, composer, live terminal theme, activity filter and console");
+    console.log("PASS Vite dev workspace, transcript, composer, Git preview worker, live terminal theme, activity filter and console");
   } finally {
     await browser?.close();
     await server?.close();

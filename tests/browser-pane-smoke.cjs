@@ -44,6 +44,7 @@ async function smoke() {
     );
     browser = await playwright[process.env.REVIEW_BROWSER || "webkit"].launch();
     const page = await browser.newPage({
+      locale: "en-US",
       viewport: { width: 1440, height: 900 },
     });
     page.setDefaultTimeout(15000);
@@ -76,12 +77,14 @@ async function smoke() {
     await page
       .getByRole("tab", { name: "Review toolbar", exact: true })
       .waitFor();
+    await page.getByRole("button", { name: "Limits and resources" }).click();
     await page.getByRole("button", { name: /^Ports, \d+ workspace ports?$/ }).click();
     const portRow = page.locator('[data-port="' + port + '"]');
     await portRow.hover();
     await portRow.getByRole("button", { name: "Open in Browser", exact: true }).click();
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Toggle right sidebar", exact: true }).click();
+    await side.waitFor({ state: "hidden" });
     const pane = page.getByRole("region", { name: "Workspace browser" });
     const frame = pane.frameLocator("iframe");
     const heading = frame.locator("#toolbar");
@@ -173,18 +176,8 @@ async function smoke() {
     await shot("composer");
     await page.goto(preview.url + "/#screen=settings&sec=browser");
     await page.getByRole("heading", { name: "Browser", exact: true }).waitFor();
-    assert.ok(
-      await page
-        .getByText("Default search engine", { exact: true })
-        .isVisible(),
-    );
+    await page.getByLabel("Link routing", { exact: true }).waitFor();
     await shot("settings");
-    await page
-      .getByLabel("Default home page", { exact: true })
-      .fill("http://127.0.0.1:" + port + "/");
-    await page.getByLabel("Default home page", { exact: true }).press("Enter");
-    await page.getByLabel("Default search engine", { exact: true }).click();
-    await page.getByRole("option", { name: "DuckDuckGo", exact: true }).click();
     await page.getByLabel("Default zoom", { exact: true }).click();
     await page.getByRole("option", { name: "110%", exact: true }).click();
     await page.waitForFunction(async () => {
@@ -201,6 +194,7 @@ async function smoke() {
       .getByRole("group", { name: "New tab actions" })
       .getByRole("menuitem", { name: "New Browser Tab", exact: true })
       .click();
+    await pane.getByRole("button", { name: "http://127.0.0.1:" + port + "/", exact: true }).click();
     await frame.getByRole("heading", { name: "Workspace changes" }).waitFor();
     await pane.getByText("110%", { exact: true }).waitFor();
     const address = pane.getByLabel("Search or enter URL");
@@ -209,7 +203,7 @@ async function smoke() {
       page.waitForResponse((r) => r.url().endsWith("/terminal/open-link")),
       address.press("Enter"),
     ]);
-    assert.equal(external.at(-1), "https://duckduckgo.com/?q=workspace+search");
+    assert.equal(external.at(-1), "https://www.google.com/search?q=workspace+search");
     const backgroundErrors = errors.filter((e) =>
       e.includes("/api/activity/presence"),
     );
@@ -226,7 +220,7 @@ async function smoke() {
     await browser?.close();
     site?.kill();
     await preview?.close();
-    await fs.rm(home, { recursive: true, force: true });
+    await fs.rm(home, { recursive: true, force: true, maxRetries: 5 });
   }
 }
 smoke().catch((e) => {

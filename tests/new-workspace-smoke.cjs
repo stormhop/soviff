@@ -69,6 +69,8 @@ async function smoke() {
     });
     const [primary] = await post("workspaces/list", { projectId: project.id });
     await page.goto(preview.url + "/#screen=workspaces&ws=" + primary.id);
+    await page.getByRole("button", { name: "Filter workspace visibility" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Workspace details" }).click();
     const dialog = page.getByRole("dialog", {
       name: "New workspace",
       exact: true,
@@ -164,12 +166,17 @@ async function smoke() {
       .getByRole("option", { name: "Test agent", exact: false })
       .click();
     await dialog.getByPlaceholder("Write a note").fill("Prepare the workspace");
+    const destination = dialog.locator(".nw-destination code");
+    await destination.first().filter({ hasText: "test-setup" }).waitFor();
+    const [branch, folder] = await destination.allTextContents();
     const result = page.waitForResponse((r) =>
       r.url().endsWith("/api/workspace/create"),
     );
     await dialog.getByRole("button", { name: /^Create / }).click();
     const workspace = await (await result).json();
     assert.equal(workspace.setupState, "creating");
+    assert.equal(workspace.branch, branch);
+    assert.equal(workspace.path, folder);
     await page.getByLabel("Test setup", { exact: true }).first().waitFor();
     await shot("creating");
     const trust = page.getByRole("dialog", {

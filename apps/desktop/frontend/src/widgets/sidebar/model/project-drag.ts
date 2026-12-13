@@ -30,7 +30,7 @@ export function collectProjectBlocks(rows: readonly Row[]): ProjectBlock[] {
     }
     if (current) {
       if (
-        (row.type === "workspace" && row.workspace.projectId === current.projectId) ||
+        ("workspace" in row && row.workspace.projectId === current.projectId) ||
         row.type === "empty"
       ) {
         current.endIndex = i;
@@ -48,7 +48,14 @@ export function reorderProjectIds(
   activeId: string,
   targetId: string,
   placement: ProjectDragPlacement,
+  pinned?: ReadonlySet<string>,
 ): string[] {
+  if (pinned?.size) {
+    const sameSection = (id: string) => pinned.has(id) === pinned.has(activeId);
+    const group = reorderProjectIds(projectIds.filter(sameSection), activeId, targetId, placement);
+    let index = 0;
+    return projectIds.map((id) => sameSection(id) ? group[index++] : id);
+  }
   const from = projectIds.indexOf(activeId);
   const target = projectIds.indexOf(targetId);
   if (from < 0 || target < 0 || activeId === targetId) {
@@ -60,6 +67,23 @@ export function reorderProjectIds(
   const next = [...without];
   next.splice(insertAt, 0, activeId);
   return next;
+}
+
+export function projectDropBoundary(
+  blocks: readonly ProjectBlock[],
+  activeId: string,
+  targetId: string,
+  pinned: ReadonlySet<string>,
+) {
+  const isPinned = pinned.has(activeId);
+  if (isPinned === pinned.has(targetId)) return null;
+  const index = blocks.findIndex((block) => !pinned.has(block.projectId));
+  const boundary = blocks[isPinned ? index - 1 : index];
+  if (!boundary) return null;
+  return {
+    targetProjectId: boundary.projectId,
+    placement: isPinned ? "after" as const : "before" as const,
+  };
 }
 
 export type ProjectDragPreview = {

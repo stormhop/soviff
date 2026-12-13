@@ -61,7 +61,7 @@ const tab = (id, selector) =>
 const settings = (id, name) =>
   screen("#screen=settings&sec=" + id, (p) => heading(p, name));
 export const screens = {
-  main: panel("Source Control"),
+  main: panel("Git"),
   "main-composer-open-model": picker(
     "Model",
     'input[placeholder="Search models"]',
@@ -88,9 +88,8 @@ export const screens = {
   "tabs-empty": screen("#screen=workspaces&ws=beacon-main", (p) =>
     p.locator("[data-workspace-layout]").getByRole("heading", { name: "Soviff", exact: true }).waitFor(),
   ),
-  "right-explorer": panel("Explorer"),
-  "right-checks": panel("Checks"),
-  "right-history": panel("Sessions"),
+  "right-explorer": panel("Files"),
+  "right-history": screen("#screen=agents&ws=pagination", (p) => heading(p, "Agents")),
   "combined-diff": tab("changes", ".monaco-diff-editor"),
   "editor-monaco": tab("file", ".monaco-editor"),
   terminal: tab("terminal", ".xterm-screen"),
@@ -100,9 +99,9 @@ export const screens = {
   "command-palette": shortcut("k"),
   "new-workspace": shortcut("n"),
   "settings-general": settings("general", "General"),
-  "settings-agents": settings("agents", "Agents"),
+  "settings-agents": settings("agents", "Providers"),
   "settings-appearance": settings("appearance", "Appearance"),
-  "settings-shortcuts": settings("shortcuts", "Shortcuts"),
+  "settings-shortcuts": settings("shortcuts", "Keyboard shortcuts"),
   activity: screen("#screen=activity", (p) =>
     label(p, "Search activity").waitFor(),
   ),

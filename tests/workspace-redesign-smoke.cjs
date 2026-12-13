@@ -39,7 +39,7 @@ async function smoke() {
       { op: "usage", input: 4000, output_tokens: 800, context: 4800, window: 32000 },
     ].map((step) => JSON.stringify(step)).join("\n") + "\n");
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: "en-US", reducedMotion: "reduce" });
     page.setDefaultTimeout(12000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -81,11 +81,17 @@ async function smoke() {
     assert.equal(route.get("ws"), workspace.id);
     assert.equal(route.get("tab"), "chat:" + thread.id);
     const composer = page.locator("[data-native-chat-prompt-editor]:visible");
-    await composer.fill("Enable line wrapping");
+    const sidebarTitle = page.locator(`[data-sidebar-chat="${thread.id}"] .ws-chat-title`);
+    await sidebarTitle.filter({ hasText: /^New chat$/ }).waitFor();
+    await page.locator("[data-native-chat-prompt-editor]:focus").waitFor({ timeout: 3000 });
+    await page.keyboard.type("Enable line wrapping");
+    assert.equal(await composer.innerText(), "Enable line wrapping");
     const send = page.waitForResponse((response) => response.url().endsWith("/api/thread/send"));
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const sent = await (await send).json();
     assert.equal(sent.thread.id, thread.id);
+    assert.equal(sent.thread.title, "Enable line wrapping");
+    await sidebarTitle.filter({ hasText: /^Enable line wrapping$/ }).waitFor();
     assert.equal(sent.thread.workspaceId, workspace.id);
     const approval = page.getByRole("region", { name: "Approval request" });
     await approval.waitFor();
@@ -100,7 +106,7 @@ async function smoke() {
     await diff.waitFor();
     await diff.getByText("config.ini", { exact: true }).last().waitFor();
     await diff.getByText("wrap=true", { exact: true }).waitFor();
-    await diff.getByText("wrap=false", { exact: true }).waitFor();
+    await diff.getByText("wrap=false", { exact: true }).first().waitFor();
     assert.equal(await fs.readFile(path.join(workspace.path, "config.ini"), "utf8"), "[editor]\nwrap=true\n");
     assert.equal(await fs.readFile(path.join(repo, "config.ini"), "utf8"), "[editor]\nwrap=false\n");
     const snapshot = await post("thread/get", { id: thread.id });
@@ -121,7 +127,25 @@ async function smoke() {
         if (layout.answer) assert.equal(layout.answer, "14px");
       }
     }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await sidebarTitle.click();
+    await composer.fill("Left draft");
+    await page.getByRole("button", { name: "Split right", exact: true }).first().click();
+    await landing.getByText("New chat", { exact: true }).click();
+    const panes = page.locator("[data-tab-pane]");
+    const splitPrompt = panes.nth(1).locator("[data-native-chat-prompt-editor]:focus");
+    await splitPrompt.waitFor({ timeout: 3000 });
+    await page.keyboard.type("In the right pane");
+    assert.equal(await splitPrompt.innerText(), "In the right pane");
+    assert.equal((await panes.first().locator("[data-native-chat-prompt-editor]:visible").innerText()).trim(), "Left draft");
+    await page.keyboard.press("Meta+t");
+    await page.getByRole("menuitem", { name: /Local agent$/ }).click();
+    await splitPrompt.waitFor({ timeout: 3000 });
+    await page.keyboard.type("New tab draft");
+    assert.equal(await splitPrompt.innerText(), "New tab draft");
     const side = page.locator(".ws-sidebar");
+    await side.getByRole("button", { name: "Filter workspace visibility" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Workspace details" }).click();
     const worktreeCard = side.locator(`[data-card="${workspace.id}"]`);
     await worktreeCard.click({ button: "right" });
     await page.getByRole("menuitem", { name: "Delete workspace…", exact: true }).click();

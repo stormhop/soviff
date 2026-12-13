@@ -1,3 +1,4 @@
+import { WorkspaceKind } from "./WorkspaceKind";
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
 import { SidebarProject } from "./SidebarProject";
@@ -25,10 +26,8 @@ import {
   ChevronDown,
   Workflow,
   Moon,
-  Bell,
-  SlidersHorizontal,
-  Folder,
-  Plus,
+  Search,
+  X,
   Check as CheckIcon,
   CheckCheck,
   X as FailedIcon,
@@ -39,45 +38,34 @@ import { useProjectsStore } from "../../../entities/project/model/projects-store
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
-import { apply, currentLayout, loadLayout, makeTab, useTabsStore } from "../../../entities/workspace-layout/model/tabs-store";
+import { apply, currentLayout, loadLayout, makeTab, preloadSidebarTabs, useTabsStore } from "../../../entities/workspace-layout/model/tabs-store";
 import type { Thread } from "../../../entities/session/model/types";
 import { api } from "../../../shared/api/client";
 import type { Workspace } from "../../../entities/workspace/model/generated-workspace";
 import { workspaceStatusDefinitions } from "../../../entities/workspace/model/workspace-statuses";
-import { AddProjectMenu } from "./AddProjectMenu";
-import { updateProject, updateWorkspace, wakeWorkspaces } from "../../../shared/api/workspaces";
-import { commandRegistry, runCommand } from "../../../shared/commands/app-commands";
+import { ShellTitlebar } from "../../app-shell/ui/ShellChrome";
+import { relativeTime } from "../../../shared/lib/relative-time";
+import { reorderProjects, updateWorkspace, wakeWorkspaces } from "../../../shared/api/workspaces";
+import { commandRegistry } from "../../../shared/commands/app-commands";
+import { openNewWorkspace } from "../../../shared/commands/new-workspace";
 import { routedThreadId, useRouterStore } from "../../../shared/router/hash-router";
-import { changeActivity, useActivity, useUnread, type Activity } from "../../../shared/api/activity";
+import { changeActivity, useUnread } from "../../../shared/api/activity";
 import { SidebarActivityInbox } from "./SidebarActivityInbox";
 import { Hint } from "../../../shared/ui/Hint";
 import { openCleanup } from "../../../features/workspace-cleanup/cleanup";
-import { SidebarPermission } from "./SidebarPermission";
+import { SidebarPermission, useSidebarPermissions } from "./SidebarPermission";
 import { Tooltip, TooltipTrigger } from "../../../shared/ui/tooltip";
 import { WorkspacePreview } from "./WorkspacePreview";
 import { sidebarState, SidebarStatus, statusPriority } from "./SidebarStatus";
-import { SidebarNav, SidebarToolbar } from "./SidebarNavigation";
-import { DiffStat } from "../../../shared/ui/DiffStat";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuCheckboxItem as Check,
-  DropdownMenuItem as Item,
-  DropdownMenuLabel,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
-  DropdownMenuSeparator,
-} from "../../../shared/ui/dropdown-menu";
+import { SidebarNav } from "./SidebarNavigation";
+import { AddProjectMenu } from "./AddProjectMenu";
+import { WorkspaceFilters, slotsDefault } from "./WorkspaceFilters";
 import {
   buildSidebarRows,
   compareWorkspaces,
   defaultFilters,
-  groupingOptions,
   workspaceGroup,
   selectRange,
-  visibilityOptions,
   type Collapse,
   type Filters,
   type Row,
@@ -88,6 +76,7 @@ import { SidebarViewport } from "./SidebarViewport";
 import {
   collectProjectBlocks,
   computeProjectDragPreview,
+  projectDropBoundary,
   reorderProjectIds,
   type ProjectDragPlacement,
 } from "../model/project-drag";
@@ -149,12 +138,16 @@ const SortRow = memo(function SortRow({
   isProjectRow?: boolean;
   indicator?: "top" | "bottom" | null;
 }) {
-  const observe = useReviewCardRef(id);
+  const observe = useReviewCardRef(isProjectRow ? undefined : id);
   const { setNodeRef, listeners, isDragging, transform, transition } = useSortable({ id, disabled });
   const ref = useCallback(
     (el: HTMLDivElement | null) => {
       setNodeRef(el);
-      observe(el);
+      const release = observe(el);
+      return () => {
+        setNodeRef(null);
+        release?.();
+      };
     },
     [setNodeRef, observe],
   );
@@ -215,27 +208,14 @@ function SidebarDragOverlay() {
     </DragOverlay>
   );
 }
-const createWorkspace = () => runCommand("new-workspace");
-const slotLabels: Record<string, string> = { branch: "Branch", diff: "Changed lines", status: "Status", links: "Linked items", comment: "Comment", chats: "Chats" };
-const slotsDefault = ["branch", "diff", "status", "links", "comment", "chats"];
+const createWorkspace = () => openNewWorkspace();
 export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
   const language = useLanguage();
   const workers = useWorkerIndex();
   const { data: agents } = useProvidersQuery();
-  const cacheTtl=useSettingsStore(s=>s.settings.promptCacheTimerEnabled?s.settings.promptCacheTtlMs:0);
-  const defaultProvider = useSettingsStore(s => s.settings.provider);
+  const cacheTtl = useSettingsStore((s) => (s.settings.promptCacheTimerEnabled ? s.settings.promptCacheTtlMs : 0));
+  const defaultProvider = useSettingsStore((s) => s.settings.provider);
   const unread = useUnread();
-  const activity = useActivity();
-  const permissions = useMemo(() => {
-    const groups = new Map<string, Activity[]>();
-    for (const item of activity.data ?? []) {
-      if (item.kind !== "approval" || item.resolvedAt) continue;
-      const group = groups.get(item.workspaceId) ?? [];
-      group.push(item);
-      groups.set(item.workspaceId, group);
-    }
-    return groups;
-  }, [activity.data]);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60000);
@@ -247,78 +227,128 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
   const catalog = useWorkspacesStore((s) => s.byId);
   const threads = useThreadsStore((s) => s.threadsById);
   const { workspaceStates, projectStates } = useMemo(() => {
-    const unreadFinished = new Set(Object.values(threads)
-      .filter(t => !t.archived && t.status === "completed" && t.unread).map(t => t.workspaceId));
+    const unreadFinished = new Set(
+      Object.values(threads)
+        .filter((t) => !t.archived && t.status === "completed" && t.unread)
+        .map((t) => t.workspaceId),
+    );
     const workspaceStates = new Map<string, string>();
     const projectStates = new Map<string, string>();
     for (const w of Object.values(catalog)) {
       if (w.isArchived || w.isSleeping) continue;
       const state = sidebarState(w.status, w.isUnread || unreadFinished.has(w.id));
       workspaceStates.set(w.id, state);
-      if (statusPriority(state) > statusPriority(projectStates.get(w.projectId))) projectStates.set(w.projectId, state);
+      if (statusPriority(state) > statusPriority(projectStates.get(w.projectId)))
+        projectStates.set(w.projectId, state);
     }
     return { workspaceStates, projectStates };
   }, [catalog, threads]);
   const route = useRouterStore((s) => s.route);
   const currentThread = useThreadsStore((s) => s.activeThreadId);
   const activeRepo = useWorkspaceStore((s) => s.activeRepo);
+  const sidebarOpen = useWorkspaceStore((s) => s.sidebarOpen);
   const linkedThreadId = routedThreadId(route);
-  const current = route.screen === "workspaces"
-    ? route.workspaceId ||
-      (linkedThreadId && threads[linkedThreadId]?.workspaceId) ||
-      Object.values(catalog).find((w) => w.isMain && w.path === activeRepo)?.id ||
-      ""
-    : "";
-  const sessionWorkspaceId = current || Object.values(catalog).find(w => w.path === activeRepo && !w.isArchived)?.id
-    || Object.values(catalog).find(w => !w.isArchived)?.id;
+  const current =
+    route.screen === "workspaces"
+      ? route.workspaceId ||
+        (linkedThreadId && threads[linkedThreadId]?.workspaceId) ||
+        Object.values(catalog).find((w) => w.isMain && w.path === activeRepo)?.id ||
+        ""
+      : "";
+  const { permissions, permissionKey, visibleRequests, waiting } = useSidebarPermissions(current);
+  const lastWorkspace = useRef("");
+  useEffect(() => {
+    if (current) lastWorkspace.current = current;
+  }, [current]);
+  const routed = "workspaceId" in route && route.workspaceId;
+  const sessionWorkspaceId =
+    current ||
+    (routed && catalog[routed] && !catalog[routed].isArchived && routed) ||
+    (catalog[lastWorkspace.current] && !catalog[lastWorkspace.current].isArchived && lastWorkspace.current) ||
+    Object.values(catalog).find((w) => w.path === activeRepo && !w.isArchived)?.id ||
+    Object.values(catalog).find((w) => !w.isArchived)?.id;
   const currentWorkspace = catalog[current];
   const currentProject = currentWorkspace && projectMap[currentWorkspace.projectId];
-  const revealUnavailable = route.screen !== "workspaces" ? msg("This page has no workspace to reveal")
-    : !currentWorkspace ? msg("No workspace is open")
-    : currentWorkspace.isArchived ? msg("The current workspace is archived")
-    : !currentProject || currentProject.hiddenAt ? msg("The current project is hidden")
-    : undefined;
   const projects = useMemo(() => Object.values(projectMap), [projectMap]);
   const boardStatuses = useSettingsStore((s) => s.settings.workspaceBoardStatuses);
-  const statuses = useMemo(() => workspaceStatusDefinitions(
-    { workspaceBoardStatuses: boardStatuses },
-    Object.values(catalog).map((w) => w.workspaceStatus),
-  ).filter((status) => !status.hidden), [boardStatuses, catalog]);
+  const statuses = useMemo(
+    () =>
+      workspaceStatusDefinitions(
+        { workspaceBoardStatuses: boardStatuses },
+        Object.values(catalog).map((w) => w.workspaceStatus),
+      ).filter((status) => !status.hidden),
+    [boardStatuses, catalog],
+  );
   const [filters, setFilters] = usePreference<Filters>("filters", defaultFilters);
-  const [collapse, setCollapse] = usePreference<Collapse>("collapse", { sleeping: true });
+  const [savedCollapse, setSavedCollapse] = usePreference<Collapse>("collapse", { sleeping: true });
+  const searchField = useRef<HTMLInputElement>(null);
+  const [filtering, setFiltering] = useState(false);
+  const [searchCollapse, setSearchCollapse] = useState<Collapse>({});
   const [slots, setSlots] = usePreference("slots", slotsDefault);
+  const [pinnedIds, setPinnedIds] = usePreference<string[]>("pinnedProjects", []);
+  const pinned = useMemo(() => new Set(pinnedIds), [pinnedIds]);
+  const compact =
+    (!filters.group || filters.group === "project") &&
+    (filters.view ? filters.view === "sessions" : slots.includes("chats"));
+  const searching = compact && !!filters.query.trim();
+  const searchVisible = compact && (filtering || !!filters.query);
+  function openSearch(open: boolean) {
+    setFiltering(open);
+    if (open && searchField.current) {
+      searchField.current.focus({ preventScroll: true });
+      searchField.current.select();
+    }
+  }
+  function clearSearch() {
+    setFiltering(false);
+    setSearchCollapse({});
+    setFilters((prior) => ({ ...prior, query: "" }));
+  }
+  const setCollapse = searching ? setSearchCollapse : setSavedCollapse;
+  const collapse = useMemo(
+    () => (searching ? searchCollapse : { ...savedCollapse, projects: false }),
+    [searching, searchCollapse, savedCollapse],
+  );
   const [selection, setSelection] = useState<string[]>([]);
   const [focus, setFocus] = useState<{ id: string; reveal?: boolean }>({ id: "" });
   const anchor = useRef("");
   const [rename, setRename] = useState("");
   const [details, setDetails] = useState("");
   const [sidebarBody, setSidebarBody] = useState<"workspaces" | "activity">("workspaces");
+  useEffect(() => {
+    if (route.screen === "activity") setSidebarBody("workspaces");
+  }, [route.screen]);
+  useEffect(() => {
+    if (!sidebarOpen || sidebarBody !== "workspaces") setFocus({ id: "" });
+  }, [sidebarOpen, sidebarBody]);
   const [projectDrag, setProjectDrag] = useState<{
     activeProjectId: string;
     targetProjectId: string | null;
     placement: ProjectDragPlacement | null;
-    blockHeights: Map<string, number>;
   } | null>(null);
   const projectDragRef = useRef(projectDrag);
   projectDragRef.current = projectDrag;
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const tabsByWorktree = useTabsStore((s) => s.tabsByWorktree);
   useEffect(() => {
-    for (const w of Object.values(catalog)) if (!w.isArchived) void loadLayout(w.id).catch(() => undefined);
-  }, [catalog]);
-  const openChats = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries(tabsByWorktree).map(([id, tabs]) => [
-          id,
-          new Set(tabs.filter((t) => t.contentType === "agent-session").map((t) => t.entityId)),
-        ]),
-      ),
-    [tabsByWorktree],
-  );
+    if (!catalogLoaded) return;
+    const workspaces = Object.values(useWorkspacesStore.getState().byId);
+    void preloadSidebarTabs(workspaces.filter((w) => !w.isArchived).map((w) => w.id));
+  }, [catalogLoaded]);
+  const openChats = useMemo(() => {
+    const chats: Record<string, Set<string>> = Object.create(null);
+    for (const [id, tabs] of Object.entries(tabsByWorktree)) {
+      const sessions = tabs.filter((t) => t.contentType === "agent-session").sort((a, b) => a.sortOrder - b.sortOrder);
+      for (const session of sessions) {
+        const owner = session.location?.linkedWorkspaceId || id;
+        (chats[owner] ??= new Set()).add(session.entityId);
+      }
+    }
+    return chats;
+  }, [tabsByWorktree]);
   const rows = useMemo(
     () =>
-      !catalogLoaded || collapse.projects
+      !catalogLoaded
         ? []
         : buildSidebarRows(
             projects,
@@ -328,14 +358,51 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
             collapse,
             openChats,
             statuses,
+            compact ? { pinned, permissions, branches: slots.includes("branch") } : undefined,
           ).filter((r) => r.key !== "projects"),
-    [projects, catalog, catalogLoaded, threads, filters, collapse, openChats, statuses],
+    [
+      projects,
+      catalog,
+      catalogLoaded,
+      threads,
+      filters,
+      collapse,
+      openChats,
+      statuses,
+      compact,
+      pinned,
+      permissions,
+      slots,
+    ],
   );
-  const order = useMemo(() => rows.filter((r) => r.type === "workspace").map((r) => r.key), [rows]);
+  const order = useMemo(
+    () =>
+      rows.flatMap((r) => {
+        if (r.type === "workspace") return [r.key];
+        if (r.type === "project" && !collapse[r.key]) return r.workspaces?.map((w) => w.id) ?? [];
+        return [];
+      }),
+    [rows, collapse],
+  );
+  const step = useCallback(
+    (key: string, direction: -1 | 1) => {
+      const index = rows.findIndex((r) => r.key === key);
+      for (let i = index + direction; i >= 0 && i < rows.length; i += direction) {
+        const row = rows[i];
+        if (row.type === "session" || row.type === "project" || row.type === "workspace") {
+          setFocus({ id: row.key });
+          return;
+        }
+      }
+    },
+    [rows],
+  );
   const sortable = useMemo(
     () => rows.filter((r) => r.type === "workspace" || r.type === "project").map((r) => r.key),
     [rows],
   );
+  const draggingProject = projectDrag !== null;
+  const dragBlocks = useMemo(() => (draggingProject ? collectProjectBlocks(rows) : []), [draggingProject, rows]);
   const dragPreview = useMemo(
     () =>
       computeProjectDragPreview({
@@ -343,60 +410,37 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
         activeProjectId: projectDrag?.activeProjectId ?? null,
         targetProjectId: projectDrag?.targetProjectId ?? null,
         placement: projectDrag?.placement ?? null,
-        blockHeights: projectDrag?.blockHeights,
       }),
     [rows, projectDrag],
   );
   useEffect(() => {
-    document.documentElement.toggleAttribute(
-      "data-worktree-sidebar-pointer-dragging",
-      projectDrag !== null,
-    );
+    if (!draggingProject) return;
+    document.documentElement.setAttribute("data-worktree-sidebar-pointer-dragging", "");
     const prevCursor = document.body.style.cursor;
-    if (projectDrag !== null) {
-      document.body.style.cursor = "grabbing";
-    }
+    document.body.style.cursor = "grabbing";
     return () => {
-      document.documentElement.removeAttribute(
-        "data-worktree-sidebar-pointer-dragging",
-      );
+      document.documentElement.removeAttribute("data-worktree-sidebar-pointer-dragging");
       document.body.style.cursor = prevCursor;
     };
-  }, [projectDrag]);
-
-  function measureProjectBlockHeights() {
-    const heights = new Map<string, number>();
-    const blocks = collectProjectBlocks(rows);
-    for (const block of blocks) {
-      let total = 0;
-      for (const key of block.rowKeys) {
-        const el = document.querySelector<HTMLElement>(
-          '[data-row="' + CSS.escape(key) + '"]',
-        );
-        if (el) total += el.getBoundingClientRect().height;
-      }
-      if (total > 0) heights.set(block.projectId, total);
-    }
-    return heights;
-  }
+  }, [draggingProject]);
 
   function resolveTargetProject(
+    activeId: string,
     overId: string | null,
     activeCenterY: number | null,
     overRect: { top: number; height: number } | null,
   ): { targetProjectId: string | null; placement: ProjectDragPlacement | null } {
     if (!overId) return { targetProjectId: null, placement: null };
-    const targetProjectId = projectMap[overId]
-      ? overId
-      : (catalog[overId]?.projectId ?? null);
+    const targetProjectId = projectMap[overId] ? overId : (catalog[overId]?.projectId ?? null);
     if (!targetProjectId) return { targetProjectId: null, placement: null };
     let midpoint = overRect ? overRect.top + overRect.height / 2 : null;
-    const blocks = collectProjectBlocks(rows);
-    const block = blocks.find((b) => b.projectId === targetProjectId);
+    if (compact) {
+      const boundary = projectDropBoundary(dragBlocks, activeId, targetProjectId, pinned);
+      if (boundary) return boundary;
+    }
+    const block = dragBlocks.find((b) => b.projectId === targetProjectId);
     if (block && block.rowKeys.length > 0) {
-      const firstEl = document.querySelector<HTMLElement>(
-        '[data-row="' + CSS.escape(block.rowKeys[0]) + '"]',
-      );
+      const firstEl = document.querySelector<HTMLElement>('[data-row="' + CSS.escape(block.rowKeys[0]) + '"]');
       const lastEl = document.querySelector<HTMLElement>(
         '[data-row="' + CSS.escape(block.rowKeys[block.rowKeys.length - 1]) + '"]',
       );
@@ -407,9 +451,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
       }
     }
     const placement: ProjectDragPlacement =
-      activeCenterY !== null && midpoint !== null && activeCenterY >= midpoint
-        ? "after"
-        : "before";
+      activeCenterY !== null && midpoint !== null && activeCenterY >= midpoint ? "after" : "before";
     return { targetProjectId, placement };
   }
 
@@ -420,7 +462,6 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
       activeProjectId: id,
       targetProjectId: null,
       placement: null,
-      blockHeights: measureProjectBlockHeights(),
     });
   }
 
@@ -429,23 +470,17 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
     if (!currentDrag) return;
     const overId = event.over ? String(event.over.id) : null;
     const translated = event.active.rect.current.translated;
-    const activeCenterY = translated
-      ? translated.top + translated.height / 2
-      : null;
+    const activeCenterY = translated ? translated.top + translated.height / 2 : null;
     const { targetProjectId, placement } = resolveTargetProject(
+      currentDrag.activeProjectId,
       overId,
       activeCenterY,
       event.over?.rect ?? null,
     );
-    if (
-      currentDrag.targetProjectId === targetProjectId &&
-      currentDrag.placement === placement
-    ) {
+    if (currentDrag.targetProjectId === targetProjectId && currentDrag.placement === placement) {
       return;
     }
-    setProjectDrag((prev) =>
-      prev ? { ...prev, targetProjectId, placement } : null,
-    );
+    setProjectDrag((prev) => (prev ? { ...prev, targetProjectId, placement } : null));
   }
 
   function handleDragCancel() {
@@ -462,12 +497,13 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
       Object.fromEntries(
         [
           "pinned",
-          "projects",
           "sleeping",
           ...projects.map((p) => p.id),
-          ...projects.flatMap(p => p.projectGroupId ? ["group:" + p.projectGroupId] : []),
+          ...projects.flatMap((p) => (p.projectGroupId ? ["group:" + p.projectGroupId] : [])),
           ...Object.keys(catalog).map((id) => "children:" + id),
-          ...Object.values(catalog).map((w) => workspaceGroup(w, filters.group, statuses).key).filter(Boolean),
+          ...Object.values(catalog)
+            .map((w) => workspaceGroup(w, filters.group, statuses).key)
+            .filter(Boolean),
         ].map((k) => [k, value]),
       ),
     );
@@ -479,28 +515,13 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
     const a = String(active.id),
       b = String(over.id);
     if (projectMap[a]) {
-      const targetId =
-        activeProjectDrag?.targetProjectId ??
-        (projectMap[b] ? b : catalog[b]?.projectId ?? null);
+      const targetId = activeProjectDrag?.targetProjectId ?? (projectMap[b] ? b : (catalog[b]?.projectId ?? null));
       if (!targetId || targetId === a) return;
-      const sorted = [...projects].sort(
-        (x, y) => x.sortOrder - y.sortOrder || x.addedAt.localeCompare(y.addedAt),
-      );
-      const placement: ProjectDragPlacement =
-        activeProjectDrag?.placement ??
-        (sorted.indexOf(projectMap[a]) < sorted.indexOf(projectMap[targetId])
-          ? "after"
-          : "before");
-      const nextIds = reorderProjectIds(
-        sorted.map((p) => p.id),
-        a,
-        targetId,
-        placement,
-      );
-      for (const [i, id] of nextIds.entries()) {
-        const p = projectMap[id];
-        if (p && p.sortOrder !== i) await updateProject(p.id, { sortOrder: i });
-      }
+      const ids = useProjectsStore.getState().ids;
+      const placement =
+        activeProjectDrag?.placement ?? (ids.indexOf(a) < ids.indexOf(targetId) ? "after" : "before");
+      const next = reorderProjectIds(ids, a, targetId, placement, compact ? pinned : undefined);
+      if (next.some((id, i) => ids[i] !== id)) await reorderProjects(next);
       return;
     }
     if (active.id === over.id) return;
@@ -510,7 +531,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
       !catalog[a].isMain &&
       !catalog[b].isMain &&
       catalog[a].projectId === catalog[b].projectId &&
-      workspaceGroup(catalog[a], filters.group, statuses).key === workspaceGroup(catalog[b], filters.group, statuses).key &&
+      workspaceGroup(catalog[a], filters.group, statuses).key ===
+        workspaceGroup(catalog[b], filters.group, statuses).key &&
       catalog[a].parentId === catalog[b].parentId
     ) {
       const sorted = Object.values(catalog)
@@ -522,9 +544,9 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
     }
   }
   const select = useCallback(
-    (w: Workspace, e: Pick<React.MouseEvent, "shiftKey" | "metaKey" | "ctrlKey">) => {
-      if (e.shiftKey) setSelection(selectRange(order, anchor.current, w.id));
-      else if (e.metaKey || e.ctrlKey) {
+    (w: Workspace, e?: Pick<React.MouseEvent, "shiftKey" | "metaKey" | "ctrlKey">) => {
+      if (e?.shiftKey) setSelection(selectRange(order, anchor.current, w.id));
+      else if (e?.metaKey || e?.ctrlKey) {
         setSelection((prev) => (prev.includes(w.id) ? prev.filter((id) => id !== w.id) : [...prev, w.id]));
         anchor.current = w.id;
       } else {
@@ -536,12 +558,19 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
           .filter((t) => t.workspaceId === w.id && !t.archived && openChats[w.id]?.has(t.id))
           .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
         openWorkspace(w.id, chat?.id);
-        if (!chat && !w.isSleeping && !w.isArchived && !w.prunable && w.setupState !== "creating" && !useWorkspaceStore.getState().creatingDefaultChat.includes(w.id)) {
+        if (
+          !chat &&
+          !w.isSleeping &&
+          !w.isArchived &&
+          !w.prunable &&
+          w.setupState !== "creating" &&
+          !useWorkspaceStore.getState().creatingDefaultChat.includes(w.id)
+        ) {
           useWorkspaceStore.getState().setCreatingDefaultChat(w.id, true);
           void loadLayout(w.id)
             .then(async () => {
               const layout = currentLayout(w.id);
-              if (!layout || layout.tabs.length > 0) return;
+              if (!layout || layout.tabs.some((tab) => !compact || tab.contentType === "agent-session")) return;
               const provider = useSettingsStore.getState().settings.provider;
               const created = await api<Thread>("chat/create", {
                 workspaceId: w.id,
@@ -555,10 +584,9 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
               apply(w.id, { type: "open", tab });
               const currentRoute = useRouterStore.getState().route;
               if (currentRoute.screen === "workspaces" && currentRoute.workspaceId === w.id) {
-                useRouterStore.getState().navigate(
-                  { screen: "workspaces", workspaceId: w.id, tabId: tab.id },
-                  { replace: true },
-                );
+                useRouterStore
+                  .getState()
+                  .navigate({ screen: "workspaces", workspaceId: w.id, tabId: tab.id }, { replace: true });
               }
             })
             .catch(reportError)
@@ -568,16 +596,15 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
         }
       }
     },
-    [order, threads, openChats],
+    [order, threads, openChats, compact],
   );
   useEffect(() => {
     function stepWorkspace(event: Event) {
       const step = (event as CustomEvent<-1 | 1>).detail;
       if (!order.length || (step !== -1 && step !== 1)) return;
       const index = route.screen === "workspaces" ? order.indexOf(current) : -1;
-      const next = index === -1
-        ? (step === 1 ? 0 : order.length - 1)
-        : (index + step + order.length) % order.length;
+      const next =
+        index === -1 ? (step === 1 ? 0 : order.length - 1) : (index + step + order.length) % order.length;
       select(catalog[order[next]], { shiftKey: false, metaKey: false, ctrlKey: false });
     }
 
@@ -617,20 +644,31 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
               id={p.id}
               isProjectRow
               projectDragging={isProjectDragging}
-              indicator={
-                dragPreview.indicator?.rowKey === p.id
-                  ? dragPreview.indicator.edge
-                  : null
-              }
+              indicator={dragPreview.indicator?.rowKey === p.id ? dragPreview.indicator.edge : null}
             >
               <SidebarProject
                 project={p}
                 count={row.count}
+                hasRequests={row.workspaces?.some((w) => permissions.has(w.id))}
                 status={projectStates.get(p.id)}
                 projects={projects}
                 collapsed={!!collapse[p.id]}
                 toggle={() => toggle(p.id)}
                 canCreate={!!create}
+                compact={compact}
+                current={currentProject?.id === p.id ? current : undefined}
+                agents={agents}
+                pinned={compact && pinned.has(p.id)}
+                pin={() =>
+                  setPinnedIds((previous) =>
+                    previous.includes(p.id) ? previous.filter((id) => id !== p.id) : [...previous, p.id],
+                  )
+                }
+                expand={() =>
+                  setCollapse((previous) => (previous[p.id] ? { ...previous, [p.id]: false } : previous))
+                }
+                onStep={(direction) => step(p.id, direction)}
+                onEmpty={select}
                 hide={() =>
                   setFilters((previous) => ({
                     ...previous,
@@ -641,11 +679,64 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
             </SortRow>
           );
         }
+        case "permissions":
+          return (
+            <div className="ws-notices">
+              {permissions.get(row.workspace.id)?.map((item) => (
+                <SidebarPermission
+                  key={item.id}
+                  item={item}
+                  agentName={agents?.find((agent) => agent.id === item.provider)?.name}
+                />
+              ))}
+            </div>
+          );
+        case "session": {
+          const { workspace: w, thread } = row;
+          const provider = thread.provider || defaultProvider;
+          const agent = agents?.find((a) => a.id === provider);
+          const indicator = dragPreview.indicator;
+          return (
+            <WorkspaceMenu
+              workspace={w}
+              selected={selection}
+              agents={agents}
+              select={() => setSelection([w.id])}
+              edit={() => setDetails(w.id)}
+            >
+              <div className="ws-session">
+                {indicator?.rowKey === row.key && <SidebarDropIndicator edge={indicator.edge} />}
+                <ChatRow
+                  compact
+                  thread={thread}
+                  provider={provider}
+                  agentName={agent?.name}
+                  branch={row.branch}
+                  current={!!current && thread.id === (linkedThreadId || currentThread)}
+                  permissionVisible={visibleRequests.has(thread.id)}
+                  worker={workerIds.has(thread.id)}
+                  sleeping={w.isSleeping}
+                  pinned={w.isPinned}
+                  cacheMinutes={
+                    cacheTtl && agent?.kind === "claude" && thread.status === "completed" && thread.lastTurnEndedAt
+                      ? Math.max(0, Math.ceil((Date.parse(thread.lastTurnEndedAt) + cacheTtl - now) / 60000))
+                      : 0
+                  }
+                  age={relativeTime(thread.updatedAt, now)}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowDown" || e.key === "ArrowUp")
+                      step(row.key, e.key === "ArrowDown" ? 1 : -1);
+                    else if (e.key === "ArrowLeft") setFocus({ id: w.projectId });
+                    else return;
+                    e.preventDefault();
+                  }}
+                />
+              </div>
+            </WorkspaceMenu>
+          );
+        }
         case "empty": {
-          const indicator =
-            dragPreview.indicator?.rowKey === row.key
-              ? dragPreview.indicator.edge
-              : null;
+          const indicator = dragPreview.indicator?.rowKey === row.key ? dragPreview.indicator.edge : null;
           return (
             <div className="ws-empty ws-sort-row relative">
               {indicator ? <SidebarDropIndicator edge={indicator} /> : null}
@@ -667,11 +758,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
               id={w.id}
               disabled={!!rename || w.isMain || (!!filters.sort && filters.sort !== "manual")}
               projectDragging={isProjectDragging}
-              indicator={
-                dragPreview.indicator?.rowKey === w.id
-                  ? dragPreview.indicator.edge
-                  : null
-              }
+              indicator={dragPreview.indicator?.rowKey === w.id ? dragPreview.indicator.edge : null}
             >
               <WorkspaceMenu
                 workspace={w}
@@ -688,7 +775,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                     current === w.id && route.screen === "workspaces" ? "primary" : undefined
                   }
                   data-worktree-card-selected={selection.includes(w.id) || undefined}
-                  style={{ marginInlineStart: 26 + Math.min(row.depth, 4) * 12 }}
+                  style={{ marginInlineStart: 12 + Math.min(row.depth, 4) * 8 }}
                 >
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -755,12 +842,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                               {name}
                             </span>
                           )}
-                          <span className="ws-kind" data-worktree={!w.isMain && w.kind === "worktree" || undefined}>
-                            {w.isMain ? msg("main folder") : w.kind === "worktree" ? msg("worktree") : msg("Folder")}
-                          </span>
-                          {slots.includes("diff") && !!(w.added || w.deleted) && (
-                            <DiffStat added={w.added} deleted={w.deleted} />
-                          )}
+                          <WorkspaceKind workspace={w} />
                           <time
                             className="ml-auto shrink-0 text-2xs text-muted-foreground"
                             dateTime={w.lastActivityAt}
@@ -769,7 +851,6 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                           </time>
                         </div>
                         <div className="ws-meta flex flex-wrap items-center gap-1 pl-[19px] text-2xs text-muted-foreground empty:hidden">
-                          {w.isMain && slots.includes("branch") && <><span className="inline-flex min-w-0 max-w-full items-center gap-1"><Folder size={11} /><code className="truncate">{w.path}</code></span></>}
                           {slots.includes("branch") && w.branch && !showBranchAsName && name !== w.branch && (
                             <>
                               <GitBranch size={11} />
@@ -778,8 +859,12 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                               </code>
                             </>
                           )}
-                          {slots.includes("status") && w.workspaceStatus &&
-                            <small aria-label={msg("Workspace status: ") + w.workspaceStatus}>{statuses.find((status) => status.id === w.workspaceStatus)?.label ?? w.workspaceStatus}</small>}
+                          {slots.includes("status") && w.workspaceStatus && (
+                            <small aria-label={msg("Workspace status: ") + w.workspaceStatus}>
+                              {statuses.find((status) => status.id === w.workspaceStatus)?.label ??
+                                w.workspaceStatus}
+                            </small>
+                          )}
                           {slots.includes("links") && w.review && (
                             <small aria-label={w.review.state} className="inline-flex items-center gap-0.5">
                               {w.review.provider === "GitLab" ? "!" : "#"}
@@ -802,7 +887,9 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                               type="button"
                               className="inline-flex min-h-4 items-center gap-1 rounded-sm bg-worktree-sidebar-accent px-1 tabular-nums"
                               aria-label={
-                                collapse["children:" + w.id] ? msg("Show child workspaces") : msg("Hide child workspaces")
+                                collapse["children:" + w.id]
+                                  ? msg("Show child workspaces")
+                                  : msg("Hide child workspaces")
                               }
                               aria-expanded={!collapse["children:" + w.id]}
                               onPointerDown={(e) => e.stopPropagation()}
@@ -836,12 +923,22 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                     </TooltipTrigger>
                     <WorkspacePreview workspace={w} threads={row.threads} name={name} />
                   </Tooltip>
-                  {w.isSleeping && <div className="ws-wake-actions" onPointerDown={e => e.stopPropagation()}>
-                    <button className="ws-wake" onClick={() => void wakeWorkspaces([w.id]).catch(reportError)}>{msg("Wake up")}</button>
-                    {!w.isMain && w.kind === "worktree" && <button onClick={() => openCleanup("archive", [w.id])}>{msg("Archive")}</button>}
-                  </div>}
-                  {permissions.get(w.id)?.map(item => (
-                    <SidebarPermission key={item.id} item={item} agentName={agents?.find(agent => agent.id === item.provider)?.name} />
+                  {w.isSleeping && (
+                    <div className="ws-wake-actions" onPointerDown={(e) => e.stopPropagation()}>
+                      <button className="ws-wake" onClick={() => void wakeWorkspaces([w.id]).catch(reportError)}>
+                        {msg("Wake up")}
+                      </button>
+                      {!w.isMain && w.kind === "worktree" && (
+                        <button onClick={() => openCleanup("archive", [w.id])}>{msg("Archive")}</button>
+                      )}
+                    </div>
+                  )}
+                  {permissions.get(w.id)?.map((item) => (
+                    <SidebarPermission
+                      key={item.id}
+                      item={item}
+                      agentName={agents?.find((agent) => agent.id === item.provider)?.name}
+                    />
                   ))}
                   {slots.includes("chats") && row.threads.length > 0 && (
                     <div className="ws-chats">
@@ -850,12 +947,25 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                           key={thread.id}
                           thread={thread}
                           provider={thread.provider || defaultProvider}
-                          agentName={agents?.find((agent) => agent.id === (thread.provider || defaultProvider))?.name}
-                          current={
-                            route.screen === "workspaces" && current === w.id && thread.id === currentThread
+                          agentName={
+                            agents?.find((agent) => agent.id === (thread.provider || defaultProvider))?.name
                           }
+                          current={
+                            route.screen === "workspaces" && thread.id === currentThread
+                          }
+                          permissionVisible={visibleRequests.has(thread.id)}
                           worker={workerIds.has(thread.id)}
-                          cacheMinutes={cacheTtl && agents?.find(agent=>agent.id===thread.provider)?.kind==="claude" && thread.status==="completed" && thread.lastTurnEndedAt ? Math.max(0,Math.ceil((Date.parse(thread.lastTurnEndedAt)+cacheTtl-now)/60000)) : 0}
+                          cacheMinutes={
+                            cacheTtl &&
+                            agents?.find((agent) => agent.id === thread.provider)?.kind === "claude" &&
+                            thread.status === "completed" &&
+                            thread.lastTurnEndedAt
+                              ? Math.max(
+                                  0,
+                                  Math.ceil((Date.parse(thread.lastTurnEndedAt) + cacheTtl - now) / 60000),
+                                )
+                              : 0
+                          }
                           age={shortAge(thread.updatedAt, now)}
                         />
                       ))}
@@ -870,6 +980,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
     },
     [
       permissions,
+      visibleRequests,
       projectStates,
       workspaceStates,
       language,
@@ -879,6 +990,13 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
       collapse,
       create,
       current,
+      compact,
+      currentProject,
+      linkedThreadId,
+      pinned,
+      setPinnedIds,
+      setCollapse,
+      step,
       currentThread,
       dragPreview,
       filters.sort,
@@ -899,10 +1017,12 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
     ],
   );
   function reveal() {
-    const workspace = currentWorkspace;
-    if (!workspace || revealUnavailable) return;
     setSidebarBody("workspaces");
-    if (!order.includes(current)) {
+    const workspace = currentWorkspace;
+    if (!workspace || workspace.isArchived || !currentProject || currentProject.hiddenAt) return;
+    if (!sidebarOpen) useWorkspaceStore.getState().setSidebarOpen(true);
+    setFiltering(false);
+    if (!order.includes(current) || (compact && (filters.query || filters.onlyOpen))) {
       const project = projectMap[workspace.projectId];
       const query = filters.query.trim().toLowerCase();
       const names = [
@@ -912,7 +1032,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
       ];
       setFilters((previous) => ({
         ...previous,
-        query: names.some((name) => name?.toLowerCase().includes(query)) ? previous.query : "",
+        query: !compact && names.some((name) => name?.toLowerCase().includes(query)) ? previous.query : "",
+        onlyOpen: previous.onlyOpen && !!openChats[workspace.id]?.size,
         hiddenProjects: previous.hiddenProjects.filter((id) => id !== workspace.projectId),
         hidden: previous.hidden.filter((filter) => {
           if (filter === "sleeping") return !workspace.isSleeping;
@@ -921,7 +1042,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
           return filter !== workspace.creationSource;
         }),
       }));
-      setCollapse((previous) => {
+      setSavedCollapse((previous) => {
         const expanded: Collapse = { ...previous, projects: false, [workspace.projectId]: false };
         if (project?.projectGroupId) expanded["group:" + project.projectGroupId] = false;
         if (workspace.isSleeping) expanded.sleeping = false;
@@ -939,179 +1060,145 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
         return expanded;
       });
     }
-    setFocus({ id: current, reveal: true });
+    const thread = linkedThreadId || currentThread;
+    const owner = (thread && threads[thread]?.workspaceId) || current;
+    const key = thread && openChats[owner]?.has(thread) ? "chat:" + thread : workspace.projectId;
+    setFocus({ id: compact ? key : current, reveal: true });
   }
   const activeFilters =
-    filters.hidden.length + filters.hiddenProjects.length + Number(!!filters.query.trim());
+    filters.hidden.length +
+    filters.hiddenProjects.length +
+    Number(!!filters.query.trim()) +
+    Number(!!(compact && filters.onlyOpen));
   const activityOpen = sidebarBody === "activity";
   return (
     <aside
-      className="ws-sidebar flex min-h-0 flex-1 flex-col bg-worktree-sidebar text-worktree-sidebar-foreground"
+      className="ws-sidebar"
       aria-label={msg("Workspace sidebar")}
+      data-view={compact ? "sessions" : "workspaces"}
     >
-      <SidebarNav unread={unread} workspaceId={sessionWorkspaceId} />
-      <header className="ws-heading">
-        {activityOpen ? (
-          <span className="ws-heading-title">{msg("Activity")}</span>
-        ) : (
-          <Hint label={collapse.projects ? msg("Expand projects") : msg("Collapse projects")}>
-            <button
-              className="ws-heading-toggle"
-              aria-expanded={!collapse.projects}
-              onClick={() => toggle("projects")}
-            >
-              <ChevronDown size={14} className={collapse.projects ? "-rotate-90" : ""} />
-              {filters.group && filters.group !== "project" ? msg("Workspaces") : msg("Projects")}
-            </button>
-          </Hint>
-        )}
-        <Hint label={msg("View activity")}>
-          <button
-            aria-label={msg("View activity")}
-            aria-pressed={activityOpen}
-            onClick={() => setSidebarBody((currentBody) => (currentBody === "activity" ? "workspaces" : "activity"))}
-          >
-            <Bell size={14} />
-          </button>
-        </Hint>
-        {activityOpen ? (
-          <Hint label={msg("Mark all read")}>
-            <button
-              aria-label={msg("Mark all read")}
-              disabled={unread === 0}
-              onClick={() => void changeActivity("read-all")}
-            >
-              <CheckCheck size={14} />
-            </button>
-          </Hint>
-        ) : (
-          <>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button aria-label={msg("Filter workspace visibility")}>
-                  <SlidersHorizontal size={14} />
-                  {activeFilters || ""}
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent>
-                <div className="border-b border-border p-1.5">
+      <div className="workspace-titlebar" data-floating={!sidebarOpen}>
+        <ShellTitlebar>
+          {activityOpen ? (
+            <Hint label={msg("Back to projects")}>
+              <button aria-label={msg("Back to projects")} onClick={() => setSidebarBody("workspaces")}>
+                <X size={14} />
+              </button>
+            </Hint>
+          ) : (
+            <WorkspaceFilters
+              compact={compact}
+              filters={filters}
+              setFilters={setFilters}
+              slots={slots}
+              setSlots={setSlots}
+              projects={projects}
+              filtered={activeFilters > 0}
+              foldAll={foldAll}
+              showActivity={route.screen === "activity" ? undefined : () => setSidebarBody("activity")}
+              search={openSearch}
+            />
+          )}
+        </ShellTitlebar>
+      </div>
+      <SidebarNav
+        unread={unread}
+        waiting={waiting}
+        workspaceId={sessionWorkspaceId || undefined}
+        reveal={reveal}
+      />
+      {sidebarOpen && (
+        <div className="ws-catalog">
+          {activityOpen ? (
+            <>
+              <header className="ws-heading">
+                <span className="ws-heading-title">{msg("Activity inbox")}</span>
+                <Hint label={msg("Mark all read")}>
+                  <button
+                    aria-label={msg("Mark all read")}
+                    disabled={unread === 0}
+                    onClick={() => void changeActivity("read-all")}
+                  >
+                    <CheckCheck size={14} />
+                  </button>
+                </Hint>
+              </header>
+              <SidebarActivityInbox />
+            </>
+          ) : (
+            <>
+              <header className="ws-heading ws-projects-heading">
+                <h2 className="ws-heading-title">{msg("Projects")}</h2>
+                <AddProjectMenu create={create} />
+              </header>
+              {searchVisible ? (
+                <div className="ws-filter-summary ws-list-search">
+                  <Search size={13} />
                   <input
+                    ref={searchField}
+                    autoFocus={filtering}
                     aria-label={msg("Filter workspaces")}
-                    placeholder={msg("Filter workspaces")}
+                    placeholder={msg("Project, branch or session")}
                     value={filters.query}
-                    onKeyDown={(e) => {
-                      if (e.key !== "Escape" && e.key !== "Tab") e.stopPropagation();
+                    onChange={(event) => {
+                      setSearchCollapse({});
+                      setFilters({ ...filters, query: event.target.value });
                     }}
-                    onChange={(e) => setFilters({ ...filters, query: e.target.value })}
-                    className="w-full rounded-md bg-muted px-2 py-1 text-xs outline-none"
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return;
+                      if (event.key === "Escape") {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        clearSearch();
+                      } else if (event.key === "ArrowDown" || event.key === "Enter") {
+                        event.preventDefault();
+                        const first =
+                          rows.find((row) => row.type === "session") ?? rows.find((row) => row.type === "project");
+                        if (first) setFocus({ id: first.key });
+                      }
+                    }}
                   />
+                  <button type="button" aria-label={msg("Clear filters")} onClick={clearSearch}>
+                    <X size={13} />
+                  </button>
                 </div>
-                <DropdownMenuLabel>{msg("Show")}</DropdownMenuLabel>
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>{msg("Projects")}</DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
-                    {projects.map((p) => (
-                      <Check
-                        key={p.id}
-                        checked={!filters.hiddenProjects.includes(p.id)}
-                        onCheckedChange={(v) =>
-                          setFilters({
-                            ...filters,
-                            hiddenProjects: v
-                              ? filters.hiddenProjects.filter((id) => id !== p.id)
-                              : [...filters.hiddenProjects, p.id],
-                          })
-                        }
-                      >
-                        {p.displayName}
-                      </Check>
-                    ))}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-                <DropdownMenuSeparator />
-                {(Object.keys(visibilityOptions) as (keyof typeof visibilityOptions)[]).map((k) => (
-                  <Check
-                    key={k}
-                    checked={!filters.hidden.includes(k)}
-                    onCheckedChange={(v) =>
-                      setFilters({
-                        ...filters,
-                        hidden: v ? filters.hidden.filter((f) => f !== k) : [...filters.hidden, k],
-                      })
-                    }
-                  >
-                    {msg(visibilityOptions[k])}
-                  </Check>
-                ))}
-                <Item onSelect={() => setFilters({ ...filters, ...defaultFilters })}>{msg("Clear")}</Item>
-                <DropdownMenuSeparator />
-                <Item onSelect={() => foldAll(true)}>{msg("Collapse all")}</Item>
-                <Item onSelect={() => foldAll(false)}>{msg("Expand all")}</Item>
-                <DropdownMenuSeparator />
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>{msg("Show on workspace cards")}</DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
-                    {slotsDefault.map(key => <Check key={key} checked={slots.includes(key)} onCheckedChange={enabled => setSlots(current => enabled ? [...new Set([...current,key])] : current.filter(item => item !== key))}>
-                      {msg(slotLabels[key])}
-                    </Check>)}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger>{msg("Group by")}</DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
-                    {(Object.keys(groupingOptions) as (keyof typeof groupingOptions)[]).map((group) => (
-                      <Check
-                        key={group}
-                        checked={(filters.group ?? "project") === group}
-                        onSelect={() => setFilters({ ...filters, group })}
-                      >
-                        {msg(groupingOptions[group])}
-                      </Check>
-                    ))}
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-                <DropdownMenuLabel>{msg("Sort workspaces")}</DropdownMenuLabel>
-                {(["manual", "name", "activity", "agent"] as const).map((mode) => (
-                  <Check
-                    key={mode}
-                    checked={(filters.sort ?? "manual") === mode}
-                    onSelect={() => setFilters({ ...filters, sort: mode })}
-                  >
-                    {msg({ manual: "Manual order", name: "Name", activity: "Last activity", agent: "Agent activity" }[mode])}
-                  </Check>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <AddProjectMenu />
-            {create && (
-              <Hint label={msg("New workspace")}>
-                <button aria-label={msg("New workspace")} onClick={create}>
-                  <Plus size={14} strokeWidth={2.25} />
-                </button>
-              </Hint>
-            )}
-          </>
-        )}
-      </header>
-      {activityOpen ? (
-        <SidebarActivityInbox />
-      ) : (
-        <DndContext
-          sensors={sensors}
-          collisionDetection={closestCenter}
-          onDragStart={handleDragStart}
-          onDragOver={updateProjectDragPosition}
-          onDragMove={updateProjectDragPosition}
-          onDragCancel={handleDragCancel}
-          onDragEnd={(e) => void drop(e).catch(reportError)}
-        >
-          <SortableContext items={sortable} strategy={verticalListSortingStrategy}>
-            <SidebarViewport rows={rows} focus={focus} render={render} />
-          </SortableContext>
-          <SidebarDragOverlay />
-        </DndContext>
+              ) : (
+                activeFilters > 0 && (
+                  <div className="ws-filter-summary">
+                    <span className="truncate">
+                      {filters.query.trim() ||
+                        (compact && filters.onlyOpen
+                          ? msg("Only projects with sessions")
+                          : msg("Active filters") + " · " + activeFilters)}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={msg("Clear filters")}
+                      onClick={() => setFilters({ ...filters, ...defaultFilters, onlyOpen: false })}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                )
+              )}
+              <DndContext
+                sensors={sensors}
+                collisionDetection={closestCenter}
+                onDragStart={handleDragStart}
+                onDragOver={updateProjectDragPosition}
+                onDragMove={updateProjectDragPosition}
+                onDragCancel={handleDragCancel}
+                onDragEnd={(e) => void drop(e).catch(reportError)}
+              >
+                <SortableContext items={sortable} strategy={verticalListSortingStrategy}>
+                  <SidebarViewport rows={rows} focus={focus} render={render} filtered={!!filters.query.trim()} permissionKey={permissionKey} />
+                </SortableContext>
+                <SidebarDragOverlay />
+              </DndContext>
+            </>
+          )}
+        </div>
       )}
-      <SidebarToolbar create={create} reveal={reveal} revealUnavailable={revealUnavailable} />
       {catalog[details] && (
         <EditWorkspaceDetails key={details} workspace={catalog[details]} close={() => setDetails("")} />
       )}

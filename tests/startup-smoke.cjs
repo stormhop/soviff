@@ -7,7 +7,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
 async function smoke() {
   const preview = await startTempPreview("soviff-startup-", process.env, { fixture: "orca-parity" });
   const engine = process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium;
-  const launch = () => engine.launchPersistentContext(path.join(preview.dir, "browser"), { reducedMotion: "reduce" });
+  const launch = () => engine.launchPersistentContext(path.join(preview.dir, "browser"), { reducedMotion: "reduce", locale: "en-US" });
   let context;
   try {
     context = await launch();
@@ -61,7 +61,7 @@ async function smoke() {
     await page.close();
     page = await open("/#/settings/terminal");
     await page.waitForURL(/#screen=settings&sec=terminal$/);
-    await page.getByRole("button", { name: "Back to app" }).waitFor();
+    await page.getByRole("button", { name: "Close settings" }).waitFor();
     await page.close();
     let resumePreferences;
     const preferencesPaused = new Promise(resolve => { resumePreferences = resolve; });
@@ -71,7 +71,7 @@ async function smoke() {
     }));
     await page.waitForURL(/#screen=settings&sec=terminal$/);
     await screenshot(page, "settings-reopened");
-    await page.getByRole("button", { name: "Back to app" }).click();
+    await page.getByRole("button", { name: "Close settings" }).click();
     resumePreferences();
     await page.waitForURL(url => url.hash === workspaceHash);
     assert.equal(await selectedTab().innerText(), tabName);

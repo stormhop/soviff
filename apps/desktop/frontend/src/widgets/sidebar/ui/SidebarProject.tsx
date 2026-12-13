@@ -1,7 +1,22 @@
 import { msg } from "../../../shared/i18n/use-translate";
-import { useState } from "react";
-import { ChevronDown, EyeOff, FolderTree, MoreHorizontal, Plus, Shapes, SlidersHorizontal, Trash2 } from "lucide-react";
-import type { Project } from "../../../entities/workspace/model/generated-workspace";
+import { useRef, useState } from "react";
+import {
+  EyeOff,
+  FolderTree,
+  GitBranch,
+  MoreHorizontal,
+  Workflow,
+  Plus,
+  Shapes,
+  SlidersHorizontal,
+  Trash2,
+  Pin,
+  PinOff,
+  FolderOpen,
+} from "lucide-react";
+import type { Provider } from "../../../entities/provider/model/types";
+import { ProjectCreateMenu, projectWorkspaces, recentWorkspace, WorkspaceChoices } from "./WorkspaceChoices";
+import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { updateProject } from "../../../shared/api/workspaces";
 import { openNewWorkspace } from "../../../shared/commands/new-workspace";
@@ -16,76 +31,160 @@ import {
   DropdownMenuSubContent,
 } from "../../../shared/ui/dropdown-menu";
 import { reportError } from "./WorkspaceMenu";
+import { Hint } from "../../../shared/ui/Hint";
 import { SidebarStatus } from "./SidebarStatus";
 import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import { confirmProjectRemoval, ProjectGroupDialog, projectGroups } from "./ProjectGroupDialog";
-
 
 export function SidebarProject({
   project,
   projects,
   collapsed,
   count,
+  hasRequests,
   status,
   toggle,
   hide,
   canCreate,
+  compact,
+  current,
+  agents,
+  pinned,
+  pin,
+  expand,
+  onStep,
+  onEmpty,
 }: {
   project: Project;
   projects: Project[];
   collapsed: boolean;
   count: number;
+  hasRequests?: boolean;
   status?: string;
   toggle: () => void;
   hide: () => void;
   canCreate: boolean;
+  compact: boolean;
+  current?: string;
+  agents?: Provider[];
+  pinned: boolean;
+  pin: () => void;
+  expand: () => void;
+  onStep: (direction: -1 | 1) => void;
+  onEmpty: (workspace: Workspace) => void;
 }) {
+  const title = useRef<HTMLButtonElement>(null);
+  const closeMenu = (event: Event) => {
+    event.preventDefault();
+    if (document.activeElement === document.body) title.current?.focus({ preventScroll: true });
+  };
+  const [hovered, setHovered] = useState(false);
   const [menu, setMenu] = useState(false);
   const [groupForm, setGroupForm] = useState(false);
   const groups = menu ? projectGroups(projects) : new Map<string, string>();
+  const workspaces = menu ? projectWorkspaces(project.id) : [];
+  const canCreateWorktree = canCreate && project.kind === "git";
+  const empty = compact && !count && !hasRequests;
+  const open = () => {
+    const workspace = recentWorkspace(projectWorkspaces(project.id), current);
+    if (!workspace) return;
+    expand();
+    onEmpty(workspace);
+  };
   const settings = (target?: string) =>
     useRouterStore.getState().navigate({ screen: "settings", settingsSection: `repo-${project.id}`, target });
   const group = (id: string, name: string) =>
     updateProject(project.id, { projectGroupId: id, projectGroupName: name });
   return (
     <div
-      className="ws-project group mx-2 flex h-7 items-center gap-1 rounded-md px-1.5"
-      data-menu-open={menu || undefined}
+      className="ws-project"
+      data-current={current || undefined}
+      data-actions-visible={hovered || menu || undefined}
+      onPointerOver={(event) => setHovered(event.currentTarget.contains(event.target as Node))}
+      onPointerOut={(event) => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setHovered(false);
+      }}
+      onPointerCancel={() => setHovered(false)}
       onContextMenu={(event) => {
         event.preventDefault();
         setMenu(true);
       }}
     >
       <button
-        className="flex min-w-0 flex-1 cursor-grab items-center gap-1.5 text-[13px] font-semibold active:cursor-grabbing"
-        aria-expanded={!collapsed}
-        onClick={toggle}
+        ref={title}
+        className="ws-project-title"
+        aria-expanded={empty ? undefined : !collapsed}
+        onClick={empty ? open : toggle}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") onStep(e.key === "ArrowDown" ? 1 : -1);
+          else if (!empty && e.key === "ArrowLeft" && !collapsed) toggle();
+          else if (!empty && e.key === "ArrowRight" && collapsed) toggle();
+          else return;
+          e.preventDefault();
+        }}
       >
-        <ChevronDown size={12} className={collapsed ? "-rotate-90" : ""} />
-        <ProjectBadge project={project} />
+        <ProjectBadge project={project} compact className="ws-project-badge" />
         <span className="truncate">{project.displayName}</span>
+        {pinned && <Pin size={11} className="shrink-0 text-muted-foreground" aria-label={msg("Pinned")} />}
       </button>
-      {status && status !== "idle" && <SidebarStatus state={status} />}
-      <span className="ws-project-count">{count}</span>
-      {canCreate && project.kind === "git" && (
-        <button aria-label={msg("Create workspace for project")} onClick={() => openNewWorkspace(project.id)}>
-          <Plus size={13} />
-        </button>
-      )}
+      {(collapsed || empty || !compact) && status && status !== "idle" && <SidebarStatus state={status} />}
+      {collapsed && count > 0 && <span className="ws-project-count">{count}</span>}
       <DropdownMenu open={menu} onOpenChange={setMenu}>
         <DropdownMenuTrigger asChild>
-          <button aria-label={msg("Actions for ") + project.displayName}>
+          <button
+            className="ws-project-more"
+            aria-label={msg("Actions for ") + project.displayName}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
             <MoreHorizontal size={14} />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
+        <DropdownMenuContent align="start" side="right" onCloseAutoFocus={closeMenu}>
+          {compact && canCreateWorktree && (
+            <ProjectCreateMenu project={project} current={current} agents={agents} expand={expand} submenu />
+          )}
+          {workspaces.length > 0 && (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <FolderOpen />
+                {msg("Open workspace")}
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
+                <WorkspaceChoices workspaces={workspaces} current={current} />
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          )}
+          {compact && (
+            <DropdownMenuItem onSelect={pin}>
+              {pinned ? <PinOff /> : <Pin />}
+              {pinned ? msg("Unpin project") : msg("Pin project")}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onSelect={() => settings()}>
-            <SlidersHorizontal />{msg("Project settings")}</DropdownMenuItem>
+            <SlidersHorizontal />
+            {msg("Project settings")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => settings("worktrees")}>
+            <GitBranch />
+            {msg("Worktrees")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => settings("scripts")}>
+            <Workflow />
+            {msg("Setup and archive")}
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => settings("project-icon")}>
-            <Shapes />{msg("Change project icon")}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={toggle}>{collapsed ? msg("Expand project") : msg("Collapse project")}</DropdownMenuItem>
+            <Shapes />
+            {msg("Change project icon")}
+          </DropdownMenuItem>
+          {!empty && (
+            <DropdownMenuItem onSelect={toggle}>
+              {collapsed ? msg("Expand project") : msg("Collapse project")}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onSelect={() => setGroupForm(true)}>
-            <FolderTree />{msg("New group from project…")}</DropdownMenuItem>
+            <FolderTree />
+            {msg("New group from project…")}
+          </DropdownMenuItem>
           {groups.size > 0 && (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>{msg("Move to group")}</DropdownMenuSubTrigger>
@@ -103,15 +202,39 @@ export function SidebarProject({
             </DropdownMenuSub>
           )}
           {project.projectGroupId && (
-            <DropdownMenuItem onSelect={() => void group("", "").catch(reportError)}>{msg("Remove from group")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void group("", "").catch(reportError)}>
+              {msg("Remove from group")}
+            </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={hide}>
-            <EyeOff />{msg("Hide from sidebar")}</DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" onSelect={() => void confirmProjectRemoval(project).catch(reportError)}>
-            <Trash2 />{msg("Remove project…")}</DropdownMenuItem>
+            <EyeOff />
+            {msg("Hide from sidebar")}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            variant="destructive"
+            onSelect={() => void confirmProjectRemoval(project).catch(reportError)}
+          >
+            <Trash2 />
+            {msg("Remove project…")}
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {canCreateWorktree ? (
+        <Hint label={msg("Create worktree")}>
+          <button
+            type="button"
+            className="ws-project-new"
+            aria-label={msg("Create worktree in {{project}}", { project: project.displayName })}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => openNewWorkspace(project.id)}
+          >
+            <Plus size={15} />
+          </button>
+        </Hint>
+      ) : compact && (
+        <ProjectCreateMenu project={project} current={current} agents={agents} expand={expand} onCloseAutoFocus={closeMenu} />
+      )}
       {groupForm && <ProjectGroupDialog project={project} close={() => setGroupForm(false)} />}
     </div>
   );

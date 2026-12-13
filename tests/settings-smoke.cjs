@@ -75,6 +75,7 @@ async function waitForServer(url, timeoutMs = 15000) {
     const errors = [];
     async function openWindow() {
       const page = await browser.newPage({
+        locale: "en-US",
         viewport: { width: 1200, height: 900 },
         reducedMotion: "reduce",
       });
@@ -83,7 +84,7 @@ async function waitForServer(url, timeoutMs = 15000) {
     }
     let page = await openWindow();
     const seeded = await page.request.post(url + "/api/settings/set", {
-      data: { patch: { provider: "codex" } },
+      data: { patch: { provider: "codex", uiLanguage: "en" } },
     });
     assert.ok(seeded.ok());
     const add = await page.request.post(url + "/api/project/add", {
@@ -115,32 +116,46 @@ async function waitForServer(url, timeoutMs = 15000) {
     await page.getByRole("heading", { name: "General", exact: true }).waitFor();
     let nav = page.locator(".set-nav");
     await nav.getByRole("button", { name: "General", exact: true }).waitFor();
-    await nav.getByText("Projects", { exact: true }).waitFor();
+    const scope = nav.getByRole("combobox", { name: "Settings scope" });
+    await scope.waitFor();
     await page
       .getByRole("switch", { name: "Soviff CLI", exact: true })
       .waitFor();
-    const groups = await nav.locator("nav p").allTextContents();
-    assert.deepEqual(groups, [
-      "AI Capabilities",
-      "Set Up",
-      "Workflows",
-      "Interface",
-      "Privacy & Security",
-      "Projects",
+    const groups = await nav.locator("nav[aria-label=Settings] p").allTextContents();
+    assert.deepEqual(groups, ["Application", "Agents", "Workspace preferences", "System settings"]);
+    await scope.click();
+    await page.getByRole("option", {name: project.displayName}).click();
+    await page.getByLabel("Display name", {exact:true}).waitFor();
+    await nav.getByRole("button", {name:"Worktrees",exact:true}).click();
+    const prefix = page.getByLabel("Project branch prefix", {exact: true});
+    await prefix.fill("temporary/");
+    await prefix.press("Escape");
+    assert.equal(await prefix.inputValue(), "");
+    await prefix.fill("feature/");
+    await Promise.all([
+      page.waitForResponse(r => r.url().endsWith("/project/update") && r.ok()),
+      prefix.press("Enter"),
     ]);
-    await nav
-      .getByRole("button", { name: project.displayName, exact: true })
-      .waitFor();
+    await nav.getByRole("button", {name: "Show modified settings"}).click();
+    const changedPrefix = nav.getByRole("option", {name: /Project branch prefix/});
+    await changedPrefix.click();
+    await page.getByRole("button", {name: "Reset Project branch prefix"}).click();
+    await changedPrefix.waitFor({state: "detached"});
+    assert.equal(await prefix.inputValue(), "");
+    await nav.getByRole("button", {name: "All sections"}).click();
+    await scope.click();
+    await page.getByRole("option", {name:"Application"}).click();
+    await page.getByLabel("Preview tabs",{exact:true}).waitFor();
     const sections = await nav
       .locator("button[data-settings-section]")
       .evaluateAll((buttons) =>
         buttons.map((button) => [
           button.dataset.settingsSection,
-          button.querySelector(".truncate").textContent,
+          button.textContent,
         ]),
       );
-    assert.ok(sections.some(([id]) => id === "repo-" + project.id));
-    sections.push(["onboarding", "Onboarding checklist"]);
+    sections.push(["repo-" + project.id, "General"], ["accounts", "AI Provider Accounts"], ["quick-commands", "Quick Commands"]);
+    if (!sections.some(([id]) => id === "onboarding")) sections.push(["onboarding", "Onboarding checklist"]);
     const search = nav.getByRole("combobox", {
       name: "Search settings",
       exact: true,
@@ -149,17 +164,17 @@ async function waitForServer(url, timeoutMs = 15000) {
       await search.evaluate((el) => el === document.activeElement),
       false,
     );
-    const menu = nav.getByRole("navigation");
+    const menu = nav.getByRole("navigation", { name: "Settings", exact: true });
     const initialScroll = await menu.evaluate((el) => el.scrollTop);
-    await nav.getByRole("button", { name: "Agents", exact: true }).click();
+    await nav.getByRole("button", { name: "Providers", exact: true }).click();
     await page
-      .getByRole("heading", { name: "Agents", exact: true })
+      .getByRole("heading", { name: "Providers", exact: true })
       .first()
       .waitFor();
     assert.equal(await menu.evaluate((el) => el.scrollTop), initialScroll);
     await open("stats");
     await page.waitForFunction(() => {
-      const nav = document.querySelector("nav[aria-label=Settings]");
+      const nav = document.querySelector(".set-nav");
       const item = nav?.querySelector("[aria-current=page]");
       if (item?.textContent !== "Stats & Usage") return false;
       const bounds = nav.getBoundingClientRect();
@@ -194,6 +209,19 @@ async function waitForServer(url, timeoutMs = 15000) {
     await search.press("Enter");
     await waitForRevealed("auto-save-delay-ms");
     await search.press("Escape");
+    await open("input");
+    const fontSize = page.locator("#code-font-size input");
+    const originalSize = await fontSize.inputValue();
+    await fontSize.fill("999");
+    await fontSize.press("Tab");
+    await page.locator("#code-font-size [role=alert]").waitFor();
+    await fontSize.fill(originalSize);
+    await fontSize.press("Tab");
+    assert.equal(await fontSize.getAttribute("aria-invalid"), "false");
+    await search.fill("Server command");
+    await search.press("Enter");
+    await waitForRevealed("server-command");
+    await search.press("Escape");
     await open("workspace-cleanup");
     await page.getByLabel("Inactive for days", { exact: true }).fill("45");
     await page.getByLabel("Inactive for days", { exact: true }).press("Enter");
@@ -203,12 +231,20 @@ async function waitForServer(url, timeoutMs = 15000) {
     await page
       .getByRole("switch", { name: "Delete chats with deleted workspaces" })
       .click();
-    await open("general");
     await page.getByLabel("Workspace directory").fill(dir);
     await page.getByLabel("Workspace directory").press("Enter");
-    await page
-      .getByRole("switch", { name: "Preview tabs", exact: true })
-      .click();
+    await open("general");
+    const previewTabs = page.getByRole("switch", { name: "Preview tabs", exact: true });
+    await previewTabs.click();
+    await nav.getByRole("button", { name: "Show modified settings" }).click();
+    const modifiedTabs = nav.getByRole("option", { name: /Preview tabs/ });
+    await modifiedTabs.click();
+    await waitForRevealed("preview-tabs");
+    await page.getByRole("button", { name: "Reset Preview tabs" }).click();
+    await modifiedTabs.waitFor({ state: "detached" });
+    assert.equal(await previewTabs.getAttribute("aria-checked"), "true");
+    await nav.getByRole("button", { name: "All sections" }).click();
+    await previewTabs.click();
     await page
       .getByRole("radio", { name: "Tab bar order", exact: true })
       .click();
@@ -226,6 +262,7 @@ async function waitForServer(url, timeoutMs = 15000) {
       .getByRole("switch", { name: "Show whitespace in diffs" })
       .click();
     await open("terminal");
+    await page.getByRole("radio", {name:"Appearance",exact:true}).click();
     const sample = page.getByRole("img", { name: "Terminal preview" });
     await sample
       .locator(".xterm-rows")
@@ -240,6 +277,19 @@ async function waitForServer(url, timeoutMs = 15000) {
       .click();
     await sample.locator(":scope > [style*='rgb(0, 43, 54)']").waitFor();
     const font = page.getByLabel("Font size", { exact: true });
+    assert.equal(await page.locator('.settings-dialog input[type="number"]').count(), 0);
+    assert.equal(await font.getAttribute("role"), "spinbutton");
+    await font.fill("15");
+    await font.press("Enter");
+    await page.getByRole("button", { name: "Increase Font size", exact: true }).click();
+    assert.equal(await font.inputValue(), "16");
+    await font.press("ArrowDown");
+    assert.equal(await font.inputValue(), "15");
+    const lineHeight = page.getByLabel("Line height", { exact: true });
+    await lineHeight.fill("1,2");
+    await lineHeight.press("ArrowUp");
+    assert.equal(await lineHeight.inputValue(), "1.3");
+    await page.getByRole("button", { name: "Reset Line height", exact: true }).click();
     await font.fill("500");
     await font.press("Enter");
     await page
@@ -248,6 +298,7 @@ async function waitForServer(url, timeoutMs = 15000) {
       .waitFor();
     await font.fill("16");
     await font.press("Enter");
+    await page.getByRole("radio", { name:"Rendering",exact:true }).click();
     await page
       .getByRole("switch", { name: "Draw bold text in bright colors" })
       .click();
@@ -256,6 +307,7 @@ async function waitForServer(url, timeoutMs = 15000) {
       .getByRole("combobox", { name: "Minimum contrast ratio" })
       .click();
     await page.getByRole("option", { name: "7", exact: true }).click();
+    await page.getByRole("radio", {name:"Appearance",exact:true}).click();
     await page
       .getByLabel("Import terminal theme", { exact: true })
       .setInputFiles({
@@ -268,6 +320,7 @@ async function waitForServer(url, timeoutMs = 15000) {
       .filter({ hasText: "Theme imported" })
       .waitFor();
     await sample.locator(":scope > [style*='rgb(18, 52, 86)']").waitFor();
+    await page.getByRole("radio", {name:"Sessions",exact:true}).click();
     await page
       .getByRole("button", { name: "Manage sessions", exact: true })
       .click();
@@ -280,7 +333,7 @@ async function waitForServer(url, timeoutMs = 15000) {
       .getByRole("status")
       .filter({ hasText: "Test notification sent" })
       .waitFor();
-    await open("general");
+    await open("maintenance");
     await page.getByRole("button", { name: "Rebuild", exact: true }).click();
     await page
       .getByRole("status")
@@ -300,6 +353,8 @@ async function waitForServer(url, timeoutMs = 15000) {
     await record.click();
     await record.press("Control+Shift+Y");
     await page.locator(".set-inner h1").click();
+    await page.keyboard.press("Control+Shift+Y");
+    await page.locator(".settings-layout").waitFor({state:"detached"});
     await page.keyboard.press("Control+Shift+Y");
     await page.getByRole("heading", { name: "General", exact: true }).waitFor();
     await open("agents");
@@ -334,6 +389,7 @@ async function waitForServer(url, timeoutMs = 15000) {
     await open("repo-" + project.id, "agent-folder-trust");
     await waitForRevealed("agent-folder-trust");
     await trust.getByRole("radio", { name: "Let agents ask", checked: true }).waitFor();
+    await open("repo-" + project.id, "files");
     await page
       .locator("#soviff-yaml [role=alert]")
       .filter({ hasText: "soviff.yaml" })
@@ -342,12 +398,14 @@ async function waitForServer(url, timeoutMs = 15000) {
       await page.locator("#soviff-yaml pre").textContent(),
       "scripts: [",
     );
+    await open("repo-" + project.id, "scripts");
     await page
       .getByRole("combobox", { name: "When to run setup", exact: true })
       .click();
     await page.getByRole("option", { name: "Ask every time" }).click();
     await page.getByLabel("Setup script", { exact: true }).fill("echo setup");
     await page.getByLabel("Setup script", { exact: true }).press("Tab");
+    await open("repo-" + project.id, "files");
     await page
       .getByLabel("AGENTS.md contents")
       .fill("Saved through settings\n");
@@ -388,15 +446,17 @@ async function waitForServer(url, timeoutMs = 15000) {
     assert.equal(saved.mcpServers[0].command, "node");
     assert.equal(saved.mcpServers[0].env.TEST_VALUE, "example");
     assert.equal(saved.shortcutOverrides["open-settings"].length, 2);
-    await open("repo-" + project.id);
+    await open("repo-" + project.id, "scripts");
     assert.equal(
       await page.getByLabel("Setup script", { exact: true }).inputValue(),
       "echo setup",
     );
+    await open("repo-" + project.id, "files");
     assert.equal(
       await page.getByLabel("AGENTS.md contents").inputValue(),
       "Saved through settings\n",
     );
+    await open("repo-" + project.id, "scripts");
     assert.equal(
       await page
         .getByRole("combobox", { name: "When to run setup", exact: true })
@@ -406,14 +466,14 @@ async function waitForServer(url, timeoutMs = 15000) {
     for (const theme of ["dark", "light"]) {
       await open("appearance");
       await page
-        .getByRole("radio", {
+        .getByRole("button", {
           name: theme === "dark" ? "Dark" : "Light",
           exact: true,
         })
         .click();
       await page
         .locator(
-          `html[data-theme="${theme === "dark" ? "catppuccin-mocha" : "light"}"]`,
+          `html[data-theme="${theme}"]`,
         )
         .waitFor();
       for (const [id, section] of sections) {
@@ -428,6 +488,7 @@ async function waitForServer(url, timeoutMs = 15000) {
             .first()
             .waitFor({ state: "hidden" });
         if (id === "terminal") {
+          await page.getByRole("radio",{name:"Appearance",exact:true}).click();
           await page
             .getByRole("img", { name: "Terminal preview" })
             .locator(".xterm-rows")

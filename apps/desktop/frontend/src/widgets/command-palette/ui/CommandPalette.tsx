@@ -1,7 +1,5 @@
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
-import { useProjectsStore } from "../../../entities/project/model/projects-store";
-import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import { useEffect, useMemo, useState } from "react";
 import { commandRegistry, readCommandContext } from "../../../shared/commands";
 import { useNavigationPalette } from "../../../shared/commands/navigation-palette";
@@ -11,9 +9,9 @@ import { JumpPalette, initialScope } from "../../jump-palette/JumpPalette";
 import {
   catalog,
   activateTarget,
-  preloadJump,
   recordWorkspaceFocus,
 } from "../../jump-palette/catalog";
+import { preloadTabs } from "../../../entities/workspace-layout/model/tabs-store";
 import { recentTargets } from "../../jump-palette/ranking";
 import { QuickOpen, useCurrentWorkspace } from "../../quick-open/QuickOpen";
 import { PaletteSurface } from "./PaletteSurface";
@@ -43,6 +41,7 @@ function Commands({ close }: { close: () => void }) {
       .map((c, index) => ({
         id: c.id,
         title: c.title,
+        icon: c.icon,
         heading: index === 0 ? group : undefined,
         hint: c.keys ? formatKeys(c.keys) : "",
         run: c.run,
@@ -53,6 +52,7 @@ function Commands({ close }: { close: () => void }) {
       kind="commands"
       title={msg("Command palette")}
       query={query}
+      matchText={query.trim()}
       change={change}
       close={close}
       rows={rows}
@@ -71,22 +71,12 @@ export function CommandPalette() {
       workspace,
       ...indexed.filter((id) => id !== workspace).slice(0, 1),
     ]);
-  const projects = useProjectsStore((s) => s.byId);
-  useEffect(() => {
-    const store = useThreadsStore.getState();
-    for (const p of Object.values(projects)) {
-      if (!p.hiddenAt && !store.loadedRepos[p.path])
-        void store
-          .loadRepoThreads(p.path)
-          .catch((e) => useWorkspaceStore.getState().setToast(String(e)));
-    }
-  }, [projects]);
   useEffect(() => {
     if (workspace) recordWorkspaceFocus(workspace);
   }, [workspace]);
   useEffect(() => {
     function warm() {
-      void preloadJump();
+      void preloadTabs();
     }
     function digit(e: Event) {
       if (useNavigationPalette.getState().mode === "jump") return;

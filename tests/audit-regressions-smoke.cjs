@@ -96,7 +96,9 @@ async function smoke() {
     const summary = await turn.first().locator("..").innerText();
     assert.match(summary, /1 changed file/);
     const side = page.getByRole("complementary", { name: "Right sidebar" });
-    await side.getByRole("button", { name: "Source Control" }).click();
+    await side.getByRole("button", { name: "Git", exact: true }).click();
+    await side.getByRole("button", { name: "More source control actions" }).click();
+    await page.getByRole("menuitemcheckbox", { name: "Git details" }).click();
     const refreshes = [];
     function recordRead(request) {
       const endpoint = new URL(request.url()).pathname;
@@ -114,7 +116,7 @@ async function smoke() {
     let connections = 0;
     page.on("request", req => { if (new URL(req.url()).pathname === "/api/events") connections++; });
     for (let i = 0; i < 10; i++) {
-      await turn.first().click();
+      await turn.first().getByRole("button", { name: /Open diff:.*main\.go/ }).click();
       const diff = page.locator(".combined-diff:visible");
       await diff.locator(".diff-section [data-diff-path]").filter({ hasText: /^main\.go$/ }).waitFor();
       assert.equal(await diff.locator(".diff-section").count(), 1);

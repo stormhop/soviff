@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouterStore } from "../../shared/router/hash-router";
 import { openSidebarTab } from "../right-sidebar/tabs";
 import { PaletteSurface } from "../command-palette/ui/PaletteSurface";
+import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { fileQuery } from "./search";
 
 export function QuickOpen({
@@ -16,6 +17,9 @@ export function QuickOpen({
   open: boolean;
   close: () => void;
 }) {
+  const workspaceName = useWorkspacesStore(
+    (s) => s.byId[workspace]?.displayName,
+  );
   const [query, change] = useState("");
 
   const [result, setResult] = useState<{
@@ -79,13 +83,23 @@ export function QuickOpen({
   }, [active]);
   if (!open) return null;
   const found = result?.query === query ? result : null;
+  const { text, line } = fileQuery(query);
   const rows = (found ? [...found.matches, ...found.ignored] : []).map(
     (path, i) => ({
       id: path,
+      heading:
+        i === 0
+          ? [msg("Files"), workspaceName].filter(Boolean).join(" · ")
+          : undefined,
       title: path.split("/").pop()!,
       detail: path.slice(0, Math.max(0, path.lastIndexOf("/"))),
       icon: "file" as const,
-      hint: i >= (found?.matches.length ?? 0) ? msg("Ignored") : "",
+      hint: [
+        line && msg("Line {{line}}", { line }),
+        i >= (found?.matches.length ?? 0) && msg("Ignored"),
+      ]
+        .filter(Boolean)
+        .join(" · "),
       run: async (split: boolean) => {
         await openSidebarTab(
           workspace,
@@ -94,7 +108,7 @@ export function QuickOpen({
           path.split("/").pop()!,
           false,
           split,
-          { line: fileQuery(query).line },
+          { line },
           split,
         );
         recent.current = [
@@ -113,12 +127,17 @@ export function QuickOpen({
       kind="quick"
       title={msg("Go to file...")}
       query={query}
+      matchText={text}
       change={change}
       close={close}
       rows={rows}
       message={
         error ||
-        (!rows.length ? (found ? msg("No matching files.") : msg("Loading files…")) : "")
+        (!rows.length
+          ? found
+            ? msg("No matching files.")
+            : msg("Loading files…")
+          : "")
       }
     />
   );
