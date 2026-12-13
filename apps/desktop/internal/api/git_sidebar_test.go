@@ -396,6 +396,42 @@ func TestSidebarIndexSelection(t *testing.T) {
 	}
 }
 
+func TestWorkspaceSummaryCountsDivergenceAndFiles(t *testing.T) {
+	t.Parallel()
+	r := repo(t)
+	run(t, r, "switch", "-c", "topic")
+	write(t, r, "feature.txt", "first\n")
+	run(t, r, "add", "feature.txt")
+	run(t, r, "commit", "-m", "Feature")
+	run(t, r, "switch", "main")
+	run(t, r, "commit", "--allow-empty", "-m", "Independent commit")
+	run(t, r, "switch", "topic")
+	write(t, r, "feature.txt", "first\nsecond\n")
+	run(t, r, "add", "feature.txt")
+	write(t, r, "feature.txt", "first\nsecond\nthird\n")
+	write(t, r, "new.txt", "new\n")
+	summary := func(base string) workspaceSummary {
+		t.Helper()
+		result, err := (&API{}).sidebarGit(t.Context(), r, "git/workspace-summary", Request{Query: Query{Base: base}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.(workspaceSummary)
+	}
+	s := summary("")
+	if s.Base != "main" || s.Ahead == nil || *s.Ahead != 1 || s.Behind == nil || *s.Behind != 1 || s.Files != 2 || s.Added != 4 || s.Deleted != 0 {
+		t.Fatalf("diverged workspace: %+v", s)
+	}
+	s = summary("topic")
+	if s.Ahead == nil || *s.Ahead != 0 || s.Behind == nil || *s.Behind != 0 || s.Files != 2 || s.Added != 3 {
+		t.Fatalf("current branch: %+v", s)
+	}
+	s = summary("missing")
+	if s.Ahead != nil || s.Behind != nil || s.Files != 2 {
+		t.Fatalf("unavailable comparison: %+v", s)
+	}
+}
+
 func TestSidebarHistoryScopesToBranch(t *testing.T) {
 	t.Parallel()
 	r := repo(t)
@@ -504,6 +540,22 @@ func TestGraphCommitDetails(t *testing.T) {
 		if details["message"] != "Subject\n\nFirst paragraph.\n\nLast paragraph." || details["url"] != entry.url {
 			t.Fatal(details)
 		}
+	}
+}
+
+func TestStructuredGraphDoesNotFallBackToAllBranches(t *testing.T) {
+	repo := t.TempDir()
+	run(t, repo, "init", "-b", "main")
+	api := &API{}
+	request := Request{Action: "structured"}
+	got, err := api.sidebarGit(t.Context(), repo, "git/graph", request)
+	if err != nil || len(got.(gitGraphPage).Commits) != 0 {
+		t.Fatalf("empty repository: %v, %v", got, err)
+	}
+	run(t, repo, "commit", "--allow-empty", "-m", "First")
+	request.Base = "gone"
+	if _, err := api.sidebarGit(t.Context(), repo, "git/graph", request); err == nil || err.Error() != "The selected branch is no longer available" {
+		t.Fatalf("missing branch: %v", err)
 	}
 }
 

@@ -176,6 +176,8 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 			args = append(args, "--max-count=200")
 		}
 		return run(args...)
+	case "git/workspace-summary":
+		return workspaceGitSummary(repo, r.Base, run)
 	case "git/history":
 		return readGitHistory(run, r.Base)
 	case "git/numstat-breakdown":
@@ -547,6 +549,60 @@ func updateListedIndexPaths(ctx context.Context, repo string, unstage bool, path
 	return gitCommand(ctx, 30*time.Second, repo, strings.NewReader(strings.Join(selected, "\x00")+"\x00"), nil, command...)
 }
 
+type workspaceSummary struct {
+	Base    string `json:"base"`
+	Ahead   *int   `json:"ahead,omitempty"`
+	Behind  *int   `json:"behind,omitempty"`
+	Files   int    `json:"files"`
+	Added   int    `json:"added"`
+	Deleted int    `json:"deleted"`
+}
+
+func workspaceGitSummary(repo, base string, run func(...string) (string, error)) (workspaceSummary, error) {
+	if base == "" {
+		upstream, err := run("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
+		if err == nil {
+			base = strings.TrimSpace(upstream)
+		} else {
+			choices, err := comparisonBranches(run, "origin")
+			if err != nil {
+				return workspaceSummary{}, err
+			}
+			if choices.Primary != "HEAD" {
+				base = choices.Primary
+			}
+		}
+	}
+	summary := workspaceSummary{Base: base}
+	args, err := comparison(Query{Repo: repo, Mode: "working"})
+	if err != nil {
+		return summary, err
+	}
+	if base != "" {
+		ref, err := commitRef(repo, base)
+		if err == nil {
+			if ancestor, err := run("merge-base", ref, "HEAD"); err == nil {
+				args = []string{strings.TrimSpace(ancestor)}
+				ahead, behind, err := commitDistance(run, ref, "HEAD")
+				if err != nil {
+					return summary, err
+				}
+				summary.Behind, summary.Ahead = &behind, &ahead
+			}
+		}
+	}
+	files, err := comparisonFiles(repo, args, "working")
+	if err != nil {
+		return summary, err
+	}
+	summary.Files = len(files)
+	for _, f := range files {
+		summary.Added += f.Added
+		summary.Deleted += f.Deleted
+	}
+	return summary, nil
+}
+
 type gitHistoryItem struct {
 	ID        string `json:"id"`
 	Subject   string `json:"subject"`
@@ -559,6 +615,14 @@ type gitHistory struct {
 	Behind int              `json:"behind"`
 	Branch bool             `json:"branch"`
 	Items  []gitHistoryItem `json:"items"`
+}
+
+func commitDistance(run func(...string) (string, error), base, head string) (ahead, behind int, err error) {
+	counts, err := run("rev-list", "--left-right", "--count", base+"..."+head, "--")
+	if err == nil {
+		_, err = fmt.Sscan(counts, &behind, &ahead)
+	}
+	return ahead, behind, err
 }
 
 func readGitHistory(run func(...string) (string, error), base string) (gitHistory, error) {
@@ -578,11 +642,8 @@ func readGitHistory(run func(...string) (string, error), base string) (gitHistor
 		if _, err := run("merge-base", resolved, head); err != nil {
 			return history, fmt.Errorf("No common ancestor with %s", base)
 		}
-		counts, err := run("rev-list", "--left-right", "--count", resolved+"..."+head)
+		history.Ahead, history.Behind, err = commitDistance(run, resolved, head)
 		if err != nil {
-			return history, err
-		}
-		if _, err := fmt.Sscan(counts, &history.Behind, &history.Ahead); err != nil {
 			return history, err
 		}
 		if history.Ahead > 0 {
@@ -753,13 +814,9 @@ func readGitGraphPage(run func(...string) (string, error), repo, base, search st
 		} else if base != "" {
 			ref, err := commitRef(repo, base)
 			if err != nil {
-				args = append(args, "--exclude=refs/soviff/*", "--all")
-				if page.Head != "" {
-					args = append(args, "HEAD")
-				}
-			} else {
-				args = append(args, ref)
+				return page, errors.New("The selected branch is no longer available")
 			}
+			args = append(args, ref)
 		} else {
 			args = append(args, "--exclude=refs/soviff/*", "--all")
 			if page.Head != "" {
@@ -769,9 +826,6 @@ func readGitGraphPage(run func(...string) (string, error), repo, base, search st
 	}
 	out, err := run(args...)
 	if err != nil {
-		if page.Head == "" {
-			return page, nil
-		}
 		return page, err
 	}
 	for _, record := range strings.Split(out, "\x1e") {

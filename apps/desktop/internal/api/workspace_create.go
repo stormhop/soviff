@@ -83,8 +83,14 @@ func (h *Harness) creationRoute(route string, r Request) (any, error) {
 			message = err.Error()
 		}
 		return map[string]any{"hooks": config, "error": message, "trusted": config.Hash != "" && config.Hash == p.TrustedSetupHash, "policy": p.SetupRunPolicy}, nil
+	case "workspace/create/preview":
+		w, err := h.newWorkspace(p, r, true)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"name": w.DisplayName, "branch": w.Branch, "path": w.Path, "existing": w.PreserveBranchOnDelete}, nil
 	case "workspace/create":
-		return h.newWorkspace(p, r)
+		return h.newWorkspace(p, r, false)
 	case "workspace/create/cancel":
 		if cancel, ok := h.creationCancels.Load(w.ID); ok && w.SetupState == "creating" {
 			cancel.(context.CancelFunc)()
@@ -121,7 +127,7 @@ func (h *Harness) creationRoute(route string, r Request) (any, error) {
 	return true, h.launchSetup(p, w, r)
 }
 
-func (h *Harness) newWorkspace(p model.Project, r Request) (model.Workspace, error) {
+func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.Workspace, error) {
 	var w model.Workspace
 	if p.Kind != "git" || p.HiddenAt != nil {
 		return w, errors.New("Select a Git project")
@@ -280,6 +286,9 @@ func (h *Harness) newWorkspace(p model.Project, r Request) (model.Workspace, err
 	w.CreationSource = r.Source.Kind
 	w.BranchNameIsUserChosen = r.BranchName != ""
 	w.SetupLog = filepath.Join(h.store.Dir, "setup-logs", w.ID+".log")
+	if preview {
+		return w, nil
+	}
 	return w, h.launchPreparation(p, w, false)
 }
 func (h *Harness) launchPreparation(p model.Project, w model.Workspace, retry bool) error {

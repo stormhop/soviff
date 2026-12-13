@@ -353,7 +353,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, err = terminalColors(req.Name, req.Text)
 	case "quick-commands/list", "quick-commands/save", "quick-commands/delete":
 		result, err = a.Harness.DB().QuickCommands(route, req.ProjectID, req.QuickCommand)
-	case "diff/prepare", "diff/comments", "diff/comment", "diff/files", "diff/section", "fs/read", "fs/link-target", "fs/read-linked", "fs/write", "sessions/search", "sessions/rebuild", "sessions/agents", "sessions/scan", "sessions/original-workspace", "sessions/preview", "sessions/transcript", "sessions/import", "sessions/delete", "ports/list", "ports/open", "ports/stop", "fs/index", "fs/list", "fs/search", "fs/create", "fs/rename", "fs/duplicate", "fs/trash", "fs/reveal", "fs/open-default", "git/branches", "git/checkout", "git/pull", "git/fast-forward", "git/rebase", "git/sync", "git/amend", "git/operation/state", "git/operation/continue", "git/operation/abort", "git/graph", "git/history", "git/numstat-breakdown", "git/submodule-changes", "git/stage-all", "git/unstage-all", "git/force-with-lease", "git/conflict-deletion", "git/discard-selection", "git/discard-file", "git/agent-action", "git/cherry-pick", "git/revert":
+	case "diff/prepare", "diff/comments", "diff/comment", "diff/files", "diff/section", "fs/read", "fs/link-target", "fs/read-linked", "fs/write", "sessions/search", "sessions/rebuild", "sessions/agents", "sessions/scan", "sessions/original-workspace", "sessions/preview", "sessions/transcript", "sessions/import", "sessions/delete", "ports/list", "ports/open", "ports/stop", "fs/index", "fs/list", "fs/search", "fs/create", "fs/rename", "fs/duplicate", "fs/trash", "fs/reveal", "fs/open-default", "git/branches", "git/checkout", "git/pull", "git/fast-forward", "git/rebase", "git/sync", "git/amend", "git/operation/state", "git/operation/continue", "git/operation/abort", "git/graph", "git/history", "git/workspace-summary", "git/numstat-breakdown", "git/submodule-changes", "git/stage-all", "git/unstage-all", "git/force-with-lease", "git/conflict-deletion", "git/discard-selection", "git/discard-file", "git/agent-action", "git/cherry-pick", "git/revert":
 		result, err = a.sidebarRoute(r.Context(), route, req)
 	case "events/subscription":
 		client, ok := a.eventClients.Load(req.ID)
@@ -386,7 +386,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		result = true
-	case "workspace/setup/log", "workspace/create", "workspace/create/cancel", "workspace/setup/retry", "project/hooks/trust", "project/hooks/get", "project/branches":
+	case "workspace/setup/log", "workspace/create", "workspace/create/preview", "workspace/create/cancel", "workspace/setup/retry", "project/hooks/trust", "project/hooks/get", "project/branches":
 		result, err = a.Harness.creationRoute(route, req)
 	case "workspace/branches/remove-preserved", "workspace/archive", "workspace/delete", "workspace/delete/preview", "workspace/cleanup/list", "workspace/cleanup/preview", "workspace/opened", "workspace/size", "workspace/restore", "workspace/editor-state":
 		if a.Harness == nil || a.Harness.db == nil {
@@ -396,7 +396,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, err = a.Harness.removalRequest(r.Context(), route, req)
 	case "project/create", "project/import", "project/scan", "project/clone", "onboarding/login":
 		result, err = a.admission(r.Context(), route, req)
-	case "workspace/tabs/list", "workspace/layout/get", "workspace/layout/set", "projects/list", "project/add", "project/update", "project/remove", "workspaces/list", "workspace/update", "workspace/set-parent", "workspace/detach-parent", "workspace/sleep", "workspace/wake", "workspace/agent-trust":
+	case "workspace/tabs/list", "workspace/layout/get", "workspace/layout/set", "projects/list", "projects/reorder", "project/add", "project/update", "project/remove", "workspaces/list", "workspace/update", "workspace/set-parent", "workspace/detach-parent", "workspace/sleep", "workspace/wake", "workspace/agent-trust":
 		result, err = a.workspaceRoute(route, req)
 	case "project/instructions":
 		result, err = readProjectInstructions(req.Repo)
