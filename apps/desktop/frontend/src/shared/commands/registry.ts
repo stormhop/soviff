@@ -11,14 +11,21 @@ import type {
 const MAC_KEY_LABELS: Record<string, string> = {
   mod: "⌘",
   ctrl: "⌃",
-  ArrowLeft: "←",
-  ArrowRight: "→",
-  ArrowUp: "↑",
-  ArrowDown: "↓",
   shift: "⇧",
   alt: "⌥",
   enter: "↵",
   esc: "Esc",
+  Tab: "⇥",
+  tab: "⇥",
+  Backspace: "⌫",
+  backspace: "⌫",
+  Delete: "⌦",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  left: "←",
+  right: "→",
   up: "↑",
   down: "↓",
 };
@@ -30,6 +37,16 @@ const OTHER_KEY_LABELS: Record<string, string> = {
   alt: "Alt",
   enter: "Enter",
   esc: "Esc",
+  Tab: "Tab",
+  tab: "Tab",
+  Backspace: "Backspace",
+  backspace: "Backspace",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  left: "←",
+  right: "→",
   up: "↑",
   down: "↓",
 };
@@ -40,7 +57,7 @@ export function formatShortcut(
 ): string {
   const isMacPlatform = platform === "mac";
   const map = isMacPlatform ? MAC_KEY_LABELS : OTHER_KEY_LABELS;
-  const parts = keys.map((k) => map[k] ?? k);
+  const parts = keys.map((k) => map[k] ?? (k.length === 1 ? k.toUpperCase() : k));
   return isMacPlatform ? parts.join("") : parts.join("+");
 }
 

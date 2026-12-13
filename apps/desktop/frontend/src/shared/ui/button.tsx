@@ -23,7 +23,7 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/90",
         destructive:
-          "bg-destructive text-white hover:bg-destructive/90 focus-visible:border-destructive focus-visible:ring-destructive/40 dark:bg-destructive/60 dark:focus-visible:ring-destructive/50",
+          "bg-destructive text-destructive-foreground hover:bg-destructive/90 focus-visible:border-destructive focus-visible:ring-destructive/40 dark:focus-visible:ring-destructive/50",
         outline: outlineButtonClasses,
         "orchestration-tab": `${outlineButtonClasses} border-(--crew-border) bg-(--crew-surface) text-card-foreground shadow-floating dark:border-(--crew-border) dark:bg-(--crew-surface) dark:hover:bg-accent dark:hover:text-accent-foreground`,
 
@@ -32,7 +32,7 @@ const buttonVariants = cva(
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
 
         "secondary-pill":
-          "bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_4.5%)] text-secondary-foreground outline-solid outline-1 -outline-offset-1 outline-black/12 hover:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_10.5%)] dark:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_6.5%)] dark:outline-white/12 dark:hover:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_11.5%)]",
+          "bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_4.5%)] text-secondary-foreground outline-solid outline-1 -outline-offset-1 outline-foreground/12 hover:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_10.5%)] dark:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_6.5%)] dark:hover:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_11.5%)]",
 
         "theme-accent":
           "bg-theme-accent-fill text-theme-accent-foreground hover:bg-theme-accent-fill-hover",
@@ -76,7 +76,7 @@ const buttonVariants = cva(
         "destructive-link":
           "text-destructive underline-offset-4 hover:underline",
         "menu-launch":
-          "min-w-0 flex-1 justify-start rounded-l-[7px] rounded-r-none text-foreground",
+          "min-w-0 flex-1 justify-start rounded-l-control rounded-r-none text-foreground",
         "menu-segment": "rounded-l-none border-l border-border",
         "pane-title": "pane-title-split-trigger",
         "pane-title-close": "pane-title-close",
@@ -93,7 +93,7 @@ const buttonVariants = cva(
           "text-chat-foreground-faint hover:bg-accent hover:text-chat-foreground aria-expanded:bg-accent aria-expanded:text-chat-foreground aria-pressed:bg-theme-accent/16 aria-pressed:text-theme-accent aria-pressed:hover:bg-theme-accent/22 aria-pressed:hover:text-theme-accent",
 
         merge:
-          "bg-workspace-status-review text-white hover:bg-workspace-status-review/90",
+          "bg-workspace-status-review text-primary-foreground hover:bg-workspace-status-review/90",
 
         "destructive-chip":
           "border border-destructive/40 bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive",
@@ -108,9 +108,9 @@ const buttonVariants = cva(
         default: "h-[26px] px-2.5 text-xs",
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
 
-        "xs-notice": "h-6 gap-1 rounded-sm px-2.5 text-[13px]",
+        "xs-notice": "h-6 gap-1 rounded-sm px-2.5 text-ui",
 
-        "sm-notice": "h-8 gap-1.5 rounded-[9px] px-3 text-[13px] font-semibold",
+        "sm-notice": "h-8 gap-1.5 rounded-menu px-3 text-ui font-semibold",
 
         "xs-compact":
           "h-5 gap-1 rounded-md px-1.5 py-0.5 text-xs [&_svg:not([class*='size-'])]:size-3",
@@ -136,7 +136,7 @@ const buttonVariants = cva(
           "h-6 gap-1.5 rounded-md px-2.5 text-xs font-medium has-[>svg]:px-2.5",
         menu: "h-8 gap-2 px-2 py-1.5 text-xs leading-5",
 
-        "menu-launch": "h-9 gap-2 px-2 text-[13px] leading-4",
+        "menu-launch": "h-9 gap-2 px-2 text-ui leading-4",
         lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
         icon: "size-9",
         "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
@@ -150,13 +150,13 @@ const buttonVariants = cva(
         "icon-round": "size-8 rounded-full pointer-coarse:size-10",
         "icon-round-compact": "size-6 rounded-full pointer-coarse:size-8",
         "icon-lg": "size-10",
-        chip: "h-4 gap-0.5 rounded px-0.5 text-[10px] leading-none has-[>svg]:px-0.5 [&_svg:not([class*='size-'])]:size-2.5",
+        chip: "h-4 gap-0.5 rounded px-0.5 text-3xs leading-none has-[>svg]:px-0.5 [&_svg:not([class*='size-'])]:size-2.5",
 
         "chip-padded":
-          "h-4 gap-1 rounded px-1.5 text-[10px] leading-none has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-2.5",
+          "h-4 gap-1 rounded px-1.5 text-3xs leading-none has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-2.5",
 
         "chip-flush":
-          "h-4 gap-1 rounded px-0 text-[10px] leading-none has-[>svg]:px-0 [&_svg:not([class*='size-'])]:size-2.5",
+          "h-4 gap-1 rounded px-0 text-3xs leading-none has-[>svg]:px-0 [&_svg:not([class*='size-'])]:size-2.5",
       },
     },
     defaultVariants: {

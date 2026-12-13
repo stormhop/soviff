@@ -127,7 +127,7 @@ function HoverCardContent({
         sideOffset={sideOffset}
 
         className={cn(
-          'z-50 origin-(--radix-hover-card-content-transform-origin) rounded-md border border-floating-border bg-floating-surface text-popover-foreground shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl outline-hidden dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]',
+          'z-50 origin-(--radix-hover-card-content-transform-origin) rounded-md border border-floating-border bg-floating-surface text-popover-foreground shadow-floating backdrop-blur-2xl outline-hidden',
           hoverCardContentVariants({ variant, motion }),
           className
         )}

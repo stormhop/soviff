@@ -22,13 +22,13 @@ export const commandItemVariants = cva("", {
     selection: {
       default: "",
       palette: "jump-palette-item",
-      menu: "data-[selected=true]:bg-black/8 data-[selected=true]:text-popover-foreground dark:data-[selected=true]:bg-white/14",
+      menu: "data-[selected=true]:bg-accent data-[selected=true]:text-popover-foreground",
     },
     density: {
       default: "",
       workspace: "px-3 py-2 text-xs",
       flush: "p-0",
-      menu: "rounded-md px-2.5 py-[5px] text-[13px] leading-4",
+      menu: "rounded-md px-2.5 py-[5px] text-ui leading-4",
     },
 
     shape: {
@@ -50,7 +50,7 @@ export const commandInputVariants = cva(
         framed: "rounded-md border border-input",
         menu: "h-8 border-b border-menu-separator bg-transparent px-2.5 py-0",
         palette:
-          "rounded-lg border border-border/55 bg-muted/28 px-3 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]",
+          "rounded-lg border border-border/55 bg-muted/28 px-3 py-1",
       },
     },
     defaultVariants: { variant: "default" },

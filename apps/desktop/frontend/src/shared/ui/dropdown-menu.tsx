@@ -167,8 +167,8 @@ function DropdownMenuItem({
       className={cn(
         menuItemVariants({ density: rowDensity, menu: "dropdown" }),
         "data-[variant=combobox]:h-8 data-[variant=combobox]:px-2.5 data-[variant=combobox]:py-0",
-        "data-[variant=create]:rounded-[7px] data-[variant=create]:px-2 data-[variant=create]:py-1.5 data-[variant=create]:text-[12px] data-[variant=create]:leading-5 data-[variant=create]:font-medium",
-        "data-[variant=account-row]:min-h-9 data-[variant=account-row]:rounded-[8px] data-[variant=account-row]:focus:bg-transparent data-[variant=account-row]:data-[current=true]:bg-transparent dark:data-[variant=account-row]:focus:bg-transparent",
+        "data-[variant=create]:rounded-control data-[variant=create]:px-2 data-[variant=create]:py-1.5 data-[variant=create]:text-xs data-[variant=create]:leading-5 data-[variant=create]:font-medium",
+        "data-[variant=account-row]:min-h-9 data-[variant=account-row]:rounded-panel data-[variant=account-row]:focus:bg-transparent data-[variant=account-row]:data-[current=true]:bg-transparent dark:data-[variant=account-row]:focus:bg-transparent",
         "data-[variant=account-row-action]:gap-1 data-[variant=account-row-action]:px-2.5 data-[variant=account-row-action]:text-xs data-[variant=account-row-action]:font-medium data-[variant=account-row-action]:focus:bg-transparent dark:data-[variant=account-row-action]:focus:bg-transparent",
         className,
       )}

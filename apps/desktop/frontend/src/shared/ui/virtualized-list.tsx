@@ -1,6 +1,9 @@
 import { extractPinnedVirtualRange } from "@/lib/list-interaction/pinned-virtual-range";
-import { measureVirtualRowRetainingHiddenSize } from "@/lib/list-interaction/virtualized-hidden-row-measurement";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  measureVirtualRowRetainingHiddenSize,
+  shouldAdjustListScroll,
+} from "@/lib/list-interaction/virtualized-hidden-row-measurement";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 
 const VIRTUALIZED_LIST_MIN_ROWS = 50;
@@ -56,6 +59,14 @@ function observeVirtualizedListScrollMargin(
   };
 }
 
+type RenderRow<TRow> = (row: TRow, index: number) => React.ReactNode;
+
+function ListContent<TRow>({ row, index, render }: { row: TRow; index: number; render: RenderRow<TRow> }) {
+  return render(row, index);
+}
+
+const RowContent = memo(ListContent) as typeof ListContent;
+
 export function VirtualizedList<TRow>({
   rows,
   getRowKey,
@@ -65,22 +76,24 @@ export function VirtualizedList<TRow>({
   estimateRowHeight,
   overscan = VIRTUALIZED_LIST_OVERSCAN,
   activeRowKey,
+  activeRowAlign = "auto",
   revealActiveRowOnKeyChangeOnly = false,
   minimumRows = VIRTUALIZED_LIST_MIN_ROWS,
   announceListPosition = false,
   hasUnloadedRows,
 }: {
   rows: readonly TRow[];
-  getRowKey: (row: TRow) => string;
-  renderRow: (row: TRow) => React.ReactNode;
+  getRowKey: (row: TRow, index: number) => string;
+  renderRow: RenderRow<TRow>;
 
-  scrollElement: HTMLDivElement | null;
+  scrollElement: HTMLElement | null;
 
   estimateRowHeightPx?: number;
   estimateRowHeight?: (row: TRow, index: number) => number;
   overscan?: number;
 
   activeRowKey?: string;
+  activeRowAlign?: "auto" | "center";
 
   revealActiveRowOnKeyChangeOnly?: boolean;
   minimumRows?: number;
@@ -93,14 +106,17 @@ export function VirtualizedList<TRow>({
 
   const revealedRef = useRef<{
     key: string;
-    scrollElement: HTMLDivElement;
+    scrollElement: HTMLElement;
   } | null>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
   const virtualize = rows.length > minimumRows;
-  const keys = useMemo(() => rows.map(getRowKey), [rows, getRowKey]);
-  const activeIndex =
-    activeRowKey === undefined ? -1 : keys.indexOf(activeRowKey);
-  const itemKey = useCallback((index: number) => keys[index], [keys]);
+  const activeIndex = useMemo(
+    () => !virtualize || activeRowKey === undefined
+      ? -1
+      : rows.findIndex((row, index) => getRowKey(row, index) === activeRowKey),
+    [virtualize, activeRowKey, rows, getRowKey],
+  );
+  const itemKey = useCallback((index: number) => getRowKey(rows[index], index), [rows, getRowKey]);
   const rangeExtractor = useCallback(
     (range: Parameters<typeof defaultRangeExtractor>[0]) => {
       return extractPinnedVirtualRange(range, [activeIndex]);
@@ -148,7 +164,6 @@ export function VirtualizedList<TRow>({
         : estimateRowHeightPx;
     },
     overscan,
-    useFlushSync: false,
     useAnimationFrameWithResizeObserver: true,
     rangeExtractor,
     scrollMargin,
@@ -157,6 +172,7 @@ export function VirtualizedList<TRow>({
 
     getItemKey: itemKey,
   });
+  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = shouldAdjustListScroll;
 
   useLayoutEffect(() => {
     if (!scrollElement || activeRowKey === undefined) {
@@ -179,10 +195,11 @@ export function VirtualizedList<TRow>({
       return;
     }
     revealedRef.current = { key: activeRowKey, scrollElement };
-    virtualizer.scrollToIndex(activeIndex, { align: "auto" });
+    virtualizer.scrollToIndex(activeIndex, { align: activeRowAlign });
   }, [
     activeIndex,
     activeRowKey,
+    activeRowAlign,
     revealActiveRowOnKeyChangeOnly,
     scrollElement,
     virtualize,
@@ -192,7 +209,9 @@ export function VirtualizedList<TRow>({
   const announcedSetSize = hasUnloadedRows ? -1 : rows.length;
 
   if (!virtualize) {
-    return <>{rows.map((row) => renderRow(row))}</>;
+    return <>{rows.map((row, index) => (
+      <RowContent key={getRowKey(row, index)} row={row} index={index} render={renderRow} />
+    ))}</>;
   }
 
   return (
@@ -200,7 +219,7 @@ export function VirtualizedList<TRow>({
       ref={containerRef}
       data-testid="virtualized-list"
       role={announceListPosition ? "list" : undefined}
-      className="relative w-full"
+      className="virtualized-list relative w-full"
       style={{ height: virtualizer.getTotalSize() }}
     >
       {virtualizer.getVirtualItems().map((item) => {
@@ -217,10 +236,9 @@ export function VirtualizedList<TRow>({
             aria-setsize={announceListPosition ? announcedSetSize : undefined}
             aria-posinset={announceListPosition ? item.index + 1 : undefined}
             className="absolute top-0 left-0 w-full"
-
             style={{ transform: `translateY(${item.start - scrollMargin}px)` }}
           >
-            {renderRow(row)}
+            <RowContent row={row} index={item.index} render={renderRow} />
           </div>
         );
       })}

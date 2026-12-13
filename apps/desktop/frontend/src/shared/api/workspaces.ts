@@ -43,6 +43,7 @@ type WorkspacePatch = Partial<
 >;
 
 export const listProjects = () => api<Project[]>("projects/list");
+export const reorderProjects = (ids: string[]) => api<boolean>("projects/reorder", { ids });
 export const addProject = (path: string) =>
   api<Project>("project/add", { path });
 export const updateProject = (id: string, patch: ProjectPatch) =>

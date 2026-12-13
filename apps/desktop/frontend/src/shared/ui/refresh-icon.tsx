@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentProps } from "react";
 import { RefreshCw, type LucideProps } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Button } from "./button";
 
 export function useRefresh(action: () => unknown, pending = false) {
   const running = useRef(false);
@@ -39,5 +40,36 @@ export function RefreshIcon({
       )}
       {...props}
     />
+  );
+}
+
+export function RefreshButton({
+  onRefresh,
+  pending,
+  disabled,
+  children,
+  ...props
+}: Pick<
+  ComponentProps<typeof Button>,
+  "aria-label" | "variant" | "size" | "className" | "disabled" | "children"
+> & {
+  onRefresh: () => unknown;
+  pending?: boolean;
+}) {
+  const { refresh, refreshing } = useRefresh(onRefresh, pending);
+  return (
+    <Button
+      {...props}
+      type="button"
+      aria-busy={refreshing}
+      disabled={disabled || refreshing}
+      onClick={() => void refresh()}
+    >
+      <RefreshIcon
+        busy={refreshing}
+        className={children ? "size-3.5" : undefined}
+      />
+      {children}
+    </Button>
   );
 }
