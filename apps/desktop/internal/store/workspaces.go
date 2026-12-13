@@ -172,6 +172,44 @@ func (s *Store) RemoveProject(id string) error {
 	})
 	return err
 }
+func (s *Store) ReorderProjects(ids []string) error {
+	order := make(map[string]int, len(ids))
+	for i, id := range ids {
+		order[id] = i
+	}
+	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
+		projects, err := readRecords[model.Project](tx, "SELECT data FROM projects WHERE hidden_at IS NULL")
+		if err != nil {
+			return nil, err
+		}
+		stale := errors.New("The project list changed. Try moving the project again.")
+		if len(projects) != len(ids) || len(order) != len(ids) {
+			return nil, stale
+		}
+		var events []model.Event
+		for _, p := range projects {
+			index, ok := order[p.ID]
+			if !ok {
+				return nil, stale
+			}
+			if index == p.SortOrder {
+				continue
+			}
+			p.SortOrder = index
+			if _, err := tx.Exec("UPDATE projects SET data=json_set(data,'$.sortOrder',?) WHERE id=?", index, p.ID); err != nil {
+				return nil, err
+			}
+			event, err := s.catalogEvent(tx, model.EventProjectUpdated, p)
+			if err != nil {
+				return nil, err
+			}
+			events = append(events, event)
+		}
+		return events, nil
+	})
+	return err
+}
+
 func (s *Store) UpdateProject(id string, change func(*model.Project) error) (p model.Project, err error) {
 	_, err = s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
 		p, err = readRecord[model.Project](tx.QueryRow("SELECT data FROM projects WHERE id=? AND hidden_at IS NULL", id))

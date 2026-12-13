@@ -57,6 +57,9 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 			a.enrichProjectIcons(projects)
 		}
 		return projects, err
+	case "projects/reorder":
+		err := db.ReorderProjects(req.IDs)
+		return err == nil, err
 	case "project/add":
 		if req.Path == "" {
 			return nil, errors.New("Choose a project directory")

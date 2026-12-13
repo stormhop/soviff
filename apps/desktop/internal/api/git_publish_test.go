@@ -544,8 +544,13 @@ func TestFriendlyRemoteErrorClassificationAndRedaction(t *testing.T) {
 	}{
 		{"fatal: could not read Username for 'https://user:secret_token@github.com': terminal prompts disabled", "git_push_auth", "secret_token"},
 		{"remote: Invalid username or token.\nfatal: Authentication failed for 'https://alice:topsecret@example.com/repo.git/'", "git_push_auth", "topsecret"},
+		{"fatal: unable to access 'https://user:token-secret@example.com/team/repo.git/': The requested URL returned error: 403", "git_remote_permission_denied", "token-secret"},
+		{"remote: Invalid username or token.\nfatal: unable to access 'https://user:token-secret@example.com/team/repo.git/': The requested URL returned error: 403", "git_push_auth", "token-secret"},
 		{"git@github.com: Permission denied (publickey).\nfatal: Could not read from remote repository.", "git_push_auth", ""},
 		{"To https://example.com/repo.git\n ! [rejected] main -> main (non-fast-forward)\nerror: failed to push some refs", "git_push_rejected", ""},
+		{"fatal: unable to access 'https://example.test/': The requested URL returned error: 404", "git_remote_not_found", ""},
+		{"fatal: unable to access 'https://example.test/': The requested URL returned error: 429", "git_remote_rate_limited", ""},
+		{"fatal: unable to access 'https://example.test/': SSL certificate problem: certificate has expired", "git_remote_certificate", ""},
 		{"fatal: Could not resolve host: offline.example.invalid", "git_remote_unreachable", ""},
 		{"CONFLICT (content): Merge conflict in app.ts\nAutomatic merge failed; fix conflicts and then commit the result.", "git_conflict", ""},
 	}
@@ -556,6 +561,20 @@ func TestFriendlyRemoteErrorClassificationAndRedaction(t *testing.T) {
 		}
 		if tc.noSecret != "" && strings.Contains(got.Error(), tc.noSecret) {
 			t.Fatalf("credential leaked in %q", got.Error())
+		}
+	}
+}
+
+func TestCommitFailureClassification(t *testing.T) {
+	for message, want := range map[string]string{
+		"fatal: cannot lock ref 'HEAD'":                                     "git_commit_failed",
+		"error: no space left on device":                                    "git_commit_failed",
+		"gpg failed to sign the data\nfatal: failed to write commit object": "git_signing_failed",
+		"nothing to commit, working tree clean":                             "git_nothing_to_commit",
+		"pre-commit: lint failed":                                           "git_hook_failed",
+	} {
+		if got := errorCode(classifyCommitError(errors.New(message))); got != want {
+			t.Errorf("%s: got %s, want %s", message, got, want)
 		}
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 )
 
 const (
@@ -190,6 +191,10 @@ func fetchGitHubAvatarIcon(ctx context.Context, client *http.Client, host, repoP
 }
 
 func fetchGitLabProjectJSON(ctx context.Context, client *http.Client, dir, host, repoPath string) []byte {
+	if account := tracker.Hosted(ctx); account.ID != "" {
+		data, _ := account.Request(ctx, "GET", "projects/"+url.PathEscape(repoPath), nil, "", false)
+		return data
+	}
 	if _, err := exec.LookPath("glab"); err == nil {
 		glabCtx, cancel := context.WithTimeout(ctx, iconFetchTimeout)
 		cmd := exec.CommandContext(glabCtx, "glab", "api", "projects/"+url.PathEscape(repoPath))
@@ -222,7 +227,14 @@ func fetchGitLabProjectJSON(ctx context.Context, client *http.Client, dir, host,
 }
 
 func fetchGitLabAvatarIcon(ctx context.Context, client *http.Client, dir, host, repoPath string) *model.ProjectIcon {
-	if _, err := exec.LookPath("glab"); err == nil {
+	if account := tracker.Hosted(ctx); account.ID != "" {
+		data, err := account.Request(ctx, "GET", "projects/"+url.PathEscape(repoPath)+"/avatar", nil, "", false)
+		if err == nil {
+			if icon := encodeProjectIconBytes(data, "gitlab", repoPath); icon != nil {
+				return icon
+			}
+		}
+	} else if _, err := exec.LookPath("glab"); err == nil {
 		glabCtx, cancel := context.WithTimeout(ctx, iconFetchTimeout)
 		cmd := exec.CommandContext(glabCtx, "glab", "api", "projects/"+url.PathEscape(repoPath)+"/avatar")
 		cmd.Dir = dir
@@ -272,6 +284,18 @@ func detectRemoteProjectIcon(ctx context.Context, client *http.Client, dir strin
 	host, repoPath := remoteRepository(dir)
 	if host == "" || repoPath == "" {
 		return nil
+	}
+	accounts, err := loadHosted(ctx)
+	if err != nil {
+		return nil
+	}
+	if a := accounts.current("GitLab"); a.ID != "" {
+		if a.Host == host {
+			return fetchGitLabAvatarIcon(tracker.WithHosted(ctx, a), client, dir, host, repoPath)
+		}
+		if host == "gitlab.com" || strings.Contains(host, "gitlab") || strings.HasPrefix(host, "git.") {
+			return nil
+		}
 	}
 	if host == "github.com" || strings.HasSuffix(host, ".github.com") {
 		return fetchGitHubAvatarIcon(ctx, client, host, repoPath)

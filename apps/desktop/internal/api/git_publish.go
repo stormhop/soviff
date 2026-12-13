@@ -352,9 +352,20 @@ func friendlyRemoteError(err error) error {
 	if strings.Contains(lower, "authentication failed") ||
 		strings.Contains(lower, "invalid username or token") ||
 		strings.Contains(lower, "invalid username or password") ||
-		strings.Contains(lower, "returned error: 401") ||
-		strings.Contains(lower, "returned error: 403") {
+		strings.Contains(lower, "returned error: 401") {
 		return withErrorCode("git_push_auth", fmt.Errorf("Authentication failed for remote. Check your credentials or token permissions.\n%s", msg))
+	}
+	if strings.Contains(lower, "returned error: 403") || strings.Contains(lower, "write access to repository not granted") {
+		return withErrorCode("git_remote_permission_denied", fmt.Errorf("The remote server denied this request due to insufficient permissions.\n%s", msg))
+	}
+	if strings.Contains(lower, "returned error: 404") || strings.Contains(lower, "repository not found") {
+		return withErrorCode("git_remote_not_found", fmt.Errorf("Repository not found. Check the remote URL and your access.\n%s", msg))
+	}
+	if strings.Contains(lower, "returned error: 429") {
+		return withErrorCode("git_remote_rate_limited", fmt.Errorf("The remote server is rate limiting requests. Try again later.\n%s", msg))
+	}
+	if strings.Contains(lower, "ssl certificate problem") || strings.Contains(lower, "server certificate verification failed") {
+		return withErrorCode("git_remote_certificate", fmt.Errorf("Git could not verify the remote server certificate.\n%s", msg))
 	}
 	if strings.Contains(lower, "permission denied (publickey)") ||
 		strings.Contains(lower, "host key verification failed") ||
@@ -386,7 +397,6 @@ func friendlyRemoteError(err error) error {
 		strings.Contains(lower, "connection refused") ||
 		strings.Contains(lower, "unable to access") ||
 		strings.Contains(lower, "does not appear to be a git repository") ||
-		strings.Contains(lower, "repository not found") ||
 		strings.Contains(lower, "git timed out") ||
 		strings.Contains(lower, "connection timed out") ||
 		strings.Contains(lower, "network is unreachable") {
@@ -635,6 +645,8 @@ func classifyCommitError(err error) error {
 		strings.Contains(lower, "failed to sign"),
 		strings.Contains(lower, "secret key not available"):
 		return withErrorCode("git_signing_failed", err)
+	case strings.Contains(lower, "fatal:"), strings.Contains(lower, "permission denied"), strings.Contains(lower, "no space left on device"):
+		return withErrorCode("git_commit_failed", err)
 	default:
 		return withErrorCode("git_hook_failed", err)
 	}

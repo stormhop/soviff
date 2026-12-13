@@ -178,7 +178,7 @@ func (a *API) readReview(route string, q Query) (any, error) {
 				return nil, err
 			}
 			if next.version != v.version {
-				return nil, errors.New("The checkout changed while Git was reading it. Refresh and try again")
+				return nil, withErrorCode("git_checkout_changed", errors.New("The checkout changed while Git was reading it. Refresh and try again"))
 			}
 		}
 	} else {
