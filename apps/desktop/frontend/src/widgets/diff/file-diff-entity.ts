@@ -50,11 +50,3 @@ export function fileDiffScopeLabel(entity: string) {
   if (scope.startsWith("diff:commit:")) return scope.slice("diff:commit:".length, "diff:commit:".length + 7);
   return msg("Working changes");
 }
-
-export function fileDiffHeaderSuffix(entity: string) {
-  const scope = comparisonScope(entity);
-  if (scope === "diff:staged") return "staged diff";
-  if (scope.startsWith("diff:branch:")) return "branch diff";
-  if (scope.startsWith("diff:commit:") || scope.startsWith("diff:range:")) return "commit diff";
-  return "diff";
-}

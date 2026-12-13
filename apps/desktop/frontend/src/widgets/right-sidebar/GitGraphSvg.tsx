@@ -19,7 +19,7 @@ export const GitGraphSvg = memo(function GitGraphSvg({
   model: GitGraphRowModel;
   visibleWidth?: number;
 }) {
-  const { commit, inputSwimlanes, outputSwimlanes, circleIndex, circleColor, kind } = model;
+  const { commit, visibleParents, inputSwimlanes, outputSwimlanes, circleIndex, circleColor, kind } = model;
   const inputIndex = inputSwimlanes.findIndex((node) => node.id === commit.id);
   const intersects = (left: number, right: number, extent = 0.5) =>
     visibleWidth === undefined || (right + extent >= 0 && left - extent <= visibleWidth);
@@ -46,7 +46,7 @@ export const GitGraphSvg = memo(function GitGraphSvg({
             `H ${SWIMLANE_WIDTH * (circleIndex + 1)}`,
           ].join(" "),
         });
-      } else if (i === circleIndex && commit.parentIds.length > 0) {
+      } else if (i === circleIndex && visibleParents.length > 0) {
         outputIdx += 1;
       }
       continue;
@@ -92,13 +92,13 @@ export const GitGraphSvg = memo(function GitGraphSvg({
     }
   }
 
-  if (commit.parentIds.length > 1) {
+  if (visibleParents.length > 1) {
     const parentOut = new Map<string, number>();
     for (let i = 0; i < outputSwimlanes.length; i += 1) {
       parentOut.set(outputSwimlanes[i].id, i);
     }
-    for (let i = 1; i < commit.parentIds.length; i += 1) {
-      const targetOut = parentOut.get(commit.parentIds[i]);
+    for (let i = 1; i < visibleParents.length; i += 1) {
+      const targetOut = parentOut.get(visibleParents[i]);
       if (
         targetOut === undefined ||
         !intersects(
@@ -128,7 +128,7 @@ export const GitGraphSvg = memo(function GitGraphSvg({
       d: `M ${cx} 0 V ${NODE_Y}`,
     });
   }
-  if (commit.parentIds.length > 0 && intersects(cx, cx)) {
+  if (visibleParents.length > 0 && intersects(cx, cx)) {
     paths.push({
       color: circleColor,
       d: `M ${cx} ${NODE_Y} V ${SWIMLANE_HEIGHT}`,

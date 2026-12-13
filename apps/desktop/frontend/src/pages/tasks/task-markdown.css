@@ -1,0 +1,90 @@
+.task-issue-markdown {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  line-height: 1.65;
+  text-align: start;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.task-issue-markdown > * + *,
+.task-issue-markdown li > * + * {
+  margin-top: 0.8em;
+}
+.task-issue-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 600;
+  font-size: 1em;
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+  scroll-margin-block-start: 1.5rem;
+}
+.task-issue-markdown :is(h1, h2, h3, h4, h5, h6):not(:first-child) {
+  margin-top: 1.5em;
+}
+.task-issue-markdown h1 { font-size: 1.35em; }
+.task-issue-markdown h2 { font-size: 1.22em; }
+.task-issue-markdown h3 { font-size: 1.1em; }
+.task-issue-markdown :is(h1, h2, h3, h4, h5, h6) + * {
+  margin-top: 0.45em;
+}
+.task-issue-markdown :is(p, li) {
+  white-space: pre-line;
+}
+.task-issue-markdown a {
+  color: var(--text-link, var(--callout-note));
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.task-issue-markdown a:hover { text-decoration-thickness: 2px; }
+.task-issue-markdown :not(pre) > code {
+  border-radius: 0.3em;
+  padding: 0.12em 0.35em;
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  font-size: 0.9em;
+}
+.task-issue-markdown pre[data-wrap="true"] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.task-issue-code .shiki-tok { color: var(--shiki-light, inherit); }
+.dark .task-issue-code .shiki-tok { color: var(--shiki-dark, inherit); }
+.task-issue-markdown :is(ul, ol) {
+  padding-inline-start: 1.5em;
+  list-style-type: disc;
+}
+.task-issue-markdown ol { list-style-type: decimal; }
+.task-issue-markdown li + li { margin-top: 0.4em; }
+.task-issue-markdown li::marker { color: var(--muted-foreground); }
+.task-issue-markdown .task-list-item {
+  list-style: none;
+  margin-inline-start: -1.5em;
+}
+.task-issue-markdown blockquote {
+  border-inline-start: 3px solid var(--border);
+  padding-inline-start: 1em;
+  color: var(--muted-foreground);
+}
+.task-issue-markdown img {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+}
+.task-issue-markdown table {
+  width: 100%;
+  font-size: 0.93em;
+  overflow-wrap: normal;
+}
+.task-issue-markdown :is(th, td) {
+  padding: 0.45em 0.8em;
+  text-align: start;
+}
+.task-issue-markdown th {
+  font-weight: 600;
+  background: var(--muted);
+}
+.task-issue-markdown :is(tbody tr, th + th, td + td) {
+  border-color: var(--border);
+  border-style: solid;
+}
+.task-issue-markdown tbody tr { border-top-width: 1px; }
+.task-issue-markdown :is(th + th, td + td) { border-inline-start-width: 1px; }

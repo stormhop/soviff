@@ -33,6 +33,14 @@ describe("buildGitGraphRows", () => {
     expect(rows[2].outputSwimlanes).toEqual([]);
   });
 
+  it("keeps sparse search results visible without losing the real parents", () => {
+    const matches = Array.from({ length: 300 }, (_, i) => commit(String(i), ["missing-" + i]));
+    const { rows, maxLanes } = buildGitGraphRows(matches, "0", true);
+    expect(maxLanes).toBe(1);
+    expect(rows[299].visibleParents).toEqual([]);
+    expect(rows[299].commit.parentIds).toEqual(["missing-299"]);
+  });
+
   it("opens and merges side lanes for merge commits", () => {
     const commits = [
       commit("m1", ["a1", "b1"], [{ id: "refs/heads/main", name: "main", kind: "head" }]),

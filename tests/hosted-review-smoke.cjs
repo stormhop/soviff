@@ -3,7 +3,7 @@ const fs = require("node:fs/promises"),
   os = require("node:os"),
   path = require("node:path");
 const { execFileSync } = require("node:child_process");
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
+const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 async function run() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-14-")),
@@ -34,8 +34,9 @@ async function run() {
     execFileSync("git", ["init", "--bare", "-q", remote]);
     git("remote", "set-url", "--push", "origin", remote);
     git("branch", "stable");
-    browser = await chromium.launch();
+    browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();
     const page = await browser.newPage({
+      locale: "en-US",
       viewport: { width: 1440, height: 900 },
     });
     page.setDefaultTimeout(10000);
@@ -101,22 +102,11 @@ async function run() {
       await page.setViewportSize({ width: 1440, height: 900 });
     }
     await page.locator('[data-workspace-layout="' + w.id + '"]').waitFor();
-    await btn("Checks").click();
-    assert.equal(await btn("Open hosted review").innerText(), "#42");
-    await btn("Fix").waitFor();
-    await shot("checks");
-    const action = page.waitForResponse((r) =>
-      r.url().endsWith("/git/agent-action"),
-    );
-    await btn("Fix").click();
-    await page.getByRole("dialog").getByRole("button", { name: "Send to chat" }).click();
-    const response = await action;
-    assert.equal(response.status(), 200, await response.text());
-    const thread = await post("thread/get", { id: await response.json() });
-    assert(JSON.stringify(thread).includes("TestSearch failed"));
+    assert.equal(await page.getByLabel("Right sidebar").getByRole("button", { name: "Checks" }).count(), 0);
+    assert.equal(await btn("Reviews and checks").count(), 0);
     await page
       .getByLabel("Right sidebar")
-      .getByRole("button", { name: "Source Control", exact: true })
+      .getByRole("button", { name: "Git", exact: true })
       .click();
     await btn("More Git actions").click();
     await page.getByRole("menuitem", { name: "Create PR", exact: true }).click();
@@ -126,6 +116,10 @@ async function run() {
     await page
       .getByLabel("Description", { exact: true })
       .fill("Search issues and pull requests in the workspace.");
+    await btn("Preview description").click();
+    await page.getByRole("dialog").getByText("Search issues and pull requests in the workspace.").waitFor();
+    await btn("Edit description").click();
+    assert.equal(await page.getByLabel("Description", { exact: true }).inputValue(), "Search issues and pull requests in the workspace.");
     await shot("create-pr");
     const create = page.waitForResponse((r) =>
       r.url().endsWith("/hosted/create-pr"),
@@ -144,16 +138,16 @@ async function run() {
     );
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     await btn("Tasks").click();
+    await page.getByText("Issues", { exact: true }).first().click();
     await page
-      .locator(".task-title")
-      .filter({ hasText: "Search across task sources" })
+      .getByText("Search across task sources", { exact: true })
       .waitFor();
     const sources = page.getByLabel("Task sources");
-    const githubSource = sources.getByRole("radio", { name: "GitHub" });
-    await sources.getByRole("radio", { name: "Jira" }).click();
-    await page.getByRole("button", { name: "Open Jira Settings" }).waitFor();
+    const githubSource = sources.getByRole("button", { name: "GitHub" });
+    await sources.getByRole("button", { name: "Jira" }).click();
+    await page.getByRole("button", { name: "Connect Jira" }).waitFor();
     await githubSource.click();
-    assert.equal(await githubSource.getAttribute("aria-checked"), "true");
+    assert.equal(await githubSource.getAttribute("aria-pressed"), "true");
     const repository = page.getByRole("combobox", { name: "Repository", exact: true });
     await repository.click();
     await page.getByRole("option", { name: p.displayName, exact: true }).click();
@@ -186,7 +180,20 @@ async function run() {
     const linked = await result;
     assert.equal(linked.status(), 200, await linked.text());
     assert.equal((await linked.json()).linkedItems[0].number, 19);
-    console.log("Stage 14 smoke passed");
+    git("remote", "set-url", "origin", "https://git.example.test/team/notebook.git");
+    await page.route("**/api/hosted/source", (route) => route.fulfill({ json: "GitLab" }));
+    await page.route("**/api/hosted/reviews", (route) => route.fulfill({ json: [] }));
+    await page.route("**/api/hosted/base", (route) => route.fulfill({ json: null }));
+    await page.goto(preview.url + "/#screen=workspaces&ws=" + w.id);
+    await page.reload();
+    await page.locator('[data-workspace-layout="' + w.id + '"]').waitFor();
+    await btn("More Git actions").click();
+    await page.getByRole("menuitem", { name: "Create MR", exact: true }).click();
+    await page.getByRole("dialog", { name: "Create MR" }).waitFor();
+    await btn("Push & Create MR").waitFor();
+    await shot("create-mr");
+    await page.keyboard.press("Escape");
+    console.log("GitHub PR creation, issue workspace and self-hosted GitLab MR labels passed");
   } finally {
     await browser?.close();
     await preview?.close();

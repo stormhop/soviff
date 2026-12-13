@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQueries, useQuery } from "@tanstack/react-query";
-import Markdown from "react-markdown";
-import { ExternalLink, Plus } from "lucide-react";
-import { msg } from "../../shared/i18n/use-translate";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { TaskDescription } from "./TaskDescription";
+import { Input } from "../../shared/ui/input";
+import { IssueDialog } from "./IssueDialog";
+import { Plus, MessagesSquare, UserRoundCheck } from "lucide-react";
+import { msg, t } from "../../shared/i18n/use-translate";
+import { Hint } from "../../shared/ui/Hint";
 import { useRefresh } from "@/components/ui/refresh-icon";
 import { SelectField } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -18,7 +21,7 @@ import {
   RailPageViews,
 } from "../rail-page/RailPage";
 import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/popover";
-import { getReviewPreferences, useReviewPreferences } from "./preferences";
+import { useReviewPreferences } from "./preferences";
 import { TrackerFields } from "./TrackerFields";
 import { JiraTasksView } from "./jira/JiraTasksView";
 import { jiraApi } from "./jira/api";
@@ -27,40 +30,20 @@ import { PaginationBar } from "./PaginationBar";
 import { GitHubTaskList, type AttachedWorkspaceInfo } from "./GitHubTaskList";
 import { GitLabTaskList } from "./GitLabTaskList";
 import { api } from "../../shared/api/client";
-import {
-  useProjectsStore,
-  useProjectIds,
-} from "../../entities/project/model/projects-store";
+import { useProjectsStore, useProjectIds } from "../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useRouterStore } from "../../shared/router/hash-router";
 import { Dialog, DialogContent, DialogTitle } from "../../shared/ui/dialog";
-import { openNewWorkspace } from "../../shared/commands/new-workspace";
-import {
-  openItem,
-  useTaskDialog,
-  list,
-  source,
-  browse,
-  type Task,
-} from "./data";
+import { LinkedJiraIssue } from "./LinkedJiraIssue";
+import { openItem, startTaskWorkspace as start, useTaskDialog, source, browse, type Task } from "./data";
+import { HostedAccounts, useHostedAccounts } from "./HostedAccounts";
+import { TaskEmpty } from "./TaskEmpty";
+import { Button } from "../../shared/ui/button";
+import { ReviewInbox, useReviewQueue } from "./ReviewInbox";
 import "./tasks.css";
 
 type GitHubTaskTab = "issues" | "prs";
-type GitLabTaskTab = "issues" | "mrs" | "todos";
-
-const start = (item: Task) => {
-  useTaskDialog.setState({ item: null });
-  openNewWorkspace(
-    item.projectId === "Jira" ? "" : item.projectId,
-    item.url,
-    item.provider === "Jira"
-      ? getReviewPreferences().jiraCasing === "uppercase"
-        ? item.id.toUpperCase()
-        : item.id.toLowerCase()
-      : item.branch,
-    [item.title, item.body].filter(Boolean).join("\n\n").slice(0, 16000),
-  );
-};
+type GitLabTaskTab = "issues" | "mrs";
 
 const PROVIDER_STORAGE_KEY = "soviff.tasks.provider.v1";
 
@@ -80,15 +63,7 @@ function saveSelectedProvider(provider: string) {
   }
 }
 
-function FilterChip({
-  label,
-  active,
-  onSelect,
-}: {
-  label: string;
-  active: boolean;
-  onSelect: () => void;
-}) {
+function FilterChip({ label, active, onSelect }: { label: string; active: boolean; onSelect: () => void }) {
   return (
     <button
       type="button"
@@ -107,20 +82,59 @@ function FilterChip({
 }
 
 export function Tasks() {
-  const ids = [...useProjectIds(), "Jira"];
+  const accounts = useHostedAccounts();
+  if (accounts.isPending)
+    return (
+      <RailPage>
+        <RailPageHeader title={msg("Tasks")}>{null}</RailPageHeader>
+      </RailPage>
+    );
+  if (accounts.error)
+    return (
+      <RailPage>
+        <RailPageHeader title={msg("Tasks")}>{null}</RailPageHeader>
+        <TaskEmpty
+          kind="error"
+          title={msg("Could not load accounts")}
+          description={String(accounts.error)}
+          action={msg("Retry")}
+          onAction={() => void accounts.refetch()}
+        />
+      </RailPage>
+    );
+  return (
+    <TasksView
+      key={JSON.stringify(accounts.data?.active)}
+      accountsWithTokens={accounts.data?.accounts.map((a) => a.provider) ?? []}
+      active={accounts.data?.active ?? {}}
+    />
+  );
+}
+function TasksView({
+  active,
+  accountsWithTokens,
+}: {
+  active: Record<string, string>;
+  accountsWithTokens: string[];
+}) {
+  const ids = useProjectIds();
+  const client = useQueryClient();
   const projects = useProjectsStore((s) => s.byId);
   const workspacesById = useWorkspacesStore((s) => s.byId);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [linked, link] = useState("");
   const [provider, choose] = useState(() => loadSavedProvider());
+  const [queue, setQueue] = useState("");
+  const [only, setOnly] = useState(false);
   const [repo, scope] = useState("");
-  const [githubTab, setGithubTab] = useState<GitHubTaskTab>("issues");
-  const [gitlabTab, setGitlabTab] = useState<GitLabTaskTab>("issues");
+  const [githubTab, setGithubTab] = useState<GitHubTaskTab>("prs");
+  const [gitlabTab, setGitlabTab] = useState<GitLabTaskTab>("mrs");
   const [text, search] = useState("");
   const [state, status] = useState("");
   const [label, tag] = useState("");
   const [person, assign] = useState("");
-  const [mine, todos] = useState(false);
+  const [mine, setMine] = useState(false);
   const [page, paginate] = useState(1);
   const [query, setQuery] = useState("");
   const [creating, create] = useState(false);
@@ -138,7 +152,7 @@ export function Tasks() {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
-        if (creating || item) return;
+        if (creating || item || !searchInputRef.current || document.querySelector('[role="dialog"]')) return;
         e.preventDefault();
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
@@ -165,9 +179,15 @@ export function Tasks() {
   const available = ids
     .map((id, i) => ({ id, provider: sources[i].data }))
     .filter((s) => s.provider && enabled[s.provider] !== false);
-  const providerList = [...new Set(available.map((s) => s.provider!))].filter(
-    (p) => p !== "Jira",
-  );
+  const providerList = [...new Set(available.map((s) => s.provider!))].filter((p) => p !== "Jira");
+  for (const name of ["GitLab", "GitHub"])
+    if (
+      (active[name] || accountsWithTokens.includes(name)) &&
+      enabled[name] !== false &&
+      !providerList.includes(name)
+    )
+      providerList.push(name);
+  providerList.sort();
   if (enabled["Jira"] !== false) {
     providerList.push("Jira");
   }
@@ -179,54 +199,79 @@ export function Tasks() {
         : (providerList[0] ?? "Jira");
   const useJiraView = activeProvider === "Jira";
   const isGitLab = activeProvider === "GitLab";
+  useEffect(() => {
+    if (
+      repo &&
+      !sources.some((q) => q.isPending) &&
+      !available.some((s) => s.id === repo && s.provider === activeProvider)
+    ) {
+      scope("");
+      paginate(1);
+    }
+  }, [repo, sources, available, activeProvider]);
   const targets = useJiraView
     ? []
-    : available.filter(
-        (s) => s.provider === activeProvider && (!repo || s.id === repo),
-      );
+    : available.filter((s) => s.provider === activeProvider && (!repo || s.id === repo));
 
+  const inbox = !useJiraView && (isGitLab ? gitlabTab === "mrs" : githubTab === "prs");
+  const reviewScope = queue || (isGitLab ? "assigned" : "review");
+  const accountId = active[activeProvider] ?? "";
+  const reviews = useReviewQueue(inbox, activeProvider, accountId, repo, query, reviewScope, page);
+  const globalIssues = !repo && !!accountId;
   const results = useQueries({
-    queries: targets.map((s) => {
-      const q = [query, mine && s.provider === "GitHub" ? "involves:@me" : ""]
-        .filter(Boolean)
-        .join(" ");
+    queries: (inbox || useJiraView ? [] : globalIssues ? [""] : targets.map((s) => s.id)).map((projectId) => {
+      const params = {
+        provider: activeProvider,
+        account: { siteId: accountId },
+        projectId,
+        action: mine ? "assigned" : "all",
+        issueFilter: { state: state || "all", assignee: person, label },
+        offset: page,
+        query,
+      };
       return {
-        queryKey: ["tasks", s.id, q, page],
-        queryFn: ({ signal }: { signal: AbortSignal }) =>
-          list(s.id, q, page, signal),
+        queryKey: ["tasks", params],
+        queryFn: ({ signal }: { signal: AbortSignal }) => api<Task[]>("hosted/inbox/issues", params, signal),
+        retry: false,
       };
     }),
   });
-
   const { refresh, refreshing } = useRefresh(() =>
-    Promise.all([...sources, ...results].map((q) => q.refetch())),
+    Promise.all([
+      ...sources.map((q) => q.refetch()),
+      client.invalidateQueries({ queryKey: [inbox ? "review-inbox" : "tasks"] }),
+    ]),
   );
-
   const all = results.flatMap((r) => r.data ?? []);
-  const rows = useMemo(() => {
-    return all
-      .filter((t) => {
-        if (activeProvider === "GitHub") {
-          const isPR = t.kind === "PR";
-          if (githubTab === "prs" && !isPR) return false;
-          if (githubTab === "issues" && isPR) return false;
-        } else if (activeProvider === "GitLab") {
-          const isMR = t.kind === "MR" || t.kind === "PR";
-          if (gitlabTab === "mrs" && !isMR) return false;
-          if (gitlabTab === "issues" && isMR) return false;
-        }
-        return (
-          (!state || state.toLowerCase() === t.state.toLowerCase()) &&
-          (!person || t.assignees?.includes(person)) &&
-          (!label || t.labels?.includes(label))
-        );
-      })
-      .sort((a, b) => b.updated.localeCompare(a.updated));
-  }, [all, activeProvider, githubTab, gitlabTab, state, person, label]);
+  const rows = [...all].sort((a, b) => b.updated.localeCompare(a.updated));
+  const error =
+    results.find((r) => r.error)?.error ?? (!results.length && sources.find((r) => r.error)?.error);
+  const isLoading = results.some((r) => r.isPending) || (!results.length && sources.some((r) => r.isPending));
+  const hasNext = inbox
+    ? (reviews.data?.length ?? 0) >= 30
+    : results.some((r) => (r.data?.length ?? 0) >= 30);
 
-  const error = [...results, ...sources].find((r) => r.error)?.error;
-  const isLoading = [...results, ...sources].some((r) => r.isFetching);
-  const hasNext = results.some((r) => (r.data?.length ?? 0) >= 100);
+  function resetFilters() {
+    search("");
+    setQuery("");
+    status("");
+    assign("");
+    tag("");
+    setMine(false);
+    setOnly(false);
+    paginate(1);
+  }
+  function changeQueue(value: string) {
+    setQueue(value);
+    setOnly(false);
+    paginate(1);
+  }
+  function changeRepository(value: string) {
+    scope(value);
+    assign("");
+    tag("");
+    paginate(1);
+  }
 
   const repoNameById = useMemo(() => {
     const map: Record<string, string> = {};
@@ -247,7 +292,9 @@ export function Tasks() {
       const matchesLinked = ws.linkedItems?.some(
         (linked) => urlLower && linked.url?.toLowerCase() === urlLower,
       );
-      const matchesBranch = Boolean(branchLower && ws.branch?.toLowerCase() === branchLower);
+      const matchesBranch = Boolean(
+        task.projectId && branchLower && ws.branch?.toLowerCase() === branchLower,
+      );
       if (matchesLinked || matchesBranch) {
         return { id: ws.id, label: ws.displayName || ws.branch || ws.path };
       }
@@ -259,12 +306,7 @@ export function Tasks() {
     useRouterStore.getState().navigate({ screen: "workspaces", workspaceId });
   };
 
-  function filterSelect(
-    name: string,
-    value: string,
-    set: (v: string) => void,
-    values: string[],
-  ) {
+  function filterSelect(name: string, value: string, set: (v: string) => void, values: string[]) {
     return (
       <SelectField
         aria-label={msg(name)}
@@ -276,7 +318,7 @@ export function Tasks() {
         size="xs"
         options={[
           { value: "", label: msg(name) },
-          ...[...new Set(values)].map((v) => ({ value: v, label: v })),
+          ...[...new Set([...values, value].filter(Boolean))].map((v) => ({ value: v, label: v })),
         ]}
       />
     );
@@ -290,24 +332,71 @@ export function Tasks() {
         choose(value);
         saveSelectedProvider(value);
         scope("");
-        status("");
-        assign("");
-        tag("");
-        todos(false);
-        paginate(1);
+        resetFilters();
+        setQueue("");
       }}
+    />
+  );
+
+  if (
+    (sources.some((q) => q.isPending) && !providerList.includes(provider)) ||
+    (!provider && jiraStatusQuery.isPending)
+  ) {
+    return (
+      <RailPage>
+        <RailPageHeader title={msg("Tasks")}>{null}</RailPageHeader>
+      </RailPage>
+    );
+  }
+  if (!providerList.length) {
+    return (
+      <RailPage>
+        <RailPageHeader title={msg("Tasks")}>{null}</RailPageHeader>
+        <TaskEmpty
+          kind="issues"
+          title={msg("No task sources connected")}
+          description={msg("Connect a task source in Settings or add a hosted repository.")}
+          action={msg("Settings")}
+          onAction={() =>
+            useRouterStore.getState().navigate({ screen: "settings", settingsSection: "integrations" })
+          }
+        />
+      </RailPage>
+    );
+  }
+  const issueDialog = item && (
+    <IssueDialog
+      key={item.url}
+      item={item}
+      workspace={getAttachedWorkspace(item)}
+      openWorkspace={openWorkspace}
     />
   );
 
   if (useJiraView) {
     return (
       <RailPage className="tasks-page">
-        <JiraTasksView headerScope={sourceToggle} />
+        <JiraTasksView
+          activeSite={jiraStatusQuery.data?.activeSiteId}
+          key={jiraStatusQuery.data?.activeSiteId}
+          headerScope={sourceToggle}
+        />
+        {issueDialog}
       </RailPage>
     );
   }
 
-  const activeFilterCount = [state, person, label, mine ? "mine" : ""].filter(Boolean).length;
+  const searchLabel = inbox
+    ? isGitLab ? msg("Search MR") : msg("Search PR")
+    : msg("Search Issues");
+  const activeFilterCount = [state, person, label].filter(Boolean).length;
+  const filtered = !!query || activeFilterCount > 0 || page > 1;
+  function emptyIssueAction() {
+    if (filtered || mine) return { action: msg("Reset filters"), onAction: resetFilters };
+    if (repo) return { action: msg("All repositories"), onAction: () => changeRepository("") };
+    if (targets.length) return { action: t("tasks.hosted.new", "New issue"), onAction: () => create(true) };
+    return { action: msg("Refresh"), onAction: () => void refresh() };
+  }
 
   return (
     <RailPage className="tasks-page">
@@ -316,154 +405,228 @@ export function Tasks() {
         scope={
           <>
             {sourceToggle}
-            <SelectField
-              aria-label={msg("Repository")}
-              value={repo}
-              onValueChange={(value) => {
-                scope(value);
-                paginate(1);
-              }}
-              size="xs"
-              className="max-w-55 min-w-0"
-              options={[
-                { value: "", label: msg("All repositories") },
-                ...available
-                  .filter((s) => s.provider === activeProvider)
-                  .map((s) => ({ value: s.id, label: projects[s.id]?.displayName ?? s.provider! })),
-              ]}
-            />
+            <HostedAccounts key={activeProvider} provider={activeProvider} />
+            {available.some((s) => s.provider === activeProvider) && (
+              <SelectField
+                aria-label={msg("Repository")}
+                value={repo}
+                onValueChange={changeRepository}
+                size="xs"
+                className="max-w-55 min-w-0"
+                options={[
+                  { value: "", label: msg("All repositories") },
+                  ...available
+                    .filter((s) => s.provider === activeProvider)
+                    .map((s) => ({ value: s.id, label: projects[s.id]?.displayName ?? s.provider! })),
+                ]}
+              />
+            )}
           </>
         }
       >
-        <RailPageRefreshButton
-          label={msg("Refresh")}
-          busy={refreshing}
-          onRefresh={() => void refresh()}
-        />
         {targets.length > 0 ? (
           <RailPagePrimaryButton
-            label={msg("New issue")}
+            label={t("tasks.hosted.new", "New issue")}
             icon={<Plus className="size-3.5" />}
             onClick={() => create(true)}
           />
         ) : null}
+        <RailPageRefreshButton
+          label={msg("Refresh")}
+          busy={refreshing}
+          onRefresh={() => {
+            void refresh();
+          }}
+        />
       </RailPageHeader>
 
       <RailPageToolbar
+        className="hosted-toolbar"
         start={
-          isGitLab ? (
-            <RailPageViews
-              label="GitLab"
-              value={gitlabTab}
-              onValueChange={(next) => {
-                setGitlabTab(next);
-                paginate(1);
-              }}
-              items={[
-                { value: "issues", label: msg("Issues") },
-                { value: "mrs", label: msg("MRs") },
-                { value: "todos", label: msg("My Todos") },
-              ]}
-            />
-          ) : (
-            <RailPageViews
-              label="GitHub"
-              value={githubTab}
-              onValueChange={(next) => {
-                setGithubTab(next);
-                paginate(1);
-              }}
-              items={[
-                { value: "issues", label: msg("Issues") },
-                { value: "prs", label: msg("PRs") },
-              ]}
-            />
-          )
+          <RailPageViews
+            label={activeProvider}
+            value={isGitLab ? gitlabTab : githubTab}
+            onValueChange={(next) => {
+              if (isGitLab) setGitlabTab(next === "issues" ? "issues" : "mrs");
+              else setGithubTab(next === "issues" ? "issues" : "prs");
+              paginate(1);
+            }}
+            items={[
+              { value: "issues", label: msg("Issues") },
+              isGitLab ? { value: "mrs", label: msg("MR") } : { value: "prs", label: msg("PR") },
+            ]}
+          />
         }
         end={
           <>
-            <Popover>
-              <PopoverTrigger asChild>
-                <RailPageFilterButton activeCount={activeFilterCount} />
-              </PopoverTrigger>
-              <PopoverContent align="end" className="grid w-64 gap-2.5 p-3 text-xs">
-                {!isGitLab ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    <FilterChip
-                      label={msg("All")}
-                      active={!state && !mine}
-                      onSelect={() => {
-                        status("");
-                        todos(false);
-                        paginate(1);
-                      }}
-                    />
-                    <FilterChip
-                      label={msg("Open")}
-                      active={state.toLowerCase() === "open"}
-                      onSelect={() => {
-                        status(state.toLowerCase() === "open" ? "" : "open");
-                        paginate(1);
-                      }}
-                    />
-                    <FilterChip
-                      label={msg("Closed")}
-                      active={state.toLowerCase() === "closed"}
-                      onSelect={() => {
-                        status(state.toLowerCase() === "closed" ? "" : "closed");
-                        paginate(1);
-                      }}
-                    />
-                    <FilterChip
-                      label={msg("My Todos")}
-                      active={mine}
-                      onSelect={() => {
-                        todos(!mine);
-                        paginate(1);
-                      }}
-                    />
-                  </div>
-                ) : null}
-                {filterSelect(
-                  "State",
-                  state,
-                  status,
-                  all.map((t) => t.state),
+            {inbox ? (
+              <>
+                <SelectField
+                  size="xs"
+                  aria-label={msg("Review queue")}
+                  value={reviewScope}
+                  onValueChange={changeQueue}
+                  options={[
+                    { value: "assigned", label: msg("Assigned to me") },
+                    { value: "review", label: msg("Review requested") },
+                    { value: "author", label: msg("Created by me") },
+                    { value: "all", label: !isGitLab && !repo ? msg("Involving me") : msg("All") },
+                  ]}
+                />
+                {(only || reviews.data?.some((x) => x.openThreads != null)) && (
+                  <Button
+                    size="toolbar"
+                    variant={only ? "secondary" : "outline"}
+                    aria-label={msg("Open threads")}
+                    aria-pressed={only}
+                    onClick={() => {
+                      setOnly(!only);
+                      paginate(1);
+                    }}
+                  >
+                    <MessagesSquare className="size-3.5" />
+                    <span className="hidden @4xl/rail-page:inline">{msg("Open threads")}</span>
+                  </Button>
                 )}
-                {filterSelect(
-                  "Assignee",
-                  person,
-                  assign,
-                  all.flatMap((t) => t.assignees ?? []),
-                )}
-                {filterSelect(
-                  "Label",
-                  label,
-                  tag,
-                  all.flatMap((t) => t.labels ?? []),
-                )}
-              </PopoverContent>
-            </Popover>
+              </>
+            ) : (
+              <>
+                <Hint label={msg("Assigned to me")}>
+                  <Button
+                    size="toolbar"
+                    variant={mine ? "secondary" : "outline"}
+                    aria-pressed={mine}
+                    aria-label={msg("Assigned to me")}
+                    onClick={() => {
+                      assign("");
+                      setMine(!mine);
+                      paginate(1);
+                    }}
+                  >
+                    <UserRoundCheck className="size-3.5" />
+                    <span className="@max-[32rem]/rail-page:hidden">{msg("Assigned to me")}</span>
+                  </Button>
+                </Hint>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <RailPageFilterButton activeCount={activeFilterCount} />
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="grid w-64 gap-2.5 p-3 text-xs">
+                    <div className="flex flex-wrap gap-1.5">
+                      <FilterChip
+                        label={msg("All")}
+                        active={!state}
+                        onSelect={() => {
+                          status("");
+                          paginate(1);
+                        }}
+                      />
+                      <FilterChip
+                        label={t("tasks.filter.open", "Open")}
+                        active={state.toLowerCase() === "open"}
+                        onSelect={() => {
+                          status(state.toLowerCase() === "open" ? "" : "open");
+                          paginate(1);
+                        }}
+                      />
+                      <FilterChip
+                        label={msg("Closed")}
+                        active={state.toLowerCase() === "closed"}
+                        onSelect={() => {
+                          status(state.toLowerCase() === "closed" ? "" : "closed");
+                          paginate(1);
+                        }}
+                      />
+                    </div>
+                    {!mine &&
+                      filterSelect(
+                        "Assignee",
+                        person,
+                        assign,
+                        all.flatMap((t) => t.assignees ?? []),
+                      )}
+                    {filterSelect(
+                      "Label",
+                      label,
+                      tag,
+                      all.flatMap((t) => t.labels ?? []),
+                    )}
+                    {activeFilterCount > 0 && (
+                      <Button variant="ghost" size="sm" onClick={resetFilters}>
+                        {msg("Reset filters")}
+                      </Button>
+                    )}
+                  </PopoverContent>
+                </Popover>
+              </>
+            )}
 
             <RailPageSearchInput
               inputRef={searchInputRef}
               value={text}
               onChange={search}
               onClear={() => search("")}
-              placeholder={msg("Search tasks…")}
-              ariaLabel={msg("Search tasks")}
+              placeholder={searchLabel + "…"}
+              ariaLabel={searchLabel}
             />
           </>
         }
       />
 
       <RailPageBody>
-        {isGitLab ? (
+        {inbox ? (
+          <ReviewInbox
+            openJira={jiraConnected ? link : undefined}
+            key={[activeProvider, repo, query, reviewScope, page].join(":")}
+            query={reviews}
+            only={only}
+            filtered={!!query || !!repo || page > 1}
+            scope={reviewScope}
+            clear={() => {
+              if (!query && !only && page === 1) scope("");
+              resetFilters();
+            }}
+            broaden={() => changeQueue(reviewScope === "author" ? "review" : "author")}
+            provider={activeProvider}
+            accountId={active[activeProvider] ?? ""}
+            start={start}
+            attached={getAttachedWorkspace}
+            openWorkspace={openWorkspace}
+          />
+        ) : !isLoading && !rows.length && error ? (
+          <TaskEmpty
+            kind="error"
+            title={msg("Could not load issues")}
+            description={String(error)}
+            action={msg("Retry")}
+            onAction={() => void refresh()}
+          />
+        ) : !isLoading && !rows.length ? (
+          <TaskEmpty
+            kind={filtered ? "search" : "issues"}
+            title={
+              filtered
+                ? msg("No matching issues")
+                : mine
+                  ? msg("No issues assigned to you")
+                  : msg("No issues here yet")
+            }
+            description={
+              filtered
+                ? msg("Try adjusting your search or filters.")
+                : mine
+                  ? msg("Issues assigned to you will appear here.")
+                  : globalIssues && !isGitLab
+                    ? msg("Issues you’re involved in will appear here.")
+                    : msg("Issues from the selected repositories will appear here.")
+            }
+            {...emptyIssueAction()}
+          />
+        ) : isGitLab ? (
           <GitLabTaskList
             rows={rows}
             loading={isLoading}
             error={error}
-            hasSources={available.length > 0}
             onOpenItem={openItem}
             onStartWorkspace={start}
             onOpenExternal={(url) => void browse(url)}
@@ -474,8 +637,7 @@ export function Tasks() {
             mode={githubTab}
             loading={isLoading}
             error={error}
-            hasSources={available.length > 0}
-            multiRepo={targets.length > 1}
+            multiRepo={globalIssues || targets.length > 1}
             repoNameById={repoNameById}
             getAttachedWorkspace={getAttachedWorkspace}
             onOpenItem={openItem}
@@ -487,12 +649,19 @@ export function Tasks() {
         <PaginationBar
           page={page}
           hasNext={hasNext}
-          disabled={isLoading}
+          disabled={inbox ? reviews.isFetching : isLoading}
           onPageChange={paginate}
         />
       </RailPageBody>
 
-      {item ? <Item item={item} /> : null}
+      {linked && jiraStatusQuery.data?.activeSiteId && (
+        <LinkedJiraIssue
+          issueKey={linked}
+          siteId={jiraStatusQuery.data.activeSiteId}
+          close={() => link("")}
+        />
+      )}
+      {issueDialog}
       {creating ? (
         <Issue
           projects={targets.map((s) => ({
@@ -500,52 +669,15 @@ export function Tasks() {
             name: projects[s.id]?.displayName ?? s.provider!,
           }))}
           close={() => create(false)}
-          refresh={() => results.forEach((r) => void r.refetch())}
+          refresh={() => {
+            resetFilters();
+            if (isGitLab) setGitlabTab("issues");
+            else setGithubTab("issues");
+            void client.invalidateQueries({ queryKey: ["tasks"] });
+          }}
         />
       ) : null}
     </RailPage>
-  );
-}
-
-function Item({ item }: { item: Task }) {
-  const comments = useQuery({
-    queryKey: ["task-comments", item.url],
-    queryFn: () =>
-      api<{ body: string; user?: { login: string } }[]>("hosted/comments", {
-        projectId: item.projectId,
-        action: item.kind,
-        id: String(item.number || item.id),
-      }),
-  });
-  return (
-    <Dialog open onOpenChange={() => useTaskDialog.setState({ item: null })}>
-      <DialogContent className="task-dialog">
-        <small>
-          {item.provider} {item.id} · {item.state}
-        </small>
-        <DialogTitle>{item.title}</DialogTitle>
-        <article>
-          <Markdown>{item.body}</Markdown>
-        </article>
-        <h3>{msg("Comments")}</h3>
-        {comments.error && <p role="alert">{String(comments.error)}</p>}
-        {comments.data?.map((c, i) => (
-          <section key={i}>
-            <b>{c.user?.login}</b>
-            <Markdown>{c.body}</Markdown>
-          </section>
-        ))}
-        <footer>
-          <button className="btn" onClick={() => void browse(item.url)}>
-            <ExternalLink size={14} />
-            {msg("Open in browser")}
-          </button>
-          <button className="btn primary" onClick={() => start(item)}>
-            {msg("Start workspace")}
-          </button>
-        </footer>
-      </DialogContent>
-    </Dialog>
   );
 }
 
@@ -563,7 +695,6 @@ function Issue({
   const [title, name] = useState("");
   const [body, describe] = useState("");
   const [labels, label] = useState("");
-  const [preview, show] = useState(false);
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
 
@@ -597,54 +728,42 @@ function Issue({
       }}
     >
       <DialogContent className="task-dialog">
-        <DialogTitle>{msg("New issue")}</DialogTitle>
+        <DialogTitle>{t("tasks.hosted.new", "New issue")}</DialogTitle>
         <label>
           {msg("Repository")}
           <SelectField
             value={id}
+            className="w-full"
             onValueChange={project}
             aria-label={msg("Repository")}
             size="xs"
             options={projects.map((p) => ({ value: p.id, label: p.name }))}
           />
         </label>
-        {id === "Jira" && (
-          <TrackerFields key={id} provider={id} change={setFields} />
-        )}
+        {id === "Jira" && <TrackerFields key={id} provider={id} change={setFields} />}
         <label>
           {msg("Title")}
-          <input value={title} onChange={(e) => name(e.target.value)} />
+          <Input value={title} onChange={(e) => name(e.target.value)} />
         </label>
         {id !== "Jira" && (
           <label>
             {msg("Labels")}
-            <input value={labels} onChange={(e) => label(e.target.value)} />
+            <Input value={labels} onChange={(e) => label(e.target.value)} />
           </label>
         )}
-        <button onClick={() => show(!preview)}>
-          {preview ? msg("Edit description") : msg("Preview description")}
-        </button>
-        {preview ? (
-          <Markdown>{body}</Markdown>
-        ) : (
-          <label>
-            {msg("Description")}
-            <textarea value={body} onChange={(e) => describe(e.target.value)} />
-          </label>
-        )}
-        {error && <p role="alert">{error}</p>}
+        <TaskDescription value={body} change={describe} />
+        {error && <p role="alert" className="text-destructive">{error}</p>}
         <footer>
-          <button
-            className="btn primary"
-            disabled={
-              !title.trim() ||
-              busy ||
-              (id === "Jira" && (!fields.project || !fields.issuetype))
-            }
+          <Button size="sm" variant="ghost" disabled={busy} onClick={close}>
+            {msg("Cancel")}
+          </Button>
+          <Button
+            size="sm"
+            disabled={!title.trim() || busy || (id === "Jira" && (!fields.project || !fields.issuetype))}
             onClick={() => void save()}
           >
-            {msg("Create issue")}
-          </button>
+            {t("tasks.hosted.new", "Create issue")}
+          </Button>
         </footer>
       </DialogContent>
     </Dialog>

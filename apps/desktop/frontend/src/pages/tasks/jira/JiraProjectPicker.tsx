@@ -52,7 +52,7 @@ export function JiraProjectPicker({
           <span className="flex min-w-0 items-center gap-1.5 truncate">
             {selected ? (
               <>
-                <span className="shrink-0 font-mono text-[11px] font-medium text-muted-foreground">
+                <span className="shrink-0 font-mono text-2xs font-medium text-muted-foreground">
                   {selected.key}
                 </span>
                 <span className="truncate">{selected.name}</span>
@@ -77,7 +77,7 @@ export function JiraProjectPicker({
             autoFocus
           />
         </div>
-        <div className="max-h-[280px] overflow-y-auto p-1">
+        <div className="scrollbar-sleek max-h-[280px] overflow-y-auto p-1 pr-4">
           <button
             type="button"
             className={cn(
@@ -118,7 +118,7 @@ export function JiraProjectPicker({
                     isSelected ? "opacity-100" : "opacity-0",
                   )}
                 />
-                <span className="w-14 shrink-0 truncate font-mono text-[11px] text-muted-foreground">
+                <span className="w-14 shrink-0 truncate font-mono text-2xs text-muted-foreground">
                   {project.key}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{project.name}</span>

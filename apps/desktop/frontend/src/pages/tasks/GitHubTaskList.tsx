@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { TaskRows } from "./TaskRows";
 import {
   ArrowRight,
   CheckCircle2,
@@ -23,7 +25,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../shared/ui/tooltip";
 import { RailPageScroll } from "../rail-page/RailPage";
 import { formatRelativeDate } from "./jira/helpers";
-import type { Task } from "./data";
+import { issueStateLabel, type Task } from "./data";
 
 export type AttachedWorkspaceInfo = {
   id: string;
@@ -31,7 +33,7 @@ export type AttachedWorkspaceInfo = {
 };
 
 const LIST_TABLE_SPAN_TRACKS_CLASS = "w-fit min-w-full";
-const GITHUB_TASK_GRID_CLASS = `${LIST_TABLE_SPAN_TRACKS_CLASS} grid-cols-[72px_minmax(240px,1fr)_112px_100px_104px_122px]`;
+const GITHUB_TASK_GRID_CLASS = "github-issue-grid w-full grid-cols-[72px_minmax(0,1fr)_112px_100px_104px_122px]";
 const GITHUB_PR_TASK_GRID_CLASS = `${LIST_TABLE_SPAN_TRACKS_CLASS} grid-cols-[72px_minmax(280px,2fr)_132px_128px_132px_104px_158px]`;
 const GITHUB_TASK_HEADER_SURFACE_CLASS =
   "[background:color-mix(in_srgb,var(--muted)_25%,var(--background))]";
@@ -60,15 +62,15 @@ const GITHUB_TASK_STICKY_TITLE_CELL_CLASS = cn(
 function prIconTone(state: string): string {
   const normalized = state.toLowerCase();
   if (normalized === "draft") return "text-muted-foreground";
-  if (normalized === "merged") return "text-purple-500 dark:text-purple-400";
+  if (normalized === "merged") return "text-status-merged";
   if (normalized === "closed") return "text-destructive";
-  return "text-emerald-600 dark:text-emerald-400";
+  return "text-status-success-text";
 }
 
 function statusBadgeClass(state: string): string {
   const normalized = state.toLowerCase();
   if (normalized === "merged") {
-    return "border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-200";
+    return "border-status-merged/30 bg-status-merged/10 text-status-merged";
   }
   if (normalized === "closed") {
     return "border-destructive/30 bg-destructive/10 text-destructive";
@@ -76,16 +78,14 @@ function statusBadgeClass(state: string): string {
   if (normalized === "draft") {
     return "border-border/50 bg-muted/40 text-muted-foreground";
   }
-  return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-200";
+  return "border-status-success/30 bg-status-success/10 text-status-success-text";
 }
 
 function stateLabel(state: string): string {
   const normalized = state.toLowerCase();
-  if (normalized === "open") return msg("Open");
-  if (normalized === "closed") return msg("Closed");
   if (normalized === "merged") return msg("Merged");
   if (normalized === "draft") return msg("Draft");
-  return state;
+  return issueStateLabel(state);
 }
 
 function PeopleChips({ people }: { people: readonly string[] | null | undefined }) {
@@ -99,7 +99,7 @@ function PeopleChips({ people }: { people: readonly string[] | null | undefined 
       {shown.map((login) => (
         <Tooltip key={login}>
           <TooltipTrigger asChild>
-            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full border border-border/60 bg-muted/60 text-[10px] font-medium uppercase text-foreground">
+            <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full border border-border/60 bg-muted/60 text-3xs leading-tight font-medium uppercase text-foreground">
               {login.slice(0, 2)}
             </span>
           </TooltipTrigger>
@@ -109,7 +109,7 @@ function PeopleChips({ people }: { people: readonly string[] | null | undefined 
         </Tooltip>
       ))}
       {rest > 0 ? (
-        <span className="text-[11px] text-muted-foreground">+{rest}</span>
+        <span className="text-2xs leading-tight text-muted-foreground">+{rest}</span>
       ) : null}
     </div>
   );
@@ -122,7 +122,7 @@ function ChecksBadge({ checks }: { checks?: string }) {
   }
   if (normalized === "success" || normalized === "passed") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-200">
+      <span className="inline-flex items-center gap-1 rounded-full border border-status-success/30 bg-status-success/10 px-2 py-0.5 text-2xs leading-tight font-medium text-status-success-text">
         <CheckCircle2 className="size-3 shrink-0" />
         <span className="truncate">{msg("Passing")}</span>
       </span>
@@ -130,14 +130,14 @@ function ChecksBadge({ checks }: { checks?: string }) {
   }
   if (normalized === "failure" || normalized === "error" || normalized === "failed") {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
+      <span className="inline-flex items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-2xs leading-tight font-medium text-destructive">
         <XCircle className="size-3 shrink-0" />
         <span className="truncate">{msg("Failing")}</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-200">
+    <span className="inline-flex items-center gap-1 rounded-full border border-status-warning/30 bg-status-warning/10 px-2 py-0.5 text-2xs leading-tight font-medium text-status-warning-text">
       <Clock className="size-3 shrink-0" />
       <span className="truncate">{msg("Pending")}</span>
     </span>
@@ -149,7 +149,6 @@ export function GitHubTaskList({
   mode,
   loading,
   error,
-  hasSources,
   multiRepo,
   repoNameById,
   getAttachedWorkspace,
@@ -162,7 +161,6 @@ export function GitHubTaskList({
   mode: "issues" | "prs";
   loading: boolean;
   error: unknown;
-  hasSources: boolean;
   multiRepo: boolean;
   repoNameById: Readonly<Record<string, string>>;
   getAttachedWorkspace: (item: Task) => AttachedWorkspaceInfo | null;
@@ -171,26 +169,28 @@ export function GitHubTaskList({
   onStartWorkspace: (item: Task) => void;
   onOpenExternal: (url: string) => void;
 }) {
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const showPRColumns = mode === "prs";
   const gridClass = showPRColumns ? GITHUB_PR_TASK_GRID_CLASS : GITHUB_TASK_GRID_CLASS;
 
   return (
     <div className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
       <RailPageScroll
+        ref={setViewport}
         containerGutter
         data-task-list-scroll="github"
         className="min-h-0 flex-1 overflow-auto scrollbar-sleek scrollbar-sleek-lg"
       >
         <div
           className={cn(
-            "sticky top-0 z-40 grid h-8 gap-3 border-b border-border/50 rail-page-row-gutter text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground [&>span]:flex [&>span]:min-w-0 [&>span]:items-center [&>span]:truncate",
+            "sticky top-0 z-40 grid h-8 gap-3 border-b border-border/50 rail-page-row-gutter text-2xs leading-tight font-semibold uppercase tracking-[0.05em] text-muted-foreground [&>span]:flex [&>span]:min-w-0 [&>span]:items-center [&>span]:truncate",
             GITHUB_TASK_HEADER_SURFACE_CLASS,
             gridClass,
           )}
         >
           <span className={GITHUB_TASK_STICKY_ID_HEADER_CLASS}>{msg("ID")}</span>
-          <span className={GITHUB_TASK_STICKY_TITLE_HEADER_CLASS}>{msg("Title / Context")}</span>
-          {!showPRColumns ? <span>{msg("Assignees")}</span> : null}
+          <span className={GITHUB_TASK_STICKY_TITLE_HEADER_CLASS}>{msg("Title")}</span>
+          {!showPRColumns ? <span className="issue-assignees">{msg("Assignees")}</span> : null}
           {showPRColumns ? (
             <>
               <span>{msg("Reviewers")}</span>
@@ -200,7 +200,7 @@ export function GitHubTaskList({
           ) : (
             <span>{msg("Status")}</span>
           )}
-          <span>{msg("Updated")}</span>
+          <span className="issue-updated">{msg("Updated")}</span>
           <span />
         </div>
 
@@ -228,7 +228,7 @@ export function GitHubTaskList({
                   <div className="mt-1.5 h-3 w-2/5 animate-pulse rounded bg-muted/60" />
                 </div>
                 {!showPRColumns ? (
-                  <div className="flex items-center">
+                  <div className="issue-assignees flex items-center">
                     <div className="h-5 w-12 animate-pulse rounded-full bg-muted/60" />
                   </div>
                 ) : null}
@@ -249,7 +249,7 @@ export function GitHubTaskList({
                     <div className="h-5 w-14 animate-pulse rounded-full bg-muted/70" />
                   </div>
                 )}
-                <div className="flex items-center">
+                <div className="issue-updated flex items-center">
                   <div className="h-3 w-16 animate-pulse rounded bg-muted/60" />
                 </div>
                 <div className="flex items-center justify-end">
@@ -260,25 +260,12 @@ export function GitHubTaskList({
           </div>
         ) : null}
 
-        {!loading && rows.length === 0 && !error ? (
-          <div className="px-4 py-10 text-center">
-            <p className="text-base font-medium text-foreground">
-              {hasSources ? msg("No matching tasks") : msg("No task sources connected")}
-            </p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              {hasSources
-                ? msg("Try adjusting your search or filters.")
-                : msg("Connect a task source in Settings or add a hosted repository.")}
-            </p>
-          </div>
-        ) : null}
-
         {rows.length > 0 ? (
-          <div className="divide-y divide-border/40">
-            {rows.map((item) => {
+          <TaskRows rows={rows} viewport={viewport} rowHeight={54} className="divide-border/40">
+            {(item) => {
               const isPR = item.kind === "PR";
               const isDraft = isPR && item.state.toLowerCase() === "draft";
-              const repoName = repoNameById[item.projectId];
+              const repoName = item.repo ?? repoNameById[item.projectId];
               const attached = getAttachedWorkspace(item);
               const numberText = item.id || `#${item.number}`;
               const idPill = (
@@ -300,13 +287,13 @@ export function GitHubTaskList({
                       className={cn(
                         "size-3",
                         item.state.toLowerCase() === "closed"
-                          ? "text-purple-500 dark:text-purple-400"
-                          : "text-emerald-600 dark:text-emerald-400",
+                          ? "text-status-merged"
+                          : "text-status-success-text",
                       )}
                       aria-hidden="true"
                     />
                   )}
-                  <span className="font-mono text-[11px] font-normal">{numberText}</span>
+                  <span className="font-mono text-2xs leading-tight font-normal">{numberText}</span>
                 </span>
               );
 
@@ -342,8 +329,8 @@ export function GitHubTaskList({
                   </div>
 
                   <div className={GITHUB_TASK_STICKY_TITLE_CELL_CLASS}>
-                    <div className="flex min-w-0 items-center gap-2">
-                      <h3 className="truncate text-[13px] font-medium text-foreground">
+                    <div className="issue-title flex min-w-0 items-center gap-2">
+                      <h3 className="truncate text-ui font-medium text-foreground">
                         {item.title}
                       </h3>
                       {isPR &&
@@ -351,7 +338,7 @@ export function GitHubTaskList({
                       item.state.toLowerCase() !== "draft" ? (
                         <span
                           className={cn(
-                            "inline-flex shrink-0 items-center rounded-full border px-1.5 py-0 text-[10px] font-medium",
+                            "inline-flex shrink-0 items-center rounded-full border px-1.5 py-0 text-3xs leading-tight font-medium",
                             statusBadgeClass(item.state),
                           )}
                         >
@@ -359,13 +346,25 @@ export function GitHubTaskList({
                         </span>
                       ) : null}
                       {multiRepo && repoName ? (
-                        <span className="shrink-0 truncate rounded-sm border border-border/50 bg-muted/40 px-1.5 py-0 text-[11px] text-muted-foreground">
+                        <span className="max-w-[45%] shrink-0 truncate rounded-sm border border-border/50 bg-muted/40 px-1.5 py-0 text-2xs leading-tight text-muted-foreground">
                           {repoName}
                         </span>
                       ) : null}
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-muted-foreground">
-                      {!multiRepo && repoName ? <span>{repoName}</span> : null}
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs leading-tight text-muted-foreground">
+                      {!showPRColumns && (
+                        <>
+                          {item.assignees?.length ? (
+                            <span className="hidden truncate @max-[790px]/rail-page:inline">
+                              {item.assignees.map((login) => "@" + login).join(", ")}
+                            </span>
+                          ) : null}
+                          <time className="hidden @max-[610px]/rail-page:inline" dateTime={item.updated}>
+                            {formatRelativeDate(item.updated)}
+                          </time>
+                        </>
+                      )}
+                      {!multiRepo && repoName ? <span className="truncate">{repoName}</span> : null}
                       {isDraft ? (
                         <>
                           {!multiRepo && repoName ? <span aria-hidden="true">·</span> : null}
@@ -373,7 +372,7 @@ export function GitHubTaskList({
                         </>
                       ) : null}
                       {item.branch ? (
-                        <span className="max-w-[180px] truncate font-mono text-[11px]">
+                        <span className="max-w-[180px] truncate font-mono text-2xs leading-tight">
                           {item.branch}
                         </span>
                       ) : null}
@@ -386,7 +385,7 @@ export function GitHubTaskList({
                       {(item.labels ?? []).slice(0, 3).map((lbl) => (
                         <span
                           key={lbl}
-                          className="rounded-full border border-border/40 bg-muted/30 px-1.5 py-0 text-[10px] text-muted-foreground"
+                          className="max-w-full truncate rounded-full border border-border/40 bg-muted/30 px-1.5 py-0 text-3xs leading-tight text-muted-foreground"
                         >
                           {lbl}
                         </span>
@@ -395,7 +394,7 @@ export function GitHubTaskList({
                   </div>
 
                   {!showPRColumns ? (
-                    <div className="flex min-w-0 items-center text-xs text-muted-foreground">
+                    <div className="issue-assignees flex min-w-0 items-center text-xs text-muted-foreground">
                       <PeopleChips people={item.assignees} />
                     </div>
                   ) : null}
@@ -411,7 +410,7 @@ export function GitHubTaskList({
                       <div className="flex min-w-0 items-center">
                         <span
                           className={cn(
-                            "inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                            "inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-2xs leading-tight font-medium",
                             statusBadgeClass(item.state),
                           )}
                         >
@@ -423,7 +422,7 @@ export function GitHubTaskList({
                     <div className="flex items-center">
                       <span
                         className={cn(
-                          "inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-[11px] font-medium",
+                          "inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-2xs leading-tight font-medium",
                           statusBadgeClass(item.state),
                         )}
                       >
@@ -434,7 +433,7 @@ export function GitHubTaskList({
 
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <div className="flex items-center text-[11px] text-muted-foreground">
+                      <div className="issue-updated flex items-center text-2xs leading-tight text-muted-foreground">
                         {formatRelativeDate(item.updated)}
                       </div>
                     </TooltipTrigger>
@@ -498,8 +497,8 @@ export function GitHubTaskList({
                   </div>
                 </div>
               );
-            })}
-          </div>
+            }}
+          </TaskRows>
         ) : null}
       </RailPageScroll>
     </div>

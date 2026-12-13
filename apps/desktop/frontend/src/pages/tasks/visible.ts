@@ -1,29 +1,38 @@
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import { create } from "zustand";
+
 export const useVisibleReviews = create(() => ({ ids: new Set<string>() }));
-function mark(id: string, visible: boolean) {
-  useVisibleReviews.setState((s) => {
-    if (s.ids.has(id) === visible) return s;
-    const ids = new Set(s.ids);
-    if (visible) ids.add(id);
-    else ids.delete(id);
-    return { ids };
-  });
+const observed = new Map<Element, string>();
+const visible = new Set<Element>();
+let observer: IntersectionObserver | undefined;
+
+function publish() {
+  const ids = new Set<string>();
+  for (const element of visible) {
+    const id = observed.get(element);
+    if (id) ids.add(id);
+  }
+  const previous = useVisibleReviews.getState().ids;
+  if (previous.size !== ids.size || [...ids].some(id => !previous.has(id)))
+    useVisibleReviews.setState({ ids });
 }
-export function useReviewCardRef(id: string) {
-  const observer = useRef<IntersectionObserver | null>(null);
-  return useCallback(
-    (element: HTMLElement | null) => {
-      observer.current?.disconnect();
-      if (!element) {
-        mark(id, false);
-        return;
+
+export function useReviewCardRef(id?: string) {
+  return useCallback((element: HTMLElement | null) => {
+    if (!element || !id || typeof IntersectionObserver === "undefined") return;
+    observer ??= new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting && observed.has(entry.target)) visible.add(entry.target);
+        else visible.delete(entry.target);
       }
-      observer.current = new IntersectionObserver(([entry]) =>
-        mark(id, entry.isIntersecting),
-      );
-      observer.current.observe(element);
-    },
-    [id],
-  );
+      publish();
+    });
+    observed.set(element, id);
+    observer.observe(element);
+    return () => {
+      observer?.unobserve(element);
+      observed.delete(element);
+      if (visible.delete(element)) publish();
+    };
+  }, [id]);
 }

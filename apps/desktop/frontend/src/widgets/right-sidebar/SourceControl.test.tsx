@@ -246,7 +246,7 @@ describe("SourceControl error handling and edge cases", () => {
     expect(screen.getByRole("button", { name: "Fetch" })).toBeTruthy();
   });
 
-  it("shows lock and auth errors without offering Fix with AI", async () => {
+  it("shows a lock summary and the index path without offering Fix with AI", async () => {
     const state = baseState();
     renderSourceControl(state);
 
@@ -271,7 +271,8 @@ describe("SourceControl error handling and edge cases", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Commit" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("index.lock");
+    expect((await screen.findByRole("alert")).textContent).toContain("Git index locked");
+    expect(screen.getByText(/index\.lock exists/).textContent).toContain("/tmp/repo/.git/index.lock");
     expect(screen.queryByRole("button", { name: /Fix with AI/ })).toBeNull();
   });
 

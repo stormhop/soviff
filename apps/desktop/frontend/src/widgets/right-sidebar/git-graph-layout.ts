@@ -40,6 +40,7 @@ export type SwimlaneNode = {
 
 export type GitGraphRowModel = {
   commit: GitGraphCommit;
+  visibleParents: string[];
   inputSwimlanes: SwimlaneNode[];
   outputSwimlanes: SwimlaneNode[];
   kind: "HEAD" | "node";
@@ -77,6 +78,7 @@ function resolveColor(
 export function buildGitGraphRows(
   commits: readonly GitGraphCommit[],
   headId: string,
+  filtered = false,
 ): { rows: GitGraphRowModel[]; maxLanes: number } {
   const byId = new Map<string, GitGraphCommit>();
   for (const commit of commits) {
@@ -88,7 +90,8 @@ export function buildGitGraphRows(
   const rows: GitGraphRowModel[] = [];
 
   for (const commit of commits) {
-    const firstParentId = commit.parentIds[0];
+    const visibleParents = filtered ? commit.parentIds.filter(id => byId.has(id)) : commit.parentIds;
+    const firstParentId = visibleParents[0];
     const kind: "HEAD" | "node" = commit.id === headId ? "HEAD" : "node";
     const inputSwimlanes = frontier.map((node) => ({ ...node }));
     const outputSwimlanes: SwimlaneNode[] = [];
@@ -108,8 +111,8 @@ export function buildGitGraphRows(
       outputSwimlanes.push({ ...node });
     }
 
-    for (let i = firstParentAdded ? 1 : 0; i < commit.parentIds.length; i += 1) {
-      const parentId = commit.parentIds[i];
+    for (let i = firstParentAdded ? 1 : 0; i < visibleParents.length; i += 1) {
+      const parentId = visibleParents[i];
       let color =
         i === 0
           ? labelColor(commit)
@@ -128,7 +131,7 @@ export function buildGitGraphRows(
     const circleIndex = inputIndex !== -1 ? inputIndex : inputSwimlanes.length;
     const circleColor = resolveColor(
       commit.id,
-      commit.parentIds.length > 0,
+      visibleParents.length > 0,
       inputSwimlanes,
       outputSwimlanes,
     );
@@ -136,6 +139,7 @@ export function buildGitGraphRows(
     frontier = outputSwimlanes;
     rows.push({
       commit,
+      visibleParents,
       inputSwimlanes,
       outputSwimlanes,
       kind,

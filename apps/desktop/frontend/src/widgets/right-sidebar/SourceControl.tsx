@@ -1,18 +1,21 @@
 import { currentLanguage } from "../../shared/i18n/language";
-import { msg as translate } from "../../shared/i18n/use-translate";
-import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
+import { msg as translate, t } from "../../shared/i18n/use-translate";
+import { RefreshButton, RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { useFileIntent } from "./useFileIntent";
 import { Button } from "../../shared/ui/button";
 import { HoverCard, HoverCardTrigger, HoverCardContent } from "../../shared/ui/hover-card";
 import { FileListing } from "./FileListing";
+import { useCombinedNavigation } from "../diff/combined-navigation";
 import { ChangedFileMenu } from "./ChangedFileMenu";
+import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { osPlatform } from "../../app/platform";
 import { useTabsStore } from "../../entities/workspace-layout/model/tabs-store";
 import { Popover, PopoverTrigger, PopoverContent } from "../../shared/ui/popover";
 import { usePanelMemory } from "./usePanelMemory";
+import { usePanelScroll } from "./usePanelScroll";
 import { SubmoduleRow } from "./SubmoduleRow";
 import { ChangeFileIcon } from "./ChangeFileIcon";
 import { ReviewNotesShelf, type WorkspaceNote } from "./ReviewNotesShelf";
@@ -30,6 +33,7 @@ import {
   Loader2,
   ExternalLink,
   File,
+  GitCompareArrows,
   GitGraph,
   GitBranch,
   Trash2,
@@ -68,19 +72,33 @@ import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "../../shared/ui/dropdown-menu";
 import { Hint } from "../../shared/ui/Hint";
 import { openSidebarTab } from "./tabs";
-import { fileDiffEntity, fileDiffHeaderSuffix } from "../diff/file-diff-entity";
+import { fileDiffEntity } from "../diff/file-diff-entity";
+
+function ViewAllChanges({ onClick }: { onClick: () => void }) {
+  const label = translate("View all");
+  return (
+    <Hint label={label}>
+      <Button variant="ghost" size="icon-xs" className="scm-view-all size-5" aria-label={label} onClick={onClick}>
+        <GitCompareArrows className="size-3.5" />
+        <span>{label}</span>
+      </Button>
+    </Hint>
+  );
+}
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error:\s*/, "");
 
 type ScmError = {
   summary: string;
+  reason?: string;
   detail?: string;
-  code?: string;
+  collapsible: boolean;
   hookFix?: boolean;
   pushRejected?: boolean;
   needsIdentity?: boolean;
@@ -112,28 +130,23 @@ function toScmError(e: unknown): ScmError {
   const lines = raw ? raw.split(/\r?\n/) : [];
   const syncPrefix = "Pulled changes, but push failed: ";
   const rawSummary = lines[0] || "";
-  const summary =
-    overrideSummary ??
-    (rawSummary
-      ? rawSummary.startsWith(syncPrefix)
-        ? `${translate("Pulled changes, but push failed")}: ${translate(rawSummary.slice(syncPrefix.length))}`
-        : translate(rawSummary)
-      : translate("Git operation failed"));
-  const detail = overrideSummary
-    ? raw || undefined
-    : lines.length > 1
-      ? lines.slice(1).join("\n").trim() || undefined
-      : undefined;
+  const reason = rawSummary.startsWith(syncPrefix)
+    ? translate("Pulled changes, but push failed") + ": " + translate(rawSummary.slice(syncPrefix.length))
+    : translate(rawSummary || "Git operation failed");
+  const commitError = code === "git_index_locked"
+    ? translate("Git index locked. Wait for the other Git operation to finish and retry.")
+    : code === "git_signing_failed"
+      ? translate("Git could not sign the commit. Check your signing key and try again.")
+      : code === "git_nothing_to_commit"
+        ? translate("Nothing to commit. Review the staged files.")
+        : undefined;
+  const summary = overrideSummary ?? commitError ?? reason;
+  const detail = (commitError ? lines : lines.slice(1)).join("\n").trim() || undefined;
+  const collapsible = !!code && (code.startsWith("git_remote_") || code === "git_push_auth" || code === "git_push_rejected");
   const needsIdentity = code === "git_identity_required";
   const pushRejected = code === "git_push_rejected";
-  const hookFix =
-    allowHookFix &&
-    (code === "git_hook_failed" ||
-      (!code &&
-        !/enter a commit message|changed\. refresh|already in progress|wait for the agent|resolve conflicts|stage at least one|cannot amend|closing/i.test(
-          raw,
-        )));
-  return { summary, detail, code, hookFix, pushRejected, needsIdentity };
+  const hookFix = allowHookFix && code === "git_hook_failed";
+  return { summary, reason: overrideSummary ? reason : undefined, detail, collapsible, hookFix, pushRejected, needsIdentity };
 }
 
 export function primaryAction(
@@ -170,7 +183,10 @@ export function SourceControl({
   const workspace = useWorkspacesStore((s) => s.byId[ws]);
   const project = useProjectsStore((s) => s.byId[workspace?.projectId ?? ""]);
   const review = workspace?.review;
+  const openReviewLabel = review?.provider === "GitLab" ? translate("Open MR") : translate("Open PR");
   const [showNotes, setShowNotes] = useState(false);
+  const [detailMode, setDetailMode] = usePanelMemory<string>("details", "all", "");
+  const detailed = detailMode === "expanded";
   const [basePicker, setBasePicker] = useState(false);
   const [baseQuery, setBaseQuery] = useState("");
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
@@ -181,8 +197,8 @@ export function SourceControl({
   const [filterOpen, setFilterOpen] = useState(false);
   const [filter, setFilter] = useState("");
   const filterButton = useRef<HTMLButtonElement>(null);
+  const branchMenuWidth = useWorkspaceStore((s) => Math.min(256, s.dockWidth - 24));
   const filterQuery = filter.trim().toLowerCase();
-  const matches = (file: GitFile) => file.path.toLowerCase().includes(filterQuery);
   function closeFileFilter(clear = false) {
     setFilterOpen(false);
     if (clear) setFilter("");
@@ -195,11 +211,13 @@ export function SourceControl({
       return false;
     }
   });
+  const navigation = useCombinedNavigation((state) => tree && activeTab ? state[activeTab.id] : undefined);
   const git = useGitStateQuery(repo),
     s = git.data,
     client = useQueryClient();
   const errorRef = useRef<HTMLDivElement>(null);
   const [msg, setMsg] = usePanelMemory<string>("draft", ws, "");
+  const draftRevision = useRef(0);
   const [busy, setBusy] = useState(""),
     [error, setError] = useState<ScmError | null>(null),
     [identityPending, setIdentityPending] = useState<
@@ -250,10 +268,12 @@ export function SourceControl({
   const upstreamBase = s?.upstreamRemote && s.upstreamBranch ? s.upstreamRemote + "/" + s.upstreamBranch : "";
   const base = pinnedBase || (prefs.sourceControlCompareAgainstUpstream && upstreamBase) || primaryBase;
   const baseSearch = baseQuery.trim().toLowerCase();
+  const showStats = detailed && !operation.data;
   const stats = useQuery({
-    queryKey: ["scm", ws, "stats", base, s?.head, s?.indexTree, s?.unstaged],
-    enabled: !!s,
-    queryFn: () => post<Record<string, { added: number; deleted: number }>>("numstat-breakdown", { base }),
+    queryKey: ["scm", ws, "stats", base, s?.head, s?.indexTree, showStats ? s?.unstaged : undefined],
+    enabled: !!s && showStats,
+    queryFn: ({ signal }) =>
+      api<Record<string, { added: number; deleted: number }>>("git/numstat-breakdown", { repo, workspaceId: ws, base }, signal),
   });
   const reviewNotes = useQuery({
     queryKey: ["workspace-review-notes", ws],
@@ -286,17 +306,43 @@ export function SourceControl({
     queryFn: ({ signal }) =>
       api<FileEntry[]>("diff/files", { workspaceId: ws, entityId: commitEntity }, signal),
   });
+  const { changes, stagedChanges, conflicts, isConflict } = useMemo(() => {
+    const isConflict = (file: GitFile) =>
+      file.status === "U" || Object.hasOwn(s?.conflictFiles ?? {}, file.path);
+    const conflicts = new Map<string, GitFile>();
+    const normal = (file: GitFile) => {
+      if (!isConflict(file)) return true;
+      conflicts.set(file.path, file);
+      return false;
+    };
+    const stagedChanges = s?.staged.filter(normal) ?? [];
+    const changes = s?.unstaged.filter(normal) ?? [];
+    return { changes, stagedChanges, conflicts: [...conflicts.values()], isConflict };
+  }, [s]);
+  const filtered = useMemo(() => {
+    const select = (files: GitFile[] = []) => filterQuery
+      ? files.filter((file) => file.path.toLowerCase().includes(filterQuery))
+      : files;
+    return {
+      staged: select(stagedChanges),
+      conflicts: select(conflicts),
+      changes: select(changes),
+      branch: select(branchFiles.data),
+      commit: select(commitFiles.data),
+    };
+  }, [filterQuery, changes, stagedChanges, conflicts, branchFiles.data, commitFiles.data]);
   const branchRefresh = useRefresh(refresh);
-  if (!s)
+  usePanelScroll(scrollElement, filterQuery ? "" : "git:" + ws + ":" + (commitEntity || scope.kind) + (tree ? ":tree" : ":list"), !!s);
+  if (!s || git.error)
     return git.error ? (
       <div className="rs-banner error">
         <span role="alert" className="rs-error-summary">
-          {message(git.error)}
+          {translate(message(git.error))}
         </span>
         <div className="rs-line">
-          <button type="button" className="rs-btn" onClick={() => void git.refetch()}>
+          <RefreshButton variant="ghost" size="xs" className="rs-btn" pending={git.isFetching} onRefresh={() => git.refetch()}>
             {translate("Retry")}
-          </button>
+          </RefreshButton>
         </div>
       </div>
     ) : (
@@ -341,16 +387,6 @@ export function SourceControl({
     Pull: null,
   }[primary];
   const rebasing = operation.data === "rebase";
-  const isConflict = (file: GitFile) =>
-    file.status === "U" || Object.hasOwn(state.conflictFiles ?? {}, file.path);
-  const conflicts = [
-    ...new Map(
-      [...state.staged, ...state.unstaged].filter(isConflict).map((file) => [file.path, file]),
-    ).values(),
-  ];
-  const stagedChanges = state.staged.filter((file) => !isConflict(file));
-  const changes = state.unstaged.filter((file) => !isConflict(file));
-
   async function refresh() {
     invalidateRepoQueries(repo);
     await client.invalidateQueries({ queryKey: ["scm", ws] });
@@ -416,6 +452,7 @@ export function SourceControl({
       fail(conflicts.length ? translate("Resolve conflicts before committing") : translate("Stage at least one file to commit"));
       return;
     }
+    const submittedRevision = draftRevision.current;
     const pushingAfter =
       kind === "Commit & Push" ||
       (kind === "Commit" && prefs.pushAfter && state.remotes.length > 0 && Boolean(state.branch));
@@ -433,7 +470,7 @@ export function SourceControl({
             },
           );
           committedHead = committed?.head ?? "";
-          setMsg("");
+          if (submittedRevision === draftRevision.current) setMsg("");
           setIdentityPending(null);
           setAuthorName("");
           setAuthorEmail("");
@@ -547,7 +584,11 @@ export function SourceControl({
       case "Continue":
         return run(a, () => post("operation/continue", { action: operation.data }));
       case "Generate with AI":
-        return run(a, async () => setMsg(await post<string>("agent-action", { action: "generate" })));
+        return run(a, async () => {
+          const revision = draftRevision.current;
+          const generated = await post<string>("agent-action", { action: "generate" });
+          if (revision === draftRevision.current) setMsg(generated);
+        });
       case "Resolve":
       case "Fix with AI": {
         const hookErrorText = [error?.summary, error?.detail].filter(Boolean).join("\n");
@@ -629,37 +670,31 @@ export function SourceControl({
   );
   const churn = totals.added + totals.deleted;
   const share = (k: string) => percent((breakdown[k]?.added ?? 0) + (breakdown[k]?.deleted ?? 0), churn);
-  const disabledPrimary =
-    !!busy ||
-    (primary === "Commit" && (!msg.trim() || !!conflicts.length)) ||
-    (["Push", "Publish Branch"].includes(primary) && (!state.remotes.length || !state.branch || !state.head)) ||
-    (primary === "Push" && !state.ahead && !state.rewriteLease) ||
-    (["Pull", "Sync"].includes(primary) && (!state.branch || !state.upstreamBranch));
-  const disabledPrimaryReason = busy
-    ? undefined
-    : primary === "Commit" && conflicts.length
-      ? translate("Resolve conflicts before committing")
-      : primary === "Commit" && !msg.trim()
-        ? translate("Enter a commit message")
-        : primary === "Publish Branch" && !state.remotes.length
-          ? translate("Add a Git remote before publishing")
-          : primary === "Publish Branch" && !state.branch
-            ? translate("Check out a branch before publishing")
-            : primary === "Publish Branch" && !state.head
-              ? translate("Create a commit before publishing")
-              : primary === "Push" && !state.remotes.length
-                ? translate("Add a Git remote before pushing")
-                : primary === "Push" && !state.branch
-                  ? translate("Check out a branch before pushing")
-                  : primary === "Push" && !state.head
-                    ? translate("Create a commit before pushing")
-              : primary === "Push" && !state.ahead && !state.rewriteLease
-                ? translate("No local commits to push")
-                : ["Pull", "Sync"].includes(primary) && !state.branch
-                  ? translate("Check out a branch before pulling")
-                  : ["Pull", "Sync"].includes(primary) && !state.upstreamBranch
-                    ? translate("No upstream branch configured")
-                    : undefined;
+  function primaryHint() {
+    if (busy) return;
+    if (primary === "Stage Files" && filterQuery) return translate("Clear the file filter to stage all files");
+    if (primary === "Commit") {
+      if (conflicts.length) return translate("Resolve conflicts before committing");
+      if (!msg.trim()) return translate("Enter a commit message");
+    }
+    if (primary === "Publish Branch") {
+      if (!state.remotes.length) return translate("Add a Git remote before publishing");
+      if (!state.branch) return translate("Check out a branch before publishing");
+      if (!state.head) return translate("Create a commit before publishing");
+    }
+    if (primary === "Push") {
+      if (!state.remotes.length) return translate("Add a Git remote before pushing");
+      if (!state.branch) return translate("Check out a branch before pushing");
+      if (!state.head) return translate("Create a commit before pushing");
+      if (!state.ahead && !state.rewriteLease) return translate("No local commits to push");
+    }
+    if (primary === "Pull" || primary === "Sync") {
+      if (!state.branch) return translate("Check out a branch before pulling");
+      if (!state.upstreamBranch) return translate("No upstream branch configured");
+    }
+  }
+  const disabledPrimaryReason = primaryHint();
+  const disabledPrimary = !!busy || !!disabledPrimaryReason;
   const uncommittedFiles = new Set([...state.staged, ...state.unstaged].map((f) => f.path)).size;
   const allFiles = new Set(
     [...state.staged, ...state.unstaged, ...(branchEntity ? (branchFiles.data ?? []) : [])].map(
@@ -674,6 +709,13 @@ export function SourceControl({
         : commitFiles.data?.length;
   const showComposer =
     scope.kind !== "all" || !history.data || !!allFiles || (branchEntity && !branchFiles.data);
+  const showScopes = detailed || filterOpen || scope.kind !== "all";
+  function toggleTree() {
+    setTree(!tree);
+    try {
+      localStorage.setItem("soviff.scm.tree", String(!tree));
+    } catch {}
+  }
   const groups = (
     prefs.sourceControlGroupOrder === "staged-first"
       ? ["Conflicts", "Staged Changes", "Changes"]
@@ -689,6 +731,7 @@ export function SourceControl({
           ws={ws}
           repo={repo}
           file={f}
+          tree={tree}
           staged={staged}
           busy={!!busy}
           onStage={() => void run("Update submodule", () => changePaths([f], staged))}
@@ -700,7 +743,10 @@ export function SourceControl({
     const name = slash < 0 ? f.path : f.path.slice(slash + 1);
     const dir = slash < 0 ? "" : f.path.slice(0, slash);
     const fileId = fileDiffEntity(entity, f.path);
+    const combined = navigation && (activeTab?.entityId === entity ||
+      (activeTab?.entityId === "diff:working" && staged !== undefined)) ? navigation : undefined;
     const current =
+      combined?.path === f.path ||
       activeTab?.entityId === fileId ||
       (activeTab?.contentType === "editor" &&
         activeTab.entityId === f.path &&
@@ -708,13 +754,15 @@ export function SourceControl({
     const open = (preview: boolean, event?: MouseEvent) => {
       const split =
         !!event && (event.altKey || event.shiftKey || (osPlatform === "mac" ? event.metaKey : event.ctrlKey));
-      void openSidebarTab(ws, "diff", fileId, name + " (" + fileDiffHeaderSuffix(entity) + ")", !split && preview, split, undefined, split).catch((e) =>
+      intent.cancel();
+      if (preview && !split && combined?.reveal(f.path)) return;
+      void openSidebarTab(ws, "diff", fileId, name, !split && preview, split, undefined, split).catch((e) =>
         fail(message(e)),
       );
     };
     const noteCount = noteCounts.get(f.path);
     const prepare = () => {
-      if (!f.binary && (f.added ?? 0) + (f.deleted ?? 0) < 3000) intent.prepare(f.path, entity, f.previousPath);
+      if (!combined && !f.binary && (f.added ?? 0) + (f.deleted ?? 0) < 3000) intent.prepare(f.path, entity, f.previousPath);
     };
     const conflict = staged === false ? state.conflictFiles?.[f.path] : undefined;
     const resolvesDeletion = conflict?.missing || conflict?.kind === "UD" || conflict?.kind === "DU";
@@ -767,8 +815,8 @@ export function SourceControl({
               open(false);
           }}
         >
-          <ChangeFileIcon path={f.path} status={f.status} />
-          <button className="rs-path" aria-label={f.path}>
+          <ChangeFileIcon path={f.path} status={f.status} tree={tree} />
+          <button className="rs-path" aria-label={f.path} aria-current={current ? "location" : undefined}>
             {name}
             {!tree && dir && <span className="rs-dir">{dir}</span>}
           </button>
@@ -883,9 +931,117 @@ export function SourceControl({
     );
   };
 
+  const branchPicker = (
+    <Popover
+      open={picker}
+      onOpenChange={(open) => {
+        pick(open);
+        branchName("");
+      }}
+    >
+      <PopoverTrigger asChild>
+        <button
+          className="scm-branch"
+          aria-label={translate("Switch branch: ") + (state.branch || translate("Detached HEAD"))}
+        >
+          <GitBranch />
+          <span>{state.branch || translate("Detached HEAD")}</span>
+          <ChevronDown />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" collisionPadding={8} tone="menu" className="scm-branches p-0" style={{ width: branchMenuWidth }}>
+        <Command density="menu" shouldFilter={false}>
+          <CommandInput
+            variant="menu"
+            iconClassName="block size-3.5 mr-1.5"
+            aria-label={translate("Branch name")}
+            placeholder={translate("Search branches")}
+            value={branch}
+            onValueChange={branchName}
+          />
+          <CommandList className="max-h-60 p-1">
+            {branches.data
+              ?.filter((b) => b.toLowerCase().includes(branch.trim().toLowerCase()))
+              .map((b) => (
+                <CommandItem
+                  key={b}
+                  value={b}
+                  disabled={!!busy}
+                  onSelect={() => {
+                    if (b === state.branch) pick(false);
+                    else void checkout(b, false);
+                  }}
+                >
+                  <GitBranch className="size-3.5" />
+                  <span className="truncate">{b}</span>
+                  {b === state.branch && <Check className="ml-auto size-3.5" />}
+                </CommandItem>
+              ))}
+            {branches.data && branch.trim() && !branches.data.includes(branch.trim()) && (
+              <CommandItem
+                value={"create:" + branch.trim()}
+                disabled={!!busy}
+                onSelect={() => void checkout(branch.trim(), true)}
+              >
+                <Plus className="size-3.5" /><span className="truncate">{translate("Create branch ")}{branch.trim()}</span>
+              </CommandItem>
+            )}
+            {branches.error && (
+              <div className="p-2 text-xs text-destructive" role="alert">
+                {message(branches.error)}{" "}
+                <RefreshButton variant="ghost" size="xs" className="underline" pending={branches.isFetching} onRefresh={() => branches.refetch()}>
+                  {translate("Retry")}
+                </RefreshButton>
+              </div>
+            )}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
+  const scopeBar = (
+    <ChangeScopeBar
+      compact={!showScopes}
+      base={base}
+      changeBase={openBasePicker}
+      scope={scope}
+      onScopeChange={setScope}
+      count={scopeFiles}
+      countTitle={scopeFiles !== undefined ? fileCount(scopeFiles) : undefined}
+      allDetail={allScopeDetail(allFiles, history.data?.ahead ?? 0)}
+      uncommittedDetail={uncommittedScopeDetail(uncommittedFiles)}
+      history={history.data}
+      historyError={history.error ? message(history.error) : undefined}
+      onOpenGitGraph={() => void openSidebarTab(ws, "git-graph", "graph", "Git Graph")}
+      onRetry={() => void history.refetch()}
+      filterRow={
+        filterOpen && (
+          <div className="scm-filter flex min-w-0 flex-1 items-center gap-1.5">
+            <Search className="size-3.5 text-muted-foreground" />
+            <input
+              autoFocus
+              aria-label={translate("Filter files")}
+              placeholder={translate("Filter files…")}
+              className="h-6 min-w-0 flex-1 outline-none"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") closeFileFilter();
+              }}
+            />
+            <button aria-label={translate("Clear file filter")} onClick={() => closeFileFilter(true)}>
+              <X size={12} />
+            </button>
+          </div>
+        )
+      }
+    />
+  );
   return (
     <div
       className="scm-panel"
+      data-detailed={detailed || undefined}
+      data-tree={tree || undefined}
       onKeyDown={(e) => {
         if (
           scope.kind !== "commit" &&
@@ -901,84 +1057,99 @@ export function SourceControl({
         }
       }}
     >
-      {!operation.data && (
+      <header className="explorer-toolbar">
+        {detailed ? <b>{translate("Source Control")}</b> : <>
+          <b className="scm-caption">{translate("Git")}</b>
+          {!operation.data && branchPicker}
+          <span className="grow" />
+          {!showScopes && scopeBar}
+        </>}
+        {detailed && (
+          <button type="button" aria-label={translate("Open Git Graph")} onClick={() => void openSidebarTab(ws, "git-graph", "graph", "Git Graph")}><GitGraph /></button>
+        )}
+        <Hint label={translate("Refresh branch compare")}>
+          <button type="button" aria-label={translate("Refresh branch compare")} aria-busy={branchRefresh.refreshing} disabled={branchRefresh.refreshing} onClick={() => void branchRefresh.refresh()}><RefreshIcon busy={branchRefresh.refreshing} /></button>
+        </Hint>
+        <Hint label={translate("Filter files by name")}>
+          <button
+            type="button"
+            ref={filterButton}
+            aria-label={filterQuery ? translate("Filter: ") + filter : translate("Filter files by name")}
+            data-filtered={filterQuery ? true : undefined}
+            aria-expanded={filterOpen}
+            onClick={() => filterOpen ? closeFileFilter(true) : setFilterOpen(true)}
+          >
+            <Search />
+          </button>
+        </Hint>
+        <Hint label={tree ? translate("View as list") : translate("View as tree")}>
+          <button
+            type="button"
+            aria-label={tree ? translate("View as list") : translate("View as tree")}
+            onClick={toggleTree}
+          >
+            {tree ? <List /> : <ListTree />}
+          </button>
+        </Hint>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={translate("More source control actions")}
+            >
+              <MoreHorizontal />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" density="compact" className="scm-menu" onCloseAutoFocus={(event) => {
+            if (filterOpen) event.preventDefault();
+          }}>
+            <DropdownMenuCheckboxItem checked={detailed} onCheckedChange={v => setDetailMode(v ? "expanded" : "")}>
+              {translate("Git details")}
+            </DropdownMenuCheckboxItem>
+            {!detailed && <>
+              <DropdownMenuItem onSelect={() => void openSidebarTab(ws, "git-graph", "graph", "Git Graph")}>
+                <GitGraph />{translate("Open Git Graph")}
+              </DropdownMenuItem>
+            </>}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={openBasePicker}>
+              <Settings2 />{translate("Change Base Ref…")}</DropdownMenuItem>
+            {!!reviewNotes.data?.length && (
+              <DropdownMenuItem onSelect={() => setShowNotes(true)}>{translate("Notes (")}{reviewNotes.data.length})
+              </DropdownMenuItem>
+            )}
+            {workspace?.parentId && (
+              <DropdownMenuItem
+                onSelect={() =>
+                  void run("Remove from parent", () => api("workspace/detach-parent", { id: ws }))
+                }
+              >
+                {translate("Remove from parent")}
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </header>
+      {showStats && (
         <div
           className="scm-header"
           role="group"
           aria-label={(state.branch || translate("Detached HEAD")) + " → " + base}
         >
           <div className="scm-head-row">
-            <Popover
-              open={picker}
-              onOpenChange={(open) => {
-                pick(open);
-                branchName("");
-              }}
-            >
-              <PopoverTrigger asChild>
-                <button
-                  className="scm-branch"
-                  aria-label={translate("Switch branch: ") + (state.branch || translate("Detached HEAD"))}
-                >
-                  <GitBranch />
-                  <span>{state.branch || translate("Detached HEAD")}</span>
-                  <ChevronDown />
-                </button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-80 p-0">
-                <Command shouldFilter={false}>
-                  <CommandInput
-                    aria-label={translate("Branch name")}
-                    placeholder={translate("Search branches")}
-                    value={branch}
-                    onValueChange={branchName}
-                  />
-                  <CommandList>
-                    {branches.data
-                      ?.filter((b) => b.toLowerCase().includes(branch.trim().toLowerCase()))
-                      .map((b) => (
-                        <CommandItem
-                          key={b}
-                          value={b}
-                          disabled={!!busy}
-                          onSelect={() => {
-                            if (b === state.branch) pick(false);
-                            else void checkout(b, false);
-                          }}
-                        >
-                          <GitBranch />
-                          {b}
-                          {b === state.branch && <Check className="ml-auto" />}
-                        </CommandItem>
-                      ))}
-                    {branches.data && branch.trim() && !branches.data.includes(branch.trim()) && (
-                      <CommandItem
-                        value={"create:" + branch.trim()}
-                        disabled={!!busy}
-                        onSelect={() => void checkout(branch.trim(), true)}
-                      >
-                        <Plus />{translate("Create branch ")}{branch.trim()}
-                      </CommandItem>
-                    )}
-                    {branches.error && (
-                      <div className="p-2 text-xs text-destructive" role="alert">
-                        {message(branches.error)}{" "}
-                        <button type="button" className="underline" onClick={() => void branches.refetch()}>
-                          {translate("Retry")}
-                        </button>
-                      </div>
-                    )}
-                  </CommandList>
-                </Command>
-              </PopoverContent>
-            </Popover>
+            {branchPicker}
+            <button className="scm-base" onClick={openBasePicker} aria-label={translate("Compare to ") + base}>
+              <span>{base}</span><ChevronDown />
+            </button>
+          </div>
+          <div className="scm-status-line">
             {review ? (
               <div className="rs-line">
                 <span
                   className={"rs-chip " + (review.state === "merged" ? "" : review.isDraft ? "" : "green")}
                 >
                   {(review.provider === "GitLab" ? "!" : "#") + review.number}{" "}
-                  {review.isDraft ? translate("Draft") : translate(review.state.charAt(0).toUpperCase() + review.state.slice(1))}
+                  {review.isDraft ? translate("Draft") : t("review.state." + review.state.toLowerCase(), review.state.charAt(0).toUpperCase() + review.state.slice(1))}
                 </span>
                 <span className="grow rs-dim">
                   {review.checks.passed + review.checks.failed + review.checks.pending > 0
@@ -989,10 +1160,10 @@ export function SourceControl({
                     : ""}
                 </span>
                 {review.url && (
-                  <Hint label={translate("Open pull request")}>
+                  <Hint label={openReviewLabel}>
                     <a
                       className="rs-icon"
-                      aria-label={translate("Open pull request")}
+                      aria-label={openReviewLabel}
                       href={review.url}
                       target="_blank"
                       rel="noreferrer"
@@ -1004,13 +1175,11 @@ export function SourceControl({
               </div>
             ) : (
               createReview && (
-                <Button size="xs" className="h-6 shrink-0 px-2 text-[11px]" onClick={createReview}>
+                <Button size="xs" className="h-6 shrink-0 px-2 text-2xs" onClick={createReview}>
                   {createLabel ? translate(createLabel) : undefined}
                 </Button>
               )
             )}
-          </div>
-          <div className="scm-status-line">
             {!!history.data?.ahead && (
               <Hint label={history.data.ahead + translate(" commits ahead of ") + base}>
                 <span tabIndex={0} aria-label={translate("Ahead of ") + base}>
@@ -1060,138 +1229,14 @@ export function SourceControl({
           onError={fail}
         />
       )}
-      <div className="rs-scroll scm-scroll" ref={setScrollElement}>
+      <div className="rs-scroll scm-scroll scrollbar-sleek" ref={setScrollElement}>
+        {showScopes && <div className="scm-scope-sticky">
+          {scopeBar}
+        </div>}
         {!showComposer && !filterQuery && (
           <div className="px-4 py-6">
             <div className="text-sm font-medium">{translate("No changes")}</div>
             <div className="mt-1 text-xs text-muted-foreground">{translate("Nothing ahead of ")}{base.replace(/^origin\//, "")}
-            </div>
-          </div>
-        )}
-        {scope.kind !== "commit" && !operation.data && !conflicts.length && (
-          <div className="px-3 pb-2">
-            {showComposer && (
-              <div className="rs-msg">
-                <textarea
-                  className="mt-0.5 min-h-14 w-full resize-none appearance-none rounded-md border border-input bg-background px-2 py-1.5 pr-8 text-xs text-foreground shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring dark:bg-input/30"
-                  placeholder={translate("Message")}
-                  aria-label={translate("Commit message")}
-                  rows={Math.min(12, Math.max(2, msg.split("\n", 12).length))}
-                  value={msg}
-                  onChange={(e) => setMsg(e.target.value)}
-                />
-                <Hint label={translate("Generate commit message")}>
-                  <button
-                    className="absolute right-1.5 top-1.5 inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-accent"
-                    aria-label={translate("Generate commit message")}
-                    disabled={!!busy || !state.staged.length}
-                    onClick={() => void act("Generate with AI")}
-                  >
-                    <Sparkles />
-                  </button>
-                </Hint>
-              </div>
-            )}
-            <div className="mt-1 flex min-w-0 items-stretch">
-              <Hint label={disabledPrimaryReason}>
-                <span className="flex min-w-0 flex-1">
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    className="min-w-0 flex-1 rounded-r-none px-3 text-[11px]"
-                    disabled={disabledPrimary}
-                    onClick={() => void act(primary)}
-                  >
-                    {busy === primary ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      PrimaryIcon && <PrimaryIcon className="size-3.5" />
-                    )}
-                    <span className="truncate">{busy && busy === primary ? translate(primary) + "…" : translate(primary)}</span>
-                  </Button>
-                </span>
-              </Hint>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    className="shrink-0 rounded-l-none border-l border-border px-1.5"
-                    aria-label={translate("More Git actions")}
-                    disabled={!!busy}
-                  >
-                    <ChevronDown />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    disabled={!msg.trim() || !state.staged.length || !!conflicts.length}
-                    onSelect={() => void act("Commit")}
-                  >
-                    {translate("Commit")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={
-                      !msg.trim() || !state.staged.length || !!conflicts.length || !state.remotes.length || !state.branch
-                    }
-                    onSelect={() => void act("Commit & Push")}
-                  >
-                    {translate("Commit & Push")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={
-                      !state.upstreamBranch || !msg.trim() || !state.staged.length || !!conflicts.length || !state.branch
-                    }
-                    onSelect={() => void act("Commit & Sync")}
-                  >
-                    {translate("Commit & Sync")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem disabled={!state.head} onSelect={() => void act("Amend")}>{translate("Amend Last Commit")}</DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    disabled={!state.remotes.length || !state.upstreamBranch || !state.branch || !state.head}
-                    onSelect={() => void act("Push")}
-                  >
-                    {translate("Push")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem disabled={!state.upstreamBranch || !state.branch} onSelect={() => void act("Pull")}>{translate("Pull")}</DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={!state.upstreamBranch || !state.branch}
-                    onSelect={() => void act("Fast-forward")}
-                  >
-                    {translate("Fast-forward only")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem disabled={!state.remotes.length} onSelect={() => void act("Fetch")}>{translate("Fetch")}</DropdownMenuItem>
-                  <DropdownMenuItem
-                    disabled={
-                      !comparisonRemote ||
-                      !state.branch ||
-                      !!operation.data ||
-                      !!(state.unstaged.length || state.staged.length)
-                    }
-                    onSelect={() => void act("Rebase")}
-                  >{translate("Rebase onto ")}{base}…
-                  </DropdownMenuItem>
-                  <DropdownMenuItem disabled={!state.upstreamBranch || !state.branch} onSelect={() => void act("Sync")}>{translate("Sync")}</DropdownMenuItem>
-                  {!state.upstreamBranch && (
-                    <DropdownMenuItem
-                      disabled={!state.remotes.length || !state.branch || !state.head}
-                      onSelect={() => void act("Publish Branch")}
-                    >
-                      {translate("Publish Branch")}
-                    </DropdownMenuItem>
-                  )}
-                  {state.rewriteLease && (
-                    <DropdownMenuItem onSelect={() => void act("Force push with lease")}>{translate("Force Push with Lease")}</DropdownMenuItem>
-                  )}
-                  {createReview && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={createReview}>{createLabel ? translate(createLabel) : undefined}</DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
             </div>
           </div>
         )}
@@ -1283,7 +1328,15 @@ export function SourceControl({
                 <X />
               </button>
             </div>
-            {error.detail && <pre className="rs-error-detail scrollbar-sleek">{error.detail}</pre>}
+            {error.reason && <span className="rs-error-reason">{error.reason}</span>}
+            {error.detail && (error.collapsible ? (
+              <details className="rs-error-output">
+                <summary>{translate("Git output")}</summary>
+                <pre className="rs-error-detail scrollbar-sleek">{error.detail}</pre>
+              </details>
+            ) : (
+              <pre className="rs-error-detail scrollbar-sleek">{error.detail}</pre>
+            ))}
             {error.needsIdentity && (
               <form
                 className="rs-identity-form"
@@ -1420,9 +1473,9 @@ export function SourceControl({
                     {message(choices.error)}
                   </span>
                   <div className="rs-line">
-                    <button type="button" className="rs-btn" onClick={() => void choices.refetch()}>
+                    <RefreshButton variant="ghost" size="xs" className="rs-btn" pending={choices.isFetching} onRefresh={() => choices.refetch()}>
                       {translate("Retry")}
-                    </button>
+                    </RefreshButton>
                   </div>
                 </div>
               )}
@@ -1434,117 +1487,6 @@ export function SourceControl({
             </DialogContent>
           </Dialog>
         )}
-        <div className="scm-scope-sticky">
-          <ChangeScopeBar
-            base={base}
-            changeBase={openBasePicker}
-            scope={scope}
-            onScopeChange={setScope}
-            count={scopeFiles}
-            countTitle={scopeFiles !== undefined ? fileCount(scopeFiles) : undefined}
-            allDetail={allScopeDetail(allFiles, history.data?.ahead ?? 0)}
-            uncommittedDetail={uncommittedScopeDetail(uncommittedFiles)}
-            history={history.data}
-            historyError={history.error ? message(history.error) : undefined}
-            onOpenGitGraph={() => void openSidebarTab(ws, "git-graph", "graph", "Git Graph")}
-            onRetry={() => void history.refetch()}
-            filterRow={
-              filterOpen && (
-                <div className="scm-filter flex min-w-0 flex-1 items-center gap-1.5">
-                  <Search className="size-3.5 text-muted-foreground" />
-                  <input
-                    autoFocus
-                    aria-label={translate("Filter files")}
-                    placeholder={translate("Filter files…")}
-                    className="h-6 min-w-0 flex-1 outline-none"
-                    value={filter}
-                    onChange={(event) => setFilter(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") closeFileFilter();
-                    }}
-                  />
-                  <button aria-label={translate("Clear file filter")} onClick={() => closeFileFilter(true)}>
-                    <X size={12} />
-                  </button>
-                </div>
-              )
-            }
-            actions={
-              <>
-                <Hint label={translate("Filter files by name")}>
-                  <Button
-                    ref={filterButton}
-                    variant="ghost"
-                    size="icon-xs"
-                    className="size-5"
-                    aria-label={filterQuery ? translate("Filter: ") + filter : translate("Filter files by name")}
-                    data-filtered={filterQuery ? true : undefined}
-                    aria-expanded={filterOpen}
-                    onClick={() => {
-                      setFilterOpen(true);
-                    }}
-                  >
-                    <Search className="size-3.5" />
-                  </Button>
-                </Hint>
-                <Hint label={tree ? translate("View as list") : translate("View as tree")}>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    className="size-5"
-                    aria-label={tree ? translate("View as list") : translate("View as tree")}
-                    onClick={() => {
-                      setTree(!tree);
-                      try {
-                        localStorage.setItem("soviff.scm.tree", String(!tree));
-                      } catch {}
-                    }}
-                  >
-                    {tree ? <List className="size-3.5" /> : <ListTree className="size-3.5" />}
-                  </Button>
-                </Hint>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      className="size-5"
-                      aria-label={translate("More source control actions")}
-                    >
-                      <MoreHorizontal className="size-3.5" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem
-                      onSelect={() => void openSidebarTab(ws, "git-graph", "graph", "Git Graph")}
-                    >
-                      <GitGraph />{translate("Graph")}</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={openBasePicker}>
-                      <Settings2 />{translate("Change Base Ref…")}</DropdownMenuItem>
-                    <DropdownMenuItem aria-busy={branchRefresh.refreshing} disabled={branchRefresh.refreshing} onSelect={(event) => {
-                      event.preventDefault();
-                      void branchRefresh.refresh();
-                    }}>
-                      <RefreshIcon busy={branchRefresh.refreshing} />{translate("Refresh branch compare")}</DropdownMenuItem>
-                    {!!reviewNotes.data?.length && (
-                      <DropdownMenuItem onSelect={() => setShowNotes(true)}>{translate("Notes (")}{reviewNotes.data.length})
-                      </DropdownMenuItem>
-                    )}
-                    {workspace?.parentId && (
-                      <DropdownMenuItem
-                        onSelect={() =>
-                          void run("Remove from parent", () => api("workspace/detach-parent", { id: ws }))
-                        }
-                      >
-                        {translate("Remove from parent")}
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </>
-            }
-          />
-        </div>
         {scope.kind === "all" && (history.error || branchFiles.error) && (
           <div className="rs-banner error">
             <span role="alert" className="rs-error-summary">
@@ -1566,15 +1508,10 @@ export function SourceControl({
         )}
         {filterQuery &&
           (scope.kind !== "commit" || commitFiles.data) &&
-          !(
-            scope.kind === "commit"
-              ? (commitFiles.data ?? [])
-              : [
-                  ...state.staged,
-                  ...state.unstaged,
-                  ...(scope.kind === "all" ? (branchFiles.data ?? []) : []),
-                ]
-          ).some(matches) && (
+          !(scope.kind === "commit"
+            ? filtered.commit.length
+            : filtered.staged.length || filtered.changes.length || filtered.conflicts.length ||
+              (scope.kind === "all" && filtered.branch.length)) && (
             <p className="px-3 py-2 text-xs text-muted-foreground" role="status">{translate("No matching files")}</p>
           )}
         {scope.kind === "commit" ? (
@@ -1583,16 +1520,11 @@ export function SourceControl({
               label={translate("Files")}
               count={commitFiles.data?.length ?? 0}
               actions={
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  className="h-5 px-1.5 text-xs"
+                <ViewAllChanges
                   onClick={() =>
                     void openSidebarTab(ws, "diff", commitEntity, "Commit " + scope.commit.id.slice(0, 7))
                   }
-                >
-                  {translate("View all")}
-                </Button>
+                />
               }
               collapsed={collapsed.includes("commit")}
               onToggle={() => toggleSection("commit")}
@@ -1604,9 +1536,9 @@ export function SourceControl({
                     {message(commitFiles.error)}
                   </span>
                   <div className="rs-line">
-                    <button type="button" className="rs-btn" onClick={() => void commitFiles.refetch()}>
+                    <RefreshButton variant="ghost" size="xs" className="rs-btn" pending={commitFiles.isFetching} onRefresh={() => commitFiles.refetch()}>
                       {translate("Retry")}
-                    </button>
+                    </RefreshButton>
                   </div>
                 </div>
               ) : !commitFiles.data ? (
@@ -1615,8 +1547,11 @@ export function SourceControl({
                 <p>{translate("No file changes in this commit")}</p>
               ) : (
                 <FileListing
+                  key={ws + ":" + commitEntity}
+                  scope={ws + ":" + commitEntity}
+                  filter={filterQuery}
                   scrollElement={scrollElement}
-                  files={commitFiles.data.filter(matches)}
+                  files={filtered.commit}
                   tree={tree}
                   renderFile={(f) => fileRow(f, commitEntity)}
                 />
@@ -1626,14 +1561,12 @@ export function SourceControl({
           <>
             {groups.map((group) => {
               const staged = group === "Staged Changes";
-              const files = (staged ? stagedChanges : group === "Conflicts" ? conflicts : changes).filter(
-                matches,
-              );
+              const files = staged ? filtered.staged : group === "Conflicts" ? filtered.conflicts : filtered.changes;
               if (!files.length) return null;
               return (
                 <section key={group} aria-label={translate(group)}>
                   <SectionHeader
-                    label={translate(group)}
+                    label={translate(staged && !showScopes ? "Staged" : group)}
                     count={files.length}
                     collapsed={collapsed.includes(group)}
                     onToggle={() => toggleSection(group)}
@@ -1674,22 +1607,16 @@ export function SourceControl({
                               size="icon-xs"
                               className="size-5"
                               aria-label={translate("Stage all")}
+                              data-index-action=""
                               disabled={!!busy || !!filterQuery}
                               onClick={() => void run("Stage all", () => changePaths(changes, false))}
                             >
                               <Plus className="size-3.5" />
                             </Button>
                           </Hint>
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            className="h-5 px-1.5 text-xs font-normal text-muted-foreground"
-                            onClick={() =>
-                              void openSidebarTab(ws, "diff", "diff:unstaged", "Unstaged changes")
-                            }
-                          >
-                            {translate("View all")}
-                          </Button>
+                          <ViewAllChanges
+                            onClick={() => void openSidebarTab(ws, "diff", "diff:unstaged", "Unstaged changes")}
+                          />
                         </>
                       ) : staged ? (
                         <>
@@ -1699,26 +1626,25 @@ export function SourceControl({
                               size="icon-xs"
                               className="size-5"
                               aria-label={translate("Unstage all")}
+                              data-index-action=""
                               disabled={!!busy || !!conflicts.length || !!filterQuery}
                               onClick={() => void act("Unstage all")}
                             >
                               <Minus className="size-3.5" />
                             </Button>
                           </Hint>
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            className="h-5 px-1.5"
+                          <ViewAllChanges
                             onClick={() => void openSidebarTab(ws, "diff", "diff:staged", "Staged changes")}
-                          >
-                            {translate("View all")}
-                          </Button>
+                          />
                         </>
                       ) : undefined
                     }
                   />
                   {!collapsed.includes(group) && (
                     <FileListing
+                      key={ws + ":" + group}
+                      scope={ws + ":" + group}
+                      filter={filterQuery}
                       scrollElement={scrollElement}
                       files={files}
                       tree={tree}
@@ -1751,22 +1677,20 @@ export function SourceControl({
                     fileCount(branchFiles.data!.length) + " changed vs " + base.replace(/^origin\//, "")
                   }
                   actions={
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="h-5 px-1.5 text-xs"
+                    <ViewAllChanges
                       onClick={() => void openSidebarTab(ws, "diff", branchEntity, "Branch changes")}
-                    >
-                      {translate("View all")}
-                    </Button>
+                    />
                   }
                   collapsed={collapsed.includes("branch")}
                   onToggle={() => toggleSection("branch")}
                 />
                 {!collapsed.includes("branch") && (
                   <FileListing
+                    key={ws + ":" + branchEntity}
+                    scope={ws + ":" + branchEntity}
+                    filter={filterQuery}
                     scrollElement={scrollElement}
-                    files={branchFiles.data!.filter(matches)}
+                    files={filtered.branch}
                     tree={tree}
                     renderFile={(f) => fileRow(f, branchEntity)}
                   />
@@ -1779,6 +1703,136 @@ export function SourceControl({
           </>
         )}
       </div>
+      {scope.kind !== "commit" && !operation.data && !conflicts.length && (
+        <div className="scm-composer">
+          {showComposer && (
+            <div className="rs-msg">
+              <textarea
+                className="min-h-11 w-full resize-none appearance-none rounded-md border border-input bg-card px-2 py-1.5 pr-8 text-xs text-foreground shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring"
+                placeholder={translate("Commit message")}
+                aria-label={translate("Commit message")}
+                rows={Math.min(12, Math.max(2, msg.split("\n", 12).length))}
+                value={msg}
+                onChange={(e) => {
+                  draftRevision.current++;
+                  setMsg(e.target.value);
+                }}
+              />
+              <Hint label={translate("Generate commit message")}>
+                <button
+                  className="absolute right-1.5 top-1.5 inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-accent"
+                  aria-label={translate("Generate commit message")}
+                  disabled={!!busy || !state.staged.length}
+                  onClick={() => void act("Generate with AI")}
+                >
+                  <Sparkles />
+                </button>
+              </Hint>
+            </div>
+          )}
+          <div className="scm-primary flex min-w-0 items-stretch">
+            <Hint label={disabledPrimaryReason}>
+              <span className="flex min-w-0 flex-1">
+                <Button
+                  variant="default"
+                  size="xs"
+                  className="min-w-0 flex-1 rounded-r-none px-3 text-2xs"
+                  disabled={disabledPrimary}
+                  onClick={() => void act(primary)}
+                >
+                  {busy === primary ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    PrimaryIcon && <PrimaryIcon className="size-3.5" />
+                  )}
+                  <span className="truncate">{busy && busy === primary ? translate(primary) + "…" : translate(primary)}</span>
+                </Button>
+              </span>
+            </Hint>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="default"
+                  size="xs"
+                  className="shrink-0 rounded-l-none border-l border-border px-1.5"
+                  aria-label={translate("More Git actions")}
+                  disabled={!!busy}
+                >
+                  <ChevronDown />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" density="compact" className="scm-menu">
+                <DropdownMenuItem
+                  disabled={!msg.trim() || !state.staged.length || !!conflicts.length}
+                  onSelect={() => void act("Commit")}
+                >
+                  {translate("Commit")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={
+                    !msg.trim() || !state.staged.length || !!conflicts.length || !state.remotes.length || !state.branch
+                  }
+                  onSelect={() => void act("Commit & Push")}
+                >
+                  {translate("Commit & Push")}
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={
+                    !state.upstreamBranch || !msg.trim() || !state.staged.length || !!conflicts.length || !state.branch
+                  }
+                  onSelect={() => void act("Commit & Sync")}
+                >
+                  {translate("Commit & Sync")}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={!state.head} onSelect={() => void act("Amend")}>{translate("Amend Last Commit")}</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  disabled={!state.remotes.length || !state.upstreamBranch || !state.branch || !state.head}
+                  onSelect={() => void act("Push")}
+                >
+                  {translate("Push")}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={!state.upstreamBranch || !state.branch} onSelect={() => void act("Pull")}>{translate("Pull")}</DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={!state.upstreamBranch || !state.branch}
+                  onSelect={() => void act("Fast-forward")}
+                >
+                  {translate("Fast-forward only")}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={!state.remotes.length} onSelect={() => void act("Fetch")}>{translate("Fetch")}</DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={
+                    !comparisonRemote ||
+                    !state.branch ||
+                    !!operation.data ||
+                    !!(state.unstaged.length || state.staged.length)
+                  }
+                  onSelect={() => void act("Rebase")}
+                >{translate("Rebase onto ")}{base}…
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={!state.upstreamBranch || !state.branch} onSelect={() => void act("Sync")}>{translate("Sync")}</DropdownMenuItem>
+                {!state.upstreamBranch && (
+                  <DropdownMenuItem
+                    disabled={!state.remotes.length || !state.branch || !state.head}
+                    onSelect={() => void act("Publish Branch")}
+                  >
+                    {translate("Publish Branch")}
+                  </DropdownMenuItem>
+                )}
+                {state.rewriteLease && (
+                  <DropdownMenuItem onSelect={() => void act("Force push with lease")}>{translate("Force Push with Lease")}</DropdownMenuItem>
+                )}
+                {createReview && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={createReview}>{createLabel ? translate(createLabel) : undefined}</DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

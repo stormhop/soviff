@@ -1,3 +1,4 @@
+import { RefreshButton } from "@/components/ui/refresh-icon";
 import { msg } from "../../shared/i18n/use-translate";
 import { openSidebarTab } from "../../widgets/right-sidebar/tabs";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
@@ -197,7 +198,9 @@ export function HostedLogin({ name,onLogin }: { name: "GitHub" | "GitLab";onLogi
         String(status.error ?? msg("Checking authentication…"))
       }
     >
-      <Button size="sm" variant="outline" onClick={() => void status.refetch()}>{msg("Check again")}</Button>
+      <RefreshButton size="sm" variant="outline" pending={status.isFetching} onRefresh={() => status.refetch()}>
+        {msg("Check again")}
+      </RefreshButton>
       {(workspace||onLogin) && status.data?.startsWith("Sign in") && (
         <Button size="sm" variant="outline" onClick={onLogin??(()=>void login())}>{msg("Sign in")}</Button>
       )}

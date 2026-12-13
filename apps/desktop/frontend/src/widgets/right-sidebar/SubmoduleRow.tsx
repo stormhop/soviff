@@ -1,3 +1,4 @@
+import { RefreshButton } from "@/components/ui/refresh-icon";
 import { msg } from "../../shared/i18n/use-translate";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,11 +10,13 @@ import { fileDiffEntity } from "../diff/file-diff-entity";
 import { ChangedFileMenu } from "./ChangedFileMenu";
 import { ChangeFileIcon } from "./ChangeFileIcon";
 import { openSidebarTab } from "./tabs";
+import { usePanelMemory } from "./usePanelMemory";
 
 export function SubmoduleRow({
   ws,
   repo,
   file,
+  tree,
   staged,
   busy,
   onStage,
@@ -23,16 +26,18 @@ export function SubmoduleRow({
   ws: string;
   repo: string;
   file: GitFile;
+  tree: boolean;
   staged: boolean;
   busy: boolean;
   onStage: () => void;
   onReveal: (path: string) => void;
   onError: (error: string) => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
   const [pending, setPending] = useState(false);
   const qc = useQueryClient();
   const area = staged ? "staged" : "unstaged";
+  const [saved, remember] = usePanelMemory<string>("submodule", ws + ":" + area + ":" + file.path, "");
+  const expanded = saved === "expanded";
   const parentScope = "diff:" + area;
   const nestedRepo = repo + "/" + file.path;
   const rows = useQuery({
@@ -72,11 +77,11 @@ export function SubmoduleRow({
           className="scm-folder-toggle"
           aria-label={file.path}
           aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
+          onClick={() => remember(expanded ? "" : "expanded")}
         >
           {expanded ? <ChevronDown /> : <ChevronRight />}
           <FolderGit2 />
-          <span>{file.path}</span>
+          <span>{tree ? file.path.slice(file.path.lastIndexOf("/") + 1) : file.path}</span>
         </button>
         <span className="rs-st">{file.status}</span>
         <span className="rs-actions">
@@ -96,8 +101,8 @@ export function SubmoduleRow({
       {expanded && (
         <div className="pl-3" aria-label={msg("Changes in ") + file.path} aria-busy={rows.isLoading}>
           {rows.error && (
-            <button className="rs-btn" onClick={() => void rows.refetch()}>
-              {rows.error.message}{msg(" · Retry")}</button>
+            <RefreshButton variant="ghost" size="xs" className="rs-btn" pending={rows.isFetching} onRefresh={() => rows.refetch()}>
+              {rows.error.message}{msg(" · Retry")}</RefreshButton>
           )}
           {rows.data?.length === 0 && <span className="rs-dim">{msg("No file changes in this submodule.")}</span>}
           {rows.data?.map((child) => {
@@ -126,7 +131,7 @@ export function SubmoduleRow({
                 onError={onError}
               >
                 <div className="rs-row scm-file" data-file={path}>
-                  <ChangeFileIcon path={child.path} status={child.status} />
+                  <ChangeFileIcon path={child.path} status={child.status} tree={tree} />
                   <button
                     className="rs-path"
                     aria-label={path}

@@ -1,16 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Check,
-  Columns3,
-  List,
-  ListFilter,
-  Loader2,
-  Plus,
-  Star,
-  Trash2,
-  X,
-} from "lucide-react";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, Columns3, List, ListFilter, Loader2, Plus, Star, Trash2, X } from "lucide-react";
 import { Button } from "../../../shared/ui/button";
 import {
   DropdownMenu,
@@ -59,20 +49,16 @@ import {
   RailPageScroll,
   RailPageSearchInput,
   RailPageToolbar,
-  RailPageViews,
 } from "../../rail-page/RailPage";
 import { JiraProjectPicker } from "./JiraProjectPicker";
 import { JiraIssueList, JiraIssueSortHeader } from "./JiraIssueList";
+import { TaskEmpty } from "../TaskEmpty";
+import { useAccountSwitch } from "../HostedAccounts";
+import { useJiraMove } from "./JiraMove";
 import { JiraIssueBoard } from "./JiraIssueBoard";
 import { JiraIssueWorkspace } from "./JiraIssueWorkspace";
 import { JiraCreateIssueDialog } from "./JiraCreateIssueDialog";
-import type {
-  JiraIssue,
-  JiraIssueFilter,
-  JiraSortColumn,
-  JiraSortDirection,
-  JiraViewMode,
-} from "./types";
+import type { JiraIssue, JiraIssueFilter, JiraSortColumn, JiraSortDirection, JiraViewMode } from "./types";
 
 type JiraTabFilter = JiraIssueFilter | "has-workspace";
 
@@ -86,13 +72,12 @@ const JIRA_TABS: readonly { id: JiraTabFilter; label: string }[] = [
 
 interface JiraTasksViewProps {
   headerScope?: React.ReactNode;
+  activeSite?: string;
 }
 
 function startWorkspaceFromJiraIssue(issue: JiraIssue) {
   const branch =
-    getReviewPreferences().jiraCasing === "uppercase"
-      ? issue.key.toUpperCase()
-      : issue.key.toLowerCase();
+    getReviewPreferences().jiraCasing === "uppercase" ? issue.key.toUpperCase() : issue.key.toLowerCase();
   const context = [`${issue.key}: ${issue.title}`, issue.description ?? ""]
     .filter(Boolean)
     .join("\n\n")
@@ -100,28 +85,42 @@ function startWorkspaceFromJiraIssue(issue: JiraIssue) {
   openNewWorkspace("", issue.url, branch, context);
 }
 
-export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
+export function JiraTasksView({ headerScope, activeSite = "" }: JiraTasksViewProps) {
   const queryClient = useQueryClient();
   const workspacesById = useWorkspacesStore((s) => s.byId);
+  const pageRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [siteId, setSiteId] = useState<string>("");
-  const [projectKey, setProjectKey] = useState<string>(() => loadSavedProjectKey());
-  const [tab, setTab] = useState<JiraTabFilter>("assigned");
+  const { change, busy } = useAccountSwitch();
+  const [chosen, setChosen] = useState<number>();
+  const [sprint, setSprint] = useState(0);
+  const [person, assign] = useState("");
+  const [blocked, block] = useState(false);
+  const [siteId, setSiteId] = useState<string>(activeSite);
+  const [projectKey, setProjectKey] = useState<string>(() => loadSavedProjectKey(activeSite));
+  const [tab, setTab] = useState<JiraTabFilter>(() => (loadSavedViewMode() === "board" ? "all" : "assigned"));
   const [favouriteFilterId, setFavouriteFilterId] = useState<string>("");
-  const [savedPresets, setSavedPresets] = useState<JiraSavedPreset[]>(() => loadSavedJiraPresets());
+  const [savedPresets, setSavedPresets] = useState<JiraSavedPreset[]>(() => loadSavedJiraPresets(activeSite));
   const [presetName, setPresetName] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
   const [currentSprint, setCurrentSprint] = useState(false);
   const [viewMode, setViewMode] = useState<JiraViewMode>(() => loadSavedViewMode());
-  const [visibleColumns, setVisibleColumns] = useState<Set<JiraListColumnId>>(() =>
-    loadJiraListColumnIds(),
-  );
+  const [visibleColumns, setVisibleColumns] = useState<Set<JiraListColumnId>>(() => loadJiraListColumnIds());
   const [sortColumn, setSortColumn] = useState<JiraSortColumn>("updated");
   const [sortDirection, setSortDirection] = useState<JiraSortDirection>("desc");
+  const [issueViewport, setIssueViewport] = useState<HTMLDivElement | null>(null);
   const [selectedIssue, setSelectedIssue] = useState<JiraIssue | null>(null);
+  const previewTrigger = useRef<HTMLElement | null>(null);
+  function openPreview(issue: JiraIssue) {
+    previewTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSelectedIssue(issue);
+  }
+  function closePreview() {
+    setSelectedIssue(null);
+    previewTrigger.current?.focus({ preventScroll: true });
+  }
   const [createOpen, setCreateOpen] = useState(false);
   const [favouritesOpen, setFavouritesOpen] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
@@ -134,7 +133,13 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f") {
-        if (createOpen || selectedIssue) return;
+        if (
+          createOpen ||
+          selectedIssue ||
+          !searchInputRef.current ||
+          document.querySelector('[role="dialog"]')
+        )
+          return;
         e.preventDefault();
         searchInputRef.current?.focus();
         searchInputRef.current?.select();
@@ -166,11 +171,21 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
     queryFn: ({ signal }) => jiraApi.listProjects(siteId || undefined, signal),
   });
 
-  const projects = projectsQuery.data ?? [];
+  const projects = useMemo(
+    () =>
+      (projectsQuery.data ?? []).map((p) => {
+        if (siteId !== "all") return p;
+        const site = sites.find((s) => s.id === p.siteId);
+        return { ...p, siteName: [site?.displayName || p.siteName, site?.email].filter(Boolean).join(" · ") };
+      }),
+    [projectsQuery.data, siteId, sites],
+  );
+  const filterProjects =
+    siteId === "all" ? Array.from(new Map(projects.map((p) => [p.key, p])).values()) : projects;
 
   const favouriteFiltersQuery = useQuery({
     queryKey: ["jira-favourite-filters", siteId],
-    enabled: connected,
+    enabled: connected && siteId !== "all",
     staleTime: 120_000,
     queryFn: ({ signal }) => jiraApi.listFavouriteFilters(siteId || undefined, signal),
   });
@@ -182,15 +197,33 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
     if (projects.length === 0) return;
     if (projectKey && !projects.some((p) => p.key === projectKey)) {
       setProjectKey("");
-      saveSelectedProjectKey("");
+      saveSelectedProjectKey("", siteId);
     }
-  }, [projects, projectKey]);
+  }, [projects, projectKey, siteId]);
 
   const apiFilter: JiraIssueFilter = tab === "has-workspace" ? "all" : tab;
 
-  const issuesQuery = useQuery({
+  const boards = useQuery({
+    queryKey: ["jira-boards", siteId, projectKey],
+    enabled: connected && !!projectKey && !!siteId && siteId !== "all",
+    queryFn: ({ signal }) => jiraApi.boards(siteId, projectKey, signal),
+    retry: false,
+  });
+  const board = boards.data?.find((b) => chosen === undefined || b.id === chosen);
+  const boardId = board?.id ?? 0;
+  const sprints = useQuery({
+    queryKey: ["jira-sprints", siteId, boardId],
+    enabled: board?.type === "scrum",
+    queryFn: ({ signal }) => jiraApi.sprints(siteId, boardId, signal),
+    retry: false,
+  });
+  const sprintId = sprints.data?.find((x) => x.id === sprint)?.id ?? 0;
+  const issuesQuery = useInfiniteQuery({
     queryKey: [
       "jira-issues",
+      boardId,
+      sprintId,
+      blocked,
       siteId,
       projectKey,
       apiFilter,
@@ -201,10 +234,15 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
     ],
     enabled: connected,
     staleTime: 15_000,
-    queryFn: ({ signal }) =>
+    initialPageParam: {} as Record<string, string>,
+    queryFn: ({ signal, pageParam }) =>
       jiraApi.listIssues(
         {
+          cursors: pageParam,
           siteId: siteId || undefined,
+          boardId,
+          sprintId,
+          blocked,
           projectKey: projectKey || undefined,
           filter: apiFilter,
           filterId: favouriteFilterId || undefined,
@@ -214,26 +252,40 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
         },
         signal,
       ),
+    getNextPageParam: (last) =>
+      !Array.isArray(last) && Object.keys(last.next).length ? last.next : undefined,
   });
+
+  const loadedIssues = useMemo(() => {
+    const rows = issuesQuery.data?.pages.flatMap((page) => (Array.isArray(page) ? page : page.issues)) ?? [];
+    return Array.from(
+      new Map(rows.map((issue) => [JSON.stringify([issue.siteId, issue.key]), issue])).values(),
+    );
+  }, [issuesQuery.data]);
 
   const statusOrderQuery = useQuery({
-    queryKey: ["jira-status-order", siteId, projectKey],
-    enabled: connected && Boolean(projectKey),
+    queryKey: ["jira-status-order", siteId, projectKey, boardId],
+    enabled: connected && Boolean(projectKey) && siteId !== "all",
     staleTime: 300_000,
-    queryFn: ({ signal }) =>
-      jiraApi.getProjectStatusOrder(projectKey, siteId || undefined, signal),
+    queryFn: ({ signal }) => jiraApi.getProjectStatusOrder(projectKey, siteId || undefined, signal, boardId),
   });
 
+  const moving = useJiraMove(
+    () => {
+      handleIssueMutated();
+      void queryClient.invalidateQueries({ queryKey: ["jira-issue-detail"] });
+      void queryClient.invalidateQueries({ queryKey: ["jira-transitions"] });
+    },
+    boardId ? statusOrderQuery.data?.rank : undefined,
+  );
   const workspaces = useMemo(() => Object.values(workspacesById), [workspacesById]);
 
   const issues = useMemo(() => {
-    const raw = issuesQuery.data ?? [];
+    const raw = loadedIssues.filter((i) => !person || i.assignee?.accountId === person);
     const filtered =
-      tab === "has-workspace"
-        ? raw.filter((issue) => issueMatchesWorkspace(issue, workspaces))
-        : raw;
-    return sortJiraIssues(filtered, sortColumn, sortDirection);
-  }, [issuesQuery.data, tab, workspaces, sortColumn, sortDirection]);
+      tab === "has-workspace" ? raw.filter((issue) => issueMatchesWorkspace(issue, workspaces)) : raw;
+    return boardId && viewMode === "board" ? filtered : sortJiraIssues(filtered, sortColumn, sortDirection);
+  }, [loadedIssues, tab, workspaces, sortColumn, sortDirection, boardId, viewMode, person]);
 
   const visibleColumnDefs = useMemo(
     () => JIRA_LIST_COLUMNS.filter((c) => visibleColumns.has(c.id)),
@@ -242,25 +294,33 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
 
   const availableStatuses = useMemo(() => {
     const names = new Set<string>();
-    for (const issue of issuesQuery.data ?? []) {
+    for (const issue of loadedIssues) {
       if (issue.status.name) names.add(issue.status.name);
     }
     for (const s of selectedStatuses) names.add(s);
     return [...names].sort((a, b) => a.localeCompare(b));
-  }, [issuesQuery.data, selectedStatuses]);
+  }, [loadedIssues, selectedStatuses]);
 
   const { refresh, refreshing } = useRefresh(async () => {
     await Promise.all([
       statusQuery.refetch(),
-      projectsQuery.refetch(),
-      favouriteFiltersQuery.refetch(),
-      issuesQuery.refetch(),
+      ...(connected ? [projectsQuery.refetch(), issuesQuery.refetch()] : []),
+      ...(favouriteFiltersQuery.isEnabled ? [favouriteFiltersQuery.refetch()] : []),
+      ...(boards.isEnabled ? [boards.refetch()] : []),
+      ...(sprints.isEnabled ? [sprints.refetch()] : []),
+      ...(statusOrderQuery.isEnabled ? [statusOrderQuery.refetch()] : []),
     ]);
   });
 
   function handleSelectProject(key: string) {
+    setChosen(undefined);
+    setSprint(0);
+    setSelectedIssue(null);
+    if (viewMode === "board") setTab("all");
+    assign("");
+    block(false);
     setProjectKey(key);
-    saveSelectedProjectKey(key);
+    saveSelectedProjectKey(key, siteId);
     setSelectedStatuses([]);
   }
 
@@ -311,13 +371,17 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
     };
     const next = [nextPreset, ...savedPresets];
     setSavedPresets(next);
-    saveSavedJiraPresets(next);
+    saveSavedJiraPresets(next, siteId);
     setPresetName("");
   }
 
   function handleApplyPreset(preset: JiraSavedPreset) {
+    setChosen(undefined);
+    setSprint(0);
+    assign("");
+    block(false);
     setProjectKey(preset.projectKey);
-    saveSelectedProjectKey(preset.projectKey);
+    saveSelectedProjectKey(preset.projectKey, siteId);
     const validTab: JiraTabFilter = JIRA_TABS.some((t) => t.id === preset.filter)
       ? (preset.filter as JiraTabFilter)
       : "assigned";
@@ -325,17 +389,20 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
     setSelectedStatuses(preset.statuses ?? []);
     setCurrentSprint(Boolean(preset.currentSprint));
     setSearchInput(preset.query ?? "");
-    setFavouriteFilterId(preset.favouriteFilterId ?? "");
+    setFavouriteFilterId(siteId === "all" ? "" : (preset.favouriteFilterId ?? ""));
     setSavedOpen(false);
   }
 
   function handleDeletePreset(id: string) {
     const next = savedPresets.filter((p) => p.id !== id);
     setSavedPresets(next);
-    saveSavedJiraPresets(next);
+    saveSavedJiraPresets(next, siteId);
   }
 
   const hasActiveFilters =
+    !!sprintId ||
+    Boolean(person) ||
+    blocked ||
     Boolean(searchInput) ||
     selectedStatuses.length > 0 ||
     currentSprint ||
@@ -345,33 +412,56 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
   const activeView: JiraTabFilter | null = favouriteFilterId ? null : tab;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+    <div ref={pageRef} className="jira-page flex min-h-0 flex-1 flex-col overflow-hidden">
       <RailPageHeader
         title={msg("Tasks")}
         scope={
           <>
             {headerScope}
+            {connected && sites.length === 1 && (
+              <span className="jira-site">
+                <JiraIcon className="size-3" />
+                <span className="truncate">{sites[0].displayName || sites[0].siteUrl}</span>
+              </span>
+            )}
             {connected && sites.length > 1 ? (
               <SelectField
                 size="xs"
                 className="max-w-55 min-w-0"
                 aria-label={msg("Jira site")}
                 value={siteId}
-                onValueChange={(value) => {
+                disabled={busy}
+                onValueChange={async (value) => {
+                  if (value !== "all" && value !== activeSite) {
+                    await change("Jira", "select", value);
+                    return;
+                  }
+                  assign("");
+                  block(false);
+                  setChosen(undefined);
+                  setSprint(0);
+                  setSelectedIssue(null);
+                  setSelectedStatuses([]);
+                  setCurrentSprint(false);
+                  setSearchInput("");
                   setSiteId(value);
-                  setProjectKey("");
-                  saveSelectedProjectKey("");
+                  setSavedPresets(loadSavedJiraPresets(value));
+                  setDebouncedQuery("");
+                  setProjectKey(loadSavedProjectKey(value));
                   setFavouriteFilterId("");
                 }}
                 options={[
                   { value: "all", label: msg("All Jira sites") },
-                  ...sites.map((s) => ({ value: s.id, label: s.displayName })),
+                  ...sites.map((s) => ({
+                    value: s.id,
+                    label: [s.displayName, s.email].filter(Boolean).join(" · "),
+                  })),
                 ]}
               />
             ) : null}
             {connected ? (
               <JiraProjectPicker
-                projects={projects}
+                projects={filterProjects}
                 selectedProjectKey={projectKey}
                 onSelect={handleSelectProject}
                 loading={projectsQuery.isLoading}
@@ -380,43 +470,62 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
           </>
         }
       >
-        <RailPageRefreshButton
-          label={msg("Refresh")}
-          busy={refreshing}
-          onRefresh={() => void refresh()}
-        />
+        {connected && (
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="toolbar-compact"
+            value={viewMode}
+            aria-label={msg("Jira view")}
+            onValueChange={(val) => {
+              if (val === "list" || val === "board") handleViewModeChange(val);
+            }}
+          >
+            <ToggleGroupItem value="board">
+              <Columns3 className="size-3.5" />
+              {msg("Board")}
+            </ToggleGroupItem>
+            <ToggleGroupItem value="list">
+              <List className="size-3.5" />
+              {msg("List")}
+            </ToggleGroupItem>
+          </ToggleGroup>
+        )}
         {connected && projects.length > 0 ? (
           <RailPagePrimaryButton
-            label={msg("Create")}
+            label={msg("New issue")}
             ariaLabel={msg("New Jira issue")}
             icon={<Plus className="size-3.5" />}
             onClick={() => setCreateOpen(true)}
           />
         ) : null}
+        <RailPageRefreshButton label={msg("Refresh")} busy={refreshing} onRefresh={() => void refresh()} />
       </RailPageHeader>
 
       {statusQuery.isLoading ? (
         <div className="mt-4 flex items-center justify-center py-14">
           <Loader2 className="size-5 animate-spin text-muted-foreground" />
         </div>
+      ) : statusQuery.error ? (
+        <TaskEmpty
+          kind="error"
+          title={msg("Could not connect to Jira")}
+          description={String(statusQuery.error)}
+          action={msg("Retry")}
+          onAction={() => void refresh()}
+        />
       ) : !connected ? (
         <RailPageBody>
           <div className="mx-(--rail-page-gutter) mt-4 flex flex-col items-center justify-center rounded-md border border-border/50 bg-muted/50 px-6 py-14 text-center shadow-sm">
             <JiraIcon className="mb-4 size-8 text-muted-foreground/60" />
-            <p className="text-base font-medium text-foreground">
-              {msg("Connect your Jira site")}
-            </p>
+            <p className="text-base font-medium text-foreground">{msg("Connect your Jira site")}</p>
             <p className="mt-2 max-w-sm text-sm text-muted-foreground">
-              {msg(
-                "Browse, edit, create, and start work from Jira issues directly from here.",
-              )}
+              {msg("Browse, edit, create, and start work from Jira issues directly from here.")}
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
               <Button
                 onClick={() =>
-                  useRouterStore
-                    .getState()
-                    .navigate({ screen: "settings", settingsSection: "integrations" })
+                  useRouterStore.getState().navigate({ screen: "settings", settingsSection: "integrations" })
                 }
               >
                 {msg("Connect Jira")}
@@ -428,102 +537,126 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
         <>
           <RailPageToolbar
             start={
-              <RailPageViews
-                label={msg("Jira issue views")}
-                value={activeView}
-                onValueChange={(next) => {
-                  setTab(next);
-                  if (favouriteFilterId) setFavouriteFilterId("");
-                }}
-                onReselect={(current) => {
-                  setTab(current);
-                  if (favouriteFilterId) setFavouriteFilterId("");
-                }}
-                items={JIRA_TABS.map((item) => ({
-                  value: item.id,
-                  label: msg(item.label),
-                }))}
+              <RailPageSearchInput
+                inputRef={searchInputRef}
+                value={searchInput}
+                onChange={setSearchInput}
+                onClear={() => setSearchInput("")}
+                placeholder={
+                  tab === "has-workspace" ? msg("Search linked issues") : msg("Search issues or use jql:")
+                }
+                ariaLabel={msg("Search Jira issues")}
               />
             }
             end={
               <>
-                <Popover open={favouritesOpen} onOpenChange={setFavouritesOpen}>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <PopoverTrigger asChild>
-                        <Button
-                          variant={favouriteFilterId ? "secondary" : "outline"}
-                          size="toolbar"
-                          aria-label={activeFavouriteFilter ? activeFavouriteFilter.name : msg("Jira favourites")}
-                          className="max-w-44"
-                        >
-                          <Star
-                            className={cn(
-                              "size-3.5 shrink-0",
-                              favouriteFilterId && "fill-current text-amber-500",
-                            )}
-                          />
-                          <span className="truncate @max-[78rem]/rail-page:hidden">
-                            {activeFavouriteFilter
-                              ? activeFavouriteFilter.name
-                              : msg("Jira favourites")}
-                          </span>
-                        </Button>
-                      </PopoverTrigger>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" sideOffset={6}>
-                      {activeFavouriteFilter ? activeFavouriteFilter.name : msg("Jira favourites")}
-                    </TooltipContent>
-                  </Tooltip>
-                  <PopoverContent align="end" className="w-[240px] p-1">
-                    {favouriteFilterId ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFavouriteFilterId("");
-                          setFavouritesOpen(false);
-                        }}
-                        className="mb-1 flex w-full items-center gap-1.5 rounded-sm px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-                      >
-                        <X className="size-3" />
-                        {msg("Clear filter")}
-                      </button>
-                    ) : null}
-                    {favouriteFiltersQuery.isLoading ? (
-                      <div className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
-                        <Loader2 className="size-3.5 animate-spin" />
-                        {msg("Loading…")}
-                      </div>
-                    ) : favouriteFilters.length === 0 ? (
-                      <p className="px-2 py-2 text-xs text-muted-foreground">
-                        {msg("No favourite filters")}
-                      </p>
-                    ) : (
-                      favouriteFilters.map((flt) => {
-                        const active = favouriteFilterId === flt.id;
-                        return (
-                          <button
-                            key={flt.id}
-                            type="button"
-                            onClick={() => {
-                              setFavouriteFilterId(active ? "" : flt.id);
-                              setFavouritesOpen(false);
-                            }}
-                            className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent"
+                <SelectField
+                  size="xs"
+                  aria-label={msg("Jira issue views")}
+                  value={activeView ?? ""}
+                  placeholder={msg("Jira issue views")}
+                  options={JIRA_TABS.map((item) => ({
+                    value: item.id,
+                    label: msg(boardId && item.id === "all" ? "All" : item.label),
+                  }))}
+                  onValueChange={(next) => {
+                    assign("");
+                    if (next === "has-workspace") {
+                      setCurrentSprint(false);
+                      setSelectedStatuses([]);
+                    }
+                    setTab(next as JiraTabFilter);
+                    setFavouriteFilterId("");
+                  }}
+                />
+                <label className="jira-sprint flex cursor-pointer items-center gap-2 text-xs text-foreground select-none">
+                  <Switch
+                    checked={currentSprint}
+                    disabled={tab === "has-workspace"}
+                    onCheckedChange={(v) => {
+                      setSprint(0);
+                      setCurrentSprint(v);
+                    }}
+                    aria-label={msg("Current sprint")}
+                  />
+                  <span>{msg("Current sprint")}</span>
+                </label>
+                {siteId !== "all" && (
+                  <Popover open={favouritesOpen} onOpenChange={setFavouritesOpen}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant={favouriteFilterId ? "secondary" : "outline"}
+                            size="toolbar"
+                            aria-label={
+                              activeFavouriteFilter ? activeFavouriteFilter.name : msg("Jira favourites")
+                            }
+                            className="max-w-44"
                           >
-                            <Check
+                            <Star
                               className={cn(
                                 "size-3.5 shrink-0",
-                                active ? "opacity-100" : "opacity-0",
+                                favouriteFilterId && "fill-current text-status-warning-text",
                               )}
                             />
-                            <span className="truncate">{flt.name}</span>
-                          </button>
-                        );
-                      })
-                    )}
-                  </PopoverContent>
-                </Popover>
+                            <span className="truncate @max-[54rem]/rail-page:hidden">
+                              {activeFavouriteFilter ? activeFavouriteFilter.name : msg("Jira favourites")}
+                            </span>
+                          </Button>
+                        </PopoverTrigger>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" sideOffset={6}>
+                        {activeFavouriteFilter ? activeFavouriteFilter.name : msg("Jira favourites")}
+                      </TooltipContent>
+                    </Tooltip>
+                    <PopoverContent align="end" className="w-[240px] p-1">
+                      {favouriteFilterId ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFavouriteFilterId("");
+                            setFavouritesOpen(false);
+                          }}
+                          className="mb-1 flex w-full items-center gap-1.5 rounded-sm px-2 py-1 text-left text-2xs text-muted-foreground hover:bg-accent hover:text-foreground"
+                        >
+                          <X className="size-3" />
+                          {msg("Clear filter")}
+                        </button>
+                      ) : null}
+                      {favouriteFiltersQuery.isLoading ? (
+                        <div className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
+                          <Loader2 className="size-3.5 animate-spin" />
+                          {msg("Loading…")}
+                        </div>
+                      ) : favouriteFilters.length === 0 ? (
+                        <p className="px-2 py-2 text-xs text-muted-foreground">
+                          {msg("No favourite filters")}
+                        </p>
+                      ) : (
+                        favouriteFilters.map((flt) => {
+                          const active = favouriteFilterId === flt.id;
+                          return (
+                            <button
+                              key={flt.id}
+                              type="button"
+                              onClick={() => {
+                                setFavouriteFilterId(active ? "" : flt.id);
+                                setFavouritesOpen(false);
+                              }}
+                              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent"
+                            >
+                              <Check
+                                className={cn("size-3.5 shrink-0", active ? "opacity-100" : "opacity-0")}
+                              />
+                              <span className="truncate">{flt.name}</span>
+                            </button>
+                          );
+                        })
+                      )}
+                    </PopoverContent>
+                  </Popover>
+                )}
 
                 <Popover open={savedOpen} onOpenChange={setSavedOpen}>
                   <Tooltip>
@@ -539,7 +672,7 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
                           }
                         >
                           <ListFilter className="size-3.5 shrink-0" />
-                          <span className="@max-[78rem]/rail-page:hidden">{msg("Saved filters")}</span>
+                          <span className="@max-[54rem]/rail-page:hidden">{msg("Saved filters")}</span>
                           {savedPresets.length > 0 ? (
                             <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-muted px-1 text-3xs font-semibold tabular-nums text-foreground">
                               {savedPresets.length}
@@ -572,11 +705,9 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
                       </Button>
                     </form>
                     {savedPresets.length === 0 ? (
-                      <p className="px-1 py-1.5 text-xs text-muted-foreground">
-                        {msg("No saved filters")}
-                      </p>
+                      <p className="px-1 py-1.5 text-xs text-muted-foreground">{msg("No saved filters")}</p>
                     ) : (
-                      <div className="max-h-[220px] space-y-0.5 overflow-y-auto">
+                      <div className="scrollbar-sleek max-h-[220px] space-y-0.5 overflow-y-auto pr-4">
                         {savedPresets.map((preset) => (
                           <div
                             key={preset.id}
@@ -610,14 +741,14 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
                       <RailPageFilterButton activeCount={selectedStatuses.length} />
                     </PopoverTrigger>
                     <PopoverContent align="end" className="w-[220px] p-1">
-                      <div className="px-2 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      <div className="px-2 py-1 text-3xs font-semibold tracking-wider text-muted-foreground uppercase">
                         {msg("Status")}
                       </div>
                       {selectedStatuses.length > 0 ? (
                         <button
                           type="button"
                           onClick={() => setSelectedStatuses([])}
-                          className="mb-1 w-full rounded-sm px-2 py-1 text-left text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                          className="mb-1 w-full rounded-sm px-2 py-1 text-left text-2xs text-muted-foreground hover:bg-accent hover:text-foreground"
                         >
                           {msg("Clear status filter")}
                         </button>
@@ -641,10 +772,7 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
                               className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent"
                             >
                               <Check
-                                className={cn(
-                                  "size-3.5 shrink-0",
-                                  active ? "opacity-100" : "opacity-0",
-                                )}
+                                className={cn("size-3.5 shrink-0", active ? "opacity-100" : "opacity-0")}
                               />
                               <span className="truncate">{st}</span>
                             </button>
@@ -655,76 +783,14 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
                   </Popover>
                 ) : null}
 
-                <RailPageSearchInput
-                  inputRef={searchInputRef}
-                  value={searchInput}
-                  onChange={setSearchInput}
-                  onClear={() => setSearchInput("")}
-                  placeholder={
-                    tab === "has-workspace"
-                      ? msg("Search linked issues")
-                      : msg("Search issues or enter JQL, e.g. project = ABC")
-                  }
-                  ariaLabel={msg("Search Jira issues")}
-                />
-              </>
-            }
-          />
-
-          <RailPageBody>
-            <div
-              style={jiraListGridStyle(visibleColumnDefs)}
-              className="@container flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
-            >
-              <div className="flex min-h-10 flex-none flex-wrap items-center justify-between gap-3 border-b border-border/50 bg-muted/35 px-(--rail-page-gutter) py-1">
-                <div className="min-w-0 text-[11px] font-medium tracking-[0.12em] text-muted-foreground uppercase">
-                  {msg("Jira issues")}
-                </div>
-
-                <div className="flex flex-wrap items-center justify-end gap-3">
-                  <label className="flex cursor-pointer items-center gap-2 text-xs text-foreground select-none">
-                    <Switch
-                      checked={currentSprint}
-                      disabled={tab === "has-workspace"}
-                      onCheckedChange={setCurrentSprint}
-                      aria-label={msg("Current sprint")}
-                    />
-                    <span>{msg("Current sprint")}</span>
-                  </label>
-
-                  <ToggleGroup
-                    type="single"
-                    variant="outline"
-                    size="sm"
-                    value={viewMode}
-                    aria-label={msg("Jira view")}
-                    onValueChange={(val) => {
-                      if (val === "list" || val === "board") handleViewModeChange(val);
-                    }}
-                  >
-                    <ToggleGroupItem value="list">
-                      <List className="size-3.5" />
-                      {msg("List")}
-                    </ToggleGroupItem>
-                    <ToggleGroupItem value="board">
-                      <Columns3 className="size-3.5" />
-                      {msg("Board")}
-                    </ToggleGroupItem>
-                  </ToggleGroup>
-                </div>
-
                 <div className="flex shrink-0 items-center gap-2 text-2xs text-muted-foreground tabular-nums">
-                  <span>{msg("Showing {{count}}", { count: issues.length })}</span>
+                  <span className="@max-[40rem]/rail-page:hidden">{msg("Showing {{count}}", { count: issues.length })}</span>
                   {viewMode === "list" ? (
                     <DropdownMenu>
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <DropdownMenuTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon-xs"
-                              aria-label={msg("Columns")}
-                            >
+                            <Button variant="ghost" size="icon-xs" aria-label={msg("Columns")}>
                               <Columns3 className="size-3.5" />
                             </Button>
                           </DropdownMenuTrigger>
@@ -747,13 +813,124 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
                     </DropdownMenu>
                   ) : null}
                 </div>
-              </div>
+              </>
+            }
+          />
 
+          {moving.dialog}
+          {(!!boards.data?.length || boards.error) && (
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b px-(--rail-page-gutter) py-2 text-xs">
+              {boards.error ? (
+                <span className="text-muted-foreground">
+                  {msg("Board unavailable. Showing project issues.")}
+                </span>
+              ) : (
+                <SelectField
+                  className="max-w-55 shrink-0"
+                  aria-label={msg("Board")}
+                  size="xs"
+                  value={String(boardId)}
+                  options={[
+                    { value: "0", label: msg("Project issues") },
+                    ...(boards.data ?? []).map((b) => ({ value: String(b.id), label: b.name })),
+                  ]}
+                  onValueChange={(v) => {
+                    assign("");
+                    block(false);
+                    setChosen(Number(v));
+                    setSprint(0);
+                    setSelectedIssue(null);
+                  }}
+                />
+              )}
+              {board?.type === "scrum" && (
+                <SelectField
+                  size="xs"
+                  className="max-w-55 shrink-0"
+                  aria-label={msg("Sprint")}
+                  value={String(sprintId)}
+                  options={[
+                    { value: "0", label: msg("All sprints") },
+                    ...(sprints.data ?? []).map((x) => ({ value: String(x.id), label: x.name })),
+                  ]}
+                  onValueChange={(v) => {
+                    setSprint(Number(v));
+                    setCurrentSprint(false);
+                  }}
+                />
+              )}
+              {sprints.error && <span role="alert">{String(sprints.error)}</span>}
+              <Button
+                size="sm"
+                className="@max-[48rem]/rail-page:hidden"
+                variant={activeView === "all" ? "secondary" : "ghost"}
+                onClick={() => {
+                  assign("");
+                  block(false);
+                  setTab("all");
+                  setFavouriteFilterId("");
+                }}
+              >
+                {msg("All")}
+              </Button>
+              <Button
+                size="sm"
+                className="@max-[48rem]/rail-page:hidden"
+                variant={activeView === "assigned" ? "secondary" : "ghost"}
+                onClick={() => {
+                  assign("");
+                  setTab("assigned");
+                  setFavouriteFilterId("");
+                }}
+              >
+                {msg("Assigned to me")}
+              </Button>
+              {boardId > 0 && (
+                <>
+                  <Button
+                    size="sm"
+                    variant={blocked ? "secondary" : "ghost"}
+                    aria-pressed={blocked}
+                    onClick={() => block(!blocked)}
+                  >
+                    {msg("Blocked")}
+                  </Button>
+                  <SelectField
+                    size="xs"
+                    className="max-w-44"
+                    aria-label={msg("Assignee")}
+                    value={person}
+                    onValueChange={(v) => {
+                      if (v && tab === "assigned") setTab("all");
+                      assign(v);
+                    }}
+                    options={[
+                      { value: "", label: msg("Assignee") },
+                      ...Array.from(
+                        new Map(
+                          loadedIssues.flatMap((i) =>
+                            i.assignee ? [[i.assignee.accountId, i.assignee.displayName] as const] : [],
+                          ),
+                        ),
+                        ([value, label]) => ({ value, label }),
+                      ),
+                    ]}
+                  />
+                </>
+              )}
+            </div>
+          )}
+          <RailPageBody className="jira-body">
+            <div
+              style={jiraListGridStyle(visibleColumnDefs)}
+              className="@container flex min-h-0 flex-1 flex-col overflow-hidden bg-background"
+            >
               <RailPageScroll
+                ref={setIssueViewport}
                 className={
                   viewMode === "board"
                     ? "flex min-h-0 flex-1 flex-col overflow-hidden"
-                    : "min-h-0 flex-1 overflow-auto scrollbar-sleek"
+                    : "flex min-h-0 flex-1 flex-col overflow-auto scrollbar-sleek"
                 }
               >
                 {viewMode === "list" ? (
@@ -765,6 +942,11 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
                   />
                 ) : null}
 
+                {projectsQuery.error && (
+                  <p className="px-4 py-2 text-sm text-destructive" role="alert">
+                    {String(projectsQuery.error)}
+                  </p>
+                )}
                 {issuesQuery.error ? (
                   <div
                     role="alert"
@@ -783,54 +965,56 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
                       </div>
                     ))}
                   </div>
-                ) : !issuesQuery.isLoading && issues.length === 0 && !issuesQuery.error ? (
-                  <div className="px-4 py-10 text-center">
-                    <p className="text-sm font-medium text-foreground">
-                      {msg("No Jira issues found")}
-                    </p>
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      {msg("No matching Jira issues")}
-                    </p>
-                    {hasActiveFilters ? (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="mt-3 text-xs"
-                        onClick={() => {
-                          setSearchInput("");
-                          setSelectedStatuses([]);
-                          setCurrentSprint(false);
-                          setFavouriteFilterId("");
-                          setTab("all");
-                        }}
-                      >
-                        {msg("Reset filters")}
-                      </Button>
-                    ) : null}
-                  </div>
+                ) : !issuesQuery.isLoading &&
+                  issues.length === 0 &&
+                  !issuesQuery.error &&
+                  (hasActiveFilters || !(viewMode === "board" && statusOrderQuery.data?.columns?.length)) ? (
+                  <TaskEmpty
+                    kind={hasActiveFilters ? "search" : "issues"}
+                    title={msg("No Jira issues found")}
+                    description={
+                      hasActiveFilters
+                        ? msg("Try adjusting your search or filters.")
+                        : msg("No matching Jira issues")
+                    }
+                    action={hasActiveFilters ? msg("Reset filters") : msg("Refresh")}
+                    onAction={() => {
+                      if (!hasActiveFilters) return void refresh();
+                      setSearchInput("");
+                      setDebouncedQuery("");
+                      setSelectedStatuses([]);
+                      setSprint(0);
+                      setCurrentSprint(false);
+                      setFavouriteFilterId("");
+                      assign("");
+                      block(false);
+                      setTab("all");
+                    }}
+                  />
                 ) : viewMode === "board" ? (
                   <JiraIssueBoard
+                    move={moving.drop}
+                    busy={moving.busy || siteId === "all"}
                     issues={issues}
                     statusOrder={statusOrderQuery.data}
-                    selectedKey={selectedIssue?.key}
-                    onSelectIssue={setSelectedIssue}
+                    selectedIssue={selectedIssue}
+                    onSelectIssue={openPreview}
                     onStartWorkspace={startWorkspaceFromJiraIssue}
-                    onRefresh={handleIssueMutated}
+                    getIssueWorkspaces={(issue) => findIssueWorkspaces(issue, workspaces)}
                   />
                 ) : (
                   <JiraIssueList
+                    viewport={issueViewport}
                     issues={issues}
                     visibleColumns={visibleColumns}
                     sortColumn={sortColumn}
                     sortDirection={sortDirection}
                     onToggleSort={handleToggleSort}
-                    selectedKey={selectedIssue?.key}
-                    onSelectIssue={setSelectedIssue}
+                    selectedIssue={selectedIssue}
+                    onSelectIssue={openPreview}
                     onStartWorkspace={startWorkspaceFromJiraIssue}
                     onOpenWorkspace={(workspaceId) =>
-                      useRouterStore
-                        .getState()
-                        .navigate({ screen: "workspaces", workspaceId })
+                      useRouterStore.getState().navigate({ screen: "workspaces", workspaceId })
                     }
                     getIssueWorkspaces={(issue) => findIssueWorkspaces(issue, workspaces)}
                     statusOrder={statusOrderQuery.data}
@@ -838,17 +1022,31 @@ export function JiraTasksView({ headerScope }: JiraTasksViewProps) {
                   />
                 )}
               </RailPageScroll>
+              {issuesQuery.hasNextPage && (
+                <div className="flex shrink-0 justify-center border-t py-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={issuesQuery.isFetching}
+                    onClick={() => void issuesQuery.fetchNextPage()}
+                  >
+                    {issuesQuery.isFetchingNextPage ? msg("Loading…") : msg("Load more")}
+                  </Button>
+                </div>
+              )}
             </div>
+            <JiraIssueWorkspace
+              pageRef={pageRef}
+              key={selectedIssue ? `${selectedIssue.siteId ?? ""}:${selectedIssue.key}` : ""}
+              workspaces={selectedIssue ? findIssueWorkspaces(selectedIssue, workspaces) : []}
+              issue={selectedIssue}
+              onClose={closePreview}
+              onStartWorkspace={startWorkspaceFromJiraIssue}
+              onIssueMutated={handleIssueMutated}
+            />
           </RailPageBody>
         </>
       )}
-
-      <JiraIssueWorkspace
-        issue={selectedIssue}
-        onClose={() => setSelectedIssue(null)}
-        onStartWorkspace={startWorkspaceFromJiraIssue}
-        onIssueMutated={handleIssueMutated}
-      />
 
       <JiraCreateIssueDialog
         open={createOpen}
