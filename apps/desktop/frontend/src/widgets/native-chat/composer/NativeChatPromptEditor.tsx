@@ -112,11 +112,11 @@ export function NativeChatPromptEditor({ value, onChange, disabled, inputRef, in
     editor.commands.setContent(documentFor(value, skills, files, images), { emitUpdate: false });
     editor.commands.setTextSelection(editor.state.doc.content.size - 1);
   }, [editor, value, skills, files, images]);
-  return <div className="relative">
+  return <div className="native-chat-prompt relative">
     {!value && (
       <div
         dir="auto"
-        className="pointer-events-none absolute inset-x-2 top-1 overflow-hidden whitespace-break-spaces break-words text-sm text-chat-foreground-faint"
+        className="native-chat-prompt-hint pointer-events-none absolute inset-x-2 top-1 overflow-hidden whitespace-break-spaces break-words text-sm text-chat-foreground-faint"
       >
         <span aria-hidden={activeSuggestion ? undefined : true}>
           {activeSuggestion || defaultPlaceholder}
@@ -130,7 +130,7 @@ export function NativeChatPromptEditor({ value, onChange, disabled, inputRef, in
             onMouseDown={(e) => e.preventDefault()}
             onClick={onAcceptSuggestion}
           >
-            <kbd className="inline-flex h-4 items-center rounded border border-border/80 bg-muted/70 px-1 font-mono text-[10px] font-medium leading-none text-muted-foreground">
+            <kbd className="inline-flex h-4 items-center rounded border border-border/80 bg-muted/70 px-1 font-mono text-3xs font-medium leading-none text-muted-foreground">
               Tab
             </kbd>
           </button>

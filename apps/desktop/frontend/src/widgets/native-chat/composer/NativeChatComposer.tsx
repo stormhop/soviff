@@ -19,7 +19,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/ui/Hint";
 import { QueuedMessages } from "./QueuedMessages";
-import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { chatCommands } from "./model/slash-commands";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
@@ -112,7 +111,6 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     void updateQueue({ id }, "queue/steer");
   }
 
-  const [attachOpen, setAttachOpen] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -323,31 +321,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     onSend(trimmed);
   }
 
-  const finishAttach = (action: () => void) => {
-    setAttachOpen(false);
-    action();
-  };
-  const hasExtraAttachOptions = Boolean(
-    props.onAttachDiff || (props.commentCount && props.onAttachComments),
-  );
-  const attach = hasExtraAttachOptions ? (
-    <Popover open={attachOpen} onOpenChange={setAttachOpen}>
-      <PopoverTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={msg("Attach file")} disabled={disabled}>
-          <Plus className="size-4" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent side="top" align="start" className="flex w-max min-w-56 flex-col items-stretch p-1">
-        <Button variant="ghost" size="menu" className="justify-start whitespace-nowrap" onClick={() => finishAttach(() => fileInput.current?.click())}>{msg("Attach file or image…")}</Button>
-        {props.onAttachDiff && (
-          <Button variant="ghost" size="menu" className="justify-start whitespace-nowrap" onClick={() => finishAttach(props.onAttachDiff!)}>{msg("Current diff")}</Button>
-        )}
-        {!!props.commentCount && props.onAttachComments && (
-          <Button variant="ghost" size="menu" className="justify-start whitespace-nowrap" onClick={() => finishAttach(props.onAttachComments!)}>{msg("Review comments")}</Button>
-        )}
-      </PopoverContent>
-    </Popover>
-  ) : (
+  const attach = (
     <Hint label={msg("Attach file")}>
       <Button
         type="button"
@@ -490,8 +464,8 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
 
   return (
     <section data-composer-field className="@container/composer-field shrink-0 bg-chat-pane">
-      <div className={`native-chat-composer-gutter pb-4 ${joinedTop ? "pt-0" : "pt-2"}`}>
-        <div className="relative mx-auto w-full max-w-(--chat-content-max-width)">
+      <div className={`native-chat-composer-gutter pb-2.5 ${joinedTop ? "pt-0" : "pt-2"}`}>
+        <div className="native-chat-composer-stack relative mx-auto w-full max-w-(--chat-content-max-width)">
           {props.needsSignIn && currentProvider && (
             <ChatSignIn key={currentProvider.id} threadId={threadId || undefined} provider={currentProvider} methods={modelCatalog?.authMethods}
               configure={() => props.onOpenSettings?.(currentProvider.id)} report={onAttachmentError} />
@@ -502,6 +476,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
             pauseReason={queuePauseReason}
             running={running}
             steerHeadPreview={steerHead}
+            joinedTop={joinedTop}
             onEdit={(id, prompt) => updateQueue({ id, prompt })}
             onReorder={(ids) => void updateQueue({ ids })}
             onRemove={onRemoveQueued}
@@ -515,8 +490,14 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
             data-native-chat-steer-preview={
               steerHead ? "steer-queued" : modifier && running && hasContent ? (steering ? "steer" : "queue") : undefined
             }
-            className={`native-chat-composer-card group/composer border border-chat-composer-border bg-chat-composer-surface p-1.5 shadow-xs ${
-              joinedTop ? "rounded-b-xl rounded-t-none" : "rounded-xl"
+            onMouseDown={(event) => {
+              if (!disabled && event.button === 0 && event.target === event.currentTarget) {
+                event.preventDefault();
+                focusComposer();
+              }
+            }}
+            className={`native-chat-composer-card group/composer border border-chat-composer-border bg-chat-composer-surface p-1.5 ${
+              joinedTop || queued.length > 0 ? "rounded-b-xl rounded-t-none" : "rounded-xl"
             } ${glowing ? "native-chat-composer-glow" : ""}`}
           >
             <input
@@ -552,18 +533,18 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                         />
                       </button>
                     ) : (
-                      <div className="flex size-full items-center justify-center text-[10px] text-muted-foreground">
+                      <div className="flex size-full items-center justify-center text-3xs text-muted-foreground">
                         #{i + 1}
                       </div>
                     )}
-                    <span className="pointer-events-none absolute bottom-0.5 left-0.5 rounded bg-black/65 px-1 text-[9px] font-medium text-white">
+                    <span className="pointer-events-none absolute bottom-0.5 left-0.5 rounded bg-scrim/65 px-1 text-4xs font-medium text-on-scrim">
                       #{i + 1}
                     </span>
                     <button
                       type="button"
                       aria-label={msg("Remove attachment {{v0}}", { v0: img.label })}
                       onClick={() => onRemoveAttachment(img.id)}
-                      className="absolute right-0.5 top-0.5 flex size-4 items-center justify-center rounded-full bg-black/70 text-white opacity-0 transition-opacity group-hover/img:opacity-100 focus-visible:opacity-100"
+                      className="absolute right-0.5 top-0.5 flex size-4 items-center justify-center rounded-full bg-scrim/70 text-on-scrim opacity-0 transition-opacity group-hover/img:opacity-100 focus-visible:opacity-100"
                     >
                       <X className="size-2.5" />
                     </button>
@@ -879,7 +860,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
         <div
           role="dialog"
           aria-label={msg("Image preview")}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/70 p-6"
           onClick={() => setLightbox(null)}
         >
           <img

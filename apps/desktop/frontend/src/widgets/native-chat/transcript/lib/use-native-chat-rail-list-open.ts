@@ -1,27 +1,21 @@
-// One owner for the long-chat list: hover timers, keyboard opening, the Escape latch and teardown.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export const NATIVE_CHAT_RAIL_LIST_OPEN_MS = 200;
 export const NATIVE_CHAT_RAIL_LIST_CLOSE_MS = 150;
 
-/** `hover` never holds focus or keys; `focus` is a dialog the reader is typing in. */
 export type NativeChatRailListMode = "hover" | "focus";
 
 export type NativeChatRailListOpen = {
   open: boolean;
   mode: NativeChatRailListMode;
-  /** The tick focus returns to; it stays sampled and is the rail's tab stop while focus is inside. */
   openerId: string | null;
-  /** Bumped by every keyboard open, so an already-mounted panel still moves focus to its filter. */
   focusRequest: number;
   pointerEnter: (event: React.PointerEvent) => void;
   pointerLeave: (event: React.PointerEvent) => void;
   openFromKeyboard: (openerId: string | null) => void;
-  /** Focus entered a hover-opened panel, as by clicking its filter. */
   promote: (openerId: string | null) => void;
   close: (reason: "escape" | "pick" | "blur") => void;
-  /** The opener's message left the rail. */
   dropOpener: () => void;
 };
 
@@ -75,7 +69,6 @@ export function useNativeChatRailListOpen({
 
   useLayoutEffect(() => (enabled ? clearTimers : undefined), [clearTimers, enabled]);
 
-  // After Escape, hover stays closed until the pointer is seen outside the rail and list.
   useEffect(() => {
     if (!latched) {
       return;
@@ -119,7 +112,6 @@ export function useNativeChatRailListOpen({
         window.clearTimeout(openTimer.current);
         openTimer.current = null;
       }
-      // Focus mode belongs to the keyboard: only focus leaving closes it.
       if (state.mode === "focus" || closeTimer.current !== null) {
         return;
       }

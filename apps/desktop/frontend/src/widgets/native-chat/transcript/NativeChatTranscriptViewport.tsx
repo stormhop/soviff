@@ -37,6 +37,8 @@ import type { NativeChatRailItem } from "./lib/rail-ticks";
 
 type ViewportState = {
   sizes: VirtualItem[];
+  position: number;
+  folds?: Record<string, boolean>;
   key?: string;
   offset: number;
   follow: boolean;
@@ -44,12 +46,17 @@ type ViewportState = {
 };
 const retained = new Map<string, ViewportState>();
 
+export function retainedFolds(threadId?: string) {
+  return retained.get(threadId ?? "")?.folds ?? {};
+}
+
 const TranscriptItem = memo(function TranscriptItem({index, render}: {index: number; render: (index: number) => ReactNode}) {
   return render(index);
 });
 
 export function NativeChatTranscriptViewport({
   threadId,
+  folds,
   rows,
   running,
   render,
@@ -58,6 +65,7 @@ export function NativeChatTranscriptViewport({
 }: {
   onSearch: (searching: boolean) => void;
   threadId: string;
+  folds?: Record<string, boolean>;
   rows: ChatRow[];
   running: boolean;
   render: (index: number) => ReactNode;
@@ -69,7 +77,10 @@ export function NativeChatTranscriptViewport({
   const railRef = useRef<HTMLDivElement>(null);
   const targetAlign = useRef<"start" | "center">("center");
   const saved = useRef(retained.get(threadId));
+  const currentFolds = useRef(folds);
+  currentFolds.current = folds;
   const follow = useRef(saved.current?.follow ?? true);
+  const expanding = useRef<Element | null>(null);
   const oldTail = useRef(rows.at(-1)?.key);
   const [unreadKey, setUnreadKey] = useState("");
   useEffect(() => {
@@ -157,6 +168,7 @@ export function NativeChatTranscriptViewport({
   const list = useVirtualizer({
     useAnimationFrameWithResizeObserver: true,
     initialMeasurementsCache: saved.current?.sizes,
+    initialOffset: saved.current?.position ?? 0,
     measureElement: (el, entry, instance) =>
       el.getClientRects().length
         ? measureElement(el, entry, instance)
@@ -178,7 +190,7 @@ export function NativeChatTranscriptViewport({
         prev.width === width &&
         prev.images === row.images
       )
-        return prev.height;
+        return prev.height + chatRowGap(rows[i - 1], row);
       const height = estimateChatRow(row, width);
       estimates.current.set(row.key, {
         kind: row.kind,
@@ -187,7 +199,7 @@ export function NativeChatTranscriptViewport({
         images: row.images,
         height,
       });
-      return height;
+      return height + chatRowGap(rows[i - 1], row);
     },
     overscan: 6,
     gap: 0,
@@ -345,19 +357,16 @@ export function NativeChatTranscriptViewport({
         const bottom = parseFloat(getComputedStyle(el.firstElementChild as HTMLElement).paddingBottom) || 0;
         setRunway(Math.max(0, Math.floor(el.clientHeight - inset - bottom - (end - top))));
       } else if (lastPrompt.current < 0) setRunway(0);
-      if (follow.current) el.scrollTop = el.scrollHeight;
+      if (follow.current && !expanding.current) el.scrollTop = el.scrollHeight;
       const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
-      if (atEnd) follow.current = true;
+      if (atEnd || expanding.current) follow.current = atEnd;
       setAway(!atEnd);
     };
     if (saved.current && !follow.current) {
       if (saved.current.key && virtual) {
         const index = rows.findIndex((r) => r.key === saved.current?.key);
         if (index >= 0)
-          list.scrollToOffset(
-            (list.getOffsetForIndex(index, "start")?.[0] || 0) +
-              saved.current.offset
-          );
+          el.scrollTop = (list.measurementsCache[index]?.start ?? 0) + saved.current.offset;
       } else if (saved.current.offset > 0) {
         el.scrollTop = saved.current.offset;
       }
@@ -367,16 +376,19 @@ export function NativeChatTranscriptViewport({
     observer.observe(el);
     return () => {
       observer.disconnect();
-      const position = list.scrollOffset || el.scrollTop;
+      const position = el.clientHeight ? el.scrollTop : (list.scrollOffset ?? lastTop.current);
       const row = list.getVirtualItemForOffset(position);
       retained.delete(threadId);
-      retained.set(threadId, {
+      saved.current = {
         sizes: list.takeSnapshot(),
+        position,
+        folds: currentFolds.current,
         key: row ? String(row.key) : undefined,
         offset: position - (row?.start || 0),
         follow: follow.current,
         runway: runway.current,
-      });
+      };
+      retained.set(threadId, saved.current);
       if (retained.size > 32) retained.delete(retained.keys().next().value!);
     };
   }, []);
@@ -508,6 +520,22 @@ export function NativeChatTranscriptViewport({
         onTouchStart={() => setTargetKey(undefined)}
         onPointerDown={() => setTargetKey(undefined)}
         onKeyDown={() => setTargetKey(undefined)}
+        onClickCapture={(event) => {
+          if (!follow.current || !(event.target instanceof Element)) return;
+          const button = event.target.closest('button[aria-expanded="false"]:not([aria-haspopup])');
+          const row = button?.closest("[data-index]");
+          if (!row || !button) return;
+          expanding.current = button;
+          requestAnimationFrame(async () => {
+            const transitions = row.getAnimations({ subtree: true }).filter(
+              (animation) => animation instanceof CSSTransition && animation.transitionProperty === "grid-template-rows"
+            );
+            await Promise.allSettled(transitions.map((animation) => animation.finished));
+            requestAnimationFrame(() => {
+              if (expanding.current === button) expanding.current = null;
+            });
+          });
+        }}
         onScroll={(e) => {
           const el = e.currentTarget;
           const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
@@ -518,7 +546,7 @@ export function NativeChatTranscriptViewport({
           setAway(!atEnd);
         }}
       >
-        <div className={`native-chat-transcript-inset overflow-x-clip pt-10 pb-5 ${rail.visible ? "px-9" : "px-3 sm:px-4"}`}>
+        <div className={`native-chat-transcript-inset overflow-x-clip pt-2 pb-5 ${rail.visible ? "px-9" : "px-3 sm:px-6"}`}>
         <NativeChatTranscriptColumn ref={stack}>
           <div ref={content} className="flex w-full flex-col gap-5">
           <div
@@ -565,6 +593,7 @@ export function NativeChatTranscriptViewport({
         }}
       />
       <NativeChatJumpToLatest visible={away} onJump={() => {
+        expanding.current = null;
         follow.current = true;
         setTargetKey(undefined);
         if (scroll.current) scroll.current.scrollTo({ top: scroll.current.scrollHeight, behavior: "smooth" });

@@ -19,12 +19,14 @@ describe("turn status", () => {
     expect(formatTurnDuration(3725)).toBe("1h 2m 5s");
   });
 
-  it("labels running and settled turns by how they ended", () => {
-    expect(turnStatusLabel(null, 12)).toBe("Working for 12s");
-    expect(turnStatusLabel(83, 0, turnVerdict("completed"))).toBe("Worked for 1m 23s");
-    expect(turnStatusLabel(5, 0, turnVerdict("stopped"))).toBe("Interrupted after 5s");
-    expect(turnStatusLabel(3, 0, turnVerdict("failed"))).toBe("Failed after 3s");
-    expect(turnStatusLabel(3, 0, turnVerdict("paused"))).toBe("Failed after 3s");
+  it("labels settled turns even without a duration", () => {
+    expect(turnStatusLabel(null)).toBe("Details");
+    expect(turnStatusLabel(null, "failure")).toBe("Failed");
+    expect(turnStatusLabel(null, "cancellation")).toBe("Stopped");
+    expect(turnStatusLabel(83, turnVerdict("completed"))).toBe("Worked for 1m 23s");
+    expect(turnStatusLabel(5, turnVerdict("stopped"))).toBe("Interrupted after 5s");
+    expect(turnStatusLabel(3, turnVerdict("failed"))).toBe("Failed after 3s");
+    expect(turnStatusLabel(3, turnVerdict("paused"))).toBe("Failed after 3s");
   });
 
   it("measures settled turns and ignores a missing end", () => {

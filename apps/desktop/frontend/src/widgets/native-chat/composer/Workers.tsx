@@ -173,16 +173,16 @@ function BackgroundWorkRow({
           </span>
         </span>
         <span className="min-w-0 flex-1">
-          <span className={`block truncate font-medium text-chat-foreground-strong ${isAgent ? "" : "font-mono text-[11px]"}`}>
+          <span className={`block truncate font-medium text-chat-foreground-strong ${isAgent ? "" : "font-mono text-2xs"}`}>
             {work.title}
           </span>
-          <span className="block truncate text-[11px] text-chat-foreground-faint">
+          <span className="block truncate text-2xs text-chat-foreground-faint">
             {isAgent ? msg("Subagent") : msg("Command")} · {state}
             {work.detail ? <> · <span className="text-chat-foreground">{work.detail}</span></> : null}
           </span>
         </span>
       </button>
-      {age && <span className="shrink-0 tabular-nums text-[11px] text-chat-foreground-faint group-hover/brow:hidden">{age}</span>}
+      {age && <span className="shrink-0 tabular-nums text-2xs text-chat-foreground-faint group-hover/brow:hidden">{age}</span>}
       <div className="hidden shrink-0 items-center gap-1 group-hover/brow:flex group-focus-within/brow:flex">
         {work.taskId && (
           <Hint label={msg("Stop")}>
@@ -398,11 +398,11 @@ export function Workers({
       {activeApproval && (
         <div
           data-native-chat-worker-approvals="true"
-          className="mx-auto w-full max-w-(--chat-content-max-width) rounded-xl border border-amber-500/35 bg-card p-2.5 text-xs shadow-sm"
+          className="mx-auto w-full max-w-(--chat-content-max-width) rounded-xl border border-status-warning/35 bg-card p-2.5 text-xs shadow-sm"
         >
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5 font-medium text-chat-foreground-strong">
-              <Shield className="size-3.5 shrink-0 text-amber-500" />
+              <Shield className="size-3.5 shrink-0 text-status-warning-text" />
               <span className="truncate">{msg("Worker · ")}{activeApproval.worker.title}{msg(" · Waiting on you")}</span>
             </div>
             <div className="flex shrink-0 items-center gap-1">
@@ -425,7 +425,7 @@ export function Workers({
           </div>
           <div className="mb-1.5 text-chat-foreground">{activeApproval.approval.summary}</div>
           {(activeApproval.approval.command || activeApproval.approval.paths?.length) && (
-            <pre className="mb-2 max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-md bg-chat-code-surface p-1.5 font-mono text-[11px]">
+            <pre className="mb-2 max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-md bg-chat-code-surface p-1.5 font-mono text-2xs">
               {activeApproval.approval.command || activeApproval.approval.paths?.join("\n")}
             </pre>
           )}
@@ -458,7 +458,7 @@ export function Workers({
               </Button>
             </div>
             {extraApprovals > 0 && (
-              <span className="text-[11px] text-chat-foreground-faint">
+              <span className="text-2xs text-chat-foreground-faint">
                 +{extraApprovals}{msg(" more waiting on you")}</span>
             )}
           </div>
@@ -573,13 +573,13 @@ export function Workers({
                           {w.stage && (
                             <span
                               data-worker-stage={w.stage}
-                              className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground"
+                              className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground"
                             >
                               {w.stage}
                             </span>
                           )}
                         </span>
-                        <span className="block truncate text-[11px] text-chat-foreground-faint">
+                        <span className="block truncate text-2xs text-chat-foreground-faint">
                           {w.agent} · {st.label}
                           {actionText ? (
                             <>
@@ -593,7 +593,7 @@ export function Workers({
                         </span>
                       </span>
                     </button>
-                    <span className="flex shrink-0 items-center gap-1.5 tabular-nums text-[11px] text-chat-foreground-faint group-hover/wrow:hidden">
+                    <span className="flex shrink-0 items-center gap-1.5 tabular-nums text-2xs text-chat-foreground-faint group-hover/wrow:hidden">
                       {tokensText && <span data-worker-tokens="true">{tokensText}</span>}
                       {ageText && <span>{ageText}</span>}
                     </span>
@@ -673,7 +673,7 @@ export function Workers({
         {stats.running > 0 ? (
           <WorkerDotWave />
         ) : stats.needsYou > 0 ? (
-          <AlertCircle className="size-3.5 text-amber-500" />
+          <AlertCircle className="size-3.5 text-status-warning-text" />
         ) : stats.failed > 0 ? (
           <span className="size-2 rounded-full bg-destructive" />
         ) : (

@@ -61,15 +61,15 @@ function StepRow({ step }: { step: SubagentStep }) {
     <li data-subagent-step={step.kind} data-subagent-step-status={step.status} className="flex min-w-0 items-center gap-2 px-1 py-1">
       <Glyph aria-hidden className={`size-3.5 shrink-0 ${failed ? "text-destructive" : "text-chat-foreground-faint"}`} />
       <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-        <span className={`min-w-0 truncate font-mono text-[11px] text-chat-foreground ${running ? "shimmer" : ""}`}>{step.title}</span>
+        <span className={`min-w-0 truncate font-mono text-2xs text-chat-foreground ${running ? "shimmer" : ""}`}>{step.title}</span>
         {step.detail && <span className="min-w-0 shrink truncate text-chat-foreground-faint">{step.detail}</span>}
       </span>
       {running ? (
         <Loader2 className="size-3 shrink-0 animate-spin text-chat-foreground-faint" />
       ) : failed ? (
-        <span className="shrink-0 text-[11px] text-destructive">{msg("Failed")}</span>
+        <span className="shrink-0 text-2xs text-destructive">{msg("Failed")}</span>
       ) : dur ? (
-        <span className="shrink-0 tabular-nums text-[11px] text-chat-foreground-faint">{dur}</span>
+        <span className="shrink-0 tabular-nums text-2xs text-chat-foreground-faint">{dur}</span>
       ) : null}
     </li>
   );
@@ -146,9 +146,9 @@ export function NativeChatSubagentPanel({ threadId, itemId }: { threadId: string
           <span className="truncate font-semibold text-chat-foreground-strong">{view.name}</span>
           <span
             data-subagent-state={view.state}
-            className={`ml-1 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+            className={`ml-1 shrink-0 rounded-full px-2 py-0.5 text-3xs font-medium ${
               view.state === "needs-you"
-                ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                ? "bg-status-warning/15 text-status-warning-text"
                 : view.state === "failed"
                   ? "bg-destructive/10 text-destructive"
                   : "bg-muted text-muted-foreground"
@@ -157,7 +157,7 @@ export function NativeChatSubagentPanel({ threadId, itemId }: { threadId: string
             {subagentStateLabel(view.state)}
           </span>
         </nav>
-        <div className="flex shrink-0 items-center gap-1.5 text-[11px] tabular-nums text-chat-foreground-faint">
+        <div className="flex shrink-0 items-center gap-1.5 text-2xs tabular-nums text-chat-foreground-faint">
           {view.agentType && <span className="hidden sm:inline">{view.agentType}</span>}
           {dur && <span>{dur}</span>}
           {tokens && <span>{msg("{{v0}} tok", { v0: tokens })}</span>}
@@ -182,8 +182,8 @@ export function NativeChatSubagentPanel({ threadId, itemId }: { threadId: string
       >
         <div className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-3 px-4 py-3 text-xs">
           {view.state === "needs-you" && (
-            <div role="status" className="flex items-center gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-chat-foreground">
-              <AlertCircle className="size-3.5 shrink-0 text-amber-500" />
+            <div role="status" className="flex items-center gap-2 rounded-lg border border-status-warning/35 bg-status-warning/10 px-3 py-2 text-chat-foreground">
+              <AlertCircle className="size-3.5 shrink-0 text-status-warning-text" />
               <span>{msg("{{v0}} needs you. Answer the request in the main chat.", { v0: view.name })}</span>
             </div>
           )}

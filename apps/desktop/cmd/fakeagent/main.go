@@ -599,7 +599,7 @@ func (s *server) runTurn(tid, turnID string, turnIdx int, prompt, modelName, eff
 		case "subagent":
 			flushReason()
 			flushText()
-			s.notify("item/completed", map[string]any{"threadId": tid, "turnId": turnID, "item": map[string]any{"id": fmt.Sprintf("%s-agent-%d", turnID, i), "type": "collabAgentToolCall", "tool": "Review release tags", "prompt": step.Text, "agentsStates": map[string]any{"reviewer": map[string]string{"status": "completed", "message": "Tag metadata verified."}}}})
+			s.notify("item/completed", map[string]any{"threadId": tid, "turnId": turnID, "item": map[string]any{"id": fmt.Sprintf("%s-agent-%d", turnID, i), "type": "collabAgentToolCall", "tool": "spawnAgent", "receiverThreadIds": []string{"reviewer"}, "prompt": step.Text, "agentsStates": map[string]any{"reviewer": map[string]string{"status": "completed", "message": "Tag metadata verified."}}}})
 		case "file_change":
 			flushReason()
 			flushText()

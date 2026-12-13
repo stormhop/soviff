@@ -6,7 +6,7 @@ import { PermissionPicker } from "./PermissionPicker";
 
 afterEach(cleanup);
 
-it("renders icon-only trigger in the composer without text label or own item", () => {
+it("renders a labelled chip in the composer without an own item", () => {
   render(
     <TooltipProvider>
       <PermissionPicker
@@ -19,8 +19,8 @@ it("renders icon-only trigger in the composer without text label or own item", (
     </TooltipProvider>,
   );
   const trigger = screen.getByRole("button", { name: "Permissions: Full access" });
-  expect(trigger.textContent).toBe("");
-  expect(trigger.className).toContain("size-7");
+  expect(trigger.textContent).toBe("Full access");
+  expect(trigger.className).toContain("native-chat-composer-chip");
   fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
   expect(screen.getByRole("menuitemradio", { name: /Ask for approval/ })).toBeTruthy();
   expect(screen.getByRole("menuitemradio", { name: /Full access/ })).toBeTruthy();

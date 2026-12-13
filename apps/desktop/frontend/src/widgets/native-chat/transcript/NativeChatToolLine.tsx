@@ -1,12 +1,11 @@
 import { memo, useMemo, useState, type ReactNode } from "react";
-import { ChevronRight, ExternalLink } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, LoaderCircle, X } from "lucide-react";
 import { currentLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import type { CommandPayload } from "../../../entities/session/model/types";
 import { AnimatedHeight } from "../../../shared/ui/AnimatedHeight";
 import { DiffStat } from "../../../shared/ui/DiffStat";
-import { NativeChatToolIcon } from "./NativeChatToolIcon";
 import { isFailedTool } from "./lib/tool-activity";
 import {
   formatToolEntryDuration,
@@ -105,15 +104,21 @@ export function NativeChatToolLine({
       <button
         type="button"
         onClick={() => hasDetail && setExpanded((prev) => !prev)}
-        className={`group/tool-line flex min-h-6.5 w-full items-center gap-2 rounded-md text-left font-sans text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+        data-native-chat-step={live ? "live" : failed ? "failed" : "done"}
+        className={`group/tool-line flex min-h-[23px] w-full items-center gap-2 rounded-md text-left font-sans text-detail text-chat-foreground-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
           hasDetail ? "cursor-pointer" : "cursor-default"
         }`}
         aria-expanded={hasDetail ? open : undefined}
       >
-        <NativeChatToolIcon
-          category={item.category}
-          className={failed ? "text-destructive/70" : "text-chat-foreground-faint"}
-        />
+        <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center">
+          {live ? (
+            <LoaderCircle className="size-[13px] animate-spin text-agent-working motion-reduce:animate-none" />
+          ) : failed ? (
+            <X className="size-[13px] text-destructive" />
+          ) : (
+            <Check className="size-[13px] text-status-success" />
+          )}
+        </span>
         {commandAlone ? (
           <span className="sr-only">{verb} </span>
         ) : item.category === "mcpToolCall" && item.mcpServer ? (
@@ -127,7 +132,7 @@ export function NativeChatToolLine({
             ) : null}
           </span>
         ) : (
-          <span className="shrink-0 text-chat-foreground-faint transition-colors group-hover/tool-line:text-chat-foreground">
+          <span className="shrink-0 transition-colors group-hover/tool-line:text-chat-foreground">
             {verb}
           </span>
         )}
@@ -135,7 +140,7 @@ export function NativeChatToolLine({
           <span
             role="link"
             tabIndex={0}
-            className="min-w-0 truncate text-chat-foreground transition-colors hover:underline group-hover/tool-line:text-chat-foreground-strong"
+            className="min-w-0 truncate font-mono text-xs text-chat-foreground-strong transition-colors hover:underline"
             onClick={(event) => {
               event.stopPropagation();
               onOpenPath(item.path!);
@@ -162,7 +167,7 @@ export function NativeChatToolLine({
             <ExternalLink aria-hidden className="size-3 shrink-0" />
           </a>
         ) : target ? (
-          <span className="min-w-0 truncate text-chat-foreground transition-colors group-hover/tool-line:text-chat-foreground-strong">
+          <span className="min-w-0 truncate font-mono text-xs text-chat-foreground-strong">
             {target}
           </span>
         ) : null}
@@ -173,13 +178,13 @@ export function NativeChatToolLine({
           {item.background ? (
             <span
               data-native-chat-background-command={live ? "running" : "done"}
-              className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-sans text-[10px] font-medium leading-none text-muted-foreground"
+              className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-sans text-3xs font-medium leading-none text-muted-foreground"
             >
               {live ? msg("Running in background") : msg("Background")}
             </span>
           ) : null}
           {exitCode !== undefined || duration ? (
-            <span className="flex shrink-0 gap-1.5 font-sans text-xs tabular-nums text-chat-foreground-faint">
+            <span className="flex shrink-0 gap-1.5 font-mono text-2xs tabular-nums text-[var(--tertiary-foreground)]">
               {exitCode !== undefined ? (
                 <span className={exitCode !== 0 ? "text-destructive" : undefined}>
                   {msg("exit {{value0}}", { value0: exitCode })}
@@ -191,7 +196,7 @@ export function NativeChatToolLine({
           {hasDetail ? (
             <ChevronRight
               aria-hidden
-              className={`size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none ${
+              className={`size-3 shrink-0 text-[var(--tertiary-foreground)] transition-transform motion-reduce:transition-none ${
                 open ? "rotate-90" : ""
               }`}
             />
@@ -224,7 +229,7 @@ export function NativeChatToolLine({
             {!item.diff && (fullCommand || item.cwd) ? (
               <div className="space-y-1">
                 {item.cwd ? (
-                  <div className="truncate font-mono text-[11px] text-chat-foreground-faint">
+                  <div className="truncate font-mono text-2xs text-chat-foreground-faint">
                     {item.cwd}
                   </div>
                 ) : null}

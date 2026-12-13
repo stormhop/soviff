@@ -12,10 +12,11 @@ WITH chats(id,title,provider,model,status,meta) AS (VALUES
  ('cyc-worker','Build verification','codex','gpt-5.5','idle','{}'),
  ('cyc-long','Audit every package script','codex','gpt-5.5','completed','{}'),
  ('cyc-plan','Plan the parser rewrite','claude','opus','waiting_approval','{}'),
- ('cyc-agents','Audit the parser with subagents','claude','opus','waiting_approval','{}'))
+ ('cyc-agents','Audit the parser with subagents','claude','opus','waiting_approval','{}'),
+ ('cyc-quota','Summarize the release notes','codex','gpt-5.5','failed','{"usageLimitResetAt":"__PAST__","usageLimitWindow":"session"}'))
 INSERT INTO threads(id,workspace_id,repo,worktree,branch,title,provider,model,status,settings_json,meta_json,created_at,updated_at)
 SELECT id,'harbor-main',root||'/Harbor',root||'/Harbor','main',title,provider,model,status,json_object('effort','high','mode','full-access'),
- replace(meta,'__RESET__',strftime('%Y-%m-%dT%H:%M:%SZ','now','+95 minutes')),stamp,stamp FROM chats CROSS JOIN fixture;
+ replace(replace(meta,'__RESET__',strftime('%Y-%m-%dT%H:%M:%SZ','now','+95 minutes')),'__PAST__',strftime('%Y-%m-%dT%H:%M:%SZ','now','-5 minutes')),stamp,stamp FROM chats CROSS JOIN fixture;
 
 WITH rows(id,thread,n,status,start,finish) AS (VALUES
  ('cyc-live-1','cyc-live',1,'running','-42 seconds',''),
@@ -37,13 +38,16 @@ WITH rows(id,thread,n,status,start,finish) AS (VALUES
  ('cyc-mail-3','cyc-mail',3,'completed','-3 minutes','-3 minutes'),
  ('cyc-long-1','cyc-long',1,'completed','-12 minutes','-9 minutes'),
  ('cyc-plan-1','cyc-plan',1,'running','-25 seconds',''),
- ('cyc-agents-1','cyc-agents',1,'running','-3 minutes',''))
+ ('cyc-agents-1','cyc-agents',1,'running','-3 minutes',''),
+ ('cyc-quota-1','cyc-quota',1,'failed','-40 minutes','-39 minutes'))
 INSERT INTO turns(id,thread_id,turn_index,status,started_at,ended_at)
 SELECT id,thread,n,status,strftime('%Y-%m-%dT%H:%M:%SZ','now',start),
  CASE WHEN finish='' THEN '' WHEN id='cyc-done-2' THEN strftime('%Y-%m-%dT%H:%M:%SZ','now','-5 minutes','+7 seconds') WHEN id='cyc-mail-2' THEN strftime('%Y-%m-%dT%H:%M:%SZ','now','-20 minutes','+18 seconds') WHEN id='cyc-mail-3' THEN strftime('%Y-%m-%dT%H:%M:%SZ','now','-3 minutes','+12 seconds') ELSE strftime('%Y-%m-%dT%H:%M:%SZ','now',finish) END
 FROM rows;
 
 INSERT INTO items(id,thread_id,turn_id,seq_order,kind,status,payload_json) VALUES
+ ('qa1','cyc-quota','cyc-quota-1',1,'user_message','completed','{"text":"Summarize the release notes."}'),
+ ('qa2','cyc-quota','cyc-quota-1',2,'error','completed','{"message":"You have hit your session limit.","code":"usage_limit","failureKind":"usageLimitReached","window":"session"}'),
  ('l1','cyc-live','cyc-live-1',1,'user_message','completed','{"text":"Run the pagination tests and fix what fails."}'),
  ('l2','cyc-live','cyc-live-1',2,'reasoning','completed','{"text":"The page size changed, so the snapshot tests probably need new fixtures.","durationMs":4000}'),
  ('l3','cyc-live','cyc-live-1',3,'command','completed','{"command":"rg pageSize src","output":"src/index.ts:3:export const pageSize = 50;","exitCode":0,"durationMs":180}'),
@@ -60,6 +64,7 @@ INSERT INTO items(id,thread_id,turn_id,seq_order,kind,status,payload_json) VALUE
  ('r1','cyc-retry','cyc-retry-1',1,'user_message','completed','{"text":"Fix the flaky upload test."}'),
  ('r2','cyc-retry','cyc-retry-1',2,'command','completed','{"command":"npm test -- upload","output":"1 failed","exitCode":0,"durationMs":2400}'),
  ('r3','cyc-retry','cyc-retry-1',3,'status','completed','{"kind":"retry","label":"Retrying request","detail":"attempt 2 of 5 · stream disconnected before completion: error sending request"}'),
+ ('r4','cyc-retry','cyc-retry-1',4,'assistant_message','in_progress','{"text":""}'),
  ('e1','cyc-errors','cyc-errors-1',1,'user_message','completed','{"text":"Migrate the settings store to SQLite."}'),
  ('e2','cyc-errors','cyc-errors-1',2,'error','completed','{"message":"Not logged in · Please run codex login","code":"auth_required","failureKind":"notSignedIn"}'),
  ('e3','cyc-errors','cyc-errors-2',1,'user_message','completed','{"text":"Try again."}'),
@@ -134,6 +139,7 @@ WITH tabs(id,entity,label,n) AS (VALUES
  ('chat:cyc-mail','cyc-mail','Coordinate the release checks',9),
  ('chat:cyc-long','cyc-long','Audit every package script',10),
  ('chat:cyc-plan','cyc-plan','Plan the parser rewrite',11),
- ('chat:cyc-agents','cyc-agents','Audit the parser with subagents',12))
+ ('chat:cyc-agents','cyc-agents','Audit the parser with subagents',12),
+ ('chat:cyc-quota','cyc-quota','Summarize the release notes',13))
 INSERT INTO workspace_layouts(workspace_id,layout_json,updated_at)
 SELECT 'harbor-main',json_object('root',json_object('type','leaf','groupId','main'),'activeGroupId','main','groups',json_array(json_object('id','main','worktreeId','harbor-main','activeTabId','chat:cyc-live','tabOrder',json_group_array(id))),'tabs',json_group_array(json_object('id',id,'groupId','main','worktreeId','harbor-main','contentType','agent-session','entityId',entity,'label',label,'createdAt',1796378400000,'sortOrder',n))),stamp FROM tabs CROSS JOIN fixture;

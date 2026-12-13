@@ -20,6 +20,7 @@
 .orch-worker-list {
   max-height: 14rem;
   overflow: auto;
+  overscroll-behavior: none;
 }
 
 .worker-dock-chip {
@@ -55,7 +56,7 @@
   width: 3px;
   height: 3px;
   border-radius: 9999px;
-  background-color: var(--agent-working, #eab308);
+  background-color: var(--agent-working);
   opacity: 0.3;
   animation: worker-dock-dot-wave 2000ms infinite ease-in-out;
   animation-delay: calc(var(--dot-i, 0) * 140ms);
@@ -85,11 +86,11 @@
 }
 
 .worker-status-badge[data-worker-state="running"] {
-  color: var(--agent-working, #eab308);
+  color: var(--agent-working);
 }
 
 .worker-status-badge[data-worker-state="needs-you"] {
-  color: var(--agent-question, #ea580c);
+  color: var(--agent-question);
 }
 
 .worker-status-badge[data-worker-state="failed"] {
@@ -97,7 +98,7 @@
 }
 
 .worker-status-badge[data-worker-state="done"] {
-  color: var(--status-success, #22c55e);
+  color: var(--status-success);
 }
 
 .worker-status-badge[data-worker-state="idle"] {

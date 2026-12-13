@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { msg } from "../../../shared/i18n/use-translate";
 import { AnimatedHeight } from "../../../shared/ui/AnimatedHeight";
+import { ElapsedTime, NativeChatLoadingSpinner } from "./NativeChatTurnActivityLine";
 import { NativeChatToolRunIcon } from "./NativeChatToolIcon";
 import { NativeChatToolLine } from "./NativeChatToolLine";
 import { NativeChatDiffCard } from "./NativeChatDiffCard";
@@ -50,18 +51,24 @@ function thought(ref: ThoughtRef) {
 
 export function NativeChatToolRun({
   items,
+  active,
+  startedAt,
   open,
   onToggle,
   forceLineOpen = false,
+  openLabel,
   onOpenPath,
   renderDiff,
   asides,
 }: {
   items: ToolEntry[];
+  active?: boolean;
+  startedAt?: string;
   asides?: ToolRunAsides;
   open: boolean;
   onToggle: () => void;
   forceLineOpen?: boolean;
+  openLabel: string;
   onOpenPath?: (item: ToolEntry) => void;
   renderDiff?: (diff: string) => ReactNode;
 }) {
@@ -70,6 +77,19 @@ export function NativeChatToolRun({
     if (open) setOpened(true);
   }, [open]);
   if (items.length === 0) return null;
+  const first = items[0];
+  if (items.length === 1 && !asides && first.category === "fileChange" && first.status === "completed" && first.diff) {
+    return (
+      <NativeChatDiffCard
+        item={first}
+        open={open}
+        onToggle={onToggle}
+        forceOpen={forceLineOpen}
+        openLabel={openLabel}
+        onOpenPath={first.path && onOpenPath ? () => onOpenPath(first) : undefined}
+      />
+    );
+  }
   const memberRows = (): ToolRunMemberRow[] => {
     const rows: ToolRunMemberRow[] = [];
     const pushThoughts = (refs: ThoughtRef[] | undefined) => {
@@ -82,7 +102,7 @@ export function NativeChatToolRun({
         key: item.id,
         render: () =>
           item.category === "fileChange" && item.diff ? (
-            <NativeChatDiffCard item={item} forceOpen={forceLineOpen} onOpenPath={openPath} />
+            <NativeChatDiffCard item={item} forceOpen={forceLineOpen} openLabel={openLabel} onOpenPath={openPath} />
           ) : (
             <NativeChatToolLine item={item} forceOpen={forceLineOpen} onOpenPath={openPath} renderDiff={renderDiff} />
           ),
@@ -105,19 +125,24 @@ export function NativeChatToolRun({
         <button
           type="button"
           data-native-chat-disclosure
+          data-native-chat-turn-activity={active || undefined}
           data-native-chat-tool-run-state={live ? "live" : "settled"}
           onClick={onToggle}
-          className="group/tool-run flex min-h-6 min-w-0 flex-1 items-start gap-1.5 rounded-md py-0.5 text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="group/tool-run flex min-h-6 min-w-0 flex-1 items-start gap-1.5 rounded-md py-0.5 text-left text-detail leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           aria-expanded={open}
           aria-live="polite"
         >
-          {iconName ? (
+          {active ? (
+            <span className="flex h-[1lh] shrink-0 items-center">
+              <NativeChatLoadingSpinner className="size-3.5 text-chat-foreground-faint" />
+            </span>
+          ) : iconName ? (
             <span className="flex h-[1lh] shrink-0 items-center">
               <NativeChatToolRunIcon iconName={iconName} className="text-chat-foreground-faint" />
             </span>
           ) : null}
           <span
-            className={`min-w-0 line-clamp-2 whitespace-normal break-words text-sm leading-relaxed transition-colors ${
+            className={`min-w-0 line-clamp-2 whitespace-normal break-words text-detail leading-relaxed transition-colors ${
               live
                 ? "max-w-[72%] shrink-0 animate-pulse text-chat-foreground motion-reduce:animate-none"
                 : "text-chat-foreground-faint group-hover/tool-run:text-chat-foreground"
@@ -138,11 +163,12 @@ export function NativeChatToolRun({
               </span>
             </span>
           ) : null}
+          {active && startedAt && <ElapsedTime key={startedAt} startedAt={startedAt} />}
         </button>
       </div>
       <AnimatedHeight open={open}>
         <div
-          className="relative ml-1.75 mt-0.5 border-l border-chat-code-border pl-3.25"
+          className="relative mt-0.5 flex flex-col gap-0.5 pl-0.5"
           data-native-chat-tool-run-members
         >
           {open || opened ? (

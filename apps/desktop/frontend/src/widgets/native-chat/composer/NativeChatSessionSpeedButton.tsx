@@ -1,4 +1,6 @@
-import { ChevronDown, Zap } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
+import { Hint } from '@/components/ui/Hint'
+import { SwitchIndicator } from '@/components/ui/switch'
 import { Toggle, toggleVariants } from '@/components/ui/toggle'
 import {
   DropdownMenu,
@@ -32,16 +34,19 @@ export function NativeChatSessionSpeedButton(props: {
   const only = tiers.length === 1 && isFastServiceTier(tiers[0]) ? tiers[0] : undefined
   if (only) {
     return (
-      <Toggle
-        variant="chip"
-        size="xs"
-        pressed={Boolean(picked)}
-        disabled={disabled}
-        onPressedChange={(pressed) => onSet(pressed ? only.id : standard.id)}
-      >
-        <Zap className="size-3" />
-        {nameOf(only)}
-      </Toggle>
+      <Hint label={only.description}>
+        <Toggle
+          size="xs"
+          className="h-5 gap-1.5 px-0.5 text-2xs text-muted-foreground hover:text-foreground data-[state=on]:bg-transparent data-[state=on]:text-primary"
+          aria-label={nameOf(only)}
+          pressed={Boolean(picked)}
+          disabled={disabled}
+          onPressedChange={(pressed) => onSet(pressed ? only.id : standard.id)}
+        >
+          {msg("Fast mode")}
+          <SwitchIndicator checked={Boolean(picked)} size="compact" />
+        </Toggle>
+      </Hint>
     )
   }
   return (
@@ -54,7 +59,6 @@ export function NativeChatSessionSpeedButton(props: {
           data-pressed={Boolean(picked && isFastServiceTier(picked))}
           className={toggleVariants({ variant: 'chip', size: 'xs' })}
         >
-          {picked && isFastServiceTier(picked) ? <Zap className="size-3" /> : null}
           {shown ? nameOf(shown) : label}
           <ChevronDown className="size-3 opacity-70" />
         </button>

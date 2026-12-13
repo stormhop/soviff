@@ -1,7 +1,7 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { ChevronRight, Hourglass, Loader2 } from "lucide-react";
 import { cn } from "../../../shared/lib/utils";
-import { activeTurnLabel, activeTurnLabelText } from "./lib/agent-cycle";
+import { activeTurnLabel, activeTurnLabelText, formatTurnDuration } from "./lib/agent-cycle";
 
 export function NativeChatLoadingSpinner({ className }: { className?: string }) {
   return (
@@ -14,7 +14,19 @@ export function NativeChatLoadingSpinner({ className }: { className?: string }) 
   );
 }
 
+export function ElapsedTime({ startedAt }: { startedAt: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const start = Date.parse(startedAt);
+  if (!Number.isFinite(start) || startedAt.startsWith("0001-")) return null;
+  return <span aria-live="off" className="shrink-0 text-xs tabular-nums text-chat-foreground-faint">{formatTurnDuration((now - start) / 1000)}</span>;
+}
+
 export function NativeChatTurnActivityLine({
+  startedAt,
   activityText,
   thinking,
   stopping,
@@ -22,6 +34,7 @@ export function NativeChatTurnActivityLine({
   open = false,
   onOpenChange,
 }: {
+  startedAt?: string;
   activityText?: string | null;
   thinking: boolean;
   stopping?: boolean;
@@ -39,13 +52,12 @@ export function NativeChatTurnActivityLine({
         className="group/reasoning relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint"
         data-native-chat-turn-activity="true"
         data-state={shown ? "open" : "closed"}
-        aria-live="polite"
-        aria-atomic="true"
       >
         <NativeChatLoadingSpinner className="size-4" />
-        <span id={labelId} className="min-w-0 truncate text-chat-foreground">
+        <span id={labelId} aria-live="polite" className="min-w-0 truncate text-chat-foreground">
           {label}
         </span>
+        {startedAt && <ElapsedTime key={startedAt} startedAt={startedAt} />}
         {expandable ? (
           <>
             <ChevronRight

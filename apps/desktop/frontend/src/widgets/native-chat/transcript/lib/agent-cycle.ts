@@ -28,8 +28,12 @@ export function workedSeconds(startedAt?: string, endedAt?: string): number | nu
   return Math.max(0, Math.floor((end - start) / 1000));
 }
 
-export function turnStatusLabel(worked: number | null, elapsed: number, verdict?: TurnVerdict): string {
-  if (worked == null) return msg("Working for {{value0}}", { value0: formatTurnDuration(elapsed) });
+export function turnStatusLabel(worked: number | null, verdict?: TurnVerdict): string {
+  if (worked == null) {
+    if (verdict === "failure") return msg("Failed");
+    if (verdict === "cancellation") return msg("Stopped");
+    return msg("Details");
+  }
   const duration = formatTurnDuration(worked);
   if (verdict === "cancellation") return msg("Interrupted after {{value0}}", { value0: duration });
   if (verdict === "failure") return msg("Failed after {{value0}}", { value0: duration });

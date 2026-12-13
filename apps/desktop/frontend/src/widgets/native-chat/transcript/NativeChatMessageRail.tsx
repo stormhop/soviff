@@ -14,13 +14,10 @@ import { useNativeChatRailListOpen } from "./lib/use-native-chat-rail-list-open"
 
 const WHEEL_DELTA_LINE = 1;
 const WHEEL_DELTA_PAGE = 2;
-/** Nominal line height for line-mode wheel deltas, which arrive as ~3 per notch. */
 const WHEEL_LINE_PX = 16;
 
-/** Where the card sits, and the reply it showed, latched on close for its exit animation. */
 type NativeChatRailPreviewTarget = { id: string; top: number; reply: string };
 
-/** Align the first preview line with its tick: p-4 plus half a text-xs leading-snug line. */
 const PREVIEW_FIRST_LINE_PX = 24;
 
 function railKeyStep(key: string, index: number, count: number): number | null {
@@ -45,18 +42,14 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   listEnabled = true,
 }: {
   rail: NativeChatMessageRailState;
-  /** The rail's container node. */
   railRef: React.RefObject<HTMLDivElement | null>;
   scrollRef: React.RefObject<HTMLDivElement | null>;
   onSelect: (item: NativeChatRailItem) => void;
-  /** The reader scrolled the transcript through the rail. */
   onReaderScroll?: (deltaY: number) => void;
-  /** The conversation's transcript is shown: the list may open. */
   listEnabled?: boolean;
 }): React.JSX.Element | null {
   useLanguage();
   const [target, setTarget] = useState<NativeChatRailPreviewTarget | null>(null);
-  /** A message an arrow key asked to focus, whose tick may not be drawn until the next render. */
   const focusRequest = useRef<string | null>(null);
   const { items, focusId, listMode } = rail;
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -107,13 +100,10 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   }
 
   const previewed = target === null ? null : (ticks.find((item) => item.id === target.id) ?? null);
-  // Long chats list on hover instead of previewing one message.
   const previewedId = !listMode && rail.previewId !== null && previewed ? previewed.id : null;
   const reply = previewedId === null ? (target?.reply ?? "") : rail.previewReply;
-  // One tab stop for the whole rail; arrow keys walk it from there.
   const restingTabId =
     [focusId, rail.activeId].find((id) => ticks.some((item) => item.id === id)) ?? ticks[0]?.id;
-  // While focus is in the list, Shift+Tab returns to the tick that opened it.
   const tabId =
     list.open && list.mode === "focus" && ticks.some((item) => item.id === openerId)
       ? (openerId ?? restingTabId)
@@ -154,7 +144,6 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
 
   return (
     <>
-      {/* Reuse one preview card so moving between ticks does not replay exit/entry animations. */}
       <HoverCard
         open={previewedId !== null}
         onOpenChange={(next) => !next && close()}
@@ -194,7 +183,6 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
                 }
                 return;
               }
-              // Through every message, not only the drawn ticks: a long thread samples them.
               const next = railKeyStep(
                 event.key,
                 items.findIndex((item) => item.id === tabId),
@@ -210,7 +198,6 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
                 rail.onFocusItem(item.id);
               }
             }}
-            // Forward wheel deltas to the overlaid transcript, converting platform line/page units to pixels.
             onWheel={(event) => {
               const element = scrollRef.current;
               if (!element) {
@@ -228,11 +215,9 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
               onReaderScroll?.(event.deltaY * scale);
               element.scrollTop += event.deltaY * scale;
             }}
-            // Subtle at rest; hover, keyboard focus, or an open preview/list expands and brightens ticks.
             className="group/rail absolute top-1/2 right-2.5 z-10 flex w-6 -translate-y-1/2 flex-col"
           >
             {ticks.map((item) => {
-              // Preview ownership overrides scroll-position highlighting.
               const lit = item.id === (previewedId ?? rail.activeId);
               const tabStop = item.id === tabId;
               const opensList = canOpenList && tabStop;
@@ -258,13 +243,11 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
                   }}
                   onFocus={(event) => {
                     rail.onFocusItem(item.id);
-                    // A click focuses the tick too, and must not reopen the preview it dismissed.
                     if (event.currentTarget.matches(":focus-visible")) {
                       show(item, event.currentTarget);
                     }
                   }}
                   onClick={() => onSelect(item)}
-                  // Padding, not a gap, so the pointer never falls between two ticks; 4.5px + 2px tick keeps the 11px hit height.
                   className="flex w-full shrink-0 cursor-pointer items-center justify-center rounded-sm py-[4.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span

@@ -149,7 +149,8 @@ const MARKDOWN_COMPONENTS: Components = {
     return <CodeBlock code={raw} language="" />;
   },
   code({ children }) {
-    return <code>{children}</code>;
+    const short = typeof children === "string" && children.length <= 12;
+    return <code className={short ? "whitespace-nowrap" : undefined}>{children}</code>;
   },
   table({ children }) {
     return (
