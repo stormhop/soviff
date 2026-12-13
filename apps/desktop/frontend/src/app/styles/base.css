@@ -1,21 +1,25 @@
 @reference "./main.css";
 
-* {
-  overscroll-behavior: none;
+@layer base {
+  :where(textarea, .overflow-auto, .overflow-scroll) {
+    overscroll-behavior: none;
+  }
+  :where(.overflow-x-auto, .overflow-x-scroll) {
+    overscroll-behavior-x: none;
+  }
+  :where(.overflow-y-auto, .overflow-y-scroll) {
+    overscroll-behavior-y: none;
+  }
+  :where([data-native-chat-scroll]) :where(.overflow-auto, .overflow-y-auto) {
+    overscroll-behavior-y: auto;
+  }
 }
 
 html,
 body,
 #root {
   @apply h-full m-0 overflow-hidden;
-}
-@media (prefers-reduced-motion: reduce) {
-  .hk-window *,
-  .hk-window *::before,
-  .hk-window *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
+  overscroll-behavior: none;
 }
 @keyframes hk-vt-fade-out {
   from {
@@ -115,7 +119,7 @@ svg {
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--destructive) 12%, transparent);
   color: var(--destructive);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
 }
 
 .agent-active-link {
@@ -126,7 +130,7 @@ svg {
   border-radius: var(--radius-md);
   background: var(--worktree-sidebar-accent);
   color: var(--callout-note);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   font-weight: 500;
 }
 
@@ -150,6 +154,6 @@ svg {
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
   }
 }

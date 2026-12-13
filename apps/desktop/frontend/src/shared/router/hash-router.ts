@@ -4,6 +4,7 @@ import { startScreenTransition, type TransitionDirection } from "../lib/view-tra
 
 export type Route =
   | { screen: "tasks" | "activity" | "dashboard" | "workspace-board" }
+  | { screen: "agents"; workspaceId?: string }
   | { screen: "welcome" }
   | { screen: "workspaces"; threadId?: string; workspaceId?: string; tabId?: string }
   | { screen: "review"; mode?: string; repo?: string; base?: string; head?: string; path?: string; sourceRepo?: string }
@@ -43,6 +44,7 @@ export function parseHash(hash: string): Route {
     }
     if (screen === "tasks" || screen === "activity" || screen === "dashboard" || screen === "workspace-board") return { screen };
     const workspaceId = params.get("ws");
+    if (screen === "agents") return { screen, ...(workspaceId && { workspaceId }) };
     const tabId = params.get("tab");
     const threadId = params.get("thread");
     return { screen: "workspaces", ...(workspaceId && { workspaceId }), ...(tabId && { tabId }), ...(threadId && { threadId }) };
@@ -90,8 +92,8 @@ export function formatHash(route: Route): string {
     return "#" + params;
   }
   const params = new URLSearchParams({ screen: route.screen });
+  if ("workspaceId" in route && route.workspaceId) params.set("ws", route.workspaceId);
   if (route.screen === "workspaces") {
-    if (route.workspaceId) params.set("ws", route.workspaceId);
     if (route.tabId) params.set("tab", route.tabId);
     if (route.threadId) params.set("thread", route.threadId);
   }
@@ -161,6 +163,10 @@ type RouterState = {
   syncFromLocation: () => void;
 };
 
+export function underlyingRoute(state: RouterState): Route {
+  return state.route.screen === "settings" ? state.previousRoute : state.route;
+}
+
 function screenDirection(from: Route["screen"], to: Route["screen"]): TransitionDirection {
   if (from === "workspaces" && (to === "review" || to === "settings")) return "forward";
   if ((from === "review" || from === "settings") && to === "workspaces") return "back";
@@ -180,7 +186,7 @@ export const useRouterStore = create<RouterState>((set, get) => ({
       : input;
     const current = get().route;
     const prev =
-      current.screen !== next.screen && current.screen !== "welcome" && current.screen !== "settings"
+      current.screen !== next.screen && (current.screen !== "welcome" || next.screen === "settings") && current.screen !== "settings"
         ? current
         : get().previousRoute;
     const targetHash = formatHash(next);
@@ -200,7 +206,7 @@ export const useRouterStore = create<RouterState>((set, get) => ({
       }
     }
     const commit = () => set({ route: next, previousRoute: prev, historyIndex: index, historyEnd: end });
-    if (current.screen !== next.screen && !options?.replace) {
+    if (current.screen !== next.screen && !options?.replace && current.screen !== "settings" && next.screen !== "settings") {
       startScreenTransition(commit, screenDirection(current.screen, next.screen));
     } else {
       commit();
@@ -220,11 +226,11 @@ export const useRouterStore = create<RouterState>((set, get) => ({
       return;
     }
     const prev =
-      current.screen !== next.screen && current.screen !== "welcome" && current.screen !== "settings"
+      current.screen !== next.screen && (current.screen !== "welcome" || next.screen === "settings") && current.screen !== "settings"
         ? current
         : get().previousRoute;
     const commit = () => set({ route: next, previousRoute: prev, historyIndex: index });
-    if (current.screen !== next.screen) {
+    if (current.screen !== next.screen && current.screen !== "settings" && next.screen !== "settings") {
       startScreenTransition(commit, screenDirection(current.screen, next.screen));
     } else {
       commit();

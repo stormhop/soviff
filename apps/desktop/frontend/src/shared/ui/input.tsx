@@ -45,7 +45,7 @@ const inputVariants = cva('', {
       none: '',
       trailing: 'pr-8',
       warningAndClear: 'pr-20',
-      shortcut: 'pr-16 group-focus-within/rail-search:pr-8 @max-[40rem]/rail-page:pr-8',
+      shortcut: 'pr-12 group-focus-within/rail-search:pr-2 @max-[48rem]/rail-page:pr-2',
       shortcutAndClear: 'pr-16 @max-[40rem]/rail-page:pr-8'
     },
     focusFeedback: {
@@ -79,7 +79,7 @@ const Input = React.forwardRef<
         type={type}
         data-slot="input"
         className={cn(
-          'h-7.5 w-full min-w-0 appearance-none rounded-md border border-input bg-card px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-[13px]',
+          'h-7.5 w-full min-w-0 appearance-none rounded-md border border-input bg-card px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-ui',
           'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
           'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
           inputVariants({

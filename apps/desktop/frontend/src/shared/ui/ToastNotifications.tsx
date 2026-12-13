@@ -5,6 +5,7 @@ import { Icon, type IconName } from "./Icon";
 export type ToastItem = {
   id: string;
   text: string;
+  compact?: boolean;
   icon?: IconName;
   actionLabel?: string;
   onAction?: () => void;
@@ -26,6 +27,7 @@ export function ToastStack({
       const old = previous.current.get(item.id);
       if (
         old?.text === item.text &&
+        old.compact === item.compact &&
         old.onAction === item.onAction &&
         old.icon === item.icon &&
         old.actionLabel === item.actionLabel
@@ -37,7 +39,10 @@ export function ToastStack({
         duration: item.onAction ? 5000 : 2600,
         closeButton: Boolean(item.onAction),
         icon: item.icon && <Icon name={item.icon} size={16} />,
-        classNames: item.onAction ? INLINE_ACTION_CLASS_NAMES : undefined,
+        position: item.compact ? "bottom-center" : undefined,
+        unstyled: item.compact,
+        className: item.compact ? "compact-undo-toast" : undefined,
+        classNames: item.onAction && !item.compact ? INLINE_ACTION_CLASS_NAMES : undefined,
         onDismiss: dismiss,
         onAutoClose: dismiss,
         action:

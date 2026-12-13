@@ -1,4 +1,19 @@
-import { measureElement, type Virtualizer } from "@tanstack/react-virtual";
+import { measureElement, type VirtualItem, type Virtualizer } from "@tanstack/react-virtual";
+
+export function shouldAdjustListScroll(
+  item: Pick<VirtualItem, "end">,
+  delta: number,
+  list: {
+    scrollElement: Pick<HTMLElement, "scrollTop" | "scrollHeight" | "clientHeight"> | null;
+    scrollOffset: number | null;
+  },
+): boolean {
+  const node = list.scrollElement;
+  const offset = list.scrollOffset ?? 0;
+  if (!node || offset <= 0 || Math.abs(node.scrollTop - offset) > 1) return false;
+  if (item.end <= offset) return true;
+  return delta > 0 && node.scrollHeight - node.clientHeight - offset <= 1;
+}
 
 function hasLayoutBox(element: Element): boolean {
   return element.getClientRects().length > 0;

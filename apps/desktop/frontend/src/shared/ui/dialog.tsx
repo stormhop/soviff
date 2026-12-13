@@ -66,7 +66,7 @@ function DialogOverlay({
       data-slot="dialog-overlay"
       className={cn(
         "fixed inset-0 z-50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
-        scrim === "dark" ? "bg-black/80" : "bg-black/55",
+        scrim === "dark" ? "bg-scrim/80" : "bg-scrim/55",
         className,
       )}
       {...props}
@@ -81,7 +81,7 @@ const dialogContentVariants = cva("", {
   variants: {
     density: {
       default: "",
-      compact: "gap-3.5 p-4",
+      compact: "gap-2.5 p-4",
     },
     surface: {
       default: "",
@@ -195,14 +195,14 @@ function DialogContent({
         data-size={size}
 
         className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-[12px] border border-floating-border bg-dialog-surface p-6 text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] duration-200 outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg data-[size=compact]:sm:max-w-sm data-[size=flush]:gap-0 data-[size=flush]:p-0",
+          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] translate-x-[-50%] translate-y-[-50%] gap-3 rounded-lg border border-floating-border bg-dialog-surface p-5 text-ui text-foreground shadow-dialog duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg data-[size=compact]:sm:max-w-sm data-[size=flush]:gap-0 data-[size=flush]:p-0",
           unified &&
             cn(
-              "gap-3 rounded-[10px] p-5 [&_[data-slot=checkbox][data-state=unchecked]]:border-muted-foreground",
+              "[&_[data-slot=checkbox][data-state=unchecked]]:border-muted-foreground",
               unifiedDialogSizeClass[size],
             ),
           dialogContentVariants({ density, surface }),
-          scrollable &&
+          (scrollable || size === "confirm" || size === "form") &&
             "max-h-[calc(100vh-3rem)] overflow-y-auto scrollbar-sleek",
           phoneSheet &&
             "max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:max-w-full max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none",
@@ -277,7 +277,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 const unifiedFooterButtonClass =
-  "[&>[data-slot=button]]:h-auto [&>[data-slot=button]]:min-h-8 [&>[data-slot=button]]:text-[13px] [&>[data-slot=button]]:max-w-full [&>[data-slot=button]]:py-1.5 [&>[data-slot=button]]:text-center [&>[data-slot=button]]:whitespace-normal [&>[data-slot=button]]:[overflow-wrap:anywhere]";
+  "[&>[data-slot=button]]:h-auto [&>[data-slot=button]]:min-h-8 [&>[data-slot=button]]:text-ui [&>[data-slot=button]]:max-w-full [&>[data-slot=button]]:py-1.5 [&>[data-slot=button]]:text-center [&>[data-slot=button]]:whitespace-normal [&>[data-slot=button]]:[overflow-wrap:anywhere]";
 
 const unifiedFooterStartClass = "has-[>[data-variant=ghost]:first-child]:-ml-3";
 
@@ -363,14 +363,12 @@ function DialogTitle({
 }: React.ComponentProps<typeof DialogPrimitive.Title> & {
   size?: "default" | "display" | "compact";
 }) {
-  const { unified } = useDialogLayout();
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
       data-size={size}
       className={cn(
-        "text-lg leading-snug font-semibold break-words data-[size=compact]:text-sm data-[size=display]:text-2xl data-[size=display]:leading-tight data-[size=display]:tracking-tight md:data-[size=display]:text-[1.75rem]",
-        unified && "text-[15px] data-[size=compact]:text-[15px]",
+        "text-heading leading-snug font-semibold break-words data-[size=compact]:text-sm data-[size=display]:text-2xl data-[size=display]:leading-tight data-[size=display]:tracking-tight md:data-[size=display]:text-display",
         className,
       )}
       {...props}
@@ -385,14 +383,12 @@ function DialogDescription({
 }: React.ComponentProps<typeof DialogPrimitive.Description> & {
   size?: "default" | "compact";
 }) {
-  const { unified } = useDialogLayout();
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
       data-size={size}
       className={cn(
-        "text-sm text-muted-foreground data-[size=compact]:text-xs",
-        unified && "text-[13px] leading-normal",
+        "text-ui leading-normal text-muted-foreground data-[size=compact]:text-xs",
         className,
       )}
       {...props}

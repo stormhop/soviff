@@ -35,7 +35,7 @@ export function agentState(status: string): keyof typeof labels {
   }
 }
 
-function anchorSpinner(event: AnimationEvent<HTMLElement>) {
+export function anchorAgentSpinner(event: AnimationEvent<HTMLElement>) {
   if (event.animationName !== "agent-spinner-rotate") return;
   const el = event.target;
   if (!(el instanceof Element) || typeof el.getAnimations !== "function") return;
@@ -49,7 +49,7 @@ export function AgentWorkingSpinner({ className }: { className?: string }) {
   return (
     <span
       data-agent-spinner=""
-      onAnimationStart={anchorSpinner}
+      onAnimationStart={anchorAgentSpinner}
       className={cn(
         "agent-working-spinner block rounded-full border-2 border-agent-working border-t-transparent motion-reduce:border-t-agent-working",
         className,
@@ -85,13 +85,13 @@ export const AgentStateDot = memo(function AgentStateDot({
       ) : state === "needs" || state === "blocked" ? (
         <MessageCircleQuestion aria-hidden="true" className={cn("text-agent-question", icon)} />
       ) : state === "done" ? (
-        <CircleCheck aria-hidden="true" className={cn("text-emerald-500", icon)} />
+        <CircleCheck aria-hidden="true" className={cn("text-status-success-text", icon)} />
       ) : (
         <span
           className={cn(
             "block rounded-full",
             inner,
-            state === "failed" ? "bg-red-500" : "bg-neutral-500/40",
+            state === "failed" ? "bg-destructive" : "bg-muted-foreground/40",
           )}
         />
       )}

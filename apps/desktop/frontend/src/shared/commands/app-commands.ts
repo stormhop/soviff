@@ -28,6 +28,12 @@ import { useRouterStore } from "../router/hash-router";
 import { createCommandRegistry } from "./registry";
 import type { CommandContext, CommandDefinition } from "./types";
 
+function settingsDialogActive() {
+  return typeof document !== "undefined" && !document.querySelector(
+    '[role="dialog"]:not(.settings-dialog), [role="alertdialog"], [role="menu"], [role="listbox"]:not(.settings-results), dialog[open]',
+  );
+}
+
 export function readCommandContext(): CommandContext {
   const route = useRouterStore.getState().route;
   const ws = useWorkspaceStore.getState();
@@ -51,11 +57,16 @@ export function readCommandContext(): CommandContext {
     hasDiff: Boolean(rev.diff),
     hasReviewContext: Boolean(rev.snapshot && rev.diff && rev.selected),
     sidebarOpen: ws.sidebarOpen,
+    workspaceBoardOpen: ws.workspaceBoardOpen,
     dockOpen: ws.dockOpen,
     paletteOpen: ws.paletteOpen,
     dialogOpen,
     light,
   };
+}
+
+function canUseRightSidebar(ctx: CommandContext) {
+  return ctx.screen === "workspaces" && !ctx.workspaceBoardOpen && !ctx.dialogOpen;
 }
 
 const APP_COMMANDS: CommandDefinition[] = [
@@ -64,13 +75,12 @@ const APP_COMMANDS: CommandDefinition[] = [
   ...[
     ["Explorer", "E"],
     ["Source Control", "G"],
-    ["Checks", "K"],
   ].map(([title, key]): CommandDefinition => ({
     id: "panel-" + key.toLowerCase(),
     title,
     group: "View",
     shortcut: ["mod", "shift", key],
-    enabled: (ctx) => ctx.screen === "workspaces" && !ctx.dialogOpen,
+    enabled: canUseRightSidebar,
     run: () => showRightPanel(title),
   })),
   {
@@ -123,7 +133,7 @@ const APP_COMMANDS: CommandDefinition[] = [
     enabled: (ctx) =>
       ctx.sidebarOpen && !ctx.dialogOpen &&
       (ctx.screen === "welcome" || ctx.screen === "workspaces") &&
-      Boolean(document.querySelector(".ws-sidebar [data-card]")),
+      Boolean(document.querySelector(".ws-sidebar :is([data-card], .ws-project-title)")),
     run: () => {
       window.dispatchEvent(new CustomEvent("workspace-sidebar-step", { detail: step }));
     },
@@ -225,7 +235,7 @@ const APP_COMMANDS: CommandDefinition[] = [
     menu: "View",
     icon: "panelRight",
     shortcut: ["mod", "alt", "B"],
-    enabled: (ctx) => !ctx.dialogOpen && ctx.screen === "workspaces",
+    enabled: canUseRightSidebar,
     run: () => useWorkspaceStore.getState().toggleDock(),
   },
   {
@@ -246,7 +256,7 @@ const APP_COMMANDS: CommandDefinition[] = [
     icon: "diff",
     shortcut: ["shift", "mod", "D"],
 
-    enabled: (ctx) => !ctx.dialogOpen && Boolean(ctx.activeRepo),
+    enabled: (ctx) => canUseRightSidebar(ctx) && Boolean(ctx.activeRepo),
     run: () => showChangesScreen(),
   },
   {
@@ -255,7 +265,7 @@ const APP_COMMANDS: CommandDefinition[] = [
     group: "Actions",
     menu: "Git",
     icon: "commit",
-    enabled: (ctx) => !ctx.dialogOpen && Boolean(ctx.activeRepo),
+    enabled: (ctx) => canUseRightSidebar(ctx) && Boolean(ctx.activeRepo),
     run: () => openCommitPanel(),
   },
   {
@@ -293,7 +303,7 @@ const APP_COMMANDS: CommandDefinition[] = [
     group: "Actions",
     icon: "search",
     shortcut: ["mod", "F"],
-    enabled: (ctx) => ctx.screen === "settings" && !ctx.dialogOpen && !ctx.paletteOpen,
+    enabled: (ctx) => ctx.screen === "settings" && !ctx.paletteOpen && settingsDialogActive(),
     run: () => requestFocus("settings-search"),
   },
   {
@@ -303,8 +313,8 @@ const APP_COMMANDS: CommandDefinition[] = [
     menu: "File",
     icon: "settings",
     shortcut: ["mod", ","],
-    enabled: (ctx) => !ctx.dialogOpen,
-    run: () => openSettingsScreen("general"),
+    enabled: (ctx) => !ctx.dialogOpen || (ctx.screen === "settings" && settingsDialogActive()),
+    run: (ctx) => ctx.screen === "settings" ? useRouterStore.getState().goBack() : openSettingsScreen("general"),
   },
 ];
 

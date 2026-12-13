@@ -26,10 +26,13 @@ export type Agent = {
   model: string;
   status: string;
   updatedAt: string;
+  startedAt?: string;
   preview: string;
+  previewKind?: string;
   approvalId: string;
   approvalKind: string;
- children:{id:string;name:string;status:string}[];
+  approvalCommand?: string;
+  children: { id: string; name: string; status: string; threadId?: string; workspaceId?: string }[];
 };
 export const useActivity = () =>
   useQuery({
@@ -89,7 +92,7 @@ export function refreshActivity(type?: string) {
     pending.add("activity");
   if (
     !type ||
-    /^(thread\.|turn\.|approval\.|workspace\.removed|item\.completed)/.test(
+    /^(thread\.|turn\.|approval\.|workspace\.removed|item\.started|item\.completed)/.test(
       type,
     )
   )

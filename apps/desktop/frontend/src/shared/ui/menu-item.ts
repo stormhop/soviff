@@ -25,7 +25,7 @@ const INDICATOR_ROW_DENSITY = {
 } as const;
 
 const ROW_BASE =
-  "flex cursor-default items-center gap-2 rounded-md text-[13px] leading-4 font-normal outline-hidden select-none [&_svg]:pointer-events-none [&_svg]:shrink-0";
+  "flex cursor-default items-center gap-2 rounded-md text-ui leading-4 font-normal outline-hidden select-none [&_svg]:pointer-events-none [&_svg]:shrink-0";
 const ROW_FOCUS = "focus:bg-accent";
 const ROW_DISABLED =
   "data-[disabled]:pointer-events-none data-[disabled]:opacity-40";
@@ -39,7 +39,7 @@ export const menuItemVariants = cva(
     ROW_FOCUS,
     ROW_DISABLED,
     "data-[inset]:pl-8",
-    "data-[variant=destructive]:text-[color-mix(in_srgb,var(--destructive)_78%,black)] dark:data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20",
+    "data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20",
     ROW_ICON,
     "data-[variant=destructive]:*:[svg]:text-current!",
   ],
@@ -48,7 +48,7 @@ export const menuItemVariants = cva(
       density: ROW_DENSITY,
       menu: {
         dropdown:
-          "data-[search-default]:bg-accent data-[context-menu-open]:bg-accent aria-disabled:opacity-40 data-[current=true]:bg-accent data-[current=true]:data-[disabled]:opacity-100 data-[variant=launch]:min-h-9 data-[variant=launch]:rounded-[7px] data-[variant=launch]:px-2 data-[variant=launch]:py-1.5 data-[variant=launch]:text-[13px] data-[variant=launch]:leading-4 data-[variant=launch]:font-medium data-[variant=sortable]:gap-2 data-[variant=sortable]:py-[3px] data-[variant=sortable]:pr-1.5 data-[variant=sortable]:pl-1 data-[variant=sortable]:data-[dragging]:relative data-[variant=sortable]:data-[dragging]:z-10 data-[variant=sortable]:data-[dragging]:bg-popover data-[variant=sortable]:data-[dragging]:shadow-floating",
+          "data-[search-default]:bg-accent data-[context-menu-open]:bg-accent aria-disabled:opacity-40 data-[current=true]:bg-accent data-[current=true]:data-[disabled]:opacity-100 data-[variant=launch]:min-h-9 data-[variant=launch]:rounded-control data-[variant=launch]:px-2 data-[variant=launch]:py-1.5 data-[variant=launch]:text-ui data-[variant=launch]:leading-4 data-[variant=launch]:font-medium data-[variant=sortable]:gap-2 data-[variant=sortable]:py-[3px] data-[variant=sortable]:pr-1.5 data-[variant=sortable]:pl-1 data-[variant=sortable]:data-[dragging]:relative data-[variant=sortable]:data-[dragging]:z-10 data-[variant=sortable]:data-[dragging]:bg-popover data-[variant=sortable]:data-[dragging]:shadow-floating",
         context: "",
       },
     },
@@ -79,13 +79,13 @@ export const menuSubTriggerVariants = cva(
     variants: {
       density: ROW_DENSITY,
       variant: {
-        default: `${ROW_FOCUS} data-[state=open]:bg-black/8 dark:data-[state=open]:bg-white/14`,
+        default: `${ROW_FOCUS} data-[state=open]:bg-accent`,
         "launch-row":
-          "gap-0 rounded-[7px] p-0 text-xs leading-5 font-medium focus:bg-accent focus:text-accent-foreground focus-within:bg-accent focus-within:text-accent-foreground data-[search-default]:bg-accent data-[search-default]:text-accent-foreground has-[[data-context-menu-open]]:bg-accent has-[[data-context-menu-open]]:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-40",
+          "gap-0 rounded-control p-0 text-xs leading-5 font-medium focus:bg-accent focus:text-accent-foreground focus-within:bg-accent focus-within:text-accent-foreground data-[search-default]:bg-accent data-[search-default]:text-accent-foreground has-[[data-context-menu-open]]:bg-accent has-[[data-context-menu-open]]:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-40",
 
-        "icon-row": "gap-0.5 rounded-[9px] p-0 outline-hidden",
+        "icon-row": "gap-0.5 rounded-menu p-0 outline-hidden",
         "header-chip":
-          "h-[22px] shrink-0 whitespace-nowrap gap-1 rounded-md px-1.5 py-0 text-2xs font-medium text-muted-foreground hover:bg-black/8 hover:text-foreground focus:bg-black/8 focus:text-foreground data-[state=open]:bg-black/8 data-[state=open]:text-foreground dark:hover:bg-white/14 dark:focus:bg-white/14 dark:data-[state=open]:bg-white/14 data-[disabled]:pointer-events-none data-[disabled]:opacity-40",
+          "h-[22px] shrink-0 whitespace-nowrap gap-1 rounded-md px-1.5 py-0 text-2xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus:bg-accent focus:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-40",
       },
       menu: { dropdown: "", context: "" },
     },
@@ -106,8 +106,8 @@ export const MENU_LABEL_CLASS =
 export const menuSeparatorVariants = cva("h-px bg-menu-separator", {
   variants: {
     density: {
-      default: "-mx-[6px] my-[6px]",
-      compact: "-mx-[6px] my-[5px]",
+      default: "-mx-1 my-[6px]",
+      compact: "-mx-1 my-[5px]",
       comfortable: "-mx-2 my-2",
     },
   },

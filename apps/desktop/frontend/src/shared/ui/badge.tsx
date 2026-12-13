@@ -12,16 +12,16 @@ const badgeVariants = cva(
         default: "bg-primary text-primary-foreground [a&]:hover:bg-primary/90",
         secondary:
           "bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90",
-        dot: "bg-background text-foreground border-border shadow-xs dark:bg-secondary dark:border-white/20",
+        dot: "bg-background text-foreground border-border shadow-xs dark:bg-secondary dark:border-foreground/20",
         destructive:
-          "bg-destructive text-white focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40 [a&]:hover:bg-destructive/90",
+          "bg-destructive text-destructive-foreground focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 [a&]:hover:bg-destructive/90",
         outline:
           "border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         ghost: "[a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         link: "text-primary underline-offset-4 [a&]:hover:underline",
 
         hostContext:
-          "h-4 rounded border-border bg-[var(--host-badge,var(--accent))] px-1.5 py-0 text-[10px] leading-3.5 text-[var(--host-badge-foreground,var(--muted-foreground))] dark:border-border/50 dark:bg-[var(--host-badge,color-mix(in_oklab,var(--accent)_80%,transparent))]",
+          "h-4 rounded border-border bg-[var(--host-badge,var(--accent))] px-1.5 py-0 text-3xs leading-3.5 text-[var(--host-badge-foreground,var(--muted-foreground))] dark:border-border/50 dark:bg-[var(--host-badge,color-mix(in_oklab,var(--accent)_80%,transparent))]",
 
         referenceLabel:
           "h-3.5 border-border px-1 py-0 text-3xs font-normal text-muted-foreground",
@@ -36,7 +36,7 @@ const badgeVariants = cva(
           "h-4 rounded border-border px-1.5 text-3xs leading-none text-foreground/70",
 
         accountAttentionTag:
-          "h-4 rounded bg-destructive px-1.5 text-3xs leading-none text-white dark:bg-destructive/60",
+          "h-4 rounded bg-destructive px-1.5 text-3xs leading-none text-destructive-foreground",
 
         warning:
           "border-status-warning-border bg-status-warning-background text-status-warning-text",

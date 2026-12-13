@@ -20,11 +20,11 @@ export function RailPage({
   className?: string;
 }) {
   return (
-    <div className="@container/rail-page flex h-full min-h-0 min-w-0 flex-1 flex-col bg-worktree-sidebar">
+    <div className="@container/rail-page flex h-full min-h-0 min-w-0 flex-1 flex-col">
       <main
         data-rail-page=""
         className={cn(
-          "relative mr-2 mb-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-background text-foreground shadow-xs [--rail-page-gutter:24px] @max-[40rem]/rail-page:[--rail-page-gutter:16px] [--list-table-gutter:var(--rail-page-gutter)] @max-[40rem]/rail-page:m-0 @max-[40rem]/rail-page:rounded-none @max-[40rem]/rail-page:border-r-0 @max-[40rem]/rail-page:border-b-0 @max-[40rem]/rail-page:shadow-none",
+          "rail-page relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
           className,
         )}
       >
@@ -72,10 +72,10 @@ export function RailPageHeader({
   return (
     <header
       data-rail-page-header=""
-      className={cn("flex h-13 shrink-0 items-center gap-3 border-b border-border", RAIL_PAGE_GUTTER_X)}
+      className="section-header"
     >
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        <h1 className="min-w-0 truncate text-[15px] font-semibold tracking-tight">{title}</h1>
+        <h1 className="truncate">{title}</h1>
         {count !== undefined && (
           <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-muted px-1.5 text-2xs font-medium tabular-nums text-muted-foreground">
             {count}
@@ -105,19 +105,19 @@ export function RailPageToolbar({
     <div
       data-rail-page-toolbar=""
       className={cn(
-        "flex min-h-10.5 shrink-0 flex-wrap items-center justify-between gap-x-2 border-b border-border",
+        "flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-x-2 border-b border-border",
         RAIL_PAGE_GUTTER_X,
         className,
       )}
     >
       {start ? (
-        <div className="scrollbar-none flex h-10.5 min-w-0 items-stretch overflow-x-auto overflow-y-hidden">
+        <div className="scrollbar-none flex h-10 min-w-0 items-stretch overflow-x-auto overflow-y-hidden">
           {start}
         </div>
       ) : (
         <div />
       )}
-      {end ? <div className="flex h-10.5 min-w-0 shrink-0 items-center gap-1.5">{end}</div> : null}
+      {end ? <div className="flex h-10 min-w-0 shrink-0 items-center gap-1.5">{end}</div> : null}
     </div>
   );
 }
@@ -223,7 +223,7 @@ export function RailPageRefreshButton({
           variant="ghost"
           size="icon-toolbar"
           onClick={onRefresh}
-          disabled={disabled ?? busy}
+          disabled={disabled || busy}
           aria-busy={busy || undefined}
           aria-label={label}
         >
@@ -286,7 +286,7 @@ export function RailPageSearchInput({
   shortcutKeys?: readonly string[];
 }) {
   return (
-    <div className="group/rail-search relative flex w-[204px] min-w-0 flex-none items-center @max-[48rem]/rail-page:w-[152px]">
+    <div className="group/rail-search relative flex w-60 min-w-0 max-w-full flex-none items-center @max-[48rem]/rail-page:w-48">
       <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
       <Input
         ref={inputRef}
@@ -316,12 +316,12 @@ export function RailPageSearchInput({
       ) : (
         <span
           aria-hidden
-          className="pointer-events-none absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5 group-focus-within/rail-search:hidden @max-[40rem]/rail-page:hidden"
+          className="pointer-events-none absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5 group-focus-within/rail-search:hidden @max-[48rem]/rail-page:hidden"
         >
           {shortcutKeys.map((key) => (
             <kbd
               key={key}
-              className="inline-flex h-4 min-w-4 items-center justify-center rounded border border-border/80 bg-muted/60 px-1 font-sans text-[10px] leading-none text-muted-foreground"
+              className="inline-flex h-4 min-w-4 items-center justify-center rounded border border-border/80 bg-muted/60 px-1 font-sans text-3xs leading-none text-muted-foreground"
             >
               {key}
             </kbd>

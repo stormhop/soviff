@@ -6,6 +6,7 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { cn } from "../lib/utils";
 
 export { toast } from "sonner";
 
@@ -28,13 +29,13 @@ const TOASTER_STYLE: React.CSSProperties & Record<`--${string}`, string> = {
   "--width": "min(26rem, calc(100vw - 2rem))",
 };
 
-export function Toaster(props: ToasterProps) {
+export function Toaster({ className, ...props }: ToasterProps) {
   return (
     <Sonner
       position="bottom-right"
       offset={TOASTER_OFFSET}
       mobileOffset={TOASTER_OFFSET}
-      className="toaster group"
+      className={cn("toaster group", className)}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,

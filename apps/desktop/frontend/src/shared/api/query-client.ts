@@ -270,14 +270,19 @@ function providerModelsQuery(provider: Provider | null, cwd: string, threadId?: 
           const health = await queryClient.fetchQuery(agentHealthQuery(provider));
           res.signInRequired = health.signInRequired;
         }
-        const starter = isAntigravity(provider) ? signedOutAntigravityModels : cliModels;
-        if (starter && (res.signInRequired || !provider.ready || (res.partialModels && !res.models?.length))) {
+        const antigravity = isAntigravity(provider);
+        const signedOut = res.signInRequired || !provider.ready;
+        const starter = antigravity ? signedOutAntigravityModels : cliModels;
+        const useStarter = antigravity
+          ? signedOut && !res.models?.length
+          : signedOut || (res.partialModels && !res.models?.length);
+        if (starter && useStarter) {
           const listed = res.models ?? [];
           const catalog = starter.filter(([id, label]) =>
             listed.includes(id) || !listed.some((model) => res.modelOptions?.[model]?.displayName === label),
           );
           res.models = [...new Set([...catalog.map(([id]) => id), ...listed])];
-          res.defaultModel ||= res.models[0];
+          if (!antigravity) res.defaultModel ||= res.models[0];
           res.modelOptions ??= {};
           res.effortByModel ??= {};
           for (const [id, displayName, efforts, defaultReasoningEffort] of catalog) {
@@ -380,5 +385,7 @@ export function useGitStateQuery(repo: string, enabled = true) {
     queryKey: queryKeys.gitState(repo),
     enabled: Boolean(repo && enabled),
     queryFn: ({ signal }) => api<GitState>("git/state", { repo }, signal),
+    retry: (count, error) => count === 0 && "code" in error && error.code === "git_checkout_changed",
+    retryDelay: 200,
   });
 }
