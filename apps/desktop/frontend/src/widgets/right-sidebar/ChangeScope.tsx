@@ -1,7 +1,8 @@
+import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { currentLanguage } from "../../shared/i18n/language";
-import { msg } from "../../shared/i18n/use-translate";
+import { msg, t } from "../../shared/i18n/use-translate";
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronDown, ChevronsUpDown, GitGraph, X } from "lucide-react";
+import { ChevronDown, ChevronsUpDown, GitGraph, History } from "lucide-react";
 import { Button } from "../../shared/ui/button";
 import {
   DropdownMenu,
@@ -167,6 +168,7 @@ function ChangeScopeMenuContent({
 }) {
   const [query, setQuery] = useState("");
   const filterRef = useRef<HTMLInputElement>(null);
+  const menuWidth = useWorkspaceStore((s) => Math.min(292, s.dockWidth - 16));
   const commits = useMemo(() => history?.items ?? [], [history]);
   const visible = useMemo(() => filterCommits(commits, query), [commits, query]);
   const byId = useMemo(() => new Map(commits.map((item) => [item.id, item])), [commits]);
@@ -176,7 +178,8 @@ function ChangeScopeMenuContent({
       align="start"
       density="compact"
       collisionPadding={8}
-      className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-[min(340px,calc(100vw-16px))] overflow-y-auto"
+      className="scm-menu"
+      style={{ width: menuWidth }}
       data-testid="source-control-change-scope-menu"
       onKeyDownCapture={(event) => moveThroughCommitFilter(event, filterRef.current)}
       onOpenAutoFocus={(event) => {
@@ -267,6 +270,7 @@ function ChangeScopeMenuContent({
 }
 
 export function ChangeScopeBar({
+  compact,
   scope,
   base,
   changeBase,
@@ -279,9 +283,9 @@ export function ChangeScopeBar({
   historyError,
   onOpenGitGraph,
   onRetry,
-  actions,
   filterRow,
 }: {
+  compact?: boolean;
   scope: ChangeScope;
   base: string;
   changeBase: () => void;
@@ -294,33 +298,43 @@ export function ChangeScopeBar({
   historyError?: string;
   onOpenGitGraph: () => void;
   onRetry: () => void;
-  actions?: ReactNode;
   filterRow?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const label =
-    scope.kind === "commit"
-      ? scope.commit.subject
-      : scope.kind === "uncommitted"
-        ? msg("Uncommitted")
-        : msg("All changes");
+  const label = scope.kind === "commit" ? scope.commit.subject : t("sidebar.scope.commit", "Commit");
   const meta = scope.kind === "commit" ? commitMetaLine(scope.commit) : null;
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
-      <div
+      {compact ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={msg("Select commit")}
+                data-testid="source-control-change-scope-trigger"
+              >
+                <History />
+              </button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent>{msg("Change scope and history")}</TooltipContent>
+        </Tooltip>
+      ) : <div
         className="@container/change-scope flex h-[34px] shrink-0 items-center px-3"
         data-testid="source-control-change-scope"
       >
         {filterRow || (
-          <div className="flex min-w-0 flex-1 items-center gap-0.5">
+          <div className="scm-scope-options">
+            <button type="button" aria-pressed={scope.kind === "all"} aria-label={msg("Show all changes")} onClick={() => onScopeChange(ALL_CHANGES)}>{msg("All changes")}</button>
+            <button type="button" aria-pressed={scope.kind === "uncommitted"} onClick={() => onScopeChange({ kind: "uncommitted" })}>{msg("Uncommitted")}</button>
             <Tooltip>
               <TooltipTrigger asChild>
                 <DropdownMenuTrigger asChild>
                   <button
-                    ref={trigger}
+                    aria-label={msg("Select commit")}
                     type="button"
-                    className="-ml-0.5 inline-flex h-6 min-w-0 shrink items-center rounded-md px-0.5 text-xs font-medium text-foreground outline-none transition-colors hover:bg-accent data-[state=open]:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    aria-pressed={scope.kind === "commit"}
                     data-testid="source-control-change-scope-trigger"
                   >
                     <span className="min-w-0 truncate">{label}</span>
@@ -334,44 +348,10 @@ export function ChangeScopeBar({
                 {countTitle ? <div>{countTitle}</div> : null}
               </TooltipContent>
             </Tooltip>
-            {scope.kind !== "all" ? (
-              <span className="contents @max-[200px]/change-scope:hidden">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      className="-ml-1 size-5 shrink-0"
-                      aria-label={msg("Show all changes")}
-                      onClick={() => {
-                        trigger.current?.focus();
-                        onScopeChange(ALL_CHANGES);
-                      }}
-                    >
-                      <X className="size-3" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{msg("Show all changes")}</TooltipContent>
-                </Tooltip>
-              </span>
-            ) : null}
-            {count !== undefined ? (
-              <>
-                <span
-                  aria-hidden="true"
-                  className="ml-0.5 shrink-0 text-2xs tabular-nums text-muted-foreground"
-                  data-testid="source-control-change-scope-count"
-                >
-                  {count}
-                </span>
-                {countTitle ? <span className="sr-only">{countTitle}</span> : null}
-              </>
-            ) : null}
-            <div className="ml-auto flex shrink-0 items-center">{actions}</div>
+            {count !== undefined && countTitle ? <span className="sr-only">{countTitle}</span> : null}
           </div>
         )}
-      </div>
+      </div>}
       {open ? (
         <ChangeScopeMenuContent
           scope={scope}
@@ -397,38 +377,34 @@ export function SectionHeader({
   collapsed,
   onToggle,
   actions,
+  pinned,
 }: {
   label: string;
-  count: number;
+  count?: ReactNode;
   countTitle?: string;
-  collapsed: boolean;
-  onToggle: () => void;
+  collapsed?: boolean;
+  onToggle?: () => void;
   actions?: ReactNode;
+  pinned?: boolean;
 }) {
+  const body = (
+    <>
+      <span className="rs-section-label">{label}</span>
+      {count !== undefined ? <span className="rs-count">{count}</span> : null}
+      {countTitle ? <span className="sr-only">{countTitle}</span> : null}
+    </>
+  );
   return (
-    <div className="pt-3 pr-3 pb-1 pl-1">
-      <div className="group/section flex items-center gap-x-1 rounded-md pr-1 hover:bg-accent hover:text-accent-foreground">
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="h-auto min-h-6 min-w-0 flex-1 justify-start text-left"
-          onClick={onToggle}
-          aria-expanded={!collapsed}
-        >
-          <span className="min-w-0 flex-1 text-xs font-semibold tracking-wider text-foreground/70 uppercase group-hover/section:text-accent-foreground">
-            <span className="flex min-w-0 items-center gap-1">
-              <ChevronDown
-                className={cn("size-3.5 shrink-0 transition-transform", collapsed && "-rotate-90")}
-              />
-              <span className="min-w-0 truncate">{label}</span>
-              <span className="shrink-0 text-[11px] font-medium tabular-nums">{count}</span>
-              {countTitle ? <span className="sr-only">{countTitle}</span> : null}
-            </span>
-          </span>
-        </Button>
-        <div className="ml-auto flex shrink-0 items-center justify-end">{actions}</div>
-      </div>
+    <div className="rs-section">
+      {onToggle ? (
+        <button type="button" className="rs-section-toggle" onClick={onToggle} aria-expanded={!collapsed}>
+          <ChevronDown />
+          {body}
+        </button>
+      ) : (
+        <div className="rs-section-toggle">{body}</div>
+      )}
+      {actions ? <div className="rs-section-actions" data-pinned={pinned || undefined}>{actions}</div> : null}
     </div>
   );
 }

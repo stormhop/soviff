@@ -1,20 +1,11 @@
 import { msg } from "../../shared/i18n/use-translate";
-import { AgentSessionHistoryIcon } from "./AgentSessionHistoryIcon";
 import { useHostedConnection } from "../../pages/tasks/HostedReviews";
-import { DockToggle } from "../app-shell/ui/ShellChrome";
 import { Hint } from "../../shared/ui/Hint";
-import { useEffect, useRef, useState } from "react";
-import { Check, Files, GitBranch, ListChecks, MoreHorizontal } from "lucide-react";
-import { useProjectsStore } from "../../entities/project/model/projects-store";
+import { Activity, useEffect, useState } from "react";
+import { Check, Folder, GitBranch, Rows2 } from "lucide-react";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useGitStateQuery } from "../../shared/api/query-client";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from "../../shared/ui/dropdown-menu";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -23,26 +14,17 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "../../shared/ui/context-menu";
-import { Checks, type ChecksProps } from "./Checks";
+import { PanelDivider } from "./PanelDivider";
 import { Explorer } from "./Explorer";
 import { SourceControl } from "./SourceControl";
-import { Sessions } from "./Sessions";
 import "./sidebar.css";
 
-const panels = ["Explorer", "Sessions", "Source Control", "Checks"] as const;
+const panels = ["Explorer", "Source Control"] as const;
 type Panel = (typeof panels)[number];
-const icons = {
-  Explorer: Files,
-  Sessions: AgentSessionHistoryIcon,
-  "Source Control": GitBranch,
-  Checks: ListChecks,
-};
-const titles: Record<Panel, string> = {
-  Explorer: "Explorer",
-  "Source Control": "Source Control",
-  Checks: "Checks",
-  Sessions: "Agents",
-};
+type Layout = Panel | "Split";
+const icons = { Explorer: Folder, "Source Control": GitBranch };
+const panelTitle = (panel: Layout) => panel === "Explorer" ? msg("Files")
+  : panel === "Source Control" ? msg("Git") : msg("Files and Git");
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -61,62 +43,43 @@ export function RightSidebar({
   ws,
   repo,
   base,
-  connection,
 }: {
   ws: string;
   repo: string;
   base: string;
-  connection?: ChecksProps["connection"];
 }) {
   const workspaceBoardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen);
-  const nav = useRef<HTMLElement>(null);
-  const [width, setWidth] = useState(350);
   const [position, setPosition] = useState<"top" | "side">(() => read("soviff.right.position", "top"));
   const [target, setTarget] = useState<Panel>();
-  useEffect(() => {
-    const el = nav.current;
-    if (!el) return;
-    const obs = new ResizeObserver(() => setWidth(el.clientWidth));
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [position]);
-  const [preferredPanel, select] = useState<Panel>(() => {
-    const saved = read<Panel>("soviff.right.panel", read("soviff.right.panel." + ws, "Explorer"));
-    return panels.includes(saved) ? saved : "Explorer";
+  const [lastSingle, setLastSingle] = useState<Panel>(() => {
+    const saved = read<Layout>("soviff.right.panel", read("soviff.right.panel." + ws, "Explorer"));
+    return saved === "Source Control" ? saved : "Explorer";
   });
+  const [combined, setCombined] = useState(() => read("soviff.right.combined", true));
   const [order, reorder] = useState<Panel[]>(() => {
     const saved = read<Panel[]>("soviff.right.order", [...panels]);
     const valid = Array.isArray(saved) ? saved.filter((p) => panels.includes(p)) : [];
     return [...new Set([...valid, ...panels])];
   });
   const workspace = useWorkspacesStore((state) => state.byId[ws]);
-  const project = useProjectsStore((state) => (workspace ? state.byId[workspace.projectId] : undefined));
-  const gitWorkspace = workspace?.kind !== "folder";
-  const gitState = useGitStateQuery(repo, gitWorkspace);
-  const currentBranch = gitState.data?.branch || workspace?.branch || "";
-  const baseRef = base || workspace?.comparisonBaseRef || project?.worktreeBaseRef || project?.comparisonBaseRef || "";
-  const defaultBranch = baseRef.replace(/^origin\//, "");
-  const onDefaultBranch = Boolean(
-    currentBranch &&
-      (defaultBranch
-        ? currentBranch === defaultBranch
-        : workspace?.isMain &&
-          (currentBranch === "main" ||
-            currentBranch === "master" ||
-            (gitState.data?.upstreamBranch && currentBranch === gitState.data.upstreamBranch))),
-  );
-  const availableOrder = gitWorkspace ? order : order.filter((p) => p === "Explorer" || p === "Sessions");
-  const panel = availableOrder.includes(preferredPanel) ? preferredPanel : "Explorer";
-  const hosted = useHostedConnection(ws, gitWorkspace && panel === "Checks");
-  connection ??= hosted;
+  const gitWorkspace = !!workspace && workspace.kind !== "folder";
   const creating = workspace?.setupState === "creating" && !workspace.head;
   const creationError = workspace?.setupState === "failed" && !workspace.head ? workspace.setupError : "";
-  const [revealPath, setRevealPath] = useState("");
-  function choose(p: Panel, path = "") {
+  const gitState = useGitStateQuery(repo, gitWorkspace && !creating && !creationError);
+  const visible = gitWorkspace ? order : order.filter((p) => p === "Explorer");
+  const panel = gitWorkspace ? (combined ? "Split" : lastSingle) : "Explorer";
+  const split = panel === "Split";
+  const connection = useHostedConnection(ws);
+  const [reveal, setReveal] = useState<{ path: string }>();
+  function choose(p: Layout) {
     useWorkspaceStore.getState().setWorkspaceBoardOpen(false);
-    setRevealPath(path);
-    store("soviff.right.panel", p);
-    select(p);
+    if (!gitWorkspace) return;
+    if (p !== "Split") {
+      setLastSingle(p);
+      store("soviff.right.panel", p);
+    }
+    store("soviff.right.combined", p === "Split");
+    setCombined(p === "Split");
   }
   useEffect(() => {
     const handle = (e: Event) => {
@@ -125,24 +88,12 @@ export function RightSidebar({
     };
     window.addEventListener("workspace-right-panel", handle);
     return () => window.removeEventListener("workspace-right-panel", handle);
-  }, [ws]);
-  const checks = connection?.review?.checks ?? [];
-  const checkStatus = checks.some((c) => c.status === "failed")
-    ? "failed"
-    : checks.some((c) => c.status === "pending")
-      ? "pending"
-      : checks.length
-        ? "passed"
-        : undefined;
+  }, [gitWorkspace]);
   const vertical = position === "side";
-  const available = width - 48;
-  const capacity =
-    vertical || availableOrder.length * 36 <= available
-      ? availableOrder.length
-      : Math.max(1, Math.floor((available - 32) / 36));
-  const shown = new Set([panel, ...availableOrder.filter((p) => p !== panel).slice(0, capacity - 1)]);
-  const visible = availableOrder.filter((p) => shown.has(p));
-  const overflow = availableOrder.filter((p) => !shown.has(p));
+  const changedPaths = new Set([
+    ...(gitState.data?.staged ?? []).map((file) => file.path),
+    ...(gitState.data?.unstaged ?? []).map((file) => file.path),
+  ]);
   const move = (from: Panel, to?: Panel) => {
     if (!to || from === to || !order.includes(from)) return;
     const next = [...order];
@@ -155,7 +106,6 @@ export function RightSidebar({
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <nav
-          ref={nav}
           className={vertical ? "rs-bar rs-bar-side" : "rs-bar"}
           aria-label={msg("Workspace panels")}
           onContextMenu={(event) =>
@@ -168,7 +118,7 @@ export function RightSidebar({
           {visible.map((p) => {
             const Icon = icons[p];
             return (
-              <Hint key={p} label={msg(titles[p])}>
+              <Hint key={p} label={panelTitle(p)}>
                 <button
                   data-panel={p}
                   draggable
@@ -178,40 +128,27 @@ export function RightSidebar({
                     e.preventDefault();
                     move(e.dataTransfer.getData("application/x-panel") as Panel, p);
                   }}
-                  aria-label={msg(p)}
+                  aria-label={panelTitle(p)}
                   aria-current={p === panel ? "page" : undefined}
                   aria-pressed={p === panel}
                   onClick={() => choose(p)}
                 >
                   <Icon />
-                  {p === "Checks" && checkStatus && (
-                    <span
-                      className="rs-check-dot"
-                      data-status={checkStatus}
-                      aria-label={checkStatus + msg(" checks")}
-                    />
+                  {!vertical && <span>{panelTitle(p)}</span>}
+                  {!vertical && p === "Source Control" && changedPaths.size > 0 && (
+                    <small aria-hidden="true">{changedPaths.size}</small>
                   )}
                 </button>
               </Hint>
             );
           })}
-          {overflow.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button aria-label={msg("More panels")}>
-                  <MoreHorizontal />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {overflow.map((p) => (
-                  <DropdownMenuItem key={p} onSelect={() => choose(p)}>
-                    {msg(titles[p])}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-          {!vertical && <DockToggle />}
+          {gitWorkspace && <Hint label={panelTitle("Split")}>
+            <button type="button" className="rs-split-toggle"
+              aria-label={panelTitle("Split")} aria-pressed={split}
+              onClick={() => choose(split ? lastSingle : "Split")}>
+              <Rows2 />
+            </button>
+          </Hint>}
         </nav>
       </ContextMenuTrigger>
       <ContextMenuContent>
@@ -263,36 +200,44 @@ export function RightSidebar({
     </ContextMenu>
   );
   return (
-    <aside className="right-sidebar" data-position={position} aria-label={msg("Right sidebar")}>
+    <aside className="right-sidebar" data-position={position} data-layout={panel} aria-label={msg("Right sidebar")}>
       {!vertical && navBar}
       {vertical && (
         <div className="rs-side-title" data-dismiss-main-overlay="">
-          <span>{msg(titles[panel])}</span>
-          <DockToggle />
+          <span>{panelTitle(panel)}</span>
         </div>
       )}
-      <div className="contents" inert={workspaceBoardOpen || undefined}>
+      <div className="rs-panels" inert={workspaceBoardOpen || undefined}>
         {!ws ? (
-          <p>{msg("Select a workspace to view ")}{msg(titles[panel]).toLowerCase()}.</p>
-        ) : panel !== "Sessions" && creating ? (
+          <p>{msg("Select a workspace to view ")}{panelTitle(panel).toLowerCase()}.</p>
+        ) : creating ? (
           <p role="status">{msg("Creating workspace…")}</p>
-        ) : panel !== "Sessions" && creationError ? (
+        ) : creationError ? (
           <p role="alert">{creationError}</p>
-        ) : panel === "Explorer" ? (
-          <Explorer ws={ws} repo={repo} revealPath={revealPath} gitWorkspace={gitWorkspace} />
-        ) : panel === "Source Control" ? (
-          <SourceControl
-            createReview={connection?.create}
-            createLabel={connection?.createLabel}
-            ws={ws}
-            repo={repo}
-            base={base}
-            onReveal={(path) => choose("Explorer", path)}
-          />
-        ) : panel === "Checks" ? (
-          <Checks workspaceId={ws} connection={connection} onDefaultBranch={onDefaultBranch} />
         ) : (
-          <Sessions ws={ws} />
+          <>
+            <Activity mode={panel === "Source Control" ? "hidden" : "visible"}>
+              <div className="rs-files">
+                <Explorer ws={ws} repo={repo} reveal={reveal} gitWorkspace={gitWorkspace} />
+              </div>
+            </Activity>
+            {split && <PanelDivider />}
+            {gitWorkspace && <Activity mode={panel === "Explorer" ? "hidden" : "visible"}>
+              <div className="rs-git">
+                <SourceControl
+                  createReview={connection?.create}
+                  createLabel={connection?.createLabel}
+                  ws={ws}
+                  repo={repo}
+                  base={base}
+                  onReveal={(path) => {
+                    setReveal({ path });
+                    if (!split) choose("Explorer");
+                  }}
+                />
+              </div>
+            </Activity>}
+          </>
         )}
       </div>
       {vertical && navBar}

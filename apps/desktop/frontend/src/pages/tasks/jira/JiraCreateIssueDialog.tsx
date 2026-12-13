@@ -30,6 +30,10 @@ const STANDARD_FIELDS = new Set([
   "reporter",
 ]);
 
+function projectIdentity(project: JiraProject) {
+  return JSON.stringify([project.siteId, project.id]);
+}
+
 export function JiraCreateIssueDialog({
   open,
   projects,
@@ -45,7 +49,7 @@ export function JiraCreateIssueDialog({
     [projects, defaultProjectKey],
   );
 
-  const [projectId, setProjectId] = useState(defaultProject?.id ?? "");
+  const [projectId, setProjectId] = useState(defaultProject ? projectIdentity(defaultProject) : "");
   const [issueTypeId, setIssueTypeId] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -59,12 +63,17 @@ export function JiraCreateIssueDialog({
 
   useEffect(() => {
     if (open && defaultProject) {
-      setProjectId(defaultProject.id);
+      setProjectId(projectIdentity(defaultProject));
+      setIssueTypeId("");
+      setCustomValues({});
+      setPriorityId("");
+      setAssigneeAccountId("");
+      setError("");
     }
   }, [open, defaultProject]);
 
   const selectedProject = useMemo(
-    () => projects.find((p) => p.id === projectId) ?? defaultProject,
+    () => projects.find((p) => projectIdentity(p) === projectId) ?? defaultProject,
     [projects, projectId, defaultProject],
   );
 
@@ -205,7 +214,7 @@ export function JiraCreateIssueDialog({
         if (!v && !submitting) onClose();
       }}
     >
-      <DialogContent className="max-h-[86vh] max-w-xl overflow-y-auto">
+      <DialogContent className="jira-form scrollbar-sleek max-h-[86vh] overflow-y-auto sm:max-w-xl">
         <DialogTitle>{msg("Create Jira issue")}</DialogTitle>
 
         <div className="flex flex-col gap-3.5 pt-1 text-xs">
@@ -216,13 +225,16 @@ export function JiraCreateIssueDialog({
                 size="sm"
                 className="h-8 w-full text-xs"
                 aria-label={msg("Project")}
-                value={selectedProject?.id ?? ""}
+                value={selectedProject ? projectIdentity(selectedProject) : ""}
                 onValueChange={(value) => {
                   setProjectId(value);
+                  setPriorityId("");
+                  setAssigneeAccountId("");
+                  setError("");
                   setIssueTypeId("");
                   setCustomValues({});
                 }}
-                options={projects.map((p) => ({ value: p.id, label: `${p.key} — ${p.name}` }))}
+                options={projects.map((p) => ({ value: projectIdentity(p), label: [p.key + " — " + p.name, p.siteName].filter(Boolean).join(" · ") }))}
               />
             </label>
 
@@ -262,7 +274,7 @@ export function JiraCreateIssueDialog({
               <button
                 type="button"
                 onClick={() => setPreviewDesc((v) => !v)}
-                className="text-[11px] text-muted-foreground hover:text-foreground"
+                className="text-2xs text-muted-foreground hover:text-foreground"
               >
                 {previewDesc ? msg("Write") : msg("Preview")}
               </button>
@@ -330,7 +342,7 @@ export function JiraCreateIssueDialog({
 
           {requiredCustomFields.length > 0 && (
             <div className="flex flex-col gap-2.5 border-t border-border/60 pt-3">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <span className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {msg("Required fields")}
               </span>
               {requiredCustomFields.map((field) => (
@@ -366,6 +378,7 @@ export function JiraCreateIssueDialog({
             </div>
           )}
 
+          {(issueTypesQuery.error || createFieldsQuery.error) && <p role="alert" className="text-destructive">{String(issueTypesQuery.error || createFieldsQuery.error)}</p>}
           {error && (
             <p role="alert" className="rounded-md bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
               {error}
@@ -378,7 +391,7 @@ export function JiraCreateIssueDialog({
             </Button>
             <Button
               size="sm"
-              disabled={!selectedProject || !issueTypeId || !title.trim() || submitting}
+              disabled={!selectedProject || !issueTypeId || !title.trim() || submitting || createFieldsQuery.isPending || requiredCustomFields.some((f) => !customValues[f.key]?.trim())}
               onClick={() => void handleSubmit()}
             >
               {submitting && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}

@@ -67,7 +67,7 @@ export function ChangedFileMenu({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent className="w-52">
+      <ContextMenuContent density="compact" className="scm-menu w-52">
         <ContextMenuItem onSelect={onView}>
           <Eye />{msg("View")}</ContextMenuItem>
         <ContextMenuItem disabled={deleted} onSelect={() => open()}>

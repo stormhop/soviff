@@ -54,8 +54,8 @@ describe("Jira helpers", () => {
   });
 
   it("maps status categories to semantic tones", () => {
-    expect(jiraStatusTone({ id: "1", name: "Done", categoryKey: "done", categoryName: "Done" }).dot).toContain("emerald");
-    expect(jiraStatusTone({ id: "2", name: "In Progress", categoryKey: "indeterminate", categoryName: "In Progress" }).dot).toContain("sky");
+    expect(jiraStatusTone({ id: "1", name: "Done", categoryKey: "done", categoryName: "Done" }).dot).toBe("bg-status-success");
+    expect(jiraStatusTone({ id: "2", name: "In Progress", categoryKey: "indeterminate", categoryName: "In Progress" }).dot).toBe("bg-agent-working");
     expect(jiraStatusTone({ id: "3", name: "To Do", categoryKey: "new", categoryName: "To Do" }).dot).toContain("muted");
   });
 

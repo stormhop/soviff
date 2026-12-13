@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fileDiffEntity, fileDiffHeaderSuffix, fileDiffScopeLabel, parseFileDiffEntity } from "./file-diff-entity";
+import { fileDiffEntity, fileDiffScopeLabel, parseFileDiffEntity } from "./file-diff-entity";
 
 describe("file diff entity", () => {
   it("round-trips scope and path", () => {
@@ -20,9 +20,8 @@ describe("file diff entity", () => {
     expect(fileDiffScopeLabel("diff:staged")).toBe("Staged");
     expect(fileDiffScopeLabel("diff:branch:origin/main")).toBe("vs main");
     expect(fileDiffScopeLabel("diff:commit:0a14ab3f0000")).toBe("0a14ab3");
-    expect(fileDiffHeaderSuffix("diff:unstaged")).toBe("diff");
-    expect(fileDiffHeaderSuffix("diff:staged")).toBe("staged diff");
-    expect(fileDiffHeaderSuffix("diff:branch:origin/main")).toBe("branch diff");
-    expect(fileDiffHeaderSuffix("diff:commit:0a14ab3f0000")).toBe("commit diff");
+    expect(fileDiffScopeLabel("diff:unstaged")).toBe("Working tree");
+    expect(fileDiffScopeLabel("diff:submodule:lib:diff:staged")).toBe("Staged");
+    expect(fileDiffScopeLabel("diff:range:0123456789..abcdef1234")).toBe("0123456..abcdef1");
   });
 });

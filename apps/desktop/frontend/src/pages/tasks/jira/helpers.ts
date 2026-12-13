@@ -64,9 +64,9 @@ export type JiraSavedPreset = {
   favouriteFilterId: string;
 };
 
-export function loadSavedJiraPresets(): JiraSavedPreset[] {
+export function loadSavedJiraPresets(site=""): JiraSavedPreset[] {
   try {
-    const raw = localStorage.getItem(SAVED_PRESETS_STORAGE_KEY);
+    const raw = localStorage.getItem(SAVED_PRESETS_STORAGE_KEY+(site?":"+site:""));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -79,9 +79,9 @@ export function loadSavedJiraPresets(): JiraSavedPreset[] {
   }
 }
 
-export function saveSavedJiraPresets(presets: readonly JiraSavedPreset[]) {
+export function saveSavedJiraPresets(presets: readonly JiraSavedPreset[],site="") {
   try {
-    localStorage.setItem(SAVED_PRESETS_STORAGE_KEY, JSON.stringify(presets));
+    localStorage.setItem(SAVED_PRESETS_STORAGE_KEY+(site?":"+site:""), JSON.stringify(presets));
   } catch {
     return;
   }
@@ -119,17 +119,17 @@ export function saveJiraListColumnIds(ids: ReadonlySet<JiraListColumnId>) {
   }
 }
 
-export function loadSavedProjectKey(): string {
+export function loadSavedProjectKey(site=""): string {
   try {
-    return localStorage.getItem(PROJECT_STORAGE_KEY) ?? "";
+    return localStorage.getItem(PROJECT_STORAGE_KEY+(site?":"+site:"")) ?? "";
   } catch {
     return "";
   }
 }
 
-export function saveSelectedProjectKey(key: string) {
+export function saveSelectedProjectKey(key: string,site="") {
   try {
-    localStorage.setItem(PROJECT_STORAGE_KEY, key);
+    localStorage.setItem(PROJECT_STORAGE_KEY+(site?":"+site:""), key);
   } catch {
     return;
   }
@@ -137,7 +137,7 @@ export function saveSelectedProjectKey(key: string) {
 
 export function loadSavedViewMode(): "list" | "board" {
   try {
-    return localStorage.getItem(VIEW_MODE_STORAGE_KEY) === "board" ? "board" : "list";
+    return localStorage.getItem(VIEW_MODE_STORAGE_KEY) === "list" ? "list" : "board";
   } catch {
     return "list";
   }
@@ -160,18 +160,18 @@ export function jiraStatusTone(status?: JiraStatus): {
   const key = (status?.categoryKey || "").toLowerCase();
   if (key === "done") {
     return {
-      bg: "bg-emerald-500/10",
-      text: "text-emerald-700 dark:text-emerald-200",
-      dot: "bg-emerald-500",
-      border: "border-emerald-500/30",
+      bg: "bg-status-success/10",
+      text: "text-status-success-text",
+      dot: "bg-status-success",
+      border: "border-status-success/30",
     };
   }
   if (key === "indeterminate") {
     return {
-      bg: "bg-sky-500/10",
-      text: "text-sky-700 dark:text-sky-200",
-      dot: "bg-sky-500",
-      border: "border-sky-500/30",
+      bg: "bg-agent-working/10",
+      text: "text-agent-working",
+      dot: "bg-agent-working",
+      border: "border-agent-working/30",
     };
   }
   return {

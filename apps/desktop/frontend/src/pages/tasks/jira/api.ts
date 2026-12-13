@@ -23,9 +23,21 @@ function jiraCall<T>(route: string, payload: Record<string, unknown>, signal?: A
   return api<T>(route, { jira: payload }, signal);
 }
 
+type Option = { id: number; name: string; type?: string; state?: string };
 export const jiraApi = {
-  status: (signal?: AbortSignal) =>
-    api<JiraConnectionStatus>("integrations/jira/status", {}, signal),
+  editFields: (issue: JiraIssue, signal?: AbortSignal) =>
+    jiraCall<Record<string, import("./JiraFields").Field>>(
+      "jira/edit-fields",
+      { key: issue.key, siteId: issue.siteId },
+      signal,
+    ),
+  boards: (siteId: string, projectKey: string, signal: AbortSignal) =>
+    jiraCall<Option[]>("jira/boards", { siteId, projectKey }, signal),
+  sprints: (siteId: string, boardId: number, signal: AbortSignal) =>
+    jiraCall<Option[]>("jira/sprints", { siteId, boardId }, signal),
+  rank: (issue: JiraIssue, rank: number, before?: string, after?: string) =>
+    jiraCall<boolean>("jira/rank", { key: issue.key, siteId: issue.siteId, rank, before, after }),
+  status: (signal?: AbortSignal) => api<JiraConnectionStatus>("integrations/jira/status", {}, signal),
 
   listProjects: (siteId?: string, signal?: AbortSignal) =>
     jiraCall<JiraProject[]>("jira/projects", { siteId: siteId ?? "" }, signal),
@@ -42,9 +54,13 @@ export const jiraApi = {
       query?: string;
       statuses?: string[];
       currentSprint?: boolean;
+      cursors: Record<string,string>;
+      boardId?: number;
+      sprintId?: number;
+      blocked?: boolean;
     },
     signal?: AbortSignal,
-  ) => jiraCall<JiraIssue[]>("jira/issues", params, signal),
+  ) => jiraCall<JiraIssue[] | {issues: JiraIssue[]; next: Record<string,string>}>("jira/issues", params, signal),
 
   getIssue: (key: string, siteId?: string, signal?: AbortSignal) =>
     jiraCall<JiraIssue>("jira/issue", { key, siteId: siteId ?? "" }, signal),
@@ -84,10 +100,10 @@ export const jiraApi = {
       signal,
     ),
 
-  getProjectStatusOrder: (projectKey: string, siteId?: string, signal?: AbortSignal) =>
+  getProjectStatusOrder: (projectKey: string, siteId?: string, signal?: AbortSignal, boardId?: number) =>
     jiraCall<JiraProjectStatusOrder>(
       "jira/status-order",
-      { projectKey, siteId: siteId ?? "" },
+      { projectKey, boardId, siteId: siteId ?? "" },
       signal,
     ),
 };

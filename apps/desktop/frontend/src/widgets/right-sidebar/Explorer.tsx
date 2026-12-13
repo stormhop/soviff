@@ -17,18 +17,24 @@ import {
   DropdownMenuSeparator,
 } from "../../shared/ui/dropdown-menu";
 import { copyText } from "../../shared/lib/clipboard";
+import { useProjectsStore } from "../../entities/project/model/projects-store";
+import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
+import { Hint } from "../../shared/ui/Hint";
 import { ChangeFileIcon } from "./ChangeFileIcon";
 import { osPlatform } from "../../app/platform";
 import { usePanelMemory } from "./usePanelMemory";
+import { usePanelScroll } from "./usePanelScroll";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import {
   Folder,
   FolderOpen,
+  FilePlus,
+  FolderPlus,
   CaseSensitive,
   WholeWord,
   Regex,
-  ListCollapse,
+  ChevronsDownUp,
   ListFilter,
   X,
   ChevronRight,
@@ -82,15 +88,20 @@ function renderHighlightedMatch(m: FileMatch) {
 export function Explorer({
   ws,
   repo,
-  revealPath = "",
+  reveal,
   gitWorkspace = true,
 }: {
   ws: string;
   repo: string;
-  revealPath?: string;
+  reveal?: { path: string };
   gitWorkspace?: boolean;
 }) {
+  const revealPath = reveal?.path ?? "";
+  const projectId = useWorkspacesStore((s) => s.byId[ws]?.projectId);
+  const projectName = useProjectsStore((s) => s.byId[projectId]?.displayName);
   const intent = useFileIntent(ws);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchButton = useRef<HTMLButtonElement>(null);
   const client = useQueryClient(),
     git = useGitStateQuery(repo, gitWorkspace);
   const [expanded, expand] = usePanelMemory<string[]>("explorer-dirs", ws, []);
@@ -123,7 +134,15 @@ export function Explorer({
     select(revealPath);
     setSearch(false);
     setNameQuery("");
-  }, [ws, revealPath]);
+  }, [ws, reveal]);
+  function closeSearch() {
+    setSearchOpen(false);
+    setScope("");
+    setNameQuery("");
+    setQuery("");
+    setSearch(false);
+    searchButton.current?.focus({ preventScroll: true });
+  }
   const [fileSearch, setFileSearch] = useState({
     caseSensitive: false,
     wholeWord: false,
@@ -195,6 +214,7 @@ export function Explorer({
     }
   }
   const filtering = !search && !!normalizedName;
+  usePanelScroll(scroll, filtering || search ? "" : "files:" + ws, !lists.some((list) => list.isPending));
   if (filtering) {
     const seen = new Set<string>();
     for (const list of names) {
@@ -217,7 +237,7 @@ export function Explorer({
       scroll
         .querySelector('[data-path="' + CSS.escape(revealPath) + '"]')
         ?.scrollIntoView({ block: "nearest" });
-  }, [revealed, revealPath, scroll]);
+  }, [revealed, reveal, scroll]);
   function toggle(path: string) {
     expand(expanded.includes(path) ? expanded.filter((p) => p !== path) : [...new Set([...expanded, path])]);
   }
@@ -291,16 +311,18 @@ export function Explorer({
   return (
     <>
       <header className="explorer-toolbar">
-        <b>{name(repo)}</b>
-        <button aria-label={msg("Collapse All")} disabled={!expanded.length} onClick={() => expand([])}>
-          <ListCollapse />
-        </button>
-        <button
-          aria-label={msg("Refresh Explorer")}
-          aria-busy={refreshing} disabled={refreshing} onClick={() => void refresh()}
-        >
-          <RefreshIcon busy={refreshing} />
-        </button>
+        <b>{projectName || name(repo)}</b>
+        <Hint label={msg("Find files")}>
+          <button ref={searchButton} aria-label={msg("Find files")} aria-expanded={searchOpen}
+            onClick={() => searchOpen ? closeSearch() : setSearchOpen(true)}>
+            <Search />
+          </button>
+        </Hint>
+        <Hint label={msg("Collapse All")}>
+          <button aria-label={msg("Collapse All")} disabled={!expanded.length} onClick={() => expand([])}>
+            <ChevronsDownUp />
+          </button>
+        </Hint>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button aria-label={msg("More Explorer Actions")}>
@@ -321,27 +343,29 @@ export function Explorer({
               <DropdownMenuCheckboxItem checked={ignored} onCheckedChange={() => toggleOption("hide-ignored")}>{msg("Show Git Ignored Files")}</DropdownMenuCheckboxItem>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => start("file")}>{msg("New File")}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => start("folder")}>{msg("New Folder")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => start("file")}><FilePlus />{msg("New File")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => start("folder")}><FolderPlus />{msg("New Folder")}</DropdownMenuItem>
+            <DropdownMenuItem disabled={refreshing} onSelect={() => void refresh()}>
+              <RefreshIcon busy={refreshing} />{msg("Refresh Explorer")}
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
-      <div className="explorer-queries">
-        <div className="explorer-switch" role="group" aria-label={msg("Explorer search mode")}>
-          <button aria-label={msg("Filter files by name")} aria-pressed={!search} onClick={() => setSearch(false)}>{msg("Names")}</button>
-          <button aria-label={msg("Search file contents")} aria-pressed={search} onClick={() => setSearch(true)}>{msg("Contents")}</button>
-        </div>
+      {searchOpen && <div className="explorer-queries">
         <div className="explorer-query">
           {search ? <Search /> : <ListFilter />}
           <input
             type="search"
+            autoFocus
             aria-label={search ? msg("Search file contents") : msg("Find files")}
             placeholder={search ? (scope ? msg("Find in ") + scope : msg("Search in files")) : msg("Find files")}
             value={search ? query : nameQuery}
             onChange={(event) => (search ? setQuery(event.target.value) : setNameQuery(event.target.value))}
             onKeyDown={(event) => {
               if (event.key === "Escape") {
-                if (search) {
+                event.preventDefault();
+                if (!(search ? query || scope : nameQuery)) closeSearch();
+                else if (search) {
                   setQuery("");
                   setScope("");
                 } else setNameQuery("");
@@ -401,7 +425,11 @@ export function Explorer({
             </button>
           )}
         </div>
-      </div>
+        <div className="explorer-switch" role="group" aria-label={msg("Explorer search mode")}>
+          <button aria-label={msg("Filter files by name")} aria-pressed={!search} onClick={() => setSearch(false)}>{msg("Names")}</button>
+          <button aria-label={msg("Search file contents")} aria-pressed={search} onClick={() => setSearch(true)}>{msg("Contents")}</button>
+        </div>
+      </div>}
       {search && showFilters && (
         <div className="explorer-globs">
           {(["include", "exclude"] as const).map((key) => (
@@ -461,7 +489,7 @@ export function Explorer({
             onContextMenu={(event) =>
               select((event.target as Element).closest<HTMLElement>("[data-path]")?.dataset.path ?? "")
             }
-            className="rs-scroll"
+            className="rs-scroll scrollbar-sleek"
             ref={setScroll}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => void drop(e, "")}
@@ -545,8 +573,9 @@ export function Explorer({
                     onPointerLeave={intent.cancel}
                     onBlur={intent.cancel}
                     data-status={statuses.get(r.path)}
+                    aria-description={r.directory && changedDirs.has(r.path) ? msg("Changes") : undefined}
                     data-selected={selected === r.path}
-                    style={{ paddingLeft: filtering ? 8 : 8 + 16 * (r.path.split("/").length - 1) }}
+                    style={{ paddingLeft: filtering ? 9 : 9 + 14 * Math.min(7, r.path.split("/").length - 1) }}
                     draggable
                     onDragStart={(e) => {
                       e.dataTransfer.setData("text/plain", repo + "/" + r.path);
@@ -642,7 +671,9 @@ export function Explorer({
                       </span>
                     ) : (
                       <small className="ml-auto flex w-4 shrink-0 items-center justify-center">
-                        {statuses.get(r.path) ?? (r.directory && changedDirs.has(r.path) ? "●" : "")}
+                        {statuses.get(r.path) === "?" ? "U" : statuses.get(r.path) ?? (
+                          r.directory && changedDirs.has(r.path) && <span className="rs-directory-change" aria-hidden="true" />
+                        )}
                       </small>
                     )}
                   </button>
@@ -716,6 +747,8 @@ export function Explorer({
           <ContextMenuItem
             onSelect={() => {
               setScope(picked?.directory ? selected : selected.split("/").slice(0, -1).join("/"));
+              pendingInputFocus.current = true;
+              setSearchOpen(true);
               setSearch(true);
             }}
           >

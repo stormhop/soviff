@@ -86,6 +86,7 @@ export type JiraBoardColumn = {
 };
 
 export type JiraProjectStatusOrder = {
+ rank?:number;
   statusIdsByColumn: string[][];
   columns?: JiraBoardColumn[];
 };
@@ -150,6 +151,7 @@ export type JiraSortColumn =
 export type JiraSortDirection = "asc" | "desc";
 
 export type JiraIssueUpdate = {
+ fields?: Record<string,unknown>;
   labelOperations?: { add?: string[]; remove?: string[] };
   title?: string;
   description?: string;

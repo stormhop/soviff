@@ -25,7 +25,7 @@ const DOCUMENT_COMPONENTS: Components = {
     <code className={cn("rounded bg-accent px-1 py-px font-mono text-[0.9em]", className)}>{children}</code>
   ),
   pre: ({ children }) => (
-    <pre className="my-2 max-w-full overflow-x-auto overflow-y-hidden [scrollbar-gutter:auto] rounded-md bg-accent p-3 font-mono text-[12px] [&_code]:bg-transparent [&_code]:p-0">
+    <pre className="my-2 max-w-full overflow-x-auto overflow-y-hidden [scrollbar-gutter:auto] rounded-md bg-accent p-3 font-mono text-xs [&_code]:bg-transparent [&_code]:p-0">
       {children}
     </pre>
   ),
@@ -36,9 +36,9 @@ const DOCUMENT_COMPONENTS: Components = {
     </ol>
   ),
   li: ({ children }) => <li className="leading-relaxed [&>input]:pointer-events-none">{children}</li>,
-  h1: ({ children }) => <h1 className="mt-4 mb-2 text-[18px] font-semibold first:mt-0">{children}</h1>,
-  h2: ({ children }) => <h2 className="mt-4 mb-2 text-[16px] font-semibold first:mt-0">{children}</h2>,
-  h3: ({ children }) => <h3 className="mt-3 mb-1.5 text-[14px] font-semibold first:mt-0">{children}</h3>,
+  h1: ({ children }) => <h1 className="mt-4 mb-2 text-lg font-semibold first:mt-0">{children}</h1>,
+  h2: ({ children }) => <h2 className="mt-4 mb-2 text-base font-semibold first:mt-0">{children}</h2>,
+  h3: ({ children }) => <h3 className="mt-3 mb-1.5 text-sm font-semibold first:mt-0">{children}</h3>,
   h4: ({ children }) => <h4 className="mt-3 mb-1.5 font-semibold first:mt-0">{children}</h4>,
   hr: () => <hr className="my-4 border-border/60" />,
   blockquote: ({ children }) => (
@@ -49,7 +49,7 @@ const DOCUMENT_COMPONENTS: Components = {
   ),
   table: ({ children }) => (
     <div className="my-3 max-w-full overflow-x-auto overflow-y-hidden [scrollbar-gutter:auto] rounded-md border border-border/60">
-      <table className="min-w-full border-collapse text-[13px] [&_td]:border [&_td]:border-border/50 [&_td]:px-2 [&_td]:py-1.5 [&_th]:border [&_th]:border-border/50 [&_th]:bg-muted/60 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-start [&_th]:font-semibold">
+      <table className="min-w-full border-collapse text-ui [&_td]:border [&_td]:border-border/50 [&_td]:px-2 [&_td]:py-1.5 [&_th]:border [&_th]:border-border/50 [&_th]:bg-muted/60 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-start [&_th]:font-semibold">
         {children}
       </table>
     </div>

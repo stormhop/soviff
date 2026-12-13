@@ -1,3 +1,4 @@
+import { VirtualizedList } from "../../../shared/ui/virtualized-list";
 import { useMemo, useState } from "react";
 import {
   ArrowDown,
@@ -52,14 +53,12 @@ import type {
   JiraSortDirection,
 } from "./types";
 
-export type JiraLinkedWorkspace = {
-  id: string;
-  displayName?: string;
-  branch?: string;
-  path?: string;
-};
+import { JiraWorkspaceLinks, type JiraLinkedWorkspace } from "./JiraWorkspaceLinks";
+
+const issueKey = (issue: JiraIssue) => `${issue.siteId ?? "site"}:${issue.id || issue.key}`;
 
 interface JiraIssueListProps {
+  viewport: HTMLDivElement | null;
   issues: JiraIssue[];
   visibleColumns: ReadonlySet<JiraListColumnId>;
   sortColumn: JiraSortColumn;
@@ -71,7 +70,7 @@ interface JiraIssueListProps {
   getIssueWorkspaces?: (issue: JiraIssue) => readonly JiraLinkedWorkspace[];
   statusOrder?: JiraProjectStatusOrder;
   showSiteContext?: boolean;
-  selectedKey?: string | null;
+  selectedIssue?: JiraIssue | null;
 }
 
 const SORTABLE_COLUMNS = new Set<JiraListColumnId>([
@@ -83,7 +82,7 @@ const SORTABLE_COLUMNS = new Set<JiraListColumnId>([
   "updated",
 ]);
 
-const MUTED_CELL = "block truncate text-[12px] text-muted-foreground";
+const MUTED_CELL = "block truncate text-xs leading-tight text-muted-foreground";
 
 function copyToClipboard(text: string, label: string) {
   void navigator.clipboard.writeText(text).then(
@@ -146,7 +145,7 @@ function JiraIssueCell({
         <div className="flex min-w-0">
           <span
             className={cn(
-              "inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-[11px] font-medium",
+              "inline-flex max-w-full items-center rounded-full border px-2 py-0.5 text-2xs leading-tight font-medium",
               tone.bg,
               tone.text,
               tone.border,
@@ -159,13 +158,13 @@ function JiraIssueCell({
     }
     case "priority":
       return (
-        <span className={cn("block truncate text-[12px]", jiraPriorityTone(issue.priority?.name))}>
+        <span className={cn("block truncate text-xs leading-tight", jiraPriorityTone(issue.priority?.name))}>
           {issue.priority?.name ?? msg("No priority")}
         </span>
       );
     case "assignee":
       return (
-        <div className="flex min-w-0 items-center gap-2 text-[12px] text-muted-foreground">
+        <div className="flex min-w-0 items-center gap-2 text-xs leading-tight text-muted-foreground">
           {issue.assignee?.avatarUrl ? (
             <img
               src={issue.assignee.avatarUrl}
@@ -173,7 +172,7 @@ function JiraIssueCell({
               className="size-5 shrink-0 rounded-full object-cover"
             />
           ) : (
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border/50 bg-muted/40 text-[10px]">
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border/50 bg-muted/40 text-3xs leading-tight">
               {issue.assignee?.displayName?.slice(0, 1) ?? "-"}
             </span>
           )}
@@ -187,8 +186,8 @@ function JiraIssueCell({
       return (
         <Tooltip>
           <TooltipTrigger asChild>
-            <span className="flex min-w-0 items-center gap-1.5 text-[12px] text-muted-foreground">
-              <span className="shrink-0 rounded-sm border border-border bg-muted px-1 font-mono text-[10px] text-muted-foreground">
+            <span className="flex min-w-0 items-center gap-1.5 text-xs leading-tight text-muted-foreground">
+              <span className="shrink-0 rounded-sm border border-border bg-muted px-1 font-mono text-3xs leading-tight text-muted-foreground">
                 {issue.parent.key}
               </span>
               <span className="truncate">{issue.parent.title}</span>
@@ -223,7 +222,7 @@ function JiraIssueCell({
       return (
         <Tooltip>
           <TooltipTrigger asChild>
-            <div className="block min-w-0 truncate text-[12px] text-muted-foreground">
+            <div className="block min-w-0 truncate text-xs leading-tight text-muted-foreground">
               {formatRelativeDate(issue.updatedAt)}
             </div>
           </TooltipTrigger>
@@ -285,23 +284,24 @@ function JiraIssueRow({
             selected && "bg-accent",
           )}
         >
-          <span className="block truncate font-mono text-[12px] text-muted-foreground @max-3xl:!hidden">
+          <span className="block truncate font-mono text-xs leading-tight text-muted-foreground @max-3xl:!hidden">
             {issue.key}
           </span>
 
           <div className="min-w-0">
             <div className="flex min-w-0 items-center gap-2">
-              <span className="shrink-0 font-mono text-[11px] text-muted-foreground @3xl:hidden">
+              <span className="shrink-0 font-mono text-2xs leading-tight text-muted-foreground @3xl:hidden">
                 {issue.key}
               </span>
-              <h3 className="min-w-0 truncate text-[13px] font-medium text-foreground">
+              <h3 className="min-w-0 truncate text-ui font-medium text-foreground">
                 {issue.title}
               </h3>
             </div>
+            <JiraWorkspaceLinks workspaces={workspaces} />
             <div className="mt-1 flex min-w-0 items-center gap-1.5 @3xl:!hidden">
               <span
                 className={cn(
-                  "inline-flex min-w-0 items-center rounded-full border px-1.5 py-0.5 text-[11px] font-medium",
+                  "inline-flex min-w-0 items-center rounded-full border px-1.5 py-0.5 text-2xs leading-tight font-medium",
                   tone.bg,
                   tone.text,
                   tone.border,
@@ -312,24 +312,24 @@ function JiraIssueRow({
               <span className={cn("shrink-0 text-2xs", jiraPriorityTone(issue.priority?.name))}>
                 {issue.priority?.name ?? msg("No priority")}
               </span>
-              <span className="min-w-0 truncate text-[11px] text-muted-foreground">
+              <span className="min-w-0 truncate text-2xs leading-tight text-muted-foreground">
                 {issue.assignee?.displayName ?? msg("Unassigned")}
               </span>
             </div>
             <div className="mt-1 flex min-w-0 items-center gap-1 @max-5xl:!hidden">
-              <span className="max-w-[160px] truncate text-[10px] text-muted-foreground @7xl:!hidden">
+              <span className="max-w-[160px] truncate text-3xs leading-tight text-muted-foreground @7xl:!hidden">
                 {contextLabel}
               </span>
               {labels.map((lbl) => (
                 <span
                   key={lbl}
-                  className="max-w-[140px] truncate rounded-full border border-border/50 bg-muted/35 px-1.5 py-0.5 text-[10px] text-muted-foreground"
+                  className="max-w-[140px] truncate rounded-full border border-border/50 bg-muted/35 px-1.5 py-0.5 text-3xs leading-tight text-muted-foreground"
                 >
                   {lbl}
                 </span>
               ))}
               {issue.labels.length > labels.length ? (
-                <span className="text-[10px] text-muted-foreground">
+                <span className="text-3xs leading-tight text-muted-foreground">
                   +{issue.labels.length - labels.length}
                 </span>
               ) : null}
@@ -462,7 +462,7 @@ export function JiraIssueSortHeader({
 }) {
   return (
     <>
-      <div className="sticky top-0 z-10 grid h-8 flex-none grid-cols-(--jira-cols-md) @3xl:min-w-(--jira-min-md) items-center gap-3 border-b border-border/50 bg-background rail-page-row-gutter text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground @max-3xl:!hidden @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-(--jira-min-lg) @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-(--jira-min-xl)">
+      <div className="sticky top-0 z-10 grid h-8 flex-none grid-cols-(--jira-cols-md) @3xl:min-w-(--jira-min-md) items-center gap-3 border-b border-border/50 bg-background rail-page-row-gutter text-2xs leading-tight font-medium uppercase tracking-[0.08em] text-muted-foreground @max-3xl:!hidden @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-(--jira-min-lg) @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-(--jira-min-xl)">
         {columns.map((col) => {
           const sortable = SORTABLE_COLUMNS.has(col.id);
           const isRightAligned =
@@ -474,7 +474,7 @@ export function JiraIssueSortHeader({
               <span
                 key={col.id}
                 className={cn(
-                  "truncate text-[11px] font-semibold tracking-[0.08em] uppercase",
+                  "truncate text-2xs leading-tight font-semibold tracking-[0.08em] uppercase",
                   isRightAligned && "text-right",
                   jiraListColumnVisibility(col.id),
                 )}
@@ -491,7 +491,7 @@ export function JiraIssueSortHeader({
               onClick={() => onToggleSort(col.id as JiraSortColumn)}
               aria-pressed={active}
               className={cn(
-                "flex items-center gap-1 rounded-sm text-left text-[11px] font-semibold tracking-[0.08em] uppercase select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
+                "flex items-center gap-1 rounded-sm text-left text-2xs leading-tight font-semibold tracking-[0.08em] uppercase select-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
                 isRightAligned && "justify-end text-right",
                 jiraListColumnVisibility(col.id),
               )}
@@ -510,7 +510,7 @@ export function JiraIssueSortHeader({
       </div>
 
       <div className="hidden h-10 flex-none items-center gap-2 border-b border-border/50 bg-background px-3 @max-3xl:!flex">
-        <span className="shrink-0 text-[11px] font-semibold tracking-[0.05em] text-muted-foreground uppercase">
+        <span className="shrink-0 text-2xs leading-tight font-semibold tracking-[0.05em] text-muted-foreground uppercase">
           {msg("Sort by")}
         </span>
         <SelectField
@@ -546,6 +546,7 @@ export function JiraIssueSortHeader({
 }
 
 export function JiraIssueList({
+  viewport,
   issues,
   visibleColumns,
   sortColumn,
@@ -556,7 +557,7 @@ export function JiraIssueList({
   getIssueWorkspaces,
   statusOrder,
   showSiteContext = false,
-  selectedKey,
+  selectedIssue,
 }: JiraIssueListProps) {
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
   const columns = useMemo(
@@ -586,7 +587,7 @@ export function JiraIssueList({
   }
 
   return (
-    <div className="divide-y divide-border/50">
+    <div className="jira-list">
       {sections.map((section) => {
         const open = !collapsedGroups.has(section.key);
         return (
@@ -598,7 +599,7 @@ export function JiraIssueList({
                 onClick={() => toggleGroup(section.key)}
                 className="flex h-9 w-full items-center gap-2 rail-page-row-gutter text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
-                <span className="min-w-0 truncate text-[13px] font-medium text-foreground">
+                <span className="min-w-0 truncate text-ui font-medium text-foreground">
                   {section.label}
                 </span>
                 <span className="shrink-0 text-2xs font-normal text-muted-foreground tabular-nums">
@@ -613,19 +614,25 @@ export function JiraIssueList({
             </div>
             {open ? (
               <div className="divide-y divide-border/50 border-t border-border/50">
-                {section.issues.map((issue) => (
-                  <JiraIssueRow
-                    key={`${issue.siteId ?? "site"}:${issue.id || issue.key}`}
-                    issue={issue}
-                    columns={columns}
-                    selected={selectedKey === issue.key}
-                    showSiteContext={showSiteContext}
-                    workspaces={getIssueWorkspaces?.(issue) ?? []}
-                    onSelectIssue={onSelectIssue}
-                    onStartWorkspace={onStartWorkspace}
-                    onOpenWorkspace={onOpenWorkspace}
-                  />
-                ))}
+                <VirtualizedList
+                  rows={section.issues}
+                  scrollElement={viewport}
+                  getRowKey={issueKey}
+                  estimateRowHeightPx={56}
+                  renderRow={(issue) => (
+                    <JiraIssueRow
+                      key={issueKey(issue)}
+                      issue={issue}
+                      columns={columns}
+                      selected={selectedIssue?.key === issue.key && selectedIssue.siteId === issue.siteId}
+                      showSiteContext={showSiteContext}
+                      workspaces={getIssueWorkspaces?.(issue) ?? []}
+                      onSelectIssue={onSelectIssue}
+                      onStartWorkspace={onStartWorkspace}
+                      onOpenWorkspace={onOpenWorkspace}
+                    />
+                  )}
+                />
               </div>
             ) : null}
           </section>
