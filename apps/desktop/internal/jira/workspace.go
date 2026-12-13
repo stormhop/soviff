@@ -111,6 +111,7 @@ func buildIssuesJQL(projectKey, filter, query string, statuses []string, current
 	}
 	if strings.TrimSpace(filterID) == "" {
 		switch strings.TrimSpace(filter) {
+		case "board":
 		case "assigned":
 			clauses = append(clauses, "assignee = currentUser() AND statusCategory != Done")
 		case "reported":
@@ -153,42 +154,48 @@ func buildIssuesJQL(projectKey, filter, query string, statuses []string, current
 	return strings.Join(clauses, " AND ") + " ORDER BY updated DESC"
 }
 
-func (c Client) ListIssues(ctx context.Context, projectKey, filter, query string, statuses []string, currentSprint bool, filterID, siteID, siteName string) ([]Issue, error) {
-	jql := buildIssuesJQL(projectKey, filter, query, statuses, currentSprint, filterID)
-	var rawIssues []map[string]any
-	if c.AuthType == "server" {
-		body := map[string]any{
-			"jql":        jql,
-			"startAt":    0,
-			"maxResults": 100,
-			"fields":     jiraSearchFields,
-		}
-		var res struct {
-			Issues []map[string]any `json:"issues"`
-		}
-		if err := c.Request(ctx, "POST", "/rest/api/2/search", body, &res); err != nil {
-			return nil, err
-		}
-		rawIssues = res.Issues
-	} else {
-		body := map[string]any{
-			"jql":        jql,
-			"maxResults": 100,
-			"fields":     jiraSearchFields,
-		}
-		var res struct {
-			Issues []map[string]any `json:"issues"`
-		}
-		if err := c.Request(ctx, "POST", "/rest/api/3/search/jql", body, &res); err != nil {
-			return nil, err
-		}
-		rawIssues = res.Issues
+func (c Client) ListIssuePage(ctx context.Context, projectKey, filter, query string, statuses []string, currentSprint bool, filterID, siteID, siteName, cursor string) ([]Issue, string, error) {
+	body := map[string]any{
+		"jql":        buildIssuesJQL(projectKey, filter, query, statuses, currentSprint, filterID),
+		"maxResults": 100,
+		"fields":     jiraSearchFields,
 	}
-	out := make([]Issue, 0, len(rawIssues))
-	for _, raw := range rawIssues {
+	path := "/rest/api/3/search/jql"
+	start := 0
+	if c.AuthType == "server" {
+		path = "/rest/api/2/search"
+		if cursor != "" {
+			n, err := strconv.Atoi(cursor)
+			if err != nil || n < 0 {
+				return nil, "", errors.New("Invalid Jira offset")
+			}
+			start = n
+		}
+		body["startAt"] = start
+	} else if cursor != "" {
+		body["nextPageToken"] = cursor
+	}
+	var res struct {
+		Issues        []map[string]any
+		Total         int
+		NextPageToken string
+		IsLast        bool
+	}
+	if err := c.Request(ctx, "POST", path, body, &res); err != nil {
+		return nil, "", err
+	}
+	out := make([]Issue, 0, len(res.Issues))
+	for _, raw := range res.Issues {
 		out = append(out, c.mapIssue(raw, siteID, siteName))
 	}
-	return out, nil
+	next := res.NextPageToken
+	if c.AuthType == "server" && len(out) > 0 && start+len(out) < res.Total {
+		next = strconv.Itoa(start + len(out))
+	}
+	if res.IsLast || next == cursor {
+		next = ""
+	}
+	return out, next, nil
 }
 
 func (c Client) GetIssue(ctx context.Context, key, siteID, siteName string) (Issue, error) {
@@ -383,6 +390,9 @@ func (c Client) GetProjectStatusOrder(ctx context.Context, projectKey string) Pr
 	if boardID == "" {
 		return ProjectStatusOrder{StatusIDsByColumn: [][]string{}}
 	}
+	return c.BoardOrder(ctx, boardID)
+}
+func (c Client) BoardOrder(ctx context.Context, boardID string) ProjectStatusOrder {
 	var cfg map[string]any
 	if err := c.Request(ctx, "GET", "/rest/agile/1.0/board/"+url.PathEscape(boardID)+"/configuration", nil, &cfg); err != nil {
 		return ProjectStatusOrder{StatusIDsByColumn: [][]string{}}
@@ -409,5 +419,6 @@ func (c Client) GetProjectStatusOrder(ctx context.Context, projectKey string) Pr
 			boardCols = append(boardCols, BoardColumn{Name: name, StatusIDs: colIDs})
 		}
 	}
-	return ProjectStatusOrder{StatusIDsByColumn: statusIDsByCol, Columns: boardCols}
+	rank, _ := strconv.Atoi(asStr(asMap(cfg["ranking"])["rankCustomFieldId"]))
+	return ProjectStatusOrder{StatusIDsByColumn: statusIDsByCol, Columns: boardCols, Rank: rank}
 }

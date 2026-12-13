@@ -226,6 +226,19 @@ func (a *API) integrationsRoute(ctx context.Context, route string, r Request) (a
 		}
 	case "integrations/jira/status":
 		return jiraStatusSnapshot(ctx), nil
+	case "integrations/jira/select":
+		store, err := tracker.LoadJiraStore(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if store.Find(r.ID) == nil {
+			return nil, errors.New("Jira account not found")
+		}
+		store.ActiveSiteID = r.ID
+		if err = tracker.SaveJiraStore(ctx, store); err != nil {
+			return nil, err
+		}
+		return jiraStatusSnapshot(ctx), nil
 	case "integrations/jira/connect":
 		authType := strings.TrimSpace(r.Account.AuthType)
 		if authType != "server" {
@@ -235,7 +248,10 @@ func (a *API) integrationsRoute(ctx context.Context, route string, r Request) (a
 		if err != nil {
 			return JiraActionResult{OK: false, Error: err.Error()}, nil
 		}
-		store, _ := tracker.LoadJiraStore(ctx)
+		store, loadErr := tracker.LoadJiraStore(ctx)
+		if loadErr != nil && tracker.HasJiraStore(ctx) {
+			return nil, loadErr
+		}
 		site := tracker.JiraAccount{
 			ID:          jira.SiteID(siteURL, strings.TrimSpace(r.Account.Email), authType),
 			SiteURL:     siteURL,
@@ -245,6 +261,15 @@ func (a *API) integrationsRoute(ctx context.Context, route string, r Request) (a
 			AccountID:   viewer.AccountID,
 			AuthType:    authType,
 			APIBaseURL:  gatewayURL,
+		}
+		if authType == "server" || site.Email == "" {
+			site.ID = site.ID + ":" + viewer.AccountID
+			site.DisplayName += " · " + viewer.DisplayName
+			for _, old := range store.Sites {
+				if old.SiteURL == siteURL && old.AccountID == viewer.AccountID {
+					site.ID = old.ID
+				}
+			}
 		}
 		store.Upsert(site)
 		if err := tracker.SaveJiraStore(ctx, store); err != nil {
@@ -271,7 +296,10 @@ func (a *API) integrationsRoute(ctx context.Context, route string, r Request) (a
 		}
 		return JiraActionResult{OK: true}, nil
 	case "integrations/jira/disconnect":
-		store, _ := tracker.LoadJiraStore(ctx)
+		store, loadErr := tracker.LoadJiraStore(ctx)
+		if loadErr != nil && tracker.HasJiraStore(ctx) {
+			return nil, loadErr
+		}
 		store.Remove(strings.TrimSpace(r.ID))
 		if err := tracker.SaveJiraStore(ctx, store); err != nil {
 			return nil, err

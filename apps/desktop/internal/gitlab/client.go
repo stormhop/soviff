@@ -15,6 +15,9 @@ import (
 )
 
 func run(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	if account := tracker.Hosted(ctx); account.ID != "" {
+		return account.API(ctx, args...)
+	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "glab", args...)
@@ -96,7 +99,7 @@ func (c *Client) Reviews(ctx context.Context, dir, repo string, branches []strin
 		args = append(args, "-f", v+"="+value)
 	}
 	q := "query(" + strings.Join(vars, ",") + "){project(fullPath:$path){" + strings.Join(aliases, " ") + "}}"
-	data, err := c.cache.Fetch(dir+"\x00"+repo+"\x00"+strings.Join(branches, "\x00"), func(etag string) ([]byte, error) {
+	data, err := c.cache.Fetch(tracker.Hosted(ctx).ID+"\x00"+dir+"\x00"+repo+"\x00"+strings.Join(branches, "\x00"), func(etag string) ([]byte, error) {
 		if etag != "" {
 			args = append(args, "-H", "If-None-Match: "+etag)
 		}
@@ -175,15 +178,17 @@ func Comments(ctx context.Context, dir, repo, kind string, n int) (any, error) {
 		return nil, err
 	}
 	var notes []struct {
-		Body   string
-		Author struct{ Username string }
+		ID      int
+		Body    string
+		Created string `json:"created_at"`
+		Author  struct{ Username string }
 	}
 	if err = json.Unmarshal(data, &notes); err != nil {
 		return nil, err
 	}
 	out := []any{}
 	for _, v := range notes {
-		out = append(out, map[string]any{"body": v.Body, "user": map[string]string{"login": v.Author.Username}})
+		out = append(out, map[string]any{"id": v.ID, "body": v.Body, "created_at": v.Created, "user": map[string]string{"login": v.Author.Username}})
 	}
 	return out, nil
 }

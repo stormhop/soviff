@@ -72,6 +72,7 @@ type BoardColumn struct {
 }
 
 type ProjectStatusOrder struct {
+	Rank              int           `json:"rank,omitempty"`
 	StatusIDsByColumn [][]string    `json:"statusIdsByColumn"`
 	Columns           []BoardColumn `json:"columns,omitempty"`
 }
@@ -127,6 +128,7 @@ type LabelOperations struct {
 }
 
 type IssueUpdate struct {
+	Fields            map[string]any   `json:"fields,omitempty"`
 	LabelOperations   *LabelOperations `json:"labelOperations,omitempty"`
 	Title             *string          `json:"title,omitempty"`
 	Description       *string          `json:"description,omitempty"`

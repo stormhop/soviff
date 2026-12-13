@@ -321,6 +321,11 @@ func settingsDiagnostics() map[string]string {
 }
 
 func githubStatus(ctx context.Context) string {
+	if s, err := loadHosted(ctx); err == nil {
+		if a := s.current("GitHub"); a.ID != "" {
+			return "Connected as " + a.Login
+		}
+	}
 	path, err := executable("gh")
 	if err != nil {
 		return "Not installed"

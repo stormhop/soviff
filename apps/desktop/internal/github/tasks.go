@@ -4,27 +4,48 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 	"net/url"
 	"strconv"
 	"strings"
 )
 
 type Task struct {
-	Reviewers []string `json:"reviewers,omitempty"`
-	Checks    string   `json:"checks,omitempty"`
-	Provider  string   `json:"provider"`
-	ProjectID string   `json:"projectId"`
-	ID        string   `json:"id"`
-	Number    int      `json:"number"`
-	Title     string   `json:"title"`
-	Body      string   `json:"body"`
-	URL       string   `json:"url"`
-	Kind      string   `json:"kind"`
-	State     string   `json:"state"`
-	Labels    []string `json:"labels"`
-	Assignees []string `json:"assignees"`
-	Updated   string   `json:"updated"`
-	Branch    string   `json:"branch,omitempty"`
+	OpenThreads *int              `json:"openThreads,omitempty"`
+	Repo        string            `json:"repo,omitempty"`
+	Author      string            `json:"author,omitempty"`
+	Reviewers   []string          `json:"reviewers,omitempty"`
+	Checks      string            `json:"checks,omitempty"`
+	Provider    string            `json:"provider"`
+	ProjectID   string            `json:"projectId"`
+	ID          string            `json:"id"`
+	Number      int               `json:"number"`
+	Title       string            `json:"title"`
+	Body        string            `json:"body"`
+	URL         string            `json:"url"`
+	Kind        string            `json:"kind"`
+	State       string            `json:"state"`
+	Labels      []string          `json:"labels"`
+	LabelColors map[string]string `json:"labelColors,omitempty"`
+	Assignees   []string          `json:"assignees"`
+	Updated     string            `json:"updated"`
+	Branch      string            `json:"branch,omitempty"`
+}
+
+type taskLabel struct {
+	Name, Color string
+}
+
+func (task *Task) setLabels(labels []taskLabel) {
+	for _, label := range labels {
+		task.Labels = append(task.Labels, label.Name)
+		if label.Color != "" {
+			if task.LabelColors == nil {
+				task.LabelColors = make(map[string]string)
+			}
+			task.LabelColors[label.Name] = label.Color
+		}
+	}
 }
 
 func Tasks(ctx context.Context, dir, repo, search string, page int) ([]Task, error) {
@@ -40,7 +61,8 @@ func Tasks(ctx context.Context, dir, repo, search string, page int) ([]Task, err
 			Updated            string    `json:"updated_at"`
 			URL                string    `json:"html_url"`
 			PR                 *struct{} `json:"pull_request"`
-			Labels             []struct{ Name string }
+			Labels             []taskLabel
+			User               struct{ Login string }
 			Assignees          []struct{ Login string }
 		}
 	}
@@ -49,16 +71,14 @@ func Tasks(ctx context.Context, dir, repo, search string, page int) ([]Task, err
 	}
 	out := []Task{}
 	for _, v := range res.Items {
-		t := Task{Provider: "GitHub", Number: v.Number, ID: fmt.Sprintf("#%d", v.Number), Title: v.Title, URL: v.URL, Body: v.Body, State: v.State, Updated: v.Updated, Kind: "Issue"}
+		t := Task{Provider: "GitHub", Author: v.User.Login, Number: v.Number, ID: fmt.Sprintf("#%d", v.Number), Title: v.Title, URL: v.URL, Body: v.Body, State: v.State, Updated: v.Updated, Kind: "Issue"}
 		if v.PR != nil {
 			t.Kind = "PR"
 		}
 		for _, a := range v.Assignees {
 			t.Assignees = append(t.Assignees, a.Login)
 		}
-		for _, l := range v.Labels {
-			t.Labels = append(t.Labels, l.Name)
-		}
+		t.setLabels(v.Labels)
 		out = append(out, t)
 	}
 	aliases := []string{}
@@ -103,6 +123,27 @@ func Tasks(ctx context.Context, dir, repo, search string, page int) ([]Task, err
 	return out, nil
 }
 func Create(ctx context.Context, dir, repo, title, body, base, head string, draft bool, labels []string) (string, error) {
+	if a := tracker.Hosted(ctx); a.ID != "" {
+		path := "repos/" + repo + "/issues"
+		fields := map[string]any{"title": title, "body": body}
+		if head != "" {
+			path = "repos/" + repo + "/pulls"
+			fields["base"] = base
+			fields["head"] = head
+			fields["draft"] = draft
+		} else if len(labels) > 0 {
+			fields["labels"] = labels
+		}
+		data, err := a.Request(ctx, "POST", path, fields, "", false)
+		if err != nil {
+			return "", err
+		}
+		var result struct {
+			URL string `json:"html_url"`
+		}
+		err = json.Unmarshal(data, &result)
+		return result.URL, err
+	}
 	args := []string{"issue", "create", "--repo", repo, "--title", title, "--body", body}
 	if head != "" {
 		args = []string{"pr", "create", "--repo", repo, "--head", head, "--base", base, "--title", title, "--body", body}

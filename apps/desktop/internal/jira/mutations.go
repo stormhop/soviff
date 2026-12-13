@@ -275,6 +275,25 @@ func (c Client) UpdateIssue(ctx context.Context, key string, updates IssueUpdate
 	}
 	issueBase := c.apiPrefix() + "/issue/" + url.PathEscape(key)
 	fields := map[string]any{}
+	if len(updates.Fields) > 0 {
+		editable, err := c.EditFields(ctx, key)
+		if err != nil {
+			return err
+		}
+		for name, v := range updates.Fields {
+			meta, ok := editable[name].(map[string]any)
+			if !ok {
+				return errors.New("Field is no longer editable: " + name)
+			}
+			if text, ok := v.(string); ok && meta["multiline"] == true {
+				v = c.toBodyValue(text)
+			}
+			if c.AuthType == "server" {
+				v = serverFieldValue(v)
+			}
+			fields[name] = v
+		}
+	}
 	if updates.Title != nil {
 		fields["summary"] = strings.TrimSpace(*updates.Title)
 	}
@@ -336,6 +355,11 @@ func (c Client) UpdateIssue(ctx context.Context, key string, updates IssueUpdate
 			"transition": map[string]any{"id": strings.TrimSpace(updates.TransitionID)},
 		}
 		if len(updates.TransitionFields) > 0 {
+			if c.AuthType == "server" {
+				for key, v := range updates.TransitionFields {
+					updates.TransitionFields[key] = serverFieldValue(v)
+				}
+			}
 			trBody["fields"] = updates.TransitionFields
 		}
 		if comment := strings.TrimSpace(updates.TransitionComment); comment != "" {
@@ -370,4 +394,18 @@ func (c Client) AddIssueComment(ctx context.Context, key, body string) (Comment,
 		UpdatedAt: asStr(raw["updated"]),
 		User:      mapUser(raw["author"]),
 	}, nil
+}
+
+func serverFieldValue(value any) any {
+	switch v := value.(type) {
+	case map[string]any:
+		if id, ok := v["accountId"].(string); ok {
+			return map[string]any{"name": id}
+		}
+	case []any:
+		for i, item := range v {
+			v[i] = serverFieldValue(item)
+		}
+	}
+	return value
 }

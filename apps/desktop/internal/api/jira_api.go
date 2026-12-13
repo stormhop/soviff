@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/jira"
@@ -61,19 +62,23 @@ func jiraClientsForSite(ctx context.Context, siteID string) ([]struct {
 
 func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, error) {
 	var body struct {
-		SiteID        string               `json:"siteId"`
-		ProjectKey    string               `json:"projectKey"`
-		ProjectID     string               `json:"projectId"`
-		IssueTypeID   string               `json:"issueTypeId"`
-		Key           string               `json:"key"`
-		Filter        string               `json:"filter"`
-		FilterID      string               `json:"filterId"`
-		Query         string               `json:"query"`
-		Statuses      []string             `json:"statuses"`
-		CurrentSprint bool                 `json:"currentSprint"`
-		Body          string               `json:"body"`
-		Create        jira.CreateIssueArgs `json:"create"`
-		Update        jira.IssueUpdate     `json:"update"`
+		Cursors                 map[string]string `json:"cursors"`
+		Blocked                 bool
+		BoardID, SprintID, Rank int
+		Before, After           string
+		SiteID                  string               `json:"siteId"`
+		ProjectKey              string               `json:"projectKey"`
+		ProjectID               string               `json:"projectId"`
+		IssueTypeID             string               `json:"issueTypeId"`
+		Key                     string               `json:"key"`
+		Filter                  string               `json:"filter"`
+		FilterID                string               `json:"filterId"`
+		Query                   string               `json:"query"`
+		Statuses                []string             `json:"statuses"`
+		CurrentSprint           bool                 `json:"currentSprint"`
+		Body                    string               `json:"body"`
+		Create                  jira.CreateIssueArgs `json:"create"`
+		Update                  jira.IssueUpdate     `json:"update"`
 	}
 	if len(r.Jira) > 0 {
 		if err := json.Unmarshal(r.Jira, &body); err != nil {
@@ -91,6 +96,19 @@ func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, erro
 	}
 
 	switch route {
+	case "jira/boards", "jira/sprints", "jira/rank", "jira/edit-fields":
+		entries, err := jiraClientsForSite(ctx, body.SiteID)
+		if err != nil {
+			return nil, err
+		}
+		client := entries[0].client
+		switch route {
+		case "jira/rank":
+			return true, client.Rank(ctx, body.Key, body.Before, body.After, body.Rank)
+		case "jira/edit-fields":
+			return client.EditFields(ctx, body.Key)
+		}
+		return client.BoardOptions(ctx, body.ProjectKey, body.BoardID)
 	case "jira/projects":
 		entries, err := jiraClientsForSite(ctx, body.SiteID)
 		if err != nil {
@@ -121,9 +139,18 @@ func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, erro
 		if err != nil {
 			return nil, err
 		}
+		if body.BoardID > 0 && len(entries) == 1 {
+			entry := entries[0]
+			return entry.client.BoardIssues(ctx, body.BoardID, body.SprintID, body.Blocked, body.Filter, body.Query, body.Statuses, body.CurrentSprint, body.FilterID, entry.account.ID, entry.account.DisplayName)
+		}
 		all := []jira.Issue{}
+		next := map[string]string{}
 		for _, entry := range entries {
-			issues, err := entry.client.ListIssues(
+			cursor, requested := body.Cursors[entry.account.ID]
+			if len(body.Cursors) > 0 && !requested {
+				continue
+			}
+			issues, more, err := entry.client.ListIssuePage(
 				ctx,
 				body.ProjectKey,
 				body.Filter,
@@ -133,6 +160,7 @@ func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, erro
 				body.FilterID,
 				entry.account.ID,
 				entry.account.DisplayName,
+				cursor,
 			)
 			if err != nil {
 				if len(entries) == 1 {
@@ -141,6 +169,12 @@ func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, erro
 				continue
 			}
 			all = append(all, issues...)
+			if more != "" {
+				next[entry.account.ID] = more
+			}
+		}
+		if body.Cursors != nil {
+			return map[string]any{"issues": all, "next": next}, nil
 		}
 		return all, nil
 
@@ -237,6 +271,9 @@ func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, erro
 		entries, err := jiraClientsForSite(ctx, body.SiteID)
 		if err != nil {
 			return nil, err
+		}
+		if body.BoardID > 0 {
+			return entries[0].client.BoardOrder(ctx, strconv.Itoa(body.BoardID)), nil
 		}
 		return entries[0].client.GetProjectStatusOrder(ctx, body.ProjectKey), nil
 	}

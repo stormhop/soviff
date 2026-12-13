@@ -23,12 +23,19 @@ type Check struct {
 	Run    string `json:"run"`
 }
 type Comment struct {
-	ID        string   `json:"id"`
-	CommentID string   `json:"commentId"`
-	Path      string   `json:"path"`
-	Context   string   `json:"context"`
-	Text      string   `json:"text"`
-	Reactions []string `json:"reactions"`
+	ID        string           `json:"id"`
+	CommentID string           `json:"commentId"`
+	Path      string           `json:"path"`
+	Context   string           `json:"context"`
+	Text      string           `json:"text"`
+	Reactions []string         `json:"reactions"`
+	Messages  []CommentMessage `json:"messages,omitempty"`
+	Line      int              `json:"line,omitempty"`
+}
+type CommentMessage struct {
+	Author    string `json:"author"`
+	Body      string `json:"body"`
+	CreatedAt string `json:"createdAt,omitempty"`
 }
 type Review struct {
 	Number    int       `json:"number"`
@@ -44,6 +51,9 @@ type Review struct {
 }
 
 func Run(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	if account := tracker.Hosted(ctx); account.ID != "" {
+		return account.API(ctx, args...)
+	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "gh", args...)
@@ -84,7 +94,7 @@ latestReviews(first:50){nodes{state author{login}}}
 commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{
 ... on CheckRun{name status conclusion detailsUrl} ... on StatusContext{context state targetUrl}
 }}}}}}
-reviewThreads(first:50){nodes{id isResolved path comments(first:20){nodes{id body diffHunk author{login} reactionGroups{content reactors{totalCount}}}}}}`
+reviewThreads(first:50){nodes{id isResolved path line diffSide comments(first:20){nodes{id body diffHunk createdAt author{login} reactionGroups{content reactors{totalCount}}}}}}`
 
 type node struct {
 	Review
@@ -110,11 +120,13 @@ type node struct {
 	}
 	ReviewThreads struct {
 		Nodes []struct {
-			ID, Path   string
-			IsResolved bool
-			Comments   struct {
+			ID, Path, DiffSide string
+			Line               int
+			IsResolved         bool
+			Comments           struct {
 				Nodes []struct {
 					ID, Body, DiffHunk string
+					CreatedAt          string
 					Author             struct{ Login string }
 					ReactionGroups     []struct {
 						Content  string
@@ -171,7 +183,12 @@ func (n node) normalized() Review {
 		}
 		first := t.Comments.Nodes[0]
 		lines := []string{}
+		messages := []CommentMessage{}
 		reactions := []string{}
+		line := t.Line
+		if t.DiffSide == "LEFT" {
+			line = -line
+		}
 		for _, g := range first.ReactionGroups {
 			if g.Reactors.TotalCount > 0 {
 				reactions = append(reactions, g.Content)
@@ -179,8 +196,9 @@ func (n node) normalized() Review {
 		}
 		for _, m := range t.Comments.Nodes {
 			lines = append(lines, m.Author.Login+": "+m.Body)
+			messages = append(messages, CommentMessage{Author: m.Author.Login, Body: m.Body, CreatedAt: m.CreatedAt})
 		}
-		r.Comments = append(r.Comments, Comment{t.ID, first.ID, t.Path, first.DiffHunk, strings.Join(lines, "\n"), reactions})
+		r.Comments = append(r.Comments, Comment{ID: t.ID, CommentID: first.ID, Path: t.Path, Context: first.DiffHunk, Text: strings.Join(lines, "\n"), Reactions: reactions, Messages: messages, Line: line})
 	}
 	return r
 }
@@ -207,7 +225,7 @@ func (c *Client) Reviews(ctx context.Context, dir, owner, repo string, branches 
 		args = append(args, "-f", v+"="+b)
 	}
 	args = append(args, "-f", "query=query("+vars+"){repository(owner:$owner,name:$repo){"+strings.Join(fields, " ")+"}}")
-	data, err := c.cache.Fetch(key, func(etag string) ([]byte, error) {
+	data, err := c.cache.Fetch(tracker.Hosted(ctx).ID+"\x00"+key, func(etag string) ([]byte, error) {
 		if etag != "" {
 			args = append(args, "-H", "If-None-Match: "+etag)
 		}
