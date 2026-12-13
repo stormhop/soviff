@@ -36,6 +36,21 @@ export function useWorkers(coordinatorId: string) {
   });
 }
 
+export type QueuedTask = {
+  id: string;
+  title: string;
+  stage?: string;
+  status: "ready" | "pending" | "blocked";
+};
+
+export function useQueuedTasks(coordinatorId: string) {
+  return useQuery({
+    queryKey: ["orchestration", "dock", "queue", coordinatorId],
+    queryFn: () => api<QueuedTask[]>("orchestration/queue", { threadId: coordinatorId }),
+    enabled: !!coordinatorId,
+  });
+}
+
 export function useWorkerIndex() {
   return useQuery({
     queryKey: ["orchestration", "index"],

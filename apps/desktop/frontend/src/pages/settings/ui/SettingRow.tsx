@@ -17,6 +17,7 @@ import { Minus, Plus, RotateCcw } from "lucide-react";
 import { Hint } from "../../../shared/ui/Hint";
 import { defaultValue } from "./setting-defaults";
 import { rowId } from "./settings-navigation";
+import { formatKeys } from "../../../app/platform";
 
 export const descriptions: Record<string, string> = {
   "Header providers": "Choose up to three. The first stays visible in narrow windows. Clear the selection to switch back to automatic.",
@@ -41,7 +42,7 @@ export const descriptions: Record<string, string> = {
   "Inactive for days": "Count from the last workspace activity.",
   "Workspace directory": "Parent folder for new worktrees.",
   "Preview tabs": "Reuse a preview tab when opening files with a single click.",
-  "Cycle tabs in": "Choose which order Ctrl+Tab uses to switch tabs.",
+  "Cycle tabs in": "Choose which order {{keys}} uses to switch tabs.",
   "Confirm closing pinned tabs": "Ask before closing a pinned tab.",
   "Ask before closing running terminals":
     "Ask before closing terminal tabs with running processes.",
@@ -85,7 +86,7 @@ type Props = {
 
 export function SettingRow({
   name,
-  detail = descriptions[name] && msg(descriptions[name]),
+  detail = descriptions[name] && msg(descriptions[name], { keys: formatKeys(["ctrl", "tab"]) }),
   value = "",
   children,
   options,

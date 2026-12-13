@@ -270,3 +270,44 @@ func TestFailedWorkerTaskCanBeDispatchedAgain(t *testing.T) {
 		})
 	}
 }
+
+func TestQueuedTasksListsWorkWaitingForAWorker(t *testing.T) {
+	var delivered []string
+	s, _ := newWorkerTestService(t, &delivered)
+	created, _, err := s.Run(t.Context(), "owner", "orchestration.run-create", Flags{"objective": "Ship"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := created.(Record).str("runId")
+	build, _, err := s.Run(t.Context(), "owner", "orchestration.task-create", Flags{"run": run, "spec": "build", "task-title": "Build"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	buildID := build.(Record).str("taskId")
+	if _, _, err = s.Run(t.Context(), "owner", "orchestration.task-create", Flags{"run": run, "spec": "test", "task-title": "Test", "deps": buildID, "stage": "verify"}); err != nil {
+		t.Fatal(err)
+	}
+	titles := func() []string {
+		rows, err := s.QueuedTasks("owner")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, row := range rows {
+			out = append(out, row.str("title")+":"+row.str("status"))
+		}
+		return out
+	}
+	if got := strings.Join(titles(), ","); got != "Build:ready,Test:pending" {
+		t.Fatalf("queue before start: %s", got)
+	}
+	if _, _, err = s.Run(t.Context(), "owner", "orchestration.worker-start", Flags{"run": run, "task": buildID, "agent": "codex"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(titles(), ","); got != "Test:pending" {
+		t.Fatalf("queue after start: %s", got)
+	}
+	if rows, _ := s.QueuedTasks("someone-else"); len(rows) != 0 {
+		t.Fatalf("queue leaked to another coordinator: %v", rows)
+	}
+}

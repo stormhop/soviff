@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronUp,
   Circle,
+  Clock3,
   ExternalLink,
   Loader2,
   MoreHorizontal,
@@ -23,12 +24,16 @@ import {
   clearFailedWorkers,
   stopBackgroundTask,
   stopWorker,
+  useQueuedTasks,
   useWorkers,
+  type QueuedTask,
   type Worker,
   type WorkerAction,
 } from "../../../shared/api/orchestration";
 import { openSettingsScreen } from "../../../entities/workspace/model/workspace-actions";
 import { api } from "../../../shared/api/client";
+import { useProvidersQuery } from "../../../shared/api/query-client";
+import { relativeTime } from "../../../shared/lib/relative-time";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
 import { WorkerDetailsDialog } from "./WorkerDetailsDialog";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
@@ -74,16 +79,33 @@ function workerDisplayState(w: Worker): {
   }
 }
 
-function relativeTime(iso?: string, nowMs = Date.now()): string {
-  if (!iso) return "";
-  const ts = Date.parse(iso);
-  if (!Number.isFinite(ts)) return "";
-  const sec = Math.max(0, Math.floor((nowMs - ts) / 1000));
-  if (sec < 60) return msg("{{v0}}s", { v0: sec });
-  const min = Math.floor(sec / 60);
-  if (min < 60) return msg("{{v0}}m", { v0: min });
-  const hr = Math.floor(min / 60);
-  return msg("{{v0}}h", { v0: hr });
+function queuedLabel(task: QueuedTask): string {
+  if (task.status === "blocked") return msg("Waiting for a decision");
+  if (task.status === "pending") return msg("Waiting for dependencies");
+  return msg("Waiting for a worker");
+}
+
+function QueuedTaskRow({ task }: { task: QueuedTask }) {
+  return (
+    <li data-worker-queue-row={task.status} className="flex items-center gap-2 rounded-lg px-2 py-1.5">
+      <span className="flex size-5 shrink-0 items-center justify-center text-chat-foreground-faint">
+        <Clock3 className="size-3.5" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate font-medium text-chat-foreground-strong">{task.title}</span>
+          {task.stage && (
+            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-3xs font-medium leading-none text-muted-foreground">
+              {task.stage}
+            </span>
+          )}
+        </span>
+        <span className="block truncate text-2xs text-chat-foreground-faint">
+          {msg("Queued")} · {queuedLabel(task)}
+        </span>
+      </span>
+    </li>
+  );
 }
 
 export function formatWorkerAction(action?: WorkerAction): string {
@@ -155,7 +177,7 @@ function BackgroundWorkRow({
   onOpen: () => void;
   onStop: () => void;
 }) {
-  const age = relativeTime(work.startedAt, now);
+  const age = work.startedAt ? relativeTime(work.startedAt, now) : "";
   const isAgent = work.kind === "subagent";
   const state = work.needsYou ? msg("Waiting on you") : isAgent ? msg("Running") : msg("Running in background");
   return (
@@ -224,6 +246,10 @@ export function Workers({
   const dockRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
   const query = useWorkers(threadId);
+  const queueQuery = useQueuedTasks(threadId);
+  const queue = queueQuery.data ?? [];
+  const providers = useProvidersQuery(true).data ?? [];
+  const agentName = (agent: string) => providers.find((provider) => provider.id === agent)?.name || agent;
   const background = useBackgroundWork(threadId);
   const openSubagent = useSubagentPanelStore((s) => s.openSubagent);
 
@@ -274,7 +300,7 @@ export function Workers({
     return () => window.removeEventListener("keydown", onKey);
   }, [expanded]);
 
-  if (!workers.length && !background.length) return null;
+  if (!workers.length && !background.length && !queue.length) return null;
 
   const subagentCount = background.filter((w) => w.kind === "subagent").length;
   const commandCount = background.length - subagentCount;
@@ -283,18 +309,16 @@ export function Workers({
   if (stats.failed > 0) parts.push(msg("{{count}} failed", { count: stats.failed }));
   if (stats.needsYou > 0) parts.push(msg("{{count}} needs you", { count: stats.needsYou }));
   if (!parts.length) {
-    if (workers.length) {
-      parts.push(
-        workerRunning > 0
-          ? msg("{{count}} workers running", { count: workerRunning, defaultValue_one: "{{count}} worker running" })
-          : msg("{{count}} workers", { count: workers.length, defaultValue_one: "{{count}} worker" }),
-      );
+    if (workers.length || queue.length) {
+      parts.push(msg("{{count}} workers running", { count: workerRunning, defaultValue_one: "{{count}} worker running" }));
     }
+    if (stats.done > 0) parts.push(msg("{{count}} completed", { count: stats.done }));
+    if (queue.length) parts.push(msg("{{count}} queued", { count: queue.length }));
     if (subagentCount) parts.push(msg("{{count}} subagents", { count: subagentCount, defaultValue_one: "{{count}} subagent" }));
     if (commandCount) parts.push(msg("{{count}} background commands", { count: commandCount, defaultValue_one: "{{count}} background command" }));
   }
   const summary = parts.join(" · ");
-  const regionLabel = workers.length
+  const regionLabel = workers.length || queue.length
     ? subagentCount && commandCount
       ? msg("Workers, subagents, and background commands")
       : subagentCount
@@ -403,7 +427,7 @@ export function Workers({
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5 font-medium text-chat-foreground-strong">
               <Shield className="size-3.5 shrink-0 text-status-warning-text" />
-              <span className="truncate">{msg("Worker · ")}{activeApproval.worker.title}{msg(" · Waiting on you")}</span>
+              <span className="truncate">{msg("Worker · {{title}} · Waiting on you", { title: activeApproval.worker.title })}</span>
             </div>
             <div className="flex shrink-0 items-center gap-1">
               <Button
@@ -459,7 +483,7 @@ export function Workers({
             </div>
             {extraApprovals > 0 && (
               <span className="text-2xs text-chat-foreground-faint">
-                +{extraApprovals}{msg(" more waiting on you")}</span>
+                {msg("+{{count}} more waiting on you", { count: extraApprovals })}</span>
             )}
           </div>
         </div>
@@ -474,7 +498,7 @@ export function Workers({
         >
           <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
             <span className="font-medium text-chat-foreground-strong">
-              {regionLabel} ({workers.length + background.length})
+              {regionLabel} ({workers.length + background.length + queue.length})
             </span>
             <div className="flex items-center gap-1" data-worker-dock-actions="true">
               <Button size="icon-xs" variant="ghost" aria-label={msg("Orchestration settings")} onClick={() => openSettingsScreen("orchestration")}><Settings2 /></Button>
@@ -525,6 +549,11 @@ export function Workers({
               ))}
             </ul>
           )}
+          {queue.length > 0 && (
+            <ul data-worker-queue-list="true" className="flex flex-col">
+              {queue.map((task) => <QueuedTaskRow key={task.id} task={task} />)}
+            </ul>
+          )}
           {workers.length > 0 && (
           <div ref={setScroll} className="orch-worker-list">
             <VirtualizedList<Worker>
@@ -536,7 +565,7 @@ export function Workers({
                 const st = workerDisplayState(w);
                 const actionText = formatWorkerAction(w.currentAction);
                 const tokensText = formatWorkerTokens(w.totalTokens);
-                const ageText = relativeTime(w.updatedAt, now);
+                const ageText = w.updatedAt ? relativeTime(w.updatedAt, now) : "";
                 return (
                   <div
                     key={w.id}
@@ -580,7 +609,7 @@ export function Workers({
                           )}
                         </span>
                         <span className="block truncate text-2xs text-chat-foreground-faint">
-                          {w.agent} · {st.label}
+                          {agentName(w.agent)} · {st.label}
                           {actionText ? (
                             <>
                               {" · "}
@@ -664,7 +693,9 @@ export function Workers({
               ? "needs-you"
               : stats.running > 0
                 ? "running"
-                : "done"
+                : queue.length > 0
+                  ? "queued"
+                  : "done"
         }
         aria-expanded={expanded}
         onClick={() => setExpanded((v) => !v)}
@@ -676,6 +707,8 @@ export function Workers({
           <AlertCircle className="size-3.5 text-status-warning-text" />
         ) : stats.failed > 0 ? (
           <span className="size-2 rounded-full bg-destructive" />
+        ) : queue.length > 0 ? (
+          <Clock3 className="size-3.5 text-muted-foreground" />
         ) : (
           <span className="size-2 rounded-full bg-status-success" />
         )}

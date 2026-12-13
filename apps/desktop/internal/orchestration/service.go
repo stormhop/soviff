@@ -110,6 +110,9 @@ func New(db *sql.DB, host Host) *Service { return &Service{db: db, host: host} }
 func (s *Service) Workers(coordinator string) ([]Record, error) {
 	return records(s.db, `SELECT d.*,t.title,t.stage,r.coordinator FROM orch_dispatches d JOIN orch_tasks t ON t.id=d.taskId JOIN orch_runs r ON r.id=d.runId WHERE r.coordinator=? OR ?='' ORDER BY d.rowid`, coordinator, coordinator)
 }
+func (s *Service) QueuedTasks(coordinator string) ([]Record, error) {
+	return records(s.db, `SELECT t.id,t.title,t.stage,t.status FROM orch_tasks t JOIN orch_runs r ON r.id=t.runId WHERE r.coordinator=? AND t.status IN ('ready','pending','blocked') AND NOT EXISTS(SELECT 1 FROM orch_dispatches d WHERE d.taskId=t.id AND d.status IN ('starting','running','stopping')) ORDER BY t.rowid`, coordinator)
+}
 func (s *Service) HasActiveDispatch(thread string) bool {
 	if s == nil || thread == "" {
 		return false

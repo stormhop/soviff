@@ -56,16 +56,15 @@ function StopAgent({ agent, title }: { agent: Agent; title: string }) {
     }
   }
   return (
-    <Hint label={msg("Stop the agent")}>
-      <button
-        className="dashboard-tool dashboard-stop"
-        disabled={busy}
-        onClick={stop}
-        aria-label={msg("Stop the agent")}
-      >
-        <Square size={12} />
-      </button>
-    </Hint>
+    <button
+      className="dashboard-stop"
+      disabled={busy}
+      onClick={stop}
+      aria-label={msg("Stop the agent")}
+    >
+      <Square size={9} fill="currentColor" />
+      <span>{msg("Stop")}</span>
+    </button>
   );
 }
 

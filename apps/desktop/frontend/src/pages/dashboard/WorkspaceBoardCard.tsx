@@ -1,4 +1,4 @@
-import { eventAge } from "../activity/event-age";
+import { relativeTime } from "../../shared/lib/relative-time";
 import { msg } from "../../shared/i18n/use-translate";
 import { ChevronDown, Folder, GitBranch, Home, Moon, Pin } from "lucide-react";
 import { useState, type DragEventHandler, type MouseEventHandler } from "react";
@@ -17,9 +17,9 @@ const priority = { needs: 5, blocked: 4, failed: 4, working: 3, done: 2, idle: 1
 
 
 export function workspaceBoardTitle(workspace: Workspace, project: Project) {
-  return displayName(workspace.isMain && workspace.displayName === project.displayName && workspace.branch
-    ? workspace.branch
-    : workspace.displayName);
+  if (workspace.isMain && workspace.displayName === project.displayName)
+    return [project.displayName, workspace.branch].filter(Boolean).join(" · ");
+  return displayName(workspace.displayName);
 }
 
 export function WorkspaceBoardCard({
@@ -69,7 +69,7 @@ export function WorkspaceBoardCard({
           <span className="truncate">{title}</span>
           {workspace.isMain && <Home size={12} className="shrink-0 text-muted-foreground" aria-label={msg("Primary workspace")} />}
           {workspace.isPinned && <Pin size={11} className="ml-auto shrink-0 text-muted-foreground" aria-label={msg("Pinned")} />}
-          <time className="board-card-age" dateTime={workspace.lastActivityAt}>{eventAge(workspace.lastActivityAt, now)}</time>
+          <time className="board-card-age" dateTime={workspace.lastActivityAt}>{relativeTime(workspace.lastActivityAt, now)}</time>
         </button>
         {workspace.comment && <p className="board-card-comment">{workspace.comment}</p>}
         {agents.length > 1 && (
@@ -89,7 +89,7 @@ export function WorkspaceBoardCard({
             <AgentIcon agent={agent.provider} className="size-3.5 shrink-0" />
             <span className="board-agent-name">{chatDisplayTitle(agent.title)}</span>
             {agent.model && <span className="board-agent-model">{agent.model.split("/").at(-1)}</span>}
-            <time className="board-agent-age" dateTime={agent.updatedAt}>{eventAge(agent.updatedAt, now)}</time>
+            <time className="board-agent-age" dateTime={agent.updatedAt}>{relativeTime(agent.updatedAt, now)}</time>
           </button>
         ))}
       </article>

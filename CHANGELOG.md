@@ -4,6 +4,12 @@
 
 ### Changed
 
+- The sidebar uses its own icons for Projects, Search, Agents, Tasks, the workspace board, the agent dashboard and Activity.
+- Elapsed times longer than a day show days and hours. Activity, the board, the agent dashboard and the sidebar inbox show event times in the same format.
+- The agent dashboard shows a labeled Stop button. Activity calls its unread filter New and its failure filter Errors, and questions offer Skip as in the chat. The row checkbox replaces the agent icon instead of overlapping it.
+- The workspace board hides default branches without open chats until you turn them on in the filters. Default branch cards show the project name.
+- The coordinator chat shows how many workers are running, completed and queued. Tasks waiting for a worker, dependencies or a decision appear in the workers panel. Workers are shown by provider name.
+- GitHub and GitLab issue states are translated.
 - The app is now called Soviff. Use the `soviff` command, `SOVIFF_` environment variables and `soviff.yaml` for workspace hooks. Existing local data stays in its original location.
 - Choosing a project folder in the system dialog opens it immediately. Folders without a Git repository stay ordinary folders. The welcome screen hides the history arrows and status bar until you open a project. Create worktree appears only when a Git project is available.
 - GitLab and GitHub use Issues, MR and PR in both languages. Assigned to me is a filter above each Issues list. The sidebar menu opens the activity inbox alongside your work. The bell opens the full Activity page and restores the project list.

@@ -1,14 +1,6 @@
 import { msg } from "../../../shared/i18n/use-translate";
-import {
-  Activity,
-  Bell,
-  Bot,
-  Columns3,
-  Layers,
-  ListChecks,
-  Search,
-  Settings,
-} from "lucide-react";
+import { Settings } from "lucide-react";
+import { ActivityIcon, AgentsIcon, BoardIcon, DashboardIcon, JumpIcon, ProjectsIcon, TasksIcon } from "../../../shared/ui/rail-icons";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { runCommand, getCommandShortcut } from "../../../shared/commands";
 import { formatKeys } from "../../../app/platform";
@@ -43,33 +35,33 @@ export function SidebarNav({ unread, waiting, workspaceId, reveal }: {
     <nav aria-label={msg("App navigation")} className="ws-nav scrollbar-sleek">
       <Hint label={msg("Projects")}>
         <button aria-label={msg("Projects")} aria-current={current("workspaces")} onClick={home}>
-          <Layers />
+          <ProjectsIcon />
         </button>
       </Hint>
       <Hint label={msg("Jump to anything")} keys={jumpKeys}>
         <button aria-label={msg("Search")} className="ws-find" onClick={() => runCommand("jump-palette")}>
-          <Search />
+          <JumpIcon />
         </button>
       </Hint>
       <hr />
       <Hint label={msg("Agents") + " · " + msg("Session history")}>
         <button aria-label={msg("Agents")} aria-current={current("agents")} onClick={() => navigate({ screen: "agents", workspaceId })}>
-          <Bot />
+          <AgentsIcon />
         </button>
       </Hint>
       <Hint label={msg("Tasks")}>
         <button aria-label={msg("Tasks")} aria-current={current("tasks")} onClick={() => navigate({ screen: "tasks" })}>
-          <ListChecks />
+          <TasksIcon />
         </button>
       </Hint>
       <Hint label={boardOpen ? msg("Close workspace board") : msg("Workspace board")}>
         <button aria-label={msg("Workspace board")} aria-pressed={boardOpen} onClick={() => runCommand("toggle-workspace-board")}>
-          <Columns3 />
+          <BoardIcon />
         </button>
       </Hint>
       {dashboardEnabled && <Hint label={msg("Agent dashboard") + " · " + (waiting ? msg("{{count}} needs you", { count: waiting }) : msg("Live status"))}>
         <button aria-label={msg("Agent dashboard")} aria-current={current("dashboard")} onClick={() => runCommand("toggle-agent-dashboard")}>
-          <Activity />
+          <DashboardIcon />
           {waiting > 0 && <span className="ws-nav-count" aria-label={msg("{{count}} needs you", { count: waiting })} />}
         </button>
       </Hint>}
@@ -77,7 +69,7 @@ export function SidebarNav({ unread, waiting, workspaceId, reveal }: {
       <hr />
       <Hint label={msg("Open Activity page") + (unread ? " · " + unread : "")}>
         <button aria-label={msg("Activity")} aria-current={current("activity")} onClick={() => navigate({ screen: "activity" })}>
-          <Bell />
+          <ActivityIcon />
           {unread > 0 && <span className="ws-nav-count">{unread}</span>}
         </button>
       </Hint>

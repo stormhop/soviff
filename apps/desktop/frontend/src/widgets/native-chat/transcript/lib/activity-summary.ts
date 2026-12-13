@@ -7,7 +7,10 @@ export function formatDurationMs(ms?: number) {
   if (seconds < 60) return msg("{{value}}s", { value: seconds });
   const minutes = Math.floor(seconds / 60);
   const rem = seconds % 60;
-  return rem ? msg("{{minutes}}m {{seconds}}s", { minutes, seconds: rem }) : msg("{{value}}m", { value: minutes });
+  if (minutes < 60) return rem ? msg("{{minutes}}m {{seconds}}s", { minutes, seconds: rem }) : msg("{{value}}m", { value: minutes });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return msg("{{hours}}h {{minutes}}m", { hours, minutes: minutes % 60 });
+  return msg("{{days}}d {{hours}}h", { days: Math.floor(hours / 24), hours: hours % 24 });
 }
 
 export function formatMessageTimestamp(iso?: string, nowMs = Date.now(), fallback?: string) {

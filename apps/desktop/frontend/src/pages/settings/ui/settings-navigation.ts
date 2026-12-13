@@ -1,4 +1,5 @@
 import { msg } from "../../../shared/i18n/use-translate";
+import { formatKeys } from "../../../app/platform";
 
 export const sections = [
   [
@@ -189,7 +190,7 @@ export function searchSettings(
               name &&
               (matchesQuery(
                 term,
-                [name, msg(name), msg(descriptions[name] || "")].join(" "),
+                [name, msg(name), msg(descriptions[name] || "", { keys: formatKeys(["ctrl", "tab"]) })].join(" "),
               ) ||
                 (matchesQuery(term, [context, name, msg(name)].join(" ")) &&
                   !matchesQuery(term, context))),

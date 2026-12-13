@@ -123,14 +123,17 @@
 }
 .activity-row > [role="checkbox"] {
   position: absolute;
-  left: 2px;
-  top: 14px;
+  left: 19px;
+  top: 10px;
   z-index: 1;
   opacity: 0;
 }
 .activity-row:is(:hover, :focus-within) > [role="checkbox"],
 .activity-row > [role="checkbox"][aria-checked="true"] {
   opacity: 1;
+}
+.activity-row:is(:hover, :focus-within, :has(> [role="checkbox"][aria-checked="true"])) .activity-title > :first-child {
+  visibility: hidden;
 }
 .activity-row[data-read="false"]::before {
   content: "";
