@@ -17,7 +17,7 @@ function playwrightModule() {
 const { chromium, webkit } = require(playwrightModule());
 const root = path.resolve(__dirname, "..");
 const desktop = path.join(root, "apps/desktop");
-const out = process.env.REVIEW_SCREENSHOTS || path.join(root, "reports/orca-ui/agent-cycle/soviff");
+const out = process.env.REVIEW_SCREENSHOTS || path.join(root, "reports/ui/agent-cycle/soviff");
 
 async function start(dir) {
   const binary = path.join(dir, "preview");
@@ -273,7 +273,7 @@ async function post(url, method, data) {
 
     assert.deepEqual(errors, []);
     await page.close();
-    console.log("PASS: agent cycle rows render as in Orca; screenshots in reports/orca-ui/agent-cycle/soviff");
+    console.log("PASS: agent cycle rows render; screenshots in reports/ui/agent-cycle/soviff");
   } finally {
     await browser.close();
     await preview.close();

@@ -16,7 +16,7 @@ const items: GitHistoryItem[] = [
 ];
 
 describe("change scope", () => {
-  it("describes scopes like Orca", () => {
+  it("describes scopes", () => {
     expect(allScopeDetail(3, 0)).toBe("3 files");
     expect(allScopeDetail(1, 2)).toBe("1 file · 2 commits");
     expect(uncommittedScopeDetail(0)).toBe("None");

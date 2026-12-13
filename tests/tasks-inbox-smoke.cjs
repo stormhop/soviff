@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 async function run() {
-  const preview = await startTempPreview("soviff-inbox-", process.env, { fixture: "orca-parity" });
+  const preview = await startTempPreview("soviff-inbox-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await (process.env.WEBKIT ? webkit : chromium).launch();

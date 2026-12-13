@@ -77,7 +77,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it("uses the Orca empty section order, expands recents, and binds six frozen digit positions", () => {
+it("uses the empty section order, expands recents, and binds six frozen digit positions", () => {
   render(<JumpPalette close={() => {}} />);
   expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
     "Recent Chats & Terminals",

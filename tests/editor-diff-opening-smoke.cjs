@@ -187,13 +187,13 @@ async function smoke(browserType, name) {
     await findInput.fill("Work1100");
     await findWidget.getByText("1 of 1", { exact: true }).waitFor();
     await monacoDiff.locator(".modified .view-line").filter({ hasText: "func Work1100() int { return 1100 }" }).waitFor();
-    const findScreenshot = path.join(process.cwd(), "reports/orca-ui/parity/requested-ui/right-recheck", `diff-opening-${name}-find.png`);
+    const findScreenshot = path.join(process.cwd(), "reports/ui/requested-ui/right-recheck", `diff-opening-${name}-find.png`);
     await fs.mkdir(path.dirname(findScreenshot), { recursive: true });
     await page.screenshot({ path: findScreenshot });
     await findInput.press("Escape");
     await monacoDiff.locator(".modified .monaco-editor > .overflow-guard > .monaco-scrollable-element").evaluate((element) => { element.scrollTop = element.scrollHeight; element.dispatchEvent(new Event("scroll", { bubbles: true })); });
     await monacoDiff.locator(".modified .view-line").filter({ hasText: "func Work4200() int { return 4200 }" }).waitFor();
-    const screenshot = process.env.DIFF_OPENING_SCREENSHOT || path.join(process.cwd(), "reports/orca-ui/parity/requested-ui/right-recheck", `diff-opening-${name}.png`);
+    const screenshot = process.env.DIFF_OPENING_SCREENSHOT || path.join(process.cwd(), "reports/ui/requested-ui/right-recheck", `diff-opening-${name}.png`);
     await fs.mkdir(path.dirname(screenshot), { recursive: true });
     await page.screenshot({ path: screenshot, fullPage: false });
     const lightColors = await monacoDiff.locator(".modified .monaco-editor").last().evaluate((editor) => ({

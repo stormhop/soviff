@@ -444,7 +444,7 @@ func (a *API) settingsProjectFiles(id string) (map[string]any, error) {
 		}
 	}
 	var yaml, filename string
-	for _, name := range []string{"soviff.yaml", "orca.yaml"} {
+	for _, name := range []string{"soviff.yaml"} {
 		info, e := root.Stat(name)
 		if os.IsNotExist(e) {
 			continue

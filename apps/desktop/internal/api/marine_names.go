@@ -261,7 +261,6 @@ var marineNames = []string{
 	"Wolffish",
 	"Wreckfish",
 	"Horseshoe",
-	"Orca",
 	"Cachalot",
 	"Rorqual",
 	"Grampus",

@@ -11,7 +11,7 @@ it("resolves native chat permissions against the selected agent", () => {
   expect(availableModes({kind: "claude"})).not.toContain("auto");
 });
 
-it("matches Orca labels and per-provider descriptions", () => {
+it("uses permission labels and per-provider descriptions", () => {
   const claude = { id: "claude", name: "Claude", kind: "claude" };
   const codex = { id: "codex", name: "Codex", kind: "codex" };
   const antigravity = { id: "antigravity", name: "Antigravity", kind: "acp", binary: "agy" };

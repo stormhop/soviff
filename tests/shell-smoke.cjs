@@ -5,7 +5,7 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-shell-", process.env, { fixture: "orca-parity" });
+  const preview = await startTempPreview("soviff-shell-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();

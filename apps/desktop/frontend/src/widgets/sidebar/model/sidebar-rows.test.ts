@@ -99,16 +99,16 @@ describe("sidebar rows", () => {
     expect(rows(false)).toEqual(["projects","group:team","a","b","solo","empty"]);
     expect(rows(true)).toEqual(["projects","group:team","solo","empty"]);
   });
-  it.each(Object.keys(goldens) as (keyof typeof goldens)[])("matches Orca sidebar-list and stamp-order %s", scenario => {
+  it.each(Object.keys(goldens) as (keyof typeof goldens)[])("matches sidebar-list and stamp-order %s", scenario => {
     const byName = scenario === "scenario-name-order";
-    const repo = byName ? "repo:r-eclair" : "p-orca";
+    const repo = byName ? "repo:r-eclair" : "p-atlas";
     const source = byName
       ? ["éclair", "Eclair", "eclair", "e\u0301clair", "zebra", "w10", "w2", "W2"].map(name => workspace(name))
       : [
           workspace("feat-c", { parentId: "feat-b", isPinned: true, manualOrder: 3 }),
           workspace("Zeta", { manualOrder: 9 }),
           workspace("feat-b", { parentId: "feat-a" }),
-          workspace("orca", { isMain: true }),
+          workspace("atlas", { isMain: true }),
           workspace("feat-a", { isPinned: true }),
           workspace("archived", { isArchived: true }),
         ];

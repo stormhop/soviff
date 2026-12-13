@@ -65,7 +65,7 @@ const body = [
 ].join("\n");
 
 async function run() {
-  const preview = await startTempPreview("soviff-task-issue-", process.env, { fixture: "orca-parity" });
+  const preview = await startTempPreview("soviff-task-issue-", process.env, { fixture: "demo" });
   let browser;
   try {
     browser = await (process.env.WEBKIT ? webkit : chromium).launch();

@@ -6,10 +6,10 @@ const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwrigh
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
 async function smoke() {
-  const preview = await startTempPreview("soviff-resize-scroll-", process.env, { fixture: "orca-parity" });
+  const preview = await startTempPreview("soviff-resize-scroll-", process.env, { fixture: "demo" });
   let browser;
   try {
-    const state = path.join(preview.state, (await fs.readdir(preview.state)).find(name => name.startsWith("orca-parity-")));
+    const state = path.join(preview.state, (await fs.readdir(preview.state)).find(name => name.startsWith("demo-")));
     const columns = Array.from({ length: 16 }, (_, index) => "Column " + (index + 1));
     const table = [columns, columns.map(() => "---"), columns.map(() => "Pagination test result")]
       .map(row => "| " + row.join(" | ") + " |").join("\n");

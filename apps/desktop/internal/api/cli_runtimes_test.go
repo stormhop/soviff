@@ -27,7 +27,7 @@ func TestAgentExecutableFollowsManagedRuntimeOrder(t *testing.T) {
 	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	writeCLI(t, filepath.Join(home, "Library", "Application Support", "orca", "agent-runtimes", "codex", "0.174.0", "bin", "codex"))
+	writeCLI(t, filepath.Join(home, "Library", "Application Support", "OtherApp", "agent-runtimes", "codex", "0.174.0", "bin", "codex"))
 	writeCLI(t, filepath.Join(home, "Library", "Application Support", "Claude", "claude-code", "2.1.0", "claude.app", "Contents", "MacOS", "claude"))
 
 	external := t.TempDir()

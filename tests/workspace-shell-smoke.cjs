@@ -126,10 +126,10 @@ async function checkPrompt(page, prompt) {
 }
 
 async function smoke(engine) {
-  const preview = await startTempPreview("soviff-workspace-shell-", process.env, { fixture: "orca-parity" });
+  const preview = await startTempPreview("soviff-workspace-shell-", process.env, { fixture: "demo" });
   let browser;
   try {
-    const dir = (await fs.readdir(preview.state)).find((p) => p.startsWith("orca-parity-"));
+    const dir = (await fs.readdir(preview.state)).find((p) => p.startsWith("demo-"));
     const database = path.join(preview.state, dir, "soviff.db");
     const seed = (sql) => execFileSync("sqlite3", [database], { input: "PRAGMA trusted_schema=ON;PRAGMA busy_timeout=5000;" + sql });
     seed(sessions);

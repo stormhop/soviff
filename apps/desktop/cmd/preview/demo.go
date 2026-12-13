@@ -18,19 +18,19 @@ import (
 
 const fixtureTime = "2026-12-04T10:00:00Z"
 
-//go:embed parity.sql
-var paritySQL string
+//go:embed demo.sql
+var demoSQL string
 
 //go:embed agent_cycle.sql
 var agentCycleSQL string
 
-func prepareParity(parent string) (string, error) {
+func prepareDemo(parent string) (string, error) {
 	if parent != "" {
 		if err := os.MkdirAll(parent, 0700); err != nil {
 			return "", err
 		}
 	}
-	dir, err := os.MkdirTemp(parent, "orca-parity-")
+	dir, err := os.MkdirTemp(parent, "demo-")
 	if err != nil {
 		return "", err
 	}
@@ -123,7 +123,7 @@ func prepareParity(parent string) (string, error) {
 	return dir, nil
 }
 
-func seedParity(dir string, agentCycle bool) error {
+func seedDemo(dir string, agentCycle bool) error {
 	conn, err := sql.Open("sqlite", filepath.Join(dir, "soviff.db"))
 	if err != nil {
 		return err
@@ -140,7 +140,7 @@ func seedParity(dir string, agentCycle bool) error {
 	if _, err = tx.Exec("INSERT INTO fixture VALUES(?,?)", dir, fixtureTime); err != nil {
 		return err
 	}
-	if _, err = tx.Exec(paritySQL); err != nil {
+	if _, err = tx.Exec(demoSQL); err != nil {
 		return err
 	}
 	if agentCycle {
@@ -151,7 +151,7 @@ func seedParity(dir string, agentCycle bool) error {
 	return tx.Commit()
 }
 
-func registerParity(mux *http.ServeMux) {
+func registerDemo(mux *http.ServeMux) {
 	mux.HandleFunc("/api/usage/read", func(w http.ResponseWriter, r *http.Request) {
 		var req struct{ Provider string }
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -173,7 +173,7 @@ func registerParity(mux *http.ServeMux) {
 	})
 }
 
-func registerParityIndex(mux *http.ServeMux, dist string) {
+func registerDemoIndex(mux *http.ServeMux, dist string) {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		index, err := os.ReadFile(filepath.Join(dist, "index.html"))
 		if err != nil {
