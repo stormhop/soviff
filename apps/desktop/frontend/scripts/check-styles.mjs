@@ -8,8 +8,13 @@ const errors = [];
 const files = fs.readdirSync(dir, { recursive: true });
 for (const file of files.filter(name => name.endsWith(".css") && path.basename(name) !== "tokens.css")) {
   const root = postcss.parse(fs.readFileSync(new URL(file, dir), "utf8"), {from:file});
-  root.walkDecls("font-size", decl => {
-    if (/\b[\d.]+px\b/.test(decl.value)) errors.push(decl.error("Use a font-size token").message);
+  root.walkDecls(decl => {
+    if ((decl.prop === "font-size" || decl.prop === "font") && /(?:^|\s)[\d.]+(?:px|rem)\b/.test(decl.value)) {
+      errors.push(decl.error("Use a font-size token").message);
+    }
+    if (/#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})\b|\b(?:rgba?|hsla?)\(|^(?:black|white)$/i.test(decl.value)) {
+      errors.push(decl.error("Use a theme color or shadow token").message);
+    }
   });
   const seen = new Set();
   root.walkRules(rule => {
@@ -28,6 +33,11 @@ for (const file of files.filter(name => name.endsWith(".css") && path.basename(n
 }
 for (const file of files.filter(name => /\.[jt]sx?$/.test(name))) {
   const source = fs.readFileSync(new URL(file, dir), "utf8");
+  const literalStyle = /\btext-\[[\d.]+(?:px|rem)\]|\b(?:bg|text|border|ring|outline|fill|stroke|shadow|from|via|to)-(?:black|white|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b|\b(?:bg|text|border|shadow)-\[[^\]\s]*(?:#|rgba?\()/g;
+  for (const match of source.matchAll(literalStyle)) {
+    const line = source.slice(0, match.index).split("\n").length;
+    errors.push(file + ":" + line + ": Use a theme token instead of " + match[0]);
+  }
   for (const match of source.matchAll(/\bhas-focus-visible\b/g)) {
     const line = source.slice(0, match.index).split("\n").length;
     errors.push(file + ":" + line + ": has-focus-visible puts :root inside :has(), which restyles the whole page on every DOM change in WebKit; use has-[:focus-visible]");
