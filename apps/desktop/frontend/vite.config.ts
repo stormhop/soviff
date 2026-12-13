@@ -41,8 +41,28 @@ function checkChunkBudget(): Plugin {
   };
 }
 
+function pdfSelectionLifetime(): Plugin {
+  return {
+    name: "pdf-selection-lifetime",
+    enforce: "pre",
+    transform: {
+      filter: { id: /\/pdfjs-dist\/legacy\/web\/pdf_viewer\.mjs(?:\?.*)?$/ },
+      handler(source) {
+        return source.replace(
+          "TextLayerBuilder.#enableGlobalSelectionListener(abortSignal);",
+          "TextLayerBuilder.#enableGlobalSelectionListener();",
+        );
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [tailwindcss(), checkChunkBudget()],
+  plugins: [tailwindcss(), pdfSelectionLifetime(), checkChunkBudget()],
+  optimizeDeps: {
+    entries: ["index.html", "src/shared/highlight/highlight.worker.ts", "src/widgets/diff/diff-preview.worker.ts"],
+    exclude: ["pdfjs-dist/legacy/web/pdf_viewer.mjs"],
+  },
   resolve: {
     alias: Object.fromEntries(
       ["components/ui", "lib", "i18n"].map((name) => [

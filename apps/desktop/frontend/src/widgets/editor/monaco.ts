@@ -1,7 +1,13 @@
 import "./monaco-language";
 import { Delayer } from "monaco-editor/esm/vs/base/common/async.js";
+import { setHoverDelegateFactory } from "monaco-editor/esm/vs/base/browser/ui/hover/hoverDelegateFactory.js";
+import { BrowserClipboardService } from "monaco-editor/esm/vs/platform/clipboard/browser/clipboardService.js";
+import { WorkbenchHoverDelegate } from "monaco-editor/esm/vs/platform/hover/browser/hover.js";
+import { StandaloneServices } from "monaco-editor/esm/vs/editor/standalone/browser/standaloneServices.js";
 import * as monaco from "monaco-editor";
 import { loader } from "@monaco-editor/react";
+import { nativeWindow } from "../../app/platform";
+import { installNativeClipboard } from "./monaco-clipboard";
 import { installWebKitWheelClassifier } from "./monaco-wheel-scroll";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import JsonWorker from "monaco-editor/esm/vs/language/json/json.worker?worker";
@@ -16,6 +22,9 @@ delayer.cancel = function () {
   });
   cancel.call(this);
 };
+if (nativeWindow) {
+  BrowserClipboardService.prototype.installWebKitWriteTextWorkaround = installNativeClipboard;
+}
 installWebKitWheelClassifier();
 loader.config({ monaco });
 self.MonacoEnvironment = {
@@ -258,6 +267,12 @@ function theme() {
   monaco.editor.setTheme(name);
 }
 theme();
+monaco.editor.onDidCreateDiffEditor(() => {
+  const services = StandaloneServices.initialize({});
+  setHoverDelegateFactory((placement, instantHover) =>
+    services.createInstance(WorkbenchHoverDelegate, placement, { instantHover }, {}),
+  );
+});
 new MutationObserver(theme).observe(document.documentElement, {
   attributes: true,
   attributeFilter: ["class", "data-theme"],

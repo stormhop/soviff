@@ -59,19 +59,20 @@ async function smoke() {
     });
 
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch();
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: "en-US" });
     page.setDefaultTimeout(12000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(preview.url + "/#screen=workspaces&ws=" + ws.id + "&tab=source");
     await page.locator('.file-editor:visible').waitFor();
-    await page.getByLabel("Source Control", { exact: true }).click();
+    await page.getByLabel("Git", { exact: true }).click();
     const row = page.locator('.right-sidebar .rs-row[data-file="main.go"]');
     await row.locator(".rs-path").click();
     const diff = page.locator('.file-editor[data-file-diff="main.go"]:visible');
     assert.equal(await diff.getAttribute("data-editable"), "true");
     await diff.locator(".modified .view-lines").last().waitFor();
     await diff.getByRole("button", { name: "Switch to side-by-side diff" }).waitFor();
+    await diff.locator(".modified .line-insert").first().waitFor();
     const changedLine = diff.locator(".modified .view-line").filter({hasText: "var Value = 2"});
     const position = await changedLine.evaluate(el => {
       const range = document.createRange();
@@ -107,7 +108,7 @@ async function smoke() {
     assert.match(saved, /^var Added = true$/m);
     assert.match(saved, /^var Protected = true$/m);
     assert.doesNotMatch(saved, /external update/);
-    await page.getByRole("tab", { name: "All changes", exact: true }).click();
+    await page.locator('.workspace-tab[data-tab-id="all-changes"]').getByRole("tab", { name: "main.go", exact: true }).click();
     const allDiff = page.locator('.file-editor[data-file-diff="main.go"]:visible');
     await allDiff.locator(".modified .view-lines").last().waitFor();
     await allDiff.locator(".modified .monaco-editor").last().click({ position: { x: 150, y: 64 } });
@@ -127,17 +128,17 @@ async function smoke() {
     await persistedDiff.getByRole("button", { name: "Switch to inline diff" }).waitFor();
     await persistedDiff.getByRole("button", { name: "Switch to inline diff" }).click();
     await persistedDiff.getByRole("button", { name: "Switch to side-by-side diff" }).waitFor();
-    await page.getByRole("tab", { name: "Historical", exact: true }).click();
+    await page.locator('.workspace-tab[data-tab-id="history"]').getByRole("tab", { name: "main.go", exact: true }).click();
     const historyDiff = page.locator('.file-editor[data-file-diff="main.go"]:visible');
     await historyDiff.locator(".modified .view-lines").last().waitFor();
     assert.equal(await historyDiff.getByRole("button", { name: "Save", exact: true }).count(), 0);
     await page.locator('.workspace-tab[data-active="true"] .tab-close').click();
-    await page.getByRole("tab", { name: "Legacy unstaged", exact: true }).click();
+    await page.locator('.workspace-tab[data-tab-id="legacy"]').getByRole("tab", { name: "main.go", exact: true }).click();
     const legacyDiff = page.locator('.file-editor[data-file-diff="main.go"]:visible');
     await legacyDiff.locator(".modified .view-lines").last().waitFor();
     assert.equal(await legacyDiff.getByRole("button", { name: "Save", exact: true }).count(), 0);
     await page.locator('.workspace-tab[data-active="true"] .tab-close').click();
-    await page.getByRole("tab", { name: "All changes", exact: true }).click();
+    await page.locator('.workspace-tab[data-tab-id="all-changes"]').getByRole("tab", { name: "main.go", exact: true }).click();
     await page.locator('.workspace-tab[data-active="true"] .tab-close').click();
     await row.locator(".rs-path").click();
     const workingDiff = page.locator('.file-editor[data-file-diff="main.go"]:visible');
@@ -175,9 +176,20 @@ async function smoke() {
     assert.equal(await activeTab.getByLabel("Unsaved changes").count(), 0);
     await page.getByRole("tab", { name: workingLabel, exact: true }).click();
     await activeTab.getByLabel("Unsaved changes").waitFor();
+    await activeTab.getByRole("tab").click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
+    await page.mouse.move(900, 600);
+    await allSection.locator(".modified .monaco-editor").last().click({ position: { x: 150, y: 64 } });
+    const unsaved = activeTab.getByLabel("Unsaved changes");
+    const pin = activeTab.getByLabel("Pinned", { exact: true });
+    await unsaved.waitFor();
+    await pin.waitFor();
+    const markBounds = await unsaved.boundingBox();
+    assert.ok(markBounds.x + markBounds.width < (await pin.boundingBox()).x);
     await allSection.locator(".modified .view-line").filter({ hasText: "var Aggregate = true" }).last().waitFor();
     await allSection.getByRole("button", { name: "Save", exact: true }).click();
     await allSection.getByRole("button", { name: "Save", exact: true }).waitFor({ state: "hidden" });
+    await unsaved.waitFor({ state: "detached" });
     assert.match(await fs.readFile(source, "utf8"), /^var Aggregate = true$/m);
     assert.deepEqual(errors, []);
   } finally {

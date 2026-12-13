@@ -17,7 +17,7 @@
   padding: 4px 10px;
   border-bottom: 1px solid var(--border);
   background: var(--card);
-  font-size: 0.75rem;
+  font-size: var(--text-xs);
   flex-wrap: wrap;
 }
 .editor-toolbar:not(.editor-header) strong {
@@ -31,7 +31,7 @@
 .editor-toolbar:not(.editor-header) button,
 .review-note button {
   padding: 3px 6px;
-  border-radius: 4px;
+  border-radius: var(--radius-row);
 }
 .editor-toolbar:not(.editor-header) button[aria-pressed="true"],
 .editor-toolbar:not(.editor-header) button:hover {
@@ -61,6 +61,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: none;
   padding: 16px 24px;
   user-select: text;
 }
@@ -71,17 +72,14 @@
   height: auto;
 }
 .pdf-viewer-scroll {
-  background: #e4e4e7;
-}
-.dark .pdf-viewer-scroll {
-  background: #18181b;
+  background: var(--workspace-rail);
 }
 .pdf-viewer-scroll .pdfViewer .page.page {
   margin: 8px auto;
-  background-color: #ffffff;
+  background-color: var(--document-paper);
 }
 .pdf-viewer-scroll .pdfViewer .canvasWrapper {
-  background-color: #ffffff;
+  background-color: var(--document-paper);
 }
 .diff-add-note:before {
   content: "+";
@@ -219,36 +217,22 @@
 }
 
 .markdown-preview code {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
   padding: 0.2em 0.4em;
-  border-radius: 5px;
+  border-radius: var(--radius-icon);
   font-size: 0.88em;
   font-family: var(--markdown-code-font-family, var(--font-mono, monospace));
-}
-
-.dark .markdown-preview code {
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.light .markdown-preview code {
-  background: rgba(0, 0, 0, 0.07);
 }
 
 .markdown-preview pre {
   margin: 1em 0;
   padding: 14px 18px;
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
   overflow-x: auto;
+  overscroll-behavior-x: none;
   line-height: 1.55;
-}
-
-.dark .markdown-preview pre {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.light .markdown-preview pre {
-  background: #f6f8fa;
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: var(--card);
+  border: 1px solid var(--border);
 }
 
 .markdown-preview pre code {
@@ -284,7 +268,7 @@
   margin: 0.75em 0;
   padding: 0.5em 1em;
   border-left: 3px solid var(--border);
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
 }
 
 .markdown-preview table {
@@ -309,28 +293,10 @@
   font-size: 0.85em;
   text-transform: uppercase;
   letter-spacing: 0.03em;
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
 }
 
-.dark .markdown-preview th {
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.light .markdown-preview th {
-  background: rgba(0, 0, 0, 0.04);
-}
-
-.dark
-  .markdown-preview
-  tr:nth-child(even):not([data-preview-table-row-even="false"])
-  td,
-.dark .markdown-preview tr[data-preview-table-row-even="true"] td {
-  background: rgba(255, 255, 255, 0.02);
-}
-
-.light
-  .markdown-preview
-  tr:nth-child(even):not([data-preview-table-row-even="false"])
-  td,
-.light .markdown-preview tr[data-preview-table-row-even="true"] td {
-  background: rgba(0, 0, 0, 0.015);
+.markdown-preview tr:nth-child(even):not([data-preview-table-row-even="false"]) td,
+.markdown-preview tr[data-preview-table-row-even="true"] td {
+  background: color-mix(in srgb, var(--foreground) 2%, transparent);
 }

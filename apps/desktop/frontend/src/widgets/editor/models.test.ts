@@ -1,5 +1,32 @@
 import { expect, it, vi } from "vitest";
 import { modelPool } from "./models";
+it("bounds recently viewed files without evicting open or reacquired documents", () => {
+  vi.useFakeTimers();
+  try {
+    const pool = modelPool(() => ({ dispose: vi.fn() }), 2);
+    const open = pool.acquire("active");
+    const first = pool.acquire("first");
+    const second = pool.acquire("second");
+    first.release();
+    second.release();
+    vi.advanceTimersByTime(400);
+    const reopened = pool.acquire("first");
+    expect(reopened.model).toBe(first.model);
+    for (let i = 0; i < 50; i++) pool.acquire("section-" + i).release();
+    vi.advanceTimersByTime(400);
+    expect(second.model.dispose).toHaveBeenCalledTimes(1);
+    expect(reopened.model.dispose).not.toHaveBeenCalled();
+    expect(open.model.dispose).not.toHaveBeenCalled();
+    reopened.release();
+    open.release();
+    vi.advanceTimersByTime(60000);
+    expect(second.model.dispose).toHaveBeenCalledTimes(1);
+    expect(first.model.dispose).toHaveBeenCalledTimes(1);
+    expect(open.model.dispose).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 it("reuses a model until the last reference has been closed for one minute", () => {
   vi.useFakeTimers();
   try {
