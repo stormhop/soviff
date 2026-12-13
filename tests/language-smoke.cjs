@@ -11,7 +11,7 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
     async function open(locale) {
       const page = await browser.newPage({ locale, viewport: { width: 1280, height: 900 } });
       page.on("pageerror", (e) => errors.push(e.message));
-      await page.goto(preview.url + "/#screen=settings&sec=appearance");
+      await page.goto(preview.url + "/#screen=settings&sec=general");
       return page;
     }
     const page = await open("ru-RU");
