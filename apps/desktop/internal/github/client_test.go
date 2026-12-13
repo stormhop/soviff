@@ -32,8 +32,19 @@ func TestReviewsAndActions(t *testing.T) {
 	for range 2 {
 		rows, e := c.Reviews(ctx, "", "example", "notebook", []string{"main", "other"})
 		r := rows["main"]
-		if e != nil || r.Number != 42 || len(r.Checks) != 2 || r.Checks[0].Run != "918" || len(r.Comments) != 1 || r.Comments[0].CommentID != "comment1" {
+		if e != nil || r.Number != 42 || len(r.Checks) != 2 || r.Checks[0].Run != "918" || len(r.Comments) != 3 || r.Comments[0].CommentID != "comment1" {
 			t.Fatal(rows, e)
+		}
+		legacy := r.Comments[0]
+		if legacy.Line != 0 || legacy.Context != "@@ search @@" || legacy.Text != "dev: Handle empty queries" || len(legacy.Messages) != 1 || legacy.Messages[0].Author != "dev" {
+			t.Fatal(legacy)
+		}
+		thread := r.Comments[1]
+		if thread.Line != -8 || thread.Context != "@@ -8,2 +8,2 @@" || len(thread.Messages) != 2 || thread.Messages[0].Body != "Please update this check.\nKeep this explanation on its own line." || thread.Messages[0].CreatedAt != "2026-12-10T12:30:00Z" || thread.Text != "sam: Please update this check.\nKeep this explanation on its own line.\ndev: Updated." {
+			t.Fatal(thread)
+		}
+		if r.Comments[2].Line != 10 {
+			t.Fatal(r.Comments[2])
 		}
 	}
 	data, e := Log(ctx, "", "918")

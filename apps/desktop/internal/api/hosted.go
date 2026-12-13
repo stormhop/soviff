@@ -8,6 +8,7 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/github"
 	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -37,25 +38,35 @@ func remoteRepository(dir string) (string, string) {
 	if !hostedPath.MatchString(path) {
 		return "", ""
 	}
+	if u.Scheme == "https" {
+		return strings.ToLower(u.Host), path
+	}
 	return strings.ToLower(u.Hostname()), path
 }
 
-func hostedRemote(dir string) (string, string) {
-	host, path := remoteRepository(dir)
-	switch host {
-	case "github.com":
-		return "GitHub", path
-	case "gitlab.com":
-		return "GitLab", path
-	}
-	return "", ""
-}
 func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, error) {
+	hostedMu.RLock()
+	accounts, loadErr := loadHosted(ctx)
+	switch route {
+	case "hosted/base", "hosted/inbox/detail", "hosted/reviews", "hosted/thread", "hosted/inbox/thread", "hosted/create-pr", "hosted/create-issue":
+		defer hostedMu.RUnlock()
+	default:
+		hostedMu.RUnlock()
+	}
+	if loadErr != nil {
+		return nil, loadErr
+	}
+	if strings.HasPrefix(route, "hosted/inbox") {
+		return a.inbox(ctx, accounts, route, r)
+	}
 	if route == "hosted/gitlab-status" {
+		if accounts.current("GitLab").ID != "" {
+			return true, nil
+		}
 		return gitlab.Connected(ctx, ""), nil
 	}
 	if route == "hosted/budget" {
-		data, err := github.Run(ctx, "", "api", "rate_limit")
+		data, err := github.Run(tracker.WithHosted(ctx, accounts.current("GitHub")), "", "api", "rate_limit")
 		return json.RawMessage(data), err
 	}
 	if a.Harness == nil {
@@ -75,8 +86,14 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 	if err != nil {
 		return nil, err
 	}
-	provider, repo := hostedRemote(p.Path)
+	host, repo := remoteRepository(p.Path)
+	provider := accounts.remote(host)
+	account := accounts.current(provider)
+	ctx = tracker.WithHosted(ctx, account)
 	if route == "hosted/source" {
+		if account.ID != "" {
+			return provider, nil
+		}
 		if provider == "GitHub" {
 			_, err := github.Run(ctx, p.Path, "auth", "status", "--hostname", "github.com")
 			if err != nil {
@@ -229,6 +246,9 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 	case "hosted/log":
 		if provider == "GitLab" {
 			return gitlab.Log(ctx, dir, repo, r.ID)
+		}
+		if account.ID != "" {
+			return github.FailedJobs(ctx, dir, repo, r.ID)
 		}
 		return github.Log(ctx, dir, r.ID)
 	case "hosted/thread":

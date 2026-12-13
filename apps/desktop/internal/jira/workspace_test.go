@@ -3,6 +3,7 @@ package jira
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -128,7 +129,7 @@ func TestJiraWorkspaceCloudFlow(t *testing.T) {
 		t.Fatalf("ListProjects = %+v, err=%v", projects, err)
 	}
 
-	issues, err := c.ListIssues(context.Background(), "ENG", "all", "", nil, false, "", "site-1", "acme.atlassian.net")
+	issues, _, err := c.ListIssuePage(context.Background(), "ENG", "all", "", nil, false, "", "site-1", "acme.atlassian.net", "")
 	if err != nil || len(issues) != 1 {
 		t.Fatalf("ListIssues = %+v, err=%v", issues, err)
 	}
@@ -172,5 +173,39 @@ func TestJiraWorkspaceCloudFlow(t *testing.T) {
 	})
 	if err != nil || !created.OK || created.Key != "ENG-13" || created.URL != "https://acme.atlassian.net/browse/ENG-13" {
 		t.Fatalf("CreateIssueFull = %+v, err=%v", created, err)
+	}
+}
+
+func TestJiraIssuePages(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			StartAt       int
+			NextPageToken string
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		switch {
+		case r.URL.Path == "/rest/api/2/search" && body.StartAt == 0:
+			fmt.Fprint(w, `{"issues":[{"key":"ATL-1"}],"total":2}`)
+		case r.URL.Path == "/rest/api/3/search/jql" && body.NextPageToken == "":
+			fmt.Fprint(w, `{"issues":[{"key":"ATL-1"}],"nextPageToken":"continue"}`)
+		case body.StartAt == 1 || body.NextPageToken == "continue":
+			fmt.Fprint(w, `{"issues":[{"key":"ATL-2"}],"total":2,"isLast":true}`)
+		default:
+			t.Error(body)
+		}
+	}))
+	defer srv.Close()
+	for _, auth := range []string{"cloud", "server"} {
+		c := Client{Client: tracker.Client{URL: srv.URL, HTTP: srv.Client()}, AuthType: auth}
+		cursor := ""
+		for i := 1; i <= 2; i++ {
+			issues, next, err := c.ListIssuePage(context.Background(), "", "all", "", nil, false, "", "site", "Jira", cursor)
+			if err != nil || len(issues) != 1 || issues[0].Key != fmt.Sprintf("ATL-%d", i) || (next == "") != (i == 2) {
+				t.Fatal(auth, issues, next, err)
+			}
+			cursor = next
+		}
 	}
 }

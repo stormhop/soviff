@@ -1,0 +1,231 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/github"
+	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+)
+
+func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Request) (any, error) {
+	if r.Provider != "GitHub" && r.Provider != "GitLab" {
+		return nil, errors.New("Unknown provider")
+	}
+	account := s.current(r.Provider)
+	if account.ID != r.Account.SiteID {
+		return nil, errors.New("Active account has changed")
+	}
+	ctx = tracker.WithHosted(ctx, account)
+	lab := r.Provider == "GitLab"
+	repo := r.Name
+	if r.ProjectID != "" {
+		if a.Harness == nil {
+			return nil, errors.New("Workspace store unavailable")
+		}
+		p, err := a.Harness.DB().Project(r.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		host, path := remoteRepository(p.Path)
+		if s.remote(host) != r.Provider {
+			return nil, errors.New("Account does not match project host")
+		}
+		repo = path
+	}
+	if repo != "" && (!hostedPath.MatchString(repo) || strings.Contains(repo, "..") || strings.Contains("/"+repo+"/", "/./")) {
+		return nil, errors.New("Invalid repository")
+	}
+	issues := route == "hosted/inbox/issues"
+	if route == "hosted/inbox" || issues {
+		page := max(1, r.Offset)
+		var rows []github.Task
+		var err error
+		filter := github.IssueFilter{State: "open"}
+		if issues {
+			filter = r.IssueFilter
+			switch filter.State {
+			case "":
+				filter.State = "open"
+			case "open", "closed", "all":
+			default:
+				return nil, errors.New("Invalid issue state")
+			}
+		}
+		if lab {
+			rows, err = gitlab.Inbox(ctx, repo, r.Action, r.Search, page, issues, filter)
+		} else {
+			query := "is:pr"
+			if issues {
+				query = "is:issue"
+			}
+			if filter.State != "all" {
+				query += " is:" + filter.State
+			}
+			if filter.Label != "" {
+				query += " label:" + strconv.Quote(filter.Label)
+			}
+			if filter.Assignee != "" {
+				query += " assignee:" + strconv.Quote(filter.Assignee)
+			}
+			if repo != "" {
+				query += " repo:" + repo
+			}
+			switch r.Action {
+			case "assigned":
+				query += " assignee:@me"
+			case "review":
+				query += " review-requested:@me"
+			case "author":
+				query += " author:@me"
+			case "all":
+				if repo == "" {
+					query += " involves:@me"
+				}
+			}
+			rows, err = github.Inbox(ctx, strings.TrimSpace(query+" "+r.Search), page, issues)
+		}
+		if err != nil {
+			return nil, err
+		}
+		for start := 0; !issues && start < len(rows); start += 10 {
+			inboxSummaries(ctx, lab, rows[start:min(start+10, len(rows))])
+		}
+		if r.ProjectID != "" {
+			for i := range rows {
+				rows[i].ProjectID = r.ProjectID
+			}
+		} else if a.Harness != nil {
+			projects, err := a.Harness.DB().Projects()
+			if err != nil {
+				return nil, err
+			}
+			byRepo := map[string]string{}
+			for _, p := range projects {
+				host, path := remoteRepository(p.Path)
+				if s.remote(host) == r.Provider {
+					byRepo[path] = p.ID
+				}
+			}
+			for i := range rows {
+				rows[i].ProjectID = byRepo[rows[i].Repo]
+			}
+		}
+		return rows, nil
+	}
+	if repo == "" || r.Offset < 1 {
+		return nil, errors.New("Select a review")
+	}
+	if route == "hosted/inbox/comments" {
+		if lab {
+			return gitlab.Comments(ctx, "", repo, "Issue", r.Offset)
+		}
+		raw, err := github.Run(ctx, "", "api", fmt.Sprintf("repos/%s/issues/%d/comments?per_page=100", repo, r.Offset))
+		return json.RawMessage(raw), err
+	}
+	if route == "hosted/inbox/thread" {
+		if lab {
+			return true, gitlab.Thread(ctx, "", repo, r.Offset, r.ID, r.Action, r.Text)
+		}
+		return true, github.Thread(ctx, "", r.Action, r.ID, r.Text)
+	}
+	if route == "hosted/inbox/diff" {
+		return reviewDiff(ctx, repo, r.Offset, lab)
+	}
+	key := ":" + strconv.Itoa(r.Offset)
+	var reviews map[string]github.Review
+	var err error
+	if lab {
+		reviews, err = a.gitlabClient.Reviews(ctx, "", repo, []string{key})
+	} else {
+		owner, name, _ := strings.Cut(repo, "/")
+		reviews, err = a.githubClient.Reviews(ctx, "", owner, name, []string{key})
+	}
+	if err != nil {
+		return nil, err
+	}
+	review := reviews[key]
+	if review.Number != r.Offset {
+		return nil, errors.New("Review unavailable")
+	}
+	if lab {
+		pipeline := ""
+		if len(review.Checks) > 0 {
+			pipeline = review.Checks[0].ID
+		}
+		if err = gitlab.Details(ctx, "", repo, &review, pipeline); err != nil {
+			return nil, err
+		}
+	}
+	return review, nil
+}
+
+type reviewFile struct {
+	Path   string `json:"path"`
+	Old    string `json:"old"`
+	Patch  string `json:"patch"`
+	Status string `json:"status"`
+}
+
+func reviewDiff(ctx context.Context, repo string, number int, lab bool) ([]reviewFile, error) {
+	path := fmt.Sprintf("repos/%s/pulls/%d/files", repo, number)
+	if lab {
+		path = fmt.Sprintf("projects/%s/merge_requests/%d/diffs", url.PathEscape(repo), number)
+	}
+	files := []reviewFile{}
+	total := 0
+	for page := 1; page <= 30; page++ {
+		endpoint := fmt.Sprintf("%s?per_page=100&page=%d", path, page)
+		var raw []byte
+		var err error
+		if lab {
+			raw, err = gitlab.Run(ctx, "api", endpoint)
+		} else {
+			raw, err = github.Run(ctx, "", "api", endpoint)
+		}
+		if err != nil {
+			return nil, err
+		}
+		var items []struct {
+			Filename, Patch, Status, Diff string
+			Previous                      string `json:"previous_filename"`
+			Old                           string `json:"old_path"`
+			New                           string `json:"new_path"`
+			Added                         bool   `json:"new_file"`
+			Deleted                       bool   `json:"deleted_file"`
+			Renamed                       bool   `json:"renamed_file"`
+		}
+		if err = json.Unmarshal(raw, &items); err != nil {
+			return nil, err
+		}
+		for _, f := range items {
+			row := reviewFile{f.Filename, f.Previous, f.Patch, f.Status}
+			if lab {
+				row = reviewFile{f.New, f.Old, f.Diff, "modified"}
+				switch {
+				case f.Added:
+					row.Status = "added"
+				case f.Deleted:
+					row.Status = "removed"
+				case f.Renamed:
+					row.Status = "renamed"
+				}
+			}
+			total += len(row.Patch)
+			if total > 32<<20 {
+				return nil, errors.New("Diff exceeds 32 MiB")
+			}
+			files = append(files, row)
+		}
+		if len(items) < 100 {
+			break
+		}
+	}
+	return files, nil
+}

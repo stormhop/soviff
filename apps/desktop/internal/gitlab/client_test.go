@@ -2,9 +2,12 @@ package gitlab
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/github"
 )
 
 func TestPipeline(t *testing.T) {
@@ -28,5 +31,51 @@ esac
 	rows, e := client.Reviews(context.Background(), dir, "example/sample", []string{"feat"})
 	if e != nil || len(rows["feat"].Checks) != 1 || rows["feat"].Checks[0].Status != "failed" {
 		t.Fatal(rows, e)
+	}
+}
+
+func TestDiscussionComments(t *testing.T) {
+	dir := t.TempDir()
+	fixture, err := filepath.Abs("testdata/discussions.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := `#!/bin/sh
+case "$*" in
+ *merge_requests/42/discussions*) cat "$DISCUSSION_FIXTURE";;
+ *) echo "unexpected glab request: $*" >&2; exit 1;;
+esac
+`
+	if err = os.WriteFile(filepath.Join(dir, "glab"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DISCUSSION_FIXTURE", fixture)
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	var review github.Review
+	review.Number = 42
+	if err = Details(context.Background(), dir, "example/sample", &review, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(review.Comments) != 4 {
+		t.Fatal(review.Comments)
+	}
+	line := review.Comments[0]
+	if line.Line != 12 || line.Context != "Line 12" || line.Path != "src/main.go" || len(line.Messages) != 2 || line.Messages[0].Body != "Check this branch.\nThe condition needs another case." || line.Messages[0].CreatedAt != "2026-12-10T10:00:00Z" || line.Text != "maria: Check this branch.\nThe condition needs another case.\nalex: Added the missing case." {
+		t.Fatal(line)
+	}
+	old := review.Comments[1]
+	if old.Line != -19 || old.Context != "Old line 19" || old.Path != "src/old.go" {
+		t.Fatal(old)
+	}
+	general := review.Comments[2]
+	if general.Line != 0 || general.Context != "" || general.Path != "" || len(general.Messages) != 2 {
+		t.Fatal(general)
+	}
+	zero := review.Comments[3]
+	if zero.Line != 0 || zero.Context != "" {
+		t.Fatal(zero)
+	}
+	if _, err := json.Marshal(review.Comments); err != nil {
+		t.Fatal(err)
 	}
 }

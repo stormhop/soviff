@@ -6,7 +6,6 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/github"
 	"github.com/stormhop/soviff/apps/desktop/internal/jira"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
-	"strings"
 )
 
 func trackerRoute(ctx context.Context, route string, r Request) (any, error) {
@@ -18,34 +17,16 @@ func trackerRoute(ctx context.Context, route string, r Request) (any, error) {
 		return nil, errors.New("Unknown task source")
 	}
 	if route == "hosted/account" {
-		if r.Action == "connect" {
-			authType := strings.TrimSpace(r.Account.AuthType)
-			if authType != "server" {
-				authType = "cloud"
-			}
-			viewer, siteURL, gatewayURL, err := jira.VerifyCredentials(ctx, integrationHTTPClient, r.Account.Site, r.Account.Email, r.Account.Token, authType)
+		if r.Action == "connect" || r.Action == "disconnect" {
+			r.ID = r.Account.SiteID
+			result, err := (&API{}).integrationsRoute(ctx, "integrations/jira/"+r.Action, r)
 			if err != nil {
-				return nil, err
+				return false, err
 			}
-			store, _ := tracker.LoadJiraStore(ctx)
-			store.Upsert(tracker.JiraAccount{
-				ID:          jira.SiteID(siteURL, strings.TrimSpace(r.Account.Email), authType),
-				SiteURL:     siteURL,
-				Email:       strings.TrimSpace(r.Account.Email),
-				Token:       strings.TrimSpace(r.Account.Token),
-				DisplayName: jira.SiteDisplayName(siteURL),
-				AccountID:   viewer.AccountID,
-				AuthType:    authType,
-				APIBaseURL:  gatewayURL,
-			})
-			err = tracker.SaveJiraStore(ctx, store)
-			return err == nil, err
-		}
-		if r.Action == "disconnect" {
-			store, _ := tracker.LoadJiraStore(ctx)
-			store.Remove(strings.TrimSpace(r.Account.SiteID))
-			err := tracker.SaveJiraStore(ctx, store)
-			return err == nil, err
+			if action, ok := result.(JiraActionResult); ok && !action.OK {
+				return false, errors.New(action.Error)
+			}
+			return true, nil
 		}
 		return nil, errors.New("Unknown account action")
 	}

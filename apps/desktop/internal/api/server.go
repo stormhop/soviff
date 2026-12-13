@@ -84,15 +84,16 @@ type Request struct {
 		Kind  string `json:"kind"`
 		Value string `json:"value"`
 	} `json:"source"`
-	BaseRef         string `json:"baseRef"`
-	BranchName      string `json:"branchName"`
-	SparsePresetID  string `json:"sparsePresetId"`
-	ParentID        string `json:"parentId"`
-	Note            string `json:"note"`
-	RunSetup        string `json:"runSetup"`
-	WorkspaceStatus string `json:"workspaceStatus"`
-	Always          bool   `json:"always"`
-	Search          string `json:"query"`
+	BaseRef         string             `json:"baseRef"`
+	BranchName      string             `json:"branchName"`
+	SparsePresetID  string             `json:"sparsePresetId"`
+	ParentID        string             `json:"parentId"`
+	Note            string             `json:"note"`
+	RunSetup        string             `json:"runSetup"`
+	WorkspaceStatus string             `json:"workspaceStatus"`
+	Always          bool               `json:"always"`
+	Search          string             `json:"query"`
+	IssueFilter     github.IssueFilter `json:"issueFilter"`
 
 	WorkspaceID string                     `json:"workspaceId"`
 	ProjectID   string                     `json:"projectId"`
@@ -254,11 +255,13 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case "orchestration/workers", "orchestration/worker-index", "orchestration/coverage", "orchestration/install", "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open", "orchestration/worker-clear-failed", "orchestration/worker-approve":
 		result, err = a.Harness.orchestrationUI(route, req)
-	case "integrations/status", "integrations/cli-status", "integrations/cli-login", "integrations/jira/status", "integrations/jira/connect", "integrations/jira/test", "integrations/jira/disconnect":
+	case "integrations/accounts":
+		result, err = a.hostedAccountsRoute(r.Context(), req)
+	case "integrations/jira/select", "integrations/status", "integrations/cli-status", "integrations/cli-login", "integrations/jira/status", "integrations/jira/connect", "integrations/jira/test", "integrations/jira/disconnect":
 		result, err = a.integrationsRoute(r.Context(), route, req)
-	case "jira/projects", "jira/filters", "jira/issues", "jira/issue", "jira/create", "jira/update", "jira/transitions", "jira/comments", "jira/comment/add", "jira/priorities", "jira/users", "jira/issue-types", "jira/create-fields", "jira/status-order":
+	case "jira/boards", "jira/sprints", "jira/rank", "jira/edit-fields", "jira/projects", "jira/filters", "jira/issues", "jira/issue", "jira/create", "jira/update", "jira/transitions", "jira/comments", "jira/comment/add", "jira/priorities", "jira/users", "jira/issue-types", "jira/create-fields", "jira/status-order":
 		result, err = a.jiraRoute(r.Context(), route, req)
-	case "hosted/scope", "hosted/gitlab-status", "hosted/base", "hosted/link", "hosted/source", "hosted/tasks", "hosted/comments", "hosted/reviews", "hosted/create-issue", "hosted/create-pr", "hosted/budget", "hosted/thread", "hosted/log", "hosted/options", "hosted/account", "hosted/generate":
+	case "hosted/inbox/issues", "hosted/inbox/comments", "hosted/inbox", "hosted/inbox/detail", "hosted/inbox/diff", "hosted/inbox/thread", "hosted/scope", "hosted/gitlab-status", "hosted/base", "hosted/link", "hosted/source", "hosted/tasks", "hosted/comments", "hosted/reviews", "hosted/create-issue", "hosted/create-pr", "hosted/budget", "hosted/thread", "hosted/log", "hosted/options", "hosted/account", "hosted/generate":
 		if req.ProjectID == "Jira" || route == "hosted/account" {
 			result, err = trackerRoute(r.Context(), route, req)
 		} else {
