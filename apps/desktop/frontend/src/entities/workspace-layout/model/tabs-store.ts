@@ -11,6 +11,7 @@ import {
   type Tab,
 } from "./layout";
 import { useSettingsStore } from "../../settings/model/settings-store";
+import type { Thread } from "../../session/model/types";
 import { useWorkspaceStore } from "../../ui-layout/model/ui-layout-store";
 
 type TabsState = {
@@ -21,6 +22,15 @@ type TabsState = {
   closed: Record<string, Tab[]>;
 };
 const closedKey = "soviff.closedWorkspaceTabs";
+export function closedSessionToastId(threadId: string) {
+  return "closed-session:" + threadId;
+}
+
+function dismissClosedSessionToast(threadId: string) {
+  const ui = useWorkspaceStore.getState();
+  const id = closedSessionToastId(threadId);
+  if (ui.undoToasts.some((item) => item.id === id)) ui.dismissUndoToast(id);
+}
 function readClosed(): Record<string, Tab[]> {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(closedKey) || "{}");
@@ -63,6 +73,15 @@ function selectLayout(
 }
 export function currentLayout(id: string) {
   return selectLayout(useTabsStore.getState(), id);
+}
+export function chatLayoutWorkspace(owner: string, threadId: string) {
+  const { tabsByWorktree } = useTabsStore.getState();
+  const matches = (tab: Tab) => tab.contentType === "agent-session" && tab.entityId === threadId;
+  if (tabsByWorktree[owner]?.some(matches)) return owner;
+  for (const [ws, tabs] of Object.entries(tabsByWorktree)) {
+    if (tabs.some((tab) => tab.location?.linkedWorkspaceId === owner && matches(tab))) return ws;
+  }
+  return owner;
 }
 export function useLayout(id: string) {
   return useTabsStore(useShallow((s) => selectLayout(s, id)));
@@ -125,7 +144,8 @@ async function flush(id: string, keepalive = false) {
     if (pending.has(id)) schedule(id, success ? 0 : 2000);
   }
 }
-const recoveryKey = (id: string) => "soviff.pendingWorkspaceLayout." + id;
+const recoveryPrefix = "soviff.pendingWorkspaceLayout.";
+const recoveryKey = (id: string) => recoveryPrefix + id;
 function flushAll() {
   for (const [id, layout] of pending) {
     try {
@@ -157,15 +177,53 @@ async function readLayout(id: string) {
     workspaceId: id,
   });
 }
+let preload: Promise<Set<string> | undefined> | undefined;
+export function preloadTabs() {
+  return (preload ??= api<Record<string, Tab[]>>("workspace/tabs/list")
+    .then((stored) => {
+      const recoveries = new Set(
+        Object.keys(localStorage).filter((key) => key.startsWith(recoveryPrefix)).map((key) => key.slice(recoveryPrefix.length)),
+      );
+      const tabs: Record<string, Tab[]> = {};
+      for (const [id, entries] of Object.entries(stored)) {
+        if (Array.isArray(entries) && !recoveries.has(id)) {
+          tabs[id] = entries.filter((entry) => entry && typeof entry.entityId === "string");
+        }
+      }
+      useTabsStore.setState((s) => ({ tabsByWorktree: { ...tabs, ...s.tabsByWorktree } }));
+      return recoveries;
+    })
+    .catch(() => {
+      preload = undefined;
+      return undefined;
+    }));
+}
+
+export async function preloadSidebarTabs(ids: string[]) {
+  const recoveries = await preloadTabs();
+  if (recoveries?.size === 0) return;
+  for (const id of ids) {
+    if (!recoveries || recoveries.has(id)) await loadLayout(id).catch(() => undefined);
+  }
+}
+
+function closeRemovedTabs(matches: (tab: Tab) => boolean) {
+  const { tabsByWorktree } = useTabsStore.getState();
+  for (const [ws, tabs] of Object.entries(tabsByWorktree)) {
+    const ids = tabs.filter(matches).map((tab) => tab.id);
+    if (!ids.length) continue;
+    if (currentLayout(ws)) apply(ws, { type: "close", ids });
+    else useTabsStore.setState((state) => ({
+      tabsByWorktree: { ...state.tabsByWorktree, [ws]: tabs.filter((tab) => !matches(tab)) },
+    }));
+  }
+}
 if (typeof window !== "undefined") {
   window.addEventListener("orchestration.worker.closed", (event) => {
-    const thread = (event as CustomEvent<{threadId:string}>).detail.threadId;
-    for (const [ws,tabs] of Object.entries(useTabsStore.getState().tabsByWorktree)) {
-      const ids=tabs.filter(tab=>tab.contentType==="agent-session" && tab.entityId===thread).map(tab=>tab.id);
-      if(ids.length) apply(ws,{type:"close",ids});
-    }
+    const thread = (event as CustomEvent<{ threadId: string }>).detail.threadId;
+    closeRemovedTabs((tab) => tab.contentType === "agent-session" && tab.entityId === thread);
   });
-  window.addEventListener("pty.cleared",()=>{const {tabsByWorktree}=useTabsStore.getState();for(const [id,tabs] of Object.entries(tabsByWorktree)){const ids=tabs.filter(t=>t.contentType==="terminal").map(t=>t.id);if(ids.length)apply(id,{type:"close",ids})}});
+  window.addEventListener("pty.cleared", () => closeRemovedTabs((tab) => tab.contentType === "terminal"));
   window.addEventListener("pagehide", flushAll);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) flushAll();
@@ -192,16 +250,22 @@ export function apply(id: string, action: Action) {
   const layout = transition(old, action);
   if (layout === old) return;
   let closed = s.closed;
-  if (action.type === "close" && action.forget)
-    closed = { ...closed, [id]: (closed[id] ?? []).filter(t => !action.ids.includes(t.id)) };
-  else if (action.type === "close")
-    closed = {
-      ...closed,
-      [id]: [
-        ...(closed[id] ?? []),
-        ...old.tabs.filter((t) => action.ids.includes(t.id)),
-      ].slice(-30),
-    };
+  if (action.type === "close") {
+    const ids = new Set(action.ids);
+    const recent = (closed[id] ?? []).filter((t) => !ids.has(t.id));
+    if (!action.forget) {
+      const positions = new Map<string, number>();
+      for (const group of old.groups) {
+        group.tabOrder.forEach((key, index) => {
+          if (ids.has(key)) positions.set(key, index);
+        });
+      }
+      for (const tab of old.tabs) {
+        if (ids.has(tab.id)) recent.push({ ...tab, sortOrder: positions.get(tab.id) ?? tab.sortOrder });
+      }
+    }
+    closed = { ...closed, [id]: recent.slice(-30) };
+  }
   if (closed !== s.closed) persistClosed(closed);
   useTabsStore.setState({
     ...layoutFields(s, id, layout),
@@ -209,6 +273,8 @@ export function apply(id: string, action: Action) {
   });
   pending.set(id, layout);
   schedule(id);
+  if (action.type === "open" && action.tab.contentType === "agent-session")
+    dismissClosedSessionToast(action.tab.entityId);
 }
 export function reopen(id: string) {
   const s = useTabsStore.getState(),
@@ -219,13 +285,13 @@ export function reopen(id: string) {
   const closed = { ...s.closed, [id]: recent.slice(0, -1) };
   persistClosed(closed);
   useTabsStore.setState({ closed });
+  const sameGroup = layout.groups.some((g) => g.id === t.groupId);
   apply(id, {
     type: "open",
+    restorePosition: sameGroup && t.contentType === "agent-session",
     tab: {
       ...t,
-      groupId: layout.groups.some((g) => g.id === t.groupId)
-        ? t.groupId
-        : layout.activeGroupId,
+      groupId: sameGroup ? t.groupId : layout.activeGroupId,
     },
   });
 }
@@ -244,6 +310,7 @@ export function takeClosedTab(worktreeId: string, contentType: Tab["contentType"
   const closed = { ...s.closed, [worktreeId]: recent.filter((_,position) => position !== index) };
   persistClosed(closed);
   useTabsStore.setState({ closed });
+  if (contentType === "agent-session") dismissClosedSessionToast(entityId);
   return tab;
 }
 export function pruneWorkspaceLayout(id: string) {
@@ -285,6 +352,12 @@ export function tabPreferences() {
     confirmTerminal: prefs.askBeforeClosingRunningTerminals,
     confirmPinned: prefs.confirmClosePinnedTab,
   };
+}
+export function makeChatTab(host: string, group: string, thread: Pick<Thread, "id" | "title" | "workspaceId">) {
+  const tab = makeTab(host, group, "agent-session", thread.id, thread.title);
+  if (thread.workspaceId && thread.workspaceId !== host)
+    tab.location = { linkedWorkspaceId: thread.workspaceId };
+  return tab;
 }
 export function makeTab(
   worktreeId: string,

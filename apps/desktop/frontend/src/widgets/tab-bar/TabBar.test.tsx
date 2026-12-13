@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Tab, TabGroup } from "../../entities/workspace-layout/model/layout";
 import { useThreadsStore } from "../../entities/session/model/threads-store";
+import { currentLanguage, setLanguagePreference } from "../../shared/i18n/language";
+import { TooltipProvider } from "../../shared/ui/tooltip";
 import { TabBar } from "./TabBar";
 
 beforeEach(() => {
@@ -62,7 +64,7 @@ function renderTabBar(tabs: Tab[], action = vi.fn()) {
     recentTabIds: tabs.map((t) => t.id),
   };
   render(
-    <DndContext>
+    <TooltipProvider><DndContext>
       <TabBar
         topLeft={false}
         topRight={false}
@@ -78,10 +80,41 @@ function renderTabBar(tabs: Tab[], action = vi.fn()) {
         canSplit
         canClosePane={false}
       />
-    </DndContext>,
+    </DndContext></TooltipProvider>,
   );
   return { action };
 }
+
+it("shows the filename for restored comparisons and preserves custom titles", () => {
+  const tab = makeChatTab({
+    contentType: "diff",
+    entityId: "file:diff:unstaged::src/main.go",
+    label: "main.go · diff",
+  });
+  renderTabBar([tab, { ...tab, id: "tab-2", entityId: "file:diff:staged::src/main.go", customLabel: "Ready" }]);
+  const working = screen.getByRole("tab", { name: "main.go" });
+  expect(working.textContent).toBe("main.go");
+  expect(working.getAttribute("aria-description")).toBe("src/main.go · Working tree");
+  expect(screen.getByRole("tab", { name: "Ready" }).getAttribute("aria-description")).toBe("src/main.go · Staged");
+});
+
+it("localizes built-in comparison titles after switching scopes and keeps custom labels", () => {
+  const language = currentLanguage();
+  try {
+    setLanguagePreference("ru");
+    const tab = makeChatTab({ contentType: "diff", entityId: "diff:unstaged", label: "Unstaged changes" });
+    renderTabBar([
+      tab,
+      { ...tab, id: "tab-2", entityId: "diff:staged" },
+      { ...tab, id: "tab-3", entityId: "diff:working", customLabel: "My review" },
+    ]);
+    expect(screen.getByRole("tab", { name: "Изменения вне индекса" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Изменения в индексе" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "My review" })).toBeTruthy();
+  } finally {
+    setLanguagePreference(language);
+  }
+});
 
 describe("TabBar inline rename", () => {
   it("starts inline rename on double-click, keeps leading icon, hides close button, and commits on Enter", () => {

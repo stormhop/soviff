@@ -1,7 +1,10 @@
-import { useLanguage } from "../../shared/i18n/language";
-import { currentLanguage } from "../../shared/i18n/language";
+import { currentLanguage, useLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
-import { SelectField } from "@/components/ui/select";
+import { useQuery } from "@tanstack/react-query";
+import type { ThreadSnapshot } from "../../entities/session/model/types";
+import { NativeChatPromptCard } from "../../widgets/native-chat/transcript/NativeChatPromptCard";
+import { activityContext, activityCopy, activityStatuses, category } from "./events";
+import { eventAge } from "./event-age";
 import { Checkbox } from "@/components/ui/checkbox";
 import { memo, useState } from "react";
 import {
@@ -9,6 +12,7 @@ import {
   SquareTerminal,
   MessageSquareText,
   Search,
+  Settings2,
   FolderGit2,
   CheckCircle2,
   CircleAlert,
@@ -34,13 +38,16 @@ import "./activity.css";
 export function ApprovalButtons({
   id,
   question,
+  options = [],
   open,
 }: {
   id: string;
   question: boolean;
+  options?: string[];
   open: () => void;
 }) {
   const [answer, setAnswer] = useState("");
+  const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
   async function respond(decision: string) {
     setBusy(true);
@@ -58,38 +65,59 @@ export function ApprovalButtons({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (answer.trim()) void respond("answer:" + answer.trim());
+            if (choice || answer.trim())
+              void respond("answer:" + (choice || answer.trim()));
           }}
         >
+          {options.map((option) => (
+            <button
+              type="button"
+              className="activity-option"
+              key={option}
+              aria-pressed={choice === option}
+              onClick={() => {
+                setChoice(option);
+                setAnswer("");
+              }}
+            >
+              {option}
+            </button>
+          ))}
           <input
+            placeholder={msg("Your answer")}
             aria-label={msg("Your answer")}
             value={answer}
-            onChange={(e) => setAnswer(e.target.value)}
+            onChange={(e) => {
+              setAnswer(e.target.value);
+              setChoice("");
+            }}
           />
-          <button disabled={busy || !answer.trim()}>{msg("Submit")}</button>
-          <button type="button" onClick={open}>{msg("Open chat")}</button>
+          <button type="submit" disabled={busy || (!choice && !answer.trim())}>
+            {msg("Submit")}
+          </button>
+          <button type="button" onClick={open}>
+            {msg("Open chat")}
+          </button>
         </form>
       ) : (
-        <button disabled={busy} onClick={() => void respond("allow")}>{msg("Allow")}</button>
+        <button disabled={busy} onClick={() => void respond("allow")}>
+          {msg("Allow")}
+        </button>
       )}
-      <button disabled={busy} onClick={() => void respond("deny")}>{msg("Deny")}</button>
+      <button disabled={busy} onClick={() => void respond("deny")}>
+        {msg("Deny")}
+      </button>
     </div>
   );
 }
-function activityCopy(a: Activity) {
-  return {
-    ...a,
-    title: a.kind === "bell" ? msg(a.title) : a.title,
-    body: a.kind === "completed" || a.kind === "failed" ? msg(a.body) : a.body,
-  };
+function eventKind(a: Activity) {
+  if (a.kind === "question") return "Question";
+  if (a.kind === "approval") return "Approval request";
+  if (a.kind === "completed") return "Done";
+  if (a.kind.startsWith("checks.")) return "CI";
+  return category(a);
 }
 
-function category(a: Activity) {
-  if (a.resolvedAt) return "Done";
-  if (["question", "approval"].includes(a.kind)) return "Needs you";
-  if (a.kind.includes("failed")) return "Failed";
-  return a.readAt ? "Done" : "To do";
-}
 export function WorkspaceLabel({ id }: { id: string }) {
   const w = useWorkspacesStore((s) => s.byId[id]);
   const p = useProjectsStore((s) => s.byId[w?.projectId]);
@@ -99,7 +127,7 @@ export function WorkspaceLabel({ id }: { id: string }) {
         size={12}
         style={{ display: "inline", verticalAlign: "middle" }}
       />{" "}
-      {[p?.displayName, w?.displayName].filter(Boolean).join(" · ")}
+      {activityContext(p?.displayName, w?.displayName) || msg("Workspace")}
     </span>
   );
 }
@@ -127,12 +155,13 @@ const ActivityRow = memo(function ActivityRow({
           : a.kind === "bell"
             ? Bell
             : CheckCircle2;
-  const open = () => openTarget(a.workspaceId, a.tabId);
+
   return (
     <article
       data-row-id={a.id}
       className="activity-row"
       data-state={lane}
+      data-kind={a.kind}
       data-active={active}
       data-read={Boolean(a.readAt)}
     >
@@ -141,35 +170,98 @@ const ActivityRow = memo(function ActivityRow({
         checked={selected}
         onCheckedChange={toggle}
       />
-      <Glyph size={18} />
-      <div className="activity-copy">
-        <button className="activity-title" onClick={preview} aria-pressed={active}>
-          {a.threadId && <AgentIcon agent={a.provider || "Agent"} />} {a.title}
-        </button>
-        <p>{a.body}</p>
-        <small>
-          <WorkspaceLabel id={a.workspaceId} /> ·{" "}
-          <time dateTime={a.createdAt}>
-            {new Date(a.createdAt).toLocaleString(currentLanguage())}
-          </time>
-        </small>
-      </div>
-      {lane === "Needs you" ? (
-        <ApprovalButtons
-          id={a.id.slice(9)}
-          question={a.kind === "question"}
-          open={open}
-        />
-      ) : (
-        <button onClick={open}>{msg("Open")}</button>
-      )}
+      <button
+        className="activity-title"
+        onClick={preview}
+        aria-pressed={active}
+      >
+        {a.threadId ? (
+          <AgentIcon agent={a.provider || "Agent"} />
+        ) : (
+          <Glyph size={15} />
+        )}
+        <span>{a.kind === "question" && a.body ? a.body : a.title}</span>
+      </button>
+      <time dateTime={a.createdAt}>{eventAge(a.createdAt)}</time>
+      <small>
+        <WorkspaceLabel id={a.workspaceId} />
+        {a.kind === "question" && a.body ? " · " + a.title : ""}
+      </small>
+      <span className="activity-kind">{msg(eventKind(a))}</span>
     </article>
   );
 });
+function EventResponse({ event }: { event: Activity }) {
+  const id = event.id.slice("approval:".length);
+  const question = event.kind === "question";
+  const open = () => openTarget(event.workspaceId, event.tabId);
+  const [collapsed, setCollapsed] = useState(false);
+  const details = useQuery({
+    queryKey: ["activity", "approval", event.threadId, id],
+    enabled: !!event.threadId,
+    queryFn: async ({ signal }) => {
+      const snapshot = await api<ThreadSnapshot>(
+        "thread/get",
+        { id: event.threadId },
+        signal,
+      );
+      return snapshot.approvals?.find((approval) => approval.id === id) ?? null;
+    },
+  });
+  const approval = details.data;
+  if (approval?.questions?.length) {
+    return (
+      <>
+        <NativeChatPromptCard
+          approvals={[approval]}
+          focused={false}
+          collapsed={collapsed}
+          onToggleCollapse={setCollapsed}
+          respond={async (args) => {
+            await api("approval/respond", args).catch(reportError);
+          }}
+          onCancel={async () => {
+            await api("approval/cancel", { id }).catch(reportError);
+          }}
+        />
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            void api("approval/respond", { id, decision: "deny" }).catch(
+              reportError,
+            )
+          }
+        >
+          {msg("Deny")}
+        </Button>
+        <Button variant="outline" size="sm" onClick={open}>
+          {msg("Open chat")}
+        </Button>
+      </>
+    );
+  }
+  return (
+    <>
+      {!question && approval?.command && approval.command !== event.body && (
+        <code className="w-full whitespace-pre-wrap">{approval.command}</code>
+      )}
+      <ApprovalButtons
+        id={id}
+        question={question}
+        options={approval?.options}
+        open={open}
+      />
+    </>
+  );
+}
+
 export function ActivityPage() {
   const query = useActivity();
   const [detailId, setDetail] = useState("");
-  const [width, setWidth] = useState(480);
+  const [showSearch, setShowSearch] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [width, setWidth] = useState(380);
   const [filter, setFilter] = useState("All"),
     [search, setSearch] = useState(""),
     [showRead, setShowRead] = useState(false),
@@ -178,10 +270,9 @@ export function ActivityPage() {
     [scroll, setScroll] = useState<HTMLDivElement | null>(null);
   const workspaces = useWorkspacesStore((s) => s.byId),
     projects = useProjectsStore((s) => s.byId);
-  const rows = (query.data ?? []).map(activityCopy).filter((a) => {
+  const matching = (query.data ?? []).map(activityCopy).filter((a) => {
     const w = workspaces[a.workspaceId];
     return (
-      (showRead || !a.readAt || filter === "Done") &&
       (filter === "All" || category(a) === filter) &&
       [a.title, a.body, w?.displayName, projects[w?.projectId]?.displayName]
         .join(" ")
@@ -189,129 +280,257 @@ export function ActivityPage() {
         .includes(search.toLowerCase())
     );
   });
+  const rows = showRead || filter === "Done" ? matching : matching.filter((a) => !a.readAt);
+  const selectedIds = new Set(selected);
+  const picked = selected.length ? rows.filter((row) => selectedIds.has(row.id)).map((row) => row.id) : [];
   const detail = rows.find((row) => row.id === detailId);
+  const workspace = detail && workspaces[detail.workspaceId];
+  const branch = workspace?.branch;
+  const showBranch = branch && branch.toLowerCase() !== workspace.displayName.toLowerCase();
   return (
-    <main className="activity-page flex h-full min-h-0 min-w-0 flex-1 overflow-hidden bg-background pb-3">
-      <aside className="activity-list relative flex min-h-0 shrink-0 flex-col border-r border-border" style={{ width }}>
-        <div className="activity-toolbar">
-          <label className="activity-search"><Search size={12} />
-            <input type="search" aria-label={msg("Search activity")} placeholder={msg("Filter activity…")} value={search} onChange={(e) => setSearch(e.target.value)} />
-          </label>
-          <SelectField
+    <main className="rail-page activity-page flex h-full min-h-0 min-w-0 flex-1 overflow-hidden bg-background flex-col">
+      <header className="section-header event-header">
+        <h1>{msg("Activity")}</h1>
+        <span className="event-subtitle">
+          {msg("Questions, approvals, completions, errors and CI")}
+        </span>
+        <Button
+          size="toolbar"
+          variant="outline"
+          disabled={!query.data?.some((a) => !a.readAt)}
+          onClick={() => void changeActivity("read-all")}
+        >
+          <CheckCheck size={14} />
+          {msg("Mark all read")}
+        </Button>
+        <Button
+          size="icon-toolbar"
+          variant="ghost"
+          aria-label={msg("Activity settings")}
+          aria-expanded={showSettings}
+          onClick={() => setShowSettings(!showSettings)}
+        >
+          <Settings2 size={15} />
+        </Button>
+      </header>
+      <div className="activity-split">
+        <aside
+          className="activity-list relative flex min-h-0 shrink-0 flex-col border-r border-border"
+          style={{ width }}
+        >
+          <div
+            className="event-filters"
+            role="group"
             aria-label={msg("Activity status")}
-            value={filter}
-            onValueChange={setFilter}
-            size="xs"
-            options={["All", "Needs you", "To do", "Done", "Failed"].map((f) => ({
-              value: f,
-              label: msg(f),
-            }))}
-          />
-        </div>
-        <div className="activity-toolbar flex-wrap">
-          <label className="whitespace-nowrap"><Checkbox checked={showRead} onCheckedChange={(checked) => setShowRead(checked === true)} />{msg(" Show read activity")}</label>
-          <button className="ml-auto" onClick={() => void changeActivity("read-all")}><CheckCheck size={14} className="shrink-0" />{msg(" Mark all read")}</button>
-        </div>
-        {selected.length > 0 && (
-          <div className="activity-toolbar flex-wrap">
-            {selected.length}{msg(" selected")}{" "}
-            {(["read", "unread", "clear"] as const).map((action) => (
+          >
+            {activityStatuses.map((value) => (
               <button
-                key={action}
-                onClick={() => {
-                  void changeActivity(action, selected);
-                  setSelected([]);
-                }}
+                key={value}
+                aria-pressed={filter === value}
+                onClick={() => setFilter(value)}
               >
-                {action === "clear" ? msg("Clear") : action === "read" ? msg("Mark as read") : msg("Mark as unread")}
+                {msg(value === "Needs you" ? "Needs You" : value)}
               </button>
             ))}
+            <button
+              className="event-search-toggle"
+              aria-label={msg("Search activity")}
+              aria-expanded={showSearch}
+              onClick={() => {
+                setShowSearch(!showSearch);
+                if (showSearch) setSearch("");
+              }}
+            >
+              <Search size={14} />
+            </button>
           </div>
-        )}
-        <div
-          className="activity-scroll"
-          ref={setScroll}
-          onFocusCapture={(e) =>
-            setFocusedRow(
-              e.target.closest<HTMLElement>("[data-row-id]")?.dataset.rowId,
-            )
-          }
-        >
-          {query.isError ? (
-            <p role="alert">{String(query.error)}</p>
-          ) : !rows.length ? (
-            <div className="activity-empty">
-              <Inbox />
-              <h2>
-                {query.isPending
-                  ? msg("Loading activity…")
-                  : filter === "All" && !search
-                    ? msg("You’re all caught up")
-                    : msg("No matching activity")}
-              </h2>
-            </div>
-          ) : (
-            <VirtualizedList
-              scrollElement={scroll}
-              rows={rows}
-              activeRowKey={focusedRow}
-              revealActiveRowOnKeyChangeOnly
-              getRowKey={rowKey}
-              estimateRowHeightPx={84}
-              renderRow={(a) => (
-                <ActivityRow
-                  key={a.id}
-                  a={a}
-                  active={detailId === a.id}
-                  preview={() => setDetail(a.id)}
-                  selected={selected.includes(a.id)}
-                  toggle={() =>
-                    setSelected((ids) =>
-                      ids.includes(a.id)
-                        ? ids.filter((i) => i !== a.id)
-                        : [...ids, a.id],
-                    )
-                  }
+          {showSearch && (
+            <div className="activity-toolbar">
+              <label className="activity-search">
+                <Search size={12} />
+                <input
+                  autoFocus
+                  type="search"
+                  aria-label={msg("Search activity")}
+                  placeholder={msg("Filter activity…")}
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
                 />
-              )}
-            />
-          )}
-        </div>
-        <div role="separator" aria-label={msg("Resize activity list")} aria-orientation="vertical" aria-valuenow={width} aria-valuemin={320} aria-valuemax={720} tabIndex={0}
-          className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize touch-none"
-          onKeyDown={(e) => {
-            if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-              e.preventDefault();
-              setWidth((w) => Math.min(720, Math.max(320, w + (e.key === "ArrowLeft" ? -16 : 16))));
-            }
-          }}
-          onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
-          onPointerMove={(e) => {
-            if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-              const left = e.currentTarget.parentElement!.getBoundingClientRect().left;
-              setWidth(Math.min(720, Math.max(320, e.clientX - left)));
-            }
-          }}
-        />
-      </aside>
-      <section className="min-w-0 flex-1 overflow-auto">
-        {detail ? (
-          <>
-            <header className="flex flex-col gap-1 border-b border-border px-4 pt-2 pb-3">
-              <h2 className="flex items-center gap-2 text-sm font-semibold"><AgentIcon agent={detail.provider || "Agent"} />{detail.title}</h2>
-              <small><WorkspaceLabel id={detail.workspaceId} /></small>
-            </header>
-            <div className="space-y-3 px-4 py-3 text-sm">
-              <p className="whitespace-pre-wrap">{detail.body}</p>
-              <Button variant="outline" size="sm" onClick={() => openTarget(detail.workspaceId, detail.tabId)}>{msg("Open workspace")}</Button>
+              </label>
             </div>
-          </>
-        ) : (
-          <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 px-6 text-center text-sm text-muted-foreground">
-            {rows.length ? <><SquareTerminal className="size-7" />{msg("Select an agent to view its activity")}</> : <><MessageSquareText className="size-7" />{msg("No activity yet.")}</>}
+          )}
+          {showSettings && (
+            <div className="activity-toolbar">
+              <label>
+                <Checkbox
+                  checked={showRead}
+                  onCheckedChange={(checked) => setShowRead(checked === true)}
+                />
+                {msg(" Show read activity")}
+              </label>
+            </div>
+          )}
+          {picked.length > 0 && (
+            <div className="activity-toolbar flex-wrap">
+              {msg("{{count}} selected", { count: picked.length })}
+              {(["read", "unread", "clear"] as const).map((action) => (
+                <button
+                  key={action}
+                  onClick={() => {
+                    void changeActivity(action, picked);
+                    setSelected([]);
+                  }}
+                >
+                  {action === "clear"
+                    ? msg("Clear")
+                    : action === "read"
+                      ? msg("Mark as read")
+                      : msg("Mark as unread")}
+                </button>
+              ))}
+            </div>
+          )}
+          <div
+            className="activity-scroll"
+            ref={setScroll}
+            onFocusCapture={(e) =>
+              setFocusedRow(
+                e.target.closest<HTMLElement>("[data-row-id]")?.dataset.rowId,
+              )
+            }
+          >
+            {query.isError ? (
+              <p role="alert">{String(query.error)}</p>
+            ) : !rows.length ? (
+              <div className="activity-empty">
+                <Inbox />
+                <h2>
+                  {query.isPending
+                    ? msg("Loading activity…")
+                    : !query.data?.length
+                      ? msg("No activity yet.")
+                      : filter === "All" && !search
+                        ? msg("You’re all caught up")
+                        : msg("No matching activity")}
+                </h2>
+                {matching.length > 0 && (
+                  <Button size="xs" className="mt-2" variant="outline" onClick={() => setShowRead(true)}>
+                    {msg("Show read")}
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <VirtualizedList
+                scrollElement={scroll}
+                rows={rows}
+                activeRowKey={focusedRow}
+                revealActiveRowOnKeyChangeOnly
+                getRowKey={rowKey}
+                estimateRowHeightPx={84}
+                renderRow={(a) => (
+                  <ActivityRow
+                    key={a.id}
+                    a={a}
+                    active={detailId === a.id}
+                    preview={() => setDetail(a.id)}
+                    selected={selectedIds.has(a.id)}
+                    toggle={() =>
+                      setSelected((ids) =>
+                        ids.includes(a.id)
+                          ? ids.filter((i) => i !== a.id)
+                          : [...ids, a.id],
+                      )
+                    }
+                  />
+                )}
+              />
+            )}
           </div>
-        )}
-      </section>
+          <div
+            role="separator"
+            aria-label={msg("Resize activity list")}
+            aria-orientation="vertical"
+            aria-valuenow={width}
+            aria-valuemin={320}
+            aria-valuemax={720}
+            tabIndex={0}
+            className="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize touch-none"
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                e.preventDefault();
+                setWidth((w) =>
+                  Math.min(
+                    720,
+                    Math.max(320, w + (e.key === "ArrowLeft" ? -16 : 16)),
+                  ),
+                );
+              }
+            }}
+            onPointerDown={(e) =>
+              e.currentTarget.setPointerCapture(e.pointerId)
+            }
+            onPointerMove={(e) => {
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                const left =
+                  e.currentTarget.parentElement!.getBoundingClientRect().left;
+                setWidth(Math.min(720, Math.max(320, e.clientX - left)));
+              }
+            }}
+          />
+        </aside>
+        <section className="activity-detail">
+          {detail ? (
+            <>
+              <header>
+                <h2 className="flex items-center gap-2 text-heading font-semibold">
+                  <AgentIcon agent={detail.provider || "Agent"} />
+                  {detail.kind === "question"
+                    ? detail.body || detail.title
+                    : detail.title}
+                </h2>
+                <small>
+                  <WorkspaceLabel id={detail.workspaceId} /> ·{" "}
+                  {showBranch && branch + " · "}
+                  {new Date(detail.createdAt).toLocaleString(currentLanguage())}
+                </small>
+              </header>
+              <div
+                className="event-box"
+                data-pending={category(detail) === "Needs you"}
+              >
+                <p className="whitespace-pre-wrap">
+                  {detail.kind === "question" ? detail.title : detail.body}
+                </p>
+                {category(detail) === "Needs you" && (
+                  <EventResponse key={detail.id} event={detail} />
+                )}
+                <Button
+                  variant="outline"
+                  size="toolbar"
+                  className="h-auto min-h-7 max-w-full whitespace-normal"
+                  onClick={() => openTarget(detail.workspaceId, detail.tabId)}
+                >
+                  {msg("Open workspace")}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 px-6 text-center text-sm text-muted-foreground">
+              {rows.length ? (
+                <>
+                  <SquareTerminal className="size-7" />
+                  {msg("Select an event to see details")}
+                </>
+              ) : (
+                <>
+                  <MessageSquareText className="size-7" />
+                  {msg("No event selected")}
+                </>
+              )}
+            </div>
+          )}
+        </section>
+      </div>
     </main>
   );
 }

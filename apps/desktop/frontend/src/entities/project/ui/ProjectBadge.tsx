@@ -50,19 +50,20 @@ function monogramFontSize(text: string) {
   return `${(Math.min(height, 0.8 / width) * 100).toFixed(1)}cqh`;
 }
 
-export function ProjectBadge({ project, className }: { project: Project; className?: string }) {
+export function ProjectBadge({ project, className, compact }: { project: Project; className?: string; compact?: boolean }) {
   const icon = project.icon;
   const image = icon?.type === "image" && /^data:image\/(png|jpeg|webp);base64,/.test(icon.src ?? "")
     ? icon.src
     : undefined;
   const emoji = icon?.emoji;
-  const text = image || emoji ? "" : monogramText(icon?.text ?? "") || projectInitials(project.displayName);
+  const initials = projectInitials(project.displayName);
+  const text = image || emoji ? "" : monogramText(icon?.text ?? "") || (compact ? Array.from(initials)[0] : initials);
 
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-[4px] text-2xs leading-none",
+        "inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-row text-2xs leading-none",
         text && "font-semibold [container-type:size]",
         className,
       )}

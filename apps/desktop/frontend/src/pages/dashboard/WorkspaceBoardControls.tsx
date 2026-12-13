@@ -20,12 +20,12 @@ import { SelectField } from "../../shared/ui/select";
 const icons = { circle: Circle, dot: CircleDot, progress: CirclePause, review: CircleCheck, done: CircleCheck, pull: GitPullRequest };
 const colors = {
   neutral: "var(--muted-foreground)",
-  amber: "#d4a300",
-  green: "#16a34a",
-  sand: "#c7a594",
-  blue: "var(--color-blue-500)",
-  violet: "var(--color-violet-500)",
-  rose: "var(--color-rose-500)",
+  amber: "var(--status-warning)",
+  green: "var(--status-success)",
+  sand: "var(--board-sand)",
+  blue: "var(--agent-working)",
+  violet: "var(--status-merged)",
+  rose: "var(--board-rose)",
 };
 const iconOptions = [
   ["circle", "Circle"], ["dot", "Dot"], ["progress", "Progress"],

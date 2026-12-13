@@ -30,8 +30,6 @@ export function providerDisplayName(name: string) {
   return name.replace(/^(Codex|Claude|Antigravity) CLI$/i, "$1").trim() || "Agent";
 }
 
-export function chatDisplayTitle(title: string, agent: string | undefined, id: string | undefined) {
-  if (title && title !== "New chat" && title !== "New thread") return title;
-  const name = agent || (id && id[0].toUpperCase() + id.slice(1));
-  return name ? msg("{{agent}} Chat", { agent: providerDisplayName(name) }) : msg(title || "New chat");
+export function chatDisplayTitle(title: string) {
+  return title && title !== "New thread" && title !== "New chat" ? title : msg("New chat");
 }

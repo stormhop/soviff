@@ -1,96 +1,80 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ExternalLink, History, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
+import { formatKeys, nativeWindow } from "../../app/platform";
+import { useProjectsStore } from "../../entities/project/model/projects-store";
+import { useSettingsStore } from "../../entities/settings/model/settings-store";
+import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
+import {
+  workspaceStatusLabel,
+  workspaceStatusDefinitions,
+  workspaceStatusId,
+} from "../../entities/workspace/model/workspace-statuses";
+import { reportError, useAgents, type Agent } from "../../shared/api/activity";
+import { api } from "../../shared/api/client";
 import { msg } from "../../shared/i18n/use-translate";
-import { Checkbox } from "@/components/ui/checkbox";
+import { useRouterStore } from "../../shared/router/hash-router";
+import { Checkbox } from "../../shared/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuCheckboxItem,
 } from "../../shared/ui/dropdown-menu";
-import { nativeWindow } from "../../app/platform";
-import { useState, useEffect, type ReactNode } from "react";
-import {
-  FolderGit2,
-  MessageCircleQuestion,
-  ExternalLink,
-  Search,
-  Filter,
-} from "lucide-react";
+import { Hint } from "../../shared/ui/Hint";
+import { useFindInput } from "../../shared/ui/use-find-input";
 import { VirtualizedList } from "../../shared/ui/virtualized-list";
-import {
-  ApprovalButtons,
-  WorkspaceLabel,
-} from "../activity/ActivityPage";
-import {
-  useAgents,
-  openTarget,
-  reportError,
-  type Agent,
-} from "../../shared/api/activity";
-import { api } from "../../shared/api/client";
-import { useProjectsStore } from "../../entities/project/model/projects-store";
-import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
-import { useSettingsStore } from "../../entities/settings/model/settings-store";
-import { AgentStateDot } from "../../shared/ui/agent-state-dot";
-import { AgentIcon } from "../../shared/ui/agent-icon";
+import { AgentRow, openAgentChat } from "./AgentRow";
+import { agentRevision, groupAgents, lanes, type DashboardFilter } from "./agent-lanes";
+import "./dashboard.css";
 
-import { BoardViewport } from "./BoardViewport";
-import { workspaceStatusLabel, workspaceStatusDefinitions, workspaceStatusId } from "../../entities/workspace/model/workspace-statuses";
+const dismissedKey = "hk-dismissed-agents";
+const rowKey = (agent: Agent) => agent.id;
+const filterLabels = {
+  All: "All",
+  "Needs You": "Waiting for you",
+  Working: "In progress",
+  Failed: "Errors",
+  Done: "Done",
+  Idle: "Inactive",
+} as const;
 
-const keyOf = (a: { id: string }) => a.id;
+function readDismissed(): Record<string, string> {
+  try {
+    const data = JSON.parse(localStorage.getItem(dismissedKey) || "{}");
+    if (data && typeof data === "object" && !Array.isArray(data)) return data;
+  } catch {}
+  return {};
+}
 
-function Lane<T extends { id: string }>({
-  title,
-  rows,
-  render,
-}: {
-  title: string;
-  rows: T[];
-  render: (row: T) => ReactNode;
-}) {
-  const [focusedRow, setFocusedRow] = useState<string>();
-  const [scroll, setScroll] = useState<HTMLDivElement | null>(null);
-  return (
-    <section className="agent-lane" data-state={title}>
-      <h2>
-        {title}
-        <span>{rows.length}</span>
-      </h2>
-      <div
-        className="agent-lane-scroll scrollbar-sleek"
-        ref={setScroll}
-        onFocusCapture={(e) =>
-          setFocusedRow(
-            e.target.closest<HTMLElement>("[data-row-id]")?.dataset.rowId,
-          )
-        }
-      >
-        {!rows.length && <p className="lane-empty">{msg("None")}</p>}
-        <VirtualizedList
-          rows={rows}
-          activeRowKey={focusedRow}
-          revealActiveRowOnKeyChangeOnly
-          getRowKey={keyOf}
-          renderRow={render}
-          scrollElement={scroll}
-          estimateRowHeightPx={120}
-        />
-      </div>
-    </section>
+function useDismissedAgents() {
+  const [dismissed, setDismissed] = useState(readDismissed);
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === dismissedKey || event.key === null) setDismissed(readDismissed());
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, []);
+  const save = useCallback((next: Record<string, string>) => {
+    setDismissed(next);
+    try {
+      localStorage.setItem(dismissedKey, JSON.stringify(next));
+    } catch (error) {
+      reportError(error);
+    }
+  }, []);
+  const dismiss = useCallback(
+    (agent: Agent) => save({ ...readDismissed(), [agent.id]: agentRevision(agent) }),
+    [save],
   );
+  return { dismissed, dismiss, restore: () => save({}) };
 }
-function lane(a: Agent, now: number) {
-  if (
-    a.approvalId ||
-    a.status === "waiting_approval" ||
-    a.status === "paused" ||
-    a.status === "failed"
-  )
-    return "Needs You";
-  if (["running", "starting"].includes(a.status)) return "Working";
-  if (a.status === "completed" && now - Date.parse(a.updatedAt) < 1800000)
-    return "Done";
-  return "Idle";
+
+function openDashboardWindow() {
+  if (nativeWindow) void api("dashboard/popout").catch(reportError);
+  else window.open("/?popout=dashboard#screen=dashboard", "soviff-dashboard");
 }
+
 function BoardFilter({
   label,
   options,
@@ -104,15 +88,13 @@ function BoardFilter({
 }) {
   return (
     <div role="group" aria-label={label}>
-      <div className="px-2 pt-2 text-[11px] font-medium text-muted-foreground">{label}</div>
+      <div className="px-2 pt-2 text-2xs font-medium text-muted-foreground">{label}</div>
       {options.map(([id, text]) => (
         <DropdownMenuCheckboxItem
           key={id}
           checked={selected.includes(id)}
           onSelect={(e) => e.preventDefault()}
-          onCheckedChange={(v) =>
-            set(v ? [...selected, id] : selected.filter((s) => s !== id))
-          }
+          onCheckedChange={(v) => set(v ? [...selected, id] : selected.filter((s) => s !== id))}
         >
           {text}
         </DropdownMenuCheckboxItem>
@@ -120,96 +102,140 @@ function BoardFilter({
     </div>
   );
 }
+
 export function DashboardPage() {
-  const query = useAgents(),
-    projects = useProjectsStore((s) => s.byId),
-    workspaces = useWorkspacesStore((s) => s.byId);
-  const idle = useSettingsStore((s) => s.settings.dashboardShowIdle),
-    settings = useSettingsStore((s) => s.settings),
-    update = useSettingsStore((s) => s.updateSettings);
-  const [search, find] = useState(""),
-    [project, setProject] = useState<string[]>([]),
-    [status, setStatus] = useState<string[]>([]),
-    [pr, setPR] = useState<string[]>([]),
-    [now, tick] = useState(Date.now);
-  const [dismissed, dismiss] = useState<Record<string, string>>(() => {
-    try {
-      return JSON.parse(localStorage.getItem("hk-dismissed-agents") || "{}");
-    } catch {
-      return {};
-    }
-  });
+  const query = useAgents();
+  const projects = useProjectsStore((s) => s.byId);
+  const workspaces = useWorkspacesStore((s) => s.byId);
+  const idle = useSettingsStore((s) => s.settings.dashboardShowIdle);
+  const definitions = useSettingsStore((s) => s.settings.workspaceBoardStatuses);
+  const update = useSettingsStore((s) => s.updateSettings);
+  const navigate = useRouterStore((s) => s.navigate);
+  const [scroll, setScroll] = useState<HTMLDivElement | null>(null);
+  const [focused, setFocused] = useState("");
+  const [search, find] = useState("");
+  const searchInput = useFindInput();
+  const [project, setProject] = useState<string[]>([]);
+  const [status, setStatus] = useState<string[]>([]);
+  const [pr, setPR] = useState<string[]>([]);
+  const [now, tick] = useState(Date.now);
+  const [selected, select] = useState<DashboardFilter>("All");
+  const { dismissed, dismiss, restore } = useDismissedAgents();
+  const popout = location.search.includes("popout=dashboard");
   useEffect(() => {
-    const sync = (e: StorageEvent) => {
-      if (e.key === "hk-dismissed-agents")
-        try {
-          dismiss(JSON.parse(e.newValue || "{}"));
-        } catch { }
-    };
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
+    const timer = window.setInterval(() => tick(Date.now()), 30000);
+    return () => window.clearInterval(timer);
   }, []);
   useEffect(() => {
-    const timer = setInterval(() => tick(Date.now()), 30000);
-    return () => clearInterval(timer);
-  }, []);
-  const statuses = workspaceStatusDefinitions(settings, Object.values(workspaces).map((w) => w.workspaceStatus))
-    .filter((status) => !status.hidden);
-  const rows = (query.data ?? []).filter((a) => {
-    const w = workspaces[a.workspaceId];
-    const reviewStatus = w?.review
-      ? w.review.isDraft
-        ? "draft"
-        : (w.review.state || "").toLowerCase()
-      : "no review";
-    return (
-      w &&
-      !w.isArchived &&
-      dismissed[a.id] !== a.updatedAt &&
-      (idle || lane(a, now) !== "Idle") &&
-      (!project.length || project.includes(w.projectId)) &&
-      (!status.length || status.includes(workspaceStatusId(w.workspaceStatus, statuses))) &&
-      (!pr.length || pr.some((value) => value.toLowerCase() === reviewStatus)) &&
-      [a.title, a.provider, w.displayName, projects[w.projectId]?.displayName]
-        .join(" ")
-        .toLowerCase()
-        .includes(search.trim().toLowerCase())
-    );
-  });
+    if (!idle && selected === "Idle") select("All");
+  }, [idle, selected]);
+  const statuses = useMemo(
+    () =>
+      workspaceStatusDefinitions(
+        { workspaceBoardStatuses: definitions },
+        Object.values(workspaces).map((w) => w.workspaceStatus),
+      ).filter((item) => !item.hidden),
+    [definitions, workspaces],
+  );
+  const term = search.trim().toLowerCase();
+  const { groups, hidden } = useMemo(() => {
+    let hidden = 0;
+    const matches = (query.data ?? []).filter((agent) => {
+      const w = workspaces[agent.workspaceId];
+      if (!w || w.isArchived) return false;
+      if (dismissed[agent.id] === agentRevision(agent)) {
+        hidden++;
+        return false;
+      }
+      if (project.length && !project.includes(w.projectId)) return false;
+      if (status.length && !status.includes(workspaceStatusId(w.workspaceStatus, statuses))) return false;
+      const review = w.review ? (w.review.isDraft ? "draft" : w.review.state?.toLowerCase()) : "no review";
+      if (pr.length && !pr.some((value) => value.toLowerCase() === review)) return false;
+      return (
+        !term ||
+        [
+          agent.title,
+          agent.provider,
+          agent.model,
+          agent.preview,
+          agent.approvalCommand,
+          w.branch,
+          w.displayName,
+          projects[w.projectId]?.displayName,
+          ...(agent.children?.map((child) => child.name) ?? []),
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(term)
+      );
+    });
+    return { groups: groupAgents(matches, now), hidden };
+  }, [query.data, workspaces, projects, project, status, statuses, pr, term, dismissed, now]);
+  const all = useMemo(
+    () => lanes.flatMap((lane) => (lane === "Idle" && !idle ? [] : groups[lane])),
+    [idle, groups],
+  );
+  const rows = selected === "All" ? all : groups[selected];
+  const filters: DashboardFilter[] = ["All", ...lanes.filter((lane) => lane !== "Idle" || idle)];
+  const filterCount = project.length + status.length + pr.length;
+  const filtered = !!(term || filterCount || selected !== "All");
+  const clear = () => {
+    select("All");
+    setProject([]);
+    setPR([]);
+    setStatus([]);
+    find("");
+  };
+  const setIdle = (show: boolean) => void update({ dashboardShowIdle: show }).catch(reportError);
+  useEffect(() => {
+    scroll?.scrollTo({ top: 0 });
+  }, [scroll, selected, project, status, pr, term]);
   return (
-    <main className="board-page">
-      <header>
-        <h1>{msg("Agents")}</h1><span className="text-[11px] text-muted-foreground">{rows.length}{msg(" total")}</span>
-        {!location.search.includes("popout=dashboard") && (
-          <button aria-label={msg("Pop out")} className="ml-auto"
-            onClick={() => {
-              const popup = () =>
-                window.open(
-                  "/?popout=dashboard#screen=dashboard",
-                  "soviff-dashboard",
-                );
-              if (!nativeWindow) popup();
-              else void api("dashboard/popout").catch(reportError);
+    <main className="rail-page board-page agent-dashboard" data-popout={popout || undefined}>
+      <header className="section-header dashboard-header">
+        <h1>{msg("Agent dashboard")}</h1>
+        <label className="board-search">
+          <Search size={14} />
+          <input
+            ref={searchInput}
+            aria-label={msg("Search agents")}
+            aria-keyshortcuts="Meta+F Control+F"
+            placeholder={msg("Search agents…")}
+            value={search}
+            onChange={(e) => find(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return;
+              if (e.key === "Enter" && term && rows.length === 1) {
+                e.preventDefault();
+                openAgentChat(rows[0].workspaceId, rows[0].id);
+              } else if (e.key === "Escape" && search) {
+                e.preventDefault();
+                e.stopPropagation();
+                find("");
+              }
             }}
-          >
-            <ExternalLink size={14} />
-          </button>
-        )}
-      </header>
-      <div className="activity-toolbar">
-        <label className="board-search"><Search size={14} /><input
-          aria-label={msg("Search agents")}
-          placeholder={msg("Search agents…")}
-          value={search}
-          onChange={(e) => find(e.target.value)}
-        />
+          />
+          {!search && <kbd>{formatKeys(["mod", "F"])}</kbd>}
+          {term && rows.length === 1 && <kbd>↵</kbd>}
+          {search && (
+            <button aria-label={msg("Clear search")} onClick={() => find("")}>
+              <X size={13} />
+            </button>
+          )}
         </label>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button type="button" className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 hover:bg-accent">
-              <Filter size={12} />{msg(" Filter")}</button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
+          <Hint label={msg("Filters")}>
+            <DropdownMenuTrigger asChild>
+              <button
+                className="dashboard-tool"
+                aria-label={msg("Filters")}
+                data-on={filterCount > 0 || undefined}
+              >
+                <SlidersHorizontal size={15} />
+              </button>
+            </DropdownMenuTrigger>
+          </Hint>
+          <DropdownMenuContent align="end" className="w-60 overscroll-none">
             <BoardFilter
               label={msg("Project")}
               options={Object.values(projects).map((p) => [p.id, p.displayName])}
@@ -218,159 +244,137 @@ export function DashboardPage() {
             />
             <BoardFilter
               label={msg("Workspace status")}
-              options={statuses.map((status) => [status.id, workspaceStatusLabel(status)])}
+              options={statuses.map((item) => [item.id, workspaceStatusLabel(item)])}
               selected={status}
               set={setStatus}
             />
             <BoardFilter
               label={msg("PR / MR status")}
-              options={["Open", "Draft", "Merged", "Closed", "No review"].map(
-                (s) => [s, msg(s)],
-              )}
+              options={["Open", "Draft", "Merged", "Closed", "No review"].map((item) => [item, msg(item)])}
               selected={pr}
               set={setPR}
             />
           </DropdownMenuContent>
         </DropdownMenu>
-        <label className="shrink-0">
-          <Checkbox
-            checked={idle}
-            onCheckedChange={(checked) =>
-              void update({ dashboardShowIdle: checked === true }).catch(
-                reportError,
-              )
-            }
-          />{" "}{msg("Show idle agents")}</label>
-      </div>
-      {(project.length > 0 ||
-        status.length > 0 ||
-        pr.length > 0 ||
-        !!search) && (
-          <div className="activity-toolbar">
-            {rows.length}{msg(" agents")}{" "}
-            {project.map((id) => (
+        {!popout && (
+          <>
+            <Hint label={msg("Open session history")}>
               <button
-                key={id}
-                onClick={() => setProject(project.filter((p) => p !== id))}
+                aria-label={msg("Open session history")}
+                className="dashboard-tool"
+                onClick={() => navigate({ screen: "agents" })}
               >
-                {projects[id]?.displayName} ×
+                <History size={15} />
               </button>
-            ))}
-            {status.map((id) => (
+            </Hint>
+            <Hint label={msg("Pop out")}>
               <button
-                key={id}
-                onClick={() => setStatus(status.filter((p) => p !== id))}
+                aria-label={msg("Pop out")}
+                className="dashboard-tool dashboard-popout"
+                onClick={openDashboardWindow}
               >
-                {statuses.find((entry) => entry.id === id)?.label ?? id} ×
+                <ExternalLink size={15} />
               </button>
-            ))}
-            {pr.map((id) => (
-              <button key={id} onClick={() => setPR(pr.filter((p) => p !== id))}>
-                {id} ×
-              </button>
-            ))}
-            <button
-              onClick={() => {
-                setProject([]);
-                setPR([]);
-                setStatus([]);
-                find("");
-              }}
-            >
-              {msg("Clear all filters")}
+            </Hint>
+          </>
+        )}
+      </header>
+      <div className="dashboard-toolbar">
+        <div className="dashboard-lanes" role="group" aria-label={msg("Agent status")}>
+          {filters.map((lane) => (
+            <button key={lane} data-state={lane} aria-pressed={selected === lane} onClick={() => select(lane)}>
+              {msg(filterLabels[lane])}
+              <span>{lane === "All" ? all.length : groups[lane].length}</span>
             </button>
+          ))}
+        </div>
+        <div className="dashboard-options">
+          {hidden > 0 && (
+            <Hint label={msg("Restore hidden agents")}>
+              <button className="dashboard-restore" onClick={restore} aria-label={msg("Restore hidden agents")}>
+                <RotateCcw size={12} />
+                {hidden}
+              </button>
+            </Hint>
+          )}
+          <label>
+            <Checkbox
+              aria-label={msg("Show idle agents")}
+              checked={idle}
+              onCheckedChange={(v) => setIdle(v === true)}
+            />
+            {msg("Include inactive")}
+          </label>
+        </div>
+      </div>
+      {filterCount > 0 && (
+        <div className="dashboard-filters">
+          {project.map((id) => (
+            <button key={id} onClick={() => setProject(project.filter((p) => p !== id))}>
+              {projects[id]?.displayName} <X size={11} />
+            </button>
+          ))}
+          {status.map((id) => (
+            <button key={id} onClick={() => setStatus(status.filter((p) => p !== id))}>
+              {statuses.find((entry) => entry.id === id)?.label ?? id} <X size={11} />
+            </button>
+          ))}
+          {pr.map((id) => (
+            <button key={id} onClick={() => setPR(pr.filter((p) => p !== id))}>
+              {msg(id)} <X size={11} />
+            </button>
+          ))}
+          <button onClick={clear}>{msg("Clear all filters")}</button>
+        </div>
+      )}
+      {query.isError && (
+        <p role="alert" className="dashboard-error">
+          {String(query.error)} <button onClick={() => void query.refetch()}>{msg("Retry")}</button>
+        </p>
+      )}
+      <div
+        className="dashboard-scroll scrollbar-sleek"
+        ref={setScroll}
+        onFocusCapture={(event) =>
+          setFocused(event.target.closest<HTMLElement>("[data-row-id]")?.dataset.rowId ?? "")
+        }
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setFocused("");
+        }}
+      >
+        {query.isPending && (
+          <p role="status" className="dashboard-empty">
+            {msg("Loading…")}
+          </p>
+        )}
+        {query.isSuccess && !rows.length && (
+          <div className="dashboard-empty">
+            <strong>{filtered ? msg("No matching agents") : msg("No active agents")}</strong>
+            {filtered ? (
+              <button onClick={clear}>{msg("Clear all filters")}</button>
+            ) : (
+              <>
+                <p>{msg("Requests, live work and results from the last 30 minutes appear here.")}</p>
+                {!idle && !!groups.Idle.length && (
+                  <button onClick={() => setIdle(true)}>{msg("Show idle agents")}</button>
+                )}
+                {!popout && (
+                  <button onClick={() => navigate({ screen: "agents" })}>{msg("Open session history")}</button>
+                )}
+              </>
+            )}
           </div>
         )}
-      {query.isError && <p role="alert">{String(query.error)}</p>}
-      <BoardViewport label={msg("Agent status columns")}>
-        {["Needs You", "Working", "Done", ...(idle ? ["Idle"] : [])].map(
-          (name) => (
-            <Lane
-              key={name}
-              title={msg(name)}
-              rows={rows.filter((a) => lane(a, now) === name)}
-              render={(a) => {
-                const open = () => openTarget(a.workspaceId, "chat:" + a.id);
-                const question = !!a.approvalId && a.approvalKind === "question";
-                const minutes = Math.max(0, Math.floor((now - Date.parse(a.updatedAt)) / 60000));
-                return (
-                  <article key={a.id} className={question
-                    ? "group mb-1.5 flex w-full flex-col gap-1.5 rounded-lg border border-agent-question/40 bg-agent-question/[0.06] p-2.5 text-left transition-colors hover:border-agent-question/60 hover:bg-agent-question/10"
-                    : "agent-card"} data-row-id={a.id}>
-                    {question ? (
-                      <button type="button" onClick={open} className="flex w-full flex-col gap-1.5 text-left focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-                        <span className="flex w-full items-center gap-1.5">
-                          <AgentIcon agent={a.provider} className="shrink-0" />
-                          <span className="truncate text-[12.5px] font-semibold text-foreground">{a.title}</span>
-                        </span>
-                        <span className="flex w-full items-start gap-1 rounded-md bg-agent-question/15 px-1.5 py-1 text-[11px] text-agent-question-text ring-1 ring-inset ring-agent-question/25">
-                          <MessageCircleQuestion aria-hidden="true" className="mt-px size-3 shrink-0 text-agent-question" />
-                          <span className="line-clamp-2">{a.preview}</span>
-                        </span>
-                      </button>
-                    ) : (
-                      <>
-                        <button className="agent-title" onClick={open}>
-                          <AgentIcon agent={a.provider} />
-                          {a.title}
-                          <span className="ml-auto"><AgentStateDot status={a.approvalId ? "needs" : a.status} /></span>
-                        </button>
-                        <p>{a.preview}</p>
-                        {a.approvalId && (
-                          <ApprovalButtons
-                            id={a.approvalId}
-                            question={false}
-                            open={open}
-                          />
-                        )}
-                      </>
-                    )}
-                    {!!a.children?.length && (
-                      <details>
-                        <summary>{msg("Show ")}{a.children.length}{msg(" child")}{" "}
-                          {a.children.length === 1 ? msg("agent") : msg("agents")}
-                        </summary>
-                        {a.children.map((c) => (
-                          <p key={c.id}>
-                            {c.name} · {c.status}
-                          </p>
-                        ))}
-                      </details>
-                    )}
-                    {question ? (
-                      <button type="button" onClick={open} className="flex w-full items-center gap-2 rounded-md text-left text-[11px] text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
-                        <span aria-label={projects[workspaces[a.workspaceId].projectId]?.displayName} className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] bg-muted-foreground/10 text-muted-foreground transition-colors group-hover:text-foreground">
-                          <FolderGit2 className="size-3" />
-                        </span>
-                        <span className="truncate">{workspaces[a.workspaceId].displayName}</span>
-                        <span className="ml-auto shrink-0 pl-1 tabular-nums">{minutes}{msg("m")}</span>
-                      </button>
-                    ) : (
-                      <>
-                        <small><WorkspaceLabel id={a.workspaceId} /> · {minutes}{msg("m")}</small>
-                        <button
-                          className="agent-dismiss"
-                          aria-label={msg("Dismiss ") + a.title}
-                          onClick={() => {
-                            const next = { ...dismissed, [a.id]: a.updatedAt };
-                            dismiss(next);
-                            localStorage.setItem(
-                              "hk-dismissed-agents",
-                              JSON.stringify(next),
-                            );
-                          }}
-                        >
-                          {msg("Dismiss")}
-                        </button>
-                      </>
-                    )}
-                  </article>
-                );
-              }}
-            />
-          ),
-        )}
-      </BoardViewport>
+        <VirtualizedList
+          rows={rows}
+          getRowKey={rowKey}
+          scrollElement={scroll}
+          activeRowKey={focused}
+          revealActiveRowOnKeyChangeOnly
+          estimateRowHeightPx={76}
+          renderRow={(agent) => <AgentRow key={agent.id} agent={agent} now={now} dismiss={dismiss} />}
+        />
+      </div>
     </main>
   );
 }

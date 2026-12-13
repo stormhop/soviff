@@ -1,23 +1,7 @@
-.workspace-board {
-  background: var(--worktree-sidebar);
-  color: var(--worktree-sidebar-foreground);
-}
-
-.workspace-board > header {
-  flex: none;
-  gap: 8px;
-  min-height: 52px;
-  padding: 10px 12px 10px 16px;
-  border-color: var(--worktree-sidebar-border);
-}
-
-.workspace-board h1 {
-  flex: none;
-  font-size: 0.875rem;
-}
-
 .workspace-board .board-search {
-  max-width: 320px;
+  margin-left: auto;
+  font-size: var(--text-xs);
+  max-width: 236px;
   border: 1px solid var(--worktree-sidebar-border);
   border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--worktree-sidebar-foreground) 2%, transparent);
@@ -31,7 +15,6 @@
   display: flex;
   flex: none;
   gap: 4px;
-  margin-inline-start: auto;
 }
 
 .board-icon-button {
@@ -156,6 +139,7 @@
   flex: 1;
   min-height: 0;
   overflow: hidden auto;
+  overscroll-behavior-y: none;
   padding: 8px 6px;
 }
 
@@ -237,7 +221,6 @@
 .board-card-age,
 .board-agent-age {
   flex: none;
-  margin-inline-start: auto;
   color: var(--muted-foreground);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);

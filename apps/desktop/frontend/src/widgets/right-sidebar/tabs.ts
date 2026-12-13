@@ -1,5 +1,6 @@
 import {
   apply,
+  chatLayoutWorkspace,
   currentLayout,
   loadLayout,
   makeTab,
@@ -23,6 +24,7 @@ export async function openSidebarTab(
   newSplit = false,
   replaceRoute = false,
 ) {
+  if (type === "agent-session" && !side) ws = chatLayoutWorkspace(ws, entity);
   if (type === "editor") {
     void import("../editor/Editor").catch(() => undefined);
     void import("../editor/document").then(({ prefetchFileDocument }) =>
@@ -59,7 +61,9 @@ export async function openSidebarTab(
       t.contentType === type &&
       (!side || t.groupId === group),
   );
-  const tab = existing ?? makeTab(ws, group, type, entity, label);
+  const tab = existing ?? (closed && type === "agent-session"
+    ? { ...closed, groupId: group, label }
+    : makeTab(ws, group, type, entity, label));
   if (existing) {
     if (location) apply(ws, { type: "patch", id: tab.id, patch: { location } });
     if (!preview && existing.isPreview)
@@ -68,9 +72,10 @@ export async function openSidebarTab(
   } else
     apply(ws, {
       type: "open",
+      restorePosition: type === "agent-session" && closed?.groupId === group,
       tab: {
         ...tab,
-        location,
+        location: location ?? tab.location,
         isPreview: preview && tabPreferences().reusePreview,
       },
     });

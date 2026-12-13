@@ -1,10 +1,11 @@
 import { msg } from "../../shared/i18n/use-translate";
+import { comparisons } from "../../entities/diff/model/types";
 import { chatDisplayTitle } from "../../entities/provider/model/types";
-import { DockToggle, TitlebarSpacer } from "../app-shell/ui/ShellChrome";
-import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
-import { AgentIcon } from "../../shared/ui/agent-icon";
-import { agentState, AgentStateDot } from "../../shared/ui/agent-state-dot";
+import { SessionAgentIcon } from "../../shared/ui/agent-icon";
+import { agentState } from "../../shared/ui/agent-state-dot";
 import { Input } from "../../shared/ui/input";
+import { Hint } from "../../shared/ui/Hint";
+import { fileDiffScopeLabel, parseFileDiffEntity } from "../diff/file-diff-entity";
 import { dirtyTabPaths, useDirty } from "../editor/buffers";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
@@ -16,7 +17,7 @@ import {
   GitGraph,
   MessageSquare,
   Plus,
-  Ellipsis,
+  ChevronDown,
   X,
   Archive, Trash2, Pencil, Copy, CopyX, Pin, Columns2, Rows2,
   ChevronLeft,
@@ -80,6 +81,8 @@ function defaultTabLabel(tab: Tab) {
   }
   if (tab.contentType === "browser" && tab.label === "Browser") return msg("Browser");
   if (tab.contentType === "git-graph" && tab.label === "Git Graph") return msg("Git Graph");
+  if (tab.contentType === "diff" && tab.entityId.startsWith("diff:") && Object.values(comparisons).includes(tab.label))
+    return msg(comparisons[tab.entityId.slice(5)] ?? tab.label);
   return tab.label;
 }
 
@@ -100,15 +103,17 @@ function TabButton({
   const provider = thread?.provider || tab.agentSessionAgent || defaultProvider;
   const providerAgent = agents.find((agent) => agent.id === provider);
   const providerIcon = providerAgent?.name.toLowerCase().includes("antigravity") ? "antigravity" : provider;
-  const Icon = tabIcons[tab.contentType],
-    label = tab.customLabel ?? (thread ? chatDisplayTitle(thread.title, providerAgent?.name, provider) : tab.generatedLabel ?? defaultTabLabel(tab));
+  const Icon = tabIcons[tab.contentType];
+  const diff = tab.contentType === "diff" && parseFileDiffEntity(tab.entityId);
+  const label = tab.customLabel ?? (thread
+    ? chatDisplayTitle(thread.title)
+    : tab.generatedLabel ?? (diff ? diff.path.slice(diff.path.lastIndexOf("/") + 1) : defaultTabLabel(tab)));
+  const comparison = diff ? diff.path + " · " + fileDiffScopeLabel(diff.scope) : undefined;
   const unread = !!thread?.unread && !active;
   const unreadDone = unread && agentState(thread.status) === "done";
+  const dirtyMark = dirty && <span className="tab-dirty" role="img" aria-label={msg("Unsaved changes")} />;
   const leading = tab.contentType === "agent-session" ? (
-    <>
-      {!unreadDone && <AgentStateDot status={thread?.status ?? "idle"} />}
-      <AgentIcon agent={providerIcon} />
-    </>
+    <SessionAgentIcon agent={providerIcon} status={unreadDone ? undefined : thread?.status ?? "idle"} />
   ) : <Icon size={13} />;
   const contents = (
     <>
@@ -116,6 +121,7 @@ function TabButton({
       <span className="tab-name">{label}</span>
       {tab.color && <i className="tab-color" style={{ background: tab.color }} />}
       {unread && <span className="tab-unread" data-done={unreadDone} role="img" aria-label={msg("Unread")} />}
+      {tab.isPinned && dirtyMark}
       {tab.isPinned && <Pin className="tab-pin" size={11} role="img" aria-label={msg("Pinned")} />}
     </>
   );
@@ -215,32 +221,35 @@ function TabButton({
             </div>
           ) : (
             <>
-              <button
-                ref={drag.setNodeRef}
-                onDragStart={event => event.preventDefault()}
-                {...drag.listeners}
-                {...drag.attributes}
-                role="tab"
-                aria-label={label}
-                aria-selected={active}
-                onClick={event => {
-                  if (event.detail === 1) clickedPreview.current = !!tab.isPreview;
-                  action("select", tab);
-                }}
-                onDoubleClick={event => {
-                  event.stopPropagation();
-                  if (tab.isPreview) action("promote", tab);
-                  else if (!clickedPreview.current) openRename();
-                }}
-              >
-                {contents}
-              </button>
+              <Hint label={comparison}>
+                <button
+                  ref={drag.setNodeRef}
+                  onDragStart={event => event.preventDefault()}
+                  {...drag.listeners}
+                  {...drag.attributes}
+                  role="tab"
+                  aria-label={label}
+                  aria-description={comparison}
+                  aria-selected={active}
+                  onClick={event => {
+                    if (event.detail === 1) clickedPreview.current = !!tab.isPreview;
+                    action("select", tab);
+                  }}
+                  onDoubleClick={event => {
+                    event.stopPropagation();
+                    if (tab.isPreview) action("promote", tab);
+                    else if (!clickedPreview.current) openRename();
+                  }}
+                >
+                  {contents}
+                </button>
+              </Hint>
               <button
                 className="tab-close"
                 aria-label={msg("Close ") + label}
                 onClick={() => action("close", tab)}
               >
-                {dirty && <span className="tab-dirty" role="img" aria-label={msg("Unsaved changes")} />}
+                {!tab.isPinned && dirtyMark}
                 <X size={11} />
               </button>
             </>
@@ -303,8 +312,6 @@ export function TabBar({
   canClosePane,
   hideActions = false,
 }: Props) {
-  const sideOpen = useWorkspaceStore(s => s.sidebarOpen);
-  const dockOpen = useWorkspaceStore(s => s.dockOpen);
   const strip = useRef<HTMLDivElement>(null),
     [overflow, setOverflow] = useState(false);
   const drop = useDroppable({ id: "strip:" + group.id });
@@ -337,7 +344,6 @@ export function TabBar({
       data-welcome={hideActions ? "true" : undefined}
       ref={drop.setNodeRef}
     >
-      {topLeft && !sideOpen && <TitlebarSpacer />}
       {overflow && (
         <button
           className="tab-scroll-button"
@@ -397,7 +403,7 @@ export function TabBar({
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <button className="tab-pane-actions" aria-label={msg("Pane actions")}>
-              <Ellipsis size={14} />
+              <ChevronDown size={14} />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" side="bottom" sideOffset={4}>
@@ -415,7 +421,6 @@ export function TabBar({
           </DropdownMenuContent>
         </DropdownMenu>
       )}
-      {topRight && !dockOpen && <DockToggle />}
     </div>
   );
 }
