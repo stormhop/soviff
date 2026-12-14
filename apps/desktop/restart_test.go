@@ -36,3 +36,13 @@ func TestRelaunchCommandForStandaloneBinary(t *testing.T) {
 		t.Fatalf("args = %q", args)
 	}
 }
+
+func TestRelaunchCommandForWindowsBinary(t *testing.T) {
+	name, args := relaunchCommand("windows", `C:\Users\dev\AppData\Local\Programs\Soviff\soviff-desktop.exe`, []string{"--flag"}, 77)
+	if name != `C:\Users\dev\AppData\Local\Programs\Soviff\soviff-desktop.exe` {
+		t.Fatalf("command = %q", name)
+	}
+	if len(args) != 2 || args[0] != "--relaunch-after=77" || args[1] != "--flag" {
+		t.Fatalf("args = %q", args)
+	}
+}

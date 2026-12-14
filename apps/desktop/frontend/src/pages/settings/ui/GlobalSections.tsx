@@ -14,6 +14,7 @@ import { OnboardingChecklist } from "../../onboarding/Onboarding";
 import { openCleanup } from "../../../features/workspace-cleanup/cleanup";
 import { ReviewSettings } from "../../tasks/TrackerSettings";
 import { IntegrationsPane } from "./integrations/IntegrationsPane";
+import { validateTerminalColors } from "../../../widgets/terminal-pane/appearance";
 import { SessionSettings } from "../../../widgets/terminal-pane/SessionSettings";
 import { QuickCommandSettings } from "../../../widgets/terminal-pane/QuickCommands";
 import { Button } from "../../../shared/ui/button";
@@ -27,6 +28,7 @@ import { SettingsGroup } from "./SettingsGroup";
 import { Shortcuts } from "./Shortcuts";
 import { NotificationPreferences } from "./NotificationPreferences";
 import { DeveloperPermissionsPane } from "./DeveloperPermissionsPane";
+import { AppUpdatesSection } from "./AppUpdatesSection";
 
 const OrchestrationCoverage = lazy(() =>
   import("./OrchestrationCoverage").then((m) => ({
@@ -110,16 +112,19 @@ export function GlobalSections({
         name={settingLabels[key]}
         value={typeof value === "boolean" ? value : String(value ?? "")}
         {...controls}
-        onSave={(v) =>
-          update({
+        onSave={(v) => {
+          if (key === "terminalDarkColors" || key === "terminalLightColors") {
+            return update({ [key]: validateTerminalColors(v) });
+          }
+          return update({
             [key]:
               typeof value === "boolean"
                 ? v === "true"
                 : typeof value === "number"
                   ? Number(v)
                   : v,
-          })
-        }
+          });
+        }}
       />
     );
   }
@@ -148,7 +153,11 @@ export function GlobalSections({
   ) : null;
 
   async function importTheme(name: string, text?: string) {
-    const colors = await api("terminal/import-theme", { name, text });
+    const colors = await api("terminal/import-theme", { name, text }).catch(() => {
+      throw new Error(msg(name === "ghostty"
+        ? "Could not read colors from the Ghostty config."
+        : "No supported terminal colors found in this file."));
+    });
     const dark =
       s.terminalTheme === "dark" ||
       (s.terminalTheme !== "light" &&
@@ -156,7 +165,7 @@ export function GlobalSections({
     if (
       !(await update({
         [dark ? "terminalDarkColors" : "terminalLightColors"]:
-          JSON.stringify(colors),
+          validateTerminalColors(JSON.stringify(colors)),
       }))
     ) {
       throw new Error(msg("Could not save terminal colors"));
@@ -236,6 +245,7 @@ export function GlobalSections({
               />
             </SettingRow>
           </SettingsGroup>
+          <AppUpdatesSection />
           {feedback}
           {(registerCLI.error || cli.error) && (
             <p role="alert" className="text-sm text-destructive">
@@ -278,6 +288,7 @@ export function GlobalSections({
               })}
             </SettingRow>
           </SettingsGroup>
+          <AppUpdatesSection />
           {feedback}
           <h2>{msg("Onboarding checklist")}</h2>
           <GlobalSections tab="onboarding" />
@@ -413,14 +424,14 @@ export function GlobalSections({
             panels={{
               shell: (
                 <>
-                  <SettingsGroup title={msg("Shell")}>
+                  <SettingsGroup title={msg("Shell")} description={msg("The shell and its arguments apply to new sessions.")}>
                     {row("terminalShell", {
                       placeholder: msg("Use login shell"),
                     })}
                     {row("terminalShellArgs")}
                     {row("terminalLimit", {
                       number: { min: 0, max: 4096 },
-                      detail: msg("Use 0 for no limit."),
+                      detail: msg("Use 0 to set the limit automatically."),
                     })}
                     {row("terminalScrollback", {
                       number: { min: 1, max: 100000 },
@@ -433,7 +444,7 @@ export function GlobalSections({
                   <Suspense fallback={null}>
                     <TerminalPreview />
                   </Suspense>
-                  <SettingsGroup title={msg("Terminal appearance")}>
+                  <SettingsGroup title={msg("Terminal appearance")} description={msg("The preview shows the active theme only.")}>
                     {row("terminalTheme", {
                       options: [
                         ["match", "Match app"],
@@ -452,7 +463,7 @@ export function GlobalSections({
                     })}
                     {row("terminalLightTheme", {
                       options: [
-                        ["soviff", "Builtin Tango Light"],
+                        ["soviff", s.terminalTheme === "light" ? "Tango Light" : "Soviff"],
                         ["solarized", "Solarized Light"],
                       ],
                     })}
@@ -470,7 +481,7 @@ export function GlobalSections({
                     {row("terminalLineHeight", {
                       number: { min: 1, max: 4, step: 0.1 },
                     })}
-                    {row("terminalLigatures")}
+                    {row("terminalLigatures", { detail: msg("Requires a font with programming ligatures.") })}
                   </SettingsGroup>
                   <SettingsGroup title={msg("Terminal Cursor")}>
                     {row("terminalCursor", {
@@ -486,7 +497,7 @@ export function GlobalSections({
                       number: { min: 0, max: 1, step: 0.05 },
                     })}
                   </SettingsGroup>
-                  <SettingsGroup title={msg("Custom colors")}>
+                  <SettingsGroup title={msg("Custom colors")} description={msg("JSON colors override the selected palette. Reset them to use the palette again.")}>
                     <SettingRow
                       name="Import terminal theme"
                       detail={msg(
@@ -509,6 +520,7 @@ export function GlobalSections({
                         importTheme("ghostty"),
                       )}
                     </SettingRow>
+                    {feedback}
                     {row("terminalDarkColors", {
                       multiline: true,
                     })}
@@ -534,6 +546,7 @@ export function GlobalSections({
                     })}
                     {row("terminalInlineImages")}
                     {row("terminalInactiveOpacity", {
+                      detail: msg("Applies to unfocused terminals in split panes."),
                       number: { min: 0.1, max: 1, step: 0.05 },
                     })}
                   </SettingsGroup>
@@ -547,6 +560,28 @@ export function GlobalSections({
                     {row("terminalRightPaste")}
                     {row("terminalFocusMouse")}
                     {row("terminalClipboard")}
+                  </SettingsGroup>
+                  <SettingsGroup
+                    id="terminal-url-clicks"
+                    title={msg("Terminal URL clicks")}
+                    description={msg(
+                      "Configure clicks on detected URLs in terminal panes and chat transcripts.",
+                    )}
+                  >
+                    {row("chatLinkClickBehavior", {
+                      options: linkClickOptions,
+                      segmented: true,
+                      detail: msg(
+                        "Choose what a left click does. Cmd/Ctrl-click always opens directly.",
+                      ),
+                    })}
+                    {row("terminalMiddleClickBehavior", {
+                      options: linkClickOptions,
+                      segmented: true,
+                      detail: msg(
+                        "Choose what a mouse-wheel click does on a detected URL.",
+                      ),
+                    })}
                   </SettingsGroup>
                 </>
               ),
@@ -563,49 +598,6 @@ export function GlobalSections({
               commands: <QuickCommandSettings />,
             }}
           />
-          {feedback}
-        </>
-      );
-    case "browser":
-      return (
-        <>
-          <SettingsGroup
-            id="terminal-url-clicks"
-            title={msg("Terminal URL clicks")}
-            description={msg(
-              "Configure clicks on detected URLs in terminal panes and chat transcripts.",
-            )}
-          >
-            {row("chatLinkClickBehavior", {
-              options: linkClickOptions,
-              segmented: true,
-              detail: msg(
-                "Choose what a left click does. Cmd/Ctrl-click always opens directly.",
-              ),
-            })}
-            {row("terminalMiddleClickBehavior", {
-              options: linkClickOptions,
-              segmented: true,
-              detail: msg(
-                "Choose what a mouse-wheel click does on a detected URL.",
-              ),
-            })}
-          </SettingsGroup>
-          <SettingsGroup title={msg("Browsing")}>
-            {row("browserZoom", {
-              options: [75, 90, 100, 110, 125, 150, 175, 200].map((n) => [
-                String(n),
-                n + "%",
-              ]),
-            })}
-            {row("browserLabels")}
-            {row("browserRouting", {
-              options: [
-                ["soviff", "Localhost in Soviff"],
-                ["system", "System browser"],
-              ],
-            })}
-          </SettingsGroup>
         </>
       );
     case "orchestration":

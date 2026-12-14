@@ -1,0 +1,119 @@
+import { Button } from "../../../shared/ui/button";
+import { msg } from "../../../shared/i18n/use-translate";
+import { cleanReleaseNotes } from "../../../features/app-update/release-notes";
+import {
+  isDevVersion,
+  useAppUpdateStore,
+} from "../../../features/app-update/update-store";
+import type { UpdateMode } from "../../../features/app-update/update-mode";
+import { SettingRow } from "./SettingRow";
+import { SettingsGroup } from "./SettingsGroup";
+
+export function AppUpdatesSection() {
+  const appInfo = useAppUpdateStore((s) => s.appInfo);
+  const mode = useAppUpdateStore((s) => s.mode);
+  const state = useAppUpdateStore((s) => s.state);
+  const info = useAppUpdateStore((s) => s.info);
+  const error = useAppUpdateStore((s) => s.error);
+  const setMode = useAppUpdateStore((s) => s.setMode);
+  const checkForUpdate = useAppUpdateStore((s) => s.checkForUpdate);
+  const installUpdate = useAppUpdateStore((s) => s.installUpdate);
+  const restartForUpdate = useAppUpdateStore((s) => s.restartForUpdate);
+  const openManualDownload = useAppUpdateStore((s) => s.openManualDownload);
+
+  const version = appInfo?.version || "dev";
+  const devBuild = isDevVersion(version);
+  const manualInstall = Boolean(info?.manualInstallUrl);
+  const notes = info?.releaseNotes ? cleanReleaseNotes(info.releaseNotes) : "";
+
+  let statusDetail = devBuild
+    ? msg("Development build — automatic updates are disabled")
+    : msg("Current version: v{{v0}}", { v0: version });
+
+  if (!devBuild) {
+    if (state === "checking") {
+      statusDetail = msg("Checking for updates…");
+    } else if (state === "up-to-date") {
+      statusDetail = msg("Soviff v{{v0}} is up to date", { v0: version });
+    } else if (state === "available" && info) {
+      statusDetail = msg("Soviff v{{v0}} is available (installed v{{v1}})", {
+        v0: info.version,
+        v1: version,
+      });
+    } else if (state === "installing" && info) {
+      statusDetail = msg("Downloading and installing Soviff v{{v0}}…", {
+        v0: info.version,
+      });
+    } else if (state === "ready" && info) {
+      statusDetail = msg("Soviff v{{v0}} is ready — restart to apply", {
+        v0: info.version,
+      });
+    }
+  }
+
+  return (
+    <SettingsGroup title={msg("Updates")}>
+      <SettingRow
+        name={msg("App updates")}
+        detail={statusDetail}
+      >
+        {state === "ready" ? (
+          <Button size="sm" variant="default" onClick={() => void restartForUpdate()}>
+            {msg("Restart")}
+          </Button>
+        ) : state === "available" && info ? (
+          manualInstall ? (
+            <Button
+              size="sm"
+              variant="default"
+              onClick={() => void openManualDownload(info.manualInstallUrl)}
+            >
+              {msg("Download update")}
+            </Button>
+          ) : (
+            <Button size="sm" variant="default" onClick={() => void installUpdate()}>
+              {msg("Install update")}
+            </Button>
+          )
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={devBuild || state === "checking" || state === "installing"}
+            onClick={() => void checkForUpdate(false)}
+          >
+            {state === "checking"
+              ? msg("Checking…")
+              : state === "installing"
+                ? msg("Installing…")
+                : msg("Check for updates")}
+          </Button>
+        )}
+      </SettingRow>
+      <SettingRow
+        name={msg("Update mode")}
+        detail={msg("Choose how Soviff handles new releases.")}
+        value={mode}
+        segmented
+        options={[
+          ["manual", msg("Manual")],
+          ["notify", msg("Notify")],
+          ["install", msg("Auto-install")],
+        ]}
+        onSave={async (v) => {
+          setMode(v as UpdateMode);
+        }}
+      />
+      {notes && (state === "available" || state === "installing" || state === "ready") && (
+        <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground whitespace-pre-wrap">
+          {notes}
+        </div>
+      )}
+      {error && state === "error" && (
+        <p role="alert" className="border-t border-border px-4 py-2.5 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </SettingsGroup>
+  );
+}

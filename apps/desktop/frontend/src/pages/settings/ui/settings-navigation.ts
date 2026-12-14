@@ -6,7 +6,7 @@ export const sections = [
     "Application",
     "general",
     "General",
-    "Open files in|Soviff CLI|Preview tabs|Cycle tabs in|Confirm closing pinned tabs|Ask before closing running terminals|Interface language|Keep computer awake",
+    "Open files in|Soviff CLI|Preview tabs|Cycle tabs in|Confirm closing pinned tabs|Ask before closing running terminals|Interface language|Keep computer awake|App updates|Update mode",
   ],
   [
     "Application",
@@ -60,7 +60,7 @@ export const sections = [
     "Workspace preferences",
     "terminal",
     "Terminal",
-    "Default shell|Running terminal limit|Scrollback rows|Shell arguments|Dark theme|Light theme|Import terminal theme|Font family|Font size|Font weight|Line height|Cursor shape|Blink cursor|GPU acceleration|Draw bold text in bright colors|Minimum contrast ratio|Inline images|Ligatures|Option as Alt|Copy on select|Right-click paste|Focus follows mouse|OSC 52 clipboard|Theme mode|Inactive pane opacity|Cursor opacity|Dark color overrides|Light color overrides|Manage sessions",
+    "Default shell|Running terminal limit|Scrollback rows|Shell arguments|Dark theme|Light theme|Import terminal theme|Font family|Font size|Font weight|Line height|Cursor shape|Blink cursor|GPU acceleration|Draw bold text in bright colors|Minimum contrast ratio|Inline images|Ligatures|Option as Alt|Copy on select|Right-click paste|Focus follows mouse|OSC 52 clipboard|Plain click|Middle click|Theme mode|Inactive pane opacity|Cursor opacity|Dark color overrides|Light color overrides|Manage sessions",
   ],
   [
     "Workspace preferences",
@@ -73,12 +73,6 @@ export const sections = [
     "workspace-cleanup",
     "Workspaces",
     "Default new-worktree name|Workspace directory|Automatically delete merged workspaces|Inactive for days|Delete chats with deleted workspaces|Always force delete|Preview cleanup|Clean up workspaces",
-  ],
-  [
-    "Workspace preferences",
-    "browser",
-    "Browser",
-    "Plain click|Middle click|Default zoom|Localhost worktree labels|Link routing",
   ],
   [
     "System settings",
@@ -128,7 +122,6 @@ export const sectionDescriptions: Record<string, string> = {
   git: "Branch naming, base refs, and commit behavior.",
   terminal: "Shells, renderer, sessions, and terminal behavior.",
   "quick-commands": "Saved terminal commands, scoped globally or per project.",
-  browser: "Zoom, link clicks, and localhost link routing.",
   appearance: "Customize the app theme, sidebar, and status bar.",
   "chat-ui": "Choose how chats look and behave.",
   input: "File editing, diff display, and Markdown.",

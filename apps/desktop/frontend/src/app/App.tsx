@@ -10,6 +10,7 @@ import { AgentsPage } from "../pages/rail-page/AgentsPage";
 import { Tasks } from "../pages/tasks/Tasks";
 import { HostedReviews } from "../pages/tasks/HostedReviews";
 import { NewWorkspaceDialogs } from "../features/new-workspace/NewWorkspaceDialogs";
+import { UpdateBanner, useAppUpdateInit } from "../features/app-update/UpdateBanner";
 import { AppProviders } from "./providers/AppProviders";
 import { underlyingRoute, useRouterStore } from "../shared/router/hash-router";
 import { useSettingsStore } from "../entities/settings/model/settings-store";
@@ -38,6 +39,7 @@ function AppRoot() {
   const workspaceBoardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen);
 
   useActivityNavigation();
+  useAppUpdateInit();
   const dashboardEnabled=useSettingsStore(s=>s.settings.agentDashboard);
   const emptyCatalog=useProjectsStore(s=>s.loaded && s.ids.length===0);
   const { columns: agentColumns, workspace } = useWorkspaceColumns();
@@ -75,6 +77,7 @@ function AppRoot() {
           {settingsOpen && <SettingsPage />}
           <CommandPalette />
           <ProjectAdmission/><CleanupDialogs /><NewWorkspaceDialogs /><HostedReviews/>
+          <UpdateBanner />
         </>
       }
     />
