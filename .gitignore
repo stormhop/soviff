@@ -1,6 +1,14 @@
 apps/desktop/frontend/node_modules/
 apps/desktop/frontend/dist/
 apps/desktop/build/
+apps/web/node_modules/
+apps/web/dist/
+apps/web/.astro/
+node_modules/
 build/
 .DS_Store
 .idea/
+/release/
+*.minisig
+update-signing-key
+update-signing-key.pub
