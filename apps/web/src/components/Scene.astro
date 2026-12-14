@@ -1,0 +1,104 @@
+---
+import { getImage } from 'astro:assets';
+import dusk from '../assets/scenes/dusk.webp';
+import night from '../assets/scenes/night.webp';
+import {
+  OWL_BEAK,
+  OWL_BEAK_PATH,
+  OWL_BODY,
+  OWL_CENTER,
+  OWL_EYE_LEFT,
+  OWL_EYE_RIGHT,
+  OWL_IVORY,
+  OWL_OUTLINE,
+  OWL_PLUMAGE,
+  OWL_PLUMAGE_LIGHT,
+  OWL_WING_LEFT,
+  OWL_WING_RIGHT,
+} from '../lib/owl';
+
+interface Props {
+  variant: 'dusk' | 'night';
+  owl?: boolean;
+  eager?: boolean;
+}
+
+const { variant, owl = false, eager = owl } = Astro.props;
+const source = { dusk, night }[variant];
+const widths = [960, 1600, 2560];
+const images = await Promise.all(widths.map(width => getImage({ src: source, width, format: 'webp', quality: 84 })));
+const srcset = images.map((image, i) => `${image.src} ${widths[i]}w`).join(', ');
+const shift = `translate(${-OWL_CENTER.x} ${-OWL_CENTER.y})`;
+const id = `${variant}-owl`;
+---
+
+<div class={`scene scene-${variant}`} aria-hidden="true">
+  <img src={images[1].src} srcset={srcset} sizes="max(100vw, 160svh)" alt="" width="2560" height="1600" decoding="async" loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : 'auto'} />
+  <svg class="scene-overlay" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice" data-scene>
+    <defs>
+      <g id={id}>
+        <g transform={shift}>
+          <path d={OWL_BODY} fill="none" stroke={OWL_OUTLINE} stroke-width="24" stroke-linejoin="round" />
+          <path d={OWL_BODY} fill={OWL_PLUMAGE} />
+          <path d={OWL_EYE_LEFT} fill={OWL_IVORY} />
+          <path d={OWL_EYE_RIGHT} fill={OWL_IVORY} />
+          <circle cx="160" cy="184" r="24" fill="#100c0c" />
+          <circle cx="240" cy="184" r="24" fill="#100c0c" />
+          <circle cx="168" cy="176" r="6" fill="#ffffff" opacity="0.85" />
+          <circle cx="248" cy="176" r="6" fill="#ffffff" opacity="0.85" />
+          <path d={OWL_BEAK_PATH} fill={OWL_BEAK} />
+        </g>
+      </g>
+    </defs>
+
+    {variant === 'night' && (
+      <g transform="translate(1315 520) scale(0.32)">
+        <use href={`#${id}`} />
+      </g>
+    )}
+
+    {owl && (
+      <g class="owl" data-owl transform="translate(1130 330)">
+        <g data-owl-flip>
+          <g class="owl-bob">
+            <g transform="scale(0.38)">
+              <g transform={shift}>
+                <path class="wing wing-l" d={OWL_WING_LEFT} fill={OWL_PLUMAGE_LIGHT} stroke={OWL_OUTLINE} stroke-width="14" paint-order="stroke" stroke-linejoin="round" />
+                <path class="wing wing-r" d={OWL_WING_RIGHT} fill={OWL_PLUMAGE_LIGHT} stroke={OWL_OUTLINE} stroke-width="14" paint-order="stroke" stroke-linejoin="round" />
+              </g>
+              <use href={`#${id}`} />
+            </g>
+          </g>
+        </g>
+      </g>
+    )}
+  </svg>
+</div>
+
+<style>
+  .scene {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    background: #182624;
+  }
+
+  .scene-night {
+    background: #0a1211;
+  }
+
+  .scene img,
+  .scene-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .scene img {
+    object-fit: cover;
+    object-position: 50% 100%;
+  }
+</style>

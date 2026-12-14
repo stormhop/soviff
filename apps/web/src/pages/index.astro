@@ -1,0 +1,626 @@
+---
+import SiteLayout from '../components/SiteLayout.astro';
+import Scene from '../components/Scene.astro';
+import DownloadButton from '../components/site/DownloadButton.astro';
+import InstallButton from '../components/site/InstallButton.astro';
+import EndCta from '../components/site/EndCta.astro';
+import Rich from '../components/site/Rich.astro';
+import { structuredData } from '../../site.schema.mjs';
+import { GITHUB_SOURCE } from '../../site.constants.mjs';
+
+const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
+const site = Astro.site ? new URL(base, Astro.site).toString() : base;
+const href = (path: string) => `${base}${path.replace(/^\//, '')}`;
+
+const title = 'Soviff — The agentic IDE for local coding agents';
+const description = 'Run Codex, Claude Code and Antigravity side by side in Git worktrees, let a coordinator split the work between them, then review every diff, fix it in place and ship the commit and pull request from one window. No account, no cloud, your own CLI sign-ins.';
+const terms = /(\/soviff-orchestration|codex app-server|stream-json|agy acp|soviff\.yaml|\.worktreeinclude|⌘N|⌘K|⌘J|⌘P|⌘⏎|⌘S|⌘,|⌘1–⌘6|\bsoviff\b|\bgh\b|\bglab\b|\brg\b|SQLite|Keychain)/g;
+
+const workflows = [
+  {
+    tag: 'crew',
+    label: 'CREW',
+    name: 'Coordinator',
+    target: '/soviff-orchestration · oauth-pkce',
+    status: '3 workers active',
+    conf: [
+      ['Coordinator', 'Claude Code · Opus · Auto'],
+      ['Workers', 'Codex · Claude Code · Antigravity'],
+      ['Isolation', '1 Git worktree per worker'],
+      ['Permissions', 'Inherited · asks on risky steps'],
+    ],
+    action: 'Approve & merge',
+    hint: '2 workers done, 1 waiting on approval',
+    stream: [
+      ['ok', 'coordinator', 'Split task into 3 steps: PKCE verifier, token store, integration tests', '3 tasks'],
+      ['run', 'Codex · auth-flow', 'Editing internal/auth/pkce.go (+64 -8)', 'soviff/pkce-1'],
+      ['run', 'Antigravity · tests', 'Running go test -race ./internal/auth/...', 'soviff/pkce-3'],
+      ['ask', 'Claude · token-store', 'Request: run migration check on local SQLite fixture?', 'Waiting'],
+    ],
+    reply: [
+      ['ok', 'you · approved', 'Allowed once · worker resumed in soviff/pkce-2', '0.2 s'],
+      ['ok', 'coordinator', 'All 3 workers finished · 0 conflicts · ready for diff review', '3/3 done'],
+    ],
+  },
+  {
+    tag: 'diff',
+    label: 'DIFF',
+    name: 'In-place review',
+    target: 'internal/auth/pkce.go · View all',
+    status: '4 files · +118 -24',
+    conf: [
+      ['Editor', 'Monaco inline diff · editable'],
+      ['Line notes', 'Attached to next agent turn'],
+      ['Staging', 'File, folder or single hunk'],
+      ['Commit', '⌘⏎ + push / rebase recovery'],
+    ],
+    action: 'Send line note',
+    hint: 'Line 48: guard empty state parameter',
+    stream: [
+      ['ok', 'Turn 3 diff', '+64 -8 across internal/auth/pkce.go and callback.go', 'Monaco'],
+      ['ok', 'your edit · ⌘S', 'Trimmed trailing whitespace and updated error message in place', 'saved'],
+      ['ask', 'line note :48', 'Check for empty OAuth state before verifying PKCE challenge', '1 note'],
+    ],
+    reply: [
+      ['run', 'Codex', 'Applying line note on internal/auth/pkce.go:48', 'Turn 4'],
+      ['ok', 'Turn 4 diff', 'Added ErrMissingState guard + unit test · go test green', '+14 -1'],
+    ],
+  },
+  {
+    tag: 'tree',
+    label: 'TREE',
+    name: 'Worktrees',
+    target: 'soviff/oauth-pkce-a4 · base main',
+    status: '4 workspaces',
+    conf: [
+      ['Create (⌘N)', 'Smart, Branch or Name mode'],
+      ['Setup hook', 'soviff.yaml · trusted once'],
+      ['Shared files', '.worktreeinclude · .env.local'],
+      ['Lifecycle', 'Sleep, Archive, Restore, Delete'],
+    ],
+    action: 'New worktree',
+    hint: 'Creates soviff/rate-limit-b8 from main',
+    stream: [
+      ['ok', 'main checkout', 'api-service · idle · clean working tree', 'main'],
+      ['run', 'worktree · a4', 'soviff/oauth-pkce-a4 · 2 parallel chats active', 'Codex + Claude'],
+      ['ok', 'worktree · 7c', 'soviff/billing-retry-7c · sleeping (branch kept)', 'Wake'],
+    ],
+    reply: [
+      ['ok', 'git worktree add', 'Created soviff/rate-limit-b8 + copied .worktreeinclude files', '140 ms'],
+      ['ok', 'soviff.yaml setup', 'npm ci --offline && go mod download · ready for chat', 'exit 0'],
+    ],
+  },
+  {
+    tag: 'quota',
+    label: 'QUOTA',
+    name: 'Provider limits',
+    target: 'Header & pinned status bar · 3 CLIs',
+    status: 'Live quotas',
+    conf: [
+      ['Codex', '5h: 74% left · Weekly: 68% left'],
+      ['Claude Code', '5h: 82% left · Weekly: 79% left'],
+      ['Antigravity', '5h: 91% left · Reset in 3h 18m'],
+      ['Forecast', 'Pace marker + exhaustion ETA'],
+    ],
+    action: 'Refresh quotas',
+    hint: 'Checks local CLI accounts without wasting tokens',
+    stream: [
+      ['ok', 'Codex', '5-hour window 74% left · resets 19:40 · 1 saved reset available', 'steady'],
+      ['ok', 'Claude Code', '5-hour window 82% left · weekly 79% left · resets Thu 11:00', 'on pace'],
+      ['ok', 'Antigravity', '5-hour window 91% left · active profile synced', 'healthy'],
+    ],
+    reply: [
+      ['ok', 'Usage refreshed', 'All 3 providers updated · pinned lowest-remaining window in header', '310 ms'],
+    ],
+  },
+];
+
+const crewPromises = [
+  {
+    title: 'The agents you already pay for.',
+    text: 'Codex (codex app-server), Claude Code (stream-json) and Antigravity (agy acp) run as local CLIs with your own sign-ins and plans.',
+  },
+  {
+    title: 'Parallel by default.',
+    text: 'Every workspace is a checkout or a Git worktree, and each holds multiple chats running turns at the same time with independent queues.',
+  },
+  {
+    title: 'Review is part of the loop.',
+    text: 'Turn edits land as diff cards. Edit the working file in place, leave line comments for the agent, then stage, commit and push.',
+  },
+  {
+    title: 'Local and private.',
+    text: 'Git review, staging and commits work offline. Chats, settings and stats stay in local SQLite, and tokens stay in macOS Keychain.',
+  },
+];
+
+const features = [
+  {
+    title: 'Three CLIs, one composer.',
+    text: 'Switch between Codex, Claude Code and Antigravity from one searchable model picker with reasoning effort and speed modes. Attach files up to 50 MB, reference @ files and skills, watch the context ring, and edit or reorder queued messages while a turn is running.',
+    link: 'docs/guides/providers/',
+    linkLabel: 'Providers guide',
+    plate: 'a',
+    visual: 'composer',
+  },
+  {
+    title: 'Worktrees without friction.',
+    text: 'Press ⌘N to open a new workspace in Smart, Branch or Name mode with a live preview of the branch and folder path. Automate setup and teardown in soviff.yaml, copy ignored files with .worktreeinclude, and Sleep or Archive idle trees with daily cleanup.',
+    link: 'docs/guides/workspaces/',
+    linkLabel: 'Workspaces guide',
+    plate: 'b',
+    visual: 'worktree',
+  },
+  {
+    title: 'Review and fix in the diff.',
+    text: 'Inspect every agent turn in Monaco—either one file at a time or in a full-tab View all diff. Fix a line right inside the diff with ⌘S, pin review notes to send back to the agent, then stage hunks and hit ⌘⏎ to commit and push with conflict recovery.',
+    link: 'docs/guides/git-and-review/',
+    linkLabel: 'Git & review guide',
+    plate: 'c',
+    visual: 'diff',
+  },
+  {
+    title: 'Know what every agent is doing.',
+    text: 'The Agent Dashboard surfaces who needs an approval or answer, who is still running, what failed and what finished in the last 30 minutes across every project. Approve commands, jump to subagents or stop a turn from one view—or pop it out into its own window.',
+    link: 'docs/guides/orchestration/',
+    linkLabel: 'Orchestration guide',
+    plate: 'd',
+    visual: 'dashboard',
+  },
+  {
+    title: 'Quotas in plain sight.',
+    text: 'Never get blindsided mid-refactor. Five-hour and weekly quota windows for Codex, Claude Code and Antigravity live in the workspace header or pinned status bar, complete with reset times, spending pace and an exhaustion forecast.',
+    link: 'docs/guides/providers/',
+    linkLabel: 'Limits & accounts',
+    plate: 'a',
+    visual: 'quotas',
+  },
+  {
+    title: 'PRs, MRs and Jira in the loop.',
+    text: 'Browse GitHub pull requests, GitLab merge requests and Jira boards right alongside your repositories. Reply to review threads, jump from a discussion straight to the diff line, check CI status and spin up a worktree from any issue or comment.',
+    link: 'docs/guides/git-and-review/',
+    linkLabel: 'Integrations & reviews',
+    plate: 'b',
+    visual: 'reviews',
+  },
+  {
+    title: 'Editor, daemon terminals and localhost.',
+    text: 'Open files in Monaco with dedicated views for Markdown, CSV, PDF, Mermaid and images. Terminals run in a separate daemon and survive closing the window. Inspect localhost in the built-in browser and use Design Mode to drop any DOM element into your chat draft.',
+    link: 'docs/reference/keyboard-shortcuts/',
+    linkLabel: 'Shortcuts & tools',
+    plate: 'c',
+    visual: 'runtime',
+  },
+];
+
+const also = [
+  { title: 'Permission modes', text: 'Ask, Accept edits, Auto or Full access. Approvals and plans appear right above the composer, and background chats wait in the sidebar.' },
+  { title: 'Rewind, fork and hand off', text: 'Search chat history, rewind a turn, fork a conversation into a split pane or hand the state off to another agent.' },
+  { title: 'Subagents and background jobs', text: 'Open Claude and Codex subagents or long-running dev commands from the timeline with live output and one-click stop.' },
+  { title: 'Git Graph built in', text: 'Filter by branch or message, search commit hashes, inspect diffs, branch, checkout, cherry-pick and revert.' },
+  { title: 'Palettes for everything', text: 'Commands (⌘K), jump anywhere across workspaces, chats and PRs (⌘J), and quick-open files with :line support (⌘P).', link: 'docs/reference/keyboard-shortcuts/' },
+  { title: 'Up to six split panes', text: 'Compact tab pills with pin, color stripe, unread dot, preview italics and drag-to-split across nested panes.' },
+  { title: 'Stats and PNG export', text: 'Track tokens, chats, turns and daily provider usage over 7, 30 or 90 days—and export a clean summary PNG.' },
+  { title: 'Workspace board', text: 'Organize active worktrees across status columns with pins, drag-and-drop and a filter for quiet main branches.' },
+  { title: 'Dictation and 50 MB files', text: 'Speak prompts directly into the composer or drop logs, screenshots, PDFs and patches up to 50 MB.' },
+  { title: 'SQLite and macOS Keychain', text: 'Conversations, settings and usage live in local SQLite; GitHub, GitLab and Jira tokens stay in macOS Keychain.', link: 'privacy/' },
+  { title: 'English and Russian UI', text: 'Follows your macOS system language by default or switches cleanly in Settings → General.' },
+  { title: 'Native Go and Wails', text: 'No Electron and no bundled Chromium—a native macOS app backed by Go and system WebKit.' },
+];
+
+const parts = [
+  { part: 'Codex', details: 'Local codex app-server CLI with your own ChatGPT plan or CLI login, effort modes and saved reset tracking.', status: 'Yes', tone: 'yes' },
+  { part: 'Claude Code', details: 'Local Claude Code CLI (stream-json) with approvals, subagents, background tasks and quota meters.', status: 'Yes', tone: 'yes' },
+  { part: 'Antigravity', details: 'Local agy acp CLI with unified timeline cards, plans, diffs and profile sign-in.', status: 'Yes', tone: 'yes' },
+  { part: 'Agent crews', details: '/soviff-orchestration coordinator, soviff worker CLI, task queue, mailbox and configurable nesting limits.', status: 'Yes', tone: 'yes' },
+  { part: 'Git worktrees', details: '⌘N Smart/Branch/Name creation, soviff.yaml hooks, .worktreeinclude, Sleep, Archive and Resource Manager.', status: 'Yes', tone: 'yes' },
+  { part: 'Source Control & Diffs', details: 'Staged/unstaged hunks, list or tree view, editable Monaco inline diff, View all, line notes and Git Graph.', status: 'Yes', tone: 'yes' },
+  { part: 'Editor & Viewers', details: 'Monaco editor with autosave and disk-conflict handling; Markdown, CSV, PDF, Mermaid and image views.', status: 'Yes', tone: 'yes' },
+  { part: 'Daemon terminals', details: 'Persistent PTY daemon surviving window close, search, clickable links and quick commands.', status: 'Yes', tone: 'yes' },
+  { part: 'Localhost browser', details: 'Built-in preview for local apps with Design Mode element picker attached directly to chat drafts.', status: 'Yes', tone: 'yes' },
+  { part: 'GitHub, GitLab & Jira', details: 'PR/MR queues, inline discussions, CI checks, issues and Jira sprint boards linked to workspaces.', status: 'Yes', tone: 'yes' },
+  { part: 'Account & Cloud', details: 'No Soviff server, no login, no remote sync. Your code and chats never leave your machine.', status: 'None', tone: 'yes' },
+  { part: 'Telemetry', details: 'Zero analytics or usage tracking.', status: 'None', tone: 'yes' },
+  { part: 'macOS 15+ (Source)', details: 'Build locally with Go 1.26.11+, Node.js 22.12+ and Xcode Command Line Tools.', status: 'Pre-release', tone: 'part' },
+  { part: 'Signed releases', details: 'Public prebuilt installers are not published yet while Soviff prepares for v0.1.0.', status: 'Soon', tone: 'part' },
+];
+
+const faq = [
+  {
+    q: 'Which coding agents does Soviff work with?',
+    a: 'Codex (codex app-server), Claude Code (stream-json) and Antigravity (agy acp). All three run as local CLIs on your machine with their own sign-ins and plans. Soviff can also install and update managed copies of the CLIs in Settings → Providers.',
+    link: 'docs/guides/providers/',
+  },
+  {
+    q: 'Do I need a Soviff account or API keys?',
+    a: 'No. Soviff has no account system, no cloud backend and no API-key proxy. You sign in directly through the coding agent CLIs you already pay for.',
+  },
+  {
+    q: 'How does /soviff-orchestration work?',
+    a: 'Start a chat with /soviff-orchestration and that agent becomes a coordinator. It breaks the task into independent steps, spawns worker chats via the soviff CLI—each in its own Git worktree if needed—and waits for their reports before summarizing. Workers inherit the coordinator’s permissions and ask you before risky steps.',
+    link: 'docs/guides/orchestration/',
+  },
+  {
+    q: 'Where do my chats, settings and tokens live?',
+    a: 'Conversations, preferences and local usage stats live in ~/Library/Application Support/Soviff/ inside SQLite. GitHub, GitLab and Jira tokens stay in the macOS Keychain.',
+    link: 'privacy/',
+  },
+  {
+    q: 'Does Soviff work offline?',
+    a: 'Git review, diff editing, staging, commits, Git Graph, Monaco editing, daemon terminals and localhost preview all work completely offline. Only your agent CLI turns and remote Git/PR/Jira sync need network access.',
+  },
+  {
+    q: 'How do I install Soviff right now?',
+    a: 'There is no public prebuilt DMG yet. Clone the repository and run make dev for hot-reload development or make build && make run for a production Soviff.app bundle on macOS 15+.',
+    link: 'download/',
+  },
+  {
+    q: 'Is Soviff built on Electron?',
+    a: 'No. Soviff is a native macOS app written in Go with Wails and system WebKit, keeping memory footprint and startup overhead lean while running a React 19 + Monaco interface.',
+  },
+];
+
+const ldJson = structuredData({
+  siteRoot: site,
+  description,
+  page: { url: site, name: title, description },
+});
+---
+
+<SiteLayout
+  title={title}
+  description={description}
+  canonical={site}
+  ldJson={ldJson}
+  links={[
+    { label: 'Agent crews', href: '#crews' },
+    { label: 'Features', href: '#features' },
+    { label: 'In the box', href: '#parts' },
+    { label: 'FAQ', href: '#faq' },
+  ]}
+>
+  <section class="s-hero" data-hero aria-labelledby="hero-title">
+    <Scene variant="dusk" owl />
+    <p class="s-hint" data-hint aria-hidden="true">Click the sky <svg width="38" height="22" viewBox="0 0 38 22" fill="none"><path d="M2 4c10 0 22 2 32 14m0 0-1-8m1 8-8-2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></p>
+    <div class="s-hero-copy">
+      <a class="s-pill" href="#crews"><b>Pre-release</b><span>Codex, Claude Code and Antigravity in one macOS window</span><i aria-hidden="true">→</i></a>
+      <h1 id="hero-title"><span>One</span><span>window.</span></h1>
+      <p class="s-lead">The agentic IDE for local coding agents. Run Codex, Claude Code and Antigravity side by side in Git worktrees, split tasks with a coordinator, edit every diff in place and ship commits and pull requests without switching apps.</p>
+      <div class="s-cta">
+        <DownloadButton />
+        <InstallButton />
+        <a class="s-source" href={GITHUB_SOURCE}>Read the source</a>
+      </div>
+    </div>
+    <p class="s-counter" data-counter hidden>Shipped <b data-count>0</b></p>
+  </section>
+
+  <section class="s-crews" id="crews" aria-labelledby="crews-title">
+    <div class="s-crews-in">
+      <div class="s-crews-head">
+        <p class="s-crews-badge"><span>Orchestration</span>/soviff-orchestration</p>
+        <h2 class="s-crews-title" id="crews-title"><span>Agent <em>crews.</em></span><span>Every worktree.</span></h2>
+        <p class="s-crews-lead">Start a chat with <code>/soviff-orchestration</code> and the agent becomes a coordinator. It splits your task into steps, launches worker chats across Git worktrees, surfaces approvals above the composer and brings every diff back into one review loop.</p>
+      </div>
+
+      <div class="s-win" data-crew-demo>
+        <div class="s-win-tabs" role="tablist" aria-label="Workspace view">
+          {workflows.map((item, i) => (
+            <button type="button" role="tab" aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1} data-crew-pick={i}><span class={`p-${item.tag}`}>{item.label}</span>{item.name}</button>
+          ))}
+        </div>
+        <div class="s-win-body">
+          <div class="s-win-req">
+            <div class="s-win-target"><span data-crew-tag class={`p-${workflows[0].tag}`}>{workflows[0].label}</span><code data-crew-target>{workflows[0].target}</code></div>
+            <dl class="s-win-conf" data-crew-conf>
+              {workflows[0].conf.map(([key, value]) => (<><dt>{key}</dt><dd>{value}</dd></>))}
+            </dl>
+            <div class="s-win-actions">
+              <button type="button" class="s-win-send" data-crew-send>{workflows[0].action}</button>
+              <span class="s-win-hint" data-crew-hint>{workflows[0].hint}</span>
+            </div>
+          </div>
+          <div class="s-win-log">
+            <div class="s-win-loghead">
+              <span class="s-win-live" data-crew-status>{workflows[0].status}</span>
+              <span class="s-win-chips" aria-hidden="true"><i class="on">Timeline</i><i>Workers</i><i>Diffs</i></span>
+              <span class="s-win-count"><b data-crew-count>0</b> events</span>
+            </div>
+            <ol class="s-win-msgs" data-crew-msgs aria-live="polite"></ol>
+          </div>
+        </div>
+      </div>
+
+      <div class="s-specs">
+        <div class="s-spec">
+          <p class="s-cap"><b>soviff.yaml</b>Repeatable hooks for every Git worktree</p>
+          <pre><code><span class="k">setup</span>:
+  - <span class="v">cp ../.env.local .env.local</span>
+  - <span class="v">npm ci --prefer-offline</span>
+<span class="k">archive</span>:
+  - <span class="v">rm -rf tmp/cache</span>
+<span class="d">also reads</span>  <span class="v">.worktreeinclude</span>  <span class="d">&amp; shared dirs</span></code></pre>
+          <p class="s-note">Soviff asks for trust once before running repo hooks, keeps logs per workspace and cleans up automatically when you archive.</p>
+        </div>
+        <div class="s-spec">
+          <p class="s-cap"><b>soviff CLI</b>How a coordinator drives worker chats</p>
+          <pre><code><span class="d">$</span> soviff task create <span class="v">"Add PKCE verifier"</span>
+<span class="d">$</span> soviff worker spawn --provider codex --worktree
+<span class="d">$</span> soviff worker spawn --provider claude --worktree
+<span class="k">dock</span>  2 running · 1 done · 0 waiting
+<span class="d">rules</span>  inherits permissions · auto-close on finish</code></pre>
+          <p class="s-note">Limits, nesting depth and auto-close live in <code>Settings → Orchestration</code>. Every worker stays inspectable right beside the coordinator.</p>
+        </div>
+      </div>
+
+      <ul class="s-promises">
+        {crewPromises.map(item => (
+          <li><h3>{item.title}</h3><p><Rich text={item.text} terms={terms} /></p></li>
+        ))}
+      </ul>
+
+      <div class="s-crews-cta">
+        <a class="s-crews-btn" href={href('docs/guides/orchestration/')}><b>Read orchestration guide</b><i aria-hidden="true">→</i></a>
+        <a class="s-source" href={href('download/')}>Build Soviff from source</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="s-features" id="features" aria-labelledby="features-title">
+    <div class="s-features-head">
+      <p class="s-label">Prompt → timeline → diff → commit</p>
+      <h2 class="s-display" id="features-title">One loop, zero alt-tab.</h2>
+      <p class="s-sub">Every piece you reach for while supervising coding agents, built into one calm native macOS window.</p>
+    </div>
+    {features.map((feature, i) => (
+      <article class={`s-feature ${i % 2 ? 's-feature-flip' : ''}`}>
+        <div class="s-feature-copy">
+          <p class="s-no"><span class="s-dot" aria-hidden="true"></span>No. {String(i + 1).padStart(2, '0')}</p>
+          <h3>{feature.title}</h3>
+          <p><Rich text={feature.text} terms={terms} /> <a href={href(feature.link)}>{feature.linkLabel}</a></p>
+        </div>
+        <div class={`s-plate s-plate-${feature.plate}`}>
+          {feature.visual === 'composer' && (
+            <figure class="s-card">
+              <figcaption><span>Composer · soviff/oauth-pkce</span><span>3 providers</span></figcaption>
+<pre><span class="dim">model</span>   <span class="k">Claude Code</span> · Opus · <span class="s">High effort</span>
+<span class="dim">mode</span>    <span class="b">Accept edits</span> · context <span class="ok">28%</span>
+<span class="dim">refs</span>    <span class="n">@internal/auth/pkce.go</span>  <span class="n">/soviff-orchestration</span>
+
+<span class="dim">queue</span>   1. Verify refresh token rotation on 401
+        2. Run go test -race ./internal/auth/...</pre>
+              <div class="s-out"><span class="dim">Also ready: Codex · Antigravity</span><span class="ok">Enter to queue</span></div>
+            </figure>
+          )}
+          {feature.visual === 'worktree' && (
+            <figure class="s-card">
+              <figcaption><span>New workspace · ⌘N</span><span>Smart mode</span></figcaption>
+<pre><span class="dim">project</span>  <span class="k">stormhop/soviff</span>
+<span class="dim">base</span>     main <span class="dim">(up to date)</span>
+<span class="dim">branch</span>   <span class="s">soviff/oauth-pkce-a4</span>
+<span class="dim">folder</span>   ~/Library/Application Support/Soviff/worktrees/a4
+<span class="dim">hooks</span>    <span class="ok">✓</span> soviff.yaml · <span class="ok">✓</span> .worktreeinclude (2 files)</pre>
+              <div class="s-out"><span class="dim">Sleep · Archive · Restore · Auto-cleanup</span><span class="ok">Create &amp; start chat</span></div>
+            </figure>
+          )}
+          {feature.visual === 'diff' && (
+            <figure class="s-card">
+              <figcaption><span>internal/auth/pkce.go · Inline diff</span><span class="ok">+14 -3</span></figcaption>
+              <div class="s-card-diff">
+                <span class="ctx"> 45  func VerifyChallenge(state, verifier string) error &#123;</span>
+                <span class="del">-46      if verifier == "" &#123;</span>
+                <span class="add">+46      if state == "" &#123;</span>
+                <span class="add">+47          return ErrMissingState</span>
+                <span class="add">+48      &#125;</span>
+                <span class="add">+49      if verifier == "" &#123;</span>
+                <span class="ctx"> 50          return ErrEmptyVerifier</span>
+              </div>
+              <div class="s-note-inline">
+                <span>Note on :47 — Also log the request ID on state mismatch</span>
+                <b>Send to agent →</b>
+              </div>
+              <div class="s-out"><span class="dim">Editable in Monaco · ⌘S</span><span class="ok">Stage hunk · ⌘⏎ Commit</span></div>
+            </figure>
+          )}
+          {feature.visual === 'dashboard' && (
+            <figure class="s-card">
+              <figcaption><span>Agent dashboard · 4 projects</span><span class="s-live-dot">Live</span></figcaption>
+              <ul class="s-dash-list">
+                <li><span class="s-dash-pill s-dp-ask">Waiting</span><span>Claude Code · run migration check</span><span class="s-dash-meta">Allow / Deny</span></li>
+                <li><span class="s-dash-pill s-dp-run">Working</span><span>Codex · refactor PKCE verifier</span><span class="s-dash-meta">1m 14s</span></li>
+                <li><span class="s-dash-pill s-dp-run">Working</span><span>Antigravity · add race tests</span><span class="s-dash-meta">42s</span></li>
+                <li><span class="s-dash-pill s-dp-done">Done</span><span>Claude Code · fix sidebar focus</span><span class="s-dash-meta">4m ago</span></li>
+              </ul>
+              <div class="s-out"><span class="dim">⌘F filter by project, branch or model</span><span class="w">1 needs answer</span></div>
+            </figure>
+          )}
+          {feature.visual === 'quotas' && (
+            <figure class="s-card">
+              <figcaption><span>Provider limits</span><span>Remaining · Forecast</span></figcaption>
+              <div class="s-quotas">
+                <div class="s-quota-row">
+                  <div class="s-quota-head"><b>Codex</b><span>resets in 2h 18m · 1 saved reset</span></div>
+                  <div class="s-quota-bars">
+                    <div class="s-meter"><small><span>5-hour</span><span>74%</span></small><i><i style="--w:74%;--bar:#6b9cf5"></i></i></div>
+                    <div class="s-meter"><small><span>Weekly</span><span>68%</span></small><i><i style="--w:68%;--bar:#6b9cf5"></i></i></div>
+                  </div>
+                </div>
+                <div class="s-quota-row">
+                  <div class="s-quota-head"><b>Claude Code</b><span>on pace · resets Thu 11:00</span></div>
+                  <div class="s-quota-bars">
+                    <div class="s-meter"><small><span>5-hour</span><span>82%</span></small><i><i style="--w:82%;--bar:#d97757"></i></i></div>
+                    <div class="s-meter"><small><span>Weekly</span><span>79%</span></small><i><i style="--w:79%;--bar:#d97757"></i></i></div>
+                  </div>
+                </div>
+                <div class="s-quota-row">
+                  <div class="s-quota-head"><b>Antigravity</b><span>healthy · profile synced</span></div>
+                  <div class="s-quota-bars">
+                    <div class="s-meter"><small><span>5-hour</span><span>91%</span></small><i><i style="--w:91%;--bar:#a78bfa"></i></i></div>
+                    <div class="s-meter"><small><span>Weekly</span><span>88%</span></small><i><i style="--w:88%;--bar:#a78bfa"></i></i></div>
+                  </div>
+                </div>
+              </div>
+              <div class="s-out"><span class="dim">Header summary or pinned status bar</span><span class="ok">Switch Remaining / Used</span></div>
+            </figure>
+          )}
+          {feature.visual === 'reviews' && (
+            <figure class="s-card">
+              <figcaption><span>Tasks · PRs, MRs &amp; Jira</span><span>Keychain auth</span></figcaption>
+<pre><span class="ok">PR #184</span>  OAuth PKCE local login    <span class="ok">✓ 6/6</span>
+  <span class="dim">↳ workspace:</span> <span class="k">soviff/oauth-pkce-a4</span>
+  <span class="dim">↳ 2 threads · jump to pkce.go:48</span>
+
+<span class="s">SOV-412</span>  Sprint 14 · In Review · <span class="b">Codex</span>
+  <span class="dim">↳ drag column · edit fields inline</span></pre>
+              <div class="s-out"><span class="dim">GitHub · GitLab · Jira boards</span><span class="ok">Open linked worktree</span></div>
+            </figure>
+          )}
+          {feature.visual === 'runtime' && (
+            <figure class="s-card">
+              <figcaption><span>Terminal daemon &amp; Localhost</span><span class="s-live-dot">http://127.0.0.1:5173</span></figcaption>
+<pre><span class="dim">pty-daemon</span>  <span class="ok">●</span> vite dev (pid 4812) · survives window close
+<span class="dim">ports</span>       5173 web · 7421 preview API
+
+<span class="dim">Design Mode</span> picked <span class="s">&lt;button.composer-send&gt;</span>
+  <span class="dim">↳</span> attached selector + styles to active chat draft</pre>
+              <div class="s-out"><span class="dim">Monaco · Markdown · CSV · PDF · Mermaid</span><span class="ok">Up to 6 split panes</span></div>
+            </figure>
+          )}
+        </div>
+      </article>
+    ))}
+  </section>
+
+  <section class="s-also" aria-labelledby="also-title">
+    <h2 class="s-label" id="also-title">Also in there, no screenshot needed</h2>
+    <div class="s-also-grid">
+      {also.map(item => (
+        <div>
+          <h3>{item.link ? <a href={href(item.link)}>{item.title}</a> : item.title}</h3>
+          <p><Rich text={item.text} terms={terms} /></p>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <section class="s-parts" id="parts" aria-labelledby="parts-title">
+    <p class="s-label">Under the hood</p>
+    <h2 class="s-display" id="parts-title">What’s in the box.</h2>
+    <p class="s-sub">And what is still ahead of our first public build. Every row is checkable in the repository.</p>
+    <table class="s-table">
+      <thead><tr><th>Part</th><th>Details</th><th>Status</th></tr></thead>
+      <tbody>
+        {parts.map(p => (
+          <tr>
+            <th>{p.part}</th>
+            <td><Rich text={p.details} terms={terms} /></td>
+            <td><span class={`s-status s-s-${p.tone}`}>{p.status}</span></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="s-faq" id="faq" aria-labelledby="faq-title">
+    <p class="s-label">FAQ</p>
+    <h2 class="s-display" id="faq-title">Fair questions.</h2>
+    <p class="s-sub">Short answers. All of them true.</p>
+    <div class="s-faq-list">
+      {faq.map(item => (
+        <details>
+          <summary>{item.q}</summary>
+          <p><Rich text={item.a} terms={terms} />{item.link && <> <a href={href(item.link)}>Read more</a></>}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+
+  <EndCta />
+
+  <Fragment slot="scripts">
+    <script define:vars={{ workflows }}>
+      (() => {
+        const root = document.querySelector('[data-crew-demo]');
+        if (!root) return;
+        const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const tabs = [...root.querySelectorAll('[data-crew-pick]')];
+        const q = name => root.querySelector(`[data-crew-${name}]`);
+        const msgs = q('msgs');
+        const send = q('send');
+        const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        let current = 0;
+        let timers = [];
+        let count = 0;
+        let started = false;
+        let clock = 0;
+
+        const stamp = () => {
+          clock += 180 + Math.floor(Math.random() * 420);
+          const t = new Date(Date.UTC(2026, 11, 13, 14, 18, 0) + clock);
+          return t.toISOString().slice(11, 19);
+        };
+        const glyph = kind => (kind === 'ok' ? '✓' : kind === 'ask' ? '?' : '●');
+        const push = ([kind, label, body, meta]) => {
+          const li = document.createElement('li');
+          li.className = `s-win-msg s-m-${kind}`;
+          li.innerHTML = `<span class="s-win-dir" aria-hidden="true">${glyph(kind)}</span><span class="s-win-time">${stamp()}</span><span class="s-win-label">${esc(label)}</span><code>${esc(body)}</code>${meta ? `<span class="s-win-meta">${esc(meta)}</span>` : ''}`;
+          msgs.appendChild(li);
+          while (msgs.children.length > 6) msgs.firstElementChild.remove();
+          count += 1;
+          q('count').textContent = count;
+        };
+        const play = (list, gap) => list.forEach((m, i) => {
+          if (still) { push(m); return; }
+          timers.push(setTimeout(() => push(m), gap * (i + 1)));
+        });
+        const clear = () => { timers.forEach(clearTimeout); timers = []; };
+        const pick = (index, focus) => {
+          clear();
+          current = index;
+          const item = workflows[index];
+          tabs.forEach((tab, i) => {
+            tab.setAttribute('aria-selected', String(i === index));
+            tab.tabIndex = i === index ? 0 : -1;
+          });
+          if (focus) tabs[index].focus();
+          const tag = q('tag');
+          tag.textContent = item.label;
+          tag.className = `p-${item.tag}`;
+          q('target').textContent = item.target;
+          q('conf').innerHTML = item.conf.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+          send.textContent = item.action;
+          q('hint').textContent = item.hint;
+          q('status').textContent = item.status;
+          msgs.innerHTML = '';
+          count = 0;
+          q('count').textContent = '0';
+          play(item.stream, 550);
+        };
+        send.addEventListener('click', () => {
+          const item = workflows[current];
+          clear();
+          push(item.reply[0]);
+          play(item.reply.slice(1), 420);
+        });
+        tabs.forEach((tab, i) => {
+          tab.addEventListener('click', () => pick(i));
+          tab.addEventListener('keydown', event => {
+            const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+            if (!step) return;
+            event.preventDefault();
+            pick((i + step + tabs.length) % tabs.length, true);
+          });
+        });
+        const start = () => { if (!started) { started = true; pick(0); } };
+        if ('IntersectionObserver' in window) {
+          const io = new IntersectionObserver(entries => {
+            if (entries.some(e => e.isIntersecting)) { start(); io.disconnect(); }
+          }, { threshold: 0.25 });
+          io.observe(root);
+        } else {
+          start();
+        }
+      })();
+    </script>
+  </Fragment>
+</SiteLayout>

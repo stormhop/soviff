@@ -73,11 +73,10 @@ Limits, nesting depth and auto-close live in **Settings → Orchestration**.
 - Pull requests and merge requests from GitHub and GitLab with discussions, checks and per-file diffs, and Jira boards
   linked to workspaces.
 
-**Editor, terminal and browser**
+**Editor and terminal**
 
 - Monaco editor with autosave and disk-conflict handling. Markdown, CSV, PDF, Mermaid and images have their own views.
 - Terminals run in a separate daemon and survive closing the window.
-- A localhost browser with Design Mode: pick an element and add it to the chat draft.
 - Palettes for commands (⌘K), anything (⌘J) and files (⌘P), tabs with up to six split panes.
 
 ---

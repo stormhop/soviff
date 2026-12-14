@@ -1,0 +1,59 @@
+---
+import SiteLayout from '../components/SiteLayout.astro';
+import Scene from '../components/Scene.astro';
+
+const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
+const href = (path: string) => `${base}${path.replace(/^\//, '')}`;
+
+const title = 'Page not found — Soviff';
+const description = 'This page does not exist. The Soviff docs, build instructions and home page are one click away.';
+const places = [
+  { label: 'Home', path: '' },
+  { label: 'Build from source', path: 'download/' },
+  { label: 'Docs', path: 'docs/' },
+  { label: 'Agent crews guide', path: 'docs/guides/orchestration/' },
+  { label: 'Changelog', path: 'changelog/' },
+  { label: 'Privacy', path: 'privacy/' },
+];
+---
+
+<SiteLayout title={title} description={description} noindex>
+  <section class="s-hero" data-hero data-owl-home="0.52 0.16" data-replies="worktree not found · 404|branch pruned · try main|owl checked · still 404|try the docs · 200 OK" aria-labelledby="hero-title">
+    <Scene variant="night" owl />
+    <div class="s-hero-copy s-miss">
+      <div>
+        <p class="s-label s-label-hero">worktree <span data-path>/this-page</span> → 404</p>
+        <h1 id="hero-title"><span>Pruned</span><span>branch.</span></h1>
+        <p class="s-lead">This path isn’t checked out here. Everything else is still waiting in the main workspace.</p>
+        <div class="s-cta">
+          <a class="s-btn s-btn-solid" href={base}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5h-5v5H5a1 1 0 0 1-1-1z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+            <b>Back home</b>
+            <span class="s-tag">main</span>
+          </a>
+          <a class="s-source" href={href('docs/')}>Browse the docs</a>
+        </div>
+      </div>
+      <figure class="s-card" aria-label="Available Soviff pages">
+        <figcaption><span>soviff · jump palette (⌘J)</span><span class="err">404</span></figcaption>
+        <ul class="s-places">
+          {places.map(place => (
+            <li><b>→</b><a href={href(place.path)}>{place.label}</a></li>
+          ))}
+        </ul>
+        <div class="s-out"><span class="dim">Path not found: <span data-path>/this-page</span></span><span class="ok">6 routes available</span></div>
+      </figure>
+    </div>
+  </section>
+
+  <Fragment slot="scripts">
+    <script is:inline>
+      (() => {
+        let path = location.pathname;
+        try { path = decodeURIComponent(path); } catch {}
+        path = path.slice(0, 60) || '/';
+        document.querySelectorAll('[data-path]').forEach(node => { node.textContent = path; });
+      })();
+    </script>
+  </Fragment>
+</SiteLayout>

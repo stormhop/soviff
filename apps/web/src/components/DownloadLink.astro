@@ -1,0 +1,40 @@
+---
+import type { HTMLAttributes } from 'astro/types';
+
+type Props = HTMLAttributes<'a'>;
+const { class: className, ...attributes } = Astro.props;
+---
+
+<a class:list={['download-link', className]} {...attributes}><slot>Get Soviff</slot></a>
+
+<style>
+  .download-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.7rem 1rem;
+    border-radius: 6px;
+    background: var(--download-background, #1e1b18);
+    color: var(--download-color, #fbfaf8);
+    font-family: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.55;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: opacity 0.15s ease;
+  }
+  :global(:root[data-theme='dark']) .download-link {
+    background: var(--download-background, #ece8e1);
+    color: var(--download-color, #141311);
+  }
+  .download-link:hover {
+    opacity: 0.88;
+  }
+  .download-link:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+  }
+</style>

@@ -1,7 +1,36 @@
-.PHONY: dev types frontend package-dev build build-frontend test test-race run preview clean
+.PHONY: help dev types frontend package-dev build build-frontend test test-race run preview clean smoke-vite-dev \
+        install web-install web-dev web-build web-preview web-check web-scenes web-assets web-clean
 
 DESKTOP_DIR := apps/desktop
+WEB_DIR := apps/web
 APP_BUNDLE := $(DESKTOP_DIR)/build/bin/Soviff.app
+WEB_PORT ?= 4321
+
+help:
+	@printf '%s\n' 'Desktop targets:'
+	@printf '  %-24s %s\n' 'make dev' 'Run Soviff Dev.app with Vite hot reload and Go rebuilds'
+	@printf '  %-24s %s\n' 'make frontend' 'Generate TS types and run desktop Vite dev server'
+	@printf '  %-24s %s\n' 'make types' 'Generate TypeScript types from Go models via tygo'
+	@printf '  %-24s %s\n' 'make build' 'Build production Soviff.app signed ad hoc'
+	@printf '  %-24s %s\n' 'make run' 'Open built Soviff.app'
+	@printf '  %-24s %s\n' 'make preview' 'Run API without Wails on http://127.0.0.1:7421'
+	@printf '  %-24s %s\n' 'make test' 'Run Go race tests, style checks, Vitest, tsc and Vite build'
+	@printf '  %-24s %s\n' 'make test-race' 'Run Go tests with the race detector'
+	@printf '  %-24s %s\n' 'make clean' 'Remove desktop build artifacts'
+	@printf '%s\n' ''
+	@printf '%s\n' 'Web (soviff.dev landing & docs) targets:'
+	@printf '  %-24s %s\n' 'make web-install' 'Install npm dependencies for apps/web'
+	@printf '  %-24s %s\n' 'make web-dev' 'Start Astro dev server on http://localhost:$(WEB_PORT)'
+	@printf '  %-24s %s\n' 'make web-build' 'Type-check and build static site into apps/web/dist/'
+	@printf '  %-24s %s\n' 'make web-preview' 'Preview the built production site locally'
+	@printf '  %-24s %s\n' 'make web-check' 'Run astro check on apps/web'
+	@printf '  %-24s %s\n' 'make web-scenes' 'Regenerate painterly hero/CTA WebP scenes'
+	@printf '  %-24s %s\n' 'make web-assets' 'Regenerate favicon, logo and OG image from icon.svg'
+	@printf '  %-24s %s\n' 'make web-clean' 'Remove apps/web/dist and apps/web/.astro'
+	@printf '  %-24s %s\n' 'make install' 'Install dependencies for desktop frontend and apps/web'
+
+install: web-install
+	cd $(DESKTOP_DIR)/frontend && npm ci --no-audit --no-fund
 
 dev:
 	sh scripts/dev.sh
@@ -44,6 +73,29 @@ clean:
 	       $(DESKTOP_DIR)/frontend/dist/assets \
 	       $(DESKTOP_DIR)/frontend/dist/index.html
 
-.PHONY: smoke-vite-dev
 smoke-vite-dev:
 	node tests/vite-dev-smoke.cjs
+
+web-install:
+	npm install --no-audit --no-fund
+
+web-dev:
+	npm --workspace @soviff/web run dev -- --port $(WEB_PORT)
+
+web-build:
+	npm run web:build
+
+web-preview:
+	npm --workspace @soviff/web run preview -- --port $(WEB_PORT)
+
+web-check:
+	npm run web:check
+
+web-scenes:
+	npm run web:scenes
+
+web-assets:
+	npm run web:assets
+
+web-clean:
+	rm -rf $(WEB_DIR)/dist $(WEB_DIR)/.astro

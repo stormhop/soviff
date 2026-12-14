@@ -1,0 +1,61 @@
+---
+title: Build Soviff from source
+description: Prerequisites and build commands for running Soviff on macOS 15+.
+tableOfContents: false
+lastUpdated: false
+head:
+  - tag: title
+    content: Get Soviff — Build from source on macOS 15+
+---
+
+Soviff is in active development ahead of its first public release, so there is no prebuilt DMG installer yet. You can run it locally in minutes from source.
+
+## Requirements
+
+- **macOS 15 Sequoia** or later
+- **Go 1.26.11+** (pinned by `toolchain` in `go.work`)
+- **Node.js 22.12+**
+- **Xcode Command Line Tools** (`git`, `codesign`)
+- At least one local agent CLI: [Codex](https://github.com/openai/codex), [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or Antigravity (`agy`), or let Soviff install its own managed copy from **Settings → Providers**
+- Optional: `gh`, `glab` for GitHub and GitLab integration, `rg` for fast content search
+
+## Development mode
+
+Run Soviff with Vite hot reload and background Go rebuilds (changes to Go code apply when you quit the dev app with `⌘Q`):
+
+```bash
+git clone https://github.com/stormhop/soviff
+cd soviff
+cd apps/desktop/frontend && npm ci && cd ../../..
+make dev
+```
+
+Use `PORT=5177 make dev` to pick a different frontend port.
+
+## Production app bundle
+
+Build an ad hoc signed `Soviff.app` bundle and launch it:
+
+```bash
+make build
+make run
+```
+
+The built application lives at `apps/desktop/build/bin/Soviff.app`.
+
+## Verify your checkout
+
+Run Go tests with the race detector, CSS checks, Vitest, TypeScript checks and the production Vite build:
+
+```bash
+make test
+```
+
+## Browser preview
+
+Run the Soviff API without Wails on `http://127.0.0.1:7421` (with optional demo projects):
+
+```bash
+make preview
+cd apps/desktop && go run ./cmd/preview -fixture demo
+```

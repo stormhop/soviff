@@ -1,0 +1,14 @@
+---
+interface Props {
+  command?: string;
+  tag?: string;
+}
+
+const { command = 'git clone https://github.com/stormhop/soviff', tag = 'Copy' } = Astro.props;
+---
+
+<button type="button" class="s-btn s-btn-glass" data-copy={command} aria-label={`Copy ${command}`}>
+  <span class="s-dollar" aria-hidden="true">$</span>
+  <code>{command}</code>
+  <span class="s-tag" data-copy-tag>{tag}</span>
+</button>
