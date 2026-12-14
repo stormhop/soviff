@@ -1,0 +1,32 @@
+---
+import Scene from '../Scene.astro';
+import DownloadButton from './DownloadButton.astro';
+import { SOFTWARE_VERSION } from '../../../site.schema.mjs';
+
+interface Props {
+  label?: string;
+  title?: string;
+  lead?: string;
+}
+
+const {
+  label = 'Local-first · macOS 15+ · No account',
+  title = 'Stay in flow.',
+  lead = 'One native window for Codex, Claude Code, Antigravity, Git worktrees, inline diffs and pull requests.',
+} = Astro.props;
+const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
+---
+
+<section class="s-end" aria-labelledby="end-title">
+  <Scene variant="night" />
+  <div class="s-end-copy">
+    <p class="s-label">{label}</p>
+    <h2 class="s-display" id="end-title">{title}</h2>
+    <p class="s-lead">{lead}</p>
+    <div class="s-cta">
+      <DownloadButton label={`Build v${SOFTWARE_VERSION}`} tag="From source" />
+      <a class="s-source" href={`${base}changelog/`}>Read the changelog</a>
+    </div>
+    <p class="s-req">macOS 15 Sequoia+ · Go 1.26.11+ · Node.js 22.12+ · Codex, Claude Code or Antigravity</p>
+  </div>
+</section>

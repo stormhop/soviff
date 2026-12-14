@@ -1,0 +1,95 @@
+---
+import '@fontsource/anton';
+import { Icon } from '@astrojs/starlight/components';
+import Scene from './Scene.astro';
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const { title, description } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+
+<div class="soviff-docs-hero not-content">
+  <Scene variant="dusk" eager />
+  <div class="soviff-docs-hero-copy">
+    <h1 id="_top">{title}</h1>
+    {description && <p class="soviff-docs-hero-lead">{description}</p>}
+    <div class="soviff-docs-hero-actions">
+      <a class="primary" href={`${base}/docs/getting-started/installation/`}>
+        Build from source <Icon name="right-arrow" size="1rem" />
+      </a>
+      <a href={`${base}/docs/guides/orchestration/`}>Agent crews guide</a>
+    </div>
+  </div>
+</div>
+
+<style>
+  .soviff-docs-hero {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+    min-height: 16.5rem;
+    border-radius: 18px;
+    color: #f7f3ea;
+  }
+  .soviff-docs-hero::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(90deg, rgba(16, 26, 24, 0.88), rgba(20, 32, 29, 0.58) 50%, rgba(20, 32, 29, 0.08) 86%);
+  }
+  .soviff-docs-hero-copy {
+    position: relative;
+    padding: clamp(1.25rem, 4vw, 2.75rem);
+  }
+  h1 {
+    margin: 0;
+    font-family: 'Anton', Impact, sans-serif;
+    font-weight: 400;
+    font-size: clamp(2.4rem, 1.35rem + 3.2vw, 4.4rem);
+    line-height: 1;
+    letter-spacing: 0.005em;
+    text-transform: uppercase;
+    color: #f7f3ea;
+    text-shadow: 0 4px 30px rgba(10, 18, 16, 0.35);
+  }
+  .soviff-docs-hero-lead {
+    max-width: 34rem;
+    margin: 0.85rem 0 0;
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    text-shadow: 0 1px 2px rgba(10, 18, 16, 0.55), 0 2px 18px rgba(10, 18, 16, 0.5);
+  }
+  .soviff-docs-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    margin-top: 1.35rem;
+  }
+  .soviff-docs-hero-actions a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.5rem 0.9rem;
+    border: 1px solid rgba(247, 243, 234, 0.4);
+    border-radius: 7px;
+    background: rgba(16, 26, 24, 0.55);
+    color: #fff;
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .soviff-docs-hero-actions a:hover {
+    border-color: #fff;
+  }
+  .soviff-docs-hero-actions .primary {
+    background: #f7f3ea;
+    color: #181614;
+  }
+</style>

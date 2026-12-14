@@ -1,0 +1,24 @@
+{
+  "name": "soviff-monorepo",
+  "private": true,
+  "workspaces": [
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "frontend:dev": "npm --prefix apps/desktop/frontend run dev",
+    "frontend:build": "npm --prefix apps/desktop/frontend run build",
+    "frontend:test": "npm --prefix apps/desktop/frontend run test",
+    "desktop:dev": "make dev",
+    "desktop:build": "make build",
+    "backend:test": "make test-race",
+    "web:dev": "npm --workspace @soviff/web run dev",
+    "web:build": "npm --workspace @soviff/web run build",
+    "web:preview": "npm --workspace @soviff/web run preview",
+    "web:check": "npm --workspace @soviff/web run check",
+    "web:scenes": "node scripts/gen-scenes.mjs",
+    "web:assets": "node scripts/gen-web-assets.mjs"
+  }
+}

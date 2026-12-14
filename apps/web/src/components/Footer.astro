@@ -1,0 +1,88 @@
+---
+import '@fontsource/anton';
+import Default from '@astrojs/starlight/components/Footer.astro';
+import { DOCS_HOME } from '../../docs.sidebar.mjs';
+import { GITHUB_SOURCE } from '../../site.constants.mjs';
+
+const path = `/${Astro.locals.starlightRoute.id}/`;
+const docsHome = path === DOCS_HOME;
+const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
+const columns = [
+  { title: 'Soviff', links: [['Home', base], ['Build from source', `${base}download/`], ['Changelog', `${base}changelog/`], ['Privacy', `${base}privacy/`]] },
+  { title: 'Guides', links: [['Orchestration', `${base}docs/guides/orchestration/`], ['Providers & quotas', `${base}docs/guides/providers/`], ['Git worktrees', `${base}docs/guides/workspaces/`], ['Diffs & PR review', `${base}docs/guides/git-and-review/`]] },
+  { title: 'Reference', links: [['Installation', `${base}docs/getting-started/installation/`], ['soviff.yaml', `${base}docs/reference/soviff-yaml/`], ['Keyboard shortcuts', `${base}docs/reference/keyboard-shortcuts/`]] },
+  { title: 'Stormhop', links: [['GitHub', GITHUB_SOURCE], ['Issues', `${GITHUB_SOURCE}/issues`], ['Kurlo', 'https://kurlo.dev']] },
+];
+---
+
+{!docsHome && <Default><slot /></Default>}
+
+<div class:list={['soviff-site-footer', 'not-content', { 'docs-home-footer': docsHome }]}>
+  <p class="soviff-site-footer-line">Stay in one window.</p>
+  <div class="soviff-site-footer-cols">
+    {columns.map(column => (
+      <nav aria-label={column.title}>
+        <b>{column.title}</b>
+        {column.links.map(([label, href]) => <a href={href}>{label}</a>)}
+      </nav>
+    ))}
+  </div>
+  <span class="soviff-site-footer-legal">© 2026 Soviff · Local-first agentic IDE by stormhop · No account, no cloud</span>
+</div>
+
+<style>
+  .soviff-site-footer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+    margin-top: 3.5rem;
+    padding: clamp(1.5rem, 4vw, 2.25rem);
+    border-radius: 14px;
+    background: #0d1211;
+    color: #aba69b;
+    font-size: var(--sl-text-sm);
+  }
+  .soviff-site-footer.docs-home-footer {
+    margin-top: 1.5rem;
+  }
+  .soviff-site-footer-line {
+    margin: 0;
+    font-family: 'Anton', Impact, sans-serif;
+    font-size: clamp(1.9rem, 1.2rem + 2.4vw, 2.8rem);
+    line-height: 0.95;
+    text-transform: uppercase;
+    color: #f7f3ea;
+  }
+  .soviff-site-footer-cols {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+    gap: 1.5rem;
+  }
+  .soviff-site-footer nav {
+    display: grid;
+    align-content: start;
+    gap: 0.45rem;
+  }
+  .soviff-site-footer b {
+    margin-bottom: 0.2rem;
+    font-family: var(--sl-font-mono);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: #7c776c;
+  }
+  .soviff-site-footer a {
+    color: #aba69b;
+    text-decoration: none;
+  }
+  .soviff-site-footer a:hover {
+    color: #f7f3ea;
+  }
+  .soviff-site-footer-legal {
+    padding-top: 1.25rem;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 0.8125rem;
+    color: #7c776c;
+  }
+</style>
