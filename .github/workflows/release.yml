@@ -1,0 +1,371 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  GO_MODULE: github.com/stormhop/soviff/apps/desktop/internal/api
+  UPDATE_REPOSITORY: stormhop/soviff
+  UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+
+jobs:
+  build:
+    name: Build ${{ matrix.artifact }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: darwin/universal
+            artifact: macos
+          - os: windows-latest
+            platform: windows/amd64
+            artifact: windows
+            arch: amd64
+          - os: windows-11-arm
+            platform: windows/arm64
+            artifact: windows-arm64
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/desktop/go.mod
+          cache-dependency-path: apps/desktop/go.sum
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/desktop/frontend/package-lock.json
+
+      - name: Install and build frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+        working-directory: apps/desktop/frontend
+
+      - name: Install NSIS
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install nsis --yes --no-progress
+          Add-Content -Path $env:GITHUB_PATH -Value "C:\Program Files (x86)\NSIS"
+
+      - name: Set version
+        shell: bash
+        run: |
+          export VERSION="${GITHUB_REF_NAME#v}"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Require update signing public key
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${UPDATE_PUBLIC_KEY:-}" ]; then
+            echo "::error::Repository variable UPDATE_PUBLIC_KEY is required for release builds."
+            exit 1
+          fi
+
+      - name: Build macOS universal app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          LDFLAGS="-s -w -extldflags=-mmacosx-version-min=15.0 -X ${GO_MODULE}.appVersion=${VERSION} -X ${GO_MODULE}.githubRepo=${UPDATE_REPOSITORY} -X ${GO_MODULE}.updatePublicKey=${UPDATE_PUBLIC_KEY}"
+          mkdir -p build/bin/Soviff.app/Contents/MacOS build/bin/Soviff.app/Contents/Resources build/universal
+
+          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=arm64 go build -tags production -trimpath -ldflags="$LDFLAGS" -o build/universal/soviff-desktop-arm64 .
+          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=amd64 go build -tags production -trimpath -ldflags="$LDFLAGS" -o build/universal/soviff-desktop-amd64 .
+          lipo -create -output build/bin/Soviff.app/Contents/MacOS/soviff-desktop build/universal/soviff-desktop-arm64 build/universal/soviff-desktop-amd64
+
+          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=arm64 go build -tags production -trimpath -ldflags="$LDFLAGS" -o build/universal/soviff-arm64 ./cmd/soviff
+          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=amd64 go build -tags production -trimpath -ldflags="$LDFLAGS" -o build/universal/soviff-amd64 ./cmd/soviff
+          lipo -create -output build/bin/Soviff.app/Contents/MacOS/soviff build/universal/soviff-arm64 build/universal/soviff-amd64
+
+          cp packaging/Info.plist build/bin/Soviff.app/Contents/Info.plist
+          plutil -replace CFBundleShortVersionString -string "${VERSION}" build/bin/Soviff.app/Contents/Info.plist
+          plutil -replace CFBundleVersion -string "${VERSION}" build/bin/Soviff.app/Contents/Info.plist
+          cp packaging/icon.icns build/bin/Soviff.app/Contents/Resources/icon.icns
+          codesign --force --deep --sign - build/bin/Soviff.app
+        working-directory: apps/desktop
+
+      - name: Build Windows binaries and installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          UPDATE_REPOSITORY: ${{ env.UPDATE_REPOSITORY }}
+          UPDATE_PUBLIC_KEY: ${{ env.UPDATE_PUBLIC_KEY }}
+        run: |
+          New-Item -ItemType Directory -Force build\bin | Out-Null
+          $env:CGO_ENABLED = "0"
+          $env:GOOS = "windows"
+          $env:GOARCH = "${{ matrix.arch }}"
+          $ldflags = "-s -w -H=windowsgui -X $($env:GO_MODULE).appVersion=$($env:VERSION) -X $($env:GO_MODULE).githubRepo=$($env:UPDATE_REPOSITORY) -X $($env:GO_MODULE).updatePublicKey=$($env:UPDATE_PUBLIC_KEY)"
+          go build -tags production -trimpath -ldflags $ldflags -o build\bin\soviff-desktop.exe .
+          if ($LASTEXITCODE -ne 0) { throw "go build soviff-desktop.exe failed" }
+          go build -tags production -trimpath -ldflags "-s -w" -o build\bin\soviff.exe .\cmd\soviff
+          if ($LASTEXITCODE -ne 0) { throw "go build soviff.exe failed" }
+
+          makensis /DPRODUCT_VERSION="$env:VERSION" /DARCH="${{ matrix.arch }}" packaging\windows\installer\project.nsi
+          if ($LASTEXITCODE -ne 0) { throw "makensis failed" }
+        working-directory: apps/desktop
+
+      - name: Build Windows MSIX
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          MSIX_CERTIFICATE_BASE64: ${{ secrets.MSIX_CERTIFICATE_BASE64 }}
+          MSIX_CERTIFICATE_PASSWORD: ${{ secrets.MSIX_CERTIFICATE_PASSWORD }}
+        run: |
+          $certificatePath = ""
+          if (-not [string]::IsNullOrWhiteSpace($env:MSIX_CERTIFICATE_BASE64)) {
+            $certificatePath = Join-Path $env:RUNNER_TEMP "soviff-msix.pfx"
+            [System.IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:MSIX_CERTIFICATE_BASE64))
+          }
+
+          ./packaging/windows/package-msix.ps1 `
+            -Version "$env:VERSION" `
+            -Architecture "${{ matrix.arch }}" `
+            -OutputPath "build/bin/soviff-$env:VERSION-windows-${{ matrix.arch }}.msix" `
+            -CertificatePath "$certificatePath" `
+            -CertificatePassword "$env:MSIX_CERTIFICATE_PASSWORD"
+        working-directory: apps/desktop
+
+      - name: Package macOS raw binary and bundle zip
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p release
+          cp apps/desktop/build/bin/Soviff.app/Contents/MacOS/soviff-desktop release/soviff-darwin-universal
+          (cd apps/desktop/build/bin && ditto -c -k --keepParent Soviff.app "$GITHUB_WORKSPACE/release/soviff-darwin-universal.app.zip")
+
+      - name: Package macOS DMG
+        if: runner.os == 'macOS'
+        run: |
+          brew install create-dmg
+          mkdir -p release
+          apps/desktop/packaging/darwin/make-dmg.sh \
+            apps/desktop/build/bin/Soviff.app \
+            "release/soviff-${VERSION}-darwin-universal.dmg" \
+            "Soviff ${VERSION}"
+
+      - name: Package Windows artifacts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Write-Host "Build output:"; Get-ChildItem apps\desktop\build\bin\ -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force release | Out-Null
+          $installer = Get-ChildItem apps\desktop\build\bin\*installer.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $installer) { throw "NSIS installer not found in build\bin" }
+          Copy-Item $installer.FullName "release\soviff-$env:VERSION-windows-${{ matrix.arch }}-installer.exe"
+
+          $msix = Get-ChildItem apps\desktop\build\bin\*.msix -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $msix) { throw "MSIX package not found in build\bin" }
+          Copy-Item $msix.FullName "release\soviff-$env:VERSION-windows-${{ matrix.arch }}.msix"
+
+          $raw = "apps\desktop\build\bin\soviff-desktop.exe"
+          if (-not (Test-Path -LiteralPath $raw)) { throw "Raw Windows binary not found in build\bin" }
+          Copy-Item $raw "release\soviff-$env:VERSION-windows-${{ matrix.arch }}-portable.exe"
+
+      - name: Smoke test the macOS binary
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(release/soviff-darwin-universal --version)"
+          echo "$output"
+          case "$output" in
+            *"$VERSION"*) ;;
+            *) echo "::error::built binary reports '$output', expected version $VERSION"; exit 1 ;;
+          esac
+          bundle_dir="$(mktemp -d)"
+          ditto -x -k release/soviff-darwin-universal.app.zip "$bundle_dir"
+          bundle_version="$(plutil -extract CFBundleShortVersionString raw -o - "$bundle_dir/Soviff.app/Contents/Info.plist")"
+          if [ "$bundle_version" != "$VERSION" ]; then
+            echo "::error::the app bundle reports version '$bundle_version', expected $VERSION"
+            exit 1
+          fi
+          test -f "$bundle_dir/Soviff.app/Contents/Resources/icon.icns"
+          test -x "$bundle_dir/Soviff.app/Contents/MacOS/soviff-desktop"
+          test -x "$bundle_dir/Soviff.app/Contents/MacOS/soviff"
+
+      - name: Smoke test the Windows binary
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "soviff-version.txt"
+          $process = Start-Process -FilePath "release\soviff-$env:VERSION-windows-${{ matrix.arch }}-portable.exe" `
+            -ArgumentList "--version" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out
+          if ($process.ExitCode -ne 0) {
+            throw "built binary exited with $($process.ExitCode)"
+          }
+          $output = (Get-Content $out -Raw).Trim()
+          Write-Host $output
+          if ($output -notlike "*$env:VERSION*") {
+            throw "built binary reports '$output', expected version $env:VERSION"
+          }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: soviff-${{ matrix.artifact }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Write release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          : > release-notes.md
+          git fetch --force origin "refs/tags/${{ github.ref_name }}:refs/tags/${{ github.ref_name }}"
+          TYPE=$(git for-each-ref --format='%(objecttype)' "refs/tags/${{ github.ref_name }}")
+          if [ "$TYPE" = "tag" ]; then
+            git for-each-ref --format='%(contents)' "refs/tags/${{ github.ref_name }}" \
+              | sed '/^-----BEGIN PGP SIGNATURE-----$/,/^-----END PGP SIGNATURE-----$/d' \
+              | awk 'NF { last=NR } { line[NR]=$0 } END { for (i=1; i<=last; i++) print line[i] }' \
+              > release-notes.md
+          fi
+          if [ ! -s release-notes.md ]; then
+            printf '%s\n' 'Bug fixes and improvements' > release-notes.md
+          fi
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Sign update artifacts
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${UPDATE_PUBLIC_KEY:-}" ]; then
+            echo "::error::Repository variable UPDATE_PUBLIC_KEY is required for signed updates."
+            exit 1
+          fi
+          if [ -z "${UPDATE_SIGNING_KEY:-}" ]; then
+            echo "::error::UPDATE_SIGNING_KEY secret is required for signed updates."
+            exit 1
+          fi
+          sudo apt-get update
+          sudo apt-get install -y minisign
+          key_file="$(mktemp)"
+          printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key_file"
+          trap 'rm -f "$key_file"' EXIT
+          for asset in release/soviff-darwin-universal release/soviff-darwin-universal.app.zip "release/soviff-${GITHUB_REF_NAME#v}-windows-amd64-portable.exe" "release/soviff-${GITHUB_REF_NAME#v}-windows-arm64-portable.exe"; do
+            if [ ! -f "$asset" ]; then
+              echo "::error::missing asset for signing: $asset"
+              exit 1
+            fi
+
+            minisign -S -W -s "$key_file" -t "soviff $GITHUB_REF_NAME $(basename "$asset")" -m "$asset"
+            test -f "${asset}.minisig"
+          done
+
+      - name: Generate update manifest
+        env:
+          UPDATE_REPOSITORY: ${{ env.UPDATE_REPOSITORY }}
+          UPDATE_PUBLIC_KEY: ${{ env.UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          args=(
+            --release-dir release
+            --tag "$GITHUB_REF_NAME"
+            --repo "$UPDATE_REPOSITORY"
+            --notes-file release-notes.md
+            --platforms darwin-universal,darwin-universal-app,windows-amd64,windows-arm64
+            --require-signature
+          )
+          python3 scripts/make-latest-json.py "${args[@]}"
+
+      - name: Generate checksums
+        run: |
+          cd release
+          sha256sum * > SHA256SUMS.txt
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPDATE_REPOSITORY: ${{ env.UPDATE_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          channel=(--prerelease=false --latest=true)
+          case "${GITHUB_REF_NAME}" in *-*) channel=(--prerelease --latest=false) ;; esac
+          if gh release view "${GITHUB_REF_NAME}" --repo "${UPDATE_REPOSITORY}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" release/* --repo "${UPDATE_REPOSITORY}" --clobber
+            gh release edit "${GITHUB_REF_NAME}" --repo "${UPDATE_REPOSITORY}" --title "${GITHUB_REF_NAME}" --notes-file release-notes.md "${channel[@]}"
+          else
+            gh release create "${GITHUB_REF_NAME}" release/* --repo "${UPDATE_REPOSITORY}" --title "${GITHUB_REF_NAME}" --notes-file release-notes.md "${channel[@]}"
+          fi
+
+  homebrew:
+    name: Update Homebrew cask
+    needs: publish
+    runs-on: ubuntu-24.04
+    if: ${{ vars.HOMEBREW_TAP_REPOSITORY != '' && !contains(github.ref_name, '-') }}
+
+    steps:
+      - name: Checkout tap
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ vars.HOMEBREW_TAP_REPOSITORY }}
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: tap
+
+      - name: Update cask
+        env:
+          UPDATE_REPOSITORY: ${{ env.UPDATE_REPOSITORY }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          URL="https://github.com/${UPDATE_REPOSITORY}/releases/download/v${VERSION}/soviff-${VERSION}-darwin-universal.dmg"
+          SHA="$(curl -fsSL "$URL" | shasum -a 256 | awk '{print $1}')"
+          mkdir -p tap/Casks
+          cat > tap/Casks/soviff.rb << RUBY
+          cask "soviff" do
+            version "$VERSION"
+            sha256 "$SHA"
+
+            url "$URL"
+            name "Soviff"
+            desc "Local Git diff, review and coding agent workspace"
+            homepage "https://github.com/stormhop/soviff"
+
+            app "Soviff.app"
+          end
+          RUBY
+
+      - name: Commit and push tap
+        run: |
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/soviff.rb
+          git commit -m "Update Soviff to ${GITHUB_REF_NAME}" || exit 0
+          git push
