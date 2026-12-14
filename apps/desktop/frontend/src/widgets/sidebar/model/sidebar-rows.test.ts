@@ -202,13 +202,13 @@ describe("open sessions sidebar", () => {
     archive: new Set(["stale"]),
   };
 
-  function sessions(filters = {}, collapsed = false, branches = true, pending = false) {
+  function sessions(filters = {}, collapsed: boolean | "agents" = false, branches = true, pending = false) {
     return buildSidebarRows(
       [project, other],
       [...catalog, workspace("other", { projectId: "b" })],
       threads,
       { ...defaultFilters, ...filters },
-      { a: collapsed, "children:first": true },
+      { a: collapsed === true, "agents:a": collapsed === "agents", "children:first": true },
       open,
       undefined,
       { pinned: new Set(["b"]), permissions: pending ? new Map([["other", true]]) : new Map(), branches },
@@ -224,14 +224,40 @@ describe("open sessions sidebar", () => {
     expect(rows[6]).toMatchObject({ branch: "needle" });
     expect(sessions({}, false, false)[6]).toMatchObject({ branch: "" });
   });
+  it("keeps the workspace emoji on each session without repeating it in the branch fallback", () => {
+    const rows = buildSidebarRows(
+      [project],
+      [workspace("primary", { isMain: true, displayName: "👩‍💻 Atlas" }), workspace("last", { displayName: ":rocket: Retry" })],
+      threads, defaultFilters, {}, open, undefined,
+      { pinned: new Set(), permissions: new Map(), branches: true },
+    );
+    expect(rows.filter((row) => row.type === "session")).toMatchObject([
+      { key: "chat:older", emoji: "👩‍💻", branch: "" },
+      { key: "chat:newer", emoji: "👩‍💻", branch: "" },
+      { key: "chat:retry", emoji: "🚀", branch: "Retry" },
+    ]);
+  });
   it("preserves counts on collapse, includes pending approvals and can hide empty projects", () => {
     const rows = sessions({ onlyOpen: true }, true);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ key: "a", count: 6 });
+    expect(rows[0]).not.toHaveProperty("agentThreads");
     expect(sessions({ onlyOpen: true }, true, true, true).map((r) => r.key)).toEqual([
       "b", "permissions:other", "a",
     ]);
     expect(sessions({ hidden: ["sleeping", "primary"] })[1]).toMatchObject({ count: 3 });
+  });
+  it("folds just the agent list while keeping a lone session visible", () => {
+    const rows = sessions({ onlyOpen: true }, "agents");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      key: "a",
+      agentThreads: ["pinned", "older", "newer", "fork", "retry", "suspended"].map((id) => ({ id })),
+    });
+    expect(sessions({ query: "retry" }, "agents").map((row) => row.key)).toEqual(["a", "chat:retry"]);
+    expect(sessions({ sort: "agent" }, "agents")[1]).toMatchObject({
+      agentThreads: sessions({ sort: "agent" }).flatMap((row) => row.type === "session" ? [row.thread] : []),
+    });
   });
   it("searches visible sessions by title, agent, project and branch", () => {
     for (const query of ["retrY", "CLAUDE", "needle"])

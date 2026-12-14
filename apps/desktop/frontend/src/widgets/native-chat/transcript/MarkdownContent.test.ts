@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { TooltipProvider } from "../../../shared/ui/tooltip";
 import { MarkdownContent } from "./MarkdownContent";
 
 describe("MarkdownContent", () => {
@@ -26,7 +27,7 @@ describe("MarkdownContent", () => {
       "```",
     ].join("\n");
 
-    const html = renderToStaticMarkup(createElement(MarkdownContent, { text: md }));
+    const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MarkdownContent, { text: md })));
     expect(html).toContain("<h1>Heading One</h1>");
     expect(html).toContain("<h2>Heading Two</h2>");
     expect(html).toContain("<ol>");
@@ -42,6 +43,7 @@ describe("MarkdownContent", () => {
     expect(html).toContain('data-native-chat-code-block');
     expect(html).toContain('data-lang="go"');
     expect(html).toContain('aria-label="Copy code"');
+    expect(html).toContain('aria-label="Wrap code"');
     expect(html).toContain("func main() {}");
   });
 

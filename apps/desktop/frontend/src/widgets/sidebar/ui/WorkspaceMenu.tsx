@@ -1,8 +1,9 @@
+import { useQuery } from "@tanstack/react-query";
 import { msg } from "../../../shared/i18n/use-translate";
 import {
   Archive,
-  Bell,
-  BellOff,
+  Mail,
+  MailOpen,
   Bot,
   Copy,
   ExternalLink,
@@ -73,6 +74,8 @@ export function openWorkspace(id: string, chat?: string) {
   const project =
     workspace && useProjectsStore.getState().byId[workspace.projectId];
   if (!chat) useThreadsStore.getState().setActiveThreadId("");
+  else if (useThreadsStore.getState().heldUnreadId === chat)
+    useThreadsStore.setState({ heldUnreadId: "" });
   if (project?.kind === "folder" || (!chat && workspace?.kind === "folder")) {
     const layout = useWorkspaceStore.getState();
     layout.setActiveRepo(chat ? project.path : workspace.path);
@@ -113,6 +116,48 @@ export function reportError(error: unknown) {
     .getState()
     .setToast(error instanceof Error ? error.message : String(error));
 }
+
+function OpenInMenu({ workspaceId }: { workspaceId: string }) {
+  const targets = useQuery({
+    queryKey: ["system/open-in-targets"],
+    queryFn: () => api<string[]>("system/open-in-targets"),
+    staleTime: 30_000,
+    retry: false,
+  });
+  const apps = Object.entries({
+    finder: osPlatform === "mac" ? msg("Finder") : msg("File Manager"),
+    terminal: msg("Terminal"),
+    goland: "GoLand",
+    vscode: "VS Code",
+    zed: "Zed",
+    cursor: "Cursor",
+  }).filter(([id]) => targets.data?.includes(id));
+
+  return (
+    <ContextMenuSub>
+      <ContextMenuSubTrigger><FolderOpen />{msg("Open in")}</ContextMenuSubTrigger>
+      <ContextMenuSubContent>
+        {!apps.length && (
+          <Item disabled>
+            {targets.isPending ? msg("Loading…") : targets.isError
+              ? msg("Could not load applications") : msg("No applications available")}
+          </Item>
+        )}
+        {apps.map(([id, label]) => (
+          <Item key={id} onSelect={() => {
+            void api("system/open-in", { workspaceId, text: id }).catch(() => {
+              reportError(msg("Could not open the folder in {{app}}. Check that the folder and application are available.", { app: label }));
+              void targets.refetch();
+            });
+          }}>
+            {id === "finder" ? <FolderOpen /> : <ExternalLink />}{label}
+          </Item>
+        ))}
+      </ContextMenuSubContent>
+    </ContextMenuSub>
+  );
+}
+
 export function WorkspaceMenu({
   workspace,
   selected,
@@ -188,25 +233,30 @@ export function WorkspaceMenu({
     off: string,
     on: string,
   ) {
+    if (chat && field === "isUnread") {
+      const next = chat.unread ? "read" : "unread";
+      return action(chat.unread ? off : on,
+        () => api("thread/attention", { id: chat.id, action: next }),
+        chat.unread ? MailOpen : Mail);
+    }
+    if (chat && field === "isMuted") {
+      const muted = chat.notificationsMuted ?? workspace.isMuted;
+      return action(muted ? off : on,
+        () => api("thread/attention", { id: chat.id, action: muted ? "unmute" : "mute" }),
+        muted ? BellRing : BellMinus);
+    }
     const value = !targets.every((w) => w[field]);
-    const Icon =
-      field === "isPinned"
-        ? value ? Pin : PinOff
-        : field === "isMuted"
-          ? value
-            ? BellMinus
-            : BellRing
-          : value
-            ? Bell
-            : BellOff;
+    const Icon = {
+      isPinned: value ? Pin : PinOff,
+      isMuted: value ? BellMinus : BellRing,
+      isUnread: value ? Mail : MailOpen,
+    }[field];
     return action(
       value ? on : off,
-      () =>
-        Promise.all(ids.map((id) => updateWorkspace(id, { [field]: value }))),
+      () => Promise.all(ids.map((id) => updateWorkspace(id, { [field]: value }))),
       Icon,
     );
   }
-  const external = (text: string) => api("system/open-in", { workspaceId: workspace.id, text });
   function rememberContext(event: ReactMouseEvent<HTMLElement>) {
     if (!(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
     contextOrigin.current = { x: event.clientX, y: event.clientY };
@@ -277,10 +327,30 @@ export function WorkspaceMenu({
                 event.preventDefault();
             }}
           >
-            {!single && (
-              <ContextMenuLabel>{ids.length}{msg(" workspaces")}</ContextMenuLabel>
+            {chat && (
+              <>
+                <ContextMenuLabel>{msg("Chat")}</ContextMenuLabel>
+                {action(msg("Close session"), () => closeSidebarChat(chat), CircleX)}
+                {!chat.outcome && action(msg("Rename chat"), () => setChatDialog({ type: "rename", thread: chat }), Pencil)}
+                {toggle("isUnread", msg("Mark Read"), msg("Mark Unread"))}
+                {toggle("isMuted", msg("Unmute Notifications"), msg("Mute Notifications"))}
+                {!!handoffTargets?.length && (
+                  <ContextMenuSub>
+                    <ContextMenuSubTrigger disabled={handingOff}>
+                      <Bot className="size-3.5" />{msg("Hand off to agent")}</ContextMenuSubTrigger>
+                    <ContextMenuSubContent>
+                      {handoffTargets.map((agent) => action(
+                        agent.name, () => handoff(chat, agent.id), Bot, false, false, agent.id,
+                      ))}
+                    </ContextMenuSubContent>
+                  </ContextMenuSub>
+                )}
+                {!chat.outcome && action(msg("Archive chat"), () => removeChat(chat, "archive"), Archive)}
+                {!chat.outcome && !chat.worktree && action(msg("Delete chat…"), () => setChatDialog({ type: "delete", thread: chat }), Trash2, true)}
+                <ContextMenuSeparator />
+              </>
             )}
-            {chat && action(msg("Close session"), () => closeSidebarChat(chat), CircleX)}
+            <ContextMenuLabel>{single ? msg("Workspace") : ids.length + msg(" workspaces")}</ContextMenuLabel>
             {single && !chat && !workspace.isSleeping && action(msg("New chat"), async () => {
               const thread = await api<Thread>("chat/create", { workspaceId: workspace.id, title: "New chat", provider: settings.provider });
               await openSidebarTab(workspace.id, "agent-session", thread.id, thread.title);
@@ -288,7 +358,9 @@ export function WorkspaceMenu({
             {canCreateChild && single && !chat && action(msg("Create child workspace"), () =>
               openNewWorkspace(workspace.projectId, "", "", "", workspace.id), GitBranchPlus)}
             {single && action(msg("Edit Details…"), edit, Pencil)}
-            {single && toggle("isPinned", msg("Unpin"), msg("Pin"))}
+            {single && (chat
+              ? toggle("isPinned", msg("Unpin all workspace chats"), msg("Pin all workspace chats"))
+              : toggle("isPinned", msg("Unpin workspace"), msg("Pin workspace")))}
             <ContextMenuSub>
               <ContextMenuSubTrigger>
                 <Kanban className="size-3.5" />{single ? msg("Move to Status") : msg("Move Statuses To")}
@@ -301,40 +373,12 @@ export function WorkspaceMenu({
               </ContextMenuSubContent>
             </ContextMenuSub>
             {single && <>
-              {chat && !!handoffTargets?.length && (
-                <>
-                  <ContextMenuSeparator />
-                  <ContextMenuSub>
-                    <ContextMenuSubTrigger disabled={handingOff}>
-                      <Bot className="size-3.5" />{msg("Hand off to agent")}</ContextMenuSubTrigger>
-                    <ContextMenuSubContent>
-                      {handoffTargets.map((agent) => action(
-                        agent.name, () => handoff(chat, agent.id), Bot, false, false, agent.id,
-                      ))}
-                    </ContextMenuSubContent>
-                  </ContextMenuSub>
-                </>
-              )}
-              <ContextMenuSeparator />
-              <ContextMenuSub>
-                <ContextMenuSubTrigger><FolderOpen className="size-3.5" />{msg("Open in")}</ContextMenuSubTrigger>
-                <ContextMenuSubContent>
-                  {Object.entries({
-                    finder: osPlatform === "mac" ? msg("Finder") : msg("File Manager"),
-                    terminal: msg("Terminal"),
-                    goland: "GoLand",
-                    vscode: "VS Code",
-                    zed: "Zed",
-                    cursor: "Cursor",
-                  }).map(([id, label]) =>
-                    action(label, () => external(id), id === "finder" ? FolderOpen : ExternalLink))}
-                </ContextMenuSubContent>
-              </ContextMenuSub>
+              <OpenInMenu workspaceId={workspace.id} />
               <ContextMenuSub>
                 <ContextMenuSubTrigger><Copy className="size-3.5" />{msg("Copy")}</ContextMenuSubTrigger>
                 <ContextMenuSubContent>
-                  {action(msg("Path"), () => copyText(workspace.path), Copy)}
-                  {action(msg("Worktree Name"), () => copyText(workspace.displayName), Copy)}
+                  {action(msg("Folder path"), () => copyText(workspace.path), Copy)}
+                  {action(msg("Workspace name"), () => copyText(workspace.displayName), Copy)}
                   {branch && action(msg("Branch"), () => copyText(branch), Copy)}
                 </ContextMenuSubContent>
               </ContextMenuSub>
@@ -355,7 +399,33 @@ export function WorkspaceMenu({
                   </ContextMenuSubContent>
                 </ContextMenuSub>
               )}
-              {project && (
+            </>}
+            {subtree.length > 1 ? (
+              <ContextMenuSub>
+                <ContextMenuSubTrigger><Moon className="size-3.5" />{msg("Sleep")}</ContextMenuSubTrigger>
+                <ContextMenuSubContent>
+                  {action(msg("This Workspace"), () => sleepWorkspaces(ids), Moon)}
+                  {action(msg("With Descendants ({{count}})", { count: subtree.length - 1 }), () => sleepWorkspaces(subtree), Network)}
+                </ContextMenuSubContent>
+              </ContextMenuSub>
+            ) : action(allSleeping ? msg("Wake") : msg("Sleep"), () => (allSleeping ? wakeWorkspaces : sleepWorkspaces)(ids), allSleeping ? Sun : Moon)}
+            {single && !chat && toggle("isUnread", msg("Mark Read"), msg("Mark Unread"))}
+            {single && !chat && toggle("isMuted", msg("Unmute Notifications"), msg("Mute Notifications"))}
+            {!chat && removable.length > 0 && (
+              <>
+                {action(
+                  msg("Delete workspace…"),
+                  () => openCleanup("delete", removable.map((w) => w.id)),
+                  Trash2,
+                  true,
+                )}
+                {action(msg("Archive"), () => openCleanup("archive", removable.map((w) => w.id)), Archive)}
+              </>
+            )}
+            {single && project && (
+              <>
+                <ContextMenuSeparator />
+                <ContextMenuLabel>{msg("Project")}</ContextMenuLabel>
                 <ContextMenuSub>
                   <ContextMenuSubTrigger><Folders className="size-3.5" />{msg("Project Group")}</ContextMenuSubTrigger>
                   <ContextMenuSubContent>
@@ -379,46 +449,9 @@ export function WorkspaceMenu({
                     </>}
                   </ContextMenuSubContent>
                 </ContextMenuSub>
-              )}
-              {chat && !chat.outcome && (
-                <>
-                  <ContextMenuSeparator />
-                  <ContextMenuSub>
-                    <ContextMenuSubTrigger>
-                      <MessageSquare className="size-3.5" />{msg("Chat")}</ContextMenuSubTrigger>
-                    <ContextMenuSubContent>
-                      {action(msg("Rename chat"), () => setChatDialog({ type: "rename", thread: chat }), Pencil)}
-                      {action(msg("Archive chat"), () => removeChat(chat, "archive"), Archive)}
-                      {!chat.worktree && action(msg("Delete chat…"), () => setChatDialog({ type: "delete", thread: chat }), Trash2, true)}
-                    </ContextMenuSubContent>
-                  </ContextMenuSub>
-                </>
-              )}
-            </>}
-            <ContextMenuSeparator />
-            {subtree.length > 1 ? (
-              <ContextMenuSub>
-                <ContextMenuSubTrigger><Moon className="size-3.5" />{msg("Sleep")}</ContextMenuSubTrigger>
-                <ContextMenuSubContent>
-                  {action(msg("This Workspace"), () => sleepWorkspaces(ids), Moon)}
-                  {action(msg("With Descendants ({{count}})", { count: subtree.length - 1 }), () => sleepWorkspaces(subtree), Network)}
-                </ContextMenuSubContent>
-              </ContextMenuSub>
-            ) : action(allSleeping ? msg("Wake") : msg("Sleep"), () => (allSleeping ? wakeWorkspaces : sleepWorkspaces)(ids), allSleeping ? Sun : Moon)}
-            {single && toggle("isUnread", msg("Mark Read"), msg("Mark Unread"))}
-            {single && toggle("isMuted", msg("Unmute Notifications"), msg("Mute Notifications"))}
-            {single && !chat && workspace.isMain && project && (
-              action(msg("Remove Project from Soviff"), () => confirmProjectRemoval(project), Trash2, true)
-            )}
-            {!chat && removable.length > 0 && (
-              <>
-                {action(
-                  msg("Delete workspace…"),
-                  () => openCleanup("delete", removable.map((w) => w.id)),
-                  Trash2,
-                  true,
+                {!chat && workspace.isMain && action(
+                  msg("Remove Project from Soviff"), () => confirmProjectRemoval(project), Trash2, true,
                 )}
-                {action(msg("Archive"), () => openCleanup("archive", removable.map((w) => w.id)), Archive)}
               </>
             )}
           </ContextMenuContent>

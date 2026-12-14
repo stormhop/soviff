@@ -9,6 +9,7 @@ const SidebarRow = memo(function SidebarRow({ row, render }: { row: Row; render:
 
 let savedAnchor: { key: string; offset: number } | undefined;
 
+const projectToggle = ".ws-project-title[aria-expanded], .ws-project-agents .ws-agents-toggle";
 const rowHeight = { workspace: 32, project: 38, session: 30, permissions: 76, "section-header": 32, empty: 24 };
 
 function isStickyRow(row: Row) {
@@ -75,6 +76,7 @@ export function SidebarViewport({
     getItemKey: useCallback((i: number) => rows[i].key, [rows]),
     estimateSize: (i) => {
       const row = rows[i];
+      if (row.type === "project" && row.agentThreads) return rowHeight.project + rowHeight.session;
       return row.type === "session" && row.branch ? 45 : rowHeight[row.type];
     },
     measureElement: (el, entry, instance) => {
@@ -185,12 +187,12 @@ export function SidebarViewport({
       ref={ref}
       className="ws-scroll scrollbar-sleek"
       onClickCapture={(event) => {
-        const title = (event.target as Element).closest(".ws-project-title[aria-expanded]");
+        const title = (event.target as Element).closest(projectToggle);
         const row = title?.closest<HTMLElement>("[data-sticky-section]");
         if (row) toggled.current = row.dataset.row ?? null;
       }}
       onKeyDownCapture={(event) => {
-        const title = (event.target as Element).closest(".ws-project-title[aria-expanded]");
+        const title = (event.target as Element).closest(projectToggle);
         if (!title || event.key !== (title.getAttribute("aria-expanded") === "true" ? "ArrowLeft" : "ArrowRight")) return;
         toggled.current = title.closest<HTMLElement>("[data-sticky-section]")?.dataset.row ?? null;
       }}

@@ -4,6 +4,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useMemo,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -21,6 +22,7 @@ import {
   isPreviewableExt,
   isSvgExt,
 } from "./file-types";
+import { requiresMarkdownSource } from "./markdown-mode";
 import { CodeView } from "./CodeView";
 import { DiffSurface } from "./DiffSurface";
 import { Code, Eye, LoaderCircle, Pencil, Save } from "lucide-react";
@@ -64,7 +66,7 @@ export default function Editor({ tab }: { tab: Tab }) {
   const preview = isPreviewableExt(ext);
   const hasSourceToggle =
     markdown || isMermaidExt(ext) || isCsvExt(ext) || isSvgExt(ext) || isNotebookExt(ext);
-  const [mode, setMode] = useState(
+  const [requestedMode, setMode] = useState(
     tab.location?.markdownPreview
       ? "Preview"
       : markdown
@@ -73,6 +75,14 @@ export default function Editor({ tab }: { tab: Tab }) {
           ? "Preview"
           : "Source",
   );
+  const markup = markdown && !externalLink && doc.disk && !doc.disk.binary
+    ? doc.dirty ? doc.model.getValue() : doc.disk.content
+    : "";
+  const sourceOnly = useMemo(() => requiresMarkdownSource(ext, markup), [ext, markup]);
+  const mode = requestedMode === "Rich" && sourceOnly ? "Source" : requestedMode;
+  useEffect(() => {
+    if (sourceOnly && requestedMode === "Rich") setMode("Source");
+  }, [sourceOnly, requestedMode]);
   const [compare, setCompare] = useState(false);
   useEffect(() => {
     if (tab.location?.markdownPreview) setMode("Preview");
@@ -129,9 +139,9 @@ export default function Editor({ tab }: { tab: Tab }) {
           </button>
         </div>
         {hasSourceToggle && !doc.disk?.binary && <div role="group" aria-label={msg("Editor view")} className="flex overflow-hidden rounded-md border border-border">
-          {(markdown && !externalLink ? ["Rich", "Source", "Preview"] : ["Source", "Preview"]).map((v) => {
+          {(markdown && !externalLink && !sourceOnly ? ["Rich", "Source", "Preview"] : ["Source", "Preview"]).map((v) => {
             const Icon = v === "Rich" ? Pencil : v === "Source" ? Code : Eye;
-            return <Hint key={v} label={v}><button aria-label={v} aria-pressed={mode === v}
+            return <Hint key={v} label={msg(v)}><button aria-label={msg(v)} aria-pressed={mode === v}
               className="flex h-[23px] min-w-[24px] items-center justify-center px-2 text-muted-foreground hover:bg-accent aria-pressed:bg-foreground/10 aria-pressed:text-foreground"
               onClick={() => setMode(v)}><Icon className="size-3.5" /></button></Hint>;
           })}
@@ -139,6 +149,11 @@ export default function Editor({ tab }: { tab: Tab }) {
         {doc.dirty && <Hint label={msg("Save")}><Button size="icon-xs" variant="ghost-muted" disabled={!!doc.external}
           aria-label={msg("Save")} onClick={() => void doc.save()}><Save className="size-3.5" /></Button></Hint>}
       </header>
+      {sourceOnly && mode === "Source" && (
+        <div className="px-3 py-1 text-xs text-muted-foreground" role="status">
+          {msg("Rich editing is unavailable to preserve this file’s markup.")}
+        </div>
+      )}
       {doc.error && <div role="alert">{doc.error}</div>}
       {doc.external && (
         <div className="editor-toolbar" role="alert">

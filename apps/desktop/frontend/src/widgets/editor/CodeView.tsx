@@ -1,5 +1,5 @@
 import { msg } from "../../shared/i18n/use-translate";
-import {useEditorCursor} from "./cursor";
+import { useEditorCursor } from "./cursor";
 import { useEffect, useRef } from "react";
 import { chrome, editorFont, monaco, observeLayout } from "./monaco";
 import { FileDocument } from "./document";
@@ -73,7 +73,7 @@ export function CodeView({
       fontSize: settings.codeFontSize,
       lineHeight: Math.round((settings.codeFontSize || 13) * 1.55),
     });
-  }, [settings, doc]);
+  }, [doc, id, settings.editorWordWrap, settings.editorMinimap, settings.editorFont, settings.terminalFont, settings.codeFontSize]);
   useEffect(() => {
     if (line) {
       editor.current?.setPosition({ lineNumber: line, column: 1 });

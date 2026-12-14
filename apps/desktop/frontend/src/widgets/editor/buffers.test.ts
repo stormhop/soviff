@@ -4,6 +4,7 @@ import { fileDiffEntity } from "../diff/file-diff-entity";
 import {
   bufferKey,
   dirtyTabPaths,
+  hasUnsavedPath,
   setDirty,
   setSectionDirty,
   useDirty,
@@ -65,4 +66,12 @@ it("tracks multiple edited sections independently in each open comparison", () =
   expect(useDirty.getState().sections).toEqual({
     [bufferKey("workspace", second.id)]: ["a.ts"],
   });
+});
+
+it("guards dirty files and their ancestors only in the same workspace", () => {
+  setDirty(bufferKey("workspace", "src/lib/a.ts"), true);
+  expect(hasUnsavedPath("workspace", "src/lib/a.ts")).toBe(true);
+  expect(hasUnsavedPath("workspace", "src")).toBe(true);
+  expect(hasUnsavedPath("workspace", "src/l")).toBe(false);
+  expect(hasUnsavedPath("other", "src")).toBe(false);
 });

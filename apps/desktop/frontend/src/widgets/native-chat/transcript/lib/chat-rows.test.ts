@@ -15,18 +15,32 @@ it("finds rows outside the mounted viewport", () => {
     kind: "user",
     text: "Prompt " + i,
   }));
-  expect(searchChatRows(rows, "PROMPT 1456")).toEqual([1456]);
-  expect(searchChatRows(rows, "")).toEqual([]);
+  const hits = [{ id: "1456", count: 1 }];
+  expect(searchChatRows(rows, "PROMPT 1456", hits, 0).selected?.key).toBe("1456");
+  expect(searchChatRows(rows, "", hits, 0).count).toBe(0);
+});
+
+it("navigates occurrences in folded groups and wraps across rows", () => {
+  const rows = [
+    { key: "a", kind: "tools", text: "", sources: ["first", "second"], groupId: "fold" },
+    { key: "b", kind: "assistant", text: "hit" },
+  ];
+  const hits = [{ id: "first", count: 2 }, { id: "second", count: 1 }, { id: "b", count: 1 }];
+  expect(searchChatRows(rows, "hit", hits, 2)).toEqual({
+    count: 4, selected: { key: "a", groupId: "fold", occurrence: 2 },
+  });
+  expect(searchChatRows(rows, "hit", hits, 3).selected?.key).toBe("b");
+  expect(searchChatRows(rows, "hit", hits, 4).selected?.occurrence).toBe(0);
 });
 
 it("joins activity rows and places the agent after the prompt actions", () => {
   const row = (kind: string) => ({ key: kind, kind, text: "" });
   expect(chatRowGap(undefined, row("turn-status"))).toBe(0);
-  expect(chatRowGap(row("assistant"), row("turn-status"))).toBe(20);
-  expect(chatRowGap(row("user"), row("turn-status"))).toBe(0);
-  expect(chatRowGap(row("turn-status"), row("assistant"))).toBe(12);
+  expect(chatRowGap(row("assistant"), row("turn-status"))).toBe(16);
+  expect(chatRowGap(row("user"), row("turn-status"))).toBe(16);
+  expect(chatRowGap(row("turn-status"), row("assistant"))).toBe(16);
   expect(chatRowGap(row("thinking"), row("tools"))).toBe(6);
   expect(chatRowGap(row("assistant"), row("tools"))).toBe(8);
-  expect(chatRowGap(row("turn-status"), row("tools"))).toBe(6);
-  expect(chatRowGap(row("tools"), row("assistant"))).toBe(10);
+  expect(chatRowGap(row("turn-status"), row("tools"))).toBe(8);
+  expect(chatRowGap(row("tools"), row("assistant"))).toBe(16);
 });

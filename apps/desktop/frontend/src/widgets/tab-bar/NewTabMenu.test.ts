@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { looksLikeUrl, matchAgents } from "./NewTabMenu";
+import { matchAgents } from "./NewTabMenu";
 
 describe("new tab menu", () => {
-  it("recognises URLs", () => {
-    expect(looksLikeUrl("https://example.com")).toBe(true);
-    expect(looksLikeUrl("localhost:5173")).toBe(true);
-    expect(looksLikeUrl("example.com/docs")).toBe(true);
-    expect(looksLikeUrl("src/app.tsx")).toBe(false);
-    expect(looksLikeUrl("codex")).toBe(false);
-  });
-
   it("filters agents by name or id", () => {
     const agents = [
       { id: "codex", name: "Codex CLI" },

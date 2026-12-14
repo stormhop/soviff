@@ -1,7 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { getWheelScrollDeltaY } from "../../shared/lib/wheel-scroll-delta";
 
-export function BoardViewport({ label, children, gridStyle }: { label: string; children: ReactNode; gridStyle?: CSSProperties }) {
+export function BoardViewport({ label, children, gridStyle, fit }: { label: string; children: ReactNode; gridStyle?: CSSProperties; fit?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const viewport = ref.current;
@@ -23,7 +23,7 @@ export function BoardViewport({ label, children, gridStyle }: { label: string; c
   }, []);
   return (
     <div ref={ref} className="board-viewport scrollbar-sleek scrollbar-sleek-persistent" role="region" aria-label={label} tabIndex={0}>
-      <div className="agent-board" style={gridStyle}>{children}</div>
+      <div className="agent-board" data-fit={fit || undefined} style={gridStyle}>{children}</div>
     </div>
   );
 }

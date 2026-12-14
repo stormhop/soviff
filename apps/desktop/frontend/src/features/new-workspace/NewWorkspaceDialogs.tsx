@@ -50,7 +50,6 @@ import { Input } from "../../shared/ui/input";
 import { Textarea } from "../../shared/ui/textarea";
 import "./new-workspace.css";
 
-import type { Provider as Agent } from "../../entities/provider/model/types";
 import {
   availableModes,
   approvalModeInfo,
@@ -176,14 +175,8 @@ function Composer({
   const [run, setRun] = useState<boolean>();
   const [config, setConfig] = useState<WorkspaceHooks>();
   const [branches, setBranches] = useState<string[]>([]);
-  const { data: allProviders } = useProvidersQuery();
+  const { data: agents = [] } = useProvidersQuery();
   const defaults = useSettingsStore((s) => s.settings);
-  const agents = (allProviders || []).filter(
-    (agent) =>
-      agent.ready &&
-      ["codex", "claude", "fake"].includes(agent.kind) &&
-      !defaults.disabledAgents.includes(agent.id),
-  );
   const [provider, setProvider] = useState(defaults.newWorkspaceAgent || "");
   const [chosenPermission, setPermission] = useState<string>();
   const permission =
@@ -213,18 +206,27 @@ function Composer({
   const linked = (activeSource === "Smart" || external) && linkedSource(value);
   const [search, setSearch] = useState("");
   const [previewBranch, setPreviewBranch] = useState(branch);
+  const [previewBase, setPreviewBase] = useState(base);
+  const presetNames = Object.entries(project?.sparsePresets ?? {})
+    .filter(
+      ([name, paths]) =>
+        name.trim() && paths?.length && paths.every((path) => path.trim()),
+    )
+    .map(([name]) => name);
   useEffect(() => {
     const timer = setTimeout(() => {
       setSearch(value);
       setPreviewBranch(branch);
+      setPreviewBase(base);
     }, 200);
     return () => clearTimeout(timer);
-  }, [value, branch]);
+  }, [value, branch, base]);
   const previewReady =
     Boolean(project) &&
     (!external || Boolean(linked)) &&
     search === value &&
-    previewBranch === branch;
+    previewBranch === branch &&
+    previewBase === base;
   const destination = useQuery({
     queryKey: [
       "workspace-destination",
@@ -232,14 +234,22 @@ function Composer({
       activeSource,
       search,
       previewBranch,
+      previewBase,
     ],
     queryFn: ({ signal }) =>
-      api<{ name: string; branch: string; path: string; existing: boolean }>(
+      api<{
+        name: string;
+        branch: string;
+        path: string;
+        existing: boolean;
+        baseRef: string;
+      }>(
         "workspace/create/preview",
         {
           projectId: project?.id,
           source: { kind: activeSource.toLowerCase(), value: search },
           branchName: previewBranch,
+          baseRef: previewBase,
         },
         signal,
       ),
@@ -249,6 +259,10 @@ function Composer({
     refetchOnWindowFocus: false,
   });
   const preview = previewReady ? destination.data : undefined;
+  const fixedBase = preview?.existing || (activeSource === "Branch" && branches.includes(value));
+  const previewError = previewReady && destination.error
+    ? msg(destination.error.message)
+    : "";
   const sourceId = activeSource === "Jira" ? activeSource : project?.id;
   const items = useQuery({
     queryKey: ["workspace-source-items", sourceId, search],
@@ -418,7 +432,7 @@ function Composer({
                     ? msg("Use existing branch")
                     : msg("Create branch")}{" "}
                   <code>{preview.branch}</code> {msg("in folder")}{" "}
-                  <code>{preview.path}</code>
+                  <code>{preview.path.replace(/^\/Users\/[^/]+/, "~")}</code>
                 </p>
               ) : null}
               {external && !linked && (
@@ -464,9 +478,10 @@ function Composer({
                 <Input
                   list="nw-branches"
                   placeholder={
-                    project?.worktreeBaseRef || msg("Current branch")
+                    preview?.baseRef || project?.worktreeBaseRef || msg("Automatic")
                   }
-                  value={base}
+                  disabled={fixedBase}
+                  value={fixedBase ? preview?.baseRef || value : base}
                   onChange={(e) => setBase(e.target.value)}
                 />
               </label>
@@ -490,7 +505,7 @@ function Composer({
             </div>
             <div className={agent ? "nw-grid" : "nw-group"}>
               <div className="nw-group">
-                {msg("Agent [Optional]")}
+                {msg("Agent")} <small>{msg("(optional)")}</small>
                 <Select
                   value={agent?.id || "none"}
                   onValueChange={(value) =>
@@ -557,7 +572,7 @@ function Composer({
                 {agent
                   ? t("newWorkspace.firstMessage", "First message to the agent")
                   : msg("Note")}{" "}
-                <small>{msg("[Optional]")}</small>
+                <small>{msg("(optional)")}</small>
               </span>
               <Textarea
                 placeholder={t(
@@ -603,7 +618,7 @@ function Composer({
                 </label>
               </div>
             )}
-            {(advanced || config?.hooks.file) && (
+            {(advanced || config?.hooks.file || config?.error) && (
               <label className="nw-check">
                 <Switch
                   checked={run ?? config?.policy !== "skip-by-default"}
@@ -632,7 +647,7 @@ function Composer({
                     onChange={(e) => setBranch(e.target.value)}
                   />
                 </label>
-                {Object.keys(project?.sparsePresets || {}).length > 0 && (
+                {presetNames.length > 0 && (
                   <label>
                     {t(
                       "auto.components.NewWorkspaceComposerCard.d861de981b",
@@ -648,7 +663,7 @@ function Composer({
                       className="w-full min-w-0"
                       options={[
                         { value: "", label: msg("Full checkout") },
-                        ...Object.keys(project!.sparsePresets!).map((key) => ({
+                        ...presetNames.map((key) => ({
                           value: key,
                           label: key,
                         })),
@@ -658,8 +673,10 @@ function Composer({
                 )}
               </div>
             )}
-            {(error || config?.error) && (
-              <p role="alert">{error || config?.error}</p>
+            {(error || previewError || config?.error || config?.hooks.warning) && (
+              <p role="alert">
+                {error || previewError || config?.error || config?.hooks.warning}
+              </p>
             )}
           </div>
           <div className="nw-actions">
@@ -683,7 +700,7 @@ function Composer({
               className="text-xs"
               size="sm"
               aria-label={msg("Create workspace")}
-              disabled={busy || !project || (external && !linked)}
+              disabled={busy || !project || (external && !linked) || !!previewError}
             >
               {t("auto.components.NewWorkspaceComposerFooter.create", "Create")}{" "}
               <ButtonKeyHint modifierLabel={formatKeys(["mod"])} />

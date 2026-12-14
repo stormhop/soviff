@@ -1,3 +1,4 @@
+import type { Project } from "../../../entities/workspace/model/generated-workspace";
 import {
   DEFAULT_APP_SETTINGS,
   type AppSettings,
@@ -65,9 +66,6 @@ export const settingLabels = {
   terminalClipboard: "OSC 52 clipboard",
   chatLinkClickBehavior: "Plain click",
   terminalMiddleClickBehavior: "Middle click",
-  browserZoom: "Default zoom",
-  browserLabels: "Localhost worktree labels",
-  browserRouting: "Link routing",
   orchestrationEnabled: "Agent orchestration",
   maximumParallelWorkers: "Maximum parallel workers",
   nestedWorkerMaxDepth: "Maximum nested worker depth",
@@ -158,4 +156,38 @@ export function changedNames(settings: AppSettings) {
     changed.add("Theme");
   if (settings.keepLocalMainUpToDate) changed.add("Refresh local base");
   return changed;
+}
+
+export type ProjectDefaults = Pick<Project, "displayName" | "badgeColor">;
+
+export function changedProjectNames(p: Project, defaults?: ProjectDefaults) {
+  const names = [
+    defaults && p.displayName !== defaults.displayName && "Display name",
+    (p.icon?.emoji || p.icon?.text) && "Project icon",
+    p.icon?.type === "image" && !p.icon.source && "Icon image",
+    defaults && p.badgeColor !== defaults.badgeColor && "Badge color",
+    p.agentTrust === "denied" && "Agent Folder Trust",
+  ];
+  if (p.kind === "git") {
+    names.push(
+      p.worktreeBaseRef && "Default worktree base",
+      p.branchPrefix && "Project branch prefix",
+      p.keepLocalMainUpToDate != null && "Refresh local base",
+      p.worktreeBasePath && "Worktree location",
+      !!p.sharedPaths?.length && "Worktree shared paths",
+      p.localSetup && "Setup script",
+      p.localArchive && "Archive script",
+      !!p.setupRunPolicy &&
+        p.setupRunPolicy !== "run-by-default" &&
+        "When to run setup",
+      !!p.commandSourcePolicy &&
+        p.commandSourcePolicy !== "auto" &&
+        "Command source",
+      p.setupAgentStartupPolicy && "Agent startup",
+      Object.keys(p.sparsePresets ?? {}).length > 0 &&
+        "Sparse checkout presets",
+      p.trustedSetupHash && "Shared setup trust",
+    );
+  }
+  return names.filter(Boolean).join("|");
 }

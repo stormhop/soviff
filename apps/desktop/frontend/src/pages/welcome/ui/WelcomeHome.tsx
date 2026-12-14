@@ -1,5 +1,5 @@
 import { msg } from "../../../shared/i18n/use-translate";
-import { FolderPlus, GitBranchPlus, Search, Star } from "lucide-react";
+import { FolderPlus, GitBranchPlus, MessageSquarePlus, Search, Star } from "lucide-react";
 import { nativeWindow, osPlatform } from "../../../app/platform";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
@@ -20,7 +20,8 @@ export function WelcomeHome({ onQuickActions }: { onQuickActions?: () => void })
   const welcomeError = useWorkspaceStore((s) => s.welcomeError);
   const shortcuts = useSettingsStore((s) => s.settings.shortcutOverrides);
   const commands = [
-    hasGitProjects ? ["new-workspace", "Create worktree"] : ["open-project", "Open a project folder"],
+    ...(onQuickActions ? [["new-thread", "New chat"]] : []),
+    hasGitProjects ? ["new-workspace", "New workspace"] : ["open-project", "Open a project folder"],
     ...(hasProjects
       ? sidebarOpen
         ? [
@@ -49,11 +50,18 @@ export function WelcomeHome({ onQuickActions }: { onQuickActions?: () => void })
             : msg("Add a project to get started.")}
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <Button onClick={() => showAdmission()}>
-            <FolderPlus aria-hidden="true" />{msg("Add project")}</Button>
-          {hasGitProjects && (
-            <Button variant="outline" onClick={() => runCommand("new-workspace")}>
-              <GitBranchPlus aria-hidden="true" />{msg("Create worktree")}
+          {onQuickActions ? (
+            <Button onClick={() => runCommand("new-thread")}>
+              <MessageSquarePlus aria-hidden="true" />{msg("New chat")}
+            </Button>
+          ) : hasGitProjects ? (
+            <Button onClick={() => runCommand("new-workspace")}>
+              <GitBranchPlus aria-hidden="true" />{msg("New workspace")}
+            </Button>
+          ) : null}
+          {!onQuickActions && (
+            <Button variant={hasGitProjects ? "outline" : "default"} onClick={() => showAdmission()}>
+              <FolderPlus aria-hidden="true" />{msg("Add project")}
             </Button>
           )}
         </div>
@@ -80,7 +88,7 @@ export function WelcomeHome({ onQuickActions }: { onQuickActions?: () => void })
           </dl>
         )}
       </div>
-      <Button asChild variant="ghost" size="sm" className="mx-auto shrink-0 text-muted-foreground">
+      {!hasProjects && <Button asChild variant="ghost" size="sm" className="mx-auto shrink-0 text-muted-foreground">
         <a
           href={repositoryUrl}
           target="_blank"
@@ -94,7 +102,7 @@ export function WelcomeHome({ onQuickActions }: { onQuickActions?: () => void })
           }}
         >
           <Star aria-hidden="true" />{msg("Star on GitHub")}</a>
-      </Button>
+      </Button>}
     </section>
   );
 }

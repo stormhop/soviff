@@ -1,0 +1,61 @@
+import { defaultUrlTransform } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import remarkParse from "remark-parse";
+import remarkRehype from "remark-rehype";
+import { unified } from "unified";
+import { visit } from "unist-util-visit";
+import type { Attachment, Item, MessagePayload } from "../../../entities/session/model/types";
+import { msg } from "../../../shared/i18n/use-translate";
+import { fileName } from "../../editor/file-types";
+
+export type ChatImage = {
+  itemId: string;
+  index: number;
+  name: string;
+  alt?: string;
+  src?: string;
+  path?: string;
+};
+
+const markdown = unified().use(remarkParse).use(remarkGfm).use(remarkRehype);
+
+export function markdownImage(itemId: string, index: number, url: string, alt?: string): ChatImage | undefined {
+  const localFile = /^file:\/\/\//i.test(url);
+  if (!url || url.startsWith("#") || (!localFile && !defaultUrlTransform(url))) return;
+  const remote = /^https?:\/\//i.test(url);
+  if (!remote && !localFile && (/^[a-z][\w+.-]*:/i.test(url) || url.startsWith("//"))) return;
+  let name = fileName(url.split(/[?#]/)[0]);
+  try { name = decodeURIComponent(name); } catch {}
+  return { itemId, index, name: name || alt || msg("Image attachment"), alt, ...(remote ? { src: url } : { path: url }) };
+}
+
+export function attachmentImage(itemId: string, index: number, file: Attachment): ChatImage | undefined {
+  const name = file.label || (file.path && fileName(file.path)) || msg("Image attachment");
+  if (file.kind === "image" && file.content) {
+    return { itemId, index, name, src: `data:${file.mimeType || "image/png"};base64,${file.content}` };
+  }
+  if (file.kind === "file" && file.mimeType?.startsWith("image/") && file.path?.startsWith("/")) {
+    return { itemId, index, name, path: file.path };
+  }
+}
+
+export function chatImages(items: Item[]) {
+  const images: ChatImage[] = [];
+  for (const item of items) {
+    const payload = item.payload as MessagePayload | undefined;
+    if (item.kind === "user_message") {
+      payload?.attachments?.forEach((file, i) => {
+        const image = attachmentImage(item.id, i, file);
+        if (image) images.push(image);
+      });
+    }
+    if (item.kind !== "assistant_message" || !payload?.text?.includes("![")) continue;
+    const tree = markdown.runSync(markdown.parse(payload.text));
+    visit(tree, "element", node => {
+      if (node.tagName !== "img" || typeof node.properties.src !== "string") return;
+      const image = markdownImage(item.id, node.position?.start.offset ?? 0, node.properties.src, String(node.properties.alt || ""));
+      if (image) images.push(image);
+    });
+  }
+  return images;
+}

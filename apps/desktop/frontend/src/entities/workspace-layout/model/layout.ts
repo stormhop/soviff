@@ -13,7 +13,6 @@ export type TabContentType =
   | "terminal"
   | "editor"
   | "diff"
-  | "browser"
   | "git-graph"
   | "check-details";
 export type Tab = {
@@ -36,7 +35,6 @@ export type Tab = {
     cwd?: string;
     markdownPreview?: boolean;
     linkedFile?: {threadId: string; id?: string; text: string};
-    browser?: { entries: string[]; index: number; zoom?: number };
   };
   isPinned?: boolean;
   agentSessionAgent?: string;
@@ -102,6 +100,7 @@ export type Action =
           Tab,
           | "generatedLabel"
           | "entityId"
+          | "label"
           | "color"
           | "customLabel"
           | "isPreview"

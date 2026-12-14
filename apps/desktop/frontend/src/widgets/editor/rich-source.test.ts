@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { requiresMarkdownSource } from "./markdown-mode";
 import { richMarkdownSource } from "./Rich";
 
 describe("richMarkdownSource", () => {
@@ -21,6 +22,9 @@ describe("isRichEditIntent", () => {
   it("treats typing, pasting and formatting shortcuts as edits", async () => {
     const { isRichEditIntent } = await import("./Rich");
     expect(isRichEditIntent({ type: "beforeinput" } as Event)).toBe(true);
+    for (const type of ["input", "textInput"])
+      expect(isRichEditIntent({ type } as Event)).toBe(true);
+    expect(isRichEditIntent({ type: "keydown", key: "я" } as KeyboardEvent)).toBe(true);
     expect(isRichEditIntent({ type: "paste" } as Event)).toBe(true);
     expect(isRichEditIntent({ type: "scroll" } as Event)).toBe(false);
     expect(isRichEditIntent({ type: "keydown", key: "Enter" } as unknown as Event)).toBe(true);
@@ -28,4 +32,13 @@ describe("isRichEditIntent", () => {
     expect(isRichEditIntent({ type: "keydown", key: "c", metaKey: true } as unknown as Event)).toBe(false);
     expect(isRichEditIntent({ type: "keydown", key: "ArrowDown" } as unknown as Event)).toBe(false);
   });
+});
+
+it("keeps lossy Markdown formats in source mode", () => {
+  expect(requiresMarkdownSource("mdx", "import Panel from './Panel'")).toBe(true);
+  expect(requiresMarkdownSource("md", "a <!-- hidden --> b")).toBe(true);
+  expect(requiresMarkdownSource("md", "<Panel level={2}>Welcome</Panel>")).toBe(true);
+  expect(requiresMarkdownSource("md", "---\r\ntitle: Test\r\n---\r\n")).toBe(true);
+  expect(requiresMarkdownSource("md", "    <!-- example -->")).toBe(false);
+  expect(requiresMarkdownSource("md", "# Heading\n\n- Item")).toBe(false);
 });

@@ -17,7 +17,7 @@ export function NativeChatTurnStatus({
   const label = turnStatusLabel(workedSeconds, verdict);
   const head = <span className="min-w-0 truncate">{label}</span>;
   const className =
-    "flex min-h-5 w-full items-center gap-1 text-caption text-chat-foreground-faint tabular-nums";
+    "flex min-h-6 w-full items-center gap-1 text-sm text-chat-foreground-faint tabular-nums";
   if (onToggleExpanded) {
     return (
       <button
@@ -34,7 +34,7 @@ export function NativeChatTurnStatus({
         {head}
         <ChevronRight
           aria-hidden="true"
-          className={cn("size-3 shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-90")}
+          className={cn("size-3.5 shrink-0 transition-transform motion-reduce:transition-none", expanded && "rotate-90")}
         />
       </button>
     );

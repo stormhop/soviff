@@ -1,9 +1,8 @@
-import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
-import { currentLanguage } from "../../shared/i18n/language";
+import { relativeTime } from "../../shared/lib/relative-time";
 import { msg, t } from "../../shared/i18n/use-translate";
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronDown, ChevronsUpDown, GitGraph, History } from "lucide-react";
-import { Button } from "../../shared/ui/button";
+import { ChevronDown, ChevronRight, GitCompareArrows, GitGraph, History, Search } from "lucide-react";
+import { Input } from "../../shared/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,7 +14,6 @@ import {
   DropdownMenuTrigger,
 } from "../../shared/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../shared/ui/tooltip";
-import { cn } from "@/lib/utils";
 
 export type GitHistoryItem = {
   id: string;
@@ -69,22 +67,10 @@ export function uncommittedScopeDetail(files: number) {
   return files > 0 ? fileCount(files) : msg("None");
 }
 
-
-const units: [Intl.RelativeTimeFormatUnit, number][] = [
-  ["year", 31536000000],
-  ["month", 2592000000],
-  ["week", 604800000],
-  ["day", 86400000],
-  ["hour", 3600000],
-  ["minute", 60000],
-];
-
 export function formatGitHistoryAge(timestamp: number, now = Date.now()) {
   if (!Number.isFinite(timestamp) || timestamp <= 0) return "";
-  const delta = timestamp - now;
-  for (const [unit, size] of units)
-    if (Math.abs(delta) >= size) return new Intl.RelativeTimeFormat(currentLanguage(), { numeric: "auto" }).format(Math.round(delta / size), unit);
-  return new Intl.RelativeTimeFormat(currentLanguage(), { numeric: "auto" }).format(Math.round(delta / 1000), "second");
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? "" : relativeTime(date.toISOString(), now);
 }
 
 export function commitMetaLine(item: GitHistoryItem, now = Date.now()) {
@@ -101,15 +87,6 @@ export function filterCommits(items: GitHistoryItem[], query: string) {
       item.subject.toLowerCase().includes(q) ||
       item.id.startsWith(q) ||
       item.author.toLowerCase().includes(q),
-  );
-}
-
-function ScopeItemText({ title, detail }: { title: string; detail?: string }) {
-  return (
-    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-      <span className="truncate">{title}</span>
-      {detail ? <span className="truncate text-2xs text-muted-foreground">{detail}</span> : null}
-    </span>
   );
 }
 
@@ -144,6 +121,7 @@ function moveThroughCommitFilter(event: KeyboardEvent<HTMLDivElement>, input: HT
 }
 
 function ChangeScopeMenuContent({
+  compact,
   scope,
   base,
   changeBase,
@@ -155,6 +133,7 @@ function ChangeScopeMenuContent({
   onOpenGitGraph,
   onRetry,
 }: {
+  compact?: boolean;
   scope: ChangeScope;
   base: string;
   changeBase: () => void;
@@ -168,18 +147,17 @@ function ChangeScopeMenuContent({
 }) {
   const [query, setQuery] = useState("");
   const filterRef = useRef<HTMLInputElement>(null);
-  const menuWidth = useWorkspaceStore((s) => Math.min(292, s.dockWidth - 16));
+  const listRef = useRef<HTMLDivElement>(null);
   const commits = useMemo(() => history?.items ?? [], [history]);
   const visible = useMemo(() => filterCommits(commits, query), [commits, query]);
   const byId = useMemo(() => new Map(commits.map((item) => [item.id, item])), [commits]);
   const now = Date.now();
   return (
     <DropdownMenuContent
-      align="start"
+      align="end"
       density="compact"
       collisionPadding={8}
-      className="scm-menu"
-      style={{ width: menuWidth }}
+      className="scm-menu scm-history-menu"
       data-testid="source-control-change-scope-menu"
       onKeyDownCapture={(event) => moveThroughCommitFilter(event, filterRef.current)}
       onOpenAutoFocus={(event) => {
@@ -192,12 +170,15 @@ function ChangeScopeMenuContent({
         }
       }}
     >
-      <DropdownMenuItem onSelect={changeBase}>
-        <span className="flex-1 truncate">{msg("Compare to ")}{base || msg("HEAD")}</span>
-        <ChevronsUpDown className="size-3 text-muted-foreground" />
+      <DropdownMenuItem onSelect={changeBase} aria-label={msg("Compare to ") + base}>
+        <GitCompareArrows />
+        <span className="shrink-0">{msg("Compare to ").trim()}</span>
+        <span className="ml-auto truncate font-mono text-2xs text-muted-foreground">{base || msg("HEAD")}</span>
+        <ChevronRight className="text-muted-foreground" />
       </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuRadioGroup
+        className="scm-history-group"
         value={scopeKey(scope)}
         onValueChange={(value) => {
           if (value === "all") onScopeChange(ALL_CHANGES);
@@ -208,35 +189,62 @@ function ChangeScopeMenuContent({
           }
         }}
       >
-        <DropdownMenuRadioItem value="all" className="items-start">
-          <ScopeItemText title={msg("All changes")} detail={allDetail} />
-        </DropdownMenuRadioItem>
-        <DropdownMenuRadioItem value="uncommitted" className="items-start">
-          <ScopeItemText title={msg("Uncommitted")} detail={uncommittedDetail} />
-        </DropdownMenuRadioItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel>{history?.branch ? msg("Commits on this branch") : msg("Recent commits")}</DropdownMenuLabel>
+        {compact && (
+          <>
+            <DropdownMenuRadioItem value="all" indicator="check">
+              <span className="truncate">{msg("All changes")}</span>
+              <span className="ml-auto text-2xs text-muted-foreground">{allDetail}</span>
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="uncommitted" indicator="check">
+              <span className="truncate">{msg("Uncommitted")}</span>
+              <span className="ml-auto text-2xs text-muted-foreground">{uncommittedDetail}</span>
+            </DropdownMenuRadioItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuLabel>
+          {history?.branch ? msg("Commits on this branch") : msg("Recent commits")}
+        </DropdownMenuLabel>
         {commits.length > COMMIT_FILTER_THRESHOLD || query.length > 0 ? (
-          <div className="px-1.5 pb-1">
-            <input
+          <div className="relative mx-1 mb-1 flex items-center">
+            <Search className="pointer-events-none absolute left-2 size-3.5 text-muted-foreground" />
+            <Input
               ref={filterRef}
-              type="text"
+              density="compact"
+              inset="leadingIcon"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                if (listRef.current) listRef.current.scrollTop = 0;
+              }}
               onKeyDown={(event) => {
                 if (event.key !== "Escape" && event.key !== "Tab") event.stopPropagation();
               }}
               placeholder={msg("Filter commits")}
               aria-label={msg("Filter commits")}
-              className="h-6 w-full rounded-md border border-input bg-transparent px-2 text-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring"
             />
           </div>
         ) : null}
-        {visible.map((item) => (
-          <DropdownMenuRadioItem key={item.id} value={"commit:" + item.id} className="items-start">
-            <ScopeItemText title={item.subject} detail={commitMetaLine(item, now)} />
-          </DropdownMenuRadioItem>
-        ))}
+        <div ref={listRef} className="scm-history-list scrollbar-sleek">
+          {visible.map((item) => (
+            <DropdownMenuRadioItem
+              key={item.id}
+              value={"commit:" + item.id}
+              indicator="check"
+              className="scm-history-commit"
+              textValue={item.subject}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{item.subject}</span>
+                <span className="scm-history-meta">
+                  <span className="font-mono">{item.id.slice(0, 7)}</span>
+                  <span className="truncate">{item.author}</span>
+                  <time>{formatGitHistoryAge(item.timestamp, now)}</time>
+                </span>
+              </span>
+            </DropdownMenuRadioItem>
+          ))}
+        </div>
       </DropdownMenuRadioGroup>
       {historyError ? (
         <div className="flex items-center gap-2 px-2.5 py-1 text-xs text-muted-foreground">
@@ -264,7 +272,8 @@ function ChangeScopeMenuContent({
       ) : null}
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={onOpenGitGraph}>
-        <GitGraph className="size-3.5 text-muted-foreground" />{msg("Older history in Git Graph")}</DropdownMenuItem>
+        <GitGraph />{msg("Open Git Graph")}
+      </DropdownMenuItem>
     </DropdownMenuContent>
   );
 }
@@ -326,8 +335,8 @@ export function ChangeScopeBar({
       >
         {filterRow || (
           <div className="scm-scope-options">
-            <button type="button" aria-pressed={scope.kind === "all"} aria-label={msg("Show all changes")} onClick={() => onScopeChange(ALL_CHANGES)}>{msg("All changes")}</button>
-            <button type="button" aria-pressed={scope.kind === "uncommitted"} onClick={() => onScopeChange({ kind: "uncommitted" })}>{msg("Uncommitted")}</button>
+            <button type="button" aria-pressed={scope.kind === "all"} aria-label={msg("Show all changes")} onClick={() => onScopeChange(ALL_CHANGES)}><span className="min-w-0 truncate">{msg("All changes")}</span></button>
+            <button type="button" aria-pressed={scope.kind === "uncommitted"} onClick={() => onScopeChange({ kind: "uncommitted" })}><span className="min-w-0 truncate">{msg("Uncommitted")}</span></button>
             <Tooltip>
               <TooltipTrigger asChild>
                 <DropdownMenuTrigger asChild>
@@ -354,6 +363,7 @@ export function ChangeScopeBar({
       </div>}
       {open ? (
         <ChangeScopeMenuContent
+          compact={compact}
           scope={scope}
           base={base}
           changeBase={changeBase}

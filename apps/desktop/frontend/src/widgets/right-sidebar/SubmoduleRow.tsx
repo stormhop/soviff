@@ -121,7 +121,7 @@ export function SubmoduleRow({
               ).catch(fail);
             return (
               <ChangedFileMenu
-                key={path}
+                key={child.scope + ":" + path}
                 workspaceId={ws}
                 repo={repo}
                 path={path}

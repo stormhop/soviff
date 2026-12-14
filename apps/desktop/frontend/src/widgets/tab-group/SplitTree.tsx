@@ -3,6 +3,7 @@ import { useRef, type ReactNode } from "react";
 import { useDndContext, useDroppable } from "@dnd-kit/core";
 import type { TabGroupLayoutNode } from "../../entities/workspace-layout/model/layout";
 import type { TabDropTarget } from "./tab-drop-target";
+import { beginTerminalResizeHold, endTerminalResizeHold } from "../terminal-pane/resize";
 const dropLabels = { left: "Split left", right: "Split right", up: "Split up", down: "Split down", center: "Move here" };
 
 export function PaneDropOverlay({ group }: { group: string }) {
@@ -31,6 +32,12 @@ type Props = {
 export function SplitTree({ node, path = "", render, resize, topLeft = true, topRight = true }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const grabOffset = useRef(0);
+  const holdingResize = useRef(false);
+  function releaseHold() {
+    if (!holdingResize.current) return;
+    holdingResize.current = false;
+    endTerminalResizeHold();
+  }
   if (node.type === "leaf") return render(node.groupId, topLeft, topRight);
   const horizontal = node.direction === "horizontal",
     ratio = node.ratio ?? 0.5;
@@ -72,12 +79,19 @@ export function SplitTree({ node, path = "", render, resize, topLeft = true, top
           const rect = container.current!.getBoundingClientRect();
           const available = (horizontal ? rect.width : rect.height) - 1;
           grabOffset.current = (horizontal ? e.clientX - rect.left : e.clientY - rect.top) - ratio * available;
+          if (!holdingResize.current) {
+            holdingResize.current = true;
+            beginTerminalResizeHold();
+          }
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
           if (e.currentTarget.hasPointerCapture(e.pointerId))
             adjust(e.clientX, e.clientY);
         }}
+        onPointerUp={releaseHold}
+        onPointerCancel={releaseHold}
+        onLostPointerCapture={releaseHold}
         onKeyDown={(e) => {
           if (
             ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key)

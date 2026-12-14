@@ -1,10 +1,13 @@
+import { ChevronDown, ChevronUp, X } from "lucide-react";
+import { Button } from "../../../shared/ui/button";
+import { Hint } from "../../../shared/ui/Hint";
 import { msg } from "../../../shared/i18n/use-translate";
 import { NativeChatTranscriptColumn } from "./NativeChatTranscriptColumn";
 import { NativeChatMessageRail } from "./NativeChatMessageRail";
 import { NativeChatJumpToLatest } from "./NativeChatJumpToLatest";
 import { NativeChatDividerRow } from "./NativeChatDividerRow";
-import { loadChatPages } from "../../../entities/session/model/threads-store";
-import { api } from "../../../shared/api/client";
+import { chatPageOffsets, loadChatPages } from "../../../entities/session/model/threads-store";
+import { chatMatchRange, useChatFind } from "./lib/use-chat-find";
 import {
   defaultRangeExtractor,
   measureElement,
@@ -15,22 +18,20 @@ import {
   memo,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
+  type Ref,
 } from "react";
 import {
   chatRowGap,
   estimateChatRow,
-  searchChatRows,
   type ChatRow,
 } from "./lib/chat-rows";
-import {
-  measureDomRailItems,
-  scrollOffsetOfElement,
-} from "./lib/active-rail-item";
+import { scrollOffsetOfElement } from "./lib/active-rail-item";
 import { useNativeChatMessageRail } from "./lib/use-native-chat-message-rail";
 import { shouldAdjustTranscriptScroll } from "./lib/scroll-adjust";
 import type { NativeChatRailItem } from "./lib/rail-ticks";
@@ -43,12 +44,36 @@ type ViewportState = {
   offset: number;
   follow: boolean;
   runway: number;
+  query: string;
 };
 const retained = new Map<string, ViewportState>();
 
 export function retainedFolds(threadId?: string) {
   return retained.get(threadId ?? "")?.folds ?? {};
 }
+
+function revealMatch(range: Range, viewport: HTMLElement) {
+  let el = range.startContainer.parentElement;
+  while (el && viewport.contains(el)) {
+    if (el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth) {
+      const match = range.getBoundingClientRect();
+      const bounds = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      const inset = el === viewport ? 48 : 0;
+      if (style.overflowY === "auto" && (match.top < bounds.top + inset || match.bottom > bounds.bottom))
+        el.scrollTop += match.top - bounds.top - (el.clientHeight + inset - match.height) / 2;
+      if (style.overflowX === "auto" && (match.left < bounds.left || match.right > bounds.right))
+        el.scrollLeft += match.left - bounds.left - (el.clientWidth - match.width) / 2;
+    }
+    el = el.parentElement;
+  }
+}
+
+type RowActions = {
+  searching: boolean;
+  expandedGroup?: string;
+  scrollToTop: () => void;
+};
 
 const TranscriptItem = memo(function TranscriptItem({index, render}: {index: number; render: (index: number) => ReactNode}) {
   return render(index);
@@ -57,18 +82,18 @@ const TranscriptItem = memo(function TranscriptItem({index, render}: {index: num
 export function NativeChatTranscriptViewport({
   threadId,
   folds,
-  rows,
+  rows: allRows,
+  revealMessage,
   running,
   render,
-  onSearch,
   children,
 }: {
-  onSearch: (searching: boolean) => void;
   threadId: string;
   folds?: Record<string, boolean>;
   rows: ChatRow[];
+  revealMessage?: Ref<(id: string) => void>;
   running: boolean;
-  render: (index: number) => ReactNode;
+  render: (index: number, actions: RowActions) => ReactNode;
   children?: ReactNode;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
@@ -77,6 +102,13 @@ export function NativeChatTranscriptViewport({
   const railRef = useRef<HTMLDivElement>(null);
   const targetAlign = useRef<"start" | "center">("center");
   const saved = useRef(retained.get(threadId));
+  const find = useChatFind(scroll, threadId, allRows, running, saved.current?.query);
+  const expandedGroup = find.selected?.groupId;
+  const rows = useMemo(() => allRows.flatMap((row, index) =>
+    row.groupId && !folds?.[row.groupId] && row.groupId !== expandedGroup ? [] : [{ ...row, index }]
+  ), [allRows, folds, expandedGroup]);
+  const currentQuery = useRef(find.query);
+  currentQuery.current = find.query;
   const currentFolds = useRef(folds);
   currentFolds.current = folds;
   const follow = useRef(saved.current?.follow ?? true);
@@ -126,47 +158,17 @@ export function NativeChatTranscriptViewport({
       }
     >()
   );
-  const [query, setQuery] = useState<string | null>(null);
-  const [match, setMatch] = useState(0);
-  const [results, setResults] = useState<string[]>([]);
-  useEffect(() => {
-    setResults([]);
-    if (!query?.trim() || !threadId) return;
-    const abort = new AbortController();
-    const timer = setTimeout(
-      () =>
-        void api<string[]>("chat/find", { id: threadId, query }, abort.signal)
-          .then(setResults)
-          .catch(() => {}),
-      100
-    );
-    return () => {
-      clearTimeout(timer);
-      abort.abort();
-    };
-  }, [threadId, query]);
-  const matches = useMemo(() => {
-    const keys = new Set(results);
-    return Array.from(
-      new Set([
-        ...searchChatRows(rows, query || ""),
-        ...rows.flatMap((r, i) =>
-          keys.has(r.key) || r.sources?.some((k) => keys.has(k)) ? [i] : []
-        ),
-      ])
-    ).sort((a, b) => a - b);
-  }, [rows, results, query]);
+  const selected = find.selected ? rows.findIndex((r) => r.key === find.selected?.key) : -1;
+  const occurrence = find.selected?.occurrence;
   const prompts = useMemo(
     () => rows.flatMap((row, i) => (row.kind === "user" ? [i] : [])),
     [rows]
   );
-  const virtual = rows.length > 50;
-  const virtualRef = useRef(virtual);
-  virtualRef.current = virtual;
   lastPrompt.current = prompts.at(-1) ?? -1;
   const getItemKey = useCallback((i: number) => rows[i].key, [rows]);
   const list = useVirtualizer({
     useAnimationFrameWithResizeObserver: true,
+    initialRect: { width: 640, height: 1 },
     initialMeasurementsCache: saved.current?.sizes,
     initialOffset: saved.current?.position ?? 0,
     measureElement: (el, entry, instance) =>
@@ -176,7 +178,6 @@ export function NativeChatTranscriptViewport({
             rows[Number(el.getAttribute("data-index"))]?.key
           ) || 24,
     count: rows.length,
-    enabled: virtual,
     getScrollElement: () => scroll.current,
     getItemKey,
     estimateSize: (i) => {
@@ -201,7 +202,7 @@ export function NativeChatTranscriptViewport({
       });
       return height + chatRowGap(rows[i - 1], row);
     },
-    overscan: 6,
+    overscan: rows.length <= 50 ? rows.length : 6,
     gap: 0,
     rangeExtractor: (range) =>
       Array.from(
@@ -220,9 +221,6 @@ export function NativeChatTranscriptViewport({
   const getRailVirtualItems = useCallback(() => {
     const scrollEl = scroll.current;
     if (!scrollEl) return [];
-    if (!virtual) {
-      return measureDomRailItems(stack.current, scrollEl);
-    }
     const margin = listWrap.current
       ? scrollOffsetOfElement(listWrap.current, scrollEl)
       : 0;
@@ -231,7 +229,7 @@ export function NativeChatTranscriptViewport({
       start: item.start + margin,
       end: item.end + margin,
     }));
-  }, [list, virtual]);
+  }, [list]);
   const rail = useNativeChatMessageRail({
     scrollRef: scroll,
     rows,
@@ -241,36 +239,33 @@ export function NativeChatTranscriptViewport({
     (i: number, align: "start" | "center") => {
       const scrollEl = scroll.current;
       if (!scrollEl) return;
-      if (virtual) {
-        if (align === "start") {
-          const margin = listWrap.current
-            ? scrollOffsetOfElement(listWrap.current, scrollEl)
-            : 0;
-          const offset = list.getOffsetForIndex(i, "start")?.[0];
-          if (offset !== undefined) {
-            scrollEl.scrollTop = i === 0 ? 0 : Math.max(0, offset + margin);
-          } else {
-            list.scrollToIndex(i, { align: "start" });
+      if (align === "start") {
+        const row = listWrap.current?.querySelector<HTMLElement>(`[data-index="${i}"]`);
+        if (row && spacer.current && i > lastPrompt.current) {
+          const needed = row.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
+          const available = scrollEl.scrollHeight - scrollEl.clientHeight - scrollEl.scrollTop;
+          if (needed > available) {
+            runway.current += Math.ceil(needed - available);
+            spacer.current.style.height = runway.current + "px";
           }
+        }
+        const margin = listWrap.current
+          ? scrollOffsetOfElement(listWrap.current, scrollEl)
+          : 0;
+        const offset = list.getOffsetForIndex(i, "start")?.[0];
+        if (offset !== undefined) {
+          scrollEl.scrollTop = i === 0 ? 0 : Math.max(0, offset + margin);
         } else {
-          list.scrollToIndex(i, { align: "center" });
+          list.scrollToIndex(i, { align: "start" });
         }
       } else {
-        const node = stack.current?.querySelector<HTMLElement>('[data-index="' + i + '"]');
-        if (!node) return;
-        const top = scrollOffsetOfElement(node, scrollEl);
-        if (align === "start") {
-          scrollEl.scrollTop = i === 0 ? 0 : Math.max(0, top);
-        } else {
-          const height = node.offsetHeight || node.getBoundingClientRect().height;
-          scrollEl.scrollTop = Math.max(0, top - Math.max(0, (scrollEl.clientHeight - height) / 2));
-        }
+        list.scrollToIndex(i, { align: "center" });
       }
       lastTop.current = scrollEl.scrollTop;
       const atEnd = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight <= 16;
       setAway(!atEnd);
     },
-    [list, virtual]
+    [list]
   );
   const jump = useCallback(
     (i: number, align: "start" | "center" = "center") => {
@@ -282,6 +277,11 @@ export function NativeChatTranscriptViewport({
     },
     [rows.length, scrollRowTo]
   );
+  useImperativeHandle(revealMessage, () => (id: string) => {
+    const index = rows.findIndex((row) => row.key === id);
+    if (index >= 0) jump(index, "start");
+  }, [rows, jump]);
+
   const handleRailSelect = useCallback(
     (item: NativeChatRailItem) => {
       rail.onActivate(item.id);
@@ -290,8 +290,8 @@ export function NativeChatTranscriptViewport({
     [rail, jump]
   );
   useLayoutEffect(() => {
-    if (!virtual || target < 0 || !stack.current) return;
-    const element = stack.current;
+    if (target < 0 || !listWrap.current) return;
+    const element = listWrap.current;
     let frame = 0;
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
@@ -305,34 +305,37 @@ export function NativeChatTranscriptViewport({
       observer.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [virtual, target, scrollRowTo]);
-  useEffect(() => {
-    function find(event: KeyboardEvent) {
-      if (
-        !(event.metaKey || event.ctrlKey) ||
-        event.key.toLowerCase() !== "f" ||
-        !scroll.current?.clientHeight
-      )
-        return;
-      const pane = scroll.current.closest("[data-chat-thread]");
-      if (
-        document.activeElement !== document.body &&
-        !pane?.contains(document.activeElement)
-      )
-        return;
-      event.preventDefault();
-      setQuery((prev) => prev ?? "");
+  }, [target, scrollRowTo]);
+  const beforeFind = useRef<{ position: number; follow: boolean } | null>(null);
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    if (find.open && !beforeFind.current) {
+      beforeFind.current = { position: el.scrollTop, follow: follow.current };
     }
-    window.addEventListener("keydown", find);
-    return () => window.removeEventListener("keydown", find);
-  }, []);
-  useEffect(() => {
-    onSearch(!!query?.trim());
-  }, [query, onSearch]);
-  const selected = matches.length ? matches[match % matches.length] : -1;
+    if (selected < 0 && beforeFind.current && find.open && find.settled && targetAlign.current === "center" && targetKey) {
+      const previous = beforeFind.current;
+      follow.current = previous.follow;
+      setTargetKey(undefined);
+      el.scrollTop = previous.follow ? el.scrollHeight : previous.position;
+      lastTop.current = el.scrollTop;
+    }
+    if (!find.open) {
+      if (beforeFind.current && targetAlign.current === "center") setTargetKey(undefined);
+      beforeFind.current = null;
+    }
+  }, [find.open, find.settled, selected, targetKey]);
+
   useEffect(() => {
     if (selected >= 0) jump(selected);
-  }, [selected, jump]);
+  }, [selected, occurrence, find.needle, jump]);
+
+  const renderRow = useCallback((index: number) => render(rows[index].index, {
+    searching: index === selected,
+    expandedGroup,
+    scrollToTop: () => jump(index, "start"),
+  }), [render, rows, selected, expandedGroup, jump]);
+
   useLayoutEffect(() => {
     const el = scroll.current;
     if (!el || !stack.current || !content.current) return;
@@ -344,7 +347,7 @@ export function NativeChatTranscriptViewport({
     const promptTop = () => {
       const prompt = el.querySelector<HTMLElement>(`[data-index="${lastPrompt.current}"]`);
       if (prompt) return prompt.getBoundingClientRect().top;
-      const start = virtualRef.current ? list.measurementsCache[lastPrompt.current]?.start : undefined;
+      const start = list.measurementsCache[lastPrompt.current]?.start;
       if (start === undefined || !listWrap.current) return;
       return listWrap.current.getBoundingClientRect().top + start;
     };
@@ -363,7 +366,7 @@ export function NativeChatTranscriptViewport({
       setAway(!atEnd);
     };
     if (saved.current && !follow.current) {
-      if (saved.current.key && virtual) {
+      if (saved.current.key) {
         const index = rows.findIndex((r) => r.key === saved.current?.key);
         if (index >= 0)
           el.scrollTop = (list.measurementsCache[index]?.start ?? 0) + saved.current.offset;
@@ -387,57 +390,53 @@ export function NativeChatTranscriptViewport({
         offset: position - (row?.start || 0),
         follow: follow.current,
         runway: runway.current,
+        query: currentQuery.current,
       };
       retained.set(threadId, saved.current);
       if (retained.size > 32) retained.delete(retained.keys().next().value!);
     };
   }, []);
-  const entries = virtual
-    ? list
-        .getVirtualItems()
-        .map((item) => ({ i: item.index, start: item.start }))
-    : rows.map((_, i) => ({ i, start: 0 }));
+  const entries = list.getVirtualItems().map((item) => ({ i: item.index, start: item.start }));
   const visibleKeys = entries.map(({ i }) => rows[i].key).join("\n");
+  const previews = entries.filter(({ i }) => rows[i].preview).map(({ i }) => rows[i].key).join("\n");
+  const pages = useMemo(
+    () => previews ? chatPageOffsets(threadId, previews.split("\n")).join(",") : "",
+    [threadId, previews],
+  );
+  const [pageFailed, setPageFailed] = useState(false);
+  const [retryPage, setRetryPage] = useState(0);
   useEffect(() => {
-    loadChatPages(threadId, visibleKeys.split("\n"));
-  }, [threadId, visibleKeys]);
+    setPageFailed(false);
+    if (!pages) return;
+    let active = true;
+    void loadChatPages(threadId, pages.split(",").map(Number)).catch(() => {
+      if (active) setPageFailed(true);
+    });
+    return () => { active = false; };
+  }, [threadId, pages, retryPage]);
   useEffect(() => {
-    if (
-      !query?.trim() ||
-      selected < 0 ||
-      !("highlights" in CSS) ||
-      typeof Highlight === "undefined"
-    )
-      return;
-    const node = stack.current?.querySelector(
-      '[data-index="' + selected + '"]'
-    );
+    if (!find.needle || selected < 0 || occurrence === undefined) return;
+    const node = stack.current?.querySelector('[data-index="' + selected + '"]');
     if (!node) return;
-    const needle = query.trim().toLocaleLowerCase();
-    const highlight = new Highlight();
+    const highlight = typeof Highlight !== "undefined" && "highlights" in CSS ? new Highlight() : null;
+    let active: Range | undefined;
+    let frame = 0;
+    const reveal = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (active && scroll.current && target === selected) revealMatch(active, scroll.current);
+      });
+    };
     const update = () => {
-      highlight.clear();
-      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
-      while (walker.nextNode()) {
-        const text = walker.currentNode;
-        const content = (text.textContent || "").toLocaleLowerCase();
-        let start = 0;
-        for (
-          let i = content.indexOf(needle, start);
-          i >= 0;
-          i = content.indexOf(needle, start)
-        ) {
-          const range = new Range();
-          start = i + needle.length;
-          if (start > (text.textContent?.length || 0)) break;
-          range.setStart(text, i);
-          range.setEnd(text, start);
-          highlight.add(range);
-        }
-      }
+      active = chatMatchRange(node, find.needle, occurrence);
+      highlight?.clear();
+      if (active && highlight) highlight.add(active);
+      reveal();
     };
     update();
-    CSS.highlights.set("chat-match", highlight);
+    if (highlight) CSS.highlights.set("chat-match", highlight);
+    const resize = new ResizeObserver(reveal);
+    resize.observe(node);
     const observer = new MutationObserver(update);
     observer.observe(node, {
       subtree: true,
@@ -446,71 +445,61 @@ export function NativeChatTranscriptViewport({
     });
     return () => {
       observer.disconnect();
-      if (CSS.highlights.get("chat-match") === highlight)
+      resize.disconnect();
+      cancelAnimationFrame(frame);
+      if (highlight && CSS.highlights.get("chat-match") === highlight)
         CSS.highlights.delete("chat-match");
     };
-  }, [selected, query, visibleKeys]);
+  }, [selected, occurrence, target, find.needle, visibleKeys]);
   return (
     <section className="relative flex min-h-0 flex-1 flex-col bg-chat-pane">
-      {query !== null && (
+      {find.open && (
         <div
+          role="search"
           data-native-chat-find-bar="true"
-          className="absolute right-3 top-2 z-20 flex items-center gap-1.5 rounded-lg border border-floating-border bg-floating-surface px-2.5 py-1.5 text-xs shadow-floating"
+          className="absolute right-4 top-2 z-20 flex w-85 max-w-[calc(100%-2rem)] items-center gap-1 rounded-lg border border-floating-border bg-floating-surface px-2 py-1 text-foreground shadow-floating backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target instanceof Element && !event.target.closest("button, input")) {
+              event.preventDefault();
+              find.input.current?.focus();
+            }
+          }}
         >
           <input
-            autoFocus
+            ref={find.input}
             aria-label={msg("Find in chat")}
-            placeholder={msg("Find in chat…")}
-            className="w-44 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setMatch(0);
-            }}
+            placeholder={msg("Find in chat")}
+            className="min-w-0 flex-1 border-none bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+            value={find.query}
+            onChange={(e) => find.change(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                e.stopPropagation();
-                setQuery(null);
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                find.step(e.shiftKey ? -1 : 1);
               }
-              if (e.key === "Enter" && matches.length)
-                setMatch(
-                  (i) =>
-                    (i + (e.shiftKey ? matches.length - 1 : 1)) % matches.length
-                );
             }}
           />
-          <span className="tabular-nums text-muted-foreground">
-            {matches.length ? (match % matches.length) + 1 : 0} /{" "}
-            {matches.length}
+          <span className="max-w-[55%] shrink-0 truncate px-1 text-xs tabular-nums text-muted-foreground" aria-live="polite">
+            {find.failed ? msg("Could not search this chat") : find.needle && !find.count && find.settled
+              ? msg("No results") : `${find.position}/${find.count}`}
           </span>
-          <button
-            type="button"
-            aria-label={msg("Previous match")}
-            disabled={!matches.length}
-            className="rounded px-1 hover:bg-accent disabled:opacity-40"
-            onClick={() =>
-              setMatch((i) => (i + matches.length - 1) % matches.length)
-            }
-          >
-            ↑
-          </button>
-          <button
-            type="button"
-            aria-label={msg("Next match")}
-            disabled={!matches.length}
-            className="rounded px-1 hover:bg-accent disabled:opacity-40"
-            onClick={() => setMatch((i) => (i + 1) % matches.length)}
-          >
-            ↓
-          </button>
-          <button
-            type="button"
-            aria-label={msg("Close search")}
-            className="rounded px-1 hover:bg-accent"
-            onClick={() => setQuery(null)}
-          >
-            ×
-          </button>
+          <div className="mx-0.5 h-4 w-px bg-border" />
+          <Hint label={msg("Previous match")}>
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={msg("Previous match")} disabled={!find.count} onClick={() => find.step(-1)}>
+              <ChevronUp size={14} />
+            </Button>
+          </Hint>
+          <Hint label={msg("Next match")}>
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={msg("Next match")} disabled={!find.count} onClick={() => find.step(1)}>
+              <ChevronDown size={14} />
+            </Button>
+          </Hint>
+          <div className="mx-0.5 h-4 w-px bg-border" />
+          <Hint label={msg("Close search")}>
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={msg("Close search")} onClick={find.close}>
+              <X size={14} />
+            </Button>
+          </Hint>
         </div>
       )}
       <div
@@ -546,33 +535,30 @@ export function NativeChatTranscriptViewport({
           setAway(!atEnd);
         }}
       >
-        <div className={`native-chat-transcript-inset overflow-x-clip pt-2 pb-5 ${rail.visible ? "px-9" : "px-3 sm:px-6"}`}>
+        <div className="native-chat-transcript-inset overflow-x-clip px-3 pt-10 pb-8 sm:px-4">
         <NativeChatTranscriptColumn ref={stack}>
-          <div ref={content} className="flex w-full flex-col gap-5">
+          <div ref={content} className="flex w-full flex-col gap-4">
           <div
             ref={listWrap}
             className="relative flex w-full flex-col"
-            style={virtual ? { height: list.getTotalSize() } : undefined}
+            style={{ height: list.getTotalSize() }}
           >
             {entries.map(({ i, start }) => (
               <div
                 key={rows[i].key}
                 className="flex w-full min-w-0 flex-col [overflow-wrap:anywhere]"
-                data-match={(query && i === selected) || undefined}
+                data-match={i === selected || undefined}
                 data-index={i}
-                ref={virtual ? list.measureElement : undefined}
+                ref={list.measureElement}
                 style={{
                   paddingTop: chatRowGap(rows[i - 1], rows[i]),
-                  ...(virtual
-                    ? {
-                        position: "absolute",
-                        transform: "translateY(" + start + "px)",
-                      }
-                    : undefined),
+                  position: "absolute",
+                  top: 0,
+                  transform: "translateY(" + start + "px)",
                 }}
               >
                 {i === unread && <NativeChatDividerRow label={msg("New")} />}
-                <TranscriptItem index={i} render={render} />
+                <TranscriptItem index={i} render={renderRow} />
               </div>
             ))}
           </div>
@@ -598,6 +584,14 @@ export function NativeChatTranscriptViewport({
         setTargetKey(undefined);
         if (scroll.current) scroll.current.scrollTo({ top: scroll.current.scrollHeight, behavior: "smooth" });
       }} />
+      {pageFailed && (
+        <div role="alert" className="flex shrink-0 items-center justify-center gap-2 py-1 text-xs text-destructive">
+          {msg("Could not load messages")}
+          <button type="button" className="text-chat-link hover:underline" onClick={() => setRetryPage((value) => value + 1)}>
+            {msg("Retry")}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

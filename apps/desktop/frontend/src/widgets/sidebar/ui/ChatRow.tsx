@@ -1,7 +1,7 @@
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
 import { memo, type KeyboardEvent } from "react";
-import { GitBranch, Moon, Pin, X } from "lucide-react";
+import { BellOff, GitBranch, Moon, Pin, X } from "lucide-react";
 import { Hint } from "../../../shared/ui/Hint";
 import { useReviewCardRef } from "../../../pages/tasks/visible";
 import { chatDisplayTitle } from "../../../entities/provider/model/types";
@@ -31,7 +31,9 @@ export const ChatRow = memo(function ChatRow({
   worker,
   compact,
   branch,
+  workspaceEmoji,
   pinned,
+  muted,
   sleeping,
   onKeyDown,
 }: {
@@ -45,7 +47,9 @@ export const ChatRow = memo(function ChatRow({
   worker: boolean;
   compact?: boolean;
   branch?: string;
+  workspaceEmoji?: string;
   pinned?: boolean;
+  muted?: boolean;
   sleeping?: boolean;
   onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
 }) {
@@ -85,9 +89,16 @@ export const ChatRow = memo(function ChatRow({
           ) : (
             <SessionAgentIcon agent={agent} status={thread.status} />
           )}
+          {workspaceEmoji && <span aria-hidden="true" className="shrink-0 text-ui">{workspaceEmoji}</span>}
           <span className="ws-chat-title">{title}</span>
+          {thread.unread && state !== "unread" && <SidebarStatus state="unread" />}
+          {muted && <BellOff size={12} aria-label={msg("Notifications muted")} />}
           {sleeping && <Moon size={11} aria-label={msg("Sleeping")} />}
-          {pinned && <Pin size={11} aria-label={msg("Pinned")} />}
+          {pinned && (
+            <Hint label={msg("All chats in this workspace are pinned at the top of the project.")}>
+              <Pin size={11} aria-label={msg("Pinned")} />
+            </Hint>
+          )}
           {worker && <small>{msg("worker")}</small>}
           {!compact && <span className="max-w-1/3 truncate font-mono text-2xs">{shortModel(thread.model)}</span>}
           {compact ? cache : (

@@ -1,0 +1,38 @@
+.ws-emoji-picker {
+  --epr-font-family: var(--app-font-family);
+  --epr-bg-color: var(--popover);
+  --epr-text-color: var(--foreground);
+  --epr-highlight-color: var(--workspace-accent);
+  --epr-hover-bg-color: var(--workspace-hover);
+  --epr-focus-bg-color: var(--workspace-active);
+  --epr-picker-border-color: transparent;
+  --epr-picker-border-radius: 0;
+  --epr-emoji-size: 22px;
+  --epr-emoji-padding: 5px;
+  --epr-header-padding: 9px var(--epr-horizontal-padding);
+  --epr-search-input-height: 32px;
+  --epr-search-input-bg-color: var(--background);
+  --epr-search-input-placeholder-color: var(--muted-foreground);
+  --epr-search-border-color: var(--input);
+  --epr-search-border-color-active: var(--ring);
+  --epr-search-input-border-radius: var(--radius-md);
+  --epr-category-label-height: 28px;
+  --epr-category-label-bg-color: var(--popover);
+  --epr-category-label-text-color: var(--muted-foreground);
+  --epr-category-navigation-button-size: 26px;
+  --epr-category-icon-active-color: var(--workspace-accent);
+  --epr-category-icon-inactive-color: var(--muted-foreground);
+}
+.ws-emoji-picker [data-epr-part="category-label"] {
+  display: block;
+  line-height: var(--epr-category-label-height);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  text-transform: none;
+}
+.ws-emoji-picker [data-epr-part="search-input"] {
+  font-size: var(--text-ui);
+}
+.ws-emoji-picker [data-epr-part="category-label"]::first-letter {
+  text-transform: uppercase;
+}

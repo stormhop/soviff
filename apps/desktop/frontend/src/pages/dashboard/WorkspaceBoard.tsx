@@ -1,5 +1,5 @@
 import { msg } from "../../shared/i18n/use-translate";
-import { Pin, Plus, Search, X } from "lucide-react";
+import { Pin, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
@@ -7,13 +7,16 @@ import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-stor
 import { preloadTabs, useTabsStore } from "../../entities/workspace-layout/model/tabs-store";
 import type { Workspace } from "../../entities/workspace/model/generated-workspace";
 import { workspaceStatusLabel, workspaceStatusDefinitions, workspaceStatusId, type WorkspaceBoardStatus } from "../../entities/workspace/model/workspace-statuses";
+import { statusColor, WorkspaceStatusIcon } from "../../entities/workspace/ui/WorkspaceStatusIcon";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { reportError, useAgents, type Agent } from "../../shared/api/activity";
 import { updateWorkspace } from "../../shared/api/workspaces";
 import { readCommandContext } from "../../shared/commands/app-commands";
 import { openNewWorkspace } from "../../shared/commands/new-workspace";
 import { useRouterStore } from "../../shared/router/hash-router";
+import { Button } from "../../shared/ui/button";
 import { Hint } from "../../shared/ui/Hint";
+import { RailPageHeader, RailPageSearchInput, RailPageToolbar } from "../rail-page/RailPage";
 import { VirtualizedList } from "../../shared/ui/virtualized-list";
 import { selectRange } from "../../widgets/sidebar/model/sidebar-rows";
 import { EditWorkspaceDetails } from "../../widgets/sidebar/ui/EditWorkspaceDetails";
@@ -21,10 +24,8 @@ import { openWorkspace } from "../../widgets/sidebar/ui/WorkspaceMenu";
 import { BoardViewport } from "./BoardViewport";
 import { WorkspaceBoardCard, workspaceBoardTitle } from "./WorkspaceBoardCard";
 import {
-  statusColor,
   WorkspaceBoardFilter,
   WorkspaceBoardSettings,
-  WorkspaceStatusIcon,
   type BoardFilters,
 } from "./WorkspaceBoardControls";
 import "./workspace-board.css";
@@ -270,14 +271,15 @@ export function WorkspaceBoard() {
     if (event.button !== 0) return;
     const start = event.clientX;
     const handle = event.currentTarget;
+    const base = Math.round(handle.closest(".workspace-board-lane")?.getBoundingClientRect().width ?? width);
     handle.setPointerCapture(event.pointerId);
     event.preventDefault();
 
     function moveResize(event: globalThis.PointerEvent) {
-      setResizingWidth(clampColumnWidth(width + event.clientX - start));
+      setResizingWidth(clampColumnWidth(base + event.clientX - start));
     }
     function finishResize(event: globalThis.PointerEvent) {
-      if (event.type === "pointerup") saveWidth(width + event.clientX - start);
+      if (event.type === "pointerup") saveWidth(base + event.clientX - start);
       setResizingWidth(undefined);
       handle.removeEventListener("pointermove", moveResize);
       handle.removeEventListener("lostpointercapture", finishResize);
@@ -289,31 +291,35 @@ export function WorkspaceBoard() {
   }
 
   return (
-    <section className="rail-page board-page workspace-board" aria-label={msg("Workspace board")}>
-      <header className="section-header">
-        <h1>{msg("Workspace board")}</h1>
-        <label className="board-search">
-          <Search size={14} />
-          <input
-            aria-label={msg("Search workspaces")}
-            placeholder={msg("Search workspaces…")}
-            value={query}
-            onChange={(event) => search(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape" || !query) return;
-              event.stopPropagation();
-              search("");
-            }}
-          />
-          {query && <button type="button" className="board-icon-button" aria-label={msg("Clear workspace search")} onClick={() => search("")}><X size={12} /></button>}
-        </label>
-        {selected.length > 1 && <span className="board-selection-count">{selected.length}{msg(" selected")}</span>}
-        <div className="board-header-actions">
-          <WorkspaceBoardFilter projects={projects} filters={filters} set={storeFilters} />
-          <WorkspaceBoardSettings all={allStatuses} save={(workspaceBoardStatuses) => void updateSettings({ workspaceBoardStatuses }).catch(reportError)} />
-          <Hint label={msg("Close workspace board")}><button type="button" className="board-icon-button" aria-label={msg("Close workspace board")} onClick={closeBoard}><X size={14} /></button></Hint>
-        </div>
-      </header>
+    <section className="@container/rail-page rail-page board-page workspace-board" aria-label={msg("Workspace board")}>
+      <RailPageHeader title={msg("Workspace board")}>
+        <WorkspaceBoardSettings all={allStatuses} save={(workspaceBoardStatuses) => void updateSettings({ workspaceBoardStatuses }).catch(reportError)} />
+        <Hint label={msg("Close workspace board")}>
+          <Button size="icon-toolbar" variant="ghost-muted" aria-label={msg("Close workspace board")} onClick={closeBoard}>
+            <X />
+          </Button>
+        </Hint>
+      </RailPageHeader>
+      <RailPageToolbar
+        start={selected.length > 1 ? <span className="board-selection-count self-center">{selected.length}{msg(" selected")}</span> : undefined}
+        end={
+          <>
+            <WorkspaceBoardFilter projects={projects} filters={filters} set={storeFilters} />
+            <RailPageSearchInput
+              value={query}
+              onChange={search}
+              onClear={() => search("")}
+              placeholder={msg("Search workspaces…")}
+              ariaLabel={msg("Search workspaces")}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" || !query) return;
+                event.stopPropagation();
+                search("");
+              }}
+            />
+          </>
+        }
+      />
       <div
         className="workspace-board-pin-target"
         data-workspace-pin-drop-target=""
@@ -325,7 +331,7 @@ export function WorkspaceBoard() {
         <Pin size={14} /><strong>{msg("Pinned")}</strong><span>{msg("Drop here to pin without changing status.")}</span>
       </div>
       {agentsQuery.isError && <p className="px-3 text-xs text-destructive" role="alert">{msg("Agent status could not be loaded.")}</p>}
-      <BoardViewport label={msg("Workspace status columns")} gridStyle={{ "--board-column-width": width + "px" } as CSSProperties}>
+      <BoardViewport label={msg("Workspace status columns")} fit={resizingWidth === undefined && !settings.workspaceBoardColumnWidth} gridStyle={{ "--board-column-width": width + "px" } as CSSProperties}>
         {statuses.map((status) => {
           const rows = grouped.get(status.id) ?? [];
           return (

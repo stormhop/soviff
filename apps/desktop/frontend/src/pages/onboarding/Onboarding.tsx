@@ -98,7 +98,7 @@ export function OnboardingChecklist({ reset = false }: { reset?: boolean }) {
   const hasProject = useProjectIds().length > 0;
   if (reset)
     return (
-      <Button variant="outline" onClick={() => void openOnboardingWizard(0, true)}>{msg("Reset onboarding")}</Button>
+      <Button variant="outline" size="sm" onClick={() => void openOnboardingWizard(0, true)}>{msg("Start again")}</Button>
     );
   return (
     <div className="ob-options">

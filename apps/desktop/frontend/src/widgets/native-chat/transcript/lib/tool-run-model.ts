@@ -40,6 +40,7 @@ export type ToolEntry = {
   category: ToolCategory;
   rawKind: string;
   changeKind?: string;
+  error?: string;
   mcpServer?: string;
   mcpTool?: string;
   command?: string;
@@ -109,6 +110,7 @@ export function itemToToolEntries(item: Item): ToolEntry[] {
             itemId: item.id,
             status: item.status,
             category: "fileChange",
+            error: fc.error,
             rawKind: item.kind,
             arg: "workspace",
             output: "",
@@ -132,6 +134,7 @@ export function itemToToolEntries(item: Item): ToolEntry[] {
           category: "fileChange",
           rawKind: item.kind,
           changeKind: ch.kind,
+          error: fc.error,
           arg: ch.path || ch.kind,
           output: "",
           diff,
@@ -313,8 +316,11 @@ export function toolRunSentence(items: readonly ToolEntry[], live: boolean): str
   }
   const counts = new Map<ToolCategory, number>();
   for (const item of items) {
+    if (item.status === "declined" || isInterruptedTool(item)) continue;
+    if (item.category === "fileChange" && isFailedTool(item)) continue;
     counts.set(item.category, (counts.get(item.category) ?? 0) + 1);
   }
+  if (!counts.size) return null;
   const locale = currentLanguage();
   const clauses = [...counts].map(([category, count], index) => {
     const text = categoryClause(category, count, live);
@@ -357,24 +363,30 @@ export function isInterruptedTool(item: { status?: string }): boolean {
 }
 
 export function toolRunOutcome(items: readonly ToolEntry[], live: boolean): {
+  declinedCount: number;
   failedCount: number;
   interruptedCount: number;
   succeeded: boolean;
 } {
+  let declinedCount = 0;
   let failedCount = 0;
   let interruptedCount = 0;
   for (const item of items) {
-    if (isFailedTool(item)) failedCount++;
+    if (item.status === "declined") declinedCount++;
+    else if (isFailedTool(item)) failedCount++;
     else if (isInterruptedTool(item)) interruptedCount++;
   }
   return {
+    declinedCount,
     failedCount,
     interruptedCount,
-    succeeded: !live && items.length > 0 && failedCount === 0 && interruptedCount === 0,
+    succeeded: !live && items.length > 0 && declinedCount === 0 && failedCount === 0 && interruptedCount === 0,
   };
 }
 
 export function toolLineVerb(item: ToolEntry, forceLive = false): string {
+  if (item.status === "declined") return msg("Declined");
+  if (isInterruptedTool(item)) return msg("Interrupted");
   const live = forceLive || item.status === "in_progress";
   const failed = !live && isFailedTool(item);
   switch (item.category) {

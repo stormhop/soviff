@@ -171,7 +171,6 @@
 .usage-limits details { border-top: 1px solid var(--border); margin-top: 10px; }
 .usage-history > div { padding-block: 5px; font-size: var(--text-xs); }
 @container (max-width: 640px) {
-  .usage-filters h1 { width: 100%; }
   .usage-stats .usage-window { grid-template-columns: 1fr 1fr auto; gap: 4px 10px; }
   .usage-window small { grid-column:1 / -1; text-align:start; }
 }

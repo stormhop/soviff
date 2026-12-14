@@ -177,11 +177,29 @@ function theme() {
     styles.getPropertyValue("--card"),
     !dark ? "#ffffff" : mocha ? "#272737" : "#171717",
   );
+  const border = toHexColor(
+    styles.getPropertyValue("--border"),
+    !dark ? "#e4e4e7" : mocha ? "#45475a" : "#323232",
+  );
+  const accent = toHexColor(
+    styles.getPropertyValue("--accent"),
+    !dark ? "#f1f5f9" : mocha ? "#313244" : "#262626",
+  );
+  const menuColors = {
+    "menu.background": card,
+    "menu.foreground": fg,
+    "menu.selectionBackground": accent,
+    "menu.selectionForeground": fg,
+    "menu.border": border,
+    "menu.separatorBackground": border,
+  };
   monaco.editor.defineTheme(name, {
     base: dark ? "vs-dark" : "vs",
     inherit: true,
     rules: dark ? darkRules : lightRules,
-    colors: mocha
+    colors: {
+      ...menuColors,
+      ...(mocha
       ? {
           "editor.background": bg,
           "editorGutter.background": bg,
@@ -262,7 +280,15 @@ function theme() {
             "diffEditor.insertedTextBackground": "#40a02b2e",
             "diffEditor.removedLineBackground": "#d20f391a",
             "diffEditor.removedTextBackground": "#d20f392e",
-          },
+            "diffEditorGutter.insertedLineBackground": "#40a02b1f",
+            "diffEditorGutter.removedLineBackground": "#d20f391f",
+            "diffEditorOverview.insertedForeground": "#40a02b99",
+            "diffEditorOverview.removedForeground": "#d20f3999",
+            "scrollbarSlider.background": "#8c8fa12e",
+            "scrollbarSlider.hoverBackground": "#8c8fa155",
+            "scrollbarSlider.activeBackground": "#8c8fa177",
+          }),
+    },
   });
   monaco.editor.setTheme(name);
 }

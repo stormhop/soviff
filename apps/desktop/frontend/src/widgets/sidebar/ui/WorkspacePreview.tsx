@@ -51,7 +51,7 @@ function PreviewDetails({ workspace: w, name, threads }: PreviewProps) {
   return (
     <>
       <div className="flex items-center gap-2">
-        <SidebarStatus state={sidebarState(w.status, w.isUnread || threads.some(thread => thread.unread && thread.status === "completed"))} />
+        <SidebarStatus state={sidebarState(w.status, w.isUnread || threads.some(thread => thread.unread))} />
         <strong className="truncate">{name}</strong>
         <WorkspaceKind workspace={w} />
       </div>

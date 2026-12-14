@@ -153,6 +153,36 @@ function readHistoryEnd() {
   }
 }
 
+let pendingHistory: ReturnType<typeof setTimeout> | undefined;
+
+function writeHistory(hash: string, replace: boolean, attempt = 0): number | undefined {
+  clearTimeout(pendingHistory);
+  if (typeof window === "undefined" || window.location.hash === hash) return;
+  const index = historyIndex();
+  try {
+    if (replace) {
+      window.history.replaceState({ ...window.history.state, [historyKey]: index }, "", hash);
+      return;
+    }
+    if (window.history.state?.[historyKey] == null)
+      window.history.replaceState({ ...window.history.state, [historyKey]: index }, "");
+    window.history.pushState({ [historyKey]: index + 1 }, "", hash);
+  } catch (error) {
+    if (!(error instanceof DOMException) || error.name !== "SecurityError") throw error;
+    if (attempt < 10) {
+      pendingHistory = setTimeout(() => {
+        const saved = writeHistory(hash, replace, attempt + 1);
+        if (saved !== undefined) useRouterStore.setState({ historyIndex: saved, historyEnd: saved });
+      }, 1000);
+    }
+    return;
+  }
+  try {
+    sessionStorage.setItem(historyKey, String(index + 1));
+  } catch {}
+  return index + 1;
+}
+
 type RouterState = {
   route: Route;
   previousRoute: Route;
@@ -190,21 +220,9 @@ export const useRouterStore = create<RouterState>((set, get) => ({
         ? current
         : get().previousRoute;
     const targetHash = formatHash(next);
-    let index = historyIndex();
-    let end = get().historyEnd;
-    if (typeof window !== "undefined" && window.location.hash !== targetHash) {
-      if (options?.replace) {
-        window.history.replaceState({ ...window.history.state, [historyKey]: index }, "", targetHash);
-      } else {
-        window.history.replaceState({ ...window.history.state, [historyKey]: index }, "");
-        index += 1;
-        end = index;
-        window.history.pushState({ [historyKey]: index }, "", targetHash);
-        try {
-          sessionStorage.setItem(historyKey, String(end));
-        } catch {}
-      }
-    }
+    const pushed = writeHistory(targetHash, !!options?.replace);
+    const index = pushed ?? historyIndex();
+    const end = pushed ?? get().historyEnd;
     const commit = () => set({ route: next, previousRoute: prev, historyIndex: index, historyEnd: end });
     if (current.screen !== next.screen && !options?.replace && current.screen !== "settings" && next.screen !== "settings") {
       startScreenTransition(commit, screenDirection(current.screen, next.screen));
@@ -218,6 +236,7 @@ export const useRouterStore = create<RouterState>((set, get) => ({
     get().navigate(target);
   },
   syncFromLocation: () => {
+    clearTimeout(pendingHistory);
     const next = readWindowHash();
     const current = get().route;
     const index = historyIndex();

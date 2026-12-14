@@ -45,6 +45,17 @@ describe("monaco-wheel-scroll", () => {
     expect(results).toEqual([false, false, false, false, false]);
   });
 
+  it("keeps trackpad mode across short pauses between momentum events", () => {
+    const classifier = new WebKitWheelClassifier();
+    expect(feed(classifier, [[0, -0.5], [8, -1.5], [70, -2], [92, -1]])).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+    expect(feed(classifier, [[192, -1], [300, -1]])).toEqual([false, true]);
+  });
+
   it("smooths mouse wheel notches, including a fast spin", () => {
     const classifier = new WebKitWheelClassifier();
     expect(feed(classifier, [[0, -1], [80, -2], [160, -3]])).toEqual([true, true, true]);

@@ -305,8 +305,11 @@ useTabsStore.subscribe((s, prev) => {
   if (s.tabsByWorktree === prev.tabsByWorktree) return;
   for (const lease of leases.values()) {
     const tabs = s.tabsByWorktree[lease.model.workspaceId];
-    if (tabs && !tabs.some((tab) => tab.id === lease.tab))
-      releaseLease(lease, true);
+    if (!tabs) continue;
+    const tab = tabs.find((item) => item.id === lease.tab);
+    if (!tab) releaseLease(lease, true);
+    else if (!lease.section && lease.writable && writableTabFile(tab) !== lease.model.path)
+      releaseLease(lease);
   }
 });
 

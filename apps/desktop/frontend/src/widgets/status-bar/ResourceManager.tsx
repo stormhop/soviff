@@ -1,5 +1,6 @@
+import { ResourcesIcon, TerminalIcon } from "./StatusIcons";
 import { msg } from "../../shared/i18n/use-translate";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   Activity,
@@ -10,10 +11,10 @@ import {
   Ellipsis,
   Folder,
   HardDrive,
-  MemoryStick,
   Terminal,
   Trash2,
 } from "lucide-react";
+import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import {
   currentLayout,
@@ -198,7 +199,11 @@ function ResourceMetrics({ values }: { values: Metrics }) {
 
 export function ResourceManager() {
   const panel = useRef<HTMLDivElement>(null);
+  const visible = useWorkspaceStore((s) => s.statusBar !== "hidden");
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!visible) setOpen(false);
+  }, [visible]);
   const [tab, setTab] = useState("resources");
   const [keyboardTabFocus, setKeyboardTabFocus] = useState(false);
   const [order, setOrder] = useState<Order>("rss");
@@ -356,7 +361,7 @@ export function ResourceManager() {
 
   return (
     <Popover
-      open={open}
+      open={visible && open}
       onOpenChange={(value) => {
         setOpen(value);
         setError("");
@@ -370,8 +375,8 @@ export function ResourceManager() {
               className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 text-muted-foreground hover:bg-accent/70 aria-expanded:bg-accent aria-expanded:text-foreground aria-expanded:ring-1 aria-expanded:ring-ring"
               aria-label={msg("Resource Manager")}
             >
-              <MemoryStick className="size-3" />
-              <Terminal className="size-3" />
+              <ResourcesIcon />
+              <TerminalIcon />
               <span className="text-2xs tabular-nums">{terminalCount}</span>
               {resources.error && (
                 <CircleAlert className="size-3 text-status-warning-text" />
@@ -387,7 +392,7 @@ export function ResourceManager() {
           )}
         </TooltipContent>
       </Tooltip>
-      <PopoverContent
+      {visible && <PopoverContent
         ref={panel}
         side="top"
         align="end"
@@ -709,7 +714,7 @@ export function ResourceManager() {
             })}
           </TabsContent>
         </Tabs>
-      </PopoverContent>
+      </PopoverContent>}
     </Popover>
   );
 }

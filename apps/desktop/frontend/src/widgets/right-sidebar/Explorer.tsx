@@ -45,6 +45,9 @@ import {
 } from "lucide-react";
 import { VirtualizedList } from "../../shared/ui/virtualized-list";
 import { api } from "../../shared/api/client";
+import { apply, currentLayout } from "../../entities/workspace-layout/model/tabs-store";
+import { hasUnsavedPath, writableTabFile } from "../editor/buffers";
+import { fileDiffEntity, parseFileDiffEntity } from "../diff/file-diff-entity";
 import { openSidebarTab } from "./tabs";
 import { useGitStateQuery } from "../../shared/api/query-client";
 
@@ -260,12 +263,34 @@ export function Explorer({
   }
   async function mutate(a: string, path: string, dest: string) {
     try {
+      if (a === "rename" && (hasUnsavedPath(ws, path) || hasUnsavedPath(ws, dest))) {
+        fail(msg("Save unsaved changes before renaming or moving files."));
+        return;
+      }
       await api("fs/" + (a === "file" || a === "folder" ? "create" : a), {
         workspaceId: ws,
         path: a === "file" || a === "folder" ? dest : path,
         name: dest,
         action: a,
       });
+      if (a === "rename") {
+        const moved = (file: string) => file === path || file.startsWith(path + "/")
+          ? dest + file.slice(path.length)
+          : file;
+        for (const tab of currentLayout(ws)?.tabs ?? []) {
+          const file = writableTabFile(tab);
+          if (!file || moved(file) === file) continue;
+          const next = moved(file);
+          const diff = tab.contentType === "diff" && parseFileDiffEntity(tab.entityId);
+          apply(ws, {
+            type: "patch",
+            id: tab.id,
+            patch: { entityId: diff ? fileDiffEntity(diff.scope, next) : next, label: name(next) },
+          });
+        }
+        expand(expanded.map(moved));
+        select(dest);
+      }
       await client.invalidateQueries({ queryKey: ["explorer", ws] });
       setAction("");
       fail("");
@@ -461,7 +486,7 @@ export function Explorer({
             />
           )}
           <button>{action === "trash" ? msg("Move to Trash") : msg("Save")}</button>
-          <button type="button" onClick={() => setAction("")}>{msg("Cancel")}</button>
+          <button type="button" onClick={() => { setAction(""); fail(""); }}>{msg("Cancel")}</button>
         </form>
       )}
       {(error || lists[0].error || matches.error || names.some((list) => list.error)) && (

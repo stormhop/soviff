@@ -5,6 +5,17 @@ import { relativeTime, resumeCommand } from "../../pages/rail-page/AgentsPage";
 const file = { path: "a.ts", status: "M" };
 
 describe("source control primary action", () => {
+  it("distinguishes existing remote branches, deleted upstreams and separate push targets", () => {
+    const clean = { staged: [], unstaged: [], upstreamBranch: "" };
+    expect(primaryAction({ ...clean, trackingRemotes: ["origin"] })).toBe("Track Branch");
+    expect(primaryAction({ ...clean, trackingRemotes: ["team", "fork"] })).toBe("Track Branch");
+    expect(primaryAction({ ...clean, upstreamBranch: "main", upstreamGone: true })).toBe("Fetch");
+    const diverged = { ...clean, upstreamBranch: "main", ahead: 1, behind: 1 };
+    expect(primaryAction({ ...diverged, upstreamRemote: "origin", preferredRemote: "fork" })).toBe("Pull");
+    expect(primaryAction({ ...diverged, upstreamRemote: "." })).toBe("Pull");
+    expect(primaryAction({ ...clean, trackingRemotes: ["team"], staged: [file] })).toBe("Commit");
+  });
+
   it("moves from staging to commit to remote sync", () => {
     expect(primaryAction({ staged: [], unstaged: [file], upstreamBranch: "main" })).toBe("Stage Files");
     expect(primaryAction({ staged: [file], unstaged: [file], upstreamBranch: "main" })).toBe("Commit");

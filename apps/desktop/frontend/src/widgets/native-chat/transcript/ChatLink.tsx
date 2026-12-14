@@ -5,10 +5,10 @@ import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { api } from "../../../shared/api/client";
-import { activateLink, webActions, LinkActionsMenu, type LinkMenu, type Action } from "../../browser-pane/LinkActionsMenu";
+import { activateLink, webActions, LinkActionsMenu, type LinkMenu, type Action } from "../../../shared/ui/LinkActionsMenu";
 import { openSidebarTab } from "../../right-sidebar/tabs";
 
-function fileTarget(raw: string, root: string) {
+export function fileTarget(raw: string, root: string) {
   let path = raw.replace(/^file:\/\//i, "");
   try { path = decodeURIComponent(path); } catch {}
   const match = /(?:#L(\d+)(?:-L?\d+)?|:(\d+)(?::\d+)?)$/.exec(path);
@@ -58,18 +58,29 @@ function linkActions(href: string, file: boolean, source: HTMLElement) {
     ];
     return { destination: path, actions };
   }
-  return webActions(href, ws);
+  return webActions(href);
 }
-export function ChatLink({ href, file = false, children }: { href: string; file?: boolean; children: ReactNode }) {
+export function ChatLink({ href, file = false, children, preview }: {
+  href: string;
+  file?: boolean;
+  children: ReactNode;
+  preview?: { label: string; className: string; open: () => void };
+}) {
   const [menu, setMenu] = useState<LinkMenu | null>(null);
   function activate(event: MouseEvent<HTMLElement>) {
     const source = event.currentTarget;
     event.preventDefault();
+    if (preview && event.type === "click" && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
+      event.stopPropagation();
+      preview.open();
+      return;
+    }
     activateLink(event.nativeEvent, source, linkActions(href, file, source), setMenu);
   }
   const props = { onClick: activate, onAuxClick: (event: MouseEvent<HTMLElement>) => { if (event.button === 1) activate(event); }, onContextMenu: activate, "aria-haspopup": "menu" as const, "aria-expanded": !!menu };
   return <>
-    {file ? <button type="button" className="md-link" {...props}>{children}</button>
+    {preview ? <button type="button" {...props} aria-haspopup="dialog" className={preview.className} aria-label={preview.label} data-chat-image>{children}</button>
+      : file ? <button type="button" className="md-link" {...props}>{children}</button>
       : <a href={href} target="_blank" rel="noopener noreferrer" {...props}>{children}</a>}
     {menu && <LinkActionsMenu menu={menu} file={file} close={() => setMenu(null)} />}
   </>;

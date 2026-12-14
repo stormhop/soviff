@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Copy,
@@ -15,6 +15,7 @@ import {
   Tag,
   X,
 } from "lucide-react";
+import { relativeTime } from "../../shared/lib/relative-time";
 import { currentLanguage, useLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
@@ -73,17 +74,6 @@ function errorText(error: unknown) {
   return [msg(summary || "Git operation failed"), ...details].join("\n");
 }
 
-function formatShortDate(timestamp: number) {
-  if (!Number.isFinite(timestamp) || timestamp <= 0) return "";
-  const now = Date.now();
-  const diff = now - timestamp;
-  if (diff >= 0 && diff < 60_000) return msg("now");
-  if (diff >= 0 && diff < 3_600_000) return Math.floor(diff / 60_000) + msg("m");
-  if (diff >= 0 && diff < 86_400_000) return Math.floor(diff / 3_600_000) + msg("h");
-  if (diff >= 0 && diff < 7 * 86_400_000) return Math.floor(diff / 86_400_000) + msg("d");
-  return new Date(timestamp).toLocaleDateString(currentLanguage());
-}
-
 function formatFullDate(timestamp: number) {
   if (!Number.isFinite(timestamp) || timestamp <= 0) return "";
   return new Date(timestamp).toLocaleString(currentLanguage());
@@ -124,6 +114,7 @@ const GitGraphRow = memo(function GitGraphRow({
   graphWidth,
   selected,
   busy,
+  actionsDisabled,
   webBase,
   onSelect,
   onOpenDiff,
@@ -137,6 +128,7 @@ const GitGraphRow = memo(function GitGraphRow({
   graphWidth: number;
   selected: boolean;
   busy: boolean;
+  actionsDisabled: boolean;
   webBase?: string;
   onSelect: (id: string) => void;
   onOpenDiff: (id: string) => void;
@@ -151,8 +143,9 @@ const GitGraphRow = memo(function GitGraphRow({
   const { commit } = model;
   const refs = commit.refs ?? [];
   const isMerge = commit.parentIds.length > 1;
-  const visibleRefs = refs.slice(0, 2);
-  const extraRefs = refs.length - visibleRefs.length;
+  const ref = refs.find((item) => item.kind === "head")
+    ?? refs.find((item) => item.kind === "branch")
+    ?? refs[0];
 
   return (
     <ContextMenu
@@ -168,29 +161,30 @@ const GitGraphRow = memo(function GitGraphRow({
           className="git-graph-row git-graph-columns text-xs"
           onClick={() => onSelect(commit.id)}
         >
-          <div className="git-graph-refs flex min-w-0 items-center gap-1 overflow-hidden pr-2">
-            {visibleRefs.map((ref) => (
-              <span
-                key={ref.id}
-                className={
-                  "inline-flex h-[18px] min-w-0 max-w-[140px] shrink items-center gap-1 rounded border px-1.5 text-2xs leading-none " +
-                  refBadgeClass(ref)
-                }
-              >
-                {ref.kind === "tag" ? (
-                  <Tag className="size-2.5 shrink-0" />
-                ) : (
-                  <GitBranch className="size-2.5 shrink-0" />
-                )}
-                <span className="truncate">{ref.name}</span>
-              </span>
-            ))}
-            {extraRefs > 0 && (
-              <span className="inline-flex h-[18px] shrink-0 items-center rounded border border-border bg-muted px-1 font-mono text-2xs leading-none text-muted-foreground">
-                +{extraRefs}
-              </span>
-            )}
-          </div>
+          <Hint label={refs.map((item) => item.name).join(" · ")}>
+            <div className="git-graph-refs flex min-w-0 items-center gap-1 overflow-hidden pr-2">
+              {ref && (
+                <span
+                  className={
+                    "inline-flex h-[18px] min-w-0 max-w-[140px] shrink items-center gap-1 rounded border px-1.5 text-2xs leading-none " +
+                    refBadgeClass(ref)
+                  }
+                >
+                  {ref.kind === "tag" ? (
+                    <Tag className="size-2.5 shrink-0" />
+                  ) : (
+                    <GitBranch className="size-2.5 shrink-0" />
+                  )}
+                  <span className="truncate">{ref.name}</span>
+                </span>
+              )}
+              {refs.length > 1 && (
+                <span className="inline-flex h-[18px] shrink-0 items-center rounded border border-border bg-muted px-1 font-mono text-2xs leading-none text-muted-foreground">
+                  +{refs.length - 1}
+                </span>
+              )}
+            </div>
+          </Hint>
           <div className="min-w-0 overflow-hidden">
             <GitGraphSvg model={model} visibleWidth={graphWidth} />
           </div>
@@ -206,7 +200,7 @@ const GitGraphRow = memo(function GitGraphRow({
             dateTime={commit.timestamp ? new Date(commit.timestamp).toISOString() : undefined}
             className="whitespace-nowrap text-right text-2xs tabular-nums text-muted-foreground"
           >
-            {formatShortDate(commit.timestamp)}
+            {commit.timestamp ? relativeTime(new Date(commit.timestamp).toISOString()) : ""}
           </time>
         </div>
       </ContextMenuTrigger>
@@ -236,23 +230,23 @@ const GitGraphRow = memo(function GitGraphRow({
             {msg("Explain changes")}
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem disabled={busy} onSelect={() => onRequestAction("create-branch", commit)}>
+          <ContextMenuItem disabled={actionsDisabled} onSelect={() => onRequestAction("create-branch", commit)}>
             <GitBranchPlus className="size-3.5" />
             {msg("Create branch")}
           </ContextMenuItem>
-          <ContextMenuItem disabled={busy} onSelect={() => onRequestAction("checkout", commit)}>
+          <ContextMenuItem disabled={actionsDisabled} onSelect={() => onRequestAction("checkout", commit)}>
             <GitCommitHorizontal className="size-3.5" />
             {msg("Check out commit")}
           </ContextMenuItem>
           <ContextMenuItem
-            disabled={busy || isMerge}
+            disabled={actionsDisabled || isMerge}
             onSelect={() => onRequestAction("cherry-pick", commit)}
           >
             <GitBranch className="size-3.5" />
             {msg("Cherry-pick")}
           </ContextMenuItem>
           <ContextMenuItem
-            disabled={busy || isMerge}
+            disabled={actionsDisabled || isMerge}
             onSelect={() => onRequestAction("revert", commit)}
           >
             <RotateCcw className="size-3.5" />
@@ -273,15 +267,21 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
   const [search, setSearch] = useState("");
   const [base, setBase] = useState(ALL_BRANCHES);
   const apiBase = base === ALL_BRANCHES ? "" : base;
-  const [pending, setPending] = useState<{ action: CommitAction; commit: GitGraphCommit; branchName: string } | null>(null);
+  const [pending, setPending] = useState<{
+    action: CommitAction;
+    commit: GitGraphCommit;
+    branchName: string;
+    expectedHead: string;
+    expectedBranch: string;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const [detailElement, setDetailElement] = useState<HTMLElement | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (detailElement) detailElement.scrollTop = 0;
-  }, [selectedId, detailElement, pending?.action]);
+  }, [selectedId, detailElement]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setSearch(searchInput.trim()), 180);
@@ -328,6 +328,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
     return list;
   }, [graph.data]);
   const firstPage = graph.data?.pages[0];
+  const actionsDisabled = busy || graph.isRefetching || graph.isRefetchError;
   const headId = firstPage?.head ?? "";
   const webBase = firstPage?.webBase;
 
@@ -375,23 +376,11 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
   const openWeb = useCallback(
     (hash: string) => {
       if (!webBase) return;
-      void openSidebarTab(
-        workspaceId,
-        "browser",
-        crypto.randomUUID(),
-        "Commit " + hash.slice(0, 7),
-        false,
-        false,
-        {
-          browser: {
-            entries: [webBase + hash],
-            index: 0,
-            zoom: useSettingsStore.getState().settings.browserZoom,
-          },
-        },
-      ).catch((e) => setError(errorText(e)));
+      void api("terminal/open-link", { text: webBase + hash }).catch((e) =>
+        setError(errorText(e)),
+      );
     },
-    [workspaceId, webBase],
+    [webBase],
   );
 
   const copyHash = useCallback((hash: string) => {
@@ -444,28 +433,28 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
   const requestAction = useCallback((action: CommitAction, commit: GitGraphCommit) => {
     setSelectedId(commit.id);
     setError("");
-    setPending({ action, commit, branchName: "" });
-  }, []);
+    setPending({ action, commit, branchName: "", expectedHead: headId, expectedBranch: firstPage?.branch ?? "" });
+  }, [headId, firstPage?.branch]);
 
   const executePending = useCallback(async () => {
-    if (!pending || busy) return;
+    if (!pending || actionsDisabled) return;
     setBusy(true);
     setError("");
     try {
-      const { action, commit, branchName } = pending;
+      const { action, commit, branchName, expectedHead, expectedBranch } = pending;
+      const target = { workspaceId, head: commit.id, expectedHead, expectedBranch };
       if (action === "checkout") {
-        await api("git/checkout", { workspaceId, head: commit.id, action: "detach" });
+        await api("git/checkout", { ...target, action: "detach" });
       } else if (action === "create-branch") {
         await api("git/checkout", {
-          workspaceId,
-          head: commit.id,
+          ...target,
           action: "create-at",
           branchName: branchName.trim(),
         });
       } else if (action === "cherry-pick") {
-        await api("git/cherry-pick", { workspaceId, head: commit.id });
+        await api("git/cherry-pick", target);
       } else {
-        await api("git/revert", { workspaceId, head: commit.id });
+        await api("git/revert", target);
       }
       setPending(null);
     } catch (e) {
@@ -475,7 +464,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
       await client.invalidateQueries({ queryKey: ["scm", workspaceId] });
       setBusy(false);
     }
-  }, [pending, busy, workspaceId, client, repo]);
+  }, [pending, actionsDisabled, workspaceId, client, repo]);
 
   const handleSelect = useCallback((id: string) => {
     setSelectedId(id);
@@ -486,21 +475,25 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
       if (event.defaultPrevented) return;
+      if (event.key === "Escape" && pending && !busy) {
+        event.preventDefault();
+        setPending(null);
+        setError("");
+        return;
+      }
       if (event.target instanceof Element &&
           !event.target.closest(".git-graph-row") &&
           event.target.closest("input,textarea,button,[role=menu],[role=listbox]")) {
         return;
       }
       if (event.key === "Escape") {
-        if (pending) {
-          event.preventDefault();
-          setPending(null);
-        } else if (selectedId) {
+        if (!pending && selectedId) {
           event.preventDefault();
           setSelectedId("");
         }
         return;
       }
+      if (event.target instanceof Element && event.target.closest(".git-graph-details")) return;
       if (!rows.length) return;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
@@ -509,14 +502,17 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
           index < 0
             ? 0
             : Math.max(0, Math.min(rows.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)));
-        setSelectedId(rows[nextIndex].commit.id);
+        const nextId = rows[nextIndex].commit.id;
+        setSelectedId(nextId);
         setPending(null);
+        scrollElement?.querySelector<HTMLElement>(`[data-commit-id="${CSS.escape(nextId)}"]`)
+          ?.scrollIntoView({ block: "nearest" });
       } else if (event.key === "Enter" && selectedCommit) {
         event.preventDefault();
         openDiff(selectedId);
       }
     },
-    [rows, selectedId, selectedCommit, pending, openDiff],
+    [rows, selectedId, selectedCommit, pending, busy, openDiff, scrollElement],
   );
 
   const graphWidth = Math.max(48, Math.min(220, (maxLanes + 1) * SWIMLANE_WIDTH));
@@ -658,6 +654,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
                       graphWidth={graphWidth}
                       selected={model.commit.id === selectedId}
                       busy={busy}
+                      actionsDisabled={actionsDisabled}
                       webBase={webBase}
                       onSelect={handleSelect}
                       onOpenDiff={openDiff}
@@ -688,17 +685,50 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
         </div>
 
         {selectedCommit && (
-          <aside ref={setDetailElement} className="git-graph-details scrollbar-sleek">
+          <aside className="git-graph-details">
+            <div className="git-graph-actions">
+              <Hint label={msg("View commit changes")}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  aria-label={msg("View commit changes")}
+                  onClick={() => openDiff(selectedCommit.id)}
+                >
+                  <FileDiff />
+                  {msg("Changes")}
+                </Button>
+              </Hint>
+              {commitActions.map(([action, Icon]) => (
+                <Hint key={action} label={actionLabel(action)}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={actionLabel(action)}
+                    disabled={actionsDisabled || (selectedCommit.parentIds.length > 1 && (action === "cherry-pick" || action === "revert"))}
+                    onClick={() => requestAction(action, selectedCommit)}
+                  >
+                    <Icon />
+                  </Button>
+                </Hint>
+              ))}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={msg("Close commit details")}
+                onClick={() => {
+                  setSelectedId("");
+                  setPending(null);
+                }}
+              >
+                <X className="size-3.5" />
+              </Button>
+            </div>
             {pending && (
               <form
-                className="space-y-2 border-b border-border bg-card p-3 text-xs"
-                onKeyDown={(event) => {
-                  if (event.key === "Escape" && !busy) {
-                    event.preventDefault();
-                    setPending(null);
-                    setError("");
-                  }
-                }}
+                className="git-graph-confirm scrollbar-sleek space-y-2 p-3 text-xs"
                 onSubmit={(event) => {
                   event.preventDefault();
                   if (pending.action !== "create-branch" || pending.branchName.trim()) {
@@ -709,7 +739,6 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
                 <p className="font-medium text-foreground">
                   {actionLabel(pending.action)} {pending.commit.id.slice(0, 7)}?
                 </p>
-                <p className="truncate text-muted-foreground">{pending.commit.subject}</p>
                 {pending.action === "create-branch" && (
                   <Input
                     density="compact"
@@ -727,7 +756,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
                   <Button
                     type="submit"
                     size="xs"
-                    disabled={busy || (pending.action === "create-branch" && !pending.branchName.trim())}
+                    disabled={actionsDisabled || (pending.action === "create-branch" && !pending.branchName.trim())}
                   >
                     {msg("Confirm")}
                   </Button>
@@ -744,170 +773,121 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
               </form>
             )}
 
-            <div className="space-y-2.5 p-3">
-              <div className="flex items-start gap-2">
-                <h2 className="min-w-0 flex-1 text-ui leading-5 font-semibold text-foreground [overflow-wrap:anywhere]">
-                  {selectedCommit.subject}
-                </h2>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={msg("Close commit details")}
-                  onClick={() => {
-                    setSelectedId("");
-                    setPending(null);
-                  }}
-                >
-                  <X className="size-3.5" />
-                </Button>
-              </div>
-
-              {selectedBody && (
-                <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground/90">
-                  {selectedBody}
-                </p>
-              )}
-
-              <div className="text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
-                <div className="font-medium text-foreground">{selectedCommit.author}</div>
-                {selectedCommit.authorEmail && <div>{selectedCommit.authorEmail}</div>}
-                <div>{formatFullDate(selectedCommit.timestamp)}</div>
-              </div>
-              <div className="git-graph-revisions">
-                <Hint label={selectedCommit.id}>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    aria-label={msg("Copy commit hash")}
-                    onClick={() => copyHash(selectedCommit.id)}
-                  >
-                    <span className="font-mono text-2xs">{selectedCommit.id.slice(0, 9)}</span>
-                    <Copy />
-                  </Button>
-                </Hint>
-                {selectedCommit.parentIds.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                    <span className="text-muted-foreground">{msg("Parents")}</span>
-                    {selectedCommit.parentIds.map((parentId) => (
-                      <Button
-                        key={parentId}
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => {
-                          if (!commits.some(commit => commit.id === parentId)) {
-                            setSearchInput(parentId);
-                            setSearch(parentId);
-                          }
-                          handleSelect(parentId);
-                        }}
-                      >
-                        <span className="font-mono text-2xs">{parentId.slice(0, 7)}</span>
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div className="git-graph-actions">
-                <Hint label={msg("View commit changes")}>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="xs"
-                    aria-label={msg("View commit changes")}
-                    onClick={() => openDiff(selectedCommit.id)}
-                  >
-                    <FileDiff />
-                    {msg("Changes")}
-                  </Button>
-                </Hint>
-                {commitActions.map(([action, Icon]) => (
-                  <Hint key={action} label={actionLabel(action)}>
+            <div ref={setDetailElement} className="git-graph-detail-scroll scrollbar-sleek" tabIndex={0} aria-label={selectedCommit.subject}>
+              <div className="git-graph-summary">
+                <h2>{selectedCommit.subject}</h2>
+                <div className="git-graph-byline">
+                  <strong>{selectedCommit.author}</strong>
+                  <span>{formatFullDate(selectedCommit.timestamp)}</span>
+                </div>
+                {selectedCommit.authorEmail && <div className="git-graph-email">{selectedCommit.authorEmail}</div>}
+                <div className="git-graph-revisions">
+                  <Hint label={selectedCommit.id}>
                     <Button
                       type="button"
                       variant="ghost"
-                      size="icon-xs"
-                      aria-label={actionLabel(action)}
-                      disabled={busy || (selectedCommit.parentIds.length > 1 && (action === "cherry-pick" || action === "revert"))}
-                      onClick={() => requestAction(action, selectedCommit)}
+                      size="xs"
+                      aria-label={msg("Copy commit hash")}
+                      onClick={() => copyHash(selectedCommit.id)}
                     >
-                      <Icon />
+                      <span className="font-mono text-2xs">{selectedCommit.id.slice(0, 7)}</span>
+                      <Copy />
                     </Button>
                   </Hint>
-                ))}
-              </div>
-            </div>
-
-            <div className="git-graph-files">
-              {msg("Files")}
-              {files.data && <span>{files.data.length}</span>}
-            </div>
-
-            <div className="flex-1 px-2 pb-3">
-              {files.isPending ? (
-                <p className="px-2 py-2 text-xs text-muted-foreground">{msg("Loading files…")}</p>
-              ) : files.error ? (
-                <div className="git-graph-error">
-                  <span role="alert">{errorText(files.error)}</span>
-                  <Button size="xs" variant="ghost" disabled={files.isFetching} onClick={() => void files.refetch()}>
-                    {msg("Retry")}
-                  </Button>
+                  {selectedCommit.parentIds.length > 0 && (
+                    <div className="flex min-w-0 flex-wrap items-center gap-1 text-2xs">
+                      <span className="text-muted-foreground">{msg(selectedCommit.parentIds.length === 1 ? "Parent commit" : "Parents")}</span>
+                      {selectedCommit.parentIds.map((parentId) => (
+                        <Button
+                          key={parentId}
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => {
+                            if (!commits.some(commit => commit.id === parentId)) {
+                              setSearchInput(parentId);
+                              setSearch(parentId);
+                            }
+                            handleSelect(parentId);
+                          }}
+                        >
+                          <span className="font-mono text-2xs">{parentId.slice(0, 7)}</span>
+                        </Button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              ) : !files.data?.length ? (
-                <p className="px-2 py-2 text-xs text-muted-foreground">{msg("No changed files")}</p>
-              ) : (
-                <VirtualizedList
-                  rows={files.data}
-                  getRowKey={fileKey}
-                  scrollElement={detailElement}
-                  estimateRowHeightPx={28}
-                  renderRow={(file) => {
-                    const added = file.added ?? 0;
-                    const deleted = file.deleted ?? 0;
-                    return (
-                      <button
-                        key={file.path}
-                        type="button"
-                        className="flex w-full items-center gap-2 rounded-md px-1 py-1.5 text-left text-xs transition-colors hover:bg-accent [&_svg]:size-3.5"
-                        onClick={() =>
-                          void openSidebarTab(
-                            workspaceId,
-                            "diff",
-                            fileDiffEntity("diff:commit:" + selectedCommit.id, file.path),
-                            file.path.split("/").pop() || file.path,
-                            true,
-                            false,
-                          ).catch((e) => setError(errorText(e)))
-                        }
-                      >
-                        <ChangeFileIcon path={file.path} />
-                        <span className="min-w-0 flex-1 truncate">
-                          {file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}
-                        </span>
-                        {!file.binary && (added > 0 || deleted > 0) && (
-                          <span className="shrink-0 font-mono text-2xs tabular-nums">
-                            {added > 0 && (
-                              <span className="text-status-success">+{added}</span>
-                            )}
-                            {added > 0 && deleted > 0 && " "}
-                            {deleted > 0 && <span className="text-destructive">-{deleted}</span>}
-                          </span>
-                        )}
-                        <span
-                          className={
-                            "w-3.5 shrink-0 text-center font-mono text-2xs font-semibold " +
-                            statusBadgeClass(file.status)
+                {selectedBody && <p className="git-graph-message">{selectedBody}</p>}
+              </div>
+              <div className="git-graph-files">
+                {msg("Files")}
+                {files.data && <span>{files.data.length}</span>}
+              </div>
+
+              <div className="px-2 pb-2">
+                {files.isPending ? (
+                  <p className="px-2 py-2 text-xs text-muted-foreground">{msg("Loading files…")}</p>
+                ) : files.error ? (
+                  <div className="git-graph-error">
+                    <span role="alert">{errorText(files.error)}</span>
+                    <Button size="xs" variant="ghost" disabled={files.isFetching} onClick={() => void files.refetch()}>
+                      {msg("Retry")}
+                    </Button>
+                  </div>
+                ) : !files.data?.length ? (
+                  <p className="px-2 py-2 text-xs text-muted-foreground">{msg("No changed files")}</p>
+                ) : (
+                  <VirtualizedList
+                    rows={files.data}
+                    getRowKey={fileKey}
+                    scrollElement={detailElement}
+                    estimateRowHeightPx={28}
+                    renderRow={(file) => {
+                      const added = file.added ?? 0;
+                      const deleted = file.deleted ?? 0;
+                      return (
+                        <button
+                          key={file.path}
+                          type="button"
+                          className="git-graph-file flex w-full items-center gap-2 px-1 text-left text-xs [&_svg]:size-3.5"
+                          onClick={() =>
+                            void openSidebarTab(
+                              workspaceId,
+                              "diff",
+                              fileDiffEntity("diff:commit:" + selectedCommit.id, file.path),
+                              file.path.split("/").pop() || file.path,
+                              true,
+                              false,
+                            ).catch((e) => setError(errorText(e)))
                           }
                         >
-                          {file.status}
-                        </span>
-                      </button>
-                    );
-                  }}
-                />
-              )}
+                          <ChangeFileIcon path={file.path} />
+                          <span className="min-w-0 flex-1 truncate">
+                            {file.previousPath ? `${file.previousPath} → ${file.path}` : file.path}
+                          </span>
+                          {!file.binary && (added > 0 || deleted > 0) && (
+                            <span className="shrink-0 font-mono text-2xs tabular-nums">
+                              {added > 0 && (
+                                <span className="text-status-success">+{added}</span>
+                              )}
+                              {added > 0 && deleted > 0 && " "}
+                              {deleted > 0 && <span className="text-destructive">-{deleted}</span>}
+                            </span>
+                          )}
+                          <span
+                            className={
+                              "w-3.5 shrink-0 text-center font-mono text-2xs font-semibold " +
+                              statusBadgeClass(file.status)
+                            }
+                          >
+                            {file.status}
+                          </span>
+                        </button>
+                      );
+                    }}
+                  />
+                )}
+              </div>
             </div>
           </aside>
         )}

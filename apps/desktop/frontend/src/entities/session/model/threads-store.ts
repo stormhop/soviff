@@ -1,11 +1,19 @@
-import { useMemo } from "react";
+import { msg } from "../../../shared/i18n/use-translate";
+import { useWorkspaceStore } from "../../ui-layout/model/ui-layout-store";
+import {
+  compactAttachment,
+  needsDraftContent,
+  removeUnusedAttachments,
+  restoreDraftAttachment,
+  type DraftAttachment,
+} from "./draft-storage";
+import { useEffect, useMemo } from "react";
 import { create } from "zustand";
 import { api } from "../../../shared/api/client";
 import { writeStoredSeq } from "../../../shared/api/events";
 import type { ReviewContext } from "../../diff/model/review-store";
 import type {
   Approval,
-  Attachment,
   TurnSettings,
   Checkpoint,
   Event,
@@ -20,13 +28,16 @@ import type {
   Usage,
 } from "./types";
 
+export type ChatReply = { id?: string; author: "user" | "agent"; text: string; agentLabel?: string };
+
 export type SessionDraft = {
   prompt: string;
   attachment: ReviewContext | null;
-  attachments?: Attachment[];
+  attachments?: DraftAttachment[];
   settings?: TurnSettings;
   isolated?: boolean;
   route?: { provider: string; model?: string };
+  reply?: ChatReply;
 };
 
 const EMPTY_DRAFT: SessionDraft = { prompt: "", attachment: null };
@@ -255,6 +266,23 @@ export function reduceThreadsEvent(
         seqByThread: nextSeqByThread,
         lastSeq: nextLastSeq,
         needsCatchUp: baseCatchUp,
+      };
+    }
+
+    case "thread.attention": {
+      const id = ev.threadId;
+      const data = ev.data as { action: string; notificationsMuted?: boolean | null };
+      if (!id || !state.threadsById[id])
+        return { ...state, lastSeq: nextLastSeq, seqByThread: nextSeqByThread };
+      const thread = { ...state.threadsById[id] };
+      if (data.action === "read" || data.action === "unread")
+        thread.unread = data.action === "unread";
+      else thread.notificationsMuted = data.notificationsMuted ?? undefined;
+      return {
+        ...state,
+        threadsById: { ...state.threadsById, [id]: thread },
+        lastSeq: nextLastSeq,
+        seqByThread: nextSeqByThread,
       };
     }
 
@@ -706,6 +734,7 @@ function readSessionDraft(repo: string, threadId: string): SessionDraft {
         attachments: parsed.attachments,
         settings: parsed.settings,
         isolated: parsed.isolated,
+        reply: parsed.reply,
         route:
           typeof parsed.route?.provider === "string" ? parsed.route : undefined,
       };
@@ -714,28 +743,41 @@ function readSessionDraft(repo: string, threadId: string): SessionDraft {
   return EMPTY_DRAFT;
 }
 
+function draftSaveError() {
+  useWorkspaceStore.getState().setToast(msg("Could not save this draft. Copy your message and attachments before closing the app."));
+}
+
 function writeSessionDraft(repo: string, threadId: string, next: SessionDraft) {
   if (!repo || typeof localStorage === "undefined") return;
   const key = draftStorageKey(repo, threadId);
   try {
+    const previous = useThreadsStore.getState().drafts[key] ?? readSessionDraft(repo, threadId);
     if (
       !next.prompt &&
       !next.attachment &&
       !next.attachments?.length &&
       !next.settings &&
       !next.route &&
+      !next.reply &&
       next.isolated === undefined
     ) {
       localStorage.removeItem(key);
     } else {
-      localStorage.setItem(key, JSON.stringify(next));
+      localStorage.setItem(key, JSON.stringify({
+        ...next,
+        attachments: next.attachments?.map(compactAttachment),
+      }));
     }
+    void removeUnusedAttachments(previous.attachments, next.attachments).catch(draftSaveError);
     if (typeof sessionStorage !== "undefined") sessionStorage.removeItem(key);
-  } catch {}
+  } catch {
+    draftSaveError();
+  }
 }
 
 type ThreadsStoreState = ThreadsNormalizedState & {
   activeThreadId: string;
+  heldUnreadId: string;
   activeThreadLoading: boolean;
   selectedByUserByRepo: Record<string, boolean>;
   drafts: Record<string, SessionDraft>;
@@ -773,6 +815,7 @@ const inFlightCatchUps = new Set<string>();
 export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
   ...createInitialThreadsNormalizedState(),
   activeThreadId: "",
+  heldUnreadId: "",
   activeThreadLoading: false,
   selectedByUserByRepo: {},
   drafts: {},
@@ -783,6 +826,7 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
   setActiveThreadId: (id, userInitiated = false, repo) =>
     set((state) => ({
       activeThreadId: id,
+      heldUnreadId: state.heldUnreadId === id ? id : "",
       ...(userInitiated && repo
         ? {
             selectedByUserByRepo: {
@@ -815,7 +859,7 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
       return {
         ...next,
         ...(activeGone
-          ? { activeThreadId: "", activeThreadLoading: false }
+          ? { activeThreadId: "", heldUnreadId: "", activeThreadLoading: false }
           : {}),
       };
     });
@@ -900,10 +944,19 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
       const next = reduceThreadsEvent(state, ev);
       const deletedActive =
         ev.type === "thread.deleted" && ev.threadId === state.activeThreadId;
+      let heldUnreadId = state.heldUnreadId;
+      if (ev.threadId && ev.threadId === state.activeThreadId &&
+          ev.seq > (state.seqByThread[ev.threadId] || 0)) {
+        const action = ev.type === "thread.attention" && (ev.data as { action: string }).action;
+        if (action === "unread") heldUnreadId = ev.threadId;
+        if (action === "read" || deletedActive || ev.type === "turn.completed" || ev.type === "approval.requested")
+          heldUnreadId = "";
+      }
       return {
         ...next,
+        heldUnreadId,
         ...(deletedActive
-          ? { activeThreadId: "", activeThreadLoading: false }
+          ? { activeThreadId: "", heldUnreadId: "", activeThreadLoading: false }
           : {}),
       };
     });
@@ -947,6 +1000,7 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
     set({
       ...createInitialThreadsNormalizedState(),
       activeThreadId: "",
+      heldUnreadId: "",
       activeThreadLoading: false,
       selectedByUserByRepo: {},
       drafts: {},
@@ -955,13 +1009,38 @@ export const useThreadsStore = create<ThreadsStoreState>((set, get) => ({
 }));
 
 export function useSessionDraft(repo: string, threadId: string) {
-  const draft = useThreadsStore((state) => state.drafts[draftStorageKey(repo, threadId)]);
-  return useMemo(() => draft ?? readSessionDraft(repo, threadId), [draft, repo, threadId]);
+  const key = draftStorageKey(repo, threadId);
+  const cached = useThreadsStore((state) => state.drafts[key]);
+  const draft = useMemo(() => cached ?? readSessionDraft(repo, threadId), [cached, repo, threadId]);
+  const files = draft.attachments;
+  useEffect(() => {
+    if (!files?.some(needsDraftContent)) return;
+    let active = true;
+    void Promise.all(files.map(async (file) => {
+      try {
+        return await restoreDraftAttachment(file);
+      } catch {
+        return { ...file, unavailable: true };
+      }
+    })).then((restored) => {
+      if (!active) return;
+      const current = useThreadsStore.getState().getDraft(repo, threadId);
+      const byKey = new Map(restored.map((item) => [item.draftKey, item]));
+      const attachments = current.attachments?.map((item) =>
+        needsDraftContent(item) ? byKey.get(item.draftKey) ?? item : item,
+      );
+      useThreadsStore.setState((state) => ({
+        drafts: { ...state.drafts, [key]: { ...current, attachments } },
+      }));
+    });
+    return () => { active = false; };
+  }, [key, files, repo, threadId]);
+  return draft;
 }
 
-const loadingPages = new Set<string>();
+const loadingPages = new Map<string, Promise<void>>();
 
-export function loadChatPages(threadId: string, keys: string[]) {
+export function chatPageOffsets(threadId: string, keys: string[]) {
   const state = useThreadsStore.getState();
   const ids = state.itemIdsByThread[threadId] || [];
   const offsets = new Set<number>();
@@ -970,11 +1049,15 @@ export function loadChatPages(threadId: string, keys: string[]) {
     const i = ids.indexOf(key);
     if (i >= 0) offsets.add(Math.floor(i / 200) * 200);
   }
-  for (const offset of offsets) {
+  return [...offsets];
+}
+
+export async function loadChatPages(threadId: string, offsets: number[]) {
+  await Promise.all(offsets.map((offset) => {
     const key = threadId + ":" + offset;
-    if (loadingPages.has(key)) continue;
-    loadingPages.add(key);
-    void api<Item[]>("chat/page", { id: threadId, offset })
+    const loading = loadingPages.get(key);
+    if (loading) return loading;
+    const request = api<Item[]>("chat/page", { id: threadId, offset })
       .then((page) => {
         useThreadsStore.setState((s) => {
           const itemsById = { ...s.itemsById };
@@ -983,7 +1066,8 @@ export function loadChatPages(threadId: string, keys: string[]) {
           return { itemsById };
         });
       })
-      .catch((err) => state.setAgentError(String(err)))
       .finally(() => loadingPages.delete(key));
-  }
+    loadingPages.set(key, request);
+    return request;
+  }));
 }

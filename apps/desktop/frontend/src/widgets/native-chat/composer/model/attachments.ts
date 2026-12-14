@@ -1,3 +1,4 @@
+import { create } from "zustand";
 import type { Attachment } from "../../../../entities/session/model/types";
 import { api } from "../../../../shared/api/client";
 import { msg } from "../../../../shared/i18n/use-translate";
@@ -10,6 +11,39 @@ export const INLINE_IMAGE_TYPES = new Set([
   "image/gif",
   "image/webp",
 ]);
+
+const pending = create<Record<string, number>>(() => ({}));
+
+export function usePendingAttachments(key: string) {
+  return pending((state) => Boolean(state[key]));
+}
+
+export async function trackAttachment(key: string, load: Promise<void>) {
+  pending.setState((state) => ({ [key]: (state[key] ?? 0) + 1 }));
+  try {
+    await load;
+  } finally {
+    pending.setState((state) => {
+      const next = { ...state };
+      if (--next[key] === 0) delete next[key];
+      return next;
+    }, true);
+  }
+}
+
+export function uniqueAttachment(value: Attachment, existing: Attachment[]) {
+  const name = value.label;
+  if (!name || (value.kind !== "image" && (value.kind !== "file" || value.path !== name))) return value;
+  const taken = new Set(existing.map((item) => item.path || item.label));
+  if (!taken.has(name)) return value;
+  const dot = name.lastIndexOf(".");
+  const base = dot > 0 ? name.slice(0, dot) : name;
+  const ext = name.slice(base.length);
+  let index = 2;
+  while (taken.has(base + " (" + index + ")" + ext)) index++;
+  const label = base + " (" + index + ")" + ext;
+  return value.kind === "image" ? { ...value, label } : { ...value, label, path: label };
+}
 
 export function isStoredFileAttachment(attachment: { kind: string; path?: string }) {
   return (
@@ -70,7 +104,7 @@ export async function attachLocalFile(
   file: File,
   options: {
     inlineImages: boolean;
-    onAttach: (attachment: Attachment) => void;
+    onAttach: (attachment: Attachment) => Promise<void>;
     onError: (message: string) => void;
   },
 ) {
@@ -81,15 +115,10 @@ export async function attachLocalFile(
     inlineImages
   ) {
     try {
-      onAttach(await readImageAttachment(file));
+      await onAttach(await readImageAttachment(file));
     } catch (error) {
       onError(error instanceof Error ? error.message : String(error));
     }
-    return;
-  }
-  const content = file.type.startsWith("image/") ? null : await smallTextContent(file);
-  if (content !== null) {
-    onAttach({ kind: "file", label: file.name, path: file.name, content });
     return;
   }
   if (file.size > MAX_ATTACHMENT_BYTES) {
@@ -97,7 +126,12 @@ export async function attachLocalFile(
     return;
   }
   try {
-    onAttach(await uploadChatAttachment(file));
+    const content = file.type.startsWith("image/") ? null : await smallTextContent(file);
+    if (content !== null) {
+      await onAttach({ kind: "file", label: file.name, path: file.name, content });
+      return;
+    }
+    await onAttach(await uploadChatAttachment(file));
   } catch (error) {
     onError(error instanceof Error ? error.message : String(error));
   }
@@ -107,7 +141,7 @@ export async function attachLocalPath(
   path: string,
   options: {
     inlineImages: boolean;
-    onAttach: (attachment: Attachment) => void;
+    onAttach: (attachment: Attachment) => Promise<void>;
     onError: (message: string) => void;
   },
 ) {
@@ -116,7 +150,7 @@ export async function attachLocalPath(
       path,
       inlineImages: options.inlineImages,
     });
-    options.onAttach(file);
+    await options.onAttach(file);
   } catch (error) {
     options.onError(error instanceof Error ? error.message : String(error));
   }
@@ -128,7 +162,7 @@ export async function attachProjectPath(
     repo: string;
     workspaceId?: string;
     mentionPrompt?: string;
-    onAttach: (attachment: Attachment, mentionPrompt?: string) => void;
+    onAttach: (attachment: Attachment, mentionPrompt?: string) => Promise<void>;
     onError: (message: string) => void;
   },
 ) {
@@ -138,7 +172,7 @@ export async function attachProjectPath(
       workspaceId: options.workspaceId,
       path,
     });
-    options.onAttach(file, options.mentionPrompt);
+    await options.onAttach(file, options.mentionPrompt);
   } catch (error) {
     options.onError(error instanceof Error ? error.message : String(error));
   }

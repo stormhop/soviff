@@ -1,124 +1,141 @@
-import { msg } from "../../../shared/i18n/use-translate";
-import { lazy, Suspense, useState } from "react";
-import emojiRegex from "emoji-regex";
-import shortcodes from "emojibase-data/en/shortcodes/emojibase.json";
+import { useId, useState } from "react";
+import { CircleDashed, CircleDot, GitPullRequest, X } from "lucide-react";
+import { useSettingsStore } from "../../../entities/settings/model/settings-store";
+import { displayName, splitWorkspaceName } from "../../../entities/workspace/model/workspace-name";
 import type { Workspace } from "../../../entities/workspace/model/generated-workspace";
+import { workspaceStatusDefinitions, workspaceStatusLabel } from "../../../entities/workspace/model/workspace-statuses";
+import { WorkspaceStatusIcon } from "../../../entities/workspace/ui/WorkspaceStatusIcon";
 import { updateWorkspace } from "../../../shared/api/workspaces";
-import { Dialog, DialogContent, DialogTitle } from "../../../shared/ui/dialog";
-import {useSettingsStore} from "../../../entities/settings/model/settings-store";
-import { workspaceStatusDefinitions } from "../../../entities/workspace/model/workspace-statuses";
-const EmojiPicker = lazy(() => import("emoji-picker-react"));
+import { msg, t } from "../../../shared/i18n/use-translate";
+import { Button } from "../../../shared/ui/button";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../../shared/ui/dialog";
+import { Hint } from "../../../shared/ui/Hint";
+import { Input } from "../../../shared/ui/input";
+import { SelectField } from "../../../shared/ui/select";
+import { Textarea } from "../../../shared/ui/textarea";
+import { WorkspaceEmojiPicker } from "./WorkspaceEmojiPicker";
 
-let shortcodeIndex: Map<string, string> | undefined;
-export function displayName(name: string) {
-  return name.replace(/:([a-z0-9_+-]+):/gi, (original, code: string) => {
-    if (!shortcodeIndex) {
-      shortcodeIndex = new Map();
-      for (const [hex, aliases] of Object.entries(shortcodes)) {
-        const emoji = String.fromCodePoint(...hex.split("-").map((n) => parseInt(n, 16)));
-        for (const alias of typeof aliases === "string" ? [aliases] : aliases)
-          shortcodeIndex.set(alias, emoji);
-      }
-    }
-    return shortcodeIndex.get(code.toLowerCase()) ?? original;
-  });
+function initialDetails(workspace: Workspace) {
+  return {
+    ...splitWorkspaceName(workspace.displayName),
+    comment: workspace.comment,
+    status: workspace.workspaceStatus ?? "",
+    links: workspace.linkedItems ?? [],
+  };
 }
+
 export function EditWorkspaceDetails({ workspace, close }: { workspace: Workspace; close: () => void }) {
+  const formId = useId();
+  const nameId = useId();
   const settings = useSettingsStore((s) => s.settings);
-  const statuses = workspaceStatusDefinitions(settings, [workspace.workspaceStatus]).filter((status) => !status.hidden);
-  const title = displayName(workspace.displayName);
-  const first = title.match(emojiRegex())?.[0];
-  const initialEmoji = first && title.startsWith(first) ? first : "";
-  const [emoji, setEmoji] = useState(initialEmoji);
-  const [name, setName] = useState(title.slice(initialEmoji.length).trim());
-  const [comment, setComment] = useState(workspace.comment);
-  const [status, setStatus] = useState(workspace.workspaceStatus ?? "");
-  const [links, setLinks] = useState(workspace.linkedItems ?? []);
-  const [picker, setPicker] = useState(false);
+  const [initial] = useState(() => initialDetails(workspace));
+  const [emoji, setEmoji] = useState(initial.emoji);
+  const [name, setName] = useState(initial.name);
+  const [comment, setComment] = useState(initial.comment);
+  const [status, setStatus] = useState(initial.status);
+  const [links, setLinks] = useState(initial.links);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const statuses = workspaceStatusDefinitions(settings, [initial.status]);
+  const statusOptions = statuses.filter((item) => !item.hidden || item.id === initial.status).map((item) => ({
+    value: item.id,
+    label: <><WorkspaceStatusIcon status={item} /><span className="truncate">{workspaceStatusLabel(item)}</span></>,
+  }));
+  const patch = {
+    ...((emoji !== initial.emoji || name.trim() !== initial.name) && {
+      displayName: [emoji, displayName(name.trim())].filter(Boolean).join(" "),
+    }),
+    ...(comment !== initial.comment && { comment }),
+    ...(status !== initial.status && { workspaceStatus: status }),
+    ...(links !== initial.links && { linkedItems: links }),
+  };
+  const canSave = !busy && !!name.trim() && Object.keys(patch).length > 0;
   async function save() {
+    if (!canSave) return;
     setBusy(true);
+    setError("");
     try {
-      await updateWorkspace(workspace.id, {
-        displayName: [emoji, displayName(name.trim())].filter(Boolean).join(" "),
-        comment,
-        workspaceStatus: status,
-        linkedItems: links,
-      });
+      await updateWorkspace(workspace.id, patch);
       close();
     } catch (e) {
-      setError(String(e));
+      setError(e instanceof Error ? e.message : String(e));
       setBusy(false);
     }
   }
+
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) close();
-      }}
-    >
-      <DialogContent size="form" scrollable aria-describedby={undefined}>
-        <DialogTitle>{msg("Edit Workspace Details")}</DialogTitle>
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) close(); }}>
+      <DialogContent size="form" busy={busy} className="flex flex-col overflow-hidden" aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>{msg("Edit Workspace Details")}</DialogTitle>
+        </DialogHeader>
         <form
-          className="ws-form"
-          onSubmit={(e) => {
-            e.preventDefault();
+          id={formId}
+          className="scrollbar-sleek -m-1 grid min-h-0 gap-3.5 overflow-y-auto p-1"
+          onSubmit={(event) => {
+            event.preventDefault();
             void save();
           }}
         >
-          <label>{msg("Name")}<input value={name} onChange={(e) => setName(e.target.value)} autoFocus required />
-          </label>
-          <div>
-            <button type="button" onClick={() => setPicker(!picker)}>
-              {emoji || msg("Choose emoji")}
-            </button>
-            {emoji && (
-              <button type="button" onClick={() => setEmoji("")}>{msg("Remove emoji")}</button>
-            )}
+          <div className="grid min-w-0 gap-1.5">
+            <label htmlFor={nameId} className="font-medium">{msg("Name")}</label>
+            <div className="flex items-center gap-2">
+              <WorkspaceEmojiPicker emoji={emoji} onChange={setEmoji} disabled={busy} />
+              <Input id={nameId} value={name} onChange={(e) => setName(e.target.value)}
+                className="h-8 text-ui" focusFeedback="border" autoFocus required disabled={busy} />
+            </div>
           </div>
-          {picker && (
-            <Suspense fallback={msg("Loading emojis…")}>
-              <EmojiPicker
-                width="100%"
-                height={280}
-                onEmojiClick={(e) => {
-                  setEmoji(e.emoji);
-                  setPicker(false);
-                }}
-              />
-            </Suspense>
+          <label className="grid min-w-0 gap-1.5">
+            <span className="font-medium">{msg("Workspace status")}</span>
+            <SelectField
+              aria-label={msg("Workspace status")}
+              className="w-full min-w-0 [&_[data-slot=select-value]]:min-w-0"
+              value={status}
+              disabled={busy}
+              onValueChange={setStatus}
+              options={[
+                { value: "", label: <><CircleDashed className="size-3.5" />{msg("Default")}</> },
+                ...statusOptions,
+              ]}
+            />
+          </label>
+          <label className="grid gap-1.5">
+            <span className="font-medium">{t("workspaceDetails.comment", "Comment")}</span>
+            <Textarea value={comment} onChange={(event) => setComment(event.target.value)}
+              disabled={busy} className="resize-y text-ui" rows={2} placeholder={msg("Add a comment…")} />
+          </label>
+          {links.length > 0 && (
+            <fieldset className="min-w-0">
+              <legend className="mb-1.5 font-medium">{msg("Linked work")}</legend>
+              <ul className="divide-y divide-border">
+                {links.map((link) => {
+                  const Icon = /review|pull|merge|^(pr|mr)$/i.test(link.type) ? GitPullRequest : CircleDot;
+                  const reference = link.identifier || (link.number ? "#" + link.number : link.provider);
+                  const title = link.title || reference;
+                  const remove = msg("Remove {{title}}", { title });
+                  return (
+                    <li key={[link.provider, link.type, link.identifier, link.number].join("-")} className="flex items-center gap-2 py-1">
+                      <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                      {link.title && <span className="max-w-1/3 truncate text-xs text-muted-foreground">{reference}</span>}
+                      <span className="min-w-0 flex-1 truncate">{title}</span>
+                      <Hint label={remove}>
+                        <Button type="button" variant="ghost-muted-destructive" size="icon-xs" aria-label={remove}
+                          disabled={busy} onClick={() => setLinks(links.filter((item) => item !== link))}>
+                          <X />
+                        </Button>
+                      </Hint>
+                    </li>
+                  );
+                })}
+              </ul>
+            </fieldset>
           )}
-          <label>{msg("Comment")}<input value={comment} onChange={(e) => setComment(e.target.value)} />
-          </label>
-          <label>{msg("Workspace status")}<input list="workspace-status-options" value={status} onChange={(event) => setStatus(event.target.value)} />
-            <datalist id="workspace-status-options">
-              {statuses.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-            </datalist>
-          </label>
-          <fieldset>
-            <legend>{msg("Linked work")}</legend>
-            {["Reviews", "Issues & tasks"].map((heading, i) => (
-              <div key={heading}>
-                <small>{msg(heading)}</small>
-                {links
-                  .filter((l) => /review|pull|merge|^(pr|mr)$/i.test(l.type) === !i)
-                  .map((l) => (
-                    <div key={[l.provider, l.type, l.identifier, l.number].join("-")}>
-                      {l.title || l.identifier || "#" + l.number}
-                      <button type="button" onClick={() => setLinks(links.filter((item) => item !== l))}>{msg("Remove")}</button>
-                    </div>
-                  ))}
-              </div>
-            ))}
-          </fieldset>
-          {error && <div role="alert">{error}</div>}
-          <footer>
-            <button type="button" onClick={close}>{msg("Cancel")}</button>
-            <button disabled={busy || !name.trim()}>{msg("Save")}</button>
-          </footer>
         </form>
+        {error && <div role="alert" className="max-h-20 overflow-y-auto wrap-anywhere text-destructive">{error}</div>}
+        <DialogFooter className="mt-0 shrink-0">
+          <Button type="button" variant="outline" size="sm" onClick={close} disabled={busy}>{msg("Cancel")}</Button>
+          <Button type="submit" form={formId} size="sm" disabled={!canSave}>{busy ? msg("Saving…") : msg("Save")}</Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

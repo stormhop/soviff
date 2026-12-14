@@ -1,4 +1,4 @@
-import { ChevronRight, GitBranch, Square, X } from "lucide-react";
+import { ChevronRight, GitBranch, Reply, Square, X } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 import { ProjectBadge } from "../../entities/project/ui/ProjectBadge";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
@@ -170,6 +170,7 @@ export const AgentRow = memo(function AgentRow({
         {agent.approvalId &&
           (question ? (
             <button className="dashboard-reply" onClick={open}>
+              <Reply size={12} />
               {msg("Reply")}
             </button>
           ) : (

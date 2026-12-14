@@ -1,10 +1,13 @@
+import { UpdateIcon } from "./StatusIcons";
 import { msg } from "../../shared/i18n/use-translate";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { providerDisplayName } from "../../entities/provider/model/types";
-import { useState } from "react";
-import { Copy, Download, Loader2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { create } from "zustand";
+import { Copy, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { api } from "../../shared/api/client";
 import { AgentIcon } from "../../shared/ui/agent-icon";
 import { Button } from "../../shared/ui/button";
@@ -22,6 +25,8 @@ export type CliUpdate = {
 };
 
 type RunState = { phase: "running" } | { phase: "failed"; error: string };
+
+const useCliUpdateRuns = create<{ runs: Record<string, RunState> }>(() => ({ runs: {} }));
 
 function UpdateRow({ row, state, onUpdate }: { row: CliUpdate; state?: RunState; onUpdate: (row: CliUpdate) => void }) {
   return (
@@ -82,7 +87,12 @@ function UpdateRow({ row, state, onUpdate }: { row: CliUpdate; state?: RunState;
 
 export function CliUpdatesSegment() {
   const qc = useQueryClient();
-  const [runs, setRuns] = useState<Record<string, RunState>>({});
+  const runs = useCliUpdateRuns((s) => s.runs);
+  const visible = useWorkspaceStore((s) => s.statusBar !== "hidden");
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!visible) setOpen(false);
+  }, [visible]);
   const enabled = useSettingsStore(s => s.loaded && s.settings.checkAgentCliUpdates);
   const q = useQuery({
     enabled,
@@ -95,25 +105,27 @@ export function CliUpdatesSegment() {
   const rows = (q.data ?? []).map(row => ({ ...row, name: providerDisplayName(row.name) }));
   if (!enabled || !rows.length) return null;
   const update = (row: CliUpdate) => {
-    setRuns((prev) => ({ ...prev, [row.agent]: { phase: "running" } }));
+    useCliUpdateRuns.setState((prev) => ({ runs: { ...prev.runs, [row.agent]: { phase: "running" } } }));
     void api("agent/cli-update", { provider: row.agent })
       .then(async () => {
-        setRuns((prev) => {
-          const next = { ...prev };
+        useCliUpdateRuns.setState((prev) => {
+          const next = { ...prev.runs };
           delete next[row.agent];
-          return next;
+          return { runs: next };
         });
         toast.success(row.name + " updated to " + row.latest);
         await qc.invalidateQueries({ queryKey: ["cli-updates"] });
       })
       .catch((e) =>
-        setRuns((prev) => ({ ...prev, [row.agent]: { phase: "failed", error: e instanceof Error ? e.message : String(e) } })),
+        useCliUpdateRuns.setState((prev) => ({
+          runs: { ...prev.runs, [row.agent]: { phase: "failed", error: e instanceof Error ? e.message : String(e) } },
+        })),
       );
   };
   const startable = rows.filter((row) => row.runnable && runs[row.agent]?.phase !== "running");
   const label = rows.length === 1 ? msg("1 update") : rows.length + msg(" updates");
   return (
-    <Popover>
+    <Popover open={visible && open} onOpenChange={setOpen}>
       <Tooltip>
         <TooltipTrigger asChild>
           <PopoverTrigger asChild>
@@ -125,7 +137,7 @@ export function CliUpdatesSegment() {
               {Object.values(runs).some((r) => r.phase === "running") ? (
                 <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
               ) : (
-                <Download className="size-3" />
+                <UpdateIcon />
               )}
               <span className="text-2xs text-foreground tabular-nums">{rows.length}</span>
             </button>
@@ -133,19 +145,21 @@ export function CliUpdatesSegment() {
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={6}>{msg("Updates")}</TooltipContent>
       </Tooltip>
-      <PopoverContent side="top" align="end" sideOffset={8} className="w-80 p-0" aria-label={msg("Agent updates")}>
-        <div className="flex flex-col p-1">
-          <div className="flex min-h-7 items-center gap-2 ps-2 pe-1">
-            <span className="text-2xs font-medium text-muted-foreground">{msg("Agents")}</span>
-            {startable.length > 1 ? (
-              <Button type="button" variant="outline" size="xs" className="ms-auto" onClick={() => startable.forEach(update)}>{msg("Update all")}</Button>
-            ) : null}
+      {visible && (
+        <PopoverContent side="top" align="end" sideOffset={8} className="w-80 p-0" aria-label={msg("Agent updates")}>
+          <div className="flex flex-col p-1">
+            <div className="flex min-h-7 items-center gap-2 ps-2 pe-1">
+              <span className="text-2xs font-medium text-muted-foreground">{msg("Agents")}</span>
+              {startable.length > 1 ? (
+                <Button type="button" variant="outline" size="xs" className="ms-auto" onClick={() => startable.forEach(update)}>{msg("Update all")}</Button>
+              ) : null}
+            </div>
+            {rows.map((row) => (
+              <UpdateRow key={row.agent} row={row} state={runs[row.agent]} onUpdate={update} />
+            ))}
           </div>
-          {rows.map((row) => (
-            <UpdateRow key={row.agent} row={row} state={runs[row.agent]} onUpdate={update} />
-          ))}
-        </div>
-      </PopoverContent>
+        </PopoverContent>
+      )}
     </Popover>
   );
 }

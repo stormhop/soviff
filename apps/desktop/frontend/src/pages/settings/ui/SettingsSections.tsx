@@ -15,7 +15,6 @@ import {
   Brush,
   FolderGit2,
   GitBranch,
-  Globe,
   Keyboard,
   ListChecks,
   MessageSquare,
@@ -54,7 +53,13 @@ import {
   providerDisplayName,
 } from "../../../entities/provider/model/types";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
-import { changedNames } from "./setting-defaults";
+import {
+  changedNames,
+  changedProjectNames,
+  type ProjectDefaults,
+} from "./setting-defaults";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../../shared/api/client";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import {
   sections,
@@ -84,7 +89,6 @@ const sectionIcons = {
   git: GitBranch,
   terminal: SquareTerminal,
   "quick-commands": Play,
-  browser: Globe,
   appearance: Palette,
   "chat-ui": MessageSquare,
   input: TextCursorInput,
@@ -155,6 +159,14 @@ export function projectPanel(target?: string) {
   return "project";
 }
 
+const folderRows = projectRows
+  .split("|")
+  .filter((name) => {
+    const panel = projectPanel(rowId(name));
+    return panel === "project" || (panel === "files" && name !== "soviff.yaml");
+  })
+  .join("|");
+
 export function SettingsSections(props: SettingsProps) {
   const projects = useProjectsStore((state) => state.byId);
   const ids = useProjectsStore((state) => state.ids);
@@ -209,7 +221,19 @@ export function SettingsSections(props: SettingsProps) {
     tab = "workspace-cleanup";
   if (tab === "appearance" && target === "interface-language") tab = "general";
   const project = tab.startsWith("repo-") ? projects[tab.slice(5)] : undefined;
-  const panel = projectPanel(target);
+  const { data: projectDefaults } = useQuery({
+    enabled: Boolean(project),
+    queryKey: ["project-defaults", project?.id],
+    queryFn: () => api<ProjectDefaults>("project/defaults", { id: project?.id }),
+    staleTime: Infinity,
+  });
+  const panels = project?.kind === "folder"
+    ? projectPanels.filter(([id]) => id === "project" || id === "files")
+    : projectPanels;
+  const requestedPanel = projectPanel(target);
+  const panel = panels.some(([id]) => id === requestedPanel)
+    ? requestedPanel
+    : "project";
   const [modified, setModified] = useState(false);
   const [showNav, setShowNav] = useState(false);
   const [query, setQuery] = useState("");
@@ -275,7 +299,7 @@ export function SettingsSections(props: SettingsProps) {
       "Projects",
       `repo-${id}`,
       projects[id].displayName,
-      projectRows,
+      projects[id].kind === "folder" ? folderRows : projectRows,
     ]),
   ];
   const nav = searchSettings(
@@ -284,13 +308,7 @@ export function SettingsSections(props: SettingsProps) {
   );
   const isSearching = modified || query.trim() !== "";
   const projectChanges = project
-    ? [
-        project.branchPrefix && "Project branch prefix",
-        project.keepLocalMainUpToDate != null && "Refresh local base",
-        project.worktreeBasePath && "Worktree location",
-      ]
-        .filter(Boolean)
-        .join("|")
+    ? changedProjectNames(project, projectDefaults)
     : "";
   const modifiedSections: readonly Section[] = project
     ? [["Projects", tab, project.displayName, projectChanges]]
@@ -477,7 +495,7 @@ export function SettingsSections(props: SettingsProps) {
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchInput}
-            className="h-7 bg-card pl-8 pr-10 text-ui"
+            className="h-7 bg-card pl-8 pr-9 text-ui"
             role="combobox"
             aria-expanded={isSearching && results.length > 0}
             aria-autocomplete="list"
@@ -542,7 +560,9 @@ export function SettingsSections(props: SettingsProps) {
             clear();
             open(
               id ? `repo-${id}` : "general",
-              id && project ? panel : undefined,
+              id && project && (projects[id]?.kind === "git" || panel === "files")
+                ? panel
+                : undefined,
             );
           }}
           options={[
@@ -644,7 +664,7 @@ export function SettingsSections(props: SettingsProps) {
             {project ? (
               <>
                 <p>{msg("Project")}</p>
-                {projectPanels.map(([id, name, Icon]) =>
+                {panels.map(([id, name, Icon]) =>
                   navButton(tab, msg(name), panel === id, <Icon />, id),
                 )}
               </>
@@ -781,7 +801,7 @@ export function SettingsSections(props: SettingsProps) {
                 tabIndex={-1}
                 className="set-inner w-full select-text outline-none"
               >
-                {tab !== "stats" && (
+                {(
                   <header className="mb-5 space-y-1">
                     <h1 className="flex items-center gap-2 font-semibold">
                       {provider && (
@@ -800,7 +820,14 @@ export function SettingsSections(props: SettingsProps) {
                     )}
                   </header>
                 )}
-                {project && <ProjectSettings project={project} panel={panel} />}
+                {project && (
+                  <ProjectSettings
+                    key={project.id}
+                    project={project}
+                    panel={panel}
+                    defaults={projectDefaults}
+                  />
+                )}
                 {tab === "stats" && <UsageStatsPane />}
                 {tab === "mcp-servers" && <MCPServers target={target} />}
                 {tab === "agents" || tab === "accounts" ? (

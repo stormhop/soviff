@@ -354,7 +354,6 @@ export function UsageStatsPane() {
   return (
     <div className="usage-stats">
       <div className="usage-filters">
-        <h1 className="mr-auto">{msg("Stats & Usage")}</h1>
         <SettingsSegmentedControl
           size="sm"
           ariaLabel={msg("Usage period")}

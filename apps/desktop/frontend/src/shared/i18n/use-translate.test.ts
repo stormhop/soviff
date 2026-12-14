@@ -27,3 +27,21 @@ it("keeps all interpolation parameters in the Russian catalog", () => {
     if (source.includes("{{")) expect(slots(translation), source).toEqual(slots(source));
   }
 });
+
+it("translates every literal interface string", () => {
+  const sources = import.meta.glob(["../../**/*.{ts,tsx}", "!../../**/*.test.{ts,tsx}"], {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }) as Record<string, string>;
+  expect(Object.keys(sources).length).toBeGreaterThan(100);
+  const catalog = messages as Record<string, string>;
+  const missing = new Set<string>();
+  for (const [file, text] of Object.entries(sources)) {
+    for (const match of text.matchAll(/\bmsg\(\s*"((?:[^"\\]|\\.)+)"/g)) {
+      const key = JSON.parse(`"${match[1]}"`) as string;
+      if (!(key in catalog) && !(`${key}_one` in catalog)) missing.add(`${file}: ${key}`);
+    }
+  }
+  expect([...missing]).toEqual([]);
+});

@@ -11,7 +11,7 @@ import {
   Bell,
   MessageSquareText,
   Search,
-  Settings2,
+  SlidersHorizontal,
   FolderGit2,
   CheckCircle2,
   CircleAlert,
@@ -32,6 +32,10 @@ import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { AgentIcon } from "../../shared/ui/agent-icon";
 import { Button } from "../../shared/ui/button";
+import { EmptyState } from "../../shared/ui/empty-state";
+import { Hint } from "../../shared/ui/Hint";
+import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/popover";
+import { RailPageHeader, RailPageSearchInput, RailPageToolbar, RailPageViews } from "../rail-page/RailPage";
 import "./activity.css";
 
 export function ApprovalButtons({
@@ -258,8 +262,6 @@ function EventResponse({ event }: { event: Activity }) {
 export function ActivityPage() {
   const query = useActivity();
   const [detailId, setDetail] = useState("");
-  const [showSearch, setShowSearch] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
   const [width, setWidth] = useState(380);
   const [filter, setFilter] = useState("All"),
     [search, setSearch] = useState(""),
@@ -269,17 +271,17 @@ export function ActivityPage() {
     [scroll, setScroll] = useState<HTMLDivElement | null>(null);
   const workspaces = useWorkspacesStore((s) => s.byId),
     projects = useProjectsStore((s) => s.byId);
-  const matching = (query.data ?? []).map(activityCopy).filter((a) => {
+  const searched = (query.data ?? []).map(activityCopy).filter((a) => {
     const w = workspaces[a.workspaceId];
-    return (
-      (filter === "All" || category(a) === filter) &&
-      [a.title, a.body, w?.displayName, projects[w?.projectId]?.displayName]
-        .join(" ")
-        .toLowerCase()
-        .includes(search.toLowerCase())
-    );
+    return [a.title, a.body, w?.displayName, projects[w?.projectId]?.displayName]
+      .join(" ")
+      .toLowerCase()
+      .includes(search.toLowerCase());
   });
-  const rows = showRead || filter === "Done" ? matching : matching.filter((a) => !a.readAt);
+  const matching = searched.filter((a) => filter === "All" || category(a) === filter);
+  const visible = (list: Activity[], view: string) =>
+    showRead || view === "Done" ? list : list.filter((a) => !a.readAt || category(a) === "Needs you");
+  const rows = visible(matching, filter);
   const selectedIds = new Set(selected);
   const picked = selected.length ? rows.filter((row) => selectedIds.has(row.id)).map((row) => row.id) : [];
   const detail = rows.find((row) => row.id === detailId);
@@ -287,88 +289,66 @@ export function ActivityPage() {
   const branch = workspace?.branch;
   const showBranch = branch && branch.toLowerCase() !== workspace.displayName.toLowerCase();
   return (
-    <main className="rail-page activity-page flex h-full min-h-0 min-w-0 flex-1 overflow-hidden bg-background flex-col">
-      <header className="section-header event-header">
-        <h1>{msg("Activity")}</h1>
-        <span className="event-subtitle">
-          {msg("Questions, approvals, completions, errors and CI")}
-        </span>
+    <main className="@container/rail-page rail-page activity-page flex h-full min-h-0 min-w-0 flex-1 overflow-hidden bg-background flex-col">
+      <RailPageHeader title={msg("Activity")}>
         <Button
           size="toolbar"
           variant="outline"
           disabled={!query.data?.some((a) => !a.readAt)}
           onClick={() => void changeActivity("read-all")}
         >
-          <CheckCheck size={14} />
+          <CheckCheck />
           {msg("Mark all read")}
         </Button>
-        <Button
-          size="icon-toolbar"
-          variant="ghost"
-          aria-label={msg("Activity settings")}
-          aria-expanded={showSettings}
-          onClick={() => setShowSettings(!showSettings)}
-        >
-          <Settings2 size={15} />
-        </Button>
-      </header>
+      </RailPageHeader>
+      <RailPageToolbar
+        start={
+          <RailPageViews
+            label={msg("Activity status")}
+            items={activityStatuses.map((value) => ({
+              value,
+              label: msg(value === "Needs you" ? "Needs You" : value === "To do" ? "Unread activity" : value === "Failed" ? "Errors" : value),
+              count: visible(searched.filter((a) => value === "All" || category(a) === value), value).length,
+            }))}
+            value={filter}
+            onValueChange={setFilter}
+          />
+        }
+        end={
+          <>
+            <Popover>
+              <Hint label={msg("Activity settings")}>
+                <PopoverTrigger asChild>
+                  <Button size="icon-toolbar" variant="ghost-muted" aria-label={msg("Activity settings")}>
+                    <SlidersHorizontal />
+                  </Button>
+                </PopoverTrigger>
+              </Hint>
+              <PopoverContent align="end" className="w-60 p-3 text-xs">
+                <label className="flex items-center gap-2">
+                  <Checkbox
+                    checked={showRead}
+                    onCheckedChange={(checked) => setShowRead(checked === true)}
+                  />
+                  {msg("Show read activity")}
+                </label>
+              </PopoverContent>
+            </Popover>
+            <RailPageSearchInput
+              value={search}
+              onChange={setSearch}
+              onClear={() => setSearch("")}
+              placeholder={msg("Filter activity…")}
+              ariaLabel={msg("Search activity")}
+            />
+          </>
+        }
+      />
       <div className="activity-split">
         <aside
           className="activity-list relative flex min-h-0 shrink-0 flex-col border-r border-border"
           style={{ width }}
         >
-          <div
-            className="event-filters"
-            role="group"
-            aria-label={msg("Activity status")}
-          >
-            {activityStatuses.map((value) => (
-              <button
-                key={value}
-                aria-pressed={filter === value}
-                onClick={() => setFilter(value)}
-              >
-                {msg(value === "Needs you" ? "Needs You" : value === "To do" ? "Unread activity" : value === "Failed" ? "Errors" : value)}
-              </button>
-            ))}
-            <button
-              className="event-search-toggle"
-              aria-label={msg("Search activity")}
-              aria-expanded={showSearch}
-              onClick={() => {
-                setShowSearch(!showSearch);
-                if (showSearch) setSearch("");
-              }}
-            >
-              <Search size={14} />
-            </button>
-          </div>
-          {showSearch && (
-            <div className="activity-toolbar">
-              <label className="activity-search">
-                <Search size={12} />
-                <input
-                  autoFocus
-                  type="search"
-                  aria-label={msg("Search activity")}
-                  placeholder={msg("Filter activity…")}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
-              </label>
-            </div>
-          )}
-          {showSettings && (
-            <div className="activity-toolbar">
-              <label>
-                <Checkbox
-                  checked={showRead}
-                  onCheckedChange={(checked) => setShowRead(checked === true)}
-                />
-                {msg(" Show read activity")}
-              </label>
-            </div>
-          )}
           {picked.length > 0 && (
             <div className="activity-toolbar flex-wrap">
               {msg("{{count}} selected", { count: picked.length })}
@@ -401,23 +381,21 @@ export function ActivityPage() {
             {query.isError ? (
               <p role="alert">{String(query.error)}</p>
             ) : !rows.length ? (
-              <div className="activity-empty">
-                <Inbox />
-                <h2>
-                  {query.isPending
+              <EmptyState
+                size="panel"
+                icon={search ? Search : Inbox}
+                title={
+                  query.isPending
                     ? msg("Loading activity…")
                     : !query.data?.length
                       ? msg("No activity yet.")
                       : filter === "All" && !search
                         ? msg("You’re all caught up")
-                        : msg("No matching activity")}
-                </h2>
-                {matching.length > 0 && (
-                  <Button size="xs" className="mt-2" variant="outline" onClick={() => setShowRead(true)}>
-                    {msg("Show read")}
-                  </Button>
-                )}
-              </div>
+                        : msg("No matching activity")
+                }
+                action={matching.length > 0 ? msg("Show read") : undefined}
+                onAction={() => setShowRead(true)}
+              />
             ) : (
               <VirtualizedList
                 scrollElement={scroll}
@@ -514,19 +492,11 @@ export function ActivityPage() {
               </div>
             </>
           ) : (
-            <div className="flex h-full min-h-[240px] flex-col items-center justify-center gap-2 px-6 text-center text-sm text-muted-foreground">
-              {rows.length ? (
-                <>
-                  <Inbox className="size-7" />
-                  {msg("Select an event to see details")}
-                </>
-              ) : (
-                <>
-                  <MessageSquareText className="size-7" />
-                  {msg("No event selected")}
-                </>
-              )}
-            </div>
+            <EmptyState
+              className="h-full"
+              icon={MessageSquareText}
+              title={rows.length ? msg("Select an event to see details") : msg("No event selected")}
+            />
           )}
         </section>
       </div>

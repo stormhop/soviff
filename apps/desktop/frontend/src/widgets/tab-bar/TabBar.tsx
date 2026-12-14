@@ -11,7 +11,6 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import {
   Terminal,
-  Globe,
   FileCode,
   GitCompareArrows,
   GitGraph,
@@ -22,6 +21,8 @@ import {
   Archive, Trash2, Pencil, Copy, CopyX, Pin, Columns2, Rows2,
   ChevronLeft,
   ChevronRight,
+  ArrowRightLeft,
+  SquareArrowRight,
 } from "lucide-react";
 import {
   ContextMenu,
@@ -49,7 +50,6 @@ import { useSettingsStore } from "../../entities/settings/model/settings-store";
 
 export const tabIcons = {
   terminal: Terminal,
-  browser: Globe,
   "git-graph": GitGraph,
   "check-details": FileCode,
   editor: FileCode,
@@ -79,7 +79,6 @@ function defaultTabLabel(tab: Tab) {
     const number = /^Terminal (\d+)$/.exec(tab.label)?.[1];
     if (number) return msg("Terminal {{number}}", { number });
   }
-  if (tab.contentType === "browser" && tab.label === "Browser") return msg("Browser");
   if (tab.contentType === "git-graph" && tab.label === "Git Graph") return msg("Git Graph");
   if (tab.contentType === "diff" && tab.entityId.startsWith("diff:") && Object.values(comparisons).includes(tab.label))
     return msg(comparisons[tab.entityId.slice(5)] ?? tab.label);
@@ -274,11 +273,11 @@ function TabButton({
         {canSplit && item("Split right", "horizontal", Columns2)}
         {canSplit && item("Split down", "vertical", Rows2)}
         {groups.length > 1 && <ContextMenuSub>
-          <ContextMenuSubTrigger>{msg("Move to…")}</ContextMenuSubTrigger>
+          <ContextMenuSubTrigger><SquareArrowRight className="size-3.5" />{msg("Move to…")}</ContextMenuSubTrigger>
           <ContextMenuSubContent>{groups.map((group, i) => group.id !== tab.groupId &&
             <ContextMenuItem key={group.id} onSelect={() => action("move", tab, group.id)}>{msg("Pane ")}{i + 1}</ContextMenuItem>)}</ContextMenuSubContent>
         </ContextMenuSub>}
-        {thread && agents.some(a=>a.id!==provider) && <ContextMenuSub><ContextMenuSubTrigger>{msg("Hand off to agent")}</ContextMenuSubTrigger>
+        {thread && agents.some(a=>a.id!==provider) && <ContextMenuSub><ContextMenuSubTrigger><ArrowRightLeft className="size-3.5" />{msg("Hand off to agent")}</ContextMenuSubTrigger>
           <ContextMenuSubContent>{agents.filter(a=>a.id!==provider).map(a=><ContextMenuItem key={a.id} onSelect={()=>action("handoff",tab,a.id)}>{a.name}</ContextMenuItem>)}</ContextMenuSubContent>
         </ContextMenuSub>}
         <ContextMenuSeparator />

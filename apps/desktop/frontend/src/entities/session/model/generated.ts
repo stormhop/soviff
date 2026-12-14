@@ -216,11 +216,8 @@ export interface GlobalSettings {
   suppressWhileFocused: boolean;
   notifyBell: boolean;
   notifyChecks: boolean;
-  browserZoom: number;
   terminalMiddleClickBehavior: string;
   chatLinkClickBehavior: string;
-  browserRouting: string;
-  browserLabels: boolean;
   agentDashboard: boolean;
   dashboardShowIdle: boolean;
   notificationSound: string;
@@ -305,6 +302,7 @@ export const EventWorkspaceCreated: EventType = "workspace.created";
 export const EventWorkspaceUpdated: EventType = "workspace.updated";
 export const EventWorkspaceRemoved: EventType = "workspace.removed";
 export const EventThreadCreated: EventType = "thread.created";
+export const EventThreadAttention: EventType = "thread.attention";
 export const EventThreadUpdated: EventType = "thread.updated";
 export const EventThreadStatus: EventType = "thread.status";
 export const EventThreadDeleted: EventType = "thread.deleted";
@@ -383,6 +381,7 @@ export interface Thread {
   usage: Usage;
   createdAt: string;
   updatedAt: string;
+  notificationsMuted?: boolean;
   unread?: boolean;
   archived?: boolean;
   queuePaused?: boolean;
@@ -556,6 +555,7 @@ export interface FileChangeEntry {
   deleted?: number;
 }
 export interface FileChangePayload {
+  error?: string;
   changes: FileChangeEntry[];
 }
 export interface ReadPayload {
@@ -594,6 +594,7 @@ export interface PlanStep {
   status: string;
 }
 export interface PlanPayload {
+  error?: string;
   title?: string;
   filePath?: string;
   text?: string;

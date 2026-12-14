@@ -15,6 +15,7 @@ import { preloadTabs } from "../../../entities/workspace-layout/model/tabs-store
 import { recentTargets } from "../../jump-palette/ranking";
 import { QuickOpen, useCurrentWorkspace } from "../../quick-open/QuickOpen";
 import { PaletteSurface } from "./PaletteSurface";
+import { commandIcon } from "../model/command-icons";
 
 function Commands({ close }: { close: () => void }) {
   const language = useLanguage();
@@ -41,7 +42,7 @@ function Commands({ close }: { close: () => void }) {
       .map((c, index) => ({
         id: c.id,
         title: c.title,
-        icon: c.icon,
+        icon: commandIcon(c.id, c.icon),
         heading: index === 0 ? group : undefined,
         hint: c.keys ? formatKeys(c.keys) : "",
         run: c.run,

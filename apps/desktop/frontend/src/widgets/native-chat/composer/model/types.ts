@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
-import type { Attachment, Usage } from "../../../../entities/session/model/types";
+import type { ChatReply } from "../../../../entities/session/model/threads-store";
+import type { Usage } from "../../../../entities/session/model/types";
 import type { ApprovalMode, AttachmentChip, QueuedPrompt } from "../../../../entities/harness/model/types";
 import type { Provider } from "../../../../entities/provider/model/types";
 import type { ModelsResponse, ReasoningOption, ServiceTier } from "../../../../shared/api/query-client";
@@ -11,9 +12,15 @@ export type NativeChatComposerProps = {
   onConversationCommand: (cmd: string, prompt?: string) => void;
   repo: string;
   workspaceId?: string;
-  onAttach: (value: Attachment, mentionPrompt?: string) => void;
+  attaching: boolean;
+  missingAttachment: boolean;
+  onAttachFile: (file: File) => void;
+  onAttachProjectPath: (path: string, mentionPrompt?: string) => void;
   onAttachmentError: (message: string) => void;
   value: string;
+  reply?: ChatReply;
+  onCancelReply?: () => void;
+  onRevealReply?: (id: string) => void;
   onChange: (value: string) => void;
   promptSuggestion?: string;
   onSend: (text: string) => void;

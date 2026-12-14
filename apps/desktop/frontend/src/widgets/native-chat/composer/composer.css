@@ -12,6 +12,10 @@
   );
 }
 
+.native-chat-composer-gutter[data-joined-bottom] {
+  padding-bottom: 0;
+}
+
 .native-chat-composer-card {
   --primary: var(--workspace-solid);
   --muted-foreground: var(--workspace-hint);

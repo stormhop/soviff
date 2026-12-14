@@ -1,11 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ImageOff, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ImageOff, Loader2, Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import { msg } from "../../shared/i18n/use-translate";
 import { fileName, formatByteSize } from "./file-types";
 
 const ZOOM_STEP = 1.25;
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 16;
+
+export type ImageControls = {
+  image: HTMLImageElement | null;
+  percent: number;
+  zoomIn?: () => void;
+  zoomOut?: () => void;
+  fit?: () => void;
+  actualSize: () => void;
+};
 
 function parseSvgDimensions(svgText: string): { width: number; height: number } | null {
   try {
@@ -34,6 +43,9 @@ export function ImageViewer({
   byteSize,
   filePath,
   layout = "fill",
+  renderToolbar,
+  loading,
+  onBackdropClick,
 }: {
   src?: string;
   base64?: string;
@@ -42,8 +54,12 @@ export function ImageViewer({
   byteSize?: number;
   filePath: string;
   layout?: "fill" | "intrinsic";
+  renderToolbar?: (controls: ImageControls) => ReactNode;
+  loading?: boolean;
+  onBackdropClick?: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
   const [svgUrl, setSvgUrl] = useState<string | null>(null);
   const [naturalSize, setNaturalSize] = useState<{ width: number; height: number } | null>(null);
   const [errorUrl, setErrorUrl] = useState<string | null>(null);
@@ -78,7 +94,7 @@ export function ImageViewer({
 
   const imageSize = svgDimensions ?? naturalSize;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setErrorUrl(null);
     setNaturalSize(null);
     setMode("fit");
@@ -86,7 +102,7 @@ export function ImageViewer({
     setOffset({ x: 0, y: 0 });
   }, [previewUrl]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = containerRef.current;
     if (!el || layout === "intrinsic") return;
     const update = () => {
@@ -198,16 +214,38 @@ export function ImageViewer({
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col" data-image-viewer>
+    <div className="flex h-full min-h-0 flex-1 flex-col outline-none" data-image-viewer
+      tabIndex={renderToolbar ? -1 : undefined}
+      onKeyDown={event => {
+        if (!renderToolbar || !imageSize || event.altKey || event.metaKey || event.ctrlKey) return;
+        if (event.key === "+" || event.key === "=") zoomBy(ZOOM_STEP);
+        else if (event.key === "-") zoomBy(1 / ZOOM_STEP);
+        else if (event.key === "0") fit();
+        else return;
+        event.preventDefault();
+      }}>
+      {renderToolbar?.({
+        image: imageSize && !hasError ? imageRef.current : null,
+        percent,
+        zoomIn: imageSize && canZoomIn ? () => zoomBy(ZOOM_STEP) : undefined,
+        zoomOut: imageSize && canZoomOut ? () => zoomBy(1 / ZOOM_STEP) : undefined,
+        fit: imageSize && !isFitted ? fit : undefined,
+        actualSize: showActualSize,
+      })}
       <div
         ref={containerRef}
         className={
-          "relative min-h-0 flex-1 overflow-hidden bg-muted/20 select-none " +
+          "relative min-h-0 flex-1 overflow-hidden select-none " +
+          (onBackdropClick ? "" : "bg-muted/20 ") +
           (dragging ? "cursor-grabbing" : mode === "manual" ? "cursor-grab" : "cursor-default")
         }
+        onClick={event => {
+          if (event.target === event.currentTarget) onBackdropClick?.();
+        }}
         onPointerDown={(e) => {
           if (e.button !== 0 || mode !== "manual") return;
-          e.currentTarget.setPointerCapture(e.pointerId);
+          if (onBackdropClick && e.target !== imageRef.current) return;
+          (onBackdropClick ? imageRef.current : e.currentTarget)?.setPointerCapture(e.pointerId);
           setDragging(true);
           dragOrigin.current = { x: e.clientX, y: e.clientY, ox: offset.x, oy: offset.y };
         }}
@@ -233,18 +271,23 @@ export function ImageViewer({
           else fit();
         }}
       >
-        {hasError || !previewUrl ? (
+        {loading ? (
+          <div className="pointer-events-none absolute inset-0 grid place-items-center" role="status" aria-label={msg("Loading…")}>
+            <Loader2 className="size-5 animate-spin" />
+          </div>
+        ) : hasError || !previewUrl ? (
           <div
             role="alert"
-            className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-8 text-sm text-muted-foreground"
+            className={"pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 p-8 text-sm " + (onBackdropClick ? "text-on-scrim" : "text-muted-foreground")}
           >
             <ImageOff className="size-10" />
             <div>{msg("Unable to preview image")}</div>
-            <div className="max-w-md break-all text-center text-xs">{name}</div>
+            {!renderToolbar && <div className="max-w-md break-all text-center text-xs">{name}</div>}
           </div>
         ) : (
-          <div className="absolute inset-0 flex items-center justify-center">
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <img
+              ref={imageRef}
               src={previewUrl}
               alt={name}
               draggable={false}
@@ -257,12 +300,12 @@ export function ImageViewer({
                 maxHeight: imageSize ? "none" : "calc(100% - 32px)",
                 transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
               }}
-              className="block object-contain"
+              className="pointer-events-auto block shrink-0 object-contain"
             />
           </div>
         )}
       </div>
-      <div className="flex items-center gap-4 border-t border-border px-4 py-2 text-xs text-muted-foreground">
+      {!renderToolbar && <div className="flex items-center gap-4 border-t border-border px-4 py-2 text-xs text-muted-foreground">
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -310,7 +353,7 @@ export function ImageViewer({
           </span>
         )}
         {sizeLabel && <span>{sizeLabel}</span>}
-      </div>
+      </div>}
     </div>
   );
 }

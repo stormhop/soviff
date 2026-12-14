@@ -152,9 +152,9 @@ export function NativeChatTurnRow({
   return (
     <div
       data-native-chat-turn-diff="true"
-      className="group/chat-card overflow-hidden rounded-lg border border-border bg-card text-xs text-[var(--tertiary-foreground)]"
+      className="group/chat-card overflow-hidden rounded-lg border border-border bg-card p-2 text-xs text-[var(--tertiary-foreground)]"
     >
-      <div className="flex min-h-8 min-w-0 items-center gap-1.5 border-b border-border bg-chat-code-surface py-1 pr-1.5 pl-2.5 text-detail">
+      <div className="flex min-w-0 items-center gap-1.5 px-1 pb-1">
         <span className="min-w-0 truncate">
           {msg("{{count}} changed files", { count: files.length, defaultValue_one: "{{count}} changed file" })}
         </span>
@@ -176,7 +176,7 @@ export function NativeChatTurnRow({
           </Hint>
         </span>
       </div>
-      <div className="space-y-0.5 px-1.5 py-1">
+      <div className="space-y-0.5">
         {visible.map((file) => (
           <TurnDiffFileRow
             key={file.path}

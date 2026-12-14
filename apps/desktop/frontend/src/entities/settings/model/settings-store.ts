@@ -117,9 +117,6 @@ export type AppSettings = {
   notifyChecks: boolean;
   terminalMiddleClickBehavior: string;
   chatLinkClickBehavior: string;
-  browserZoom: number;
-  browserRouting: string;
-  browserLabels: boolean;
   agentDashboard: boolean;
   dashboardShowIdle: boolean;
   notificationSound: string;
@@ -249,9 +246,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   hostedReview:{sources:{},draft:false,open:false,template:true,jiraCasing:"uppercase"},
   terminalMiddleClickBehavior: "open",
   chatLinkClickBehavior: "actions",
-  browserZoom: 100,
-  browserRouting: "soviff",
-  browserLabels: true,
   agentDashboard: true,
   dashboardShowIdle: false,
   notificationSound: "System Default",
@@ -335,7 +329,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         confirmed = { ...DEFAULT_APP_SETTINGS, ...saved };
         return true;
       } catch (error) {
-        useWorkspaceStore.getState().setToast(error instanceof Error ? error.message : String(error));
+        useWorkspaceStore.getState().setToast(error instanceof Error ? msg(error.message) : String(error));
         return false;
       } finally {
         pendingPatches.delete(key);

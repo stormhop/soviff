@@ -13,6 +13,9 @@ import {
   Pin,
   PinOff,
   FolderOpen,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  FolderInput,
 } from "lucide-react";
 import type { Provider } from "../../../entities/provider/model/types";
 import { ProjectCreateMenu, projectWorkspaces, recentWorkspace, WorkspaceChoices } from "./WorkspaceChoices";
@@ -178,6 +181,7 @@ export function SidebarProject({
           </DropdownMenuItem>
           {!empty && (
             <DropdownMenuItem onSelect={toggle}>
+              {collapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
               {collapsed ? msg("Expand project") : msg("Collapse project")}
             </DropdownMenuItem>
           )}
@@ -187,7 +191,10 @@ export function SidebarProject({
           </DropdownMenuItem>
           {groups.size > 0 && (
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger>{msg("Move to group")}</DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger>
+                <FolderInput />
+                {msg("Move to group")}
+              </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 {[...groups].map(([id, name]) => (
                   <DropdownMenuItem
