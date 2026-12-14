@@ -13,7 +13,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -85,7 +84,7 @@ func (c *Client) Connect(ctx context.Context, state string) (*http.Client, error
 			return nil, err
 		}
 		cmd := exec.Command(exe, "--ptyd", state)
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		detachProcess(cmd)
 		if err = cmd.Start(); err != nil {
 			return nil, err
 		}

@@ -1,5 +1,6 @@
 import { msg } from "../../shared/i18n/use-translate";
-import { LinkActionsMenu, type LinkMenu } from "../browser-pane/LinkActionsMenu";
+import { LinkActionsMenu, type LinkMenu } from "../../shared/ui/LinkActionsMenu";
+import { registerTerminalFileLinks } from "./links";
 import { TerminalAccountSwitch } from "./TerminalAccountSwitch";
 import TerminalSearch from "./TerminalSearch";
 import { handleGlobalCommandKey } from "../../shared/commands/app-commands";
@@ -20,11 +21,13 @@ import "./terminal.css";
 export default function TerminalPane({
   tab,
   focused,
+  visible = true,
   attached = false,
   onExit,
 }: {
   tab: Tab;
   focused: boolean;
+  visible?: boolean;
   attached?: boolean;
   onExit?: (code: number) => void;
 }) {
@@ -35,14 +38,22 @@ export default function TerminalPane({
     [generation, reload] = useState(0),
     [selection, select] = useState("");
   const [linkMenu, setLinkMenu] = useState<LinkMenu | null>(null);
+  const [hoverLink, setHoverLink] = useState<string | null>(null);
   const focusedRef = useRef(focused);
   focusedRef.current = focused;
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const exitRef = useRef(onExit);
   exitRef.current = onExit;
   const prefs = useSettingsStore((s) => s.settings);
   useEffect(() => {
     if (!focused) setLinkMenu(null);
   }, [focused]);
+  useEffect(() => {
+    const p = getPane(tab.entityId, tab.worktreeId);
+    p.setVisible(visible);
+    if (visible && focusedRef.current) p.term.focus();
+  }, [tab.entityId, tab.worktreeId, visible]);
   useEffect(() => {
     let live = true,
       detach = () => {};
@@ -66,45 +77,28 @@ export default function TerminalPane({
         };
         setStatus(pane.status);
         const unmount = pane.mount(host.current);
-        if (focusedRef.current) pane.term.focus();
+        pane.setVisible(visibleRef.current);
+        if (focusedRef.current && visibleRef.current) pane.term.focus();
         pane.connect();
-        const links = pane.term.registerLinkProvider({
-          provideLinks(line, callback) {
-            const text =
-              pane.term.buffer.active
-                .getLine(line - 1)
-                ?.translateToString(true) || "";
-            callback(
-              [
-                ...text.matchAll(/((?:\.{0,2}\/)?[\w./-]+\.[\w-]+):(\d+)\b/g),
-              ].map((match) => ({
-                text: match[0],
-                range: {
-                  start: { x: match.index + 1, y: line },
-                  end: { x: match.index + match[0].length, y: line },
-                },
-                activate() {
-                  const root =
-                    useWorkspacesStore.getState().byId[tab.worktreeId]?.path;
-                  let file = match[1];
-                  if (root && file.startsWith(root + "/"))
-                    file = file.slice(root.length + 1);
-                  apply(tab.worktreeId, {
-                    type: "open",
-                    tab: {
-                      ...makeTab(
-                        tab.worktreeId,
-                        tab.groupId,
-                        "editor",
-                        file,
-                        file.split("/").pop() || file,
-                      ),
-                      location: { line: Number(match[2]) },
-                    },
-                  });
-                },
-              })),
-            );
+        const links = registerTerminalFileLinks(pane.term, {
+          getWorkspaceRoot: () =>
+            useWorkspacesStore.getState().byId[tab.worktreeId]?.path,
+          getCwd: () => pane.cwd ?? tab.location?.cwd,
+          onHover: setHoverLink,
+          onOpenFile: (file, line) => {
+            apply(tab.worktreeId, {
+              type: "open",
+              tab: {
+                ...makeTab(
+                  tab.worktreeId,
+                  tab.groupId,
+                  "editor",
+                  file,
+                  file.split("/").pop() || file,
+                ),
+                location: line ? { line } : undefined,
+              },
+            });
           },
         });
         const change = pane.term.onSelectionChange(() =>
@@ -128,7 +122,7 @@ export default function TerminalPane({
         };
       })
       .catch((e) => {
-        if (live) setStatus(String(e));
+        if (live) setStatus(e instanceof Error ? msg(e.message) : String(e));
       });
     return () => {
       live = false;
@@ -169,25 +163,41 @@ export default function TerminalPane({
       onMouseEnter={() => {
         if (prefs.terminalFocusMouse) pane().term.focus();
       }}
-      onContextMenu={(e) => {
-        if (prefs.terminalRightPaste) {
-          e.preventDefault();
-          void navigator.clipboard
-            .readText()
-            .then((s) => pane().term.paste(s))
-            .catch((e) => setStatus(String(e)));
-        }
+      onContextMenuCapture={(e) => {
+        if (!prefs.terminalRightPaste || !host.current?.contains(e.target as Node)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const { term } = pane();
+        term.focus();
+        void navigator.clipboard
+          .readText()
+          .then((text) => term.paste(text))
+          .catch(() => setStatus(msg("Could not paste from the clipboard.")));
       }}
       onKeyDown={(e) => {
         if (prefs.terminalShortcutPolicy === "terminal-first")
           e.stopPropagation();
       }}
       onKeyDownCapture={(e) => {
-        if ((e.metaKey || e.ctrlKey) && e.key === "f") {
+        if ((e.metaKey || e.ctrlKey) && (e.key === "f" || e.code === "KeyF")) {
           e.preventDefault();
           e.stopPropagation();
           showSearch(true);
           field.current?.select();
+          return;
+        }
+        if (
+          e.metaKey &&
+          !e.ctrlKey &&
+          !e.altKey &&
+          !e.shiftKey &&
+          (e.key === "ArrowUp" || e.key === "ArrowDown")
+        ) {
+          if (pane().jumpToCommand(e.key === "ArrowUp" ? -1 : 1)) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
         }
         if (
           !search &&
@@ -233,6 +243,14 @@ export default function TerminalPane({
         >
           {msg("Add to chat")}
         </button>
+      )}
+      {hoverLink && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-2 left-2 z-10 max-w-[80%] truncate rounded border border-border bg-popover/95 px-2 py-0.5 font-mono text-2xs text-popover-foreground shadow-xs"
+        >
+          {hoverLink}
+        </div>
       )}
       {status && (
         <div role="status" className="terminal-status">

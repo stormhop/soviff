@@ -1,3 +1,4 @@
+import { msg } from "../../shared/i18n/use-translate";
 import type { ITheme, Terminal } from "@xterm/xterm";
 import type { AppSettings } from "../../entities/settings/model/settings-store";
 import {
@@ -5,6 +6,44 @@ import {
   solarizedThemes,
   terminalThemes,
 } from "./themes";
+
+const colorKeys = new Set([
+  ...Object.keys(terminalThemes.dark),
+  "selectionInactiveBackground",
+  "scrollbarSliderBackground",
+  "scrollbarSliderHoverBackground",
+  "scrollbarSliderActiveBackground",
+]);
+
+export function validateTerminalColors(text: string) {
+  let colors: unknown;
+  try {
+    colors = JSON.parse(text);
+  } catch {}
+  if (!colors || typeof colors !== "object" || Array.isArray(colors)) {
+    throw new Error(msg("Enter a JSON object of terminal colors"));
+  }
+  for (const [key, value] of Object.entries(colors)) {
+    if (!colorKeys.has(key)) throw new Error(msg("Unknown terminal color “{{key}}”", { key }));
+    if (typeof value !== "string" || !CSS.supports("color", value) || value.includes("var(")) {
+      throw new Error(msg("Invalid color for “{{key}}”", { key }));
+    }
+  }
+  return text;
+}
+
+function cursorColor(color: string, opacity: number) {
+  if (opacity === 1) return color;
+  if (!/^#[a-f0-9]{6}$/i.test(color)) {
+    const context = document.createElement("canvas").getContext("2d");
+    if (!context) return color;
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+    const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+    return `rgba(${r}, ${g}, ${b}, ${opacity * a / 255})`;
+  }
+  return color + Math.round(opacity * 255).toString(16).padStart(2, "0");
+}
 
 export function applyTerminalAppearance(
   term: Terminal,
@@ -29,13 +68,11 @@ export function applyTerminalAppearance(
       ? solarizedThemes[dark ? "dark" : "light"]
       : mocha
         ? terminalThemes.catppuccinMocha
-        : terminalThemes[dark ? "dark" : "light"];
+        : s.terminalTheme === "light"
+          ? terminalThemes.tangoLight
+          : terminalThemes[dark ? "dark" : "light"];
   const theme = { ...base, ...colors, overviewRulerBorder: "transparent" };
-  if (s.terminalCursorOpacity < 1 && /^#[0-9a-f]{6}$/i.test(theme.cursor)) {
-    theme.cursor += Math.round(s.terminalCursorOpacity * 255)
-      .toString(16)
-      .padStart(2, "0");
-  }
+  theme.cursor = cursorColor(theme.cursor, s.terminalCursorOpacity);
   Object.assign(term.options, {
     fontFamily: s.terminalFont,
     fontSize: s.terminalSize,

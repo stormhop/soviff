@@ -1,23 +1,18 @@
+//go:build !windows
+
 package pty
 
 import (
 	"encoding/json"
 	"golang.org/x/sys/unix"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
-type Event struct {
-	WorkspaceID string `json:"workspaceId,omitempty"`
-	Seq         int64  `json:"seq"`
-	ID          string `json:"id"`
-	Kind        string `json:"kind"`
-	Title       string `json:"title,omitempty"`
-	Code        int    `json:"code"`
-}
 type journal struct {
 	sync.Mutex
 	recent  []Event
@@ -81,13 +76,25 @@ type controlParser struct {
 	lastBell    time.Time
 }
 
-func (p *controlParser) feed(b []byte, title func(string), bell func()) {
+func parseOSC7(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || !strings.EqualFold(u.Scheme, "file") || !strings.HasPrefix(u.Path, "/") {
+		return ""
+	}
+	return u.Path
+}
+
+func (p *controlParser) feed(b []byte, title func(string), bell func(), cwd func(string)) {
 	for _, c := range b {
 		if p.osc {
 			if c == 7 || p.escape && c == '\\' {
 				kind, text, ok := strings.Cut(string(p.payload), ";")
 				if ok && (kind == "0" || kind == "2") && text != "" {
 					title(text)
+				} else if ok && kind == "7" && cwd != nil {
+					if dir := parseOSC7(text); dir != "" {
+						cwd(dir)
+					}
 				}
 				p.osc = false
 				p.escape = false
@@ -114,6 +121,21 @@ func (p *controlParser) feed(b []byte, title func(string), bell func()) {
 		}
 	}
 }
+func (s *session) inspectForeground() (name string, hasChild bool) {
+	if s.file == nil || s.info.Exited {
+		return "", false
+	}
+	fg, err := unix.IoctlGetInt(int(s.file.Fd()), unix.TIOCGPGRP)
+	if err != nil || fg <= 0 {
+		return "", false
+	}
+	proc, err := unix.SysctlKinfoProc("kern.proc.pid", fg)
+	if err != nil {
+		return "", fg != s.pid
+	}
+	return unix.ByteSliceToString(proc.Proc.P_comm[:]), fg != s.pid
+}
+
 func (s *session) foreground() string {
 	if s.file == nil || s.info.Exited {
 		return ""

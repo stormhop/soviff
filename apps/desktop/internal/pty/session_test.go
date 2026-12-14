@@ -14,10 +14,27 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 
 	"testing"
 	"time"
 )
+
+func TestShellArgsRoundTrip(t *testing.T) {
+	for _, args := range [][]string{nil, {}, {"-l"}} {
+		data, err := json.Marshal(Request{Spec: Spec{Args: args}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var req Request
+		if err := json.Unmarshal(data, &req); err != nil {
+			t.Fatal(err)
+		}
+		if (req.Args == nil) != (args == nil) || !slices.Equal(req.Args, args) {
+			t.Fatalf("shell arguments changed from %#v to %#v", args, req.Args)
+		}
+	}
+}
 
 func TestHistoryWrapAndRestore(t *testing.T) {
 	s := &session{info: Info{Spec: Spec{ID: "history"}}, history: make([]byte, 8)}

@@ -55,6 +55,31 @@ export const terminalThemes = {
     brightWhite: '#a6adc8'
   },
 
+  tangoLight: {
+    background: '#ffffff',
+    foreground: '#2e3436',
+    cursor: '#2e3436',
+    cursorAccent: '#ffffff',
+    selectionBackground: '#b5d5ff',
+    selectionForeground: '#2e3436',
+    black: '#2e3436',
+    red: '#cc0000',
+    green: '#4e9a06',
+    yellow: '#c4a000',
+    blue: '#3465a4',
+    magenta: '#75507b',
+    cyan: '#06989a',
+    white: '#d3d7cf',
+    brightBlack: '#555753',
+    brightRed: '#ef2929',
+    brightGreen: '#8ae234',
+    brightYellow: '#fce94f',
+    brightBlue: '#729fcf',
+    brightMagenta: '#ad7fa8',
+    brightCyan: '#34e2e2',
+    brightWhite: '#eeeeec'
+  },
+
   light: {
     background: '#1d1f23',
     foreground: '#d5d8de',
@@ -64,7 +89,7 @@ export const terminalThemes = {
     selectionForeground: '#d5d8de',
     ...soviffAnsi
   }
-} satisfies Record<"dark" | "catppuccinMocha" | "light", ITheme>
+} satisfies Record<"dark" | "catppuccinMocha" | "light" | "tangoLight", ITheme>
 
 const solarizedAnsi = {
   black: '#073642',

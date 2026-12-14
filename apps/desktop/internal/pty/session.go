@@ -1,13 +1,13 @@
+//go:build !windows
+
 package pty
 
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -16,31 +16,18 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-type Spec struct {
-	Args        []string `json:"args,omitempty"`
-	Script      string   `json:"script,omitempty"`
-	Env         []string `json:"env,omitempty"`
-	Log         string   `json:"log,omitempty"`
-	ID          string   `json:"id"`
-	WorkspaceID string   `json:"workspaceId"`
-	Cwd         string   `json:"cwd"`
-	Shell       string   `json:"shell,omitempty"`
-	Command     string   `json:"command,omitempty"`
-	Title       string   `json:"title,omitempty"`
-	Color       string   `json:"color,omitempty"`
-	Limit       int      `json:"limit,omitempty"`
-	Scrollback  int      `json:"scrollback,omitempty"`
+const (
+	HighWatermark int64 = 256 << 10 // 256 KiB unacked visible output pauses PTY reads
+	LowWatermark  int64 = 64 << 10
+)
+
+type flowConsumer struct {
+	visible    bool
+	sentOffset int64
+	ackOffset  int64
+	lastAckAt  time.Time
 }
-type Info struct {
-	AccountSwitch *PendingAccountSwitch `json:"accountSwitch,omitempty"`
-	PID           int                   `json:"pid,omitempty"`
-	ProcessTitle  string                `json:"processTitle,omitempty"`
-	Created       int64                 `json:"created"`
-	Spec
-	Exited bool  `json:"exited"`
-	Code   int   `json:"code"`
-	Offset int64 `json:"offset"`
-}
+
 type session struct {
 	accountMove     *terminalAccountMove
 	inputGeneration uint64
@@ -58,6 +45,174 @@ type session struct {
 	pid         int
 	change      chan struct{}
 	done        chan struct{}
+
+	// End-to-end flow control state (protected by session.Mutex)
+	consumers map[*flowConsumer]struct{}
+	paused    bool
+	stopping  bool
+	flowCh    chan struct{}
+
+	// Serialized screen snapshot (protected by session.Mutex)
+	snap *screenSnapshot
+
+	// Non-blocking write drainer state
+	writeMu     sync.Mutex
+	writeCond   *sync.Cond
+	writeBuf    []byte
+	writeClosed bool
+	writeDone   chan struct{}
+}
+
+func (s *session) initFlow() {
+	if s.flowCh == nil {
+		s.flowCh = make(chan struct{}, 1)
+	}
+	if s.consumers == nil {
+		s.consumers = map[*flowConsumer]struct{}{}
+	}
+}
+
+func (s *session) startWriteDrainer() {
+	s.writeMu.Lock()
+	s.writeClosed = false
+	s.writeBuf = nil
+	s.writeCond = sync.NewCond(&s.writeMu)
+	done := make(chan struct{})
+	s.writeDone = done
+	f := s.file
+	s.writeMu.Unlock()
+
+	go func() {
+		defer close(done)
+		for {
+			s.writeMu.Lock()
+			for len(s.writeBuf) == 0 && !s.writeClosed {
+				s.writeCond.Wait()
+			}
+			if s.writeClosed && len(s.writeBuf) == 0 {
+				s.writeMu.Unlock()
+				return
+			}
+			chunk := s.writeBuf
+			s.writeBuf = nil
+			s.writeMu.Unlock()
+
+			for len(chunk) > 0 {
+				n, err := f.Write(chunk)
+				if n > 0 {
+					chunk = chunk[n:]
+				}
+				if err != nil {
+					if errors.Is(err, syscall.EINTR) {
+						continue
+					}
+					s.writeMu.Lock()
+					s.writeClosed = true
+					s.writeBuf = nil
+					s.writeMu.Unlock()
+					return
+				}
+				if n == 0 {
+					return
+				}
+			}
+		}
+	}()
+}
+
+func (s *session) stopWriteDrainer() {
+	s.writeMu.Lock()
+	if s.writeCond == nil {
+		s.writeMu.Unlock()
+		return
+	}
+	s.writeClosed = true
+	s.writeBuf = nil
+	s.writeCond.Broadcast()
+	s.writeMu.Unlock()
+}
+
+func (s *session) enqueueWrite(data []byte) error {
+	if len(data) == 0 {
+		return nil
+	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	if s.writeCond == nil || s.writeClosed {
+		return errors.New("Terminal input is closed")
+	}
+	if len(s.writeBuf)+len(data) > MaxWritePending {
+		return ErrWriteBufferFull
+	}
+	s.writeBuf = append(s.writeBuf, data...)
+	s.writeCond.Signal()
+	return nil
+}
+
+func (s *session) registerConsumer(c *flowConsumer) {
+	s.Lock()
+	s.initFlow()
+	s.consumers[c] = struct{}{}
+	s.Unlock()
+	s.signalFlow()
+}
+
+func (s *session) unregisterConsumer(c *flowConsumer) {
+	s.Lock()
+	delete(s.consumers, c)
+	s.Unlock()
+	s.signalFlow()
+}
+
+func (s *session) signalFlow() {
+	s.Lock()
+	ch := s.flowCh
+	s.Unlock()
+	if ch == nil {
+		return
+	}
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
+func (s *session) shouldPauseLocked(now time.Time) bool {
+	if s.info.Exited || s.stopping || len(s.consumers) == 0 {
+		s.paused = false
+		return false
+	}
+	anyVisible := false
+	exceededHigh := false
+	aboveLow := false
+	for c := range s.consumers {
+		if !c.visible {
+			continue
+		}
+		anyVisible = true
+		if !c.lastAckAt.IsZero() && now.Sub(c.lastAckAt) >= AckStallTimeout {
+			continue
+		}
+		inflight := c.sentOffset - c.ackOffset
+		if inflight >= HighWatermark {
+			exceededHigh = true
+		}
+		if inflight > LowWatermark {
+			aboveLow = true
+		}
+	}
+	if !anyVisible {
+		s.paused = false
+		return false
+	}
+	if s.paused {
+		if !aboveLow {
+			s.paused = false
+		}
+	} else if exceededHigh {
+		s.paused = true
+	}
+	return s.paused
 }
 
 func (s *session) signal() { close(s.change); s.change = make(chan struct{}) }
@@ -86,13 +241,16 @@ func (s *session) read(off int64, limit int) ([]byte, int64) {
 	copy(b[k:], s.history)
 	return b, off + int64(n)
 }
+func (s *session) earliestOffsetLocked() int64 {
+	return s.info.Offset - int64(s.used)
+}
 func capacity(rows int) int {
 	if rows <= 0 {
 		rows = 10000
 	}
 	return min(rows, 100000) * 210
 }
-func start(spec Spec, notify func(Event)) (*session, error) {
+func start(spec Spec, notify func(Event), stateDir ...string) (*session, error) {
 	shell := spec.Shell
 	if shell == "" {
 		shell = os.Getenv("SHELL")
@@ -107,6 +265,10 @@ func start(spec Spec, notify func(Event)) (*session, error) {
 	if args == nil {
 		args = []string{"-l"}
 	}
+	var integrationEnv []string
+	if spec.Script == "" && len(stateDir) > 0 && stateDir[0] != "" {
+		integrationEnv, args = shellIntegrationSetup(stateDir[0], shell, args)
+	}
 	cmd := exec.Command(shell, args...)
 	if spec.Script != "" {
 		cmd = exec.Command("/bin/bash", "-e", "-c", spec.Script)
@@ -116,6 +278,7 @@ func start(spec Spec, notify func(Event)) (*session, error) {
 	if os.Getenv("LANG") == "" {
 		cmd.Env = append(cmd.Env, "LANG=en_US.UTF-8")
 	}
+	cmd.Env = append(cmd.Env, integrationEnv...)
 	cmd.Env = append(cmd.Env, spec.Env...)
 	var logFile *os.File
 	if spec.Log != "" {
@@ -135,10 +298,20 @@ func start(spec Spec, notify func(Event)) (*session, error) {
 		}
 		return nil, err
 	}
-	s := &session{info: Info{PID: cmd.Process.Pid, Spec: spec, Created: time.Now().UnixNano()}, file: f, pid: cmd.Process.Pid, history: make([]byte, capacity(spec.Scrollback)), change: make(chan struct{}), done: make(chan struct{})}
+	s := &session{
+		info:      Info{PID: cmd.Process.Pid, Spec: spec, Created: time.Now().UnixNano()},
+		file:      f,
+		pid:       cmd.Process.Pid,
+		history:   make([]byte, capacity(spec.Scrollback)),
+		change:    make(chan struct{}),
+		done:      make(chan struct{}),
+		consumers: map[*flowConsumer]struct{}{},
+		flowCh:    make(chan struct{}, 1),
+	}
+	s.startWriteDrainer()
 	go s.pump(cmd.Process, logFile, notify)
 	if spec.Command != "" {
-		if _, err = io.WriteString(f, spec.Command+"\n"); err != nil {
+		if err = s.enqueueWrite([]byte(spec.Command + "\n")); err != nil {
 			s.stop()
 			return nil, err
 		}
@@ -150,6 +323,21 @@ func (s *session) pump(process *os.Process, logFile *os.File, notify func(Event)
 	var parser controlParser
 	buf := make([]byte, 65536)
 	for {
+		// Pause reading from the PTY master FD while visible consumers are backpressured.
+		for {
+			s.Lock()
+			paused := s.shouldPauseLocked(time.Now())
+			flowCh := s.flowCh
+			s.Unlock()
+			if !paused {
+				break
+			}
+			select {
+			case <-flowCh:
+			case <-time.After(50 * time.Millisecond):
+			}
+		}
+
 		s.reader.Lock()
 		ready, pollErr := unix.Poll([]unix.PollFd{{Fd: int32(f.Fd()), Events: unix.POLLIN}}, 250)
 		if ready == 0 || pollErr == unix.EINTR {
@@ -166,7 +354,11 @@ func (s *session) pump(process *os.Process, logFile *os.File, notify func(Event)
 				parser.feed(buf[:n], func(title string) {
 					s.info.ProcessTitle = title
 					notify(Event{ID: s.info.ID, Kind: "pty.title", Title: title})
-				}, func() { notify(Event{ID: s.info.ID, WorkspaceID: s.info.WorkspaceID, Kind: "pty.bell"}) })
+				}, func() {
+					notify(Event{ID: s.info.ID, WorkspaceID: s.info.WorkspaceID, Kind: "pty.bell"})
+				}, func(dir string) {
+					s.info.Cwd = dir
+				})
 			}
 			s.append(buf[:n])
 			s.signal()
@@ -180,6 +372,7 @@ func (s *session) pump(process *os.Process, logFile *os.File, notify func(Event)
 	if logFile != nil {
 		logFile.Close()
 	}
+	s.stopWriteDrainer()
 	s.reader.Lock()
 	defer s.reader.Unlock()
 	status, _ := process.Wait()
@@ -198,14 +391,17 @@ func (s *session) pump(process *os.Process, logFile *os.File, notify func(Event)
 	f.Close()
 }
 func (s *session) stop() {
+	s.stopWriteDrainer()
 	s.Lock()
 	if s.info.Exited {
 		s.Unlock()
 		return
 	}
+	s.stopping = true
 	fg, _ := unix.IoctlGetInt(int(s.file.Fd()), unix.TIOCGPGRP)
 	pid := s.pid
 	s.Unlock()
+	s.signalFlow()
 	groups := map[int]bool{pid: true}
 	if fg > 0 {
 		groups[fg] = true
@@ -248,8 +444,7 @@ func (s *session) action(op, data string, cols, rows uint16) error {
 	}
 	switch op {
 	case "input":
-		_, err := io.Copy(s.file, strings.NewReader(data))
-		return err
+		return s.enqueueWrite([]byte(data))
 	case "resize":
 		if cols == 0 || rows == 0 {
 			return errors.New("Invalid terminal size")
