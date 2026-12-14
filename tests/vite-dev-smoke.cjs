@@ -126,10 +126,9 @@ async function smoke() {
       await page.getByRole("tab", { name: "Terminal 1", exact: true, selected: true }).waitFor();
     }
     await page.goto(server.resolvedUrls.local[0] + screens.activity.route);
-    const failed = page.getByRole("group", { name: "Activity status" }).getByRole("button", { name: "Failed" });
-    await failed.focus();
-    await page.keyboard.press("Space");
-    assert.equal(await failed.getAttribute("aria-pressed"), "true");
+    const failed = page.getByRole("group", { name: "Activity status" }).getByRole("radio", { name: /^Errors/ });
+    await failed.click();
+    assert.equal(await failed.getAttribute("aria-checked"), "true");
     await page.locator(".activity-row").getByText("Retry checks", { exact: true }).waitFor();
     await page.goto(server.resolvedUrls.local[0] + screens["right-history"].route);
     await screens["right-history"].show(page);

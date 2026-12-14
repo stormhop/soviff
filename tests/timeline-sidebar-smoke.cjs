@@ -82,7 +82,7 @@ async function smoke() {
       executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
     });
     await waitForServer(url);
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: "en-US", viewport: { width: 1440, height: 900 } });
     page.setDefaultTimeout(12000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message + " " + error.stack));
@@ -101,7 +101,7 @@ async function smoke() {
       await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
     };
     const send = async (prompt) => {
-      const composer = page.locator("[data-native-chat-prompt-editor]:visible");
+      const composer = page.locator('[data-native-chat-prompt-editor][contenteditable="true"]:visible');
       await composer.fill(prompt);
       const button = page.getByRole("button", { name: "Send", exact: true });
       await button.waitFor();

@@ -58,7 +58,7 @@ async function stopPreview(proc) {
     const startPreview = () => spawn(previewBin, ["-listen", address, "-state", state], { cwd: desktop, stdio: "pipe" });
     preview = startPreview();
     browser = await (process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium).launch({ headless: true });
-    const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    const page = await browser.newPage({ locale: "en-US", viewport: { width: 1920, height: 1080 } });
     page.setDefaultTimeout(10000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
@@ -95,7 +95,7 @@ async function stopPreview(proc) {
     const alphaThread = await createThread(alpha, "Alpha thread", scenarioAlpha, "Alpha thread body.");
     const betaThread = await createThread(beta, "Beta thread", scenarioBeta, "Beta thread body.");
 
-    const directPage = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    const directPage = await browser.newPage({ locale: "en-US", viewport: { width: 1920, height: 1080 } });
     directPage.on("pageerror", (error) => errors.push(error.message));
     await directPage.goto(`${url}/#/agent/${encodeURIComponent(betaThread.id)}`);
     await directPage.getByText("Beta thread body.").waitFor();

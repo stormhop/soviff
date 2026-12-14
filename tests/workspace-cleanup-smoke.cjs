@@ -34,6 +34,7 @@ async function smoke() {
       "Initial files",
     ]);
     const page = await browser.newPage({
+      locale: "en-US",
       viewport: { width: 1440, height: 900 },
       reducedMotion: "reduce",
     });

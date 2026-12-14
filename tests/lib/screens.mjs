@@ -93,7 +93,6 @@ export const screens = {
   "combined-diff": tab("changes", ".monaco-diff-editor"),
   "editor-monaco": tab("file", ".monaco-editor"),
   terminal: tab("terminal", ".xterm-screen"),
-  browser: tab("browser", ".browser-pane"),
   "jump-palette": shortcut("j"),
   "quick-open": shortcut("p"),
   "command-palette": shortcut("k"),

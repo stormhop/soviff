@@ -219,7 +219,7 @@ async function smoke() {
     await page.getByLabel("Code breakdown", { exact: true }).waitFor();
     assert.ok(breakdowns > 0);
     await page.getByTestId("source-control-change-scope-trigger").click();
-    await page.getByRole("menuitem", { name: "Older history in Git Graph" }).click();
+    await page.getByRole("menuitem", { name: "Open Git Graph" }).click();
     const graph = page.getByRole("region", { name: "Git Graph", exact: true });
     await graph.getByRole("button", { name: /Initial files/ }).click();
     const details = graph.locator("aside");

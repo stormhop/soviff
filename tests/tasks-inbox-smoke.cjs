@@ -526,7 +526,7 @@ async function run() {
       assert.equal(await search.getAttribute("placeholder"), (language === "ru" ? "Поиск " : "Search ") + type + "…");
       await toolbar.getByText("Issues", { exact: true }).click();
       await page.getByText(/Issue all$/).first().waitFor();
-      assert.equal(await search.getAttribute("placeholder"), language === "ru" ? "Поиск Issues…" : "Search Issues…");
+      assert.equal(await search.getAttribute("placeholder"), language === "ru" ? "Поиск issues…" : "Search Issues…");
     };
     const mine = toolbar.getByRole("button", { name: /^(Assigned to me|Назначено мне)$/ });
     const checkAssigned = async (provider) => {
@@ -550,10 +550,10 @@ async function run() {
     emptyAssigned = false;
     await shot("github-issues");
     await checkIssueList("github");
-    await header.getByRole("button", { name: /New issue|Создать Issue/ }).click();
+    await header.getByRole("button", { name: /New issue|Создать issue/i }).click();
     const newIssue = page.getByRole("dialog");
-    await newIssue.getByRole("heading", { name: /New issue|Создать Issue/ }).waitFor();
-    await newIssue.getByRole("button", { name: /Create issue|Создать Issue/ }).waitFor();
+    await newIssue.getByRole("heading", { name: /New issue|Создать issue/i }).waitFor();
+    await newIssue.getByRole("button", { name: /Create issue|Создать issue/i }).waitFor();
     const title = newIssue.getByRole("textbox", { name: /^(Title|Название)$/ });
     const description = newIssue.getByRole("textbox", { name: /^(Description|Описание)$/ });
     await title.fill("Сохранять позицию в списке");

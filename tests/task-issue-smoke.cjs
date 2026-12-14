@@ -183,6 +183,8 @@ async function run() {
     await page.getByText("Наследование скриптов в коллекции").first().click();
     const dialog = page.locator(".task-issue");
     await dialog.waitFor();
+    await dialog.locator(".task-issue-markdown table").waitFor({ state: "attached" });
+    await dialog.getByRole("checkbox").waitFor();
     assert.equal(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), true);
     assert((await dialog.locator(".task-issue-markdown pre").count()) >= 2);
     assert((await dialog.locator(".task-issue-markdown h3").count()) >= 2);
@@ -308,7 +310,7 @@ async function run() {
     await emptyDialog.getByText(/Описание не добавлено|No description provided/).waitFor();
     await emptyDialog
       .locator(".task-issue-header")
-      .getByText(/^Closed$/)
+      .getByText(language === "ru" ? "Закрыта" : "Closed", { exact: true })
       .waitFor();
     await screenshot("empty", 1440);
     await emptyDialog.getByText(/Комментариев пока нет|No comments/).waitFor();

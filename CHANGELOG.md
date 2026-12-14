@@ -4,6 +4,26 @@
 
 ### Changed
 
+- Activity, the agent dashboard, Agents and the workspace board share one page header, filter tabs with counts and a search field that responds to ⌘F. Empty states look the same everywhere.
+- Activity keeps unanswered questions and approvals visible after they are read.
+- The workspace board fits its columns to the window until you resize one.
+- A question card in the chat now joins the message field without a gap.
+- Opening a palette or dialog with a shortcut closes any open menu first.
+- Provider rows in Settings hide expired usage windows, matching the header limits.
+- Inline diffs show the original line number of removed lines, and the light theme uses a softer overview ruler.
+- Integrations, Stats & Usage and Maintenance follow the same settings layout as other sections. Integration status uses a dot and label, and Jira's connect button matches other actions.
+- The empty workspace screen offers New chat. Star on GitHub appears only before the first project is added.
+- Command palette entries show icons that match their action.
+- The New workspace dialog labels its source tabs, marks optional fields consistently and shows the destination folder relative to your home folder.
+- Russian: worktree keeps its Git name, the waiting status reads the same on every screen, and several missing translations were added.
+
+- Chat now uses tighter spacing between messages, consistent action rows and compact tool details. Long prompts fold by rendered height. Code blocks have a wrap toggle, and a reply preview links back to the original message when available.
+
+- The sidebar menu groups actions by chat, workspace and project. Pinning a workspace moves all its open chats to the top of the project. Open in lists available applications, and Copy distinguishes the folder path, workspace name and branch.
+- Git history keeps the filter and graph shortcut visible while commits scroll. The comparison picker lists branches immediately and marks the current base once. Git Graph keeps commit actions in view and preserves your reading position when opening or canceling an action.
+- Soviff refreshes GitLab project avatars and GitHub owner avatars at startup. You can refresh the avatar in project settings or switch back to it after choosing a custom icon.
+- Click a project name to hide everything below it. Click the agent count to fold just the session list. Two open sessions show one provider icon and +1 when collapsed. Longer lists show two icons and the remaining count.
+- The limits panel and pinned status bar use new icons for keeping the computer awake, resources, terminals, ports, updates, usage details and docking.
 - The sidebar uses its own icons for Projects, Search, Agents, Tasks, the workspace board, the agent dashboard and Activity.
 - Elapsed times longer than a day show days and hours. Activity, the board, the agent dashboard and the sidebar inbox show event times in the same format.
 - The agent dashboard shows a labeled Stop button. Activity calls its unread filter New and its failure filter Errors, and questions offer Skip as in the chat. The row checkbox replaces the agent icon instead of overlapping it.
@@ -223,6 +243,32 @@
 
 ### Fixed
 
+- Find in chat returns focus when closed, remembers the query and steps through each occurrence, including text across Markdown formatting and review file names. Searches with no results keep the current reading position.
+- A literal `[output truncated]` line in a command no longer suppresses later output.
+- Long chat replies keep their full text through streaming, completion, copying and reopening. The timeline keeps its position when the list grows past 50 rows.
+- Editing or rewinding a message restores its own attachments and offers to recover the displaced draft. History actions wait for the full message, and another rewind or fork works after a rewind.
+- Find in chat matches Cyrillic text across history pages, skips internal field names and reveals matches in grouped reasoning and long command output.
+- Declined commands have a distinct status. File reads stream their output, failed file edits and plan updates show their errors, and multiline warnings appear during generation.
+
+- The shortcut search hint fits in Russian. Trackpad scrolling in the macOS editor responds directly to small gestures and keeps momentum through short pauses.
+- Terminal settings now save ligatures, preview the cursor, use distinct font weights and show a light palette in Light mode. Color overrides report invalid entries, and theme import reads nested YAML colors and Ghostty settings on macOS.
+- Clearing shell arguments starts new terminals without the login flag. Right-click paste preserves the clipboard when copy on select is enabled.
+- Chat names accept up to 200 Unicode characters, including Cyrillic letters and emoji. Sleeping workspaces show a Wake button in place of the composer and keep your draft ready when you return.
+- Edit Workspace Details now uses the app theme, supports emoji search in the interface language and lists board statuses by name. The workspace emoji appears next to each open session in the sidebar. Removing a linked task or review keeps the remaining links intact.
+- Scrolling past either end of Git Graph, commit details, history or comparison branches on macOS no longer pulls the content away from the edge.
+- Git Graph waits for the current branch and HEAD to refresh before enabling checkout, branch creation, cherry-pick or revert on a cached search result.
+- When a matching remote branch exists, the Git panel offers to track it without pushing or merging. It detects branches fetched outside Soviff and lets you choose between matching remotes.
+- Git checks the selected branch and remote before pulling, syncing or rebasing. Pending confirmations respect the original checkout. Switching to a branch with the same name as a tag works again.
+- The new workspace agent picker now includes Antigravity when it is installed and enabled.
+- Marking a chat read or unread and muting its notifications now affects only that chat. A crossed-out bell shows which chats are muted. Workspace controls remain available in the workspace menu.
+- New worktrees show the base branch they will use. Soviff only fetches updates to the base when enabled. Project settings now validate paths, branches, colors and images, and removing or renaming a sparse checkout preset persists.
+- Project settings show modified values across all sections. Regular folders support instruction files and hide Git-only controls. Agent startup can follow soviff.yaml or use an explicit project preference. Setup approval reflects available commands and configuration errors.
+- Rapid screen changes keep working when WebKit temporarily limits history updates.
+- Rich Markdown now saves typed text. MDX and Markdown with HTML or front matter open in Source to protect their markup.
+- Explorer updates open files after a rename or move and asks you to save pending edits first.
+- Chat drafts retain large attachments across reloads. Files with matching names stay separate, and sending waits for attachments to finish loading.
+- Git shows how many staged files a filter hides and asks before committing them.
+
 - Jira keeps scrollbars clear of form controls, distinguishes fields with identical names and preserves unsaved edits when the window changes size.
 - Issue actions and activity filters fit narrow panels. Bulk activity actions only affect selected events that match the current filters.
 - Self-hosted GitLab projects use MR labels in the creation dialog and the Git sidebar.
@@ -243,6 +289,10 @@
 - The build pins Go 1.26.11. With Go 1.26.0, race-enabled Git tests on macOS could hang in a forked child before it ran `git`.
 
 ### Added
+
+- Reply to an earlier prompt or answer with a quoted excerpt. The composer keeps your draft and attachments, and an arrow under each answer jumps to its beginning.
+
+- Click an image in a chat to browse attachments and images in replies with the arrow keys. Zoom, pan, fit the image to the window, or copy it and its file path. Draft images open in a separate gallery.
 
 - English and Russian interfaces follow the system language by default. Switch languages in Settings → Appearance.
 

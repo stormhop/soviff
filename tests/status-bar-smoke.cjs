@@ -240,6 +240,7 @@ if(command==="acp --login"){
     await page.goto(url + "/#screen=workspaces&ws=" + ws);
     const statusBar = page.getByLabel("Status bar", { exact: true });
     const resourceToggle = page.getByRole("button", { name: "Limits and resources", exact: true });
+    await page.locator("[data-workspace-layout]").first().waitFor();
     await resourceToggle.waitFor();
     await statusBar.waitFor({ state: "hidden" });
     await resourceToggle.click();

@@ -44,7 +44,7 @@ async function smoke() {
     });
     const button = (name) => page.getByRole("button", { name, exact: true });
     const browse = async () => {
-      await button("Добавить проект").click();
+      await page.locator(".ws-sidebar").getByRole("button", { name: "Добавить проект", exact: true }).click();
       await page.getByRole("menuitem", { name: "Выбрать папку…", exact: true }).click();
     };
     await page.goto(preview.url);

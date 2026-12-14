@@ -127,8 +127,21 @@ async function smoke() {
     });
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
-      permissions: ["clipboard-read", "clipboard-write"],
+      locale: "en-US",
+      permissions: process.env.REVIEW_BROWSER === "webkit" ? [] : ["clipboard-read", "clipboard-write"],
     });
+    if (process.env.REVIEW_BROWSER === "webkit") {
+      await context.addInitScript(() => {
+        let copied = "";
+        Object.defineProperty(navigator, "clipboard", {
+          value: {
+            write: async ([item]) => { copied = await (await item.getType("text/plain")).text(); },
+            writeText: async text => { copied = text; },
+            readText: async () => copied,
+          },
+        });
+      });
+    }
     const page = await context.newPage();
     page.setDefaultTimeout(12000);
     const errors = [];

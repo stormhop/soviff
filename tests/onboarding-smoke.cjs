@@ -144,7 +144,11 @@ async function smoke() {
       .click();
     await heading("Soviff");
     await page.getByText("Add a project to get started.", { exact: true }).waitFor();
-    assert.equal(await btn("Create worktree").count(), 0);
+    assert.equal(
+      await page.getByRole("link", { name: "Star on GitHub" }).getAttribute("href"),
+      "https://github.com/stormhop/soviff",
+    );
+    assert.equal(await btn("New workspace").count(), 0);
     await btn("Add project").click();
     await heading("Add project");
     await page.keyboard.press("Escape");
@@ -153,7 +157,7 @@ async function smoke() {
     await restart();
     await heading("Soviff");
     await page.goto(preview.url + "/#/settings/onboarding");
-    await btn("Reset onboarding").click();
+    await btn("Start again").click();
     await heading("How should Soviff look?");
     await btn("Continue").click();
     await heading("Which agents do you use?");
@@ -355,11 +359,8 @@ async function smoke() {
     await heading("Soviff");
     const welcome = page.getByRole("main");
     await sidebar().waitFor();
-    assert.equal(
-      await welcome.getByRole("link", { name: "Star on GitHub" }).getAttribute("href"),
-      "https://github.com/stormhop/soviff",
-    );
-    await welcome.getByRole("button", { name: "Create worktree" }).click();
+    assert.equal(await welcome.getByRole("link", { name: "Star on GitHub" }).count(), 0);
+    await welcome.getByRole("button", { name: "New workspace" }).click();
     await page.getByRole("dialog", { name: "New workspace" }).waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("dialog", { name: "New workspace" }).waitFor({ state: "hidden" });

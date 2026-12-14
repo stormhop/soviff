@@ -174,6 +174,7 @@ async function smoke() {
     );
     browser = await browsers[process.env.ENGINE || "chromium"].launch();
     const page = await browser.newPage({
+      locale: "en-US",
       viewport: { width: 1440, height: 900 },
       reducedMotion: "reduce",
     });

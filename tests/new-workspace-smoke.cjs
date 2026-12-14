@@ -64,6 +64,14 @@ async function smoke() {
             binary: fake,
             scenario,
           },
+          {
+            id: "antigravity",
+            name: "Antigravity",
+            kind: "acp",
+            binary: process.execPath,
+            args: [path.resolve("tests/lib/acp-fixture.cjs"), preview.dir],
+            model: "small",
+          },
         ],
       },
     });
@@ -125,7 +133,7 @@ async function smoke() {
         await dialog.waitFor();
         await dialog.getByText("soviff.yaml", { exact: true }).waitFor();
         for (const tab of [
-          "Smart",
+          "Auto",
           hosted,
           "Jira",
           "Branch",
@@ -161,7 +169,12 @@ async function smoke() {
         }),
     );
     await dialog.getByLabel("Workspace source").fill("Test setup");
-    await dialog.getByLabel("Agent", { exact: true }).click();
+    const agentPicker = dialog.getByLabel("Agent", { exact: true });
+    await agentPicker.click();
+    await page.getByRole("option", { name: /Antigravity/ }).click();
+    assert.equal(await agentPicker.innerText(), "Antigravity");
+    await dialog.getByLabel("Permissions", { exact: true }).waitFor();
+    await agentPicker.click();
     await page
       .getByRole("option", { name: "Test agent", exact: false })
       .click();

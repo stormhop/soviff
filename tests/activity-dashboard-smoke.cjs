@@ -159,7 +159,7 @@ async function smoke() {
     await page.getByRole("heading", { name: /Review the release checklist/ }).waitFor();
     await page.getByLabel("Select Review the release checklist").check();
     await button("Mark as read").click();
-    await page.getByText("You’re all caught up").waitFor();
+    await page.locator(".activity-title").filter({hasText: "Review the release checklist"}).waitFor();
     await button("Activity settings").click();
     await page.getByLabel("Show read activity").check();
     await page.getByLabel("Select Review the release checklist").check();
@@ -172,8 +172,8 @@ async function smoke() {
       .getByRole("button", { name: "Allow" })
       .waitFor();
     const filters = page.getByRole("group", { name: "Agent status" });
-    await filters.getByRole("button", { name: /^All\s*1$/ }).waitFor();
-    const header = page.locator(".dashboard-header");
+    await filters.getByRole("radio", { name: /^All\s*1$/ }).waitFor();
+    const header = page.locator(".agent-dashboard > [data-rail-page-header]");
     const headerTop = (await header.boundingBox()).y;
     await button("Toggle sidebar").click();
     await page.locator(".col-side[data-folded]").waitFor();
@@ -181,15 +181,15 @@ async function smoke() {
     const rail = await page.locator(".workspace-titlebar").boundingBox();
     assert.equal(headerTop, rail.y + rail.height);
     await button("Toggle sidebar").click();
-    const waiting = filters.getByRole("button", { name: /^Waiting for you\s*1$/ });
+    const waiting = filters.getByRole("radio", { name: /^Needs You\s*1$/ });
     await waiting.click();
-    assert.equal(await waiting.getAttribute("aria-pressed"), "true");
+    assert.equal(await waiting.getAttribute("aria-checked"), "true");
     const command = page.locator(".dashboard-card .agent-step");
     assert.equal(await command.innerText(), "git status");
-    await filters.getByRole("button", { name: /^In progress\s*0$/ }).click();
+    await filters.getByRole("radio", { name: /^In progress\s*0$/ }).click();
     await page.getByText("No matching agents", { exact: true }).waitFor();
     await button("Clear all filters").click();
-    const searchAgents = page.getByRole("textbox", { name: "Search agents" });
+    const searchAgents = page.getByRole("searchbox", { name: "Search agents" });
     await page.keyboard.press("Control+f");
     await searchAgents.and(page.locator(":focus")).waitFor();
     await searchAgents.fill("git status");
@@ -201,9 +201,11 @@ async function smoke() {
     await button("Pop out").click();
     const popup = await popupPromise;
     await popup.getByRole("button", { name: "Allow", exact: true }).waitFor();
-    await popup.getByLabel("Show idle agents").check();
+    await popup.getByRole("button", { name: "Filters" }).click();
+    await popup.getByRole("menuitemcheckbox", { name: "Show idle agents" }).click();
+    await popup.keyboard.press("Escape");
     await page.locator('.dashboard-card[data-state="Idle"]').waitFor();
-    await filters.getByRole("button", { name: /^All\s*2$/ }).waitFor();
+    await filters.getByRole("radio", { name: /^All\s*2$/ }).waitFor();
     await popup.locator('.dashboard-card[data-state="Idle"] .agent-title').filter({ hasText: "Idle agent" }).waitFor();
     await page.locator('.dashboard-card[data-state="Idle"]').hover();
     await button("Hide Idle agent").click();
@@ -297,7 +299,7 @@ async function smoke() {
     await shot("workspace-board");
     await lane(/^In progress/).locator(".workspace-board-card").waitFor();
 
-    const search = board.getByRole("textbox", { name: "Search workspaces" });
+    const search = board.getByRole("searchbox", { name: "Search workspaces" });
     await search.fill("missing workspace");
     await mainCard.waitFor({ state: "hidden" });
     await search.press("Escape");
@@ -426,7 +428,7 @@ async function smoke() {
     await page.goto(preview.url + "/#screen=dashboard");
     await page.reload();
     await page.locator('[data-row-id="dashboard-1"]').waitFor();
-    await filters.getByRole("button", { name: /^Inactive/ }).click();
+    await filters.getByRole("radio", { name: /^Inactive/ }).click();
     const list = page.locator(".dashboard-scroll");
     assert.ok(await list.locator(".dashboard-card").count() < 60);
     await list.evaluate((el) => { el.scrollTop = el.scrollHeight; });

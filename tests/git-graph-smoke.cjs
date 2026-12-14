@@ -21,7 +21,8 @@ async function main() {
     const first = git("rev-parse", "HEAD");
     git("switch", "-qc", "feature/длинное-название-ветки");
     await fs.writeFile(path.join(repo, "README.md"), "second\n");
-    git("commit", "-qam", "Добавили длинное русское сообщение коммита");
+    git("commit", "-qam", "Добавили длинное русское сообщение коммита",
+      "-m", "Проверка прокрутки описания и перехода к файлам.\n\n".repeat(48));
     const featureHash = git("rev-parse", "HEAD");
     git("switch", "-q", "main");
     await fs.writeFile(path.join(repo, "notes.md"), "parallel\n");
@@ -68,17 +69,40 @@ async function main() {
     await page.unroute("**/api/diff/files");
     await button("Повторить").click();
     await details.getByText("README.md", { exact: true }).waitFor();
+    const detailScroll = details.locator(".git-graph-detail-scroll");
+    const overscrollY = el => getComputedStyle(el).overscrollBehaviorY;
+    assert.equal(await detailScroll.evaluate(overscrollY), "none");
+    assert.equal(await graph.locator(".git-graph-table > .scrollbar-sleek").evaluate(overscrollY), "none");
+    await detailScroll.evaluate(el => { el.scrollTop = 470; });
+    const offset = () => detailScroll.evaluate(el => el.scrollTop);
+    assert.equal(await offset(), 470);
+    await button("Создать ветку").click();
+    await graph.getByLabel("Название ветки").waitFor();
+    assert.equal(await details.locator("form").evaluate(overscrollY), "none");
+    assert.equal(await offset(), 470);
+    await page.keyboard.press("Escape");
+    await graph.getByLabel("Название ветки").waitFor({ state: "hidden" });
+    assert.equal(await offset(), 470);
+    await detailScroll.focus();
+    await page.keyboard.press("ArrowDown");
+    await details.getByRole("heading", { name: feature }).waitFor();
+    await detailScroll.evaluate(el => { el.scrollTop = 0; });
     for (const scheme of ["dark", "light"]) {
       await page.emulateMedia({ colorScheme: scheme });
       await page.locator("html." + scheme).waitFor();
       for (const width of [1440, 1180, 840]) {
         await page.setViewportSize({ width, height: 900 });
-        await page.evaluate(() => document.fonts.ready);
-        const box = await graph.boundingBox();
-        const table = await graph.locator(".git-graph-table").boundingBox();
-        const pane = await details.boundingBox();
-        if (box.width < 700) assert.ok(pane.y >= table.y + table.height - 1);
-        else assert.ok(pane.x >= table.x + table.width - 1);
+        const { box, table, pane } = await graph.evaluate(async root => {
+          await document.fonts.ready;
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return {
+            box: root.getBoundingClientRect().toJSON(),
+            table: root.querySelector(".git-graph-table").getBoundingClientRect().toJSON(),
+            pane: root.querySelector(".git-graph-details").getBoundingClientRect().toJSON(),
+          };
+        });
+        if (box.width < 700) assert.ok(pane.y >= table.bottom - 1);
+        else assert.ok(pane.x >= table.right - 1);
         assert.equal(await graph.locator(".git-graph-table, .git-graph-details, .git-graph-row, .git-graph-row time").evaluateAll(
           elements => elements.every(element => element.scrollWidth <= element.clientWidth + 1)), true);
         assert.equal(await graph.evaluate(el => {
@@ -105,18 +129,36 @@ async function main() {
     await branch.waitFor({ state: "hidden" });
     assert.equal(git("branch", "--show-current"), "smoke-created-branch");
     assert.equal(git("rev-parse", "HEAD"), first);
-    const act = async (id, label) => {
+    const selectCommit = async id => {
       await filter.fill(id);
       await graph.locator('[data-commit-id="' + id + '"] button').click();
+    };
+    const confirmAction = async label => {
       await button(label).click();
       await button("Подтвердить").click();
       await button("Подтвердить").waitFor({ state: "hidden" });
     };
-    await act(featureHash, "Cherry-pick");
+    await selectCommit(featureHash);
+    await confirmAction("Cherry-pick");
     assert.equal(git("show", "HEAD:README.md"), "second");
-    await act(git("rev-parse", "HEAD"), "Откатить коммит");
+    await selectCommit(git("rev-parse", "HEAD"));
+    await confirmAction("Откатить коммит");
     assert.equal(git("show", "HEAD:README.md"), "first");
-    await act(first, "Переключиться на коммит");
+    let releaseRefresh;
+    const refresh = new Promise(resolve => { releaseRefresh = resolve; });
+    await page.route("**/api/git/graph", async route => {
+      if (route.request().postDataJSON().query === first) await refresh;
+      await route.continue();
+    });
+    try {
+      await selectCommit(first);
+      await graph.getByRole("heading", { name: "Initial commit" }).waitFor();
+      assert.equal(await button("Переключиться на коммит").isDisabled(), true);
+    } finally {
+      releaseRefresh();
+    }
+    await confirmAction("Переключиться на коммит");
+    await page.unroute("**/api/git/graph");
     assert.equal(git("branch", "--show-current"), "");
     assert.equal(git("rev-parse", "HEAD"), first);
 
@@ -147,7 +189,7 @@ async function main() {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(await graph.locator(".git-graph-row").count(), 1);
     assert.deepEqual(faults, []);
-    console.log("Graph errors, retry, responsive history, parent navigation and branch creation passed");
+    console.log("Graph errors, commit scrolling, responsive history, navigation and actions after refresh passed");
   } finally {
     await browser?.close();
     await preview.close();
