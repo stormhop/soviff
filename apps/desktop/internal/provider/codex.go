@@ -18,7 +18,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
@@ -192,7 +191,7 @@ func openCodexConnection(ctx context.Context, cfg SessionConfig, sink Sink, args
 	cmd := exec.Command(cfg.Binary, args...)
 	cmd.Dir = cfg.Workspace
 	cmd.Env = cfg.Env
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setProcessGroup(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -554,7 +553,7 @@ func (s *codexAppSession) mapCodexItemWith(turnID string, raw json.RawMessage, s
 		return s.subAgentActivityItem(turnID, localID, raw)
 	case "agentMessage":
 		b, _ := json.Marshal(model.MessagePayload{
-			Text:         TruncateText(base.Text),
+			Text:         base.Text,
 			ProviderName: s.cfg.ProviderName,
 		})
 		return model.Item{ID: localID, TurnID: turnID, Kind: model.ItemAssistantMessage, Status: itemStatus, Payload: b}, true
@@ -566,8 +565,8 @@ func (s *codexAppSession) mapCodexItemWith(turnID string, raw json.RawMessage, s
 			text = base.Text
 		}
 		b, _ := json.Marshal(model.ReasoningPayload{
-			Text:    TruncateText(text),
-			Summary: TruncateText(summary),
+			Text:    text,
+			Summary: summary,
 		})
 		return model.Item{ID: localID, TurnID: turnID, Kind: model.ItemReasoning, Status: itemStatus, Payload: b}, true
 
@@ -1593,7 +1592,7 @@ func (s *codexAppSession) Close() error {
 	case <-s.processDone:
 	case <-time.After(300 * time.Millisecond):
 		if s.cmd.Process != nil {
-			_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
+			_ = killProcessGroup(s.cmd.Process)
 		}
 	}
 	<-s.processDone
@@ -1699,12 +1698,9 @@ func (s *codexExecSession) SendTurn(ctx context.Context, in TurnInput) error {
 	cmd.Dir = s.cfg.Workspace
 	cmd.Stdin = strings.NewReader(FormatTurnPrompt(in.Prompt, in.Attachments))
 	cmd.Env = s.cfg.Env
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setProcessGroup(cmd)
 	cmd.Cancel = func() error {
-		if cmd.Process == nil {
-			return os.ErrProcessDone
-		}
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		return killProcessGroup(cmd.Process)
 	}
 	cmd.WaitDelay = 3 * time.Second
 
@@ -1755,7 +1751,7 @@ func (s *codexExecSession) SendTurn(ctx context.Context, in TurnInput) error {
 			switch ev.Item.Type {
 			case "agent_message":
 				s.emitItem(in.TurnID, model.ItemAssistantMessage, model.ItemCompleted, model.MessagePayload{
-					Text:         TruncateText(ev.Item.Text),
+					Text:         ev.Item.Text,
 					ProviderName: s.cfg.ProviderName,
 				})
 			case "command_execution":

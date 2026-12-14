@@ -134,6 +134,9 @@ func seedDemo(dir string, agentCycle bool) error {
 		return err
 	}
 	defer tx.Rollback()
+	if _, err = tx.Exec("PRAGMA busy_timeout=5000"); err != nil {
+		return err
+	}
 	if _, err = tx.Exec("CREATE TEMP TABLE fixture(root TEXT,stamp TEXT)"); err != nil {
 		return err
 	}

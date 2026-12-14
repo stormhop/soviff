@@ -113,3 +113,60 @@ func TestActivityDeliveryUsesNativeFocusAndWorkspace(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionNotificationOverrides(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Harness: h, Store: h.store}
+	db := h.DB()
+	if err := db.AddProject(model.Project{ID: "p", Path: "/repo", DisplayName: "P"}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := db.Workspaces("p")
+	if err != nil || len(rows) != 1 {
+		t.Fatal(rows, err)
+	}
+	ws := rows[0].ID
+	for _, id := range []string{"one", "two"} {
+		if _, _, err := db.CreateThread(model.Thread{ID: id, WorkspaceID: ws, Repo: "/repo"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	notices := make(chan store.Activity, 8)
+	a.DeliverActivity = func(row store.Activity, _ AppSettings) error { notices <- row; return nil }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a.WatchActivity(ctx, func() bool { return false })
+	approval := func(id, thread string) {
+		t.Helper()
+		if _, err := db.RequestApproval(model.Approval{ID: id, ThreadID: thread, Kind: "command", Summary: "Test"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(id string) {
+		t.Helper()
+		select {
+		case got := <-notices:
+			if got.ID != "approval:"+id {
+				t.Fatalf("notice %s, expected %s", got.ID, id)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("missing notice", id)
+		}
+	}
+	if _, err := db.ChangeThreadAttention("one", "mute"); err != nil {
+		t.Fatal(err)
+	}
+	approval("muted", "one")
+	approval("ordinary", "two")
+	expect("ordinary")
+	if _, err := db.UpdateWorkspace(ws, func(w *model.Workspace) error { w.IsMuted = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ChangeThreadAttention("one", "unmute"); err != nil {
+		t.Fatal(err)
+	}
+	approval("inherited", "two")
+	approval("enabled", "one")
+	expect("enabled")
+}

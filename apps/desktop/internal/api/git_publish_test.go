@@ -578,3 +578,15 @@ func TestCommitFailureClassification(t *testing.T) {
 		}
 	}
 }
+
+func TestFetchWithoutOriginRemote(t *testing.T) {
+	t.Parallel()
+	r := repo(t)
+	bare := t.TempDir()
+	run(t, bare, "init", "--bare", "-b", "main")
+	run(t, r, "remote", "add", "upstream", bare)
+	api := &API{}
+	if code, msg := publishRequest(t, api, "fetch", Request{Query: Query{Repo: r}}, nil); code != 200 {
+		t.Fatalf("fetch without origin failed: %d %s", code, msg)
+	}
+}

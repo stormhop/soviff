@@ -29,7 +29,23 @@ func applyCatalogPatch(raw json.RawMessage, target any, allowed ...string) error
 			return fmt.Errorf("Unknown patch field %q", field)
 		}
 	}
-	return json.Unmarshal(raw, target)
+	p, project := target.(*model.Project)
+	if project && fields["icon"] != nil {
+		p.Icon = nil
+	}
+	if project && fields["sparsePresets"] != nil {
+		p.SparsePresets = nil
+	}
+	if w, ok := target.(*model.Workspace); ok && fields["linkedItems"] != nil {
+		w.LinkedItems = nil
+	}
+	if err := json.Unmarshal(raw, target); err != nil {
+		return err
+	}
+	if project {
+		return validateProjectSettings(p, fields)
+	}
+	return nil
 }
 
 func (a *API) workspaceRoute(route string, req Request) (any, error) {
@@ -54,7 +70,7 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 	case "projects/list":
 		projects, err := db.Projects()
 		if err == nil {
-			a.enrichProjectIcons(projects)
+			a.enrichProjectIcons(projects, false)
 		}
 		return projects, err
 	case "projects/reorder":
@@ -91,10 +107,17 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 			return nil, err
 		}
 		added, err := db.Project(p.ID)
-		if err == nil && added.Icon == nil && added.Kind == "git" {
-			a.enrichProjectIcons([]model.Project{added})
+		if err == nil && added.Kind == "git" {
+			a.enrichProjectIcons([]model.Project{added}, true)
 		}
 		return added, err
+	case "project/defaults":
+		p, err := db.Project(req.ID)
+		if err != nil {
+			return nil, err
+		}
+		defaults := workspaces.Project(p.Path, p.Kind, p.AddedAt)
+		return map[string]string{"displayName": defaults.DisplayName, "badgeColor": defaults.BadgeColor}, nil
 	case "project/update":
 		return db.UpdateProject(req.ID, func(p *model.Project) error {
 			return applyCatalogPatch(req.Patch, p, "displayName", "icon", "badgeColor", "sortOrder", "projectGroupId", "projectGroupName", "comparisonBaseRef", "worktreeBaseRef", "worktreeBasePath", "sharedPaths", "branchPrefix", "setupRunPolicy", "localSetup", "localArchive", "commandSourcePolicy", "setupAgentStartupPolicy", "agentTrust", "sparsePresets", "keepLocalMainUpToDate")

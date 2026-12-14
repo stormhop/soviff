@@ -140,6 +140,7 @@ type repoWatcher struct {
 	watchCommon string
 	onStop      func()
 	pending     map[string]bool
+	refsChanged bool
 	paths       []string
 	previous    uint64
 	rawCh       chan struct{}
@@ -211,6 +212,16 @@ func newRepoWatcher(root string, onStop func()) (*repoWatcher, error) {
 				w.pending = map[string]bool{}
 			}
 			for _, p := range eventPaths {
+				if isSubpath(w.watchGitDir, p) || w.watchCommon != "" && isSubpath(w.watchCommon, p) {
+					base := w.watchCommon
+					if base == "" {
+						base = w.watchGitDir
+					}
+					if rel, err := filepath.Rel(base, p); err == nil && isCommonGitStatePath(filepath.ToSlash(rel)) {
+						w.refsChanged = true
+					}
+					continue
+				}
 				rel, e := filepath.Rel(w.watchRoot, p)
 				if e == nil && filepath.IsLocal(rel) && !shouldIgnoreWorktreePath(rel) && !strings.HasPrefix(rel, ".git/") {
 					w.pending[rel] = true
@@ -490,7 +501,9 @@ func (w *repoWatcher) loop() {
 func (w *repoWatcher) checkAndNotify() {
 	w.mu.Lock()
 	pending := w.pending
+	refsChanged := w.refsChanged
 	w.pending = nil
+	w.refsChanged = false
 	w.mu.Unlock()
 	names := make([]string, 0, len(pending))
 	for name := range pending {
@@ -507,7 +520,7 @@ func (w *repoWatcher) checkAndNotify() {
 	fp := computeRepoFingerprint(w.root, w.gitDir, w.commonDir)
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.stopped || fp == "" || (fp == w.fingerprint && len(pending) == 0) {
+	if w.stopped || fp == "" || (fp == w.fingerprint && len(pending) == 0 && !refsChanged) {
 		return
 	}
 	w.paths = nil
@@ -586,15 +599,17 @@ func computeRepoFingerprint(root, gitDir, commonDir string) string {
 	fmt.Fprintf(h, "head:%s\n", strings.TrimSpace(head))
 
 	if gitDir != "" {
-		for _, name := range []string{"HEAD", "index", "MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "packed-refs"} {
+		for _, name := range []string{"HEAD", "index", "MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "FETCH_HEAD", "config", "config.worktree", "packed-refs"} {
 			if info, err := os.Stat(filepath.Join(gitDir, name)); err == nil {
 				fmt.Fprintf(h, "git:%s:%d:%d\n", name, info.Size(), info.ModTime().UnixNano())
 			}
 		}
 	}
 	if commonDir != "" {
-		if info, err := os.Stat(filepath.Join(commonDir, "packed-refs")); err == nil {
-			fmt.Fprintf(h, "common:packed-refs:%d:%d\n", info.Size(), info.ModTime().UnixNano())
+		for _, name := range []string{"packed-refs", "config", "FETCH_HEAD"} {
+			if info, err := os.Stat(filepath.Join(commonDir, name)); err == nil {
+				fmt.Fprintf(h, "common:%s:%d:%d\n", name, info.Size(), info.ModTime().UnixNano())
+			}
 		}
 	}
 

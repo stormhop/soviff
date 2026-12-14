@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -103,7 +102,7 @@ func Listen(state string, handle Handle) (*Runtime, error) {
 		cleanup()
 		return nil, err
 	}
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err = lockFileExclusive(lock); err != nil {
 		lock.Close()
 		cleanup()
 		return nil, err

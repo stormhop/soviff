@@ -241,3 +241,22 @@ func TestWatchPacingBacksOffForSlowRepositories(t *testing.T) {
 		}
 	}
 }
+
+func TestRepoWatchFetchWithoutUpstream(t *testing.T) {
+	local, source, _ := trackingFixture(t)
+	run(t, local, "switch", "-c", "topic")
+	run(t, source, "branch", "topic")
+	hub := NewRepoWatchHub()
+	defer hub.Close()
+	initial, err := hub.Watch(t.Context(), local, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := watchChange(t, hub, local, initial.Version, 5*time.Second, func() {
+		run(t, local, "fetch", "origin")
+		hub.Recheck(local)
+	})
+	if !res.Changed {
+		t.Fatal("did not notice the new remote branch for a local branch without upstream")
+	}
+}

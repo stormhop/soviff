@@ -14,12 +14,32 @@ type ProjectInstruction struct {
 	Content string `json:"content"`
 }
 
-func readProjectInstructions(repo string) ([]ProjectInstruction, error) {
-	rootPath, err := Root(repo)
-	if err != nil {
-		return nil, err
+func (a *API) projectInstructions(route string, req Request) (any, error) {
+	var root string
+	if req.ProjectID != "" {
+		if a.Harness == nil || a.Harness.db == nil {
+			return nil, errors.New("Workspace store is unavailable")
+		}
+		p, err := a.Harness.db.Project(req.ProjectID)
+		if err != nil {
+			return nil, err
+		}
+		root = p.Path
+	} else {
+		var err error
+		root, err = Root(req.Repo)
+		if err != nil {
+			return nil, err
+		}
 	}
-	root, err := os.OpenRoot(rootPath)
+	if route == "project/instructions/save" {
+		return saveProjectInstruction(root, req.Path, req.Text)
+	}
+	return readProjectInstructions(root)
+}
+
+func readProjectInstructions(repo string) ([]ProjectInstruction, error) {
+	root, err := os.OpenRoot(repo)
 	if err != nil {
 		return nil, err
 	}
@@ -62,11 +82,7 @@ func saveProjectInstruction(repo, path, content string) (ProjectInstruction, err
 	if len(content) > 1024*1024 {
 		return ProjectInstruction{}, errors.New("Instruction file exceeds 1 MB")
 	}
-	rootPath, err := Root(repo)
-	if err != nil {
-		return ProjectInstruction{}, err
-	}
-	root, err := os.OpenRoot(rootPath)
+	root, err := os.OpenRoot(repo)
 	if err != nil {
 		return ProjectInstruction{}, err
 	}

@@ -419,6 +419,7 @@ func (s *Store) createThread(t model.Thread, legacy bool, turns []ImportedTurn) 
 }
 
 type threadMeta struct {
+	NotificationsMuted        *bool  `json:"notificationsMuted,omitempty"`
 	QueuePaused               bool   `json:"queuePaused,omitempty"`
 	QueuePauseReason          string `json:"queuePauseReason,omitempty"`
 	UsageLimitResetAt         string `json:"usageLimitResetAt,omitempty"`
@@ -430,6 +431,7 @@ type threadMeta struct {
 
 func encodeThreadMeta(t model.Thread) string {
 	return mustJSON(threadMeta{
+		NotificationsMuted:        t.NotificationsMuted,
 		QueuePaused:               t.QueuePaused,
 		QueuePauseReason:          t.QueuePauseReason,
 		UsageLimitResetAt:         t.UsageLimitResetAt,
@@ -448,6 +450,7 @@ func applyThreadMeta(t *model.Thread, raw string) {
 	if json.Unmarshal([]byte(raw), &m) != nil {
 		return
 	}
+	t.NotificationsMuted = m.NotificationsMuted
 	t.QueuePaused = m.QueuePaused
 	t.QueuePauseReason = m.QueuePauseReason
 	t.UsageLimitResetAt = m.UsageLimitResetAt
@@ -1109,7 +1112,10 @@ func (s *Store) AppendItemDeltas(threadID string, deltas []ItemDelta) ([]model.E
 				field = "output"
 			}
 			existing, _ := obj[field].(string)
-			delta := clipStreamDelta(existing, d.Delta)
+			delta := d.Delta
+			if field == "output" {
+				delta = clipStreamDelta(existing, delta)
+			}
 			if delta == "" {
 				continue
 			}
@@ -1137,7 +1143,7 @@ func (s *Store) AppendItemDeltas(threadID string, deltas []ItemDelta) ([]model.E
 }
 
 func clipStreamDelta(existing, delta string) string {
-	if strings.HasSuffix(existing, streamTruncatedMarker) {
+	if len(existing) > MaxStreamedText && strings.HasSuffix(existing, streamTruncatedMarker) {
 		return ""
 	}
 	room := MaxStreamedText - len(existing)

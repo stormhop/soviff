@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"unicode/utf8"
 )
 
@@ -55,7 +54,7 @@ func editableFile(info os.FileInfo) bool {
 }
 
 func readEditFile(parent *os.Root, name string) ([]byte, os.FileInfo, error) {
-	f, err := parent.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := parent.OpenFile(name, openReadOnlyNoFollow, 0)
 	if err != nil {
 		return nil, nil, err
 	}

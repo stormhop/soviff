@@ -126,30 +126,23 @@ func openInDirectory(root, target string) error {
 	if info, err := os.Stat(root); err != nil || !info.IsDir() {
 		return errors.New("Workspace directory is unavailable")
 	}
-	var command string
-	var args []string
 	t := strings.ToLower(strings.TrimSpace(target))
+	var bundleID, command string
+	for _, app := range openInApps {
+		if app.id == t {
+			bundleID, command = app.bundleID, app.command
+			break
+		}
+	}
+	if command == "" {
+		return errors.New("Unsupported open target")
+	}
+	var args []string
 	switch runtime.GOOS {
 	case "darwin":
 		command = "open"
-		apps := map[string]string{
-			"terminal": "Terminal", "goland": "GoLand", "vscode": "Visual Studio Code", "zed": "Zed", "cursor": "Cursor",
-		}
-		if t == "finder" {
-			args = []string{"-a", "Finder", root}
-		} else if app := apps[t]; app != "" {
-			args = []string{"-a", app, root}
-		} else {
-			return errors.New("Unsupported open target")
-		}
+		args = []string{"-b", bundleID, root}
 	case "linux":
-		commands := map[string]string{
-			"finder": "xdg-open", "terminal": "x-terminal-emulator", "goland": "goland", "vscode": "code", "zed": "zed", "cursor": "cursor",
-		}
-		command = commands[t]
-		if command == "" {
-			return errors.New("Unsupported open target")
-		}
 		args = []string{root}
 		if t == "terminal" {
 			args = []string{"--working-directory=" + root}

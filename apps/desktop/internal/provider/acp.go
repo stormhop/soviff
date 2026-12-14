@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
@@ -61,7 +60,7 @@ type acpSession struct {
 func startACP(ctx context.Context, cfg SessionConfig, sink Sink) (*acpSession, error) {
 	cmd := exec.Command(cfg.Binary, cfg.Args...)
 	cmd.Dir, cmd.Env = cfg.Workspace, cfg.Env
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setProcessGroup(cmd)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -429,7 +428,8 @@ func (s *acpSession) chunk(kind model.ItemKind, text string) {
 		s.answer.WriteString(text)
 	}
 	if s.held {
-		if pending := strings.TrimSpace(s.text.String()); pending == "" || strings.HasPrefix(pending, "⚠") {
+		pending := strings.TrimSpace(s.text.String())
+		if pending == "" || strings.HasPrefix(pending, "⚠") && !strings.Contains(pending, "\n") {
 			return
 		}
 		s.held = false
@@ -532,7 +532,10 @@ func (s *acpSession) updateTool(u acp.ToolCallUpdate) {
 	}
 	item := s.renderTool(tool, itemStatus)
 	if item.Kind == model.ItemPlan {
-		if itemStatus == model.ItemCompleted {
+		if itemStatus == model.ItemFailed {
+			item.Payload = rawJSON(model.PlanPayload{Error: TruncateText(tool.text())})
+			s.sink.ItemCompleted(item)
+		} else {
 			s.emitPlan(item)
 		}
 		return
@@ -685,7 +688,7 @@ func (s *acpSession) Close() error {
 		case <-done:
 		case <-time.After(300 * time.Millisecond):
 			if s.cmd != nil && s.cmd.Process != nil {
-				_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
+				_ = killProcessGroup(s.cmd.Process)
 			}
 			<-done
 		}

@@ -1,0 +1,26 @@
+//go:build !windows
+
+package api
+
+import (
+	"os"
+	"os/exec"
+	"syscall"
+)
+
+const openReadOnlyNoFollow = os.O_RDONLY | syscall.O_NOFOLLOW | syscall.O_NONBLOCK
+
+func setProcessGroup(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+}
+
+func killProcessGroup(proc *os.Process) error {
+	if proc == nil {
+		return os.ErrProcessDone
+	}
+	return syscall.Kill(-proc.Pid, syscall.SIGKILL)
+}
+
+func terminateProcess(pid int) error {
+	return syscall.Kill(pid, syscall.SIGTERM)
+}

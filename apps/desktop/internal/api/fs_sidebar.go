@@ -22,7 +22,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf16"
@@ -462,6 +461,9 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 	if route == "fs/link-target" || route == "fs/read-linked" {
 		return a.chatFile(w, r, route == "fs/read-linked")
 	}
+	if route == "fs/chat-image" {
+		return a.chatImage(w, r)
+	}
 	if strings.HasPrefix(route, "diff/") {
 		return a.editorDiff(ctx, w, route, r)
 	}
@@ -642,7 +644,7 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		if e != nil {
 			return nil, e
 		}
-		return true, syscall.Kill(pid, syscall.SIGTERM)
+		return true, terminateProcess(pid)
 	}
 	if strings.HasPrefix(route, "git/") {
 		if w.Kind == "folder" {

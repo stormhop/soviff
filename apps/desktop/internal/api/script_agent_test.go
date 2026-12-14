@@ -35,10 +35,10 @@ func (a *scriptAgent) Open(_ context.Context, cfg provider.SessionConfig, sink p
 func (s *scriptSession) SendTurn(ctx context.Context, in provider.TurnInput) error {
 	return s.agent.turn(ctx, s.cfg, in, s.sink)
 }
-func (s *scriptSession) Interrupt() error                               { return nil }
+func (s *scriptSession) Interrupt() error                                { return nil }
 func (s *scriptSession) RespondApproval(string, provider.Decision) error { return nil }
-func (s *scriptSession) Compact() error                                 { return provider.ErrUnsupported }
-func (s *scriptSession) Close() error                                   { return nil }
+func (s *scriptSession) Compact() error                                  { return provider.ErrUnsupported }
+func (s *scriptSession) Close() error                                    { return nil }
 
 func installScriptAgent(t *testing.T, h *Harness, turn scriptTurn) Provider {
 	t.Helper()

@@ -85,10 +85,11 @@ func submoduleChanges(repo, path, area string) ([]submoduleChange, error) {
 			return err
 		}
 		for _, f := range files {
-			if seen[f.Path] {
+			key := scope + "\x00" + f.Path
+			if seen[key] {
 				continue
 			}
-			seen[f.Path] = true
+			seen[key] = true
 			changes = append(changes, submoduleChange{f, "diff:" + scope})
 		}
 		return nil

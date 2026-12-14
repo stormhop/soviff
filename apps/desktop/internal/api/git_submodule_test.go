@@ -66,4 +66,16 @@ func TestSubmoduleChangesAndEditor(t *testing.T) {
 	if _, err := submoduleChanges(p.Path, "..", "staged"); err == nil {
 		t.Fatal("untracked parent accepted")
 	}
+
+	write(t, nested, "hello.go", "staged line\n")
+	run(t, nested, "add", "hello.go")
+	write(t, nested, "hello.go", "staged line\nunstaged line\n")
+	both, err := submoduleChanges(p.Path, path, "unstaged")
+	if err != nil || len(both) != 2 {
+		t.Fatalf("expected both unstaged and staged entries, got %+v (err=%v)", both, err)
+	}
+	run(t, nested, "-c", "user.name=Review", "-c", "user.email=test@example.invalid", "commit", "-am", "Second library change")
+	if _, err := updateListedIndexPaths(context.Background(), p.Path, false, []string{path}); err != nil {
+		t.Fatalf("staging submodule failed: %v", err)
+	}
 }

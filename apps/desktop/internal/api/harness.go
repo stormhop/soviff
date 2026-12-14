@@ -23,6 +23,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
@@ -526,7 +527,7 @@ func (h *Harness) availableWorkspace(id string) (model.Workspace, error) {
 }
 func (h *Harness) RenameThread(id, title string) (Thread, error) {
 	trimmed := strings.TrimSpace(title)
-	if trimmed == "" || len(trimmed) > 200 {
+	if trimmed == "" || utf8.RuneCountInString(trimmed) > 200 {
 		return Thread{}, errors.New("Enter a thread title between 1 and 200 characters")
 	}
 	if h.db == nil {

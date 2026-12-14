@@ -28,15 +28,16 @@ type reviewReadCache struct {
 }
 
 type reviewInputs struct {
-	conflicts map[string]conflictFile
-	root      string
-	gitDir    string
-	branch    string
-	head      string
-	branches  []string
-	untracked []string
-	config    string
-	version   [32]byte
+	conflicts  map[string]conflictFile
+	root       string
+	gitDir     string
+	branch     string
+	head       string
+	branches   []string
+	remoteRefs map[string]bool
+	untracked  []string
+	config     string
+	version    [32]byte
 }
 
 func readReviewInputs(repo string, publish bool) (reviewInputs, error) {
@@ -83,9 +84,13 @@ func readReviewInputs(repo string, publish bool) (reviewInputs, error) {
 	stamp(filepath.Join(v.gitDir, "config"))
 	stamp(filepath.Join(v.gitDir, "info", "attributes"))
 	v.branches = []string{}
+	v.remoteRefs = map[string]bool{}
 	for line := range strings.SplitSeq(strings.TrimSuffix(refs, "\n"), "\n") {
 		if f := strings.Fields(line); len(f) == 3 && !strings.HasPrefix(f[0], "refs/tags/") {
 			v.branches = append(v.branches, f[1])
+			if publish && strings.HasPrefix(f[0], "refs/remotes/") {
+				v.remoteRefs[strings.TrimPrefix(f[0], "refs/remotes/")] = true
+			}
 		}
 	}
 	tokens := strings.Split(state, "\x00")

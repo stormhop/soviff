@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
@@ -157,7 +158,11 @@ func NewID() string {
 
 func TruncateText(text string) string {
 	if len(text) > 16000 {
-		return text[:16000] + "\n[truncated]"
+		end := 16000
+		for end > 0 && !utf8.RuneStart(text[end]) {
+			end--
+		}
+		return text[:end] + "\n[truncated]"
 	}
 	return text
 }

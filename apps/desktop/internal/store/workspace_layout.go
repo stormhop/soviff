@@ -91,7 +91,7 @@ func repairLayout(id string, data []byte) ([]byte, bool) {
 		key, _ := t["id"].(string)
 		entity, _ := t["entityId"].(string)
 		kind, _ := t["contentType"].(string)
-		if key == "" || entity == "" || owners[key] != "" || !slices.Contains([]string{"terminal", "editor", "browser", "diff", "git-graph", "check-details", "agent-session"}, kind) {
+		if key == "" || entity == "" || owners[key] != "" || !slices.Contains([]string{"terminal", "editor", "diff", "git-graph", "check-details", "agent-session"}, kind) {
 			continue
 		}
 		gid, _ := t["groupId"].(string)

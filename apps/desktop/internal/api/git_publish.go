@@ -63,6 +63,9 @@ type publishState struct {
 	Unstaged        []File              `json:"unstaged"`
 	Remotes         []string            `json:"remotes"`
 	RemoteURLs      map[string][]string `json:"remoteURLs"`
+	FetchURLs       map[string]string   `json:"fetchURLs"`
+	TrackingRemotes []string            `json:"trackingRemotes,omitempty"`
+	UpstreamGone    bool                `json:"upstreamGone,omitempty"`
 	UpstreamRemote  string              `json:"upstreamRemote"`
 	UpstreamBranch  string              `json:"upstreamBranch"`
 	Ahead           *int                `json:"ahead,omitempty"`
@@ -208,20 +211,8 @@ func displayRemote(raw string) string {
 func gitPublishStateFromInputs(v reviewInputs) (publishState, error) {
 	s := publishState{Repo: v.root, ConflictFiles: v.conflicts, RemoteURLs: map[string][]string{}}
 	s.Branch, s.Head = v.branch, v.head
-	config := map[string]string{}
-	for entry := range strings.SplitSeq(v.config, "\x00") {
-		key, value, _ := strings.Cut(entry, "\n")
-		config[key] = value
-	}
-	s.UpstreamRemote = config["branch."+v.branch+".remote"]
-	s.UpstreamBranch = strings.TrimPrefix(config["branch."+v.branch+".merge"], "refs/heads/")
-	s.PreferredRemote = config["branch."+v.branch+".pushremote"]
-	if s.PreferredRemote == "" {
-		s.PreferredRemote = config["remote.pushdefault"]
-	}
-	if s.PreferredRemote == "" {
-		s.PreferredRemote = s.UpstreamRemote
-	}
+	s.FetchURLs = map[string]string{}
+	s.UpstreamRemote, s.UpstreamBranch, s.PreferredRemote = branchConfig(v.config, v.branch)
 	var group errgroup.Group
 	group.Go(func() error {
 		tree, err := stagedTreeFromIndex(v.root, filepath.Join(v.gitDir, "index"))
@@ -276,15 +267,16 @@ func gitPublishStateFromInputs(v reviewInputs) (publishState, error) {
 		}
 		s.Remotes = remotes
 		for _, name := range remotes {
-			s.RemoteURLs[name] = []string{}
-			out, err := git(v.root, "remote", "get-url", "--push", "--all", "--", name)
-			if err != nil {
-				continue
+			s.FetchURLs[name], _ = remoteFetchURL(context.Background(), v.root, name)
+			if v.branch != "" && v.head != "" && s.UpstreamBranch == "" &&
+				(s.UpstreamRemote == "" || s.UpstreamRemote == name) && v.remoteRefs[name+"/"+v.branch] {
+				s.TrackingRemotes = append(s.TrackingRemotes, name)
 			}
-			for raw := range strings.SplitSeq(strings.TrimSuffix(out, "\n"), "\n") {
-				if raw != "" {
-					s.RemoteURLs[name] = append(s.RemoteURLs[name], displayRemote(raw))
-				}
+			out, err := git(v.root, "remote", "get-url", "--push", "--all", "--", name)
+			if err == nil {
+				s.RemoteURLs[name] = displayRemoteURLs(out)
+			} else {
+				s.RemoteURLs[name] = []string{}
 			}
 		}
 		return nil
@@ -292,6 +284,16 @@ func gitPublishStateFromInputs(v reviewInputs) (publishState, error) {
 	if err := group.Wait(); err != nil {
 		return s, err
 	}
+	if s.PreferredRemote == "" {
+		switch {
+		case slices.Contains(s.Remotes, "origin"):
+			s.PreferredRemote = "origin"
+		case len(s.Remotes) == 1:
+			s.PreferredRemote = s.Remotes[0]
+		}
+	}
+	s.UpstreamGone = s.UpstreamRemote != "" && s.UpstreamRemote != "." && s.UpstreamBranch != "" && s.Head != "" &&
+		s.Ahead == nil && !v.remoteRefs[s.UpstreamRemote+"/"+s.UpstreamBranch]
 	return s, nil
 }
 
@@ -456,13 +458,19 @@ func (a *API) handleGit(ctx context.Context, operation string, req Request) (any
 		defer done()
 	}
 	if operation == "fetch" {
-		_, err := gitCommand(ctx, 2*time.Minute, repo, nil, networkGitExtraEnv(ctx, repo), "fetch", "--prune")
+		args := []string{"fetch", "--prune"}
+		if remote := strings.TrimSpace(req.Remote); remote != "" {
+			args = append(args, "--", remote)
+		} else {
+			args = append(args, "--all")
+		}
+		_, err := gitCommand(ctx, 2*time.Minute, repo, nil, networkGitExtraEnv(ctx, repo), args...)
 		if err != nil {
 			return nil, friendlyRemoteError(err)
 		}
 		return map[string]string{"message": "Fetched from remote"}, nil
 	}
-	withIndex := operation != "push"
+	withIndex := operation != "push" && operation != "track"
 	version, err := readCheckoutWithContext(ctx, repo, withIndex)
 	if err != nil {
 		return nil, err
@@ -504,6 +512,8 @@ func (a *API) handleGit(ctx context.Context, operation string, req Request) (any
 	case "remote":
 		err = addGitRemote(repo, req.Remote, req.RemoteURL)
 		message = "Remote added"
+	case "track":
+		return trackRemoteBranch(ctx, repo, version, req.GitAction)
 	case "push":
 		message, err = pushBranch(ctx, repo, version, req.Remote, req.Destination, req.ExpectedRemoteURLs)
 		err = friendlyRemoteError(err)
@@ -777,11 +787,7 @@ func pushBranch(ctx context.Context, repo string, version checkoutVersion, remot
 		return "", targetsErr
 	}
 	rawURLs := strings.Split(strings.TrimSuffix(targets, "\n"), "\n")
-	displayURLs := make([]string, 0, len(rawURLs))
-	for _, raw := range rawURLs {
-		displayURLs = append(displayURLs, displayRemote(raw))
-	}
-	if !slices.Equal(displayURLs, expectedURLs) {
+	if !slices.Equal(displayRemoteURLs(targets), expectedURLs) {
 		return "", errors.New("The remote destination has changed. Refresh before pushing")
 	}
 	args := []string{"-c", "remote." + remote + ".mirror=false", "push", "--no-follow-tags", "--recurse-submodules=no"}
@@ -804,8 +810,9 @@ func pushBranch(ctx context.Context, repo string, version checkoutVersion, remot
 	if err != nil || strings.TrimSpace(localHead) != version.Head {
 		return message + " (the local branch changed during push)", nil
 	}
-	upstream, err := optionalGitWithContext(ctx, repo, "config", "--get", "branch."+version.Branch+".remote")
-	if err == nil && upstream == "" {
+	config, err := gitWithContext(ctx, 15*time.Second, repo, "config", "--null", "--list")
+	upstream, merge, _ := branchConfig(config, version.Branch)
+	if err == nil && merge == "" && (upstream == "" || upstream == remote) {
 		if _, err := gitWithContext(ctx, 15*time.Second, repo, "branch", "--set-upstream-to=refs/remotes/"+remote+"/"+destination, "--", version.Branch); err != nil {
 			message += " (upstream tracking was not set)"
 		}

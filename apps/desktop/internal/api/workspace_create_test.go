@@ -177,7 +177,21 @@ func TestWorkspaceRefreshBase(t *testing.T) {
 		if dirty {
 			write(t, p.Path, "local-only", "keep")
 		}
-		r := Request{ProjectID: p.ID, Name: "Sync"}
+		r := Request{ProjectID: p.ID, Name: "No sync"}
+		initial, err := h.creationRoute("workspace/create", r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w := awaitSetup(t, h, initial.(model.Workspace).ID, "ready"); w.Head != before || run(t, p.Path, "rev-parse", "origin/main") == want {
+			t.Fatal("Unconfigured refresh fetched the remote branch")
+		}
+		if _, err := h.db.UpdateProject(p.ID, func(p *model.Project) error {
+			p.KeepLocalMainUpToDate = new(true)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		r.Name = "Sync"
 		v, err := h.creationRoute("workspace/create", r)
 		if err != nil {
 			t.Fatal(err)
@@ -226,5 +240,20 @@ func TestWorkspaceUsesConfigurationFromEachCheckout(t *testing.T) {
 	b, err := os.ReadFile(w.SetupLog)
 	if err != nil || strings.TrimSpace(string(b)) != "feature" {
 		t.Fatal(string(b), err)
+	}
+}
+
+func TestWorkspaceSkipInvalidSetup(t *testing.T) {
+	h, p := stageFourFixture(t)
+	write(t, p.Path, "soviff.yaml", "scripts: [")
+	run(t, p.Path, "add", ".")
+	run(t, p.Path, "commit", "-m", "Invalid setup")
+	value, err := h.creationRoute("workspace/create", Request{ProjectID: p.ID, Name: "Skip", RunSetup: "skip"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := awaitSetup(t, h, value.(model.Workspace).ID, "ready")
+	if len(w.SetupWarnings) == 0 || !strings.Contains(w.SetupWarnings[0], "soviff.yaml") {
+		t.Fatal(w.SetupWarnings)
 	}
 }
