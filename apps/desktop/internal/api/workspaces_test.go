@@ -184,3 +184,17 @@ func TestWorkspaceFolderRemoveAndReopen(t *testing.T) {
 		t.Fatal(snapshot.Thread, err)
 	}
 }
+
+func TestWorkspacePatchReplacesLinkedItems(t *testing.T) {
+	issue := model.WorkspaceAttachment{Provider: "github", Type: "issue", Number: 12}
+	w := model.Workspace{LinkedItems: []model.WorkspaceAttachment{
+		{Provider: "jira", Type: "task", Identifier: "DEV-4", Title: "Remove me", URL: "https://example.org/DEV-4"},
+		issue,
+	}}
+	if err := applyCatalogPatch([]byte(`{"linkedItems":[{"provider":"github","type":"issue","number":12}]}`), &w, "linkedItems"); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.LinkedItems) != 1 || w.LinkedItems[0] != issue {
+		t.Fatalf("unexpected links after removal: %+v", w.LinkedItems)
+	}
+}

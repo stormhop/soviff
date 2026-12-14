@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -63,7 +64,12 @@ var (
 	htmlHrefAttrRe = regexp.MustCompile(`(?i)\bhref=["']([^"'?#]+)`)
 )
 
-var projectIconHTTPClient = &http.Client{Timeout: iconFetchTimeout}
+func (a *API) projectIconClient() *http.Client {
+	if a.iconClient != nil {
+		return a.iconClient
+	}
+	return &http.Client{Timeout: iconFetchTimeout}
+}
 
 func encodeProjectIconBytes(data []byte, source, label string) *model.ProjectIcon {
 	if len(data) == 0 || len(data) > maxRemoteProjectIconBytes {
@@ -190,20 +196,26 @@ func fetchGitHubAvatarIcon(ctx context.Context, client *http.Client, host, repoP
 	return encodeProjectIconBytes(data, "github", repoPath)
 }
 
-func fetchGitLabProjectJSON(ctx context.Context, client *http.Client, dir, host, repoPath string) []byte {
+func gitLabIconAPI(ctx context.Context, dir, host, endpoint string) []byte {
 	if account := tracker.Hosted(ctx); account.ID != "" {
-		data, _ := account.Request(ctx, "GET", "projects/"+url.PathEscape(repoPath), nil, "", false)
+		data, _ := account.Request(ctx, "GET", endpoint, nil, "", false)
 		return data
 	}
-	if _, err := exec.LookPath("glab"); err == nil {
-		glabCtx, cancel := context.WithTimeout(ctx, iconFetchTimeout)
-		cmd := exec.CommandContext(glabCtx, "glab", "api", "projects/"+url.PathEscape(repoPath))
-		cmd.Dir = dir
-		data, err := cmd.Output()
-		cancel()
-		if err == nil && len(data) > 0 {
-			return data
-		}
+	ctx, cancel := context.WithTimeout(ctx, iconFetchTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "glab", "api", "--hostname", host, endpoint)
+	cmd.Dir = dir
+	data, err := cmd.Output()
+	if err != nil {
+		return nil
+	}
+	return data
+}
+
+func fetchGitLabProjectJSON(ctx context.Context, client *http.Client, dir, host, repoPath string) []byte {
+	data := gitLabIconAPI(ctx, dir, host, "projects/"+url.PathEscape(repoPath))
+	if len(data) > 0 || tracker.Hosted(ctx).ID != "" {
+		return data
 	}
 	apiURL := "https://" + host + "/api/v4/projects/" + url.PathEscape(repoPath)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
@@ -219,32 +231,21 @@ func fetchGitLabProjectJSON(ctx context.Context, client *http.Client, dir, host,
 	if resp.StatusCode != http.StatusOK {
 		return nil
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 512*1024))
+	data, err = io.ReadAll(io.LimitReader(resp.Body, 512*1024))
 	if err != nil {
 		return nil
 	}
 	return data
 }
 
-func fetchGitLabAvatarIcon(ctx context.Context, client *http.Client, dir, host, repoPath string) *model.ProjectIcon {
-	if account := tracker.Hosted(ctx); account.ID != "" {
-		data, err := account.Request(ctx, "GET", "projects/"+url.PathEscape(repoPath)+"/avatar", nil, "", false)
-		if err == nil {
-			if icon := encodeProjectIconBytes(data, "gitlab", repoPath); icon != nil {
-				return icon
-			}
-		}
-	} else if _, err := exec.LookPath("glab"); err == nil {
-		glabCtx, cancel := context.WithTimeout(ctx, iconFetchTimeout)
-		cmd := exec.CommandContext(glabCtx, "glab", "api", "projects/"+url.PathEscape(repoPath)+"/avatar")
-		cmd.Dir = dir
-		data, err := cmd.Output()
-		cancel()
-		if err == nil {
-			if icon := encodeProjectIconBytes(data, "gitlab", repoPath); icon != nil {
-				return icon
-			}
-		}
+func fetchGitLabAvatarIcon(ctx context.Context, client *http.Client, dir, host, repoPath string, allowNamespace bool) *model.ProjectIcon {
+	endpoint := "projects/" + url.PathEscape(repoPath) + "/avatar"
+	data := gitLabIconAPI(ctx, dir, host, endpoint)
+	if len(data) == 0 && tracker.Hosted(ctx).ID == "" {
+		data = fetchHTTPImage(ctx, client, "https://"+host+"/api/v4/"+endpoint)
+	}
+	if icon := encodeProjectIconBytes(data, "gitlab", repoPath); icon != nil {
+		return icon
 	}
 	raw := fetchGitLabProjectJSON(ctx, client, dir, host, repoPath)
 	if len(raw) == 0 {
@@ -259,61 +260,130 @@ func fetchGitLabAvatarIcon(ctx context.Context, client *http.Client, dir, host, 
 	if err := json.Unmarshal(raw, &payload); err != nil {
 		return nil
 	}
-	candidates := []string{strings.TrimSpace(payload.AvatarURL), strings.TrimSpace(payload.Namespace.AvatarURL)}
-	for _, candidate := range candidates {
-		if candidate == "" {
-			continue
-		}
-		if strings.HasPrefix(candidate, "/") {
-			candidate = "https://" + host + candidate
-		}
-		u, err := url.Parse(candidate)
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
-			continue
-		}
-		if data := fetchHTTPImage(ctx, client, candidate); len(data) > 0 {
-			if icon := encodeProjectIconBytes(data, "gitlab", repoPath); icon != nil {
-				return icon
-			}
-		}
+	candidate := strings.TrimSpace(payload.AvatarURL)
+	if candidate == "" && allowNamespace {
+		candidate = strings.TrimSpace(payload.Namespace.AvatarURL)
 	}
-	return nil
+	if strings.HasPrefix(candidate, "/") {
+		candidate = "https://" + host + candidate
+	}
+	u, err := url.Parse(candidate)
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		return nil
+	}
+	return encodeProjectIconBytes(fetchHTTPImage(ctx, client, candidate), "gitlab", repoPath)
 }
 
-func detectRemoteProjectIcon(ctx context.Context, client *http.Client, dir string) *model.ProjectIcon {
-	host, repoPath := remoteRepository(dir)
-	if host == "" || repoPath == "" {
-		return nil
+type projectIconSource struct {
+	Provider string `json:"provider"`
+	Label    string `json:"label"`
+}
+
+type projectIconOrigin struct {
+	provider string
+	host     string
+	repo     string
+	account  tracker.HostedAccount
+}
+
+func resolveProjectIconOrigin(ctx context.Context, p model.Project) projectIconOrigin {
+	if p.Kind != "git" {
+		return projectIconOrigin{}
+	}
+	host, repo := remoteRepository(p.Path)
+	if host == "" || repo == "" {
+		return projectIconOrigin{}
+	}
+	if host == "github.com" || strings.HasSuffix(host, ".github.com") {
+		return projectIconOrigin{provider: "GitHub", host: host, repo: repo}
 	}
 	accounts, err := loadHosted(ctx)
 	if err != nil {
-		return nil
+		return projectIconOrigin{}
 	}
-	if a := accounts.current("GitLab"); a.ID != "" {
-		if a.Host == host {
-			return fetchGitLabAvatarIcon(tracker.WithHosted(ctx, a), client, dir, host, repoPath)
+	account := accounts.current("GitLab")
+	if account.ID != "" {
+		if account.Host != host {
+			return projectIconOrigin{}
 		}
-		if host == "gitlab.com" || strings.Contains(host, "gitlab") || strings.HasPrefix(host, "git.") {
-			return nil
-		}
+	} else if !strings.Contains(host, "gitlab") && !strings.HasPrefix(host, "git.") {
+		return projectIconOrigin{}
 	}
-	if host == "github.com" || strings.HasSuffix(host, ".github.com") {
-		return fetchGitHubAvatarIcon(ctx, client, host, repoPath)
-	}
-	if host == "gitlab.com" || strings.Contains(host, "gitlab") || strings.HasPrefix(host, "git.") {
-		return fetchGitLabAvatarIcon(ctx, client, dir, host, repoPath)
-	}
-	return nil
+	return projectIconOrigin{provider: "GitLab", host: host, repo: repo, account: account}
 }
 
-func (a *API) enrichProjectIcons(projects []model.Project) {
+func (a *API) projectIconRoute(ctx context.Context, route string, req Request) (any, error) {
+	if a.Harness == nil || a.Harness.db == nil {
+		return nil, errors.New("Workspace store is unavailable")
+	}
+	p, err := a.Harness.db.Project(req.ID)
+	if err != nil {
+		return nil, err
+	}
+	origin := resolveProjectIconOrigin(ctx, p)
+	if route == "project/icon-source" {
+		label := origin.repo
+		if origin.provider == "GitHub" {
+			label, _, _ = strings.Cut(label, "/")
+		}
+		return projectIconSource{Provider: origin.provider, Label: label}, nil
+	}
+	return a.refreshProjectIcon(ctx, p, origin, req.Provider)
+}
+
+func (a *API) refreshProjectIcon(ctx context.Context, p model.Project, origin projectIconOrigin, expected string) (model.Project, error) {
+	if origin.provider == "" || expected != "" && !strings.EqualFold(expected, origin.provider) {
+		return p, errors.New("No matching project origin")
+	}
+	ctx, cancel := context.WithTimeout(ctx, iconFetchTimeout*2)
+	defer cancel()
+	var icon *model.ProjectIcon
+	switch origin.provider {
+	case "GitHub":
+		icon = fetchGitHubAvatarIcon(ctx, a.projectIconClient(), origin.host, origin.repo)
+	case "GitLab":
+		ctx = tracker.WithHosted(ctx, origin.account)
+		icon = fetchGitLabAvatarIcon(ctx, a.projectIconClient(), p.Path, origin.host, origin.repo, p.Icon == nil)
+	}
+	if icon == nil {
+		return p, errors.New("Could not load the " + origin.provider + " avatar")
+	}
+	return a.saveProjectIcon(p, icon)
+}
+
+func sameProjectIcon(a, b *model.ProjectIcon) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+
+func (a *API) saveProjectIcon(project model.Project, icon *model.ProjectIcon) (model.Project, error) {
+	if sameProjectIcon(project.Icon, icon) {
+		return project, nil
+	}
+	return a.Harness.db.UpdateProject(project.ID, func(cur *model.Project) error {
+		if !sameProjectIcon(cur.Icon, project.Icon) {
+			return errors.New("The project icon changed during refresh")
+		}
+		cur.Icon = icon
+		return nil
+	})
+}
+
+func (a *API) enrichProjectIcons(projects []model.Project, added bool) {
 	if a.Harness == nil || a.Harness.db == nil || len(projects) == 0 {
 		return
 	}
 	todo := make([]model.Project, 0, len(projects))
 	for _, p := range projects {
-		if p.ID == "" || p.Path == "" || p.Icon != nil {
+		if p.ID == "" || p.Path == "" {
 			continue
+		}
+		if p.Icon != nil {
+			if p.Kind != "git" || p.Icon.Type != "image" {
+				continue
+			}
+			if p.Icon.Source != "github" && p.Icon.Source != "gitlab" && !(added && p.Icon.Source == "file") {
+				continue
+			}
 		}
 		if _, seen := a.iconAttempts.LoadOrStore(p.ID, struct{}{}); seen {
 			continue
@@ -323,7 +393,6 @@ func (a *API) enrichProjectIcons(projects []model.Project) {
 	if len(todo) == 0 {
 		return
 	}
-	db := a.Harness.db
 	go func() {
 		sem := make(chan struct{}, 4)
 		var wg sync.WaitGroup
@@ -333,22 +402,19 @@ func (a *API) enrichProjectIcons(projects []model.Project) {
 				defer wg.Done()
 				sem <- struct{}{}
 				defer func() { <-sem }()
-				icon := detectLocalProjectIcon(project.Path)
-				if icon == nil && project.Kind == "git" {
-					ctx, cancel := context.WithTimeout(context.Background(), iconFetchTimeout*2)
-					icon = detectRemoteProjectIcon(ctx, projectIconHTTPClient, project.Path)
-					cancel()
-				}
-				if icon == nil {
+				expected := ""
+				if project.Icon != nil {
+					expected = project.Icon.Source
+					if expected == "file" {
+						expected = "gitlab"
+					}
+				} else if icon := detectLocalProjectIcon(project.Path); icon != nil {
+					_, _ = a.saveProjectIcon(project, icon)
 					return
 				}
-				_, _ = db.UpdateProject(project.ID, func(cur *model.Project) error {
-					if cur.Icon != nil {
-						return nil
-					}
-					cur.Icon = icon
-					return nil
-				})
+				ctx := context.Background()
+				origin := resolveProjectIconOrigin(ctx, project)
+				_, _ = a.refreshProjectIcon(ctx, project, origin, expected)
 			}(p)
 		}
 		wg.Wait()

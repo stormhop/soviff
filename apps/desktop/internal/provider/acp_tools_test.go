@@ -131,6 +131,34 @@ func TestACPStandardPlanUpdateIsOnePlanCard(t *testing.T) {
 	}
 }
 
+func TestACPFailedPlanUpdateIsSeparateFromSuccessfulPlan(t *testing.T) {
+	sink := newRecordingSink()
+	s := &acpSession{id: "s", turn: "turn-1", sink: sink, tools: map[acp.ToolCallId]*acpTool{}}
+	s.emitPlan(model.Item{Kind: model.ItemPlan, Payload: rawJSON(model.PlanPayload{Steps: []model.PlanStep{{Text: "Keep", Status: "completed"}}})})
+	callID := acp.ToolCallId("failed-plan")
+	s.tools[callID] = &acpTool{item: model.Item{ID: "rejected", TurnID: s.turn}, name: "update_steps", input: rawJSON(map[string]any{"steps": []any{map[string]any{"title": "Uncommitted", "status": "completed"}}}), output: rawJSON("Plan update rejected")}
+	s.updateTool(acp.ToolCallUpdate{ToolCallId: callID, Status: acp.PatchSet(acp.ToolCallStatusFailed)})
+	if len(sink.completed) != 2 || sink.completed[1].ID != "rejected" || sink.completed[1].TurnID != s.turn || sink.completed[0].ID == sink.completed[1].ID || sink.completed[0].Status != model.ItemCompleted || sink.completed[1].Status != model.ItemFailed {
+		t.Fatalf("unexpected plan updates: %+v", sink.completed)
+	}
+	var previous, failure model.PlanPayload
+	_ = json.Unmarshal(sink.completed[0].Payload, &previous)
+	_ = json.Unmarshal(sink.completed[1].Payload, &failure)
+	if previous.Steps[0].Text != "Keep" || failure.Error != "Plan update rejected" {
+		t.Fatalf("previous=%+v failure=%+v", previous, failure)
+	}
+}
+
+func TestACPWarningWithMultipleLinesStreamsImmediately(t *testing.T) {
+	sink := newRecordingSink()
+	s := &acpSession{sink: sink, tools: map[acp.ToolCallId]*acpTool{}}
+	s.chunk(model.ItemAssistantMessage, "⚠ Important detail.\n")
+	s.chunk(model.ItemAssistantMessage, "Second line.")
+	if len(sink.started) != 1 || strings.Join(sink.deltas, "") != "⚠ Important detail.\nSecond line." {
+		t.Fatalf("multiline warning was held: started=%d deltas=%q", len(sink.started), sink.deltas)
+	}
+}
+
 func TestACPCommandPermissionLooksLikeCommandApproval(t *testing.T) {
 	ws := t.TempDir()
 	sink := newRecordingSink()

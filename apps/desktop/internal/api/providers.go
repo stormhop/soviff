@@ -14,7 +14,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
@@ -132,8 +131,8 @@ func (h *Harness) BrowserSignIn(parent context.Context, id, method string, termi
 	defer stop()
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Env = h.providerCLIEnvironment(selected, binary)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	setProcessGroup(cmd)
+	cmd.Cancel = func() error { return killProcessGroup(cmd.Process) }
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			return ProviderCheck{}, errors.New("Sign-in expired or was cancelled. Start again to reconnect")
@@ -499,8 +498,8 @@ type providerCLIProcess struct {
 func startModelCLI(ctx context.Context, path string, env []string, args ...string) (*providerCLIProcess, error) {
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Env = env
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	setProcessGroup(cmd)
+	cmd.Cancel = func() error { return killProcessGroup(cmd.Process) }
 	cmd.WaitDelay = time.Second
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

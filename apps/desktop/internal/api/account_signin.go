@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 	"unicode"
 
@@ -483,8 +482,8 @@ func (h *Harness) launchAccountSignIn(kind, accountID, binary string, args, env 
 	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Dir = h.store.Dir
 	cmd.Env = env
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	setProcessGroup(cmd)
+	cmd.Cancel = func() error { return killProcessGroup(cmd.Process) }
 	cmd.WaitDelay = time.Second
 	var err error
 	flow.input, err = cmd.StdinPipe()

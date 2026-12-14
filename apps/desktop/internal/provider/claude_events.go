@@ -111,6 +111,7 @@ type claudeTurn struct {
 	tools     map[string]claudeToolCall
 	usage     model.Usage
 	answered  bool
+	planItem  string
 }
 
 var reExitCode = regexp.MustCompile(`(?i)(?:^|\n)\s*exit(?:ed with)? code[: ]+(-?\d+)`)
@@ -145,9 +146,9 @@ func (t *claudeTurn) completed(it model.Item, status model.ItemStatus) {
 
 func (t *claudeTurn) textPayload(kind model.ItemKind, text string, durationMS int64) any {
 	if kind == model.ItemReasoning {
-		return model.ReasoningPayload{Text: TruncateText(text), DurationMS: durationMS}
+		return model.ReasoningPayload{Text: text, DurationMS: durationMS}
 	}
-	return model.MessagePayload{Text: TruncateText(text), ProviderName: t.s.cfg.ProviderName}
+	return model.MessagePayload{Text: text, ProviderName: t.s.cfg.ProviderName}
 }
 
 func (t *claudeTurn) finishBlock(index int) {
@@ -335,6 +336,22 @@ func (t *claudeTurn) message(m claudeMessage) {
 				it.Payload, _ = json.Marshal(wp)
 			case model.ItemSubagent:
 				it.Payload = t.s.closeAgent(b.ToolUseID, it.Payload, resultText, dur, b.IsError)
+			case model.ItemPlan:
+				if b.IsError {
+					it.Payload = rawJSON(model.PlanPayload{Error: resultText})
+				} else if t.planItem == "" {
+					t.planItem = it.ID
+					t.started(it)
+				} else {
+					it.ID = t.planItem
+				}
+			case model.ItemFileChange:
+				if b.IsError {
+					var change model.FileChangePayload
+					_ = json.Unmarshal(it.Payload, &change)
+					change.Error = resultText
+					it.Payload, _ = json.Marshal(change)
+				}
 			}
 			t.completed(it, status)
 		}
@@ -496,7 +513,9 @@ func (t *claudeTurn) startTool(b claudeBlock) {
 		it = t.item(model.ItemMCPTool, model.MCPToolPayload{Server: server, Tool: tool, Input: TruncateText(string(rawInput))})
 	}
 	t.tools[b.ID] = claudeToolCall{item: it, permission: claudePermission{b.Name, target}, startedAt: now}
-	t.started(it)
+	if it.Kind != model.ItemPlan {
+		t.started(it)
+	}
 }
 
 func (t *claudeTurn) recordImplicitDecision(call claudeToolCall) {
@@ -678,6 +697,9 @@ func (t *claudeTurn) finishOpenItems() {
 		t.finishBlock(index)
 	}
 	for id, call := range t.tools {
+		if call.item.Kind == model.ItemPlan {
+			continue
+		}
 		call.item.EndedAs = "interrupted"
 		if call.item.Kind == model.ItemSubagent {
 			call.item.Payload = t.s.closeAgent(id, call.item.Payload, "", time.Since(call.startedAt).Milliseconds(), true)

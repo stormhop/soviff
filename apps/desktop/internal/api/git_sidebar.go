@@ -135,7 +135,7 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		if r.Action == "compare" {
 			return comparisonBranches(run, r.Remote)
 		}
-		out, e := run("for-each-ref", "--format=%(refname:short)", "refs/heads")
+		out, e := run("for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads")
 		return strings.Fields(out), e
 	case "git/graph":
 		if r.Action == "details" {
@@ -209,6 +209,15 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 	defer done()
 	ctx = withInteractiveGit(ctx)
 	run = func(args ...string) (string, error) { return gitWithContext(ctx, 30*time.Second, repo, args...) }
+	if (route == "git/checkout" || route == "git/cherry-pick" || route == "git/revert") && (r.ExpectedBranch != nil || r.ExpectedHead != nil) {
+		current, err := readCheckoutWithContext(ctx, repo, false)
+		if err != nil {
+			return nil, err
+		}
+		if err := verifyGitAction(r.GitAction, current, false); err != nil {
+			return nil, err
+		}
+	}
 	switch route {
 	case "git/checkout":
 		if r.Action == "detach" {
@@ -252,8 +261,13 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		if strings.TrimSpace(status) != "" {
 			return nil, errors.New("Commit or stash your changes before rebasing")
 		}
-		if _, err = gitCommand(ctx, 2*time.Minute, repo, nil, networkGitExtraEnv(ctx, repo), "fetch", "--", r.Remote); err != nil {
-			return nil, friendlyRemoteError(err)
+		if r.RemoteURL != "" {
+			if err := verifyFetchURL(ctx, repo, r.Remote, r.RemoteURL); err != nil {
+				return nil, err
+			}
+		}
+		if err := fetchRemoteBranch(ctx, repo, r.Remote, strings.TrimPrefix(r.Base, r.Remote+"/")); err != nil {
+			return nil, err
 		}
 		after, err := readCheckoutWithContext(ctx, repo, true)
 		if err != nil {
@@ -275,6 +289,14 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		if e = verifyGitAction(r.GitAction, before, false); e != nil {
 			return nil, e
 		}
+		if route == "git/sync" && (r.Remote == "." || len(r.ExpectedRemoteURLs) == 0) {
+			return nil, errors.New("Choose a configured Git remote")
+		}
+		if r.Remote != "" || r.Destination != "" || route == "git/sync" {
+			if e = verifyBranchTarget(ctx, repo, before, r.GitAction, false); e != nil {
+				return nil, e
+			}
+		}
 		pull := []string{"pull"}
 		switch route {
 		case "git/fast-forward":
@@ -282,10 +304,14 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		case "git/sync":
 			pull = append(pull, "--rebase")
 		}
+		var target []string
+		if r.Remote != "" {
+			target = []string{"--", r.Remote, "refs/heads/" + r.Destination}
+		}
 		sshEnv := networkGitExtraEnv(ctx, repo)
-		out, e := gitCommand(ctx, 2*time.Minute, repo, nil, sshEnv, pull...)
+		out, e := gitCommand(ctx, 2*time.Minute, repo, nil, sshEnv, append(pull, target...)...)
 		if route == "git/pull" && e != nil && strings.Contains(strings.ToLower(e.Error()), "how to reconcile") {
-			out, e = gitCommand(ctx, 2*time.Minute, repo, nil, sshEnv, "pull", "--no-rebase")
+			out, e = gitCommand(ctx, 2*time.Minute, repo, nil, sshEnv, append([]string{"pull", "--no-rebase"}, target...)...)
 		}
 		if e != nil {
 			return nil, friendlyRemoteError(e)
@@ -299,6 +325,9 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		}
 		if before.Branch != after.Branch {
 			return nil, errors.New("Branch changed during pull")
+		}
+		if e = verifyBranchTarget(ctx, repo, after, r.GitAction, false); e != nil {
+			return nil, fmt.Errorf("Pulled changes, but push failed: %w", e)
 		}
 		pushed, e := pushBranch(ctx, repo, after, r.Remote, r.Destination, r.ExpectedRemoteURLs)
 		if e != nil {
@@ -537,7 +566,7 @@ func updateListedIndexPaths(ctx context.Context, repo string, unstage bool, path
 		if !ok || file.Status == "U" {
 			return "", fmt.Errorf("File selection changed: %s", path)
 		}
-		if worktreePathIsDirectory(repo, path) && !unstage {
+		if !file.Submodule && worktreePathIsDirectory(repo, path) && !unstage {
 			return "", fmt.Errorf("Review the directory replacement separately: %s", path)
 		}
 		selected = append(selected, path)
@@ -769,8 +798,8 @@ func readGitGraphPage(run func(...string) (string, error), repo, base, search st
 	if head, err := run("rev-parse", "--verify", "--quiet", "HEAD^{commit}"); err == nil {
 		page.Head = strings.TrimSpace(head)
 	}
-	if branch, err := run("symbolic-ref", "--short", "-q", "HEAD"); err == nil {
-		page.Branch = strings.TrimSpace(branch)
+	if branch, err := run("symbolic-ref", "-q", "HEAD"); err == nil {
+		page.Branch = strings.TrimPrefix(strings.TrimSpace(branch), "refs/heads/")
 	}
 	remotes := map[string]bool{}
 	if out, err := run("remote"); err == nil {

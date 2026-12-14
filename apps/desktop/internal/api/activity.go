@@ -63,7 +63,14 @@ func (a *API) WatchActivity(ctx context.Context, focused func() bool) {
 					continue
 				}
 				workspace, err := db.Workspace(row.WorkspaceID)
-				if err != nil || !shouldNotify(settings, row.Kind, workspace.IsMuted, viewing) {
+				if err != nil {
+					continue
+				}
+				muted := workspace.IsMuted
+				if row.ThreadID != "" {
+					muted, err = db.ThreadNotificationsMuted(row.ThreadID, muted)
+				}
+				if err != nil || !shouldNotify(settings, row.Kind, muted, viewing) {
 					continue
 				}
 				if a.DeliverActivity != nil {

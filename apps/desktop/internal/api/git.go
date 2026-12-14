@@ -15,7 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -230,12 +229,9 @@ func gitCommandLimit(parent context.Context, timeout time.Duration, repo string,
 	cmd := exec.CommandContext(ctx, "git", append([]string{"--no-pager", "--literal-pathspecs", "-c", "core.quotepath=false", "-c", "core.fsmonitor=false", "-C", repo}, args...)...)
 	cmd.Env = append(gitEnvironment(), extraEnv...)
 	cmd.Stdin = stdin
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	setProcessGroup(cmd)
 	cmd.Cancel = func() error {
-		if cmd.Process == nil {
-			return os.ErrProcessDone
-		}
-		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		return killProcessGroup(cmd.Process)
 	}
 	cmd.WaitDelay = 3 * time.Second
 	out := limitedBuffer{limit: limit}
@@ -578,7 +574,7 @@ func readUntracked(repo, path string) ([]byte, error) {
 		return []byte(target), err
 	}
 	const limit = 2 * 1024 * 1024
-	f, err := root.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := root.OpenFile(path, openReadOnlyNoFollow, 0)
 	if err != nil {
 		return nil, err
 	}

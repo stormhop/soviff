@@ -18,7 +18,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
@@ -240,8 +239,8 @@ func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 	cmd := exec.CommandContext(ctx, s.cfg.Binary, args...)
 	cmd.Dir = s.cfg.Workspace
 	cmd.Env = s.cfg.Env
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	setProcessGroup(cmd)
+	cmd.Cancel = func() error { return killProcessGroup(cmd.Process) }
 	cmd.WaitDelay = 2 * time.Second
 	var stderr bytes.Buffer
 	cmd.Stderr = &boundedStderr{buf: &stderr, mu: &sync.Mutex{}, max: 16000}

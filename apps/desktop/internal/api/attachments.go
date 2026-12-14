@@ -59,7 +59,7 @@ func chatAttachment(root, path string) (model.Attachment, error) {
 func validateAttachments(input []model.Attachment, images bool) error {
 	for _, a := range input {
 		switch a.Kind {
-		case "file", "folder", "review_comments", "diff", "browser_element":
+		case "file", "folder", "review_comments", "diff":
 		case "image":
 			if !images {
 				return errors.New("This provider does not accept images")

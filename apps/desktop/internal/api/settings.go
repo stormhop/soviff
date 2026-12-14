@@ -149,9 +149,6 @@ func validateAppSettings(s AppSettings) error {
 	if !slices.Contains([]string{"actions", "open", "none"}, s.ChatLinkClickBehavior) || !slices.Contains([]string{"actions", "open", "none"}, s.TerminalMiddleClickBehavior) {
 		return errors.New("Unknown chat link click behavior")
 	}
-	if !slices.Contains([]int{75, 90, 100, 110, 125, 150, 175, 200}, s.BrowserZoom) || !slices.Contains([]string{"soviff", "system"}, s.BrowserRouting) {
-		return errors.New("Unknown browser setting")
-	}
 	if s.MaximumParallelWorkers < 1 || s.MaximumParallelWorkers > 64 {
 		return errors.New("Maximum parallel workers must be between 1 and 64")
 	}
@@ -284,6 +281,17 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 		}
 		if err := json.Unmarshal(patch, &current); err != nil {
 			return current, err
+		}
+		if fields["workspaceDirectory"] != nil {
+			current.WorkspaceDirectory, err = worktreeDirectory(current.WorkspaceDirectory)
+			if err != nil {
+				return current, err
+			}
+		}
+		if fields["branchPrefix"] != nil {
+			if err := validateBranchPrefix("", current.BranchPrefix); err != nil {
+				return current, err
+			}
 		}
 	}
 	for id, text := range current.AgentDefaultArgs {

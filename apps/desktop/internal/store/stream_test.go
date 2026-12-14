@@ -66,6 +66,53 @@ func TestStreamedOutputIsCappedOnce(t *testing.T) {
 	}
 }
 
+func TestOutputCanContainTruncationMarker(t *testing.T) {
+	s := openStreamStore(t)
+	if _, err := s.StartItem("th", model.Item{ID: "cmd", TurnID: "turn", Kind: model.ItemCommand, Payload: json.RawMessage(`{"command":"printf"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	first := "literal output" + streamTruncatedMarker
+	second := " continued"
+	for _, part := range []string{first, second} {
+		if _, err := s.AppendItemDelta("th", "turn", "cmd", part); err != nil {
+			t.Fatal(err)
+		}
+	}
+	item, err := s.GetItem("th", "cmd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cmd model.CommandPayload
+	if err := json.Unmarshal(item.Payload, &cmd); err != nil {
+		t.Fatal(err)
+	}
+	if cmd.Output != first+second {
+		t.Fatalf("output = %q", cmd.Output)
+	}
+}
+
+func TestStreamedOutputStopsAfterUTF8BoundaryTruncation(t *testing.T) {
+	s := openStreamStore(t)
+	if _, err := s.StartItem("th", model.Item{ID: "cmd", TurnID: "turn", Kind: model.ItemCommand, Payload: json.RawMessage(`{"command":"printf"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	prefix := strings.Repeat("x", MaxStreamedText-1)
+	if _, err := s.AppendItemDelta("th", "turn", "cmd", prefix); err != nil {
+		t.Fatal(err)
+	}
+	event, err := s.AppendItemDelta("th", "turn", "cmd", "🦉tail")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var delta model.ItemDeltaEventData
+	if err := json.Unmarshal(event.Data, &delta); err != nil || delta.Delta != streamTruncatedMarker {
+		t.Fatalf("truncation delta = %q, err=%v", delta.Delta, err)
+	}
+	if next, err := s.AppendItemDelta("th", "turn", "cmd", "continued"); err != nil || next.Seq != 0 {
+		t.Fatalf("delta after truncation = %+v, err=%v", next, err)
+	}
+}
+
 func TestBackgroundItemsOutliveTheirTurn(t *testing.T) {
 	s := openStreamStore(t)
 	if _, err := s.StartItem("th", model.Item{ID: "bg", TurnID: "turn", Kind: model.ItemCommand, Payload: json.RawMessage(`{"command":"make","background":true}`)}); err != nil {
@@ -100,5 +147,28 @@ func TestBackgroundItemsOutliveTheirTurn(t *testing.T) {
 	recent, err := s.RecentItems("th", 2)
 	if err != nil || len(recent) != 2 || recent[0].ID != "bg" || recent[1].ID != "fg" {
 		t.Fatalf("recent items: %+v %v", recent, err)
+	}
+}
+
+func TestLongAssistantStreamMatchesSavedMessage(t *testing.T) {
+	s := openStreamStore(t)
+	for _, kind := range []model.ItemKind{model.ItemAssistantMessage, model.ItemReasoning} {
+		id := string(kind)
+		if _, err := s.StartItem("th", model.Item{ID: id, TurnID: "turn", Kind: kind, Payload: json.RawMessage(`{"text":""}`)}); err != nil {
+			t.Fatal(err)
+		}
+		text := "a" + strings.Repeat("ж", MaxStreamedText/2) + streamTruncatedMarker
+		for _, part := range []string{text, "🦉 END"} {
+			ev, err := s.AppendItemDelta("th", "turn", id, part)
+			var delta model.ItemDeltaEventData
+			if err != nil || json.Unmarshal(ev.Data, &delta) != nil || delta.Delta != part {
+				t.Fatalf("%s delta: %v", kind, err)
+			}
+		}
+		got, err := s.GetItem("th", id)
+		var payload model.MessagePayload
+		if err != nil || json.Unmarshal(got.Payload, &payload) != nil || payload.Text != text+"🦉 END" {
+			t.Fatalf("%s length=%d err=%v", kind, len(payload.Text), err)
+		}
 	}
 }

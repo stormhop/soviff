@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -68,6 +69,25 @@ func TestHarnessRenameAndArchiveSession(t *testing.T) {
 	}
 	if _, err := h.GetThread(th.ID); err == nil {
 		t.Fatal("expected deleted thread to return error")
+	}
+}
+
+func TestRenameThreadCountsUnicodeCharacters(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	th, err := h.createLegacyTestThread(legacyThreadFixture{Repo: initDSRepo(t), Provider: "codex", Model: "gpt-5", Title: "Initial"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, char := range []string{"a", "я", "🚀"} {
+		title := strings.Repeat(char, 200)
+		updated, err := h.RenameThread(th.ID, " "+title+" ")
+		if err != nil || updated.Title != title {
+			t.Fatalf("200 %s characters: %v", char, err)
+		}
+		if _, err := h.RenameThread(th.ID, title+char); err == nil {
+			t.Fatalf("accepted 201 %s characters", char)
+		}
 	}
 }
 

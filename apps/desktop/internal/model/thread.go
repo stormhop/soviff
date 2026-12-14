@@ -71,6 +71,7 @@ const (
 	EventWorkspaceUpdated     EventType = "workspace.updated"
 	EventWorkspaceRemoved     EventType = "workspace.removed"
 	EventThreadCreated        EventType = "thread.created"
+	EventThreadAttention      EventType = "thread.attention"
 	EventThreadUpdated        EventType = "thread.updated"
 	EventThreadStatus         EventType = "thread.status"
 	EventThreadDeleted        EventType = "thread.deleted"
@@ -168,6 +169,7 @@ type Thread struct {
 	Usage                     Usage          `json:"usage"`
 	CreatedAt                 time.Time      `json:"createdAt"`
 	UpdatedAt                 time.Time      `json:"updatedAt"`
+	NotificationsMuted        *bool          `json:"notificationsMuted,omitempty"`
 	Unread                    bool           `json:"unread,omitempty"`
 	Archived                  bool           `json:"archived,omitempty"`
 	QueuePaused               bool           `json:"queuePaused,omitempty"`
@@ -359,6 +361,7 @@ type FileChangeEntry struct {
 }
 
 type FileChangePayload struct {
+	Error   string            `json:"error,omitempty"`
 	Changes []FileChangeEntry `json:"changes"`
 }
 
@@ -404,6 +407,7 @@ type PlanStep struct {
 }
 
 type PlanPayload struct {
+	Error    string     `json:"error,omitempty"`
 	Title    string     `json:"title,omitempty"`
 	FilePath string     `json:"filePath,omitempty"`
 	Text     string     `json:"text,omitempty"`

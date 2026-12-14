@@ -109,7 +109,7 @@ func (a *API) admission(ctx context.Context, route string, req Request) (any, er
 		}
 		imported, err := a.Harness.db.ImportProjects(projects)
 		if err == nil {
-			a.enrichProjectIcons(imported)
+			a.enrichProjectIcons(imported, true)
 		}
 		return imported, err
 	case "project/create":

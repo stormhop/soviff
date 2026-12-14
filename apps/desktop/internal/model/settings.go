@@ -143,11 +143,8 @@ type GlobalSettings struct {
 	SuppressWhileFocused                bool               `json:"suppressWhileFocused"`
 	NotifyBell                          bool               `json:"notifyBell"`
 	NotifyChecks                        bool               `json:"notifyChecks"`
-	BrowserZoom                         int                `json:"browserZoom"`
 	TerminalMiddleClickBehavior         string             `json:"terminalMiddleClickBehavior"`
 	ChatLinkClickBehavior               string             `json:"chatLinkClickBehavior"`
-	BrowserRouting                      string             `json:"browserRouting"`
-	BrowserLabels                       bool               `json:"browserLabels"`
 	AgentDashboard                      bool               `json:"agentDashboard"`
 	DashboardShowIdle                   bool               `json:"dashboardShowIdle"`
 	NotificationSound                   string             `json:"notificationSound"`
@@ -290,15 +287,15 @@ func DefaultGlobalSettings() GlobalSettings {
 		ReviewLayout:             "unified",
 		GitFileDiffLayout:        "unified",
 		WrapLines:                false, EditorAutoSaveDelayMs: 1000, EditorWordWrap: true, MarkdownView: "Rich", CollapseUnchanged: false,
-		CodeFontSize:         12,
-		PushAfter:            false,
-		CollapseViewed:       true,
-		NotificationsEnabled: true,
-		SuppressWhileFocused: true,
-		NotifyBell:           true,
-		NotifyChecks:         true,
-		HostedReview:         ReviewPreferences{Sources: map[string]bool{}, Template: true, JiraCasing: "uppercase"},
-		BrowserZoom:          100, BrowserRouting: "soviff", ChatLinkClickBehavior: "actions", TerminalMiddleClickBehavior: "open", BrowserLabels: true,
+		CodeFontSize:          12,
+		PushAfter:             false,
+		CollapseViewed:        true,
+		NotificationsEnabled:  true,
+		SuppressWhileFocused:  true,
+		NotifyBell:            true,
+		NotifyChecks:          true,
+		HostedReview:          ReviewPreferences{Sources: map[string]bool{}, Template: true, JiraCasing: "uppercase"},
+		ChatLinkClickBehavior: "actions", TerminalMiddleClickBehavior: "open",
 		AgentDashboard:     true,
 		DashboardShowIdle:  false,
 		NotificationSound:  "System Default",

@@ -229,9 +229,9 @@ func (h *Harness) cacheLimits(key string, windows []usage.Window) {
 }
 
 var (
-	antigravityUsageTimeout  = 30 * time.Second
+	antigravityUsageTimeout  = 20 * time.Second
 	codexLiveUsageTimeout    = 5 * time.Second
-	codexProbeUsageTimeout   = 25 * time.Second
+	codexProbeUsageTimeout   = 15 * time.Second
 	codexResetCreditsTimeout = 6 * time.Second
 )
 
@@ -294,6 +294,7 @@ func (h *Harness) refreshAntigravityUsage(ctx context.Context, force bool) error
 	if err != nil {
 		return err
 	}
+	cmd.Env = append(cmd.Env, "AGY_CLI_DISABLE_AUTO_UPDATE=true")
 	cmd.WaitDelay = time.Second
 	output := limitedBuffer{limit: 512 * 1024}
 	diagnostics := limitedBuffer{limit: 64 * 1024}

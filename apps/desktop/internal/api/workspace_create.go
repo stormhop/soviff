@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -88,7 +89,7 @@ func (h *Harness) creationRoute(route string, r Request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"name": w.DisplayName, "branch": w.Branch, "path": w.Path, "existing": w.PreserveBranchOnDelete}, nil
+		return map[string]any{"name": w.DisplayName, "branch": w.Branch, "path": w.Path, "existing": w.PreserveBranchOnDelete, "baseRef": w.BaseRef}, nil
 	case "workspace/create":
 		return h.newWorkspace(p, r, false)
 	case "workspace/create/cancel":
@@ -156,9 +157,12 @@ func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.
 			return w, errors.New("Invalid parent workspace")
 		}
 	}
-	dirs := p.SparsePresets[r.SparsePresetID]
-	if r.SparsePresetID != "" && len(dirs) == 0 {
-		return w, errors.New("Unknown sparse preset")
+	var dirs []string
+	if r.SparsePresetID != "" {
+		dirs = p.SparsePresets[r.SparsePresetID]
+		if strings.TrimSpace(r.SparsePresetID) == "" || len(dirs) == 0 {
+			return w, errors.New("Unknown sparse preset")
+		}
 	}
 	name := strings.TrimSpace(r.Name)
 	if name == "" {
@@ -212,14 +216,21 @@ func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.
 	if validated, err := git(p.Path, "check-ref-format", "--branch", branch); err != nil || strings.TrimSpace(validated) != branch {
 		return w, errors.New("Invalid branch name")
 	}
-	parent := p.WorktreeBasePath
+	parent, err := worktreeDirectory(p.WorktreeBasePath)
+	if err != nil {
+		return w, err
+	}
 	if parent == "" && settings.WorkspaceDirectory != "" {
-		parent = filepath.Join(settings.WorkspaceDirectory, filepath.Base(p.Path))
+		global, err := worktreeDirectory(settings.WorkspaceDirectory)
+		if err != nil {
+			return w, err
+		}
+		parent = filepath.Join(global, filepath.Base(p.Path))
 	}
 	if parent == "" {
 		parent = filepath.Join(h.store.Dir, "worktrees", filepath.Base(p.Path))
 	}
-	parent, err := resolveProspectivePath(parent)
+	parent, err = resolveProspectivePath(parent)
 	if err != nil {
 		return w, err
 	}
@@ -286,8 +297,17 @@ func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.
 	w.CreationSource = r.Source.Kind
 	w.BranchNameIsUserChosen = r.BranchName != ""
 	w.SetupLog = filepath.Join(h.store.Dir, "setup-logs", w.ID+".log")
+	if !existing {
+		if err := validateWorktreeBase(p.Path, cmp.Or(w.BaseRef, p.WorktreeBaseRef)); err != nil {
+			return w, err
+		}
+	}
 	if preview {
-		return w, nil
+		w.BaseRef, err = workspaces.WorktreeBase(p, w, func(args ...string) (string, error) {
+			out, err := git(p.Path, args...)
+			return strings.TrimSpace(out), err
+		})
+		return w, err
 	}
 	return w, h.launchPreparation(p, w, false)
 }
@@ -424,13 +444,10 @@ func (h *Harness) setupWorkspace(p model.Project, w model.Workspace, r Request) 
 	if err := validateTaskWorktree(p.Path, w.Path, w.Branch, w.Head); err != nil {
 		return err
 	}
+	run := r.Decision != "skip" && w.SetupDecision != "skip" && (w.SetupDecision == "run" || p.SetupRunPolicy != "skip-by-default")
 	hooks, err := workspaces.EffectiveHooks(p, w.Path, w.CreatedWithAgent != "")
-	if err != nil {
+	if err != nil && run {
 		return err
-	}
-	run := w.SetupDecision != "skip" && (w.SetupDecision == "run" || p.SetupRunPolicy != "skip-by-default")
-	if r.Decision == "skip" {
-		run = false
 	}
 	if hooks.IssueCommand != "" && len(w.LinkedItems) > 0 {
 		command := strings.ReplaceAll(hooks.IssueCommand, "{{artifact_url}}", "${SOVIFF_ARTIFACT_URL}")

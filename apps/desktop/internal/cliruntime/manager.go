@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"golang.org/x/mod/semver"
@@ -196,7 +195,7 @@ func (m *Manager) install(ctx context.Context, kind string, mode InstallMode, jo
 		return err
 	}
 	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := lockFileExclusive(lock); err != nil {
 		return errors.New("This runtime is being installed by another Soviff process")
 	}
 
@@ -423,7 +422,7 @@ func (m *Manager) Remove(kind string) error {
 	if err != nil {
 		return err
 	}
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := lockFileExclusive(lock); err != nil {
 		lock.Close()
 		return errors.New("This runtime is being installed by another Soviff process")
 	}

@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"strings"
-	"syscall"
 	"time"
 	"unicode/utf8"
 )
@@ -275,7 +274,7 @@ func worktreeSourceHash(repo, path string) (string, string, bool, error) {
 		if info.Mode().Perm()&0111 != 0 {
 			mode = "100755"
 		}
-		file, err := root.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+		file, err := root.OpenFile(path, openReadOnlyNoFollow, 0)
 		if err != nil {
 			return "", "", false, err
 		}
