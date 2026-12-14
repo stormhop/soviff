@@ -1,3 +1,5 @@
+//go:build !windows
+
 package pty
 
 import (
@@ -91,6 +93,8 @@ func (d *daemon) reattach(live []liveTerminal) error {
 		s.info.PID = l.PID
 		s.info.Exited = false
 		s.done = make(chan struct{})
+		s.initFlow()
+		s.startWriteDrainer()
 		process, err := os.FindProcess(l.PID)
 		if err != nil {
 			return err

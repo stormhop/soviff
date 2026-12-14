@@ -23,7 +23,7 @@ export function TerminalPreview() {
   useEffect(() => {
     const node = host.current;
     if (!node) return;
-    const term = new Terminal({ disableStdin: true, scrollback: 0 });
+    const term = new Terminal({ allowProposedApi: true, disableStdin: true, scrollback: 0 });
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(node);
@@ -33,10 +33,8 @@ export function TerminalPreview() {
       if (!node) return;
       const settings = useSettingsStore.getState().settings;
       applyTerminalAppearance(term, node, settings);
-      term.options.cursorInactiveStyle =
-        settings.terminalCursor === "block"
-          ? "outline"
-          : term.options.cursorStyle;
+      term.options.cursorInactiveStyle = term.options.cursorStyle;
+      node.classList.toggle("terminal-preview-blink", settings.terminalBlink);
       const desiredHeight = Math.max(
         168,
         Math.ceil(settings.terminalSize * settings.terminalLineHeight * 10) +
@@ -54,7 +52,7 @@ export function TerminalPreview() {
       frame = requestAnimationFrame(() => {
         fit.fit();
         term.reset();
-        term.write(sample);
+        term.write("\x1b[?1049h" + sample);
       });
     }
     const observer = new ResizeObserver(refresh);

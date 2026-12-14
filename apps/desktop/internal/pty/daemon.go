@@ -1,3 +1,5 @@
+//go:build !windows
+
 package pty
 
 import (
@@ -23,20 +25,8 @@ import (
 	"time"
 )
 
-const Version = "3"
-
-type Request struct {
-	AccountChange  *AccountSwitch `json:"accountChange,omitempty"`
-	AccountID      string         `json:"accountId,omitempty"`
-	ObservedOffset *int64         `json:"observedOffset,omitempty"`
-	ForkChatID     string         `json:"forkChatId,omitempty"`
-	ExpectedPID    int            `json:"expectedPid,omitempty"`
-	Spec
-	Data string `json:"data"`
-	Cols uint16 `json:"cols"`
-	Rows uint16 `json:"rows"`
-}
 type daemon struct {
+	ctx     context.Context
 	state   string
 	lock    *os.File
 	version string
@@ -96,7 +86,7 @@ func serveVersion(state, version string) error {
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer cancel()
-	d := &daemon{state: state, version: version, lock: lock, sessions: map[string]*session{}, dir: dir, shutdown: cancel}
+	d := &daemon{ctx: ctx, state: state, version: version, lock: lock, sessions: map[string]*session{}, dir: dir, shutdown: cancel}
 	d.restore()
 	if err = d.reattach(inherited.Live); err != nil {
 		return err
@@ -206,12 +196,14 @@ func (d *daemon) restore() {
 		s := &session{info: info, history: make([]byte, capacity(info.Scrollback)), change: make(chan struct{})}
 		s.append(b[4+n:])
 		s.info.Offset = max(info.Offset, int64(s.used))
+		s.snap = d.loadScreenSnapshot(info.ID)
 		d.sessions[info.ID] = s
 	}
 }
 func (d *daemon) remove(id string) {
 	delete(d.sessions, id)
 	os.Remove(filepath.Join(d.dir, id+".bin"))
+	os.Remove(filepath.Join(d.dir, id+".snap"))
 }
 func (d *daemon) run(op string, r Request) (any, error) {
 	d.Lock()
@@ -246,7 +238,9 @@ func (d *daemon) run(op string, r Request) (any, error) {
 		for _, s := range d.sessions {
 			s.Lock()
 			if r.WorkspaceID == "" || s.info.WorkspaceID == r.WorkspaceID {
-				out = append(out, s.info)
+				info := s.info
+				info.ForegroundProcess, info.HasForegroundChild = s.inspectForeground()
+				out = append(out, info)
 			}
 			s.Unlock()
 		}
@@ -293,7 +287,7 @@ func (d *daemon) run(op string, r Request) (any, error) {
 		if count >= limit {
 			return nil, errors.New("Running terminal limit reached")
 		}
-		s, err := start(r.Spec, d.events.add)
+		s, err := start(r.Spec, d.events.add, d.state)
 		if err != nil {
 			return nil, err
 		}
@@ -321,6 +315,10 @@ func (d *daemon) run(op string, r Request) (any, error) {
 }
 func (d *daemon) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	op := strings.TrimPrefix(r.URL.Path, "/")
+	if op == "mux" {
+		d.serveMux(w, r)
+		return
+	}
 	if op == "events" {
 		d.events.watch(w, r)
 		return
@@ -394,6 +392,7 @@ func stream(w http.ResponseWriter, r *http.Request, s *session, off int64) {
 	w.WriteHeader(200)
 	flush := http.NewResponseController(w)
 	flush.Flush()
+	var lastEmit time.Time
 	for {
 		s.Lock()
 		b, end := s.read(off, 65536)
@@ -408,6 +407,7 @@ func stream(w http.ResponseWriter, r *http.Request, s *session, off int64) {
 			if flush.Flush() != nil {
 				return
 			}
+			lastEmit = time.Now()
 			continue
 		}
 		if exited {
@@ -418,7 +418,15 @@ func stream(w http.ResponseWriter, r *http.Request, s *session, off int64) {
 		case <-r.Context().Done():
 			return
 		case <-changed:
+			if !lastEmit.IsZero() && time.Since(lastEmit) < 4*time.Millisecond {
+				timer := time.NewTimer(2 * time.Millisecond)
+				select {
+				case <-r.Context().Done():
+					timer.Stop()
+					return
+				case <-timer.C:
+				}
+			}
 		}
-		time.Sleep(8 * time.Millisecond)
 	}
 }

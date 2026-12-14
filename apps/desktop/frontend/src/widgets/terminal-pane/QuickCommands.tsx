@@ -10,6 +10,7 @@ import { Play, Plus, Settings, SquareTerminal } from "lucide-react";
 import {useRouterStore} from "../../shared/router/hash-router";
 import { useEffect,useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { copyText } from "../../shared/lib/clipboard";
 import { api } from "../../shared/api/client";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
@@ -205,8 +206,7 @@ export function QuickCommandSettings() {
               size="sm"
               variant="ghost"
               onClick={() =>
-                void navigator.clipboard
-                  .writeText(q.text)
+                void copyText(q.text)
                   .catch((e) => setError(String(e)))
               }
             >

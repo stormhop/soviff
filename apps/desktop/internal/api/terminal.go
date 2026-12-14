@@ -36,9 +36,18 @@ func (a *API) terminalHTTP(w http.ResponseWriter, r *http.Request, op string) {
 		return
 	}
 	switch op {
-	case "open", "stream", "close", "restart", "resume-with-account", "kill-all", "input", "resize", "list":
+	case "open", "stream", "transport", "close", "restart", "resume-with-account", "kill-all", "input", "resize", "list":
 	default:
 		http.NotFound(w, r)
+		return
+	}
+	if op == "transport" {
+		info, err := a.ensureTerminalWS()
+		if err != nil {
+			fail(err)
+			return
+		}
+		json.NewEncoder(w).Encode(info)
 		return
 	}
 	if op == "list" && !a.hasTerminals() {

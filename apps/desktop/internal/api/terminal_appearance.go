@@ -21,7 +21,19 @@ func terminalColors(format, text string) (map[string]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		b, err := os.ReadFile(filepath.Join(home, ".config", "ghostty", "config"))
+		var b []byte
+		for _, dir := range []string{
+			filepath.Join(home, ".config", "ghostty"),
+			filepath.Join(home, "Library", "Application Support", "com.mitchellh.ghostty"),
+		} {
+			b, err = os.ReadFile(filepath.Join(dir, "config.ghostty"))
+			if os.IsNotExist(err) {
+				b, err = os.ReadFile(filepath.Join(dir, "config"))
+			}
+			if !os.IsNotExist(err) {
+				break
+			}
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -42,6 +54,11 @@ func terminalColors(format, text string) (map[string]string, error) {
 		}
 		if theme, ok := data["colors"].(map[string]any); ok {
 			data = theme
+		}
+		if primary, ok := data["primary"].(map[string]any); ok {
+			for _, key := range []string{"background", "foreground"} {
+				add(key, fmt.Sprint(primary[key]))
+			}
 		}
 		for key, value := range data {
 			if group, ok := value.(map[string]any); ok && (key == "normal" || key == "bright") {

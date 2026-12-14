@@ -33,6 +33,9 @@ export function terminalPanel(target?: string): Panel {
     case "right-click-paste":
     case "focus-follows-mouse":
     case "osc-52-clipboard":
+    case "terminal-url-clicks":
+    case "plain-click":
+    case "middle-click":
       return "interaction";
     case undefined:
     case "default-shell":
