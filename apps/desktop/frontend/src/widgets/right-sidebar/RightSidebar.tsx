@@ -225,6 +225,7 @@ export function RightSidebar({
             {gitWorkspace && <Activity mode={panel === "Explorer" ? "hidden" : "visible"}>
               <div className="rs-git">
                 <SourceControl
+                  key={ws}
                   createReview={connection?.create}
                   createLabel={connection?.createLabel}
                   ws={ws}

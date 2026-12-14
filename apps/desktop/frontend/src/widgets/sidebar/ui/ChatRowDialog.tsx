@@ -1,4 +1,5 @@
 import { msg } from "../../../shared/i18n/use-translate";
+import { chatNameError } from "../../../entities/session/model/chat-name";
 import { useState } from "react";
 import { Button } from "../../../shared/ui/button";
 import { Input } from "../../../shared/ui/input";
@@ -18,8 +19,9 @@ export function ChatRowDialog({ title: initialTitle, dialog, close, save }: {
   const [title, setTitle] = useState(initialTitle);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const validation = dialog === "rename" ? chatNameError(title) : "";
   async function submit() {
-    if (busy) return;
+    if (busy || validation) return;
     setBusy(true);
     setError("");
     try {
@@ -53,14 +55,17 @@ export function ChatRowDialog({ title: initialTitle, dialog, close, save }: {
             <Input
               aria-label={msg("Chat name")}
               autoFocus
-              maxLength={200}
+              aria-invalid={!!validation}
               value={title}
-              onChange={(event) => setTitle(event.target.value)}
+              onChange={(event) => {
+                setError("");
+                setTitle(event.target.value);
+              }}
             />
           ) : (
             <p className="text-sm">{msg("Permanently delete “")}{title}{msg("” and its history?")}</p>
           )}
-          {error && <p role="alert">{error}</p>}
+          {(validation || error) && <p role="alert" className="text-destructive">{validation || error}</p>}
           <DialogFooter>
             <Button
               type="button"
@@ -73,7 +78,7 @@ export function ChatRowDialog({ title: initialTitle, dialog, close, save }: {
             <Button
               type="submit"
               variant={dialog === "delete" ? "destructive" : "default"}
-              disabled={busy || (dialog === "rename" && !title.trim())}
+              disabled={busy || !!validation}
             >
               {dialog === "rename" ? msg("Save") : msg("Delete chat")}
             </Button>

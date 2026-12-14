@@ -87,6 +87,31 @@
   cursor: pointer;
   font-weight: bold;
 }
+.monaco-editor .inline-deleted-margin-view-zone .lightbulb-glyph {
+  right: 16px !important;
+  font-size: var(--text-sm);
+  color: var(--muted-foreground);
+}
+.monaco-editor .inline-deleted-margin-view-zone .lightbulb-glyph:hover {
+  color: var(--foreground);
+}
+.monaco-menu-container .monaco-menu {
+  font-family: var(--app-font-family);
+  font-size: var(--text-xs);
+  border-radius: var(--radius-menu);
+  min-width: 140px;
+  padding: 4px 0;
+  box-shadow: var(--shadow-floating);
+}
+.monaco-menu-container .monaco-menu .monaco-action-bar.vertical .action-menu-item {
+  height: 26px;
+  margin: 0 4px;
+  border-radius: var(--radius-row);
+}
+.monaco-menu-container .monaco-menu .monaco-action-bar.vertical .action-label {
+  font-size: var(--text-xs);
+  padding: 0 8px;
+}
 
 .csv-row {
   display: flex;

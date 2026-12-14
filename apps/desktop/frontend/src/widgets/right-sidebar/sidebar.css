@@ -386,6 +386,12 @@ button.rs-chip:hover {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--card);
+  overflow-wrap: anywhere;
+}
+.rs-banner > *,
+.rs-banner li {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .rs-banner.warn {
   border-color: color-mix(in srgb, var(--status-warning-foreground) 40%, transparent);
@@ -1130,6 +1136,7 @@ button.rs-chip:hover {
   justify-content: center;
   align-items: center;
   height: 23px;
+  padding-inline: 4px;
   overflow: hidden;
   white-space: nowrap;
   font-size: var(--text-2xs);
@@ -1302,8 +1309,10 @@ button.rs-chip:hover {
 }
 .scm-composer textarea {
   display: block;
-  line-height: 15px;
-  max-height: 15vh;
+  min-height: 64px;
+  line-height: 1.4;
+  max-height: min(220px, 32vh);
+  overflow-y: hidden;
   overscroll-behavior: none;
   scrollbar-gutter: auto;
   border-color: var(--workspace-outline);
@@ -1364,4 +1373,129 @@ button.rs-chip:hover {
 }
 @container dock (max-width: 224px) {
   .rs-bar:not(.rs-bar-side) > button[data-panel] svg { display: none; }
+}
+
+.scm-history-menu {
+  display: flex;
+  flex-direction: column;
+  width: min(292px, calc(100vw - 16px));
+  max-height: min(452px, var(--radix-dropdown-menu-content-available-height));
+  overflow: hidden;
+  color: var(--workspace-ink);
+  scrollbar-gutter: auto;
+}
+.scm-history-group {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.scm-history-menu [role^="menuitem"] {
+  flex: none;
+  min-height: 27px;
+  padding-block: 4px;
+  line-height: 16px;
+  border-radius: var(--radius-icon);
+}
+.scm-history-menu [role^="menuitem"]:focus {
+  background: var(--workspace-hover);
+}
+.scm-history-menu [role="menuitemradio"][aria-checked="true"] {
+  color: var(--workspace-accent);
+  background: var(--workspace-active);
+}
+.scm-history-menu [data-slot="dropdown-menu-label"] {
+  padding: 4px 10px 6px;
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  color: var(--workspace-hint);
+}
+.scm-history-menu [data-slot="dropdown-menu-separator"] { flex: none; }
+.scm-history-menu .scm-history-commit {
+  padding-inline: 10px;
+}
+.scm-history-menu .scm-history-commit > :first-child {
+  left: auto;
+  right: 8px;
+}
+.scm-history-menu .scm-history-commit[aria-checked="true"] { padding-right: 28px; }
+.scm-history-list {
+  max-height: 234px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: none;
+  scrollbar-gutter: auto;
+}
+.scm-history-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: var(--text-2xs);
+  line-height: 15px;
+  color: var(--workspace-hint);
+}
+.scm-history-meta time {
+  flex: none;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.scm-compare-picker {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--workspace-ink);
+  background: var(--workspace-side);
+  scrollbar-gutter: auto;
+}
+.scm-compare-picker [data-slot="dialog-title"] {
+  padding: 12px 40px 10px 14px;
+  font-size: var(--text-ui);
+  font-weight: 600;
+}
+.scm-compare-picker [data-slot="dialog-close"] {
+  top: 13px;
+  right: 12px;
+}
+.scm-compare-picker [cmdk-root] {
+  height: auto;
+  min-height: 0;
+}
+.scm-compare-picker [data-cmdk-input-wrapper] {
+  flex: none;
+  margin: 0 10px 8px;
+  height: 29px;
+  border: 1px solid var(--workspace-line);
+  border-radius: var(--radius-control);
+  background: var(--workspace-card);
+}
+.scm-compare-picker [data-cmdk-input-wrapper]:focus-within { border-color: var(--workspace-accent); }
+.scm-compare-picker [cmdk-list] {
+  padding: 4px;
+  max-height: min(280px, 50vh);
+  border-top: 1px solid var(--workspace-line);
+  overscroll-behavior: none;
+  scrollbar-gutter: auto;
+}
+.scm-compare-picker [cmdk-item] {
+  height: 29px;
+  gap: 8px;
+  padding-inline: 10px;
+}
+.scm-compare-picker [cmdk-item][data-selected="true"] { background: var(--workspace-hover); }
+.scm-compare-picker [cmdk-item][data-current] { color: var(--workspace-accent); }
+.scm-compare-picker [role="status"],
+.scm-compare-picker [role="alert"] {
+  padding: 8px 12px;
+  font-size: var(--text-xs);
+}
+.scm-compare-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  border-top: 1px solid var(--workspace-line);
+  color: var(--workspace-hint);
+  font-size: var(--text-2xs);
 }

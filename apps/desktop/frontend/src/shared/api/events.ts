@@ -20,6 +20,7 @@ const EVENT_TYPES: EventType[] = [
   "pty.exited",
   "thread.created",
   "thread.updated",
+  "thread.attention",
   "thread.status",
   "thread.deleted",
   "turn.started",

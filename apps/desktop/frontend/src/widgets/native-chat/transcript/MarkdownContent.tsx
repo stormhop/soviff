@@ -1,12 +1,14 @@
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
+import { ImageItem, ImageLink, MarkdownImage } from "../images/ChatGallery";
 import { ChatLink } from "./ChatLink";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Fragment, isValidElement, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
-import { Icon } from "../../../shared/ui/Icon";
+import { Check, Copy, WrapText } from "lucide-react";
+import { Hint } from "../../../shared/ui/Hint";
 import { normalizeLanguage, useHighlightedLines } from "../../../shared/highlight/client";
 import { renderHighlightTokens } from "../../../shared/highlight/render";
 
@@ -90,7 +92,9 @@ const CodeBlock = memo(function CodeBlock({
   const normalized = normalizeLanguage(language);
   const highlighted = useHighlightedLines(code, normalized);
   const lines = useMemo(() => code.split("\n"), [code]);
-  const label = language.trim() || msg("text");
+  const [wrapped, setWrapped] = useState(false);
+  const wrapLabel = wrapped ? msg("Unwrap code") : msg("Wrap code");
+  const copyLabel = copied ? msg("Copied") : msg("Copy code");
 
   useEffect(() => {
     return () => {
@@ -110,20 +114,34 @@ const CodeBlock = memo(function CodeBlock({
     });
   }
 
-  return (
-    <div data-native-chat-code-block className="group/code relative my-3 min-w-0 max-w-full overflow-hidden rounded-lg border border-chat-code-border bg-chat-code-surface" data-lang={normalized}>
-      <div className="flex h-7.5 items-center justify-between px-3">
-        <span className="truncate font-sans text-xs text-chat-foreground-faint">{label}</span>
-        <button
-          type="button"
-          className="flex size-6 items-center justify-center rounded-md text-chat-foreground-faint hover:bg-accent"
-          aria-label={copied ? msg("Copied") : msg("Copy code")}
-          onClick={onCopy}
-        >
-          <Icon name={copied ? "check" : "copy"} size={12} />
+  const actions = code && (
+    <div data-chat-find-skip="" className="flex shrink-0 items-center gap-0.5">
+      <Hint label={wrapLabel}>
+        <button type="button" className="native-chat-code-action" aria-label={wrapLabel} aria-pressed={wrapped} onClick={() => setWrapped(!wrapped)}>
+          <WrapText className="size-3.5" />
         </button>
-      </div>
-      <pre data-native-chat-code-content className="scrollbar-sleek m-0 max-w-full overflow-x-auto overflow-y-hidden [scrollbar-gutter:auto] px-3 pb-3 font-mono text-chat-code text-chat-code-foreground">
+      </Hint>
+      <Hint label={copyLabel}>
+        <button type="button" className="native-chat-code-action" aria-label={copyLabel} onClick={onCopy}>
+          {copied ? <Check className="size-3.5 text-status-success" /> : <Copy className="size-3.5" />}
+        </button>
+      </Hint>
+    </div>
+  );
+  return (
+    <div dir="ltr" data-native-chat-code-block className="group/code relative my-3 min-w-0 max-w-full overflow-hidden rounded-lg border border-chat-code-border bg-chat-code-surface" data-lang={normalized}>
+      {language && (
+        <div data-chat-find-skip="" className="flex h-7.5 items-center justify-between px-3">
+          <span className="truncate font-sans text-xs text-chat-foreground-faint">{language}</span>
+          {actions}
+        </div>
+      )}
+      <pre
+        data-native-chat-code-content
+        className={`scrollbar-sleek m-0 max-w-full overflow-y-hidden [scrollbar-gutter:auto] font-mono text-chat-code text-chat-code-foreground ${
+          wrapped ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "overflow-x-auto"
+        } ${language ? "px-3.5 pt-0.5 pb-3" : "mr-17 p-3 pr-1.5"}`}
+      >
         <code>
           {lines.map((line, i) => (
             <Fragment key={i}>
@@ -133,6 +151,9 @@ const CodeBlock = memo(function CodeBlock({
           ))}
         </code>
       </pre>
+      {!language && (
+        <div className="native-chat-code-floating absolute right-1.5 top-1.5">{actions}</div>
+      )}
     </div>
   );
 });
@@ -159,9 +180,12 @@ const MARKDOWN_COMPONENTS: Components = {
       </div>
     );
   },
-  a({ href, children }) {
+  a({ href, children, node }) {
     const link = classifyHref(href);
     if (link.kind === "unsafe") return <span>{children}</span>;
+    if (node?.children.length === 1 && node.children[0].type === "element" && node.children[0].tagName === "img") {
+      return <ImageLink.Provider value={{ href: href!, file: link.kind === "file" }}>{children}</ImageLink.Provider>;
+    }
     if (link.kind === "external") {
       if (link.href.startsWith("mailto:")) return <a href={link.href}>{children}</a>;
       return <ChatLink href={link.href}>{children}</ChatLink>;
@@ -185,13 +209,8 @@ const MARKDOWN_COMPONENTS: Components = {
     }
     return <ChatLink href={link.path} file>{children}</ChatLink>;
   },
-  img({src,alt}) {
-    if(typeof src!=="string")return null;
-    const img = <img loading="lazy" src={src} alt={alt || "Image"} className="max-h-85 max-w-full object-contain"/>;
-    const link = classifyHref(src);
-    if (link.kind === "file") return <ChatLink href={src} file>{img}</ChatLink>;
-    if (link.kind === "external") return <ChatLink href={src}>{img}</ChatLink>;
-    return img;
+  img({ src, alt, node }) {
+    return typeof src === "string" ? <MarkdownImage src={src} alt={alt} index={node?.position?.start.offset ?? 0} /> : null;
   },
   input({ type, checked }) {
     if (type !== "checkbox") return null;
@@ -210,9 +229,11 @@ const MARKDOWN_COMPONENTS: Components = {
 export const MarkdownContent = memo(function MarkdownContent({ text, itemId }: { text: string; itemId?: string }) {
   return (
     <div data-chat-link-item={itemId} className="native-chat-markdown space-y-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ul]:list-disc [&_li]:ml-5 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_a]:underline [&_th]:border-b [&_td]:border-b [&_td]:px-2 [&_th]:px-2">
-      <ReactMarkdown urlTransform={(url, key) => (key === "href" || key === "src") && /^file:\/\/\//i.test(url) ? url : defaultUrlTransform(url)} remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
-        {text}
-      </ReactMarkdown>
+      <ImageItem.Provider value={itemId || ""}>
+        <ReactMarkdown urlTransform={(url, key) => (key === "href" || key === "src") && /^file:\/\/\//i.test(url) ? url : defaultUrlTransform(url)} remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
+          {text}
+        </ReactMarkdown>
+      </ImageItem.Provider>
     </div>
   );
 });

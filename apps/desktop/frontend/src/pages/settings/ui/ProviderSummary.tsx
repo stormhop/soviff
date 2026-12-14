@@ -14,9 +14,9 @@ import { useRouterStore } from "../../../shared/router/hash-router";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
 import { UsageMeter } from "../../../widgets/status-bar/UsageMeter";
 import {
+  availableWindows,
   quotaPercent,
   quotaPeriod,
-  shortestFirst,
 } from "../../../widgets/status-bar/usage-format";
 
 export function ProviderSummary({ provider }: { provider: Provider }) {
@@ -37,7 +37,7 @@ export function ProviderSummary({ provider }: { provider: Provider }) {
     (a) => a.id === data.account && a.provider === id,
   );
   const signIn = health.data?.signInRequired ?? data?.signInRequired;
-  const quota = data?.windows?.slice().sort(shortestFirst)[0];
+  const quota = availableWindows(data?.windows ?? null, Date.now())[0];
   const status = disabled
     ? "Disabled"
     : !provider.ready
@@ -83,8 +83,8 @@ export function ProviderSummary({ provider }: { provider: Provider }) {
             usedPercent={quota.usedPercent}
             className="h-1 w-16"
           />
-          {quotaPercent(quota, remaining)}%{" "}
-          {msg(remaining ? "Remaining" : "Used")} ·{" "}
+          {quotaPercent(quota, remaining)}
+          {remaining ? msg("% remaining") : msg("% used")} ·{" "}
           {msg(quotaPeriod(quota, true))}
         </span>
       )}

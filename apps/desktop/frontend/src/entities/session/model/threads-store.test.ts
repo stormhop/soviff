@@ -55,6 +55,29 @@ describe("threads normalized event reducer", () => {
     vi.restoreAllMocks();
   });
 
+  it("holds an explicit unread mark until the active session changes", () => {
+    const { applyEvent, setActiveThreadId } = useThreadsStore.getState();
+    const first = makeThread();
+    const second = makeThread({ id: "t2" });
+    useThreadsStore.setState({ threadsById: { t1: first, t2: second } });
+    setActiveThreadId("t1");
+    const send = (seq: number, action: string, notificationsMuted?: boolean | null) =>
+      applyEvent({ seq, type: "thread.attention", threadId: "t1", time: first.updatedAt, data: { action, notificationsMuted } });
+    send(1, "unread");
+    send(2, "mute", true);
+    expect(useThreadsStore.getState().heldUnreadId).toBe("t1");
+    expect(useThreadsStore.getState().threadsById.t1).toMatchObject({ unread: true, notificationsMuted: true });
+    expect(useThreadsStore.getState().threadsById.t2).toBe(second);
+    setActiveThreadId("t2");
+    expect(useThreadsStore.getState().heldUnreadId).toBe("");
+    send(3, "read");
+    send(4, "unmute", false);
+    send(1, "unread");
+    expect(useThreadsStore.getState().threadsById.t1).toMatchObject({ unread: false, notificationsMuted: false });
+    send(5, "unmute", null);
+    expect(useThreadsStore.getState().threadsById.t1.notificationsMuted).toBeUndefined();
+  });
+
   it("applies sequential events and normalizes threads, turns, items, approvals, queue, and checkpoints", () => {
     let state = createInitialThreadsNormalizedState();
     const thread = makeThread();
@@ -413,4 +436,25 @@ it("reflects queue edits, ordering and delivery to the active turn",()=>{
     next=reduceThreadsEvent(next,{type:"queue.updated",threadId:thread.id,seq:i+2,time:thread.createdAt,data});
     expect(next.queueByThread[thread.id]).toEqual(data);
   });
+});
+
+it("keeps reply targets in each chat draft and restores them from storage", ({ onTestFinished }) => {
+  const values = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  });
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+    useThreadsStore.getState().reset();
+  });
+  const first = useThreadsStore.getState();
+  first.setDraft("/repo/a", "chat-a", { prompt: "", attachment: null, reply: { id: "m1", author: "agent", text: "First" } });
+  first.setDraft("/repo/a", "chat-b", { prompt: "", attachment: null, reply: { id: "m2", author: "user", text: "Second" } });
+  expect(useThreadsStore.getState().getDraft("/repo/a", "chat-a").reply?.id).toBe("m1");
+  expect(useThreadsStore.getState().getDraft("/repo/a", "chat-b").reply?.id).toBe("m2");
+  useThreadsStore.getState().reset();
+  expect(useThreadsStore.getState().getDraft("/repo/a", "chat-a").reply?.author).toBe("agent");
+  expect(useThreadsStore.getState().getDraft("/repo/a", "chat-b").reply?.author).toBe("user");
 });

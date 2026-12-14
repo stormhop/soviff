@@ -26,18 +26,74 @@
   letter-spacing: 0;
 }
 
+[data-native-chat-scroll] {
+  container: native-chat-scroll / inline-size;
+}
+
+@container native-chat-scroll (width >= 512px) {
+  .native-chat-transcript-inset {
+    padding-inline: calc(var(--spacing) * 9);
+  }
+}
+
 [data-native-chat-user-message] {
-  max-width: 87%;
   overflow-wrap: anywhere;
 }
-@media (height <= 740px) {
-  .native-chat-transcript-inset { padding-bottom: 6px; }
+
+.native-chat-appearance :is(.native-chat-markdown, [data-native-chat-message-author="agent"], [data-native-chat-user-message]) {
+  line-height: calc(var(--chat-font-size) * 10 / 7);
 }
-@container (width < 540px) {
-  [data-native-chat-user-message] { max-width: 96%; }
+
+.native-chat-markdown :where(p, ul, ol) {
+  margin-block: calc(var(--spacing) * 2.5);
 }
+
+.native-chat-markdown :where(p, ul, ol):first-child {
+  margin-top: 0;
+}
+
+.native-chat-markdown :where(p, ul, ol):last-child {
+  margin-bottom: 0;
+}
+
+.native-chat-markdown li + li {
+  margin-top: calc(var(--spacing) * 0.75);
+}
+
+[data-native-chat-user-message-folded] {
+  position: relative;
+  max-height: calc(var(--spacing) * 44);
+  overflow: hidden;
+}
+
+[data-native-chat-user-message-folded][data-overflow] {
+  mask-image: linear-gradient(black calc(100% - 1.75rem), transparent);
+}
+
 .native-chat-markdown pre {
   font-size: var(--text-chat-code);
+  line-height: var(--text-chat-code--line-height, 1.5);
+}
+
+.native-chat-code-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(6 * var(--spacing));
+  height: calc(6 * var(--spacing));
+  border-radius: var(--radius-md);
+  color: var(--chat-foreground-faint);
+}
+
+.native-chat-code-action:is(:hover, [aria-pressed="true"]) {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+@media (hover: hover) {
+  [data-native-chat-code-block]:not(:hover):not(:focus-within) .native-chat-code-floating {
+    opacity: 0;
+  }
 }
 
 .native-chat-appearance :is(.font-sans, textarea, [contenteditable="true"]) {
@@ -124,33 +180,64 @@
   align-items: center;
   gap: var(--spacing);
   color: var(--chat-foreground-faint);
-  opacity: 0;
+  width: fit-content;
+  max-width: 100%;
+  transition: opacity 150ms;
+  -webkit-user-select: none;
+  user-select: none;
 }
-[data-native-chat-message-author="agent"] > .native-chat-row-actions.opacity-100 { opacity: 1; }
-.group:hover > .native-chat-row-actions,
-.native-chat-row-actions:focus-within {
-  opacity: 1;
+
+[data-native-chat-message-author="user"] > .native-chat-row-actions {
+  margin-top: calc(var(--spacing) * 0.5);
+  height: calc(var(--spacing) * 6);
 }
+
+[data-native-chat-message-author="agent"] > .native-chat-row-actions {
+  margin-top: calc(var(--spacing) * 2);
+  margin-left: calc(var(--spacing) * -1.25);
+  height: calc(var(--spacing) * 5);
+}
+
 .native-chat-row-actions button {
-  padding: var(--spacing);
-  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: calc(var(--spacing) * 6);
+  height: calc(var(--spacing) * 6);
+  border-radius: var(--radius-md);
+  transition: background-color 150ms, color 150ms;
 }
+
 .native-chat-row-actions button:hover {
   background-color: var(--accent);
+  color: var(--accent-foreground);
 }
+
 .native-chat-row-actions svg {
-  width: 14px;
-  height: 14px;
+  width: calc(var(--spacing) * 3.5);
+  height: calc(var(--spacing) * 3.5);
 }
-@media (min-width: 640px) and (hover: hover) {
-  [data-native-chat-message-author][data-intermediate] .native-chat-row-actions {
-    position: absolute;
-    top: 0;
-    right: 100%;
-    padding-right: 4px;
+
+@media (hover: hover) {
+  [data-native-chat-message-author]:not(:hover):not(:focus-within) > .native-chat-row-actions:not([data-latest]) {
+    opacity: 0;
   }
-  [data-native-chat-message-author][data-intermediate] .native-chat-row-actions > span { display: none; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .native-chat-row-actions, .native-chat-row-actions button {
+    transition: none;
+  }
+}
+
+[data-native-chat-scroll] [data-native-chat-code-content],
+[data-native-chat-scroll] [data-match="true"],
+[data-native-chat-scroll] [data-match="true"] * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 ::highlight(chat-match) {
   background-color: var(--chat-selection-surface);
 }
@@ -194,64 +281,39 @@
 
 .chat-patch {
   min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--workspace-outline);
-  border-radius: var(--radius-menu);
-  background: var(--workspace-side);
-}
-.chat-patch-bar {
-  position: relative;
-  color: var(--workspace-sub);
-  background: var(--workspace-card);
+  margin-block: var(--spacing);
 }
 .chat-patch-bar svg {
   flex: none;
   width: 14px;
   height: 14px;
 }
-.chat-patch-trigger {
-  width: 100%;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  height: 34px;
-  gap: 8px;
-  padding-inline: 11px 15px;
-  font-size: var(--text-xs);
+.chat-patch-trigger:enabled:hover {
+  background: var(--workspace-hover);
 }
-.chat-patch-trigger:enabled:hover { color: var(--workspace-ink); }
 .chat-patch-trigger .diff-stat {
   flex: none;
-  font-size: var(--text-2xs);
-}
-.chat-patch-trigger > span:last-of-type { margin-right: 56px; }
-.chat-patch-actions {
-  position: absolute;
-  right: 40px;
-  inset-block: 0;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  pointer-events: none;
+  font-size: var(--text-xs);
 }
 .chat-patch-actions button {
   display: grid;
   place-items: center;
   width: 24px;
   height: 24px;
-  border-radius: var(--radius-icon);
-  pointer-events: auto;
+  border-radius: var(--radius-md);
 }
 .chat-patch-actions button:hover {
   background: var(--workspace-hover);
   color: var(--workspace-ink);
 }
-.chat-patch-copy { opacity: 0; }
-.chat-patch:is(:hover, :focus-within) .chat-patch-copy { opacity: 1; }
 .chat-patch-body {
-  padding: 7px 0 9px;
-  font-size: var(--text-xs);
+  margin: var(--spacing) 0 0 calc(var(--spacing) * 6);
+  padding-block: var(--spacing);
+  font-size: var(--text-chat-code);
   line-height: 20px;
+  border: 1px solid var(--workspace-outline);
+  border-radius: var(--radius-menu);
+  background: var(--workspace-side);
 }
 .chat-patch-sign {
   flex: none;

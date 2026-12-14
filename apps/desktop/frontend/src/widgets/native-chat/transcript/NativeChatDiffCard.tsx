@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowUpRight, Check, ChevronDown, Copy, FileMinus2, FilePlus2 } from "lucide-react";
+import { ArrowUpRight, Check, ChevronRight, Copy, FileMinus2, FilePen, FilePlus2 } from "lucide-react";
 import { msg } from "../../../shared/i18n/use-translate";
 import { copyText } from "../../../shared/lib/clipboard";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
@@ -11,15 +11,14 @@ import { AnimatedHeight } from "../../../shared/ui/AnimatedHeight";
 import { DiffStat } from "../../../shared/ui/DiffStat";
 import { Hint } from "../../../shared/ui/Hint";
 import { VirtualizedList } from "../../../shared/ui/virtualized-list";
-import { ChangeFileIcon } from "../../right-sidebar/ChangeFileIcon";
 import { editBaseName, editGutterChars, editLineNumber, parseEditDiff, type EditLine } from "./lib/edit-diff";
 import { toolLineVerb, type ToolEntry } from "./lib/tool-run-model";
 
-function VerbIcon({ kind, path }: { kind?: string; path: string }) {
+function VerbIcon({ kind }: { kind?: string }) {
   const className = "size-3.5 shrink-0 text-chat-foreground-faint";
   if (kind === "add") return <FilePlus2 className={className} />;
   if (kind === "delete") return <FileMinus2 className={className} />;
-  return <ChangeFileIcon path={path} />;
+  return <FilePen className={className} />;
 }
 
 function DiffRow({ line, gutter, tokens }: { line: EditLine; gutter: number; tokens?: HighlightLine }) {
@@ -143,7 +142,7 @@ export function NativeChatDiffCard({
   const name = editBaseName(path);
   return (
     <div className="chat-patch" data-native-chat-diff-card={path}>
-      <div className="chat-patch-bar">
+      <div className="chat-patch-bar flex min-w-0 items-center gap-2 text-[var(--workspace-sub)]">
         <Hint label={path}>
           <button
             type="button"
@@ -155,18 +154,19 @@ export function NativeChatDiffCard({
             }}
             aria-expanded={hasBody ? open : undefined}
             disabled={!hasBody}
-            className="chat-patch-trigger"
+            className="chat-patch-trigger flex min-h-6.5 min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm"
           >
-            <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center">
-              <VerbIcon path={path} kind={item.changeKind} />
+            <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
+              <VerbIcon kind={item.changeKind} />
             </span>
-            <span className="sr-only">{toolLineVerb(item)} {path.slice(0, -name.length)}</span>
-            <span className="truncate font-medium">{name}</span>
+            <span className="shrink-0">{toolLineVerb(item)}</span>
+            <span className="sr-only">{path.slice(0, -name.length)}</span>
+            <span className="min-w-0 truncate text-chat-foreground">{name}</span>
             <DiffStat added={item.added || 0} deleted={item.deleted || 0} hideZero />
-            {hasBody && <ChevronDown aria-hidden className={open ? "ml-auto rotate-180" : "ml-auto"} />}
+            {hasBody && <ChevronRight aria-hidden className={open ? "rotate-90" : undefined} />}
           </button>
         </Hint>
-        <div className="chat-patch-actions">
+        <div className="chat-patch-actions ml-auto flex items-center gap-1">
           {hasBody && <CopyDiffButton text={diff} />}
           {openable && (
             <Hint label={openLabel}>

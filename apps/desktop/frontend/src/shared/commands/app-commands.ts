@@ -188,8 +188,6 @@ const APP_COMMANDS: CommandDefinition[] = [
   ...[
     ["terminal", "New Terminal Tab"],
     ["markdown", "New Markdown File"],
-    ["browser", "New Browser Tab"],
-    ["browser-right", "New Browser Tab in Right Split"],
     ["split-down", "Split Chat Down"],
     ["changes", "View All Changes"],
   ].map(([id, title]): CommandDefinition => ({
@@ -331,6 +329,12 @@ export function getCommandShortcut(id: string): string[] | undefined {
   return commandRegistry.get(id)?.shortcut;
 }
 
+function closeOpenMenus() {
+  document.querySelectorAll<HTMLElement>('[role="menu"]').forEach((menu) =>
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: false, cancelable: true })),
+  );
+}
+
 export function handleGlobalCommandKey(event: KeyboardEvent): boolean {
   const ctx = readCommandContext();
   const matched = commandRegistry.matchKeyEvent(event, ctx, osPlatform);
@@ -343,6 +347,7 @@ export function handleGlobalCommandKey(event: KeyboardEvent): boolean {
     return false;
   if (!matched) return false;
   event.preventDefault();
+  closeOpenMenus();
   void matched.run(ctx);
   return true;
 }

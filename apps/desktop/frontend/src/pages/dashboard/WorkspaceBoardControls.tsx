@@ -1,6 +1,7 @@
 import { msg } from "../../shared/i18n/use-translate";
-import { ArrowDown, ArrowUp, Circle, CircleCheck, CircleDot, CirclePause, GitPullRequest, ListFilter, Plus, Settings, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ListFilter, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { statusColors, WorkspaceStatusIcon } from "../../entities/workspace/ui/WorkspaceStatusIcon";
 import type { Project } from "../../entities/workspace/model/generated-workspace";
 import { workspaceStatusLabel, type WorkspaceBoardStatus } from "../../entities/workspace/model/workspace-statuses";
 import {
@@ -13,34 +14,16 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../shared/ui/dropdown-menu";
+import { Button } from "../../shared/ui/button";
 import { Hint } from "../../shared/ui/Hint";
 import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/popover";
 import { SelectField } from "../../shared/ui/select";
 
-const icons = { circle: Circle, dot: CircleDot, progress: CirclePause, review: CircleCheck, done: CircleCheck, pull: GitPullRequest };
-const colors = {
-  neutral: "var(--muted-foreground)",
-  amber: "var(--status-warning)",
-  green: "var(--status-success)",
-  sand: "var(--board-sand)",
-  blue: "var(--agent-working)",
-  violet: "var(--status-merged)",
-  rose: "var(--board-rose)",
-};
 const iconOptions = [
   ["circle", "Circle"], ["dot", "Dot"], ["progress", "Progress"],
   ["review", "Review"], ["done", "Check"], ["pull", "Pull request"],
 ].map(([value, label]) => ({ value, label }));
-const colorOptions = Object.keys(colors).map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) }));
-
-export function statusColor(status: WorkspaceBoardStatus) {
-  return colors[status.color as keyof typeof colors] ?? colors.neutral;
-}
-
-export function WorkspaceStatusIcon({ status }: { status: WorkspaceBoardStatus }) {
-  const Icon = icons[status.icon as keyof typeof icons] ?? CircleDot;
-  return <Icon className="size-3.5 shrink-0" style={{ color: statusColor(status) }} />;
-}
+const colorOptions = Object.keys(statusColors).map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) }));
 
 export type BoardFilters = {
   hiddenProjectIds: string[];
@@ -58,9 +41,9 @@ export function WorkspaceBoardFilter({ projects, filters, set }: {
     <DropdownMenu modal={false}>
       <Hint label={msg("Filter workspaces")}>
         <DropdownMenuTrigger asChild>
-          <button type="button" className="board-icon-button" aria-label={msg("Filter workspaces")}>
-            <ListFilter size={14} />
-          </button>
+          <Button size="icon-toolbar" variant="ghost-muted" aria-label={msg("Filter workspaces")}>
+            <ListFilter />
+          </Button>
         </DropdownMenuTrigger>
       </Hint>
       <DropdownMenuContent align="end" className="w-56">
@@ -120,9 +103,9 @@ export function WorkspaceBoardSettings({ all, save }: {
     <Popover>
       <Hint label={msg("Board settings")}>
         <PopoverTrigger asChild>
-          <button type="button" className="board-icon-button" aria-label={msg("Workspace board settings")}>
-            <Settings size={14} />
-          </button>
+          <Button size="icon-toolbar" variant="ghost-muted" aria-label={msg("Workspace board settings")}>
+            <SlidersHorizontal />
+          </Button>
         </PopoverTrigger>
       </Hint>
       <PopoverContent align="end" sideOffset={8} tone="menu" aria-label={msg("Board settings")} className="w-80">

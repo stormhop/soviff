@@ -303,7 +303,7 @@ export function NativeChatPromptCard({
 
   if (collapsed) {
     return (
-      <div className="native-chat-composer-gutter pt-1.5">
+      <div data-joined-bottom className="native-chat-composer-gutter pt-1.5">
         <div className="mx-auto w-full max-w-(--chat-content-max-width)">
           <button
             type="button"
@@ -381,6 +381,7 @@ export function NativeChatPromptCard({
       role="region"
       aria-label={isQuestion ? msg("Agent question") : isPlan ? msg("Plan review") : msg("Approval request")}
       aria-busy={sending}
+      data-joined-bottom
       className="native-chat-composer-gutter [--composer-atomic-width:calc(var(--spacing)*10)] flex max-h-[55%] min-h-0 shrink-0 flex-col bg-chat-pane pt-1.5"
     >
       <div className="scrollbar-sleek relative mx-auto min-h-0 w-full max-w-(--chat-content-max-width) overflow-y-auto rounded-t-xl">

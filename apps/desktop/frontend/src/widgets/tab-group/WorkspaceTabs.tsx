@@ -1,4 +1,5 @@
 import { msg } from "../../shared/i18n/use-translate";
+import { chatNameError } from "../../entities/session/model/chat-name";
 import type { Provider } from "../../entities/provider/model/types";
 import { openNewWorkspace } from "../../shared/commands/new-workspace";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
@@ -47,10 +48,7 @@ import { resolveTabDropTarget, tabDropId } from "./tab-drop-target";
 import "./tabs.css";
 import { parseFileDiffEntity } from "../diff/file-diff-entity";
 import { NewTabMenu, type NewChatOptions } from "../tab-bar/NewTabMenu";
-import { openBrowserTab } from "../browser-pane/navigation";
 const TerminalPane = lazy(() => import("../terminal-pane/TerminalPane"));
-
-const BrowserPane = lazy(() => import("../browser-pane/BrowserPane"));
 const Editor = lazy(() => import("../editor/Editor"));
 const CombinedDiff = lazy(() => import("../diff/CombinedDiff"));
 const FileDiff = lazy(() => import("../diff/FileDiff"));
@@ -350,15 +348,19 @@ export function WorkspaceTabs({
     );
     if (tabPreferences().confirmTerminal && closingTerminals.length) {
       try {
-        const states = await api<{ id: string; exited: boolean }[]>(
-          "pty/list",
-          { workspaceId: ws },
-        );
+        const states = await api<
+          { id: string; exited: boolean; hasForegroundChild?: boolean }[]
+        >("pty/list", { workspaceId: ws });
         if (
           closingTerminals.some(
             (t) =>
               isTerminalRunning?.(t.entityId) ??
-              states.some((s) => s.id === t.entityId && !s.exited),
+              states.some(
+                (s) =>
+                  s.id === t.entityId &&
+                  !s.exited &&
+                  s.hasForegroundChild !== false,
+              ),
           ) &&
           !(await confirmAction({ title: msg("Close running terminals?"), description: msg("Running processes will be stopped."), confirmLabel: msg("Close"), destructive: true }))
         )
@@ -462,7 +464,7 @@ export function WorkspaceTabs({
               tab: {
                 ...t,
                 id: crypto.randomUUID(),
-                entityId: ["browser", "terminal"].includes(t.contentType)
+                entityId: t.contentType === "terminal"
                   ? crypto.randomUUID()
                   : t.entityId,
                 isPreview: false,
@@ -514,8 +516,9 @@ export function WorkspaceTabs({
           const label = value ?? null;
           if (t.contentType === "agent-session") {
             const trimmed = label?.trim() ?? "";
-            if (!trimmed) {
-              toast(msg("A chat name can't be empty"));
+            const error = chatNameError(trimmed);
+            if (error) {
+              toast(error);
               break;
             }
             const existing =
@@ -597,27 +600,16 @@ export function WorkspaceTabs({
         g = layout.groups.find((g) => g.id === layout.activeGroupId)!,
         t = layout.tabs.find((t) => t.id === g.activeTabId);
       if (op === "new-chat") void chat(g.id);
-      else if (op === "terminal" || op === "browser")
+      else if (op === "terminal")
         open(
           g.id,
           op,
           crypto.randomUUID(),
-          op === "terminal" ? "Terminal" : "Browser",
+          "Terminal",
         );
       else if (op === "markdown") newMarkdown(g.id);
       else if (op === "changes") open(g.id, "diff", "diff:working", "Working changes");
-      else if (op === "browser-right") {
-        const next = crypto.randomUUID();
-        if (layout.groups.length < 6) {
-          dispatch({
-            type: "split",
-            direction: "horizontal",
-            group: g.id,
-            newGroup: next,
-          });
-          open(next, "browser", crypto.randomUUID(), "Browser");
-        }
-      } else if (op === "split-down") action(g.id, "vertical", t);
+      else if (op === "split-down") action(g.id, "vertical", t);
       else if (op === "create") {
         if (!t && layout.groups.length === 1) setActionsGroup(g.id);
         setMenu(g.id);
@@ -792,11 +784,6 @@ export function WorkspaceTabs({
                   void agentTerminal(group, agent, options)
                 }
                 newTerminal={terminal}
-                newBrowser={(url) =>
-                  url
-                    ? void openBrowserTab(ws, url)
-                    : open(group, "browser", crypto.randomUUID(), "Browser")
-                }
                 newMarkdown={() => newMarkdown(group)}
                 openMarkdown={() => setPicker(group)}
                 openFile={(file) => open(group, "editor", file, file.split("/").pop() || file)}
@@ -840,25 +827,19 @@ export function WorkspaceTabs({
                 >
                   {tabs.map((tab) => {
                     const selected = tab.id === g.activeTabId;
-                    if (
-                      !selected &&
-                      (tab.contentType === "terminal" ||
-                        tab.contentType === "browser")
-                    )
-                      return null;
                     const Icon = tabIcons[tab.contentType];
                     return (
                       <Activity
                         key={tab.id}
                         mode={selected ? "visible" : "hidden"}
                       >
-                        {tab.contentType === "browser" ? (
+                        {tab.contentType === "terminal" ? (
                           <Suspense fallback={null}>
-                            <BrowserPane tab={tab} />
-                          </Suspense>
-                        ) : tab.contentType === "terminal" ? (
-                          <Suspense fallback={null}>
-                            <TerminalPane tab={tab} focused={focused} />
+                            <TerminalPane
+                              tab={tab}
+                              focused={focused && selected}
+                              visible={selected}
+                            />
                           </Suspense>
                         ) : tab.contentType === "agent-session" ? (
                           renderChat(tab.entityId, focused && selected, {
@@ -920,13 +901,6 @@ export function WorkspaceTabs({
                       run={(op) => {
                         if (op === "create") setMenu(group);
                         if (op === "terminal") terminal();
-                        if (op === "browser")
-                          open(
-                            group,
-                            "browser",
-                            crypto.randomUUID(),
-                            "Browser",
-                          );
                         if (op === "markdown") newMarkdown(group);
                         if (op === "quick-open")
                           toggleNavigationPalette("quick");

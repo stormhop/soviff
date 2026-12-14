@@ -1,4 +1,5 @@
-import { ChevronDown, Folder, Search, X } from "lucide-react";
+import { ChevronDown, Folder } from "lucide-react";
+import { RailPageSearchInput } from "./RailPage";
 import { useFindInput } from "../../shared/ui/use-find-input";
 import { msg } from "../../shared/i18n/use-translate";
 import {
@@ -98,36 +99,25 @@ export function SessionSearch({
 }) {
   const ref = useFindInput();
   return (
-    <label className="agents-search">
-      <Search size={14} />
-      <input
-        ref={ref}
-        type="search"
-        aria-label={msg("Search sessions")}
-        placeholder={msg("Search sessions")}
-        value={input}
-        onChange={(event) => onInput(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing) return;
-          if (["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) {
-            event.preventDefault();
-            onNavigate(event.key);
-          }
-          if (event.key === "Escape") {
-            event.stopPropagation();
-            onInput("");
-          }
-        }}
-      />
-      {input && (
-        <button
-          aria-label={msg("Clear session search")}
-          onClick={() => onInput("")}
-        >
-          <X size={12} />
-        </button>
-      )}
-      {!input && <kbd>⌘F</kbd>}
-    </label>
+    <RailPageSearchInput
+      inputRef={ref}
+      value={input}
+      onChange={onInput}
+      onClear={() => onInput("")}
+      clearLabel={msg("Clear session search")}
+      placeholder={msg("Search sessions")}
+      ariaLabel={msg("Search sessions")}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
+        if (["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) {
+          event.preventDefault();
+          onNavigate(event.key);
+        }
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          onInput("");
+        }
+      }}
+    />
   );
 }

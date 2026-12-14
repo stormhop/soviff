@@ -2,6 +2,7 @@ import { currentLanguage } from "../../shared/i18n/language";
 import { msg as translate, t } from "../../shared/i18n/use-translate";
 import { RefreshButton, RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { useFileIntent } from "./useFileIntent";
+import { confirmAction } from "../../shared/ui/confirm-dialog";
 import { Button } from "../../shared/ui/button";
 import { HoverCard, HoverCardTrigger, HoverCardContent } from "../../shared/ui/hover-card";
 import { FileListing } from "./FileListing";
@@ -10,7 +11,7 @@ import { ChangedFileMenu } from "./ChangedFileMenu";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { osPlatform } from "../../app/platform";
 import { useTabsStore } from "../../entities/workspace-layout/model/tabs-store";
 import { Popover, PopoverTrigger, PopoverContent } from "../../shared/ui/popover";
@@ -21,7 +22,7 @@ import { ChangeFileIcon } from "./ChangeFileIcon";
 import { ReviewNotesShelf, type WorkspaceNote } from "./ReviewNotesShelf";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { updateProject, updateWorkspace } from "../../shared/api/workspaces";
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from "../../shared/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "../../shared/ui/dialog";
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from "../../shared/ui/command";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -34,6 +35,7 @@ import {
   ExternalLink,
   File,
   GitCompareArrows,
+  Globe,
   GitGraph,
   GitBranch,
   Trash2,
@@ -80,6 +82,8 @@ import { Hint } from "../../shared/ui/Hint";
 import { openSidebarTab } from "./tabs";
 import { fileDiffEntity } from "../diff/file-diff-entity";
 
+const BASE_PAGE_SIZE = 50;
+
 function ViewAllChanges({ onClick }: { onClick: () => void }) {
   const label = translate("View all");
   return (
@@ -93,6 +97,81 @@ function ViewAllChanges({ onClick }: { onClick: () => void }) {
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error:\s*/, "");
+
+function syncTextareaHeight(el: HTMLTextAreaElement) {
+  const previousScrollTop = el.scrollTop;
+  el.style.height = "0px";
+  const scrollHeight = el.scrollHeight;
+  if (scrollHeight <= 0) {
+    el.style.height = "";
+    el.style.overflowY = "";
+    return;
+  }
+  const style = getComputedStyle(el);
+  const borderY =
+    style.boxSizing === "border-box"
+      ? (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0)
+      : 0;
+  const maxHeight = parseFloat(style.maxHeight);
+  const contentHeight = scrollHeight + borderY;
+  const hasMax = Number.isFinite(maxHeight) && maxHeight > 0;
+  const nextHeight = hasMax ? Math.min(contentHeight, maxHeight) : contentHeight;
+  const overflows = hasMax && contentHeight > maxHeight + 1;
+  el.style.height = `${Math.ceil(nextHeight)}px`;
+  el.style.overflowY = overflows ? "auto" : "hidden";
+  if (overflows) el.scrollTop = previousScrollTop;
+}
+
+function CommitMessageTextarea({
+  value,
+  placeholder,
+  ariaLabel,
+  onChange,
+}: {
+  value: string;
+  placeholder: string;
+  ariaLabel: string;
+  onChange: (value: string) => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  useLayoutEffect(() => {
+    if (ref.current) syncTextareaHeight(ref.current);
+  }, [value]);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let lastWidth = el.clientWidth;
+    const onResize = () => syncTextareaHeight(el);
+    window.addEventListener("resize", onResize);
+    if (typeof ResizeObserver === "undefined") {
+      return () => window.removeEventListener("resize", onResize);
+    }
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === lastWidth) return;
+      lastWidth = el.clientWidth;
+      syncTextareaHeight(el);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
+
+  return (
+    <textarea
+      ref={ref}
+      className="w-full resize-none appearance-none rounded-md border border-input bg-card px-2 py-1.5 pr-8 text-xs text-foreground shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring"
+      placeholder={placeholder}
+      aria-label={ariaLabel}
+      rows={3}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}
 
 type ScmError = {
   summary: string;
@@ -150,12 +229,18 @@ function toScmError(e: unknown): ScmError {
 }
 
 export function primaryAction(
-  s: Pick<GitState, "staged" | "unstaged" | "upstreamBranch" | "ahead" | "behind">,
+  s: Pick<GitState, "staged" | "unstaged" | "upstreamBranch" | "ahead" | "behind" | "trackingRemotes" | "upstreamGone"> &
+    Partial<Pick<GitState, "upstreamRemote" | "preferredRemote">>,
 ) {
   if (s.staged?.length) return "Commit";
   if (s.unstaged?.length) return "Stage Files";
+  if (s.trackingRemotes?.length) return "Track Branch";
   if (!s.upstreamBranch) return "Publish Branch";
-  if (s.behind) return s.ahead ? "Sync" : "Pull";
+  if (s.upstreamGone) return "Fetch";
+  if (s.behind) {
+    const separatePush = s.preferredRemote && s.preferredRemote !== s.upstreamRemote;
+    return s.ahead && !separatePush && s.upstreamRemote !== "." ? "Sync" : "Pull";
+  }
   return "Push";
 }
 
@@ -189,6 +274,8 @@ export function SourceControl({
   const detailed = detailMode === "expanded";
   const [basePicker, setBasePicker] = useState(false);
   const [baseQuery, setBaseQuery] = useState("");
+  const [baseLimit, setBaseLimit] = useState(BASE_PAGE_SIZE);
+  const baseList = useRef<HTMLDivElement>(null);
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const activeTab = useTabsStore((store) => {
     const group = store.groupsByWorktree[ws]?.find((group) => group.id === store.activeGroupIdByWorktree[ws]);
@@ -218,6 +305,7 @@ export function SourceControl({
   const errorRef = useRef<HTMLDivElement>(null);
   const [msg, setMsg] = usePanelMemory<string>("draft", ws, "");
   const draftRevision = useRef(0);
+  const [actionsOpen, setActionsOpen] = useState(false);
   const [busy, setBusy] = useState(""),
     [error, setError] = useState<ScmError | null>(null),
     [identityPending, setIdentityPending] = useState<
@@ -232,7 +320,12 @@ export function SourceControl({
       path?: string;
       hash?: string;
       operation?: string;
-      snapshot?: ReturnType<typeof expected>;
+      snapshot?: ReturnType<typeof expected> & {
+        remote?: string;
+        remoteURL?: string;
+        destination?: string;
+        expectedRemoteURLs?: string[];
+      };
       discards?: string[];
       untracked?: boolean;
     } | null>(null);
@@ -265,9 +358,18 @@ export function SourceControl({
   const primaryBase = choices.data?.primary || "HEAD";
   const worktreeBase = workspace?.comparisonBaseRef ?? workspaceBase;
   const pinnedBase = worktreeBase || project?.comparisonBaseRef;
-  const upstreamBase = s?.upstreamRemote && s.upstreamBranch ? s.upstreamRemote + "/" + s.upstreamBranch : "";
+  const upstreamBase = s?.upstreamRemote && s.upstreamBranch
+    ? s.upstreamRemote === "." ? s.upstreamBranch : s.upstreamRemote + "/" + s.upstreamBranch
+    : "";
   const base = pinnedBase || (prefs.sourceControlCompareAgainstUpstream && upstreamBase) || primaryBase;
-  const baseSearch = baseQuery.trim().toLowerCase();
+  const baseOptions = useMemo(() => {
+    if (!basePicker || !choices.data) return [];
+    const query = baseQuery.trim().toLowerCase();
+    const refs = choices.data.refs.filter((ref) => ref.toLowerCase().includes(query));
+    const current = refs.indexOf(base);
+    if (current > 0) refs.unshift(...refs.splice(current, 1));
+    return refs;
+  }, [basePicker, choices.data, base, baseQuery]);
   const showStats = detailed && !operation.data;
   const stats = useQuery({
     queryKey: ["scm", ws, "stats", base, s?.head, s?.indexTree, showStats ? s?.unstaged : undefined],
@@ -349,13 +451,23 @@ export function SourceControl({
       <div aria-busy="true" aria-label={translate("Source Control")} />
     );
   const state = s;
+  const hiddenStaged = stagedChanges.length - filtered.staged.length;
+  const stagedSummary = translate("Staged: {{total}} · Hidden by filter: {{hidden}}", {
+    total: stagedChanges.length,
+    hidden: hiddenStaged,
+  });
   const expected = (g: GitState = state) => ({
     expectedHead: g.head,
     expectedBranch: g.branch,
     expectedIndex: g.indexTree,
   });
+  function filterBases(query: string) {
+    if (baseList.current) baseList.current.scrollTop = 0;
+    setBaseQuery(query);
+    setBaseLimit(BASE_PAGE_SIZE);
+  }
   function openBasePicker() {
-    setBaseQuery("");
+    filterBases("");
     setBasePicker(true);
     void choices.refetch();
   }
@@ -373,17 +485,34 @@ export function SourceControl({
       setBasePicker(false);
     });
   }
-  const remote = state.preferredRemote || state.upstreamRemote || state.remotes[0];
+  const remote = state.preferredRemote || state.upstreamRemote || (state.remotes.length === 1 ? state.remotes[0] : "");
+  const trackingRemotes = state.trackingRemotes ?? [];
+  const canPush = !!state.branch && !!state.remoteURLs[remote]?.length;
+  const canPull = !!state.branch && !!state.head && !!state.upstreamBranch && !state.upstreamGone;
+  const canSync = canPull && canPush && remote === state.upstreamRemote;
+  const trackLabel = (name: string) =>
+    translate("Track {{ref}}", { ref: name + "/" + state.branch });
+  const publishLabel = (name: string) => {
+    const branch = (name === state.upstreamRemote && state.upstreamBranch) || state.branch;
+    return translate("Publish to {{ref}}", { ref: name + "/" + branch });
+  };
   const comparisonRemote = state.remotes
     .filter((remote) => base.startsWith(remote + "/"))
     .sort((a, b) => b.length - a.length)[0];
   const primary = primaryAction(state);
+  const primaryLabel = primary === "Track Branch"
+    ? trackingRemotes.length === 1 ? trackLabel(trackingRemotes[0]) : translate("Choose upstream")
+    : primary === "Publish Branch" && !remote && state.remotes.length
+      ? translate("Choose a remote")
+      : translate(primary);
   const PrimaryIcon = {
     "Stage Files": Plus,
     Commit: Check,
     Sync: ArrowDownUp,
     Push: ArrowUp,
     "Publish Branch": CloudUpload,
+    "Track Branch": GitBranch,
+    Fetch: ArrowDownUp,
     Pull: null,
   }[primary];
   const rebasing = operation.data === "rebase";
@@ -397,7 +526,8 @@ export function SourceControl({
   }
   function optimisticPush(g: GitState, pushedRemote = remote, pushedDestination = g.upstreamBranch || g.branch) {
     client.setQueryData<GitState>(queryKeys.gitState(repo), (prev) => {
-      if (!prev || prev.head !== state.head) return prev;
+      if (!prev || prev.head !== state.head || prev.branch !== state.branch) return prev;
+      if (prev.upstreamRemote && prev.upstreamRemote !== pushedRemote) return prev;
       return {
         ...prev,
         head: g.head,
@@ -405,6 +535,8 @@ export function SourceControl({
         ahead: 0,
         behind: prev.behind ?? 0,
         rewriteLease: undefined,
+        trackingRemotes: undefined,
+        upstreamGone: false,
         upstreamRemote: prev.upstreamRemote || pushedRemote || "",
         upstreamBranch: prev.upstreamBranch || pushedDestination || "",
       };
@@ -433,16 +565,23 @@ export function SourceControl({
       }
     }
   }
-  const push = (g: GitState) =>
+  const push = (g: GitState, target = remote) =>
     post("push", {
       ...expected(g),
-      remote,
-      destination: g.upstreamBranch || g.branch,
-      expectedRemoteURLs: g.remoteURLs[remote],
+      remote: target,
+      destination: (target === g.upstreamRemote && g.upstreamBranch) || g.branch,
+      expectedRemoteURLs: g.remoteURLs[target],
     });
+  const upstreamTarget = {
+    remote: state.upstreamRemote,
+    destination: state.upstreamBranch,
+    remoteURL: state.fetchURLs?.[state.upstreamRemote],
+    expectedRemoteURLs: state.remoteURLs[state.upstreamRemote],
+  };
   async function commit(
     kind: "Commit" | "Amend" | "Commit & Push" | "Commit & Sync",
     identity?: { authorName: string; authorEmail: string },
+    snapshot = expected(),
   ) {
     if (!msg.trim() && kind !== "Amend") {
       fail(translate("Enter a commit message"));
@@ -453,9 +592,14 @@ export function SourceControl({
       return;
     }
     const submittedRevision = draftRevision.current;
+    if (hiddenStaged && !(await confirmAction({
+      title: translate("Include hidden staged files?"),
+      description: stagedSummary + "\n" + translate("The commit will include all staged files."),
+      confirmLabel: translate(kind),
+    }))) return;
     const pushingAfter =
       kind === "Commit & Push" ||
-      (kind === "Commit" && prefs.pushAfter && state.remotes.length > 0 && Boolean(state.branch));
+      (kind === "Commit" && prefs.pushAfter && canPush);
     await run(
       kind,
       async () => {
@@ -464,7 +608,7 @@ export function SourceControl({
           const committed = await post<{ message?: string; head?: string }>(
             kind === "Amend" ? "amend" : "commit",
             {
-              ...expected(),
+              ...snapshot,
               message: msg,
               ...(identity ? { authorName: identity.authorName, authorEmail: identity.authorEmail } : {}),
             },
@@ -482,12 +626,10 @@ export function SourceControl({
         }
         try {
           if (kind === "Commit & Sync") {
-            const fresh = await post<GitState>("state");
             await post("sync", {
-              ...expected(fresh),
-              remote: fresh.upstreamRemote,
-              destination: fresh.upstreamBranch,
-              expectedRemoteURLs: fresh.remoteURLs[fresh.upstreamRemote],
+              ...expected(),
+              expectedHead: committedHead,
+              ...upstreamTarget,
             });
           } else if (pushingAfter) {
             const nextState = committedHead ? { ...state, head: committedHead } : await post<GitState>("state");
@@ -517,9 +659,11 @@ export function SourceControl({
     });
   }
   async function prepareDiscard(files: GitFile[]) {
+    const targets = files.filter((file) => !file.submodule);
+    if (!targets.length) return;
     await run("Review discard", async () => {
-      const discards = files.map((file) => file.path);
-      const untracked = files.length > 0 && files.every((file) => file.status === "?");
+      const discards = targets.map((file) => file.path);
+      const untracked = targets.length > 0 && targets.every((file) => file.status === "?");
       const snapshot = expected();
       const hash = await post<string>("discard-selection", {
         ...snapshot,
@@ -536,7 +680,7 @@ export function SourceControl({
       case "Commit & Sync":
         return commit(a);
       case "Amend":
-        return ask({ action: "Amend" });
+        return ask({ action: "Amend", snapshot: expected() });
       case "Unstage all":
         return run(a, () => post("unstage-all", expected()));
       case "Stage Files":
@@ -557,28 +701,51 @@ export function SourceControl({
           ask({ action: "Discard", path, hash: preview.hash, snapshot: expected(), untracked });
         });
       case "Fetch":
-        return run(a, () => post("fetch"));
+        return run(a, () => post("fetch", path ? { remote: path } : {}));
       case "Rebase":
-        return ask({ action: a, path: base, hash: state.head });
+        return ask({
+          action: a,
+          path: base,
+          snapshot: {
+            ...expected(),
+            remote: comparisonRemote,
+            remoteURL: comparisonRemote && state.fetchURLs?.[comparisonRemote],
+          },
+        });
       case "Pull":
       case "Fast-forward":
       case "Sync":
         return run(a, () =>
           post(a.toLowerCase(), {
             ...expected(),
-            remote: state.upstreamRemote,
-            destination: state.upstreamBranch,
-            expectedRemoteURLs: state.remoteURLs[state.upstreamRemote],
+            ...upstreamTarget,
           }),
         );
       case "Force push with lease":
-        return ask({ action: a });
+        return ask({
+          action: a,
+          hash: state.rewriteLease,
+          snapshot: { ...expected(), ...upstreamTarget },
+        });
+      case "Track Branch": {
+        const target = path || (trackingRemotes.length === 1 ? trackingRemotes[0] : "");
+        if (!target) return setActionsOpen(true);
+        return run(a, () => post("track", {
+          ...expected(),
+          remote: target,
+          remoteURL: state.fetchURLs?.[target],
+          destination: state.branch,
+        }));
+      }
       case "Push":
-      case "Publish Branch":
+      case "Publish Branch": {
+        const target = path || remote;
+        if (!target) return setActionsOpen(true);
         return run(a, async () => {
-          await push(state);
-          optimisticPush(state);
+          await push(state, target);
+          optimisticPush(state, target);
         }, "push");
+      }
       case "Abort":
         return ask({ action: "Abort", operation: operation.data });
       case "Continue":
@@ -630,34 +797,18 @@ export function SourceControl({
       await run(action, () =>
         post("conflict-deletion", { ...confirm.snapshot, action: "resolve", path, hash }),
       );
-    if (action === "Amend") await commit("Amend");
-    if (action === "Rebase" && path && hash)
-      await run(action, () =>
-        post("rebase", {
-          ...expected(),
-          expectedHead: hash,
-          base: path,
-          remote: comparisonRemote,
-        }),
-      );
+    if (action === "Amend") await commit("Amend", undefined, confirm.snapshot);
+    if (action === "Rebase" && path && confirm.snapshot)
+      await run(action, () => post("rebase", { ...confirm.snapshot, base: path }));
     if (action === "Abort") ask({ ...confirm, action: "Confirm abort" });
     if (action === "Confirm abort")
       await run("Abort", () => post("operation/abort", { action: confirm.operation }));
-    if (action === "Force push with lease")
-      await run(action, async () => {
-        await post("force-with-lease", {
-          ...expected(),
-          hash: state.rewriteLease,
-          remote: state.upstreamRemote,
-          destination: state.upstreamBranch,
-          expectedRemoteURLs: state.remoteURLs[state.upstreamRemote],
-        });
-        optimisticPush(state, state.upstreamRemote, state.upstreamBranch);
-      }, "push");
+    if (action === "Force push with lease" && hash && confirm.snapshot)
+      await run(action, () => post("force-with-lease", { ...confirm.snapshot, hash }));
   }
   async function checkout(name: string, create: boolean) {
     await run(create ? "Create branch" : "Checkout", () =>
-      post("checkout", { branchName: name, action: create ? "create" : "switch" }),
+      post("checkout", { ...expected(), branchName: name, action: create ? "create" : "switch" }),
     );
     pick(false);
     branchName("");
@@ -677,16 +828,24 @@ export function SourceControl({
       if (conflicts.length) return translate("Resolve conflicts before committing");
       if (!msg.trim()) return translate("Enter a commit message");
     }
+    if (primary === "Fetch" && !state.fetchURLs?.[state.upstreamRemote])
+      return translate("Choose a configured Git remote");
+    if (primary === "Track Branch" && trackingRemotes.length === 1 && !state.fetchURLs?.[trackingRemotes[0]])
+      return translate("Choose a configured Git remote");
     if (primary === "Publish Branch") {
       if (!state.remotes.length) return translate("Add a Git remote before publishing");
       if (!state.branch) return translate("Check out a branch before publishing");
       if (!state.head) return translate("Create a commit before publishing");
+      if (remote && !canPush) return translate("Choose a configured Git remote");
     }
     if (primary === "Push") {
+      if (remote === ".") return translate("This branch tracks a local branch");
       if (!state.remotes.length) return translate("Add a Git remote before pushing");
       if (!state.branch) return translate("Check out a branch before pushing");
       if (!state.head) return translate("Create a commit before pushing");
-      if (!state.ahead && !state.rewriteLease) return translate("No local commits to push");
+      if (!canPush) return translate("Choose a configured Git remote");
+      if (remote === state.upstreamRemote && state.ahead === 0 && !state.rewriteLease)
+        return translate("No local commits to push");
     }
     if (primary === "Pull" || primary === "Sync") {
       if (!state.branch) return translate("Check out a branch before pulling");
@@ -822,7 +981,7 @@ export function SourceControl({
           </button>
           {conflict && (
             <span className="rs-dir">
-              {
+              {translate(
                 (
                   {
                     UU: "both modified",
@@ -833,12 +992,18 @@ export function SourceControl({
                     AU: "added by us",
                     UA: "added by them",
                   } as Record<string, string>
-                )[conflict.kind]
-              }
+                )[conflict.kind] ?? "",
+              )}
             </span>
           )}
           {noteCount && (
-            <span className="scm-note-count" aria-label={noteCount + translate(" review notes")}>
+            <span
+              className="scm-note-count"
+              aria-label={t("{{count}} review notes", "{{count}} review notes", {
+                count: noteCount,
+                defaultValue_one: "{{count}} review note",
+              })}
+            >
               <MessageSquare />
               {noteCount}
             </span>
@@ -1046,6 +1211,10 @@ export function SourceControl({
         if (
           scope.kind !== "commit" &&
           !operation.data &&
+          !confirm &&
+          !basePicker &&
+          !identityPending &&
+          !(e.target instanceof HTMLInputElement) &&
           primary === "Commit" &&
           !disabledPrimary &&
           (e.metaKey || e.ctrlKey) &&
@@ -1181,14 +1350,26 @@ export function SourceControl({
               )
             )}
             {!!history.data?.ahead && (
-              <Hint label={history.data.ahead + translate(" commits ahead of ") + base}>
+              <Hint
+                label={t("{{count}} commits ahead of {{base}}", "{{count}} commits ahead of {{base}}", {
+                  count: history.data.ahead,
+                  defaultValue_one: "{{count}} commit ahead of {{base}}",
+                  base,
+                })}
+              >
                 <span tabIndex={0} aria-label={translate("Ahead of ") + base}>
                   ↑{history.data.ahead}
                 </span>
               </Hint>
             )}
             {!!history.data?.behind && (
-              <Hint label={history.data.behind + translate(" commits behind ") + base}>
+              <Hint
+                label={t("{{count}} commits behind {{base}}", "{{count}} commits behind {{base}}", {
+                  count: history.data.behind,
+                  defaultValue_one: "{{count}} commit behind {{base}}",
+                  base,
+                })}
+              >
                 <span tabIndex={0} aria-label={translate("Behind ") + base}>
                   ↓{history.data.behind}
                 </span>
@@ -1207,7 +1388,7 @@ export function SourceControl({
                   {Object.entries(breakdown).map(([k, v]) => (
                     <div key={k} className="rs-line">
                       <span className="grow">
-                        {k} · {share(k)}%
+                        {translate(k)} · {share(k)}%
                       </span>
                       <span className="rs-num">
                         <span className="add">+{v.added}</span> <span className="del">−{v.deleted}</span>
@@ -1236,13 +1417,26 @@ export function SourceControl({
         {!showComposer && !filterQuery && (
           <div className="px-4 py-6">
             <div className="text-sm font-medium">{translate("No changes")}</div>
-            <div className="mt-1 text-xs text-muted-foreground">{translate("Nothing ahead of ")}{base.replace(/^origin\//, "")}
+            <div className="mt-1 text-xs text-muted-foreground">
+              {state.upstreamGone
+                ? translate("{{ref}} is missing locally. Fetch to check the remote.", { ref: upstreamBase })
+                : trackingRemotes.length
+                  ? translate("This branch has no upstream. Tracking fetches the branch without pushing or merging.")
+                  : state.behind && upstreamBase
+                    ? t("{{count}} commits behind {{base}}", "{{count}} commits behind {{base}}", {
+                        count: state.behind, base: upstreamBase, defaultValue_one: "{{count}} commit behind {{base}}",
+                      })
+                    : translate("Nothing ahead of ") + base.replace(/^origin\//, "")}
             </div>
           </div>
         )}
         {operation.data && (
           <div className="rs-banner warn" role="status">
-            <b>{operation.data.charAt(0).toUpperCase() + operation.data.slice(1)}{translate(" in progress")}</b>
+            <b>
+              {translate("{{operation}} in progress", {
+                operation: translate(operation.data.charAt(0).toUpperCase() + operation.data.slice(1)),
+              })}
+            </b>
             <div className="rs-line">
               {(rebasing && state.remotes.length
                 ? ["Resolve", "Continue", "Abort", "Fetch"]
@@ -1268,9 +1462,15 @@ export function SourceControl({
                 : confirm.action === "Discard"
                   ? confirm.untracked
                     ? confirm.discards && confirm.discards.length > 1
-                      ? translate("Delete ") + fileCount(confirm.discards.length) + "?"
+                      ? t("Delete {{count}} files?", "Delete {{count}} files?", {
+                          count: confirm.discards.length,
+                          defaultValue_one: "Delete {{count}} file?",
+                        })
                       : translate("Delete untracked file?")
-                    : translate("Discard changes in ") + fileCount(confirm.discards?.length ?? 1) + "?"
+                    : t("Discard changes in {{count}} files?", "Discard changes in {{count}} files?", {
+                        count: confirm.discards?.length ?? 1,
+                        defaultValue_one: "Discard changes in {{count}} file?",
+                      })
                   : confirm.action === "Keep deletion"
                     ? translate("Delete the working file and resolve this conflict?")
                     : confirm.action === "Amend"
@@ -1278,8 +1478,12 @@ export function SourceControl({
                       : confirm.action === "Force push with lease"
                         ? translate("Replace the remote branch with the rewritten history?")
                         : confirm.action === "Confirm abort"
-                          ? translate("Abort and discard the ") + (confirm.operation || translate("operation")) + translate(" progress?")
-                          : translate("Abort this ") + (confirm.operation || translate("operation")) + "?"}
+                          ? translate("Abort and discard the {{operation}} progress?", {
+                              operation: translate(confirm.operation || "operation"),
+                            })
+                          : translate("Abort this {{operation}}?", {
+                              operation: translate(confirm.operation || "operation"),
+                            })}
             </b>
             {confirm.path && confirm.action !== "Rebase" && <span className="rs-dim">{confirm.path}</span>}
             {confirm.discards && (
@@ -1378,12 +1582,12 @@ export function SourceControl({
                 )}
                 {error.pushRejected && (
                   <>
-                    {state.upstreamBranch && (
+                    {canPull && (
                       <>
                         <button type="button" className="rs-btn" disabled={!!busy} onClick={() => void act("Pull")}>
                           {translate("Pull")}
                         </button>
-                        <button type="button" className="rs-btn" disabled={!!busy} onClick={() => void act("Sync")}>
+                        <button type="button" className="rs-btn" disabled={!!busy || !canSync} onClick={() => void act("Sync")}>
                           {translate("Sync")}
                         </button>
                       </>
@@ -1411,62 +1615,66 @@ export function SourceControl({
         )}
         {basePicker && (
           <Dialog open onOpenChange={setBasePicker}>
-            <DialogContent size="form">
-              <DialogTitle>{translate("Change Base Ref")}</DialogTitle>
-              <DialogDescription>{translate("Pick the branch compare target for this repository.")}</DialogDescription>
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-medium">{base}</div>
-                  <p className="text-xs text-muted-foreground">
-                    {worktreeBase
-                      ? translate("Pinned for this workspace")
-                      : pinnedBase
-                        ? translate("Pinned for this repo")
-                        : prefs.sourceControlCompareAgainstUpstream && upstreamBase
-                          ? translate("Following upstream branch")
-                          : translate("Following primary branch (") + primaryBase + ")"}
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!pinnedBase || !!busy}
-                  onClick={() => void selectBase("")}
-                >
-                  {translate("Use Primary")}
-                </Button>
-              </div>
-              {state.remotes.length > 1 && (
-                <p className="text-xs text-muted-foreground">{translate("Search by remote name or full branch ref to narrow results.")}</p>
-              )}
-              <Command label={translate("Comparison branches")} surface="inline" shouldFilter={false} loop>
+            <DialogContent
+              size="confirm"
+              surface="panel"
+              showCloseButton
+              className="scm-compare-picker"
+              aria-describedby={undefined}
+            >
+              <DialogTitle size="compact">{translate("Change Base Ref")}</DialogTitle>
+              <Command label={translate("Comparison branches")} density="menu" surface="menu" shouldFilter={false} loop>
                 <CommandInput
+                  variant="menu"
                   autoFocus
-                  placeholder={translate("Search branches by name…")}
+                  placeholder={translate("Search branches")}
                   value={baseQuery}
-                  onValueChange={setBaseQuery}
+                  onValueChange={filterBases}
                 />
-                {baseSearch.length >= 2 && (
-                  <CommandList className="max-h-48">
-                    {!choices.isFetching && <CommandEmpty>{translate("No matching branches")}</CommandEmpty>}
-                    {choices.data?.refs
-                      .filter((ref) => ref.toLowerCase().includes(baseSearch))
-                      .slice(0, 20)
-                      .map((ref) => (
-                        <CommandItem
-                          key={ref}
-                          value={ref}
-                          disabled={!!busy}
-                          onSelect={() => void selectBase(ref)}
-                        >
-                          {ref}
-                          {ref === base && <Check className="ml-auto size-3.5" />}
-                        </CommandItem>
-                      ))}
-                  </CommandList>
-                )}
+                <CommandList
+                  ref={baseList}
+                  style={{ height: Math.max(2, Math.min(9, choices.data?.refs.length ?? 0)) * 29 + 9 }}
+                  onScroll={({ currentTarget: list }) => {
+                    if (baseLimit < baseOptions.length && list.scrollTop + 2 * list.clientHeight >= list.scrollHeight) {
+                      setBaseLimit(baseLimit + BASE_PAGE_SIZE);
+                    }
+                  }}
+                >
+                  {choices.isPending && <p role="status">{translate("Loading branches…")}</p>}
+                  {!choices.isPending && !choices.error && (
+                    <CommandEmpty>{translate("No matching branches")}</CommandEmpty>
+                  )}
+                  {baseOptions.slice(0, baseLimit).map((ref) => {
+                    const remoteRef = state.remotes.some((name) => ref.startsWith(name + "/"));
+                    const Icon = remoteRef ? Globe : GitBranch;
+                    return (
+                      <CommandItem
+                        key={ref}
+                        value={ref}
+                        aria-label={ref}
+                        data-current={ref === base || undefined}
+                        disabled={!!busy}
+                        onSelect={() => void selectBase(ref)}
+                      >
+                        <Icon className="size-3.5 text-muted-foreground" />
+                        <Hint label={ref}>
+                          <span className="min-w-0 flex-1 truncate font-mono">{ref}</span>
+                        </Hint>
+                        {ref === primaryBase && <span className="text-2xs text-muted-foreground">{translate("Primary branch")}</span>}
+                        {ref === base && <Check className="size-3.5 text-primary" />}
+                      </CommandItem>
+                    );
+                  })}
+                </CommandList>
               </Command>
-              {choices.isPending && <p role="status">{translate("Loading branches…")}</p>}
+              {pinnedBase && (
+                <div className="scm-compare-footer">
+                  <span>{translate(worktreeBase ? "Pinned for this workspace" : "Pinned for this repo")}</span>
+                  <Button size="xs" variant="ghost" disabled={!!busy} onClick={() => void selectBase("")}>
+                    {translate(prefs.sourceControlCompareAgainstUpstream && upstreamBase ? "Use upstream" : "Use Primary")}
+                  </Button>
+                </div>
+              )}
               {choices.error && (
                 <div className="rs-banner error">
                   <span role="alert" className="rs-error-summary">
@@ -1518,7 +1726,7 @@ export function SourceControl({
           <section aria-label={scope.commit.subject}>
             <SectionHeader
               label={translate("Files")}
-              count={commitFiles.data?.length ?? 0}
+              count={filtered.commit.length}
               actions={
                 <ViewAllChanges
                   onClick={() =>
@@ -1573,10 +1781,10 @@ export function SourceControl({
                     actions={
                       group === "Changes" ? (
                         <>
-                          {!filterQuery && (
+                          {!filterQuery && changes.some((file) => !file.submodule) && (
                             <Hint
                               label={
-                                changes.length > 0 && changes.every((file) => file.status === "?")
+                                changes.filter((file) => !file.submodule).every((file) => file.status === "?")
                                   ? translate("Delete all untracked")
                                   : translate("Discard all")
                               }
@@ -1586,14 +1794,14 @@ export function SourceControl({
                                 size="icon-xs"
                                 className="size-5"
                                 aria-label={
-                                  changes.length > 0 && changes.every((file) => file.status === "?")
+                                  changes.filter((file) => !file.submodule).every((file) => file.status === "?")
                                     ? translate("Delete all untracked")
                                     : translate("Discard all")
                                 }
                                 disabled={!!busy}
                                 onClick={() => void prepareDiscard(changes)}
                               >
-                                {changes.length > 0 && changes.every((file) => file.status === "?") ? (
+                                {changes.filter((file) => !file.submodule).every((file) => file.status === "?") ? (
                                   <Trash2 className="size-3.5" />
                                 ) : (
                                   <Undo2 className="size-3.5" />
@@ -1668,14 +1876,16 @@ export function SourceControl({
                 </section>
               );
             })}
-            {scope.kind === "all" && branchEntity && (branchFiles.data?.length ?? 0) > 0 && (
+            {scope.kind === "all" && branchEntity && filtered.branch.length > 0 && (
               <section aria-label={translate("Committed on Branch")}>
                 <SectionHeader
                   label={translate("Committed on Branch")}
-                  count={branchFiles.data!.length}
-                  countTitle={
-                    fileCount(branchFiles.data!.length) + " changed vs " + base.replace(/^origin\//, "")
-                  }
+                  count={filtered.branch.length}
+                  countTitle={t("{{count}} files changed vs {{base}}", "{{count}} files changed vs {{base}}", {
+                    count: filtered.branch.length,
+                    defaultValue_one: "{{count}} file changed vs {{base}}",
+                    base: base.replace(/^origin\//, ""),
+                  })}
                   actions={
                     <ViewAllChanges
                       onClick={() => void openSidebarTab(ws, "diff", branchEntity, "Branch changes")}
@@ -1705,17 +1915,18 @@ export function SourceControl({
       </div>
       {scope.kind !== "commit" && !operation.data && !conflicts.length && (
         <div className="scm-composer">
+          {hiddenStaged > 0 && (
+            <p role="status" className="mb-1.5 text-xs text-status-warning-foreground">{stagedSummary}</p>
+          )}
           {showComposer && (
             <div className="rs-msg">
-              <textarea
-                className="min-h-11 w-full resize-none appearance-none rounded-md border border-input bg-card px-2 py-1.5 pr-8 text-xs text-foreground shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring"
+              <CommitMessageTextarea
                 placeholder={translate("Commit message")}
-                aria-label={translate("Commit message")}
-                rows={Math.min(12, Math.max(2, msg.split("\n", 12).length))}
+                ariaLabel={translate("Commit message")}
                 value={msg}
-                onChange={(e) => {
+                onChange={(next) => {
                   draftRevision.current++;
-                  setMsg(e.target.value);
+                  setMsg(next);
                 }}
               />
               <Hint label={translate("Generate commit message")}>
@@ -1738,18 +1949,18 @@ export function SourceControl({
                   size="xs"
                   className="min-w-0 flex-1 rounded-r-none px-3 text-2xs"
                   disabled={disabledPrimary}
-                  onClick={() => void act(primary)}
+                  onClick={() => void act(primary, primary === "Fetch" ? state.upstreamRemote : "")}
                 >
                   {busy === primary ? (
                     <Loader2 className="size-3.5 animate-spin" />
                   ) : (
                     PrimaryIcon && <PrimaryIcon className="size-3.5" />
                   )}
-                  <span className="truncate">{busy && busy === primary ? translate(primary) + "…" : translate(primary)}</span>
+                  <span className="truncate">{busy === primary ? primaryLabel + "…" : primaryLabel}</span>
                 </Button>
               </span>
             </Hint>
-            <DropdownMenu>
+            <DropdownMenu open={actionsOpen} onOpenChange={setActionsOpen}>
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="default"
@@ -1770,7 +1981,7 @@ export function SourceControl({
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={
-                    !msg.trim() || !state.staged.length || !!conflicts.length || !state.remotes.length || !state.branch
+                    !msg.trim() || !state.staged.length || !!conflicts.length || !canPush
                   }
                   onSelect={() => void act("Commit & Push")}
                 >
@@ -1778,7 +1989,7 @@ export function SourceControl({
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   disabled={
-                    !state.upstreamBranch || !msg.trim() || !state.staged.length || !!conflicts.length || !state.branch
+                    !canSync || !msg.trim() || !state.staged.length || !!conflicts.length
                   }
                   onSelect={() => void act("Commit & Sync")}
                 >
@@ -1787,14 +1998,14 @@ export function SourceControl({
                 <DropdownMenuItem disabled={!state.head} onSelect={() => void act("Amend")}>{translate("Amend Last Commit")}</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  disabled={!state.remotes.length || !state.upstreamBranch || !state.branch || !state.head}
+                  disabled={!canPush || !canPull || !state.head}
                   onSelect={() => void act("Push")}
                 >
                   {translate("Push")}
                 </DropdownMenuItem>
-                <DropdownMenuItem disabled={!state.upstreamBranch || !state.branch} onSelect={() => void act("Pull")}>{translate("Pull")}</DropdownMenuItem>
+                <DropdownMenuItem disabled={!canPull} onSelect={() => void act("Pull")}>{translate("Pull")}</DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={!state.upstreamBranch || !state.branch}
+                  disabled={!canPull}
                   onSelect={() => void act("Fast-forward")}
                 >
                   {translate("Fast-forward only")}
@@ -1810,15 +2021,24 @@ export function SourceControl({
                   onSelect={() => void act("Rebase")}
                 >{translate("Rebase onto ")}{base}…
                 </DropdownMenuItem>
-                <DropdownMenuItem disabled={!state.upstreamBranch || !state.branch} onSelect={() => void act("Sync")}>{translate("Sync")}</DropdownMenuItem>
-                {!state.upstreamBranch && (
-                  <DropdownMenuItem
-                    disabled={!state.remotes.length || !state.branch || !state.head}
-                    onSelect={() => void act("Publish Branch")}
+                <DropdownMenuItem disabled={!canSync} onSelect={() => void act("Sync")}>{translate("Sync")}</DropdownMenuItem>
+                {trackingRemotes.map((name) => (
+                  <DropdownMenuItem key={name}
+                    disabled={!state.fetchURLs?.[name]}
+                    onSelect={() => void act("Track Branch", name)}
                   >
-                    {translate("Publish Branch")}
+                    {trackLabel(name)}
                   </DropdownMenuItem>
-                )}
+                ))}
+                {!trackingRemotes.length && (!state.upstreamBranch || state.upstreamGone) &&
+                  (remote ? [remote] : state.remotes).map((name) => (
+                    <DropdownMenuItem key={name}
+                      disabled={!state.remoteURLs[name]?.length || !state.branch || !state.head}
+                      onSelect={() => void act("Publish Branch", name)}
+                    >
+                      {state.upstreamGone || !remote ? publishLabel(name) : translate("Publish Branch")}
+                    </DropdownMenuItem>
+                  ))}
                 {state.rewriteLease && (
                   <DropdownMenuItem onSelect={() => void act("Force push with lease")}>{translate("Force Push with Lease")}</DropdownMenuItem>
                 )}

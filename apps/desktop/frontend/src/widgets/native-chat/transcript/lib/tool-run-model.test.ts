@@ -57,6 +57,7 @@ describe("tool-run-model", () => {
     expect(toolRunSentence(entries, false)).toBe("npm test -- search");
     expect(toolRunIconName(entries)).toBe("square-terminal");
     expect(toolRunOutcome(entries, false)).toEqual({
+      declinedCount: 0,
       failedCount: 0,
       interruptedCount: 0,
       succeeded: true,
@@ -131,10 +132,25 @@ describe("tool-run-model", () => {
       ),
     ];
     expect(toolRunOutcome(entries, false)).toEqual({
+      declinedCount: 0,
       failedCount: 1,
       interruptedCount: 1,
       succeeded: false,
     });
+  });
+
+  it("keeps denied calls and unsuccessful patches out of the success summary", () => {
+    const [denied] = itemToToolEntries(makeItem({ id: "c", kind: "command", status: "declined", payload: { command: "pwd" } }));
+    const [failed] = itemToToolEntries(makeItem({
+      id: "e", kind: "file_change", status: "failed",
+      payload: { error: "Source changed", changes: [{ path: "a", diff: "+b" }] },
+    }));
+    expect(toolRunOutcome([denied], false)).toMatchObject({ declinedCount: 1, succeeded: false });
+    expect(toolLineVerb(denied)).toBe("Declined");
+    expect(failed.error).toBe("Source changed");
+    expect(toolRunSentence([denied, failed], false)).toBeNull();
+    const [read] = itemToToolEntries(makeItem({ id: "r", kind: "read", payload: { path: "b" } }));
+    expect(toolRunSentence([read, denied, failed], false)).toBe("Read 1 file");
   });
 
   it("selects row verbs for settled, live, and failed tools", () => {

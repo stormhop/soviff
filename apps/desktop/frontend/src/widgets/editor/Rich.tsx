@@ -42,11 +42,12 @@ export function richMarkdownSource(
   return loaded && markdown === loaded.markdown ? loaded.value : markdown;
 }
 export function isRichEditIntent(event: Event) {
-  if (["beforeinput", "paste", "drop", "cut"].includes(event.type)) return true;
+  if (["beforeinput", "input", "textInput", "paste", "drop", "cut"].includes(event.type)) return true;
   if (event.type === "click" || event.type === "pointerdown")
     return event.target instanceof Element && !!event.target.closest("button,[role=menuitem]");
   if (event.type === "keydown") {
     const key = event as unknown as Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey">;
+    if (!key.metaKey && !key.ctrlKey && key.key.length === 1) return true;
     if (["Enter", "Backspace", "Delete", "Tab"].includes(key.key)) return true;
     return !!(key.metaKey || key.ctrlKey) && key.key.length === 1 && !"acfp".includes(key.key.toLowerCase());
   }
@@ -60,7 +61,15 @@ export default function Rich({ doc }: { doc: FileDocument }) {
   const ed = useEditor(
     {
       extensions,
-      editorProps: { attributes: { class: "rich-markdown-editor" } },
+      editorProps: {
+        attributes: { class: "rich-markdown-editor" },
+        handleDOMEvents: {
+          beforeinput: () => {
+            intent.current = true;
+            return false;
+          },
+        },
+      },
       content: doc.model.getValue(),
       contentType: "markdown",
       onCreate: ({ editor }) => {
@@ -116,6 +125,7 @@ export default function Rich({ doc }: { doc: FileDocument }) {
     <div
       className="rich-markdown-editor-shell"
       spellCheck={spell}
+      onInputCapture={(e) => (intent.current ||= isRichEditIntent(e.nativeEvent))}
       onBeforeInputCapture={(e) => (intent.current ||= isRichEditIntent(e.nativeEvent))}
       onPasteCapture={(e) => (intent.current ||= isRichEditIntent(e.nativeEvent))}
       onDropCapture={(e) => (intent.current ||= isRichEditIntent(e.nativeEvent))}

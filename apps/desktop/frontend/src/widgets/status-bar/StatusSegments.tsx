@@ -1,3 +1,4 @@
+import { AwakeIcon } from "./StatusIcons";
 import { msg } from "../../shared/i18n/use-translate";
 import {
   commandRegistry,
@@ -9,7 +10,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   CircleAlert,
-  Coffee,
   GitCommitHorizontal,
 } from "lucide-react";
 import { api } from "../../shared/api/client";
@@ -65,7 +65,7 @@ function Awake() {
               className="inline-flex cursor-pointer items-center rounded px-1 py-0.5 text-muted-foreground transition-colors hover:bg-accent/70 hover:text-foreground"
               aria-label={`${label}: ${status}`}
             >
-              <Coffee className={active ? "size-3 text-foreground" : "size-3"} />
+              <AwakeIcon active={!!active} />
             </button>
           </DropdownMenuTrigger>
         </TooltipTrigger>

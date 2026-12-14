@@ -1,6 +1,7 @@
 import { compareCodePoints, createSidebarTextComparator } from "./text-order";
 import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
 import type { Thread } from "../../../entities/session/model/types";
+import { splitWorkspaceName } from "../../../entities/workspace/model/workspace-name";
 import { workspaceStatusDefinitions, workspaceStatusId, type WorkspaceBoardStatus } from "../../../entities/workspace/model/workspace-statuses";
 
 export const visibilityOptions = {
@@ -28,8 +29,8 @@ export const defaultFilters: Filters = { query: "", hiddenProjects: [], hidden: 
 export type Collapse = Record<string, boolean>;
 export type Row = (
   | { type: "section-header"; name: string; count?: number }
-  | { type: "project"; project: Project; count: number; workspaces?: Workspace[] }
-  | { type: "session"; workspace: Workspace; thread: Thread; branch: string }
+  | { type: "project"; project: Project; count: number; workspaces?: Workspace[]; agentThreads?: Thread[] }
+  | { type: "session"; workspace: Workspace; thread: Thread; branch: string; emoji: string }
   | { type: "permissions"; workspace: Workspace }
   | { type: "workspace"; workspace: Workspace; depth: number; threads: Thread[]; childCount: number }
   | { type: "empty"; name: string }
@@ -248,7 +249,8 @@ export function buildSidebarRows(
             (a, b) => Number(!!b.isPinned) - Number(!!a.isPinned),
           );
           const count = workspaces.reduce((n, w) => n + (chats.get(w.id)?.length ?? 0), 0);
-          rows.push({ type: "project", key: project.id, project, count, workspaces });
+          const header: Row = { type: "project", key: project.id, project, count, workspaces };
+          rows.push(header);
           if (collapse[project.id]) continue;
           const entries: Extract<Row, { type: "session" }>[] = [];
           for (const workspace of workspaces) {
@@ -260,10 +262,10 @@ export function buildSidebarRows(
               const order = new Map(Array.from(openChats[id], (key, i) => [key, i]));
               threads.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
             }
-            const branch = sessions.branches && !workspace.isMain
-              ? workspace.branch || workspace.displayName : "";
+            const { name, emoji } = splitWorkspaceName(workspace.displayName);
+            const branch = sessions.branches && !workspace.isMain ? workspace.branch || name : "";
             for (const thread of threads) {
-              entries.push({ type: "session", key: "chat:" + thread.id, workspace, thread, branch });
+              entries.push({ type: "session", key: "chat:" + thread.id, workspace, thread, branch, emoji });
             }
           }
           if (filters.sort && filters.sort !== "manual") {
@@ -278,6 +280,8 @@ export function buildSidebarRows(
               return b.thread.updatedAt.localeCompare(a.thread.updatedAt);
             });
           }
+          if (count > 1) header.agentThreads = entries.map((entry) => entry.thread);
+          if (header.agentThreads && collapse["agents:" + project.id]) continue;
           for (const entry of entries) rows.push(entry);
           continue;
         }

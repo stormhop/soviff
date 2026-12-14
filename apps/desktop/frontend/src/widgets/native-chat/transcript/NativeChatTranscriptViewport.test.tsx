@@ -67,7 +67,6 @@ describe("NativeChatTranscriptViewport", () => {
           rows={rows(6)}
           running={false}
           render={(i) => <div>Row {i}</div>}
-          onSearch={() => {}}
         />
       </TooltipProvider>,
     );
@@ -114,7 +113,6 @@ describe("NativeChatTranscriptViewport", () => {
           rows={rows(6)}
           running={false}
           render={(i) => <div>Row {i}</div>}
-          onSearch={() => {}}
         />
       </TooltipProvider>,
     );

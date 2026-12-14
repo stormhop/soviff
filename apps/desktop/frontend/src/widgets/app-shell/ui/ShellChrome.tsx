@@ -1,3 +1,4 @@
+import { DockStatusIcon } from "../../status-bar/StatusIcons";
 import { msg } from "../../../shared/i18n/use-translate";
 import "../../status-bar/StatusSegments";
 import {
@@ -6,7 +7,7 @@ import {
 } from "../../status-bar/UsageRoster";
 import { usageProviderNames } from "../../../shared/api/provider-usage";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, PanelLeft, PanelRight, Pin, PinOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, PanelLeft, PanelRight } from "lucide-react";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useRouterStore } from "../../../shared/router/hash-router";
@@ -148,7 +149,7 @@ export function ShellStatusBar() {
               aria-label={pinLabel}
               onClick={() => setMode(pinned ? "hidden" : "pinned")}
             >
-              {pinned ? <PinOff size={13} /> : <Pin size={13} />}
+              <DockStatusIcon pinned={pinned} />
             </button>
           </Hint>
         </footer>

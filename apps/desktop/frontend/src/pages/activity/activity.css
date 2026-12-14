@@ -6,8 +6,7 @@
   .activity-actions,
   .activity-actions form,
   .activity-toolbar label,
-  .activity-toolbar button:not([data-slot]),
-  .board-search
+  .activity-toolbar button:not([data-slot])
 ) {
   display: flex;
   align-items: center;
@@ -33,21 +32,6 @@
 .activity-actions button:hover {
   background: var(--accent);
 }
-.activity-search,
-.board-search {
-  flex: 1;
-  min-width: 0;
-  background: color-mix(in srgb, var(--muted) 55%, transparent);
-  padding-inline: 8px;
-  height: 28px;
-  border-radius: var(--radius-md);
-  color: var(--muted-foreground);
-}
-:is(.activity-search, .board-search) input {
-  min-width: 0;
-  width: 100%;
-  color: var(--foreground);
-}
 .activity-scroll {
   overflow: auto;
   overscroll-behavior: none;
@@ -61,56 +45,10 @@
   min-width: 0;
   container-type: inline-size;
 }
-.event-subtitle {
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-}
-@container main (width < 820px) {
-  .event-subtitle {
-    display: none;
-  }
-}
-.event-header > button:first-of-type {
-  margin-left: auto;
-}
 
 .activity-list .activity-toolbar {
   border: 0;
   padding: 5px 12px;
-}
-.activity-list .activity-toolbar:first-child {
-  padding-top: 10px;
-}
-.activity-list .activity-search,
-.agent-dashboard .board-search {
-  background: var(--card);
-  border: 1px solid var(--input);
-}
-.event-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 6px 12px;
-  flex-shrink: 0;
-  min-height: 41px;
-  border-bottom: 1px solid var(--border);
-}
-.event-filters button {
-  padding: 3px 7px;
-  color: var(--workspace-sub);
-  border-radius: var(--radius-md);
-  font-size: var(--text-xs);
-}
-.event-filters .event-search-toggle {
-  margin-left: auto;
-  padding: 4px;
-  background: transparent;
-  border: 0;
-}
-.event-filters button:hover { background: var(--workspace-hover); }
-.event-filters button[aria-pressed="true"] {
-  background: var(--workspace-active);
-  color: var(--workspace-accent);
 }
 .activity-row {
   display: grid;
@@ -172,7 +110,8 @@
 .activity-row time,
 .dashboard-card time {
   color: var(--muted-foreground);
-  font: var(--text-2xs) var(--font-mono);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
 }
 .activity-row :is(small, .activity-kind) {
   grid-column: 1 / -1;
@@ -293,8 +232,6 @@
   opacity: 0.5;
 }
 @container (max-width: 720px) {
-  .event-filters { gap: 2px; padding-inline: 8px; }
-  .event-filters button { padding-inline: 5px; }
   .activity-list {
     max-width: 48%;
   }
@@ -322,15 +259,6 @@
   .activity-row { grid-template-columns: minmax(0, 1fr) auto; }
   .activity-row time { margin-left: 0; }
   .event-box { padding: 10px 12px; }
-}
-.activity-empty {
-  padding: 32px 12px;
-  text-align: center;
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-}
-.activity-empty svg {
-  margin: 0 auto 6px;
 }
 .board-page {
   display: flex;

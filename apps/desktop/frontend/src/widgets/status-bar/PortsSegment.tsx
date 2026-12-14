@@ -1,6 +1,7 @@
+import { PortsIcon } from "./StatusIcons";
 import { msg } from "../../shared/i18n/use-translate";
-import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Copy, ExternalLink, FolderOpen, LoaderCircle, Plug, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { ChevronDown, ChevronRight, Copy, ExternalLink, FolderOpen, LoaderCircle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "../../shared/ui/button";
@@ -8,9 +9,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../shared/ui/tooltip";
 import { api } from "../../shared/api/client";
 import { groupPorts, useWorkspacePorts, type PortGroup, type PortOwner, type WorkspacePort } from "../../shared/api/ports";
+import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useRouterStore } from "../../shared/router/hash-router";
-import { openPort } from "../browser-pane/navigation";
 import { useStatusWorkspace } from "./workspace";
 
 const address = (port: WorkspacePort) => "localhost:" + port.port;
@@ -53,7 +54,14 @@ function PortRow({ port, owner, ws, external }: { port: WorkspacePort; owner?: P
         <div className="relative flex h-5 min-w-0 items-center">
           <span className="block min-w-0 truncate text-2xs text-muted-foreground select-text">{process}</span>
           <div className="absolute inset-y-0 right-0 flex items-center gap-0.5 rounded-md border border-border/40 bg-popover/95 px-0.5 opacity-0 shadow-xs transition-opacity group-focus-within/port:opacity-100 group-hover/port:opacity-100">
-            <PortAction label={msg("Open in Browser")} onClick={() => openPort(owner?.id ?? ws, port.port)}>
+            <PortAction
+              label={msg("Open in Browser")}
+              onClick={() =>
+                void api("terminal/open-link", { text: "http://localhost:" + port.port }).catch((e) =>
+                  toast.error(e instanceof Error ? e.message : String(e)),
+                )
+              }
+            >
               <ExternalLink className="size-3" />
             </PortAction>
             <PortAction
@@ -115,7 +123,11 @@ function GroupRows({ group, ws }: { group: PortGroup; ws: string }) {
 
 export function PortsSegment() {
   const ws = useStatusWorkspace();
+  const visible = useWorkspaceStore((s) => s.statusBar !== "hidden");
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!visible) setOpen(false);
+  }, [visible]);
   const [externalOpen, setExternalOpen] = useState(false);
   const q = useWorkspacePorts(ws, open);
   const byId = useWorkspacesStore((s) => s.byId);
@@ -131,7 +143,7 @@ export function PortsSegment() {
   if (!ws) return null;
   return (
     <Popover
-      open={open}
+      open={visible && open}
       onOpenChange={(next) => {
         setOpen(next);
         if (next) void q.refetch();
@@ -145,7 +157,7 @@ export function PortsSegment() {
               className="inline-flex cursor-pointer items-center gap-1.5 rounded px-1 py-0.5 hover:bg-accent/70"
               aria-label={msg("Ports, ") + workspaceCount + (workspaceCount === 1 ? msg(" workspace port") : msg(" workspace ports"))}
             >
-              {q.isFetching && open ? <LoaderCircle className="size-3 animate-spin text-muted-foreground" /> : <Plug className="size-3 text-muted-foreground" />}
+              {q.isFetching && open ? <LoaderCircle className="size-3 animate-spin text-muted-foreground" /> : <PortsIcon />}
               <span className="text-2xs font-medium tabular-nums text-muted-foreground">{workspaceCount}</span>
             </button>
           </PopoverTrigger>
@@ -154,10 +166,10 @@ export function PortsSegment() {
           {msg("Ports — ") + workspaceCount + (workspaceCount === 1 ? msg(" workspace port") : msg(" workspace ports")) + (external.length ? " · " + external.length + msg(" external") : "")}
         </TooltipContent>
       </Tooltip>
-      <PopoverContent side="top" align="end" sideOffset={8} className="w-[24rem] max-w-[calc(100vw-2rem)] p-0" onOpenAutoFocus={(event) => event.preventDefault()}>
+      {visible && <PopoverContent side="top" align="end" sideOffset={8} className="w-[24rem] max-w-[calc(100vw-2rem)] p-0" onOpenAutoFocus={(event) => event.preventDefault()}>
         <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
           <div className="flex min-w-0 items-center gap-1.5 text-2xs font-medium text-foreground">
-            <Plug className="size-3 shrink-0 text-muted-foreground" />
+            <PortsIcon />
             <span className="truncate">{msg("Ports")}</span>
           </div>
           <span className="text-2xs tabular-nums text-muted-foreground">
@@ -197,7 +209,7 @@ export function PortsSegment() {
             </section>
           </div>
         )}
-      </PopoverContent>
+      </PopoverContent>}
     </Popover>
   );
 }

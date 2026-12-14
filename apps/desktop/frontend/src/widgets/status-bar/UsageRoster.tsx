@@ -1,3 +1,4 @@
+import { DetailsIcon } from "./StatusIcons";
 import { msg } from "../../shared/i18n/use-translate";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -63,7 +64,7 @@ export function useUsageRefresh(ids: string[]) {
   const targets = ids.filter((id) => id !== "claude" || pollClaude);
   const fetching = useIsFetching({
     predicate: ({ queryKey: [action, id] }) =>
-      (action === "usage-refresh" || action === "usage-poll") &&
+      action === "usage-refresh" &&
       targets.includes(String(id)),
   });
   const state = useRefresh(async () => {
@@ -269,7 +270,7 @@ export function UsageRoster({ providers, compact }: { providers: Provider[] | un
         {compact ? (
           <DropdownMenuTrigger asChild>
             <button type="button" className="inline-flex items-center" aria-label={msg("Usage")}>
-              <SlidersHorizontal size={13} />
+              <DetailsIcon />
               {msg("Details")}
             </button>
           </DropdownMenuTrigger>

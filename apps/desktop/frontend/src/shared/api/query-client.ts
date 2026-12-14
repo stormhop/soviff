@@ -29,6 +29,9 @@ export type GitState = {
   unstaged: GitFile[];
   remotes: string[];
   remoteURLs: Record<string, string[]>;
+  fetchURLs?: Record<string, string>;
+  trackingRemotes?: string[];
+  upstreamGone?: boolean;
   preferredRemote: string;
   upstreamRemote: string;
   upstreamBranch: string;

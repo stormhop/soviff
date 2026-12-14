@@ -1,15 +1,20 @@
 import { msg } from "../../../shared/i18n/use-translate";
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { Check } from "lucide-react";
+import { RefreshIcon } from "../../../shared/ui/refresh-icon";
+import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   updateProject,
   removeProject,
   projectHooks,
 } from "../../../shared/api/workspaces";
 import { api } from "../../../shared/api/client";
+import { copyText } from "../../../shared/lib/clipboard";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import type { Project } from "../../../entities/workspace/model/generated-workspace";
+import type { ProjectDefaults } from "./setting-defaults";
 import { SettingRow } from "./SettingRow";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingsFileButton } from "./SettingsFileButton";
@@ -19,10 +24,13 @@ import { confirmAction } from "../../../shared/ui/confirm-dialog";
 export function ProjectSettings({
   project: p,
   panel,
+  defaults,
 }: {
   project: Project;
   panel: string;
+  defaults?: ProjectDefaults;
 }) {
+  const git = p.kind === "git";
   const globalPrefix = useSettingsStore((s) => s.settings.branchPrefix);
   const globalDirectory = useSettingsStore(
     (s) => s.settings.workspaceDirectory,
@@ -33,12 +41,14 @@ export function ProjectSettings({
   const save = (patch: Parameters<typeof updateProject>[1]) =>
     updateProject(p.id, patch);
   const hooks = useQuery({
-    enabled: panel === "scripts" || panel === "files",
+    enabled: git && (panel === "scripts" || panel === "files"),
     staleTime: 0,
     queryKey: [
       "settings-hooks",
       p.id,
       p.localSetup,
+      p.setupAgentStartupPolicy,
+      p.setupRunPolicy,
       p.commandSourcePolicy,
       p.trustedSetupHash,
     ],
@@ -56,16 +66,45 @@ export function ProjectSettings({
         },
       ),
   });
+  const hookError =
+    hooks.error || hooks.data?.error || hooks.data?.hooks.warning;
   const [iconError, setIconError] = useState("");
+  const { data: iconSource } = useQuery({
+    enabled: panel === "project" && p.kind === "git",
+    queryKey: ["project-icon-source", p.id],
+    queryFn: () =>
+      api<{ provider: "GitHub" | "GitLab" | ""; label: string }>(
+        "project/icon-source",
+        { id: p.id },
+      ),
+  });
+  const provider = iconSource?.provider;
+  const refreshIcon = useMutation({
+    mutationFn: () =>
+      api<Project>("project/refresh-icon", { id: p.id, provider }),
+    onMutate: () => setIconError(""),
+    onError: () =>
+      setIconError(msg("Could not load the {{provider}} avatar", { provider })),
+  });
+  const remoteIcon =
+    p.icon?.type === "image" && p.icon.source === provider?.toLowerCase();
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState("");
   return (
     <>
       {panel === "project" && (
         <>
-          <SettingsGroup title={msg("Repository settings")}>
+          <SettingsGroup
+            title={msg(git ? "Repository settings" : "Folder settings")}
+            description={
+              git
+                ? undefined
+                : msg("Worktrees and setup scripts require a Git repository.")
+            }
+          >
             <SettingRow
               name="Display name"
+              resetValue={defaults?.displayName}
               value={p.displayName}
               onSave={(displayName) => save({ displayName })}
             />
@@ -73,19 +112,56 @@ export function ProjectSettings({
               name="Project icon"
               detail={msg("Letter or emoji")}
               value={p.icon?.emoji || p.icon?.text || ""}
-              onSave={(value) =>
-                save({
+              onSave={(value) => {
+                setIconError("");
+                refreshIcon.reset();
+                return save({
                   icon: /\p{Extended_Pictographic}/u.test(value)
                     ? { type: "emoji", emoji: value }
                     : { type: "text", text: value },
-                })
-              }
+                });
+              }}
             />
-            <SettingRow name="Icon image">
+            <SettingRow
+              name="Icon image"
+              detail={
+                iconSource?.provider === "GitLab"
+                  ? msg("GitLab project {{project}}", {
+                      project: iconSource.label,
+                    })
+                  : iconSource?.provider === "GitHub"
+                    ? msg("GitHub avatar of @{{owner}}", {
+                        owner: iconSource.label,
+                      })
+                    : undefined
+              }
+            >
+              <ProjectBadge project={p} className="size-7" />
+              {provider && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={refreshIcon.isPending}
+                  onClick={() => refreshIcon.mutate()}
+                >
+                  {refreshIcon.isSuccess && remoteIcon ? (
+                    <Check aria-label={msg("Updated")} />
+                  ) : (
+                    <RefreshIcon busy={refreshIcon.isPending} />
+                  )}
+                  {refreshIcon.isPending
+                    ? msg("Refreshing…")
+                    : remoteIcon
+                      ? msg("Refresh from {{provider}}", { provider })
+                      : msg("Use {{provider}} avatar", { provider })}
+                </Button>
+              )}
               <SettingsFileButton
                 label={msg("Icon image")}
+                disabled={refreshIcon.isPending}
                 accept="image/png,image/jpeg,image/webp"
                 onFile={(file) => {
+                  refreshIcon.reset();
                   setIconError("");
                   if (file.size > 192 * 1024) {
                     setIconError(msg("Choose an image under 192 KiB"));
@@ -94,13 +170,23 @@ export function ProjectSettings({
                   const reader = new FileReader();
                   reader.onerror = () =>
                     setIconError(msg("Could not read the image"));
-                  reader.onload = () =>
-                    void save({
-                      icon: { type: "image", src: String(reader.result) },
-                    }).then(
-                      () => setIconError(""),
-                      (err) => setIconError(String(err)),
-                    );
+                  reader.onload = async () => {
+                    const image = new Image();
+                    image.src = String(reader.result);
+                    try {
+                      await image.decode();
+                    } catch {
+                      setIconError(msg("Could not read the image"));
+                      return;
+                    }
+                    try {
+                      await save({ icon: { type: "image", src: image.src } });
+                    } catch (e) {
+                      setIconError(
+                        e instanceof Error ? msg(e.message) : String(e),
+                      );
+                    }
+                  };
                   reader.readAsDataURL(file);
                 }}
               />
@@ -112,6 +198,7 @@ export function ProjectSettings({
             </SettingRow>
             <SettingRow
               name="Badge color"
+              resetValue={defaults?.badgeColor}
               value={p.badgeColor}
               onSave={(badgeColor) => save({ badgeColor })}
             />
@@ -120,14 +207,18 @@ export function ProjectSettings({
             <SettingRow
               name="Agent Folder Trust"
               detail={
-                preTrust
-                  ? msg(
-                      "Automatically trust this project's worktrees when starting an agent.",
-                    )
-                  : msg("Automatic folder trust is off in Agents settings.")
+                !preTrust
+                  ? msg("Automatic folder trust is off in Agents settings.")
+                  : git
+                    ? msg(
+                        "Automatically trust this project's worktrees when starting an agent.",
+                      )
+                    : msg(
+                        "Automatically trust this folder when starting an agent.",
+                      )
               }
               options={[
-                ["trusted", "Trust repository"],
+                ["trusted", git ? "Trust repository" : "Trust folder"],
                 ["denied", "Let agents ask"],
               ]}
               segmented
@@ -143,6 +234,7 @@ export function ProjectSettings({
           <SettingsGroup title={msg("Branches")}>
             <SettingRow
               name="Default worktree base"
+              resetValue=""
               value={p.worktreeBaseRef}
               onSave={(worktreeBaseRef) => save({ worktreeBaseRef })}
             />
@@ -188,10 +280,19 @@ export function ProjectSettings({
             />
             <SettingRow
               name="Worktree shared paths"
+              detail={msg(
+                "Copy Git-ignored files and folders into each new worktree. Enter one relative path per line.",
+              )}
+              resetValue=""
               multiline
               value={p.sharedPaths?.join("\n")}
               onSave={(v) =>
-                save({ sharedPaths: v.split("\n").filter(Boolean) })
+                save({
+                  sharedPaths: v
+                    .split("\n")
+                    .map((path) => path.trim())
+                    .filter(Boolean),
+                })
               }
             />
           </SettingsGroup>
@@ -234,8 +335,20 @@ export function ProjectSettings({
           />
           <SettingRow
             name="Agent startup"
-            value={p.setupAgentStartupPolicy || "start-immediately"}
+            value={p.setupAgentStartupPolicy}
+            resetValue=""
+            detail={
+              !p.setupAgentStartupPolicy && !hooks.isPending && !hookError
+                ? msg(
+                    hooks.data?.hooks.setupAgentStartupPolicy ===
+                      "wait-for-setup"
+                      ? "Wait for setup"
+                      : "Start immediately",
+                  )
+                : undefined
+            }
             options={[
+              ["", "Use soviff.yaml"],
               ["start-immediately", "Start immediately"],
               ["wait-for-setup", "Wait for setup"],
             ]}
@@ -248,18 +361,27 @@ export function ProjectSettings({
             detail={msg("One preset per line, in the form name = path, path")}
             multiline
             value={Object.entries(p.sparsePresets || {})
-              .map(([n, paths]) => n + " = " + paths.join(", "))
+              .map(([n, paths]) => n + " = " + (paths ?? []).join(", "))
               .join("\n")}
             onSave={(v) => {
-              const sparsePresets: Record<string, string[]> = {};
-              for (const line of v.split("\n").filter(Boolean)) {
+              const sparsePresets: Record<string, string[]> =
+                Object.create(null);
+              for (const line of v.split("\n")) {
+                if (!line.trim()) continue;
                 const i = line.indexOf("=");
                 if (i < 1) throw Error(msg("Expected name = path"));
-                sparsePresets[line.slice(0, i).trim()] = line
+                const name = line.slice(0, i).trim();
+                const paths = line
                   .slice(i + 1)
                   .split(",")
-                  .map((s) => s.trim())
-                  .filter(Boolean);
+                  .map((s) => s.trim());
+                if (!name || paths.some((path) => !path))
+                  throw Error(
+                    msg("Each preset needs a name and at least one path"),
+                  );
+                if (Object.hasOwn(sparsePresets, name))
+                  throw Error(msg("Preset names must be unique"));
+                sparsePresets[name] = paths;
               }
               return save({ sparsePresets });
             }}
@@ -267,13 +389,24 @@ export function ProjectSettings({
           <SettingRow
             name="Shared setup trust"
             detail={
-              hooks.data?.trusted
-                ? msg("Trusted script version")
-                : hooks.data?.hooks.hash
-                  ? msg("Approval required")
-                  : msg("No shared setup script")
+              hooks.isPending
+                ? msg("Loading…")
+                : hookError
+                  ? undefined
+                  : !hooks.data?.hooks.hash
+                    ? msg("No setup commands")
+                    : hooks.data.trusted &&
+                        p.setupRunPolicy !== "ask-every-time"
+                      ? msg("Trusted script version")
+                      : msg("Approval required")
             }
-          />
+          >
+            {hookError && (
+              <span role="alert" className="text-destructive">
+                {String(hookError)}
+              </span>
+            )}
+          </SettingRow>
         </SettingsGroup>
       )}
       {panel === "files" && (
@@ -288,32 +421,35 @@ export function ProjectSettings({
                   : msg("No project MCP configs found"))
               }
             />
-            <SettingRow name="soviff.yaml" detail={files.data?.filename}>
-              {(files.error || hooks.error || hooks.data?.error) && (
-                <span role="alert" className="text-destructive">
-                  {String(files.error || hooks.error || hooks.data?.error)}
-                </span>
-              )}
-              {files.isPending ? (
-                <span>{msg("Loading…")}</span>
-              ) : files.isError ? null : files.data?.filename ? (
-                <pre>{files.data.yaml}</pre>
-              ) : (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() =>
-                    void navigator.clipboard
-                      .writeText("scripts:\n  setup: ''\n  archive: ''\n")
-                      .catch((e) => setError(String(e)))
-                  }
-                >
-                  {msg("Copy template")}
-                </Button>
-              )}
-            </SettingRow>
+            {git && (
+              <SettingRow name="soviff.yaml" detail={files.data?.filename}>
+                {(files.error || hookError) && (
+                  <span role="alert" className="text-destructive">
+                    {String(files.error || hookError)}
+                  </span>
+                )}
+                {files.isPending ? (
+                  <span>{msg("Loading…")}</span>
+                ) : files.isError ? null : files.data?.filename ? (
+                  <pre>{files.data.yaml}</pre>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      void copyText("scripts:\n  setup: ''\n  archive: ''\n").then(
+                        () => setError(""),
+                        (e) => setError(String(e)),
+                      )
+                    }
+                  >
+                    {msg("Copy template")}
+                  </Button>
+                )}
+              </SettingRow>
+            )}
           </SettingsGroup>
-          <InstructionFiles repo={p.path} />
+          <InstructionFiles projectId={p.id} />
         </>
       )}
       {panel === "project" && (
@@ -356,7 +492,7 @@ export function ProjectSettings({
   );
 }
 
-function InstructionFiles({ repo }: { repo: string }) {
+function InstructionFiles({ projectId }: { projectId: string }) {
   type FileInfo = {
     path: string;
     name: string;
@@ -365,8 +501,8 @@ function InstructionFiles({ repo }: { repo: string }) {
   };
   const files = useQuery({
     staleTime: 0,
-    queryKey: ["settings-instructions", repo],
-    queryFn: () => api<FileInfo[]>("project/instructions", { repo }),
+    queryKey: ["settings-instructions", projectId],
+    queryFn: () => api<FileInfo[]>("project/instructions", { projectId }),
   });
   return (
     <SettingsGroup id="instruction-files" title={msg("Instruction files")}>
@@ -380,7 +516,7 @@ function InstructionFiles({ repo }: { repo: string }) {
           value={file.content}
           onSave={async (text) => {
             await api("project/instructions/save", {
-              repo,
+              projectId,
               path: file.path,
               text,
             });

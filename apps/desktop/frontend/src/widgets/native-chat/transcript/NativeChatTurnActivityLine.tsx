@@ -78,7 +78,7 @@ export function NativeChatTurnActivityLine({
         ) : null}
       </div>
       {shown ? (
-        <div className="mt-1 max-h-80 overflow-y-auto border-l border-chat-code-border pl-3.5 text-xs text-chat-foreground-faint">
+        <div className="mt-1 max-h-80 overflow-y-auto pl-5.5 text-sm text-chat-foreground-faint">
           {reasoning}
         </div>
       ) : null}

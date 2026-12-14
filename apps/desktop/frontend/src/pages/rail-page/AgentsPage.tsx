@@ -830,8 +830,7 @@ function SessionHistory({ ws }: { ws: string }) {
         {newWorkspace && (
           <Hint label={newWorkspace.path}>
             <Button
-              size="xs"
-              variant="outline"
+              size="toolbar"
               disabled={busy}
               onClick={() => void newChat()}
               aria-label={msg("New chat")}
@@ -844,7 +843,7 @@ function SessionHistory({ ws }: { ws: string }) {
         {ws && (
           <Hint label={msg("Back to workspace")}>
             <Button
-              size="xs"
+              size="toolbar"
               variant="ghost-muted"
               aria-label={msg("Back to workspace")}
               onClick={() => openWorkspace(ws)}

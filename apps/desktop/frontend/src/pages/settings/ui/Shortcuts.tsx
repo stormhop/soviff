@@ -81,10 +81,10 @@ export function Shortcuts() {
       <div className="shortcut-layout">
         <aside id="search-command-or-keys" className="flex flex-col gap-5">
           <div className="space-y-2">
-            <label htmlFor="shortcut-filter-search" className="text-xs font-medium">{msg("Find shortcuts")}</label>
+            <label htmlFor="shortcut-filter-search" className="block text-xs font-medium">{msg("Find shortcuts")}</label>
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input id="shortcut-filter-search" className="h-8 pl-8 text-sm" aria-label={msg("Search command or keys")} placeholder={msg("Search command or keys")} value={query} onChange={event => search(event.target.value)} />
+              <Input id="shortcut-filter-search" className="h-8 pl-8 text-sm" aria-label={msg("Search command or keys")} placeholder={msg("Command or keys")} value={query} onChange={event => search(event.target.value)} />
             </div>
           </div>
           <nav aria-label={msg("Shortcut status filters")} className="space-y-2">

@@ -26,7 +26,7 @@ export function useIntegrationCardShellClass(className?: string): string {
   const presentation = useIntegrationCardPresentation();
   return cn(
     presentation === "setup-guide"
-      ? "bg-transparent px-4 py-3"
+      ? "bg-transparent px-0 py-3"
       : "rounded-xl border border-border bg-card px-4 py-3.5 shadow-xs",
     className,
   );
@@ -54,12 +54,10 @@ export function useIntegrationCommandRowClass(): string {
 
 export type IntegrationCardStatusTone = "connected" | "attention" | "neutral";
 
-const STATUS_TONE_CLASSES: Record<IntegrationCardStatusTone, string> = {
-  connected:
-    "border-status-success-border bg-status-success-background text-status-success",
-  attention:
-    "border-status-warning/30 bg-status-warning/10 text-status-warning-text",
-  neutral: "border-border bg-background text-muted-foreground",
+const STATUS_DOT_CLASSES: Record<IntegrationCardStatusTone, string> = {
+  connected: "bg-status-success",
+  attention: "bg-status-warning",
+  neutral: "bg-muted-foreground",
 };
 
 export function IntegrationCardShell(props: {
@@ -80,12 +78,8 @@ export function IntegrationCardShell(props: {
       <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
     </span>
   ) : (
-    <span
-      className={cn(
-        "inline-flex h-6 shrink-0 items-center rounded-full border px-2.5 text-2xs font-medium",
-        STATUS_TONE_CLASSES[props.statusTone],
-      )}
-    >
+    <span className="inline-flex h-6 shrink-0 items-center gap-1.5 text-xs text-foreground" data-status-tone={props.statusTone}>
+      <span aria-hidden className={cn("size-1.5 rounded-full", STATUS_DOT_CLASSES[props.statusTone])} />
       {props.statusLabel}
     </span>
   );
@@ -98,7 +92,7 @@ export function IntegrationCardShell(props: {
           <p className="text-sm font-medium">{props.name}</p>
           <p className="text-xs text-muted-foreground">{props.description}</p>
         </div>
-        <div className="flex basis-full shrink-0 flex-wrap items-center justify-start gap-1.5 min-[1100px]:ml-auto min-[1100px]:basis-auto min-[1100px]:justify-end">
+        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
           {props.actions}
           {status}
         </div>
@@ -112,10 +106,13 @@ export function IntegrationCardDetails(props: {
   className?: string;
   children: ReactNode;
 }) {
+  const presentation = useIntegrationCardPresentation();
   return (
     <div
       className={cn(
-        "mt-4 space-y-2 border-t border-border/60 pt-4",
+        presentation === "setup-guide"
+          ? "mt-2.5 space-y-2 pl-8 empty:hidden"
+          : "mt-4 space-y-2 border-t border-border/60 pt-4",
         props.className,
       )}
     >

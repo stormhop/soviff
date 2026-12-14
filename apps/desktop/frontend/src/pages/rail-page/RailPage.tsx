@@ -8,6 +8,8 @@ import { Input } from "../../shared/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "../../shared/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../shared/ui/tooltip";
 import { RefreshIcon } from "@/components/ui/refresh-icon";
+import { formatKeys } from "../../app/platform";
+import { useFindInput } from "../../shared/ui/use-find-input";
 
 export const RAIL_PAGE_GUTTER_X = "px-(--rail-page-gutter)";
 export const RAIL_PAGE_HIDE_NARROW = "@max-[40rem]/rail-page:hidden";
@@ -149,6 +151,7 @@ export function RailPageViews<T extends string>({
       variant="underline"
       size="sm"
       value={value ?? ""}
+      role="group"
       aria-label={label}
       onValueChange={(next) => {
         if (next === "") {
@@ -164,10 +167,10 @@ export function RailPageViews<T extends string>({
       }}
     >
       {items.map((item) => (
-        <ToggleGroupItem key={item.value} value={item.value} disabled={item.disabled}>
+        <ToggleGroupItem key={item.value} value={item.value} disabled={item.disabled} className="group/view">
           <span>{item.label}</span>
           {showCounts && typeof item.count === "number" ? (
-            <span className="ml-1 text-2xs tabular-nums text-muted-foreground">{item.count}</span>
+            <span className="text-2xs tabular-nums text-muted-foreground group-data-[state=on]/view:text-(--workspace-accent)">{item.count}</span>
           ) : null}
         </ToggleGroupItem>
       ))}
@@ -273,7 +276,8 @@ export function RailPageSearchInput({
   placeholder,
   ariaLabel,
   disabled,
-  shortcutKeys = ["⌘", "F"],
+  clearLabel,
+  shortcut = true,
 }: {
   inputRef?: React.RefObject<HTMLInputElement | null>;
   value: string;
@@ -283,13 +287,18 @@ export function RailPageSearchInput({
   placeholder: string;
   ariaLabel: string;
   disabled?: boolean;
-  shortcutKeys?: readonly string[];
+  clearLabel?: string;
+  shortcut?: boolean;
 }) {
+  const findRef = useFindInput();
+  const ref = inputRef ?? findRef;
   return (
     <div className="group/rail-search relative flex w-60 min-w-0 max-w-full flex-none items-center @max-[48rem]/rail-page:w-48">
       <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
       <Input
-        ref={inputRef}
+        ref={ref}
+        type="search"
+        className="[&::-webkit-search-cancel-button]:appearance-none"
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
@@ -299,35 +308,28 @@ export function RailPageSearchInput({
         density="compact"
         surface="background"
         inset="leadingIcon"
-        adornment={value ? "trailing" : "shortcut"}
+        adornment={value ? "trailing" : shortcut ? "shortcut" : "none"}
       />
       {value ? (
         <button
           type="button"
-          aria-label={msg("Clear search")}
+          aria-label={clearLabel ?? msg("Clear search")}
           onClick={() => {
             onClear();
-            inputRef?.current?.focus({ preventScroll: true });
+            ref.current?.focus({ preventScroll: true });
           }}
           className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
         >
           <X className="size-3.5" />
         </button>
-      ) : (
-        <span
+      ) : shortcut ? (
+        <kbd
           aria-hidden
-          className="pointer-events-none absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5 group-focus-within/rail-search:hidden @max-[48rem]/rail-page:hidden"
+          className="pointer-events-none absolute right-1.5 top-1/2 inline-flex h-4 min-w-4 -translate-y-1/2 items-center justify-center rounded border border-border/80 bg-muted/60 px-1 font-sans text-3xs leading-none text-muted-foreground group-focus-within/rail-search:hidden @max-[48rem]/rail-page:hidden"
         >
-          {shortcutKeys.map((key) => (
-            <kbd
-              key={key}
-              className="inline-flex h-4 min-w-4 items-center justify-center rounded border border-border/80 bg-muted/60 px-1 font-sans text-3xs leading-none text-muted-foreground"
-            >
-              {key}
-            </kbd>
-          ))}
-        </span>
-      )}
+          {formatKeys(["mod", "F"])}
+        </kbd>
+      ) : null}
     </div>
   );
 }

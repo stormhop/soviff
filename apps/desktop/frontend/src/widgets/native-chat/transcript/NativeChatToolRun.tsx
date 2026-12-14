@@ -17,12 +17,18 @@ import {
   type ToolEntry,
 } from "./lib/tool-run-model";
 
-function ToolRunCallCounts({ failed, interrupted }: { failed: number; interrupted: number }) {
+function ToolRunCallCounts({ failed, interrupted, declined }: { failed: number; interrupted: number; declined: number }) {
   const marks: Array<{ text: string; label: string }> = [];
   if (failed > 0) {
     marks.push({
       text: msg("{{value0}} failed", { value0: failed }),
       label: msg("{{value0}} failed calls", { value0: failed }),
+    });
+  }
+  if (declined > 0) {
+    marks.push({
+      text: msg("{{value0}} declined", { value0: declined }),
+      label: msg("{{value0}} declined calls", { value0: declined }),
     });
   }
   if (interrupted > 0) {
@@ -43,10 +49,6 @@ function ToolRunCallCounts({ failed, interrupted }: { failed: number; interrupte
       </span>
     </span>
   );
-}
-
-function thought(ref: ThoughtRef) {
-  return <NativeChatReasoningRow id={ref.id} durationMs={ref.durationMs} />;
 }
 
 export function NativeChatToolRun({
@@ -93,7 +95,7 @@ export function NativeChatToolRun({
   const memberRows = (): ToolRunMemberRow[] => {
     const rows: ToolRunMemberRow[] = [];
     const pushThoughts = (refs: ThoughtRef[] | undefined) => {
-      for (const ref of refs ?? []) rows.push({ key: `thought:${ref.id}`, render: () => thought(ref) });
+      for (const ref of refs ?? []) rows.push({ key: `thought:${ref.id}`, render: () => <NativeChatReasoningRow id={ref.id} durationMs={ref.durationMs} open={forceLineOpen || undefined} /> });
     };
     for (const item of items) {
       pushThoughts(asides?.before[item.id]);
@@ -101,7 +103,7 @@ export function NativeChatToolRun({
       rows.push({
         key: item.id,
         render: () =>
-          item.category === "fileChange" && item.diff ? (
+          item.category === "fileChange" && item.status === "completed" && item.diff ? (
             <NativeChatDiffCard item={item} forceOpen={forceLineOpen} openLabel={openLabel} onOpenPath={openPath} />
           ) : (
             <NativeChatToolLine item={item} forceOpen={forceLineOpen} onOpenPath={openPath} renderDiff={renderDiff} />
@@ -128,7 +130,7 @@ export function NativeChatToolRun({
           data-native-chat-turn-activity={active || undefined}
           data-native-chat-tool-run-state={live ? "live" : "settled"}
           onClick={onToggle}
-          className="group/tool-run flex min-h-6 min-w-0 flex-1 items-start gap-1.5 rounded-md py-0.5 text-left text-detail leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="group/tool-run flex min-h-6 min-w-0 flex-1 items-start gap-1.5 rounded-md py-0.5 text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           aria-expanded={open}
           aria-live="polite"
         >
@@ -142,7 +144,7 @@ export function NativeChatToolRun({
             </span>
           ) : null}
           <span
-            className={`min-w-0 line-clamp-2 whitespace-normal break-words text-detail leading-relaxed transition-colors ${
+            className={`min-w-0 line-clamp-2 whitespace-normal break-words text-sm leading-relaxed transition-colors ${
               live
                 ? "max-w-[72%] shrink-0 animate-pulse text-chat-foreground motion-reduce:animate-none"
                 : "text-chat-foreground-faint group-hover/tool-run:text-chat-foreground"
@@ -150,7 +152,7 @@ export function NativeChatToolRun({
           >
             {sentence}
           </span>
-          <ToolRunCallCounts failed={outcome.failedCount} interrupted={outcome.interruptedCount} />
+          <ToolRunCallCounts failed={outcome.failedCount} interrupted={outcome.interruptedCount} declined={outcome.declinedCount} />
           {!live && outcome.succeeded ? (
             <span className="flex h-[1lh] shrink-0 items-center">
               <Check aria-hidden className="size-3 shrink-0 text-chat-foreground-faint" />
@@ -168,7 +170,7 @@ export function NativeChatToolRun({
       </div>
       <AnimatedHeight open={open}>
         <div
-          className="relative mt-0.5 flex flex-col gap-0.5 pl-0.5"
+          className="relative ml-1.75 mt-0.5 flex flex-col border-l border-chat-code-border pl-3.25"
           data-native-chat-tool-run-members
         >
           {open || opened ? (

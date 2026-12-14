@@ -24,9 +24,9 @@ describe("change scope", () => {
   });
 
   it("formats commit metadata in English", () => {
-    expect(formatGitHistoryAge(items[0].timestamp, now)).toBe("5 hours ago");
-    expect(formatGitHistoryAge(items[1].timestamp, now)).toBe("2 days ago");
-    expect(commitMetaLine(items[0], now)).toBe("0a14ab3 · Alex · 5 hours ago");
+    expect(formatGitHistoryAge(items[0].timestamp, now)).toBe("5h");
+    expect(formatGitHistoryAge(items[1].timestamp, now)).toBe("2d");
+    expect(commitMetaLine(items[0], now)).toBe("0a14ab3 · Alex · 5h");
     expect(formatGitHistoryAge(0, now)).toBe("");
   });
 

@@ -117,7 +117,7 @@
   margin-inline: auto;
 }
 .native-chat-appearance[data-chat-width="comfortable"] {
-  --chat-content-max-width: calc(47.5rem - clamp(28px, 4.8vw, 72px));
+  --chat-content-max-width: 46rem;
 }
 .native-chat-appearance .error-banner {
   width: calc(100% - 2rem);

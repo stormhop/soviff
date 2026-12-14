@@ -103,7 +103,7 @@ export function DiffSurface({
     const lineNumberPolicy = () => {
       const original = ed.getOriginalEditor(),
         modified = ed.getModifiedEditor(),
-        wanted = split ? "on" : "off";
+        wanted = "on";
       if (original.getRawOptions().lineNumbers !== wanted) original.updateOptions({ lineNumbers: wanted });
       if (modified.getRawOptions().lineNumbers !== "on") modified.updateOptions({ lineNumbers: "on" });
     };

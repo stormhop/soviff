@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ExternalLink, History, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
-import { formatKeys, nativeWindow } from "../../app/platform";
+import { Bot, ExternalLink, History, ListFilter, RotateCcw, Search, X } from "lucide-react";
+import { nativeWindow } from "../../app/platform";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
@@ -13,13 +13,16 @@ import { reportError, useAgents, type Agent } from "../../shared/api/activity";
 import { api } from "../../shared/api/client";
 import { msg } from "../../shared/i18n/use-translate";
 import { useRouterStore } from "../../shared/router/hash-router";
-import { Checkbox } from "../../shared/ui/checkbox";
+import { Button } from "../../shared/ui/button";
+import { EmptyState } from "../../shared/ui/empty-state";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuCheckboxItem,
+  DropdownMenuSeparator,
 } from "../../shared/ui/dropdown-menu";
+import { RailPageHeader, RailPageSearchInput, RailPageToolbar, RailPageViews } from "../rail-page/RailPage";
 import { Hint } from "../../shared/ui/Hint";
 import { useFindInput } from "../../shared/ui/use-find-input";
 import { VirtualizedList } from "../../shared/ui/virtualized-list";
@@ -31,7 +34,7 @@ const dismissedKey = "hk-dismissed-agents";
 const rowKey = (agent: Agent) => agent.id;
 const filterLabels = {
   All: "All",
-  "Needs You": "Waiting for you",
+  "Needs You": "Needs You",
   Working: "In progress",
   Failed: "Errors",
   Done: "Done",
@@ -191,122 +194,121 @@ export function DashboardPage() {
     scroll?.scrollTo({ top: 0 });
   }, [scroll, selected, project, status, pr, term]);
   return (
-    <main className="rail-page board-page agent-dashboard" data-popout={popout || undefined}>
-      <header className="section-header dashboard-header">
-        <h1>{msg("Agent dashboard")}</h1>
-        <label className="board-search">
-          <Search size={14} />
-          <input
-            ref={searchInput}
-            aria-label={msg("Search agents")}
-            aria-keyshortcuts="Meta+F Control+F"
-            placeholder={msg("Search agents…")}
-            value={search}
-            onChange={(e) => find(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === "Enter" && term && rows.length === 1) {
-                e.preventDefault();
-                openAgentChat(rows[0].workspaceId, rows[0].id);
-              } else if (e.key === "Escape" && search) {
-                e.preventDefault();
-                e.stopPropagation();
-                find("");
-              }
-            }}
-          />
-          {!search && <kbd>{formatKeys(["mod", "F"])}</kbd>}
-          {term && rows.length === 1 && <kbd>↵</kbd>}
-          {search && (
-            <button aria-label={msg("Clear search")} onClick={() => find("")}>
-              <X size={13} />
-            </button>
-          )}
-        </label>
-        <DropdownMenu>
-          <Hint label={msg("Filters")}>
-            <DropdownMenuTrigger asChild>
-              <button
-                className="dashboard-tool"
-                aria-label={msg("Filters")}
-                data-on={filterCount > 0 || undefined}
-              >
-                <SlidersHorizontal size={15} />
-              </button>
-            </DropdownMenuTrigger>
-          </Hint>
-          <DropdownMenuContent align="end" className="w-60 overscroll-none">
-            <BoardFilter
-              label={msg("Project")}
-              options={Object.values(projects).map((p) => [p.id, p.displayName])}
-              selected={project}
-              set={setProject}
-            />
-            <BoardFilter
-              label={msg("Workspace status")}
-              options={statuses.map((item) => [item.id, workspaceStatusLabel(item)])}
-              selected={status}
-              set={setStatus}
-            />
-            <BoardFilter
-              label={msg("PR / MR status")}
-              options={["Open", "Draft", "Merged", "Closed", "No review"].map((item) => [item, msg(item)])}
-              selected={pr}
-              set={setPR}
-            />
-          </DropdownMenuContent>
-        </DropdownMenu>
+    <main className="@container/rail-page rail-page board-page agent-dashboard" data-popout={popout || undefined}>
+      <RailPageHeader title={msg("Agent dashboard")}>
         {!popout && (
           <>
             <Hint label={msg("Open session history")}>
-              <button
+              <Button
+                size="icon-toolbar"
+                variant="ghost-muted"
                 aria-label={msg("Open session history")}
-                className="dashboard-tool"
                 onClick={() => navigate({ screen: "agents" })}
               >
-                <History size={15} />
-              </button>
+                <History />
+              </Button>
             </Hint>
             <Hint label={msg("Pop out")}>
-              <button
+              <Button
+                size="icon-toolbar"
+                variant="ghost-muted"
+                className="dashboard-popout"
                 aria-label={msg("Pop out")}
-                className="dashboard-tool dashboard-popout"
                 onClick={openDashboardWindow}
               >
-                <ExternalLink size={15} />
-              </button>
+                <ExternalLink />
+              </Button>
             </Hint>
           </>
         )}
-      </header>
-      <div className="dashboard-toolbar">
-        <div className="dashboard-lanes" role="group" aria-label={msg("Agent status")}>
-          {filters.map((lane) => (
-            <button key={lane} data-state={lane} aria-pressed={selected === lane} onClick={() => select(lane)}>
-              {msg(filterLabels[lane])}
-              <span>{lane === "All" ? all.length : groups[lane].length}</span>
-            </button>
-          ))}
-        </div>
-        <div className="dashboard-options">
-          {hidden > 0 && (
-            <Hint label={msg("Restore hidden agents")}>
-              <button className="dashboard-restore" onClick={restore} aria-label={msg("Restore hidden agents")}>
-                <RotateCcw size={12} />
-                {hidden}
-              </button>
-            </Hint>
-          )}
-          <label>
-            <Checkbox
-              aria-label={msg("Show idle agents")}
-              checked={idle}
-              onCheckedChange={(v) => setIdle(v === true)}
+      </RailPageHeader>
+      <RailPageToolbar
+        start={
+          <RailPageViews
+            label={msg("Agent status")}
+            items={filters.map((lane) => ({
+              value: lane,
+              label: msg(filterLabels[lane]),
+              count: lane === "All" ? all.length : groups[lane].length,
+            }))}
+            value={selected}
+            onValueChange={select}
+          />
+        }
+        end={
+          <>
+            {hidden > 0 && (
+              <Hint label={msg("Restore hidden agents")}>
+                <Button size="toolbar" variant="ghost-muted" onClick={restore} aria-label={msg("Restore hidden agents")}>
+                  <RotateCcw />
+                  {hidden}
+                </Button>
+              </Hint>
+            )}
+            <DropdownMenu>
+              <Hint label={msg("Filters")}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="icon-toolbar"
+                    variant="ghost-muted"
+                    aria-label={filterCount > 0 ? `${msg("Filters")} (${filterCount})` : msg("Filters")}
+                    data-on={filterCount > 0 || undefined}
+                  >
+                    <ListFilter />
+                  </Button>
+                </DropdownMenuTrigger>
+              </Hint>
+              <DropdownMenuContent align="end" className="w-60 overscroll-none">
+                <BoardFilter
+                  label={msg("Project")}
+                  options={Object.values(projects).map((p) => [p.id, p.displayName])}
+                  selected={project}
+                  set={setProject}
+                />
+                <BoardFilter
+                  label={msg("Workspace status")}
+                  options={statuses.map((item) => [item.id, workspaceStatusLabel(item)])}
+                  selected={status}
+                  set={setStatus}
+                />
+                <BoardFilter
+                  label={msg("PR / MR status")}
+                  options={["Open", "Draft", "Merged", "Closed", "No review"].map((item) => [item, msg(item)])}
+                  selected={pr}
+                  set={setPR}
+                />
+                <DropdownMenuSeparator />
+                <DropdownMenuCheckboxItem
+                  checked={idle}
+                  onSelect={(e) => e.preventDefault()}
+                  onCheckedChange={(v) => setIdle(v === true)}
+                >
+                  {msg("Show idle agents")}
+                </DropdownMenuCheckboxItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <RailPageSearchInput
+              inputRef={searchInput}
+              value={search}
+              onChange={find}
+              onClear={() => find("")}
+              placeholder={msg("Search agents…")}
+              ariaLabel={msg("Search agents")}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === "Enter" && term && rows.length === 1) {
+                  e.preventDefault();
+                  openAgentChat(rows[0].workspaceId, rows[0].id);
+                } else if (e.key === "Escape" && search) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  find("");
+                }
+              }}
             />
-            {msg("Include inactive")}
-          </label>
-        </div>
-      </div>
+          </>
+        }
+      />
       {filterCount > 0 && (
         <div className="dashboard-filters">
           {project.map((id) => (
@@ -343,27 +345,30 @@ export function DashboardPage() {
         }}
       >
         {query.isPending && (
-          <p role="status" className="dashboard-empty">
+          <p role="status" className="px-(--rail-page-gutter) py-6 text-center text-muted-foreground">
             {msg("Loading…")}
           </p>
         )}
         {query.isSuccess && !rows.length && (
-          <div className="dashboard-empty">
-            <strong>{filtered ? msg("No matching agents") : msg("No active agents")}</strong>
-            {filtered ? (
-              <button onClick={clear}>{msg("Clear all filters")}</button>
-            ) : (
-              <>
-                <p>{msg("Requests, live work and results from the last 30 minutes appear here.")}</p>
-                {!idle && !!groups.Idle.length && (
-                  <button onClick={() => setIdle(true)}>{msg("Show idle agents")}</button>
-                )}
-                {!popout && (
-                  <button onClick={() => navigate({ screen: "agents" })}>{msg("Open session history")}</button>
-                )}
-              </>
-            )}
-          </div>
+          <EmptyState
+            icon={filtered ? Search : Bot}
+            title={filtered ? msg("No matching agents") : msg("No active agents")}
+            description={filtered ? undefined : msg("Requests, live work and results from the last 30 minutes appear here.")}
+            action={
+              filtered
+                ? msg("Clear all filters")
+                : !idle && groups.Idle.length
+                  ? msg("Show idle agents")
+                  : !popout
+                    ? msg("Open session history")
+                    : undefined
+            }
+            onAction={() => {
+              if (filtered) clear();
+              else if (!idle && groups.Idle.length) setIdle(true);
+              else navigate({ screen: "agents" });
+            }}
+          />
         )}
         <VirtualizedList
           rows={rows}

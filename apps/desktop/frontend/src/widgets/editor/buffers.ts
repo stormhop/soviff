@@ -56,6 +56,13 @@ export function setDirty(key: string, value: boolean) {
   });
 }
 
+export function hasUnsavedPath(workspace: string, path: string) {
+  return Object.keys(useDirty.getState().keys).some((key) => {
+    const [ws, file] = JSON.parse(key);
+    return ws === workspace && (file === path || file.startsWith(path + "/"));
+  });
+}
+
 export function parkWorkspaceEditors(workspaceId: string) {
   window.dispatchEvent(
     new CustomEvent("workspace-editors-inactive", { detail: workspaceId }),

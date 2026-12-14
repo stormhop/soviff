@@ -310,4 +310,43 @@ describe("SourceControl error handling and edge cases", () => {
     const commitAndPushItem = await screen.findByRole("menuitem", { name: "Commit & Push" });
     expect(commitAndPushItem.getAttribute("aria-disabled")).toBe("true");
   });
+
+  it("auto-grows the commit message textarea for wrapped text and scrolls past max-height", async () => {
+    renderSourceControl(baseState());
+    const composer = (await screen.findByLabelText("Commit message")) as HTMLTextAreaElement;
+
+    let simulatedScrollHeight = 62;
+    vi.spyOn(composer, "scrollHeight", "get").mockImplementation(() => simulatedScrollHeight);
+    const originalGetComputedStyle = window.getComputedStyle;
+    vi.spyOn(window, "getComputedStyle").mockImplementation((el) => {
+      if (el === composer) {
+        return {
+          boxSizing: "border-box",
+          borderTopWidth: "1px",
+          borderBottomWidth: "1px",
+          maxHeight: "220px",
+        } as CSSStyleDeclaration;
+      }
+      return originalGetComputedStyle(el);
+    });
+
+    simulatedScrollHeight = 112;
+    fireEvent.change(composer, {
+      target: { value: "Исправить название статьи на Pano3DBench в комментарии русской версии" },
+    });
+    expect(composer.style.height).toBe("114px");
+    expect(composer.style.overflowY).toBe("hidden");
+
+    simulatedScrollHeight = 320;
+    fireEvent.change(composer, {
+      target: { value: "Very long commit message ".repeat(30) },
+    });
+    expect(composer.style.height).toBe("220px");
+    expect(composer.style.overflowY).toBe("auto");
+
+    simulatedScrollHeight = 62;
+    fireEvent.change(composer, { target: { value: "" } });
+    expect(composer.style.height).toBe("64px");
+    expect(composer.style.overflowY).toBe("hidden");
+  });
 });

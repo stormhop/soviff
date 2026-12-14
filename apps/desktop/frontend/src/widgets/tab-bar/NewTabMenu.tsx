@@ -6,7 +6,6 @@ import {
   File,
   FilePlus,
   FolderOpen,
-  Globe,
   Search,
   SquareTerminal,
 } from "lucide-react";
@@ -52,20 +51,11 @@ export type NewTabMenuActions = {
   newChat: (agent?: string, options?: NewChatOptions) => void;
   newAgentTerminal?: (agent: Provider, options?: NewChatOptions) => void;
   newTerminal: () => void;
-  newBrowser: (url?: string) => void;
   newMarkdown: () => void;
   openMarkdown: () => void;
   openFile: (path: string) => void;
   extra?: ReactNode;
 };
-
-export function looksLikeUrl(query: string) {
-  const value = query.trim();
-  return (
-    /^(https?:\/\/|localhost(:\d+)?(\/|$)|127\.0\.0\.1(:\d+)?)/i.test(value) ||
-    /^[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/.test(value)
-  );
-}
 
 export function matchAgents<T extends { id: string; name: string }>(
   agents: T[],
@@ -329,7 +319,7 @@ export function NewTabMenu(props: NewTabMenuActions) {
   const [files, setFiles] = useState<string[]>([]);
   useEffect(() => {
     const q = query.trim();
-    if (!q || looksLikeUrl(q)) {
+    if (!q) {
       setFiles([]);
       return;
     }
@@ -363,15 +353,13 @@ export function NewTabMenu(props: NewTabMenuActions) {
   ));
   const icons = [
     { id: "terminal", label: msg("New Terminal"), icon: SquareTerminal, command: "workspace-terminal", run: props.newTerminal },
-    { id: "browser", label: msg("New Browser Tab"), icon: Globe, command: "workspace-browser", run: () => props.newBrowser() },
     { id: "markdown", label: msg("New Markdown"), icon: FilePlus, command: "workspace-markdown", run: props.newMarkdown },
-    { id: "open", label: msg("Open Markdown..."), icon: FolderOpen, command: "quick-open", run: props.openMarkdown },
+    { id: "open", label: msg("Open file…"), icon: FolderOpen, command: "quick-open", run: props.openMarkdown },
   ];
   const submit = () => {
     const q = query.trim();
     if (!q) return;
-    if (looksLikeUrl(q)) run(() => props.newBrowser(/^https?:\/\//i.test(q) ? q : "http://" + q));
-    else if (agents[0]) run(() => props.newChat(agents[0].id));
+    if (agents[0]) run(() => props.newChat(agents[0].id));
     else if (files[0]) run(() => props.openFile(files[0]));
   };
   return (
@@ -379,8 +367,8 @@ export function NewTabMenu(props: NewTabMenuActions) {
       <div className="tab-entry-omnibox relative -mx-1 -mt-1 flex items-center border-b border-border px-3 text-xs text-foreground">
         <input
           autoFocus
-          aria-label={msg("Search open tabs, history, files, URLs, agents")}
-          placeholder={msg("Search files, URLs, agents…")}
+          aria-label={msg("Search open tabs, history, files, agents")}
+          placeholder={msg("Search files, agents…")}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -396,12 +384,6 @@ export function NewTabMenu(props: NewTabMenuActions) {
       </div>
       {query.trim() ? (
         <div className="pt-1">
-          {looksLikeUrl(query) && (
-            <DropdownMenuItem onSelect={() => props.newBrowser(/^https?:\/\//i.test(query.trim()) ? query.trim() : "http://" + query.trim())}>
-              <Globe />
-              <span className="min-w-0 flex-1 truncate">{msg("Open ")}{query.trim()}</span>
-            </DropdownMenuItem>
-          )}
           {agentItems}
           {files.map((file) => (
             <DropdownMenuItem key={file} onSelect={() => props.openFile(file)}>
@@ -409,7 +391,7 @@ export function NewTabMenu(props: NewTabMenuActions) {
               <span className="min-w-0 flex-1 truncate">{file}</span>
             </DropdownMenuItem>
           ))}
-          {!agents.length && !files.length && !looksLikeUrl(query) && <div className="px-2 py-1.5 text-xs text-muted-foreground">{msg("No matches")}</div>}
+          {!agents.length && !files.length && <div className="px-2 py-1.5 text-xs text-muted-foreground">{msg("No matches")}</div>}
         </div>
       ) : (
         <>

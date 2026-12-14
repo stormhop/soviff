@@ -1,5 +1,5 @@
 import { msg } from "../../../shared/i18n/use-translate";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { SettingsSegmentedControl } from "./SettingsSegmentedControl";
 import { Button } from "../../../shared/ui/button";
 import { Textarea } from "../../../shared/ui/textarea";
@@ -27,8 +27,6 @@ export const descriptions: Record<string, string> = {
   "Keep awake": "Show the sleep control. Hiding it does not change the sleep setting.",
   "Git blame": "Shows the last commit for the current line in the editor.",
   "CLI updates": "Shown when update checks are enabled and updates are available.",
-  "Link routing":
-    "Choose where chat and terminal links to localhost open. External sites open in your system browser.",
   "Search command or keys":
     "Keyboard bindings, modified, conflicts, unassigned",
   "GitHub CLI": "GitHub authentication status",
@@ -106,7 +104,10 @@ export function SettingRow({
   const descriptionId = controlId + "-detail";
   const [draft, setDraft] = useState(String(value));
   const [error, setError] = useState("");
-  useEffect(() => setDraft(String(value)), [value]);
+  const editStart = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (editStart.current === null) setDraft(String(value));
+  }, [value]);
   const numericDraft = draft.trim() ? Number(draft.replace(",", ".")) : NaN;
   function adjust(direction: number) {
     if (!number || disabled) return;
@@ -116,6 +117,7 @@ export function SettingRow({
     const next = String(
       Math.max(min, Math.min(max, Number((min + ticks * step).toFixed(8)))),
     );
+    editStart.current = null;
     setDraft(next);
     void save(next);
   }
@@ -148,7 +150,7 @@ export function SettingRow({
         throw new Error(msg("Could not save setting"));
       setError("");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(e instanceof Error ? msg(e.message) : String(e));
     }
   }
   const input = {
@@ -164,6 +166,7 @@ export function SettingRow({
       event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
     ) => {
       const next = event.target.value;
+      if (!commitOnChange) editStart.current ??= draft;
       setDraft(next);
       setError("");
       if (commitOnChange) void save(next);
@@ -178,13 +181,17 @@ export function SettingRow({
       }
       if (event.key === "Escape" && draft !== String(value)) {
         event.preventDefault();
+        editStart.current = null;
         setDraft(String(value));
         setError("");
       }
       if (!multiline && event.key === "Enter") event.currentTarget.blur();
     },
     onBlur: () => {
-      if (!commitOnChange && draft !== String(value)) void save(draft);
+      const start = editStart.current;
+      editStart.current = null;
+      if (start !== null && (draft !== start || draft !== String(value)))
+        void save(draft);
     },
   };
   return (
@@ -333,7 +340,7 @@ export function SettingRow({
                         const folder = await api<string>("pick");
                         if (folder) await save(folder);
                       } catch (e) {
-                        setError(e instanceof Error ? e.message : String(e));
+                        setError(e instanceof Error ? msg(e.message) : String(e));
                       }
                     }}
                   >

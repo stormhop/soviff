@@ -1,6 +1,6 @@
 import { msg } from "../../shared/i18n/use-translate";
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, File, FilePlus, FolderOpen, Globe, Plus, RotateCcw, SquareTerminal, X } from "lucide-react";
+import { ChevronDown, File, FilePlus, FolderOpen, Plus, RotateCcw, SquareTerminal, X } from "lucide-react";
 import { WelcomeHome } from "../../pages/welcome/ui/WelcomeHome";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "../../shared/ui/command";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../shared/ui/dropdown-menu";
@@ -85,7 +85,6 @@ export function SplitPaneLanding(props: Props) {
 
   const actions = filesOnly ? [] : [
     { label: msg("Terminal"), icon: SquareTerminal, command: "workspace-terminal", select: () => props.run("terminal") },
-    { label: msg("Browser"), icon: Globe, command: "workspace-browser", select: () => props.run("browser") },
     { label: msg("Markdown"), icon: FilePlus, command: "workspace-markdown", select: () => props.run("markdown") },
     { label: msg("Open file…"), icon: FolderOpen, command: "quick-open", select: () => props.run("quick-open") },
     { label: msg("New tab"), icon: Plus, command: "tab-create", select: () => props.run("create") },

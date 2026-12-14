@@ -28,6 +28,12 @@ function JiraIcon({ className }: { className?: string }): React.JSX.Element {
   );
 }
 
+const labels: Record<string, string> = {
+  Smart: "Auto",
+  Branch: "Branch",
+  Name: "Name",
+};
+
 const icons = {
   Smart: Sparkles,
   GitHub: Github,
@@ -61,20 +67,22 @@ export function WorkspaceSourceTabs({
         >
           {sources.map((source) => {
             const Icon = icons[source as keyof typeof icons];
+            const label = labels[source] ? msg(labels[source]) : source;
             return (
               <Tooltip key={source}>
                 <TabsTrigger
                   asChild
                   value={source}
-                  aria-label={source}
-                  className="flex-none"
+                  aria-label={label}
+                  className="flex-none gap-1.5"
                 >
                   <TooltipTrigger>
                     <Icon className="size-3.5" />
+                    {source === active && <span className="text-xs">{label}</span>}
                   </TooltipTrigger>
                 </TabsTrigger>
                 <TooltipContent side="top" sideOffset={4}>
-                  {source}
+                  {label}
                 </TooltipContent>
               </Tooltip>
             );

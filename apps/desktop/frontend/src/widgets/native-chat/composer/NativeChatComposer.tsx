@@ -12,12 +12,15 @@ import {
   Loader2,
   PencilRuler,
   Plus,
+  Reply,
   Settings,
   Square,
   X,
+  ArrowUpRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Hint } from "@/components/ui/Hint";
+import { ChatImageViewer } from "../images/ChatImageViewer";
 import { QueuedMessages } from "./QueuedMessages";
 import { chatCommands } from "./model/slash-commands";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
@@ -25,11 +28,7 @@ import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import type { MessagePayload } from "../../../entities/session/model/types";
 import { availableModes, normalizeMode } from "../../../entities/harness/model/types";
 import { api } from "../../../shared/api/client";
-import {
-  attachLocalFile,
-  attachProjectPath,
-  isStoredFileAttachment,
-} from "./model/attachments";
+import { isStoredFileAttachment } from "./model/attachments";
 import {
   formatNativeChatFileReference,
   formatNativeChatImageReference,
@@ -56,9 +55,15 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     value,
     onChange,
     promptSuggestion = "",
-    onAttach,
+    attaching,
+    missingAttachment,
+    onAttachFile,
+    onAttachProjectPath,
     onAttachmentError,
     onSend,
+    reply,
+    onCancelReply,
+    onRevealReply,
     onStop,
     running,
     stopping = false,
@@ -115,7 +120,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
   const [modelOpen, setModelOpen] = useState(false);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [slashIdx, setSlashIdx] = useState(0);
-  const [lightbox, setLightbox] = useState<string | null>(null);
+  const [previewId, setPreviewId] = useState<string>();
   const localInputRef = useRef<HTMLElement>(null);
   const taRef = props.inputRef ?? localInputRef;
   const insertDictatedText = useRef<((text: string) => boolean) | null>(null);
@@ -159,6 +164,10 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
       }),
   );
   const imageAttachments = attachments.filter((a) => a.kind === "image");
+  const previews = imageAttachments.flatMap((image, index) =>
+    image.previewUrl ? [{ itemId: image.id, index, name: image.label, src: image.previewUrl }] : [],
+  );
+  const previewIndex = previews.findIndex(image => image.itemId === previewId);
   const images = new Set(
     imageAttachments.map((_, i) => formatNativeChatImageReference(i + 1)),
   );
@@ -166,17 +175,9 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     (a) => a.kind !== "image" && a.kind !== "file" && a.kind !== "folder",
   );
 
-  async function attachFile(path: string, fromMention = true) {
-    await attachProjectPath(path, {
-      repo,
-      workspaceId,
-      mentionPrompt: fromMention ? value : undefined,
-      onAttach: (file, mentionPrompt) => {
-        onAttach(file, mentionPrompt);
-        taRef.current?.focus();
-      },
-      onError: onAttachmentError,
-    });
+  function attachFile(path: string) {
+    onAttachProjectPath(path, value);
+    focusComposer();
   }
 
   const canSteer = ["codex", "claude", "fake"].includes(currentProvider?.kind || "");
@@ -241,14 +242,6 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     ];
   }, [language, slashPrefix, dismissed, value, availableSlashCommands, skills]);
 
-  async function attachLocal(file: File) {
-    await attachLocalFile(file, {
-      inlineImages: Boolean(currentProvider?.capabilities?.images),
-      onAttach,
-      onError: onAttachmentError,
-    });
-  }
-
   function applySlash(cmd: string) {
     if (cmd === "/mcp") {
       onChange("");
@@ -281,7 +274,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
   }
 
   function submit(alternate = false) {
-    if (props.needsSignIn) return;
+    if (attaching || missingAttachment || props.needsSignIn) return;
     const trimmed = value.trim();
     if (!trimmed && imageAttachments.length === 0 && !attachments.some(isStoredFileAttachment)) return;
     const lower = trimmed.toLowerCase();
@@ -462,6 +455,11 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
         select: () => applySlash(command.cmd),
       }));
 
+  const replyLabel = reply?.author === "user"
+    ? msg("Replying to your message")
+    : msg("Replying to {{v0}}", { v0: reply?.agentLabel || currentProvider?.name || msg("Agent") });
+  const replySnippet = reply?.text.split(/\r?\n/).find((line) => line.trim()) || msg("Empty message");
+
   return (
     <section data-composer-field className="@container/composer-field shrink-0 bg-chat-pane">
       <div className={`native-chat-composer-gutter pb-2.5 ${joinedTop ? "pt-0" : "pt-2"}`}>
@@ -506,12 +504,58 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
               hidden
               multiple
               onChange={(event) => {
-                Array.from(event.target.files || []).forEach((file) => void attachLocal(file));
+                Array.from(event.target.files || []).forEach(onAttachFile);
                 event.target.value = "";
                 focusComposer();
               }}
             />
 
+            {attaching && (
+              <div role="status" className="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground">
+                <Loader2 className="size-3 animate-spin" />{msg("Attaching files…")}
+              </div>
+            )}
+            {reply && (
+              <div
+                data-native-chat-reply-strip
+                role="group"
+                aria-label={replyLabel}
+                className="mb-1.5 flex min-w-0 items-center gap-1.5 rounded-lg bg-muted/70 py-1 pr-1 pl-2 text-xs text-muted-foreground"
+              >
+                <Reply aria-hidden className="size-3.5 shrink-0" />
+                <span className="max-w-[50%] truncate font-medium">{replyLabel}</span>
+                {reply.id && onRevealReply ? (
+                  <Hint label={msg("Show the original message")}>
+                    <button
+                      type="button"
+                      aria-label={msg("Show the original message")}
+                      className="group/snip flex min-w-0 flex-1 items-center gap-1 rounded-sm text-left hover:text-foreground focus-visible:text-foreground"
+                      onClick={() => onRevealReply(reply.id!)}
+                    >
+                      <span className="truncate group-hover/snip:underline group-focus-visible/snip:underline">{replySnippet}</span>
+                      <ArrowUpRight aria-hidden className="size-3 shrink-0 opacity-70" />
+                    </button>
+                  </Hint>
+                ) : (
+                  <span className="min-w-0 flex-1 truncate">
+                    {reply.id && <i>{msg("Message unavailable")} · </i>}
+                    {replySnippet}
+                  </span>
+                )}
+                <Hint label={msg("Cancel reply")}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={msg("Cancel reply")}
+                    onClick={() => { onCancelReply?.(); focusComposer(); }}
+                    className="size-6 shrink-0 rounded-md"
+                  >
+                    <X aria-hidden className="size-3.5" />
+                  </Button>
+                </Hint>
+              </div>
+            )}
             {imageAttachments.length > 0 && (
               <div className="mb-2 flex flex-wrap gap-2 px-1 pt-1">
                 {imageAttachments.map((img, i) => (
@@ -523,8 +567,9 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                       <button
                         type="button"
                         aria-label={msg("Preview {{v0}}", { v0: img.label })}
-                        className="size-full"
-                        onClick={() => setLightbox(img.previewUrl!)}
+                        data-chat-image
+                        className="size-full cursor-zoom-in"
+                        onClick={() => setPreviewId(img.id)}
                       >
                         <img
                           src={img.previewUrl}
@@ -667,7 +712,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                 if (pasted.length) {
                   e.preventDefault();
                   e.stopPropagation();
-                  if (!disabled) pasted.forEach((file) => void attachLocal(file));
+                  if (!disabled) pasted.forEach(onAttachFile);
                 }
               }}
               onKeyDownCapture={(e) => {
@@ -827,7 +872,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                         variant={showPrimaryStop ? "secondary" : "default"}
                         aria-label={msg(action)}
                         disabled={
-                          showPrimaryStop ? stopping : !hasContent || disabled || props.needsSignIn
+                          showPrimaryStop ? stopping : attaching || missingAttachment || !hasContent || disabled || props.needsSignIn
                         }
                         focusComposer={focusComposer}
                         onClick={(event) => {
@@ -856,19 +901,8 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
         </div>
       </div>
 
-      {lightbox && (
-        <div
-          role="dialog"
-          aria-label={msg("Image preview")}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/70 p-6"
-          onClick={() => setLightbox(null)}
-        >
-          <img
-            src={lightbox}
-            alt={msg("Attachment preview")}
-            className="max-h-[85vh] max-w-[90vw] rounded-lg shadow-xl"
-          />
-        </div>
+      {previewIndex >= 0 && (
+        <ChatImageViewer images={previews} start={previewIndex} onClose={() => setPreviewId(undefined)} />
       )}
     </section>
   );

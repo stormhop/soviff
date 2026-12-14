@@ -2,11 +2,77 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_APP_SETTINGS } from "../../../entities/settings/model/settings-store";
 import { shortcutConflicts } from "./Shortcuts";
 import { searchSettings, sections } from "./settings-navigation";
-import { changedNames, defaultValue } from "./setting-defaults";
+import {
+  changedNames,
+  changedProjectNames,
+  defaultValue,
+} from "./setting-defaults";
 import { terminalPanel } from "./TerminalSections";
 import { descriptions } from "./SettingRow";
 
 describe("Settings", () => {
+  it("lists project changes and excludes inherited and Git-only settings for folders", () => {
+    const defaults = { displayName: "Example", badgeColor: "#737373" };
+    const project = {
+      ...defaults,
+      id: "p",
+      path: "/repo",
+      kind: "git",
+      sortOrder: 0,
+      addedAt: "",
+    };
+    expect(changedProjectNames(project, defaults)).toBe("");
+    const changed = {
+      ...project,
+      displayName: "Changed",
+      badgeColor: "#123456",
+      icon: { type: "text", text: "Q" },
+      agentTrust: "denied",
+      worktreeBaseRef: "dev",
+      branchPrefix: "fix/",
+      keepLocalMainUpToDate: false,
+      worktreeBasePath: "/trees",
+      sharedPaths: ["cache"],
+      localSetup: "echo setup",
+      localArchive: "echo archive",
+      setupRunPolicy: "skip-by-default",
+      commandSourcePolicy: "local-only",
+      setupAgentStartupPolicy: "start-immediately",
+      sparsePresets: { app: ["src"] },
+    };
+    expect(changedProjectNames(changed, defaults).split("|")).toEqual([
+      "Display name",
+      "Project icon",
+      "Badge color",
+      "Agent Folder Trust",
+      "Default worktree base",
+      "Project branch prefix",
+      "Refresh local base",
+      "Worktree location",
+      "Worktree shared paths",
+      "Setup script",
+      "Archive script",
+      "When to run setup",
+      "Command source",
+      "Agent startup",
+      "Sparse checkout presets",
+    ]);
+    expect(changedProjectNames({ ...changed, kind: "folder" }, defaults)).toBe(
+      "Display name|Project icon|Badge color|Agent Folder Trust",
+    );
+    expect(
+      changedProjectNames(
+        { ...project, icon: { type: "image", src: "local" } },
+        defaults,
+      ),
+    ).toBe("Icon image");
+    expect(
+      changedProjectNames(
+        { ...project, icon: { type: "image", source: "gitlab" } },
+        defaults,
+      ),
+    ).toBe("");
+  });
   it("finds rows by description and keyword", () => {
     expect(
       searchSettings(sections, "last workspace activity", descriptions)[0]

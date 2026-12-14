@@ -41,7 +41,6 @@ function renderMenu(newChat = vi.fn()) {
               repo="/repo"
               newChat={newChat}
               newTerminal={vi.fn()}
-              newBrowser={vi.fn()}
               newMarkdown={vi.fn()}
               openMarkdown={vi.fn()}
               openFile={vi.fn()}

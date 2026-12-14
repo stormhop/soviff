@@ -11,7 +11,7 @@ import type { Agent } from "../../shared/api/activity";
 import { Hint } from "../../shared/ui/Hint";
 import { useProvidersQuery } from "../../shared/api/query-client";
 import { WorkspaceMenu } from "../../widgets/sidebar/ui/WorkspaceMenu";
-import { displayName } from "../../widgets/sidebar/ui/EditWorkspaceDetails";
+import { displayName } from "../../entities/workspace/model/workspace-name";
 
 const priority = { needs: 5, blocked: 4, failed: 4, working: 3, done: 2, idle: 1 };
 

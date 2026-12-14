@@ -4,6 +4,7 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { SidebarProject } from "./SidebarProject";
 import { useProvidersQuery } from "../../../shared/api/query-client";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
+import { AgentListToggle } from "./AgentListToggle";
 import { ChatRow } from "./ChatRow";
 import { useWorkerIndex } from "../../../shared/api/orchestration";
 import { useReviewCardRef } from "../../../pages/tasks/visible";
@@ -42,7 +43,7 @@ import { apply, currentLayout, loadLayout, makeTab, preloadSidebarTabs, useTabsS
 import type { Thread } from "../../../entities/session/model/types";
 import { api } from "../../../shared/api/client";
 import type { Workspace } from "../../../entities/workspace/model/generated-workspace";
-import { workspaceStatusDefinitions } from "../../../entities/workspace/model/workspace-statuses";
+import { workspaceStatusDefinitions, workspaceStatusLabel } from "../../../entities/workspace/model/workspace-statuses";
 import { ShellTitlebar } from "../../app-shell/ui/ShellChrome";
 import { relativeTime } from "../../../shared/lib/relative-time";
 import { reorderProjects, updateWorkspace, wakeWorkspaces } from "../../../shared/api/workspaces";
@@ -70,7 +71,8 @@ import {
   type Filters,
   type Row,
 } from "../model/sidebar-rows";
-import { EditWorkspaceDetails, displayName } from "./EditWorkspaceDetails";
+import { displayName } from "../../../entities/workspace/model/workspace-name";
+import { EditWorkspaceDetails } from "./EditWorkspaceDetails";
 import { WorkspaceMenu, openWorkspace, reportError } from "./WorkspaceMenu";
 import { SidebarViewport } from "./SidebarViewport";
 import {
@@ -227,16 +229,16 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
   const catalog = useWorkspacesStore((s) => s.byId);
   const threads = useThreadsStore((s) => s.threadsById);
   const { workspaceStates, projectStates } = useMemo(() => {
-    const unreadFinished = new Set(
+    const unreadWorkspaces = new Set(
       Object.values(threads)
-        .filter((t) => !t.archived && t.status === "completed" && t.unread)
+        .filter((t) => !t.archived && t.unread)
         .map((t) => t.workspaceId),
     );
     const workspaceStates = new Map<string, string>();
     const projectStates = new Map<string, string>();
     for (const w of Object.values(catalog)) {
       if (w.isArchived || w.isSleeping) continue;
-      const state = sidebarState(w.status, w.isUnread || unreadFinished.has(w.id));
+      const state = sidebarState(w.status, w.isUnread || unreadWorkspaces.has(w.id));
       workspaceStates.set(w.id, state);
       if (statusPriority(state) > statusPriority(projectStates.get(w.projectId)))
         projectStates.set(w.projectId, state);
@@ -498,9 +500,9 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
         [
           "pinned",
           "sleeping",
-          ...projects.map((p) => p.id),
+          ...projects.flatMap((p) => [p.id, "agents:" + p.id]),
           ...projects.flatMap((p) => (p.projectGroupId ? ["group:" + p.projectGroupId] : [])),
-          ...Object.keys(catalog).map((id) => "children:" + id),
+          ...Object.keys(catalog).flatMap((id) => ["children:" + id, "chats:" + id]),
           ...Object.values(catalog)
             .map((w) => workspaceGroup(w, filters.group, statuses).key)
             .filter(Boolean),
@@ -638,8 +640,9 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
           );
         case "project": {
           const p = row.project;
+          const agentsKey = "agents:" + p.id;
           const isProjectDragging = projectDrag !== null;
-          return (
+          const title = (
             <SortRow
               id={p.id}
               isProjectRow
@@ -664,9 +667,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                     previous.includes(p.id) ? previous.filter((id) => id !== p.id) : [...previous, p.id],
                   )
                 }
-                expand={() =>
-                  setCollapse((previous) => (previous[p.id] ? { ...previous, [p.id]: false } : previous))
-                }
+                expand={() => setCollapse((previous) => ({ ...previous, [p.id]: false, [agentsKey]: false }))}
                 onStep={(direction) => step(p.id, direction)}
                 onEmpty={select}
                 hide={() =>
@@ -677,6 +678,21 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                 }
               />
             </SortRow>
+          );
+          if (!row.agentThreads) return title;
+          return (
+            <>
+              {title}
+              <div className="ws-project-agents">
+                <AgentListToggle
+                  threads={row.agentThreads}
+                  defaultProvider={defaultProvider}
+                  name={p.displayName}
+                  collapsed={!!collapse[agentsKey]}
+                  toggle={() => toggle(agentsKey)}
+                />
+              </div>
+            </>
           );
         }
         case "permissions":
@@ -712,11 +728,13 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                   provider={provider}
                   agentName={agent?.name}
                   branch={row.branch}
+                  workspaceEmoji={row.emoji}
                   current={!!current && thread.id === (linkedThreadId || currentThread)}
                   permissionVisible={visibleRequests.has(thread.id)}
                   worker={workerIds.has(thread.id)}
                   sleeping={w.isSleeping}
                   pinned={w.isPinned}
+                  muted={thread.notificationsMuted ?? w.isMuted}
                   cacheMinutes={
                     cacheTtl && agent?.kind === "claude" && thread.status === "completed" && thread.lastTurnEndedAt
                       ? Math.max(0, Math.ceil((Date.parse(thread.lastTurnEndedAt) + cacheTtl - now) / 60000))
@@ -746,6 +764,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
         }
         case "workspace": {
           const w = row.workspace;
+          const chatKey = "chats:" + w.id;
+          const chatsFolded = row.threads.length > 1 && !!collapse[chatKey];
           const isProjectDragging = projectDrag !== null;
           const showBranchAsName =
             slots.includes("branch") &&
@@ -753,6 +773,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
             w.isMain &&
             w.displayName === projectMap[w.projectId]?.displayName;
           const name = displayName(showBranchAsName ? w.branch! : w.displayName);
+          const boardStatus = slots.includes("status") && w.workspaceStatus && statuses.find((item) => item.id === w.workspaceStatus);
+          const statusLabel = boardStatus ? workspaceStatusLabel(boardStatus) : w.workspaceStatus;
           return (
             <SortRow
               id={w.id}
@@ -860,10 +882,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                             </>
                           )}
                           {slots.includes("status") && w.workspaceStatus && (
-                            <small aria-label={msg("Workspace status: ") + w.workspaceStatus}>
-                              {statuses.find((status) => status.id === w.workspaceStatus)?.label ??
-                                w.workspaceStatus}
-                            </small>
+                            <small aria-label={msg("Workspace status: ") + statusLabel}>{statusLabel}</small>
                           )}
                           {slots.includes("links") && w.review && (
                             <small aria-label={w.review.state} className="inline-flex items-center gap-0.5">
@@ -942,10 +961,20 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                   ))}
                   {slots.includes("chats") && row.threads.length > 0 && (
                     <div className="ws-chats">
-                      {row.threads.map((thread) => (
+                      {row.threads.length > 1 && (
+                        <AgentListToggle
+                          threads={row.threads}
+                          defaultProvider={defaultProvider}
+                          name={name}
+                          collapsed={chatsFolded}
+                          toggle={() => toggle(chatKey)}
+                        />
+                      )}
+                      {!chatsFolded && row.threads.map((thread) => (
                         <ChatRow
                           key={thread.id}
                           thread={thread}
+                          muted={thread.notificationsMuted ?? w.isMuted}
                           provider={thread.provider || defaultProvider}
                           agentName={
                             agents?.find((agent) => agent.id === (thread.provider || defaultProvider))?.name
@@ -1022,7 +1051,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
     if (!workspace || workspace.isArchived || !currentProject || currentProject.hiddenAt) return;
     if (!sidebarOpen) useWorkspaceStore.getState().setSidebarOpen(true);
     setFiltering(false);
-    if (!order.includes(current) || (compact && (filters.query || filters.onlyOpen))) {
+    const listKey = compact ? "agents:" + workspace.projectId : "chats:" + current;
+    if (!order.includes(current) || collapse[listKey] || (compact && (filters.query || filters.onlyOpen))) {
       const project = projectMap[workspace.projectId];
       const query = filters.query.trim().toLowerCase();
       const names = [
@@ -1045,6 +1075,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
       setSavedCollapse((previous) => {
         const expanded: Collapse = { ...previous, projects: false, [workspace.projectId]: false };
         if (project?.projectGroupId) expanded["group:" + project.projectGroupId] = false;
+        expanded[listKey] = false;
         if (workspace.isSleeping) expanded.sleeping = false;
         const group = workspaceGroup(workspace, filters.group, statuses).key;
         if (group) expanded[group] = false;

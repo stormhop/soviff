@@ -316,6 +316,10 @@
   max-width: 100%;
 }
 
+.set-inner .settings-row-control > [data-slot="select-trigger"] {
+  min-width: 160px;
+}
+
 .settings-row-control:has(pre) {
   grid-column: 1 / -1;
 }
@@ -336,7 +340,6 @@
   margin-inline: auto;
   padding: 6px 32px 40px;
 }
-.set-inner:has(.usage-stats) { max-width: 964px; }
 .set-inner :is(#codex, #claude, #antigravity) > [data-settings-group-card] {
   border: none;
   padding-bottom: 12px;
@@ -582,7 +585,13 @@
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
 }
-.shortcut-layout { display: grid; grid-template-columns: 196px minmax(0,1fr); gap: 18px; margin-top: 18px; align-items: start; }
+@keyframes terminal-preview-blink {
+  50% { opacity: 0; }
+}
+.terminal-preview-blink .xterm-cursor {
+  animation: terminal-preview-blink 1s step-end infinite;
+}
+.shortcut-layout { display: grid; grid-template-columns: 224px minmax(0,1fr); gap: 18px; margin-top: 18px; align-items: start; }
 .shortcut-layout aside { position: sticky; top: 12px; }
 .shortcut-layout .settings-field [data-settings-row] { grid-template-columns: minmax(0, 1fr) auto; min-height: 40px; gap: 6px; }
 .shortcut-layout .settings-row-control { gap: 4px; }

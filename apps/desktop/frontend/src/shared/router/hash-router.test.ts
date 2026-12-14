@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { formatHash, parseHash } from "./hash-router";
+import { describe, expect, it, vi } from "vitest";
+import { formatHash, parseHash, useRouterStore } from "./hash-router";
 
 describe("hash router", () => {
   it("round trips workspace, tab and future screen links", () => {
@@ -37,4 +37,32 @@ describe("hash router", () => {
       "#screen=settings&sec=providers&provider=claude",
     );
   });
+});
+
+it("continues navigating when WebKit throttles history and retries only the latest route", () => {
+  const initial = useRouterStore.getState();
+  const location = { hash: "#screen=workspaces", search: "" };
+  const history = {
+    state: { soviffHistoryIndex: 2 },
+    replaceState: vi.fn(),
+    pushState: vi.fn().mockImplementation(() => { throw new DOMException("Throttled", "SecurityError"); }),
+  };
+  vi.useFakeTimers();
+  vi.stubGlobal("window", { history, location });
+  try {
+    initial.navigate({ screen: "tasks" });
+    initial.navigate({ screen: "activity" });
+    expect(useRouterStore.getState().route.screen).toBe("activity");
+    expect(useRouterStore.getState().historyIndex).toBe(2);
+    expect(history.replaceState).not.toHaveBeenCalled();
+    history.pushState.mockReset();
+    vi.advanceTimersByTime(1000);
+    expect(history.pushState).toHaveBeenCalledTimes(1);
+    expect(history.pushState).toHaveBeenCalledWith({ soviffHistoryIndex: 3 }, "", "#screen=activity");
+    expect(useRouterStore.getState().historyIndex).toBe(3);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    useRouterStore.setState(initial);
+  }
 });

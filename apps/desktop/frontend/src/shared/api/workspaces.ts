@@ -62,6 +62,8 @@ export const wakeWorkspaces = (ids: string[]) =>
 export type WorkspaceHooks = {
   hooks: {
     file?: string;
+    warning?: string;
+    setupAgentStartupPolicy?: string;
     issueCommand?: string;
     setup: string;
     defaultTabs: { command?: string }[] | null;

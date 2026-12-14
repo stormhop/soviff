@@ -3,6 +3,7 @@ import type { UsageWindow } from "../../../shared/api/provider-usage";
 import { msg, t } from "../../../shared/i18n/use-translate";
 import { UsageMeter } from "../../../widgets/status-bar/UsageMeter";
 import {
+  availableWindows,
   quotaPercent,
   quotaPeriod,
   resetTime,
@@ -14,7 +15,8 @@ export function AccountWindows({
   windows?: UsageWindow[] | null;
 }) {
   const remaining = useSettingsStore((state) => state.settings.usageRemaining);
-  if (!windows?.length)
+  const current = availableWindows(windows ?? null, Date.now());
+  if (!current.length)
     return (
       <small className="account-no-usage text-muted-foreground">
         {msg("No usage data yet")}
@@ -22,7 +24,7 @@ export function AccountWindows({
     );
   return (
     <ul className="account-windows">
-      {windows.map((window, index) => {
+      {current.map((window, index) => {
         const period = quotaPeriod(window);
         const group = window.group ?? window.label?.split(" · ")[0];
         const periodLabel =

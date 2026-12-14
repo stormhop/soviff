@@ -163,7 +163,7 @@ function CLIIntegrationCard({
         )
       }
       name={isGitHub ? "GitHub" : "GitLab"}
-      description={msg("Connect with a personal token or use the CLI.")}
+      description={connected ? msg("Pull requests, checks and review status are available.") : msg("Connect with a personal token or use the CLI.")}
       checking={initialChecking}
       statusTone={connected ? "connected" : "attention"}
       statusLabel={tokenActive?msg("Connected"):integrationStatusLabel(status)}
@@ -366,7 +366,7 @@ export function JiraIntegrationCard() {
       actions={
         !initialChecking ? (
           <Button
-            variant={connected ? "outline" : "default"}
+            variant="outline"
             size="sm"
             onClick={() => setDialogOpen(true)}
           >

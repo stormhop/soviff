@@ -8,12 +8,15 @@ import {
   makeChatTab,
 } from "../../../entities/workspace-layout/model/tabs-store";
 import { confirmAction } from "../../../shared/ui/confirm-dialog";
+import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
+import { wakeWorkspaces } from "../../../shared/api/workspaces";
 import { useShallow } from "zustand/react/shallow";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ChevronRight, Columns2, Ellipsis, Terminal, X, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, Columns2, Ellipsis, Moon, Terminal, X, WifiOff } from "lucide-react";
 import type { ChatPaneActions } from "../../tab-group/WorkspaceTabs";
 import { syncWorkspaceTab } from "../../tab-group/tab-navigation";
+import { Button } from "../../../shared/ui/button";
 import { Hint } from "../../../shared/ui/Hint";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "../../../shared/ui/dropdown-menu";
 import { isAntigravity } from "../../../entities/provider/model/types";
@@ -43,10 +46,12 @@ import type {
   ThreadSnapshot,
 } from "../../../entities/session/model/types";
 import {
+  type ChatReply,
   selectRepoThreads,
   useSessionDraft,
   useThreadsStore,
 } from "../../../entities/session/model/threads-store";
+import { needsDraftContent, restoreDraftAttachment, sendableAttachment, storeDraftAttachment } from "../../../entities/session/model/draft-storage";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import {
   useReviewStore,
@@ -56,6 +61,9 @@ import {
   attachLocalFile,
   attachLocalPath,
   attachProjectPath,
+  trackAttachment,
+  uniqueAttachment,
+  usePendingAttachments,
 } from "../composer/model/attachments";
 import {
   appendInlineReference,
@@ -73,6 +81,8 @@ import { HandoffDialog } from "./HandoffDialog";
 import { NativeChatDropOverlay } from "./NativeChatDropOverlay";
 import { useNativeChatFileDrop } from "./useNativeChatFileDrop";
 import { NativeChatUsageLimitCard } from "./NativeChatUsageLimitCard";
+import { latestActiveTurnId } from "./history";
+import { parseReply, replyExcerpt, replyPrompt } from "../composer/model/reply";
 
 const Workers = lazy(() => import("../composer/Workers").then((m) => ({ default: m.Workers })));
 
@@ -166,7 +176,6 @@ export function NativeChatView({
     useShallow((s) => selectRepoThreads(s, repo)),
   );
   const currentThread = useThreadsStore((s) => s.threadsById[id] || null);
-  const readOnly = Boolean(currentThread?.outcome);
   const approvals = useThreadsStore(
     useShallow((s) =>
       (s.approvalIdsByThread[id] || []).map((k) => s.approvalsById[k]),
@@ -187,7 +196,7 @@ export function NativeChatView({
     Boolean(s.itemIdsByThread[id]?.length),
   );
   const unreadSeq = useThreadsStore((s) =>
-    s.threadsById[id]?.unread ? s.seqByThread[id] : 0,
+    s.heldUnreadId !== id && s.threadsById[id]?.unread ? s.seqByThread[id] : 0,
   );
   useEffect(() => {
     if (!id || !visible || !focused || !currentThread?.unread || !unreadSeq)
@@ -219,6 +228,7 @@ export function NativeChatView({
   const checkout = useWorkspacesStore(
     (s) => s.byId[currentThread?.workspaceId || routeWorkspace || ""],
   );
+  const readOnly = Boolean(currentThread?.outcome || checkout?.isSleeping);
   const worktreePath =
     checkout?.kind === "worktree"
       ? checkout.path
@@ -228,7 +238,11 @@ export function NativeChatView({
     checkout?.baseRef || currentThread?.baseCommit || undefined;
 
   const draft = useSessionDraft(repo, id);
-  const { prompt, attachment, route } = draft;
+  const attachmentKey = JSON.stringify([repo, id]);
+  const restoring = draft.attachments?.some(needsDraftContent) ?? false;
+  const unavailable = draft.attachments?.find((item) => item.unavailable);
+  const attaching = usePendingAttachments(attachmentKey);
+  const { prompt, attachment, route, reply } = draft;
   const queued = useMemo(
     () =>
       (queue || []).map((q) => ({
@@ -245,6 +259,11 @@ export function NativeChatView({
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
   const promptInput = useRef<HTMLElement>(null);
+  const revealMessage = useRef<(id: string) => void>(null);
+  const replyAvailable = useThreadsStore((state) => {
+    const source = reply?.id && state.itemsById[reply.id];
+    return !!source && state.turnsById[source.turnId]?.status !== "reverted";
+  });
   const { data: allWorkers = [] } = useWorkerIndex();
   const workerSelf = useMemo(
     () => (id ? allWorkers.find((w) => w.threadId === id) : undefined),
@@ -409,6 +428,55 @@ export function NativeChatView({
     setDraft(repo, id, { ...current, prompt: value, attachments });
   }
 
+  function setReply(next?: ChatReply) {
+    const current = getDraft(repo, id);
+    const reply = next && {
+      ...next,
+      text: replyExcerpt(next.text),
+      agentLabel: next.author === "agent" ? next.agentLabel || currentProvider?.name : undefined,
+    };
+    setDraft(repo, id, { ...current, reply });
+  }
+
+  async function replaceDraftFromHistory(targetThreadId: string, text: string, sourceAttachments: Attachment[] = []) {
+    const stored = await Promise.all(sourceAttachments.map(async (item) => {
+      if (item.kind === "image" && !item.content) return { ...item, unavailable: true };
+      if ((item.kind === "file" || item.kind === "folder") && !item.content && item.path) {
+        try {
+          const file = item.path.startsWith("/")
+            ? await api<Attachment>("chat/attachment/path", { path: item.path, inlineImages: false })
+            : await api<Attachment>("project/attachment", { path: item.path, repo, workspaceId: currentThread?.workspaceId });
+          if (file.kind !== item.kind) return { ...item, unavailable: true };
+        } catch {
+          return { ...item, unavailable: true };
+        }
+      }
+      return storeDraftAttachment(item);
+    }));
+    const previous = getDraft(repo, targetThreadId);
+    const displaced = await Promise.all((previous.attachments || []).map(restoreDraftAttachment));
+    const { reply, body } = parseReply(text);
+    setDraft(repo, targetThreadId, {
+      ...previous,
+      reply,
+      prompt: body,
+      attachment: null,
+      attachments: stored,
+    });
+    if (previous.prompt || previous.reply || previous.attachment || previous.attachments?.length) {
+      useWorkspaceStore.getState().addUndoToast({
+        id: `restore-chat-draft-${targetThreadId}`,
+        text: msg("Draft replaced with message history"),
+        actionLabel: msg("Restore previous draft"),
+        onAction: () => {
+          void Promise.all(displaced.map((item) => storeDraftAttachment(item)))
+            .then((attachments) => setDraft(repo, targetThreadId, { ...previous, attachments }))
+            .catch((e) => setError(message(e)));
+        },
+      });
+    }
+  }
+
   const attachments = useMemo<Attachment[]>(
     () => [
       ...(attachment
@@ -421,13 +489,15 @@ export function NativeChatView({
             },
           ]
         : []),
-      ...(draft.attachments || []),
+      ...(draft.attachments || []).map(sendableAttachment),
     ],
     [attachment, draft.attachments],
   );
 
-  function addAttachment(value: Attachment, mentionPrompt?: string) {
+  async function addAttachment(input: Attachment, mentionPrompt?: string) {
+    const stored = await storeDraftAttachment(input);
     const current = getDraft(repo, id);
+    const value = uniqueAttachment(stored, current.attachments ?? []);
     const isDuplicate = (a: Attachment) =>
       a.kind === value.kind && a.path === value.path && a.label === value.label;
     const rest = (current.attachments || []).filter((a) => !isDuplicate(a));
@@ -461,12 +531,14 @@ export function NativeChatView({
     syncWorkspaceTab(host);
   }
 
-  async function changeHistory(turnId: string, fork: boolean, text?: string) {
+  async function changeHistory(turnId: string, fork: boolean, text?: string, messageAttachments?: Attachment[]) {
     if (!currentThread?.workspaceId || !turns.length) return;
+    const latestTurnId = latestActiveTurnId(turns);
+    if (!latestTurnId) return;
     try {
       const result = await api<ThreadSnapshot>(
         fork ? "thread/fork" : "thread/rewind",
-        { id, turnId, latestTurnId: turns.at(-1)?.id },
+        { id, turnId, latestTurnId },
       );
       hydrateSnapshot(result);
       if (fork) {
@@ -474,10 +546,7 @@ export function NativeChatView({
         const layout = currentLayout(ws);
         if (!layout) return;
         if (text?.trim())
-          setDraft(repo, result.thread.id, {
-            prompt: text.trim(),
-            attachment: null,
-          });
+          await replaceDraftFromHistory(result.thread.id, text.trim(), messageAttachments);
         const group = layout.activeGroupId;
         const tab = makeChatTab(ws, group, result.thread);
         apply(ws, { type: "open", tab });
@@ -490,7 +559,7 @@ export function NativeChatView({
         });
         syncWorkspaceTab(ws);
       } else {
-        updatePrompt(text || "");
+        await replaceDraftFromHistory(id, text || "", messageAttachments);
         promptInput.current?.focus();
       }
     } catch (e) {
@@ -515,6 +584,9 @@ export function NativeChatView({
         readOnly ||
         !repo ||
         (!text.trim() && !hasAttachment) ||
+        attaching ||
+        restoring ||
+        unavailable ||
         busy ||
         loading ||
         catalogPending
@@ -546,7 +618,9 @@ export function NativeChatView({
           id: chatId,
           provider: providerID,
           model: turnModel,
-          prompt: text.trim(),
+          prompt: reply && !retryAttachments
+            ? replyPrompt(text, reply, currentProvider?.name || agentLabel(providerID))
+            : text.trim(),
           attachments: effectiveAttachments,
           delivery: resolvedDelivery,
           settings: {
@@ -594,6 +668,11 @@ export function NativeChatView({
       repo,
       readOnly,
       prompt,
+      reply,
+      currentProvider?.name,
+      attaching,
+      restoring,
+      unavailable,
       busy,
       loading,
       running,
@@ -742,60 +821,60 @@ export function NativeChatView({
       );
   }
 
-  const composerDisabled = !repo || !providerID || busy || loading || catalogPending;
+  const composerDisabled = restoring || !repo || !providerID || busy || loading || catalogPending;
   const initialFocus = useRef(false);
+  const focusAfterWake = useRef(false);
+  const sleepingEmpty = checkout?.isSleeping && hydrated && !hasMessages && !loading && !loadError;
   const emptyChat = currentThread?.status === "idle" && hydrated && !hasMessages && !readOnly;
   useEffect(() => {
-    if (initialFocus.current || !emptyChat || composerDisabled || !focused || !visible || settingsOpen) return;
+    if (readOnly || composerDisabled || !focused || !visible || settingsOpen) return;
+    if (!focusAfterWake.current && (initialFocus.current || !emptyChat)) return;
     const frame = requestAnimationFrame(() => {
       const input = promptInput.current;
       if (!input?.isContentEditable || input.closest("[inert]")) return;
       initialFocus.current = true;
+      focusAfterWake.current = false;
       if (document.activeElement?.closest(
         "input, textarea, [contenteditable=true], [role=menu], [role=dialog], [role=alertdialog], [role=listbox]",
       )) return;
       input.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [emptyChat, composerDisabled, focused, visible, settingsOpen]);
+  }, [readOnly, emptyChat, composerDisabled, focused, visible, settingsOpen]);
   const inlineImages = Boolean(currentProvider?.capabilities?.images);
   const effectiveRepo = worktreePath || repo;
+  const attachmentOptions = { inlineImages, onAttach: addAttachment, onError: setError };
+  function attachFile(file: File) {
+    void trackAttachment(attachmentKey, attachLocalFile(file, attachmentOptions));
+  }
+  function attachProjectFile(path: string, mentionPrompt?: string) {
+    void trackAttachment(attachmentKey, attachProjectPath(path, {
+      ...attachmentOptions,
+      repo: effectiveRepo,
+      workspaceId: checkout?.id,
+      mentionPrompt,
+    }));
+  }
   const { dropTargetRef, dragActive, dropTargetProps } = useNativeChatFileDrop({
     disabled: readOnly || !visible || composerDisabled,
     onDropFiles: (files) => {
-      files.forEach((file) => {
-        void attachLocalFile(file, {
-          inlineImages,
-          onAttach: addAttachment,
-          onError: setError,
-        });
-      });
+      files.forEach(attachFile);
       promptInput.current?.focus();
     },
     onDropProjectPath: (path) => {
-      void attachProjectPath(path, {
-        repo: effectiveRepo,
-        workspaceId: checkout?.id,
-        onAttach: addAttachment,
-        onError: setError,
-      });
+      attachProjectFile(path);
       promptInput.current?.focus();
     },
     onDropLocalPaths: (paths) => {
-      paths.forEach((path) => {
-        void attachLocalPath(path, {
-          inlineImages,
-          onAttach: addAttachment,
-          onError: setError,
-        });
-      });
+      for (const path of paths)
+        void trackAttachment(attachmentKey, attachLocalPath(path, attachmentOptions));
       promptInput.current?.focus();
     },
   });
 
   return (
     <div className="relative flex h-full min-h-0 min-w-0 w-full" data-chat-thread={id} hidden={!visible}>
-      {handoff && (
+      {handoff && !readOnly && (
         <HandoffDialog
           agents={providers}
           source={currentProvider}
@@ -844,7 +923,7 @@ export function NativeChatView({
               <Hint label={msg("Continue in terminal")}>
                 <button
                   aria-label={msg("Continue in terminal")}
-                  disabled={!hasMessages || busy || running}
+                  disabled={checkout?.isSleeping || !hasMessages || busy || running}
                   onClick={async () => {
                     setBusy(true);
                     try {
@@ -927,6 +1006,13 @@ export function NativeChatView({
             </span>
           </div>
         )}
+        {unavailable && (
+          <div className="error-banner" role="alert">
+            {msg("Could not restore {{file}}. Remove it and attach it again before sending.", {
+              file: unavailable.label || unavailable.path,
+            })}
+          </div>
+        )}
         {error && (
           <div className="error-banner" role="alert">
             <span>{error}</span>
@@ -935,7 +1021,7 @@ export function NativeChatView({
             </button>
           </div>
         )}
-        <NativeChatMessageList
+        {!sleepingEmpty && <NativeChatMessageList
           key={currentThread?.id}
           thread={currentThread}
           readOnly={readOnly}
@@ -945,11 +1031,17 @@ export function NativeChatView({
           historyActions={
             !readOnly && !!turns.length && ["fake", "codex", "claude"].includes(currentProvider?.kind || "")
           }
-          onEditPrompt={(text) => {
-            updatePrompt(text);
-            promptInput.current?.focus();
+          onEditPrompt={(text, messageAttachments) => {
+            void replaceDraftFromHistory(id, text, messageAttachments)
+              .then(() => promptInput.current?.focus())
+              .catch((e) => setError(message(e)));
           }}
           onHistory={changeHistory}
+          revealMessage={revealMessage}
+          onReply={(next) => {
+            setReply(next);
+            promptInput.current?.focus();
+          }}
           running={running}
           loading={loading}
           loadError={loadError}
@@ -967,7 +1059,7 @@ export function NativeChatView({
           onContinue={() => {
             if (!readOnly) void start("Continue where you left off.", false, []);
           }}
-        />
+        />}
         {paused && !readOnly && !showUsageLimitCard && (
           <div className="pause-strip">
             <button
@@ -1056,6 +1148,27 @@ export function NativeChatView({
             joined
           />
         )}
+        {checkout?.isSleeping && (
+          <div className={sleepingEmpty
+            ? "flex flex-1 flex-col items-center justify-center gap-3 text-ui"
+            : "chat-banner chat-banner-muted mb-4 shrink-0"} role="status">
+            <Moon className={sleepingEmpty ? "size-6 text-muted-foreground" : "size-4 shrink-0"} />
+            <span className={sleepingEmpty ? "font-medium" : "flex-1"}>{msg("Workspace is sleeping")}</span>
+            <Button type="button" size="sm" disabled={busy} onClick={async () => {
+              setBusy(true);
+              setError("");
+              focusAfterWake.current = true;
+              try {
+                await wakeWorkspaces([checkout.id]);
+              } catch {
+                focusAfterWake.current = false;
+                setError(msg("Could not wake the workspace. Try again."));
+              } finally {
+                setBusy(false);
+              }
+            }}>{msg("Wake")}</Button>
+          </div>
+        )}
         {!readOnly && (
           <NativeChatComposer
             threadId={id}
@@ -1086,6 +1199,9 @@ export function NativeChatView({
             }}
             inputRef={promptInput}
             value={prompt}
+            reply={reply}
+            onRevealReply={replyAvailable ? (messageId) => revealMessage.current?.(messageId) : undefined}
+            onCancelReply={() => setReply(undefined)}
             promptSuggestion={running ? "" : promptSuggestion}
             onChange={updatePrompt}
             onSend={(text) => void start(text)}
@@ -1153,7 +1269,10 @@ export function NativeChatView({
             }}
             workspaceId={checkout?.id}
             repo={worktreePath || repo}
-            onAttach={addAttachment}
+            attaching={attaching}
+            missingAttachment={!!unavailable}
+            onAttachFile={attachFile}
+            onAttachProjectPath={attachProjectFile}
             onAttachmentError={setError}
             attachments={attachments.map((a, index) => ({
               id: String(index),
