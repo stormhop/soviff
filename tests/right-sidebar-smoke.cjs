@@ -196,6 +196,7 @@ async function smoke() {
     await side.getByTestId("source-control-change-scope-trigger").click();
     const scopeMenu = page.getByTestId("source-control-change-scope-menu");
     await scopeMenu.getByText("Recent commits", { exact: true }).waitFor();
+    assert.equal(await scopeMenu.locator(".scm-history-list").evaluate(el => getComputedStyle(el).overscrollBehaviorY), "none");
     await scopeMenu.getByRole("menuitemradio", { name: /^Add notes/ }).click();
     const commitSection = side.getByRole("region", { name: "Add notes", exact: true });
     await commitSection.getByRole("button", { name: "notes.md", exact: true }).waitFor();
@@ -207,7 +208,14 @@ async function smoke() {
     await scope.click();
     await scopeMenu.getByRole("menuitem", {name: /^Compare to /}).click();
     const baseDialog = page.getByRole("dialog", {name: "Change Base Ref"});
-    await baseDialog.getByRole("combobox").fill("review-base");
+    const baseSearch = baseDialog.getByRole("combobox");
+    const reviewBase = baseDialog.getByRole("option", {name: "review-base", exact: true});
+    await reviewBase.waitFor();
+    assert.equal(await baseDialog.getByText("origin/main", { exact: true }).count(), 1);
+    assert.equal(await baseDialog.getByRole("button", { name: "Use Primary" }).count(), 0);
+    await baseSearch.fill("r");
+    await reviewBase.waitFor();
+    await baseSearch.fill("review-base");
     await baseDialog.getByRole("option", {name: "review-base", exact: true}).click();
     await baseDialog.waitFor({state:"hidden"});
     assert.equal(git("branch", "--show-current").trim(), "main");
@@ -227,7 +235,7 @@ async function smoke() {
     assert.equal(await fileFilter.inputValue(), "notes.md");
     await button("Clear file filter").click();
     await scope.click();
-    await scopeMenu.getByRole("menuitem", {name:"Older history in Git Graph"}).click();
+    await scopeMenu.getByRole("menuitem", {name:"Open Git Graph"}).click();
     const graph = page.getByRole("region", {name:"Git Graph", exact:true});
     await Promise.all([
       page.waitForResponse(response => response.url().endsWith("/git/graph") && response.request().postDataJSON().query === "Add notes"),
@@ -416,6 +424,25 @@ async function smoke() {
     assert.equal(updatedChild.baseRef, child.baseRef);
     assert.equal(updatedChild.comparisonBaseRef, "");
     assert.equal((await post("projects/list", {})).find(item => item.id === project.id).comparisonBaseRef, "origin/main");
+    const tip = git("rev-parse", "HEAD").trim();
+    execFileSync("git", ["-C", repo, "update-ref", "--stdin"], {
+      input: Array.from({length: 75}, (_, i) => `create refs/heads/team/issue-${100 + i} ${tip}\n`).join(""),
+    });
+    await scopeMenu.getByRole("menuitem", {name: "Compare to origin/main", exact: true}).click();
+    const baseList = baseDialog.getByRole("listbox");
+    await baseSearch.fill("team/");
+    assert.equal(await baseList.evaluate(el => getComputedStyle(el).overscrollBehaviorY), "none");
+    await baseList.getByRole("option", {name: "team/issue-100"}).waitFor();
+    const lastOption = baseList.getByRole("option", {name: "team/issue-174"});
+    assert.equal(await lastOption.count(), 0);
+    await baseList.evaluate(list => { list.scrollTop = list.scrollHeight; });
+    await lastOption.waitFor();
+    await baseSearch.fill("");
+    await baseList.getByRole("option", {name: "origin/main", exact: true}).waitFor();
+    assert.equal(await baseList.evaluate(list => list.scrollTop), 0);
+    await baseSearch.fill("174");
+    await lastOption.waitFor();
+    await page.keyboard.press("Escape");
     assert.deepEqual(errors, []);
   } finally {
     server?.kill();

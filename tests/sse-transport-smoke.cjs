@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
-const http = require("node:http");
+const { startTempPreview } = require("./lib/temp-preview.cjs");
 const os = require("node:os");
 const path = require("node:path");
 const { execFileSync } = require("node:child_process");
@@ -21,31 +21,18 @@ const { chromium, webkit } = require(
   git("add", "README.md");
   git("commit", "-m", "Initial");
 
-  const mock = http.createServer(async (req, res) => {
-    if (req.method === "GET" && req.url === "/v1/models") {
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ data: [{ id: "sse-model" }] }));
-      return;
-    }
-    for await (const _chunk of req) {
-    }
-    await new Promise((r) => setTimeout(r, 250));
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(
-      JSON.stringify({
-        choices: [{ message: { role: "assistant", content: "Pushed live over SSE." } }],
-      }),
-    );
-  });
-  await new Promise((resolve) => mock.listen(0, "127.0.0.1", resolve));
-  const mockUrl = `http://127.0.0.1:${mock.address().port}/v1`;
+  const binary = path.join(dir, "fakeagent");
+  const scenario = path.join(dir, "scenario.jsonl");
+  execFileSync("go", ["build", "-o", binary, "./cmd/fakeagent"], { cwd: "apps/desktop" });
+  await fs.writeFile(scenario, JSON.stringify({ op: "text_delta", text: "Pushed live over SSE." }) + "\n");
+  const preview = process.env.REVIEW_URL ? null : await startTempPreview("soviff-sse-");
 
   const browser = await (
     process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium
   ).launch({ headless: true });
 
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: "en-US", viewport: { width: 1440, height: 900 } });
     const errors = [];
     const requests = [];
     page.on("pageerror", (e) => errors.push(e.message));
@@ -56,7 +43,7 @@ const { chromium, webkit } = require(
       }
     });
 
-    const url = process.env.REVIEW_URL || "http://127.0.0.1:7421";
+    const url = process.env.REVIEW_URL || preview.url;
     const apiPost = async (op, data) => {
       const r = await page.request.post(`${url}/api/${op}`, { data });
       assert.equal(r.status(), 200, await r.text());
@@ -69,9 +56,10 @@ const { chromium, webkit } = require(
           {
             id: "mock-sse",
             name: "SSE Mock",
-            kind: "openai-compatible",
-            baseURL: mockUrl,
-            model: "sse-model",
+            kind: "fake",
+            binary,
+            scenario,
+            model: "fake-pro",
           },
         ],
       },
@@ -124,7 +112,7 @@ const { chromium, webkit } = require(
     console.log("PASS: SSE chat live push, zero polling, and reload catch-up via since verified.");
   } finally {
     await browser.close();
-    await new Promise((resolve) => mock.close(resolve));
+    await preview?.close();
     await fs.rm(dir, { recursive: true, force: true });
   }
 })().catch((e) => {

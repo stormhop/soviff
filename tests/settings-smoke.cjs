@@ -378,6 +378,32 @@ async function waitForServer(url, timeoutMs = 15000) {
     await page.getByLabel("Server environment").fill("TEST_VALUE=example");
     await page.getByRole("button", { name: "Save server" }).click();
     await page.getByRole("button", { name: "Remove server" }).waitFor();
+    await open("repo-" + project.id, "scripts");
+    await page.locator("#shared-setup-trust").getByText("No setup commands").waitFor();
+    const presets = page.getByLabel("Sparse checkout presets", { exact: true });
+    await presets.fill("  = src");
+    await presets.press("Tab");
+    await page.locator("#sparse-checkout-presets [role=alert]").waitFor();
+    for (const [text, expected] of [
+      ["app = src", { app: ["src"] }],
+      ["docs = docs", { docs: ["docs"] }],
+      ["", undefined],
+    ]) {
+      await presets.fill(text);
+      const [response] = await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith("/project/update")),
+        presets.press("Tab"),
+      ]);
+      assert.ok(response.ok(), await response.text());
+      assert.deepEqual((await response.json()).sparsePresets, expected);
+    }
+    await open("repo-" + project.id);
+    await page.locator("#icon-image input").setInputFiles({
+      name: "broken.png",
+      mimeType: "image/png",
+      buffer: Buffer.from("invalid"),
+    });
+    await page.locator("#icon-image [role=alert]").waitFor();
     await fs.writeFile(path.join(repo, "soviff.yaml"), "scripts: [");
     await open("repo-" + project.id);
     const trust = page.getByRole("radiogroup", { name: "Agent Folder Trust" });
@@ -399,6 +425,7 @@ async function waitForServer(url, timeoutMs = 15000) {
       "scripts: [",
     );
     await open("repo-" + project.id, "scripts");
+    await page.locator("#shared-setup-trust [role=alert]").filter({ hasText: "soviff.yaml" }).waitFor();
     await page
       .getByRole("combobox", { name: "When to run setup", exact: true })
       .click();
@@ -515,7 +542,7 @@ async function waitForServer(url, timeoutMs = 15000) {
     await page.getByRole("button", { name: "New tab", exact: true }).last().click();
     await page
       .getByRole("group", { name: "New tab actions" })
-      .getByRole("menuitem", { name: "Open Markdown...", exact: true })
+      .getByRole("menuitem", { name: "Open file…", exact: true })
       .click();
     const picker = page.getByRole("dialog", { name: "Open file" });
     const fileSearch = picker.getByPlaceholder("Search files", { exact: true });

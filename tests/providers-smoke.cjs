@@ -32,7 +32,7 @@ async function main() {
     browser = await (
       process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium
     ).launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
-    const page = await browser.newPage();
+    const page = await browser.newPage({ locale: "en-US" });
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     for (const kind of ["openai", "anthropic", "openai-compatible"]) {

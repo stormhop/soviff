@@ -18,6 +18,7 @@ async function smoke() {
       process.env.REVIEW_BROWSER === "webkit" ? webkit : chromium
     ).launch();
     const page = await browser.newPage({
+        locale: "en-US",
         viewport: { width: 1440, height: 900 },
       }),
       errors = [];
@@ -202,7 +203,13 @@ async function smoke() {
       .fill("Review this workspace.");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByText("Review prompt", { exact: true }).waitFor();
+    const binary = path.join(preview.dir, "fakeagent");
+    execFileSync("go", ["build", "-o", binary, "./cmd/fakeagent"], { cwd: "apps/desktop" });
+    await post("agent/configure", {
+      agent: { providers: [{ id: "fake", name: "Test", kind: "fake", binary, model: "fake-pro" }] },
+    });
     const chat = await post("chat/create", {
+      provider: "fake",
       workspaceId: ws.id,
       title: "Review notes",
     });

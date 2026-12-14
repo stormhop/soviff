@@ -142,7 +142,7 @@ async function stopPreview(proc) {
 
   try {
     await waitForServer(url);
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const page = await browser.newPage({ locale: "en-US", viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
 
@@ -187,7 +187,7 @@ async function stopPreview(proc) {
     await page.getByRole("option", { name: /Fake Agent Model/ }).click();
     await page.getByRole("radio", { name: "Ultra", exact: true }).click();
     await page.getByRole("button", { name: /^Permissions:/ }).click();
-    await page.getByRole("menuitemradio", { name: "Ask", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: /^Ask for approval/ }).click();
     await composer.fill("Create hello.txt with approval");
     await composer.press("Enter");
 
@@ -272,6 +272,7 @@ async function stopPreview(proc) {
     await waitForServer(url);
 
     await page.reload();
+    await page.getByRole("button", { name: /^Worked for/ }).last().click();
     await resumedTurn.waitFor({ timeout: 5000 });
     await model.click();
     await page.getByRole("radio", { name: "Ultra", exact: true, checked: true }).waitFor().catch(async error => { throw Error(error.message + "\n" + await page.locator("body").ariaSnapshot()); });

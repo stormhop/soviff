@@ -44,6 +44,16 @@ async function smoke() {
       return response.json();
     }
     await post("settings/set", { patch: { onboarding: { done: true }, uiLanguage: "en" } });
+    const applications = [
+      ["finder", "Finder", "com.apple.finder"],
+      ["terminal", "Terminal", "com.apple.Terminal"],
+      ["goland", "GoLand", "com.jetbrains.goland"],
+      ["vscode", "VS Code", "com.microsoft.VSCode"],
+      ["zed", "Zed", "dev.zed.Zed"],
+      ["cursor", "Cursor", "com.todesktop.230313mzl4w4u92"],
+    ];
+    await page.route("**/api/system/open-in-targets", route =>
+      route.fulfill({ json: applications.map(([id]) => id) }));
     const projects = [];
     for (const name of ["Atlas", "Notebook", "Workbench"]) {
       const repo = path.join(preview.dir, name);
@@ -347,20 +357,48 @@ async function smoke() {
     await page.locator('[data-native-chat-prompt-editor]:focus').waitFor();
     await emptyChat.focus();
     await page.keyboard.press("Shift+F10");
+    await option("Edit Details…").waitFor();
+    assert.deepEqual(await page.locator(".ws-context-menu [data-slot=context-menu-label]").allTextContents(),
+      ["Chat", "Workspace", "Project"]);
     await option("Edit Details…").click();
     const chatDetails = page.getByRole("dialog", { name: "Edit Workspace Details" });
     await chatDetails.getByLabel("Comment").fill("Updated from empty chat");
     await chatDetails.getByRole("button", { name: "Save" }).click();
     await card("retry").getByText("Updated from empty chat").waitFor();
+    const siblingId = openChats.retry[1].id;
+    for (const [label, action, field, value] of [
+      ["Mark Unread", "unread", "unread", true],
+      ["Mute Notifications", "mute", "notificationsMuted", true],
+      ["Mark Read", "read", "unread", false],
+      ["Unmute Notifications", "unmute", "notificationsMuted", false],
+    ]) {
+      await chatMenu();
+      const [response] = await Promise.all([
+        page.waitForResponse(r => r.url().endsWith("/api/thread/attention")),
+        option(label).click(),
+      ]);
+      assert.ok(response.ok(), await response.text());
+      const event = await response.json();
+      assert.equal(event.threadId, chatId);
+      assert.equal(event.data.action, action);
+      const indicator = field === "unread" ? "Unread" : "Notifications muted";
+      await emptyChat.getByLabel(indicator, { exact: true }).waitFor({ state: value ? "attached" : "detached" });
+      assert.equal(Boolean((await post("thread/get", { id: chatId })).thread[field]), value);
+      assert.equal(Boolean((await post("thread/get", { id: siblingId })).thread[field]), false);
+      const workspace = await retryWorkspace();
+      assert.equal(workspace.isMuted, false);
+      assert.equal(workspace.isUnread, false);
+    }
     for (const [label, field, value] of [
       ["Mark Unread", "isUnread", true],
       ["Mark Read", "isUnread", false],
       ["Mute Notifications", "isMuted", true],
       ["Unmute Notifications", "isMuted", false],
-      ["Pin", "isPinned", true],
-      ["Unpin", "isPinned", false],
+      ["Pin all workspace chats", "isPinned", true],
+      ["Unpin all workspace chats", "isPinned", false],
     ]) {
-      await chatMenu();
+      if (field === "isPinned") await chatMenu();
+      else await card("retry").locator(".ws-title").click({ button: "right" });
       await option(label).waitFor();
       const [patch] = await Promise.all([
         page.waitForResponse(response => response.url().endsWith("/api/workspace/update")),
@@ -370,7 +408,7 @@ async function smoke() {
     }
     await chatMenu("Move to Status");
     await option("In review").click();
-    await card("retry").getByLabel("Workspace status: in-review").waitFor();
+    await card("retry").getByLabel("Workspace status: In review").waitFor();
     assert.equal((await retryWorkspace()).workspaceStatus, "in-review");
     await chatMenu("Sleep");
     await option("This Workspace").click();
@@ -380,8 +418,8 @@ async function smoke() {
     await option("Wake").click();
     await side.locator('[data-row="sleeping"]').waitFor({ state: "hidden" });
     for (const [label, expected] of [
-      ["Path", path.join(preview.dir, "retry")],
-      ["Worktree Name", "Retry failed turns"],
+      ["Folder path", path.join(preview.dir, "retry")],
+      ["Workspace name", "Retry failed turns"],
       ["Branch", "soviff/retry"],
     ]) {
       await chatMenu("Copy");
@@ -389,15 +427,14 @@ async function smoke() {
       assert.equal(await page.evaluate((webkit) =>
         webkit ? window.sidebarClipboard : navigator.clipboard.readText(), isWebKit), expected);
     }
-    for (const [label, app] of [["Finder", "Finder"], ["Terminal", "Terminal"], ["GoLand", "GoLand"],
-      ["VS Code", "Visual Studio Code"], ["Zed", "Zed"], ["Cursor", "Cursor"]]) {
+    for (const [, label, bundle] of applications) {
       await chatMenu("Open in");
       const opened = page.waitForResponse(response => response.url().endsWith("/api/system/open-in"));
       await option(label).click();
       const response = await opened;
       assert.ok(response.ok(), await response.text());
       assert.deepEqual((await fs.readFile(launchLog, "utf8")).trimEnd().split("\n").slice(-3), [
-        "-a", app, path.join(preview.dir, "retry"),
+        "-b", bundle, path.join(preview.dir, "retry"),
       ]);
     }
     await chatMenu("Parent & Children");
@@ -456,13 +493,22 @@ async function smoke() {
     await option("Fake agent").click();
     await page.locator("[data-native-chat-message-author='user']:visible")
       .filter({ hasText: /Recent saved chat context:[\s\S]*## User\s+Continue from the sidebar/ }).first().waitFor();
+    await page.locator('[data-native-chat-root][data-native-chat-working="false"]:visible').waitFor();
     await emptyChat.click();
-    await chatMenu("Chat");
+    await chatMenu();
     await page.getByRole("menuitem", { name: "Rename chat" }).click();
-    await page.getByLabel("Chat name").fill("Renamed session");
+    const chatName = page.getByLabel("Chat name");
+    await chatName.fill("я".repeat(201));
+    assert.ok(await page.getByRole("button", { name: "Save", exact: true }).isDisabled());
+    await chatName.fill("я🚀".repeat(100));
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await emptyChat.getByText("я🚀".repeat(100), { exact: true }).waitFor();
+    assert.equal((await post("thread/get", { id: chatId })).thread.title, "я🚀".repeat(100));
+    await chatMenu();
+    await option("Rename chat").click();
+    await chatName.fill("Renamed session");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await chat("Renamed session").click({ button: "right" });
-    await option("Chat").hover();
     await page.getByRole("menuitem", { name: "Archive chat" }).click();
     await chat("Renamed session").waitFor({ state: "hidden" });
     await page.locator('[data-tab-id="chat:' + chatId + '"]').waitFor({ state: "detached" });
@@ -470,7 +516,6 @@ async function smoke() {
     const deleteId = await chat("Delete this chat").getAttribute("data-sidebar-chat");
     await chat("Delete this chat").click();
     await chat("Delete this chat").click({ button: "right" });
-    await option("Chat").hover();
     await page.getByRole("menuitem", { name: "Delete chat…" }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete chat" }).click();
     await chat("Delete this chat").waitFor({ state: "hidden" });
@@ -588,7 +633,7 @@ async function smoke() {
     const pinned = side.getByRole("button", { name: "Pinned", exact: true });
     await pinned.click();
     await card("layout").click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Pin workspace", exact: true }).click();
     await card("layout").waitFor({ state: "hidden" });
     assert.equal(await pinned.getAttribute("aria-expanded"), "false");
     assert.equal(await side.getByRole("button", { name: "Reveal current workspace", exact: true }).count(), 0);

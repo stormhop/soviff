@@ -74,6 +74,7 @@ async function smoke() {
       name: "preview.png", mimeType: "image/png",
       buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9l5v0AAAAASUVORK5CYII=", "base64"),
     });
+    await page.getByRole("button", { name: "Preview preview.png", exact: true }).waitFor();
     await page.locator('input[type=file]').setInputFiles({
       name: "demo.mp4", mimeType: "video/mp4",
       buffer: Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from("ftypmp42 sample video")]),

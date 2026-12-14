@@ -20,6 +20,23 @@ const { startTempPreview } = require("./lib/temp-preview.cjs");
     await picker.waitFor();
     assert.equal(await page.locator("html").getAttribute("lang"), "ru");
     if (process.env.LANGUAGE_SCREENSHOT) await page.screenshot({ path: process.env.LANGUAGE_SCREENSHOT });
+    await page.locator('[data-settings-section="shortcuts"]').click();
+    const shortcuts = page.locator("#shortcut-filter-search");
+    await shortcuts.waitFor();
+    assert.equal(await shortcuts.getAttribute("placeholder"), "Команда или клавиши");
+    const fits = await shortcuts.evaluate(async input => {
+      await document.fonts.ready;
+      const style = getComputedStyle(input);
+      const context = document.createElement("canvas").getContext("2d");
+      context.font = style.font;
+      return context.measureText(input.placeholder).width <=
+        input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    });
+    assert.ok(fits);
+    const rows = page.locator(".shortcut-layout [data-settings-row]");
+    const count = await rows.count();
+    await shortcuts.fill("терминал");
+    assert.ok(await rows.count() > 0 && await rows.count() < count);
     await page.getByRole("combobox", { name: "Найти в настройках" }).fill("язык");
     await page.getByRole("option", { name: /Язык интерфейса/ }).click();
     assert.match(new URL(page.url()).hash, /target=interface-language/);

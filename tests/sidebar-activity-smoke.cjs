@@ -118,8 +118,7 @@ async function run() {
       await full.locator(".activity-detail").getByText("Activity event 3").waitFor();
       await page.mouse.move(0, 0);
       await shot("page");
-      await full.getByRole("button", { name: ru ? "Поиск по событиям" : "Search activity" }).click();
-      const search = full.getByRole("searchbox");
+      const search = full.getByRole("searchbox", { name: ru ? "Поиск по событиям" : "Search activity" });
       await search.fill("Activity event 22");
       await button(ru ? "Показать прочитанные" : "Show read").click();
       await full.getByText("Activity event 22", { exact: true }).waitFor();

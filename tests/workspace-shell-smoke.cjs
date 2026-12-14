@@ -250,6 +250,48 @@ async function smoke(engine) {
       const { x } = await chat(id).locator(".ws-chat-title").boundingBox();
       assert.equal(Math.round(x - projectLeft), 19, id);
     }
+    const sidebarView = async (name) => {
+      await btn(side, "Filter workspace visibility").click();
+      await page.getByRole("menuitemcheckbox", { name, exact: true }).click();
+    };
+    await sidebarView("Workspace details");
+    const pagination = side.locator('.ws-card:has([data-card="pagination"])');
+    const toggleChats = pagination.locator(".ws-agents-toggle");
+    await toggleChats.waitFor();
+    assert.equal(await toggleChats.innerText(), "2 agents");
+    assert.equal(await side.locator('.ws-card:has([data-card="atlas-main"]) .ws-agents-toggle').count(), 0);
+    await toggleChats.click();
+    await chat("search").waitFor({ state: "detached" });
+    assert.equal(await toggleChats.getAttribute("aria-expanded"), "false");
+    assert.equal(await toggleChats.innerText(), "+1");
+    assert.equal(await toggleChats.locator(".ws-agents-summary > :is(img, svg)").count(), 1);
+    assert.equal(await chat("import").count(), 1);
+    assert.equal(page.url(), active);
+    await key(toggleChats, "ArrowRight");
+    await chat("shortcuts").waitFor();
+    await key(toggleChats, "ArrowLeft");
+    await chat("shortcuts").waitFor({ state: "detached" });
+    await btn(nav, "Projects").click();
+    await chat("shortcuts").waitFor();
+    await sidebarView("Open sessions");
+    await side.locator('.ws-session [data-sidebar-chat="search"]').waitFor();
+    const beaconToggle = side.locator('[data-row="beacon"] .ws-agents-toggle');
+    const panelTop = (await beaconToggle.boundingBox()).y;
+    assert.equal(await beaconToggle.innerText(), "2 agents");
+    assert.ok(panelTop + (await beaconToggle.boundingBox()).height <= (await chat("import").boundingBox()).y);
+    for (let i = 0; i < 2; i++) {
+      await beaconToggle.click();
+      await chat("import").waitFor({ state: "detached" });
+      assert.equal(await beaconToggle.getAttribute("aria-expanded"), "false");
+      assert.equal(await beaconToggle.innerText(), "+1");
+      assert.equal(await beaconToggle.locator(".ws-agents-summary > :is(img, svg)").count(), 1);
+      assert.equal((await beaconToggle.boundingBox()).y, panelTop);
+      await beaconToggle.click();
+      await chat("import").waitFor();
+      assert.equal(await beaconToggle.getAttribute("aria-expanded"), "true");
+      assert.equal(await beaconToggle.innerText(), "2 agents");
+      assert.equal((await beaconToggle.boundingBox()).y, panelTop);
+    }
     const setPinned = async (id, value) => {
       await project(id).hover();
       await side.locator('[data-row="' + id + '"] .ws-project-more').click();
@@ -349,6 +391,31 @@ async function smoke(engine) {
     assert.equal(page.url(), active);
     assert.equal(await prompt.innerText(), "Draft while the project is folded");
     assert.equal(await side.locator('[data-row="atlas"] .ws-project-count').textContent(), "3");
+    const atlasPanel = side.locator('[data-row="atlas"] .ws-agents-toggle');
+    assert.equal(await atlasPanel.count(), 0);
+    await project("atlas").click();
+    await chat("search").waitFor();
+    await atlasPanel.click();
+    await chat("search").waitFor({ state: "detached" });
+    assert.equal(await project("atlas").getAttribute("aria-expanded"), "true");
+    await project("atlas").click();
+    await atlasPanel.waitFor({ state: "detached" });
+    await project("atlas").click();
+    const foldedAtlas = btn(side, "Expand sessions in Atlas");
+    assert.equal(await foldedAtlas.innerText(), "+1");
+    assert.equal(await foldedAtlas.locator(".ws-agents-summary > :is(img, svg)").count(), 2);
+    await foldedAtlas.locator('[data-agent-state="working"]').waitFor();
+    const expandedAtlas = btn(side, "Collapse sessions in Atlas");
+    await foldedAtlas.click();
+    assert.equal(await expandedAtlas.innerText(), "3 agents");
+    await chat("search").waitFor();
+    assert.equal(page.url(), active);
+    assert.equal(await prompt.innerText(), "Draft while the project is folded");
+    await expandedAtlas.click();
+    await btn(nav, "Projects").click();
+    await chat("search").waitFor();
+    await project("atlas").click();
+    await atlasPanel.waitFor({ state: "detached" });
     const controls = side.locator('[data-row="atlas"] :is(.ws-project-count, .ws-project-more, .ws-project-new)');
     const opacity = () => controls.evaluateAll(items => items.map(item => getComputedStyle(item).opacity));
     await page.mouse.move(900, 400);
@@ -377,6 +444,7 @@ async function smoke(engine) {
     await chat("import").waitFor();
     assert.equal(await project("atlas").getAttribute("aria-expanded"), "false");
     assert.equal(await chat("search").count(), 0);
+    assert.equal(await atlasPanel.count(), 0);
     await key(project("atlas"), "ArrowRight");
     await chat("quota").waitFor();
     await key(project("atlas"), "ArrowDown");

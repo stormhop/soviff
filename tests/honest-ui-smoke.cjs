@@ -86,7 +86,6 @@ const { chromium, webkit } = require(
     await page.getByText("Mock reply complete.", { exact: true }).waitFor();
     const sidebar = page.getByRole("complementary", { name: "Workspace sidebar" });
     await sidebar.locator("[data-sidebar-chat]", { hasText: "Smoke review" }).click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Chat", exact: true }).hover();
     await page.getByRole("menuitem", { name: "Rename chat" }).click();
     await page.getByRole("textbox", { name: "Chat name" }).fill("Honest renamed thread");
     await page.getByRole("button", { name: "Save", exact: true }).click();
