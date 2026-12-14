@@ -14,43 +14,51 @@ import (
 
 type GitCommand func(context.Context, time.Duration, string, ...string) (string, error)
 
+func WorktreeBase(p model.Project, w model.Workspace, run func(...string) (string, error)) (string, error) {
+	if w.PreserveBranchOnDelete {
+		return w.Branch, nil
+	}
+	if w.BaseRef != "" {
+		return w.BaseRef, nil
+	}
+	if p.WorktreeBaseRef != "" {
+		return p.WorktreeBaseRef, nil
+	}
+	if remote, err := run("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		base := strings.TrimPrefix(remote, "origin/")
+		if _, err := run("show-ref", "--verify", "--quiet", "refs/heads/"+base); err == nil {
+			return base, nil
+		}
+		return remote, nil
+	}
+	current, err := run("branch", "--show-current")
+	if current == "" {
+		current = "HEAD"
+	}
+	return current, err
+}
+
 func AddWorktree(ctx context.Context, p model.Project, w model.Workspace, git GitCommand) (string, error) {
 	run := func(args ...string) (string, error) {
 		out, err := git(ctx, 2*time.Minute, p.Path, args...)
 		return strings.TrimSpace(out), err
 	}
-	base := w.BaseRef
-	if base == "" {
-		base = p.WorktreeBaseRef
-	}
-	current, err := run("branch", "--show-current")
+	base, err := WorktreeBase(p, w, run)
 	if err != nil {
 		return "", err
-	}
-	if base == "" {
-		if remote, err := run("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"); err == nil {
-			base = strings.TrimPrefix(remote, "origin/")
-			if _, err := run("show-ref", "--verify", "--quiet", "refs/heads/"+base); err != nil {
-				base = remote
-			}
-		} else {
-			base = current
-		}
-	}
-	if base == "" {
-		base = "HEAD"
 	}
 	if strings.HasPrefix(base, "-") {
 		return "", errors.New("Invalid base ref")
 	}
-	if !w.PreserveBranchOnDelete && (p.KeepLocalMainUpToDate == nil || *p.KeepLocalMainUpToDate) {
+	if !w.PreserveBranchOnDelete && p.KeepLocalMainUpToDate != nil && *p.KeepLocalMainUpToDate {
+		current, err := run("branch", "--show-current")
+		if err != nil {
+			return "", err
+		}
 		base, err = refreshBase(base, current, run)
 		if err != nil {
 			return "", err
 		}
-	}
-	if w.PreserveBranchOnDelete {
-		base = w.Branch
 	}
 	head, err := run("rev-parse", "--verify", "--end-of-options", base+"^{commit}")
 	if err != nil {

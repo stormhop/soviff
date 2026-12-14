@@ -119,3 +119,39 @@ func TestArchiveTrust(t *testing.T) {
 		t.Fatal(both, err)
 	}
 }
+
+func TestSetupPolicyAndEmptyTrust(t *testing.T) {
+	root := t.TempDir()
+	p := model.Project{}
+	hooks, err := EffectiveHooks(p, root, false)
+	if err != nil || hooks.Hash != "" || hooks.Policy != "start-immediately" {
+		t.Fatal(hooks, err)
+	}
+	writeConfig := func(data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, "soviff.yaml"), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeConfig("setupAgentStartupPolicy: wait-for-setup\ndefaultTabs: [{title: Logs}]\n")
+	hooks, err = EffectiveHooks(p, root, false)
+	if err != nil || hooks.Hash != "" || hooks.Policy != "wait-for-setup" {
+		t.Fatal(hooks, err)
+	}
+	p.SetupAgentStartupPolicy = "start-immediately"
+	hooks, err = EffectiveHooks(p, root, false)
+	if err != nil || hooks.Policy != "start-immediately" {
+		t.Fatal(hooks, err)
+	}
+	writeConfig("scripts: [")
+	if _, err := EffectiveHooks(p, root, false); err == nil {
+		t.Fatal("invalid configuration must be reported")
+	}
+	p.CommandSourcePolicy = "local-only"
+	p.LocalSetup = "echo setup"
+	p.LocalArchive = "echo archive"
+	hooks, err = EffectiveHooks(p, root, false)
+	if err != nil || hooks.Warning == "" || hooks.Hash == "" || hooks.Setup != p.LocalSetup || hooks.Archive != p.LocalArchive || !hooks.ArchiveLocal {
+		t.Fatal(hooks, err)
+	}
+}

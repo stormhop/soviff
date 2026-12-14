@@ -20,6 +20,7 @@ import (
 const configLimit = 256 << 10
 
 type Hooks struct {
+	Warning      string               `json:"warning,omitempty"`
 	File         string               `json:"file,omitempty"`
 	Setup        string               `json:"setup"`
 	Archive      string               `json:"archive"`
@@ -166,6 +167,10 @@ func parseHooks(data []byte) (Hooks, error) {
 }
 
 func (h *Hooks) hashCommands() {
+	if h.Setup == "" && h.IssueCommand == "" && !slices.ContainsFunc(h.Tabs, func(tab model.WorkspaceTab) bool { return tab.Command != "" }) {
+		h.Hash = ""
+		return
+	}
 	commands := []any{h.Setup, h.Tabs}
 	if h.IssueCommand != "" {
 		commands = append(commands, h.IssueCommand)
@@ -189,7 +194,10 @@ func ArchiveTrusted(p model.Project, h Hooks, approved []string) bool {
 func EffectiveHooks(p model.Project, root string, agent bool) (Hooks, error) {
 	h, err := ReadHooks(root)
 	if err != nil {
-		return Hooks{}, err
+		if p.CommandSourcePolicy != "local-only" {
+			return Hooks{}, err
+		}
+		h = Hooks{Policy: "start-immediately", Warning: err.Error()}
 	}
 	effective := func(shared, local string) (string, bool) {
 		local = strings.TrimSpace(local)
@@ -212,7 +220,7 @@ func EffectiveHooks(p model.Project, root string, agent bool) (Hooks, error) {
 		h.IssueCommand = ""
 	}
 	h.Archive, h.ArchiveLocal = effective(h.Archive, p.LocalArchive)
-	if p.SetupAgentStartupPolicy == "wait-for-setup" {
+	if p.SetupAgentStartupPolicy == "wait-for-setup" || p.SetupAgentStartupPolicy == "start-immediately" {
 		h.Policy = p.SetupAgentStartupPolicy
 	}
 	for i := range h.Tabs {

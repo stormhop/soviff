@@ -82,7 +82,7 @@ type claudeOAuthResponse struct {
 	ExtraUsage    *claudeOAuthExtraUsage `json:"extra_usage"`
 }
 
-var claudeOAuthTimeout = 20 * time.Second
+var claudeOAuthTimeout = 10 * time.Second
 
 func ClaudeOAuth(ctx context.Context, dir string) ([]Window, error) {
 	ctx, cancel := context.WithTimeout(ctx, claudeOAuthTimeout)
