@@ -12,6 +12,10 @@ import (
 	"strings"
 )
 
+func ValidWorktreePath(raw string) bool {
+	return literalPath(raw) != ""
+}
+
 func literalPath(raw string) string {
 	p := strings.TrimRight(strings.TrimPrefix(strings.ReplaceAll(strings.TrimSpace(raw), "\\", "/"), "./"), "/")
 	if !fs.ValidPath(p) || p == "." || strings.IndexByte(p, 0) >= 0 || len(p) > 1 && p[1] == ':' {
