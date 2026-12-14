@@ -7,9 +7,17 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/api"
 )
 
 func relaunchCommand(goos, exe string, args []string, pid int) (string, []string) {
+	if goos == "windows" {
+		cmdArgs := make([]string, 0, 1+len(args))
+		cmdArgs = append(cmdArgs, api.RelaunchArgs(pid)...)
+		cmdArgs = append(cmdArgs, args...)
+		return exe, cmdArgs
+	}
 	if goos == "darwin" {
 		if idx := strings.Index(exe, ".app/Contents/MacOS/"); idx != -1 {
 			bundle := exe[:idx+len(".app")]

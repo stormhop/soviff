@@ -13,13 +13,20 @@ require github.com/coder/acp-go-sdk v0.20.0
 require github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51
 
 require (
+	aead.dev/minisign v0.3.0 // indirect
+	github.com/Masterminds/semver/v3 v3.5.0 // indirect
+	github.com/minio/selfupdate v0.6.0 // indirect
+	golang.org/x/crypto v0.57.0 // indirect
+)
+
+require (
 	git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3 // indirect
 	github.com/klauspost/compress v1.18.7
 	golang.org/x/image v0.45.0 // indirect
 )
 
 require (
-	github.com/coder/websocket v1.8.14 // indirect
+	github.com/coder/websocket v1.8.14
 	github.com/creack/pty v1.1.24
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/ebitengine/purego v0.11.1

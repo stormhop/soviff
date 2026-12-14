@@ -26,6 +26,13 @@ import (
 var assets embed.FS
 
 func main() {
+	var prevPID int
+	os.Args, prevPID = api.TakeRelaunchWait(os.Args)
+	api.WaitForPreviousInstance(prevPID)
+	if len(os.Args) == 2 && (os.Args[1] == "--version" || os.Args[1] == "-v") {
+		fmt.Printf("soviff %s\n", api.AppVersion())
+		return
+	}
 	if len(os.Args) == 3 && os.Args[1] == "--ptyd" {
 		if err := pty.Serve(os.Args[2]); err != nil {
 			log.Fatal(err)
@@ -200,9 +207,11 @@ func main() {
 		app.Menu.Set(menu)
 	}
 	srv.SyncMenu = applyMenu
+	srv.OpenExternalURL = app.Browser.OpenURL
 	srv.RestartApp = func() error {
 		return scheduleRestart(app.Quit)
 	}
+	api.RepairStaleBundleInBackground(context.Background())
 	applyMenu(nil, "en")
 	if e = app.Run(); e != nil {
 		log.Fatal(e)
