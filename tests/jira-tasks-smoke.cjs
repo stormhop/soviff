@@ -75,7 +75,7 @@ async function run() {
         const style = getComputedStyle(input);
         context.font = style.font;
         const available = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-        const keys = input.parentElement.querySelector("kbd:last-child")?.parentElement;
+        const keys = input.parentElement.querySelector("kbd:last-child");
         return context.measureText(input.placeholder).width <= available &&
           (!keys?.clientWidth || keys.getBoundingClientRect().left >= input.getBoundingClientRect().right - parseFloat(style.paddingRight));
       });

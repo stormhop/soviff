@@ -6,10 +6,12 @@ import { parseHash, useRouterStore } from "../../../shared/router/hash-router";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { SidebarNav } from "./SidebarNavigation";
 
-function navigation(waiting = 0, reveal = vi.fn()) {
+function navigation(waiting = 0) {
   return (
     <TooltipProvider>
-      <SidebarNav unread={2} waiting={waiting} reveal={reveal} />
+      <SidebarNav unread={2} waiting={waiting}>
+        <div data-testid="catalog" />
+      </SidebarNav>
     </TooltipProvider>
   );
 }
@@ -24,14 +26,14 @@ describe("Sidebar navigation", () => {
 
   afterEach(cleanup);
 
-  it("places activity next to settings and keeps workspace reveal on Projects", () => {
-    const reveal = vi.fn();
-    render(navigation(0, reveal));
+  it("places search, tasks, and activity above the catalog and remaining tools at the bottom", () => {
+    render(navigation());
     expect(screen.getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual([
-      "Projects", "Search", "Agents", "Tasks", "Workspace board", "Agent dashboard", "Activity", "Settings",
+      "Search", "Tasks", "Activity", "Agents", "Workspace board", "Agent dashboard", "Settings",
     ]);
-    fireEvent.click(screen.getByRole("button", { name: "Projects" }));
-    expect(reveal).toHaveBeenCalledOnce();
+    const catalog = screen.getByTestId("catalog");
+    expect(catalog.previousElementSibling?.className).toBe("ws-quick");
+    expect(catalog.nextElementSibling?.className).toBe("ws-tools");
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(useRouterStore.getState().route).toMatchObject({ screen: "settings", settingsSection: "general" });
   });
@@ -42,7 +44,7 @@ describe("Sidebar navigation", () => {
     expect(dashboard.querySelector(".ws-nav-count")).toBeTruthy();
     rerender(navigation());
     expect(dashboard.querySelector(".ws-nav-count")).toBeNull();
-    expect(screen.getByRole("button", { name: "Activity" }).textContent).toBe("2");
+    expect(screen.getByRole("button", { name: "Activity" }).querySelector(".ws-nav-count")?.textContent).toBe("2");
   });
 
   it("opens the workspace for a saved reviews link", () => {

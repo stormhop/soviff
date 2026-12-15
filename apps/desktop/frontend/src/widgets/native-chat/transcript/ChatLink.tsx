@@ -1,4 +1,5 @@
 import { msg } from "../../../shared/i18n/use-translate";
+import { ExternalLink, FileCode2 } from "lucide-react";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { formatKeys, osPlatform } from "../../../app/platform";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
@@ -8,8 +9,14 @@ import { api } from "../../../shared/api/client";
 import { activateLink, webActions, LinkActionsMenu, type LinkMenu, type Action } from "../../../shared/ui/LinkActionsMenu";
 import { openSidebarTab } from "../../right-sidebar/tabs";
 
+const htmlFile = /\.html?$/i;
+
 export function fileTarget(raw: string, root: string) {
   let path = raw.replace(/^file:\/\//i, "");
+  const suffix = path.search(/[?#]/);
+  if (suffix >= 0 && htmlFile.test(path.slice(0, suffix))) {
+    path = path.slice(0, suffix) + (path.match(/#L\d+(?:-L?\d+)?$/)?.[0] || "");
+  }
   try { path = decodeURIComponent(path); } catch {}
   const match = /(?:#L(\d+)(?:-L?\d+)?|:(\d+)(?::\d+)?)$/.exec(path);
   if (match) path = path.slice(0, match.index);
@@ -51,17 +58,27 @@ function linkActions(href: string, file: boolean, source: HTMLElement) {
       });
     }
     const open = (text: string) => api("system/open-file", { repo: root, path: href, text });
-    const actions: Action[] = [
+    const reveal: Action = {
+      label: osPlatform === "mac" ? msg("Reveal in Finder") : msg("Reveal in file manager"),
+      icon: ExternalLink,
+      run: () => open("finder"),
+    };
+    const actions: Action[] = htmlFile.test(path) && !href.endsWith("/") ? [
+      { label: msg("System browser"), shortcut, icon: ExternalLink, run: () => open("browser") },
+      { label: msg("Open in editor"), shortcut: alternate, icon: FileCode2, run: openFile },
+      reveal,
+    ] : [
       { label: msg("Open file"), shortcut, run: openFile },
       { label: msg("Open with default app"), shortcut: alternate, run: () => open("system") },
-      { label: osPlatform === "mac" ? msg("Reveal in Finder") : msg("Reveal in file manager"), reveal: true, run: () => open("finder") },
+      reveal,
     ];
     return { destination: path, actions };
   }
   return webActions(href);
 }
-export function ChatLink({ href, file = false, children, preview }: {
+export function ChatLink({ href, file = false, children, preview, itemId }: {
   href: string;
+  itemId?: string;
   file?: boolean;
   children: ReactNode;
   preview?: { label: string; className: string; open: () => void };
@@ -80,7 +97,7 @@ export function ChatLink({ href, file = false, children, preview }: {
   const props = { onClick: activate, onAuxClick: (event: MouseEvent<HTMLElement>) => { if (event.button === 1) activate(event); }, onContextMenu: activate, "aria-haspopup": "menu" as const, "aria-expanded": !!menu };
   return <>
     {preview ? <button type="button" {...props} aria-haspopup="dialog" className={preview.className} aria-label={preview.label} data-chat-image>{children}</button>
-      : file ? <button type="button" className="md-link" {...props}>{children}</button>
+      : file ? <button type="button" className="md-link" data-chat-link-item={itemId || undefined} {...props}>{children}</button>
       : <a href={href} target="_blank" rel="noopener noreferrer" {...props}>{children}</a>}
     {menu && <LinkActionsMenu menu={menu} file={file} close={() => setMenu(null)} />}
   </>;

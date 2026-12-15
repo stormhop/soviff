@@ -57,20 +57,19 @@ func (h *Harness) originalSessionWorkspace(cwd string) (model.Workspace, error) 
 		}
 	}
 	now := time.Now().UTC()
-	p := workspaces.Project(projectPath, kind, now)
-	existing, err := h.db.Project(p.ID)
-	if err == nil {
-		p = existing
-	} else if errors.Is(err, sql.ErrNoRows) {
-		if err := h.db.AddProject(p); err != nil {
-			existing, readErr := h.db.Project(p.ID)
-			if readErr != nil {
-				return zero, err
-			}
-			p = existing
+	p, err := h.db.ProjectAtPath(projectPath)
+	if errors.Is(err, sql.ErrNoRows) {
+		addErr := h.db.AddProject(workspaces.Project(projectPath, kind, now))
+		p, err = h.db.ProjectAtPath(projectPath)
+		if err != nil && addErr != nil {
+			return zero, addErr
 		}
-	} else {
+	}
+	if err != nil {
 		return zero, err
+	}
+	if projectPath == checkout {
+		return h.db.WorkspaceAtPath(checkout)
 	}
 	displayName := entry.branch
 	if displayName == "" {

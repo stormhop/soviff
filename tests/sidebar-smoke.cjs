@@ -105,7 +105,13 @@ async function smoke() {
       };
     }
     async function insert(rows) {
-      await Promise.all(rows.map((w) => fs.mkdir(w.path, { recursive: true })));
+      await Promise.all(rows.map(async (w) => {
+        if (w.id.startsWith("bench-")) return fs.mkdir(w.path, { recursive: true });
+        const project = projects.find((p) => p.id === w.projectId);
+        execFileSync("git", ["-C", project.path, "worktree", "add", "-q", "-b", w.branch, w.path]);
+        w.path = await fs.realpath(w.path);
+        w.kind = "worktree";
+      }));
       sql(
         "BEGIN;" +
           rows
@@ -418,7 +424,7 @@ async function smoke() {
     await option("Wake").click();
     await side.locator('[data-row="sleeping"]').waitFor({ state: "hidden" });
     for (const [label, expected] of [
-      ["Folder path", path.join(preview.dir, "retry")],
+      ["Folder path", await fs.realpath(path.join(preview.dir, "retry"))],
       ["Workspace name", "Retry failed turns"],
       ["Branch", "soviff/retry"],
     ]) {
@@ -434,7 +440,7 @@ async function smoke() {
       const response = await opened;
       assert.ok(response.ok(), await response.text());
       assert.deepEqual((await fs.readFile(launchLog, "utf8")).trimEnd().split("\n").slice(-3), [
-        "-b", bundle, path.join(preview.dir, "retry"),
+        "-b", bundle, await fs.realpath(path.join(preview.dir, "retry")),
       ]);
     }
     await chatMenu("Parent & Children");

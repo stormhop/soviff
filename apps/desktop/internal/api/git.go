@@ -381,8 +381,12 @@ func comparisonFiles(root string, args []string, mode string) ([]File, error) {
 }
 
 func readComparisonFiles(root string, args, untracked []string) ([]File, error) {
+	return comparisonFilesContext(context.Background(), root, args, untracked, nil)
+}
+
+func comparisonFilesContext(ctx context.Context, root string, args, untracked []string, counts map[string]File) ([]File, error) {
 	cmd := append([]string{"diff", "--no-ext-diff", "--no-textconv", "--find-renames", "--raw", "--numstat", "-z"}, args...)
-	out, err := git(root, append(cmd, "--")...)
+	out, err := gitWithContext(ctx, 15*time.Second, root, append(cmd, "--")...)
 	if err != nil {
 		return nil, err
 	}
@@ -434,8 +438,18 @@ func readComparisonFiles(root string, args, untracked []string) ([]File, error) 
 		if _, ok := indices[path]; path == "" || ok {
 			continue
 		}
-		added, binary := countUntrackedLines(filepath.Join(root, path))
-		files = append(files, File{Path: path, Status: "?", Added: added, Binary: binary})
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		f, ok := counts[path]
+		if !ok {
+			f = File{Path: path, Status: "?"}
+			f.Added, f.Binary = countUntrackedLines(filepath.Join(root, path))
+			if counts != nil {
+				counts[path] = f
+			}
+		}
+		files = append(files, f)
 	}
 	return files, nil
 }
@@ -447,6 +461,12 @@ func countUntrackedLines(path string) (int, bool) {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil || len(data) == 0 {
+		return 0, false
+	}
+	return lineStats(data)
+}
+func lineStats(data []byte) (int, bool) {
+	if len(data) == 0 {
 		return 0, false
 	}
 	probe := data
@@ -615,7 +635,10 @@ func readDiffForFile(q Query, file File) (Diff, string, error) {
 }
 
 func diffForComparison(q Query, file File, args []string) (Diff, string, error) {
-	diff, patch, err := filePatch(q, file, args)
+	return diffForComparisonContext(context.Background(), q, file, args)
+}
+func diffForComparisonContext(ctx context.Context, q Query, file File, args []string) (Diff, string, error) {
+	diff, patch, err := filePatchContext(ctx, q, file, args)
 	if err == nil && !diff.Binary && len(diff.Lines) > 0 && editableComparison(q.Mode) && file.Status != "U" && utf8.ValidString(patch) {
 		path, pathErr := agentPath(q.Repo, q.Path)
 		if pathErr == nil {
@@ -627,6 +650,9 @@ func diffForComparison(q Query, file File, args []string) (Diff, string, error) 
 }
 
 func filePatch(q Query, file File, args []string) (Diff, string, error) {
+	return filePatchContext(context.Background(), q, file, args)
+}
+func filePatchContext(ctx context.Context, q Query, file File, args []string) (Diff, string, error) {
 	if file.Status == "?" {
 		data, err := readUntracked(q.Repo, q.Path)
 		if err != nil {
@@ -657,7 +683,7 @@ func filePatch(q Query, file File, args []string) (Diff, string, error) {
 	if file.PreviousPath != "" {
 		args = append(args, file.PreviousPath)
 	}
-	patch, e := git(q.Repo, args...)
+	patch, e := gitWithContext(ctx, 15*time.Second, q.Repo, args...)
 	if e != nil {
 		return Diff{}, "", e
 	}

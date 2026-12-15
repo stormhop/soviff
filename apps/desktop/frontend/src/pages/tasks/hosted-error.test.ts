@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { formatHostedError } from "./hosted-error";
+
+describe("formatHostedError", () => {
+  it.each([
+    ["hosted_timeout", "GitLab did not respond in time."],
+    ["hosted_unreachable", "Could not connect to GitLab."],
+    ["hosted_invalid_response", "GitLab returned an invalid response."],
+  ])("localizes %s using the active provider", (code, expected) => {
+    const error = Object.assign(new Error("Transport failed"), { code });
+    expect(formatHostedError("GitLab", error)).toContain(expected);
+  });
+
+  it.each([
+    ["context deadline exceeded", "did not respond in time"],
+    ['Get "https://private.test?q=401": net/http: timeout awaiting response headers', "did not respond in time"],
+    ['Get "https://private.test?q=timeout": dial tcp: lookup private.test: no such host', "Could not connect"],
+    ["GitHub (private.test): 504 Gateway Timeout", "did not respond in time"],
+    ["GitHub (private.test): 502 Bad Gateway", "temporarily unavailable"],
+    ["gh: API rate limit exceeded (HTTP 403)", "request limit reached"],
+    ["GitHub (private.test): 403 Forbidden", "denied access"],
+    ["GitHub (private.test): 401 Unauthorized", "sign-in"],
+    ["unexpected end of JSON input", "invalid response"],
+    ['Get "https://private.test?q=task": EOF', "request to GitHub failed"],
+  ])("handles %s without exposing transport details", (raw, expected) => {
+    const text = formatHostedError("GitHub", new Error(raw));
+    expect(text).toContain(expected);
+    expect(text).not.toMatch(/Error:|private\.test|dial tcp|https:|deadline exceeded/);
+  });
+
+  it("preserves actionable validation messages including issue numbers", () => {
+    const reason = "Issue #503 is already closed";
+    expect(formatHostedError("GitLab", new Error(reason))).toBe(reason);
+  });
+});

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/klauspost/compress/zstd"
 	_ "modernc.org/sqlite"
@@ -69,6 +70,67 @@ func TestScannerReadsCodexAndClaudeTranscripts(t *testing.T) {
 	}
 	if _, _, ok := s.Load(filepath.Join(home, "elsewhere.jsonl")); ok {
 		t.Fatal("loaded a path outside the session stores")
+	}
+}
+
+func TestImportedTablesSurviveAssistantMessageBoundaries(t *testing.T) {
+	tests := []struct {
+		name  string
+		parse func() parsed
+	}{
+		{
+			name: "codex",
+			parse: func() parsed {
+				return parseCodex(strings.NewReader(strings.Join([]string{
+					`{"timestamp":"2026-12-15T10:00:00Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Show the values"}]}}`,
+					`{"timestamp":"2026-12-15T10:00:01Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"| Name | Value |\n| --- | --- |"}]}}`,
+					`{"timestamp":"2026-12-15T10:00:02Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"| alpha | 1 |"}]}}`,
+				}, "\n")))
+			},
+		},
+		{
+			name: "claude",
+			parse: func() parsed {
+				return parseClaude(strings.NewReader(strings.Join([]string{
+					`{"type":"user","message":{"role":"user","content":"Show the values"}}`,
+					`{"type":"assistant","message":{"content":[{"type":"text","text":"| Name | Value |\n| --- | --- |"}]}}`,
+					`{"type":"assistant","message":{"content":[{"type":"text","text":"| alpha | 1 |"}]}}`,
+				}, "\n")), "claude-1")
+			},
+		},
+		{
+			name: "antigravity",
+			parse: func() parsed {
+				return parseAntigravity(strings.NewReader(strings.Join([]string{
+					`{"type":"USER_INPUT","content":"Show the values"}`,
+					`{"type":"PLANNER_RESPONSE","content":"| Name | Value |\n| --- | --- |"}`,
+					`{"type":"PLANNER_RESPONSE","content":"| alpha | 1 |"}`,
+				}, "\n")), "agy-1")
+			},
+		},
+	}
+	want := "| Name | Value |\n| --- | --- |\n| alpha | 1 |"
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := test.parse()
+			if len(got.exchanges) != 1 || got.exchanges[0].Answer != want {
+				t.Fatalf("got exchanges %+v, want table %q", got.exchanges, want)
+			}
+		})
+	}
+}
+
+func TestAppendAnswerKeepsParagraphAndCodeBoundaries(t *testing.T) {
+	for _, fragments := range [][2]string{
+		{"First paragraph.", "Second paragraph."},
+		{"```go\nfmt.Println(1)", "```\nDone."},
+	} {
+		parsed := parsed{exchanges: []Exchange{{Prompt: "Question"}}}
+		appendAnswer(&parsed, fragments[0], time.Time{})
+		appendAnswer(&parsed, fragments[1], time.Time{})
+		if !strings.Contains(parsed.exchanges[0].Answer, "\n\n") {
+			t.Fatalf("fragments lost their separation: %q", parsed.exchanges[0].Answer)
+		}
 	}
 }
 

@@ -130,7 +130,10 @@ func (a *API) admission(ctx context.Context, route string, req Request) (any, er
 		}
 		project := workspaces.Project(dest, req.Action, time.Now().UTC())
 		project.AgentTrust = "trusted"
-		return project, a.Harness.db.AddProject(project)
+		if err := a.Harness.db.AddProject(project); err != nil {
+			return nil, err
+		}
+		return a.Harness.db.ProjectAtPath(dest)
 	}
 	spec := pty.Spec{ID: uuid.NewString(), WorkspaceID: "onboarding", Cwd: a.Store.Dir}
 	switch route {

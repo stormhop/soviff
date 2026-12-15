@@ -42,14 +42,19 @@ async function smoke() {
           window.copied = text;
         },
       });
-      const Native = window.EventSource;
-      window.EventSource = class extends Native {
+      const decoder = new TextDecoder();
+      window.WebSocket = class extends WebSocket {
         constructor(url, ...rest) {
           super(url, ...rest);
-          if (String(url).includes("/pty/stream"))
-            this.addEventListener("message", (event) => {
-              window.received += atob(event.data);
-            });
+          if (new URL(url, location.href).pathname !== "/pty") return;
+          this.addEventListener("message", (event) => {
+            const frame = new Uint8Array(event.data);
+            const [version, type, idLength] = frame;
+            if (version !== 1) return;
+            const payload = frame.subarray(3 + idLength);
+            if (type === 1) window.received += decoder.decode(payload.subarray(8), { stream: true });
+            if (type === 2) window.received += decoder.decode(payload.subarray(13));
+          });
         }
       };
     });
@@ -73,8 +78,12 @@ async function smoke() {
     await limitInput.fill("1");
     await limitInput.press("Enter");
     const scrollbackInput = page.getByLabel("Scrollback rows", { exact: true });
+    const savedScrollback = page.waitForResponse(response =>
+      response.url().endsWith("/api/settings/set") && response.request().postDataJSON().patch?.terminalScrollback === 12,
+    );
     await scrollbackInput.fill("12");
     await scrollbackInput.press("Enter");
+    assert.ok((await savedScrollback).ok());
     await page.getByRole("radio", { name: "Sessions", exact: true }).click();
     await page.getByRole("button", { name: "Manage sessions", exact: true }).waitFor();
     await page.goto(preview.url + "/#screen=workspaces&ws=" + workspace.id);
@@ -133,7 +142,7 @@ async function smoke() {
     await page.goto(preview.url + "/#screen=workspaces&ws=" + workspace.id);
     await page.getByRole("button", { name: "Workspace actions" }).click();
     await page.getByRole("menuitem", { name: "New Terminal Tab", exact: true }).click();
-    const input = page.locator(".xterm-helper-textarea");
+    const input = page.getByRole("textbox", { name: "Terminal input" });
     await input.waitFor({ state: "attached" });
     await page.goto(preview.url + "/#screen=settings&sec=terminal&target=manage-sessions");
     await page.getByRole("radio", { name: "Sessions", exact: true }).click();
@@ -195,7 +204,7 @@ async function smoke() {
     await page.goto(preview.url + "/#screen=workspaces&ws=" + workspace.id);
     await page.getByRole("button", { name: "Workspace actions" }).click();
     await page.getByRole("menuitem", { name: "New Terminal Tab", exact: true }).click();
-    const terminalInput = page.locator(".xterm-helper-textarea");
+    const terminalInput = page.getByRole("textbox", { name: "Terminal input" });
     await terminalInput.waitFor({ state: "attached" });
     await terminalInput.focus();
     await page.keyboard.insertText("echo terminal-ready");

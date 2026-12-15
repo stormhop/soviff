@@ -39,8 +39,8 @@ Limits, nesting depth and auto-close live in **Settings → Orchestration**.
   it, leave line comments for the agent, then stage, commit and push without switching apps.
 - **Know what every agent is doing.** The agent dashboard shows who needs an answer, who is working, who failed and what
   finished in the last 30 minutes. Approve a request, answer a question or stop a turn from one list.
-- **Limits in view.** The header and status bar show the 5-hour and weekly windows of each provider, reset times and a
-  forecast of when you will run out.
+- **Limits in view.** The bottom status bar shows provider quotas. Open it for five-hour and weekly limits, reset times
+  and a forecast of when you will run out.
 - **Local and private.** Git review, staging and commits work offline. Chats, settings and usage stay in a local SQLite
   database, and integration tokens stay in the macOS Keychain.
 
@@ -132,6 +132,20 @@ make test
 | TypeScript types from Go models                 | `make types`                                               |
 | One browser smoke test                          | `PLAYWRIGHT_MODULE=<path>/playwright node tests/<name>-smoke.cjs` |
 | Remove build output                             | `make clean`                                               |
+
+---
+
+## Performance checks
+
+Run `PLAYWRIGHT_MODULE=/path/to/node_modules/playwright make test-perf` on macOS with Git, SQLite, WebKit and Chromium installed. The test creates a temporary profile, 30 projects, a checkout with 50,000 tracked and 10,000 untracked files, and a chat with 20,000 messages. It prints one JSON record per measurement. Times are in milliseconds. Heap and resident memory are in MiB.
+
+For a longer check, run the following command after building the frontend.
+
+```bash
+PLAYWRIGHT_MODULE=/path/to/node_modules/playwright PERF_RUNS=30 PERF_CYCLES=100 PERF_SOAK_SECONDS=3600 PERF_STRICT=1 node tests/performance-smoke.cjs
+```
+
+The startup measurements use fresh browser contexts and an already running preview server. The first screen is ready when the welcome content appears or the chat field receives focus and accepts typing. The memory check uses Chromium garbage collection and samples the Go preview process separately. During a soak, the test simulates stream disconnects and checks which chats reload. Strict timing checks are intended for a dedicated benchmark machine.
 
 ---
 

@@ -311,6 +311,8 @@ type Checkpoint struct {
 }
 
 type ThreadSnapshot struct {
+	HistoryAfter     string          `json:"historyAfter,omitempty"`
+	HistoryBefore    string          `json:"historyBefore,omitempty"`
 	QueuedID         string          `json:"queuedId,omitempty"`
 	PromptSuggestion string          `json:"promptSuggestion,omitempty"`
 	Thread           Thread          `json:"thread"`
@@ -327,10 +329,17 @@ type ThreadListResponse struct {
 	Seq     uint64   `json:"seq"`
 }
 
+type MemorySource struct {
+	Location string `json:"location"`
+	Note     string `json:"note"`
+}
+
 type MessagePayload struct {
-	Attachments  []Attachment `json:"attachments,omitempty"`
-	Text         string       `json:"text"`
-	ProviderName string       `json:"providerName,omitempty"`
+	Phase         string         `json:"phase,omitempty"`
+	MemorySources []MemorySource `json:"memorySources,omitempty"`
+	Attachments   []Attachment   `json:"attachments,omitempty"`
+	Text          string         `json:"text"`
+	ProviderName  string         `json:"providerName,omitempty"`
 }
 
 type ReasoningPayload struct {

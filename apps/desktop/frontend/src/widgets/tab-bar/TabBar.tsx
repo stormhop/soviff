@@ -72,7 +72,6 @@ type Props = {
   action: (action: string, tab?: Tab, value?: string) => void;
   canSplit: boolean;
   canClosePane: boolean;
-  hideActions?: boolean;
 };
 function defaultTabLabel(tab: Tab) {
   if (tab.contentType === "terminal") {
@@ -309,7 +308,6 @@ export function TabBar({
   action,
   canSplit,
   canClosePane,
-  hideActions = false,
 }: Props) {
   const strip = useRef<HTMLDivElement>(null),
     [overflow, setOverflow] = useState(false);
@@ -340,7 +338,6 @@ export function TabBar({
       data-dismiss-main-overlay=""
       data-split={canClosePane}
       data-focused={focused}
-      data-welcome={hideActions ? "true" : undefined}
       ref={drop.setNodeRef}
     >
       {overflow && (
@@ -381,45 +378,41 @@ export function TabBar({
           <ChevronRight size={14} />
         </button>
       )}
-      {!hideActions && (
-        <DropdownMenu modal={false} open={showCreate} onOpenChange={onCreate}>
-          <DropdownMenuTrigger asChild>
-            <button aria-label={msg("New tab")}>
-              <Plus size={14} />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" onCloseAutoFocus={(event) => event.preventDefault()}>
-            {createMenu}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-      {!hideActions && canSplit && (
+      <DropdownMenu modal={false} open={showCreate} onOpenChange={onCreate}>
+        <DropdownMenuTrigger asChild>
+          <button aria-label={msg("New tab")}>
+            <Plus size={14} />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" onCloseAutoFocus={(event) => event.preventDefault()}>
+          {createMenu}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {canSplit && (
         <button className="tab-split" aria-label={msg("Split right")} onClick={() => action("new-split")}>
           <Columns2 size={14} />
         </button>
       )}
-      {!hideActions && (
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <button className="tab-pane-actions" aria-label={msg("Pane actions")}>
-              <ChevronDown size={14} />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" side="bottom" sideOffset={4}>
-            {paneMenu}
-            {paneMenu && canClosePane && <DropdownMenuSeparator />}
-            {canClosePane && (
-              <DropdownMenuItem
-                variant="destructive"
-                onSelect={() => action("close-pane")}
-              >
-                <X className="size-4" />
-                {msg("Close split pane")}
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <button className="tab-pane-actions" aria-label={msg("Pane actions")}>
+            <ChevronDown size={14} />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" side="bottom" sideOffset={4}>
+          {paneMenu}
+          {paneMenu && canClosePane && <DropdownMenuSeparator />}
+          {canClosePane && (
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => action("close-pane")}
+            >
+              <X className="size-4" />
+              {msg("Close split pane")}
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

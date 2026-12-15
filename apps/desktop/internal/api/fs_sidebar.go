@@ -69,6 +69,77 @@ func sidebarPath(root *os.Root, path string, allowRoot bool) error {
 	}
 	return nil
 }
+func fileLineCounts(ctx context.Context, root *os.Root, paths []string) (map[string]int, error) {
+	if len(paths) > 32 {
+		return nil, errors.New("Too many files")
+	}
+	counts := map[string]int{}
+	for _, path := range paths {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if sidebarPath(root, path, false) != nil {
+			continue
+		}
+		info, e := root.Lstat(path)
+		if e != nil || !info.Mode().IsRegular() || info.Size() > 2<<20 {
+			continue
+		}
+		file, e := root.OpenFile(path, openReadOnlyNoFollow, 0)
+		if e != nil {
+			continue
+		}
+		data, e := io.ReadAll(io.LimitReader(file, (2<<20)+1))
+		file.Close()
+		if e == nil && len(data) <= 2<<20 {
+			counts[path], _ = lineStats(data)
+		}
+	}
+	return counts, nil
+}
+
+func ignoredChildren(ctx context.Context, root, dir, paths string, count int) map[string]bool {
+	if count == 0 {
+		return nil
+	}
+	check := func(fast bool) (map[string]bool, error) {
+		args := []string{"--no-literal-pathspecs", "check-ignore", "--stdin", "-z"}
+		if fast {
+			args = append(args, "--no-index")
+		}
+		out, err := gitCommand(ctx, 5*time.Second, root, strings.NewReader(paths), nil, args...)
+		if err != nil {
+			return nil, err
+		}
+		ignored := make(map[string]bool)
+		for p := range strings.SplitSeq(out, "\x00") {
+			if p != "" {
+				ignored[p] = true
+			}
+		}
+		return ignored, nil
+	}
+	if count >= 256 {
+		ignored, err := check(true)
+		if err != nil {
+			return nil
+		}
+		pattern := ":(top,glob)*"
+		if dir != "." {
+			pattern = ":(top,glob)" + strings.NewReplacer("\\", "\\\\", "*", "\\*", "?", "\\?", "[", "\\[").Replace(dir) + "/*"
+		}
+		tracked, e := gitCommand(ctx, 5*time.Second, root, nil, nil, "--no-literal-pathspecs", "ls-files", "--cached", "-z", "--", pattern)
+		if e == nil {
+			for p := range strings.SplitSeq(tracked, "\x00") {
+				delete(ignored, p)
+			}
+			return ignored
+		}
+	}
+	ignored, _ := check(false)
+	return ignored
+}
+
 func explorerList(ctx context.Context, root *os.Root, dir string) ([]explorerEntry, error) {
 	if dir == "" {
 		dir = "."
@@ -101,15 +172,9 @@ func explorerList(ctx context.Context, root *os.Root, dir string) ([]explorerEnt
 		paths.WriteString(p)
 		paths.WriteByte(0)
 	}
-	ignored, err := gitCommand(ctx, 5*time.Second, root.Name(), strings.NewReader(paths.String()), nil, "--no-literal-pathspecs", "check-ignore", "--stdin", "-z")
+	hidden := ignoredChildren(ctx, root.Name(), dir, paths.String(), len(rows))
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
-	}
-	hidden := map[string]bool{}
-	if err == nil {
-		for _, p := range strings.Split(ignored, "\x00") {
-			hidden[p] = true
-		}
 	}
 	for i := range rows {
 		rows[i].Ignored = hidden[rows[i].Path]
@@ -147,61 +212,43 @@ func utf16Len(s string) int {
 	return n
 }
 
-func buildMatchSnippet(raw string, byteStart, byteEnd int) (string, int, int, int) {
+func lineSnippets(raw string) func(int, int) (string, int, int, int) {
 	line := strings.TrimRight(raw, "\r\n")
-	if byteStart < 0 {
-		byteStart = 0
+	left := len(line) - len(strings.TrimLeftFunc(line, unicode.IsSpace))
+	right := len(strings.TrimRightFunc(line, unicode.IsSpace))
+	previous, column := 0, 1
+	return func(start, end int) (string, int, int, int) {
+		start = min(len(line), max(0, start))
+		end = min(len(line), max(start, end))
+		if start < previous {
+			previous, column = 0, 1
+		}
+		column += utf8.RuneCountInString(line[previous:start])
+		previous = start
+		lo, hi := start, start
+		for n := 0; n < 24 && lo > left; n++ {
+			_, size := utf8.DecodeLastRuneInString(line[:lo])
+			lo -= size
+		}
+		for n := 0; n < 120 && hi < end; n++ {
+			_, size := utf8.DecodeRuneInString(line[hi:])
+			hi += size
+		}
+		for n := 0; n < 80 && hi < max(right, end); n++ {
+			_, size := utf8.DecodeRuneInString(line[hi:])
+			hi += size
+		}
+		prefix, suffix := "", ""
+		if lo > left {
+			prefix = "..."
+		}
+		if hi < max(right, end) {
+			suffix = "..."
+		}
+		snippet := prefix + line[lo:hi] + suffix
+		offset := len(prefix) + utf16Len(line[lo:start])
+		return snippet, offset, offset + utf16Len(line[start:min(end, hi)]), column
 	}
-	if byteEnd < byteStart {
-		byteEnd = byteStart
-	}
-	if byteStart > len(line) {
-		byteStart = len(line)
-	}
-	if byteEnd > len(line) {
-		byteEnd = len(line)
-	}
-	column := utf8.RuneCountInString(line[:byteStart]) + 1
-
-	trimmedLeft := strings.TrimLeftFunc(line, unicode.IsSpace)
-	leadBytes := len(line) - len(trimmedLeft)
-	if leadBytes > byteStart {
-		leadBytes = byteStart
-	}
-	trimmed := strings.TrimRightFunc(line[leadBytes:], unicode.IsSpace)
-	adjStart := byteStart - leadBytes
-	adjEnd := byteEnd - leadBytes
-	if adjEnd > len(trimmed) {
-		trimmed = line[leadBytes:byteEnd]
-	}
-
-	runes := []rune(trimmed)
-	matchStart := utf8.RuneCountInString(trimmed[:adjStart])
-	matchEnd := utf8.RuneCountInString(trimmed[:adjEnd])
-
-	const (
-		beforeContext = 24
-		afterContext  = 80
-		maxMatchRunes = 120
-	)
-	winStart := 0
-	prefix := ""
-	if matchStart > beforeContext {
-		winStart = matchStart - beforeContext
-		prefix = "..."
-	}
-	effectiveEnd := min(matchEnd, matchStart+maxMatchRunes)
-	winEnd := len(runes)
-	suffix := ""
-	if effectiveEnd+afterContext < winEnd {
-		winEnd = effectiveEnd + afterContext
-		suffix = "..."
-	}
-
-	snippet := prefix + string(runes[winStart:winEnd]) + suffix
-	startUTF16 := utf16Len(prefix) + utf16Len(string(runes[winStart:matchStart]))
-	endUTF16 := startUTF16 + utf16Len(string(runes[matchStart:min(matchEnd, winEnd)]))
-	return snippet, startUTF16, endUTF16, column
 }
 
 func compileFallbackMatcher(query string, opts fileSearchOptions) *regexp.Regexp {
@@ -286,29 +333,32 @@ func matchesSearchGlob(pattern, path string) bool {
 }
 
 func grepFiles(ctx context.Context, root, dir, query string, opts fileSearchOptions) ([]fileMatch, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	common := append(opts.flags("-E"), "-e", query, "--", dir)
-	cmd := exec.CommandContext(ctx, "git", append([]string{"grep", "-n", "-I", "-z", "--no-color", "--untracked"}, common...)...)
+	cmd := exec.CommandContext(ctx, "git", append([]string{"grep", "--threads=2", "-n", "-I", "-z", "--no-color", "--untracked"}, common...)...)
 	gitRepo := true
 	if _, err := os.Stat(filepath.Join(root, ".git")); err != nil {
 		gitRepo = false
 		cmd = exec.CommandContext(ctx, "grep", append([]string{"--null", "-rnIH", "--exclude-dir=.git", "--exclude-dir=node_modules"}, common...)...)
 	}
 	cmd.Dir = root
-	out, err := cmd.Output()
-	var exit *exec.ExitError
-	if errors.As(err, &exit) && exit.ExitCode() == 1 {
-		return []fileMatch{}, nil
-	}
+	var diagnostic bytes.Buffer
+	cmd.Stderr = &diagnostic
+	out, err := cmd.StdoutPipe()
 	if err != nil {
-		if exit != nil && len(exit.Stderr) > 0 {
-			return nil, errors.New(strings.TrimSpace(string(exit.Stderr)))
-		}
 		return nil, err
 	}
+	if err = cmd.Start(); err != nil {
+		return nil, err
+	}
+	scanner := bufio.NewScanner(out)
+	scanner.Buffer(make([]byte, 8192), 8<<20)
 	rows := []fileMatch{}
 	include, exclude := searchPatterns(opts.Include), searchPatterns(opts.Exclude)
 	matcher := compileFallbackMatcher(query, opts)
-	for _, line := range strings.Split(string(out), "\n") {
+	for scanner.Scan() {
+		line := scanner.Text()
 		separator := ":"
 		if gitRepo {
 			separator = "\x00"
@@ -327,17 +377,18 @@ func grepFiles(ctx context.Context, root, dir, query string, opts fileSearchOpti
 		if (len(include) != 0 && !slices.ContainsFunc(include, matches)) || slices.ContainsFunc(exclude, matches) {
 			continue
 		}
-		cleanPath := filepath.Clean(strings.TrimPrefix(path, "./"))
+		cleanPath := strings.Clone(filepath.Clean(strings.TrimPrefix(path, "./")))
 		var spans [][]int
 		if matcher != nil {
-			spans = matcher.FindAllStringIndex(text, -1)
+			spans = matcher.FindAllStringIndex(text, maxSearchMatches+1-len(rows))
 		}
 		if len(spans) == 0 {
 			snippet := []rune(strings.TrimSpace(text))
 			rows = append(rows, fileMatch{Path: cleanPath, Line: n, Text: string(snippet[:min(len(snippet), 512)])})
 		} else {
+			snippetFor := lineSnippets(text)
 			for _, span := range spans {
-				snippet, start, end, col := buildMatchSnippet(text, span[0], span[1])
+				snippet, start, end, col := snippetFor(span[0], span[1])
 				rows = append(rows, fileMatch{Path: cleanPath, Line: n, Text: snippet, Start: start, End: end, Column: col})
 				if len(rows) > maxSearchMatches {
 					break
@@ -346,6 +397,24 @@ func grepFiles(ctx context.Context, root, dir, query string, opts fileSearchOpti
 		}
 		if len(rows) > maxSearchMatches {
 			break
+		}
+	}
+	if len(rows) > maxSearchMatches || scanner.Err() != nil {
+		cancel()
+		cmd.Wait()
+		if scanner.Err() != nil {
+			return nil, scanner.Err()
+		}
+	} else if err = cmd.Wait(); err != nil {
+		var exit *exec.ExitError
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+			if diagnostic.Len() > 0 {
+				return nil, errors.New(strings.TrimSpace(diagnostic.String()))
+			}
+			return nil, err
 		}
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Path < rows[j].Path })
@@ -400,8 +469,9 @@ func searchFiles(ctx context.Context, root, dir, query string, opts fileSearchOp
 				snippet := []rune(strings.TrimSpace(v.Data.Lines.Text))
 				rows = append(rows, fileMatch{Path: cleanPath, Line: v.Data.Line, Text: string(snippet[:min(len(snippet), 512)])})
 			} else {
+				snippetFor := lineSnippets(v.Data.Lines.Text)
 				for _, sm := range v.Data.Submatches {
-					snippet, start, end, col := buildMatchSnippet(v.Data.Lines.Text, sm.Start, sm.End)
+					snippet, start, end, col := snippetFor(sm.Start, sm.End)
 					rows = append(rows, fileMatch{Path: cleanPath, Line: v.Data.Line, Text: snippet, Start: start, End: end, Column: col})
 					if len(rows) > maxSearchMatches {
 						break
@@ -661,6 +731,9 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		return nil, err
 	}
 	defer root.Close()
+	if route == "fs/line-counts" {
+		return fileLineCounts(ctx, root, r.Paths)
+	}
 	if route == "fs/index" {
 		return workspaceFiles(ctx, root, w.Kind == "folder", r.Action == "ignored", r.Dir)
 	}

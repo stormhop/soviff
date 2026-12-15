@@ -1,6 +1,7 @@
 
 
 export interface Project {
+  pathUnavailable?: boolean;
   agentTrust?: string;
   localSetup?: string;
   localArchive?: string;
@@ -49,6 +50,7 @@ export interface HostedReview {
   checks: CheckSummary;
 }
 export interface Workspace {
+  pathUnavailable?: boolean;
   reviewOverride?: number;
   review?: HostedReview;
   setupPrepared?: boolean;

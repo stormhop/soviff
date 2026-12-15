@@ -9,6 +9,7 @@ import { VirtualizedList } from "../../shared/ui/virtualized-list";
 import { threadLocation, type Thread } from "./ReviewDiscussion";
 import { TaskIconButton } from "./TaskMarkdown";
 import type { ReviewRequest } from "./ReviewInbox";
+import { formatHostedError } from "./hosted-error";
 
 type FilePatch = { path: string; old: string; patch: string; status: string };
 const lineKey = (_: unknown, index: number) => String(index);
@@ -87,7 +88,7 @@ export function ReviewDiff({
   if (query.error)
     return (
       <p className="p-4 text-destructive" role="alert">
-        {String(query.error)}
+        {formatHostedError(request.provider, query.error)}
       </p>
     );
   if (!file)

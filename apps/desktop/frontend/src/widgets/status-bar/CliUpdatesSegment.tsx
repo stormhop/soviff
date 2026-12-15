@@ -1,3 +1,4 @@
+import { useBackgroundChecks } from "../../shared/api/use-background-checks";
 import { UpdateIcon } from "./StatusIcons";
 import { msg } from "../../shared/i18n/use-translate";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
@@ -94,8 +95,9 @@ export function CliUpdatesSegment() {
     if (!visible) setOpen(false);
   }, [visible]);
   const enabled = useSettingsStore(s => s.loaded && s.settings.checkAgentCliUpdates);
+  const active = useBackgroundChecks();
   const q = useQuery({
-    enabled,
+    enabled: visible && enabled && (active || open),
     queryKey: ["cli-updates"],
     queryFn: ({ signal }) => api<CliUpdate[]>("agent/cli-updates", {}, signal),
     staleTime: 30 * 60000,

@@ -163,6 +163,7 @@ export function Explorer({
     queries: (ignored && gitWorkspace ? ["files", "ignored"] : ["files"]).map((action) => ({
       queryKey: ["explorer", ws, "file-index", action],
       enabled: !search && !!normalizedName,
+      gcTime: 15000,
       queryFn: ({ signal }: { signal: AbortSignal }) =>
         api<string[]>("fs/index", { workspaceId: ws, action }, signal),
     })),
@@ -178,6 +179,7 @@ export function Explorer({
   const matches = useQuery({
     queryKey: ["fs-search", ws, scope, query, fileSearch],
     enabled: search && !!query,
+    gcTime: 5000,
     queryFn: ({ signal }) =>
       api<FileSearchResult>(
         "fs/search",
@@ -493,6 +495,9 @@ export function Explorer({
         <p role="alert">
           {error || String(lists[0].error ?? matches.error ?? names.find((list) => list.error)?.error)}
         </p>
+      )}
+      {filtering && names.some((list, i) => (list.data?.length ?? 0) >= (i ? 50000 : 200000)) && (
+        <div className="explorer-search-summary">{msg("File index limit reached. Some files may be missing.")}</div>
       )}
       {search && query && matches.isSuccess && searchMatches.length > 0 && (
         <div className="explorer-search-summary">

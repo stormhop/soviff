@@ -374,7 +374,7 @@ func (a *API) enrichProjectIcons(projects []model.Project, added bool) {
 	}
 	todo := make([]model.Project, 0, len(projects))
 	for _, p := range projects {
-		if p.ID == "" || p.Path == "" {
+		if p.ID == "" || p.Path == "" || p.PathUnavailable {
 			continue
 		}
 		if p.Icon != nil {

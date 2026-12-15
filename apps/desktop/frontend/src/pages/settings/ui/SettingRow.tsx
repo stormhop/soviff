@@ -20,8 +20,8 @@ import { rowId } from "./settings-navigation";
 import { formatKeys } from "../../../app/platform";
 
 export const descriptions: Record<string, string> = {
-  "Header providers": "Choose up to three. The first stays visible in narrow windows. Clear the selection to switch back to automatic.",
-  "Usage detail": "Detailed shows periods in the header and reset times in the pinned bar when space allows.",
+  "Status bar providers": "Choose up to three. The first stays visible in narrow windows. Clear the selection to switch back to automatic.",
+  "Usage detail": "Show usage periods and reset times when space allows.",
   "Agent activity": "Shown when agents are working or waiting for approval.",
   "Ports": "Shows the port count for the current workspace.",
   "Keep awake": "Show the sleep control. Hiding it does not change the sleep setting.",

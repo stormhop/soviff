@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useBackgroundChecks } from "./use-background-checks";
 import { api } from "./client";
 
 export type WorkspacePort = {
@@ -14,8 +15,9 @@ export type PortOwner = { id: string; path: string; displayName: string };
 export type PortGroup = { owner: PortOwner; ports: WorkspacePort[] };
 
 export function useWorkspacePorts(ws: string, visible: boolean) {
+  const active = useBackgroundChecks();
   return useQuery({
-    enabled: !!ws,
+    enabled: !!ws && (active || visible),
     queryKey: ["ports", ws],
     queryFn: ({ signal }) => api<WorkspacePort[]>("ports/list", { workspaceId: ws }, signal),
     retry: false,

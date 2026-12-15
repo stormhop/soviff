@@ -63,15 +63,16 @@ import { useWorkerIndex } from "../../../shared/api/orchestration";
 import { AnimatedHeight } from "../../../shared/ui/AnimatedHeight";
 import { parseReply } from "../composer/model/reply";
 import { ChatGallery, ChatThumbnail } from "../images/ChatGallery";
-import { attachmentImage } from "../images/chat-images";
+import { attachmentImage, responseImage } from "../images/chat-images";
 import { MarkdownContent } from "./MarkdownContent";
+import { providerMarkdown } from "./lib/provider-markdown";
+import { continuesTable, messageText, type MarkdownPart } from "./lib/chat-markdown";
 import { NativeChatDiffLines } from "./NativeChatDiffCard";
 import { NativeChatTranscriptViewport, retainedFolds } from "./NativeChatTranscriptViewport";
 import { NativeChatLoadingCue } from "./NativeChatLoadingCue";
 import { openTurnChanges, NativeChatTurnRow } from "./NativeChatTurnRow";
 import { useThreadsStore, type ChatReply } from "../../../entities/session/model/threads-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
-import { useShallow } from "zustand/react/shallow";
 import {
   formatDurationMs,
   formatMessageTimestamp,
@@ -177,7 +178,7 @@ type TimelineBlock =
   | { kind: "approval"; approval: Approval }
   | { kind: "turn"; id: string }
   | { kind: "user"; id: string; preview?: boolean; text: string; attachments?: Attachment[]; createdAt?: string }
-  | { kind: "assistant"; id: string; preview?: boolean; createdAt?: string; durationLabel?: string }
+  | { kind: "assistant"; id: string; commentary?: boolean; earlier?: string[]; attachments?: Attachment[]; prefix?: MarkdownPart[]; preview?: boolean; createdAt?: string; durationLabel?: string }
   | { kind: "thinking"; id: string; summary?: string; durationMs?: number; streaming?: boolean; hasText: boolean }
   | { kind: "tools"; items: ToolEntry[]; asides?: ToolRunAsides }
   | { kind: "plan"; id: string; error?: string; title: string; filePath?: string; steps: Array<{ text: string; status: string }> }
@@ -214,7 +215,7 @@ const FOLDED_KINDS = new Set(["thinking", "tools", "assistant", "status"]);
 function buildBlocks(items: Item[], approvals: Approval[]): TimelineBlock[] {
   const blocks: TimelineBlock[] = [];
   const remaining = new Set(approvals.filter((a) => a.status !== "pending" && a.decision));
-  for (const it of items) {
+  for (const [index, it] of items.entries()) {
     for (const approval of remaining) {
       if (approval.itemId === it.id) {
         blocks.push({ kind: "approval", approval });
@@ -236,7 +237,23 @@ function buildBlocks(items: Item[], approvals: Approval[]): TimelineBlock[] {
         createdAt: it.createdAt,
       });
     } else if (it.kind === "assistant_message") {
-      blocks.push({ kind: "assistant", id: it.id, preview: it.preview, createdAt: it.createdAt });
+      const message = it.payload as MessagePayload;
+      const prior = blocks.at(-1);
+      const previous = items[index - 1];
+      let prefix: MarkdownPart[] | undefined;
+      if (prior?.kind === "assistant" && prior.id === previous?.id && !it.preview && !prior.preview && previous.status === "completed") {
+        const priorMessage = previous.payload as MessagePayload;
+        const last = (priorMessage?.text ?? "").replace(/[\r\n]+$/, "");
+        const next = message?.text ?? "";
+        if (!prior.attachments?.length && !priorMessage?.memorySources?.length && continuesTable(messageText(prior.prefix, last), next)) {
+          prefix = [...(prior.prefix ?? []), { id: previous.id, text: last.replace(/^[\r\n]+/, "") }];
+          blocks.pop();
+        }
+      }
+      blocks.push({
+        kind: "assistant", id: it.id, prefix, preview: it.preview, createdAt: it.createdAt,
+        attachments: message?.attachments, commentary: message?.phase === "commentary",
+      });
     } else if (it.kind === "reasoning") {
       const r = (it.payload || {}) as ReasoningPayload;
       blocks.push({
@@ -354,26 +371,17 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
   const language = useLanguage();
   const turnDiffSummaryHidden = useWorkspaceStore((s) => s.turnDiffSummaryHidden);
   const { data: workers = [] } = useWorkerIndex();
-  const structure = useThreadsStore(
-    useShallow((s) =>
-      (s.itemIdsByThread[thread?.id || ""] || []).map((id) => {
-        const item = s.itemsById[id];
-        if (!item.preview && item.kind === "assistant_message" && !(item.payload as MessagePayload)?.text?.trim()) return null;
-        return !item.preview &&
-          item.status === "in_progress" &&
-          (item.kind === "assistant_message" ||
-            item.kind === "reasoning" ||
-            item.kind === "command" ||
-            item.kind === "subagent")
-          ? id
-          : item;
-      }),
-    ),
-  );
-  const items = useMemo(
-    () => structure.filter((it) => it !== null).map((it) => (typeof it === "string" ? useThreadsStore.getState().itemsById[it] : it)),
-    [structure],
-  );
+  const hasEarlier = useThreadsStore(s => !!s.historyBefore[thread?.id || ""]);
+  const historyAfter = useThreadsStore(s => s.historyAfter[thread?.id || ""]);
+  const itemIds = useThreadsStore(s => s.itemIdsByThread[thread?.id || ""]);
+  const items = useMemo(() => {
+    const { itemsById } = useThreadsStore.getState();
+    return (itemIds ?? []).map(id => itemsById[id]).filter(item => {
+      if (!item || item.preview || item.kind !== "assistant_message") return !!item;
+      const message = item.payload as MessagePayload;
+      return message?.text?.trim() || message?.attachments?.length || message?.memorySources?.length;
+    });
+  }, [itemIds]);
   const openSubagentId = useSubagentPanelStore((s) => (thread?.id ? s.openByThread[thread.id] : undefined));
   const [rewind, setRewind] = useState<{ turn: string; text: string; attachments?: Attachment[] } | null>(null);
   const [pending, setPending] = useState(false);
@@ -442,10 +450,23 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
           break;
         }
       }
-      const folding = !liveActivity && turnBlocks.some((block, b) => b !== answer && FOLDED_KINDS.has(block.kind));
+      const response = turnBlocks[answer];
+      let firstAnswer = answer;
+      if (!liveActivity && response?.kind === "assistant" && !response.commentary) {
+        const earlier: string[] = [];
+        while (firstAnswer > 0) {
+          const part = turnBlocks[firstAnswer - 1];
+          if (part.kind !== "assistant" || part.commentary) break;
+          const text = (useThreadsStore.getState().itemsById[part.id]?.payload as MessagePayload)?.text;
+          if (text) earlier.push(messageText(part.prefix, text));
+          firstAnswer--;
+        }
+        if (earlier.length) response.earlier = earlier.reverse();
+      }
+      const isActivity = (block: TimelineEntry, b: number) => (b < firstAnswer || b > answer) && FOLDED_KINDS.has(block.kind);
+      const folding = !liveActivity && turnBlocks.some(isActivity);
       const foldId = folding ? `turn-fold-${turn.id}` : undefined;
       const showStatus = !liveActivity && (folding || turnVerdict(turn.status) !== "success");
-      const response = turnBlocks[answer];
       if (!liveActivity && !showStatus && response?.kind === "assistant") {
         const worked = workedSeconds(turn.startedAt, turn.endedAt);
         if (worked != null) response.durationLabel = turnStatusLabel(worked);
@@ -459,7 +480,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
       const promptIndex = turnBlocks.findIndex((block) => block.kind === "user");
       if (showStatus && promptIndex < 0) ordered.push(statusEntry);
       for (const [b, block] of turnBlocks.entries()) {
-        ordered.push(foldId && b !== answer && FOLDED_KINDS.has(block.kind) ? { ...block, activityGroupId: foldId } : block);
+        ordered.push(foldId && isActivity(block, b) ? { ...block, activityGroupId: foldId } : block);
         if (showStatus && b === promptIndex) ordered.push(statusEntry);
       }
       byTurn.delete(turn.id);
@@ -566,6 +587,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
         } else if (b.kind === "assistant" || b.kind === "thinking") {
           const payload = useThreadsStore.getState().itemsById[b.id]?.payload as ReasoningPayload;
           text = payload?.text || payload?.summary || "";
+          if (b.kind === "assistant") text = messageText(b.prefix, text);
         } else if (b.kind === "handoff") {
           text = b.summary;
         } else if ("text" in b) {
@@ -574,6 +596,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
         return {
           key: b.id,
           kind: b.kind,
+          sources: b.kind === "assistant" && b.prefix ? [...b.prefix.map(part => part.id), b.id] : undefined,
           preview: b.kind === "history" || ("preview" in b && b.preview),
           text,
           images: b.kind === "user" ? b.attachments?.filter((a) => a.kind === "image").length : undefined,
@@ -585,6 +608,14 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
       }),
     [blocks],
   );
+
+  const gap = useMemo(() => {
+    if (!historyAfter) return undefined;
+    const split = items.findIndex(item => item.id === historyAfter);
+    if (split < 0) return undefined;
+    const later = new Set(items.slice(split + 1).map(item => item.id));
+    return rows.find(row => later.has(row.key) || row.sources?.some(id => later.has(id)))?.key;
+  }, [items, rows, historyAfter]);
 
   if (loading && !items.length) return <NativeChatLoadingCue />;
   if (loadError && !items.length) {
@@ -598,7 +629,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
       </div>
     );
   }
-  if (!blocks.length && !running) {
+  if (!blocks.length && !running && !hasEarlier) {
     return <NativeChatEmptyState kind={readOnly ? "history" : "empty"} agent={agent} />;
   }
 
@@ -610,6 +641,8 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
         threadId={thread?.id || ""}
         folds={folds}
         rows={rows}
+        gap={gap}
+        hasEarlier={hasEarlier}
         running={running}
         render={(idx, { searching, expandedGroup, scrollToTop }) => {
           const block = blocks[idx];
@@ -993,8 +1026,13 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
           }
 
           const ts = formatMessageTimestamp(block.createdAt, now, block.turn?.endedAt || block.turn?.startedAt);
-          const responseText = () =>
-            (useThreadsStore.getState().itemsById[block.id]?.payload as MessagePayload)?.text || "";
+          const response = () => useThreadsStore.getState().itemsById[block.id]?.payload as MessagePayload;
+          const responseText = () => {
+            const payload = response();
+            const parts = [...(block.earlier ?? []), messageText(block.prefix, payload?.text || "")];
+            return parts.filter(Boolean).map(part => providerMarkdown(part).text).join("\n\n");
+          };
+          const hasText = !!block.earlier || !!response()?.text;
           const isLatestResponse = block.latestTurn && block.historyAction;
           return (
             <div
@@ -1003,15 +1041,19 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
               data-native-chat-message-id={block.id}
               className="group relative max-w-full select-text text-sm leading-relaxed text-chat-foreground"
             >
-              <StreamText id={block.id} />
+              {block.attachments?.map((file, i) => {
+                const image = responseImage(block.id, i, file);
+                return image && <ChatThumbnail key={i} image={image} />;
+              })}
+              <StreamText id={block.id} prefix={block.prefix} />
               {(!block.turn || block.historyAction) && !(running && block.latestTurn) && (
                 <div className="native-chat-row-actions" data-latest={isLatestResponse || undefined}>
-                  <CopyButton timestamp={ts} text={responseText} />
-                  {!readOnly && onReply && (
+                  {hasText && <CopyButton timestamp={ts} text={responseText} />}
+                  {hasText && !readOnly && onReply && (
                     <ReplyButton onClick={() => onReply({
                       id: block.id,
                       author: "agent",
-                      agentLabel: (useThreadsStore.getState().itemsById[block.id]?.payload as MessagePayload)?.providerName,
+                      agentLabel: response()?.providerName,
                       text: responseText(),
                     })} />
                   )}

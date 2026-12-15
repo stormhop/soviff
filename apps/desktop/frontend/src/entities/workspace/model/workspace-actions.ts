@@ -118,9 +118,10 @@ export async function openProject(
   ws.setWelcomePath(folder);
   ws.setInitFolder("");
   try {
+    const restore = options?.keepRoute && router.route.screen !== "review";
     const project = await api<{ repo: string; needsGit: boolean }>(
       initialize ? "project/init" : "project/open",
-      { repo: folder },
+      { repo: folder, action: restore ? "remember" : undefined },
     );
     if (!isCurrent()) return;
     if (project.needsGit) {
@@ -131,7 +132,13 @@ export async function openProject(
     }
     const prevRepo = ws.activeRepo;
     const route = useRouterStore.getState().route;
-    if (options?.keepRoute && route.screen === "review") {
+    if (restore) {
+      const main = Object.values(useWorkspacesStore.getState().byId).find(w => w.isMain && w.path === project.repo);
+      ws.setActiveRepo(project.repo);
+      ws.setSourceBranch(main?.branch ?? "");
+      ws.rememberRepo(project.repo);
+      ws.setTaskSourceRepo("");
+    } else if (options?.keepRoute && route.screen === "review") {
       ws.setActiveRepo(route.sourceRepo || route.repo || project.repo);
       ws.rememberRepo(route.sourceRepo || route.repo || project.repo);
     } else {

@@ -107,7 +107,7 @@ async function run() {
       await button(ru ? "К проектам" : "Back to projects").click();
       await openInbox();
       await toggle.click();
-      await page.locator(".col-side[data-folded]").waitFor();
+      await page.locator(".col-side[data-folded]").waitFor({ state: "attached" });
       await toggle.click();
       await inbox.waitFor();
       await button(ru ? "Активность" : "Activity").click();

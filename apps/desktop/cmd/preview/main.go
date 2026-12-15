@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 )
@@ -36,6 +38,7 @@ func main() {
 	dir := flag.String("state", "", "State directory")
 	fixture := flag.String("fixture", "", "Preview fixture")
 	assets := flag.String("assets", "", "Frontend build directory")
+	metrics := flag.Bool("metrics", false, "Expose Go runtime metrics for performance tests")
 	flag.Parse()
 	if *fixture != "" {
 		if *fixture != "demo" && *fixture != "agent-cycle" {
@@ -73,6 +76,14 @@ func main() {
 		}
 		registerDemo(mux)
 		defer srv.QuitTerminals(context.Background())
+	}
+	if *metrics {
+		mux.HandleFunc("GET /debug/runtime", func(w http.ResponseWriter, r *http.Request) {
+			var m runtime.MemStats
+			runtime.ReadMemStats(&m)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{"goroutines": runtime.NumGoroutine(), "goHeap": m.HeapAlloc, "gc": m.NumGC})
+		})
 	}
 	mux.Handle("/api/", srv)
 	dist := "frontend/dist"

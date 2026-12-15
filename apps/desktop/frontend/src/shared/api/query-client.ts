@@ -20,6 +20,7 @@ export type GitFile = {
 };
 
 export type GitState = {
+  deferredCounts?: boolean;
   repo: string;
   branch: string;
   head: string;
@@ -387,7 +388,7 @@ export function useGitStateQuery(repo: string, enabled = true) {
   return useQuery({
     queryKey: queryKeys.gitState(repo),
     enabled: Boolean(repo && enabled),
-    queryFn: ({ signal }) => api<GitState>("git/state", { repo }, signal),
+    queryFn: ({ signal }) => api<GitState>("git/state", { repo, action: "summary" }, signal),
     retry: (count, error) => count === 0 && "code" in error && error.code === "git_checkout_changed",
     retryDelay: 200,
   });

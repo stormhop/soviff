@@ -124,13 +124,89 @@
   font-size: 1.0714285714em;
 }
 
-.native-chat-markdown table {
-  font-size: 0.9285714286em;
+.native-chat-markdown {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.native-chat-markdown :is(h4, h5, h6) {
+  font-weight: 600;
+}
+
+.native-chat-markdown li.task-list-item {
+  list-style: none;
+  margin-inline-start: 0;
+}
+
+.native-chat-markdown blockquote {
+  color: var(--chat-foreground-faint);
+}
+
+.native-chat-markdown :is(.md-link, a) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: inherit;
 }
 
 .native-chat-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-block: calc(var(--spacing) * 3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   overscroll-behavior: none auto;
   scrollbar-gutter: auto;
+}
+
+.native-chat-table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9285714286em;
+  line-height: 1.5;
+}
+
+.native-chat-table-scroll :is(th, td) {
+  min-width: 8.5em;
+  padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 2.5);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.native-chat-table-scroll th {
+  background-color: color-mix(in srgb, var(--chat-foreground) 5%, var(--chat-canvas));
+  font-weight: 600;
+}
+
+.native-chat-table-scroll tbody tr {
+  border-top: 1px solid var(--border);
+}
+
+.native-chat-table-scroll :is(th, td) + :is(th, td) {
+  border-inline-start: 1px solid var(--border);
+}
+
+.native-chat-table-scroll :is(th, td) code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.native-chat-table-scroll code.whitespace-nowrap {
+  white-space: nowrap;
+}
+
+.native-chat-markdown .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25em;
+  overscroll-behavior: none auto;
+}
+
+.native-chat-markdown .footnotes {
+  padding-top: calc(var(--spacing) * 2);
+  border-top: 1px solid var(--border);
+  font-size: 0.925em;
 }
 
 .native-chat-markdown a {
@@ -144,11 +220,6 @@
 
 .native-chat-markdown a :is(code, strong) {
   color: inherit;
-}
-
-.native-chat-markdown :is(th, td) {
-  min-width: calc(var(--spacing) * 18);
-  overflow-wrap: break-word;
 }
 
 .native-chat-markdown code {

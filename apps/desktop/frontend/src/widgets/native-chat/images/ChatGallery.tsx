@@ -8,7 +8,6 @@ import { chatImages, markdownImage, type ChatImage } from "./chat-images";
 import { ChatImageViewer, useChatImage } from "./ChatImageViewer";
 
 const Gallery = createContext<{ thread: Thread | null; open: (image: ChatImage) => void } | null>(null);
-export const ImageItem = createContext("");
 export const ImageLink = createContext<{ href: string; file: boolean } | null>(null);
 
 export function ChatGallery({ thread, children }: { thread: Thread | null; children: ReactNode }) {
@@ -31,8 +30,7 @@ export function ChatGallery({ thread, children }: { thread: Thread | null; child
   </Gallery.Provider>;
 }
 
-export function MarkdownImage({ src, alt, index }: { src: string; alt?: string; index: number }) {
-  const itemId = useContext(ImageItem);
+export function MarkdownImage({ itemId, src, alt, index }: { itemId: string; src: string; alt?: string; index: number }) {
   const link = useContext(ImageLink);
   const gallery = useContext(Gallery);
   const image = markdownImage(itemId, index, src, alt);
@@ -61,6 +59,6 @@ export function ChatThumbnail({ image, attachment }: { image: ChatImage; attachm
       {!attachment && <span className="truncate">{image.alt || image.name}</span>}
     </span>
   );
-  if (!attachment) return <ChatLink href={link?.href || image.path || image.src!} file={link?.file ?? !!image.path} preview={{ label, className, open: preview }}>{content}</ChatLink>;
+  if (!attachment && !image.src?.startsWith("data:")) return <ChatLink href={link?.href || image.path || image.src!} file={link?.file ?? !!image.path} preview={{ label, className, open: preview }}>{content}</ChatLink>;
   return <button type="button" className={className} aria-label={label} data-chat-image onClick={preview}>{content}</button>;
 }

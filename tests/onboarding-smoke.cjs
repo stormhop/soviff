@@ -324,7 +324,7 @@ async function smoke() {
     await shoot("existing");
     await btn("Open").click();
     await addProject().waitFor();
-    await page.locator("[data-workspace-layout]").getByText("Start a chat with Codex", { exact: true }).waitFor();
+    await page.locator("[data-workspace-layout]").locator(".chat-start [data-native-chat-prompt-editor]").waitFor();
     await shoot("primary");
     assert.equal((await post("projects/list"))[0].displayName, "sample");
     assert.equal((await post("projects/list"))[0].agentTrust, "trusted");
@@ -356,7 +356,7 @@ async function smoke() {
     assert.ok(grouped[0].projectGroupId);
     assert.equal(new Set(grouped.map((p) => p.projectGroupId)).size, 1);
     await page.goto(preview.url + "/#/welcome");
-    await heading("Soviff");
+    await page.locator("[data-welcome-workspace] .home-context").waitFor();
     const welcome = page.getByRole("main");
     await sidebar().waitFor();
     assert.equal(await welcome.getByRole("link", { name: "Star on GitHub" }).count(), 0);

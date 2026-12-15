@@ -51,3 +51,24 @@ it("reuses a model until the last reference has been closed for one minute", () 
     vi.useRealTimers();
   }
 });
+
+it("evicts idle models by memory cost and keeps live handles intact", () => {
+  vi.useFakeTimers();
+  try {
+    const pool = modelPool(key => ({ dispose: vi.fn(), size: Number(key) }), 24, m => m.size, 10);
+    const open = pool.acquire("20");
+    const a = pool.acquire("7");
+    const b = pool.acquire("6");
+    a.release();
+    b.release();
+    vi.advanceTimersByTime(301);
+    expect(a.model.dispose).toHaveBeenCalledOnce();
+    expect(b.model.dispose).not.toHaveBeenCalled();
+    expect(open.model.dispose).not.toHaveBeenCalled();
+    open.release();
+    vi.advanceTimersByTime(301);
+    expect(open.model.dispose).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});

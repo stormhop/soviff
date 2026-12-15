@@ -537,8 +537,6 @@ async function waitForServer(url, timeoutMs = 15000) {
     });
     const [workspace] = await workspaces.json();
     await page.goto(url + "/#screen=workspaces&ws=" + workspace.id);
-    await page.getByRole("button", { name: "Quick actions" }).waitFor();
-    await page.getByRole("button", { name: "Quick actions" }).click();
     await page.getByRole("button", { name: "New tab", exact: true }).last().click();
     await page
       .getByRole("group", { name: "New tab actions" })

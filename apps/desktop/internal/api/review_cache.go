@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -9,8 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/sync/errgroup"
+	"golang.org/x/sync/singleflight"
 )
 
 type reviewReadKey struct {
@@ -22,25 +25,39 @@ type reviewReadEntry struct {
 	watchVersion uint64
 	data         any
 }
+type untrackedKey struct {
+	repo         string
+	version      [32]byte
+	watchVersion uint64
+}
+
 type reviewReadCache struct {
+	inputs  singleflight.Group
+	counts  map[untrackedKey]map[string]File
 	mu      sync.Mutex
 	entries map[reviewReadKey]reviewReadEntry
 }
 
 type reviewInputs struct {
-	conflicts  map[string]conflictFile
-	root       string
-	gitDir     string
-	branch     string
-	head       string
-	branches   []string
-	remoteRefs map[string]bool
-	untracked  []string
-	config     string
-	version    [32]byte
+	deferCounts      bool
+	counts           map[string]File
+	untrackedVersion [32]byte
+	conflicts        map[string]conflictFile
+	root             string
+	gitDir           string
+	branch           string
+	head             string
+	branches         []string
+	remoteRefs       map[string]bool
+	untracked        []string
+	config           string
+	version          [32]byte
 }
 
 func readReviewInputs(repo string, publish bool) (reviewInputs, error) {
+	return readReviewInputsContext(context.Background(), repo, publish)
+}
+func readReviewInputsContext(ctx context.Context, repo string, publish bool) (reviewInputs, error) {
 	var v reviewInputs
 	if repo == "" {
 		return v, errors.New("Choose a Git repository")
@@ -49,7 +66,7 @@ func readReviewInputs(repo string, publish bool) (reviewInputs, error) {
 	var group errgroup.Group
 	fetch := func(target *string, args ...string) {
 		group.Go(func() error {
-			out, err := git(repo, args...)
+			out, err := gitWithContext(ctx, 15*time.Second, repo, args...)
 			*target = out
 			return err
 		})
@@ -66,7 +83,7 @@ func readReviewInputs(repo string, publish bool) (reviewInputs, error) {
 	paths := strings.TrimSuffix(info, "\n")
 	v.root, v.gitDir, _ = strings.Cut(paths, "\n")
 	if strings.Count(paths, "\n") != 1 {
-		root, err := Root(repo)
+		root, err := RootWithContext(ctx, repo)
 		if err != nil {
 			return v, err
 		}
@@ -75,6 +92,7 @@ func readReviewInputs(repo string, publish bool) (reviewInputs, error) {
 	key := sha256.New()
 
 	fmt.Fprintln(key, info, state, refs, v.config)
+	pending := sha256.New()
 	stamp := func(path string) {
 		if st, err := os.Lstat(path); err == nil {
 			fmt.Fprintln(key, st.Size(), st.ModTime().UnixNano(), st.Mode())
@@ -130,17 +148,61 @@ func readReviewInputs(repo string, publish bool) (reviewInputs, error) {
 				}
 			}
 		}
+		if ctx.Err() != nil {
+			return v, ctx.Err()
+		}
 		if path != "" {
-			stamp(filepath.Join(v.root, path))
+			full := filepath.Join(v.root, path)
+			if line[0] == '?' {
+				fmt.Fprintln(pending, path)
+				if info, e := os.Lstat(full); e == nil {
+					fmt.Fprintln(pending, info.Size(), info.ModTime().UnixNano(), info.Mode())
+				}
+			} else {
+				stamp(full)
+			}
 		}
 	}
+	copy(v.untrackedVersion[:], pending.Sum(nil))
+	key.Write(v.untrackedVersion[:])
 	copy(v.version[:], key.Sum(nil))
 	return v, nil
 }
 
 func (a *API) readReview(route string, q Query) (any, error) {
-	publish := route == "git/state"
-	v, err := readReviewInputs(q.Repo, publish)
+	return a.readReviewContext(context.Background(), route, q)
+}
+
+func (a *API) reviewInputs(ctx context.Context, repo string) (reviewInputs, error) {
+	for {
+		if ctx.Err() != nil {
+			return reviewInputs{}, ctx.Err()
+		}
+		result := a.reviewReads.inputs.DoChan(repo, func() (any, error) {
+			v, err := readReviewInputsContext(ctx, repo, true)
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			return v, err
+		})
+		select {
+		case <-ctx.Done():
+			return reviewInputs{}, ctx.Err()
+		case r := <-result:
+			if r.Shared && (errors.Is(r.Err, context.Canceled) || errors.Is(r.Err, context.DeadlineExceeded)) {
+				continue
+			}
+			if r.Err != nil {
+				return reviewInputs{}, r.Err
+			}
+			return r.Val.(reviewInputs), nil
+		}
+	}
+}
+
+func (a *API) readReviewContext(ctx context.Context, route string, q Query) (any, error) {
+	publish := route == "git/state" || route == "git/summary"
+	v, err := a.reviewInputs(ctx, q.Repo)
 	if err != nil {
 		return nil, err
 	}
@@ -169,16 +231,34 @@ func (a *API) readReview(route string, q Query) (any, error) {
 	cache := &a.reviewReads
 	cache.mu.Lock()
 	entry, ok := cache.entries[key]
+	scope := q
+	scope.Path = ""
+	status := cache.entries[reviewReadKey{"status", scope}]
+	statsKey := untrackedKey{v.root, v.untrackedVersion, watchVersion}
+	previous := cache.counts[statsKey]
 	cache.mu.Unlock()
 	cacheable := q.Mode != "branch" && ((q.Mode != "turn" && q.Mode != "commit") || (fullObjectID(q.Head) && (q.Base == "" || fullObjectID(q.Base))))
 	if cacheable && ok && entry.version == v.version && entry.watchVersion == watchVersion {
 		return entry.data, nil
 	}
+	if route == "diff" && cacheable && status.version == v.version && status.watchVersion == watchVersion {
+		if snapshot, ok := status.data.(Snapshot); ok {
+			return v.reviewContext(ctx, route, q, snapshot.Files)
+		}
+	}
+	v.deferCounts = route == "git/summary" && len(v.untracked) > 256
+	cacheStats := !v.deferCounts && len(v.untracked) > 0 && len(v.untracked) <= 20000 && (publish || route == "status" && (q.Mode == "" || q.Mode == "working" || q.Mode == "unstaged" || q.Mode == "task"))
+	if cacheStats {
+		v.counts = make(map[string]File, len(v.untracked))
+		for path, file := range previous {
+			v.counts[path] = file
+		}
+	}
 	var data any
 	if publish {
-		data, err = gitPublishStateFromInputs(v)
+		data, err = gitPublishStateContext(ctx, v)
 		if err == nil {
-			next, err := readReviewInputs(q.Repo, true)
+			next, err := readReviewInputsContext(ctx, q.Repo, true)
 			if err != nil {
 				return nil, err
 			}
@@ -187,7 +267,7 @@ func (a *API) readReview(route string, q Query) (any, error) {
 			}
 		}
 	} else {
-		data, err = v.review(route, q)
+		data, err = v.reviewContext(ctx, route, q, nil)
 	}
 	if err != nil {
 		return nil, err
@@ -199,6 +279,12 @@ func (a *API) readReview(route string, q Query) (any, error) {
 	defer cache.mu.Unlock()
 	if cache.entries == nil || len(cache.entries) >= 16 {
 		cache.entries = make(map[reviewReadKey]reviewReadEntry)
+	}
+	if cacheStats {
+		if len(cache.counts) >= 3 || cache.counts == nil {
+			cache.counts = make(map[untrackedKey]map[string]File)
+		}
+		cache.counts[statsKey] = v.counts
 	}
 	cache.entries[key] = reviewReadEntry{v.version, watchVersion, data}
 	return data, nil
@@ -213,6 +299,9 @@ func fullObjectID(s string) bool {
 }
 
 func (v reviewInputs) review(route string, q Query) (any, error) {
+	return v.reviewContext(context.Background(), route, q, nil)
+}
+func (v reviewInputs) reviewContext(ctx context.Context, route string, q Query, cached []File) (any, error) {
 	var args []string
 	var err error
 	if (q.Mode == "" || q.Mode == "working") && v.head != "" {
@@ -223,6 +312,9 @@ func (v reviewInputs) review(route string, q Query) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if cached != nil {
+		return comparisonDiffContext(ctx, q, cached, args)
+	}
 	var files []File
 	if q.Mode == "turn" {
 		files, err = turnChanges(v.root, args[0], args[1])
@@ -231,23 +323,34 @@ func (v reviewInputs) review(route string, q Query) (any, error) {
 		if q.Mode == "" || q.Mode == "working" || q.Mode == "task" || q.Mode == "unstaged" {
 			untracked = v.untracked
 		}
-		files, err = readComparisonFiles(v.root, args, untracked)
+		if route == "diff" {
+			for _, path := range untracked {
+				if path == q.Path {
+					return comparisonDiffContext(ctx, q, []File{{Path: path, Status: "?"}}, args)
+				}
+			}
+			untracked = nil
+		}
+		files, err = comparisonFilesContext(ctx, v.root, args, untracked, v.counts)
 	}
 	if err != nil {
 		return nil, err
 	}
 	if route == "diff" {
-		return comparisonDiff(q, files, args)
+		return comparisonDiffContext(ctx, q, files, args)
 	}
 	return snapshotForComparison(q, v.root, v.branch, v.head, v.branches, args, files), nil
 }
 
 func comparisonDiff(q Query, files []File, args []string) (Diff, error) {
+	return comparisonDiffContext(context.Background(), q, files, args)
+}
+func comparisonDiffContext(ctx context.Context, q Query, files []File, args []string) (Diff, error) {
 	for _, file := range files {
 		if file.Path != q.Path {
 			continue
 		}
-		diff, _, err := diffForComparison(q, file, args)
+		diff, _, err := diffForComparisonContext(ctx, q, file, args)
 		if err == nil && q.Mode == "turn" && len(diff.Lines) == 0 && len(diff.Metadata) == 0 {
 			diff.Metadata = []string{"Staging changed"}
 		}

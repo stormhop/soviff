@@ -50,7 +50,24 @@ function monogramFontSize(text: string) {
   return `${(Math.min(height, 0.8 / width) * 100).toFixed(1)}cqh`;
 }
 
-export function ProjectBadge({ project, className, compact }: { project: Project; className?: string; compact?: boolean }) {
+const monogramColors = [
+  "#14b8a6", "#6389f4", "#f06b80", "#a474ed", "#28af76",
+  "#ef8742", "#db65b3", "#608de1", "#d4a533", "#2ba6c5",
+];
+
+function monogramColor(project: Project) {
+  if (project.badgeColor && project.badgeColor !== "#737373") return project.badgeColor;
+  let hash = 0;
+  for (const letter of project.displayName) hash = (hash * 31 + letter.charCodeAt(0)) >>> 0;
+  return monogramColors[hash % monogramColors.length];
+}
+
+export function ProjectBadge({ project, className, compact, sidebar }: {
+  project: Project;
+  className?: string;
+  compact?: boolean;
+  sidebar?: boolean;
+}) {
   const icon = project.icon;
   const image = icon?.type === "image" && /^data:image\/(png|jpeg|webp);base64,/.test(icon.src ?? "")
     ? icon.src
@@ -58,6 +75,7 @@ export function ProjectBadge({ project, className, compact }: { project: Project
   const emoji = icon?.emoji;
   const initials = projectInitials(project.displayName);
   const text = image || emoji ? "" : monogramText(icon?.text ?? "") || (compact ? Array.from(initials)[0] : initials);
+  const color = sidebar && !icon?.text && !emoji ? monogramColor(project) : project.badgeColor;
 
   return (
     <span
@@ -68,8 +86,8 @@ export function ProjectBadge({ project, className, compact }: { project: Project
         className,
       )}
       style={image ? undefined : {
-        backgroundColor: `color-mix(in srgb, ${project.badgeColor} 22%, var(--worktree-sidebar))`,
-        color: `color-mix(in srgb, ${project.badgeColor} 70%, var(--foreground))`,
+        backgroundColor: `color-mix(in srgb, ${color} 22%, var(--worktree-sidebar))`,
+        color: `color-mix(in srgb, ${color} ${sidebar ? 45 : 70}%, var(--foreground))`,
       }}
     >
       {image ? (

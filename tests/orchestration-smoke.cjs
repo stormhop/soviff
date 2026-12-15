@@ -243,10 +243,11 @@ async function smoke() {
     assert.equal(await panes.count(), 2);
     const verification = workers.find((w) => w.title === "Build verification");
     const verifyRow = page.locator('[data-sidebar-chat="' + verification.threadId + '"]');
+    const verifyBranch = page.locator('[data-workspace-card="' + verification.workspaceId + '"] .ws-chat-branch');
     const coordinatorRow = page.locator('[data-sidebar-chat="' + thread.id + '"]');
     const checkSplit = async () => {
       await page.locator(".worker-breadcrumb").getByRole("button", { name: "Release coordinator" }).waitFor();
-      await verifyRow.locator(".ws-chat-branch").waitFor();
+      await verifyBranch.waitFor();
       assert.equal(await panes.count(), 2);
       assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get("ws"), main.id);
       assert.equal(await page.locator("[data-native-chat-root]:visible").count(), 2);
@@ -276,7 +277,7 @@ async function smoke() {
     await verifyRow.waitFor({ state: "detached" });
     await coordinatorRow.waitFor();
     await page.getByRole("button", { name: "Reopen tab", exact: true }).click();
-    await verifyRow.locator(".ws-chat-branch").waitFor();
+    await verifyBranch.waitFor();
     await page.locator(".worker-breadcrumb").waitFor();
     assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get("ws"), main.id);
     const restored = await post("thread/get", { id: verification.threadId });

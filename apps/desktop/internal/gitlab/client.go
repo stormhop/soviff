@@ -23,6 +23,9 @@ func run(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "glab", args...)
 	cmd.Dir = dir
 	data, err := cmd.Output()
+	if err != nil && ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && len(exit.Stderr) > 0 {
 		return nil, errors.New(strings.TrimSpace(string(exit.Stderr)))

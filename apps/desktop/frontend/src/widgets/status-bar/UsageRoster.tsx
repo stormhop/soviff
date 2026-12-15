@@ -1,7 +1,7 @@
-import { DetailsIcon } from "./StatusIcons";
 import { msg } from "../../shared/i18n/use-translate";
 import { useEffect, useRef, useState } from "react";
 import {
+  queryOptions,
   useIsFetching,
   useQueries,
   useQueryClient,
@@ -20,6 +20,7 @@ import {
 import { agentHealthQuery } from "../../shared/api/query-client";
 import { isAntigravity, type Provider } from "../../entities/provider/model/types";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
+import { useThreadsStore } from "../../entities/session/model/threads-store";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { AgentIcon } from "../../shared/ui/agent-icon";
 import { Button } from "../../shared/ui/button";
@@ -28,7 +29,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuTrigger,
   DropdownMenuSub,
   DropdownMenuSubTrigger,
 } from "../../shared/ui/dropdown-menu";
@@ -37,8 +37,9 @@ import { SettingsSegmentedControl } from "../../pages/settings/ui/SettingsSegmen
 
 import { UsageMeter } from "./UsageMeter";
 import { UsageFooter } from "./UsageFooter";
+import { getPinnedQuotaWindow, useQuotaWindowPins } from "./quota-window-pins";
 import { ProviderUsagePanel, UsageDisplayToggle } from "./ProviderUsagePanel";
-import { mostLimitedWindow, quotaPercent, resetTime } from "./usage-format";
+import { availableWindows, localizeQuotaLabel, mostLimitedWindow, quotaPercent, resetTime } from "./usage-format";
 
 export function findUsageProvider(providers: Provider[] | undefined, id: string) {
   return providers?.find((provider) =>
@@ -47,7 +48,7 @@ export function findUsageProvider(providers: Provider[] | undefined, id: string)
 }
 
 function windowLabel(w: UsageWindow) {
-  return (
+  const label = (
     w.label?.replace(/\s+(remaining|used)$/i, "") ||
     (w.windowDurationMins === 300
       ? msg("5 hours")
@@ -57,6 +58,7 @@ function windowLabel(w: UsageWindow) {
           ? msg("Monthly")
           : w.windowDurationMins + msg(" min"))
   );
+  return localizeQuotaLabel(label);
 }
 export function useUsageRefresh(ids: string[]) {
   const client = useQueryClient();
@@ -83,8 +85,10 @@ export function useUsageRefresh(ids: string[]) {
   return { ...state, canRefresh: targets.length > 0 };
 }
 
-export function UsageRoster({ providers, compact }: { providers: Provider[] | undefined; compact?: boolean }) {
+export function UsageRoster({ providers }: { providers: Provider[] | undefined }) {
   const { settings, updateSettings } = useSettingsStore();
+  const activeProvider = useThreadsStore((state) => state.threadsById[state.activeThreadId]?.provider);
+  const pinnedWindows = useQuotaWindowPins();
   const client = useQueryClient();
   const installed = (id: string) => findUsageProvider(providers, id);
   const hiddenProviders = Object.entries(usageProviderNames).filter(
@@ -97,37 +101,51 @@ export function UsageRoster({ providers, compact }: { providers: Provider[] | un
   );
   const reads = useProviderUsage(ids);
   const polls = useQueries({
-    queries: ids.map((provider) => ({
+    queries: ids.map((provider) => queryOptions({
       queryKey: ["usage-poll", provider],
       enabled:
         Boolean(installed(provider)) &&
         useSettingsStore.getState().loaded &&
         (provider !== "claude" || settings.pollClaudeUsage),
-      queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      queryFn: async ({ signal }) => {
         const data = await api<UsageData>(
           "usage/read",
           { provider, action: "poll" },
           signal,
         );
         client.setQueryData(["status-usage", provider], data);
-        return true;
+        if (data.nextPollAt) return Math.max(1000, data.nextPollAt - Date.now());
+        return provider === "codex" ? 300_000 : 900_000;
       },
-      refetchInterval: provider === "codex" ? 300000 : 900000,
-      staleTime: 300000,
+      refetchInterval: ({ state }) => state.status === "error" ? 30_000 : state.data ?? false,
+      refetchIntervalInBackground: true,
+      refetchOnWindowFocus: true,
+      staleTime: 300_000,
       retry: false,
     })),
   });
+  useEffect(() => {
+    const refresh = () => {
+      if (!document.hidden)
+        void client.refetchQueries({ queryKey: ["usage-poll"], type: "active", stale: true }, { cancelRefetch: false });
+    };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [client]);
+  const [now, setNow] = useState(Date.now);
   const rows = ids.flatMap((id, i) => {
     const data = reads[i].data;
     if (!data) return [];
     const windows = data.windows ?? [];
+    const current = availableWindows(windows, now);
     if (
       !windows.length &&
       (!installed(id) ||
         (id === "claude" && !settings.pollClaudeUsage && !data.account))
     )
       return [];
-    const top = windows.length ? mostLimitedWindow(windows) : null;
+    const choice = getPinnedQuotaWindow(current, pinnedWindows[id]);
+    const top = current.length ? choice ?? mostLimitedWindow(current) : null;
     const resets = windows
       .map((window) => window.resetsAt)
       .filter((time) => time > 0);
@@ -139,7 +157,7 @@ export function UsageRoster({ providers, compact }: { providers: Provider[] | un
         : polls[i].error
           ? formatUsageRefreshError(id, polls[i].error)
           : msg("No usage data yet");
-    return [{ id, data, windows, top, nextReset, message }];
+    return [{ id, data, windows, top, choice, nextReset, message }];
   });
   const missingAntigravity = rows.some(
     (row) => row.id === "antigravity" && !row.top,
@@ -166,7 +184,6 @@ export function UsageRoster({ providers, compact }: { providers: Provider[] | un
   }, [client, missingAntigravity]);
   const [open, setOpen] = useState(false);
   const navigating = useRef(false);
-  const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!rows.length) return;
     setNow(Date.now());
@@ -246,7 +263,6 @@ export function UsageRoster({ providers, compact }: { providers: Provider[] | un
     useRouterStore.getState().navigate({ screen: "settings", settingsSection: section, target });
   }
   const hasRows = rows.length > 0;
-  if (!hasRows && !hiddenProviders.length) return null;
   const percent = (w: UsageWindow) => quotaPercent(w, settings.usageRemaining);
   const toggleDisplay = () =>
     void updateSettings({ usageRemaining: !settings.usageRemaining }).catch(
@@ -267,19 +283,17 @@ export function UsageRoster({ providers, compact }: { providers: Provider[] | un
         }}
         modal={false}
       >
-        {compact ? (
-          <DropdownMenuTrigger asChild>
-            <button type="button" className="inline-flex items-center" aria-label={msg("Usage")}>
-              <DetailsIcon />
-              {msg("Details")}
-            </button>
-          </DropdownMenuTrigger>
-        ) : (
-          <UsageFooter rows={rows} detailed={detailed} remaining={settings.usageRemaining} now={now} />
-        )}
+        <UsageFooter
+          rows={rows}
+          detailed={detailed}
+          remaining={settings.usageRemaining}
+          now={now}
+          active={activeProvider}
+          selected={settings.headerProviders}
+        />
         <DropdownMenuContent
-          side={compact ? "bottom" : "top"}
-          align={compact ? "end" : "start"}
+          side="top"
+          align="start"
           sideOffset={8}
           variant="picker"
           className="usage-menu w-[396px] max-w-[calc(100vw-1rem)] border-border"
@@ -503,7 +517,7 @@ export function UsageRoster({ providers, compact }: { providers: Provider[] | un
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {canRefresh && !compact && (
+      {canRefresh && (
         <button
           aria-label={msg("Refresh usage")}
           aria-busy={refreshing}

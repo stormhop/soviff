@@ -37,6 +37,7 @@ import { NativeChatComposerToolbar, type NativeChatComposerControl } from "./Nat
 import { NativeChatComposerPrimaryButton } from "./NativeChatComposerPrimaryButton";
 import { NativeChatComposerModeChip } from "./NativeChatComposerModeChip";
 import { NativeChatContextUsageRing } from "./NativeChatContextUsageRing";
+import { ComposerSuggestions } from "./ComposerSuggestions";
 import { NativeChatPromptEditor } from "./NativeChatPromptEditor";
 import { NativeChatPromptPill } from "./NativeChatPromptPill";
 import { ChatSignIn } from "./ChatSignIn";
@@ -621,27 +622,12 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
             )}
 
             {entries.length > 0 && (
-              <div
-                role="listbox"
-                aria-label={mention ? msg("Project files") : msg("Commands and skills")}
-                className="absolute inset-x-0 bottom-full z-30 mb-1 flex max-h-60 flex-col gap-0.5 overflow-y-auto rounded-md border border-floating-border bg-floating-surface p-1 shadow-floating"
-              >
-                {entries.map((entry, i) => (
-                  <button
-                    key={entry.label}
-                    role="option"
-                    aria-selected={i === slashIdx % entries.length}
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onMouseEnter={() => setSlashIdx(i)}
-                    onClick={entry.select}
-                    className="flex items-center gap-2 rounded-sm px-2 py-1 text-left text-sm aria-selected:bg-accent"
-                  >
-                    <span className="truncate font-mono">{entry.label}</span>
-                    <span className="truncate text-xs text-muted-foreground">{entry.detail}</span>
-                  </button>
-                ))}
-              </div>
+              <ComposerSuggestions
+                label={mention ? msg("Project files") : msg("Commands and skills")}
+                entries={entries}
+                selected={slashIdx % entries.length}
+                onHighlight={setSlashIdx}
+              />
             )}
 
             {mcpOpen && (
@@ -818,6 +804,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
               }}
             >
               <NativeChatPromptEditor
+                placeholder={props.hasMessages === false ? msg("Describe a task or add a file with @") : undefined}
                 value={value.slice(legacyPlanPrefix.length)}
                 inputRef={taRef}
                 insertTextRef={insertDictatedText}

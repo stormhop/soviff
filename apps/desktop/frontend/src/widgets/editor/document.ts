@@ -198,7 +198,7 @@ export class FileDocument {
 const documents = modelPool((key) => {
   const [ws, path] = JSON.parse(key);
   return new FileDocument(ws, path);
-});
+}, 24, doc => 2 * (doc.model.getValueLength() + (doc.disk?.content?.length ?? 0) + (doc.external?.content?.length ?? 0)));
 type DocumentLease = ReturnType<typeof documents.acquire> & {
   key: string;
   tab: string;

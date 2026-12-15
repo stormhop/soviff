@@ -11,6 +11,7 @@ import type {
   Tab,
   TabContentType,
 } from "../../entities/workspace-layout/model/layout";
+import { Editor, CombinedDiff, FileDiff } from "../tab-group/file-views";
 import { useRouterStore } from "../../shared/router/hash-router";
 
 export async function openSidebarTab(
@@ -26,14 +27,14 @@ export async function openSidebarTab(
 ) {
   if (type === "agent-session" && !side) ws = chatLayoutWorkspace(ws, entity);
   if (type === "editor") {
-    void import("../editor/Editor").catch(() => undefined);
+    void Editor.preload().catch(() => undefined);
     void import("../editor/document").then(({ prefetchFileDocument }) =>
       prefetchFileDocument(ws, entity),
     ).catch(() => undefined);
   } else if (type === "diff") {
     void (entity.startsWith("file:diff:")
-      ? import("../diff/FileDiff")
-      : import("../diff/CombinedDiff")).catch(() => undefined);
+      ? FileDiff.preload()
+      : CombinedDiff.preload()).catch(() => undefined);
   }
   await loadLayout(ws);
   const layout = currentLayout(ws)!;

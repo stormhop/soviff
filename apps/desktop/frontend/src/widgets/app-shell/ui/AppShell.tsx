@@ -123,6 +123,7 @@ export function AppShell({
   const dockOpen = Boolean(dockCol && dockCol.open !== false);
 
   const mainCol = columns.find((col) => col.kind === "main");
+  const workspaceMain = workspaceSidebar && mainCol?.id === "workspace-main";
   useLayoutEffect(() => () => cancelResize.current?.(), [
     sideCol?.id, dockCol?.id, mainCol?.id, sideOpen, dockOpen, winWidth,
   ]);
@@ -138,7 +139,7 @@ export function AppShell({
   const effectiveSideW = sideCol
     ? Math.max(sideMin, Math.min(sideCol.width ?? 268, sideLimit))
     : 0;
-  const layoutSideW = sideOpen ? effectiveSideW : workspaceSidebar ? 46 : 0;
+  const layoutSideW = sideOpen ? effectiveSideW : 0;
 
   const availForDock = winWidth - layoutSideW - minMainWidth;
   const autoOverlayDock = Boolean(
@@ -240,7 +241,9 @@ export function AppShell({
       <div
         ref={colsRef}
         className="cols"
+        data-workspace-main={workspaceMain || undefined}
         style={{
+          ["--section-inset" as string]: workspaceSidebar && !sideOpen ? "var(--titlebar-collapsed-width)" : "0px",
           ["--workspace-titlebar-width" as string]: sideOpen
             ? sideWidth
             : "var(--titlebar-collapsed-width)",
@@ -250,7 +253,7 @@ export function AppShell({
             dismissMainOverlay?.();
         }}
       >
-        {workspaceSidebar && (
+        {workspaceMain && !mainOverlay && (
           <header className="shell-header">
             <WorkspaceHeader key={workspace?.id} workspace={workspace} />
           </header>

@@ -4,6 +4,11 @@ import {
   hydrateThreadListState,
   hydrateThreadSnapshotState,
   reduceThreadsEvent,
+  reduceDeltas,
+  retainChat,
+  trimChatHistory,
+  readChat,
+  loadEarlierChat,
   selectRepoThreads,
   selectThreadSnapshot,
   useThreadsStore,
@@ -457,4 +462,121 @@ it("keeps reply targets in each chat draft and restores them from storage", ({ o
   useThreadsStore.getState().reset();
   expect(useThreadsStore.getState().getDraft("/repo/a", "chat-a").reply?.author).toBe("agent");
   expect(useThreadsStore.getState().getDraft("/repo/a", "chat-b").reply?.author).toBe("user");
+});
+
+describe("bounded chat history", () => {
+  const snapshot = (id: string, text = "message"): ThreadSnapshot => ({
+    thread: makeThread({ id }),
+    items: [makeItem({ id: "i" + id, turnId: "r" + id, status: "completed", payload: { text } })],
+    turns: [makeTurn({ id: "r" + id, threadId: id, status: "completed" })],
+    approvals: [],
+    checkpoints: [],
+    queue: [],
+    seq: 10,
+  });
+
+  afterEach(() => {
+    useThreadsStore.getState().reset();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps live sessions, limits idle data by count and bytes, and never drops the draft", () => {
+    const store = useThreadsStore.getState();
+    const release = retainChat("split");
+    store.setActiveThreadId("main");
+    const running = snapshot("run");
+    running.thread.status = "running";
+    store.hydrateSnapshot(running);
+    for (const id of ["main", "split", "a", "b", "c", "d"]) store.hydrateSnapshot(snapshot(id));
+    store.setDraft("/repo/a", "a", { prompt: "keep me", attachment: null });
+    store.hydrateSnapshot(snapshot("large", "a".repeat(2200000)));
+    trimChatHistory();
+    const state = useThreadsStore.getState();
+    expect(Object.keys(state.itemIdsByThread).sort()).toEqual(["b", "c", "d", "main", "run", "split"]);
+    expect(state.itemsById.ia).toBeUndefined();
+    expect(state.turnsById.ra).toBeUndefined();
+    expect(state.threadsById.a).toBeDefined();
+    expect(state.getDraft("/repo/a", "a").prompt).toBe("keep me");
+    release();
+  });
+
+  it("deduplicates readers and excludes closed chats from reconnect", async () => {
+    const fetch = vi.fn(async (_url, init) => ({
+      ok: true,
+      text: async () => JSON.stringify(snapshot(JSON.parse(init.body).id)),
+    }));
+    vi.stubGlobal("fetch", fetch);
+    const store = useThreadsStore.getState();
+    const release = retainChat("open");
+    await Promise.all([store.loadThread("open"), store.catchUpThread("open"), readChat("open")]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    store.hydrateSnapshot(snapshot("closed"));
+    await store.catchUpOpenThreads();
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(useThreadsStore.getState().itemsById.iclosed).toBeUndefined();
+    release();
+  });
+
+  it("does not restore forgotten data after a late response", async () => {
+    let resolve!: (value: string) => void;
+    const response = new Promise<string>(done => { resolve = done; });
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, text: () => response })));
+    const release = retainChat("stale");
+    const request = readChat("stale");
+    release();
+    resolve(JSON.stringify(snapshot("stale")));
+    expect(await request).toBeNull();
+    expect(useThreadsStore.getState().itemsById.istale).toBeUndefined();
+  });
+
+  it("prepends the older cursor without replacing a newer turn or sequence", async () => {
+    const tail = { ...snapshot("b"), historyBefore: "ib" };
+    const earlier = { ...snapshot("a"), thread: tail.thread, seq: 42 };
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, text: async () => JSON.stringify(earlier) })));
+    useThreadsStore.getState().hydrateSnapshot(tail);
+    await loadEarlierChat("b");
+    useThreadsStore.getState().hydrateSnapshot(tail);
+    const state = useThreadsStore.getState();
+    expect(state.itemIdsByThread.b).toEqual(["ia", "ib"]);
+    expect(state.seqByThread.b).toBe(10);
+    expect(state.historyBefore.b).toBe("");
+  });
+
+  it("bounds history when paging in either direction and preserves the live tail", async () => {
+    const page = (start: number) => ({
+      ...snapshot("h"),
+      historyBefore: start ? "row" + start : undefined,
+      items: Array.from({ length: 800 }, (_, n) =>
+        makeItem({ id: "row" + (n + start), turnId: "rh", status: "completed" }),
+      ),
+    });
+    const pages = [page(2400), page(1600), page(800), page(0), { ...page(1600), historyAfter: "row2399" }, { ...page(2400), historyBefore: undefined }];
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, text: async () => JSON.stringify(pages.shift()) })));
+    useThreadsStore.getState().hydrateSnapshot(page(3200));
+    for (let i = 0; i < 4; i++) await loadEarlierChat("h");
+    const start = useThreadsStore.getState();
+    expect(start.itemIdsByThread.h.length).toBe(2400);
+    expect(start.historyAfter.h).toBe("row1599");
+    expect(start.historyBefore.h).toBe("");
+    expect(start.itemsById.row2000).toBeUndefined();
+    await loadEarlierChat("h", undefined, undefined, "forward");
+    expect(useThreadsStore.getState().historyAfter.h).toBe("row2399");
+    await loadEarlierChat("h", undefined, undefined, "backward");
+    const end = useThreadsStore.getState();
+    expect(end.historyBefore.h).toBe("row1600");
+    expect(end.historyAfter.h).toBe("");
+    expect(end.itemIdsByThread.h.at(-1)).toBe("row3999");
+    expect(Object.keys(end.itemsById)).toHaveLength(2400);
+  });
+
+  it("batches interleaved deltas without modifying the prior snapshot or replaying duplicates", () => {
+    const state = hydrateThreadSnapshotState(createInitialThreadsNormalizedState(), snapshot("t", ""));
+    const events: Event[] = [11,12,12,11,13].map(seq => ({
+      threadId:"t", itemId:"it", type:"item.delta", seq, time:"", data:{delta:String(seq)},
+    }));
+    const result = reduceDeltas(state, events);
+    expect(result).toEqual(events.reduce((s, event) => reduceThreadsEvent(s, event), state));
+    expect(result.itemsById.it.payload).toEqual({ text: "111213" });
+    expect(state.itemsById.it.payload).toEqual({ text: "" });
+  });
 });

@@ -1,6 +1,9 @@
 package api
 
 import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,6 +51,11 @@ func applyCatalogPatch(raw json.RawMessage, target any, allowed ...string) error
 	return nil
 }
 
+func directoryUnavailable(path string) bool {
+	info, err := os.Stat(path)
+	return err != nil || !info.IsDir()
+}
+
 func (a *API) workspaceRoute(route string, req Request) (any, error) {
 	h := a.Harness
 	if h == nil || h.db == nil {
@@ -66,13 +74,43 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 		if len(req.Layout) == 0 || req.Layout[0] != '{' {
 			return nil, errors.New("Expected layout object")
 		}
-		return db.WorkspaceLayout(req.WorkspaceID, req.Layout)
+		return db.WorkspaceLayoutWithKnownTabs(req.WorkspaceID, req.Layout, req.KnownTabIDs)
+	case "projects/revision":
+		version, paths, err := db.CatalogPaths()
+		if err != nil {
+			return nil, err
+		}
+		missing := sha256.New()
+		for _, path := range paths {
+			if directoryUnavailable(path) {
+				fmt.Fprintf(missing, "%s\x00", path)
+			}
+		}
+		return fmt.Sprintf("%d-%x", version, missing.Sum(nil)), nil
 	case "projects/list":
 		projects, err := db.Projects()
+		if req.Action == "snapshot" {
+			if req.WorkspaceID != "" {
+				if focused, e := db.Workspace(req.WorkspaceID); e == nil {
+					for i, p := range projects {
+						if p.ID == focused.ProjectID {
+							projects[i].PathUnavailable = directoryUnavailable(p.Path)
+							break
+						}
+					}
+				}
+			}
+			return projects, err
+		}
 		if err == nil {
+			for i := range projects {
+				projects[i].PathUnavailable = directoryUnavailable(projects[i].Path)
+			}
 			a.enrichProjectIcons(projects, false)
 		}
 		return projects, err
+	case "project/locate":
+		return h.locateProject(req.ID, req.Path)
 	case "projects/reorder":
 		err := db.ReorderProjects(req.IDs)
 		return err == nil, err
@@ -106,7 +144,7 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 		if err := db.AddProject(p); err != nil {
 			return nil, err
 		}
-		added, err := db.Project(p.ID)
+		added, err := db.ProjectAtPath(p.Path)
 		if err == nil && added.Kind == "git" {
 			a.enrichProjectIcons([]model.Project{added}, true)
 		}
@@ -143,6 +181,15 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 		}
 		return true, db.RemoveProject(req.ID)
 	case "workspaces/list":
+		if req.Action == "snapshot" {
+			rows, err := db.Workspaces(req.ProjectID)
+			for i, w := range rows {
+				if w.ID == req.WorkspaceID {
+					rows[i].PathUnavailable = directoryUnavailable(w.Path)
+				}
+			}
+			return rows, err
+		}
 		return h.workspaceList(req.ProjectID)
 	case "workspace/set-parent":
 		h.removalMu.Lock()
@@ -221,7 +268,10 @@ type catalogCheckout struct {
 }
 
 func gitCatalog(path string) (map[string]catalogCheckout, error) {
-	raw, err := git(path, "worktree", "list", "--porcelain", "-z")
+	return gitCatalogContext(context.Background(), path)
+}
+func gitCatalogContext(ctx context.Context, path string) (map[string]catalogCheckout, error) {
+	raw, err := gitWithContext(ctx, 15*time.Second, path, "worktree", "list", "--porcelain", "-z")
 	if err != nil {
 		return nil, err
 	}
@@ -251,10 +301,44 @@ func gitCatalog(path string) (map[string]catalogCheckout, error) {
 	return catalog, nil
 }
 
+func (a *API) refreshCatalog(ctx context.Context, focused string) error {
+	h := a.Harness
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(h.ctx, cancel)
+	defer stop()
+	projects, err := h.db.Projects()
+	if err != nil {
+		return err
+	}
+	if w, e := h.db.Workspace(focused); e == nil {
+		for i, p := range projects {
+			if p.ID == w.ProjectID {
+				projects[0], projects[i] = projects[i], projects[0]
+				break
+			}
+		}
+	}
+	for _, p := range projects {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if _, err = h.scanWorkspacesContext(ctx, p.ID, ""); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+	}
+	a.enrichProjectIcons(projects, false)
+	return nil
+}
+
 func (h *Harness) workspaceList(project string) ([]model.Workspace, error) {
 	return h.scanWorkspaces(project, "")
 }
 func (h *Harness) scanWorkspaces(project, path string) ([]model.Workspace, error) {
+	return h.scanWorkspacesContext(h.ctx, project, path)
+}
+
+func (h *Harness) scanWorkspacesContext(ctx context.Context, project, path string) ([]model.Workspace, error) {
 	h.catalogMu.Lock()
 	defer h.catalogMu.Unlock()
 	ws, err := h.db.Workspaces(project)
@@ -262,8 +346,12 @@ func (h *Harness) scanWorkspaces(project, path string) ([]model.Workspace, error
 		return nil, err
 	}
 	catalogs := map[string]map[string]catalogCheckout{}
+	unavailable := map[string]bool{}
 	for i, w := range ws {
-		if w.SetupState == "creating" || w.IsArchived || w.Kind == "folder" || (path != "" && w.Path != path) {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if w.SetupState == "creating" || w.IsArchived || (path != "" && w.Path != path) {
 			continue
 		}
 		catalog, loaded := catalogs[w.ProjectID]
@@ -272,14 +360,33 @@ func (h *Harness) scanWorkspaces(project, path string) ([]model.Workspace, error
 			if err != nil {
 				return nil, err
 			}
-			catalog, err = gitCatalog(p.Path)
-			if err != nil {
-				if _, statErr := os.Stat(p.Path); !os.IsNotExist(statErr) {
-					continue
+			missing := directoryUnavailable(p.Path)
+			unavailable[p.ID] = missing
+			if p.PathUnavailable != missing {
+				if _, err := h.db.UpdateProject(p.ID, func(row *model.Project) error {
+					row.PathUnavailable = missing
+					return nil
+				}); err != nil {
+					return nil, err
 				}
-				catalog = map[string]catalogCheckout{}
+			}
+			if !missing && p.Kind != "folder" {
+				catalog, _ = gitCatalogContext(ctx, p.Path)
 			}
 			catalogs[w.ProjectID] = catalog
+		}
+		missing := unavailable[w.ProjectID] || (!w.IsMain && directoryUnavailable(w.Path))
+		if catalog == nil {
+			if w.PathUnavailable != missing {
+				ws[i], err = h.db.UpdateWorkspace(w.ID, func(row *model.Workspace) error {
+					row.PathUnavailable = missing
+					return nil
+				})
+				if err != nil {
+					return nil, err
+				}
+			}
+			continue
 		}
 		c, found := catalog[w.Path]
 		prunable := !found || c.prunable
@@ -288,25 +395,26 @@ func (h *Harness) scanWorkspaces(project, path string) ([]model.Workspace, error
 			c.branch = w.Branch
 		}
 		added, deleted := w.Added, w.Deleted
-		if !prunable {
+		if !prunable && !missing && c.head != "" && strings.Trim(c.head, "0") != "" {
 			key := numstatKey{head: c.head, base: w.BaseRef}
-			index, err := git(w.Path, "rev-parse", "--path-format=absolute", "--git-path", "index")
+			index, err := gitWithContext(ctx, 15*time.Second, w.Path, "rev-parse", "--path-format=absolute", "--git-path", "index")
 			if err == nil {
 				if info, e := os.Stat(strings.TrimSpace(index)); e == nil {
 					key.index = info.ModTime()
 				}
 			}
 			if cached, ok := h.numstatKeys[w.ID]; path != "" || !ok || cached != key {
-				if a, d, e := workspaceNumstat(w); e == nil {
+				if a, d, e := workspaceNumstat(ctx, w); e == nil {
 					added, deleted = a, d
 					h.numstatKeys[w.ID] = key
 				}
 			}
 		}
-		if w.Head == c.head && w.Branch == c.branch && w.Prunable == prunable && w.Added == added && w.Deleted == deleted {
+		if w.PathUnavailable == missing && w.Head == c.head && w.Branch == c.branch && w.Prunable == prunable && w.Added == added && w.Deleted == deleted {
 			continue
 		}
 		ws[i], err = h.db.UpdateWorkspace(w.ID, func(row *model.Workspace) error {
+			row.PathUnavailable = missing
 			row.Head = c.head
 			row.Branch = c.branch
 			row.Prunable = prunable
@@ -333,17 +441,17 @@ func (h *Harness) refreshNumstat(path string) {
 	}
 	_, _ = h.scanWorkspaces(w.ProjectID, path)
 }
-func workspaceNumstat(w model.Workspace) (int, int, error) {
+func workspaceNumstat(ctx context.Context, w model.Workspace) (int, int, error) {
 	path := w.Path
 	ref := w.BaseRef
 	if ref == "" {
 		ref = "HEAD"
 	}
-	base, err := git(path, "merge-base", "--", ref, "HEAD")
+	base, err := gitWithContext(ctx, 15*time.Second, path, "merge-base", "--", ref, "HEAD")
 	if err != nil {
 		return 0, 0, err
 	}
-	raw, err := git(path, "diff", "--no-ext-diff", "--numstat", strings.TrimSpace(base), "--")
+	raw, err := gitWithContext(ctx, 15*time.Second, path, "diff", "--no-ext-diff", "--numstat", strings.TrimSpace(base), "--")
 	if err != nil {
 		return 0, 0, err
 	}

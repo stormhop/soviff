@@ -60,9 +60,12 @@ function isBackgroundItem(item: Item | undefined): item is Item {
 }
 
 export function useBackgroundWork(threadId: string): BackgroundWork[] {
-  const items = useThreadsStore(
-    useShallow((s) => (s.itemIdsByThread[threadId] || []).map((id) => s.itemsById[id]).filter(isBackgroundItem)),
-  );
+  const ids = useThreadsStore(s => s.itemIdsByThread[threadId]);
+  const active = useMemo(() => {
+    const { itemsById } = useThreadsStore.getState();
+    return (ids ?? []).filter(id => isBackgroundItem(itemsById[id]));
+  }, [ids]);
+  const items = useThreadsStore(useShallow(s => active.map(id => s.itemsById[id]).filter(isBackgroundItem)));
   return useMemo(
     () => items.map(backgroundWorkFromItem).filter((w): w is BackgroundWork => w !== null),
     [items],

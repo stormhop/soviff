@@ -29,7 +29,13 @@ export const defaultFilters: Filters = { query: "", hiddenProjects: [], hidden: 
 export type Collapse = Record<string, boolean>;
 export type Row = (
   | { type: "section-header"; name: string; count?: number }
-  | { type: "project"; project: Project; count: number; workspaces?: Workspace[]; agentThreads?: Thread[] }
+  | {
+      type: "project";
+      project: Project;
+      count: number;
+      workspaces?: Workspace[];
+    }
+  | { type: "project-agents"; project: Project; workspace: Workspace; threads: Thread[] }
   | { type: "session"; workspace: Workspace; thread: Thread; branch: string; emoji: string }
   | { type: "permissions"; workspace: Workspace }
   | { type: "workspace"; workspace: Workspace; depth: number; threads: Thread[]; childCount: number }
@@ -249,10 +255,8 @@ export function buildSidebarRows(
             (a, b) => Number(!!b.isPinned) - Number(!!a.isPinned),
           );
           const count = workspaces.reduce((n, w) => n + (chats.get(w.id)?.length ?? 0), 0);
-          const header: Row = { type: "project", key: project.id, project, count, workspaces };
-          rows.push(header);
+          rows.push({ type: "project", key: project.id, project, count, workspaces });
           if (collapse[project.id]) continue;
-          const entries: Extract<Row, { type: "session" }>[] = [];
           for (const workspace of workspaces) {
             const id = workspace.id;
             if (sessions.permissions.has(id)) rows.push({ type: "permissions", key: "permissions:" + id, workspace });
@@ -262,27 +266,24 @@ export function buildSidebarRows(
               const order = new Map(Array.from(openChats[id], (key, i) => [key, i]));
               threads.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
             }
+            if (filters.sort && filters.sort !== "manual") {
+              threads.sort((a, b) => {
+                if (filters.sort === "name") return compareText(a.title, b.title);
+                if (filters.sort === "agent") {
+                  const rank = (activityRank[a.status] ?? 3) - (activityRank[b.status] ?? 3);
+                  if (rank) return rank;
+                }
+                return b.updatedAt.localeCompare(a.updatedAt);
+              });
+            }
+            rows.push({ type: "project-agents", key: "agents:" + workspace.id, project, workspace, threads });
+            if (threads.length > 1 && collapse["agents:" + workspace.id]) continue;
             const { name, emoji } = splitWorkspaceName(workspace.displayName);
             const branch = sessions.branches && !workspace.isMain ? workspace.branch || name : "";
             for (const thread of threads) {
-              entries.push({ type: "session", key: "chat:" + thread.id, workspace, thread, branch, emoji });
+              rows.push({ type: "session", key: "chat:" + thread.id, workspace, thread, branch, emoji });
             }
           }
-          if (filters.sort && filters.sort !== "manual") {
-            entries.sort((a, b) => {
-              const pin = Number(!!b.workspace.isPinned) - Number(!!a.workspace.isPinned);
-              if (pin) return pin;
-              if (filters.sort === "name") return compareText(a.thread.title, b.thread.title);
-              if (filters.sort === "agent") {
-                const rank = (activityRank[a.thread.status] ?? 3) - (activityRank[b.thread.status] ?? 3);
-                if (rank) return rank;
-              }
-              return b.thread.updatedAt.localeCompare(a.thread.updatedAt);
-            });
-          }
-          if (count > 1) header.agentThreads = entries.map((entry) => entry.thread);
-          if (header.agentThreads && collapse["agents:" + project.id]) continue;
-          for (const entry of entries) rows.push(entry);
           continue;
         }
         const group = (byProject.get(project.id) ?? []).filter(

@@ -155,15 +155,16 @@ async function run() {
     ];
     let emptyReviews = false;
     let emptyAssigned = false;
-    let failNext = false;
+    let failNext;
     await page.route("**/api/hosted/inbox**", (r) => {
       const op = r.request().url().split("/api/hosted/")[1],
         body = r.request().postDataJSON(),
         gh = body.provider === "GitHub";
       if (op === "inbox" || op === "inbox/issues") requests.push(body);
-      if (op === "inbox" && failNext) {
-        failNext = false;
-        return r.fulfill({ status: 503, json: { error: "Review service unavailable" } });
+      if (op === failNext?.op) {
+        const { error, code } = failNext;
+        failNext = undefined;
+        return r.fulfill({ status: 400, json: { error, code } });
       }
       if (op === "inbox" && (body.query === "missing" || (gh && emptyReviews && body.action === "review"))) {
         return r.fulfill({ json: [] });
@@ -388,7 +389,14 @@ async function run() {
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     assert.deepEqual(updated.at(-1), { fields: { customfield_10: 8 } });
     await page.keyboard.press("Escape");
+    const taskError = page.locator('[data-task-empty="error"]');
+    failNext = { op: "inbox", error: 'Get "https://gitlab.example.test/api/v4/merge_requests?search=private": dial tcp: lookup gitlab.example.test: no such host' };
     await page.locator('[data-task-source="gitlab"]').click();
+    await taskError.waitFor();
+    await shot("gitlab-offline");
+    assert.match(await taskError.innerText(), language === "ru" ? /GitLab недоступен/ : /Could not connect to GitLab/);
+    assert.doesNotMatch(await taskError.innerText(), /Error:|dial tcp|example.test|private/);
+    await taskError.getByRole("button").click();
     await page.getByText(/При смене фильтра/).waitFor();
     const general = page.locator(".review-thread").first();
     assert.equal(await general.locator(".review-message").count(), 3);
@@ -472,16 +480,21 @@ async function run() {
     const source = (name) => page.locator('[data-task-source="' + name + '"]');
     const frame = async () => {
       const box = await header.boundingBox();
-      assert.equal(box.height, 36);
+      assert.equal(box.y, 0);
+      assert.equal(box.height, 44);
       const button = await source("github").boundingBox();
       assert(await header.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
       const reload = await refresh.boundingBox();
       return [box.height, button.x, button.y, button.width, reload.x, reload.y];
     };
     const refresh = header.getByRole("button", { name: /^Refresh$|^Обновить$/ });
-    failNext = true;
+    failNext = { op: "inbox", error: "The service did not respond in time.", code: "hosted_timeout" };
     await refresh.click();
-    await page.locator('[data-task-empty="error"]').getByRole("button").click();
+    await taskError.waitFor();
+    await shot("github-timeout");
+    assert.match(await taskError.innerText(), language === "ru" ? /GitHub не ответил вовремя/ : /GitHub did not respond in time/);
+    assert.doesNotMatch(await taskError.innerText(), /Error:|deadline exceeded/);
+    await taskError.getByRole("button").click();
     await page.locator(".review-row").first().waitFor();
     emptyReviews = true;
     await refresh.click();
@@ -502,7 +515,7 @@ async function run() {
     assert.equal(requests.at(-1).action, "author");
     const checkIssueList = async (provider) => {
       const list = page.locator('[data-task-list-scroll="' + provider + '"]');
-      await list.getByText("Open", { exact: true }).waitFor();
+      await list.getByText(language === "ru" ? "Открыта" : "Open", { exact: true }).waitFor();
       for (const width of [1440, 1100, 940, 700]) {
         await page.setViewportSize({ width, height: 720 });
         const geometry = await list.evaluate((el) => {
@@ -538,7 +551,7 @@ async function run() {
       assert.equal(request.offset, 1);
       assert.equal(await mine.getAttribute("aria-pressed"), "true");
       await empty.waitFor();
-      assert.match(await empty.innerText(), /No issues assigned to you|Нет назначенных вам Issues/);
+      assert.match(await empty.innerText(), /No issues assigned to you|Нет назначенных вам issues/);
       if (provider === "GitLab") await shot("assigned");
       await empty.getByRole("button").click();
       await page.getByText(/Issue all$/).first().waitFor();
@@ -550,6 +563,14 @@ async function run() {
     emptyAssigned = false;
     await shot("github-issues");
     await checkIssueList("github");
+    failNext = { op: "inbox/issues", error: "GitHub (github.com): 503 Service Unavailable" };
+    await refresh.click();
+    const banner = page.locator('[data-task-list-scroll="github"] [role="alert"]');
+    await banner.waitFor();
+    assert.match(await banner.innerText(), language === "ru" ? /GitHub временно недоступен/ : /GitHub is temporarily unavailable/);
+    assert.ok(await page.getByText("Issue all", { exact: true }).isVisible());
+    await refresh.click();
+    await banner.waitFor({ state: "hidden" });
     await header.getByRole("button", { name: /New issue|Создать issue/i }).click();
     const newIssue = page.getByRole("dialog");
     await newIssue.getByRole("heading", { name: /New issue|Создать issue/i }).waitFor();

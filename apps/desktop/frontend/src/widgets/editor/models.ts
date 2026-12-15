@@ -4,6 +4,8 @@ const releaseGrace = 300;
 export function modelPool<T extends { dispose(): void }>(
   create: (key: string) => T,
   maxIdle = 24,
+  bytes: (model: T) => number = () => 0,
+  maxBytes = 32 * 1024 * 1024,
 ) {
   const idle = new Map<string, () => void>();
   const entries = new Map<
@@ -37,7 +39,13 @@ export function modelPool<T extends { dispose(): void }>(
           held.timer = setTimeout(() => {
             idle.set(key, evict);
             held.timer = setTimeout(evict, idleLifetime - releaseGrace);
-            if (idle.size > maxIdle) idle.values().next().value?.();
+            let total = 0;
+            for (const id of idle.keys()) total += bytes(entries.get(id)!.model);
+            while (idle.size && (idle.size > maxIdle || total > maxBytes)) {
+              const [id, dispose] = idle.entries().next().value!;
+              total -= bytes(entries.get(id)!.model);
+              dispose();
+            }
           }, releaseGrace);
         },
       };

@@ -57,7 +57,8 @@ function documentFor(
   })) };
 }
 
-export function NativeChatPromptEditor({ value, onChange, disabled, inputRef, insertTextRef, skills, files, images, promptSuggestion, onAcceptSuggestion }: {
+export function NativeChatPromptEditor({ value, placeholder, onChange, disabled, inputRef, insertTextRef, skills, files, images, promptSuggestion, onAcceptSuggestion }: {
+  placeholder?: string;
   value: string; onChange: (value: string) => void; disabled: boolean;
   inputRef: RefObject<HTMLElement | null>; skills: readonly string[]; files: ReadonlyMap<string,string>;
   images: ReadonlySet<string>;
@@ -66,7 +67,7 @@ export function NativeChatPromptEditor({ value, onChange, disabled, inputRef, in
   onAcceptSuggestion?: () => void;
 }) {
   useLanguage();
-  const defaultPlaceholder = msg("Ask anything, @ to mention files, / for commands");
+  const defaultPlaceholder = placeholder ?? msg("Ask anything, @ to mention files, / for commands");
   const activeSuggestion = !disabled && !value && promptSuggestion ? promptSuggestion : "";
   const change = useRef(onChange);
   useLayoutEffect(() => { change.current = onChange; }, [onChange]);

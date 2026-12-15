@@ -1,6 +1,8 @@
 import { msg } from "../../../shared/i18n/use-translate";
 import { useRef, useState } from "react";
 import {
+  ChevronRight,
+  CircleHelp,
   EyeOff,
   FolderTree,
   GitBranch,
@@ -16,9 +18,11 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   FolderInput,
+  FolderSearch,
 } from "lucide-react";
 import type { Provider } from "../../../entities/provider/model/types";
 import { ProjectCreateMenu, projectWorkspaces, recentWorkspace, WorkspaceChoices } from "./WorkspaceChoices";
+import { requestProjectLocate } from "../../../features/project-location/ProjectFolderLocator";
 import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { updateProject } from "../../../shared/api/workspaces";
@@ -72,7 +76,7 @@ export function SidebarProject({
   agents?: Provider[];
   pinned: boolean;
   pin: () => void;
-  expand: () => void;
+  expand: (workspaceId: string) => void;
   onStep: (direction: -1 | 1) => void;
   onEmpty: (workspace: Workspace) => void;
 }) {
@@ -88,10 +92,11 @@ export function SidebarProject({
   const workspaces = menu ? projectWorkspaces(project.id) : [];
   const canCreateWorktree = canCreate && project.kind === "git";
   const empty = compact && !count && !hasRequests;
+  const needsYou = compact && (collapsed || empty) && (hasRequests || status === "needs" || status === "blocked");
   const open = () => {
     const workspace = recentWorkspace(projectWorkspaces(project.id), current);
     if (!workspace) return;
-    expand();
+    expand(workspace.id);
     onEmpty(workspace);
   };
   const settings = (target?: string) =>
@@ -126,12 +131,22 @@ export function SidebarProject({
           e.preventDefault();
         }}
       >
-        <ProjectBadge project={project} compact className="ws-project-badge" />
-        <span className="truncate">{project.displayName}</span>
-        {pinned && <Pin size={11} className="shrink-0 text-muted-foreground" aria-label={msg("Pinned")} />}
+        <ProjectBadge project={project} sidebar className="ws-project-badge" />
+        <span className="ws-project-name">
+          <span className="truncate">{project.displayName}</span>
+          {project.pathUnavailable && <span className="shrink-0 text-2xs text-destructive">{msg("Folder unavailable")}</span>}
+          {pinned && <Pin size={11} className="shrink-0 text-muted-foreground" aria-label={msg("Pinned")} />}
+          {needsYou && (
+            <span className="ws-project-attention" aria-label={msg("Needs you")} role="img">
+              <CircleHelp size={13} />
+              <span>{msg("Needs you")}</span>
+            </span>
+          )}
+        </span>
+        {!empty && <ChevronRight className="ws-project-chevron" size={14} aria-hidden="true" />}
       </button>
-      {(collapsed || empty || !compact) && status && status !== "idle" && <SidebarStatus state={status} />}
-      {collapsed && count > 0 && <span className="ws-project-count">{count}</span>}
+      {!needsYou && (collapsed || empty || !compact) && status && status !== "idle" && <SidebarStatus state={status} />}
+      {!compact && collapsed && count > 0 && <span className="ws-project-count">{count}</span>}
       <DropdownMenu open={menu} onOpenChange={setMenu}>
         <DropdownMenuTrigger asChild>
           <button
@@ -143,7 +158,13 @@ export function SidebarProject({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="right" onCloseAutoFocus={closeMenu}>
-          {compact && canCreateWorktree && (
+          {project.pathUnavailable && (
+            <DropdownMenuItem onSelect={() => requestProjectLocate(project.id)}>
+              <FolderSearch />
+              {msg("Locate project folder")}
+            </DropdownMenuItem>
+          )}
+          {compact && canCreateWorktree && !project.pathUnavailable && (
             <ProjectCreateMenu project={project} current={current} agents={agents} expand={expand} submenu />
           )}
           {workspaces.length > 0 && (
@@ -227,7 +248,7 @@ export function SidebarProject({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {canCreateWorktree ? (
+      {canCreateWorktree && !project.pathUnavailable ? (
         <Hint label={msg("Create worktree")}>
           <button
             type="button"
@@ -239,7 +260,7 @@ export function SidebarProject({
             <Plus size={15} />
           </button>
         </Hint>
-      ) : compact && (
+      ) : compact && !project.pathUnavailable && (
         <ProjectCreateMenu project={project} current={current} agents={agents} expand={expand} onCloseAutoFocus={closeMenu} />
       )}
       {groupForm && <ProjectGroupDialog project={project} close={() => setGroupForm(false)} />}

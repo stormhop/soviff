@@ -86,7 +86,7 @@ export const screens = {
       await tool.click();
   }),
   "tabs-empty": screen("#screen=workspaces&ws=beacon-main", (p) =>
-    p.locator("[data-workspace-layout]").getByRole("heading", { name: "Soviff", exact: true }).waitFor(),
+    p.locator("[data-workspace-layout]").getByPlaceholder("Search agents and files").waitFor(),
   ),
   "right-explorer": panel("Files"),
   "right-history": screen("#screen=agents&ws=pagination", (p) => heading(p, "Agents")),

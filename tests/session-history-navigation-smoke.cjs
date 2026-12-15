@@ -231,7 +231,11 @@ async function smoke() {
     assert.equal(restoredLayout.tabs.find(tab => tab.contentType === "agent-session" && tab.entityId === chatB.id).groupId, originalGroupId);
     assert.equal(restoredLayout.activeGroupId, originalGroupId);
     await openAgents();
+    const externalSearch = page.waitForResponse(response =>
+      response.url().endsWith("/api/sessions/agents") && response.request().postDataJSON().query === "External task complete",
+    );
     await page.getByRole("searchbox", {name:"Search sessions"}).fill("External task complete");
+    assert.ok((await externalSearch).ok());
     await page.getByRole("button", {name:"External source project task", exact:true}).waitFor();
     await page.locator('[aria-label="Refresh session history"][aria-busy="false"]').waitFor();
     await page.getByRole("button", { name: "External source project task", exact: true }).click();

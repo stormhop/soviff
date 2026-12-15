@@ -38,6 +38,7 @@ import { LinkedJiraIssue } from "./LinkedJiraIssue";
 import { openItem, startTaskWorkspace as start, useTaskDialog, source, browse, type Task } from "./data";
 import { HostedAccounts, useHostedAccounts } from "./HostedAccounts";
 import { TaskEmpty } from "./TaskEmpty";
+import { formatHostedError } from "./hosted-error";
 import { Button } from "../../shared/ui/button";
 import { ReviewInbox, useReviewQueue } from "./ReviewInbox";
 import "./tasks.css";
@@ -244,8 +245,9 @@ function TasksView({
   );
   const all = results.flatMap((r) => r.data ?? []);
   const rows = [...all].sort((a, b) => b.updated.localeCompare(a.updated));
-  const error =
+  const loadError =
     results.find((r) => r.error)?.error ?? (!results.length && sources.find((r) => r.error)?.error);
+  const error = loadError ? formatHostedError(activeProvider, loadError) : undefined;
   const isLoading = results.some((r) => r.isPending) || (!results.length && sources.some((r) => r.isPending));
   const hasNext = inbox
     ? (reviews.data?.length ?? 0) >= 30
@@ -597,7 +599,7 @@ function TasksView({
           <TaskEmpty
             kind="error"
             title={msg("Could not load issues")}
-            description={String(error)}
+            description={error}
             action={msg("Retry")}
             onAction={() => void refresh()}
           />
@@ -664,6 +666,7 @@ function TasksView({
       {issueDialog}
       {creating ? (
         <Issue
+          provider={activeProvider}
           projects={targets.map((s) => ({
             id: s.id,
             name: projects[s.id]?.displayName ?? s.provider!,
@@ -682,10 +685,12 @@ function TasksView({
 }
 
 function Issue({
+  provider,
   projects,
   close,
   refresh,
 }: {
+  provider: string;
   projects: { id: string; name: string }[];
   close: () => void;
   refresh: () => void;
@@ -714,7 +719,7 @@ function Issue({
       refresh();
       close();
     } catch (e) {
-      fail(String(e));
+      fail(formatHostedError(provider, e));
     } finally {
       wait(false);
     }

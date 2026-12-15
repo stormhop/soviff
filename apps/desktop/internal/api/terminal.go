@@ -150,11 +150,10 @@ func (h *Harness) prepareChatTerminal(req *pty.Request) error {
 	if h.closed || h.db == nil {
 		return errors.New("Chat is unavailable")
 	}
-	snap, err := h.db.ReadChat(req.ForkChatID, true)
+	t, err := h.db.ThreadMetadata(req.ForkChatID)
 	if err != nil {
 		return err
 	}
-	t := snap.Thread
 	if t.WorkspaceID != req.WorkspaceID || t.RemoteID == "" || strings.HasPrefix(t.RemoteID, "-") || h.active[t.ID] != nil {
 		return errors.New("This chat is unavailable for terminal continuation")
 	}

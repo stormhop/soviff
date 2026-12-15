@@ -6,7 +6,7 @@ import { NativeChatTranscriptColumn } from "./NativeChatTranscriptColumn";
 import { NativeChatMessageRail } from "./NativeChatMessageRail";
 import { NativeChatJumpToLatest } from "./NativeChatJumpToLatest";
 import { NativeChatDividerRow } from "./NativeChatDividerRow";
-import { chatPageOffsets, loadChatPages } from "../../../entities/session/model/threads-store";
+import { chatPageOffsets, loadChatPages, loadEarlierChat } from "../../../entities/session/model/threads-store";
 import { chatMatchRange, useChatFind } from "./lib/use-chat-find";
 import {
   defaultRangeExtractor,
@@ -83,6 +83,8 @@ export function NativeChatTranscriptViewport({
   threadId,
   folds,
   rows: allRows,
+  gap,
+  hasEarlier,
   revealMessage,
   running,
   render,
@@ -91,6 +93,8 @@ export function NativeChatTranscriptViewport({
   threadId: string;
   folds?: Record<string, boolean>;
   rows: ChatRow[];
+  gap?: string;
+  hasEarlier?: boolean;
   revealMessage?: Ref<(id: string) => void>;
   running: boolean;
   render: (index: number, actions: RowActions) => ReactNode;
@@ -107,6 +111,8 @@ export function NativeChatTranscriptViewport({
   const rows = useMemo(() => allRows.flatMap((row, index) =>
     row.groupId && !folds?.[row.groupId] && row.groupId !== expandedGroup ? [] : [{ ...row, index }]
   ), [allRows, folds, expandedGroup]);
+  const boundary = gap ? allRows.findIndex(r => r.key === gap) : -1;
+  const gapIndex = boundary >= 0 ? rows.findIndex(row => row.index >= boundary) : -1;
   const currentQuery = useRef(find.query);
   currentQuery.current = find.query;
   const currentFolds = useRef(folds);
@@ -158,6 +164,13 @@ export function NativeChatTranscriptViewport({
       }
     >()
   );
+  useEffect(() => {
+    if (estimates.current.size <= rows.length + 200) return;
+    const keys = new Set(rows.map(row => row.key));
+    for (const key of estimates.current.keys()) {
+      if (!keys.has(key)) estimates.current.delete(key);
+    }
+  }, [rows]);
   const selected = find.selected ? rows.findIndex((r) => r.key === find.selected?.key) : -1;
   const occurrence = find.selected?.occurrence;
   const prompts = useMemo(
@@ -278,7 +291,7 @@ export function NativeChatTranscriptViewport({
     [rows.length, scrollRowTo]
   );
   useImperativeHandle(revealMessage, () => (id: string) => {
-    const index = rows.findIndex((row) => row.key === id);
+    const index = rows.findIndex((row) => row.key === id || row.sources?.includes(id));
     if (index >= 0) jump(index, "start");
   }, [rows, jump]);
 
@@ -404,6 +417,57 @@ export function NativeChatTranscriptViewport({
     [threadId, previews],
   );
   const [pageFailed, setPageFailed] = useState(false);
+  const [earlierFailed, setEarlierFailed] = useState(false);
+  const earlier = useRef<AbortController | null>(null);
+  const anchor = useRef<{key: string; offset: number} | null>(null);
+  const retryHistory = useRef<() => void>(() => {});
+  const fetchEarlier = useCallback((key?: string, direction?: "forward" | "backward") => {
+    if (earlier.current) return;
+    const controller = new AbortController();
+    earlier.current = controller;
+    setEarlierFailed(false);
+    void loadEarlierChat(threadId, key, controller.signal, direction).catch(() => {
+      if (!controller.signal.aborted) {
+        retryHistory.current = () => fetchEarlier(key, direction);
+        setEarlierFailed(true);
+      }
+    }).finally(() => {
+      if (earlier.current === controller) earlier.current = null;
+    });
+  }, [threadId]);
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    const pin = anchor.current;
+    if (!el || !pin) return;
+    const index = rows.findIndex(row => row.key === pin.key);
+    if (index >= 0 && !follow.current && !find.needle) {
+      el.scrollTop = (list.measurementsCache[index]?.start ?? 0) + pin.offset;
+      lastTop.current = el.scrollTop;
+    }
+    anchor.current = null;
+  }, [rows, list, find.needle]);
+  useEffect(() => {
+    const savedKey = saved.current?.key;
+    if (savedKey && !follow.current && !keyAt.current.some(row => row.key === savedKey)) {
+      anchor.current = {key: savedKey, offset: saved.current?.offset ?? 0};
+      fetchEarlier(savedKey);
+    }
+    return () => {
+      earlier.current?.abort();
+      earlier.current = null;
+    };
+  }, [fetchEarlier]);
+  const atGap = gapIndex >= 0 && entries.some(e => e.i === gapIndex);
+  const fillGap = useCallback(() => {
+    const el = scroll.current;
+    if (!el || gapIndex < 0 || earlier.current) return;
+    const row = list.getVirtualItemForOffset(el.scrollTop);
+    if (row) anchor.current = {key: String(row.key), offset: el.scrollTop - row.start};
+    fetchEarlier(undefined, row && row.index < gapIndex ? "forward" : "backward");
+  }, [fetchEarlier, list, gapIndex]);
+  useEffect(() => {
+    if (atGap && !earlierFailed && !find.needle) fillGap();
+  }, [gap, atGap, earlierFailed, find.needle, fillGap]);
   const [retryPage, setRetryPage] = useState(0);
   useEffect(() => {
     setPageFailed(false);
@@ -530,6 +594,11 @@ export function NativeChatTranscriptViewport({
           const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
           if (atEnd) follow.current = true;
           else if (el.scrollTop < lastTop.current - 1) follow.current = false;
+          if (hasEarlier && !atEnd && !follow.current && !find.needle && el.scrollTop < 320 && el.scrollTop < lastTop.current && !earlierFailed) {
+            const row = list.getVirtualItemForOffset(el.scrollTop);
+            if (row) anchor.current = { key: String(row.key), offset: el.scrollTop - row.start };
+            fetchEarlier();
+          }
           lastTop.current = el.scrollTop;
           if (atEnd) setUnreadKey("");
           setAway(!atEnd);
@@ -538,6 +607,12 @@ export function NativeChatTranscriptViewport({
         <div className="native-chat-transcript-inset overflow-x-clip px-3 pt-10 pb-8 sm:px-4">
         <NativeChatTranscriptColumn ref={stack}>
           <div ref={content} className="flex w-full flex-col gap-4">
+          {hasEarlier && <button type="button" className="self-center text-xs text-chat-link hover:underline" onClick={() => {
+            follow.current = false;
+            const key = rows[0]?.key;
+            if (key) anchor.current = {key, offset: 0};
+            fetchEarlier();
+          }}>{msg("Load earlier messages")}</button>}
           <div
             ref={listWrap}
             className="relative flex w-full flex-col"
@@ -557,6 +632,7 @@ export function NativeChatTranscriptViewport({
                   transform: "translateY(" + start + "px)",
                 }}
               >
+                {i === gapIndex && <button type="button" className="text-chat-link hover:underline" onClick={fillGap}>{msg("Load more")}</button>}
                 {i === unread && <NativeChatDividerRow label={msg("New")} />}
                 <TranscriptItem index={i} render={renderRow} />
               </div>
@@ -584,10 +660,10 @@ export function NativeChatTranscriptViewport({
         setTargetKey(undefined);
         if (scroll.current) scroll.current.scrollTo({ top: scroll.current.scrollHeight, behavior: "smooth" });
       }} />
-      {pageFailed && (
+      {(pageFailed || earlierFailed) && (
         <div role="alert" className="flex shrink-0 items-center justify-center gap-2 py-1 text-xs text-destructive">
           {msg("Could not load messages")}
-          <button type="button" className="text-chat-link hover:underline" onClick={() => setRetryPage((value) => value + 1)}>
+          <button type="button" className="text-chat-link hover:underline" onClick={() => earlierFailed ? retryHistory.current() : setRetryPage((value) => value + 1)}>
             {msg("Retry")}
           </button>
         </div>

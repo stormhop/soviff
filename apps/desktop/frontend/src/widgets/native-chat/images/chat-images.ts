@@ -2,6 +2,9 @@ import { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
+import remarkMath from "remark-math";
+import { providerMarkdown } from "../transcript/lib/provider-markdown";
+import { chatMarkdown, prepareChatMarkdown } from "../transcript/lib/chat-markdown";
 import { unified } from "unified";
 import { visit } from "unist-util-visit";
 import type { Attachment, Item, MessagePayload } from "../../../entities/session/model/types";
@@ -17,7 +20,7 @@ export type ChatImage = {
   path?: string;
 };
 
-const markdown = unified().use(remarkParse).use(remarkGfm).use(remarkRehype);
+const markdown = unified().use(remarkParse).use(remarkGfm).use(remarkMath).use(chatMarkdown).use(remarkRehype);
 
 export function markdownImage(itemId: string, index: number, url: string, alt?: string): ChatImage | undefined {
   const localFile = /^file:\/\/\//i.test(url);
@@ -39,18 +42,24 @@ export function attachmentImage(itemId: string, index: number, file: Attachment)
   }
 }
 
+export function responseImage(itemId: string, index: number, file: Attachment) {
+  if (file.kind === "image") return attachmentImage(itemId, -1 - index, file);
+}
+
 export function chatImages(items: Item[]) {
   const images: ChatImage[] = [];
   for (const item of items) {
     const payload = item.payload as MessagePayload | undefined;
-    if (item.kind === "user_message") {
+    if (item.kind === "user_message" || item.kind === "assistant_message") {
+      const fromAttachment = item.kind === "assistant_message" ? responseImage : attachmentImage;
       payload?.attachments?.forEach((file, i) => {
-        const image = attachmentImage(item.id, i, file);
+        const image = fromAttachment(item.id, i, file);
         if (image) images.push(image);
       });
     }
     if (item.kind !== "assistant_message" || !payload?.text?.includes("![")) continue;
-    const tree = markdown.runSync(markdown.parse(payload.text));
+    const text = prepareChatMarkdown(providerMarkdown(payload.text).text);
+    const tree = markdown.runSync(markdown.parse(text), text);
     visit(tree, "element", node => {
       if (node.tagName !== "img" || typeof node.properties.src !== "string") return;
       const image = markdownImage(item.id, node.position?.start.offset ?? 0, node.properties.src, String(node.properties.alt || ""));

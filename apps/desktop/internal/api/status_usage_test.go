@@ -7,11 +7,71 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
 	"github.com/stormhop/soviff/apps/desktop/internal/usage"
 )
+
+func TestUsagePollingWithoutWindow(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script fixture requires POSIX sh")
+	}
+	dir := t.TempDir()
+	script := filepath.Join(dir, "agy")
+	data := `#!/bin/sh
+echo call >> "$0.calls"
+if [ ! -f "$0.ready" ]; then
+  touch "$0.ready"
+  exit 1
+fi
+echo '{"groups":[{"name":"Models","buckets":[{"name":"Weekly","remaining_fraction":0.76}]}]}'
+`
+	if err := os.WriteFile(script, []byte(data), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		h := NewHarness(&Store{Dir: dir})
+		defer h.Close()
+		if err := h.Configure(AgentRequest{Providers: []Provider{{
+			ID: "antigravity", Name: "Antigravity", Kind: "acp", Binary: script,
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+		h.WatchUsage()
+		a := &API{Harness: h}
+		poll := Request{Provider: "antigravity", Action: "poll"}
+		if _, err := a.readUsage(t.Context(), poll); err == nil {
+			t.Fatal("expected the first poll to fail")
+		}
+		synctest.Wait()
+		time.Sleep(29 * time.Second)
+		h.WakeUsage()
+		synctest.Wait()
+		if len(h.limits.Get("antigravity:")) != 0 {
+			t.Fatal("retried before the cooldown elapsed")
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if windows := h.limits.Get("antigravity:"); len(windows) != 1 || windows[0].Used != 24 {
+			t.Fatalf("background retry failed: %+v", windows)
+		}
+		time.Sleep(15 * time.Minute)
+		synctest.Wait()
+		if _, err := a.readUsage(t.Context(), poll); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.db.SetSetting(appSettingsKey, `{"hiddenStatusSegments":["antigravity"]}`); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(15 * time.Minute)
+		synctest.Wait()
+		if calls, err := os.ReadFile(script + ".calls"); err != nil || string(calls) != "call\ncall\ncall\n" {
+			t.Fatalf("unexpected CLI calls %q, err=%v", calls, err)
+		}
+	})
+}
 
 func TestUsageRefreshError(t *testing.T) {
 	err := usageRefreshError("codex", context.Background(), context.DeadlineExceeded)

@@ -19,6 +19,7 @@ import {
 import { toast } from "sonner";
 import { msg } from "../../shared/i18n/use-translate";
 import { api } from "../../shared/api/client";
+import { formatHostedError } from "./hosted-error";
 import { Button } from "../../shared/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "../../shared/ui/dialog";
 import { useHostedAccounts } from "./HostedAccounts";
@@ -315,7 +316,7 @@ export function IssueDialog({
                     role="alert"
                     className="mt-3 flex flex-wrap items-center gap-2 text-sm text-destructive [overflow-wrap:anywhere]"
                   >
-                    {String(comments.error)}
+                    {formatHostedError(item.provider, comments.error)}
                     <Button size="sm" variant="outline" onClick={() => void comments.refetch()}>
                       {msg("Retry")}
                     </Button>

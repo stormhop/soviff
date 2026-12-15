@@ -12,13 +12,11 @@ import {
   useSettingsStore,
   resolveLightTheme,
 } from "../../../entities/settings/model/settings-store";
-import { msg, t } from "../../../shared/i18n/use-translate";
-import { RefreshIcon } from "../../../shared/ui/refresh-icon";
+import { msg } from "../../../shared/i18n/use-translate";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
 import { Button } from "../../../shared/ui/button";
 import { usageProviderNames } from "../../../shared/api/provider-usage";
-import { HeaderUsageStrip } from "../../../widgets/status-bar/HeaderUsageStrip";
-import { quotaPeriod, quotaPercent } from "../../../widgets/status-bar/usage-format";
+import { headerQuotas } from "../../../widgets/status-bar/usage-format";
 import { UsageStrip } from "../../../widgets/status-bar/UsageFooter";
 import { SettingRow } from "./SettingRow";
 
@@ -108,12 +106,12 @@ export function ThemeChoices() {
   );
 }
 
-export function HeaderProviders() {
+export function StatusBarProviders() {
   const { settings, updateSettings } = useSettingsStore();
   const selected = settings.headerProviders;
   return (
     <SettingRow
-      name="Header providers"
+      name="Status bar providers"
       value={selected.join(",")}
       onSave={() => updateSettings({ headerProviders: [] })}
     >
@@ -144,6 +142,7 @@ export function HeaderProviders() {
 export function StatusPreview() {
   const {
     hiddenStatusSegments: hidden,
+    headerProviders,
     usageDetailed,
     usageRemaining,
     checkAgentCliUpdates,
@@ -158,13 +157,9 @@ export function StatusPreview() {
         resetsAt: Math.ceil(now / 1000) + (id === "antigravity" ? 36000 : 5400),
         group: id === "antigravity" ? "Gemini" : "",
       };
-      const period = quotaPeriod(top, true);
-      return {
-        id, top, windows: [top], used: top.usedPercent, group: top.group,
-        percent: quotaPercent(top, usageRemaining),
-        period: t("Short quota " + period, period),
-      };
+      return { id, top, windows: [top], used: top.usedPercent };
     });
+  const { visible } = headerQuotas(rows, "codex", headerProviders);
   const indicators = {
     awake: Coffee,
     blame: GitCommitHorizontal,
@@ -174,28 +169,18 @@ export function StatusPreview() {
     "cli-updates": Download,
   };
   return (
-    <div className="settings-sample space-y-2 text-xs" role="img" aria-label={msg("Status bar preview")}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-muted-foreground">{msg("Workspace header")}</span>
-        <span className="workspace-limits">
-          <span className="workspace-usage"><HeaderUsageStrip rows={rows} active="codex" /></span>
-          {!!rows.length && <RefreshIcon busy={false} size={12} className="text-muted-foreground" />}
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2 text-muted-foreground">
-        {msg("Pinned status bar")}
-        <span className="ml-auto flex items-center gap-2.5">
-          {Object.entries(indicators).map(([id, Icon]) =>
-            !hidden?.includes(id) && (id !== "cli-updates" || checkAgentCliUpdates) &&
-            <Icon key={id} data-indicator={id} className="size-3.5" />,
-          )}
-        </span>
-      </div>
-      <div className="usage-preview">
-        {rows.length ? (
-          <UsageStrip rows={rows} detail={usageDetailed} format="full" remaining={usageRemaining} now={now} />
+    <div className="settings-sample flex flex-wrap items-center justify-between gap-3 text-xs" role="img" aria-label={msg("Status bar preview")}>
+      <div className="usage-preview" data-format={usageDetailed ? "full" : "bar"}>
+        {visible.length ? (
+          <UsageStrip rows={visible} detail={usageDetailed} format={usageDetailed ? "full" : "bar"} remaining={usageRemaining} now={now} />
         ) : msg("Usage")}
       </div>
+      <span className="flex items-center gap-2.5 text-muted-foreground">
+        {Object.entries(indicators).map(([id, Icon]) =>
+          !hidden?.includes(id) && (id !== "cli-updates" || checkAgentCliUpdates) &&
+          <Icon key={id} data-indicator={id} className="size-3.5" />,
+        )}
+      </span>
     </div>
   );
 }

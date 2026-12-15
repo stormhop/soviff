@@ -46,8 +46,59 @@ func TestParseLocalFilePath(t *testing.T) {
 		t.Fatalf("got (%q, %q), want (%q, 42)", got, line, docFile)
 	}
 
+	got, line, err = parseLocalFilePath("", "file://"+docFile+"#L5-L9")
+	if err != nil || got != docFile || line != "5" {
+		t.Fatalf("file URL range: (%q, %q, %v)", got, line, err)
+	}
+
 	if _, _, err := parseLocalFilePath(dir, filepath.Join(dir, "missing.md")); err == nil {
 		t.Fatal("expected error for missing file")
+	}
+}
+
+func TestHTMLLinkPaths(t *testing.T) {
+	dir := t.TempDir()
+	file := filepath.Join(dir, "Мой прототип.HTM")
+	if err := os.WriteFile(file, []byte("<title>Preview</title>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for raw, wantLine := range map[string]string{
+		"./Мой%20прототип.HTM?preview=1#screen": "",
+		"file://" + file + "#L3-L5":             "3",
+		"Мой%20прототип.HTM:7:2":                "7",
+	} {
+		got, line, err := parseLocalFilePath(dir, raw)
+		if err != nil || got != file || line != wantLine {
+			t.Errorf("%s: got (%q, %q, %v)", raw, got, line, err)
+		}
+	}
+	for _, name := range []string{"page.xhtml", "page.shtml", "page.html.txt", "page.svg", "page.pdf"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := openLocalFile(dir, name, "browser"); err == nil {
+			t.Errorf("accepted %s as HTML", name)
+		}
+	}
+}
+
+func TestOpenHTMLInSystemBrowser(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS browser selection")
+	}
+	dir := t.TempDir()
+	file := filepath.Join(dir, "my page.html")
+	if err := os.WriteFile(file, []byte("<title>Preview</title>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	command := "#!/bin/sh\n[ \"$1\" = -a ] && [ -d \"$2\" ] && [ \"$3\" = \"$TEST_FILE\" ] && [ \"$#\" = 3 ]\n"
+	if err := os.WriteFile(filepath.Join(dir, "open"), []byte(command), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("TEST_FILE", file)
+	if err := openLocalFile(dir, "my%20page.html", "browser"); err != nil {
+		t.Fatal(err)
 	}
 }
 

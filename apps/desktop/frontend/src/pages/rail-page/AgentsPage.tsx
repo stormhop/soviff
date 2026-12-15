@@ -118,6 +118,7 @@ export function AgentsPage() {
             !workspace.isArchived &&
             !workspace.isSleeping &&
             !workspace.prunable &&
+            !workspace.pathUnavailable &&
             !workspace.archivedCheckout &&
             workspace.setupState !== "creating",
         )?.id,
@@ -189,6 +190,10 @@ function SessionHistory({ ws }: { ws: string }) {
         { workspaceId: ws, action: scope, query },
         signal,
       ),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === scopeId && previousQuery?.queryKey[2] === scope
+        ? previous
+        : undefined,
     staleTime: 0,
     gcTime: query ? 30_000 : 300_000,
   });
@@ -200,6 +205,10 @@ function SessionHistory({ ws }: { ws: string }) {
         { workspaceId: ws, action: scope, query },
         signal,
       ),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === scopeId && previousQuery?.queryKey[2] === scope
+        ? previous
+        : undefined,
     staleTime: 0,
     gcTime: query ? 30_000 : 300_000,
   });
@@ -345,6 +354,7 @@ function SessionHistory({ ws }: { ws: string }) {
       workspace.isArchived ||
       workspace.isSleeping ||
       workspace.prunable ||
+      workspace.pathUnavailable ||
       workspace.archivedCheckout ||
       workspace.setupState === "creating"
     )

@@ -82,7 +82,11 @@ type claudeOAuthResponse struct {
 	ExtraUsage    *claudeOAuthExtraUsage `json:"extra_usage"`
 }
 
-var claudeOAuthTimeout = 10 * time.Second
+var (
+	claudeOAuthTimeout   = 10 * time.Second
+	ErrClaudeCredentials = errors.New("No Claude usage credentials")
+	ErrClaudeRateLimited = errors.New("Claude usage is rate limited right now.")
+)
 
 func ClaudeOAuth(ctx context.Context, dir string) ([]Window, error) {
 	ctx, cancel := context.WithTimeout(ctx, claudeOAuthTimeout)
@@ -142,7 +146,7 @@ func readClaudeOAuthToken(ctx context.Context, dir string) (string, string, erro
 			return token, plan, nil
 		}
 	}
-	return "", "", errors.New("No Claude usage credentials")
+	return "", "", ErrClaudeCredentials
 }
 
 func claudeKeychainService(dir string) string {
@@ -173,7 +177,7 @@ func formatClaudePlan(subscriptionType, rateLimitTier string) string {
 
 func claudeOAuthHTTPError(status int, body []byte) error {
 	if status == http.StatusTooManyRequests {
-		return errors.New("Claude usage is rate limited right now.")
+		return ErrClaudeRateLimited
 	}
 	var payload struct {
 		Error struct {

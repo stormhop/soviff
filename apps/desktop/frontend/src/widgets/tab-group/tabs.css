@@ -111,10 +111,6 @@
   padding: 0 8px;
   gap: 4px;
 }
-.workspace-tab-bar[data-welcome="true"] {
-  background: transparent;
-  border-bottom-color: transparent;
-}
 .workspace-tab-bar > button:where(:not(.dock-toggle)) {
   display: grid;
   place-items: center;

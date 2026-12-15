@@ -11,7 +11,7 @@ import { ChangedFileMenu } from "./ChangedFileMenu";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 import { osPlatform } from "../../app/platform";
 import { useTabsStore } from "../../entities/workspace-layout/model/tabs-store";
 import { Popover, PopoverTrigger, PopoverContent } from "../../shared/ui/popover";
@@ -26,6 +26,8 @@ import { Dialog, DialogContent, DialogTitle } from "../../shared/ui/dialog";
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from "../../shared/ui/command";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  BookmarkCheck,
+  BookmarkPlus,
   Check,
   ChevronDown,
   ArrowUp,
@@ -81,6 +83,8 @@ import {
 import { Hint } from "../../shared/ui/Hint";
 import { openSidebarTab } from "./tabs";
 import { fileDiffEntity } from "../diff/file-diff-entity";
+import { CommitTemplatesPopover, CommitTemplateSlashMenu, type TemplatePopoverView } from "./CommitTemplates";
+import { applyCommitTemplate, filterCommitTemplates, isCommitMessageSaved, type CommitTemplate } from "./commit-templates";
 
 const BASE_PAGE_SIZE = 50;
 
@@ -126,18 +130,23 @@ function CommitMessageTextarea({
   value,
   placeholder,
   ariaLabel,
+  textareaRef,
   onChange,
+  onKeyDown,
 }: {
   value: string;
   placeholder: string;
   ariaLabel: string;
+  textareaRef?: RefObject<HTMLTextAreaElement | null>;
   onChange: (value: string) => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
 }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const fallbackRef = useRef<HTMLTextAreaElement>(null);
+  const ref = textareaRef ?? fallbackRef;
 
   useLayoutEffect(() => {
     if (ref.current) syncTextareaHeight(ref.current);
-  }, [value]);
+  }, [value, ref]);
 
   useEffect(() => {
     const el = ref.current;
@@ -158,7 +167,7 @@ function CommitMessageTextarea({
       observer.disconnect();
       window.removeEventListener("resize", onResize);
     };
-  }, []);
+  }, [ref]);
 
   return (
     <textarea
@@ -169,8 +178,19 @@ function CommitMessageTextarea({
       rows={3}
       value={value}
       onChange={(e) => onChange(e.target.value)}
+      onKeyDown={onKeyDown}
     />
   );
+}
+
+function UntrackedCount({ ws, path, paths }: { ws: string; path: string; paths: string[] }) {
+  const { data } = useQuery({
+    queryKey: ["scm", ws, "line-counts", paths],
+    queryFn: ({ signal }) => api<Record<string, number>>("fs/line-counts", { workspaceId: ws, paths }, signal),
+    gcTime: 15000,
+  });
+  const added = data?.[path];
+  return added ? <span className="add">+{added}</span> : null;
 }
 
 type ScmError = {
@@ -305,6 +325,12 @@ export function SourceControl({
   const errorRef = useRef<HTMLDivElement>(null);
   const [msg, setMsg] = usePanelMemory<string>("draft", ws, "");
   const draftRevision = useRef(0);
+  const commitInputRef = useRef<HTMLTextAreaElement>(null);
+  const commitFocusFrame = useRef(0);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [templateView, setTemplateView] = useState<TemplatePopoverView>({ mode: "list" });
+  const [slashIndex, setSlashIndex] = useState(0);
+  const [slashDismissed, setSlashDismissed] = useState(false);
   const [actionsOpen, setActionsOpen] = useState(false);
   const [busy, setBusy] = useState(""),
     [error, setError] = useState<ScmError | null>(null),
@@ -361,7 +387,9 @@ export function SourceControl({
   const upstreamBase = s?.upstreamRemote && s.upstreamBranch
     ? s.upstreamRemote === "." ? s.upstreamBranch : s.upstreamRemote + "/" + s.upstreamBranch
     : "";
-  const base = pinnedBase || (prefs.sourceControlCompareAgainstUpstream && upstreamBase) || primaryBase;
+  const preferredBase = pinnedBase || (prefs.sourceControlCompareAgainstUpstream && upstreamBase);
+  const base = preferredBase || primaryBase;
+  const baseReady = Boolean(preferredBase || choices.isFetched);
   const baseOptions = useMemo(() => {
     if (!basePicker || !choices.data) return [];
     const query = baseQuery.trim().toLowerCase();
@@ -373,7 +401,7 @@ export function SourceControl({
   const showStats = detailed && !operation.data;
   const stats = useQuery({
     queryKey: ["scm", ws, "stats", base, s?.head, s?.indexTree, showStats ? s?.unstaged : undefined],
-    enabled: !!s && showStats,
+    enabled: !!s && showStats && baseReady,
     queryFn: ({ signal }) =>
       api<Record<string, { added: number; deleted: number }>>("git/numstat-breakdown", { repo, workspaceId: ws, base }, signal),
   });
@@ -383,6 +411,57 @@ export function SourceControl({
     queryFn: ({ signal }) =>
       api<WorkspaceNote[]>("diff/comments", { workspaceId: ws, action: "open-workspace" }, signal),
   });
+  const projectId = workspace?.projectId ?? "";
+  const commitTemplatesQuery = useQuery({
+    queryKey: ["commit-templates", projectId],
+    enabled: !!s,
+    queryFn: async () => {
+      const res = await api<CommitTemplate[]>("commit-templates/list", { projectId });
+      return Array.isArray(res) ? res : [];
+    },
+  });
+  const commitTemplates = commitTemplatesQuery.data ?? [];
+  const templateCtx = useMemo(
+    () => ({
+      branch: s?.branch,
+      projectName: project?.displayName,
+      linkedItems: workspace?.linkedItems,
+    }),
+    [s?.branch, project?.displayName, workspace?.linkedItems],
+  );
+  const slashMatches = useMemo(() => {
+    if (!msg.startsWith("/") || templatesOpen || slashDismissed) return [];
+    return filterCommitTemplates(commitTemplates, msg.slice(1)).slice(0, 6);
+  }, [msg, templatesOpen, slashDismissed, commitTemplates]);
+  const activeSlashIndex = slashMatches.length ? Math.min(slashIndex, slashMatches.length - 1) : 0;
+  const draftAlreadySaved = useMemo(
+    () => isCommitMessageSaved(msg, commitTemplates, templateCtx),
+    [msg, commitTemplates, templateCtx],
+  );
+  useEffect(() => {
+    if (templatesOpen && commitFocusFrame.current) {
+      cancelAnimationFrame(commitFocusFrame.current);
+      commitFocusFrame.current = 0;
+    }
+  }, [templatesOpen]);
+  useEffect(() => () => {
+    if (commitFocusFrame.current) cancelAnimationFrame(commitFocusFrame.current);
+  }, []);
+  function selectCommitTemplate(template: CommitTemplate) {
+    const next = applyCommitTemplate(msg, template, commitTemplates, templateCtx);
+    draftRevision.current++;
+    setMsg(next);
+    setSlashDismissed(false);
+    setSlashIndex(0);
+    if (commitFocusFrame.current) cancelAnimationFrame(commitFocusFrame.current);
+    commitFocusFrame.current = requestAnimationFrame(() => {
+      commitFocusFrame.current = 0;
+      const el = commitInputRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(next.length, next.length);
+    });
+  }
   const [scope, setScope] = useChangeScope(ws);
   const [collapsed, setCollapsed] = usePanelMemory<string[]>("sections", ws, []);
   const toggleSection = (key: string) =>
@@ -391,8 +470,8 @@ export function SourceControl({
     );
   const history = useQuery({
     queryKey: ["scm", ws, "history", s?.head, base],
-    enabled: !!s,
-    queryFn: () => post<GitHistory>("history", { base }),
+    enabled: !!s && baseReady,
+    queryFn: ({ signal }) => api<GitHistory>("git/history", { repo, workspaceId: ws, base }, signal),
   });
   const branchEntity = base && history.data?.branch ? "diff:branch:" + base : "";
   const branchFiles = useQuery({
@@ -421,6 +500,18 @@ export function SourceControl({
     const changes = s?.unstaged.filter(normal) ?? [];
     return { changes, stagedChanges, conflicts: [...conflicts.values()], isConflict };
   }, [s]);
+  const countGroups = useMemo(() => {
+    const groups = new Map<string, string[]>();
+    if (!s?.deferredCounts || (!tree && !detailed)) return groups;
+    let group: string[] = [];
+    for (const file of changes) {
+      if (file.status !== "?") continue;
+      if (group.length === 32) group = [];
+      group.push(file.path);
+      groups.set(file.path, group);
+    }
+    return groups;
+  }, [changes, s?.deferredCounts, tree, detailed]);
   const filtered = useMemo(() => {
     const select = (files: GitFile[] = []) => filterQuery
       ? files.filter((file) => file.path.toLowerCase().includes(filterQuery))
@@ -927,6 +1018,7 @@ export function SourceControl({
     const resolvesDeletion = conflict?.missing || conflict?.kind === "UD" || conflict?.kind === "DU";
     const deleted = f.status === "D" || !!conflict?.missing;
     const untracked = f.status === "?";
+    const countGroup = untracked && staged === false && countGroups.get(f.path);
     return (
       <ChangedFileMenu
         workspaceId={ws}
@@ -1009,7 +1101,7 @@ export function SourceControl({
             </span>
           )}
           <span className="rs-num">
-            {!!f.added && <span className="add">+{f.added}</span>}{" "}
+            {countGroup ? <UntrackedCount ws={ws} path={f.path} paths={countGroup} /> : !!f.added && <span className="add">+{f.added}</span>}{" "}
             {!!f.deleted && <span className="del">−{f.deleted}</span>}
           </span>
           <span className="rs-st" data-s={f.status}>
@@ -1208,6 +1300,23 @@ export function SourceControl({
       data-detailed={detailed || undefined}
       data-tree={tree || undefined}
       onKeyDown={(e) => {
+        if (
+          scope.kind !== "commit" &&
+          !operation.data &&
+          !conflicts.length &&
+          !confirm &&
+          !basePicker &&
+          !identityPending &&
+          showComposer &&
+          (e.metaKey || e.ctrlKey) &&
+          e.key === "/"
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          setTemplateView({ mode: "list" });
+          setTemplatesOpen((open) => !open);
+          return;
+        }
         if (
           scope.kind !== "commit" &&
           !operation.data &&
@@ -1920,59 +2029,136 @@ export function SourceControl({
           )}
           {showComposer && (
             <div className="rs-msg">
+              <CommitTemplateSlashMenu
+                items={slashMatches}
+                selectedIndex={activeSlashIndex}
+                projectName={project?.displayName ?? ""}
+                onSelect={selectCommitTemplate}
+              />
               <CommitMessageTextarea
+                textareaRef={commitInputRef}
                 placeholder={translate("Commit message")}
                 ariaLabel={translate("Commit message")}
                 value={msg}
                 onChange={(next) => {
                   draftRevision.current++;
                   setMsg(next);
+                  setSlashIndex(0);
+                  setSlashDismissed(false);
+                }}
+                onKeyDown={(event) => {
+                  if (!slashMatches.length) return;
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    setSlashIndex((activeSlashIndex + 1) % slashMatches.length);
+                  } else if (event.key === "ArrowUp") {
+                    event.preventDefault();
+                    setSlashIndex((activeSlashIndex - 1 + slashMatches.length) % slashMatches.length);
+                  } else if (event.key === "Enter" && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
+                    event.preventDefault();
+                    selectCommitTemplate(slashMatches[activeSlashIndex]);
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    setSlashDismissed(true);
+                  }
                 }}
               />
-              <Hint label={translate("Generate commit message")}>
-                <button
-                  className="absolute right-1.5 top-1.5 inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-accent"
-                  aria-label={translate("Generate commit message")}
-                  disabled={!!busy || !state.staged.length}
-                  onClick={() => void act("Generate with AI")}
-                >
-                  <Sparkles />
-                </button>
-              </Hint>
+              <div className="scm-msg-actions">
+                <Hint label={translate("Generate commit message")}>
+                  <button
+                    type="button"
+                    className="scm-msg-action"
+                    aria-label={translate("Generate commit message")}
+                    disabled={!!busy || !state.staged.length}
+                    onClick={() => void act("Generate with AI")}
+                  >
+                    <Sparkles />
+                  </button>
+                </Hint>
+                {msg.trim() && !msg.startsWith("/") && (
+                  <Hint
+                    label={
+                      draftAlreadySaved
+                        ? translate("Saved commit template")
+                        : translate("Save as commit template")
+                    }
+                  >
+                    <button
+                      type="button"
+                      className="scm-msg-action"
+                      data-saved={draftAlreadySaved || undefined}
+                      data-unsaved={!draftAlreadySaved || undefined}
+                      aria-label={
+                        draftAlreadySaved
+                          ? translate("Saved commit template")
+                          : translate("Save as commit template")
+                      }
+                      disabled={!!busy}
+                      onClick={() => {
+                        setTemplateView(
+                          draftAlreadySaved
+                            ? { mode: "list" }
+                            : { mode: "form", prefillText: msg, closeOnSave: true },
+                        );
+                        setTemplatesOpen(true);
+                      }}
+                    >
+                      {draftAlreadySaved ? <BookmarkCheck /> : <BookmarkPlus />}
+                    </button>
+                  </Hint>
+                )}
+              </div>
             </div>
           )}
           <div className="scm-primary flex min-w-0 items-stretch">
-            <Hint label={disabledPrimaryReason}>
-              <span className="flex min-w-0 flex-1">
-                <Button
-                  variant="default"
-                  size="xs"
-                  className="min-w-0 flex-1 rounded-r-none px-3 text-2xs"
-                  disabled={disabledPrimary}
-                  onClick={() => void act(primary, primary === "Fetch" ? state.upstreamRemote : "")}
-                >
-                  {busy === primary ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : (
-                    PrimaryIcon && <PrimaryIcon className="size-3.5" />
-                  )}
-                  <span className="truncate">{busy === primary ? primaryLabel + "…" : primaryLabel}</span>
-                </Button>
-              </span>
-            </Hint>
-            <DropdownMenu open={actionsOpen} onOpenChange={setActionsOpen}>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="default"
-                  size="xs"
-                  className="shrink-0 rounded-l-none border-l border-border px-1.5"
-                  aria-label={translate("More Git actions")}
-                  disabled={!!busy}
-                >
-                  <ChevronDown />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" density="compact" className="scm-menu">
+            {showComposer && (
+              <CommitTemplatesPopover
+                open={templatesOpen}
+                onOpenChange={setTemplatesOpen}
+                view={templateView}
+                onViewChange={setTemplateView}
+                templates={commitTemplates}
+                projectId={projectId}
+                projectName={project?.displayName ?? ""}
+                currentMessage={msg}
+                ctx={templateCtx}
+                disabled={!!busy}
+                menuWidth={branchMenuWidth}
+                onApply={selectCommitTemplate}
+              />
+            )}
+            <div className="scm-primary-split flex min-w-0 flex-1 items-stretch">
+              <Hint label={disabledPrimaryReason}>
+                <span className="flex min-w-0 flex-1">
+                  <Button
+                    variant="default"
+                    size="xs"
+                    className="min-w-0 flex-1 rounded-r-none px-3 text-2xs"
+                    disabled={disabledPrimary}
+                    onClick={() => void act(primary, primary === "Fetch" ? state.upstreamRemote : "")}
+                  >
+                    {busy === primary ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      PrimaryIcon && <PrimaryIcon className="size-3.5" />
+                    )}
+                    <span className="truncate">{busy === primary ? primaryLabel + "…" : primaryLabel}</span>
+                  </Button>
+                </span>
+              </Hint>
+              <DropdownMenu open={actionsOpen} onOpenChange={setActionsOpen}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="default"
+                    size="xs"
+                    className="shrink-0 rounded-l-none border-l border-border px-1.5"
+                    aria-label={translate("More Git actions")}
+                    disabled={!!busy}
+                  >
+                    <ChevronDown />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" density="compact" className="scm-menu">
                 <DropdownMenuItem
                   disabled={!msg.trim() || !state.staged.length || !!conflicts.length}
                   onSelect={() => void act("Commit")}
@@ -2050,6 +2236,7 @@ export function SourceControl({
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+            </div>
           </div>
         </div>
       )}

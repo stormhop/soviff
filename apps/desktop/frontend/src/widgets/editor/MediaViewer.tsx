@@ -53,10 +53,12 @@ export function MediaViewer({
       el.removeEventListener("loadedmetadata", onLoadedMetadata);
       if (el.volume !== state.volume || el.muted !== state.muted) onVolumeChange();
       if (!Number.isNaN(el.duration)) {
+        playbackPositions.delete(cacheKey);
         playbackPositions.set(cacheKey, {
           currentTime: el.ended ? 0 : el.currentTime,
           playbackRate: el.playbackRate,
         });
+        if (playbackPositions.size > 128) playbackPositions.delete(playbackPositions.keys().next().value!);
       }
       el.pause();
       el.removeAttribute("src");

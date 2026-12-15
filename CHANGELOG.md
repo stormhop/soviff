@@ -4,15 +4,32 @@
 
 ### Changed
 
+- Tasks now explains GitHub and GitLab timeouts, connection failures and service outages without showing raw request URLs.
+- Tasks, Activity, Agents and both boards use their own toolbar as the window title bar, freeing up space for content.
+- File and command suggestions open on the side of the message field with more space and keep the keyboard selection in view.
+- Russian quota menus now translate Antigravity model groups and time periods. Opening status bar settings scrolls to the section without highlighting the entire group.
+- The sidebar places Search, Tasks and Activity above projects. Agents, the workspace board, the agent dashboard and Settings stay at the bottom while the project list scrolls.
+- Open chats are grouped by workspace. Each branch has its own collapsible agent list. The active branch and chat are highlighted separately, with the provider, model and last activity beside each chat.
+- Provider limits now appear at the bottom left, with resource controls on the right. The compact view shows one meter per provider. Click the limits to see all providers and open a provider to pin a quota window or check its reset time.
+- Home brings together the workspace picker, suggested prompts and recent conversations. New chat tabs show the current project and branch above the message field. Use Home in the window header to switch projects or resume a conversation without closing tabs.
+- Chat links to local `.html` and `.htm` files open in the system browser by default. Choose Open in editor to view the source.
+- Workspaces reopen from local data while Git refreshes projects in the background. Restoring a window leaves unopened tabs unloaded.
+- Long chats load recent messages first. Scrolling and search fetch older messages as needed. Closed chats release history from memory while keeping drafts and saved conversations.
+- Large folders open faster, and Source Control counts lines in new files as they come into view. Search stops after reaching the result limit.
+- Soviff displays preloaded editors and diffs as soon as the tab opens. Closing all terminal sessions releases their renderers and connections.
+
+- Provider limits keep updating while the window is hidden. Soviff checks overdue limits after waking and retries failed checks separately for each provider.
+- Soviff picks up externally imported projects, chats and tabs when the window regains focus and while it stays visible.
+- If a project folder goes missing, you can still read chat history. Use Locate folder to reconnect a moved project or put the folder back to resume automatically.
 - Activity, the agent dashboard, Agents and the workspace board share one page header, filter tabs with counts and a search field that responds to ⌘F. Empty states look the same everywhere.
 - Activity keeps unanswered questions and approvals visible after they are read.
 - The workspace board fits its columns to the window until you resize one.
 - A question card in the chat now joins the message field without a gap.
 - Opening a palette or dialog with a shortcut closes any open menu first.
-- Provider rows in Settings hide expired usage windows, matching the header limits.
+- Provider rows in Settings hide expired usage windows, matching the status bar.
 - Inline diffs show the original line number of removed lines, and the light theme uses a softer overview ruler.
 - Integrations, Stats & Usage and Maintenance follow the same settings layout as other sections. Integration status uses a dot and label, and Jira's connect button matches other actions.
-- The empty workspace screen offers New chat. Star on GitHub appears only before the first project is added.
+- Closing the last tab returns to Home. Reopen Closed Tab restores the tab and its workspace. Star on GitHub appears only before the first project is added.
 - Command palette entries show icons that match their action.
 - The New workspace dialog labels its source tabs, marks optional fields consistently and shows the destination folder relative to your home folder.
 - Russian: worktree keeps its Git name, the waiting status reads the same on every screen, and several missing translations were added.
@@ -22,9 +39,10 @@
 - The sidebar menu groups actions by chat, workspace and project. Pinning a workspace moves all its open chats to the top of the project. Open in lists available applications, and Copy distinguishes the folder path, workspace name and branch.
 - Git history keeps the filter and graph shortcut visible while commits scroll. The comparison picker lists branches immediately and marks the current base once. Git Graph keeps commit actions in view and preserves your reading position when opening or canceling an action.
 - Soviff refreshes GitLab project avatars and GitHub owner avatars at startup. You can refresh the avatar in project settings or switch back to it after choosing a custom icon.
-- Click a project name to hide everything below it. Click the agent count to fold just the session list. Two open sessions show one provider icon and +1 when collapsed. Longer lists show two icons and the remaining count.
+- In the project list, agent status stays to the left of the provider icon and the model appears on the right. Hovering over a chat keeps its icons in place.
+- Project names stay at the top as you scroll. Collapsed projects fit on one line with colored initials and any requests for attention.
+- Click a project name to hide everything below it. When several chats are open in a workspace, the agent count appears below its branch. Click it to fold just the indented session list. Two folded sessions show one provider icon and +1. Longer lists show two icons and the remaining count.
 - The limits panel and pinned status bar use new icons for keeping the computer awake, resources, terminals, ports, updates, usage details and docking.
-- The sidebar uses its own icons for Projects, Search, Agents, Tasks, the workspace board, the agent dashboard and Activity.
 - Elapsed times longer than a day show days and hours. Activity, the board, the agent dashboard and the sidebar inbox show event times in the same format.
 - The agent dashboard shows a labeled Stop button. Activity calls its unread filter New and its failure filter Errors, and questions offer Skip as in the chat. The row checkbox replaces the agent icon instead of overlapping it.
 - The workspace board hides default branches without open chats until you turn them on in the filters. Default branch cards show the project name.
@@ -32,7 +50,7 @@
 - GitHub and GitLab issue states are translated.
 - The app is now called Soviff. Use the `soviff` command, `SOVIFF_` environment variables and `soviff.yaml` for workspace hooks. Existing local data stays in its original location.
 - Choosing a project folder in the system dialog opens it immediately. Folders without a Git repository stay ordinary folders. The welcome screen hides the history arrows and status bar until you open a project. Create worktree appears only when a Git project is available.
-- GitLab and GitHub use Issues, MR and PR in both languages. Assigned to me is a filter above each Issues list. The sidebar menu opens the activity inbox alongside your work. The bell opens the full Activity page and restores the project list.
+- GitLab and GitHub use Issues, MR and PR in both languages. Assigned to me is a filter above each Issues list. The sidebar menu opens the activity inbox alongside your work. Activity opens the full page and restores the project list.
 - In Workspace details, each session shows its tab status on the agent icon. The indicator stays visible when you hover over a row and updates while other chats are open.
 - Project and branch pickers, workspace actions and the right sidebar toggle appear only in the workspace. Provider limits remain available across sections.
 - Git Graph keeps dates in view and moves commit details below the list in narrow tabs. The compact action bar provides quick access to the diff, branch creation, checkout, cherry-pick and revert.
@@ -40,7 +58,7 @@
 - Agents shows more sessions at once with a narrower preview. Short session logs fit their contents. Tasks, reviews, activity and boards share the same page layout, and dialogs use smaller headings and spacing.
 - Sidebar project rows are shorter. Counts and actions appear on hover and disappear when the pointer leaves. Clicking a project without open chats starts a chat with the default provider. The plus button opens worktree creation for Git projects. Start chats and terminals from the project menu.
 - Sidebar project icons stay visible on hover. The compact chat list shows status beside the agent icon and hides timestamps.
-- New Terminal Tab is now in the workspace actions menu next to the limits.
+- New Terminal Tab is now in the workspace actions menu.
 - New chats focus the prompt as soon as it is ready, including in split panes. Opening a pane menu keeps focus there until you close it.
 - Chat titles now use the first line of your first message. Existing untitled chats get names once, and automatic titles are enabled for existing profiles. You can turn them off in Settings. Empty chats show New chat.
 - The elapsed time now appears beside the current action. Empty replies no longer show a copy button.
@@ -50,7 +68,7 @@
 - Git menus use smaller text and icons. The branch picker and commit history adjust to the sidebar width.
 - The add-project menu opens to the right of the plus button in Projects. Git section actions stay separate on hover. File comparison tabs show the filename, with the path and comparison source available on hover.
 - Sidebar icons stay centered when selected on macOS. Busy sessions use a slower spinner and respect reduced motion.
-- Choose up to three providers for the workspace header in Appearance, or leave the selection automatic. Refresh limits directly from the header. Detailed mode adds quota periods to the header. The preview shows both the header and the pinned status bar. Hover for periods and model groups. Click the percentages to switch between Remaining and Used, pin a model group or period, and access resources. The status bar can still be pinned below the workspace. The chat input shows context use beside its ring.
+- Choose up to three providers for the status bar in Appearance or leave selection automatic. Pin a quota window to keep that period visible. The chat input shows context use beside its ring.
 - Clicking an empty chat input shows the caret without shifting the placeholder. Permission requests stay in the sidebar for background chats and move into the conversation when visible, including in split panes. The sidebar preserves its reading position as requests change.
 - Projects show their open sessions in a compact list. Click the project name to fold it or use + to start a chat on a specific branch. Reopen a closed session from the notification or later from Agents. Project pins, folded sections and the last workspace in each project survive a restart.
 - Search projects, branches and open sessions from the sidebar filters. Clearing the search restores the previous scroll position. Switch to Workspace details for grouping, drag and drop, multi-selection and workspace actions.
@@ -89,7 +107,7 @@
 
 - Files and Git share header and row heights. File search modes share one field, and Source Control actions appear on hover or keyboard focus without moving file paths. Git Graph uses the app palette with branch labels that shrink to fit.
 
-- The status bar shows five-hour and weekly quotas together. Click the limits in the status bar and expand a provider to see all windows, spending pace and estimated time to exhaustion, open its account or apply a saved Codex reset.
+- Detailed mode shows five-hour and weekly quotas together when space allows. Click the limits in the status bar and expand a provider to see all windows, spending pace and estimated time to exhaustion, open its account or apply a saved Codex reset.
 
 - Workspace tabs now use compact pills with pinned, color, unread and preview indicators. The new-tab menu shows labeled commands and shortcuts, and each eligible pane has a split button.
 
@@ -243,6 +261,9 @@
 
 ### Fixed
 
+- Chat replies show file citations as links and keep memory sources in a collapsible list. Links to files such as `README.md:2` and line ranges in local file URLs open at the requested line.
+- Text, resource links and images in multipart replies stay together when a chat reopens. Supported inline images open in the chat gallery.
+- Chat tables use the available width, preserve column alignment and scroll horizontally inside the message. Inline code, links and line breaks stay in their cells, including when a table spans consecutive parts of an agent reply.
 - Find in chat returns focus when closed, remembers the query and steps through each occurrence, including text across Markdown formatting and review file names. Searches with no results keep the current reading position.
 - A literal `[output truncated]` line in a command no longer suppresses later output.
 - Long chat replies keep their full text through streaming, completion, copying and reopening. The timeline keeps its position when the list grows past 50 rows.

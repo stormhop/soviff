@@ -54,8 +54,7 @@ async function smoke() {
     const [primary] = await post("workspaces/list", { projectId: project.id });
     assert.equal(primary.path, await fs.realpath(repo));
     await page.goto(preview.url + "/#screen=workspaces&ws=" + primary.id);
-    await page.getByRole("button", { name: "Quick actions" }).click();
-    await page.getByText("New chat", { exact: true }).waitFor();
+    await page.locator(".workspace-landing").getByText("New chat", { exact: true }).waitFor();
     await page.keyboard.press("Meta+n");
     const dialog = page.getByRole("dialog", { name: "New workspace", exact: true });
     await dialog.waitFor();
@@ -70,7 +69,6 @@ async function smoke() {
     assert.equal(execFileSync("git", ["-C", workspace.path, "branch", "--show-current"], { encoding: "utf8" }).trim(), workspace.branch);
     assert.equal(await fs.readFile(path.join(repo, "config.ini"), "utf8"), "[editor]\nwrap=false\n");
     await page.goto(preview.url + "/#screen=workspaces&ws=" + workspace.id);
-    await page.getByRole("button", { name: "Quick actions" }).click();
     const landing = page.locator(".workspace-landing");
     const createChat = landing.getByText("New chat", { exact: true });
     const chatResponse = page.waitForResponse((response) => response.url().endsWith("/api/chat/create"));

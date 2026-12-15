@@ -55,9 +55,9 @@ export default function TerminalPane({
     if (visible && focusedRef.current) p.term.focus();
   }, [tab.entityId, tab.worktreeId, visible]);
   useEffect(() => {
-    let live = true,
-      detach = () => {};
     const pane = getPane(tab.entityId,tab.worktreeId);
+    let live = true,
+      detach = () => pane.park();
     (attached
       ? Promise.resolve()
       : api("pty/open", {

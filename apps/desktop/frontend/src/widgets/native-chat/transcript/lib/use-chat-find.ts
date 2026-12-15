@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { loadEarlierChat } from "../../../../entities/session/model/threads-store";
 import { api } from "../../../../shared/api/client";
 import { searchChatRows, type ChatMatch, type ChatRow } from "./chat-rows";
 
@@ -82,12 +83,40 @@ export function useChatFind(
       clearTimeout(timer);
       abort.abort();
     };
-  }, [threadId, needle, rows.length, running]);
+  }, [threadId, needle, rows.at(-1)?.key, running]);
 
-  const { count, selected } = useMemo(
-    () => searchChatRows(rows, needle, result?.query === needle ? result.matches : [], index),
-    [rows, needle, result, index],
-  );
+  const { count, selected, missing } = useMemo(() => {
+    const matches = result?.query === needle ? result.matches : [];
+    const local = searchChatRows(rows, needle, matches, index);
+    const total = matches.reduce((n, hit) => n + hit.count, 0);
+    if (!total || local.count >= total) return { ...local, missing: undefined };
+    let position = index % total;
+    for (const hit of matches) {
+      if (position >= hit.count) {
+        position -= hit.count;
+        continue;
+      }
+      const row = rows.find(row => row.key === hit.id || row.sources?.includes(hit.id));
+      if (!row) return { count: total, selected: undefined, missing: hit.id };
+      if (row.sources) {
+        for (const source of row.sources) {
+          if (source === hit.id) break;
+          position += matches.find(m => m.id === source)?.count ?? 0;
+        }
+      }
+      return { count: total, selected: { key: row.key, groupId: row.groupId, occurrence: position }, missing: undefined };
+    }
+    return { ...local, missing: undefined };
+  }, [rows, needle, result, index]);
+
+  useEffect(() => {
+    if (!missing) return;
+    const controller = new AbortController();
+    void loadEarlierChat(threadId, missing, controller.signal).catch(() => {
+      if (!controller.signal.aborted) setResult({ query: needle, matches: [], failed: true });
+    });
+    return () => controller.abort();
+  }, [missing, threadId, needle]);
 
   return {
     input, open, close, query, needle, count, selected,

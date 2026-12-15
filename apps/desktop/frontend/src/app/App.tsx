@@ -1,13 +1,9 @@
+import { lazy, Suspense } from "react";
 import { useLanguage } from "../shared/i18n/language";
 import {useProjectsStore} from "../entities/project/model/projects-store";
 import {ProjectAdmission} from "../pages/onboarding/ProjectAdmission";
-import {ActivityPage} from "../pages/activity/ActivityPage";
-import {DashboardPage} from "../pages/dashboard/DashboardPage";
-import {WorkspaceBoard} from "../pages/dashboard/WorkspaceBoard";
 import {useActivityNavigation} from "../pages/activity/use-activity-navigation";
 import { CleanupDialogs } from "../features/workspace-cleanup/CleanupDialog";
-import { AgentsPage } from "../pages/rail-page/AgentsPage";
-import { Tasks } from "../pages/tasks/Tasks";
 import { HostedReviews } from "../pages/tasks/HostedReviews";
 import { NewWorkspaceDialogs } from "../features/new-workspace/NewWorkspaceDialogs";
 import { UpdateBanner, useAppUpdateInit } from "../features/app-update/UpdateBanner";
@@ -16,11 +12,17 @@ import { underlyingRoute, useRouterStore } from "../shared/router/hash-router";
 import { useSettingsStore } from "../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../entities/ui-layout/model/ui-layout-store";
 import { useWorkspaceColumns } from "./useWorkspaceColumns";
-import { SettingsPage } from "../pages/settings/ui/SettingsPage";
 import { useWelcomeColumns } from "../pages/welcome/ui/WelcomePage";
 import { CommandPalette } from "../widgets/command-palette/ui/CommandPalette";
 import { AppShell } from "../widgets/app-shell/ui/AppShell";
 import type { ToastItem } from "../shared/ui/ToastNotifications";
+
+const SettingsPage = lazy(() => import("../pages/settings/ui/SettingsPage").then(m => ({ default: m.SettingsPage })));
+const ActivityPage = lazy(() => import("../pages/activity/ActivityPage").then(m => ({ default: m.ActivityPage })));
+const DashboardPage = lazy(() => import("../pages/dashboard/DashboardPage").then(m => ({ default: m.DashboardPage })));
+const WorkspaceBoard = lazy(() => import("../pages/dashboard/WorkspaceBoard").then(m => ({ default: m.WorkspaceBoard })));
+const AgentsPage = lazy(() => import("../pages/rail-page/AgentsPage").then(m => ({ default: m.AgentsPage })));
+const Tasks = lazy(() => import("../pages/tasks/Tasks").then(m => ({ default: m.Tasks })));
 
 function dismissToast(id: string) {
   const workspace = useWorkspaceStore.getState();
@@ -54,14 +56,14 @@ function AppRoot() {
     ? [...agentColumns, {
         id: screen,
         kind: "main" as const,
-        body: page,
+        body: <Suspense fallback={null}>{page}</Suspense>,
       }]
-    : screen === "welcome" || (screen === "workspaces" && emptyCatalog) ? welcomeColumns
+    : (screen === "welcome" && !workspace) || (screen === "workspaces" && emptyCatalog) ? welcomeColumns
     : agentColumns;
 
   const toastItems: ToastItem[] = toast ? [{ id: "main-toast", text: toast }] : [];
 
-  if(location.search.includes("popout=dashboard")&&screen==="dashboard"&&dashboardEnabled)return <div style={{height:"100vh",display:"flex"}}><DashboardPage/></div>;
+  if(location.search.includes("popout=dashboard")&&screen==="dashboard"&&dashboardEnabled)return <div style={{height:"100vh",display:"flex"}}><Suspense fallback={null}><DashboardPage/></Suspense></div>;
   return (
     <AppShell
       columns={columns}
@@ -70,11 +72,11 @@ function AppRoot() {
       codeFontSize={codeFontSize}
       toasts={[...undoToasts, ...toastItems]}
       onDismissToast={dismissToast}
-      mainOverlay={workspaceBoardOpen && <WorkspaceBoard />}
+      mainOverlay={workspaceBoardOpen && <Suspense fallback={null}><WorkspaceBoard /></Suspense>}
       dismissMainOverlay={() => useWorkspaceStore.getState().setWorkspaceBoardOpen(false)}
       overlays={
         <>
-          {settingsOpen && <SettingsPage />}
+          {settingsOpen && <Suspense fallback={null}><SettingsPage /></Suspense>}
           <CommandPalette />
           <ProjectAdmission/><CleanupDialogs /><NewWorkspaceDialogs /><HostedReviews/>
           <UpdateBanner />

@@ -52,7 +52,12 @@ export function CodeView({
     const stop = observeLayout(node, ed);
     return () => {
       const state = ed.saveViewState();
-      if (state) views.set(viewKey(doc.workspaceId, id), state);
+      if (state) {
+        const key = viewKey(doc.workspaceId, id);
+        views.delete(key);
+        views.set(key, state);
+        if (views.size > 128) views.delete(views.keys().next().value!);
+      }
       clearTimeout(timer);cursor.dispose();
       stop();
       save.dispose();

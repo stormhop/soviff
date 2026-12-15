@@ -15,10 +15,11 @@ import {
 } from "../entities/workspace/model/workspace-actions";
 import { useWorkspaceStore } from "../entities/ui-layout/model/ui-layout-store";
 import { RightSidebar } from "../widgets/right-sidebar/RightSidebar";
-import { useWorkspacePorts } from "../shared/api/ports";
 import { buildSidebarColumn } from "../widgets/sidebar/ui/Sidebar";
 import type { ShellColumn } from "../widgets/app-shell/ui/AppShell";
 import { NativeChatView } from "../widgets/native-chat/view/NativeChatView";
+import { useSettingsStore } from "../entities/settings/model/settings-store";
+import { canStartChat } from "../pages/welcome/ui/HomeControls";
 import { WelcomeHome } from "../pages/welcome/ui/WelcomeHome";
 
 export function useWorkspaceColumns() {
@@ -28,6 +29,8 @@ export function useWorkspaceColumns() {
   const booting = useWorkspaceStore((s) => s.initializing);
   const catalogLoaded = useProjectsStore(s => s.loaded);
   const initializing = booting || !catalogLoaded;
+  const onboarding = useSettingsStore(s => s.settings.onboarding);
+  const projects = useProjectsStore(s => s.byId);
   const activeRepo = useWorkspaceStore((s) => s.activeRepo);
   const sidebarOpen = useWorkspaceStore((s) => s.sidebarOpen);
   const sidebarWidth = useWorkspaceStore((s) => s.sidebarWidth);
@@ -42,17 +45,16 @@ export function useWorkspaceColumns() {
   const { data: providers } = useProvidersQuery();
   const providersList = useMemo(() => providers || [], [providers]);
 
-  const sidebarColumn = buildSidebarColumn({
-    width: sidebarWidth,
-    onResize: setSidebarWidth,
-  });
-
-  const columns: ShellColumn[] = [
-    { ...sidebarColumn, open: sidebarOpen },
-  ];
-
   const lastWorkspace = useRef<string | undefined>(undefined);
   const workspace = useWorkspacesStore(({ byId }) => {
+    if (route.screen === "welcome") {
+      if (initializing || (onboarding && !onboarding.done)) return undefined;
+      const preferred = route.homeWorkspaceId || localStorage.getItem("soviff.focusedWorkspaceId");
+      const saved = preferred && byId[preferred];
+      if (saved && canStartChat(saved, projects[saved.projectId])) return saved;
+      const available = Object.values(byId).filter(w => canStartChat(w, projects[w.projectId]));
+      return available.find(w => w.isMain && w.path === activeRepo) ?? available.find(w => w.isMain) ?? available[0];
+    }
     if (route.screen === "workspaces") {
       return route.workspaceId ? byId[route.workspaceId] : Object.values(byId).find(w => w.isMain && w.path === activeRepo);
     }
@@ -66,10 +68,20 @@ export function useWorkspaceColumns() {
   useLayoutEffect(() => {
     if (active && workspace) lastWorkspace.current = workspace.id;
   }, [active, workspace]);
-  useWorkspacePorts(active && workspace ? workspace.id : "", false);
+  const home = route.screen === "welcome" ? workspace : undefined;
+  const sidebarColumn = buildSidebarColumn({
+    homeWorkspaceId: home?.id,
+    width: sidebarWidth,
+    onResize: setSidebarWidth,
+  });
+
+  const columns: ShellColumn[] = [
+    { ...sidebarColumn, open: sidebarOpen },
+  ];
+
   const threadsById = useThreadsStore(s => s.threadsById);
   const renderChat = (threadId?: string, focused = true, paneActions?: ChatPaneActions) => {
-    const thread = threadId ? threadsById[threadId] : currentSession;
+    const thread = home ? null : threadId ? threadsById[threadId] : currentSession;
     if (
       thread?.workspaceId && workspace && thread.workspaceId !== workspace.id &&
       thread.workspaceId !== paneActions?.linkedWorkspaceId
@@ -79,12 +91,13 @@ export function useWorkspaceColumns() {
     const locked = Boolean(thread?.outcome);
     return (
         <NativeChatView
-          key={threadId}
+          key={home?.id ?? threadId}
+          homeWorkspaceId={home?.id}
           threadId={threadId}
           focused={focused}
           paneActions={paneActions}
-          repo={thread?.repo || activeRepo}
-          visible={active}
+          repo={home ? projects[home.projectId].path : thread?.repo || activeRepo}
+          visible={active || !!home}
           providers={providersList}
           onSetup={(id) => openSettingsScreen("agents", id)}
           onOpenFile={locked ? undefined : (path) => navigateReview({repo: target, mode:"working",base:""}, path, thread?.worktree ? thread.repo : undefined)}
@@ -93,7 +106,7 @@ export function useWorkspaceColumns() {
     );
   };
 
-  if (!active) return { columns, workspace };
+  if (!active && !home) return { columns, workspace };
 
   columns.push({
     id: "workspace-main",
@@ -101,7 +114,7 @@ export function useWorkspaceColumns() {
     minWidth: 420,
     body: initializing ? (
       <div className="workspace-fill workspace-opening" role="status" aria-label={msg("Opening workspace")} />
-    ) : (
+    ) : home ? renderChat() : (
       workspace ? <WorkspaceTabs key={workspace.id} workspaceId={workspace.id} path={workspace.path} agents={providersList} renderChat={renderChat}/> : route.screen === "workspaces" && route.workspaceId ? <WelcomeHome /> : renderChat()
 
     ),

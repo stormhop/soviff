@@ -2,7 +2,7 @@ import { settingLabels, statusSegments } from "./setting-defaults";
 import {
   ThemeChoices,
   StatusPreview,
-  HeaderProviders,
+  StatusBarProviders,
   EditorPreview,
   ChatPreview,
 } from "./SettingsPreviews";
@@ -303,7 +303,7 @@ export function GlobalSections({
           </SettingsGroup>
           <SettingsGroup title={msg("Status bar")} id="status-bar" action={<span className="text-xs text-muted-foreground">{msg("Sample")}</span>}>
             <StatusPreview />
-            <HeaderProviders />
+            <StatusBarProviders />
             <SettingRow
               name="Usage format"
               value={s.usageRemaining ? "remaining" : "used"}

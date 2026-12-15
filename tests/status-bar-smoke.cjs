@@ -239,12 +239,15 @@ if(command==="acp --login"){
     await post("settings/set", { patch: { hiddenStatusSegments: [] } });
     await page.goto(url + "/#screen=workspaces&ws=" + ws);
     const statusBar = page.getByLabel("Status bar", { exact: true });
-    const resourceToggle = page.getByRole("button", { name: "Limits and resources", exact: true });
     await page.locator("[data-workspace-layout]").first().waitFor();
-    await resourceToggle.waitFor();
+    await statusBar.waitFor();
+    await statusBar.getByRole("button", { name: "Usage", exact: true }).waitFor();
+    await page.locator(".workspace-header .workspace-usage").waitFor({ state: "detached" });
+    assert.equal(await statusBar.locator(".resource-details-toggle").count(), 0);
+    await statusBar.waitFor();
+    await statusBar.getByRole("button", { name: "Hide status bar", exact: true }).click();
     await statusBar.waitFor({ state: "hidden" });
-    await resourceToggle.click();
-    await page.getByRole("button", { name: "Pin status bar" }).click();
+    await page.getByRole("button", { name: "Show status bar", exact: true }).click();
     await statusBar.waitFor();
     const awake = statusBar.getByRole("button", { name: /^Keep computer awake:/ });
     const resourceManager = statusBar.getByRole("button", { name: "Resource Manager", exact: true });
@@ -401,7 +404,16 @@ if(command==="acp --login"){
       }
     await page.getByRole("button", { name: "Usage", exact: true }).click();
     await page.getByRole("menuitem", { name: "Status bar settings" }).click();
-    const previewBar = page.locator(".settings-dialog #status-bar.setting-revealed");
+    const previewBar = page.locator(".settings-dialog #status-bar");
+    await page.waitForFunction(() => {
+      const row = document.querySelector(".settings-dialog #status-bar");
+      const pane = row?.closest(".set-inner")?.parentElement;
+      if (!pane) return false;
+      const top = row.getBoundingClientRect().top;
+      const viewport = pane.getBoundingClientRect();
+      return top >= viewport.top - 1 && top < viewport.bottom;
+    });
+    assert.equal(await previewBar.evaluate(el => el.classList.contains("setting-revealed")), false);
     await previewBar.locator(".usage-preview .usage-footer-meter").first().waitFor();
     const toggle = page.getByRole("switch", {
       name: "Resource Manager",
@@ -519,42 +531,36 @@ if(command==="acp --login"){
     const usageTrigger = statusBar.getByRole("button", { name: "Usage", exact: true });
     const antigravityChip = usageTrigger.locator('[data-provider="antigravity"]');
     await antigravityChip.waitFor();
-    const header = page.locator(".workspace-usage");
-    await header.waitFor({ state: "hidden" });
-    await statusBar.getByRole("button", { name: "Hide status bar" }).click();
-    await header.locator('[data-quota="antigravity"]').getByText("65%", { exact: true }).waitFor();
-    assert.equal(await header.locator("[data-quota]").count(), 1);
+    await antigravityChip.getByText("65%", { exact: true }).waitFor();
+    assert.equal(await usageTrigger.locator("[data-quota]").count(), 1);
     const usageReads = [];
     const trackUsage = (request) => {
       if (request.url().endsWith("/api/usage/read")) usageReads.push(request.postDataJSON());
     };
     page.on("request", trackUsage);
-    await header.click();
-    const limits = page.getByRole("region", { name: "Limits and resources", exact: true });
-    const weekly = limits.getByRole("meter", { name: "Gemini · Weekly" });
-    assert.equal(await weekly.getAttribute("aria-valuenow"), "65");
+    await usageTrigger.click();
+    const usageMenu = page.getByRole("menu", { name: "Usage", exact: true });
+    const display = usageMenu.getByRole("menuitem", { name: "Switch quota display" });
     const usageSave = () => page.waitForResponse((response) =>
       response.url().endsWith("/api/settings/set") && response.ok(),
     );
-    const display = limits.getByRole("group", { name: "Switch quota display" });
     await Promise.all([
       usageSave(),
-      display.getByRole("button", { name: "Used", pressed: false }).click(),
+      display.click(),
     ]);
-    await header.getByText("35%", { exact: true }).waitFor();
-    assert.equal(await weekly.getAttribute("aria-valuenow"), "35");
+    await usageTrigger.getByText("35%", { exact: true }).waitFor();
     assert.equal((await post("settings/get", {})).usageRemaining, false);
     await Promise.all([
       usageSave(),
-      display.getByRole("button", { name: "Remaining", pressed: false }).click(),
+      display.click(),
     ]);
-    await header.getByText("65%", { exact: true }).waitFor();
+    await usageTrigger.getByText("65%", { exact: true }).waitFor();
     assert.equal((await post("settings/get", {})).usageRemaining, true);
     await page.keyboard.press("Escape");
-    await limits.waitFor({ state: "hidden" });
+    await usageMenu.waitFor({ state: "hidden" });
     assert.deepEqual(usageReads, []);
-    await header.click();
-    const refresh = limits.getByRole("button", { name: "Refresh rate limits" });
+    await usageTrigger.click();
+    const refresh = usageMenu.getByRole("menuitem", { name: "Refresh rate limits" });
     const refreshed = page.waitForResponse((response) =>
       response.url().endsWith("/api/usage/read") && response.request().postDataJSON().action === "refresh"
     );
@@ -562,10 +568,9 @@ if(command==="acp --login"){
     assert.ok((await refreshed).ok());
     page.off("request", trackUsage);
     assert.deepEqual(usageReads, [{ provider: "antigravity", action: "refresh" }]);
-    await page.getByRole("button", { name: "Pin status bar" }).click();
-    await header.waitFor({ state: "hidden" });
+    await page.keyboard.press("Escape");
+    await usageMenu.waitFor({ state: "hidden" });
     await usageTrigger.click();
-    const usageMenu = page.getByRole("menu", { name: "Usage", exact: true });
     await usageMenu.getByRole("menuitem", { name: "Antigravity usage", exact: true }).press("ArrowRight");
     const usageDetails = page.getByRole("menu", { name: "Antigravity usage", exact: true });
     await usageDetails.getByRole("meter", { name: "Gemini · Weekly" }).waitFor();
@@ -575,7 +580,7 @@ if(command==="acp --login"){
     await antigravityChip.waitFor({ state: "detached" });
     await page.reload();
     await statusBar.and(page.locator('[aria-keyshortcuts="Shift+F10"]')).waitFor();
-    await usageTrigger.getByText("Usage", { exact: true }).waitFor();
+    await usageTrigger.getByText("Limits", { exact: true }).waitFor();
     await statusBar.click({ button: "right", position: { x: 16, y: 12 } });
     const visibilityMenu = page.getByRole("menu", { name: "Status bar usage" });
     const antigravityToggle = (checked) =>
@@ -601,23 +606,27 @@ if(command==="acp --login"){
     const codexUsage = await post("usage/read", { provider: "codex", action: "refresh" });
     assert.equal(codexUsage.account, codexAccount);
     assert.equal(codexUsage.resetCredits.availableCount, 1);
-    await statusBar.getByRole("button", { name: "Hide status bar" }).click();
-    const codexQuota = header.locator('[data-quota="codex"]');
+    const codexQuota = usageTrigger.locator('[data-quota="codex"]');
     await codexQuota.getByText("16%", { exact: true }).waitFor();
-    await header.click();
-    const codexLimits = limits.getByRole("region", { name: "Codex" });
-    await codexLimits.getByRole("button", { name: "Pin Weekly in the header" }).click();
+    await usageTrigger.click();
+    await usageMenu.getByRole("menuitem", { name: "Codex usage", exact: true }).press("ArrowRight");
+    const codexDetails = page.getByRole("menu").and(page.locator('[aria-label="Codex usage details"]'));
+    await codexDetails.getByRole("button", { name: "Pin Weekly in the status bar" }).click();
     await codexQuota.getByText("88%", { exact: true }).waitFor();
+    await codexDetails.press("ArrowLeft");
+    await codexDetails.waitFor({ state: "hidden" });
     await page.keyboard.press("Escape");
+    await usageMenu.waitFor({ state: "hidden" });
     await page.reload();
     await codexQuota.getByText("88%", { exact: true }).waitFor();
-    await header.click();
-    await codexLimits.getByRole("button", { name: "Show the lowest remaining limit", pressed: true }).press("Enter");
+    await usageTrigger.click();
+    await usageMenu.getByRole("menuitem", { name: "Codex usage", exact: true }).press("ArrowRight");
+    await codexDetails.getByRole("button", { name: "Show the lowest remaining limit", pressed: true }).press("Enter");
     await codexQuota.getByText("16%", { exact: true }).waitFor();
+    await codexDetails.press("ArrowLeft");
+    await codexDetails.waitFor({ state: "hidden" });
     await page.keyboard.press("Escape");
-    await resourceToggle.click();
-    await page.getByRole("button", { name: "Pin status bar" }).click();
-    await header.waitFor({ state: "hidden" });
+    await usageMenu.waitFor({ state: "hidden" });
     const wrongAccountReset = await page.request.post(url + "/api/usage/reset", {
       data: {
         provider: "codex",
@@ -626,7 +635,6 @@ if(command==="acp --login"){
     });
     assert.ok(!wrongAccountReset.ok());
     assert.match(await wrongAccountReset.text(), /active Codex account changed/);
-    const codexDetails = page.getByRole("menu").and(page.locator('[aria-label="Codex usage details"]'));
     const resetItem = codexDetails.getByRole("menuitem", { name: "Apply reset", exact: true });
     const openCodexUsage = async () => {
       await usageTrigger.click();
@@ -636,7 +644,7 @@ if(command==="acp --login"){
     const hoverDetails = page.locator('[data-slot="hover-card-content"][aria-label="Codex usage details"]');
     await page.waitForTimeout(350);
     assert.equal(await hoverDetails.count(), 0);
-    assert.equal(await usageTrigger.locator('[data-provider="codex"] .usage-footer-meter').count(), 2);
+    assert.equal(await usageTrigger.locator('[data-provider="codex"] .usage-footer-meter').count(), 1);
     await openCodexUsage();
     await resetItem.waitFor();
     assert.equal(await hoverDetails.count(), 0);
@@ -829,9 +837,10 @@ if(command==="acp --login"){
     await activityPage.route("**/api/agent/cli-updates", (route) => route.fulfill({ json: [] }));
     await activityPage.route("**/api/dashboard/list", (route) => route.fulfill({ json: agents }));
     await activityPage.goto(url + "/#screen=workspaces&ws=" + ws);
-    await activityPage.getByRole("button", { name: "Limits and resources" }).click();
+    await activityPage.getByLabel("Status bar", { exact: true }).waitFor();
     const activity = activityPage.getByRole("button", { name: "Agent Dashboard, 1 working · 1 needs you" });
-    await activity.getByText("1", { exact: true }).waitFor();
+    await activity.getByText("Working", { exact: true }).waitFor();
+    assert.equal(await activity.getByText("1", { exact: true }).count(), 2);
     await activity.click();
     await activityPage.waitForURL(/screen=dashboard/);
     assert.deepEqual(errors, []);
