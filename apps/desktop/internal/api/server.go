@@ -59,29 +59,31 @@ type API struct {
 }
 
 type Request struct {
-	ImportIntoCurrent bool               `json:"importIntoCurrent"`
-	Days              int                `json:"days"`
-	FileSearch        fileSearchOptions  `json:"fileSearch"`
-	Paths             []string           `json:"paths"`
-	ForceRemoval      bool               `json:"forceRemoval"`
-	WithChildren      bool               `json:"withChildren"`
-	SkipHook          bool               `json:"skipHook"`
-	SkipUntrusted     bool               `json:"skipUntrustedArchive"`
-	ArchiveHashes     []string           `json:"archiveHashes"`
-	TrustArchive      bool               `json:"trustArchive"`
-	Draft             bool               `json:"draft"`
-	Account           tracker.Account    `json:"account"`
-	Jira              json.RawMessage    `json:"jira"`
-	TrackerFields     map[string]any     `json:"trackerFields"`
-	Comment           store.DiffComment  `json:"comment"`
-	QuickCommand      store.QuickCommand `json:"quickCommand"`
-	ExpectedMtime     string             `json:"expectedMtime"`
-	Content           string             `json:"content"`
-	EntityID          string             `json:"entityId"`
-	Offset            int                `json:"offset"`
-	Dir               string             `json:"dir"`
-	Layout            json.RawMessage    `json:"layout"`
-	Name              string             `json:"name"`
+	ImportIntoCurrent bool                 `json:"importIntoCurrent"`
+	Days              int                  `json:"days"`
+	FileSearch        fileSearchOptions    `json:"fileSearch"`
+	Paths             []string             `json:"paths"`
+	ForceRemoval      bool                 `json:"forceRemoval"`
+	WithChildren      bool                 `json:"withChildren"`
+	SkipHook          bool                 `json:"skipHook"`
+	SkipUntrusted     bool                 `json:"skipUntrustedArchive"`
+	ArchiveHashes     []string             `json:"archiveHashes"`
+	TrustArchive      bool                 `json:"trustArchive"`
+	Draft             bool                 `json:"draft"`
+	Account           tracker.Account      `json:"account"`
+	Jira              json.RawMessage      `json:"jira"`
+	TrackerFields     map[string]any       `json:"trackerFields"`
+	Comment           store.DiffComment    `json:"comment"`
+	QuickCommand      store.QuickCommand   `json:"quickCommand"`
+	CommitTemplate    store.CommitTemplate `json:"commitTemplate"`
+	ExpectedMtime     string               `json:"expectedMtime"`
+	Content           string               `json:"content"`
+	EntityID          string               `json:"entityId"`
+	Offset            int                  `json:"offset"`
+	Dir               string               `json:"dir"`
+	Layout            json.RawMessage      `json:"layout"`
+	KnownTabIDs       []string             `json:"knownTabIds"`
+	Name              string               `json:"name"`
 	Source            struct {
 		Kind  string `json:"kind"`
 		Value string `json:"value"`
@@ -136,6 +138,7 @@ type Request struct {
 	ThreadID              string                 `json:"threadId"`
 	TurnID                string                 `json:"turnId"`
 	ItemID                string                 `json:"itemId"`
+	AfterItemID           string                 `json:"afterItemId"`
 	LatestTurnID          string                 `json:"latestTurnId"`
 	UndoToken             string                 `json:"undoToken"`
 	Patch                 json.RawMessage        `json:"patch"`
@@ -371,7 +374,9 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, err = terminalColors(req.Name, req.Text)
 	case "quick-commands/list", "quick-commands/save", "quick-commands/delete":
 		result, err = a.Harness.DB().QuickCommands(route, req.ProjectID, req.QuickCommand)
-	case "diff/prepare", "diff/comments", "diff/comment", "diff/files", "diff/section", "fs/read", "fs/link-target", "fs/read-linked", "fs/chat-image", "fs/write", "sessions/search", "sessions/rebuild", "sessions/agents", "sessions/scan", "sessions/original-workspace", "sessions/preview", "sessions/transcript", "sessions/import", "sessions/delete", "ports/list", "ports/open", "ports/stop", "fs/index", "fs/list", "fs/search", "fs/create", "fs/rename", "fs/duplicate", "fs/trash", "fs/reveal", "fs/open-default", "git/branches", "git/checkout", "git/pull", "git/fast-forward", "git/rebase", "git/sync", "git/amend", "git/operation/state", "git/operation/continue", "git/operation/abort", "git/graph", "git/history", "git/workspace-summary", "git/numstat-breakdown", "git/submodule-changes", "git/stage-all", "git/unstage-all", "git/force-with-lease", "git/conflict-deletion", "git/discard-selection", "git/discard-file", "git/agent-action", "git/cherry-pick", "git/revert":
+	case "commit-templates/list", "commit-templates/save", "commit-templates/delete":
+		result, err = a.Harness.DB().CommitTemplates(route, req.ProjectID, req.CommitTemplate)
+	case "diff/prepare", "diff/comments", "diff/comment", "diff/files", "diff/section", "fs/read", "fs/link-target", "fs/read-linked", "fs/chat-image", "fs/write", "sessions/search", "sessions/rebuild", "sessions/agents", "sessions/scan", "sessions/original-workspace", "sessions/preview", "sessions/transcript", "sessions/import", "sessions/delete", "ports/list", "ports/open", "ports/stop", "fs/index", "fs/line-counts", "fs/list", "fs/search", "fs/create", "fs/rename", "fs/duplicate", "fs/trash", "fs/reveal", "fs/open-default", "git/branches", "git/checkout", "git/pull", "git/fast-forward", "git/rebase", "git/sync", "git/amend", "git/operation/state", "git/operation/continue", "git/operation/abort", "git/graph", "git/history", "git/workspace-summary", "git/numstat-breakdown", "git/submodule-changes", "git/stage-all", "git/unstage-all", "git/force-with-lease", "git/conflict-deletion", "git/discard-selection", "git/discard-file", "git/agent-action", "git/cherry-pick", "git/revert":
 		result, err = a.sidebarRoute(r.Context(), route, req)
 	case "events/subscription":
 		client, ok := a.eventClients.Load(req.ID)
@@ -414,7 +419,14 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, err = a.Harness.removalRequest(r.Context(), route, req)
 	case "project/create", "project/import", "project/scan", "project/clone", "onboarding/login":
 		result, err = a.admission(r.Context(), route, req)
-	case "workspace/tabs/list", "workspace/layout/get", "workspace/layout/set", "projects/list", "projects/reorder", "project/add", "project/defaults", "project/update", "project/remove", "workspaces/list", "workspace/update", "workspace/set-parent", "workspace/detach-parent", "workspace/sleep", "workspace/wake", "workspace/agent-trust":
+	case "workspaces/refresh":
+		if a.Harness == nil || a.Harness.db == nil {
+			err = errors.New("Workspace store unavailable")
+			break
+		}
+		err = a.refreshCatalog(r.Context(), req.WorkspaceID)
+		result = err == nil
+	case "workspace/tabs/list", "workspace/layout/get", "workspace/layout/set", "projects/list", "projects/revision", "projects/reorder", "project/add", "project/locate", "project/defaults", "project/update", "project/remove", "workspaces/list", "workspace/update", "workspace/set-parent", "workspace/detach-parent", "workspace/sleep", "workspace/wake", "workspace/agent-trust":
 		result, err = a.workspaceRoute(route, req)
 	case "project/icon-source", "project/refresh-icon":
 		result, err = a.projectIconRoute(r.Context(), route, req)
@@ -427,7 +439,12 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "chat/attachment/path":
 		result, err = chatAttachmentFromPath(req.Path, req.InlineImages)
 	case "project/open", "project/init":
-		result, err = openProjectFolder(req.Repo, route == "project/init")
+		var project projectFolder
+		project, err = openProjectFolder(req.Repo, route == "project/init")
+		if err == nil && !project.NeedsGit && req.Action == "remember" && a.Store != nil {
+			err = a.Store.Remember(project.Repo)
+		}
+		result = project
 	case "git/state", "git/preview", "git/index", "git/index/undo", "git/commit", "git/push", "git/track", "git/fetch", "git/remote", "git/edit-preview", "git/edit", "git/discard", "git/discard/undo":
 		result, err = a.handleGit(r.Context(), strings.TrimPrefix(route, "git/"), req)
 	case "system/open-in":
@@ -496,7 +513,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		result = true
 	case "agent/providers", "agent/update", "agent/browser-sign-in", "agent/configure", "agent/check-provider", "agent/models", "agent/cli-updates", "agent/cli-update", "agent/runtime-status", "agent/runtime-install", "agent/runtime-cancel", "agent/runtime-remove",
-		"threads/list", "thread/attention", "thread/read", "thread/get", "chat/read", "chat/page", "chat/find", "chat/create", "thread/send", "thread/continue", "thread/interrupt", "thread/stop-task", "thread/cancel-auto-continue",
+		"threads/list", "thread/attention", "thread/read", "thread/get", "chat/read", "chat/earlier", "chat/page", "chat/find", "chat/create", "thread/send", "thread/continue", "thread/interrupt", "thread/stop-task", "thread/cancel-auto-continue",
 		"thread/compact", "thread/handoff", "thread/rewind", "thread/fork", "thread/rename", "thread/archive", "thread/restore", "thread/delete", "thread/finish/preview", "thread/finish",
 		"approval/respond", "approval/cancel", "queue/remove", "queue/update", "queue/steer", "queue/resume", "queue/clear", "queue/send-all", "queue/retry", "turn/undo":
 		if a.Harness == nil {
@@ -562,8 +579,14 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			result = err == nil
 		case "chat/read":
 			result, err = a.Harness.db.ReadChat(req.ID, true)
+		case "chat/earlier":
+			result, err = a.Harness.db.EarlierChat(req.ID, store.ChatCursor{Before: req.ItemID, After: req.AfterItemID, Target: req.EntityID, Forward: req.Action == "forward"})
 		case "chat/page":
-			result, err = a.Harness.db.ChatPage(req.ID, req.Offset)
+			if req.ItemID != "" {
+				result, err = a.Harness.db.ChatPageFrom(req.ID, req.ItemID)
+			} else {
+				result, err = a.Harness.db.ChatPage(req.ID, req.Offset)
+			}
 		case "chat/find":
 			if req.IncludeCounts {
 				result, err = a.Harness.db.ChatMatchCounts(r.Context(), req.ID, req.Search)
@@ -706,7 +729,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result = p
 	case "status":
 		var s Snapshot
-		result, err = a.readReview("status", req.Query)
+		result, err = a.readReviewContext(r.Context(), "status", req.Query)
 		if err == nil {
 			s = result.(Snapshot)
 		}
@@ -717,7 +740,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "history":
 		result, err = RepositoryHistory(req.Repo)
 	case "diff":
-		result, err = a.readReview("diff", req.Query)
+		result, err = a.readReviewContext(r.Context(), "diff", req.Query)
 	case "load":
 		result, err = a.Store.Load(req.Query)
 	case "save":
@@ -749,7 +772,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		code := http.StatusBadRequest
 		body := map[string]string{"error": err.Error()}
-		if errors.Is(err, errEditorConflict) {
+		if errors.Is(err, errEditorConflict) || errors.Is(err, store.ErrLayoutChanged) {
 			code = http.StatusConflict
 		}
 		if errCode := errorCode(err); errCode != "" {

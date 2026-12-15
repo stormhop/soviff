@@ -16,7 +16,7 @@ import { UsageMeter } from "../../../widgets/status-bar/UsageMeter";
 import {
   availableWindows,
   quotaPercent,
-  quotaPeriod,
+  quotaPeriodLabel,
 } from "../../../widgets/status-bar/usage-format";
 
 export function ProviderSummary({ provider }: { provider: Provider }) {
@@ -85,7 +85,7 @@ export function ProviderSummary({ provider }: { provider: Provider }) {
           />
           {quotaPercent(quota, remaining)}
           {remaining ? msg("% remaining") : msg("% used")} ·{" "}
-          {msg(quotaPeriod(quota, true))}
+          {quotaPeriodLabel(quota, true)}
         </span>
       )}
       <span className="flex min-w-20 items-center gap-2 text-xs">

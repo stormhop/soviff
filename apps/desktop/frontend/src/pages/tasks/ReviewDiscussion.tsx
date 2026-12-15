@@ -16,6 +16,7 @@ import { Button } from "../../shared/ui/button";
 import { formatRelativeDate } from "./jira/helpers";
 import { TaskIconButton, TaskMarkdown } from "./TaskMarkdown";
 import type { ReviewRequest } from "./ReviewInbox";
+import { formatHostedError } from "./hosted-error";
 
 type Message = { author: string; body: string; createdAt?: string };
 export type Thread = {
@@ -105,7 +106,7 @@ export function ReviewDiscussion({
         client.invalidateQueries({ queryKey: ["hosted-reviews"] }),
       ]);
     } catch (e) {
-      fail(String(e));
+      fail(formatHostedError(request.provider, e));
     } finally {
       wait(false);
     }

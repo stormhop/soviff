@@ -4,15 +4,61 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"slices"
 	"strings"
 
+	"github.com/stormhop/soviff/apps/desktop/internal/chatmarkdown"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 )
+
+func (s *Store) HandoffMessages(id string) ([]model.Item, error) {
+	rows, err := s.db.Query(`SELECT id,turn_id,kind,status,payload_json,0 FROM items WHERE rowid IN(
+        (SELECT rowid FROM items WHERE thread_id=? AND kind='user_message' AND length(trim(json_extract(payload_json,'$.text'),char(9,10,13,32)))>0 ORDER BY seq_order,rowid LIMIT 1),
+        (SELECT rowid FROM items WHERE thread_id=? AND kind='assistant_message' AND length(trim(json_extract(payload_json,'$.text'),char(9,10,13,32)))>0 ORDER BY seq_order DESC,rowid DESC LIMIT 1)
+    ) ORDER BY seq_order,rowid`, id, id)
+	if err != nil {
+		return nil, err
+	}
+	return readChatItems(rows)
+}
+
+func (s *Store) ThreadMetadata(id string) (model.Thread, error) {
+	var t model.Thread
+	err := s.db.QueryRow(`SELECT id,workspace_id,repo,worktree,remote_id,title,provider,COALESCE((SELECT path FROM workspaces WHERE id=threads.workspace_id),'') FROM threads WHERE id=?`, id).Scan(&t.ID, &t.WorkspaceID, &t.Repo, &t.Worktree, &t.RemoteID, &t.Title, &t.Provider, &t.WorkspacePath)
+	return t, err
+}
+
+func (s *Store) RetryCandidates() ([]model.ThreadSnapshot, error) {
+	rows, err := s.db.Query(`SELECT t.id,t.repo,t.meta_json,r.id,r.started_at,i.id,i.payload_json
+        FROM threads t JOIN turns r ON r.id=(SELECT id FROM turns WHERE thread_id=t.id ORDER BY turn_index DESC,rowid DESC LIMIT 1)
+        JOIN items i ON i.id=(SELECT id FROM items WHERE turn_id=r.id AND kind='error' ORDER BY seq_order DESC,rowid DESC LIMIT 1)
+        WHERE t.status='failed' AND t.archived=0 AND NOT EXISTS(SELECT 1 FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE w.id=t.workspace_id AND p.hidden_at IS NOT NULL)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []model.ThreadSnapshot
+	for rows.Next() {
+		var t model.Thread
+		var turn model.Turn
+		var item model.Item
+		var started, meta, payload string
+		if err := rows.Scan(&t.ID, &t.Repo, &meta, &turn.ID, &started, &item.ID, &payload); err != nil {
+			return nil, err
+		}
+		applyThreadMeta(&t, meta)
+		t.Status = model.ThreadFailed
+		turn.StartedAt = parseTime(started)
+		item.TurnID = turn.ID
+		item.Kind = model.ItemError
+		item.Payload = json.RawMessage(payload)
+		result = append(result, model.ThreadSnapshot{Thread: t, Turns: []model.Turn{turn}, Items: []model.Item{item}})
+	}
+	return result, rows.Err()
+}
 
 func readChatItems(rows *sql.Rows) ([]model.Item, error) {
 	defer rows.Close()
@@ -27,6 +73,97 @@ func readChatItems(rows *sql.Rows) ([]model.Item, error) {
 		items = append(items, it)
 	}
 	return items, rows.Err()
+}
+
+const historyWindowSize = 800
+
+type ChatCursor struct {
+	Before  string
+	After   string
+	Target  string
+	Forward bool
+}
+
+func chatWindow(tx *sql.Tx, id string, c ChatCursor) ([]model.Item, string, string, error) {
+	args := []any{id}
+	where := ""
+	full := 200
+	if c.Before != "" {
+		where = " AND (seq_order,rowid)<(SELECT seq_order,rowid FROM items WHERE thread_id=? AND id=?)"
+		args = append(args, id, c.Before)
+		full = 0
+	}
+	if c.Target != "" {
+		err := tx.QueryRow(`SELECT id FROM items WHERE thread_id=? AND
+           (seq_order,rowid)<=(SELECT seq_order,rowid FROM items WHERE thread_id=? AND id=?)
+           ORDER BY seq_order DESC,rowid DESC LIMIT 1 OFFSET ?`, id, id, c.Target, historyWindowSize/2).Scan(&c.After)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, "", "", err
+		}
+		c.Forward = true
+	}
+	if c.After != "" {
+		where += " AND (seq_order,rowid)>(SELECT seq_order,rowid FROM items WHERE thread_id=? AND id=?)"
+		args = append(args, id, c.After)
+	}
+	order := "seq_order DESC,rowid DESC"
+	if c.Forward {
+		order = "seq_order,rowid"
+	}
+	args = append(args, historyWindowSize+1, full, full)
+	rows, err := tx.Query(`WITH page AS (
+      SELECT rowid AS r,seq_order,id,turn_id,kind,status,payload_json
+      FROM items WHERE thread_id=?`+where+` ORDER BY `+order+` LIMIT ?
+    ), ranked AS (
+      SELECT *,row_number() OVER (ORDER BY seq_order DESC,r DESC) AS position FROM page
+    )
+    SELECT id,turn_id,kind,status,
+      CASE WHEN position<=? OR status='in_progress' THEN payload_json ELSE json_object('text',substr(json_extract(payload_json,'$.text'),1,192)) END,
+      position>? AND status!='in_progress' FROM ranked ORDER BY seq_order,r`, args...)
+	if err != nil {
+		return nil, "", "", err
+	}
+	items, err := readChatItems(rows)
+	if err != nil {
+		return nil, "", "", err
+	}
+	if c.Before != "" && len(items) == 0 {
+		return nil, "", "", ErrNotFound
+	}
+	if c.Target != "" && !slices.ContainsFunc(items, func(it model.Item) bool { return it.ID == c.Target }) {
+		return nil, "", "", ErrNotFound
+	}
+	var before, after string
+	if len(items) > historyWindowSize {
+		if c.Forward {
+			items = items[:historyWindowSize]
+			after = items[len(items)-1].ID
+		} else {
+			items = items[1:]
+			before = items[0].ID
+		}
+	}
+	if c.Forward && c.After != "" {
+		before = items[0].ID
+	}
+	return items, before, after, nil
+}
+
+func (s *Store) EarlierChat(id string, cursor ChatCursor) (model.ThreadSnapshot, error) {
+	if cursor.Before == "" {
+		return model.ThreadSnapshot{}, ErrNotFound
+	}
+	return s.readChat(id, chatReadPreview, cursor)
+}
+
+func (s *Store) ChatPageFrom(thread, first string) ([]model.Item, error) {
+	rows, err := s.db.Query(`SELECT id,turn_id,kind,status,payload_json,0 FROM items WHERE thread_id=?
+        AND (seq_order,rowid)>=(SELECT seq_order,rowid FROM items WHERE thread_id=? AND id=?)
+        ORDER BY seq_order,rowid LIMIT 200`, thread, thread, first)
+	if err != nil {
+		return nil, err
+	}
+	return readChatItems(rows)
 }
 
 func (s *Store) ChatPage(thread string, offset int) ([]model.Item, error) {
@@ -63,7 +200,12 @@ func (s *Store) ChatMatchCounts(ctx context.Context, thread, query string) ([]Ch
 	if needle == "" {
 		return matches, nil
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT i.id,i.kind,i.payload_json FROM items i JOIN turns t ON t.id=i.turn_id WHERE i.thread_id=? AND t.status!='reverted' ORDER BY i.seq_order,i.rowid`, thread)
+	rows, err := s.db.QueryContext(ctx, `SELECT i.id,i.kind,
+        CASE WHEN i.kind IN ('assistant_message','reasoning')
+          THEN coalesce(nullif(json_extract(i.payload_json,'$.text'),''),json_extract(i.payload_json,'$.summary'),'')
+          ELSE i.payload_json END
+        FROM items i JOIN turns t ON t.id=i.turn_id
+        WHERE i.thread_id=? AND t.status!='reverted' ORDER BY i.seq_order,i.rowid`, thread)
 	if err != nil {
 		return nil, err
 	}
@@ -85,14 +227,12 @@ func (s *Store) ChatMatchCounts(ctx context.Context, thread, query string) ([]Ch
 	return matches, rows.Err()
 }
 
-var chatMarkdown = goldmark.New(goldmark.WithExtensions(extension.GFM))
-
 func chatMarkdownText(markdown string) string {
-	if !strings.ContainsAny(markdown, "*_`~[]<>&\\#\n") {
+	if !strings.ContainsAny(markdown, "{*_`~[]<>&\\#\n") {
 		return markdown
 	}
 	source := []byte(markdown)
-	root := chatMarkdown.Parser().Parse(text.NewReader(source))
+	root := chatmarkdown.Parse(source)
 	var result strings.Builder
 	_ = ast.Walk(root, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -177,14 +317,7 @@ func chatSearchFields(kind model.ItemKind, data []byte) []string {
 		}
 		return fields
 	case model.ItemAssistantMessage, model.ItemReasoning:
-		var p model.ReasoningPayload
-		if json.Unmarshal(data, &p) != nil {
-			return nil
-		}
-		if p.Text == "" {
-			p.Text = p.Summary
-		}
-		return []string{chatMarkdownText(p.Text)}
+		return []string{chatMarkdownText(string(data))}
 	case model.ItemCommand:
 		var p model.CommandPayload
 		if json.Unmarshal(data, &p) != nil {

@@ -1,10 +1,24 @@
 import { msg } from "../i18n/use-translate";
+let page = new AbortController();
+if (typeof window !== "undefined") {
+  const suspend = () => page.abort();
+  window.addEventListener("beforeunload", suspend);
+  window.addEventListener("pagehide", suspend);
+  window.addEventListener("pageshow", () => {
+    if (page.signal.aborted) page = new AbortController();
+  });
+}
+
 export async function api<T>(
   method: string,
   body: object = {},
   signal?: AbortSignal,
   keepalive = false,
 ): Promise<T> {
+  if (!keepalive && typeof window !== "undefined") {
+    page.signal.throwIfAborted();
+    if (signal) signal = AbortSignal.any([page.signal, signal]);
+  }
   const response = await fetch(`/api/${method}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

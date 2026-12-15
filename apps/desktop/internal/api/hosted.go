@@ -57,7 +57,8 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 		return nil, loadErr
 	}
 	if strings.HasPrefix(route, "hosted/inbox") {
-		return a.inbox(ctx, accounts, route, r)
+		result, err := a.inbox(ctx, accounts, route, r)
+		return result, hostedTaskError(err)
 	}
 	if route == "hosted/gitlab-status" {
 		if accounts.current("GitLab").ID != "" {

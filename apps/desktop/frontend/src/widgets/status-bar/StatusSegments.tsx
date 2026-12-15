@@ -130,11 +130,23 @@ function Counts() {
   const label = msg("{{v0}} working · {{v1}} needs you", { v0: working, v1: needsYou });
   const badge = (
     <>
-      {needsYou ? <CircleAlert className="size-3 text-status-warning-text" /> : <Activity className="size-3" />}
-      <span className="text-2xs tabular-nums text-foreground">{needsYou || working}</span>
+      {working > 0 && (
+        <span className="inline-flex items-center gap-1">
+          <Activity className="size-3" />
+          <span className="status-agent-label">{msg("Working")}</span>
+          <span>{working}</span>
+        </span>
+      )}
+      {needsYou > 0 && (
+        <span className="inline-flex items-center gap-1 text-status-warning-text">
+          <CircleAlert className="size-3" />
+          <span className="status-agent-label">{msg("Needs you")}</span>
+          <span>{needsYou}</span>
+        </span>
+      )}
     </>
   );
-  const badgeClass = "inline-flex h-[18px] items-center gap-1 rounded-full bg-foreground/[0.06] px-1.5 text-muted-foreground";
+  const badgeClass = "inline-flex h-5 items-center gap-3 rounded px-1 text-2xs tabular-nums text-muted-foreground";
   const command = commandRegistry.get("toggle-agent-dashboard");
   return (
     <Tooltip>

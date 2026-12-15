@@ -1,5 +1,5 @@
 import { useRef, type Dispatch, type SetStateAction } from "react";
-import { PanelLeft, Search, SlidersHorizontal } from "lucide-react";
+import { PanelLeft, Search, ListFilter } from "lucide-react";
 import type { Project } from "../../../entities/workspace/model/generated-workspace";
 import { msg } from "../../../shared/i18n/use-translate";
 import { Hint } from "../../../shared/ui/Hint";
@@ -66,7 +66,7 @@ export function WorkspaceFilters({
       <Hint label={label}>
         <DropdownMenuTrigger asChild>
           <button type="button" className="ws-filter" aria-label={label} data-filtered={filtered || undefined}>
-            <SlidersHorizontal size={14} />
+            <ListFilter size={14} />
           </button>
         </DropdownMenuTrigger>
       </Hint>

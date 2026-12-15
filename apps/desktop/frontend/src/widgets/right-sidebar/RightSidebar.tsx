@@ -65,11 +65,11 @@ export function RightSidebar({
   const gitWorkspace = !!workspace && workspace.kind !== "folder";
   const creating = workspace?.setupState === "creating" && !workspace.head;
   const creationError = workspace?.setupState === "failed" && !workspace.head ? workspace.setupError : "";
-  const gitState = useGitStateQuery(repo, gitWorkspace && !creating && !creationError);
+  const gitState = useGitStateQuery(repo, gitWorkspace && !workspace.pathUnavailable && !creating && !creationError);
   const visible = gitWorkspace ? order : order.filter((p) => p === "Explorer");
   const panel = gitWorkspace ? (combined ? "Split" : lastSingle) : "Explorer";
   const split = panel === "Split";
-  const connection = useHostedConnection(ws);
+  const connection = useHostedConnection(workspace?.pathUnavailable ? "" : ws);
   const [reveal, setReveal] = useState<{ path: string }>();
   function choose(p: Layout) {
     useWorkspaceStore.getState().setWorkspaceBoardOpen(false);
@@ -210,6 +210,8 @@ export function RightSidebar({
       <div className="rs-panels" inert={workspaceBoardOpen || undefined}>
         {!ws ? (
           <p>{msg("Select a workspace to view ")}{panelTitle(panel).toLowerCase()}.</p>
+        ) : workspace?.pathUnavailable ? (
+          <p role="status">{msg("Folder unavailable")}</p>
         ) : creating ? (
           <p role="status">{msg("Creating workspace…")}</p>
         ) : creationError ? (

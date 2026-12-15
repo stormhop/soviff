@@ -1,10 +1,12 @@
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
 import { memo, type KeyboardEvent } from "react";
-import { BellOff, GitBranch, Moon, Pin, X } from "lucide-react";
+import { BellOff, Moon, Pin, X } from "lucide-react";
 import { Hint } from "../../../shared/ui/Hint";
 import { useReviewCardRef } from "../../../pages/tasks/visible";
-import { chatDisplayTitle } from "../../../entities/provider/model/types";
+import { modelControls, useProviderModelsQuery } from "../../../shared/api/query-client";
+import { useSessionDraftRoute } from "../../../entities/session/model/threads-store";
+import { chatDisplayTitle, isAntigravity, type Provider } from "../../../entities/provider/model/types";
 import type { Thread } from "../../../entities/session/model/types";
 import { AgentStateDot, agentState } from "../../../shared/ui/agent-state-dot";
 import { AgentIcon, SessionAgentIcon } from "../../../shared/ui/agent-icon";
@@ -20,10 +22,34 @@ function shortModel(model: string) {
   );
 }
 
+function ChatModel({ thread, profile }: { thread: Thread; profile?: Provider }) {
+  const route = useSessionDraftRoute(thread.repo, thread.id);
+  const draftModel = route?.provider === (thread.provider || profile?.id) ? route?.model : undefined;
+  const antigravity = profile && isAntigravity(profile);
+  const { data: catalog } = useProviderModelsQuery(
+    profile ?? null,
+    false,
+    thread.workspacePath || thread.worktree || thread.repo,
+    antigravity ? thread.id : undefined,
+  );
+  const { model } = modelControls(profile, catalog, draftModel ?? thread.model);
+  const fullName = catalog?.modelOptions?.[model]?.displayName || model;
+  const label = shortModel(antigravity ? fullName : model);
+  return (
+    <span className="ws-chat-model">
+      {label && (
+        <Hint label={fullName}>
+          <span className="truncate" aria-label={fullName}>{label}</span>
+        </Hint>
+      )}
+    </span>
+  );
+}
+
 export const ChatRow = memo(function ChatRow({
   thread,
   provider,
-  agentName,
+  profile,
   age,
   cacheMinutes,
   current,
@@ -39,7 +65,7 @@ export const ChatRow = memo(function ChatRow({
 }: {
   thread: Thread;
   provider: string;
-  agentName?: string;
+  profile?: Provider;
   age: string;
   cacheMinutes: number;
   current: boolean;
@@ -56,13 +82,13 @@ export const ChatRow = memo(function ChatRow({
   useLanguage();
   const observe = useReviewCardRef(compact && !sleeping ? thread.workspaceId : undefined);
   const title = chatDisplayTitle(thread.title);
-  const agent = agentName?.toLowerCase().includes("antigravity") ? "antigravity" : provider;
+  const agent = profile?.name.toLowerCase().includes("antigravity") ? "antigravity" : provider;
   const state = permissionVisible && thread.status === "waiting_approval" ? "idle" : sidebarState(thread.status, thread.unread);
   const cacheLabel = cacheMinutes > 0 ? cacheMinutes + msg(" minutes of prompt cache remaining") : "";
   const status = state !== "idle" && <SidebarStatus state={state} />;
   const cache = cacheLabel && <span className="ws-chat-cache" aria-label={cacheLabel}>{cacheMinutes}{msg("m cache")}</span>;
   const close = () => void closeSidebarChat(thread).catch(reportError);
-  const details = [agentName || provider, shortModel(thread.model), branch, worker && msg("worker"), cacheLabel, age]
+  const details = [profile?.name || provider, shortModel(thread.model), branch, worker && msg("worker"), cacheLabel, age]
     .filter(Boolean).join(" · ");
   return (
     <div ref={observe} className="ws-chat-row" data-compact={compact || undefined} data-current={current || undefined}>
@@ -101,13 +127,18 @@ export const ChatRow = memo(function ChatRow({
           )}
           {worker && <small>{msg("worker")}</small>}
           {!compact && <span className="max-w-1/3 truncate font-mono text-2xs">{shortModel(thread.model)}</span>}
-          {compact ? cache : (
+          {compact ? (
+            <>
+              {cache}
+              <ChatModel thread={thread} profile={profile} />
+              <time className="ws-chat-age" dateTime={thread.updatedAt}>{age}</time>
+            </>
+          ) : (
             <span className="ws-chat-trailing">
               {state === "unread" ? status : cache || <time dateTime={thread.updatedAt}>{age}</time>}
             </span>
           )}
         </span>
-        {branch && <span className="ws-chat-branch"><GitBranch size={10} /><span className="truncate">{branch}</span></span>}
       </button>
       <Hint label={msg("Close session")}>
         <button type="button" className="ws-chat-close" aria-label={msg("Close session {{title}}", { title })}

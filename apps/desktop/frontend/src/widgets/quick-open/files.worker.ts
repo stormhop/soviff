@@ -32,7 +32,7 @@ function publish() {
     matches.length === 100
       ? []
       : searchFiles(ignored, query, recent).slice(0, 100 - matches.length);
-  self.postMessage({ id, query, matches, ignored: rest, error });
+  self.postMessage({ id, query, matches, ignored: rest, error, truncated: paths.length >= 200000 || ignored.length >= 50000 });
 }
 async function refresh() {
   if (busy || !pending.size) return;

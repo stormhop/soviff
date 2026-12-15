@@ -1,4 +1,6 @@
 import type { CommandDefinition } from "./types";
+import { reopenFromWelcome, workspaceToReopen } from "../../widgets/tab-group/tab-navigation";
+
 const bindings: [string, string, string[]][] = [
   ["create", "New tab", ["mod", "T"]],
   ["close", "Close tab", ["mod", "W"]],
@@ -25,10 +27,12 @@ export const tabCommands: CommandDefinition[] = bindings.map(
     shortcut,
     group: "View",
     enabled: (ctx) =>
-      ctx.screen === "workspaces" &&
       !ctx.dialogOpen &&
-      Boolean(document.querySelector("[data-workspace-layout]")),
-    run: () => {
+      (ctx.screen === "welcome"
+        ? action === "reopen" && Boolean(workspaceToReopen())
+        : ctx.screen === "workspaces" && Boolean(document.querySelector("[data-workspace-layout]"))),
+    run: (ctx) => {
+      if (ctx.screen === "welcome") return reopenFromWelcome();
       window.dispatchEvent(
         new CustomEvent("workspace-tab-command", { detail: action }),
       );

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -13,6 +15,24 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 )
+
+func hostedTaskError(err error) error {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return err
+	}
+	var syntax *json.SyntaxError
+	if errors.As(err, &syntax) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return withErrorCode("hosted_invalid_response", errors.New("The service returned an invalid response."))
+	}
+	var network net.Error
+	if errors.As(err, &network) || errors.Is(err, io.EOF) {
+		if network != nil && network.Timeout() {
+			return withErrorCode("hosted_timeout", errors.New("The service did not respond in time."))
+		}
+		return withErrorCode("hosted_unreachable", errors.New("Could not connect to the service."))
+	}
+	return err
+}
 
 func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Request) (any, error) {
 	if r.Provider != "GitHub" && r.Provider != "GitLab" {

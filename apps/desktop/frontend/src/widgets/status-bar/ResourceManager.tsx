@@ -1,3 +1,4 @@
+import { useBackgroundChecks } from "../../shared/api/use-background-checks";
 import { ResourcesIcon, TerminalIcon } from "./StatusIcons";
 import { msg } from "../../shared/i18n/use-translate";
 import { useEffect, useRef, useState } from "react";
@@ -210,7 +211,9 @@ export function ResourceManager() {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [error, setError] = useState("");
   const workspaces = useWorkspacesStore((store) => store.byId);
+  const active = useBackgroundChecks();
   const resources = useQuery({
+    enabled: visible && (active || open),
     queryKey: ["resources"],
     queryFn: ({ signal }) => api<Snapshot>("resources/read", {}, signal),
     refetchInterval: (query) =>
@@ -376,6 +379,7 @@ export function ResourceManager() {
               aria-label={msg("Resource Manager")}
             >
               <ResourcesIcon />
+              {snapshot && <span className="status-resource-values">{cpu(snapshot.cpu)} · {memory(snapshot.rss)}</span>}
               <TerminalIcon />
               <span className="text-2xs tabular-nums">{terminalCount}</span>
               {resources.error && (

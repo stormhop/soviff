@@ -1,8 +1,9 @@
 import { useState } from "react";
 import {
-  Check, ChevronDown, ChevronRight, Ellipsis, Folder, GitBranch, GitBranchPlus,
-  MessageSquarePlus, Pencil, Settings, SquareTerminal,
+  Check, ChevronDown, ChevronRight, Ellipsis, Folder, GitBranch, GitBranchPlus, House,
+  MessageSquarePlus, Moon, Pencil, Settings, SquareTerminal, Sun,
 } from "lucide-react";
+import { resolveLightTheme, useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
@@ -19,8 +20,7 @@ import { Hint } from "../../../shared/ui/Hint";
 import { EditWorkspaceDetails } from "../../sidebar/ui/EditWorkspaceDetails";
 import { projectWorkspaces, recentWorkspace, WorkspaceChoices } from "../../sidebar/ui/WorkspaceChoices";
 import { openWorkspace } from "../../sidebar/ui/WorkspaceMenu";
-import { DockToggle } from "./ShellChrome";
-import { WorkspaceUsage } from "../../status-bar/WorkspaceUsage";
+import { DockToggle, StatusBarRestore } from "./ShellChrome";
 
 function ProjectPicker({ project }: { project: Project }) {
   const [open, setOpen] = useState(false);
@@ -69,14 +69,34 @@ function ProjectPicker({ project }: { project: Project }) {
   );
 }
 
+function HomeTools({ workspace }: { workspace: Workspace }) {
+  const light = useSettingsStore(s => resolveLightTheme(s.settings.themeMode, s.systemLight));
+  const label = light ? msg("Switch to dark theme") : msg("Switch to light theme");
+  const dockOpen = useWorkspaceStore(s => s.dockOpen);
+  const { data } = useGitStateQuery(workspace.path, !dockOpen && workspace.kind !== "folder" && !!workspace.head);
+  const count = !dockOpen && data ? new Set([...(data.staged ?? []), ...(data.unstaged ?? [])].map(file => file.path)).size : 0;
+  return <>
+    {count > 0 && (
+      <button type="button" className="home-changes" onClick={() => useWorkspaceStore.getState().setDockOpen(true)}>
+        <GitBranch size={13} />{msg("{{count}} files", { count, defaultValue_one: "{{count}} file" })}
+      </button>
+    )}
+    <Hint label={label}>
+      <button type="button" aria-label={label} onClick={() => useSettingsStore.getState().toggleTheme()}>
+        {light ? <Moon size={15} /> : <Sun size={15} />}
+      </button>
+    </Hint>
+  </>;
+}
+
 export function WorkspaceHeader({ workspace }: { workspace?: Workspace }) {
   const [editing, setEditing] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const project = useProjectsStore(s => workspace && s.byId[workspace.projectId]);
   const active = useRouterStore(s => s.route.screen === "workspaces");
-  const boardOpen = useWorkspaceStore(s => s.workspaceBoardOpen);
+  const home = useRouterStore(s => s.route.screen === "welcome");
   const loaded = useWorkspaceStore(s => !s.initializing);
-  const showWorkspace = active && !boardOpen && loaded && !!project && !!workspace;
+  const showWorkspace = active && loaded && !!project && !!workspace;
   const git = useGitStateQuery(workspace?.path ?? "", showWorkspace && workspace.kind !== "folder" && !!workspace.head);
   const branch = git.data?.branch || workspace?.branch;
   const ids = useWorkspacesStore(s => workspace && s.idsByProject[workspace.projectId]);
@@ -87,8 +107,14 @@ export function WorkspaceHeader({ workspace }: { workspace?: Workspace }) {
   return (
     <>
       <div className="workspace-header justify-end">
+        {home && workspace && <span className="mr-auto flex items-center gap-2 px-2 text-ui font-medium"><House size={14} />{msg("Home")}</span>}
         {showWorkspace && (
           <div className="workspace-path">
+            <Hint label={msg("Home")}>
+              <button type="button" aria-label={msg("Home")} onClick={() => navigate({ screen: "welcome", homeWorkspaceId: workspace.id })}>
+                <House size={15} />
+              </button>
+            </Hint>
             <ProjectPicker project={project} />
             {(project.kind === "git" || (ids?.length ?? 0) > 1) && <>
               <ChevronRight className="workspace-path-divider" size={12} />
@@ -115,7 +141,8 @@ export function WorkspaceHeader({ workspace }: { workspace?: Workspace }) {
             </>}
           </div>
         )}
-        <WorkspaceUsage />
+        <StatusBarRestore />
+        {home && workspace && <HomeTools workspace={workspace} />}
         {showWorkspace && (
           <DropdownMenu modal={false}>
             <Hint label={msg("Workspace actions")}>
@@ -142,7 +169,7 @@ export function WorkspaceHeader({ workspace }: { workspace?: Workspace }) {
         )}
         {showWorkspace && editing && <EditWorkspaceDetails key={workspace.id} workspace={workspace} close={() => setEditing(false)} />}
       </div>
-      {showWorkspace && <DockToggle />}
+      {(showWorkspace || (home && workspace)) && <DockToggle />}
     </>
   );
 }

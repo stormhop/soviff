@@ -81,9 +81,10 @@ async function smoke() {
     assert.equal(workspace.comment, "Details persisted from the dialog");
     assert.equal(workspace.workspaceStatus, "in-review");
     assert.deepEqual(workspace.linkedItems.map((item) => item.identifier), ["ATL-42"]);
-    const session = page.locator('.ws-session [data-sidebar-chat="search"]');
+    const sessionRow = page.locator('.ws-session:has([data-sidebar-chat="search"])');
+    const session = sessionRow.locator('[data-sidebar-chat="search"]');
     await session.getByText("🚀", { exact: true }).waitFor();
-    assert.equal(await session.locator(".ws-chat-branch").innerText(), "pagination");
+    assert.equal(await page.locator('[data-workspace-card="pagination"] .ws-chat-branch').innerText(), "pagination");
     await open();
     assert.equal(await name.inputValue(), "Pagination details");
     assert.equal(await emojiButton.textContent(), "🚀");

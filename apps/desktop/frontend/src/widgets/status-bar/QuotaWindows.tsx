@@ -1,13 +1,15 @@
+import { getPinnedQuotaWindow, pinQuotaWindow, useQuotaWindowPins } from "./quota-window-pins";
 import { Pin } from "lucide-react";
 import { UsageMeter } from "./UsageMeter";
 import type { UsageWindow } from "../../shared/api/provider-usage";
-import { msg, t } from "../../shared/i18n/use-translate";
+import { msg } from "../../shared/i18n/use-translate";
 import { Hint } from "../../shared/ui/Hint";
 import {
   quotaGroups,
   quotaPace,
   quotaPercent,
-  quotaPeriod,
+  quotaPeriodLabel,
+  localizeQuotaLabel,
   resetTime,
 } from "./usage-format";
 
@@ -18,7 +20,6 @@ export function QuotaWindows({
   now,
   updatedAt,
   message,
-  header,
 }: {
   id: string;
   windows: UsageWindow[];
@@ -26,8 +27,9 @@ export function QuotaWindows({
   now: number;
   updatedAt?: number;
   message: string;
-  header?: { choice?: UsageWindow; pin: (w?: UsageWindow) => void };
 }) {
+  const pin = useQuotaWindowPins((s) => s[id]);
+  const choice = getPinnedQuotaWindow(windows, pin);
   if (!windows.length)
     return <div className="text-muted-foreground">{message}</div>;
   const groups =
@@ -36,13 +38,12 @@ export function QuotaWindows({
       : [{ group: "", label: "", windows }];
   return groups.flatMap(({ group, label, windows: buckets }) =>
     buckets.map((w, index) => {
-      const period = quotaPeriod(w);
-      const translated = t("Quota " + period, period);
+      const translated = quotaPeriodLabel(w);
       const title = label
         ? [label, translated].filter(Boolean).join(" · ")
-        : w.label || translated || msg("Usage");
+        : localizeQuotaLabel(w.label || translated || msg("Usage"));
       const value = quotaPercent(w, remaining);
-      const pace = header ? null : quotaPace(w, updatedAt, now);
+      const pace = quotaPace(w, updatedAt, now);
       const reset = resetTime(w.resetsAt, now, true);
       const resetLabel =
         reset &&
@@ -52,20 +53,20 @@ export function QuotaWindows({
           ? resetTime(pace.exhaustion / 1000, now, true)
           : "";
       const ahead = pace && w.usedPercent > pace.elapsed;
-      const pinned = header?.choice === w;
+      const pinned = choice === w;
       const pinLabel = pinned
         ? msg("Show the lowest remaining limit")
-        : msg("Pin {{limit}} in the header", { limit: title });
+        : msg("Pin {{limit}} in the status bar", { limit: title });
       return (
-        <div className="quota-window" data-compact={header ? true : undefined} key={group + ":" + index}>
-          {header && (windows.length > 1 || pinned) ? (
+        <div className="quota-window" key={group + ":" + index}>
+          {(windows.length > 1 || pinned) && (!w.resetsAt || w.resetsAt * 1000 > now) ? (
             <Hint label={pinLabel}>
               <button
                 type="button"
                 className="quota-pin"
                 aria-label={pinLabel}
                 aria-pressed={pinned}
-                onClick={() => header.pin(pinned ? undefined : w)}
+                onClick={() => pinQuotaWindow(id, pinned ? undefined : w)}
               >
                 <span>{title}</span>
                 <Pin size={11} />
@@ -85,7 +86,7 @@ export function QuotaWindows({
           />
           <span className="quota-percent">{value}%</span>
           <small>
-            {header ? reset === "now" ? msg("now") : reset || "—" : resetLabel}
+            {resetLabel}
             {pace && (
               <span data-ahead={ahead}>
                 {" · "}

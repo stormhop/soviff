@@ -594,8 +594,14 @@ func (t *claudeTurn) handle(f claudeFrame) (bool, error) {
 		if err := json.Unmarshal(f.Message, &message); err != nil {
 			return true, fmt.Errorf("invalid Claude %s message: %w", f.Type, err)
 		}
-		if f.Type == "assistant" && claudeLimitNotice(f, message) {
-			return false, nil
+		if f.Type == "assistant" {
+			var value string
+			if len(message.Content) > 0 && message.Content[0] == '"' && json.Unmarshal(message.Content, &value) == nil {
+				message.Content = rawJSON([]claudeBlock{{Type: "text", Text: value}})
+			}
+			if claudeLimitNotice(f, message) {
+				return false, nil
+			}
 		}
 		t.message(message)
 	case "error":

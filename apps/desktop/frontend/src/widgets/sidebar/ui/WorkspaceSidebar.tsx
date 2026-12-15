@@ -21,10 +21,15 @@ import {
   type DragMoveEvent,
   type DragOverEvent,
   type DragStartEvent,
+  type Modifier,
 } from "@dnd-kit/core";
 import { SortableContext, useSortable, arrayMove, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import {
+  ChevronsDownUp,
+  ChevronsUpDown,
   ChevronDown,
+  House,
+  Folder,
   Workflow,
   Moon,
   Search,
@@ -34,15 +39,17 @@ import {
   X as FailedIcon,
   Clock3,
   GitBranch,
+  GitPullRequest,
 } from "lucide-react";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
+import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import { apply, currentLayout, loadLayout, makeTab, preloadSidebarTabs, useTabsStore } from "../../../entities/workspace-layout/model/tabs-store";
 import type { Thread } from "../../../entities/session/model/types";
 import { api } from "../../../shared/api/client";
-import type { Workspace } from "../../../entities/workspace/model/generated-workspace";
+import type { HostedReview, Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
 import { workspaceStatusDefinitions, workspaceStatusLabel } from "../../../entities/workspace/model/workspace-statuses";
 import { ShellTitlebar } from "../../app-shell/ui/ShellChrome";
 import { relativeTime } from "../../../shared/lib/relative-time";
@@ -83,6 +90,32 @@ import {
   type ProjectDragPlacement,
 } from "../model/project-drag";
 
+function SidebarReview({ review, compact }: { review: HostedReview; compact?: boolean }) {
+  const checks = review.checks;
+  return (
+    <small
+      aria-label={review.state}
+      data-passed={(!!checks?.passed && !checks.failed && !checks.pending) || undefined}
+      className="ws-review inline-flex items-center gap-0.5"
+    >
+      {compact && <GitPullRequest size={12} />}
+      {review.provider === "GitLab" ? "!" : "#"}
+      {review.number}
+      {review.isDraft && msg(" Draft")}
+      {checks?.failed ? (
+        <>
+          <FailedIcon size={11} className="text-destructive" />
+          {checks.failed}
+        </>
+      ) : checks?.pending ? (
+        <Clock3 size={11} />
+      ) : checks?.passed ? (
+        <CheckIcon size={11} className="text-status-success" />
+      ) : null}
+    </small>
+  );
+}
+
 function shortAge(stamp: string, now: number) {
   const minutes = Math.floor((now - Date.parse(stamp)) / 60000);
   if (!Number.isFinite(minutes)) return "";
@@ -114,7 +147,7 @@ function SidebarDropIndicator({ edge }: { edge: "top" | "bottom" }) {
     <div
       role="presentation"
       className={
-        "pointer-events-none absolute left-3 right-2 z-30 flex h-3 items-center " +
+        "pointer-events-none absolute inset-x-1 z-30 flex h-3 items-center " +
         (edge === "top" ? "top-0 -translate-y-1/2" : "bottom-0 translate-y-1/2")
       }
     >
@@ -165,15 +198,9 @@ const SortRow = memo(function SortRow({
     <div
       ref={ref}
       {...listeners}
-      data-project-dragging={isProjectRow && isDragging ? "true" : undefined}
-      className={
-        "ws-sort-row relative" +
-        (isProjectRow && isDragging
-          ? " mx-1 rounded-md bg-worktree-sidebar-accent/80 ring-1 ring-worktree-sidebar-ring/40 shadow-md scale-[1.01]"
-          : "")
-      }
+      className="ws-sort-row relative"
       style={{
-        opacity: !isProjectRow && isDragging ? 0.35 : 1,
+        opacity: !isProjectRow && isDragging ? 0.35 : undefined,
         transform: appliedTransform,
         transition: appliedTransition,
         willChange: !projectDragging && transform ? "transform" : undefined,
@@ -185,7 +212,9 @@ const SortRow = memo(function SortRow({
   );
 });
 
-function SidebarDragOverlay() {
+const projectDragModifiers: Modifier[] = [({ transform }) => ({ ...transform, x: 0 })];
+
+function SidebarDragOverlay({ project }: { project?: Project }) {
   const { activeNode } = useDndContext();
   const preview = useCallback(
     (element: HTMLDivElement | null) => {
@@ -194,7 +223,6 @@ function SidebarDragOverlay() {
       clone.style.opacity = "";
       clone.style.transform = "";
       clone.style.transition = "";
-      clone.removeAttribute("data-project-dragging");
       for (const child of clone.querySelectorAll("[id], [data-card], [aria-describedby]")) {
         child.removeAttribute("id");
         child.removeAttribute("data-card");
@@ -205,13 +233,23 @@ function SidebarDragOverlay() {
     [activeNode],
   );
   return (
-    <DragOverlay dropAnimation={null} zIndex={999}>
-      {activeNode && <div ref={preview} className="ws-overlay" aria-hidden="true" inert />}
+    <DragOverlay
+      dropAnimation={null}
+      modifiers={project ? projectDragModifiers : undefined}
+      style={{ pointerEvents: "none" }}
+      zIndex={999}
+    >
+      {project ? (
+        <div className="ws-project-overlay" aria-hidden="true" inert>
+          <ProjectBadge project={project} sidebar className="ws-project-badge" />
+          <span className="truncate">{project.displayName}</span>
+        </div>
+      ) : activeNode && <div ref={preview} className="ws-overlay" aria-hidden="true" inert />}
     </DragOverlay>
   );
 }
 const createWorkspace = () => openNewWorkspace();
-export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
+export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId }: { homeWorkspaceId?: string }) {
   const language = useLanguage();
   const workers = useWorkerIndex();
   const { data: agents } = useProvidersQuery();
@@ -264,6 +302,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
   }, [current]);
   const routed = "workspaceId" in route && route.workspaceId;
   const sessionWorkspaceId =
+    homeWorkspaceId ||
     current ||
     (routed && catalog[routed] && !catalog[routed].isArchived && routed) ||
     (catalog[lastWorkspace.current] && !catalog[lastWorkspace.current].isArchived && lastWorkspace.current) ||
@@ -319,6 +358,10 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
   const [sidebarBody, setSidebarBody] = useState<"workspaces" | "activity">("workspaces");
   useEffect(() => {
     if (route.screen === "activity") setSidebarBody("workspaces");
+    if (route.screen === "welcome") {
+      setSelection([]);
+      anchor.current = "";
+    }
   }, [route.screen]);
   useEffect(() => {
     if (!sidebarOpen || sidebarBody !== "workspaces") setFocus({ id: "" });
@@ -500,7 +543,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
         [
           "pinned",
           "sleeping",
-          ...projects.flatMap((p) => [p.id, "agents:" + p.id]),
+          ...projects.map((p) => p.id),
+          ...Object.keys(catalog).map((id) => "agents:" + id),
           ...projects.flatMap((p) => (p.projectGroupId ? ["group:" + p.projectGroupId] : [])),
           ...Object.keys(catalog).flatMap((id) => ["children:" + id, "chats:" + id]),
           ...Object.values(catalog)
@@ -564,6 +608,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
           !chat &&
           !w.isSleeping &&
           !w.isArchived &&
+          !w.pathUnavailable &&
           !w.prunable &&
           w.setupState !== "creating" &&
           !useWorkspaceStore.getState().creatingDefaultChat.includes(w.id)
@@ -640,9 +685,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
           );
         case "project": {
           const p = row.project;
-          const agentsKey = "agents:" + p.id;
           const isProjectDragging = projectDrag !== null;
-          const title = (
+          return (
             <SortRow
               id={p.id}
               isProjectRow
@@ -667,7 +711,12 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                     previous.includes(p.id) ? previous.filter((id) => id !== p.id) : [...previous, p.id],
                   )
                 }
-                expand={() => setCollapse((previous) => ({ ...previous, [p.id]: false, [agentsKey]: false }))}
+                expand={(id) => setCollapse(previous => ({
+                  ...previous,
+                  [p.id]: false,
+                  ["agents:" + id]: false,
+                  ["chats:" + id]: false,
+                }))}
                 onStep={(direction) => step(p.id, direction)}
                 onEmpty={select}
                 hide={() =>
@@ -679,20 +728,40 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
               />
             </SortRow>
           );
-          if (!row.agentThreads) return title;
+        }
+        case "project-agents": {
+          const { workspace: w, threads: sessions } = row;
+          const branch = w.kind !== "folder" && slots.includes("branch") && w.branch;
+          const name = branch || displayName(w.displayName);
+          const updated = sessions.reduce((last, chat) => chat.updatedAt > last ? chat.updatedAt : last, w.lastActivityAt);
           return (
-            <>
-              {title}
-              <div className="ws-project-agents">
-                <AgentListToggle
-                  threads={row.agentThreads}
-                  defaultProvider={defaultProvider}
-                  name={p.displayName}
-                  collapsed={!!collapse[agentsKey]}
-                  toggle={() => toggle(agentsKey)}
-                />
+            <WorkspaceMenu
+              workspace={w}
+              selected={selection}
+              agents={agents}
+              select={() => setSelection([w.id])}
+              edit={() => setDetails(w.id)}
+            >
+              <div className="ws-project-agents" data-workspace-card={w.id}>
+                {dragPreview.indicator?.rowKey === row.key && <SidebarDropIndicator edge={dragPreview.indicator.edge} />}
+                <button type="button" className="ws-branch-heading" onClick={() => openWorkspace(w.id)}>
+                  {branch ? <GitBranch size={13} /> : <Folder size={13} />}
+                  <span className="ws-chat-branch">{name}</span>
+                  {w.isMain && <House size={12} role="img" aria-label={msg("main folder")} />}
+                  {slots.includes("links") && w.review && <SidebarReview review={w.review} compact />}
+                  <time dateTime={updated}>{relativeTime(updated, now)}</time>
+                </button>
+                {sessions.length > 1 && (
+                  <AgentListToggle
+                    threads={sessions}
+                    defaultProvider={defaultProvider}
+                    name={name}
+                    collapsed={!!collapse[row.key]}
+                    toggle={() => toggle(row.key)}
+                  />
+                )}
               </div>
-            </>
+            </WorkspaceMenu>
           );
         }
         case "permissions":
@@ -726,7 +795,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                   compact
                   thread={thread}
                   provider={provider}
-                  agentName={agent?.name}
+                  profile={agent}
                   branch={row.branch}
                   workspaceEmoji={row.emoji}
                   current={!!current && thread.id === (linkedThreadId || currentThread)}
@@ -885,21 +954,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                             <small aria-label={msg("Workspace status: ") + statusLabel}>{statusLabel}</small>
                           )}
                           {slots.includes("links") && w.review && (
-                            <small aria-label={w.review.state} className="inline-flex items-center gap-0.5">
-                              {w.review.provider === "GitLab" ? "!" : "#"}
-                              {w.review.number}
-                              {w.review.isDraft && msg(" Draft")}
-                              {w.review.checks?.failed ? (
-                                <>
-                                  <FailedIcon size={11} className="text-destructive" />
-                                  {w.review.checks.failed}
-                                </>
-                              ) : w.review.checks?.pending ? (
-                                <Clock3 size={11} />
-                              ) : w.review.checks?.passed ? (
-                                <CheckIcon size={11} className="text-status-success" />
-                              ) : null}
-                            </small>
+                            <SidebarReview review={w.review} />
                           )}
                           {row.childCount > 0 && (
                             <button
@@ -976,9 +1031,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
                           thread={thread}
                           muted={thread.notificationsMuted ?? w.isMuted}
                           provider={thread.provider || defaultProvider}
-                          agentName={
-                            agents?.find((agent) => agent.id === (thread.provider || defaultProvider))?.name
-                          }
+                          profile={agents?.find((agent) => agent.id === (thread.provider || defaultProvider))}
                           current={
                             route.screen === "workspaces" && thread.id === currentThread
                           }
@@ -1047,12 +1100,14 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
   );
   function reveal() {
     setSidebarBody("workspaces");
-    const workspace = currentWorkspace;
-    if (!workspace || workspace.isArchived || !currentProject || currentProject.hiddenAt) return;
+    const thread = linkedThreadId || currentThread;
+    const owner = (thread && threads[thread]?.workspaceId) || current;
+    const workspace = compact && current ? catalog[owner] : currentWorkspace;
+    if (!workspace || workspace.isArchived || projectMap[workspace.projectId]?.hiddenAt) return;
     if (!sidebarOpen) useWorkspaceStore.getState().setSidebarOpen(true);
     setFiltering(false);
-    const listKey = compact ? "agents:" + workspace.projectId : "chats:" + current;
-    if (!order.includes(current) || collapse[listKey] || (compact && (filters.query || filters.onlyOpen))) {
+    const listKey = compact ? "agents:" + owner : "chats:" + current;
+    if (!order.includes(workspace.id) || collapse[listKey] || (compact && (filters.query || filters.onlyOpen))) {
       const project = projectMap[workspace.projectId];
       const query = filters.query.trim().toLowerCase();
       const names = [
@@ -1091,8 +1146,6 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
         return expanded;
       });
     }
-    const thread = linkedThreadId || currentThread;
-    const owner = (thread && threads[thread]?.workspaceId) || current;
     const key = thread && openChats[owner]?.has(thread) ? "chat:" + thread : workspace.projectId;
     setFocus({ id: compact ? key : current, reveal: true });
   }
@@ -1102,6 +1155,22 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
     Number(!!filters.query.trim()) +
     Number(!!(compact && filters.onlyOpen));
   const activityOpen = sidebarBody === "activity";
+  const expanded = rows.some(row =>
+    (row.type === "project" && row.count > 0 && !collapse[row.key]) ||
+    (row.type === "section-header" && !(collapse[row.key] ?? row.key === "sleeping")) ||
+    (row.type === "workspace" && ((row.childCount && !collapse["children:" + row.key]) ||
+      (row.threads.length > 1 && !collapse["chats:" + row.key]))),
+  );
+  const foldLabel = expanded ? msg("Collapse all") : msg("Expand all");
+
+  function showProjects() {
+    useWorkspaceStore.getState().setWorkspaceBoardOpen(false);
+    reveal();
+    if (route.screen !== "workspaces" && route.screen !== "welcome") {
+      useRouterStore.getState().navigate({ screen: "workspaces", workspaceId: sessionWorkspaceId });
+    }
+  }
+
   return (
     <aside
       className="ws-sidebar"
@@ -1109,126 +1178,137 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar() {
       data-view={compact ? "sessions" : "workspaces"}
     >
       <div className="workspace-titlebar" data-floating={!sidebarOpen}>
-        <ShellTitlebar>
-          {activityOpen ? (
-            <Hint label={msg("Back to projects")}>
-              <button aria-label={msg("Back to projects")} onClick={() => setSidebarBody("workspaces")}>
-                <X size={14} />
-              </button>
-            </Hint>
-          ) : (
-            <WorkspaceFilters
-              compact={compact}
-              filters={filters}
-              setFilters={setFilters}
-              slots={slots}
-              setSlots={setSlots}
-              projects={projects}
-              filtered={activeFilters > 0}
-              foldAll={foldAll}
-              showActivity={route.screen === "activity" ? undefined : () => setSidebarBody("activity")}
-              search={openSearch}
-            />
-          )}
-        </ShellTitlebar>
+        <ShellTitlebar />
       </div>
-      <SidebarNav
-        unread={unread}
-        waiting={waiting}
-        workspaceId={sessionWorkspaceId || undefined}
-        reveal={reveal}
-      />
       {sidebarOpen && (
-        <div className="ws-catalog">
-          {activityOpen ? (
-            <>
-              <header className="ws-heading">
-                <span className="ws-heading-title">{msg("Activity inbox")}</span>
-                <Hint label={msg("Mark all read")}>
-                  <button
-                    aria-label={msg("Mark all read")}
-                    disabled={unread === 0}
-                    onClick={() => void changeActivity("read-all")}
-                  >
-                    <CheckCheck size={14} />
-                  </button>
-                </Hint>
-              </header>
-              <SidebarActivityInbox />
-            </>
-          ) : (
-            <>
-              <header className="ws-heading ws-projects-heading">
-                <h2 className="ws-heading-title">{msg("Projects")}</h2>
-                <AddProjectMenu create={create} />
-              </header>
-              {searchVisible ? (
-                <div className="ws-filter-summary ws-list-search">
-                  <Search size={13} />
-                  <input
-                    ref={searchField}
-                    autoFocus={filtering}
-                    aria-label={msg("Filter workspaces")}
-                    placeholder={msg("Project, branch or session")}
-                    value={filters.query}
-                    onChange={(event) => {
-                      setSearchCollapse({});
-                      setFilters({ ...filters, query: event.target.value });
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.nativeEvent.isComposing) return;
-                      if (event.key === "Escape") {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        clearSearch();
-                      } else if (event.key === "ArrowDown" || event.key === "Enter") {
-                        event.preventDefault();
-                        const first =
-                          rows.find((row) => row.type === "session") ?? rows.find((row) => row.type === "project");
-                        if (first) setFocus({ id: first.key });
-                      }
-                    }}
-                  />
-                  <button type="button" aria-label={msg("Clear filters")} onClick={clearSearch}>
-                    <X size={13} />
-                  </button>
-                </div>
-              ) : (
-                activeFilters > 0 && (
-                  <div className="ws-filter-summary">
-                    <span className="truncate">
-                      {filters.query.trim() ||
-                        (compact && filters.onlyOpen
-                          ? msg("Only projects with sessions")
-                          : msg("Active filters") + " · " + activeFilters)}
-                    </span>
+        <SidebarNav
+          unread={unread}
+          waiting={waiting}
+          workspaceId={sessionWorkspaceId || undefined}
+        >
+          <div className="ws-catalog">
+            {activityOpen ? (
+              <>
+                <header className="ws-heading">
+                  <Hint label={msg("Back to projects")}>
+                    <button aria-label={msg("Back to projects")} onClick={() => setSidebarBody("workspaces")}>
+                      <X size={14} />
+                    </button>
+                  </Hint>
+                  <span className="ws-heading-title">{msg("Activity inbox")}</span>
+                  <Hint label={msg("Mark all read")}>
                     <button
-                      type="button"
-                      aria-label={msg("Clear filters")}
-                      onClick={() => setFilters({ ...filters, ...defaultFilters, onlyOpen: false })}
+                      aria-label={msg("Mark all read")}
+                      disabled={unread === 0}
+                      onClick={() => void changeActivity("read-all")}
                     >
+                      <CheckCheck size={14} />
+                    </button>
+                  </Hint>
+                </header>
+                <SidebarActivityInbox />
+              </>
+            ) : (
+              <>
+                <header className="ws-heading ws-projects-heading">
+                  <h2 className="ws-heading-title">
+                    <button type="button" onClick={showProjects}>{msg("Projects")}</button>
+                  </h2>
+                  <WorkspaceFilters
+                    compact={compact}
+                    filters={filters}
+                    setFilters={setFilters}
+                    slots={slots}
+                    setSlots={setSlots}
+                    projects={projects}
+                    filtered={activeFilters > 0}
+                    foldAll={foldAll}
+                    showActivity={route.screen === "activity" ? undefined : () => setSidebarBody("activity")}
+                    search={openSearch}
+                  />
+                  <Hint label={foldLabel}>
+                    <button type="button" aria-label={foldLabel} onClick={() => foldAll(expanded)}>
+                      {expanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
+                    </button>
+                  </Hint>
+                  <AddProjectMenu create={create} />
+                </header>
+                {searchVisible ? (
+                  <div className="ws-filter-summary ws-list-search">
+                    <Search size={13} />
+                    <input
+                      ref={searchField}
+                      autoFocus={filtering}
+                      aria-label={msg("Filter workspaces")}
+                      placeholder={msg("Project, branch or session")}
+                      value={filters.query}
+                      onChange={(event) => {
+                        setSearchCollapse({});
+                        setFilters({ ...filters, query: event.target.value });
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.nativeEvent.isComposing) return;
+                        if (event.key === "Escape") {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          clearSearch();
+                        } else if (event.key === "ArrowDown" || event.key === "Enter") {
+                          event.preventDefault();
+                          const first =
+                            rows.find((row) => row.type === "session") ?? rows.find((row) => row.type === "project");
+                          if (first) setFocus({ id: first.key });
+                        }
+                      }}
+                    />
+                    <button type="button" aria-label={msg("Clear filters")} onClick={clearSearch}>
                       <X size={13} />
                     </button>
                   </div>
-                )
-              )}
-              <DndContext
-                sensors={sensors}
-                collisionDetection={closestCenter}
-                onDragStart={handleDragStart}
-                onDragOver={updateProjectDragPosition}
-                onDragMove={updateProjectDragPosition}
-                onDragCancel={handleDragCancel}
-                onDragEnd={(e) => void drop(e).catch(reportError)}
-              >
-                <SortableContext items={sortable} strategy={verticalListSortingStrategy}>
-                  <SidebarViewport rows={rows} focus={focus} render={render} filtered={!!filters.query.trim()} permissionKey={permissionKey} />
-                </SortableContext>
-                <SidebarDragOverlay />
-              </DndContext>
-            </>
-          )}
-        </div>
+                ) : (
+                  activeFilters > 0 && (
+                    <div className="ws-filter-summary">
+                      <span className="truncate">
+                        {filters.query.trim() ||
+                          (compact && filters.onlyOpen
+                            ? msg("Only projects with sessions")
+                            : msg("Active filters") + " · " + activeFilters)}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label={msg("Clear filters")}
+                        onClick={() => setFilters({ ...filters, ...defaultFilters, onlyOpen: false })}
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
+                  )
+                )}
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragStart={handleDragStart}
+                  onDragOver={updateProjectDragPosition}
+                  onDragMove={updateProjectDragPosition}
+                  onDragCancel={handleDragCancel}
+                  onDragEnd={(e) => void drop(e).catch(reportError)}
+                >
+                  <SortableContext items={sortable} strategy={verticalListSortingStrategy}>
+                    <SidebarViewport
+                      rows={rows}
+                      activeWorkspaceId={compact ? (linkedThreadId && threads[linkedThreadId]?.workspaceId) || current : undefined}
+                      dragSourceKeys={dragPreview.dimmedRowKeys}
+                      focus={focus}
+                      render={render}
+                      filtered={!!filters.query.trim()}
+                      permissionKey={permissionKey}
+                    />
+                  </SortableContext>
+                  <SidebarDragOverlay project={projectDrag ? projectMap[projectDrag.activeProjectId] : undefined} />
+                </DndContext>
+              </>
+            )}
+          </div>
+        </SidebarNav>
       )}
       {catalog[details] && (
         <EditWorkspaceDetails key={details} workspace={catalog[details]} close={() => setDetails("")} />

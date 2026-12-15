@@ -46,12 +46,14 @@ type Harness struct {
 	historyMu                    sync.Mutex
 	accountsMu                   sync.Mutex
 	codexUsageMu                 sync.Mutex
+	claudeUsageMu                sync.Mutex
 	antigravityUsageMu           sync.Mutex
 	accountSignIns               map[string]*accountSignIn
 	accountSignInVersions        sync.Map
 	antigravityUserInfoTransport http.RoundTripper
 	nativeAntigravityCredentials antigravityNativeCredentialStore
 	limits                       usage.Cache
+	usageWake                    chan struct{}
 	terminalWatch                sync.Once
 	terminals                    pty.Client
 	historyChanges               sync.Map
@@ -125,6 +127,7 @@ func NewHarness(stateStore *Store) *Harness {
 		numstatKeys:      make(map[string]numstatKey),
 		ctx:              ctx,
 		cancel:           cancel,
+		usageWake:        make(chan struct{}, 1),
 		store:            stateStore,
 		pool:             provider.NewPool(provider.DefaultIdleTimeout),
 		adapters: map[string]provider.Adapter{
@@ -206,13 +209,9 @@ func NewHarness(stateStore *Store) *Harness {
 			go h.scheduledCleanup()
 			h.wg.Go(h.pollManagedCLIs)
 			h.mu.Lock()
-			if list, err := db.ListThreads("", false); err == nil {
-				for _, t := range list.Threads {
-					if t.Status == model.ThreadFailed {
-						if snap, err := db.GetThread(t.ID); err == nil {
-							h.scheduleChatRetry(snap)
-						}
-					}
+			if candidates, err := db.RetryCandidates(); err == nil {
+				for _, snap := range candidates {
+					h.scheduleChatRetry(snap)
 				}
 			}
 			h.mu.Unlock()
@@ -400,8 +399,8 @@ func (h *Harness) ListThreads(req ThreadsListRequest) (ThreadListResponse, error
 	if strings.TrimSpace(req.Repo) != "" {
 		root, err := Root(req.Repo)
 		if err != nil {
-			if w, e := h.db.WorkspaceAtPath(req.Repo); e == nil && w.Kind == "folder" {
-				return h.db.ListThreads(w.Path, req.IncludeArchived)
+			if p, e := h.db.ProjectAtPath(req.Repo); e == nil {
+				return h.db.ListThreads(p.Path, req.IncludeArchived)
 			}
 			return ThreadListResponse{}, err
 		}
@@ -520,8 +519,17 @@ func (h *Harness) availableWorkspace(id string) (model.Workspace, error) {
 	if w.IsArchived || w.ArchivedCheckout != nil || w.IsSleeping || w.Prunable || w.SetupState == "creating" {
 		return w, errors.New("Workspace is unavailable")
 	}
-	if info, err := os.Stat(w.Path); err != nil || !info.IsDir() {
+	if w.PathUnavailable || directoryUnavailable(w.Path) {
 		return w, errors.New("Workspace directory is unavailable")
+	}
+	if !w.IsMain {
+		p, err := h.db.Project(w.ProjectID)
+		if err != nil {
+			return w, err
+		}
+		if directoryUnavailable(p.Path) {
+			return w, errors.New("Workspace directory is unavailable")
+		}
 	}
 	return w, nil
 }
@@ -846,7 +854,7 @@ func (h *Harness) autoResolveApproval(a model.Approval) {
 	if h.db == nil {
 		return
 	}
-	snap, err := h.db.GetThread(a.ThreadID)
+	snap, err := h.db.GetThreadState(a.ThreadID)
 	if err != nil {
 		return
 	}
@@ -888,7 +896,10 @@ func (h *Harness) compactClaudeThread(id string) error {
 
 func (h *Harness) SteerQueued(ctx context.Context, threadID, id string) error {
 	h.deliveryMu.Lock()
-	snap, err := h.db.GetThread(threadID)
+	snap, err := h.db.GetThreadState(threadID)
+	if err == nil && snap.Thread.WorkspaceID != "" {
+		_, err = h.availableWorkspace(snap.Thread.WorkspaceID)
+	}
 	if err != nil {
 		h.deliveryMu.Unlock()
 		return err
@@ -964,7 +975,7 @@ func (h *Harness) RetryQueued(threadID, queueID string) error {
 	if !ok {
 		return errors.New("Queued message no longer available")
 	}
-	snap, err := h.db.GetThread(threadID)
+	snap, err := h.db.GetThreadState(threadID)
 	if err != nil {
 		return err
 	}
@@ -994,7 +1005,7 @@ func (h *Harness) ResumeQueue(threadID string) error {
 	if err := h.db.SetQueuePause(threadID, false, ""); err != nil {
 		return err
 	}
-	snap, err := h.db.GetThread(threadID)
+	snap, err := h.db.GetThreadState(threadID)
 	if err != nil {
 		return err
 	}
@@ -1020,7 +1031,7 @@ func (h *Harness) SendAllQueued(threadID string) error {
 	if h.db == nil {
 		return errors.New("Thread store is unavailable")
 	}
-	snap, err := h.db.GetThread(threadID)
+	snap, err := h.db.GetThreadState(threadID)
 	if err != nil {
 		return err
 	}
@@ -1657,8 +1668,8 @@ func (h *Harness) sendThread(req ThreadSendRequest, retryTurn string) (ThreadSna
 func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fromOrch bool, fromSender string) (ThreadSnapshot, error) {
 	root, err := Root(req.Repo)
 	if err != nil && req.ID != "" && h.db != nil {
-		if snap, e := h.db.GetThread(req.ID); e == nil && snap.Thread.WorkspaceID != "" && filepath.Clean(req.Repo) == snap.Thread.Repo {
-			root = snap.Thread.Repo
+		if thread, e := h.db.ThreadMetadata(req.ID); e == nil && thread.WorkspaceID != "" && filepath.Clean(req.Repo) == thread.Repo {
+			root = thread.Repo
 			err = nil
 		}
 	}
@@ -1696,7 +1707,7 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 	}
 	var existing *ThreadSnapshot
 	if req.ID != "" {
-		snap, err := h.db.GetThread(req.ID)
+		snap, err := h.db.GetThreadState(req.ID)
 		if err != nil || snap.Thread.Repo != root {
 			h.mu.Unlock()
 			return ThreadSnapshot{}, errors.New("Thread not found in this repository")
@@ -1936,7 +1947,7 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 			}
 			h.mu.Unlock()
 		}
-		snap, err := h.db.GetThread(existing.Thread.ID)
+		snap, err := h.db.ReadChat(existing.Thread.ID, true)
 		snap.QueuedID = queueID
 		return snap, err
 	}
@@ -2046,7 +2057,7 @@ func (h *Harness) ContinueThread(id string) (ThreadSnapshot, error) {
 		h.mu.Unlock()
 		return ThreadSnapshot{}, errors.New("Thread store is unavailable")
 	}
-	snap, err := h.db.GetThread(id)
+	snap, err := h.db.GetThreadState(id)
 	if err != nil {
 		h.mu.Unlock()
 		return ThreadSnapshot{}, errors.New("Thread not found")
@@ -2175,7 +2186,7 @@ func (h *Harness) startAndLaunchLocked(
 	if !preparing {
 		h.wg.Add(1)
 	}
-	snap, snapErr := h.db.GetThread(thread.ID)
+	snap, snapErr := h.db.ReadChat(thread.ID, true)
 	retryDelay := h.retryDelay
 	h.mu.Unlock()
 	if snapErr != nil {
@@ -2204,7 +2215,11 @@ func (h *Harness) startAndLaunchLocked(
 			changedAccount = previous != "" && previous != cfg.Account
 			if changedAccount && cfg.RemoteID != "" {
 				cfg.RemoteID = ""
-				turnPrompt = transcriptHandoffSummary(threadCopy, snap.Items) + "\n\n" + turnPrompt
+				items, readErr := h.db.HandoffMessages(threadCopy.ID)
+				if readErr != nil {
+					cfgErr = readErr
+				}
+				turnPrompt = transcriptHandoffSummary(threadCopy, items) + "\n\n" + turnPrompt
 			}
 			if previous == "" && cfg.Account != "" {
 				_ = h.db.SetSetting(accountKey, cfg.Account)

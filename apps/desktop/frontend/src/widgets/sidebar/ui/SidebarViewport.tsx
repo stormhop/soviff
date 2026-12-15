@@ -9,8 +9,16 @@ const SidebarRow = memo(function SidebarRow({ row, render }: { row: Row; render:
 
 let savedAnchor: { key: string; offset: number } | undefined;
 
-const projectToggle = ".ws-project-title[aria-expanded], .ws-project-agents .ws-agents-toggle";
-const rowHeight = { workspace: 32, project: 38, session: 30, permissions: 76, "section-header": 32, empty: 24 };
+const projectToggle = ".ws-project-title[aria-expanded]";
+const rowHeight = { workspace: 32, project: 36, "project-agents": 38, session: 30, permissions: 76, "section-header": 32, empty: 24 };
+function sessionWorkspace(row?: Row) {
+  return row?.type === "session" || row?.type === "project-agents" ? row.workspace.id : undefined;
+}
+
+function isWorkspaceEnd(rows: Row[], index: number) {
+  const id = sessionWorkspace(rows[index]);
+  return !!id && id !== sessionWorkspace(rows[index + 1]);
+}
 
 function isStickyRow(row: Row) {
   return row.type === "section-header" || row.type === "project";
@@ -18,12 +26,16 @@ function isStickyRow(row: Row) {
 
 export function SidebarViewport({
   rows,
+  activeWorkspaceId,
+  dragSourceKeys,
   focus,
   render,
   filtered = false,
   permissionKey = "",
 }: {
   rows: Row[];
+  activeWorkspaceId?: string;
+  dragSourceKeys?: ReadonlySet<string>;
   focus: { id: string; reveal?: boolean };
   render: (row: Row) => ReactNode;
   filtered?: boolean;
@@ -36,7 +48,6 @@ export function SidebarViewport({
   const toggled = useRef<string | null>(null);
   const revealAnimation = useRef<Animation | null>(null);
   const scrollTarget = useRef<number | null>(null);
-  const sticky = useRef(-1);
   const large = rows.length > 50;
   const headerAt = useMemo(() => {
     let header = -1;
@@ -45,28 +56,18 @@ export function SidebarViewport({
       return header;
     });
   }, [rows]);
-  const [activeSticky, setActiveSticky] = useState(() => headerAt[0] ?? -1);
-  const syncSticky = useCallback(() => {
-    const el = ref.current;
-    if (!el?.clientHeight || !el.firstElementChild) {
-      setActiveSticky(headerAt[0] ?? -1);
-      return;
-    }
-    const top = el.getBoundingClientRect().top;
-    let current = -1;
-    const children = el.firstElementChild.children;
-    for (let index = 0; index < headerAt.length; index++) {
-      if (headerAt[index] !== index) continue;
-      const rowEl = children.item(index);
-      if (!rowEl) continue;
-      if (rowEl.getBoundingClientRect().top - top <= 0.5) current = index;
-      else break;
-    }
-    setActiveSticky((previous) => (previous === current ? previous : current));
-  }, [headerAt]);
+  const [sticky, setSticky] = useState(-1);
+  function cardPart(index: number) {
+    const row = rows[index];
+    if (!activeWorkspaceId || sessionWorkspace(row) !== activeWorkspaceId) return;
+    const end = isWorkspaceEnd(rows, index);
+    if (row.type === "project-agents") return end ? "single" : "start";
+    return end ? "end" : "middle";
+  }
   const active = useMemo(() => focus.id ? rows.findIndex((r) => r.key === focus.id) : -1, [focus.id, rows]);
   const virtual = useVirtualizer({
     enabled: large,
+    useAnimationFrameWithResizeObserver: true,
     count: rows.length,
     scrollToFn(offset, options, instance) {
       scrollTarget.current = offset + (options.adjustments ?? 0);
@@ -76,8 +77,9 @@ export function SidebarViewport({
     getItemKey: useCallback((i: number) => rows[i].key, [rows]),
     estimateSize: (i) => {
       const row = rows[i];
-      if (row.type === "project" && row.agentThreads) return rowHeight.project + rowHeight.session;
-      return row.type === "session" && row.branch ? 45 : rowHeight[row.type];
+      const toggle = row.type === "project-agents" && row.threads.length > 1 ? 28 : 0;
+      const bottom = isWorkspaceEnd(rows, i) ? 10 : 0;
+      return rowHeight[row.type] + toggle + bottom;
     },
     measureElement: (el, entry, instance) => {
       const height = entry?.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height;
@@ -88,15 +90,28 @@ export function SidebarViewport({
       );
     },
     rangeExtractor: useCallback(
-      (range: Range) => {
-        sticky.current = headerAt[range.startIndex] ?? -1;
-        return extractPinnedVirtualRange(range, [active, sticky.current]);
-      },
+      (range: Range) => extractPinnedVirtualRange(range, [active, headerAt[range.startIndex]]),
       [headerAt, active],
     ),
     overscan: 10,
     scrollPaddingStart: 0,
   });
+  const virtualRows = large ? virtual.getVirtualItems() : undefined;
+  const syncSticky = useCallback(() => {
+    const el = ref.current;
+    if (!el?.clientHeight || !el.firstElementChild) return;
+    const children = el.firstElementChild.children;
+    let current = large && virtual.range ? headerAt[virtual.range.startIndex] : -1;
+    if (!large) {
+      const top = el.getBoundingClientRect().top;
+      for (let index = 0; index < headerAt.length; index++) {
+        if (headerAt[index] !== index) continue;
+        if (children[index].getBoundingClientRect().top - top <= 0.5) current = index;
+        else break;
+      }
+    }
+    setSticky(current);
+  }, [headerAt, large, virtual]);
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element || !element.clientHeight) return;
@@ -140,9 +155,22 @@ export function SidebarViewport({
       }
     }
   }, [filtered, large, rows, virtual, permissionKey]);
+  useLayoutEffect(syncSticky, [syncSticky, virtualRows]);
   useLayoutEffect(() => {
-    if (!large) syncSticky();
-  }, [large, syncSticky]);
+    const el = ref.current;
+    if (!el?.firstElementChild) return;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(syncSticky);
+    });
+    observer.observe(el);
+    observer.observe(el.firstElementChild);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [syncSticky]);
   useLayoutEffect(() => () => revealAnimation.current?.cancel(), []);
   const last = useRef<typeof focus | null>(null);
   useLayoutEffect(() => {
@@ -162,8 +190,9 @@ export function SidebarViewport({
     const viewport = element.getBoundingClientRect();
     const bounds = surface.getBoundingClientRect();
     const header = element.querySelector<HTMLElement>("[data-sticky-section]");
-    const inset = header && !header.contains(card) ? header.getBoundingClientRect().height : 0;
-    const top = viewport.top + inset;
+    const top = header && !header.contains(card)
+      ? Math.max(viewport.top, header.getBoundingClientRect().bottom)
+      : viewport.top;
     if (bounds.top < top || bounds.bottom > viewport.bottom) {
       if (large && focus.reveal) virtual.scrollToIndex(active, { align: "center" });
       else element.scrollTop += bounds.top < top
@@ -199,7 +228,7 @@ export function SidebarViewport({
       onScroll={(event) => {
         const el = event.currentTarget;
         if (!el.clientHeight) return;
-        if (!large) syncSticky();
+        syncSticky();
         const offset = el.scrollTop;
         const target = scrollTarget.current;
         scrollTarget.current = null;
@@ -223,16 +252,19 @@ export function SidebarViewport({
       }}
     >
       <div style={large ? { height: virtual.getTotalSize(), position: "relative" } : undefined}>
-        {large
-          ? virtual.getVirtualItems().map((item) => {
+        {virtualRows
+          ? virtualRows.map((item) => {
               const row = rows[item.index];
-              const pinned = item.index === sticky.current;
+              const pinned = item.index === sticky;
               return (
                 <div
                   key={item.key}
                   ref={virtual.measureElement}
                   data-index={item.index}
                   data-row={row.key}
+                  data-project-drag-source={dragSourceKeys?.has(row.key) || undefined}
+                  data-workspace-part={cardPart(item.index)}
+                  data-workspace-end={isWorkspaceEnd(rows, item.index) || undefined}
                   data-sticky-section={pinned || undefined}
                   className={pinned ? "ws-sticky" : undefined}
                   style={
@@ -251,10 +283,13 @@ export function SidebarViewport({
               );
             })
           : rows.map((row, index) => {
-              const pinned = index === activeSticky;
+              const pinned = index === sticky;
               return (
                 <div
                   data-row={row.key}
+                  data-project-drag-source={dragSourceKeys?.has(row.key) || undefined}
+                  data-workspace-part={cardPart(index)}
+                  data-workspace-end={isWorkspaceEnd(rows, index) || undefined}
                   data-sticky-section={pinned || undefined}
                   className={pinned ? "ws-sticky" : undefined}
                   key={row.key}

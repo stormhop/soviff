@@ -17,9 +17,8 @@ type Window struct {
 	Reset      int64   `json:"resetsAt"`
 }
 type Cache struct {
-	lastPoll map[string]time.Time
-	mu       sync.Mutex
-	entries  map[string]cachedUsage
+	mu      sync.Mutex
+	entries map[string]cachedUsage
 }
 
 type cachedUsage struct {
@@ -27,6 +26,8 @@ type cachedUsage struct {
 	updatedAt      int64
 	resetCredits   *CodexResetCredits
 	signInRequired bool
+	nextPoll       time.Time
+	retryDelay     time.Duration
 }
 
 func (c *Cache) Get(key string) []Window {
@@ -199,15 +200,25 @@ func (c *Cache) Reset(key string) int64 {
 	return reset
 }
 
-func (c *Cache) StartPoll(key string, interval time.Duration) bool {
+func (c *Cache) NextPoll(key string) time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if time.Since(c.lastPoll[key]) < interval {
-		return false
+	return c.entries[key].nextPoll
+}
+
+func (c *Cache) SchedulePoll(key string, interval time.Duration, retry bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = map[string]cachedUsage{}
 	}
-	if c.lastPoll == nil {
-		c.lastPoll = map[string]time.Time{}
+	entry := c.entries[key]
+	if retry {
+		entry.retryDelay = min(interval, max(30*time.Second, 2*entry.retryDelay))
+		interval = entry.retryDelay
+	} else {
+		entry.retryDelay = 0
 	}
-	c.lastPoll[key] = time.Now()
-	return true
+	entry.nextPoll = time.Now().UTC().Add(interval)
+	c.entries[key] = entry
 }

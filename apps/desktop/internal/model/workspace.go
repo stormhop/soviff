@@ -3,6 +3,7 @@ package model
 import "time"
 
 type Project struct {
+	PathUnavailable         bool   `json:"pathUnavailable,omitempty"`
 	AgentTrust              string `json:"agentTrust,omitempty"`
 	LocalSetup              string `json:"localSetup,omitempty"`
 	LocalArchive            string `json:"localArchive,omitempty"`
@@ -55,6 +56,7 @@ type HostedReview struct {
 	Checks    CheckSummary `json:"checks"`
 }
 type Workspace struct {
+	PathUnavailable bool           `json:"pathUnavailable,omitempty"`
 	ReviewOverride  int            `json:"reviewOverride,omitempty"`
 	Review          *HostedReview  `json:"review,omitempty"`
 	SetupPrepared   bool           `json:"setupPrepared,omitempty"`

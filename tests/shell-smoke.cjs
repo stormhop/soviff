@@ -23,7 +23,7 @@ async function smoke() {
     await menu.waitFor({ state: "hidden" });
     const projects = page.locator(".ws-catalog header");
     await projects.getByRole("heading", { name: "Projects", exact: true }).waitFor();
-    assert.equal(await page.locator(".ws-nav").getByRole("button", { name: "Add project" }).count(), 0);
+    assert.equal(await page.locator(".ws-quick, .ws-tools").getByRole("button", { name: "Add project" }).count(), 0);
     const addProject = projects.getByRole("button", { name: "Add project", exact: true });
     const plus = await addProject.boundingBox();
     await addProject.click();
@@ -41,8 +41,9 @@ async function smoke() {
     await page.keyboard.press("Meta+b");
     const catalog = side.locator(".ws-catalog");
     await catalog.waitFor({ state: "hidden" });
-    await side.getByRole("button", { name: "Agents", exact: true }).waitFor();
-    assert.equal((await page.locator(".col-side").boundingBox()).width, 46);
+    await side.getByRole("button", { name: "Agents", exact: true }).waitFor({ state: "hidden" });
+    assert.equal(await page.locator(".col-side").evaluate(el => el.offsetWidth), 0);
+    await side.getByRole("button", { name: "Toggle sidebar" }).waitFor();
     await page.keyboard.press("Meta+b");
     await catalog.waitFor();
     const initialWidth = (await side.boundingBox()).width;
@@ -170,11 +171,11 @@ async function smoke() {
     const historyGeometry = () => nativeTitlebar.evaluate((bar) => {
       const { top, right } = bar.getBoundingClientRect();
       const arrow = bar.querySelector('[aria-label="Go forward"]').getBoundingClientRect();
-      const filter = bar.querySelector(".ws-filter").getBoundingClientRect();
+      const filter = document.querySelector(".ws-projects-heading .ws-filter").getBoundingClientRect();
       const toggle = bar.querySelector('[aria-label="Toggle sidebar"]').getBoundingClientRect();
-      if (toggle.left < 72 || toggle.right > bar.querySelector(".shell-history").getBoundingClientRect().left || arrow.right > filter.left)
+      if (toggle.left < 72 || toggle.right > bar.querySelector(".shell-history").getBoundingClientRect().left || arrow.bottom >= filter.top)
           throw Error("Title bar controls overlap");
-      return { top, center: arrow.top + arrow.height / 2, gutter: right - filter.right };
+      return { top, center: arrow.top + arrow.height / 2, gutter: right - arrow.right };
     });
     assert.deepEqual(await historyGeometry(), { top: 0, center: 22, gutter: 8 });
     const narrowHandle = await page.locator(".col-side .resizer").boundingBox();
@@ -213,17 +214,17 @@ async function smoke() {
         const origin = toggle.getBoundingClientRect().left;
         const strip = document.querySelector(".workspace-tab-strip");
         const tabBar = strip.closest(".workspace-tab-bar");
-        const rail = document.querySelector(".ws-nav");
+        const column = bar.closest(".col-side");
         toggle.click();
         const samples = [];
         const started = performance.now();
         do {
           await new Promise(resolve => requestAnimationFrame(resolve));
           const bounds = bar.getBoundingClientRect();
-          const side = rail.closest(".col-side").getBoundingClientRect();
+          const side = column.getBoundingClientRect();
           const project = document.querySelector(".workspace-header .workspace-project").getBoundingClientRect();
           samples.push({
-            anchored: bar.isConnected && rail.getBoundingClientRect().left === 0 && Math.abs(toggle.getBoundingClientRect().left - origin) < 1.5,
+            anchored: bar.isConnected && side.left === 0 && Math.abs(toggle.getBoundingClientRect().left - origin) < 1.5,
             width: Math.round(bounds.width),
             fits: project.left >= bounds.right && tabBar.getBoundingClientRect().left === side.right,
             history: !!bar.querySelector(".shell-history"),
@@ -244,7 +245,7 @@ async function smoke() {
     assert.equal((await nativeTitlebar.boundingBox()).width, 46);
     await page.evaluate(() => { document.documentElement.dataset.fullscreen = "false"; });
     await waitForInset("72px");
-    await nav.getByRole("button", { name: "Projects", exact: true }).click();
+    await nativeTitlebar.getByRole("button", { name: "Toggle sidebar" }).click();
     await catalog.waitFor();
 
     const settingsSearch = page.locator(".set-nav input");

@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { useRouterStore } from "../../shared/router/hash-router";
 import { openSidebarTab } from "../right-sidebar/tabs";
 import { PaletteSurface } from "../command-palette/ui/PaletteSurface";
+import { useTabsStore } from "../../entities/workspace-layout/model/tabs-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
+import { queryClient } from "../../shared/api/query-client";
 import { fileQuery } from "./search";
 
 export function QuickOpen({
@@ -20,20 +22,37 @@ export function QuickOpen({
   const workspaceName = useWorkspacesStore(
     (s) => s.byId[workspace]?.displayName,
   );
+  const tabs = useTabsStore(s => open ? s.tabsByWorktree[workspace] : undefined);
   const [query, change] = useState("");
 
   const [result, setResult] = useState<{
     query: string;
     matches: string[];
     ignored: string[];
+    truncated: boolean;
   } | null>(null);
   const [error, setError] = useState("");
+  const [warm, setWarm] = useState(false);
+  useEffect(() => {
+    if (open) {
+      setWarm(true);
+      return;
+    }
+    if (!warm) return;
+    const timer = window.setTimeout(() => {
+      setWarm(false);
+      setResult(null);
+      setError("");
+    }, 60000);
+    return () => window.clearTimeout(timer);
+  }, [open, warm]);
+  const start = warm || open;
   const worker = useRef<Worker | null>(null);
   const sequence = useRef(0);
   const wasActive = useRef(active);
   const recent = useRef<string[]>([]);
   useEffect(() => {
-    if (!workspace) return;
+    if (!workspace || !start) return;
     const engine = new Worker(new URL("./files.worker.ts", import.meta.url), {
       type: "module",
     });
@@ -65,7 +84,7 @@ export function QuickOpen({
       engine.terminate();
       window.removeEventListener("workspace-fs-changed", changed);
     };
-  }, [workspace]);
+  }, [workspace, start]);
   useEffect(() => {
     const engine = worker.current;
     if (!engine) return;
@@ -75,7 +94,7 @@ export function QuickOpen({
     }
     const id = ++sequence.current;
     engine.postMessage({ query, id, recent: recent.current });
-  }, [open, query, workspace]);
+  }, [open, query, workspace, start]);
   useEffect(() => {
     if (active && !wasActive.current)
       worker.current?.postMessage({ changes: ["."] });
@@ -84,7 +103,15 @@ export function QuickOpen({
   if (!open) return null;
   const found = result?.query === query ? result : null;
   const { text, line } = fileQuery(query);
-  const rows = (found ? [...found.matches, ...found.ignored] : []).map(
+  const visibleFiles = queryClient.getQueryData<{ path: string; directory: boolean; ignored: boolean }[]>(["explorer", workspace, ""]);
+  const paths = found ? [...found.matches, ...found.ignored] : query ? [] :
+    [...new Set([
+      ...(tabs ?? []).filter(tab =>
+        tab.contentType === "editor" && !tab.location?.linkedFile && !tab.entityId.startsWith("/"),
+      ).map(tab => tab.entityId),
+      ...(visibleFiles ?? []).filter(file => !file.directory && !file.ignored).slice(0, 100).map(file => file.path),
+    ])].slice(0, 100);
+  const rows = paths.map(
     (path, i) => ({
       id: path,
       heading:
@@ -96,7 +123,7 @@ export function QuickOpen({
       icon: "file" as const,
       hint: [
         line && msg("Line {{line}}", { line }),
-        i >= (found?.matches.length ?? 0) && msg("Ignored"),
+        found && i >= found.matches.length && msg("Ignored"),
       ]
         .filter(Boolean)
         .join(" · "),
@@ -133,11 +160,8 @@ export function QuickOpen({
       rows={rows}
       message={
         error ||
-        (!rows.length
-          ? found
-            ? msg("No matching files.")
-            : msg("Loading files…")
-          : "")
+        (found?.truncated ? msg("File index limit reached. Some files may be missing.") :
+          !rows.length ? found ? msg("No matching files.") : msg("Loading files…") : "")
       }
     />
   );

@@ -7,9 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
-
-	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
 )
 
 var errAgentFolderTrustRequired = errors.New("Trust this folder before starting an agent.")
@@ -18,7 +15,7 @@ func (h *Harness) preTrustAgentFolder(root string, enabled bool) (bool, error) {
 	if !enabled {
 		return false, nil
 	}
-	project, err := h.db.Project(workspaces.Project(root, "git", time.Time{}).ID)
+	project, err := h.db.ProjectAtPath(root)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}

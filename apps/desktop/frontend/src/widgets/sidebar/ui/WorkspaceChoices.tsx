@@ -55,7 +55,7 @@ export function WorkspaceChoices({ workspaces, current, onChoose }: {
       <DropdownMenuItem
         key={w.id}
         className="max-w-72"
-        disabled={!!onChoose && (w.isSleeping || w.prunable || w.setupState === "creating")}
+        disabled={!!onChoose && (w.isSleeping || w.prunable || w.pathUnavailable || w.setupState === "creating")}
         onSelect={(event) => {
           if (onChoose) {
             event.preventDefault();
@@ -73,6 +73,8 @@ export function WorkspaceChoices({ workspaces, current, onChoose }: {
 }
 
 export async function createWorkspaceTab(workspaceId: string, provider?: string) {
+  const workspace = useWorkspacesStore.getState().byId[workspaceId];
+  if (!workspace || workspace.pathUnavailable) return;
   if (provider !== undefined) {
     const thread = await api<Thread>("chat/create", { workspaceId, title: "New chat", provider });
     await openSidebarTab(workspaceId, "agent-session", thread.id, thread.title);
@@ -83,22 +85,22 @@ export function ProjectCreateMenu({ project, current, agents, expand, submenu, o
   project: Project;
   current?: string;
   agents?: Provider[];
-  expand: () => void;
+  expand: (workspaceId: string) => void;
   submenu?: boolean;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState("");
   const [choosing, setChoosing] = useState(false);
-  const workspaces = open ? projectWorkspaces(project.id) : [];
+  const workspaces = open ? projectWorkspaces(project.id).filter((item) => !item.pathUnavailable) : [];
   const workspace = recentWorkspace(workspaces, target || current);
-  const disabled = !workspace || workspace.isSleeping || workspace.prunable || workspace.setupState === "creating";
+  const disabled = !workspace || project.pathUnavailable || workspace.isSleeping || workspace.prunable || workspace.pathUnavailable || workspace.setupState === "creating";
   const label = msg("New chat in {{project}}", { project: project.displayName });
   async function create(provider?: string) {
     if (disabled) return;
     await createWorkspaceTab(workspace.id, provider);
     useWorkspaceStore.getState().setWorkspaceBoardOpen(false);
-    expand();
+    expand(workspace.id);
   }
   const onOpenChange = (next: boolean) => {
     setOpen(next);

@@ -99,7 +99,7 @@ async function smoke() {
     };
     await shot("one");
     await page.getByRole("button", { name: "New tab", exact: true }).last().click();
-    const menuSearch = page.getByPlaceholder("Search files, URLs, agents…");
+    const menuSearch = page.getByPlaceholder("Search files, agents…");
     const logo = page.getByRole("menuitem").filter({ hasText: "Antigravity" }).getByRole("img", { name: "Antigravity" });
     for (const query of ["", "anti"]) {
       await menuSearch.fill(query);
@@ -305,7 +305,7 @@ async function smoke() {
     await page.keyboard.press("Meta+Shift+t");
     await diff.waitFor();
     await page.keyboard.press("Meta+t");
-    await page.getByRole("group", { name: "New tab actions" }).getByRole("menuitem", { name: "Open Markdown...", exact: true }).click();
+    await page.getByRole("group", { name: "New tab actions" }).getByRole("menuitem", { name: "Open file…", exact: true }).click();
     await page.getByRole("dialog", { name: "Open file" }).getByRole("option", { name: "README.md", exact: true }).click();
     const file = page.getByRole("tab", { name: "README.md" });
     assert.equal(await file.locator("..").getAttribute("data-preview"), "true");
@@ -339,22 +339,43 @@ async function smoke() {
     const [other] = await post("workspaces/list", { projectId: another.id });
     await page.goto(preview.url + "/#screen=workspaces&ws=" + other.id);
     const emptyWorkspace = page.locator('[data-workspace-layout="' + other.id + '"]');
-    const welcome = emptyWorkspace.getByRole("heading", { name: "Soviff", exact: true });
-    await welcome.waitFor();
-    assert.equal(await page.getByRole("tab").count(), 0);
-    await emptyWorkspace.getByRole("button", { name: "Quick actions" }).click();
+    const welcome = page.locator("[data-welcome-workspace]");
+    const workspacePath = page.locator(".shell-header .workspace-path");
     const search = emptyWorkspace.getByPlaceholder("Search agents and files");
     await search.waitFor();
+    assert.equal(await welcome.count(), 0);
+    assert.equal(await page.getByRole("tab").count(), 0);
+    await workspacePath.filter({ hasText: "another" }).waitFor();
+    await search.fill("missing");
     await search.press("Escape");
-    await welcome.waitFor();
-    await page.keyboard.press("/");
+    assert.equal(await search.inputValue(), "");
     assert.equal(await search.evaluate(el => el === document.activeElement), true);
     await search.fill("hello");
     await page.getByRole("option", { name: "hello.md" }).waitFor();
     await search.press("Enter");
-    await page.getByRole("tab", { name: "hello.md", selected: true }).waitFor();
-    await welcome.waitFor({ state: "hidden" });
+    const hello = page.getByRole("tab", { name: "hello.md", selected: true });
+    await hello.waitFor();
     await emptyWorkspace.getByRole("button", { name: "Close hello.md", exact: true }).click();
+    await welcome.waitFor();
+    await page.waitForURL(/#\/welcome$/);
+    await welcome.locator(".home-context").waitFor();
+    assert.equal(await welcome.getAttribute("data-welcome-workspace"), other.id);
+    assert.equal(await page.locator("[data-workspace-layout], .workspace-path, .ws-project[data-current]").count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Workspace actions" }).count(), 0);
+    await page.keyboard.press("Escape");
+    await welcome.waitFor();
+    await page.keyboard.press("Meta+Shift+t");
+    await hello.waitFor();
+    await workspacePath.filter({ hasText: "another" }).waitFor();
+    await emptyWorkspace.getByRole("button", { name: "Split right", exact: true }).click();
+    await search.waitFor();
+    await emptyWorkspace.getByRole("button", { name: "Close hello.md", exact: true }).click();
+    await search.waitFor();
+    assert.equal(await welcome.count(), 0);
+    await workspacePath.filter({ hasText: "another" }).waitFor();
+    await page.keyboard.press("Meta+Shift+t");
+    await hello.waitFor();
+    await page.keyboard.press("Meta+w");
     await welcome.waitFor();
     await page.goto(preview.url + "/#screen=workspaces&ws=" + w.id);
     await renamed.waitFor();
@@ -394,9 +415,44 @@ async function smoke() {
       assert.equal((await mutation).status(), 200);
       await tab.waitFor({ state: "detached" });
     }
+    const savedChat = await chat("Keep this chat");
+    await page.goto(url(savedChat));
+    const savedTab = page.getByRole("tab", { name: "Keep this chat", selected: true });
+    await savedTab.waitFor();
+    const savedPane = panes.filter({ has: savedTab });
+    const editor = savedPane.locator("[data-native-chat-prompt-editor]:visible");
+    await editor.fill("keep this draft");
+    const moved = path.join(preview.dir, "renamed notebook");
+    const focus = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    const locate = savedPane.getByRole("button", { name: "Locate folder", exact: true });
+    await fs.rename(repo, moved);
+    await focus();
+    await locate.waitFor();
+    assert.equal(await editor.getAttribute("contenteditable"), "false");
+    await fs.rename(moved, repo);
+    await focus();
+    await locate.waitFor({ state: "hidden" });
+    assert.equal(await editor.getAttribute("contenteditable"), "true");
+    await fs.rename(repo, moved);
+    await focus();
+    await locate.click();
+    const dialog = page.getByRole("dialog", { name: "Locate project folder" });
+    await dialog.getByRole("textbox").fill(moved);
+    await dialog.getByRole("button", { name: "Locate folder" }).click();
+    await locate.waitFor({ state: "hidden" });
+    await editor.filter({ hasText: "keep this draft" }).waitFor();
+    await page.reload();
+    await savedTab.waitFor();
+    await editor.filter({ hasText: "keep this draft" }).waitFor();
+    assert.equal(await editor.innerText(), "keep this draft");
+    for (const id of [first, second, savedChat]) {
+      const { thread } = await post("chat/read", { id });
+      assert.equal(thread.repo, await fs.realpath(moved));
+      assert.equal(thread.workspaceId, w.id);
+    }
     assert.deepEqual(errors, []);
     console.log(
-      "Tabs, nested drag split, SQLite restart and focus restore passed",
+      "Tabs, nested drag split, SQLite restart, focus restore and folder relocation passed",
     );
   } finally {
     if (browser) await browser.close();

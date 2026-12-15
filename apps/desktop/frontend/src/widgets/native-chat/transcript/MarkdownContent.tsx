@@ -1,18 +1,31 @@
+import type { MemorySource } from "../../../entities/session/model/types";
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
-import { ImageItem, ImageLink, MarkdownImage } from "../images/ChatGallery";
+import { ImageLink, MarkdownImage } from "../images/ChatGallery";
 import { ChatLink } from "./ChatLink";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Fragment, isValidElement, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, Fragment, isValidElement, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import "katex/dist/katex.min.css";
+import { providerMarkdown } from "./lib/provider-markdown";
+import { chatMarkdown, messageText, prepareChatMarkdown, type MarkdownPart } from "./lib/chat-markdown";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { Check, Copy, WrapText } from "lucide-react";
 import { Hint } from "../../../shared/ui/Hint";
 import { normalizeLanguage, useHighlightedLines } from "../../../shared/highlight/client";
 import { renderHighlightTokens } from "../../../shared/highlight/render";
 
-const REMARK_PLUGINS = [remarkGfm];
+const REMARK_PLUGINS = [remarkGfm, remarkMath, chatMarkdown];
+const REHYPE_PLUGINS = [rehypeKatex];
+const MarkdownSources = createContext<Array<{ id: string; offset: number }>>([]);
+
+function useSource(offset: number) {
+  const sources = useContext(MarkdownSources);
+  return sources.find(source => source.offset <= offset) ?? { id: "", offset: 0 };
+}
 
 function extractText(node: ReactNode): string {
   if (typeof node === "string" || typeof node === "number") return String(node);
@@ -27,12 +40,15 @@ type LinkKind =
   | { kind: "anchor"; href: string }
   | { kind: "unsafe" };
 
+const lineLink = /^[\w.-]+\.[\w-]+:\d+(?::\d+)?$/;
+
 function classifyHref(href?: string): LinkKind {
   if (!href) return { kind: "unsafe" };
   const trimmed = href.trim();
   if (!trimmed) return { kind: "unsafe" };
   if (trimmed.startsWith("#")) return { kind: "anchor", href: trimmed };
   if (
+    lineLink.test(trimmed) ||
     trimmed.startsWith("/") ||
     trimmed.startsWith("./") ||
     trimmed.startsWith("../") ||
@@ -180,7 +196,8 @@ const MARKDOWN_COMPONENTS: Components = {
       </div>
     );
   },
-  a({ href, children, node }) {
+  a: function MarkdownLink({ href, children, node, id, "aria-label": label }) {
+    const source = useSource(node?.position?.start.offset ?? 0);
     const link = classifyHref(href);
     if (link.kind === "unsafe") return <span>{children}</span>;
     if (node?.children.length === 1 && node.children[0].type === "element" && node.children[0].tagName === "img") {
@@ -192,14 +209,16 @@ const MARKDOWN_COMPONENTS: Components = {
     }
     if (link.kind === "anchor") {
       return (
-        <a href={link.href} onClick={event => {
+        <a id={id} href={link.href} aria-label={label} onClick={event => {
           event.preventDefault();
           let fragment = link.href.slice(1);
           try { fragment = decodeURIComponent(fragment); } catch {}
-          const headings = event.currentTarget.closest(".native-chat-markdown")?.querySelectorAll("h1,h2,h3,h4,h5,h6");
-          const target = Array.from(headings || []).find(heading =>
-            heading.textContent?.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s+/g, "-") === fragment
-          );
+          const container = event.currentTarget.closest(".native-chat-markdown");
+          const headings = container?.querySelectorAll("h1,h2,h3,h4,h5,h6");
+          const target = Array.from(container?.querySelectorAll("[id]") ?? []).find(el => el.id === fragment)
+            ?? Array.from(headings || []).find(heading =>
+              heading.textContent?.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s+/g, "-") === fragment
+            );
           if (target) target.scrollIntoView({ block: "nearest" });
           else useWorkspaceStore.getState().setToast(msg("Heading not found"));
         }}>
@@ -207,10 +226,14 @@ const MARKDOWN_COMPONENTS: Components = {
         </a>
       );
     }
-    return <ChatLink href={link.path} file>{children}</ChatLink>;
+    return <ChatLink href={link.path} file itemId={source.id}>{children}</ChatLink>;
   },
-  img({ src, alt, node }) {
-    return typeof src === "string" ? <MarkdownImage src={src} alt={alt} index={node?.position?.start.offset ?? 0} /> : null;
+  img: function ChatMarkdownImage({ src, alt, node }) {
+    const offset = node?.position?.start.offset ?? 0;
+    const source = useSource(offset);
+    return typeof src === "string" ? (
+      <MarkdownImage itemId={source.id} src={src} alt={alt} index={offset - source.offset} />
+    ) : null;
   },
   input({ type, checked }) {
     if (type !== "checkbox") return null;
@@ -226,14 +249,39 @@ const MARKDOWN_COMPONENTS: Components = {
   },
 };
 
-export const MarkdownContent = memo(function MarkdownContent({ text, itemId }: { text: string; itemId?: string }) {
+export const MarkdownContent = memo(function MarkdownContent({ text, itemId, prefix, streaming, memorySources }: {
+  text: string;
+  itemId?: string;
+  prefix?: MarkdownPart[];
+  streaming?: boolean;
+  memorySources?: MemorySource[];
+}) {
+  const reply = providerMarkdown(messageText(prefix, text), streaming);
+  const notes = memorySources?.length ? memorySources : reply.sources;
+  const markdown = prepareChatMarkdown(reply.text);
+  const sources = [];
+  let offset = 0;
+  for (const part of prefix ?? []) {
+    sources.push({ id: part.id, offset });
+    const lines = part.text.split("\n").length;
+    for (let i = 0; i < lines; i++) offset = markdown.indexOf("\n", offset) + 1;
+  }
+  sources.push({ id: itemId ?? "", offset });
   return (
-    <div data-chat-link-item={itemId} className="native-chat-markdown space-y-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ul]:list-disc [&_li]:ml-5 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_a]:underline [&_th]:border-b [&_td]:border-b [&_td]:px-2 [&_th]:px-2">
-      <ImageItem.Provider value={itemId || ""}>
-        <ReactMarkdown urlTransform={(url, key) => (key === "href" || key === "src") && /^file:\/\/\//i.test(url) ? url : defaultUrlTransform(url)} remarkPlugins={REMARK_PLUGINS} components={MARKDOWN_COMPONENTS}>
-          {text}
+    <div data-chat-link-item={itemId} className="native-chat-markdown space-y-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ul]:list-disc [&_li]:ml-5 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_a]:underline">
+      <MarkdownSources.Provider value={sources.reverse()}>
+        <ReactMarkdown urlTransform={(url, key) => (key === "href" || key === "src") && (/^file:\/\/\//i.test(url) || lineLink.test(url)) ? url : defaultUrlTransform(url)} remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={MARKDOWN_COMPONENTS}>
+          {markdown}
         </ReactMarkdown>
-      </ImageItem.Provider>
+      </MarkdownSources.Provider>
+      {notes.length > 0 && (
+        <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer">{msg("Memory sources")}</summary>
+          <ul>
+            {notes.map(({ location, note }, i) => <li key={i}><code>{location}</code> {note}</li>)}
+          </ul>
+        </details>
+      )}
     </div>
   );
 });

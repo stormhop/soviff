@@ -183,7 +183,7 @@ async function smoke() {
     page.setDefaultTimeout(15000);
     await page.goto(preview.url + "/#screen=workspaces&ws=" + atlas.id);
     await page.locator("[data-workspace-layout]").waitFor();
-    await page.getByLabel("Needs attention", { exact: true }).first().waitFor();
+    await page.getByRole("img", { name: "Needs you", exact: true }).first().waitFor();
     async function open(key) {
       const elapsed = await page.evaluate(
         (key) =>

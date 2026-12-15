@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -261,24 +262,7 @@ func usageRefreshError(kind string, parentCtx context.Context, err error) error 
 	return err
 }
 
-func (h *Harness) refreshAntigravityUsage(ctx context.Context, force bool) error {
-	h.antigravityUsageMu.Lock()
-	defer h.antigravityUsageMu.Unlock()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	c, err := h.accountCatalog()
-	if err != nil {
-		return err
-	}
-	key := "antigravity:" + c.Active["antigravity"]
-	interval := 5 * time.Minute
-	if force {
-		interval = 0
-	}
-	if !h.limits.StartPoll(key, interval) {
-		return nil
-	}
+func (h *Harness) readAntigravityUsage(ctx context.Context, c accounts.Catalog, key string) error {
 	p, ok := h.antigravityProvider()
 	if !ok {
 		return errors.New("Antigravity is not configured")
@@ -325,26 +309,124 @@ func (h *Harness) refreshAntigravityUsage(ctx context.Context, force bool) error
 
 func (a *API) readUsage(ctx context.Context, r Request) (any, error) {
 	h := a.Harness
-	if r.Provider == "codex" && (r.Action == "refresh" || r.Action == "poll") {
-		h.codexUsageMu.Lock()
-		defer h.codexUsageMu.Unlock()
+	if r.Action == "poll" || r.Action == "refresh" {
+		if err := h.refreshUsage(ctx, r.Provider, r.Action == "refresh"); err != nil {
+			return nil, err
+		}
 	}
 	c, err := h.accountCatalog()
 	if err != nil {
 		return nil, err
 	}
-	key := r.Provider + ":" + c.Active[r.Provider]
-	interval := 5 * time.Minute
-	if r.Provider == "claude" {
-		interval = 15 * time.Minute
+	return h.usageSnapshot(r.Provider, c), nil
+}
+
+func (h *Harness) WakeUsage() {
+	select {
+	case h.usageWake <- struct{}{}:
+	default:
 	}
-	refresh := r.Action == "refresh" || r.Action == "poll" && (r.Provider == "antigravity" || h.limits.StartPoll(key, interval))
-	if refresh && r.Provider == "antigravity" {
-		if err := h.refreshAntigravityUsage(ctx, r.Action == "refresh"); err != nil {
-			return nil, err
+}
+
+func (h *Harness) WatchUsage() {
+	h.wg.Go(func() {
+		var timer <-chan time.Time
+		for {
+			select {
+			case <-h.ctx.Done():
+				return
+			case <-timer:
+			case <-h.usageWake:
+			}
+			timer = nil
+			if next := h.pollDueUsage(); !next.IsZero() {
+				timer = time.After(time.Until(next))
+			}
+		}
+	})
+}
+
+func (h *Harness) pollDueUsage() time.Time {
+	c, err := h.accountCatalog()
+	if err != nil {
+		return time.Now().Add(30 * time.Second)
+	}
+	settings := h.currentAppSettings()
+	var earliest time.Time
+	var pending sync.WaitGroup
+	for _, kind := range []string{"codex", "claude", "antigravity"} {
+		next := h.limits.NextPoll(kind + ":" + c.Active[kind])
+		if next.IsZero() || slices.Contains(settings.HiddenStatusSegments, kind) {
+			continue
+		}
+		if kind == "claude" && !settings.PollClaudeUsage {
+			continue
+		}
+		if time.Now().Before(next) {
+			if earliest.IsZero() || next.Before(earliest) {
+				earliest = next
+			}
+			continue
+		}
+		p, err := h.accountProvider(kind)
+		if err != nil || slices.Contains(settings.DisabledAgents, p.ID) {
+			continue
+		}
+		if _, err := h.agentExecutable(p); err != nil {
+			continue
+		}
+		pending.Go(func() { _ = h.refreshUsage(h.ctx, kind, false) })
+	}
+	pending.Wait()
+	return earliest
+}
+
+func (h *Harness) refreshUsage(ctx context.Context, kind string, force bool) error {
+	var mu *sync.Mutex
+	interval := 15 * time.Minute
+	switch kind {
+	case "codex":
+		mu = &h.codexUsageMu
+		interval = 5 * time.Minute
+	case "antigravity":
+		mu = &h.antigravityUsageMu
+	case "claude":
+		mu = &h.claudeUsageMu
+	default:
+		return errors.New("Unknown provider")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	c, err := h.accountCatalog()
+	if err != nil {
+		return err
+	}
+	key := kind + ":" + c.Active[kind]
+	if !force {
+		if time.Now().Before(h.limits.NextPoll(key)) {
+			h.WakeUsage()
+			return nil
+		}
+		if kind == "claude" && !h.currentAppSettings().PollClaudeUsage {
+			return nil
 		}
 	}
-	if refresh && r.Provider == "codex" {
+	err = h.fetchUsage(ctx, kind, c, key)
+	retry := err != nil && !errors.Is(err, usage.ErrClaudeCredentials) && !errors.Is(err, usage.ErrClaudeRateLimited) &&
+		!strings.Contains(strings.ToLower(err.Error()), "authentication required")
+	h.limits.SchedulePoll(key, interval, retry)
+	h.WakeUsage()
+	return err
+}
+
+func (h *Harness) fetchUsage(ctx context.Context, kind string, c accounts.Catalog, key string) error {
+	switch kind {
+	case "antigravity":
+		return h.readAntigravityUsage(ctx, c, key)
+	case "codex":
 		path, env, cliErr := h.codexUsageCLI(c)
 		liveCtx, liveCancel := context.WithTimeout(ctx, codexLiveUsageTimeout)
 		raw, found, err := h.pool.ReadLimits(liveCtx, c.Active["codex"])
@@ -369,35 +451,29 @@ func (a *API) readUsage(ctx context.Context, r Request) (any, error) {
 			if strings.Contains(err.Error(), "authentication required") && h.limits.PutCodex(key, nil, nil) {
 				h.publishLimits(key)
 			}
-			return nil, usageRefreshError("codex", ctx, err)
+			return usageRefreshError("codex", ctx, err)
 		}
-	}
-	if r.Provider == "claude" && refresh && (r.Action == "refresh" || h.currentAppSettings().PollClaudeUsage) {
+	case "claude":
+		var err error
 		dir := os.Getenv("CLAUDE_CONFIG_DIR")
 		if c.Active["claude"] != "" {
 			dir, _, err = accounts.Path(h.store.Dir, "claude", c.Active["claude"])
 			if err != nil {
-				return nil, err
+				return err
 			}
 		}
 		windows, err := usage.ClaudeOAuth(ctx, dir)
 		if err != nil {
-			return nil, usageRefreshError("claude", ctx, err)
+			return usageRefreshError("claude", ctx, err)
 		}
 		h.cacheLimits(key, windows)
 	}
-	if refresh {
-		c, err = h.accountCatalog()
-		if err != nil {
-			return nil, err
-		}
-		key = r.Provider + ":" + c.Active[r.Provider]
-	}
-	return h.usageSnapshot(r.Provider, c), nil
+	return nil
 }
 
 func (h *Harness) usageSnapshot(kind string, c accounts.Catalog) map[string]any {
-	windows, updatedAt, credits, signInRequired := h.limits.Snapshot(kind + ":" + c.Active[kind])
+	key := kind + ":" + c.Active[kind]
+	windows, updatedAt, credits, signInRequired := h.limits.Snapshot(key)
 	plan := ""
 	if len(windows) > 0 {
 		plan = windows[0].Plan
@@ -409,6 +485,9 @@ func (h *Harness) usageSnapshot(kind string, c accounts.Catalog) map[string]any 
 		}
 	}
 	result := map[string]any{"accountWindows": accountWindows, "windows": windows, "updatedAt": updatedAt, "plan": plan, "account": c.Active[kind], "accounts": c.Accounts}
+	if next := h.limits.NextPoll(key); !next.IsZero() {
+		result["nextPollAt"] = next.UnixMilli()
+	}
 	if signInRequired {
 		result["signInRequired"] = true
 	}
@@ -445,10 +524,10 @@ func (a *API) resourceSnapshot(ctx context.Context) (any, error) {
 	}
 	for pid, id := range a.Harness.pool.Processes() {
 		owner := resources.Owner{Session: id, Kind: "Agent"}
-		if snap, err := a.Harness.db.GetThread(id); err == nil {
-			owner.Workspace = snap.Thread.WorkspaceID
-			owner.Title = snap.Thread.Title
-			owner.Provider = snap.Thread.Provider
+		if thread, err := a.Harness.db.ThreadMetadata(id); err == nil {
+			owner.Workspace = thread.WorkspaceID
+			owner.Title = thread.Title
+			owner.Provider = thread.Provider
 		}
 		owners[pid] = owner
 	}

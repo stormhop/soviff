@@ -26,14 +26,19 @@ async function smoke() {
     page.setDefaultTimeout(15000);
     await page.addInitScript(() => {
       window.received = "";
-      const Native = window.EventSource;
-      window.EventSource = class extends Native {
+      const decoder = new TextDecoder();
+      window.WebSocket = class extends WebSocket {
         constructor(url, ...rest) {
           super(url, ...rest);
-          if (String(url).includes("/pty/stream"))
-            this.addEventListener("message", (e) => {
-              window.received += atob(e.data);
-            });
+          if (new URL(url, location.href).pathname !== "/pty") return;
+          this.addEventListener("message", (event) => {
+            const frame = new Uint8Array(event.data);
+            const [version, type, idLength] = frame;
+            if (version !== 1) return;
+            const payload = frame.subarray(3 + idLength);
+            if (type === 1) window.received += decoder.decode(payload.subarray(8), { stream: true });
+            if (type === 2) window.received += decoder.decode(payload.subarray(13));
+          });
         }
       };
     });
@@ -74,9 +79,8 @@ async function smoke() {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await page.getByRole("button", { name: "Edit", exact: true }).waitFor();
     await page.goto(url);
-    await page.getByRole("button", { name: "Quick actions" }).click();
     await page.getByRole("option", { name: /Terminal/ }).click();
-    const input = page.locator(".xterm-helper-textarea");
+    const input = page.getByRole("textbox", { name: "Terminal input" });
     await input.waitFor({ state: "attached" });
     const command = async (s) => {
       await input.focus();
@@ -158,7 +162,7 @@ async function smoke() {
       assert.fail("Unexpected sequence " + JSON.stringify(detail));
     }
     await page.reload();
-    await page.waitForFunction(() => window.received.includes("\n100000\n"));
+    await page.waitForFunction(() => /\n(?:\x1b\[\d+C)?100000\r?\n/.test(window.received));
     const exited = once(preview.process, "exit");
     preview.process.kill("SIGTERM");
     await exited;
@@ -188,7 +192,7 @@ async function smoke() {
         .click();
       await input.waitFor({ state: "attached" });
     }
-    assert.equal(await page.locator(".terminal-grid").count(), 1);
+    assert.equal(await page.locator(".terminal-grid:visible").count(), 1);
     assert.equal((await post("pty/list", { workspaceId: ws.id })).length, 21);
     await page.goto(preview.url + "/#screen=settings&sec=quick-commands");
     await page.getByRole("button", { name: "Add command" }).click();
@@ -251,8 +255,11 @@ async function smoke() {
     await page
       .getByRole("tab", { name: "Logs", exact: true })
       .waitFor({ state: "detached" });
+    await page.waitForURL(/#\/welcome$/);
     await page.reload();
-    await page.getByRole("button", { name: "Quick actions" }).waitFor();
+    await page.locator("[data-welcome-workspace] .home-context").waitFor();
+    await page.locator("[data-welcome-workspace] [data-native-chat-prompt-editor]").waitFor();
+    assert.equal(await page.locator("[data-workspace-layout]").count(), 0);
     assert.equal((await post("pty/list")).length, 0);
     assert.deepEqual(errors, []);
     console.log(

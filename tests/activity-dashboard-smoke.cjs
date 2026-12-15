@@ -164,8 +164,7 @@ async function smoke() {
     await page.getByLabel("Show read activity").check();
     await page.getByLabel("Select Review the release checklist").check();
     await button("Mark as unread").click();
-    await button("Limits and resources").click();
-    await button("Pin status bar").click();
+    await page.getByLabel("Status bar", { exact: true }).waitFor();
     await page.getByRole("button", { name: /Agent Dashboard, .*needs you/ }).click();
     await page
       .locator('.dashboard-card[data-state="Needs You"]')
@@ -176,10 +175,11 @@ async function smoke() {
     const header = page.locator(".agent-dashboard > [data-rail-page-header]");
     const headerTop = (await header.boundingBox()).y;
     await button("Toggle sidebar").click();
-    await page.locator(".col-side[data-folded]").waitFor();
+    await page.locator(".col-side[data-folded]").waitFor({ state: "attached" });
     assert.equal((await header.boundingBox()).y, headerTop);
     const rail = await page.locator(".workspace-titlebar").boundingBox();
-    assert.equal(headerTop, rail.y + rail.height);
+    assert.equal(headerTop, rail.y);
+    assert.equal((await header.boundingBox()).height, rail.height);
     await button("Toggle sidebar").click();
     const waiting = filters.getByRole("radio", { name: /^Needs You\s*1$/ });
     await waiting.click();
@@ -272,6 +272,10 @@ async function smoke() {
     await boardToggle.click();
     await board.getByRole("heading", { name: "Workspace board", exact: true }).waitFor();
     assert.equal(new URL(page.url()).hash, workspaceHash);
+    const boardTitle = await board.locator(".section-header").boundingBox();
+    assert.equal(boardTitle.y, 0);
+    assert.equal(boardTitle.height, 44);
+    assert.equal(await page.locator(".shell-header").count(), 0);
     assert.equal(await boardToggle.getAttribute("aria-pressed"), "true");
     const idleTab = page.getByRole("tab", { name: /Idle agent/ });
     await idleTab.click();

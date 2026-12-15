@@ -1,7 +1,6 @@
 import { msg } from "../../shared/i18n/use-translate";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, File, FilePlus, FolderOpen, Plus, RotateCcw, SquareTerminal, X } from "lucide-react";
-import { WelcomeHome } from "../../pages/welcome/ui/WelcomeHome";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "../../shared/ui/command";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../shared/ui/dropdown-menu";
 import { AgentIcon } from "../../shared/ui/agent-icon";
@@ -17,9 +16,6 @@ type LandingActions = {
   newWorkspace?: () => void;
   closePane?: () => void;
   focused: boolean;
-  showWelcome: boolean;
-  showActions?: boolean;
-  onShowActionsChange?: (show: boolean) => void;
   filesOnly?: false;
 };
 type Props = (LandingActions | { filesOnly: true; dismiss: () => void }) & {
@@ -33,27 +29,18 @@ export function SplitPaneLanding(props: Props) {
   const [files, setFiles] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [chooseAgent, setChooseAgent] = useState(false);
-  const [localShowActions, setLocalShowActions] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const welcome = !filesOnly && props.showWelcome;
   const focused = !filesOnly && props.focused;
-  const showActions = !filesOnly && props.showActions !== undefined ? props.showActions : localShowActions;
-  const setShowActions = (next: boolean) => {
-    if (!filesOnly && props.onShowActionsChange) props.onShowActionsChange(next);
-    else setLocalShowActions(next);
-  };
-  const showingWelcome = welcome && !showActions;
-
   const provider = useSettingsStore(s => s.settings.provider);
   useEffect(() => {
-    if (showingWelcome || (!filesOnly && !query.trim())) return;
+    if (!filesOnly && !query.trim()) return;
     let live = true;
     setError("");
     api<string[]>("project/files", { repo: path, path: query.trim() }).then(paths => {
       if (live) setFiles(paths.slice(0, 40));
     }).catch(e => { if (live) setError(String(e)); });
     return () => { live = false; };
-  }, [path, filesOnly, query, showingWelcome]);
+  }, [path, filesOnly, query]);
 
   useEffect(() => {
     if (!focused) return;
@@ -66,22 +53,12 @@ export function SplitPaneLanding(props: Props) {
         )
       ) return;
       event.preventDefault();
-      if (showingWelcome) setShowActions(true);
-      else inputRef.current?.focus();
+      inputRef.current?.focus();
     }
 
     window.addEventListener("keydown", focusSearch);
     return () => window.removeEventListener("keydown", focusSearch);
-  }, [focused, showingWelcome]);
-
-  function dismissActions() {
-    setQuery("");
-    setFiles([]);
-    setError("");
-    setShowActions(false);
-  }
-
-  if (showingWelcome) return <WelcomeHome onQuickActions={() => setShowActions(true)} />;
+  }, [focused]);
 
   const actions = filesOnly ? [] : [
     { label: msg("Terminal"), icon: SquareTerminal, command: "workspace-terminal", select: () => props.run("terminal") },
@@ -93,13 +70,16 @@ export function SplitPaneLanding(props: Props) {
   ];
   return <div className={filesOnly ? "workspace-file-picker" : "workspace-landing"} role={filesOnly ? "dialog" : undefined} aria-label={filesOnly ? msg("Open file") : undefined}>
     {!filesOnly && props.closePane && <button className="landing-close" aria-label={msg("Close split pane")} onClick={props.closePane}><X size={12}/></button>}
-    {welcome && <button className="landing-close" aria-label={msg("Back to welcome")} onClick={dismissActions}><X size={12}/></button>}
     <Command density="card" label={msg("Search agents and files")} loop className="h-auto max-w-[380px]" onKeyDown={event => {
       if (event.key !== "Escape" || chooseAgent) return;
       if (filesOnly) props.dismiss();
-      else if (welcome) dismissActions();
+      else if (query) {
+        event.preventDefault();
+        setQuery("");
+        setError("");
+      }
     }}>
-      <CommandInput ref={inputRef} autoFocus={filesOnly || welcome} value={query} onValueChange={setQuery} placeholder={filesOnly ? msg("Search files") : msg("Search agents and files")} />
+      <CommandInput ref={inputRef} autoFocus={filesOnly || focused} value={query} onValueChange={setQuery} placeholder={filesOnly ? msg("Search files") : msg("Search agents and files")} />
       <CommandList>
         <CommandEmpty>{error || msg("No matches")}</CommandEmpty>
         {!filesOnly && <CommandGroup>

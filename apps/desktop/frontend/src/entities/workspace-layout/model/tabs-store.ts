@@ -99,6 +99,7 @@ function layoutFields(s: TabsState, id: string, l: WorkspaceLayout) {
 }
 const loading = new Map<string, Promise<void>>();
 const pending = new Map<string, WorkspaceLayout>();
+const savedTabIds = new Map<string, Set<string>>();
 const writing = new Set<string>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 function schedule(id: string, delay = 500) {
@@ -115,16 +116,24 @@ async function flush(id: string, keepalive = false) {
   writing.add(id);
   let success = false;
   try {
+    const knownTabIds = new Set(savedTabIds.get(id));
+    for (const tab of layout.tabs) knownTabIds.add(tab.id);
     const response = await fetch("/api/workspace/layout/set", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ workspaceId: id, layout }),
+      body: JSON.stringify({ workspaceId: id, layout, knownTabIds: [...knownTabIds] }),
       keepalive,
     });
+    if (response.status === 409) {
+      await refreshLayouts([id]);
+      success = true;
+      return;
+    }
     if (!response.ok) {
       const text = await response.text();
       if (response.status === 404 || /no rows|not found|unknown workspace/i.test(text)) {
         pending.delete(id);
+        savedTabIds.delete(id);
         localStorage.removeItem(recoveryKey(id));
         return;
       }
@@ -132,7 +141,10 @@ async function flush(id: string, keepalive = false) {
     }
     if (pending.get(id) === layout) {
       pending.delete(id);
+      savedTabIds.delete(id);
       localStorage.removeItem(recoveryKey(id));
+    } else if (pending.has(id)) {
+      savedTabIds.set(id, new Set(layout.tabs.map((tab) => tab.id)));
     }
     success = true;
   } catch (e) {
@@ -149,7 +161,7 @@ const recoveryKey = (id: string) => recoveryPrefix + id;
 function flushAll() {
   for (const [id, layout] of pending) {
     try {
-      localStorage.setItem(recoveryKey(id), JSON.stringify(layout));
+      localStorage.setItem(recoveryKey(id), JSON.stringify({ ...layout, knownTabIds: [...(savedTabIds.get(id) ?? [])] }));
     } catch {}
     void flush(id, true);
   }
@@ -158,13 +170,17 @@ async function readLayout(id: string) {
   const key = recoveryKey(id);
   const stored = localStorage.getItem(key);
   if (stored) {
-    let layout: unknown;
+    let layout: (WorkspaceLayout & { knownTabIds?: string[] }) | undefined;
     try {
       layout = JSON.parse(stored);
     } catch {
       localStorage.removeItem(key);
     }
     if (layout && typeof layout === "object") {
+      if (Array.isArray(layout.knownTabIds) && Array.isArray(layout.tabs) && Array.isArray(layout.groups)) {
+        const remote = await api<WorkspaceLayout | null>("workspace/layout/get", { workspaceId: id });
+        if (remote) layout = appendRemoteTabs(layout, remote, new Set(layout.knownTabIds));
+      }
       const recovered = await api<WorkspaceLayout>("workspace/layout/set", {
         workspaceId: id,
         layout,
@@ -204,6 +220,75 @@ export async function preloadSidebarTabs(ids: string[]) {
   if (recoveries?.size === 0) return;
   for (const id of ids) {
     if (!recoveries || recoveries.has(id)) await loadLayout(id).catch(() => undefined);
+  }
+}
+
+function appendRemoteTabs(layout: WorkspaceLayout, remote: WorkspaceLayout, saved: Set<string>) {
+  let next = layout;
+  const existing = new Set(layout.tabs.map((tab) => tab.id));
+  for (const tab of remote.tabs) {
+    if (existing.has(tab.id) || saved.has(tab.id)) continue;
+    next = transition(next, {
+      type: "open",
+      tab: { ...tab, groupId: next.groups.some((group) => group.id === tab.groupId) ? tab.groupId : next.activeGroupId },
+      background: true,
+    });
+    existing.add(tab.id);
+  }
+  return next;
+}
+
+export async function refreshLayouts(ids: string[]) {
+  if (!ids.length) return;
+  await Promise.all(ids.map((id) => loading.get(id)));
+  const stateAtStart = useTabsStore.getState();
+  const loaded = new Map(ids.flatMap((id) => {
+    const layout = selectLayout(stateAtStart, id);
+    if (!layout) return [];
+    const saved = savedTabIds.get(id) ?? new Set(layout.tabs.map((tab) => tab.id));
+    return [[id, { layout, saved, dirty: pending.has(id) }] as const];
+  }));
+  const unloaded = ids.filter((id) => !loaded.has(id));
+  const [storedTabs, ...remoteLayouts] = await Promise.all([
+    api<Record<string, Tab[]>>("workspace/tabs/list"),
+    ...[...loaded.keys()].map((id) =>
+      api<WorkspaceLayout | null>("workspace/layout/get", { workspaceId: id }),
+    ),
+  ]);
+  useTabsStore.setState((state) => {
+    const tabsByWorktree = { ...state.tabsByWorktree };
+    for (const id of unloaded) {
+      if (!state.layoutByWorktree[id] && !loading.has(id)) {
+        const tabs = storedTabs[id];
+        tabsByWorktree[id] = Array.isArray(tabs)
+          ? tabs.filter((tab) => tab && typeof tab.entityId === "string")
+          : [];
+      }
+    }
+    return { tabsByWorktree };
+  });
+  for (const [index, [id, { layout: initial, saved, dirty }]] of [...loaded].entries()) {
+    const remote = remoteLayouts[index];
+    const normalized = remote ? restoreTerminalLabels(remote) : emptyLayout(id);
+    const current = currentLayout(id);
+    if (!current) continue;
+    const unchanged =
+      !dirty &&
+      current.root === initial.root &&
+      current.groups === initial.groups &&
+      current.tabs === initial.tabs &&
+      current.activeGroupId === initial.activeGroupId &&
+      !pending.has(id) &&
+      !writing.has(id);
+    const next = unchanged ? normalized : appendRemoteTabs(current, normalized, saved);
+    if (next === current) continue;
+    const store = useTabsStore.getState();
+    useTabsStore.setState(layoutFields(store, id, next));
+    if (!unchanged) {
+      savedTabIds.set(id, new Set(normalized.tabs.map((tab) => tab.id)));
+      pending.set(id, next);
+      schedule(id);
+    }
   }
 }
 
@@ -271,6 +356,7 @@ export function apply(id: string, action: Action) {
     ...layoutFields(s, id, layout),
     closed,
   });
+  if (!pending.has(id)) savedTabIds.set(id, new Set(old.tabs.map((tab) => tab.id)));
   pending.set(id, layout);
   schedule(id);
   if (action.type === "open" && action.tab.contentType === "agent-session")
@@ -294,6 +380,7 @@ export function reopen(id: string) {
       groupId: sameGroup ? t.groupId : layout.activeGroupId,
     },
   });
+  return t.id;
 }
 export function takeClosedTab(worktreeId: string, contentType: Tab["contentType"], entityId: string) {
   const s = useTabsStore.getState();
@@ -317,6 +404,7 @@ export function pruneWorkspaceLayout(id: string) {
   clearTimeout(timers.get(id));
   timers.delete(id);
   pending.delete(id);
+  savedTabIds.delete(id);
   loading.delete(id);
   try {
     localStorage.removeItem(recoveryKey(id));

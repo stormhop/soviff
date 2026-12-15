@@ -1,0 +1,50 @@
+import type { ReactNode } from "react";
+import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
+import { useRouterStore } from "../../../shared/router/hash-router";
+import { ChatContext, HomeActions, HomeContext, HomeFooter } from "./HomeControls";
+import { RecentChats } from "./RecentChats";
+import "./chat-start.css";
+
+export function ChatStart({
+  workspaceId,
+  threadId,
+  busy,
+  onPrompt,
+  children,
+}: {
+  workspaceId?: string;
+  threadId: string;
+  busy: boolean;
+  onPrompt: (text: string) => void;
+  children: ReactNode;
+}) {
+  const error = useWorkspaceStore((s) => s.welcomeError);
+  const navigate = useRouterStore((s) => s.navigate);
+  if (!workspaceId) return children;
+
+  return (
+    <div className="chat-start scrollbar-sleek" role={threadId ? undefined : "main"}>
+      <div className="chat-start-body" inert={busy}>
+        {threadId ? (
+          <ChatContext workspaceId={workspaceId} />
+        ) : (
+          <HomeContext
+            workspaceId={workspaceId}
+            onSelect={(next) => {
+              if (next !== workspaceId) navigate({ screen: "welcome", homeWorkspaceId: next }, { replace: true });
+            }}
+          />
+        )}
+        {children}
+        <HomeActions workspaceId={workspaceId} onPrompt={onPrompt} />
+        {!threadId && (
+          <>
+            {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+            <RecentChats workspaceId={workspaceId} />
+            <HomeFooter workspaceId={workspaceId} />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

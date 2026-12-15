@@ -99,3 +99,60 @@ func TestClaudeEditFailureIncludesReason(t *testing.T) {
 		t.Fatalf("edit=%+v err=%v", change, err)
 	}
 }
+
+func TestClaudeStringAnswerPreservesMarkdown(t *testing.T) {
+	sink := newRecordingSink()
+	turn := newClaudeTurn(&claudeSession{sink: sink}, "turn")
+	for _, role := range []string{"user", "assistant"} {
+		if _, err := turn.handle(claudeFrame{Type: role, Message: rawJSON(map[string]string{"content": "[Readme](README.md:2)"})}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var answer model.MessagePayload
+	if len(sink.completed) != 1 || json.Unmarshal(sink.completed[0].Payload, &answer) != nil || answer.Text != "[Readme](README.md:2)" {
+		t.Fatalf("unexpected messages: %+v", sink.completed)
+	}
+}
+
+func TestCodexGeneratedImages(t *testing.T) {
+	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII="
+	for _, test := range []struct {
+		path, result, wantText string
+		wantImage              bool
+	}{
+		{"/tmp/Sketch [1].png", "", `![Sketch \[1\].png](</tmp/Sketch%20%5B1%5D.png>)`, false},
+		{"", png, "", true},
+		{"", "data:image/png;base64," + png, "", true},
+		{"", "data:image/jpeg;base64," + png, "", false},
+		{"", "not an image", "", false},
+		{"", "", "", false},
+	} {
+		raw := rawJSON(map[string]string{"id": "image", "type": "imageGeneration", "savedPath": test.path, "result": test.result})
+		item, ok := (&codexAppSession{}).mapCodexItemWith("turn", raw, model.ItemCompleted, func(id string) string { return id })
+		if ok != (test.wantImage || test.wantText != "") {
+			t.Fatalf("unexpected image: %+v", item)
+		}
+		if !ok {
+			continue
+		}
+		var payload model.MessagePayload
+		if item.Kind != model.ItemAssistantMessage || json.Unmarshal(item.Payload, &payload) != nil || payload.Text != test.wantText || (len(payload.Attachments) == 1) != test.wantImage {
+			t.Fatalf("image item: %+v, payload: %+v", item, payload)
+		}
+		if test.wantImage && (payload.Attachments[0].Content != png || payload.Attachments[0].MimeType != "image/png") {
+			t.Fatalf("image data: %+v", payload.Attachments)
+		}
+	}
+}
+
+func TestCodexMemorySourcesStaySeparateFromAnswer(t *testing.T) {
+	raw := json.RawMessage(`{"id":"answer","type":"agentMessage","text":"Done","phase":"partial_answer","memoryCitation":{"entries":[{"path":"MEMORY.md","lineStart":10,"lineEnd":12,"note":"Build commands"}],"threadIds":["internal-id"]}}`)
+	item, ok := (&codexAppSession{}).mapCodexItemWith("turn", raw, model.ItemCompleted, func(id string) string { return id })
+	var payload model.MessagePayload
+	if !ok || json.Unmarshal(item.Payload, &payload) != nil || payload.Text != "Done" || payload.Phase != "partial_answer" || len(payload.MemorySources) != 1 || strings.Contains(string(item.Payload), "internal-id") {
+		t.Fatalf("unexpected answer: %s", item.Payload)
+	}
+	if payload.MemorySources[0] != (model.MemorySource{Location: "MEMORY.md:10-12", Note: "Build commands"}) {
+		t.Fatal(payload.MemorySources)
+	}
+}

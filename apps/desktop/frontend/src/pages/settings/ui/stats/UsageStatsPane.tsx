@@ -5,7 +5,7 @@ import { Button } from "../../../../shared/ui/button";
 import { Hint } from "../../../../shared/ui/Hint";
 import { UsageMeter } from "../../../../widgets/status-bar/UsageMeter";
 import { useSettingsStore } from "../../../../entities/settings/model/settings-store";
-import { quotaPeriod } from "../../../../widgets/status-bar/usage-format";
+import { localizeQuotaLabel, quotaPeriodLabel } from "../../../../widgets/status-bar/usage-format";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -98,8 +98,7 @@ function Breakdown({
   );
 }
 function windowName(w: UsageWindow) {
-  const period = quotaPeriod(w);
-  return w.label || t("Quota " + period, period);
+  return w.label ? localizeQuotaLabel(w.label) : quotaPeriodLabel(w);
 }
 const timestamp = (value: number) =>
   new Date(value * 1000).toLocaleString(currentLanguage(), {

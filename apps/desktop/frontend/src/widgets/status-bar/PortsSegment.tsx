@@ -129,7 +129,7 @@ export function PortsSegment() {
     if (!visible) setOpen(false);
   }, [visible]);
   const [externalOpen, setExternalOpen] = useState(false);
-  const q = useWorkspacePorts(ws, open);
+  const q = useWorkspacePorts(visible ? ws : "", open);
   const byId = useWorkspacesStore((s) => s.byId);
   const owners = useMemo(
     () =>

@@ -160,7 +160,7 @@ export function GitHubTaskList({
   rows: readonly Task[];
   mode: "issues" | "prs";
   loading: boolean;
-  error: unknown;
+  error?: string;
   multiRepo: boolean;
   repoNameById: Readonly<Record<string, string>>;
   getAttachedWorkspace: (item: Task) => AttachedWorkspaceInfo | null;
@@ -209,7 +209,7 @@ export function GitHubTaskList({
             role="alert"
             className="border-b border-border/50 bg-destructive/10 px-(--rail-page-gutter) py-3 text-sm text-destructive"
           >
-            {String(error)}
+            {error}
           </div>
         ) : null}
 

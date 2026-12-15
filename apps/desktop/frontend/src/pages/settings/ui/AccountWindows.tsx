@@ -1,11 +1,12 @@
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import type { UsageWindow } from "../../../shared/api/provider-usage";
-import { msg, t } from "../../../shared/i18n/use-translate";
+import { msg } from "../../../shared/i18n/use-translate";
 import { UsageMeter } from "../../../widgets/status-bar/UsageMeter";
 import {
   availableWindows,
   quotaPercent,
-  quotaPeriod,
+  quotaPeriodLabel,
+  localizeQuotaLabel,
   resetTime,
 } from "../../../widgets/status-bar/usage-format";
 
@@ -25,16 +26,11 @@ export function AccountWindows({
   return (
     <ul className="account-windows">
       {current.map((window, index) => {
-        const period = quotaPeriod(window);
+        const period = quotaPeriodLabel(window);
         const group = window.group ?? window.label?.split(" · ")[0];
-        const periodLabel =
-          period === "Five Hour"
-            ? t("Quota 5h", "5h")
-            : t("Quota " + period, period);
-        const label =
-          period && (window.group || window.label?.includes(" · "))
-            ? [group, periodLabel].filter(Boolean).join(" · ")
-            : periodLabel || window.label || msg("Usage");
+        const label = period && (window.group || window.label?.includes(" · "))
+          ? [localizeQuotaLabel(group || ""), period].filter(Boolean).join(" · ")
+          : period || localizeQuotaLabel(window.label || msg("Usage"));
         const percent = quotaPercent(window, remaining);
         const reset = resetTime(window.resetsAt, Date.now(), true);
         return (

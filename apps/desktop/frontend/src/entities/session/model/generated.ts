@@ -511,6 +511,8 @@ export interface Checkpoint {
   createdAt: string;
 }
 export interface ThreadSnapshot {
+  historyAfter?: string;
+  historyBefore?: string;
   queuedId?: string;
   promptSuggestion?: string;
   thread: Thread;
@@ -525,7 +527,13 @@ export interface ThreadListResponse {
   threads: Thread[];
   seq: number;
 }
+export interface MemorySource {
+  location: string;
+  note: string;
+}
 export interface MessagePayload {
+  phase?: string;
+  memorySources?: MemorySource[];
   attachments?: Attachment[];
   text: string;
   providerName?: string;

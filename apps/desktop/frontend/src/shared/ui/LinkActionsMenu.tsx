@@ -1,5 +1,5 @@
 import { msg } from "../i18n/use-translate";
-import { Copy, ExternalLink, Settings } from "lucide-react";
+import { Copy, Settings, type LucideIcon } from "lucide-react";
 import { createPortal } from "react-dom";
 import { formatKeys, osPlatform } from "../../app/platform";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
@@ -19,7 +19,7 @@ export type Action = {
   label: string;
   run: () => unknown;
   shortcut?: string;
-  reveal?: boolean;
+  icon?: LucideIcon;
 };
 export type LinkMenu = {
   destination: string;
@@ -141,7 +141,7 @@ export function LinkActionsMenu({
         <DropdownMenuSeparator />
         {menu.actions.map((action) => (
           <DropdownMenuItem key={action.label} onSelect={() => run(action.run)}>
-            {action.reveal && <ExternalLink className="size-3.5" />}
+            {action.icon && <action.icon className="size-3.5" />}
             {action.label}
             {action.shortcut && (
               <span className="ml-auto flex gap-1 text-xs text-muted-foreground">

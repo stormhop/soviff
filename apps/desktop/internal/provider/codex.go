@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"sort"
@@ -514,7 +516,16 @@ func (s *codexAppSession) mapCodexItemWith(turnID string, raw json.RawMessage, s
 		Tool             string   `json:"tool"`
 		Summary          []string `json:"summary"`
 		Content          []string `json:"content"`
-		Changes          []struct {
+		Phase            string   `json:"phase"`
+		MemoryCitation   *struct {
+			Entries []struct {
+				Path      string `json:"path"`
+				LineStart int    `json:"lineStart"`
+				LineEnd   int    `json:"lineEnd"`
+				Note      string `json:"note"`
+			} `json:"entries"`
+		} `json:"memoryCitation"`
+		Changes []struct {
 			Path string          `json:"path"`
 			Diff string          `json:"diff"`
 			Kind json.RawMessage `json:"kind"`
@@ -552,11 +563,42 @@ func (s *codexAppSession) mapCodexItemWith(turnID string, raw json.RawMessage, s
 	case "subAgentActivity":
 		return s.subAgentActivityItem(turnID, localID, raw)
 	case "agentMessage":
-		b, _ := json.Marshal(model.MessagePayload{
-			Text:         base.Text,
-			ProviderName: s.cfg.ProviderName,
-		})
-		return model.Item{ID: localID, TurnID: turnID, Kind: model.ItemAssistantMessage, Status: itemStatus, Payload: b}, true
+		payload := model.MessagePayload{Text: base.Text, ProviderName: s.cfg.ProviderName, Phase: base.Phase}
+		if base.MemoryCitation != nil {
+			for _, entry := range base.MemoryCitation.Entries {
+				location := fmt.Sprintf("%s:%d-%d", entry.Path, entry.LineStart, entry.LineEnd)
+				payload.MemorySources = append(payload.MemorySources, model.MemorySource{Location: location, Note: entry.Note})
+			}
+		}
+		return model.Item{ID: localID, TurnID: turnID, Kind: model.ItemAssistantMessage, Status: itemStatus, Payload: rawJSON(payload)}, true
+
+	case "imageGeneration":
+		if itemStatus != model.ItemCompleted {
+			return model.Item{}, false
+		}
+		var image struct {
+			SavedPath string `json:"savedPath"`
+			Result    string `json:"result"`
+		}
+		if json.Unmarshal(raw, &image) != nil {
+			return model.Item{}, false
+		}
+		payload := model.MessagePayload{ProviderName: s.cfg.ProviderName}
+		if filepath.IsAbs(image.SavedPath) {
+			href := (&url.URL{Path: image.SavedPath}).EscapedPath()
+			payload.Text = "![" + markdownLabel.Replace(filepath.Base(image.SavedPath)) + "](<" + href + ">)"
+		} else {
+			data, mime := image.Result, ""
+			if header, body, ok := strings.Cut(data, ";base64,"); ok && strings.HasPrefix(header, "data:image/") {
+				data, mime = body, strings.TrimPrefix(header, "data:")
+			}
+			attachment := inlineImageAttachment(data, mime)
+			if attachment == nil {
+				return model.Item{}, false
+			}
+			payload.Attachments = []model.Attachment{*attachment}
+		}
+		return model.Item{ID: localID, TurnID: turnID, Kind: model.ItemAssistantMessage, Status: itemStatus, Payload: rawJSON(payload)}, true
 
 	case "reasoning":
 		text := strings.Join(base.Content, "\n")

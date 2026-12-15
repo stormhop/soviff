@@ -350,7 +350,6 @@ async function smoke() {
     assert.equal(await button("Checks").count(), 0);
     assert.equal(await page.getByRole("button", { name: "Reviews and checks" }).count(), 0);
     assert.equal(await button("Ports").count(), 0);
-    await page.getByRole("button", { name: "Limits and resources" }).click();
     await page.getByRole("button", { name: /^Ports, \d+ workspace ports?$/ }).click();
     const portGroup = page.locator("section").filter({ has: page.locator('[data-port="' + port + '"]') });
     await portGroup.getByText(w.displayName, { exact: true }).waitFor();
@@ -375,8 +374,9 @@ async function smoke() {
     await page.waitForURL(new RegExp("ws=" + otherWorkspace.id));
     await page.locator('.workspace-tab[data-kind="agent-session"][data-active="true"]').getByRole("tab", { name: "Other project chat" }).waitFor();
     await page.locator('.workspace-tab[data-active="true"] .tab-close').click();
-    await page.getByRole("button", { name: "Quick actions", exact: true }).click();
-    await page.getByRole("option", { name: /Reopen closed tab/ }).click();
+    await page.waitForURL(/#\/welcome$/);
+    assert.equal(await page.locator("[data-workspace-layout]").count(), 0);
+    await page.keyboard.press("Meta+Shift+t");
     await page.locator('.workspace-tab[data-kind="agent-session"][data-active="true"]').getByRole("tab", { name: "Other project chat" }).waitFor();
     await page.reload();
     await page.locator('.workspace-tab[data-kind="agent-session"][data-active="true"]').getByRole("tab", { name: "Other project chat" }).waitFor();

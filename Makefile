@@ -1,4 +1,4 @@
-.PHONY: help dev types frontend package-dev build build-frontend test test-race run preview clean smoke-vite-dev \
+.PHONY: help dev types frontend package-dev build build-frontend test test-race test-perf run preview clean smoke-vite-dev \
         install web-install web-dev web-build web-preview web-check web-scenes web-assets web-clean
 
 DESKTOP_DIR := apps/desktop
@@ -15,6 +15,7 @@ help:
 	@printf '  %-24s %s\n' 'make run' 'Open built Soviff.app'
 	@printf '  %-24s %s\n' 'make preview' 'Run API without Wails on http://127.0.0.1:7421'
 	@printf '  %-24s %s\n' 'make test' 'Run Go race tests, style checks, Vitest, tsc and Vite build'
+	@printf '  %-24s %s\n' 'make test-perf' 'Run startup, large checkout, stream and memory checks'
 	@printf '  %-24s %s\n' 'make test-race' 'Run Go tests with the race detector'
 	@printf '  %-24s %s\n' 'make clean' 'Remove desktop build artifacts'
 	@printf '%s\n' ''
@@ -58,6 +59,10 @@ build: build-frontend
 test:
 	cd $(DESKTOP_DIR) && go test -race ./...
 	cd $(DESKTOP_DIR)/frontend && npm run check:styles && npm run test && npm run build
+
+test-perf:
+	cd $(DESKTOP_DIR)/frontend && npm run build
+	node tests/performance-smoke.cjs
 
 test-race:
 	cd $(DESKTOP_DIR) && go test -race ./...

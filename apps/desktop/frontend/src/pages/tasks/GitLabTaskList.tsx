@@ -21,7 +21,7 @@ export function GitLabTaskList({
 }: {
   rows: readonly Task[];
   loading: boolean;
-  error: unknown;
+  error?: string;
   onOpenItem: (item: Task) => void;
   onStartWorkspace: (item: Task) => void;
   onOpenExternal: (url: string) => void;
@@ -47,7 +47,7 @@ export function GitLabTaskList({
             role="alert"
             className="border-b border-border px-(--rail-page-gutter) py-4 text-sm text-destructive"
           >
-            {String(error)}
+            {error}
           </div>
         ) : null}
 

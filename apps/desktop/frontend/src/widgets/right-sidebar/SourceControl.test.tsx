@@ -349,4 +349,86 @@ describe("SourceControl error handling and edge cases", () => {
     expect(composer.style.height).toBe("64px");
     expect(composer.style.overflowY).toBe("hidden");
   });
+
+  it("lists, applies, saves, and slash-completes per-project commit templates", async () => {
+    const state = baseState({ branch: "feat/SOV-99-templates" });
+    const stored = [
+      {
+        id: "tpl-1",
+        scope: "p-1",
+        label: "Ticket prefix",
+        text: "[{{ticket}}] ",
+        mode: "prefix",
+        pinned: true,
+        sortOrder: 0,
+      },
+      {
+        id: "tpl-2",
+        scope: "global",
+        label: "WIP",
+        text: "chore: wip",
+        mode: "replace",
+        pinned: false,
+        sortOrder: 1,
+      },
+    ];
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    apiMock.mockImplementation((route: string, body?: Record<string, unknown>) => {
+      if (route === "git/state") return Promise.resolve(state);
+      if (route === "git/operation/state") return Promise.resolve("");
+      if (route === "git/branches") return Promise.resolve({ refs: ["origin/main"], primary: "origin/main" });
+      if (route === "git/numstat-breakdown") return Promise.resolve({});
+      if (route === "diff/comments") return Promise.resolve([]);
+      if (route === "git/history") return Promise.resolve({ ahead: 0, behind: 0, branch: false, items: [] });
+      if (route === "commit-templates/list") return Promise.resolve([...stored]);
+      if (route === "commit-templates/save") {
+        const tpl = body?.commitTemplate as (typeof stored)[number];
+        const idx = stored.findIndex((item) => item.id === tpl.id);
+        if (idx >= 0) stored[idx] = tpl;
+        else stored.unshift(tpl);
+        return Promise.resolve(tpl);
+      }
+      if (route === "commit-templates/delete") {
+        const tpl = body?.commitTemplate as { id: string };
+        const idx = stored.findIndex((item) => item.id === tpl.id);
+        if (idx >= 0) stored.splice(idx, 1);
+        return Promise.resolve(true);
+      }
+      return Promise.resolve({});
+    });
+
+    render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <SourceControl ws="ws-test" repo={state.repo} base="origin/main" onReveal={() => {}} />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+
+    const composer = (await screen.findByLabelText("Commit message")) as HTMLTextAreaElement;
+    const trigger = await screen.findByRole("button", { name: "Commit templates" });
+    await waitFor(() => expect(trigger.textContent).toContain("1"));
+
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByText("Ticket prefix"));
+    expect(composer.value).toBe("[SOV-99] ");
+
+    fireEvent.change(composer, { target: { value: "docs: update architecture notes" } });
+    const saveBtn = await screen.findByRole("button", { name: "Save as commit template" });
+    fireEvent.click(saveBtn);
+
+    const labelInput = await screen.findByPlaceholderText("e.g. UI feature");
+    fireEvent.change(labelInput, { target: { value: "Arch docs" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(stored.some((item) => item.label === "Arch docs" && item.scope === "p-1")).toBe(true));
+
+    fireEvent.change(composer, { target: { value: "/wip" } });
+    const option = await screen.findByRole("option");
+    expect(option.textContent).toContain("WIP");
+    fireEvent.keyDown(composer, { key: "Enter" });
+    expect(composer.value).toBe("chore: wip");
+  });
 });

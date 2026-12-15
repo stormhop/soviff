@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -10,18 +11,29 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"time"
 )
 
 var fileLineSuffix = regexp.MustCompile(`(?::(\d+)(?::\d+)?|#L(\d+)(?:-L?\d+)?)$`)
+
+func isHTMLFile(path string) bool {
+	ext := strings.ToLower(filepath.Ext(path))
+	return ext == ".html" || ext == ".htm"
+}
 
 func parseLocalFilePath(repo, rawPath string) (string, string, error) {
 	cleaned := strings.TrimSpace(rawPath)
 	if cleaned == "" {
 		return "", "", errors.New("File path is required")
 	}
-	if strings.HasPrefix(strings.ToLower(cleaned), "file://") {
-		if parsed, err := url.Parse(cleaned); err == nil && parsed.Path != "" {
-			cleaned = parsed.Path
+	suffix := strings.IndexAny(cleaned, "?#")
+	if strings.HasPrefix(strings.ToLower(cleaned), "file://") || (suffix >= 0 && isHTMLFile(cleaned[:suffix])) {
+		if parsed, err := url.Parse(cleaned); err == nil && parsed.Path != "" && (parsed.Scheme == "" || parsed.Scheme == "file") {
+			cleaned = parsed.EscapedPath()
+			fragment := "#" + parsed.Fragment
+			if fileLineSuffix.FindString(fragment) == fragment {
+				cleaned += fragment
+			}
 		}
 	}
 	if unescaped, err := url.PathUnescape(cleaned); err == nil {
@@ -57,9 +69,31 @@ func openLocalFile(repo, rawPath, target string) error {
 		return err
 	}
 	t := strings.ToLower(strings.TrimSpace(target))
+	if t == "browser" {
+		info, err := os.Stat(filePath)
+		if err != nil {
+			return err
+		}
+		if info.IsDir() {
+			t = "finder"
+		} else if !info.Mode().IsRegular() || !isHTMLFile(filePath) {
+			return errors.New("Expected a local HTML file")
+		}
+	}
 	if runtime.GOOS == "darwin" {
 		var args []string
 		switch t {
+		case "browser":
+			const script = `ObjC.import('AppKit')
+$.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString('https://example.com')).path.js`
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			output, err := exec.CommandContext(ctx, "/usr/bin/osascript", "-l", "JavaScript", "-e", script).Output()
+			browser := strings.TrimSpace(string(output))
+			if err != nil || browser == "" {
+				return errors.New("System browser unavailable")
+			}
+			return exec.Command("open", "-a", browser, filePath).Run()
 		case "finder":
 			args = []string{"-R", filePath}
 		case "goland":

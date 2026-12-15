@@ -580,7 +580,7 @@ func (h *Harness) launchAccountSignIn(kind, accountID, binary string, args, env 
 		close(flow.done)
 		h.accountsMu.Unlock()
 		if err == nil && kind == "antigravity" && !slices.Contains(h.currentAppSettings().HiddenStatusSegments, kind) {
-			_ = h.refreshAntigravityUsage(h.ctx, true)
+			_ = h.refreshUsage(h.ctx, "antigravity", true)
 		}
 	}()
 	return flow.accountSignInState, nil

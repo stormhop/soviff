@@ -3,7 +3,9 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +14,59 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/github"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 )
+
+type failedHostedTransport struct{ err error }
+
+func (t failedHostedTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, t.err
+}
+
+func TestHostedInboxRequestErrors(t *testing.T) {
+	oldStore, oldClient := tracker.DefaultSecretStore, integrationHTTPClient
+	tracker.DefaultSecretStore = &memorySecretStore{}
+	t.Cleanup(func() { tracker.DefaultSecretStore = oldStore; integrationHTTPClient = oldClient })
+	for _, tc := range []struct {
+		provider, route, code string
+		err                   error
+	}{
+		{"GitHub", "hosted/inbox", "hosted_timeout", context.DeadlineExceeded},
+		{"GitLab", "hosted/inbox/issues", "hosted_unreachable", &net.DNSError{Err: "no such host"}},
+	} {
+		t.Run(tc.provider, func(t *testing.T) {
+			integrationHTTPClient = &http.Client{Transport: failedHostedTransport{tc.err}}
+			account := tracker.HostedAccount{Provider: tc.provider, ID: "test", Host: "private.example.test"}
+			accounts := hostedAccounts{Accounts: []tracker.HostedAccount{account}, Active: map[string]string{tc.provider: account.ID}}
+			raw, err := json.Marshal(accounts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := context.Background()
+			if err = tracker.DefaultSecretStore.Save(ctx, hostedService, "Soviff", string(raw)); err != nil {
+				t.Fatal(err)
+			}
+			req := Request{Provider: tc.provider, Account: tracker.Account{SiteID: account.ID}, Search: "private-filter"}
+			_, err = (&API{}).hostedRoute(ctx, tc.route, req)
+			if errorCode(err) != tc.code || strings.Contains(err.Error(), "private") {
+				t.Fatalf("unexpected error %v (code %q)", err, errorCode(err))
+			}
+		})
+	}
+}
+
+func TestHostedTaskError(t *testing.T) {
+	for _, err := range []error{nil, context.Canceled, errors.New("Active account has changed")} {
+		if got := hostedTaskError(err); got != err {
+			t.Fatalf("unexpected replacement of %v with %v", err, got)
+		}
+	}
+	var data any
+	if err := hostedTaskError(json.Unmarshal([]byte("<html>"), &data)); errorCode(err) != "hosted_invalid_response" {
+		t.Fatal(err)
+	}
+	if err := hostedTaskError(context.DeadlineExceeded); errorCode(err) != "hosted_timeout" {
+		t.Fatal(err)
+	}
+}
 
 func TestHostedAccountScope(t *testing.T) {
 	oldStore, oldClient := tracker.DefaultSecretStore, integrationHTTPClient

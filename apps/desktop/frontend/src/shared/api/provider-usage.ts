@@ -19,6 +19,7 @@ export type UsageWindow = {
 export type UsageData = {
   accountWindows?: Record<string, UsageWindow[] | null>;
   updatedAt?: number;
+  nextPollAt?: number;
   windows: UsageWindow[] | null;
   account: string;
   plan?: string;

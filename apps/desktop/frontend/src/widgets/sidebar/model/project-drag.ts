@@ -30,6 +30,7 @@ export function collectProjectBlocks(rows: readonly Row[]): ProjectBlock[] {
     }
     if (current) {
       if (
+        (row.type === "project-agents" && row.project.id === current.projectId) ||
         ("workspace" in row && row.workspace.projectId === current.projectId) ||
         row.type === "empty"
       ) {

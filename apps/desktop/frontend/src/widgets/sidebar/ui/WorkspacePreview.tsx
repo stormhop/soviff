@@ -26,7 +26,7 @@ function PreviewDetails({ workspace: w, name, threads }: PreviewProps) {
   const base = w.comparisonBaseRef || projectBase || (!w.isMain && w.baseRef) || "";
   const { data: stats } = useQuery({
     queryKey: ["workspace-git-summary", w.id, w.path, w.head, base],
-    enabled: w.kind !== "folder" && !w.prunable,
+    enabled: w.kind !== "folder" && !w.prunable && !w.pathUnavailable,
     queryFn: ({ signal }) => api<GitSummary>("git/workspace-summary", { workspaceId: w.id, base }, signal),
     staleTime: 5000,
   });

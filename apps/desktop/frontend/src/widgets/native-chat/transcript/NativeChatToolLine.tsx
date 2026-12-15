@@ -119,7 +119,7 @@ export function NativeChatToolLine({
         aria-expanded={hasDetail ? open : undefined}
       >
         {live ? (
-          <LoaderCircle className="size-3.5 shrink-0 animate-spin text-agent-working motion-reduce:animate-none" />
+          <LoaderCircle className="size-3.5 shrink-0 animate-spin text-status-warning-text motion-reduce:animate-none" />
         ) : declined || interrupted ? (
           <Ban className="size-3.5 shrink-0 text-chat-foreground-faint" />
         ) : failed ? (

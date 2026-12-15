@@ -42,7 +42,14 @@ type WorkspacePatch = Partial<
   >
 >;
 
-export const listProjects = () => api<Project[]>("projects/list");
+export const listProjects = (snapshotFor?: string) => api<Project[]>("projects/list",
+  snapshotFor === undefined ? {} : { action: "snapshot", workspaceId: snapshotFor });
+export const catalogRevision = () => api<string>("projects/revision");
+export async function locateProject(id: string, path: string): Promise<Project> {
+  const detail = await api<{ previousPath: string; project: Project }>("project/locate", { id, path });
+  window.dispatchEvent(new CustomEvent("soviff-project-located", { detail }));
+  return detail.project;
+}
 export const reorderProjects = (ids: string[]) => api<boolean>("projects/reorder", { ids });
 export const addProject = (path: string) =>
   api<Project>("project/add", { path });
@@ -50,6 +57,8 @@ export const updateProject = (id: string, patch: ProjectPatch) =>
   api<Project>("project/update", { id, patch });
 export const removeProject = (id: string) =>
   api<boolean>("project/remove", { id });
+export const workspaceSnapshot = (workspaceId?: string) =>
+  api<Workspace[]>("workspaces/list", { action: "snapshot", workspaceId });
 export const listWorkspaces = (projectId?: string) =>
   api<Workspace[]>("workspaces/list", { projectId });
 export const updateWorkspace = (id: string, patch: WorkspacePatch) =>

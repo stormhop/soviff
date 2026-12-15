@@ -66,13 +66,11 @@ async function smoke() {
     await preferences.waitFor({ state: "detached" });
     assert.equal(page.url(), chatUrl);
     assert.ok(await composer.evaluate(node => node.isConnected));
-    await page.getByRole("button", { name: "Limits and resources" }).click();
+    assert.equal(await page.locator(".resource-details-toggle").count(), 0);
     await page.getByRole("button", { name: "Usage", exact: true }).click();
     await page.getByLabel("Claude usage", { exact: true }).waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("menu", { name: "Usage", exact: true }).waitFor({ state: "hidden" });
-    await page.keyboard.press("Escape");
-    await page.locator("#workspace-resources").waitFor({ state: "hidden" });
     await page.getByRole("navigation", { name: "Workspace panels" }).getByLabel("Git", { exact: true }).click();
     const changes = page.getByRole("region", { name: "Changes", exact: true });
     await changes.getByRole("button", { name: "index.ts", exact: true }).waitFor();

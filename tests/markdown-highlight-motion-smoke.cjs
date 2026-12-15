@@ -92,6 +92,7 @@ async function smoke() {
       "| Surface | Engine | Theme Pair |",
       "| --- | --- | --- |",
       "| Timeline code blocks | Shiki Worker | GitHub Dark / Light |",
+      "| Inline code | `a|b` | ✅ |",
       "| Diff viewer | Shiki Worker | GitHub Dark / Light |",
       "",
       "### Example",
@@ -104,6 +105,8 @@ async function smoke() {
       "```",
     ].join("\n");
 
+    const delimiter = markdownReply.indexOf("| --- |") + 4;
+    const codePipe = markdownReply.indexOf("a|b") + 2;
     const scenario = path.join(dir, "scenario.jsonl");
     await fs.writeFile(
       scenario,
@@ -113,9 +116,11 @@ async function smoke() {
         { op: "usage", input: 4200, output_tokens: 850, context: 28000, window: 200000 },
         { op: "text_delta", text: markdownReply.slice(0, 120) },
         { op: "sleep", ms: 40 },
-        { op: "text_delta", text: markdownReply.slice(120, 340) },
+        { op: "text_delta", text: markdownReply.slice(120, delimiter) },
         { op: "sleep", ms: 40 },
-        { op: "text_delta", text: markdownReply.slice(340) },
+        { op: "text_delta", text: markdownReply.slice(delimiter, codePipe) },
+        { op: "sleep", ms: 80 },
+        { op: "text_delta", text: markdownReply.slice(codePipe) },
       ]
         .map((step) => JSON.stringify(step))
         .join("\n") + "\n",
@@ -171,6 +176,9 @@ async function smoke() {
     assert.equal(await page.locator(".native-chat-markdown [role=checkbox][disabled]").count(), 3);
     await page.locator(".native-chat-markdown blockquote a[href='https://soviff.dev'][target='_blank']").waitFor();
     await page.locator(".native-chat-markdown table tbody tr").first().waitFor();
+    const pipeRow = page.locator(".native-chat-markdown table tbody tr").filter({ hasText: "Inline code" });
+    assert.equal(await pipeRow.locator("code").innerText(), "a|b");
+    assert.equal(await pipeRow.locator("td").last().innerText(), "✅");
 
     await page.waitForFunction(() => {
       const toks = [...document.querySelectorAll("[data-native-chat-code-block] .shiki-tok")];

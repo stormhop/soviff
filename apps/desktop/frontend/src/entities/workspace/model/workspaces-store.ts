@@ -1,8 +1,8 @@
 import { create } from "zustand";
 import type { Workspace } from "./generated-workspace";
 import type { Event } from "../../session/model/generated";
-import { listProjects, listWorkspaces } from "../../../shared/api/workspaces";
-import { reduceProjects } from "../../project/model/projects-store";
+import { listProjects, workspaceSnapshot } from "../../../shared/api/workspaces";
+import { reduceProjects, useProjectsStore } from "../../project/model/projects-store";
 import { pruneWorkspaceLayout } from "../../workspace-layout/model/tabs-store";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { useWorkspaceStore } from "../../ui-layout/model/ui-layout-store";
@@ -125,13 +125,13 @@ export function workspaceSubscription() {
       reduceWorkspaces(batch);
   }
   return {
-    async refresh() {
+    async refresh(workspaceId?: string) {
       const revision = ++generation;
       loading = true;
       try {
         const [projects, workspaces] = await Promise.all([
-          listProjects(),
-          listWorkspaces(),
+          listProjects(useProjectsStore.getState().loaded ? undefined : workspaceId),
+          workspaceSnapshot(workspaceId),
         ]);
         if (revision !== generation) return;
         reduceProjects(pending, projects);

@@ -50,3 +50,16 @@ it("ignores fenced and inline examples, non-image links and unsupported sources"
   expect(markdownImage("reply", 0, "mailto:user@example.org")).toBeUndefined();
   expect(markdownImage("reply", 0, "//example.org/image")).toBeUndefined();
 });
+
+it("includes image-only responses and keeps gallery positions after file citations", () => {
+  const attachment = { kind: "image", content: "AA==", mimeType: "image/png" };
+  const images = chatImages([
+    message("inline", "assistant_message", { attachments: [attachment] }),
+    message("mixed", "assistant_message", {
+      text: ':codex-file-citation{path="/tmp/report.pdf" purpose="output"}\n\n![chart](chart.png)',
+    }),
+  ]);
+  expect(images).toHaveLength(2);
+  expect(images[0]).toMatchObject({ itemId: "inline", src: "data:image/png;base64,AA==" });
+  expect(images[1]).toMatchObject({ itemId: "mixed", path: "chart.png", index: "[report.pdf](</tmp/report.pdf>)\n\n".length });
+});

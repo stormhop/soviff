@@ -19,6 +19,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/klauspost/compress/zstd"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/extension"
+	tableast "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/text"
 	_ "modernc.org/sqlite"
 )
 
@@ -508,12 +512,32 @@ func appendAnswer(p *parsed, text string, at time.Time) {
 	}
 	e := &p.exchanges[len(p.exchanges)-1]
 	if e.Answer != "" {
-		e.Answer += "\n\n"
+		if continuesMarkdownTable(e.Answer, text) {
+			e.Answer += "\n"
+		} else {
+			e.Answer += "\n\n"
+		}
 	}
 	e.Answer += text
 	if !at.IsZero() {
 		e.Ended = at
 	}
+}
+
+var tableParser = goldmark.New(goldmark.WithExtensions(extension.Table)).Parser()
+
+func continuesMarkdownTable(previous, next string) bool {
+	first, rest, _ := strings.Cut(next, "\n")
+	last := previous[strings.LastIndexByte(previous, '\n')+1:]
+	if !strings.Contains(first, "|") || !strings.Contains(last, "|") {
+		return false
+	}
+	second, _, _ := strings.Cut(rest, "\n")
+	if strings.Contains(second, "|") && strings.Trim(second, "|:- \t\r") == "" {
+		return false
+	}
+	doc := tableParser.Parse(text.NewReader([]byte(previous + "\n" + first)))
+	return doc.LastChild() != nil && doc.LastChild().Kind() == tableast.KindTable
 }
 
 func appendPrompt(p *parsed, text string, at time.Time) {

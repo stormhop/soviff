@@ -70,6 +70,8 @@ func Open(path string) (*Store, error) {
 func initSchema(db *sql.DB) error {
 	ddl := []string{orchestration.Schema, activitySchema, commentSchema,
 		`CREATE TABLE IF NOT EXISTS quick_commands(id TEXT PRIMARY KEY,scope TEXT NOT NULL,kind TEXT NOT NULL,label TEXT NOT NULL,text TEXT NOT NULL,sort_order INTEGER NOT NULL,enter_key INTEGER NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS commit_templates(id TEXT PRIMARY KEY,scope TEXT NOT NULL,label TEXT NOT NULL,text TEXT NOT NULL,mode TEXT NOT NULL DEFAULT 'replace',pinned INTEGER NOT NULL DEFAULT 0,sort_order INTEGER NOT NULL DEFAULT 0)`,
+		`CREATE INDEX IF NOT EXISTS idx_commit_templates_scope ON commit_templates(scope, pinned DESC, sort_order ASC, label ASC);`,
 		`CREATE TABLE IF NOT EXISTS workspace_layouts (workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE, layout_json TEXT NOT NULL, updated_at TEXT NOT NULL);`,
 		`CREATE TABLE IF NOT EXISTS threads (
 			id TEXT PRIMARY KEY,
@@ -141,6 +143,7 @@ func initSchema(db *sql.DB) error {
 			time TEXT NOT NULL,
 			data_json TEXT NOT NULL DEFAULT '{}'
 		);`,
+		`CREATE INDEX IF NOT EXISTS idx_events_attention ON events(thread_id,seq) WHERE type IN ('turn.completed','approval.requested');`,
 		`INSERT OR IGNORE INTO thread_attention(thread_id,seq) SELECT e.thread_id,max(e.seq) FROM events e JOIN threads t ON t.id=e.thread_id WHERE e.type IN ('turn.completed','approval.requested') GROUP BY e.thread_id;`,
 		`CREATE INDEX IF NOT EXISTS idx_events_thread_seq ON events(thread_id, seq ASC);`,
 		`CREATE TABLE IF NOT EXISTS approvals (
@@ -204,6 +207,9 @@ func initSchema(db *sql.DB) error {
 				return err
 			}
 		}
+	}
+	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS idx_threads_active_workspace ON threads(workspace_id,status) WHERE archived=0`); err != nil {
+		return err
 	}
 	_, _ = db.Exec(`ALTER TABLE queue ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'`)
 	_, _ = db.Exec(`ALTER TABLE approvals ADD COLUMN tool TEXT NOT NULL DEFAULT ''`)
@@ -1970,14 +1976,14 @@ const (
 )
 
 func (s *Store) GetThreadState(id string) (model.ThreadSnapshot, error) {
-	return s.readChat(id, chatReadState)
+	return s.readChat(id, chatReadState, ChatCursor{})
 }
 
 func (s *Store) ReadChat(id string, preview bool) (model.ThreadSnapshot, error) {
 	if preview {
-		return s.readChat(id, chatReadPreview)
+		return s.readChat(id, chatReadPreview, ChatCursor{})
 	}
-	return s.readChat(id, chatReadFull)
+	return s.readChat(id, chatReadFull, ChatCursor{})
 }
 
 func (s *Store) RecentItems(threadID string, limit int) ([]model.Item, error) {
@@ -2007,7 +2013,7 @@ func (s *Store) GetItem(threadID, itemID string) (model.Item, error) {
 	return items[0], nil
 }
 
-func (s *Store) readChat(id string, mode chatReadMode) (model.ThreadSnapshot, error) {
+func (s *Store) readChat(id string, mode chatReadMode, cursor ChatCursor) (model.ThreadSnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
@@ -2023,10 +2029,39 @@ func (s *Store) readChat(id string, mode chatReadMode) (model.ThreadSnapshot, er
 	var seq uint64
 	_ = tx.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM events`).Scan(&seq)
 
+	var items []model.Item
+	var historyBefore, historyAfter string
+	turnFilter := ""
+	turnArgs := []any{id}
+	if mode == chatReadPreview {
+		items, historyBefore, historyAfter, err = chatWindow(tx, id, cursor)
+		if err != nil {
+			return model.ThreadSnapshot{}, err
+		}
+		if len(items) > 0 && (historyBefore != "" || cursor.Before != "") {
+			turnFilter = " AND turn_index >= (SELECT turn_index FROM turns WHERE id=?)"
+			turnArgs = append(turnArgs, items[0].TurnID)
+			if cursor.Before != "" {
+				turnFilter += " AND turn_index <= (SELECT turn_index FROM turns WHERE id=?)"
+				turnArgs = append(turnArgs, items[len(items)-1].TurnID)
+			}
+		}
+	} else if mode == chatReadFull {
+		rows, err := tx.Query("SELECT id,turn_id,kind,status,payload_json,0 FROM items WHERE thread_id=? ORDER BY seq_order,rowid", id)
+		if err != nil {
+			return model.ThreadSnapshot{}, err
+		}
+		items, err = readChatItems(rows)
+		if err != nil {
+			return model.ThreadSnapshot{}, err
+		}
+	} else {
+		items = []model.Item{}
+	}
 	turns := []model.Turn{}
 	turnRows, err := tx.Query(
 		`SELECT id, thread_id, turn_index, status, started_at, ended_at, usage_json, checkpoint_before, checkpoint_after
-		 FROM turns WHERE thread_id=? ORDER BY turn_index ASC`, id,
+         FROM turns WHERE thread_id=?`+turnFilter+` ORDER BY turn_index ASC`, turnArgs...,
 	)
 	if err != nil {
 		return model.ThreadSnapshot{}, err
@@ -2045,29 +2080,20 @@ func (s *Store) readChat(id string, mode chatReadMode) (model.ThreadSnapshot, er
 	}
 	turnRows.Close()
 
-	query := "SELECT id,turn_id,kind,status,payload_json,0 FROM items WHERE thread_id=? ORDER BY seq_order,rowid"
-	args := []any{id}
-	if mode == chatReadState {
-		query = "SELECT id,turn_id,kind,status,payload_json,0 FROM items WHERE 0 AND thread_id=?"
+	related := ""
+	relatedArgs := []any{id}
+	if turnFilter != "" {
+		related = "turn_id IN (SELECT id FROM turns WHERE thread_id=?" + turnFilter + ")"
+		relatedArgs = append(relatedArgs, turnArgs...)
 	}
-	if mode == chatReadPreview {
-		query = `WITH tail AS (SELECT rowid FROM items WHERE thread_id=? ORDER BY seq_order DESC,rowid DESC LIMIT 200)
- SELECT id,turn_id,kind,status,CASE WHEN rowid IN tail THEN payload_json ELSE json_object('text',substr(json_extract(payload_json,'$.text'),1,192)) END,rowid NOT IN tail FROM items WHERE thread_id=? ORDER BY seq_order,rowid`
-		args = append(args, id)
+	appFilter := ""
+	if related != "" {
+		appFilter = " AND (status='pending' OR " + related + ")"
 	}
-	rows, err := tx.Query(query, args...)
-	if err != nil {
-		return model.ThreadSnapshot{}, err
-	}
-	items, err := readChatItems(rows)
-	if err != nil {
-		return model.ThreadSnapshot{}, err
-	}
-
 	approvals := []model.Approval{}
 	appRows, err := tx.Query(
 		`SELECT id, thread_id, turn_id, item_id, kind, tool, summary, command, paths_json, options_json, status, decision, auto_decision, rule_json, meta_json, created_at, resolved_at
-		 FROM approvals WHERE thread_id=? ORDER BY created_at ASC`, id,
+		 FROM approvals WHERE thread_id=?`+appFilter+` ORDER BY created_at ASC`, relatedArgs...,
 	)
 	if err != nil {
 		return model.ThreadSnapshot{}, err
@@ -2098,8 +2124,11 @@ func (s *Store) readChat(id string, mode chatReadMode) (model.ThreadSnapshot, er
 	if mode == chatReadState {
 		return model.ThreadSnapshot{Thread: t, Turns: turns, Items: items, Approvals: approvals, Queue: queue, Checkpoints: checkpoints, Seq: seq}, nil
 	}
+	if related != "" {
+		related = " AND " + related
+	}
 	cpRows, err := tx.Query(
-		`SELECT c.id, thread_id, turn_id, phase, ref, commit_hash, created_at, COALESCE(d.payload,'{}') FROM checkpoints c LEFT JOIN checkpoint_details d ON c.id=d.id WHERE thread_id=? ORDER BY created_at ASC`, id,
+		`SELECT c.id, thread_id, turn_id, phase, ref, commit_hash, created_at, COALESCE(d.payload,'{}') FROM checkpoints c LEFT JOIN checkpoint_details d ON c.id=d.id WHERE thread_id=?`+related+` ORDER BY created_at ASC`, relatedArgs...,
 	)
 	if err != nil {
 		return model.ThreadSnapshot{}, err
@@ -2124,13 +2153,15 @@ func (s *Store) readChat(id string, mode chatReadMode) (model.ThreadSnapshot, er
 	cpRows.Close()
 
 	return model.ThreadSnapshot{
-		Thread:      t,
-		Turns:       turns,
-		Items:       items,
-		Approvals:   approvals,
-		Queue:       queue,
-		Checkpoints: checkpoints,
-		Seq:         seq,
+		HistoryBefore: historyBefore,
+		HistoryAfter:  historyAfter,
+		Thread:        t,
+		Turns:         turns,
+		Items:         items,
+		Approvals:     approvals,
+		Queue:         queue,
+		Checkpoints:   checkpoints,
+		Seq:           seq,
 	}, nil
 }
 

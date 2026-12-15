@@ -17,6 +17,8 @@ describe("hash router", () => {
     expect(parseHash("#/agent")).toEqual({ screen: "workspaces" });
     expect(parseHash("#/agent/thread-42")).toEqual({ screen: "workspaces", threadId: "thread-42" });
     expect(parseHash("#/agent/%E0%A4%A")).toEqual({ screen: "workspaces" });
+    const home = { screen: "welcome" as const, homeWorkspaceId: "work+1" };
+    expect(parseHash(formatHash(home))).toEqual(home);
     expect(parseHash("#/welcome")).toEqual({ screen: "welcome" });
     expect(parseHash("#/review")).toEqual({ screen: "review" });
     expect(parseHash("#/settings")).toEqual({ screen: "settings", settingsSection: "general" });

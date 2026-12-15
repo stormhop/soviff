@@ -533,8 +533,7 @@ else if (process.argv[2] === "app-server") {
       "signed-in",
       JSON.stringify(completedSignIn),
     );
-    await page.getByRole("button", { name: "Лимиты и ресурсы" }).click();
-    await page.getByRole("button", { name: "Закрепить строку состояния" }).click();
+    await page.locator(".shell-status").waitFor();
     await page
       .getByRole("button", { name: "Использование", exact: true })
       .locator('[data-provider="antigravity"]').getByText(/^67%/).first()

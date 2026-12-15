@@ -5,11 +5,12 @@ import { openNewWorkspace } from "../../shared/commands/new-workspace";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { QuickCommandMenu } from "../terminal-pane/QuickCommands";
 import { lazy, Suspense } from "react";
+import { Editor, CombinedDiff, FileDiff } from "./file-views";
 import { dirtyTabPaths, useDirty, parkWorkspaceEditors } from "../editor/buffers";
 import { confirmAction } from "../../shared/ui/confirm-dialog";
 import { SelectionQuote } from "../../widgets/native-chat/composer/SelectionQuote";
 import { GitGraph } from "../right-sidebar/GitGraph";
-import { Activity, useEffect, useRef, useState, type ReactNode } from "react";
+import { Activity, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   DndContext,
@@ -18,7 +19,7 @@ import {
   useSensors,
 } from "@dnd-kit/core";
 import { toggleNavigationPalette } from "../../shared/commands/navigation-palette";
-import { syncWorkspaceTab, confirmClosingPinnedTabs } from "./tab-navigation";
+import { syncWorkspaceTab, confirmClosingPinnedTabs, watchLastTab } from "./tab-navigation";
 import { SplitPaneLanding } from "./SplitPaneLanding";
 import type { Action, Tab } from "../../entities/workspace-layout/model/layout";
 import {
@@ -49,9 +50,14 @@ import "./tabs.css";
 import { parseFileDiffEntity } from "../diff/file-diff-entity";
 import { NewTabMenu, type NewChatOptions } from "../tab-bar/NewTabMenu";
 const TerminalPane = lazy(() => import("../terminal-pane/TerminalPane"));
-const Editor = lazy(() => import("../editor/Editor"));
-const CombinedDiff = lazy(() => import("../diff/CombinedDiff"));
-const FileDiff = lazy(() => import("../diff/FileDiff"));
+
+function TabActivity({ selected, children }: { selected: boolean; children: ReactNode }) {
+  const [visited, setVisited] = useState(selected);
+  if (!visited && !selected) return null;
+  if (!visited) setVisited(true);
+  return <Activity mode={selected ? "visible" : "hidden"}>{children}</Activity>;
+}
+
 export type ChatPaneActions = {
   linkedWorkspaceId?: string;
   splitRight?: () => void;
@@ -73,17 +79,35 @@ export function WorkspaceTabs({
 }: Props) {
   const workspaceBoardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen);
   const creatingDefaultChat = useWorkspaceStore((s) => s.creatingDefaultChat.includes(ws));
+  const responding = useThreadsStore(s => {
+    const status = s.threadsById[s.activeThreadId]?.status;
+    return status === "running" || status === "starting";
+  });
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void Promise.all([
-        import("../editor/Editor"),
-        import("../diff/FileDiff"),
-        import("../diff/CombinedDiff"),
-      ]).catch(() => undefined);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
+    if (responding) return;
+    let timer: number | undefined;
+    function stop() {
+      window.clearTimeout(timer);
+      window.removeEventListener("input", schedule, true);
+      window.removeEventListener("keydown", schedule, true);
+      window.removeEventListener("focus", schedule);
+    }
+    function schedule() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (document.visibilityState !== "visible" || !document.hasFocus()) return;
+        stop();
+        void Editor.preload().catch(() => undefined);
+      }, 1500);
+    }
+    window.addEventListener("input", schedule, true);
+    window.addEventListener("keydown", schedule, true);
+    window.addEventListener("focus", schedule);
+    schedule();
+    return stop;
+  }, [responding]);
   const layout = useLayout(ws);
+  useEffect(() => watchLastTab(ws), [ws]);
   useEffect(() => () => parkWorkspaceEditors(ws), [ws]);
   const workspace = useWorkspacesStore((s) => s.byId[ws]);
   useEffect(() => {
@@ -162,16 +186,19 @@ export function WorkspaceTabs({
     };
   }, [ws, workspace?.setupLog, workspace?.setupState, loaded]);
   const route = useRouterStore((s) => s.route);
+  const tabsById = useMemo(() => new Map(layout?.tabs.map(tab => [tab.id, tab])), [layout?.tabs]);
+  const restoring = useRef(true);
+  useEffect(() => {
+    if (layout) restoring.current = false;
+  }, [layout]);
+  const routedTab = restoring.current && route.screen === "workspaces" && route.workspaceId === ws && route.tabId
+    ? tabsById.get(route.tabId) : undefined;
   const routedChatId = route.screen === "workspaces" && route.tabId?.startsWith("chat:") ? route.tabId.slice(5) : "";
   const routedChat = useThreadsStore(s => routedChatId ? s.threadsById[routedChatId] : undefined);
   const [menu, setMenu] = useState(""),
-    [actionsGroup, setActionsGroup] = useState(""),
     [draggedTab, setDraggedTab] = useState<ReactNode>(null),
     [error, setError] = useState(""),
     [attempt, retry] = useState(0);
-  useEffect(() => {
-    if (layout && layout.tabs.length > 0 && actionsGroup) setActionsGroup("");
-  }, [layout, actionsGroup]);
   const [picker, setPicker] = useState("");
   const workspaceLayout = useRef<HTMLDivElement>(null);
   const dragPointer = useRef<{ id: number; releasedAt?: { x: number; y: number } } | null>(null);
@@ -610,10 +637,7 @@ export function WorkspaceTabs({
       else if (op === "markdown") newMarkdown(g.id);
       else if (op === "changes") open(g.id, "diff", "diff:working", "Working changes");
       else if (op === "split-down") action(g.id, "vertical", t);
-      else if (op === "create") {
-        if (!t && layout.groups.length === 1) setActionsGroup(g.id);
-        setMenu(g.id);
-      }
+      else if (op === "create") setMenu(g.id);
       else if (op === "close") action(g.id, "close", t);
       else if (op === "reopen") {
         reopen(ws);
@@ -768,10 +792,8 @@ export function WorkspaceTabs({
           resize={(path, ratio) => dispatch({ type: "resize", path, ratio })}
           render={(group, topLeft, topRight) => {
             const g = layout.groups.find((g) => g.id === group)!,
-              tabs = g.tabOrder.map((id) =>
-                layout.tabs.find((t) => t.id === id)!,
-              ),
-              t = tabs.find((t) => t.id === g.activeTabId),
+              tabs = g.tabOrder.map(id => tabsById.get(id)!),
+              t = routedTab?.groupId === group ? routedTab : tabsById.get(g.activeTabId ?? ""),
               focused = group === layout.activeGroupId;
             const terminal = () =>
               open(group, "terminal", crypto.randomUUID(), "Terminal");
@@ -790,7 +812,6 @@ export function WorkspaceTabs({
               />
             );
             const paneMenu = <QuickCommandMenu workspaceId={ws} tab={t} />;
-            const welcomePane = !t && layout.groups.length === 1 && actionsGroup !== group;
             return (
               <section
                 key={group}
@@ -815,7 +836,6 @@ export function WorkspaceTabs({
                   paneMenu={paneMenu}
                   canSplit={layout.groups.length < 6}
                   canClosePane={layout.groups.length > 1}
-                  hideActions={welcomePane}
                   action={(op, t, v) => action(group, op, t, v)}
                 />
                 <div
@@ -826,13 +846,10 @@ export function WorkspaceTabs({
                   }}
                 >
                   {tabs.map((tab) => {
-                    const selected = tab.id === g.activeTabId;
+                    const selected = tab.id === t?.id;
                     const Icon = tabIcons[tab.contentType];
                     return (
-                      <Activity
-                        key={tab.id}
-                        mode={selected ? "visible" : "hidden"}
-                      >
+                      <TabActivity key={tab.id} selected={selected}>
                         {tab.contentType === "terminal" ? (
                           <Suspense fallback={null}>
                             <TerminalPane
@@ -875,7 +892,7 @@ export function WorkspaceTabs({
                             <span>{tab.customLabel ?? tab.label}</span>
                           </div>
                         )}
-                      </Activity>
+                      </TabActivity>
                     );
                   })}
                   {!t && !creatingDefaultChat && (
@@ -883,9 +900,6 @@ export function WorkspaceTabs({
                       path={path}
                       agents={agents}
                       focused={focused}
-                      showWelcome={layout.groups.length === 1}
-                      showActions={actionsGroup === group}
-                      onShowActionsChange={(show) => setActionsGroup(show ? group : "")}
                       newChat={(agent) => void chat(group, agent)}
                       openFile={(file) => openFile(group, file)}
                       newWorkspace={

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -31,6 +32,55 @@ func replayACP(t *testing.T, s *acpSession, name, workspace string) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestACPAgentMessageRendersAllContentBlocks(t *testing.T) {
+	label := "design.pdf"
+	mime := "application/pdf"
+	blocks := []struct {
+		content acp.ContentBlock
+		want    string
+	}{
+		{acp.ResourceLinkBlock(label, "file:///tmp/design.pdf"), "[design.pdf](<file:///tmp/design.pdf>)"},
+		{acp.ResourceLinkBlock("docs", "https://example.com/a b"), "[docs](<https://example.com/a%20b>)"},
+		{acp.ResourceLinkBlock("a [b]", "file:///tmp/a b.txt#L2-L3"), `[a \[b\]](<file:///tmp/a%20b.txt#L2-L3>)`},
+		{acp.ResourceLinkBlock("shared", "file://host/a"), "shared (`file://host/a`)"},
+		{acp.ResourceLinkBlock("private", "custom://secret"), "private (`custom://secret`)"},
+		{acp.ResourceBlock(acp.EmbeddedResourceResource{TextResourceContents: &acp.TextResourceContents{Uri: "file:///tmp/readme.md", Text: "# Embedded"}}), "# Embedded"},
+		{acp.ResourceBlock(acp.EmbeddedResourceResource{BlobResourceContents: &acp.BlobResourceContents{Uri: "file:///tmp/design.pdf", MimeType: &mime, Blob: "c2VjcmV0"}}), "`application/pdf`"},
+		{acp.ContentBlock{Image: &acp.ContentBlockImage{MimeType: "image/png", Data: "c2VjcmV0"}}, "`image/png`"},
+		{acp.ContentBlock{Audio: &acp.ContentBlockAudio{MimeType: "audio/wav", Data: "c2VjcmV0"}}, "`audio/wav`"},
+	}
+	for _, test := range blocks {
+		if got := acpMessageContentText(test.content); got != test.want {
+			t.Errorf("content text = %q, want %q", got, test.want)
+		}
+	}
+
+	sink := newRecordingSink()
+	s := &acpSession{id: "s", turn: "turn", sink: sink}
+	for _, content := range []acp.ContentBlock{acp.TextBlock("start "), blocks[0].content, acp.TextBlock(" end")} {
+		if err := s.SessionUpdate(context.Background(), acp.SessionNotification{SessionId: "s", Update: acp.SessionUpdate{AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{Content: content}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.finishText()
+	if got := s.answer.String(); got != "start [design.pdf](<file:///tmp/design.pdf>) end" {
+		t.Fatalf("joined answer = %q", got)
+	}
+}
+
+func TestACPInlineImageAttachmentValidatesTypeAndSize(t *testing.T) {
+	valid := base64.StdEncoding.EncodeToString([]byte{137, 80, 78, 71, 13, 10, 26, 10})
+	if got := inlineImageAttachment(valid, "image/png"); got == nil || got.Kind != "image" || got.Content != valid {
+		t.Fatalf("valid PNG attachment = %+v", got)
+	}
+	for _, tc := range []struct{ data, mime string }{{valid, "image/svg+xml"}, {base64.StdEncoding.EncodeToString([]byte("not an image")), "image/png"}, {strings.Repeat("A", 14<<20), "image/png"}} {
+		if got := inlineImageAttachment(tc.data, tc.mime); got != nil {
+			t.Fatalf("accepted invalid image %s", tc.mime)
+		}
+	}
+
 }
 
 func TestRecordedAntigravityToolsUseTypedFeedItems(t *testing.T) {
@@ -239,5 +289,28 @@ func TestACPToolKeepsItsKindOnceShown(t *testing.T) {
 	defer sink.mu.Unlock()
 	if sink.started[0].Kind != model.ItemMCPTool || sink.completed[0].Kind != model.ItemMCPTool || sink.completed[0].ID != sink.started[0].ID {
 		t.Fatalf("started=%+v completed=%+v", sink.started, sink.completed)
+	}
+}
+
+func TestACPImageBetweenTextChunks(t *testing.T) {
+	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII="
+	mime := "image/png"
+	for _, image := range []acp.ContentBlock{
+		{Image: &acp.ContentBlockImage{MimeType: mime, Data: png}},
+		acp.ResourceBlock(acp.EmbeddedResourceResource{BlobResourceContents: &acp.BlobResourceContents{MimeType: &mime, Blob: png}}),
+	} {
+		sink := newRecordingSink()
+		s := &acpSession{id: "s", turn: "turn", sink: sink}
+		for _, content := range []acp.ContentBlock{acp.TextBlock("Before"), image, acp.TextBlock("After")} {
+			err := s.SessionUpdate(t.Context(), acp.SessionNotification{SessionId: "s", Update: acp.SessionUpdate{AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{Content: content}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		s.finishText()
+		var payload model.MessagePayload
+		if len(sink.completed) != 3 || json.Unmarshal(sink.completed[1].Payload, &payload) != nil || len(payload.Attachments) != 1 || payload.Attachments[0].Content != png || s.answer.String() != "BeforeAfter" {
+			t.Fatalf("unexpected image sequence: %+v", sink.completed)
+		}
 	}
 }

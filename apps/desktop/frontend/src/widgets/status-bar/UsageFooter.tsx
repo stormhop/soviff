@@ -1,5 +1,5 @@
 import { UsageMeter } from "./UsageMeter";
-import { msg, t } from "../../shared/i18n/use-translate";
+import { msg } from "../../shared/i18n/use-translate";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import type { UsageWindow } from "../../shared/api/provider-usage";
 import { AgentIcon } from "../../shared/ui/agent-icon";
@@ -8,13 +8,14 @@ import {
   footerWindows,
   quotaGroups,
   quotaPercent,
-  quotaPeriod,
+  quotaPeriodLabel,
   resetTime,
   shortestFirst,
+  headerQuotas,
 } from "./usage-format";
 
-type Row = { id: string; top: UsageWindow | null; windows: UsageWindow[] };
-type Format = "full" | "text" | "headline" | "minimal";
+type Row = { id: string; top: UsageWindow | null; windows: UsageWindow[]; choice?: UsageWindow };
+type Format = "full" | "text" | "headline" | "bar" | "minimal";
 
 function WindowSummary({
   row,
@@ -40,10 +41,7 @@ function WindowSummary({
       {[...windows].sort(shortestFirst).map((w, j) => {
         const time = resetTime(w.resetsAt, now, true);
         const reset = time === "now" ? msg("now") : time;
-        const period = t(
-          "Short quota " + quotaPeriod(w, true),
-          quotaPeriod(w, true),
-        );
+        const period = quotaPeriodLabel(w, true);
         const caption = grouped
           ? [period, w.usedPercent >= 80 && reset ? "(" + reset + ")" : ""]
               .filter(Boolean)
@@ -96,14 +94,24 @@ export function UsageStrip({
           <span
             key={row.id}
             data-provider={row.id}
+            data-quota={row.id}
             className="quota-provider"
             data-hot={(row.top?.usedPercent ?? 0) >= 80}
           >
-            <AgentIcon agent={row.id} className="size-[15px] shrink-0" />
+            <AgentIcon agent={row.id} className="size-3.5 shrink-0" />
             {!row.top ? (
               <span aria-label={msg("Usage unavailable")}>—</span>
             ) : format === "minimal" ? (
               <span>{quotaPercent(row.top, remaining)}%</span>
+            ) : format === "bar" ? (
+              <>
+                <UsageMeter
+                  className="usage-footer-meter quota-bar-meter"
+                  value={quotaPercent(row.top, remaining)}
+                  usedPercent={row.top.usedPercent}
+                />
+                <span className="quota-bar-percent">{quotaPercent(row.top, remaining)}%</span>
+              </>
             ) : (
               <>
                 {format !== "text" && (
@@ -124,12 +132,7 @@ export function UsageStrip({
                             data-hot={w.usedPercent >= 80}
                           >
                             {quotaPercent(w, remaining)}%{" "}
-                            <em>
-                              {t(
-                                "Short quota " + quotaPeriod(w, true),
-                                quotaPeriod(w, true),
-                              )}
-                            </em>
+                            <em>{quotaPeriodLabel(w, true)}</em>
                           </span>
                         )}
                       </Fragment>
@@ -160,12 +163,23 @@ export function UsageFooter({
   detailed,
   remaining,
   now,
+  active,
+  selected,
 }: {
   rows: Row[];
   detailed: boolean;
   remaining: boolean;
   now: number;
+  active?: string;
+  selected?: string[];
 }) {
+  const preferred = headerQuotas(
+    rows.map((row) => ({ ...row, used: row.top?.usedPercent ?? -1 })),
+    active,
+    selected,
+  );
+  const visibleRows = preferred.visible;
+  const omittedBySelection = rows.length - visibleRows.length;
   const measure = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState<{ format: Format; omitted: string[] }>({
     format: "full",
@@ -174,33 +188,31 @@ export function UsageFooter({
   useLayoutEffect(() => {
     const probes = measure.current;
     const slot = probes?.parentElement;
-    const left = slot?.parentElement;
-    if (!probes || !slot || !left) return;
-    const [full, text, headline, minimal, overflow] = Array.from(
+    const region = slot?.parentElement;
+    if (!probes || !slot || !region) return;
+    const [full, text, headline, bar, minimal, overflow] = Array.from(
       probes.children,
     ) as HTMLElement[];
-    function resize() {
-      if (!left || !slot) return;
-      const siblings = Array.from(left.children).filter(
-        (el) => el !== slot && el.getClientRects().length,
-      );
-      const gap = parseFloat(getComputedStyle(left).columnGap) || 0;
-      const room =
-        left.clientWidth -
-        siblings.reduce(
-          (width, el) => width + el.getBoundingClientRect().width + gap,
-          0,
-        );
+    const resize = () => {
+      const spacing = parseFloat(getComputedStyle(region).columnGap) || 0;
+      const room = Array.from(region.children).reduce((available, element) => {
+        if (element === slot || !element.getClientRects().length) return available;
+        return available - element.getBoundingClientRect().width - spacing;
+      }, region.clientWidth);
+      const gap = parseFloat(getComputedStyle(minimal).columnGap) || 0;
       const narrativeWidth = full.getBoundingClientRect().width;
 
-      const format =
-        detailed && narrativeWidth <= room
+      const format: Format = detailed
+        ? narrativeWidth <= room
           ? "full"
-          : detailed && text.getBoundingClientRect().width <= room
+          : text.getBoundingClientRect().width <= room
             ? "text"
             : headline.getBoundingClientRect().width <= room
               ? "headline"
-              : "minimal";
+              : "minimal"
+        : bar.getBoundingClientRect().width <= room
+          ? "bar"
+          : "minimal";
       const omitted: string[] = [];
       let width = minimal.getBoundingClientRect().width;
       if (format === "minimal" && width > room) {
@@ -208,15 +220,15 @@ export function UsageFooter({
         const providerWidths = Array.from(
           minimal.querySelectorAll<HTMLElement>("[data-provider]"),
         );
-        const order = rows
-          .map((row, i) => ({ urgency: (row.top?.usedPercent ?? 0) >= 80, i }))
-          .reverse();
-        order.sort((a, b) => Number(a.urgency) - Number(b.urgency));
+        const order = visibleRows
+          .map((row, i) => ({ primary: row.id === preferred.primary?.id, i }))
+          .reverse()
+          .sort((a, b) => Number(a.primary) - Number(b.primary));
         for (const { i } of order) {
-          omitted.push(rows[i].id);
+          omitted.push(visibleRows[i].id);
           width -=
             providerWidths[i].getBoundingClientRect().width +
-            parseFloat(getComputedStyle(minimal).columnGap);
+            gap;
           if (width <= room) break;
         }
       }
@@ -227,19 +239,18 @@ export function UsageFooter({
       );
     }
     resize();
-    const observer = new ResizeObserver(resize);
-    for (const element of [
-      left,
-      full,
-      text,
-      headline,
-      minimal,
-      ...left.children,
-    ])
-      observer.observe(element);
-    return () => observer.disconnect();
-  }, [detailed, rows, remaining, now]);
-  const props = { rows, detail: detailed, remaining, now };
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(resize);
+    });
+    for (const element of [region, full, text, headline, bar, minimal, overflow]) observer.observe(element);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [detailed, visibleRows, remaining, now]);
+  const props = { rows: visibleRows, detail: detailed, remaining, now };
   return (
     <div className="usage-footer-slot">
       <DropdownMenuTrigger asChild>
@@ -254,25 +265,28 @@ export function UsageFooter({
             <UsageStrip
               {...props}
               format={layout.format}
-              rows={rows.filter((row) => !layout.omitted.includes(row.id))}
-              hidden={layout.omitted.length}
+              rows={visibleRows.filter((row) => !layout.omitted.includes(row.id))}
+              hidden={omittedBySelection + layout.omitted.length}
             />
           ) : (
-            msg("Usage")
+            msg("Limits")
           )}
         </button>
       </DropdownMenuTrigger>
       <div ref={measure} className="usage-footer-measures" aria-hidden inert>
-        <span className="usage-roster-trigger" data-detailed={detailed}>
+        <span className="usage-roster-trigger" data-detailed={detailed} data-format="full">
           <UsageStrip {...props} format="full" />
         </span>
-        <span className="usage-roster-trigger" data-detailed={detailed}>
+        <span className="usage-roster-trigger" data-detailed={detailed} data-format="text">
           <UsageStrip {...props} format="text" />
         </span>
-        <span className="usage-roster-trigger" data-detailed={detailed}>
+        <span className="usage-roster-trigger" data-detailed={detailed} data-format="headline">
           <UsageStrip {...props} format="headline" />
         </span>
-        <span className="usage-roster-trigger" data-detailed={detailed}>
+        <span className="usage-roster-trigger" data-detailed={detailed} data-format="bar">
+          <UsageStrip {...props} format="bar" />
+        </span>
+        <span className="usage-roster-trigger" data-detailed={detailed} data-format="minimal">
           <UsageStrip {...props} format="minimal" />
         </span>
         <span>+{rows.length}</span>

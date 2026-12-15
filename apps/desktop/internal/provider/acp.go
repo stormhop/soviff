@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/url"
 	"os/exec"
 	"reflect"
 	"slices"
@@ -457,8 +458,15 @@ func (s *acpSession) SessionUpdate(_ context.Context, n acp.SessionNotification)
 	}
 	u := n.Update
 	switch {
-	case u.AgentMessageChunk != nil && u.AgentMessageChunk.Content.Text != nil:
-		s.chunk(model.ItemAssistantMessage, u.AgentMessageChunk.Content.Text.Text)
+	case u.AgentMessageChunk != nil:
+		content := u.AgentMessageChunk.Content
+		if attachment := acpInlineImage(content); attachment != nil {
+			s.finishText()
+			payload := rawJSON(model.MessagePayload{ProviderName: s.cfg.ProviderName, Attachments: []model.Attachment{*attachment}})
+			s.sink.ItemCompleted(model.Item{ID: NewID(), TurnID: s.turn, Kind: model.ItemAssistantMessage, Status: model.ItemCompleted, Payload: payload})
+		} else if text := acpMessageContentText(content); text != "" {
+			s.chunk(model.ItemAssistantMessage, text)
+		}
 	case u.AgentThoughtChunk != nil && u.AgentThoughtChunk.Content.Text != nil:
 		s.chunk(model.ItemReasoning, u.AgentThoughtChunk.Content.Text.Text)
 	case u.ToolCall != nil:
@@ -489,6 +497,62 @@ func (s *acpSession) SessionUpdate(_ context.Context, n acp.SessionNotification)
 		s.sink.UsageUpdated(s.turn, s.usage)
 	}
 	return nil
+}
+
+func acpInlineImage(content acp.ContentBlock) *model.Attachment {
+	if content.Image != nil {
+		return inlineImageAttachment(content.Image.Data, content.Image.MimeType)
+	}
+	if content.Resource == nil || content.Resource.Resource.BlobResourceContents == nil {
+		return nil
+	}
+	blob := content.Resource.Resource.BlobResourceContents
+	if blob.MimeType == nil {
+		return nil
+	}
+	return inlineImageAttachment(blob.Blob, *blob.MimeType)
+}
+
+func acpMessageContentText(content acp.ContentBlock) string {
+	switch {
+	case content.Text != nil:
+		return content.Text.Text
+	case content.ResourceLink != nil:
+		link := content.ResourceLink
+		label := link.Name
+		if link.Title != nil && strings.TrimSpace(*link.Title) != "" {
+			label = *link.Title
+		}
+		uri := strings.TrimSpace(link.Uri)
+		if strings.TrimSpace(label) == "" {
+			label = uri
+		}
+		if parsed, err := url.Parse(uri); err == nil {
+			local := parsed.Scheme == "file" && parsed.Host == "" && strings.HasPrefix(parsed.Path, "/") && !strings.HasPrefix(parsed.Path, "//")
+			web := (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
+			if local || web {
+				return "[" + markdownLabel.Replace(label) + "](<" + parsed.String() + ">)"
+			}
+		}
+		return markdownLabel.Replace(label) + " (`" + strings.ReplaceAll(uri, "`", "") + "`)"
+	case content.Resource != nil:
+		resource := content.Resource.Resource
+		if resource.TextResourceContents != nil {
+			return resource.TextResourceContents.Text
+		}
+		if resource.BlobResourceContents != nil {
+			mime := "application/octet-stream"
+			if resource.BlobResourceContents.MimeType != nil && strings.TrimSpace(*resource.BlobResourceContents.MimeType) != "" {
+				mime = *resource.BlobResourceContents.MimeType
+			}
+			return "`" + strings.ReplaceAll(mime, "`", "") + "`"
+		}
+	case content.Image != nil:
+		return "`" + strings.ReplaceAll(content.Image.MimeType, "`", "") + "`"
+	case content.Audio != nil:
+		return "`" + strings.ReplaceAll(content.Audio.MimeType, "`", "") + "`"
+	}
+	return ""
 }
 
 func (s *acpSession) emitPlan(item model.Item) {

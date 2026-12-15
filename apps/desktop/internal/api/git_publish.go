@@ -54,8 +54,9 @@ type checkoutVersion struct {
 }
 
 type publishState struct {
-	ConflictFiles map[string]conflictFile `json:"conflictFiles,omitempty"`
-	RewriteLease  string                  `json:"rewriteLease,omitempty"`
+	DeferredCounts bool                    `json:"deferredCounts,omitempty"`
+	ConflictFiles  map[string]conflictFile `json:"conflictFiles,omitempty"`
+	RewriteLease   string                  `json:"rewriteLease,omitempty"`
 	checkoutVersion
 	Repo            string              `json:"repo"`
 	Author          string              `json:"author"`
@@ -209,15 +210,18 @@ func displayRemote(raw string) string {
 }
 
 func gitPublishStateFromInputs(v reviewInputs) (publishState, error) {
+	return gitPublishStateContext(context.Background(), v)
+}
+func gitPublishStateContext(ctx context.Context, v reviewInputs) (publishState, error) {
 	s := publishState{Repo: v.root, ConflictFiles: v.conflicts, RemoteURLs: map[string][]string{}}
 	s.Branch, s.Head = v.branch, v.head
 	s.FetchURLs = map[string]string{}
 	s.UpstreamRemote, s.UpstreamBranch, s.PreferredRemote = branchConfig(v.config, v.branch)
 	var group errgroup.Group
 	group.Go(func() error {
-		tree, err := stagedTreeFromIndex(v.root, filepath.Join(v.gitDir, "index"))
+		tree, err := stagedTreeFromIndexWithContext(ctx, v.root, filepath.Join(v.gitDir, "index"))
 		if err != nil {
-			current, err := readCheckout(v.root, true)
+			current, err := readCheckoutWithContext(ctx, v.root, true)
 			if err != nil {
 				return err
 			}
@@ -228,17 +232,33 @@ func gitPublishStateFromInputs(v reviewInputs) (publishState, error) {
 		return nil
 	})
 	group.Go(func() error {
-		files, err := readComparisonFiles(v.root, []string{"--cached"}, nil)
+		files, err := comparisonFilesContext(ctx, v.root, []string{"--cached"}, nil, nil)
 		s.Staged = files
 		return err
 	})
 	group.Go(func() error {
-		files, err := readComparisonFiles(v.root, nil, v.untracked)
+		untracked := v.untracked
+		if v.deferCounts {
+			untracked = nil
+		}
+		files, err := comparisonFilesContext(ctx, v.root, nil, untracked, v.counts)
+		if v.deferCounts {
+			seen := make(map[string]bool, len(files))
+			for _, f := range files {
+				seen[f.Path] = true
+			}
+			for _, path := range v.untracked {
+				if !seen[path] {
+					files = append(files, File{Path: path, Status: "?"})
+				}
+			}
+			s.DeferredCounts = true
+		}
 		s.Unstaged = files
 		return err
 	})
 	group.Go(func() error {
-		if ident, err := git(v.root, "var", "GIT_AUTHOR_IDENT"); err == nil {
+		if ident, err := gitWithContext(ctx, 15*time.Second, v.root, "var", "GIT_AUTHOR_IDENT"); err == nil {
 			if end := strings.LastIndex(ident, "> "); end >= 0 {
 				s.Author = ident[:end+1]
 			}
@@ -247,7 +267,7 @@ func gitPublishStateFromInputs(v reviewInputs) (publishState, error) {
 	})
 	if s.UpstreamRemote != "" && s.Head != "" {
 		group.Go(func() error {
-			if counts, err := git(v.root, "rev-list", "--left-right", "--count", "HEAD...@{upstream}", "--"); err == nil {
+			if counts, err := gitWithContext(ctx, 15*time.Second, v.root, "rev-list", "--left-right", "--count", "HEAD...@{upstream}", "--"); err == nil {
 				var ahead, behind int
 				if _, err := fmt.Sscan(counts, &ahead, &behind); err != nil {
 					return err
@@ -261,18 +281,18 @@ func gitPublishStateFromInputs(v reviewInputs) (publishState, error) {
 		})
 	}
 	group.Go(func() error {
-		remotes, err := remoteNames(v.root)
+		remotes, err := remoteNamesWithContext(ctx, v.root)
 		if err != nil {
 			return err
 		}
 		s.Remotes = remotes
 		for _, name := range remotes {
-			s.FetchURLs[name], _ = remoteFetchURL(context.Background(), v.root, name)
+			s.FetchURLs[name], _ = remoteFetchURL(ctx, v.root, name)
 			if v.branch != "" && v.head != "" && s.UpstreamBranch == "" &&
 				(s.UpstreamRemote == "" || s.UpstreamRemote == name) && v.remoteRefs[name+"/"+v.branch] {
 				s.TrackingRemotes = append(s.TrackingRemotes, name)
 			}
-			out, err := git(v.root, "remote", "get-url", "--push", "--all", "--", name)
+			out, err := gitWithContext(ctx, 15*time.Second, v.root, "remote", "get-url", "--push", "--all", "--", name)
 			if err == nil {
 				s.RemoteURLs[name] = displayRemoteURLs(out)
 			} else {
@@ -412,7 +432,11 @@ func friendlyRemoteError(err error) error {
 
 func (a *API) handleGit(ctx context.Context, operation string, req Request) (any, error) {
 	if operation == "state" {
-		return a.readReview("git/state", Query{Repo: req.Repo})
+		route := "git/state"
+		if req.Action == "summary" {
+			route = "git/summary"
+		}
+		return a.readReviewContext(ctx, route, Query{Repo: req.Repo})
 	}
 	ctx = withInteractiveGit(ctx)
 	repo, err := RootWithContext(ctx, req.Repo)

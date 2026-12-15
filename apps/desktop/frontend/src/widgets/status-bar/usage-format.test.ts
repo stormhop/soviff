@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableWindows, footerWindows, headerQuotas, mostLimitedWindow, quotaGroups, quotaKey, quotaPace } from "./usage-format";
+import { availableWindows, footerWindows, headerQuotas, localizeQuotaLabel, mostLimitedWindow, quotaGroups, quotaKey, quotaPace } from "./usage-format";
 
 const start = Date.UTC(2026, 11, 11);
 const hour = 3600000;
@@ -40,8 +40,18 @@ it("uses the chosen header order independently of activity and skips unavailable
 it("shortens provider groups only where the labels stay distinct", () => {
   const groups = ["Gemini models", "Claude and GPT models", "Gemini", "Gemini models"];
   const rows = quotaGroups(groups.map((group) => ({ ...window, group })));
-  expect(rows.map((row) => row.label)).toEqual(["Gemini models", "Claude/GPT", "Gemini"]);
+  expect(rows.map((row) => row.label)).toEqual([
+    "Gemini models",
+    "Claude/GPT",
+    "Gemini",
+  ]);
   expect(rows[0].windows).toHaveLength(2);
+});
+
+it("keeps original provider labels in English and preserves unknown model names", () => {
+  for (const label of ["Gemini Models · Five Hour Limit", "Claude and GPT models · Weekly Limit", "New model · Burst"]) {
+    expect(localizeQuotaLabel(label)).toBe(label);
+  }
 });
 
 it("keeps a pinned limit across refreshes and distinguishes model families and periods", () => {

@@ -114,6 +114,10 @@ func main() {
 	activityCtx, stopActivity := context.WithCancel(context.Background())
 	defer stopActivity()
 	srv.WatchActivity(activityCtx, window.IsFocused)
+	harness.WatchUsage()
+	app.Event.OnApplicationEvent(events.Common.SystemDidWake, func(*application.ApplicationEvent) {
+		harness.WakeUsage()
+	})
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		window.Hide()
 		e.Cancel()

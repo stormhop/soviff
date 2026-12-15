@@ -27,6 +27,7 @@ import { RailPageViews } from "../rail-page/RailPage";
 import { browse, type Task } from "./data";
 import { formatRelativeDate } from "./jira/helpers";
 import { TaskEmpty } from "./TaskEmpty";
+import { formatHostedError } from "./hosted-error";
 import { ReviewDiff } from "./ReviewDiff";
 import type { AttachedWorkspaceInfo } from "./GitHubTaskList";
 
@@ -112,7 +113,7 @@ export function ReviewInbox({
       <TaskEmpty
         kind="error"
         title={msg("Could not load reviews")}
-        description={String(query.error)}
+        description={formatHostedError(props.provider, query.error)}
         action={msg("Retry")}
         onAction={() => void query.refetch()}
       />
@@ -414,7 +415,7 @@ export function ReviewPanel({
           </div>
         )}
         {q.error ? (
-          <p role="alert">{String(q.error)}</p>
+          <p role="alert">{formatHostedError(provider, q.error)}</p>
         ) : !review ? (
           msg("Loading…")
         ) : (
@@ -460,7 +461,7 @@ export function ReviewPanel({
       {view === "checks" && (
         <div className="review-scroll scrollbar-sleek">
           {q.error ? (
-            <p role="alert">{String(q.error)}</p>
+            <p role="alert">{formatHostedError(provider, q.error)}</p>
           ) : !review ? (
             msg("Loading…")
           ) : review.checks?.length ? (

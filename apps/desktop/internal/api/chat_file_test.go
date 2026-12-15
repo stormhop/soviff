@@ -123,3 +123,32 @@ func TestChatImageRequiresMessageSource(t *testing.T) {
 		}
 	}
 }
+
+func TestChatFileCitationMatchesOnlyLinkedPath(t *testing.T) {
+	const file = "/tmp/База знаний/Kurlo [Flows] (2).pdf"
+	const citation = `:codex-file-citation{path="` + file + `" artifact_kind="pdf" purpose="output"}`
+	for _, test := range []struct {
+		message string
+		href    string
+		want    bool
+	}{
+		{citation, file, true},
+		{"PDF: " + citation + " and more", strings.ReplaceAll(file, " ", "%20"), true},
+		{`::codex-file-citation{purpose="input" path="/tmp/other.md"}`, "/tmp/other.md", true},
+		{citation, file + ".other", false},
+		{"`" + citation + "`", file, false},
+		{"~~~md\n" + citation + "\n~~~", file, false},
+		{"    " + citation, file, false},
+		{"\\" + citation, file, false},
+		{"[" + citation + "](https://example.com)", file, false},
+		{strings.TrimSuffix(citation, "}"), file, false},
+		{`:codex-file-citation{path="/tmp/other.md" path="` + file + `"}`, file, false},
+		{`:codex-file-citation{path="javascript:alert(1)"}`, "javascript:alert(1)", false},
+		{`:codex-file-citation{path="/tmp/100%20.pdf"}`, "/tmp/100%2520.pdf", true},
+		{`:codex-file-citation{path="/tmp/100%20.pdf"}`, "/tmp/100 .pdf", false},
+	} {
+		if got := messageLinksFile(test.message, test.href); got != test.want {
+			t.Errorf("messageLinksFile(%q, %q) = %t", test.message, test.href, got)
+		}
+	}
+}

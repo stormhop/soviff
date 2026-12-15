@@ -9,6 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from "../../shared/ui/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../shared/ui/tooltip";
 import { RefreshIcon } from "@/components/ui/refresh-icon";
 import { formatKeys } from "../../app/platform";
+import { StatusBarRestore } from "../../widgets/app-shell/ui/ShellChrome";
 import { useFindInput } from "../../shared/ui/use-find-input";
 
 export const RAIL_PAGE_GUTTER_X = "px-(--rail-page-gutter)";
@@ -89,7 +90,10 @@ export function RailPageHeader({
           </div>
         )}
       </div>
-      <div className="flex shrink-0 items-center gap-1.5">{children}</div>
+      <div className="flex shrink-0 items-center gap-1.5">
+        <StatusBarRestore />
+        {children}
+      </div>
     </header>
   );
 }

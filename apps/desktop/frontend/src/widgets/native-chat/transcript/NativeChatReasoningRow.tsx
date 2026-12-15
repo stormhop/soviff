@@ -4,16 +4,17 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { AnimatedHeight } from "../../../shared/ui/AnimatedHeight";
 import { useSmoothStream } from "../../../shared/lib/smooth-stream";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
-import type { ReasoningPayload } from "../../../entities/session/model/types";
+import type { MessagePayload, ReasoningPayload } from "../../../entities/session/model/types";
 import { MarkdownContent } from "./MarkdownContent";
+import type { MarkdownPart } from "./lib/chat-markdown";
 import { formatDurationMs } from "./lib/activity-summary";
 
-export const StreamText = memo(function StreamText({ id }: { id: string }) {
-  const payload = useThreadsStore((s) => s.itemsById[id]?.payload) as ReasoningPayload | undefined;
+export const StreamText = memo(function StreamText({ id, prefix }: { id: string; prefix?: MarkdownPart[] }) {
+  const payload = useThreadsStore((s) => s.itemsById[id]?.payload) as (ReasoningPayload & MessagePayload) | undefined;
   const streaming = useThreadsStore((s) => s.itemsById[id]?.status === "in_progress");
   const text = payload?.text || payload?.summary || "";
   const displayed = useSmoothStream(text, streaming);
-  return <MarkdownContent text={displayed} itemId={id} />;
+  return <MarkdownContent text={displayed} itemId={id} prefix={prefix} streaming={streaming} memorySources={payload?.memorySources} />;
 });
 
 export function reasoningHeadline(streaming: boolean | undefined, durationMs: number | undefined) {

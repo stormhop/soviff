@@ -5,7 +5,7 @@ import { startScreenTransition, type TransitionDirection } from "../lib/view-tra
 export type Route =
   | { screen: "tasks" | "activity" | "dashboard" | "workspace-board" }
   | { screen: "agents"; workspaceId?: string }
-  | { screen: "welcome" }
+  | { screen: "welcome"; homeWorkspaceId?: string }
   | { screen: "workspaces"; threadId?: string; workspaceId?: string; tabId?: string }
   | { screen: "review"; mode?: string; repo?: string; base?: string; head?: string; path?: string; sourceRepo?: string }
   | { screen: "settings"; settingsSection: SettingsTab; target?: string; providerId?: string };
@@ -55,7 +55,8 @@ export function parseHash(hash: string): Route {
   const params = new URLSearchParams(queryPart || "");
 
   if (head === "welcome") {
-    return { screen: "welcome" };
+    const homeWorkspaceId = params.get("ws");
+    return { screen: "welcome", ...(homeWorkspaceId && { homeWorkspaceId }) };
   }
   if (head === "review") {
     return { screen: "review", ...Object.fromEntries(["mode","repo","base","head","path","sourceRepo"].filter(k => params.has(k)).map(k => [k, params.get(k)!])) };
@@ -77,7 +78,7 @@ export function parseHash(hash: string): Route {
 }
 
 export function formatHash(route: Route): string {
-  if (route.screen === "welcome") return "#/welcome";
+  if (route.screen === "welcome") return route.homeWorkspaceId ? "#/welcome?" + new URLSearchParams({ ws: route.homeWorkspaceId }) : "#/welcome";
   if (route.screen === "review") {
     const params = new URLSearchParams();
     for (const key of ["mode","repo","base","head","path","sourceRepo"] as const) {
@@ -108,7 +109,7 @@ export function routedThreadId(route: Route) {
 const startupRouteKey = "soviff.startupRoute";
 
 function startupHash(route: Route): string {
-  if (route.screen === "workspaces" || route.screen === "review" || route.screen === "welcome") {
+  if (route.screen === "workspaces" || route.screen === "review") {
     return formatHash({ screen: "workspaces" });
   }
   return formatHash(route);

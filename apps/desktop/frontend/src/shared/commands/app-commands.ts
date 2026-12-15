@@ -30,7 +30,7 @@ import type { CommandContext, CommandDefinition } from "./types";
 
 function settingsDialogActive() {
   return typeof document !== "undefined" && !document.querySelector(
-    '[role="dialog"]:not(.settings-dialog), [role="alertdialog"], [role="menu"], [role="listbox"]:not(.settings-results), dialog[open]',
+    '[role="dialog"]:not(.settings-dialog), [role="alertdialog"], [role="menu"], [role="listbox"]:not(.settings-results, .workspace-landing *), dialog[open]',
   );
 }
 
@@ -233,7 +233,8 @@ const APP_COMMANDS: CommandDefinition[] = [
     menu: "View",
     icon: "panelRight",
     shortcut: ["mod", "alt", "B"],
-    enabled: canUseRightSidebar,
+    enabled: (ctx) => canUseRightSidebar(ctx) || (ctx.screen === "welcome" && !ctx.workspaceBoardOpen && !ctx.dialogOpen &&
+      typeof document !== "undefined" && !!document.querySelector("[data-welcome-workspace]")),
     run: () => useWorkspaceStore.getState().toggleDock(),
   },
   {

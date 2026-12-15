@@ -12,10 +12,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/stormhop/soviff/apps/desktop/internal/chatmarkdown"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/text"
 )
 
 type chatFileTarget struct {
@@ -31,7 +30,7 @@ func messageLinksFile(message, href string) bool {
 		}
 		return s
 	}
-	document := goldmark.DefaultParser().Parse(text.NewReader([]byte(message)))
+	document := chatmarkdown.Parse([]byte(message))
 	found := false
 	_ = ast.Walk(document, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if entering {

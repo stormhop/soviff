@@ -208,7 +208,7 @@ describe("open sessions sidebar", () => {
       [...catalog, workspace("other", { projectId: "b" })],
       threads,
       { ...defaultFilters, ...filters },
-      { a: collapsed === true, "agents:a": collapsed === "agents", "children:first": true },
+      { a: collapsed === true, "agents:primary": collapsed === "agents", "children:first": true },
       open,
       undefined,
       { pinned: new Set(["b"]), permissions: pending ? new Map([["other", true]]) : new Map(), branches },
@@ -217,12 +217,13 @@ describe("open sessions sidebar", () => {
   it("keeps pinned projects first and worktrees flat, showing only open sessions in their own project", () => {
     const rows = sessions();
     expect(rows.map((r) => r.key)).toEqual([
-      "b", "a", "chat:pinned", "chat:older", "chat:newer", "chat:fork", "chat:retry", "chat:suspended",
+      "b", "a", "agents:pin", "chat:pinned", "agents:primary", "chat:older", "chat:newer", "agents:child", "chat:fork", "agents:last", "chat:retry", "agents:sleep", "chat:suspended",
     ]);
     expect(rows[1]).toMatchObject({ type: "project", count: 6 });
-    expect(rows[3]).toMatchObject({ branch: "" });
-    expect(rows[6]).toMatchObject({ branch: "needle" });
-    expect(sessions({}, false, false)[6]).toMatchObject({ branch: "" });
+    expect(rows[4]).toMatchObject({ type: "project-agents", workspace: { id: "primary" } });
+    expect(rows[5]).toMatchObject({ branch: "" });
+    expect(rows.find(r => r.key === "chat:retry")).toMatchObject({ branch: "needle" });
+    expect(sessions({}, false, false).find(r => r.key === "chat:retry")).toMatchObject({ branch: "" });
   });
   it("keeps the workspace emoji on each session without repeating it in the branch fallback", () => {
     const rows = buildSidebarRows(
@@ -241,7 +242,6 @@ describe("open sessions sidebar", () => {
     const rows = sessions({ onlyOpen: true }, true);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ key: "a", count: 6 });
-    expect(rows[0]).not.toHaveProperty("agentThreads");
     expect(sessions({ onlyOpen: true }, true, true, true).map((r) => r.key)).toEqual([
       "b", "permissions:other", "a",
     ]);
@@ -249,23 +249,38 @@ describe("open sessions sidebar", () => {
   });
   it("folds just the agent list while keeping a lone session visible", () => {
     const rows = sessions({ onlyOpen: true }, "agents");
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
-      key: "a",
-      agentThreads: ["pinned", "older", "newer", "fork", "retry", "suspended"].map((id) => ({ id })),
+    expect(rows.map((row) => row.key)).toEqual(["a", "agents:pin", "chat:pinned", "agents:primary", "agents:child", "chat:fork", "agents:last", "chat:retry", "agents:sleep", "chat:suspended"]);
+    expect(rows[3]).toMatchObject({
+      type: "project-agents",
+      workspace: { id: "primary" },
+      threads: ["older", "newer"].map((id) => ({ id })),
     });
-    expect(sessions({ query: "retry" }, "agents").map((row) => row.key)).toEqual(["a", "chat:retry"]);
-    expect(sessions({ sort: "agent" }, "agents")[1]).toMatchObject({
-      agentThreads: sessions({ sort: "agent" }).flatMap((row) => row.type === "session" ? [row.thread] : []),
+    expect(sessions({ query: "retry" }, "agents").map((row) => row.key)).toEqual(["a", "agents:last", "chat:retry"]);
+    expect(sessions({ sort: "agent" }, "agents").find((row) => row.type === "project-agents" && row.workspace.id === "primary")).toMatchObject({
+      type: "project-agents",
+      workspace: { id: "primary" },
+      threads: sessions({ sort: "agent" }).flatMap((row) => row.type === "session" && row.workspace.id === "primary" ? [row.thread] : []),
     });
   });
   it("searches visible sessions by title, agent, project and branch", () => {
     for (const query of ["retrY", "CLAUDE", "needle"])
-      expect(sessions({ query }).map((r) => r.key)).toEqual(["a", "chat:retry"]);
+      expect(sessions({ query }).map((r) => r.key)).toEqual(["a", "agents:last", "chat:retry"]);
     expect(sessions({ query: "atlas" })[0]).toMatchObject({ count: 6 });
     expect(sessions({ query: "closed" }).map((r) => r.key)).toEqual(["empty"]);
-    expect(sessions({ sort: "name" })[3]).toMatchObject({ key: "chat:fork" });
-    expect(sessions({ sort: "agent" })[3]).toMatchObject({ key: "chat:retry" });
-    expect(sessions({ sort: "activity" }).map((r) => r.key).slice(3, 5)).toEqual(["chat:newer", "chat:older"]);
+    for (const sort of ["name", "agent", "activity"]) {
+      const sorted = sessions({ sort });
+      const first = sorted.findIndex(row => row.key === "agents:primary");
+      expect(sorted.slice(first + 1, first + 3).map(row => row.key)).toEqual(["chat:newer", "chat:older"]);
+    }
+  });
+  it("groups each workspace card with its own chats", () => {
+    const list = [workspace("primary", { isMain: true }), workspace("last", { branch: "feature/retry" })];
+    const chats = [chat("a", "last", "4"), chat("b", "last", "3"), chat("c", "primary", "2"), chat("d", "last", "1")];
+    const rows = buildSidebarRows(
+      [project], list, chats, defaultFilters, {}, { primary: new Set(["c"]), last: new Set(["a", "b", "d"]) }, undefined,
+      { pinned: new Set(), permissions: new Map(), branches: true },
+    );
+    expect(rows.filter((row) => row.type === "project-agents").map((row) => row.workspace?.id)).toEqual(["primary", "last"]);
+    expect(rows.filter((row) => row.type === "session").map((row) => row.workspace.id)).toEqual(["primary", "last", "last", "last"]);
   });
 });

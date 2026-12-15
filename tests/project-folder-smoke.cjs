@@ -64,7 +64,8 @@ async function smoke() {
     const project = page.locator(".workspace-project");
     await project.filter({ hasText: "Example project" }).waitFor();
     await page.locator(".shell-history").waitFor();
-    await page.locator(".workspace-limits").waitFor();
+    await page.locator(".shell-status").waitFor();
+    assert.equal(await page.locator(".shell-header .workspace-limits").count(), 0);
     assert.deepEqual(additions, [await fs.realpath(repo)]);
 
     await Promise.all([page.waitForResponse("**/api/pick"), browse()]);

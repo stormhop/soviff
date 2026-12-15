@@ -1,5 +1,34 @@
 import type { UsageWindow } from "../../shared/api/provider-usage";
 import { currentLanguage } from "../../shared/i18n/language";
+import { t } from "../../shared/i18n/use-translate";
+
+const quotaLabels = new Map([
+  ["gemini models", "Gemini Models"],
+  ["claude and gpt models", "Claude and GPT models"],
+  ["claude/gpt", "Claude/GPT"],
+  ["five hour", "Quota 5h"],
+  ["five hour limit", "Quota 5h"],
+  ["5 hours", "Quota 5h"],
+  ["5h", "Quota 5h"],
+  ["weekly limit", "Quota Weekly"],
+  ["weekly", "Quota Weekly"],
+  ["monthly limit", "Quota Monthly"],
+  ["monthly", "Quota Monthly"],
+  ["daily limit", "Quota 1d"],
+]);
+
+export function localizeQuotaLabel(value: string) {
+  return value.split(" · ").map(part => {
+    const key = quotaLabels.get(part.trim().toLowerCase());
+    return key ? t(key, part) : part;
+  }).join(" · ");
+}
+
+export function quotaPeriodLabel(window: UsageWindow, compact = false) {
+  const period = quotaPeriod(window, compact);
+  const key = compact ? "Short quota " : "Quota ";
+  return t(key + period, localizeQuotaLabel(period));
+}
 
 export function resetTime(timestamp: number, now: number, localized = false) {
   if (!timestamp) return "";
@@ -79,7 +108,7 @@ export function quotaGroups(windows: UsageWindow[]) {
   }
   return [...groups].map(([group, buckets]) => {
     const short = shortName(group);
-    return { group, label: counts.get(short) === 1 ? short : group, windows: buckets };
+    return { group, label: localizeQuotaLabel(counts.get(short) === 1 ? short : group), windows: buckets };
   });
 }
 

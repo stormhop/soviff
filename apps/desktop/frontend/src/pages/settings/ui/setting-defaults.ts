@@ -129,7 +129,7 @@ const segments = new Map(
 );
 
 export function defaultValue(name: string) {
-  if (name === "Header providers") return "";
+  if (name === "Status bar providers") return "";
   if (segments.has(name)) return true;
   if (name === "Usage detail") return "compact";
   if (name === "Usage format") return "used";
@@ -141,7 +141,7 @@ export function defaultValue(name: string) {
 
 export function changedNames(settings: AppSettings) {
   const changed = new Set<string>();
-  if (settings.headerProviders?.length) changed.add("Header providers");
+  if (settings.headerProviders?.length) changed.add("Status bar providers");
   for (const [label, key] of keys) {
     if ((settings[key] ?? "") !== (DEFAULT_APP_SETTINGS[key] ?? ""))
       changed.add(label);

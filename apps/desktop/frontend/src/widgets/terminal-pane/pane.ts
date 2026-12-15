@@ -44,6 +44,9 @@ const panes = new Map<string, Pane>();
 const prefs = () => useSettingsStore.getState().settings;
 
 if (typeof window !== "undefined") {
+  window.addEventListener("pty.cleared", () => {
+    for (const id of panes.keys()) disposePane(id);
+  });
   window.addEventListener("pagehide", () => {
     for (const pane of panes.values()) {
       pane.persistSnapshot();
@@ -431,15 +434,19 @@ class Pane {
       stopHold();
       stopFonts();
       cancelAnimationFrame(frame);
-      this.setVisible(false);
-      if (!this.disposed)
-        this.reclaim = setTimeout(() => {
-          if (panes.get(this.id) === this) {
-            this.persistSnapshot();
-            disposePane(this.id);
-          }
-        }, HIBERNATE_RECLAIM_MS);
+      this.park();
     };
+  }
+  park() {
+    if (this.disposed) return;
+    this.setVisible(false);
+    clearTimeout(this.reclaim);
+    this.reclaim = setTimeout(() => {
+      if (!this.visible && panes.get(this.id) === this) {
+        this.persistSnapshot();
+        disposePane(this.id);
+      }
+    }, HIBERNATE_RECLAIM_MS);
   }
   dispose() {
     this.disposed = true;

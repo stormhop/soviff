@@ -159,7 +159,13 @@ func repairLayout(id string, data []byte) ([]byte, bool) {
 	return out, !reflect.DeepEqual(original, next)
 }
 
+var ErrLayoutChanged = errors.New("New tabs were added to this workspace")
+
 func (s *Store) WorkspaceLayout(id string, input json.RawMessage) (json.RawMessage, error) {
+	return s.WorkspaceLayoutWithKnownTabs(id, input, nil)
+}
+
+func (s *Store) WorkspaceLayoutWithKnownTabs(id string, input json.RawMessage, knownTabs []string) (json.RawMessage, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if id == "" {
@@ -185,9 +191,20 @@ func (s *Store) WorkspaceLayout(id string, input json.RawMessage) (json.RawMessa
 		log.Printf("Repaired workspace layout %q", id)
 	}
 	if write || repaired {
-		_, err := s.db.Exec("INSERT INTO workspace_layouts(workspace_id,layout_json,updated_at) VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(workspace_id) DO UPDATE SET layout_json=excluded.layout_json, updated_at=excluded.updated_at", id, string(out))
+		result, err := s.db.Exec(`INSERT INTO workspace_layouts(workspace_id,layout_json,updated_at)
+			VALUES(?,?,CURRENT_TIMESTAMP) ON CONFLICT(workspace_id) DO UPDATE
+			SET layout_json=excluded.layout_json, updated_at=excluded.updated_at
+			WHERE ? OR NOT EXISTS (
+				SELECT json_extract(value,'$.id') FROM json_each(workspace_layouts.layout_json,'$.tabs')
+				EXCEPT SELECT value FROM json_each(?)
+			)`, id, string(out), knownTabs == nil, mustJSON(knownTabs))
 		if err != nil {
 			return nil, err
+		}
+		if count, err := result.RowsAffected(); err != nil {
+			return nil, err
+		} else if count == 0 {
+			return nil, ErrLayoutChanged
 		}
 	}
 	return out, nil

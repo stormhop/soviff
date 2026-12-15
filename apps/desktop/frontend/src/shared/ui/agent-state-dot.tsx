@@ -51,7 +51,7 @@ export function AgentWorkingSpinner({ className }: { className?: string }) {
       data-agent-spinner=""
       onAnimationStart={anchorAgentSpinner}
       className={cn(
-        "agent-working-spinner block rounded-full border-2 border-agent-working border-t-transparent motion-reduce:border-t-agent-working",
+        "agent-working-spinner block rounded-full border-2 border-status-warning border-t-transparent motion-reduce:border-t-status-warning",
         className,
       )}
     />

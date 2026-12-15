@@ -365,15 +365,18 @@ export function SettingsSections(props: SettingsProps) {
         target === "agent-session-search" ? "rebuild-search-index" : target;
       const element = root.querySelector<HTMLElement>("#" + CSS.escape(id));
       if (!element || !root.contains(element)) return;
-      highlighted = element;
-      element.classList.add("setting-revealed");
+      const group = element.matches(".settings-group");
+      if (!group) {
+        highlighted = element;
+        element.classList.add("setting-revealed");
+      }
       const details = element.closest("details");
       if (details) details.open = true;
       frame = requestAnimationFrame(() => {
         const viewport = root.parentElement?.getBoundingClientRect();
         const rect = element.getBoundingClientRect();
         if (viewport && rect.top >= viewport.top && rect.bottom <= viewport.bottom) return;
-        element.scrollIntoView({ block: "center" });
+        element.scrollIntoView({ block: group ? "start" : "center" });
       });
       observer.disconnect();
     };

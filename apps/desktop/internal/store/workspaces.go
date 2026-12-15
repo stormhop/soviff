@@ -1,6 +1,7 @@
 package store
 
 import (
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -51,6 +52,34 @@ func (s *Store) Projects() ([]model.Project, error) {
 func (s *Store) Project(id string) (model.Project, error) {
 	return readRecord[model.Project](s.db.QueryRow("SELECT data FROM projects WHERE id=? AND hidden_at IS NULL", id))
 }
+func (s *Store) ProjectAtPath(path string) (model.Project, error) {
+	return readRecord[model.Project](s.db.QueryRow("SELECT data FROM projects WHERE path=? AND hidden_at IS NULL", path))
+}
+
+func (s *Store) CatalogPaths() (int64, []string, error) {
+	var version int64
+	if err := s.db.QueryRow("PRAGMA data_version").Scan(&version); err != nil {
+		return 0, nil, err
+	}
+	rows, err := s.db.Query(`SELECT path FROM projects WHERE hidden_at IS NULL
+		UNION SELECT w.path FROM workspaces w JOIN projects p ON p.id=w.project_id
+		WHERE p.hidden_at IS NULL AND NOT w.is_main AND NOT w.is_archived AND w.setup_state IS NOT 'creating'
+		ORDER BY path`)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer rows.Close()
+	var paths []string
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return 0, nil, err
+		}
+		paths = append(paths, path)
+	}
+	return version, paths, rows.Err()
+}
+
 func (s *Store) Workspaces(project string) ([]model.Workspace, error) {
 	query := workspaceSelect
 	if project != "" {
@@ -93,6 +122,17 @@ func (s *Store) addProjects(projects []model.Project, importing bool) ([]model.P
 	return saved, nil
 }
 
+func avoidRelocatedProjectID(tx *sql.Tx, p *model.Project) error {
+	var taken bool
+	if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM projects WHERE id=? AND path<>?)", p.ID, p.Path).Scan(&taken); err != nil {
+		return err
+	}
+	if taken {
+		p.ID = rand.Text()
+	}
+	return nil
+}
+
 func (s *Store) addProjectTx(tx *sql.Tx, p *model.Project, importing bool) ([]model.Event, error) {
 	prior, err := readRecord[model.Project](tx.QueryRow("SELECT data FROM projects WHERE path=?", p.Path))
 	if err == nil {
@@ -130,6 +170,9 @@ func (s *Store) addProjectTx(tx *sql.Tx, p *model.Project, importing bool) ([]mo
 		return events, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if err := avoidRelocatedProjectID(tx, p); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec("INSERT INTO projects(id,data) VALUES(?,?)", p.ID, mustJSON(p)); err != nil {
@@ -365,7 +408,15 @@ func (s *Store) MigrateWorkspaces(recent []string) error {
 type catalogInsert func(model.EventType, any) error
 
 func ensureCheckout(tx *sql.Tx, t model.Thread, now time.Time, inserted catalogInsert) (string, error) {
-	p := workspaces.Project(t.Repo, "git", now)
+	p, err := readRecord[model.Project](tx.QueryRow("SELECT data FROM projects WHERE path=?", t.Repo))
+	if errors.Is(err, sql.ErrNoRows) {
+		p = workspaces.Project(t.Repo, "git", now)
+		if err := avoidRelocatedProjectID(tx, &p); err != nil {
+			return "", err
+		}
+	} else if err != nil {
+		return "", err
+	}
 	save := func(statement, id string, data any, event model.EventType) error {
 		result, err := tx.Exec(statement, id, mustJSON(data))
 		if err != nil {
@@ -387,16 +438,23 @@ func ensureCheckout(tx *sql.Tx, t model.Thread, now time.Time, inserted catalogI
 	if err := save("INSERT INTO projects(id,data) VALUES(?,?) ON CONFLICT(id) DO NOTHING", p.ID, p, model.EventProjectUpdated); err != nil {
 		return "", err
 	}
-	primary := workspaces.Checkout(p, model.Thread{})
 	const insertWorkspace = "INSERT INTO workspaces(id,data) VALUES(?,json_remove(?,'$.status')) ON CONFLICT(id) DO NOTHING"
-	if err := save(insertWorkspace, primary.ID, primary, model.EventWorkspaceCreated); err != nil {
-		return "", err
+	ensure := func(w model.Workspace) (string, error) {
+		var id string
+		err := tx.QueryRow("SELECT id FROM workspaces WHERE project_id=? AND path=?", p.ID, w.Path).Scan(&id)
+		if err == nil {
+			return id, nil
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return "", err
+		}
+		return w.ID, save(insertWorkspace, w.ID, w, model.EventWorkspaceCreated)
 	}
-	if t.Worktree == "" || t.Worktree == t.Repo {
-		return primary.ID, nil
+	primary, err := ensure(workspaces.Checkout(p, model.Thread{}))
+	if err != nil || t.Worktree == "" || t.Worktree == t.Repo {
+		return primary, err
 	}
-	w := workspaces.Checkout(p, t)
-	return w.ID, save(insertWorkspace, w.ID, w, model.EventWorkspaceCreated)
+	return ensure(workspaces.Checkout(p, t))
 }
 
 func (s *Store) WorkspaceChatCount(id string) (int, error) {
