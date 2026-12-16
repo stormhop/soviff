@@ -4,7 +4,7 @@ import { useRouterStore } from "../../../shared/router/hash-router";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { SettingsSections } from "./SettingsSections";
 
-export function SettingsPage() {
+export default function SettingsPage() {
   const route = useRouterStore((s) => s.route);
   const active = route.screen === "settings";
   const initialTab =

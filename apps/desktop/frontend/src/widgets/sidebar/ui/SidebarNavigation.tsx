@@ -4,6 +4,7 @@ import { formatKeys } from "../../../app/platform";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { openSettingsScreen } from "../../../entities/workspace/model/workspace-actions";
+import { preloadSettings } from "../../../pages/settings/ui/SettingsOverlay";
 import { runCommand, getCommandShortcut } from "../../../shared/commands";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useRouterStore } from "../../../shared/router/hash-router";
@@ -63,7 +64,13 @@ export function SidebarNav({ unread, waiting, workspaceId, children }: {
           </button>
         </Hint>}
         <Hint label={msg("Settings")} keys={keys("open-settings")?.join(",")}>
-          <button className="ws-settings" aria-label={msg("Settings")} onClick={() => openSettingsScreen("general")}>
+          <button
+            className="ws-settings"
+            aria-label={msg("Settings")}
+            onPointerEnter={preloadSettings}
+            onFocus={preloadSettings}
+            onClick={() => openSettingsScreen("general")}
+          >
             <Settings />
           </button>
         </Hint>

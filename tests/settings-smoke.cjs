@@ -112,6 +112,35 @@ async function waitForServer(url, timeoutMs = 15000) {
           getComputedStyle(element).outlineStyle === "none";
       }, target);
     }
+    const settingsBundle = /\/SettingsPage-[\w-]+\.js$/;
+    let settingsLoads = 0;
+    let cliRequests = 0;
+    page.on("request", (request) => {
+      if (settingsBundle.test(request.url())) settingsLoads++;
+      if (request.url().endsWith("/api/settings/cli")) cliRequests++;
+    });
+    await page.goto(url + "/#screen=workspaces");
+    const settingsButton = page.locator(".ws-settings").first();
+    await settingsButton.waitFor();
+    assert.equal(settingsLoads, 0);
+    const [prepared] = await Promise.all([
+      page.waitForResponse(settingsBundle),
+      settingsButton.hover(),
+    ]);
+    assert.equal(await prepared.finished(), null);
+    assert.equal(cliRequests, 0);
+    assert.equal(await page.locator(".settings-dialog").count(), 0);
+    await settingsButton.click();
+    await page.getByRole("combobox", { name: "Interface language" }).waitFor();
+    assert.equal(settingsLoads, 1);
+    await page.keyboard.press("Escape");
+    await page.locator(".settings-dialog").waitFor({ state: "detached" });
+    const modifier = await page.evaluate(() => document.documentElement.dataset.os === "mac" ? "Meta" : "Control");
+    await page.keyboard.press(modifier + "+,");
+    await page.getByRole("heading", { name: "General", exact: true }).waitFor();
+    assert.equal(settingsLoads, 1);
+    await page.keyboard.press(modifier + "+,");
+    await page.locator(".settings-dialog").waitFor({ state: "detached" });
     await page.goto(url + "/#screen=settings");
     await page.getByRole("heading", { name: "General", exact: true }).waitFor();
     let nav = page.locator(".set-nav");
