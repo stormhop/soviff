@@ -12,6 +12,7 @@
 
 ### Changed
 
+- Settings opens faster on the first visit. Hovering over or focusing the Settings button prepares the dialog in advance.
 - Your first team message appears immediately while Soviff checks providers in parallel. If preparation fails, retry with the same attachments and settings or edit the draft. No empty team chat is created.
 - The chat composer shows permissions as an icon. Hover to see the current mode. With a team selected, the team menu shows the assigned models and the full team name, and the standalone model picker is hidden.
 - Team coordinators receive the combined results after all required reviews pass. Open the review status to see each verdict and its findings. Workers can submit their reports without asking you to approve a reporting command.

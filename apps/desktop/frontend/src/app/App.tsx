@@ -6,6 +6,7 @@ import {useActivityNavigation} from "../pages/activity/use-activity-navigation";
 import { CleanupDialogs } from "../features/workspace-cleanup/CleanupDialog";
 import { HostedReviews } from "../pages/tasks/HostedReviews";
 import { NewWorkspaceDialogs } from "../features/new-workspace/NewWorkspaceDialogs";
+import { SettingsOverlay } from "../pages/settings/ui/SettingsOverlay";
 import { UpdateBanner, useAppUpdateInit } from "../features/app-update/UpdateBanner";
 import { AppProviders } from "./providers/AppProviders";
 import { underlyingRoute, useRouterStore } from "../shared/router/hash-router";
@@ -17,7 +18,6 @@ import { CommandPalette } from "../widgets/command-palette/ui/CommandPalette";
 import { AppShell } from "../widgets/app-shell/ui/AppShell";
 import type { ToastItem } from "../shared/ui/ToastNotifications";
 
-const SettingsPage = lazy(() => import("../pages/settings/ui/SettingsPage").then(m => ({ default: m.SettingsPage })));
 const ActivityPage = lazy(() => import("../pages/activity/ActivityPage").then(m => ({ default: m.ActivityPage })));
 const DashboardPage = lazy(() => import("../pages/dashboard/DashboardPage").then(m => ({ default: m.DashboardPage })));
 const WorkspaceBoard = lazy(() => import("../pages/dashboard/WorkspaceBoard").then(m => ({ default: m.WorkspaceBoard })));
@@ -33,7 +33,6 @@ function dismissToast(id: string) {
 function AppRoot() {
   useLanguage();
   const screen = useRouterStore((s) => underlyingRoute(s).screen);
-  const settingsOpen = useRouterStore((s) => s.route.screen === "settings");
   const frameMode = useSettingsStore((s) => s.settings.frameMode);
   const codeFontSize = useSettingsStore((s) => s.settings.codeFontSize);
   const undoToasts = useWorkspaceStore((s) => s.undoToasts);
@@ -76,7 +75,7 @@ function AppRoot() {
       dismissMainOverlay={() => useWorkspaceStore.getState().setWorkspaceBoardOpen(false)}
       overlays={
         <>
-          {settingsOpen && <Suspense fallback={null}><SettingsPage /></Suspense>}
+          <SettingsOverlay />
           <CommandPalette />
           <ProjectAdmission/><CleanupDialogs /><NewWorkspaceDialogs /><HostedReviews/>
           <UpdateBanner />
