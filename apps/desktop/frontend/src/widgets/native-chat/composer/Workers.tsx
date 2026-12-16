@@ -1,3 +1,5 @@
+import type { Team } from "../../../entities/session/model/generated";
+import { TeamWorkers } from "./TeamWorkers";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -26,6 +28,7 @@ import {
   stopWorker,
   useQueuedTasks,
   useWorkers,
+  useTeamApprovalVisibilityStore,
   type QueuedTask,
   type Worker,
   type WorkerAction,
@@ -228,10 +231,14 @@ function BackgroundWorkRow({
 }
 
 export function Workers({
+  team,
+  threadStatus,
   threadId,
   open,
   onError,
 }: {
+  team?: Team;
+  threadStatus?: string;
   threadId: string;
   open: (worker: Worker) => void;
   onError?: (msg: string) => void;
@@ -247,29 +254,33 @@ export function Workers({
   const queryClient = useQueryClient();
   const query = useWorkers(threadId);
   const queueQuery = useQueuedTasks(threadId);
-  const queue = queueQuery.data ?? [];
+  const queue = team ? [] : queueQuery.data ?? [];
   const providers = useProvidersQuery(true).data ?? [];
   const agentName = (agent: string) => providers.find((provider) => provider.id === agent)?.name || agent;
   const background = useBackgroundWork(threadId);
   const openSubagent = useSubagentPanelStore((s) => s.openSubagent);
+  const setVisibleTeamApproval = useTeamApprovalVisibilityStore((s) => s.setVisible);
 
-  const workers = useMemo(
+  const allWorkers = useMemo(
     () => (query.data || []).filter((w) => w.coordinator === threadId),
     [query.data, threadId],
   );
 
+  const workers = team ? [] : allWorkers;
   const stats = useMemo(() => {
     let running = 0;
     let needsYou = 0;
     let failed = 0;
     let done = 0;
     const pendingApprovals: Array<{ worker: Worker; approval: NonNullable<Worker["pendingApprovals"]>[number] }> = [];
-    for (const w of workers) {
+    for (const w of allWorkers) {
       const st = workerDisplayState(w);
-      if (st.category === "running") running++;
-      else if (st.category === "needs-you") needsYou++;
-      else if (st.category === "failed") failed++;
-      else if (st.category === "done") done++;
+      if (!team) {
+        if (st.category === "running") running++;
+        else if (st.category === "needs-you") needsYou++;
+        else if (st.category === "failed") failed++;
+        else if (st.category === "done") done++;
+      }
       for (const a of w.pendingApprovals || []) {
         if (!dismissedApprovals[a.id]) {
           pendingApprovals.push({ worker: w, approval: a });
@@ -281,7 +292,14 @@ export function Workers({
       else running++;
     }
     return { running, needsYou, failed, done, pendingApprovals };
-  }, [workers, background, dismissedApprovals]);
+  }, [allWorkers, team, background, dismissedApprovals]);
+  const details = allWorkers.find((worker) => worker.id === detailsId);
+  const activeApproval = stats.pendingApprovals.find(({approval}) => !team || approval.kind !== "question") || null;
+  const extraApprovals = Math.max(0, stats.pendingApprovals.length - 1);
+  const approvalSummary = activeApproval?.approval.command &&
+    activeApproval.approval.summary.startsWith("Run command:")
+      ? msg("Run command")
+      : activeApproval?.approval.summary;
 
   useEffect(() => {
     if (!workers.length && !background.length) return;
@@ -300,7 +318,13 @@ export function Workers({
     return () => window.removeEventListener("keydown", onKey);
   }, [expanded]);
 
-  if (!workers.length && !background.length && !queue.length) return null;
+  useEffect(() => {
+    if (!team) return;
+    setVisibleTeamApproval(threadId, activeApproval?.approval.id);
+    return () => setVisibleTeamApproval(threadId);
+  }, [team, threadId, activeApproval?.approval.id, setVisibleTeamApproval]);
+
+  if (!team && !workers.length && !background.length && !queue.length) return null;
 
   const subagentCount = background.filter((w) => w.kind === "subagent").length;
   const commandCount = background.length - subagentCount;
@@ -331,10 +355,6 @@ export function Workers({
       : subagentCount
         ? msg("Subagents")
         : msg("Background commands");
-
-  const details = workers.find((worker) => worker.id === detailsId);
-  const activeApproval = stats.pendingApprovals[0] || null;
-  const extraApprovals = Math.max(0, stats.pendingApprovals.length - 1);
 
   async function handleStop(dispatchId: string) {
     setBusyId(dispatchId);
@@ -419,6 +439,25 @@ export function Workers({
       data-native-chat-background-tasks="true"
       className="native-chat-composer-gutter flex flex-col items-center gap-1.5 pb-1"
     >
+      {team && (
+        <TeamWorkers
+          key={threadId}
+          team={team}
+          threadId={threadId}
+          threadStatus={threadStatus}
+          workers={allWorkers}
+          queue={queueQuery.data ?? []}
+          ready={query.isSuccess && queueQuery.isSuccess}
+          readError={query.error || queueQuery.error}
+          open={open}
+          details={(w) => setDetailsId(w.id)}
+          busy={!!busyId}
+          stop={handleStop}
+          action={workerAction}
+          describe={(w) => workerDisplayState(w).label}
+          formatAction={formatWorkerAction}
+        />
+      )}
       {activeApproval && (
         <div
           data-native-chat-worker-approvals="true"
@@ -447,45 +486,50 @@ export function Workers({
               </Button>
             </div>
           </div>
-          <div className="mb-1.5 text-chat-foreground">{activeApproval.approval.summary}</div>
-          {(activeApproval.approval.command || activeApproval.approval.paths?.length) && (
-            <pre className="mb-2 max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-md bg-chat-code-surface p-1.5 font-mono text-2xs">
-              {activeApproval.approval.command || activeApproval.approval.paths?.join("\n")}
-            </pre>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-1.5">
-              <Button
-                size="xs"
-                disabled={busyId === activeApproval.approval.id}
-                onClick={() => void handleWorkerApproval(activeApproval.approval.id, "allow")}
-              >
-                {msg("Allow")}
-              </Button>
-              {(activeApproval.approval.options || []).includes("always") && (
+          <div className="mb-1.5 line-clamp-2 whitespace-pre-wrap break-words text-chat-foreground">{approvalSummary}</div>
+          <details key={activeApproval.approval.id} className="worker-approval-details">
+            <summary>{msg("Review request details before deciding")}</summary>
+            {(activeApproval.approval.command || activeApproval.approval.paths?.length) ? (
+              <pre className="mb-2 max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-md bg-chat-code-surface p-1.5 font-mono text-2xs">
+                {activeApproval.approval.command || activeApproval.approval.paths?.join("\n")}
+              </pre>
+            ) : (
+              <p className="my-2 text-chat-foreground-faint">{msg("No command details were provided")}</p>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 <Button
                   size="xs"
-                  variant="outline"
                   disabled={busyId === activeApproval.approval.id}
-                  onClick={() => void handleWorkerApproval(activeApproval.approval.id, "always")}
+                  onClick={() => void handleWorkerApproval(activeApproval.approval.id, "allow")}
                 >
-                  {msg("Always allow")}
+                  {msg("Allow")}
                 </Button>
+                {(activeApproval.approval.options || []).includes("always") && (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    disabled={busyId === activeApproval.approval.id}
+                    onClick={() => void handleWorkerApproval(activeApproval.approval.id, "always")}
+                  >
+                    {msg("Always allow")}
+                  </Button>
+                )}
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  disabled={busyId === activeApproval.approval.id}
+                  onClick={() => void handleWorkerApproval(activeApproval.approval.id, "deny")}
+                >
+                  {msg("Deny")}
+                </Button>
+              </div>
+              {extraApprovals > 0 && (
+                <span className="text-2xs text-chat-foreground-faint">
+                  {msg("+{{count}} more waiting on you", { count: extraApprovals })}</span>
               )}
-              <Button
-                size="xs"
-                variant="ghost"
-                disabled={busyId === activeApproval.approval.id}
-                onClick={() => void handleWorkerApproval(activeApproval.approval.id, "deny")}
-              >
-                {msg("Deny")}
-              </Button>
             </div>
-            {extraApprovals > 0 && (
-              <span className="text-2xs text-chat-foreground-faint">
-                {msg("+{{count}} more waiting on you", { count: extraApprovals })}</span>
-            )}
-          </div>
+          </details>
         </div>
       )}
 
@@ -682,7 +726,7 @@ export function Workers({
           }}
         />
       )}
-      <button
+      {(!team || background.length>0) && <button
         type="button"
         data-worker-dock-chip="true"
         aria-label={regionLabel}
@@ -718,7 +762,7 @@ export function Workers({
         ) : (
           <ChevronUp className="size-3 text-muted-foreground" />
         )}
-      </button>
+      </button>}
     </div>
   );
 }

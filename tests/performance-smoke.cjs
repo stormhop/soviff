@@ -384,7 +384,7 @@ async function main() {
     );
     await page.goto(url);
     await page.waitForFunction(() =>
-      document.body.innerText.includes("Sample 19990 unique-row"),
+      document.body.innerText.includes("Sample 19999 unique-row"),
     );
     const ms = await page.evaluate(() => Math.round(performance.now()));
     await delay(500);
@@ -499,7 +499,7 @@ async function main() {
         (id) =>
           document
             .querySelector('[data-chat-thread="' + id + '"]')
-            ?.innerText.includes("Sample 990 unique-row"),
+            ?.innerText.includes("Sample 999 unique-row"),
         id,
       );
       await tab.locator(".tab-close").click({ force: true });

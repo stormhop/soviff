@@ -1,0 +1,78 @@
+name: Desktop checks
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/desktop/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'go.work*'
+      - 'Makefile'
+      - 'package*.json'
+      - '.github/workflows/desktop-checks.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/desktop/go.mod
+          cache-dependency-path: apps/desktop/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/desktop/frontend/package-lock.json
+      - run: npm ci --workspaces=false --no-audit --no-fund
+      - run: npm ci --prefix apps/desktop/frontend --no-audit --no-fund
+      - run: npx playwright install chromium
+      - name: macOS tests and packaged build
+        if: runner.os == 'macOS'
+        run: |
+          npx playwright install webkit
+          make test
+          (cd apps/desktop && go vet ./...)
+          make build
+          codesign --verify --deep --strict apps/desktop/build/bin/Soviff.app
+          REVIEW_BROWSER=webkit node tests/sse-transport-smoke.cjs
+      - name: Build Windows desktop, CLI and frontend
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./scripts/windows.ps1 -Action build
+          npm --prefix apps/desktop/frontend run check:styles
+          npm --prefix apps/desktop/frontend run test
+      - name: Exercise the packaged Windows app in WebView2
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
+          node tests/windows-native-smoke.cjs "apps/desktop/build/windows-$arch/soviff-desktop.exe"
+      - name: Browser regressions
+        if: success() || failure()
+        run: |
+          node tests/sse-transport-smoke.cjs
+          node tests/windows-platform-smoke.cjs
+      - name: Windows package tests
+        if: (success() || failure()) && runner.os == 'Windows'
+        working-directory: apps/desktop
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          go vet ./...
+          go test -timeout 12m ./...
+      - name: Update manifest tests
+        run: python -B scripts/test_make_latest_json.py

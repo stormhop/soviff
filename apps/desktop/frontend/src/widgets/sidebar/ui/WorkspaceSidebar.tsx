@@ -61,7 +61,7 @@ import { changeActivity, useUnread } from "../../../shared/api/activity";
 import { SidebarActivityInbox } from "./SidebarActivityInbox";
 import { Hint } from "../../../shared/ui/Hint";
 import { openCleanup } from "../../../features/workspace-cleanup/cleanup";
-import { SidebarPermission, useSidebarPermissions } from "./SidebarPermission";
+import { SidebarPermissions, useSidebarPermissions } from "./SidebarPermission";
 import { Tooltip, TooltipTrigger } from "../../../shared/ui/tooltip";
 import { WorkspacePreview } from "./WorkspacePreview";
 import { sidebarState, SidebarStatus, statusPriority } from "./SidebarStatus";
@@ -732,6 +732,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
         case "project-agents": {
           const { workspace: w, threads: sessions } = row;
           const branch = w.kind !== "folder" && slots.includes("branch") && w.branch;
+          const working = sessions.some((thread) => sidebarState(thread.status) === "working");
           const name = branch || displayName(w.displayName);
           const updated = sessions.reduce((last, chat) => chat.updatedAt > last ? chat.updatedAt : last, w.lastActivityAt);
           return (
@@ -745,7 +746,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
               <div className="ws-project-agents" data-workspace-card={w.id}>
                 {dragPreview.indicator?.rowKey === row.key && <SidebarDropIndicator edge={dragPreview.indicator.edge} />}
                 <button type="button" className="ws-branch-heading" onClick={() => openWorkspace(w.id)}>
-                  {branch ? <GitBranch size={13} /> : <Folder size={13} />}
+                  {working ? <SidebarStatus state="working" /> : branch ? <GitBranch size={13} /> : <Folder size={13} />}
                   <span className="ws-chat-branch">{name}</span>
                   {w.isMain && <House size={12} role="img" aria-label={msg("main folder")} />}
                   {slots.includes("links") && w.review && <SidebarReview review={w.review} compact />}
@@ -767,13 +768,10 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
         case "permissions":
           return (
             <div className="ws-notices">
-              {permissions.get(row.workspace.id)?.map((item) => (
-                <SidebarPermission
-                  key={item.id}
-                  item={item}
-                  agentName={agents?.find((agent) => agent.id === item.provider)?.name}
-                />
-              ))}
+              <SidebarPermissions
+                items={permissions.get(row.workspace.id)}
+                agentName={(provider) => agents?.find((agent) => agent.id === provider)?.name}
+              />
             </div>
           );
         case "session": {
@@ -1007,13 +1005,10 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
                       )}
                     </div>
                   )}
-                  {permissions.get(w.id)?.map((item) => (
-                    <SidebarPermission
-                      key={item.id}
-                      item={item}
-                      agentName={agents?.find((agent) => agent.id === item.provider)?.name}
-                    />
-                  ))}
+                  <SidebarPermissions
+                    items={permissions.get(w.id)}
+                    agentName={(provider) => agents?.find((agent) => agent.id === provider)?.name}
+                  />
                   {slots.includes("chats") && row.threads.length > 0 && (
                     <div className="ws-chats">
                       {row.threads.length > 1 && (

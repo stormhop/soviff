@@ -337,6 +337,7 @@ function closeOpenMenus() {
 }
 
 export function handleGlobalCommandKey(event: KeyboardEvent): boolean {
+  if (event.isComposing || (osPlatform === "win" && event.getModifierState?.("AltGraph"))) return false;
   const ctx = readCommandContext();
   const matched = commandRegistry.matchKeyEvent(event, ctx, osPlatform);
   if (

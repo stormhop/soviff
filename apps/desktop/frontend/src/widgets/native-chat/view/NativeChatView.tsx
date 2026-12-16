@@ -1,11 +1,16 @@
+import { isAbsoluteFilePath } from "../../../shared/lib/local-path";
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
 import "./pane.css";
 import { ChatStart } from "../../../pages/welcome/ui/ChatStart";
-import { NativeChatPromptCard, type PromptRespondArgs } from "../transcript/NativeChatPromptCard";
+import {
+  NativeChatPromptCard,
+  type PromptRespondArgs,
+} from "../transcript/NativeChatPromptCard";
 import {
   apply,
   currentLayout,
+  loadLayout,
   makeChatTab,
 } from "../../../entities/workspace-layout/model/tabs-store";
 import { confirmAction } from "../../../shared/ui/confirm-dialog";
@@ -14,13 +19,40 @@ import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { wakeWorkspaces } from "../../../shared/api/workspaces";
 import { useShallow } from "zustand/react/shallow";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ChevronRight, Columns2, Ellipsis, Moon, Terminal, X, WifiOff } from "lucide-react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronRight,
+  Columns2,
+  Ellipsis,
+  Moon,
+  Terminal,
+  X,
+  WifiOff,
+} from "lucide-react";
 import type { ChatPaneActions } from "../../tab-group/WorkspaceTabs";
 import { syncWorkspaceTab } from "../../tab-group/tab-navigation";
 import { Button } from "../../../shared/ui/button";
 import { Hint } from "../../../shared/ui/Hint";
-import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "../../../shared/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from "../../../shared/ui/dropdown-menu";
 import { isAntigravity } from "../../../entities/provider/model/types";
 import { api } from "../../../shared/api/client";
 import { useWorkerIndex } from "../../../shared/api/orchestration";
@@ -54,8 +86,14 @@ import {
   useSessionDraft,
   useThreadsStore,
 } from "../../../entities/session/model/threads-store";
-import { needsDraftContent, restoreDraftAttachment, sendableAttachment, storeDraftAttachment } from "../../../entities/session/model/draft-storage";
+import {
+  needsDraftContent,
+  restoreDraftAttachment,
+  sendableAttachment,
+  storeDraftAttachment,
+} from "../../../entities/session/model/draft-storage";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
+import { useTeamSelectionStore } from "../../../entities/session/model/team-selection-store";
 import {
   useReviewStore,
   type ReviewScope,
@@ -79,8 +117,9 @@ import type { FollowupDelivery } from "../composer/model/types";
 import { NativeChatComposer } from "../composer/NativeChatComposer";
 import { NativeChatMessageList } from "../transcript/NativeChatMessageList";
 import { agentLabel } from "../transcript/NativeChatEmptyState";
-import { isAuthenticationFailure } from "../transcript/lib/agent-cycle";
+import { isAuthenticationFailure, rejectedModel } from "../transcript/lib/agent-cycle";
 import { HandoffDialog } from "./HandoffDialog";
+import { TeamPreparation } from "./TeamPreparation";
 import { NativeChatDropOverlay } from "./NativeChatDropOverlay";
 import { useNativeChatFileDrop } from "./useNativeChatFileDrop";
 import { NativeChatUsageLimitCard } from "./NativeChatUsageLimitCard";
@@ -88,7 +127,9 @@ import { requestProjectLocate } from "../../../features/project-location/Project
 import { latestActiveTurnId } from "./history";
 import { parseReply, replyExcerpt, replyPrompt } from "../composer/model/reply";
 
-const Workers = lazy(() => import("../composer/Workers").then((m) => ({ default: m.Workers })));
+const Workers = lazy(() =>
+  import("../composer/Workers").then((m) => ({ default: m.Workers })),
+);
 
 export type { ReviewScope };
 
@@ -128,7 +169,9 @@ export function NativeChatView({
   onOpenFile?: (path: string) => void;
 }) {
   const language = useLanguage();
-  const id = useThreadsStore((s) => homeWorkspaceId ? "" : threadId ?? s.activeThreadId);
+  const id = useThreadsStore((s) =>
+    homeWorkspaceId ? "" : (threadId ?? s.activeThreadId),
+  );
   const draftId = homeWorkspaceId ? `home-${homeWorkspaceId}` : id;
   const loading = useThreadsStore((s) =>
     threadId
@@ -138,7 +181,9 @@ export function NativeChatView({
       : !homeWorkspaceId && s.activeThreadLoading,
   );
   const error = useThreadsStore((s) =>
-    homeWorkspaceId ? s.agentErrorByThread[draftId] : s.agentErrorByThread[id] || s.agentError,
+    homeWorkspaceId
+      ? s.agentErrorByThread[draftId]
+      : s.agentErrorByThread[id] || s.agentError,
   );
   const loadError = useThreadsStore((s) =>
     id ? s.loadErrorByThread[id] || "" : "",
@@ -173,6 +218,27 @@ export function NativeChatView({
   const repoLoaded = useThreadsStore((s) => s.loadedRepos[repo]);
   const userSelected = useThreadsStore((s) => s.selectedByUserByRepo[repo]);
   const settings = useSettingsStore((s) => s.settings);
+  const pendingTeamId = useTeamSelectionStore((s) => s.pendingTeamId);
+  const setPendingTeamId = useTeamSelectionStore((s) => s.setPendingTeamId);
+  const draft = useSessionDraft(repo, draftId);
+  useEffect(() => {
+    if (!pendingTeamId || !homeWorkspaceId) return;
+    const teamSnapshot = settings.teams.find(
+      (team) => team.id === pendingTeamId,
+    );
+    if (!teamSnapshot) return;
+    setDraft(repo, draftId, { ...getDraft(repo, draftId), teamSnapshot });
+    setPendingTeamId("");
+  }, [
+    pendingTeamId,
+    homeWorkspaceId,
+    settings.teams,
+    repo,
+    draftId,
+    getDraft,
+    setDraft,
+    setPendingTeamId,
+  ]);
   const background = useRouterStore(underlyingRoute);
   const settingsOpen = useRouterStore((s) => s.route.screen === "settings");
   const routeThreadId = routedThreadId(background);
@@ -197,10 +263,37 @@ export function NativeChatView({
     ),
   );
   const queue = useThreadsStore((s) => s.queueByThread[id]);
-  const promptSuggestion = useThreadsStore((s) => s.promptSuggestionByThread[id] || "");
+  const promptSuggestion = useThreadsStore(
+    (s) => s.promptSuggestionByThread[id] || "",
+  );
   const hydrated = useThreadsStore((s) => s.historyBefore[id] !== undefined);
   const hasMessages = useThreadsStore((s) =>
     Boolean(s.itemIdsByThread[id]?.length),
+  );
+  const canChooseTeam = Boolean(
+    homeWorkspaceId ||
+    (currentThread &&
+      currentThread.status === "idle" &&
+      !hasMessages &&
+      !currentThread.team),
+  );
+  const displayTeam =
+    currentThread?.team || (canChooseTeam ? draft.teamSnapshot : undefined);
+  const activeTeam =
+    currentThread?.teamRole && currentThread.teamRole !== "coordinator"
+      ? undefined
+      : displayTeam;
+  const assignedRole =
+    currentThread?.teamRole === "implementation"
+      ? displayTeam?.implementation
+      : currentThread?.teamRole === "review"
+        ? displayTeam?.review
+        : activeTeam?.coordinator;
+  const selectedTemplate =
+    displayTeam && settings.teams.find((team) => team.id === displayTeam.id);
+  const teamTemplateDeleted = Boolean(displayTeam && !selectedTemplate);
+  const teamTemplateStale = Boolean(
+    displayTeam && selectedTemplate?.version !== displayTeam.version,
   );
   const unreadSeq = useThreadsStore((s) =>
     s.heldUnreadId !== id && s.threadsById[id]?.unread ? s.seqByThread[id] : 0,
@@ -231,14 +324,22 @@ export function NativeChatView({
     window.addEventListener("focus", markRead);
     return () => window.removeEventListener("focus", markRead);
   }, [id, visible, focused, currentThread?.unread, unreadSeq]);
-  const routeWorkspace = background.screen === "workspaces" ? background.workspaceId : undefined;
+  const routeWorkspace =
+    background.screen === "workspaces" ? background.workspaceId : undefined;
   const checkout = useWorkspacesStore(
-    (s) => s.byId[homeWorkspaceId || currentThread?.workspaceId || routeWorkspace || ""],
+    (s) =>
+      s.byId[
+        homeWorkspaceId || currentThread?.workspaceId || routeWorkspace || ""
+      ],
   );
   const unavailableProjectId = useProjectsStore((s) =>
-    checkout && s.byId[checkout.projectId]?.pathUnavailable ? checkout.projectId : "",
+    checkout && s.byId[checkout.projectId]?.pathUnavailable
+      ? checkout.projectId
+      : "",
   );
-  const pathUnavailable = Boolean(unavailableProjectId || checkout?.pathUnavailable);
+  const pathUnavailable = Boolean(
+    unavailableProjectId || checkout?.pathUnavailable,
+  );
   const readOnly = Boolean(currentThread?.outcome || checkout?.isSleeping);
   const worktreePath =
     checkout?.kind === "worktree"
@@ -248,7 +349,6 @@ export function NativeChatView({
   const baseCommit =
     checkout?.baseRef || currentThread?.baseCommit || undefined;
 
-  const draft = useSessionDraft(repo, draftId);
   const attachmentKey = JSON.stringify([repo, draftId]);
   const restoring = draft.attachments?.some(needsDraftContent) ?? false;
   const unavailable = draft.attachments?.find((item) => item.unavailable);
@@ -259,7 +359,8 @@ export function NativeChatView({
       (queue || []).map((q) => ({
         id: q.id,
         text: q.prompt,
-        state: (q.state === "returned" ? "returned" : "waiting") as "waiting" | "returned",
+        state: (q.state === "returned" ? "returned" : "waiting") as
+          "waiting" | "returned",
         returnError: q.returnError,
         fromOrchestration: q.fromOrchestration,
         fromSender: q.fromSender,
@@ -267,7 +368,20 @@ export function NativeChatView({
     [queue],
   );
   const [handoff, setHandoff] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [localBusy, setBusy] = useState(false);
+  const teamStart = useTeamSelectionStore((s) => s.starts[attachmentKey]);
+  const preparingTeam = Boolean(teamStart && !teamStart.error);
+  const busy = localBusy || preparingTeam;
+  const preparation =
+    teamStart &&
+    !currentThread?.team &&
+    (preparingTeam ||
+      (teamStart.teamId === displayTeam?.id &&
+        teamStart.version === displayTeam.version &&
+        teamStart.prompt === prompt.trim()))
+      ? teamStart
+      : undefined;
+  const [followLatestKey, setFollowLatestKey] = useState("");
   const [stopping, setStopping] = useState(false);
   const promptInput = useRef<HTMLElement>(null);
   const revealMessage = useRef<(id: string) => void>(null);
@@ -326,7 +440,19 @@ export function NativeChatView({
   ]);
 
   useEffect(() => {
-    if (id) return retainChat(id);
+    if (!id) return;
+    const release = retainChat(id);
+    const state = useThreadsStore.getState();
+    const thread = state.threadsById[id];
+    if (
+      thread?.teamRole === "coordinator" &&
+      (thread.status === "running" || thread.status === "starting") &&
+      state.turnIdsByThread[id]?.length === 1 &&
+      state.historyBefore[id] !== undefined
+    ) {
+      void state.catchUpThread(id);
+    }
+    return release;
   }, [id]);
 
   useEffect(() => {
@@ -348,35 +474,80 @@ export function NativeChatView({
     currentThread?.worktree ||
     (id || !isolated ? repo : "");
   const providerID =
-    currentThread?.provider || (!id || currentThread ? settings.provider : "");
+    assignedRole?.provider ||
+    currentThread?.provider ||
+    (!id || currentThread ? settings.provider : "");
   const configured = useProvidersQuery(true);
-  const currentProvider = providers.find((p) => p.id === providerID) ??
-    configured.data?.find(p => p.id === providerID && !p.ready && !settings.disabledAgents.includes(p.id));
+  const currentProvider =
+    providers.find((p) => p.id === providerID) ??
+    configured.data?.find(
+      (p) =>
+        p.id === providerID &&
+        !p.ready &&
+        !settings.disabledAgents.includes(p.id),
+    );
   const draftModel = route?.provider === providerID ? route?.model : undefined;
   const profileModel = currentProvider?.model || "";
   const selectedModel =
-    draftModel !== undefined
+    assignedRole?.model ||
+    (draftModel !== undefined
       ? draftModel || profileModel
       : (currentThread?.provider === providerID && currentThread.model) ||
-        profileModel;
+        profileModel);
   const modelQuery = useProviderModelsQuery(
     currentProvider ?? null,
     Boolean(currentProvider) && !settingsOpen,
     workspace || repo,
-    currentProvider && isAntigravity(currentProvider) ? currentThread?.id : undefined,
+    currentProvider && isAntigravity(currentProvider)
+      ? currentThread?.id
+      : undefined,
   );
-  const catalog = modelQuery.data;
-  const loadingModels = Boolean(currentProvider?.ready && modelQuery.isFetching);
-  const cli = currentProvider?.kind === "codex" || currentProvider?.kind === "claude";
-  const cliHealth = useAgentHealth(cli ? currentProvider : undefined, cli && !settingsOpen);
-  const signInRequired = catalog?.signInRequired || cliHealth.data?.signInRequired;
+  const latestError = useThreadsStore((s) => {
+    if (!id) return null;
+    const itemIds = s.itemIdsByThread[id] || [];
+    for (let i = itemIds.length - 1; i >= 0; i--) {
+      const it = s.itemsById[itemIds[i]];
+      if (it?.kind === "error") return it;
+      if (it?.kind === "assistant_message" || it?.kind === "user_message")
+        break;
+    }
+    return null;
+  });
+  const latestErrorPayload = latestError?.payload as ErrorPayload | undefined;
+  const [recheckedError, setRecheckedError] = useState<string>();
+  const codex = currentProvider?.kind === "codex";
+  const refused = codex && !assignedRole && latestError && latestError.id !== recheckedError
+    ? rejectedModel(latestErrorPayload, currentThread?.model)
+    : undefined;
+  const loadingModels = Boolean(
+    currentProvider?.ready && modelQuery.isFetching,
+  );
+  const cli =
+    currentProvider?.kind === "codex" || currentProvider?.kind === "claude";
+  const cliHealth = useAgentHealth(
+    cli ? currentProvider : undefined,
+    cli && !settingsOpen,
+  );
+  const signInRequired =
+    modelQuery.data?.signInRequired || cliHealth.data?.signInRequired;
+  const catalog = useMemo(() => {
+    const data = modelQuery.data;
+    if (!codex || !data) return data;
+    const cachedModels = data.cachedModels || modelQuery.isError;
+    return {
+      ...data,
+      signInRequired,
+      cachedModels,
+      models: refused ? data.models.filter((id) => id !== refused) : data.models,
+      defaultModel: cachedModels || signInRequired || data.defaultModel === refused ? undefined : data.defaultModel,
+    };
+  }, [codex, modelQuery.data, modelQuery.isError, signInRequired, refused]);
   const ready = currentProvider?.ready && !signInRequired;
 
   const turnSettings = { ...currentThread?.settings, ...draft.settings };
   const planMode = Boolean(turnSettings.plan);
   const permissionProvider =
-    catalog?.claudeAuto &&
-    currentProvider?.capabilities
+    catalog?.claudeAuto && currentProvider?.capabilities
       ? {
           ...currentProvider,
           capabilities: {
@@ -391,36 +562,50 @@ export function NativeChatView({
       settings.agentPermissionDefault,
     permissionProvider,
   );
-  const codex = currentProvider?.kind === "codex";
   const isAntigravityAgent = currentProvider && isAntigravity(currentProvider);
-  const openProviderSetup = useCallback((action?: "sign-in" | "install") => {
-    if (action === "sign-in" && isAntigravityAgent) {
-      useRouterStore.getState().navigate({
-        screen: "settings",
-        settingsSection: "accounts",
-        target: "antigravity",
-      });
-    } else {
-      onSetup(currentProvider?.id);
-    }
-  }, [currentProvider?.id, isAntigravityAgent, onSetup]);
+  const openProviderSetup = useCallback(
+    (action?: "sign-in" | "install") => {
+      if (action === "sign-in" && isAntigravityAgent) {
+        useRouterStore.getState().navigate({
+          screen: "settings",
+          settingsSection: "accounts",
+          target: "antigravity",
+        });
+      } else {
+        onSetup(currentProvider?.id);
+      }
+    },
+    [currentProvider?.id, isAntigravityAgent, onSetup],
+  );
   const agentEffort = turnSettings.effort || currentProvider?.effort;
   const controls = modelControls(
     currentProvider,
     catalog,
     selectedModel,
-    agentEffort || (codex && !catalog ? settings.effort : ""),
+    assignedRole?.effort ||
+      agentEffort ||
+      (codex && !catalog ? settings.effort : ""),
   );
-  const catalogPending = codex && !catalog && loadingModels;
-  const turnModel = (codex || isAntigravityAgent || currentProvider?.kind === "claude") && controls.model
-    ? controls.model
-    : draftModel;
+  const catalogPending = codex && !assignedRole && !catalog && loadingModels;
+  const needsModel = Boolean(codex && !assignedRole && ready && !catalogPending &&
+    (catalog?.cachedModels || !catalog?.models.includes(controls.model)));
+  const turnModel =
+    assignedRole?.model ??
+    ((codex || isAntigravityAgent || currentProvider?.kind === "claude") &&
+    controls.model
+      ? controls.model
+      : draftModel);
   const keepThreadSettings =
     codex &&
     !catalog &&
     currentThread?.provider === providerID &&
     selectedModel === currentThread.model;
-  const effectiveEffort = controls.effort ?? (!catalog && (keepThreadSettings || isAntigravityAgent) ? agentEffort : undefined);
+  const effectiveEffort =
+    assignedRole?.effort ??
+    controls.effort ??
+    (!catalog && (keepThreadSettings || isAntigravityAgent)
+      ? agentEffort
+      : undefined);
   const requestedTier = turnSettings.serviceTier || controls.defaultTier;
   const serviceTier = controls.tiers.some((tier) => tier.id === requestedTier)
     ? requestedTier
@@ -428,7 +613,8 @@ export function NativeChatView({
   let sendTier: string | undefined;
   if (keepThreadSettings) sendTier = turnSettings.serviceTier;
   else if (currentProvider?.kind === "claude") {
-    if (controls.tiers.length && turnSettings.serviceTier) sendTier = serviceTier;
+    if (controls.tiers.length && turnSettings.serviceTier)
+      sendTier = serviceTier;
   } else if (controls.tiers.length || (codex && turnSettings.serviceTier))
     sendTier = serviceTier;
   function updatePrompt(value: string) {
@@ -449,28 +635,51 @@ export function NativeChatView({
     const reply = next && {
       ...next,
       text: replyExcerpt(next.text),
-      agentLabel: next.author === "agent" ? next.agentLabel || currentProvider?.name : undefined,
+      agentLabel:
+        next.author === "agent"
+          ? next.agentLabel || currentProvider?.name
+          : undefined,
     };
     setDraft(repo, draftId, { ...current, reply });
   }
 
-  async function replaceDraftFromHistory(targetThreadId: string, text: string, sourceAttachments: Attachment[] = []) {
-    const stored = await Promise.all(sourceAttachments.map(async (item) => {
-      if (item.kind === "image" && !item.content) return { ...item, unavailable: true };
-      if ((item.kind === "file" || item.kind === "folder") && !item.content && item.path) {
-        try {
-          const file = item.path.startsWith("/")
-            ? await api<Attachment>("chat/attachment/path", { path: item.path, inlineImages: false })
-            : await api<Attachment>("project/attachment", { path: item.path, repo, workspaceId: currentThread?.workspaceId });
-          if (file.kind !== item.kind) return { ...item, unavailable: true };
-        } catch {
+  async function replaceDraftFromHistory(
+    targetThreadId: string,
+    text: string,
+    sourceAttachments: Attachment[] = [],
+  ) {
+    const stored = await Promise.all(
+      sourceAttachments.map(async (item) => {
+        if (item.kind === "image" && !item.content)
           return { ...item, unavailable: true };
+        if (
+          (item.kind === "file" || item.kind === "folder") &&
+          !item.content &&
+          item.path
+        ) {
+          try {
+            const file = isAbsoluteFilePath(item.path)
+              ? await api<Attachment>("chat/attachment/path", {
+                  path: item.path,
+                  inlineImages: false,
+                })
+              : await api<Attachment>("project/attachment", {
+                  path: item.path,
+                  repo,
+                  workspaceId: currentThread?.workspaceId,
+                });
+            if (file.kind !== item.kind) return { ...item, unavailable: true };
+          } catch {
+            return { ...item, unavailable: true };
+          }
         }
-      }
-      return storeDraftAttachment(item);
-    }));
+        return storeDraftAttachment(item);
+      }),
+    );
     const previous = getDraft(repo, targetThreadId);
-    const displaced = await Promise.all((previous.attachments || []).map(restoreDraftAttachment));
+    const displaced = await Promise.all(
+      (previous.attachments || []).map(restoreDraftAttachment),
+    );
     const { reply, body } = parseReply(text);
     setDraft(repo, targetThreadId, {
       ...previous,
@@ -479,14 +688,21 @@ export function NativeChatView({
       attachment: null,
       attachments: stored,
     });
-    if (previous.prompt || previous.reply || previous.attachment || previous.attachments?.length) {
+    if (
+      previous.prompt ||
+      previous.reply ||
+      previous.attachment ||
+      previous.attachments?.length
+    ) {
       useWorkspaceStore.getState().addUndoToast({
         id: `restore-chat-draft-${targetThreadId}`,
         text: msg("Draft replaced with message history"),
         actionLabel: msg("Restore previous draft"),
         onAction: () => {
           void Promise.all(displaced.map((item) => storeDraftAttachment(item)))
-            .then((attachments) => setDraft(repo, targetThreadId, { ...previous, attachments }))
+            .then((attachments) =>
+              setDraft(repo, targetThreadId, { ...previous, attachments }),
+            )
             .catch((e) => setError(message(e)));
         },
       });
@@ -520,38 +736,141 @@ export function NativeChatView({
     const nextAttachments = [...rest, value];
     let prompt = current.prompt;
     if (value.kind === "file" || value.kind === "folder") {
-      const token = formatNativeChatFileReference(value.path || value.label || "");
+      const token = formatNativeChatFileReference(
+        value.path || value.label || "",
+      );
       if (mentionPrompt === current.prompt) {
         prompt = current.prompt.replace(/@[^\s@]*$/, () => `${token} `);
       } else if (!mentionedFileTokens(current.prompt).has(token)) {
         prompt = appendInlineReference(current.prompt, token);
       }
     } else if (value.kind === "image") {
-      const imageIndex = nextAttachments.filter((a) => a.kind === "image").length;
+      const imageIndex = nextAttachments.filter(
+        (a) => a.kind === "image",
+      ).length;
       const token = formatNativeChatImageReference(imageIndex);
       if (!current.prompt.includes(token)) {
         prompt = appendInlineReference(current.prompt, token);
       }
     }
-    setDraft(repo, draftId, { ...current, prompt, attachments: nextAttachments });
+    setDraft(repo, draftId, {
+      ...current,
+      prompt,
+      attachments: nextAttachments,
+    });
   }
 
-  function openRelatedChat(thread: Pick<Thread, "id" | "title" | "workspaceId">) {
+  function openRelatedChat(
+    thread: Pick<Thread, "id" | "title" | "workspaceId">,
+  ) {
     if (homeWorkspaceId) {
-      useRouterStore.getState().navigate({ screen: "workspaces", workspaceId: homeWorkspaceId, tabId: "chat:" + thread.id });
+      useRouterStore
+        .getState()
+        .navigate({
+          screen: "workspaces",
+          workspaceId: homeWorkspaceId,
+          tabId: "chat:" + thread.id,
+        });
       return;
     }
     const host = routeWorkspace || currentThread?.workspaceId;
     if (!host) return;
+    if (thread.workspaceId && thread.workspaceId !== host) {
+      useRouterStore
+        .getState()
+        .navigate({
+          screen: "workspaces",
+          workspaceId: thread.workspaceId,
+          tabId: "chat:" + thread.id,
+        });
+      return;
+    }
     const layout = currentLayout(host);
     if (!layout) return;
-    const existing = layout.tabs.find((tab) => tab.entityId === thread.id && tab.contentType === "agent-session");
-    if (existing) apply(host, { type: "focus", group: existing.groupId, id: existing.id });
-    else apply(host, { type: "open", tab: makeChatTab(host, layout.activeGroupId, thread) });
+    const existing = layout.tabs.find(
+      (tab) =>
+        tab.entityId === thread.id && tab.contentType === "agent-session",
+    );
+    if (existing)
+      apply(host, { type: "focus", group: existing.groupId, id: existing.id });
+    else
+      apply(host, {
+        type: "open",
+        tab: makeChatTab(host, layout.activeGroupId, thread),
+      });
     syncWorkspaceTab(host);
   }
 
-  async function changeHistory(turnId: string, fork: boolean, text?: string, messageAttachments?: Attachment[]) {
+  async function startNewChatWithTeam() {
+    const snapshot = activeTeam || currentThread?.team;
+    if (!snapshot) return;
+    let team =
+      settings.teams.find((item) => item.id === snapshot.id) || snapshot;
+    if (!(settings.teams || []).some((item) => item.id === team.id)) {
+      const base = `${team.name.slice(0, 60)} ${msg("copy")}`;
+      let name = base;
+      let suffix = 2;
+      while (
+        settings.teams.some(
+          (item) => item.name.toLowerCase() === name.toLowerCase(),
+        )
+      )
+        name = `${base} ${suffix++}`;
+      team = { ...team, id: crypto.randomUUID(), version: 0, name };
+      const saved = await updateSettings({
+        teams: [...(settings.teams || []), team],
+        defaultTeamId: settings.defaultTeamId,
+        teamsVersion: settings.teamsVersion,
+      });
+      if (!saved) {
+        setError(msg("Could not save teams. Your changes are still here."));
+        return;
+      }
+      team =
+        useSettingsStore
+          .getState()
+          .settings.teams.find((item) => item.id === team.id) || team;
+    }
+    const workspaceId =
+      currentThread?.workspaceId || homeWorkspaceId || checkout?.id;
+    if (!workspaceId) return;
+    try {
+      const thread = await api<Thread>("chat/create", {
+        workspaceId,
+        provider: team.coordinator.provider,
+        model: team.coordinator.model,
+        title: "New chat",
+        settings: { mode: permissionMode },
+      });
+      setDraft(repo, thread.id, {
+        ...getDraft(repo, thread.id),
+        teamSnapshot: team,
+      });
+      openRelatedChat(thread);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+
+  async function openTeamCoordinator() {
+    const parentId = currentThread?.teamParentId;
+    if (!parentId) return;
+    const parent =
+      useThreadsStore.getState().threadsById[parentId] ||
+      (await loadThread(parentId))?.thread;
+    if (!parent) {
+      setError(msg("The coordinator chat is no longer available."));
+      return;
+    }
+    openRelatedChat(parent);
+  }
+
+  async function changeHistory(
+    turnId: string,
+    fork: boolean,
+    text?: string,
+    messageAttachments?: Attachment[],
+  ) {
     if (!currentThread?.workspaceId || !turns.length) return;
     const latestTurnId = latestActiveTurnId(turns);
     if (!latestTurnId) return;
@@ -566,7 +885,11 @@ export function NativeChatView({
         const layout = currentLayout(ws);
         if (!layout) return;
         if (text?.trim())
-          await replaceDraftFromHistory(result.thread.id, text.trim(), messageAttachments);
+          await replaceDraftFromHistory(
+            result.thread.id,
+            text.trim(),
+            messageAttachments,
+          );
         const group = layout.activeGroupId;
         const tab = makeChatTab(ws, group, result.thread);
         apply(ws, { type: "open", tab });
@@ -598,7 +921,8 @@ export function NativeChatView({
       const hasAttachment = effectiveAttachments.some(
         (a) =>
           a.kind === "image" ||
-          ((a.kind === "file" || a.kind === "folder") && Boolean(a.path?.startsWith("/"))),
+          ((a.kind === "file" || a.kind === "folder") &&
+            Boolean(isAbsoluteFilePath(a.path))),
       );
       if (
         pathUnavailable ||
@@ -614,17 +938,53 @@ export function NativeChatView({
       )
         return;
       if (!allowWhileRunning && running) return;
+      if (activeTeam && !settings.orchestrationEnabled) {
+        setError(msg("Enable orchestration to start team chats."));
+        return;
+      }
       if (!ready) {
         openProviderSetup(signInRequired ? "sign-in" : undefined);
         return;
       }
+      if (needsModel) {
+        setError(msg("Select an available model before sending."));
+        return;
+      }
+      if (activeTeam && !currentThread?.team && teamTemplateStale) {
+        setError(
+          msg(
+            "This team changed in settings. Refresh the team selection before sending.",
+          ),
+        );
+        return;
+      }
+      const sendSettings = preparation?.settings ?? {
+        mode: permissionMode,
+        effort: effectiveEffort,
+        serviceTier: sendTier,
+        plan: planMode || undefined,
+      };
+      const firstTeam = activeTeam && !currentThread?.team
+        ? {
+            teamId: activeTeam.id,
+            version: activeTeam.version,
+            prompt: text.trim(),
+            settings: sendSettings,
+          }
+        : undefined;
+      const selection = useTeamSelectionStore.getState();
+      if (firstTeam && !selection.begin(attachmentKey, firstTeam)) return;
+      if (firstTeam && homeWorkspaceId) {
+        void loadLayout(homeWorkspaceId).catch(() => undefined);
+      }
+      let preparationError: string | undefined;
       setBusy(true);
       setError("");
       const origin = useRouterStore.getState().route;
       let created: Thread | undefined;
       let sent = false;
       try {
-        if (!id && checkout) {
+        if (!id && checkout && !activeTeam) {
           created = await api<Thread>("chat/create", {
             workspaceId: checkout.id,
             provider: providerID,
@@ -638,39 +998,79 @@ export function NativeChatView({
         const request = {
           repo,
           id: chatId,
+          ...(homeWorkspaceId && activeTeam
+            ? { workspaceId: homeWorkspaceId }
+            : {}),
           provider: providerID,
           model: turnModel,
-          prompt: reply && !retryAttachments
-            ? replyPrompt(text, reply, currentProvider?.name || agentLabel(providerID))
-            : text.trim(),
+          ...(firstTeam
+            ? { teamId: firstTeam.teamId, teamVersion: firstTeam.version }
+            : {}),
+          prompt:
+            reply && !retryAttachments
+              ? replyPrompt(
+                  text,
+                  reply,
+                  currentProvider?.name || agentLabel(providerID),
+                )
+              : text.trim(),
           attachments: effectiveAttachments,
           delivery: resolvedDelivery,
-          settings: {
-            mode: permissionMode,
-            effort: effectiveEffort,
-            serviceTier: sendTier,
-            plan: planMode || undefined,
-          },
+          settings: sendSettings,
         };
-        const next = await api<ThreadSnapshot>("thread/send", request).catch(async (e: unknown) => {
-          if (!(e instanceof Error && "code" in e && e.code === "agent_folder_trust_required" && checkout)) {
-            throw e;
-          }
-          const confirmed = await confirmAction({
-            title: msg("Trust this folder?"),
-            description: msg("Allow agents to load settings and hooks in this folder.\n{{v0}}", { v0: checkout.path }),
-            confirmLabel: msg("Trust folder"),
-          });
-          if (!confirmed) return null;
-          await api("workspace/agent-trust", { workspaceId: checkout.id, path: checkout.path });
-          return api<ThreadSnapshot>("thread/send", request);
-        });
-        if (!next) return;
+        const next = await api<ThreadSnapshot>("thread/send", request).catch(
+          async (e: unknown) => {
+            if (!(
+              e instanceof Error &&
+              "code" in e &&
+              e.code === "agent_folder_trust_required" &&
+              checkout
+            )) {
+              throw e;
+            }
+            const confirmed = await confirmAction({
+              title: msg("Trust this folder?"),
+              description: msg(
+                "Allow agents to load settings and hooks in this folder.\n{{v0}}",
+                { v0: checkout.path },
+              ),
+              confirmLabel: msg("Trust folder"),
+            });
+            if (!confirmed) return null;
+            await api("workspace/agent-trust", {
+              workspaceId: checkout.id,
+              path: checkout.path,
+            });
+            return api<ThreadSnapshot>("thread/send", request);
+          },
+        );
+        if (!next) {
+          if (firstTeam) focusAfterWake.current = true;
+          return;
+        }
         sent = true;
-        if (!retryAttachments) clearDraft(repo, draftId);
+        setFollowLatestKey(
+          next.thread.id +
+            ":" +
+            (next.queuedId || next.turns.at(-1)?.id || crypto.randomUUID()),
+        );
+        if (homeWorkspaceId && activeTeam) created = next.thread;
+        if (!homeWorkspaceId || (firstTeam && useRouterStore.getState().route === origin)) {
+          hydrateSnapshot(next);
+        }
+        if (!retryAttachments) {
+          const latest = getDraft(repo, draftId);
+          if (
+            !firstTeam ||
+            (latest.prompt === prompt &&
+              latest.teamSnapshot?.id === firstTeam.teamId &&
+              latest.teamSnapshot.version === firstTeam.version)
+          ) {
+            clearDraft(repo, draftId);
+          }
+        }
         if (homeWorkspaceId) return;
-        hydrateSnapshot(next);
-        if (!allowWhileRunning) {
+        if (!allowWhileRunning && (!firstTeam || useRouterStore.getState().route === origin)) {
           setActiveThreadId(next.thread.id, true, repo);
           if (!threadId) {
             useRouterStore
@@ -682,7 +1082,8 @@ export function NativeChatView({
           }
         }
       } catch (e) {
-        if (homeWorkspaceId && created) setThreadError(created.id, message(e));
+        if (firstTeam && !sent) preparationError = message(e) || msg("Could not start the team.");
+        else if (homeWorkspaceId && created) setThreadError(created.id, message(e));
         else setError(message(e));
       } finally {
         if (homeWorkspaceId && created) {
@@ -691,14 +1092,35 @@ export function NativeChatView({
             clearDraft(repo, draftId);
           }
           if (useRouterStore.getState().route === origin) {
-            useRouterStore.getState().navigate({ screen: "workspaces", workspaceId: homeWorkspaceId, tabId: "chat:" + created.id });
+            const tabId = "chat:" + created.id;
+            const layout = firstTeam && currentLayout(homeWorkspaceId);
+            if (layout && !layout.tabs.some((tab) => tab.id === tabId)) {
+              apply(homeWorkspaceId, {
+                type: "open",
+                tab: makeChatTab(homeWorkspaceId, layout.activeGroupId, created),
+              });
+            }
+            useRouterStore
+              .getState()
+              .navigate({
+                screen: "workspaces",
+                workspaceId: homeWorkspaceId,
+                tabId,
+              });
           }
         }
+        if (firstTeam) selection.finish(attachmentKey, firstTeam, preparationError);
         setBusy(false);
       }
     },
     [
+      attachmentKey,
+      preparation,
       homeWorkspaceId,
+      activeTeam,
+      teamTemplateStale,
+      settings.orchestrationEnabled,
+      currentThread?.team,
       draftId,
       getDraft,
       setDraft,
@@ -728,6 +1150,7 @@ export function NativeChatView({
       threadId,
       providerID,
       turnModel,
+      needsModel,
       catalogPending,
       checkout,
       permissionMode,
@@ -803,37 +1226,46 @@ export function NativeChatView({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [focused, visible, readOnly, pendingApprovals.length, approvalsCollapsed, running, stopping, id, handleStop]);
+  }, [
+    focused,
+    visible,
+    readOnly,
+    pendingApprovals.length,
+    approvalsCollapsed,
+    running,
+    stopping,
+    id,
+    handleStop,
+  ]);
 
-  const latestErrorPayload = useThreadsStore((s) => {
-    if (!id) return null;
-    const itemIds = s.itemIdsByThread[id] || [];
-    for (let i = itemIds.length - 1; i >= 0; i--) {
-      const it = s.itemsById[itemIds[i]];
-      if (it?.kind === "error") return (it.payload as ErrorPayload) || null;
-      if (it?.kind === "assistant_message" || it?.kind === "user_message") break;
-    }
-    return null;
-  });
   const { refetch: refetchModels } = modelQuery;
   useEffect(() => {
-    if (visible && !running && isAntigravityAgent && latestErrorPayload &&
-        isAuthenticationFailure(latestErrorPayload)) {
+    if (visible && !running && refused) void refetchModels();
+  }, [visible, running, refused, latestError?.id, refetchModels]);
+  useEffect(() => {
+    if (
+      visible &&
+      !running &&
+      isAntigravityAgent &&
+      latestErrorPayload &&
+      isAuthenticationFailure(latestErrorPayload)
+    ) {
       void refetchModels();
     }
   }, [visible, running, isAntigravityAgent, latestErrorPayload, refetchModels]);
 
-  const showPromptExpanded = Boolean(pendingApproval && !readOnly && !approvalsCollapsed);
+  const showPromptExpanded = Boolean(
+    pendingApproval && !readOnly && !approvalsCollapsed,
+  );
   const showUsageLimitCard = Boolean(
     !readOnly &&
-      !pathUnavailable &&
-      !running &&
-      currentThread &&
-      (currentThread.usageLimitResetAt ||
-        currentThread.usageLimitWindow ||
-        latestErrorPayload?.code === "usage_limit"),
+    !pathUnavailable &&
+    !running &&
+    currentThread &&
+    (currentThread.usageLimitResetAt ||
+      currentThread.usageLimitWindow ||
+      latestErrorPayload?.code === "usage_limit"),
   );
-
 
   const respondApproval = useCallback(
     async (response: PromptRespondArgs) => {
@@ -862,40 +1294,68 @@ export function NativeChatView({
       );
   }
 
-  const composerDisabled = pathUnavailable || restoring || !repo || !providerID || busy || loading || catalogPending;
+  const composerBlocked =
+    pathUnavailable ||
+    restoring ||
+    !repo ||
+    !providerID ||
+    busy ||
+    loading ||
+    catalogPending;
+  const composerDisabled = composerBlocked || !!preparation;
   const initialFocus = useRef(false);
   const focusAfterWake = useRef(false);
-  const sleepingEmpty = checkout?.isSleeping && hydrated && !hasMessages && !loading && !loadError;
-  const emptyChat = !!homeWorkspaceId || (currentThread?.status === "idle" && hydrated && !hasMessages && !readOnly);
-  const startWorkspace = emptyChat && !pathUnavailable && !loadError && !workerSelf ? checkout?.id : undefined;
+  const sleepingEmpty =
+    checkout?.isSleeping && hydrated && !hasMessages && !loading && !loadError;
+  const emptyChat =
+    !!homeWorkspaceId ||
+    (currentThread?.status === "idle" && hydrated && !hasMessages && !readOnly);
+  const startWorkspace =
+    emptyChat && !pathUnavailable && !loadError && !workerSelf
+      ? checkout?.id
+      : undefined;
   useEffect(() => {
-    if (readOnly || composerDisabled || !focused || !visible || settingsOpen) return;
+    if (readOnly || composerDisabled || !focused || !visible || settingsOpen)
+      return;
     if (!focusAfterWake.current && (initialFocus.current || !emptyChat)) return;
     const frame = requestAnimationFrame(() => {
       const input = promptInput.current;
       if (!input?.isContentEditable || input.closest("[inert]")) return;
       initialFocus.current = true;
       focusAfterWake.current = false;
-      if (document.activeElement?.closest(
-        "input, textarea, [contenteditable=true], [role=menu], [role=dialog], [role=alertdialog], [role=listbox]",
-      )) return;
+      if (
+        document.activeElement?.closest(
+          "input, textarea, [contenteditable=true], [role=menu], [role=dialog], [role=alertdialog], [role=listbox]",
+        )
+      )
+        return;
       input.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [readOnly, emptyChat, composerDisabled, focused, visible, settingsOpen]);
   const inlineImages = Boolean(currentProvider?.capabilities?.images);
   const effectiveRepo = worktreePath || repo;
-  const attachmentOptions = { inlineImages, onAttach: addAttachment, onError: setError };
+  const attachmentOptions = {
+    inlineImages,
+    onAttach: addAttachment,
+    onError: setError,
+  };
   function attachFile(file: File) {
-    void trackAttachment(attachmentKey, attachLocalFile(file, attachmentOptions));
+    void trackAttachment(
+      attachmentKey,
+      attachLocalFile(file, attachmentOptions),
+    );
   }
   function attachProjectFile(path: string, mentionPrompt?: string) {
-    void trackAttachment(attachmentKey, attachProjectPath(path, {
-      ...attachmentOptions,
-      repo: effectiveRepo,
-      workspaceId: checkout?.id,
-      mentionPrompt,
-    }));
+    void trackAttachment(
+      attachmentKey,
+      attachProjectPath(path, {
+        ...attachmentOptions,
+        repo: effectiveRepo,
+        workspaceId: checkout?.id,
+        mentionPrompt,
+      }),
+    );
   }
   const { dropTargetRef, dragActive, dropTargetProps } = useNativeChatFileDrop({
     disabled: readOnly || !visible || composerDisabled,
@@ -909,13 +1369,20 @@ export function NativeChatView({
     },
     onDropLocalPaths: (paths) => {
       for (const path of paths)
-        void trackAttachment(attachmentKey, attachLocalPath(path, attachmentOptions));
+        void trackAttachment(
+          attachmentKey,
+          attachLocalPath(path, attachmentOptions),
+        );
       promptInput.current?.focus();
     },
   });
 
   return (
-    <div className="relative flex h-full min-h-0 min-w-0 w-full" data-chat-thread={id} hidden={!visible}>
+    <div
+      className="relative flex h-full min-h-0 min-w-0 w-full"
+      data-chat-thread={id}
+      hidden={!visible}
+    >
       {handoff && !readOnly && (
         <HandoffDialog
           agents={providers}
@@ -950,23 +1417,36 @@ export function NativeChatView({
         {...dropTargetProps}
       >
         {paneActions && (
-          <div className="chat-pane-actions" role="toolbar" aria-label={msg("Chat actions")}>
-            {focused && !readOnly && !pathUnavailable && providers.some((provider) => provider.id !== providerID) && (
-              <Hint label={msg("Hand off to agent")}>
-                <button
-                  aria-label={msg("Hand off to agent")}
-                  disabled={!id || !hasMessages || busy || running}
-                  onClick={() => setHandoff(true)}
-                >
-                  <ArrowRight />
-                </button>
-              </Hint>
-            )}
+          <div
+            className="chat-pane-actions"
+            role="toolbar"
+            aria-label={msg("Chat actions")}
+          >
+            {focused &&
+              !readOnly &&
+              !pathUnavailable &&
+              providers.some((provider) => provider.id !== providerID) && (
+                <Hint label={msg("Hand off to agent")}>
+                  <button
+                    aria-label={msg("Hand off to agent")}
+                    disabled={!id || !hasMessages || busy || running}
+                    onClick={() => setHandoff(true)}
+                  >
+                    <ArrowRight />
+                  </button>
+                </Hint>
+              )}
             {["claude", "codex"].includes(currentProvider?.kind ?? "") && (
               <Hint label={msg("Continue in terminal")}>
                 <button
                   aria-label={msg("Continue in terminal")}
-                  disabled={pathUnavailable || checkout?.isSleeping || !hasMessages || busy || running}
+                  disabled={
+                    pathUnavailable ||
+                    checkout?.isSleeping ||
+                    !hasMessages ||
+                    busy ||
+                    running
+                  }
                   onClick={async () => {
                     setBusy(true);
                     try {
@@ -1004,18 +1484,36 @@ export function NativeChatView({
                 <DropdownMenuRadioGroup
                   value={settings.chatWidth}
                   onValueChange={(value) => {
-                    if (value === "comfortable" || value === "wide" || value === "full")
-                      void updateSettings({ chatWidth: value }).catch((e) => setError(message(e)));
+                    if (
+                      value === "comfortable" ||
+                      value === "wide" ||
+                      value === "full"
+                    )
+                      void updateSettings({ chatWidth: value }).catch((e) =>
+                        setError(message(e)),
+                      );
                   }}
                 >
                   {(["Comfortable", "Wide", "Full"] as const).map((label) => (
-                    <DropdownMenuRadioItem key={label} value={label.toLowerCase()}>
+                    <DropdownMenuRadioItem
+                      key={label}
+                      value={label.toLowerCase()}
+                    >
                       {msg(label)}
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => useRouterStore.getState().navigate({ screen: "settings", settingsSection: "chat-ui" })}>
+                <DropdownMenuItem
+                  onSelect={() =>
+                    useRouterStore
+                      .getState()
+                      .navigate({
+                        screen: "settings",
+                        settingsSection: "chat-ui",
+                      })
+                  }
+                >
                   {msg("Chat settings")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
@@ -1026,17 +1524,23 @@ export function NativeChatView({
           <div className="worker-breadcrumb">
             <button
               type="button"
-              onClick={() => openRelatedChat({
-                id: workerSelf.coordinator,
-                title: coordinatorThread?.title || "Coordinator",
-                workspaceId: coordinatorThread?.workspaceId,
-              })}
+              onClick={() =>
+                openRelatedChat({
+                  id: workerSelf.coordinator,
+                  title: coordinatorThread?.title || "Coordinator",
+                  workspaceId: coordinatorThread?.workspaceId,
+                })
+              }
             >
               <ArrowLeft size={12} />
-              <span>{coordinatorThread?.title || msg("Coordinator")}</span>
+              <span className="truncate" title={coordinatorThread?.title}>
+                {currentThread.team ? msg("Coordinator") : coordinatorThread?.title || msg("Coordinator")}
+              </span>
             </button>
             <span className="text-muted-foreground">/</span>
-            <span className="truncate font-medium text-foreground">{workerSelf.title}</span>
+            <span className="truncate font-medium text-foreground">
+              {currentThread.team ? workerSelf.title.replace(/^\s*#\s*Task:\s*/i, "") : workerSelf.title}
+            </span>
           </div>
         )}
         {showOfflineBanner && (
@@ -1050,65 +1554,111 @@ export function NativeChatView({
           </div>
         )}
         {pathUnavailable && (
-          <div className="chat-banner chat-banner-muted mb-4 shrink-0" role="status">
-            <span className="min-w-0 flex-1">{msg("Project folder is unavailable. Chat history is still available.")}</span>
-            {unavailableProjectId && <button type="button" className="shrink-0 text-foreground underline underline-offset-2" onClick={() => requestProjectLocate(unavailableProjectId)}>{msg("Locate folder")}</button>}
+          <div
+            className="chat-banner chat-banner-muted mb-4 shrink-0"
+            role="status"
+          >
+            <span className="min-w-0 flex-1">
+              {msg(
+                "Project folder is unavailable. Chat history is still available.",
+              )}
+            </span>
+            {unavailableProjectId && (
+              <button
+                type="button"
+                className="shrink-0 text-foreground underline underline-offset-2"
+                onClick={() => requestProjectLocate(unavailableProjectId)}
+              >
+                {msg("Locate folder")}
+              </button>
+            )}
           </div>
         )}
         {unavailable && (
           <div className="error-banner" role="alert">
-            {msg("Could not restore {{file}}. Remove it and attach it again before sending.", {
-              file: unavailable.label || unavailable.path,
-            })}
+            {msg(
+              "Could not restore {{file}}. Remove it and attach it again before sending.",
+              {
+                file: unavailable.label || unavailable.path,
+              },
+            )}
           </div>
         )}
         {error && (
           <div className="error-banner" role="alert">
             <span>{error}</span>
-            <button className="icon-button" aria-label={msg("Dismiss agent error")} onClick={() => setError("")}>
+            <button
+              className="icon-button"
+              aria-label={msg("Dismiss agent error")}
+              onClick={() => setError("")}
+            >
               <X size={14} />
             </button>
           </div>
         )}
-        {!sleepingEmpty && !startWorkspace && <NativeChatMessageList
-          key={currentThread?.id}
-          thread={currentThread}
-          readOnly={readOnly || pathUnavailable}
-          approvals={approvals}
-          turns={turns}
-          checkpoints={checkpoints}
-          historyActions={
-            !readOnly && !pathUnavailable && !!turns.length && ["fake", "codex", "claude"].includes(currentProvider?.kind || "")
-          }
-          onEditPrompt={(text, messageAttachments) => {
-            void replaceDraftFromHistory(id, text, messageAttachments)
-              .then(() => promptInput.current?.focus())
-              .catch((e) => setError(message(e)));
-          }}
-          onHistory={changeHistory}
-          revealMessage={revealMessage}
-          onReply={(next) => {
-            setReply(next);
-            promptInput.current?.focus();
-          }}
-          running={running}
-          loading={loading}
-          loadError={loadError}
-          onRetryLoad={() => {
-            if (id) void loadThread(id);
-          }}
-          onSetup={openProviderSetup}
-          agent={agentLabel(currentProvider?.kind, currentProvider?.name)}
-          onOpenFile={(filePath) => {
-            if (pathUnavailable || readOnly) return;
-            if (onOpenFile) onOpenFile(filePath);
-            else onReview(filePath, currentThread ? scopeFromThread(currentThread) : undefined);
-          }}
-          stopping={stopping}
-          onContinue={() => {
-            if (!pathUnavailable && !readOnly) void start("Continue where you left off.", false, []);
-          }}
-        />}
+        {preparation && (
+          <TeamPreparation
+            start={preparation}
+            attachments={attachments}
+            canRetry={!composerBlocked && !readOnly && !attaching && !unavailable && !teamTemplateStale}
+            onRetry={() => void start(preparation.prompt)}
+            onEdit={() => {
+              focusAfterWake.current = true;
+              setError("");
+              useTeamSelectionStore.getState().finish(attachmentKey, preparation);
+            }}
+          />
+        )}
+        {!preparation && !sleepingEmpty && !startWorkspace && (
+          <NativeChatMessageList
+            key={currentThread?.id}
+            thread={currentThread}
+            readOnly={readOnly || pathUnavailable}
+            approvals={approvals}
+            turns={turns}
+            followLatestKey={followLatestKey.startsWith(currentThread?.id + ":") ? followLatestKey : undefined}
+            checkpoints={checkpoints}
+            historyActions={
+              !readOnly &&
+              !pathUnavailable &&
+              !!turns.length &&
+              ["fake", "codex", "claude"].includes(currentProvider?.kind || "")
+            }
+            onEditPrompt={(text, messageAttachments) => {
+              void replaceDraftFromHistory(id, text, messageAttachments)
+                .then(() => promptInput.current?.focus())
+                .catch((e) => setError(message(e)));
+            }}
+            onHistory={changeHistory}
+            revealMessage={revealMessage}
+            onReply={(next) => {
+              setReply(next);
+              promptInput.current?.focus();
+            }}
+            running={running}
+            loading={loading}
+            loadError={loadError}
+            onRetryLoad={() => {
+              if (id) void loadThread(id);
+            }}
+            onSetup={openProviderSetup}
+            agent={agentLabel(currentProvider?.kind, currentProvider?.name)}
+            onOpenFile={(filePath) => {
+              if (pathUnavailable || readOnly) return;
+              if (onOpenFile) onOpenFile(filePath);
+              else
+                onReview(
+                  filePath,
+                  currentThread ? scopeFromThread(currentThread) : undefined,
+                );
+            }}
+            stopping={stopping}
+            onContinue={() => {
+              if (!pathUnavailable && !readOnly)
+                void start("Continue where you left off.", false, []);
+            }}
+          />
+        )}
         {paused && !readOnly && !pathUnavailable && !showUsageLimitCard && (
           <div className="pause-strip">
             <button
@@ -1116,51 +1666,78 @@ export function NativeChatView({
               className="agent-active-link"
               disabled={busy}
               onClick={() => void continuePaused()}
-            >{msg("Continue paused chat")}<ChevronRight size={13} />
+            >
+              {msg("Continue paused chat")}
+              <ChevronRight size={13} />
             </button>
           </div>
         )}
         {!!currentThread?.workspaceId && (
           <Suspense fallback={null}>
-          <Workers
-            threadId={id}
-            onError={setError}
-            open={(worker) => {
-              const ws = routeWorkspace || currentThread.workspaceId!;
-              const layout = currentLayout(ws);
-              if (!layout) return;
-              const coordinatorTab = layout.tabs.find(
-                (tab) => tab.entityId === id && tab.contentType === "agent-session",
-              );
-              const group = coordinatorTab?.groupId || layout.activeGroupId;
-              const existing = layout.tabs.find(
-                (tab) => tab.entityId === worker.threadId && tab.contentType === "agent-session",
-              );
-              if (existing && existing.groupId !== group) {
-                apply(ws, {
-                  type: "focus",
-                  group: existing.groupId,
-                  id: existing.id,
-                });
+            <Workers
+              threadId={id}
+              team={
+                currentThread.teamRole === "coordinator"
+                  ? currentThread.team
+                  : undefined
+              }
+              threadStatus={currentThread.status}
+              onError={setError}
+              open={(worker) => {
+                const ws = routeWorkspace || currentThread.workspaceId!;
+                if (
+                  currentThread.teamRole === "coordinator" &&
+                  worker.workspaceId &&
+                  worker.workspaceId !== ws
+                ) {
+                  useRouterStore
+                    .getState()
+                    .navigate({
+                      screen: "workspaces",
+                      workspaceId: worker.workspaceId,
+                      tabId: "chat:" + worker.threadId,
+                    });
+                  return;
+                }
+                const layout = currentLayout(ws);
+                if (!layout) return;
+                const coordinatorTab = layout.tabs.find(
+                  (tab) =>
+                    tab.entityId === id && tab.contentType === "agent-session",
+                );
+                const group = coordinatorTab?.groupId || layout.activeGroupId;
+                const existing = layout.tabs.find(
+                  (tab) =>
+                    tab.entityId === worker.threadId &&
+                    tab.contentType === "agent-session",
+                );
+                if (existing && existing.groupId !== group) {
+                  apply(ws, {
+                    type: "focus",
+                    group: existing.groupId,
+                    id: existing.id,
+                  });
+                  syncWorkspaceTab(ws);
+                  return;
+                }
+                const tab =
+                  existing ||
+                  makeChatTab(ws, group, { ...worker, id: worker.threadId });
+                if (!existing) apply(ws, { type: "open", tab });
+                if (Object.keys(layout.groups).length < 6) {
+                  apply(ws, {
+                    type: "split",
+                    group,
+                    direction: "horizontal",
+                    newGroup: crypto.randomUUID(),
+                    id: tab.id,
+                  });
+                } else {
+                  apply(ws, { type: "focus", group: tab.groupId, id: tab.id });
+                }
                 syncWorkspaceTab(ws);
-                return;
-              }
-              const tab = existing || makeChatTab(ws, group, { ...worker, id: worker.threadId });
-              if (!existing) apply(ws, { type: "open", tab });
-              if (Object.keys(layout.groups).length < 6) {
-                apply(ws, {
-                  type: "split",
-                  group,
-                  direction: "horizontal",
-                  newGroup: crypto.randomUUID(),
-                  id: tab.id,
-                });
-              } else {
-                apply(ws, { type: "focus", group: tab.groupId, id: tab.id });
-              }
-              syncWorkspaceTab(ws);
-            }}
-          />
+              }}
+            />
           </Suspense>
         )}
         {pendingApproval && !readOnly && (
@@ -1172,7 +1749,9 @@ export function NativeChatView({
             onToggleCollapse={setApprovalsCollapsed}
             respond={respondApproval}
             onCancel={async (approvalId) => {
-              await api("approval/cancel", { id: approvalId }).catch((e) => setError(message(e)));
+              await api("approval/cancel", { id: approvalId }).catch((e) =>
+                setError(message(e)),
+              );
             }}
           />
         )}
@@ -1182,10 +1761,16 @@ export function NativeChatView({
             threadId={id}
             providerKind={currentProvider?.kind || ""}
             agentName={agentLabel(currentProvider?.kind, currentProvider?.name)}
-            resetAt={currentThread?.usageLimitResetAt || latestErrorPayload?.resetAt}
+            resetAt={
+              currentThread?.usageLimitResetAt || latestErrorPayload?.resetAt
+            }
             autoAt={currentThread?.usageLimitAutoAt}
-            windowKind={currentThread?.usageLimitWindow || latestErrorPayload?.window}
-            account={currentThread?.usageLimitAccount || latestErrorPayload?.account}
+            windowKind={
+              currentThread?.usageLimitWindow || latestErrorPayload?.window
+            }
+            account={
+              currentThread?.usageLimitAccount || latestErrorPayload?.account
+            }
             errorText={latestErrorPayload?.message}
             canHandoff={providers.some((p) => p.id !== providerID && p.ready)}
             onContinue={() => {
@@ -1198,29 +1783,49 @@ export function NativeChatView({
           />
         )}
         {checkout?.isSleeping && (
-          <div className={sleepingEmpty
-            ? "flex flex-1 flex-col items-center justify-center gap-3 text-ui"
-            : "chat-banner chat-banner-muted mb-4 shrink-0"} role="status">
-            <Moon className={sleepingEmpty ? "size-6 text-muted-foreground" : "size-4 shrink-0"} />
-            <span className={sleepingEmpty ? "font-medium" : "flex-1"}>{msg("Workspace is sleeping")}</span>
-            <Button type="button" size="sm" disabled={busy} onClick={async () => {
-              setBusy(true);
-              setError("");
-              focusAfterWake.current = true;
-              try {
-                await wakeWorkspaces([checkout.id]);
-              } catch {
-                focusAfterWake.current = false;
-                setError(msg("Could not wake the workspace. Try again."));
-              } finally {
-                setBusy(false);
+          <div
+            className={
+              sleepingEmpty
+                ? "flex flex-1 flex-col items-center justify-center gap-3 text-ui"
+                : "chat-banner chat-banner-muted mb-4 shrink-0"
+            }
+            role="status"
+          >
+            <Moon
+              className={
+                sleepingEmpty
+                  ? "size-6 text-muted-foreground"
+                  : "size-4 shrink-0"
               }
-            }}>{msg("Wake")}</Button>
+            />
+            <span className={sleepingEmpty ? "font-medium" : "flex-1"}>
+              {msg("Workspace is sleeping")}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError("");
+                focusAfterWake.current = true;
+                try {
+                  await wakeWorkspaces([checkout.id]);
+                } catch {
+                  focusAfterWake.current = false;
+                  setError(msg("Could not wake the workspace. Try again."));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {msg("Wake")}
+            </Button>
           </div>
         )}
         {!readOnly && (
           <ChatStart
-            workspaceId={startWorkspace}
+            workspaceId={preparation ? undefined : startWorkspace}
             threadId={id}
             busy={busy}
             onPrompt={(text) => {
@@ -1228,199 +1833,266 @@ export function NativeChatView({
               promptInput.current?.focus();
             }}
           >
-          <NativeChatComposer
-            threadId={id}
-            needsSignIn={Boolean(currentProvider && !ready)}
-            joinedTop={showUsageLimitCard || Boolean(pendingApproval)}
-            onConversationCommand={async (cmd, sidePrompt) => {
-              if (pathUnavailable) return;
-              if (cmd === "/handoff") {
-                setHandoff(true);
-                return;
+            <NativeChatComposer
+              threadId={id}
+              teams={
+                canChooseTeam || currentThread?.team
+                  ? settings.teams || []
+                  : undefined
               }
-              if (cmd !== "/clear") {
-                const last = turns.filter((t) => t.status !== "reverted").at(-1);
-                if (last) await changeHistory(last.id, true, sidePrompt);
-                return;
-              }
-              if (!checkout) return;
-              try {
-                const t = await api<Thread>("chat/create", {
-                  workspaceId: checkout.id,
-                  provider: providerID,
-                  model: selectedModel,
-                  settings: { mode: permissionMode },
+              team={displayTeam}
+              teamRole={currentThread?.teamRole}
+              teamLocked={Boolean(currentThread?.team)}
+              teamTemplateStale={teamTemplateStale}
+              teamTemplateDeleted={teamTemplateDeleted}
+              onSelectTeam={(team) => {
+                setDraft(repo, draftId, {
+                  ...getDraft(repo, draftId),
+                  teamSnapshot: team,
                 });
-                openRelatedChat(t);
-              } catch (e) {
-                setError(message(e));
+                setError("");
+              }}
+              onManageTeams={() =>
+                useRouterStore
+                  .getState()
+                  .navigate({
+                    screen: "settings",
+                    settingsSection: "orchestration",
+                    target: "teams",
+                  })
               }
-            }}
-            inputRef={promptInput}
-            value={prompt}
-            reply={reply}
-            onRevealReply={replyAvailable ? (messageId) => revealMessage.current?.(messageId) : undefined}
-            onCancelReply={() => setReply(undefined)}
-            promptSuggestion={running ? "" : promptSuggestion}
-            onChange={updatePrompt}
-            onSend={(text) => void start(text)}
-            onStop={() => void handleStop()}
-            running={running}
-            stopping={stopping}
-            disabled={composerDisabled}
-            hasMessages={hasMessages}
-            hasHandoffTarget={providers.some((p) => p.id !== providerID && p.ready)}
-            provider={currentProvider}
-            model={controls.model}
-            onSelectModel={(model) => {
-              setDraft(repo, draftId, {
-                ...getDraft(repo, draftId),
-                route: { provider: providerID, model },
-              });
-            }}
-            modelCatalog={catalog}
-            loadingModels={loadingModels}
-            onRefreshModels={modelQuery.refetch}
-            supportedEfforts={controls.efforts}
-            tiers={controls.tiers}
-            serviceTier={serviceTier}
-            onChangeTier={(next) => {
-              const current = getDraft(repo, draftId);
-              setDraft(repo, draftId, {
-                ...current,
-                settings: { ...current.settings, serviceTier: next },
-              });
-            }}
-            effort={effectiveEffort}
-            onChangeEffort={(next) => {
-              const current = getDraft(repo, draftId);
-              setDraft(repo, draftId, {
-                ...current,
-                settings: { ...current.settings, effort: next },
-              });
-            }}
-            usage={currentThread?.usage}
-            onCompact={
-              id && currentProvider?.capabilities?.compact
-                ? async () => {
-                    try {
-                      await api("thread/compact", { id });
-                    } catch (e) {
-                      setError(message(e));
-                    }
-                  }
-                : undefined
-            }
-            mode={permissionMode}
-            onChangeMode={(next) => {
-              const safe = normalizeMode(next, permissionProvider);
-              setDraft(repo, draftId, {
-                ...draft,
-                settings: { ...draft.settings, mode: safe },
-              });
-            }}
-            planMode={planMode}
-            onTogglePlanMode={(next) => {
-              setDraft(repo, draftId, {
-                ...draft,
-                settings: { ...draft.settings, plan: next },
-              });
-            }}
-            workspaceId={checkout?.id}
-            repo={worktreePath || repo}
-            attaching={attaching}
-            missingAttachment={!!unavailable}
-            onAttachFile={attachFile}
-            onAttachProjectPath={attachProjectFile}
-            onAttachmentError={setError}
-            attachments={attachments.map((a, index) => ({
-              id: String(index),
-              kind: a.kind === "review_comments" ? "comments" : (a.kind as AttachmentChip["kind"]),
-              icon:
-                a.kind === "review_comments"
-                  ? "message"
-                  : a.kind === "diff"
-                    ? "diff"
-                    : "file",
-              label: a.path?.startsWith("/") ? a.label || a.path : a.path || a.label || a.kind,
-              path: a.path,
-              mimeType: a.mimeType,
-              previewUrl:
-                a.kind === "image" && a.content && a.mimeType
-                  ? `data:${a.mimeType};base64,${a.content}`
-                  : undefined,
-            }))}
-            onRemoveAttachment={(key) => {
-              const index = Number(key);
-              if (attachment && index === 0) removeAttachedDiff();
-              else {
-                const current = getDraft(repo, draftId);
-                const draftIndex = index - (attachment ? 1 : 0);
-                const draftAttachments = current.attachments || [];
-                const removed = draftAttachments[draftIndex];
-                let nextPrompt = current.prompt;
-                if (removed?.kind === "image") {
-                  const removedImageIndex =
-                    draftAttachments
-                      .slice(0, draftIndex)
-                      .filter((a) => a.kind === "image").length + 1;
-                  nextPrompt = removeImageReferenceToken(
-                    current.prompt,
-                    removedImageIndex,
-                  );
+              onNewChatWithTeam={() => void startNewChatWithTeam()}
+              onOpenTeamCoordinator={
+                currentThread?.teamRole !== "coordinator" &&
+                currentThread?.teamParentId
+                  ? () => void openTeamCoordinator()
+                  : undefined
+              }
+              needsSignIn={Boolean(currentProvider && !ready)}
+              joinedTop={showUsageLimitCard || Boolean(pendingApproval)}
+              onConversationCommand={async (cmd, sidePrompt) => {
+                if (pathUnavailable) return;
+                if (cmd === "/handoff") {
+                  setHandoff(true);
+                  return;
                 }
+                if (cmd !== "/clear") {
+                  const last = turns
+                    .filter((t) => t.status !== "reverted")
+                    .at(-1);
+                  if (last) await changeHistory(last.id, true, sidePrompt);
+                  return;
+                }
+                if (!checkout) return;
+                try {
+                  const t = await api<Thread>("chat/create", {
+                    workspaceId: checkout.id,
+                    provider: providerID,
+                    model: selectedModel,
+                    settings: { mode: permissionMode },
+                  });
+                  openRelatedChat(t);
+                } catch (e) {
+                  setError(message(e));
+                }
+              }}
+              inputRef={promptInput}
+              value={preparation ? "" : prompt}
+              reply={preparation ? undefined : reply}
+              onRevealReply={
+                replyAvailable
+                  ? (messageId) => revealMessage.current?.(messageId)
+                  : undefined
+              }
+              onCancelReply={() => setReply(undefined)}
+              promptSuggestion={running || preparation ? "" : promptSuggestion}
+              onChange={updatePrompt}
+              onSend={(text) => void start(text)}
+              onStop={() => void handleStop()}
+              running={running}
+              stopping={stopping}
+              disabled={composerDisabled}
+              hasMessages={hasMessages}
+              hasHandoffTarget={providers.some(
+                (p) => p.id !== providerID && p.ready,
+              )}
+              provider={currentProvider}
+              model={controls.model}
+              needsModel={needsModel}
+              onSelectModel={(model) => {
+                if (error === msg("Select an available model before sending.")) setError("");
+                setDraft(repo, draftId, {
+                  ...getDraft(repo, draftId),
+                  route: { provider: providerID, model },
+                });
+              }}
+              modelCatalog={catalog}
+              loadingModels={loadingModels}
+              onRefreshModels={async () => {
+                const refreshed = await refetchModels();
+                if (refused && refreshed.isSuccess && refreshed.data?.ok &&
+                    !refreshed.data.cachedModels && !refreshed.data.signInRequired &&
+                    refreshed.data.models.includes(refused)) setRecheckedError(latestError?.id);
+              }}
+              supportedEfforts={controls.efforts}
+              tiers={controls.tiers}
+              serviceTier={serviceTier}
+              onChangeTier={(next) => {
+                const current = getDraft(repo, draftId);
                 setDraft(repo, draftId, {
                   ...current,
-                  prompt: nextPrompt,
-                  attachments: draftAttachments.filter((_, i) => i !== draftIndex),
+                  settings: { ...current.settings, serviceTier: next },
                 });
+              }}
+              effort={effectiveEffort}
+              onChangeEffort={(next) => {
+                const current = getDraft(repo, draftId);
+                setDraft(repo, draftId, {
+                  ...current,
+                  settings: { ...current.settings, effort: next },
+                });
+              }}
+              usage={currentThread?.usage}
+              onCompact={
+                id && currentProvider?.capabilities?.compact
+                  ? async () => {
+                      try {
+                        await api("thread/compact", { id });
+                      } catch (e) {
+                        setError(message(e));
+                      }
+                    }
+                  : undefined
               }
-            }}
-            queued={queued}
-            queuePaused={currentThread?.queuePaused}
-            queuePauseReason={currentThread?.queuePauseReason}
-            onQueue={(text, delivery) => {
-              if (id && !pathUnavailable) void start(text, true, undefined, delivery);
-            }}
-            onRemoveQueued={(qid) => {
-              void api("queue/remove", { id: qid }).catch((e) => setError(message(e)));
-            }}
-            onResumeQueue={
-              id && !pathUnavailable
-                ? () => {
-                    void api<ThreadSnapshot>("queue/resume", { threadId: id })
-                      .then(hydrateSnapshot)
-                      .catch((e) => setError(message(e)));
+              mode={permissionMode}
+              onChangeMode={(next) => {
+                const safe = normalizeMode(next, permissionProvider);
+                setDraft(repo, draftId, {
+                  ...draft,
+                  settings: { ...draft.settings, mode: safe },
+                });
+              }}
+              planMode={planMode}
+              onTogglePlanMode={(next) => {
+                setDraft(repo, draftId, {
+                  ...draft,
+                  settings: { ...draft.settings, plan: next },
+                });
+              }}
+              workspaceId={checkout?.id}
+              repo={worktreePath || repo}
+              attaching={attaching}
+              missingAttachment={!!unavailable}
+              onAttachFile={attachFile}
+              onAttachProjectPath={attachProjectFile}
+              onAttachmentError={setError}
+              attachments={preparation ? [] : attachments.map((a, index) => ({
+                id: String(index),
+                kind:
+                  a.kind === "review_comments"
+                    ? "comments"
+                    : (a.kind as AttachmentChip["kind"]),
+                icon:
+                  a.kind === "review_comments"
+                    ? "message"
+                    : a.kind === "diff"
+                      ? "diff"
+                      : "file",
+                label: isAbsoluteFilePath(a.path)
+                  ? a.label || a.path || a.kind
+                  : a.path || a.label || a.kind,
+                path: a.path,
+                mimeType: a.mimeType,
+                previewUrl:
+                  a.kind === "image" && a.content && a.mimeType
+                    ? `data:${a.mimeType};base64,${a.content}`
+                    : undefined,
+              }))}
+              onRemoveAttachment={(key) => {
+                const index = Number(key);
+                if (attachment && index === 0) removeAttachedDiff();
+                else {
+                  const current = getDraft(repo, draftId);
+                  const draftIndex = index - (attachment ? 1 : 0);
+                  const draftAttachments = current.attachments || [];
+                  const removed = draftAttachments[draftIndex];
+                  let nextPrompt = current.prompt;
+                  if (removed?.kind === "image") {
+                    const removedImageIndex =
+                      draftAttachments
+                        .slice(0, draftIndex)
+                        .filter((a) => a.kind === "image").length + 1;
+                    nextPrompt = removeImageReferenceToken(
+                      current.prompt,
+                      removedImageIndex,
+                    );
                   }
-                : undefined
-            }
-            onClearQueue={
-              id
-                ? () => {
-                    void api("queue/clear", { threadId: id }).catch((e) => setError(message(e)));
-                  }
-                : undefined
-            }
-            onSendAllQueued={
-              id && !pathUnavailable
-                ? () => {
-                    void api<ThreadSnapshot>("queue/send-all", { threadId: id })
-                      .then(hydrateSnapshot)
-                      .catch((e) => setError(message(e)));
-                  }
-                : undefined
-            }
-            onRetryQueued={
-              id && !pathUnavailable
-                ? (qid) => {
-                    void api<ThreadSnapshot>("queue/retry", { threadId: id, id: qid })
-                      .then(hydrateSnapshot)
-                      .catch((e) => setError(message(e)));
-                  }
-                : undefined
-            }
-            onOpenSettings={(targetId) => onSetup(targetId || currentProvider?.id)}
-          />
+                  setDraft(repo, draftId, {
+                    ...current,
+                    prompt: nextPrompt,
+                    attachments: draftAttachments.filter(
+                      (_, i) => i !== draftIndex,
+                    ),
+                  });
+                }
+              }}
+              queued={queued}
+              queuePaused={currentThread?.queuePaused}
+              queuePauseReason={currentThread?.queuePauseReason}
+              onQueue={(text, delivery) => {
+                if (id && !pathUnavailable)
+                  void start(text, true, undefined, delivery);
+              }}
+              onRemoveQueued={(qid) => {
+                void api("queue/remove", { id: qid }).catch((e) =>
+                  setError(message(e)),
+                );
+              }}
+              onResumeQueue={
+                id && !pathUnavailable
+                  ? () => {
+                      void api<ThreadSnapshot>("queue/resume", { threadId: id })
+                        .then(hydrateSnapshot)
+                        .catch((e) => setError(message(e)));
+                    }
+                  : undefined
+              }
+              onClearQueue={
+                id
+                  ? () => {
+                      void api("queue/clear", { threadId: id }).catch((e) =>
+                        setError(message(e)),
+                      );
+                    }
+                  : undefined
+              }
+              onSendAllQueued={
+                id && !pathUnavailable
+                  ? () => {
+                      void api<ThreadSnapshot>("queue/send-all", {
+                        threadId: id,
+                      })
+                        .then(hydrateSnapshot)
+                        .catch((e) => setError(message(e)));
+                    }
+                  : undefined
+              }
+              onRetryQueued={
+                id && !pathUnavailable
+                  ? (qid) => {
+                      void api<ThreadSnapshot>("queue/retry", {
+                        threadId: id,
+                        id: qid,
+                      })
+                        .then(hydrateSnapshot)
+                        .catch((e) => setError(message(e)));
+                    }
+                  : undefined
+              }
+              onOpenSettings={(targetId) =>
+                onSetup(targetId || currentProvider?.id)
+              }
+            />
           </ChatStart>
         )}
         {dragActive && <NativeChatDropOverlay />}

@@ -18,3 +18,5 @@ func killProcessGroup(proc *os.Process) error {
 	}
 	return syscall.Kill(-proc.Pid, syscall.SIGKILL)
 }
+
+func startAgentProcess(cmd *exec.Cmd) error { return cmd.Start() }

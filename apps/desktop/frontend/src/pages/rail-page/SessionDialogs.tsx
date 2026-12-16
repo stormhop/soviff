@@ -1,3 +1,4 @@
+import { portablePath } from "../../shared/lib/local-path";
 import { msg } from "../../shared/i18n/use-translate";
 import { Button } from "../../shared/ui/button";
 import {
@@ -31,7 +32,7 @@ export function DeleteSessionDialog({
     target.kind === "chat" ? target.chat.title : target.session.title;
   const path =
     disk?.agent === "antigravity"
-      ? disk.path.split("/").slice(0, -3).join("/")
+      ? portablePath(disk.path).split("/").slice(0, -3).join("/")
       : disk?.path;
   return (
     <Dialog

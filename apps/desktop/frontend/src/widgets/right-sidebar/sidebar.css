@@ -1394,11 +1394,13 @@ button.rs-chip:hover {
   font-variant-numeric: tabular-nums;
 }
 .scm-tpl-popover {
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   color: var(--workspace-ink);
   font-size: var(--text-xs);
 }
 .scm-tpl-menu {
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -1751,7 +1753,6 @@ button.rs-chip:hover {
   display: flex;
   flex-direction: column;
   width: min(292px, calc(100vw - 16px));
-  max-height: min(452px, var(--radix-dropdown-menu-content-available-height));
   overflow: hidden;
   color: var(--workspace-ink);
   scrollbar-gutter: auto;

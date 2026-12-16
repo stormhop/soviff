@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -16,10 +17,19 @@ func TestSnapshotSaveAndColdAttachRestore(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 
-	if err := c.Call(ctx, state, "open", Request{Spec: Spec{ID: "snap1", Shell: "/bin/sh", Cwd: state}}, nil); err != nil {
+	shell, args := "/bin/sh", []string(nil)
+	if runtime.GOOS == "windows" {
+		shell = filepath.Join(os.Getenv("WINDIR"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+		args = []string{"-NoLogo", "-NoProfile"}
+	}
+	if err := c.Call(ctx, state, "open", Request{Spec: Spec{ID: "snap1", Shell: shell, Args: args, Cwd: state}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Call(ctx, state, "input", Request{Spec: Spec{ID: "snap1"}, Data: "printf 'BEFORE_SNAP\\n'\n"}, nil); err != nil {
+	first := "printf 'BEFORE_SNAP\\n'\n"
+	if runtime.GOOS == "windows" {
+		first = "Write-Output BEFORE_SNAP\r\n"
+	}
+	if err := c.Call(ctx, state, "input", Request{Spec: Spec{ID: "snap1"}, Data: first}, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -80,7 +90,11 @@ func TestSnapshotSaveAndColdAttachRestore(t *testing.T) {
 	}
 	mux1.Close()
 
-	if err := c.Call(ctx, state, "input", Request{Spec: Spec{ID: "snap1"}, Data: "printf 'AFTER_SNAP\\n'; exit 0\n"}, nil); err != nil {
+	last := "printf 'AFTER_SNAP\\n'; exit 0\n"
+	if runtime.GOOS == "windows" {
+		last = "Write-Output AFTER_SNAP; exit 0\r\n"
+	}
+	if err := c.Call(ctx, state, "input", Request{Spec: Spec{ID: "snap1"}, Data: last}, nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -124,6 +138,9 @@ func TestSnapshotSaveAndColdAttachRestore(t *testing.T) {
 }
 
 func TestShellIntegrationZshEmitsOsc7AndOsc133(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Zsh integration is Unix-specific")
+	}
 	if _, err := os.Stat("/bin/zsh"); err != nil {
 		t.Skip("/bin/zsh unavailable")
 	}
@@ -196,7 +213,12 @@ func TestForegroundProcessInspection(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 
-	if err := c.Call(ctx, state, "open", Request{Spec: Spec{ID: "fg1", Shell: "/bin/sh", Cwd: state}}, nil); err != nil {
+	shell, args := "/bin/sh", []string(nil)
+	if runtime.GOOS == "windows" {
+		shell = filepath.Join(os.Getenv("WINDIR"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+		args = []string{"-NoLogo", "-NoProfile"}
+	}
+	if err := c.Call(ctx, state, "open", Request{Spec: Spec{ID: "fg1", Shell: shell, Args: args, Cwd: state}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	// At idle shell prompt, HasForegroundChild should be false.
@@ -209,17 +231,20 @@ func TestForegroundProcessInspection(t *testing.T) {
 	}
 
 	// Launch a foreground child process.
-	if err := c.Call(ctx, state, "input", Request{Spec: Spec{ID: "fg1"}, Data: "sleep 30\n"}, nil); err != nil {
+	command := "sleep 30\n"
+	if runtime.GOOS == "windows" {
+		command = "Start-Process -NoNewWindow -FilePath powershell.exe -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 30'\r\n"
+	}
+	if err := c.Call(ctx, state, "input", Request{Spec: Spec{ID: "fg1"}, Data: command}, nil); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(4 * time.Second)
 	for time.Now().Before(deadline) {
 		list = nil
 		if err := c.Call(ctx, state, "list", Request{}, &list); err == nil && len(list) == 1 && list[0].HasForegroundChild {
-			if list[0].ForegroundProcess != "sleep" {
-				t.Fatalf("expected foregroundProcess=sleep, got %q", list[0].ForegroundProcess)
+			if runtime.GOOS == "windows" && strings.EqualFold(list[0].ForegroundProcess, "powershell.exe") || runtime.GOOS != "windows" && list[0].ForegroundProcess == "sleep" {
+				return
 			}
-			return
 		}
 		time.Sleep(25 * time.Millisecond)
 	}

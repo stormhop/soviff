@@ -15,7 +15,6 @@ import (
 	"unicode"
 
 	"github.com/google/uuid"
-	"github.com/kballard/go-shellquote"
 	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 )
@@ -178,7 +177,7 @@ func (h *Harness) accountConnection(ctx context.Context, r Request, onAccountSel
 		return nil, err
 	}
 	if r.Action == "login-command" {
-		return shellquote.Join(append(append(append([]string{"env"}, overrides...), binary), args...)...), nil
+		return loginCommandText(binary, args, overrides), nil
 	}
 	env := append(h.providerCLIEnvironment(p, binary), overrides...)
 	if !managed {
@@ -464,9 +463,9 @@ func (h *Harness) launchAccountSignIn(kind, accountID, binary string, args, env 
 			cancel()
 			return accountSignInState{}, err
 		}
-		helper := filepath.Join(dir, "browser")
+		helper, err := makeLoginBrowser(dir)
 		linkFile = helper + ".link"
-		if err := os.WriteFile(helper, []byte("#!/bin/sh\numask 077\nprintf '%s' \"$1\" > \"$0.tmp\" && mv \"$0.tmp\" \"$0.link\"\n"), 0700); err != nil {
+		if err != nil {
 			_ = os.RemoveAll(dir)
 			cleanup()
 			cancel()
@@ -479,7 +478,7 @@ func (h *Harness) launchAccountSignIn(kind, accountID, binary string, args, env 
 		}()
 		env = append(env, "BROWSER="+helper)
 	}
-	cmd := exec.CommandContext(ctx, binary, args...)
+	cmd := provider.CommandContext(ctx, binary, args...)
 	cmd.Dir = h.store.Dir
 	cmd.Env = env
 	setProcessGroup(cmd)

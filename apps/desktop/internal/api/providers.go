@@ -129,7 +129,7 @@ func (h *Harness) BrowserSignIn(parent context.Context, id, method string, termi
 	defer cancel()
 	stop := context.AfterFunc(h.ctx, cancel)
 	defer stop()
-	cmd := exec.CommandContext(ctx, binary, args...)
+	cmd := provider.CommandContext(ctx, binary, args...)
 	cmd.Env = h.providerCLIEnvironment(selected, binary)
 	setProcessGroup(cmd)
 	cmd.Cancel = func() error { return killProcessGroup(cmd.Process) }
@@ -165,6 +165,7 @@ type modelOptions struct {
 
 type ProviderCheck struct {
 	PartialModels         bool                      `json:"partialModels,omitempty"`
+	CachedModels          bool                      `json:"cachedModels,omitempty"`
 	Identity              *provider.AccountIdentity `json:"identity,omitempty"`
 	ClaudeAuto            bool                      `json:"claudeAuto,omitempty"`
 	ModelOptions          map[string]modelOptions   `json:"modelOptions,omitempty"`
@@ -210,7 +211,8 @@ func (h *Harness) inspectACP(ctx context.Context, p Provider, method string, ter
 	if len(overrides) > 0 && terminal != nil {
 		open := terminal
 		terminal = func(ctx context.Context, binary string, args []string) error {
-			return open(ctx, "/usr/bin/env", append(append(overrides, binary), args...))
+			command, commandArgs := terminalLoginCommand(binary, args, overrides)
+			return open(ctx, command, commandArgs)
 		}
 	}
 	args := append(append([]string{}, p.Args...), p.ExtraArgs...)
@@ -220,7 +222,7 @@ func (h *Harness) inspectACP(ctx context.Context, p Provider, method string, ter
 	setup, err := provider.InspectACP(ctx, provider.SessionConfig{Binary: path, Args: args, Env: env, AuthMethod: authMethod, Antigravity: isAntigravity(p)}, method, terminal, models)
 	listed := false
 	if models && isAntigravity(p) && len(setup.Models) == 0 && ctx.Err() == nil {
-		cmd := exec.CommandContext(ctx, path, "models")
+		cmd := provider.CommandContext(ctx, path, "models")
 		cmd.Env = env
 		cmd.WaitDelay = time.Second
 		var output boundedProviderOutput
@@ -310,7 +312,7 @@ func (h *Harness) checkCLISignIn(parent context.Context, p Provider, identity bo
 	}
 	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, path, args...)
+	cmd := provider.CommandContext(ctx, path, args...)
 	var output, diagnostic boundedProviderOutput
 	cmd.Stdout = &output
 	cmd.Stderr = &diagnostic
@@ -411,7 +413,11 @@ func (h *Harness) Models(parent context.Context, req AgentRequest) (ProviderChec
 	if err != nil {
 		return ProviderCheck{}, err
 	}
+	teamKey := h.teamCatalogKey(p, req.Cwd)
 	found, err := h.discoverModels(parent, p, req.Cwd)
+	if err == nil && parent.Err() == nil {
+		h.saveTeamCatalog(teamKey, p.ID, found)
+	}
 	if err != nil || parent.Err() != nil || h.db == nil {
 		return found, err
 	}
@@ -420,6 +426,9 @@ func (h *Harness) Models(parent context.Context, req AgentRequest) (ProviderChec
 		scope = req.Cwd
 	}
 	cacheKey := []any{cacheProvider.ID, cacheProvider.Kind, cacheProvider.Binary, cacheProvider.Args, cacheProvider.ExtraArgs, cacheProvider.Env, scope}
+	if p.Kind == "codex" {
+		cacheKey = append(cacheKey, p.Env["CODEX_HOME"])
+	}
 	if isAntigravity(p) {
 		config, configErr := h.readAntigravityChatAuth()
 		if configErr == nil && config.Method != "oauth-personal" {
@@ -432,7 +441,7 @@ func (h *Harness) Models(parent context.Context, req AgentRequest) (ProviderChec
 	}
 	data, _ := json.Marshal(cacheKey)
 	key := fmt.Sprintf("model-catalog-v1:%x", sha256.Sum256(data))
-	if len(found.Models) > 0 {
+	if (p.Kind == "codex" && found.OK) || (p.Kind != "codex" && len(found.Models) > 0) {
 		snapshot := ProviderCheck{PartialModels: found.PartialModels || found.SignInRequired, Models: found.Models, ModelOptions: found.ModelOptions, DefaultModel: found.DefaultModel, ConfiguredServiceTier: found.ConfiguredServiceTier, EffortByModel: found.EffortByModel}
 		data, _ := json.Marshal(snapshot)
 		if !snapshot.PartialModels {
@@ -445,6 +454,10 @@ func (h *Harness) Models(parent context.Context, req AgentRequest) (ProviderChec
 		raw, ok, _ := h.db.GetSetting(source)
 		var snapshot ProviderCheck
 		if ok && json.Unmarshal([]byte(raw), &snapshot) == nil && len(snapshot.Models) > 0 {
+			if p.Kind == "codex" {
+				found.CachedModels = true
+				snapshot.DefaultModel = ""
+			}
 			found.PartialModels = snapshot.PartialModels
 			found.Models, found.ModelOptions, found.DefaultModel = snapshot.Models, snapshot.ModelOptions, snapshot.DefaultModel
 			found.ConfiguredServiceTier, found.EffortByModel = snapshot.ConfiguredServiceTier, snapshot.EffortByModel
@@ -468,7 +481,7 @@ func (h *Harness) discoverModels(parent context.Context, p Provider, cwd string)
 			h.claudeEfforts.Store(found.Executable, found.EffortByModel)
 			ctx, cancel := context.WithTimeout(parent, time.Second)
 			defer cancel()
-			help, _ := exec.CommandContext(ctx, found.Executable, "--help").Output()
+			help, _ := provider.CommandContext(ctx, found.Executable, "--help").Output()
 			for _, line := range strings.Split(string(help), "\n") {
 				if strings.Contains(line, "--permission-mode") && strings.Contains(line, "\"auto\"") {
 					found.ClaudeAuto = true
@@ -496,7 +509,7 @@ type providerCLIProcess struct {
 }
 
 func startModelCLI(ctx context.Context, path string, env []string, args ...string) (*providerCLIProcess, error) {
-	cmd := exec.CommandContext(ctx, path, args...)
+	cmd := provider.CommandContext(ctx, path, args...)
 	cmd.Env = env
 	setProcessGroup(cmd)
 	cmd.Cancel = func() error { return killProcessGroup(cmd.Process) }
@@ -647,7 +660,7 @@ func (h *Harness) discoverCodexModels(parent context.Context, p Provider, cwd st
 			return ProviderCheck{Detail: "Codex model list exceeded the 20 page discovery limit.", Models: models, Executable: path}, nil
 		}
 	}
-	if found.DefaultModel != "" {
+	if len(models) > 0 {
 		params := map[string]string{}
 		if cwd != "" {
 			params["cwd"] = cwd
@@ -662,11 +675,11 @@ func (h *Harness) discoverCodexModels(parent context.Context, p Provider, cwd st
 				} `json:"config"`
 			}
 			if err == nil && json.Unmarshal(raw, &settings) == nil {
-				if settings.Config.Model != "" {
+				if seen[settings.Config.Model] {
 					found.DefaultModel = settings.Config.Model
 				}
 				found.ConfiguredServiceTier = settings.Config.ServiceTier
-				if options, ok := found.ModelOptions[found.DefaultModel]; ok && slices.ContainsFunc(options.SupportedReasoningEfforts, func(option reasoningOption) bool {
+				if options, ok := found.ModelOptions[found.DefaultModel]; ok && (settings.Config.Model == "" || seen[settings.Config.Model]) && slices.ContainsFunc(options.SupportedReasoningEfforts, func(option reasoningOption) bool {
 					return option.Effort == settings.Config.ReasoningEffort
 				}) {
 					options.DefaultReasoningEffort = settings.Config.ReasoningEffort

@@ -26,10 +26,17 @@ func parseLocalFilePath(repo, rawPath string) (string, string, error) {
 	if cleaned == "" {
 		return "", "", errors.New("File path is required")
 	}
+	if runtime.GOOS == "windows" && strings.HasPrefix(strings.ToLower(cleaned), "file://") {
+		cleaned = strings.ReplaceAll(cleaned, `\`, "/")
+	}
 	suffix := strings.IndexAny(cleaned, "?#")
+	if runtime.GOOS == "windows" && filepath.IsAbs(cleaned) && suffix >= 0 && isHTMLFile(cleaned[:suffix]) && !strings.HasPrefix(cleaned[suffix:], "#L") {
+		cleaned = cleaned[:suffix]
+		suffix = -1
+	}
 	if strings.HasPrefix(strings.ToLower(cleaned), "file://") || (suffix >= 0 && isHTMLFile(cleaned[:suffix])) {
 		if parsed, err := url.Parse(cleaned); err == nil && parsed.Path != "" && (parsed.Scheme == "" || parsed.Scheme == "file") {
-			cleaned = parsed.EscapedPath()
+			cleaned = fileURLPath(parsed.Host, parsed.EscapedPath(), runtime.GOOS == "windows")
 			fragment := "#" + parsed.Fragment
 			if fileLineSuffix.FindString(fragment) == fragment {
 				cleaned += fragment
@@ -38,6 +45,9 @@ func parseLocalFilePath(repo, rawPath string) (string, string, error) {
 	}
 	if unescaped, err := url.PathUnescape(cleaned); err == nil {
 		cleaned = unescaped
+	}
+	if runtime.GOOS == "windows" {
+		cleaned = filepath.FromSlash(fileURLPath("", cleaned, true))
 	}
 	line := ""
 	if _, err := os.Stat(cleaned); err != nil {
@@ -79,6 +89,9 @@ func openLocalFile(repo, rawPath, target string) error {
 		} else if !info.Mode().IsRegular() || !isHTMLFile(filePath) {
 			return errors.New("Expected a local HTML file")
 		}
+	}
+	if runtime.GOOS == "windows" {
+		return windowsOpen(t, filePath, line, false)
 	}
 	if runtime.GOOS == "darwin" {
 		var args []string
@@ -173,6 +186,8 @@ func openInDirectory(root, target string) error {
 	}
 	var args []string
 	switch runtime.GOOS {
+	case "windows":
+		return windowsOpen(t, root, "", true)
 	case "darwin":
 		command = "open"
 		args = []string{"-b", bundleID, root}

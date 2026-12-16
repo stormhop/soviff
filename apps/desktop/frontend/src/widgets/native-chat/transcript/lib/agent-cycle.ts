@@ -122,6 +122,28 @@ export function isAuthenticationFailure(input: {
     genericAuthenticationError(input.message?.trim() || "");
 }
 
+type ModelError = {
+  code?: string;
+  failureKind?: string;
+  message?: string;
+};
+
+export function rejectedModel(error: ModelError | null | undefined, current?: string) {
+  if (!error || error.code === "usage_limit" || error.failureKind === "usageLimitReached" || isAuthenticationFailure(error))
+    return undefined;
+  const named = error.message?.match(/['"]([^'"\s]+)['"] model is not supported\b/i);
+  if (named) return named[1];
+  if (error.code === "modelNotFound" || error.code === "model_unavailable" || error.failureKind === "modelUnavailable")
+    return current;
+  return undefined;
+}
+
+export function sameModelFailure(first: ModelError, second: ModelError) {
+  const text = first.message?.trim();
+  return !!text && text === second.message?.trim() &&
+    !!(rejectedModel(first, "model") || rejectedModel(second, "model"));
+}
+
 export function failureNotice(input: {
   agent: string;
   code?: string;
@@ -139,6 +161,13 @@ export function failureNotice(input: {
       text: msg("{{agent}} is not signed in.", { agent }),
       detail: genericAuthenticationError(message) ? undefined : detail,
       setup: "sign-in",
+    };
+  }
+  const model = rejectedModel(input, input.model || msg("the selected model"));
+  if (model) {
+    return {
+      text: msg("{{agent}} couldn't use {{detail}}. Pick another model and send again.", { agent, detail: model }),
+      detail,
     };
   }
   switch (kind) {
@@ -161,15 +190,6 @@ export function failureNotice(input: {
         text: msg("{{agent}} stopped while this response was in progress. You can continue in this conversation.", { agent }),
         detail,
         canContinue: true,
-      };
-    case "model_unavailable":
-    case "modelUnavailable":
-      return {
-        text: msg("{{agent}} couldn't use {{detail}}. Pick another model and send again.", {
-          agent,
-          detail: input.model || msg("the selected model"),
-        }),
-        detail,
       };
     case "context_full":
     case "contextFull":

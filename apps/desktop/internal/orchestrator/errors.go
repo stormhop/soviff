@@ -122,6 +122,8 @@ func ClassifyError(err error, now time.Time) ErrorClassification {
 
 	isModelUnavailable := strings.Contains(lower, "model not found") ||
 		strings.Contains(lower, "model is not available") ||
+		strings.Contains(lower, "model is not supported") ||
+		strings.Contains(lower, "unsupported model") ||
 		strings.Contains(lower, "does not exist or you do not have access")
 	if isModelUnavailable {
 		return ErrorClassification{

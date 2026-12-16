@@ -18,6 +18,7 @@ import (
 
 	"github.com/kballard/go-shellquote"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 )
 
 const appSettingsKey = "app"
@@ -45,6 +46,9 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 		}
 	}
 	s.HeaderProviders = headerProviders
+	if s.Teams == nil {
+		s.Teams = def.Teams
+	}
 	if s.DisabledAgents == nil {
 		s.DisabledAgents = def.DisabledAgents
 	}
@@ -158,7 +162,7 @@ func validateAppSettings(s AppSettings) error {
 	if s.NotificationVolume < 0 || s.NotificationVolume > 100 {
 		return errors.New("Notification volume must be between 0 and 100")
 	}
-	if _, err := shellquote.Split(s.TerminalShellArgs); err != nil {
+	if _, err := terminalShellArguments(s.TerminalShellArgs); err != nil {
 		return errors.New("Invalid shell arguments")
 	}
 	if s.TerminalShell != "" && !filepath.IsAbs(s.TerminalShell) {
@@ -279,6 +283,15 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 		if fields["agentDefaultArgs"] != nil {
 			current.AgentDefaultArgs = map[string]string{}
 		}
+		if fields["teams"] != nil || fields["teamsVersion"] != nil || fields["defaultTeamId"] != nil {
+			if err := applyTeamSettings(&current, fields); err != nil {
+				return current, err
+			}
+			patch, err = json.Marshal(fields)
+			if err != nil {
+				return current, err
+			}
+		}
 		if err := json.Unmarshal(patch, &current); err != nil {
 			return current, err
 		}
@@ -379,7 +392,8 @@ func (h *Harness) installedAgentVersions(ctx context.Context) map[string]string 
 			cancel()
 			continue
 		}
-		cmd := exec.CommandContext(ctx, path, "--version")
+		cmd := provider.CommandContext(ctx, path, "--version")
+		hideCmdWindow(cmd)
 		cmd.Env = h.providerCLIEnvironment(p, path)
 		data, err := cmd.Output()
 		cancel()
@@ -402,34 +416,6 @@ func settingsCLI(route string) (map[string]any, error) {
 		}
 	}
 	return settingsCLILink(route, exe, home, filepath.SplitList(os.Getenv("PATH")))
-}
-
-func settingsCLILink(route, exe, home string, search []string) (map[string]any, error) {
-	var err error
-	dir := filepath.Join(home, ".local", "bin")
-	systemBin := "/usr/local/bin"
-	localTarget, _ := os.Readlink(filepath.Join(dir, "soviff"))
-	systemTarget, _ := os.Readlink(filepath.Join(systemBin, "soviff"))
-	if localTarget != exe && (systemTarget == exe || (!slices.Contains(search, dir) && slices.Contains(search, systemBin))) {
-		dir = systemBin
-	}
-	path := filepath.Join(dir, "soviff")
-	target, _ := os.Readlink(path)
-	installed := target == exe
-	if route == "settings/cli/register" && !installed {
-		if filepath.Base(exe) == "preview" {
-			return nil, errors.New("Open Soviff desktop to register its executable")
-		}
-		if err = os.MkdirAll(dir, 0755); err == nil {
-			err = os.Symlink(exe, path)
-		}
-		installed = err == nil
-	}
-	if route == "settings/cli/remove" && installed {
-		err = os.Remove(path)
-		installed = err != nil
-	}
-	return map[string]any{"installed": installed, "path": path, "inPath": slices.Contains(search, dir)}, err
 }
 
 func (a *API) settingsProjectFiles(id string) (map[string]any, error) {

@@ -54,6 +54,7 @@ func (s *Service) RetryMail(ctx context.Context) {
 			}
 		}
 		s.releaseFinishedWorkers(time.Now())
+		s.pumpTeamQueue(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -86,6 +87,18 @@ func (s *Service) releaseFinishedWorkers(at time.Time) {
 }
 
 func refreshTasks(tx *sql.Tx, run string) error {
-	_, e := tx.Exec(`UPDATE orch_tasks AS child SET status='ready' WHERE child.runId=? AND child.status='pending' AND NOT EXISTS(SELECT 1 FROM json_each(child.deps) j LEFT JOIN orch_tasks p ON p.id=j.value WHERE p.status IS NULL OR p.status!='completed')`, run)
+	_, e := tx.Exec(`UPDATE orch_tasks AS child SET status='ready' WHERE child.runId=? AND child.status='pending'
+		AND NOT EXISTS(
+			SELECT 1 FROM json_each(child.deps) j LEFT JOIN orch_tasks p ON p.id=j.value
+			LEFT JOIN orch_team_runs tr ON tr.runId=p.runId
+			WHERE p.status IS NULL OR p.status!='completed' OR
+			(tr.runId IS NOT NULL AND json_extract(tr.teamJSON,'$.review') IS NOT NULL AND NOT EXISTS(
+				SELECT 1 FROM orch_team_dispatches verdict
+				JOIN orch_dispatches review ON review.id=verdict.dispatchId
+				JOIN orch_dispatches impl ON impl.id=verdict.reviewOf
+				WHERE impl.taskId=p.id AND verdict.role='review' AND verdict.verdict='approved'
+				AND impl.rowid=(SELECT max(latest.rowid) FROM orch_dispatches latest JOIN orch_team_dispatches latestRole ON latestRole.dispatchId=latest.id WHERE latest.taskId=p.id AND latestRole.role='implementation')
+			))
+		)`, run)
 	return e
 }

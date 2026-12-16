@@ -19,7 +19,7 @@ export type Provider = {
 };
 
 export function isAntigravity(p: Provider) {
-  return p.kind === "acp" && (p.id === "antigravity" || (p.binary || "").split("/").pop() === "agy" || p.name === "Google Antigravity" || p.name === "Antigravity");
+  return p.kind === "acp" && (p.id === "antigravity" || /(^|[\\/])agy(?:\.exe|\.cmd)?$/i.test(p.binary || "") || p.name === "Google Antigravity" || p.name === "Antigravity");
 }
 
 export function agentKind(p: Provider) {

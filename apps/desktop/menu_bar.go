@@ -12,10 +12,13 @@ import (
 var menuBarIcon []byte
 
 func configureMenuBar(app *application.App, showWindow, openSettings func(), quitCompletely func(*application.Context)) func() {
-	if runtime.GOOS != "darwin" {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 		return func() {}
 	}
 	tray := app.SystemTray.New().SetIcon(menuBarIcon)
+	if runtime.GOOS == "windows" {
+		tray.OnClick(showWindow)
+	}
 	update := func() {
 
 		menu := app.NewMenu()

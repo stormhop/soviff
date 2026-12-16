@@ -21,7 +21,7 @@ const { chromium, webkit } = require(
   git("add", "README.md");
   git("commit", "-m", "Initial");
 
-  const binary = path.join(dir, "fakeagent");
+  const binary = path.join(dir, process.platform === "win32" ? "fakeagent.exe" : "fakeagent");
   const scenario = path.join(dir, "scenario.jsonl");
   execFileSync("go", ["build", "-o", binary, "./cmd/fakeagent"], { cwd: "apps/desktop" });
   await fs.writeFile(scenario, JSON.stringify({ op: "text_delta", text: "Pushed live over SSE." }) + "\n");

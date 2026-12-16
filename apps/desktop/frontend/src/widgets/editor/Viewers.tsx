@@ -1,3 +1,4 @@
+import { isAbsoluteFilePath } from "../../shared/lib/local-path";
 import { msg } from "../../shared/i18n/use-translate";
 import {
   useEffect,
@@ -215,7 +216,7 @@ export default function Viewers({
 }) {
   const file = doc.disk!,
     text = doc.model.getValue();
-  const isLinked = doc.path.startsWith("/");
+  const isLinked = isAbsoluteFilePath(doc.path);
   const mime = mimeTypeForFile(doc.path, file.mimeType || file.imageType);
   const rawUrl = !isLinked ? rawFileUrl(doc.workspaceId, doc.path, file.mtime) : undefined;
 

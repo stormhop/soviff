@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -233,16 +234,9 @@ func detectAntigravityAuth(env []string) antigravityAuthDetection {
 }
 
 func antigravityGcloudProject(env []string) string {
-	configDir, ok := envValue(env, "CLOUDSDK_CONFIG")
-	if !ok || configDir == "" {
-		configDir = os.Getenv("CLOUDSDK_CONFIG")
-	}
+	configDir := antigravityGcloudConfigDir(env)
 	if configDir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return ""
-		}
-		configDir = filepath.Join(home, ".config", "gcloud")
+		return ""
 	}
 	active, _ := os.ReadFile(filepath.Join(configDir, "active_config"))
 	name := strings.TrimSpace(string(active))
@@ -270,20 +264,35 @@ func antigravityGcloudProject(env []string) string {
 	return ""
 }
 
-func antigravityADCCredentialsPath(env []string) string {
-	if path, ok := envValue(env, "GOOGLE_APPLICATION_CREDENTIALS"); ok && path != "" {
-		return path
-	}
+func antigravityGcloudConfigDir(env []string) string {
 	configDir, ok := envValue(env, "CLOUDSDK_CONFIG")
 	if !ok || configDir == "" {
 		configDir = os.Getenv("CLOUDSDK_CONFIG")
 	}
-	if configDir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
+	if configDir != "" {
+		return configDir
+	}
+	if runtime.GOOS == "windows" {
+		appData := os.Getenv("APPDATA")
+		if appData == "" {
 			return ""
 		}
-		configDir = filepath.Join(home, ".config", "gcloud")
+		return filepath.Join(appData, "gcloud")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(home, ".config", "gcloud")
+}
+
+func antigravityADCCredentialsPath(env []string) string {
+	if path, ok := envValue(env, "GOOGLE_APPLICATION_CREDENTIALS"); ok && path != "" {
+		return path
+	}
+	configDir := antigravityGcloudConfigDir(env)
+	if configDir == "" {
+		return ""
 	}
 	return filepath.Join(configDir, "application_default_credentials.json")
 }

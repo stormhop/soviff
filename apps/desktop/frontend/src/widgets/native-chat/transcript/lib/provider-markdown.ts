@@ -1,3 +1,4 @@
+import { isWindowsAbsolute, portablePath } from "../../../../shared/lib/local-path";
 import type { MemorySource } from "../../../../entities/session/model/types";
 import remarkParse from "remark-parse";
 import remarkMath from "remark-math";
@@ -22,9 +23,9 @@ function renderDirective(name: string, attrs: string) {
   const path = values.get("path");
   if (!path || /[\x00-\x1f]/.test(path) || path.startsWith("//")) return;
   const fileURL = /^file:\/\/\//i.test(path);
-  if (!fileURL && /^[a-z][\w+.-]*:/i.test(path)) return;
+  if (!fileURL && !isWindowsAbsolute(path) && /^[a-z][\w+.-]*:/i.test(path)) return;
   try {
-    const local = fileURL ? decodeURIComponent(path.slice(7)) : path;
+    const local = fileURL ? decodeURIComponent(path.slice(7)) : portablePath(path);
     const label = local.split("/").at(-1);
     if (!label || /[\x00-\x1f]/.test(local)) return;
     const href = (fileURL ? "file://" : "") + local.split("/").map(encodeURIComponent).join("/");

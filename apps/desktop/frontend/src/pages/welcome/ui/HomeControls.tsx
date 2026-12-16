@@ -94,7 +94,7 @@ export function HomeContext({
             <ChevronDown size={13} />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="min-w-52">
+        <DropdownMenuContent align="start" className="[--menu-min-width:13rem]">
           {projectIds.map((id) => {
             const item = projects[id];
             const target = recentWorkspace(available(id), workspaceId);
@@ -124,7 +124,7 @@ export function HomeContext({
                 <ChevronDown size={13} />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-52">
+            <DropdownMenuContent align="start" className="[--menu-min-width:13rem]">
               {workspaces.map((item) => (
                 <DropdownMenuItem key={item.id} onSelect={() => onSelect(item.id)}>
                   {item.kind === "folder" ? <Folder /> : <GitBranch />}

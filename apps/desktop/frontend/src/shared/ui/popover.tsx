@@ -14,7 +14,7 @@ import {
   PortalContainerContext,
   usePortalContainer,
 } from "./portal-container-context";
-import { MENU_SURFACE_CLASS } from "./menu-surface";
+import { MENU_SCROLL_CLASS, MENU_SURFACE_CLASS, useMenuBounds } from "./menu-surface";
 
 const consumerPreventedWheelEvents = new WeakSet<WheelEvent>();
 
@@ -147,6 +147,7 @@ function PopoverContent({
 
   tone?: PopoverTone;
 }) {
+  const bounds = useMenuBounds();
   const container = usePortalContainer(portalContainer);
   const handleConsumerWheel = React.useCallback(
     (event: React.WheelEvent<HTMLDivElement>): void => {
@@ -189,6 +190,7 @@ function PopoverContent({
       <PopoverPrimitive.Portal container={container ?? undefined}>
         <OverlayFocusScope value={scope}>
           <PopoverPrimitive.Content
+            {...bounds}
             data-slot="popover-content"
             align={align}
             sideOffset={sideOffset}
@@ -196,6 +198,8 @@ function PopoverContent({
             className={cn(
               "z-[60] outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
               popoverToneVariants({ tone }),
+              "max-h-(--radix-popover-content-available-height) max-w-(--radix-popover-content-available-width)",
+              (tone === "menu" || tone === "default") && MENU_SCROLL_CLASS,
               wheelScroll && "popover-wheel-scroll",
               className,
             )}

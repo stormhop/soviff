@@ -1,32 +1,160 @@
 package api
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
-func TestCheckCLIProviderStatusWithoutReturningCLIOutput(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "codex")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\nprintf '%s\\n' 'Logged in as private-user@example.test'\n"), 0700); err != nil {
+func init() {
+	mode := os.Getenv("SOVIFF_PROVIDER_HELPER")
+	if mode == "" {
+		return
+	}
+	switch mode {
+	case "status":
+		_, _ = os.Stdout.WriteString(os.Getenv("SOVIFF_PROVIDER_OUTPUT"))
+		if code := os.Getenv("SOVIFF_PROVIDER_EXIT"); code != "" {
+			os.Exit(1)
+		}
+		os.Exit(0)
+	case "codex-models":
+		reader := bufio.NewReader(os.Stdin)
+		writer := bufio.NewWriter(os.Stdout)
+		read := func() {
+			if _, err := reader.ReadString('\n'); err != nil {
+				os.Exit(2)
+			}
+		}
+		write := func(response string) {
+			if _, err := writer.WriteString(response + "\n"); err != nil || writer.Flush() != nil {
+				os.Exit(3)
+			}
+		}
+		read()
+		write("{\"id\":1,\"result\":{}}")
+		read()
+		read()
+		write("{\"id\":2,\"result\":{\"data\":[{\"id\":\"preset-a\",\"model\":\"gpt-a\",\"displayName\":\"GPT-A\",\"description\":\"A test model.\",\"isDefault\":true,\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"xhigh\",\"description\":\"Extra depth\"}]},{\"id\":\"gpt-hidden\",\"hidden\":true}],\"nextCursor\":\"page-2\"}}")
+		read()
+		write("{\"id\":3,\"result\":{\"models\":[{\"id\":\"gpt-b\",\"defaultReasoningEffort\":\"ultra\",\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"ultra\",\"description\":\"Deepest\"},{\"reasoningEffort\":\"high\"}],\"serviceTiers\":[{\"id\":\"priority\",\"name\":\"Fast\",\"description\":\"1.5x speed\"}]}]}}")
+		read()
+		write("{\"id\":22,\"result\":{\"config\":{\"model\":\"gpt-b\",\"service_tier\":\"priority\",\"model_reasoning_effort\":\"high\"}}}")
+		select {}
+	case "codex-models-custom":
+		reader := bufio.NewReader(os.Stdin)
+		writer := bufio.NewWriter(os.Stdout)
+		read := func() {
+			if _, err := reader.ReadString('\n'); err != nil {
+				os.Exit(2)
+			}
+		}
+		write := func(response string) {
+			_, _ = writer.WriteString(response + "\n")
+			_ = writer.Flush()
+		}
+		read()
+		write("{\"id\":1,\"result\":{}}")
+		read()
+		read()
+		write("{\"id\":2,\"result\":{\"data\":" + os.Getenv("SOVIFF_PROVIDER_ENTRIES") + "}}")
+		read()
+		write("{\"id\":22,\"result\":{\"config\":{\"model\":\"hidden\",\"model_reasoning_effort\":\"high\"}}}")
+		select {}
+	case "claude-models":
+		reader := bufio.NewReader(os.Stdin)
+		writer := bufio.NewWriter(os.Stdout)
+		if _, err := reader.ReadString('\n'); err != nil {
+			os.Exit(2)
+		}
+		_, _ = writer.WriteString("{\"type\":\"control_response\",\"response\":{\"subtype\":\"error\",\"request_id\":\"soviff-model-discovery\",\"error\":\"Unsupported control request\"}}\n")
+		_ = writer.Flush()
+		if _, err := reader.ReadString('\n'); err != nil {
+			os.Exit(3)
+		}
+		_, _ = writer.WriteString("{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"soviff-model-discovery\",\"response\":{\"models\":[{\"value\":\"claude-opus-current\"},{\"value\":\"claude-sonnet-current\"}]}}}\n")
+		_ = writer.Flush()
+		select {}
+	case "agy-models":
+		if len(os.Args) > 1 && os.Args[1] == "acp" {
+			os.Exit(1)
+		}
+		if _, err := os.Stat(os.Getenv("MODEL_MARKER")); err == nil {
+			_, _ = os.Stdout.WriteString("gemini-4-neon\tGemini 4 Neon\n")
+		}
+		os.Exit(0)
+	case "usage":
+		calls := os.Getenv("SOVIFF_PROVIDER_CALLS")
+		file, err := os.OpenFile(calls, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+		if err == nil {
+			_, _ = file.WriteString("call\n")
+			_ = file.Close()
+		}
+		ready := os.Getenv("SOVIFF_PROVIDER_READY")
+		if _, err := os.Stat(ready); os.IsNotExist(err) {
+			_ = os.WriteFile(ready, []byte("ready"), 0600)
+			os.Exit(1)
+		}
+		_, _ = os.Stdout.WriteString("{\"groups\":[{\"name\":\"Models\",\"buckets\":[{\"name\":\"Weekly\",\"remaining_fraction\":0.76}]}]}\n")
+		os.Exit(0)
+	case "wait":
+		select {}
+	}
+	os.Exit(5)
+}
+
+func providerHelperBinary(t *testing.T, dir, name string) string {
+	t.Helper()
+	current, err := os.Executable()
+	if err != nil {
 		t.Fatal(err)
 	}
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	target := filepath.Join(dir, name)
+	if err := os.Link(current, target); err != nil {
+		source, openErr := os.Open(current)
+		if openErr != nil {
+			t.Fatal(openErr)
+		}
+		defer source.Close()
+		output, createErr := os.Create(target)
+		if createErr != nil {
+			t.Fatal(createErr)
+		}
+		if _, err = io.Copy(output, source); err != nil {
+			output.Close()
+			t.Fatal(err)
+		}
+		if err := output.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return target
+}
+
+func TestCheckCLIProviderStatusWithoutReturningCLIOutput(t *testing.T) {
+	binary := providerHelperBinary(t, t.TempDir(), "codex")
+	t.Setenv("SOVIFF_PROVIDER_HELPER", "status")
+	t.Setenv("SOVIFF_PROVIDER_OUTPUT", "Logged in as private-user@example.test\n")
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
 	result, err := h.CheckProvider(context.Background(), AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex CLI", Kind: "codex", Binary: binary}}})
 	if err != nil || !result.OK || !strings.Contains(result.Detail, "sign-in check succeeded") || strings.Contains(result.Detail, "private-user") || result.Executable != binary {
 		t.Fatalf("%+v %v", result, err)
 	}
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\necho 'Not logged in' >&2\nexit 1\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv("SOVIFF_PROVIDER_OUTPUT", "Not logged in\n")
+	t.Setenv("SOVIFF_PROVIDER_EXIT", "1")
 	result, err = h.CheckProvider(context.Background(), AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex CLI", Kind: "codex", Binary: binary}}})
 	if err != nil || result.OK || !result.SignInRequired {
 		t.Fatalf("%+v %v", result, err)
@@ -45,10 +173,13 @@ func TestCheckClaudeParsesSignInWithoutExposingStatusOutput(t *testing.T) {
 		{name: "unsupported", body: `{"email":"private-user@example.test"}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			binary := filepath.Join(t.TempDir(), "claude")
-			script := fmt.Sprintf("#!/bin/sh\nprintf '%%s' '%s'\nexit %d\n", test.body, test.exitCode)
-			if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
-				t.Fatal(err)
+			binary := providerHelperBinary(t, t.TempDir(), "claude")
+			t.Setenv("SOVIFF_PROVIDER_HELPER", "status")
+			t.Setenv("SOVIFF_PROVIDER_OUTPUT", test.body)
+			if test.exitCode != 0 {
+				t.Setenv("SOVIFF_PROVIDER_EXIT", "1")
+			} else {
+				t.Setenv("SOVIFF_PROVIDER_EXIT", "")
 			}
 			h := NewHarness(&Store{Dir: t.TempDir()})
 			defer h.Close()
@@ -64,23 +195,8 @@ func TestCheckClaudeParsesSignInWithoutExposingStatusOutput(t *testing.T) {
 }
 
 func TestLoadCodexModelsUsesPaginatedAppServerCatalog(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "codex")
-	script := `#!/bin/sh
-[ "$1" = app-server ] || exit 2
-IFS= read -r init
-printf '%s\n' '{"id":1,"result":{}}'
-IFS= read -r initialized
-IFS= read -r first
-printf '%s\n' '{"id":2,"result":{"data":[{"id":"preset-a","model":"gpt-a","displayName":"GPT-A","description":"A test model.","isDefault":true,"supportedReasoningEfforts":[{"reasoningEffort":"xhigh","description":"Extra depth"}]},{"id":"gpt-hidden","hidden":true}],"nextCursor":"page-2"}}'
-IFS= read -r second
-printf '%s\n' '{"id":3,"result":{"models":[{"id":"gpt-b","defaultReasoningEffort":"ultra","supportedReasoningEfforts":[{"reasoningEffort":"ultra","description":"Deepest"},{"reasoningEffort":"high"}],"serviceTiers":[{"id":"priority","name":"Fast","description":"1.5x speed"}]}]}}'
-IFS= read -r config
-printf '%s\n' '{"id":22,"result":{"config":{"model":"gpt-b","service_tier":"priority","model_reasoning_effort":"high"}}}'
-exec sleep 5
-`
-	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
+	binary := providerHelperBinary(t, t.TempDir(), "codex")
+	t.Setenv("SOVIFF_PROVIDER_HELPER", "codex-models")
 	dir := t.TempDir()
 	h := NewHarness(&Store{Dir: dir})
 	t.Cleanup(func() { h.Close() })
@@ -103,7 +219,7 @@ exec sleep 5
 	}
 	h = NewHarness(&Store{Dir: dir})
 	cached, err := h.Models(context.Background(), req)
-	if err != nil || cached.OK || !reflect.DeepEqual(cached.ModelOptions, result.ModelOptions) || cached.ConfiguredServiceTier != "priority" || !reflect.DeepEqual(cached.Models, result.Models) {
+	if err != nil || cached.OK || !cached.CachedModels || cached.DefaultModel != "" || !reflect.DeepEqual(cached.ModelOptions, result.ModelOptions) || cached.ConfiguredServiceTier != "priority" || !reflect.DeepEqual(cached.Models, result.Models) {
 		t.Fatalf("unavailable CLI after restart: %+v %v", cached, err)
 	}
 	req.Cwd = t.TempDir()
@@ -115,20 +231,8 @@ exec sleep 5
 }
 
 func TestLoadClaudeModelsFallsBackToInitializeWithoutPrompt(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "claude")
-	script := `#!/bin/sh
-[ "$1" = --output-format ] || exit 2
-IFS= read -r listing
-case "$listing" in *list_models*) ;; *) exit 3 ;; esac
-printf '%s\n' '{"type":"control_response","response":{"subtype":"error","request_id":"soviff-model-discovery","error":"Unsupported control request"}}'
-IFS= read -r initialize
-case "$initialize" in *initialize*) ;; *) exit 4 ;; esac
-printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"soviff-model-discovery","response":{"models":[{"value":"claude-opus-current"},{"value":"claude-sonnet-current"}]}}}'
-exec sleep 5
-`
-	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
+	binary := providerHelperBinary(t, t.TempDir(), "claude")
+	t.Setenv("SOVIFF_PROVIDER_HELPER", "claude-models")
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
 	start := time.Now()
@@ -140,15 +244,9 @@ exec sleep 5
 
 func TestAntigravityModelCatalogRestoresAfterLogout(t *testing.T) {
 	dir := t.TempDir()
-	binary := filepath.Join(dir, "agy")
+	binary := providerHelperBinary(t, dir, "agy")
 	marker := filepath.Join(dir, "models-available")
-	script := "#!/bin/sh\n" +
-		"if [ \"$1\" = acp ]; then exit 1; fi\n" +
-		"if [ \"$1\" = models ]; then if [ -f \"$MODEL_MARKER\" ]; then printf 'gemini-4-neon\\tGemini 4 Neon\\n'; fi; exit 0; fi\n" +
-		"exit 2\n"
-	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv("SOVIFF_PROVIDER_HELPER", "agy-models")
 	config := fmt.Sprintf(`[{"id":"antigravity","name":"Antigravity","kind":"acp","binary":%q,"args":["acp"],"env":{"MODEL_MARKER":%q}}]`, binary, marker)
 	if err := os.WriteFile(filepath.Join(dir, "agent-providers.json"), []byte(config), 0600); err != nil {
 		t.Fatal(err)
@@ -201,10 +299,8 @@ func TestRetiredProfileCannotDiscoverModels(t *testing.T) {
 }
 
 func TestLoadCLICancellationTerminatesModelDiscovery(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "codex")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\nsleep 5 &\nwait\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	binary := providerHelperBinary(t, t.TempDir(), "codex")
+	t.Setenv("SOVIFF_PROVIDER_HELPER", "wait")
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
@@ -217,24 +313,17 @@ func TestLoadCLICancellationTerminatesModelDiscovery(t *testing.T) {
 }
 
 func TestCheckCLIRunsWithDesktopSearchPath(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node is not installed")
-	}
 	home := t.TempDir()
 	volta := filepath.Join(home, ".volta", "bin")
 	if err := os.MkdirAll(volta, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(node, filepath.Join(volta, "node")); err != nil {
-		t.Fatal(err)
-	}
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("PATH", "/usr/bin:/bin")
-	binary := filepath.Join(t.TempDir(), "codex")
-	if err := os.WriteFile(binary, []byte("#!/usr/bin/env node\nprocess.stdout.write('')\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	t.Setenv("SOVIFF_PROVIDER_HELPER", "status")
+	t.Setenv("SOVIFF_PROVIDER_OUTPUT", "Logged in\n")
+	binary := providerHelperBinary(t, volta, "codex")
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
 	result, err := h.CheckProvider(context.Background(), AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex CLI", Kind: "codex", Binary: binary}}})
@@ -293,5 +382,61 @@ func TestAgentLaunchOptionsSurviveRestart(t *testing.T) {
 	}
 	if saved, _ := h.savedProvider(p.ID); !reflect.DeepEqual(p.Env, saved.Env) {
 		t.Fatal("partial environment update")
+	}
+}
+
+func TestCodexModelsIgnoreUnlistedConfigAndSeparateAccounts(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	binary := providerHelperBinary(t, dir, "codex")
+	h := NewHarness(&Store{Dir: dir})
+	defer h.Close()
+	req := AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: binary}}}
+	serve := func(entries string) {
+		t.Helper()
+		t.Setenv("SOVIFF_PROVIDER_HELPER", "codex-models-custom")
+		t.Setenv("SOVIFF_PROVIDER_ENTRIES", entries)
+	}
+	serve(`[{"id":"visible","isDefault":true,"defaultReasoningEffort":"low","supportedReasoningEfforts":[{"reasoningEffort":"high"}]},{"id":"hidden","hidden":true}]`)
+	original, err := h.Models(t.Context(), req)
+	if err != nil || !original.OK || original.DefaultModel != "visible" || original.ModelOptions["visible"].DefaultReasoningEffort != "low" || !reflect.DeepEqual(original.Models, []string{"visible"}) {
+		t.Fatal(original, err)
+	}
+	serve("[]")
+	empty, err := h.Models(t.Context(), req)
+	if err != nil || !empty.OK || empty.CachedModels || len(empty.Models) != 0 || empty.DefaultModel != "" {
+		t.Fatal(empty, err)
+	}
+	if err = os.Remove(binary); err != nil {
+		t.Fatal(err)
+	}
+	unavailable, err := h.Models(t.Context(), req)
+	if err != nil || len(unavailable.Models) != 0 || unavailable.CachedModels {
+		t.Fatal(unavailable, err)
+	}
+	binary = providerHelperBinary(t, dir, "codex")
+	req.Providers[0].Binary = binary
+	serve(`[{"id":"visible","isDefault":true}]`)
+	if restored, err := h.Models(t.Context(), req); err != nil || restored.DefaultModel != "visible" {
+		t.Fatal(restored, err)
+	}
+	if err = os.Remove(binary); err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := h.accountCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := catalog.Add(dir, "codex", "Second", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog.Active["codex"] = other.ID
+	if err = h.saveAccountCatalog(catalog); err != nil {
+		t.Fatal(err)
+	}
+	switched, err := h.Models(t.Context(), req)
+	if err != nil || switched.CachedModels || len(switched.Models) != 0 || switched.DefaultModel != "" {
+		t.Fatal(switched, err)
 	}
 }

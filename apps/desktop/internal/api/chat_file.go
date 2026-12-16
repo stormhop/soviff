@@ -78,6 +78,7 @@ func (a *API) chatFile(w model.Workspace, r Request, read bool) (any, error) {
 		target := chatFileTarget{Path: path, Directory: info.IsDir()}
 		if pathWithin(path, rootPath) {
 			target.Relative, err = filepath.Rel(rootPath, path)
+			target.Relative = filepath.ToSlash(target.Relative)
 		}
 		return target, err
 	}
@@ -85,12 +86,13 @@ func (a *API) chatFile(w model.Workspace, r Request, read bool) (any, error) {
 		return nil, errors.New("File link destination changed")
 	}
 
-	root, err := os.OpenRoot(string(filepath.Separator))
+	base := filepath.VolumeName(path) + string(filepath.Separator)
+	root, err := os.OpenRoot(base)
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
-	return readEditorFile(root, strings.TrimPrefix(path, string(filepath.Separator)))
+	return readEditorFile(root, strings.TrimPrefix(path, base))
 }
 
 type chatImageData struct {

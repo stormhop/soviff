@@ -1,3 +1,4 @@
+import { osPlatform } from "../../app/platform";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -152,7 +153,7 @@ export function HostedAccounts({ provider, manage = false }: { provider: string;
                     : msg(
                         "Grant access to the repositories, pull requests, issues and checks you need.",
                       )}{" "}
-                  {msg("Access token in macOS Keychain")}
+                  {msg(osPlatform === "win" ? "Access token protected by Windows" : "Access token in macOS Keychain")}
                 </p>
                 <Button disabled={busy || !token.trim() || !site.trim()}>{msg("Verify and connect")}</Button>
               </form>

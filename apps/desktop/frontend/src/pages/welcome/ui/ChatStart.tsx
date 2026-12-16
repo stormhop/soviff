@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { MenuBoundary } from "../../../shared/ui/menu-surface";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { ChatContext, HomeActions, HomeContext, HomeFooter } from "./HomeControls";
@@ -20,20 +21,23 @@ export function ChatStart({
 }) {
   const error = useWorkspaceStore((s) => s.welcomeError);
   const navigate = useRouterStore((s) => s.navigate);
+  const [area, setArea] = useState<HTMLDivElement | null>(null);
   if (!workspaceId) return children;
 
   return (
-    <div className="chat-start scrollbar-sleek" role={threadId ? undefined : "main"}>
+    <div ref={threadId ? undefined : setArea} className="chat-start scrollbar-sleek" role={threadId ? undefined : "main"}>
       <div className="chat-start-body" inert={busy}>
         {threadId ? (
           <ChatContext workspaceId={workspaceId} />
         ) : (
-          <HomeContext
-            workspaceId={workspaceId}
-            onSelect={(next) => {
-              if (next !== workspaceId) navigate({ screen: "welcome", homeWorkspaceId: next }, { replace: true });
-            }}
-          />
+          <MenuBoundary value={area}>
+            <HomeContext
+              workspaceId={workspaceId}
+              onSelect={(next) => {
+                if (next !== workspaceId) navigate({ screen: "welcome", homeWorkspaceId: next }, { replace: true });
+              }}
+            />
+          </MenuBoundary>
         )}
         {children}
         <HomeActions workspaceId={workspaceId} onPrompt={onPrompt} />

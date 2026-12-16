@@ -1,3 +1,4 @@
+import { isAbsoluteFilePath } from "../../shared/lib/local-path";
 import { msg } from "../../shared/i18n/use-translate";
 import { useEditorCursor } from "./cursor";
 import { useEffect, useRef } from "react";
@@ -23,7 +24,7 @@ export function CodeView({
     const ed = monaco.editor.create(node, {
       ...chrome,
       model: doc.model,
-      readOnly: doc.path.startsWith("/"),
+      readOnly: isAbsoluteFilePath(doc.path),
       automaticLayout: false,
       scrollBeyondLastLine: false,
       cursorSmoothCaretAnimation: "off",

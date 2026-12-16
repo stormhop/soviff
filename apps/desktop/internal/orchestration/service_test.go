@@ -11,8 +11,310 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	_ "modernc.org/sqlite"
 )
+
+func TestTeamReviewApprovalGatesDependenciesAndUsesImplementationWorktree(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "team.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err = db.Exec(Schema); err != nil {
+		t.Fatal(err)
+	}
+	team := &model.Team{ID: "dev", Version: 2, Name: "Development", Coordinator: model.TeamRole{Provider: "antigravity", Model: "neon"}, Implementation: model.TeamRole{Provider: "codex", Model: "astra", Effort: "high"}, Review: &model.TeamRole{Provider: "claude", Model: "opus", Effort: "high"}, MaxParallel: 2, SeparateWorktrees: true}
+	roles := map[string]string{"owner": "coordinator"}
+	workspaces := map[string]string{"owner": "base"}
+	var created []Flags
+	var fingerprintSuffix = "implementation-worktree"
+	host := Host{
+		Options: func() Options { return Options{Enabled: true, Maximum: 4} },
+		Team: func(thread string) (*model.Team, string, string, error) {
+			return team, roles[thread], workspaces[thread], nil
+		},
+		Preflight: func(_ context.Context, caller string, f Flags) error {
+			if caller != "owner" || (f["role"] != "implementation" && f["role"] != "review") {
+				t.Fatalf("preflight route = %s, %v", caller, f)
+			}
+			return nil
+		},
+		Fingerprint: func(workspace string) (string, error) { return "fingerprint-" + fingerprintSuffix, nil },
+		Create: func(_ context.Context, _ string, f Flags) (string, string, error) {
+			created = append(created, f)
+			thread := f["role"] + "-thread"
+			workspace := f["worktree"]
+			if workspace == "new-child" {
+				workspace = "implementation-worktree"
+			}
+			roles[thread] = f["role"]
+			workspaces[thread] = workspace
+			return thread, workspace, nil
+		},
+		Launch:    func(context.Context, string, string) error { return nil },
+		Deliver:   func(string, string, bool) error { return nil },
+		Delivered: func(string, string) bool { return true },
+	}
+	s := New(db, host)
+	run, err := s.BeginTeamRun("owner", "Export chats")
+	if err != nil {
+		t.Fatal(err)
+	}
+	planned, _, err := s.Run(t.Context(), "owner", "orchestration.task-create", Flags{"run": run, "spec": "Export Markdown", "task-title": "Markdown"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	implementationTask := planned.(Record).str("taskId")
+	dependent, _, err := s.Run(t.Context(), "owner", "orchestration.task-create", Flags{"run": run, "spec": "Run export tests", "task-title": "Tests", "depends-on": `[` + `"` + implementationTask + `"` + `]`})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dependentTask := dependent.(Record).str("taskId")
+	started, _, err := s.Run(t.Context(), "owner", "orchestration.worker-start", Flags{"run": run, "task": implementationTask, "role": "implementation"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	implDispatch := started.(Record).str("dispatchId")
+	workerDone := func(thread, taskID, dispatchID, body string, verdict string) error {
+		f := Flags{"type": "worker_done", "body": body, "to": "coordinator", "outcome": "succeeded", "task-id": taskID, "dispatch-id": dispatchID}
+		if verdict != "" {
+			f["verdict"] = verdict
+		}
+		_, _, e := s.Run(t.Context(), thread, "orchestration.send", f)
+		return e
+	}
+	if err = workerDone("implementation-thread", implementationTask, implDispatch, "Markdown export implemented", ""); err != nil {
+		t.Fatal(err)
+	}
+	var implementationStatus, dependentStatus string
+	if err = db.QueryRow("SELECT status FROM orch_tasks WHERE id=?", implementationTask).Scan(&implementationStatus); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.QueryRow("SELECT status FROM orch_tasks WHERE id=?", dependentTask).Scan(&dependentStatus); err != nil {
+		t.Fatal(err)
+	}
+	if implementationStatus != "blocked" || dependentStatus != "pending" {
+		t.Fatalf("statuses before review = %s, %s", implementationStatus, dependentStatus)
+	}
+	workers, err := s.Workers("owner")
+	if err != nil || len(workers) != 2 {
+		t.Fatalf("workers = %v, %v", workers, err)
+	}
+	var review Record
+	for _, worker := range workers {
+		if worker.str("role") == "review" {
+			review = worker
+		}
+	}
+	if review == nil || review.str("workspaceId") != "implementation-worktree" {
+		t.Fatalf("review workspace = %v", review)
+	}
+	if err = workerDone("review-thread", review.str("taskId"), review.str("id"), "Handle empty conversations", "changes_requested"); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.TeamAction(t.Context(), "owner", review.str("id"), "fix"); err != nil {
+		t.Fatal(err)
+	}
+	workers, err = s.Workers("owner")
+	if err != nil || len(workers) != 3 {
+		t.Fatalf("workers after fixes = %v, %v", workers, err)
+	}
+	var secondImplementation Record
+	for _, worker := range workers {
+		if worker.str("role") == "implementation" && worker.str("id") != implDispatch {
+			secondImplementation = worker
+		}
+	}
+	if secondImplementation == nil {
+		t.Fatalf("implementation retry missing: %v", workers)
+	}
+	if err = workerDone("implementation-thread", implementationTask, secondImplementation.str("id"), "Empty conversations handled", ""); err != nil {
+		t.Fatal(err)
+	}
+	workers, err = s.Workers("owner")
+	if err != nil || len(workers) != 4 {
+		t.Fatalf("workers after second implementation = %v, %v", workers, err)
+	}
+	var secondReview Record
+	var supersededReview Record
+	for _, worker := range workers {
+		if worker.str("role") == "review" {
+			if worker.str("id") == review.str("id") {
+				supersededReview = worker
+			} else {
+				secondReview = worker
+			}
+		}
+	}
+	if secondReview == nil || supersededReview == nil || supersededReview["superseded"] != true || supersededReview.str("supersededBy") != secondImplementation.str("id") {
+		t.Fatalf("review supersession = %v, %v", supersededReview, secondReview)
+	}
+	fingerprintSuffix = "changed-after-review-start"
+	if err = workerDone("review-thread", secondReview.str("taskId"), secondReview.str("id"), "Approved", "approved"); err == nil {
+		t.Fatal("accepted a review after the implementation changed")
+	}
+	fingerprintSuffix = "implementation-worktree"
+	if err = workerDone("review-thread", secondReview.str("taskId"), secondReview.str("id"), "Approved", "approved"); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.QueryRow("SELECT status FROM orch_tasks WHERE id=?", implementationTask).Scan(&implementationStatus); err != nil {
+		t.Fatal(err)
+	}
+	if err = db.QueryRow("SELECT status FROM orch_tasks WHERE id=?", dependentTask).Scan(&dependentStatus); err != nil {
+		t.Fatal(err)
+	}
+	if implementationStatus != "completed" || dependentStatus != "ready" {
+		t.Fatalf("statuses after review = %s, %s", implementationStatus, dependentStatus)
+	}
+	if len(created) != 3 || created[0]["role"] != "implementation" || created[1]["role"] != "review" || created[2]["role"] != "review" {
+		t.Fatalf("created roles = %#v", created)
+	}
+}
+
+func TestTeamQueueResumesAfterSlotReleaseAndStopTeamSettlesActiveWorker(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "team-queue.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err = db.Exec(Schema); err != nil {
+		t.Fatal(err)
+	}
+	team := &model.Team{ID: "dev", Version: 1, Name: "Development", Coordinator: model.TeamRole{Provider: "antigravity", Model: "neon"}, Implementation: model.TeamRole{Provider: "codex", Model: "astra"}, MaxParallel: 1}
+	roles := map[string]string{"owner": "coordinator"}
+	workspaces := map[string]string{"owner": "workspace"}
+	host := Host{
+		Options: func() Options { return Options{Enabled: true, Maximum: 2} },
+		Team: func(thread string) (*model.Team, string, string, error) {
+			return team, roles[thread], workspaces[thread], nil
+		},
+		Create: func(_ context.Context, _ string, f Flags) (string, string, error) {
+			thread := "worker-" + f["task"]
+			roles[thread], workspaces[thread] = f["role"], "workspace"
+			return thread, "workspace", nil
+		},
+		Launch:    func(context.Context, string, string) error { return nil },
+		Deliver:   func(string, string, bool) error { return nil },
+		Delivered: func(string, string) bool { return true },
+		Stop:      func(string) error { return nil },
+	}
+	s := New(db, host)
+	run, err := s.BeginTeamRun("owner", "Export chats")
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(title string) string {
+		result, _, e := s.Run(t.Context(), "owner", "orchestration.task-create", Flags{"run": run, "spec": title, "task-title": title})
+		if e != nil {
+			t.Fatal(e)
+		}
+		return result.(Record).str("taskId")
+	}
+	firstTask, secondTask := create("Markdown"), create("JSON")
+	firstStart, _, err := s.Run(t.Context(), "owner", "orchestration.worker-start", Flags{"run": run, "task": firstTask, "role": "implementation"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued, _, err := s.Run(t.Context(), "owner", "orchestration.worker-start", Flags{"run": run, "task": secondTask, "role": "implementation"})
+	if err != nil || queued.(Record).str("status") != "queued" {
+		t.Fatalf("queued receipt = %v, %v", queued, err)
+	}
+	queuedTasks, err := s.QueuedTasks("owner")
+	if err != nil || len(queuedTasks) != 1 || queuedTasks[0].str("reason") == "" {
+		t.Fatalf("queued tasks = %v, %v", queuedTasks, err)
+	}
+	firstDispatch := firstStart.(Record).str("dispatchId")
+	_, _, err = s.Run(t.Context(), "worker-"+firstTask, "orchestration.send", Flags{"type": "worker_done", "body": "Done", "to": "coordinator", "outcome": "succeeded", "task-id": firstTask, "dispatch-id": firstDispatch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workers, err := s.Workers("owner")
+	if err != nil || len(workers) != 2 {
+		t.Fatalf("workers after queue drain = %v, %v", workers, err)
+	}
+	var second Record
+	for _, worker := range workers {
+		if worker.str("taskId") == secondTask {
+			second = worker
+		}
+	}
+	if second == nil || second.str("status") != "running" {
+		t.Fatalf("second worker = %v", second)
+	}
+	if err = s.StopTeam(t.Context(), "owner"); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	if err = db.QueryRow("SELECT status FROM orch_dispatches WHERE id=?", second.str("id")).Scan(&status); err != nil || status != "stopped" {
+		t.Fatalf("dispatch after StopTeam = %s, %v", status, err)
+	}
+}
+
+func TestStopTeamCancelsPreflightBeforeWorkerCreation(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "team-cancel.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err = db.Exec(Schema); err != nil {
+		t.Fatal(err)
+	}
+	team := &model.Team{ID: "dev", Version: 1, Name: "Development", Coordinator: model.TeamRole{Provider: "antigravity", Model: "neon"}, Implementation: model.TeamRole{Provider: "codex", Model: "astra"}, MaxParallel: 1}
+	entered := make(chan struct{})
+	var createCount atomic.Int32
+	host := Host{
+		Options: func() Options { return Options{Enabled: true, Maximum: 2} },
+		Team:    func(string) (*model.Team, string, string, error) { return team, "coordinator", "workspace", nil },
+		Preflight: func(ctx context.Context, _ string, _ Flags) error {
+			close(entered)
+			<-ctx.Done()
+			return ctx.Err()
+		},
+		Create: func(context.Context, string, Flags) (string, string, error) {
+			createCount.Add(1)
+			return "worker", "workspace", nil
+		},
+		Launch:  func(context.Context, string, string) error { return nil },
+		Deliver: func(string, string, bool) error { return nil },
+	}
+	s := New(db, host)
+	run, err := s.BeginTeamRun("owner", "Export chats")
+	if err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan error, 1)
+	go func() {
+		_, _, e := s.Run(t.Context(), "owner", "orchestration.worker-start", Flags{"run": run, "role": "implementation", "spec": "Export chats"})
+		started <- e
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker preflight did not start")
+	}
+	if err = s.StopTeam(t.Context(), "owner"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err = <-started:
+		if err == nil {
+			t.Fatal("worker start succeeded after StopTeam")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker start did not observe cancellation")
+	}
+	if createCount.Load() != 0 {
+		t.Fatalf("created %d workers after cancellation", createCount.Load())
+	}
+	var status string
+	if err = db.QueryRow("SELECT d.status FROM orch_dispatches d JOIN orch_team_runs tr ON tr.runId=d.runId WHERE tr.runId=?", run).Scan(&status); err != nil || status != "stopped" {
+		t.Fatalf("dispatch status = %s, %v", status, err)
+	}
+}
 
 func TestParallelStartRecoveryAndFencing(t *testing.T) {
 	db, e := sql.Open("sqlite", filepath.Join(t.TempDir(), "state.db"))
@@ -309,5 +611,78 @@ func TestQueuedTasksListsWorkWaitingForAWorker(t *testing.T) {
 	}
 	if rows, _ := s.QueuedTasks("someone-else"); len(rows) != 0 {
 		t.Fatalf("queue leaked to another coordinator: %v", rows)
+	}
+}
+
+func TestTeamResultRecoversOnceAndNeverWakesAStoppedRun(t *testing.T) {
+	for _, stop := range []bool{false, true} {
+		name := "restart"
+		if stop {
+			name = "stop"
+		}
+		t.Run(name, func(t *testing.T) {
+			var delivered []string
+			svc, db := newWorkerTestService(t, &delivered)
+			team := &model.Team{ID: "test", Version: 1, MaxParallel: 1, Implementation: model.TeamRole{Provider: "codex", Model: "test"}}
+			svc.host.Team = func(thread string) (*model.Team, string, string, error) {
+				if thread == "owner" {
+					return team, "coordinator", "workspace", nil
+				}
+				return team, "implementation", "workspace", nil
+			}
+			send := svc.host.Deliver
+			svc.host.Deliver = func(to, body string, interrupt bool) error {
+				if to == "owner" {
+					return errors.New("coordinator unavailable")
+				}
+				return send(to, body, interrupt)
+			}
+			run, err := svc.BeginTeamRun("owner", "Check docs")
+			if err != nil {
+				t.Fatal(err)
+			}
+			d, _, err := svc.Run(t.Context(), "owner", "orchestration.worker-start", Flags{"spec": "audit"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			dispatch := d.(Record)
+			report := "Verified a long report " + strings.Repeat("Б", 35000)
+			if err = svc.FinishTeamWorker(t.Context(), dispatch.str("threadId"), report+"\nSOVIFF_RESULT "+dispatch.str("dispatchId")+" succeeded"); err != nil {
+				t.Fatal(err)
+			}
+			if stop {
+				if err = svc.StopTeam(t.Context(), "owner"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			svc.host.Deliver = send
+			restarted := New(db, svc.host)
+			if err = restarted.Recover(); err != nil {
+				t.Fatal(err)
+			}
+			checked, err := restarted.inbox("check", run, "owner", 5)
+			if err != nil || len(checked.([]Record)) > 0 {
+				t.Fatal("internal delivery exposed to check", err)
+			}
+			for range 3 {
+				restarted.DeliverTeamResult("owner")
+			}
+			if stop {
+				if len(delivered) > 0 {
+					t.Fatal("stopped run woke coordinator")
+				}
+				return
+			}
+			if len(delivered) != 1 || strings.Contains(delivered[0], "Verified a long report") {
+				t.Fatal("unexpected chat payload", len(delivered))
+			}
+			prompt, err := restarted.TeamResultPrompt("owner", delivered[0])
+			if err != nil || !strings.Contains(prompt, "Check docs") || !strings.Contains(prompt, "Verified a long report") || !strings.Contains(prompt, "truncated") {
+				t.Fatal("missing or unbounded evidence", err)
+			}
+			if _, err = restarted.TeamResultPrompt("owner", delivered[0]+" spoof"); err == nil {
+				t.Fatal("tampered result accepted")
+			}
+		})
 	}
 }

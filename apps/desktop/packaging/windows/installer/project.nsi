@@ -67,6 +67,15 @@ ShowUninstDetails hide
 
 Section
     SetShellVarContext current
+    ReadRegStr $0 HKCU "${UNINST_KEY}" "InstallLocation"
+    StrCmp $0 "$INSTDIR" install
+    IfFileExists "$INSTDIR\${PRODUCT_EXECUTABLE}" occupied
+    IfFileExists "$INSTDIR\soviff.exe" occupied
+    IfFileExists "$INSTDIR\uninstall.exe" occupied install
+    occupied:
+    MessageBox MB_OK|MB_ICONSTOP "Choose another folder to avoid overwriting existing files." /SD IDOK
+    Abort
+    install:
     SetOutPath "$INSTDIR"
 
     File "/oname=${PRODUCT_EXECUTABLE}" "${EXECUTABLE_PATH}"
@@ -91,7 +100,10 @@ Section "uninstall"
 
     Delete "$SMPROGRAMS\${PRODUCT_NAME}.lnk"
     Delete "$DESKTOP\${PRODUCT_NAME}.lnk"
-    RMDir /r "$INSTDIR"
+    Delete "$INSTDIR\${PRODUCT_EXECUTABLE}"
+    Delete "$INSTDIR\soviff.exe"
+    Delete "$INSTDIR\uninstall.exe"
+    RMDir "$INSTDIR"
 
     DeleteRegKey HKCU "${UNINST_KEY}"
 SectionEnd

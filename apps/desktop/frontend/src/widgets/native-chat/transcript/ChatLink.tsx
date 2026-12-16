@@ -1,3 +1,4 @@
+import { isAbsoluteFilePath, normalizeFilePath, portablePath } from "../../../shared/lib/local-path";
 import { msg } from "../../../shared/i18n/use-translate";
 import { ExternalLink, FileCode2 } from "lucide-react";
 import { useState, type MouseEvent, type ReactNode } from "react";
@@ -20,13 +21,8 @@ export function fileTarget(raw: string, root: string) {
   try { path = decodeURIComponent(path); } catch {}
   const match = /(?:#L(\d+)(?:-L?\d+)?|:(\d+)(?::\d+)?)$/.exec(path);
   if (match) path = path.slice(0, match.index);
-  if (!path.startsWith("/") && root) path = root + "/" + path;
-  const parts: string[] = [];
-  for (const part of path.split("/")) {
-    if (part === ".." && parts.length && parts.at(-1) !== "..") parts.pop();
-    else if (part && part !== "." && !(part === ".." && path.startsWith("/"))) parts.push(part);
-  }
-  return { path: (path.startsWith("/") ? "/" : "") + parts.join("/"), line: Number(match?.[1] || match?.[2]) || undefined };
+  if (!isAbsoluteFilePath(path) && root) path = root + "/" + path;
+  return { path: normalizeFilePath(path), line: Number(match?.[1] || match?.[2]) || undefined };
 }
 
 function linkActions(href: string, file: boolean, source: HTMLElement) {
@@ -47,11 +43,11 @@ function linkActions(href: string, file: boolean, source: HTMLElement) {
       const target = await api<{path: string; directory: boolean; relative?: string}>("fs/link-target", {workspaceId: ws, ...origin});
       if (target.directory) return open("finder");
       const owner = Object.values(useWorkspacesStore.getState().byId)
-        .filter(w => !w.isArchived && !w.isSleeping && target.path.startsWith(w.path + "/"))
+        .filter(w => !w.isArchived && !w.isSleeping && portablePath(target.path).startsWith(portablePath(w.path).replace(/\/$/, "") + "/"))
         .sort((a,b) => b.path.length - a.path.length)[0];
-      const relative = target.relative || (owner && target.path.slice(owner.path.length + 1));
+      const relative = target.relative || (owner && portablePath(target.path).slice(portablePath(owner.path).replace(/\/$/, "").length + 1));
       const dest = relative || target.path;
-      const label = dest.split("/").at(-1) || dest;
+      const label = portablePath(dest).split("/").at(-1) || dest;
       return openSidebarTab(target.relative ? ws : owner?.id || ws, "editor", dest, label, false, false, {
         line, markdownPreview: /\.(md|markdown|mdx)$/i.test(dest),
         linkedFile: relative ? undefined : origin,

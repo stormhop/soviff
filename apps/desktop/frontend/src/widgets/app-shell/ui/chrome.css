@@ -14,8 +14,9 @@
   font-family: var(--app-font-family);
 }
 .hk-window[data-os="win"] {
+  --app-header-height: 40px;
   font-family: var(--app-font-family);
-  --reserve-r: 138px;
+  --reserve-r: 0px;
 }
 .hk-window[data-os="linux"] {
   font-family: var(--app-font-family);
@@ -304,3 +305,31 @@
   .workspace-header .workspace-project { padding-left: 2px; }
   .workspace-path-divider { display: none; }
 }
+
+.hk-window[data-os="win"][data-frame="csd"] {
+  --reserve-r: 138px;
+}
+.hk-window[data-os="win"] .shell-header {
+  padding-inline-end: calc(var(--reserve-r) + 8px);
+}
+.windows-caption {
+  position: absolute;
+  inset: 0 0 auto auto;
+  z-index: 45;
+  display: flex;
+  height: var(--app-header-height);
+  --wails-draggable: no-drag;
+}
+.windows-caption button {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  color: var(--workspace-ink);
+}
+.windows-caption button:hover { background: var(--workspace-hover); }
+.windows-caption [data-caption="minimize"] { --wails-non-client-region: minimize; }
+.windows-caption [data-caption="maximize"] { --wails-non-client-region: maximize; }
+.windows-caption [data-caption="close"] { --wails-non-client-region: close; }
+.windows-caption [data-caption="close"]:hover { color: var(--destructive-foreground); background: var(--destructive); }
+html[data-fullscreen="true"] .hk-window[data-os="win"] { --reserve-r: 0px; }
+html[data-fullscreen="true"] .windows-caption { display: none; }

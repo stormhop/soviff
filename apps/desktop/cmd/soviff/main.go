@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
+	"github.com/stormhop/soviff/apps/desktop/internal/state"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -61,12 +63,31 @@ func run(args []string) orchestration.Receipt {
 	flags["cwd"], _ = os.Getwd()
 	path := os.Getenv("SOVIFF_RUNTIME_SOCKET")
 	if path == "" {
-		home, _ := os.UserHomeDir()
-		path = filepath.Join(home, "Library", "Application Support", "Soviff", "runtime.sock")
+		store, err := state.NewStore()
+		if err != nil {
+			return orchestration.Failed(err)
+		}
+		path = orchestration.RuntimePath(store.Dir)
 	}
 	return orchestration.Call(context.Background(), path, os.Getenv("SOVIFF_CALLER_TOKEN"), strings.Join(words, "."), flags)
 }
+
+var cliVersion = "dev"
+
 func main() {
+	if runtime.GOOS == "windows" {
+		exe, _ := os.Executable()
+		if strings.EqualFold(filepath.Base(exe), "soviff-login-browser.exe") {
+			if captureLoginURL(exe, os.Args[1:]) != nil {
+				os.Exit(1)
+			}
+			return
+		}
+	}
+	if len(os.Args) == 2 && (os.Args[1] == "--version" || os.Args[1] == "-v") {
+		fmt.Println("soviff " + cliVersion)
+		return
+	}
 	r := run(os.Args[1:])
 	jsonMode := false
 	for _, arg := range os.Args[1:] {

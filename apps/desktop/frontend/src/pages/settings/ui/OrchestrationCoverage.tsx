@@ -127,6 +127,12 @@ export function OrchestrationCoverage({ children }: { children: ReactNode }) {
               </span>
             ))}
           </div>
+          <div className="flex items-center gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
+            <AgentIcon agent="antigravity" className="size-3.5" />
+            <span>{msg("Antigravity")}</span>
+            <span aria-hidden>·</span>
+            <span>{msg("Orchestration guide is included with the Soviff CLI.")}</span>
+          </div>
           {conflict && (
             <p role="status" className="text-xs text-muted-foreground">{msg("A custom skill already uses this name in one of the active profiles.")}</p>
           )}
@@ -140,7 +146,7 @@ export function OrchestrationCoverage({ children }: { children: ReactNode }) {
       {children}
       <SettingsGroup id="how-to-use-it" title={msg("How to use it")}>
         <div className="space-y-2 py-4">
-          <p className="text-xs text-muted-foreground">{msg("Start a request with ")}<code>/{skill}</code>{msg(" in a Codex or Claude chat.")}</p>
+          <p className="text-xs text-muted-foreground">{msg("Start a request with ")}<code>/{skill}</code>{msg(" in a Codex, Claude, or Antigravity chat. Antigravity loads the guide from the Soviff CLI.")}</p>
           {examples.map(({ title, prompt }) => (
             <div
               key={title}

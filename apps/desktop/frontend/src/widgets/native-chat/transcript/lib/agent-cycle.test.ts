@@ -4,6 +4,8 @@ import {
   activeTurnLabelText,
   agentMailLead,
   failureNotice,
+  sameModelFailure,
+  rejectedModel,
   formatTurnDuration,
   parseAgentMail,
   retryNoticeText,
@@ -59,6 +61,21 @@ describe("provider retries", () => {
 });
 
 describe("turn failures", () => {
+  it("recognizes the same Codex refusal in both saved forms and keeps the original model", () => {
+    const message = "The 'old-model' model is not supported when using Codex with a ChatGPT account.";
+    const event = { code: "modelNotFound", message };
+    const result = { code: "provider_error", failureKind: "providerResponseFailed", message };
+    expect(sameModelFailure(event, result)).toBe(true);
+    expect(sameModelFailure(event, { ...result, message: "Other failure" })).toBe(false);
+    expect(sameModelFailure({ message: "Oops" }, { message: "Oops" })).toBe(false);
+    expect(rejectedModel(result, "next-model")).toBe("old-model");
+    expect(rejectedModel({ code: "usage_limit", message: "Usage limit reached" }, "allowed")).toBeUndefined();
+    expect(failureNotice({ ...result, agent: "Codex", model: "next-model" })).toEqual({
+      text: "Codex couldn't use old-model. Pick another model and send again.",
+      detail: message,
+    });
+  });
+
   it("words each failure code", () => {
     expect(failureNotice({ agent: "Codex", code: "provider_exited" })).toMatchObject({
       text: "Codex stopped while this response was in progress. You can continue in this conversation.",

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"os"
 	"slices"
 	"testing"
 
@@ -19,9 +20,13 @@ func TestForkChatIntoTerminal(t *testing.T) {
 		t.Fatal(workspaces, err)
 	}
 	ws := workspaces[0].ID
+	binary, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := h.Configure(AgentRequest{Providers: []Provider{
-		{ID: "codex", Name: "Codex", Kind: "codex", Binary: "/bin/echo"},
-		{ID: "claude", Name: "Claude", Kind: "claude", Binary: "/bin/echo"},
+		{ID: "codex", Name: "Codex", Kind: "codex", Binary: binary},
+		{ID: "claude", Name: "Claude", Kind: "claude", Binary: binary},
 	}}); err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +45,7 @@ func TestForkChatIntoTerminal(t *testing.T) {
 		if err = h.db.UpdateThreadRemoteID(chat.ID, "provider-session"); err != nil {
 			t.Fatal(err)
 		}
-		if err = h.prepareChatTerminal(&req); err != nil || req.Shell != "/bin/echo" || !slices.Equal(req.Args, want) || req.Command != "" {
+		if err = h.prepareChatTerminal(&req); err != nil || req.Shell != binary || !slices.Equal(req.Args, want) || req.Command != "" {
 			t.Fatal(req.Shell, req.Args, err)
 		}
 		req.WorkspaceID = "elsewhere"

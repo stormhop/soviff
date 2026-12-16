@@ -65,6 +65,7 @@ type SessionConfig struct {
 	SessionEnvironment func() []string
 	OnIdleExit         func()
 	OnSessionReady     func()
+	ConfirmModel       func(string) error
 	Env                []string
 	LoadMessages       func() ([]json.RawMessage, error)
 	SaveMessages       func([]json.RawMessage) error

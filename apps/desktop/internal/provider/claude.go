@@ -11,7 +11,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -154,7 +153,7 @@ func claudeSupportsPromptSuggestions(bin string) bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	out, _ := exec.CommandContext(ctx, bin, "--help").CombinedOutput()
+	out, _ := CommandContext(ctx, bin, "--help").CombinedOutput()
 	supported := strings.Contains(string(out), "--prompt-suggestions")
 	claudePromptSuggestionsSupport.Store(bin, supported)
 	return supported
@@ -236,7 +235,7 @@ func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 	}
 	args = append(args, resumeArgs...)
 	ctx, cancel := context.WithCancel(context.Background())
-	cmd := exec.CommandContext(ctx, s.cfg.Binary, args...)
+	cmd := CommandContext(ctx, s.cfg.Binary, args...)
 	cmd.Dir = s.cfg.Workspace
 	cmd.Env = s.cfg.Env
 	setProcessGroup(cmd)
@@ -255,7 +254,7 @@ func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 		_ = stdin.Close()
 		return nil, err
 	}
-	if err = cmd.Start(); err != nil {
+	if err = startAgentProcess(cmd); err != nil {
 		cancel()
 		_ = stdin.Close()
 		_ = stdout.Close()

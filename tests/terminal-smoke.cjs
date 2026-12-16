@@ -179,6 +179,11 @@ async function smoke() {
     }
     await page.goto(url);
     await input.waitFor({ state: "attached" });
+    await page.waitForFunction(() => window.received.includes("100000"));
+    await page.locator(".xterm-screen:visible").click();
+    await page.waitForFunction(() => document.activeElement?.classList.contains("xterm-helper-textarea"));
+    const restored = await post("pty/list", { workspaceId: ws.id });
+    assert.ok(restored.some((session) => String(session.pid) === pid), "Expected the original shell");
     await command("echo resumed-$SOVIFF_SMOKE_ID");
     await page.waitForFunction(
       (pid) => window.received.includes("resumed-" + pid),

@@ -128,7 +128,7 @@ export function WorkspaceHeader({ workspace }: { workspace?: Workspace }) {
                     </button>
                   </DropdownMenuTrigger>
                 </Hint>
-                <DropdownMenuContent align="start" className="min-w-52">
+                <DropdownMenuContent align="start" className="[--menu-min-width:13rem]">
                   {choosing && <WorkspaceChoices workspaces={projectWorkspaces(project.id)} current={workspace.id} />}
                   {project.kind === "git" && <>
                     <DropdownMenuSeparator />

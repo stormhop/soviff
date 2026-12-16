@@ -349,7 +349,7 @@ function AgentRow({
   const models = [
     ...new Set([
       ...(p.model ? [p.model] : []),
-      ...(catalog.data?.models || []),
+      ...(catalog.data?.cachedModels ? [] : catalog.data?.models || []),
     ]),
   ];
   const efforts = modelControls(p, catalog.data, p.model, p.effort).efforts;
@@ -494,7 +494,10 @@ function AgentRow({
           options={[
             field("", "Agent default"),
             ...models.map((id) =>
-              field(id, catalog.data?.modelOptions?.[id]?.displayName || id),
+              field(id, p.kind === "codex" && catalog.data &&
+                (catalog.data.cachedModels || !catalog.data.models.includes(id))
+                ? id + " · " + msg("Unavailable")
+                : catalog.data?.modelOptions?.[id]?.displayName || id),
             ),
           ]}
           change={(model) => save({ model })}

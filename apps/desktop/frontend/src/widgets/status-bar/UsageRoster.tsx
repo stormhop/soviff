@@ -296,7 +296,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
           align="start"
           sideOffset={8}
           variant="picker"
-          className="usage-menu w-[396px] max-w-[calc(100vw-1rem)] border-border"
+          className="usage-menu w-[396px] [--menu-max-width:396px] border-border"
           aria-label={msg("Usage")}
           onCloseAutoFocus={(event) => {
             if (navigating.current) event.preventDefault();

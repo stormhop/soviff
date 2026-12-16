@@ -147,6 +147,9 @@ $icon = Resolve-DesktopPath $IconPath
 if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
   throw "Windows executable was not found: $executable."
 }
+if (-not (Test-Path -LiteralPath $cliExecutable -PathType Leaf)) {
+  throw "Windows CLI was not found: $cliExecutable."
+}
 if (-not (Test-Path -LiteralPath $icon -PathType Leaf)) {
   throw "Application icon was not found: $icon."
 }
@@ -167,9 +170,7 @@ New-Item -ItemType Directory -Force -Path $assetsDir | Out-Null
 
 $exeName = Split-Path -Leaf $executable
 Copy-Item -LiteralPath $executable -Destination (Join-Path $stageRoot $exeName) -Force
-if (Test-Path -LiteralPath $cliExecutable -PathType Leaf) {
-  Copy-Item -LiteralPath $cliExecutable -Destination (Join-Path $stageRoot (Split-Path -Leaf $cliExecutable)) -Force
-}
+Copy-Item -LiteralPath $cliExecutable -Destination (Join-Path $stageRoot (Split-Path -Leaf $cliExecutable)) -Force
 
 $binaryDir = Split-Path -Parent $executable
 Get-ChildItem -LiteralPath $binaryDir -File -ErrorAction SilentlyContinue |
@@ -213,7 +214,7 @@ $manifest = @"
 Set-Content -LiteralPath (Join-Path $stageRoot "AppxManifest.xml") -Value $manifest -Encoding UTF8
 
 $makeappx = Resolve-WindowsSdkTool "makeappx.exe"
-& $makeappx pack /d $stageRoot /p $output /overwrite
+& $makeappx pack /d $stageRoot /p $output /o
 if ($LASTEXITCODE -ne 0) {
   throw "makeappx failed with exit code $LASTEXITCODE."
 }

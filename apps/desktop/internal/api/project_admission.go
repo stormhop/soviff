@@ -6,12 +6,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/kballard/go-shellquote"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 	"github.com/stormhop/soviff/apps/desktop/internal/pty"
 	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
 )
@@ -69,8 +71,8 @@ func scanRepositories(ctx context.Context, parent string) ([]scannedRepository, 
 		}
 		rel, _ := filepath.Rel(parent, path)
 		if _, err := os.Lstat(filepath.Join(path, ".git")); err == nil {
-			if root, e := Root(path); e == nil && root == path {
-				paths = append(paths, scannedRepository{Path: path, Relative: rel})
+			if root, e := Root(path); e == nil && sameDirectory(root, path) {
+				paths = append(paths, scannedRepository{Path: path, Relative: filepath.ToSlash(rel)})
 			}
 			return filepath.SkipDir
 		}
@@ -147,7 +149,14 @@ func (a *API) admission(ctx context.Context, route string, req Request) (any, er
 		}
 		spec.Cwd = filepath.Dir(dest)
 		spec.Title = "Clone " + req.Name
-		spec.Script = "exec " + shellquote.Join("git", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.http.allow=always", "-c", "protocol.git.allow=always", "-c", "protocol.ssh.allow=always", "-c", "protocol.file.allow=always", "clone", "--progress", "--", req.Text, dest)
+		binary, err := executable("git")
+		if err != nil {
+			return nil, err
+		}
+		args := []string{"-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.http.allow=always", "-c", "protocol.git.allow=always", "-c", "protocol.ssh.allow=always", "-c", "protocol.file.allow=always", "clone", "--progress", "--", req.Text, dest}
+		if err = setOnboardingCommand(&spec, binary, args); err != nil {
+			return nil, err
+		}
 	case "onboarding/login":
 		commands := map[string][]string{"codex": {"codex", "login"}, "claude": {"claude", "auth", "login"}, "GitHub": {"gh", "auth", "login", "--hostname", "github.com"}, "GitLab": {"glab", "auth", "login", "--hostname", "gitlab.com"}}
 		command, ok := commands[req.Provider]
@@ -168,15 +177,40 @@ func (a *API) admission(ctx context.Context, route string, req Request) (any, er
 		}
 		spec.Title = req.Provider + " sign in"
 		binary, err := executable(command[0])
+		if p, providerErr := a.Harness.savedProvider(req.Provider); providerErr == nil && localAgent(p) {
+			binary, err = a.Harness.agentExecutable(p)
+		}
 		if err != nil {
 			return nil, err
 		}
-		command[0] = binary
-		spec.Script = "exec " + shellquote.Join(command...)
+		if runtime.GOOS == "windows" && req.Provider == "antigravity" {
+			spec.Env = append(spec.Env, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true")
+		}
+		if err = setOnboardingCommand(&spec, binary, command[1:]); err != nil {
+			return nil, err
+		}
 	default:
 		return nil, errors.New("Unknown project operation")
 	}
 	var info pty.Info
 	err := a.terminals.Call(ctx, a.Store.Dir, "open", pty.Request{Spec: spec}, &info)
 	return info, err
+}
+
+func setOnboardingCommand(spec *pty.Spec, binary string, args []string) error {
+	if runtime.GOOS == "windows" {
+		cmd := provider.Command(binary, args...)
+		if cmd.Err != nil {
+			return cmd.Err
+		}
+		spec.Shell = cmd.Path
+		if len(cmd.Args) > 1 {
+			spec.Args = append([]string(nil), cmd.Args[1:]...)
+		} else {
+			spec.Args = nil
+		}
+		return nil
+	}
+	spec.Script = "exec " + shellquote.Join(append([]string{binary}, args...)...)
+	return nil
 }

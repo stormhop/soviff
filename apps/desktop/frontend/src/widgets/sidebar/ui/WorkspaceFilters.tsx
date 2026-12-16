@@ -116,7 +116,7 @@ export function WorkspaceFilters({
         </Check>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>{msg("Projects")}</DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="max-h-80 max-w-72 overflow-y-auto">
+          <DropdownMenuSubContent className="[--menu-max-width:18rem]">
             {projects.filter((p) => !p.hiddenAt).map((p) => (
               <Check
                 key={p.id}

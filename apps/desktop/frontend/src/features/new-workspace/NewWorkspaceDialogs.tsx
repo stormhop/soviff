@@ -1,3 +1,4 @@
+import { osPlatform } from "../../app/platform";
 import { msg } from "../../shared/i18n/use-translate";
 import { Switch } from "@/components/ui/switch";
 import { SelectField } from "@/components/ui/select";
@@ -613,7 +614,7 @@ function Composer({
                   )}
                   <span className="nw-host">
                     <Monitor size={14} />{" "}
-                    {t("newWorkspace.thisMac", "This Mac")}
+                    {osPlatform === "win" ? msg("This PC") : t("newWorkspace.thisMac", "This Mac")}
                   </span>
                 </label>
               </div>

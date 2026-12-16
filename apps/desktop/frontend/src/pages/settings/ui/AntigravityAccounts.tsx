@@ -1,3 +1,4 @@
+import { osPlatform } from "../../../app/platform";
 import { RefreshButton } from "@/components/ui/refresh-icon";
 import { AccountWindows } from "./AccountWindows";
 import type { UsageData } from "../../../shared/api/provider-usage";
@@ -361,10 +362,7 @@ export function AntigravityAccounts({
               >
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent
-                position="item-aligned"
-                className="antigravity-auth-method-picker"
-              >
+              <SelectContent className="antigravity-auth-method-picker w-80">
                 {methods.map((item) => (
                   <SelectItem
                     key={item.value}
@@ -650,7 +648,7 @@ function SystemAccountRow({
     ? email
       ? msg("Current agy login · not saved")
       : msg(
-          "Show the account to see which one. macOS may ask to allow keychain access.",
+          osPlatform === "win" ? "Show the account to see which one." : "Show the account to see which one. macOS may ask to allow keychain access.",
         )
     : undefined;
   return (

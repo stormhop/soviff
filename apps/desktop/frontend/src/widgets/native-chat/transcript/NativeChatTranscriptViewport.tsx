@@ -6,7 +6,11 @@ import { NativeChatTranscriptColumn } from "./NativeChatTranscriptColumn";
 import { NativeChatMessageRail } from "./NativeChatMessageRail";
 import { NativeChatJumpToLatest } from "./NativeChatJumpToLatest";
 import { NativeChatDividerRow } from "./NativeChatDividerRow";
-import { chatPageOffsets, loadChatPages, loadEarlierChat } from "../../../entities/session/model/threads-store";
+import {
+  chatPageOffsets,
+  loadChatPages,
+  loadEarlierChat,
+} from "../../../entities/session/model/threads-store";
 import { chatMatchRange, useChatFind } from "./lib/use-chat-find";
 import {
   defaultRangeExtractor,
@@ -26,11 +30,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import {
-  chatRowGap,
-  estimateChatRow,
-  type ChatRow,
-} from "./lib/chat-rows";
+import { chatRowGap, estimateChatRow, type ChatRow } from "./lib/chat-rows";
 import { scrollOffsetOfElement } from "./lib/active-rail-item";
 import { useNativeChatMessageRail } from "./lib/use-native-chat-message-rail";
 import { shouldAdjustTranscriptScroll } from "./lib/scroll-adjust";
@@ -60,10 +60,18 @@ function revealMatch(range: Range, viewport: HTMLElement) {
       const bounds = el.getBoundingClientRect();
       const style = getComputedStyle(el);
       const inset = el === viewport ? 48 : 0;
-      if (style.overflowY === "auto" && (match.top < bounds.top + inset || match.bottom > bounds.bottom))
-        el.scrollTop += match.top - bounds.top - (el.clientHeight + inset - match.height) / 2;
-      if (style.overflowX === "auto" && (match.left < bounds.left || match.right > bounds.right))
-        el.scrollLeft += match.left - bounds.left - (el.clientWidth - match.width) / 2;
+      if (
+        style.overflowY === "auto" &&
+        (match.top < bounds.top + inset || match.bottom > bounds.bottom)
+      )
+        el.scrollTop +=
+          match.top - bounds.top - (el.clientHeight + inset - match.height) / 2;
+      if (
+        style.overflowX === "auto" &&
+        (match.left < bounds.left || match.right > bounds.right)
+      )
+        el.scrollLeft +=
+          match.left - bounds.left - (el.clientWidth - match.width) / 2;
     }
     el = el.parentElement;
   }
@@ -75,7 +83,13 @@ type RowActions = {
   scrollToTop: () => void;
 };
 
-const TranscriptItem = memo(function TranscriptItem({index, render}: {index: number; render: (index: number) => ReactNode}) {
+const TranscriptItem = memo(function TranscriptItem({
+  index,
+  render,
+}: {
+  index: number;
+  render: (index: number) => ReactNode;
+}) {
   return render(index);
 });
 
@@ -86,6 +100,7 @@ export function NativeChatTranscriptViewport({
   gap,
   hasEarlier,
   revealMessage,
+  followLatestKey,
   running,
   render,
   children,
@@ -96,6 +111,7 @@ export function NativeChatTranscriptViewport({
   gap?: string;
   hasEarlier?: boolean;
   revealMessage?: Ref<(id: string) => void>;
+  followLatestKey?: string;
   running: boolean;
   render: (index: number, actions: RowActions) => ReactNode;
   children?: ReactNode;
@@ -106,13 +122,26 @@ export function NativeChatTranscriptViewport({
   const railRef = useRef<HTMLDivElement>(null);
   const targetAlign = useRef<"start" | "center">("center");
   const saved = useRef(retained.get(threadId));
-  const find = useChatFind(scroll, threadId, allRows, running, saved.current?.query);
+  const find = useChatFind(
+    scroll,
+    threadId,
+    allRows,
+    running,
+    saved.current?.query,
+  );
   const expandedGroup = find.selected?.groupId;
-  const rows = useMemo(() => allRows.flatMap((row, index) =>
-    row.groupId && !folds?.[row.groupId] && row.groupId !== expandedGroup ? [] : [{ ...row, index }]
-  ), [allRows, folds, expandedGroup]);
-  const boundary = gap ? allRows.findIndex(r => r.key === gap) : -1;
-  const gapIndex = boundary >= 0 ? rows.findIndex(row => row.index >= boundary) : -1;
+  const rows = useMemo(
+    () =>
+      allRows.flatMap((row, index) =>
+        row.groupId && !folds?.[row.groupId] && row.groupId !== expandedGroup
+          ? []
+          : [{ ...row, index }],
+      ),
+    [allRows, folds, expandedGroup],
+  );
+  const boundary = gap ? allRows.findIndex((r) => r.key === gap) : -1;
+  const gapIndex =
+    boundary >= 0 ? rows.findIndex((row) => row.index >= boundary) : -1;
   const currentQuery = useRef(find.query);
   currentQuery.current = find.query;
   const currentFolds = useRef(folds);
@@ -137,7 +166,7 @@ export function NativeChatTranscriptViewport({
   }, [rows, unreadKey]);
   const unread = useMemo(
     () => (unreadKey ? rows.findIndex((r) => r.key === unreadKey) : -1),
-    [rows, unreadKey]
+    [rows, unreadKey],
   );
   const [away, setAway] = useState(false);
   const runway = useRef(saved.current?.runway ?? 0);
@@ -145,10 +174,27 @@ export function NativeChatTranscriptViewport({
   const content = useRef<HTMLDivElement>(null);
   const lastPrompt = useRef(-1);
   const lastTop = useRef(0);
+  const scrollbarPointer = useRef(false);
+  const touchY = useRef<number | undefined>(undefined);
   const [targetKey, setTargetKey] = useState<string>();
+  const lastSend = useRef(followLatestKey);
+  useLayoutEffect(() => {
+    if (!followLatestKey || lastSend.current === followLatestKey) return;
+    lastSend.current = followLatestKey;
+    follow.current = true;
+    setUnreadKey("");
+    expanding.current = null;
+    setTargetKey(undefined);
+    const el = scroll.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+      lastTop.current = el.scrollTop;
+      setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 16);
+    }
+  }, [followLatestKey]);
   const target = useMemo(
     () => (targetKey ? rows.findIndex((r) => r.key === targetKey) : -1),
-    [rows, targetKey]
+    [rows, targetKey],
   );
   const keyAt = useRef(rows);
   keyAt.current = rows;
@@ -162,20 +208,22 @@ export function NativeChatTranscriptViewport({
         kind: string;
         height: number;
       }
-    >()
+    >(),
   );
   useEffect(() => {
     if (estimates.current.size <= rows.length + 200) return;
-    const keys = new Set(rows.map(row => row.key));
+    const keys = new Set(rows.map((row) => row.key));
     for (const key of estimates.current.keys()) {
       if (!keys.has(key)) estimates.current.delete(key);
     }
   }, [rows]);
-  const selected = find.selected ? rows.findIndex((r) => r.key === find.selected?.key) : -1;
+  const selected = find.selected
+    ? rows.findIndex((r) => r.key === find.selected?.key)
+    : -1;
   const occurrence = find.selected?.occurrence;
   const prompts = useMemo(
     () => rows.flatMap((row, i) => (row.kind === "user" ? [i] : [])),
-    [rows]
+    [rows],
   );
   lastPrompt.current = prompts.at(-1) ?? -1;
   const getItemKey = useCallback((i: number) => rows[i].key, [rows]);
@@ -188,7 +236,7 @@ export function NativeChatTranscriptViewport({
       el.getClientRects().length
         ? measureElement(el, entry, instance)
         : instance.itemSizeCache.get(
-            rows[Number(el.getAttribute("data-index"))]?.key
+            rows[Number(el.getAttribute("data-index"))]?.key,
           ) || 24,
     count: rows.length,
     getScrollElement: () => scroll.current,
@@ -224,7 +272,7 @@ export function NativeChatTranscriptViewport({
           unread,
           target,
           running ? rows.length - 1 : -1,
-        ])
+        ]),
       )
         .filter((i) => i >= 0 && i < rows.length)
         .sort((a, b) => a - b),
@@ -253,10 +301,15 @@ export function NativeChatTranscriptViewport({
       const scrollEl = scroll.current;
       if (!scrollEl) return;
       if (align === "start") {
-        const row = listWrap.current?.querySelector<HTMLElement>(`[data-index="${i}"]`);
+        const row = listWrap.current?.querySelector<HTMLElement>(
+          `[data-index="${i}"]`,
+        );
         if (row && spacer.current && i > lastPrompt.current) {
-          const needed = row.getBoundingClientRect().top - scrollEl.getBoundingClientRect().top;
-          const available = scrollEl.scrollHeight - scrollEl.clientHeight - scrollEl.scrollTop;
+          const needed =
+            row.getBoundingClientRect().top -
+            scrollEl.getBoundingClientRect().top;
+          const available =
+            scrollEl.scrollHeight - scrollEl.clientHeight - scrollEl.scrollTop;
           if (needed > available) {
             runway.current += Math.ceil(needed - available);
             spacer.current.style.height = runway.current + "px";
@@ -275,10 +328,12 @@ export function NativeChatTranscriptViewport({
         list.scrollToIndex(i, { align: "center" });
       }
       lastTop.current = scrollEl.scrollTop;
-      const atEnd = scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight <= 16;
+      const atEnd =
+        scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight <=
+        16;
       setAway(!atEnd);
     },
-    [list]
+    [list],
   );
   const jump = useCallback(
     (i: number, align: "start" | "center" = "center") => {
@@ -288,19 +343,25 @@ export function NativeChatTranscriptViewport({
       setTargetKey(keyAt.current[i].key);
       scrollRowTo(i, align);
     },
-    [rows.length, scrollRowTo]
+    [rows.length, scrollRowTo],
   );
-  useImperativeHandle(revealMessage, () => (id: string) => {
-    const index = rows.findIndex((row) => row.key === id || row.sources?.includes(id));
-    if (index >= 0) jump(index, "start");
-  }, [rows, jump]);
+  useImperativeHandle(
+    revealMessage,
+    () => (id: string) => {
+      const index = rows.findIndex(
+        (row) => row.key === id || row.sources?.includes(id),
+      );
+      if (index >= 0) jump(index, "start");
+    },
+    [rows, jump],
+  );
 
   const handleRailSelect = useCallback(
     (item: NativeChatRailItem) => {
       rail.onActivate(item.id);
       jump(item.slot, "start");
     },
-    [rail, jump]
+    [rail, jump],
   );
   useLayoutEffect(() => {
     if (target < 0 || !listWrap.current) return;
@@ -326,7 +387,14 @@ export function NativeChatTranscriptViewport({
     if (find.open && !beforeFind.current) {
       beforeFind.current = { position: el.scrollTop, follow: follow.current };
     }
-    if (selected < 0 && beforeFind.current && find.open && find.settled && targetAlign.current === "center" && targetKey) {
+    if (
+      selected < 0 &&
+      beforeFind.current &&
+      find.open &&
+      find.settled &&
+      targetAlign.current === "center" &&
+      targetKey
+    ) {
       const previous = beforeFind.current;
       follow.current = previous.follow;
       setTargetKey(undefined);
@@ -334,7 +402,8 @@ export function NativeChatTranscriptViewport({
       lastTop.current = el.scrollTop;
     }
     if (!find.open) {
-      if (beforeFind.current && targetAlign.current === "center") setTargetKey(undefined);
+      if (beforeFind.current && targetAlign.current === "center")
+        setTargetKey(undefined);
       beforeFind.current = null;
     }
   }, [find.open, find.settled, selected, targetKey]);
@@ -343,11 +412,15 @@ export function NativeChatTranscriptViewport({
     if (selected >= 0) jump(selected);
   }, [selected, occurrence, find.needle, jump]);
 
-  const renderRow = useCallback((index: number) => render(rows[index].index, {
-    searching: index === selected,
-    expandedGroup,
-    scrollToTop: () => jump(index, "start"),
-  }), [render, rows, selected, expandedGroup, jump]);
+  const renderRow = useCallback(
+    (index: number) =>
+      render(rows[index].index, {
+        searching: index === selected,
+        expandedGroup,
+        scrollToTop: () => jump(index, "start"),
+      }),
+    [render, rows, selected, expandedGroup, jump],
+  );
 
   useLayoutEffect(() => {
     const el = scroll.current;
@@ -358,7 +431,9 @@ export function NativeChatTranscriptViewport({
       spacer.current.style.height = height + "px";
     };
     const promptTop = () => {
-      const prompt = el.querySelector<HTMLElement>(`[data-index="${lastPrompt.current}"]`);
+      const prompt = el.querySelector<HTMLElement>(
+        `[data-index="${lastPrompt.current}"]`,
+      );
       if (prompt) return prompt.getBoundingClientRect().top;
       const start = list.measurementsCache[lastPrompt.current]?.start;
       if (start === undefined || !listWrap.current) return;
@@ -369,9 +444,20 @@ export function NativeChatTranscriptViewport({
       const end = spacer.current?.getBoundingClientRect().top;
       const top = lastPrompt.current < 0 ? undefined : promptTop();
       if (end !== undefined && top !== undefined) {
-        const inset = parseFloat(getComputedStyle(el.firstElementChild as HTMLElement).paddingTop) || 0;
-        const bottom = parseFloat(getComputedStyle(el.firstElementChild as HTMLElement).paddingBottom) || 0;
-        setRunway(Math.max(0, Math.floor(el.clientHeight - inset - bottom - (end - top))));
+        const inset =
+          parseFloat(
+            getComputedStyle(el.firstElementChild as HTMLElement).paddingTop,
+          ) || 0;
+        const bottom =
+          parseFloat(
+            getComputedStyle(el.firstElementChild as HTMLElement).paddingBottom,
+          ) || 0;
+        setRunway(
+          Math.max(
+            0,
+            Math.floor(el.clientHeight - inset - bottom - (end - top)),
+          ),
+        );
       } else if (lastPrompt.current < 0) setRunway(0);
       if (follow.current && !expanding.current) el.scrollTop = el.scrollHeight;
       const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
@@ -382,7 +468,8 @@ export function NativeChatTranscriptViewport({
       if (saved.current.key) {
         const index = rows.findIndex((r) => r.key === saved.current?.key);
         if (index >= 0)
-          el.scrollTop = (list.measurementsCache[index]?.start ?? 0) + saved.current.offset;
+          el.scrollTop =
+            (list.measurementsCache[index]?.start ?? 0) + saved.current.offset;
       } else if (saved.current.offset > 0) {
         el.scrollTop = saved.current.offset;
       }
@@ -392,7 +479,9 @@ export function NativeChatTranscriptViewport({
     observer.observe(el);
     return () => {
       observer.disconnect();
-      const position = el.clientHeight ? el.scrollTop : (list.scrollOffset ?? lastTop.current);
+      const position = el.clientHeight
+        ? el.scrollTop
+        : (list.scrollOffset ?? lastTop.current);
       const row = list.getVirtualItemForOffset(position);
       retained.delete(threadId);
       saved.current = {
@@ -409,37 +498,48 @@ export function NativeChatTranscriptViewport({
       if (retained.size > 32) retained.delete(retained.keys().next().value!);
     };
   }, []);
-  const entries = list.getVirtualItems().map((item) => ({ i: item.index, start: item.start }));
+  const entries = list
+    .getVirtualItems()
+    .map((item) => ({ i: item.index, start: item.start }));
   const visibleKeys = entries.map(({ i }) => rows[i].key).join("\n");
-  const previews = entries.filter(({ i }) => rows[i].preview).map(({ i }) => rows[i].key).join("\n");
+  const previews = entries
+    .filter(({ i }) => rows[i].preview)
+    .map(({ i }) => rows[i].key)
+    .join("\n");
   const pages = useMemo(
-    () => previews ? chatPageOffsets(threadId, previews.split("\n")).join(",") : "",
+    () =>
+      previews ? chatPageOffsets(threadId, previews.split("\n")).join(",") : "",
     [threadId, previews],
   );
   const [pageFailed, setPageFailed] = useState(false);
   const [earlierFailed, setEarlierFailed] = useState(false);
   const earlier = useRef<AbortController | null>(null);
-  const anchor = useRef<{key: string; offset: number} | null>(null);
+  const anchor = useRef<{ key: string; offset: number } | null>(null);
   const retryHistory = useRef<() => void>(() => {});
-  const fetchEarlier = useCallback((key?: string, direction?: "forward" | "backward") => {
-    if (earlier.current) return;
-    const controller = new AbortController();
-    earlier.current = controller;
-    setEarlierFailed(false);
-    void loadEarlierChat(threadId, key, controller.signal, direction).catch(() => {
-      if (!controller.signal.aborted) {
-        retryHistory.current = () => fetchEarlier(key, direction);
-        setEarlierFailed(true);
-      }
-    }).finally(() => {
-      if (earlier.current === controller) earlier.current = null;
-    });
-  }, [threadId]);
+  const fetchEarlier = useCallback(
+    (key?: string, direction?: "forward" | "backward") => {
+      if (earlier.current) return;
+      const controller = new AbortController();
+      earlier.current = controller;
+      setEarlierFailed(false);
+      void loadEarlierChat(threadId, key, controller.signal, direction)
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            retryHistory.current = () => fetchEarlier(key, direction);
+            setEarlierFailed(true);
+          }
+        })
+        .finally(() => {
+          if (earlier.current === controller) earlier.current = null;
+        });
+    },
+    [threadId],
+  );
   useLayoutEffect(() => {
     const el = scroll.current;
     const pin = anchor.current;
     if (!el || !pin) return;
-    const index = rows.findIndex(row => row.key === pin.key);
+    const index = rows.findIndex((row) => row.key === pin.key);
     if (index >= 0 && !follow.current && !find.needle) {
       el.scrollTop = (list.measurementsCache[index]?.start ?? 0) + pin.offset;
       lastTop.current = el.scrollTop;
@@ -448,8 +548,12 @@ export function NativeChatTranscriptViewport({
   }, [rows, list, find.needle]);
   useEffect(() => {
     const savedKey = saved.current?.key;
-    if (savedKey && !follow.current && !keyAt.current.some(row => row.key === savedKey)) {
-      anchor.current = {key: savedKey, offset: saved.current?.offset ?? 0};
+    if (
+      savedKey &&
+      !follow.current &&
+      !keyAt.current.some((row) => row.key === savedKey)
+    ) {
+      anchor.current = { key: savedKey, offset: saved.current?.offset ?? 0 };
       fetchEarlier(savedKey);
     }
     return () => {
@@ -457,13 +561,20 @@ export function NativeChatTranscriptViewport({
       earlier.current = null;
     };
   }, [fetchEarlier]);
-  const atGap = gapIndex >= 0 && entries.some(e => e.i === gapIndex);
+  const atGap = gapIndex >= 0 && entries.some((e) => e.i === gapIndex);
   const fillGap = useCallback(() => {
     const el = scroll.current;
     if (!el || gapIndex < 0 || earlier.current) return;
     const row = list.getVirtualItemForOffset(el.scrollTop);
-    if (row) anchor.current = {key: String(row.key), offset: el.scrollTop - row.start};
-    fetchEarlier(undefined, row && row.index < gapIndex ? "forward" : "backward");
+    if (row)
+      anchor.current = {
+        key: String(row.key),
+        offset: el.scrollTop - row.start,
+      };
+    fetchEarlier(
+      undefined,
+      row && row.index < gapIndex ? "forward" : "backward",
+    );
   }, [fetchEarlier, list, gapIndex]);
   useEffect(() => {
     if (atGap && !earlierFailed && !find.needle) fillGap();
@@ -476,19 +587,27 @@ export function NativeChatTranscriptViewport({
     void loadChatPages(threadId, pages.split(",").map(Number)).catch(() => {
       if (active) setPageFailed(true);
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [threadId, pages, retryPage]);
   useEffect(() => {
     if (!find.needle || selected < 0 || occurrence === undefined) return;
-    const node = stack.current?.querySelector('[data-index="' + selected + '"]');
+    const node = stack.current?.querySelector(
+      '[data-index="' + selected + '"]',
+    );
     if (!node) return;
-    const highlight = typeof Highlight !== "undefined" && "highlights" in CSS ? new Highlight() : null;
+    const highlight =
+      typeof Highlight !== "undefined" && "highlights" in CSS
+        ? new Highlight()
+        : null;
     let active: Range | undefined;
     let frame = 0;
     const reveal = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        if (active && scroll.current && target === selected) revealMatch(active, scroll.current);
+        if (active && scroll.current && target === selected)
+          revealMatch(active, scroll.current);
       });
     };
     const update = () => {
@@ -523,7 +642,10 @@ export function NativeChatTranscriptViewport({
           data-native-chat-find-bar="true"
           className="absolute right-4 top-2 z-20 flex w-85 max-w-[calc(100%-2rem)] items-center gap-1 rounded-lg border border-floating-border bg-floating-surface px-2 py-1 text-foreground shadow-floating backdrop-blur-sm"
           onMouseDown={(event) => {
-            if (event.target instanceof Element && !event.target.closest("button, input")) {
+            if (
+              event.target instanceof Element &&
+              !event.target.closest("button, input")
+            ) {
               event.preventDefault();
               find.input.current?.focus();
             }
@@ -543,24 +665,50 @@ export function NativeChatTranscriptViewport({
               }
             }}
           />
-          <span className="max-w-[55%] shrink-0 truncate px-1 text-xs tabular-nums text-muted-foreground" aria-live="polite">
-            {find.failed ? msg("Could not search this chat") : find.needle && !find.count && find.settled
-              ? msg("No results") : `${find.position}/${find.count}`}
+          <span
+            className="max-w-[55%] shrink-0 truncate px-1 text-xs tabular-nums text-muted-foreground"
+            aria-live="polite"
+          >
+            {find.failed
+              ? msg("Could not search this chat")
+              : find.needle && !find.count && find.settled
+                ? msg("No results")
+                : `${find.position}/${find.count}`}
           </span>
           <div className="mx-0.5 h-4 w-px bg-border" />
           <Hint label={msg("Previous match")}>
-            <Button type="button" variant="ghost" size="icon-xs" aria-label={msg("Previous match")} disabled={!find.count} onClick={() => find.step(-1)}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={msg("Previous match")}
+              disabled={!find.count}
+              onClick={() => find.step(-1)}
+            >
               <ChevronUp size={14} />
             </Button>
           </Hint>
           <Hint label={msg("Next match")}>
-            <Button type="button" variant="ghost" size="icon-xs" aria-label={msg("Next match")} disabled={!find.count} onClick={() => find.step(1)}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={msg("Next match")}
+              disabled={!find.count}
+              onClick={() => find.step(1)}
+            >
               <ChevronDown size={14} />
             </Button>
           </Hint>
           <div className="mx-0.5 h-4 w-px bg-border" />
           <Hint label={msg("Close search")}>
-            <Button type="button" variant="ghost" size="icon-xs" aria-label={msg("Close search")} onClick={find.close}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={msg("Close search")}
+              onClick={find.close}
+            >
               <X size={14} />
             </Button>
           </Hint>
@@ -568,22 +716,65 @@ export function NativeChatTranscriptViewport({
       )}
       <div
         ref={scroll}
-        data-native-chat-scroll tabIndex={-1} className="scrollbar-sleek relative h-full overflow-x-hidden overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:outline-none"
-        onWheel={() => setTargetKey(undefined)}
-        onTouchStart={() => setTargetKey(undefined)}
-        onPointerDown={() => setTargetKey(undefined)}
-        onKeyDown={() => setTargetKey(undefined)}
+        data-native-chat-scroll
+        tabIndex={-1}
+        className="scrollbar-sleek relative h-full overflow-x-hidden overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:outline-none"
+        onWheel={(event) => {
+          setTargetKey(undefined);
+          if (event.deltaY < 0) follow.current = false;
+        }}
+        onTouchStart={(event) => {
+          setTargetKey(undefined);
+          touchY.current = event.touches[0]?.clientY;
+        }}
+        onTouchMove={(event) => {
+          const nextY = event.touches[0]?.clientY;
+          if (
+            nextY !== undefined &&
+            touchY.current !== undefined &&
+            nextY > touchY.current + 1
+          )
+            follow.current = false;
+          touchY.current = nextY;
+        }}
+        onTouchEnd={() => {
+          touchY.current = undefined;
+        }}
+        onPointerDown={(event) => {
+          setTargetKey(undefined);
+          const bounds = event.currentTarget.getBoundingClientRect();
+          scrollbarPointer.current = bounds.right - event.clientX <= 18;
+        }}
+        onPointerUp={() => {
+          scrollbarPointer.current = false;
+        }}
+        onPointerCancel={() => {
+          scrollbarPointer.current = false;
+        }}
+        onKeyDown={(event) => {
+          setTargetKey(undefined);
+          if (["ArrowUp", "PageUp", "Home"].includes(event.key))
+            follow.current = false;
+        }}
         onClickCapture={(event) => {
           if (!follow.current || !(event.target instanceof Element)) return;
-          const button = event.target.closest('button[aria-expanded="false"]:not([aria-haspopup])');
+          const button = event.target.closest(
+            'button[aria-expanded="false"]:not([aria-haspopup])',
+          );
           const row = button?.closest("[data-index]");
           if (!row || !button) return;
           expanding.current = button;
           requestAnimationFrame(async () => {
-            const transitions = row.getAnimations({ subtree: true }).filter(
-              (animation) => animation instanceof CSSTransition && animation.transitionProperty === "grid-template-rows"
+            const transitions = row
+              .getAnimations({ subtree: true })
+              .filter(
+                (animation) =>
+                  animation instanceof CSSTransition &&
+                  animation.transitionProperty === "grid-template-rows",
+              );
+            await Promise.allSettled(
+              transitions.map((animation) => animation.finished),
             );
-            await Promise.allSettled(transitions.map((animation) => animation.finished));
             requestAnimationFrame(() => {
               if (expanding.current === button) expanding.current = null;
             });
@@ -593,10 +784,26 @@ export function NativeChatTranscriptViewport({
           const el = e.currentTarget;
           const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
           if (atEnd) follow.current = true;
-          else if (el.scrollTop < lastTop.current - 1) follow.current = false;
-          if (hasEarlier && !atEnd && !follow.current && !find.needle && el.scrollTop < 320 && el.scrollTop < lastTop.current && !earlierFailed) {
+          else if (
+            scrollbarPointer.current &&
+            el.scrollTop < lastTop.current - 1
+          )
+            follow.current = false;
+          if (
+            hasEarlier &&
+            !atEnd &&
+            !follow.current &&
+            !find.needle &&
+            el.scrollTop < 320 &&
+            el.scrollTop < lastTop.current &&
+            !earlierFailed
+          ) {
             const row = list.getVirtualItemForOffset(el.scrollTop);
-            if (row) anchor.current = { key: String(row.key), offset: el.scrollTop - row.start };
+            if (row)
+              anchor.current = {
+                key: String(row.key),
+                offset: el.scrollTop - row.start,
+              };
             fetchEarlier();
           }
           lastTop.current = el.scrollTop;
@@ -605,43 +812,66 @@ export function NativeChatTranscriptViewport({
         }}
       >
         <div className="native-chat-transcript-inset overflow-x-clip px-3 pt-10 pb-8 sm:px-4">
-        <NativeChatTranscriptColumn ref={stack}>
-          <div ref={content} className="flex w-full flex-col gap-4">
-          {hasEarlier && <button type="button" className="self-center text-xs text-chat-link hover:underline" onClick={() => {
-            follow.current = false;
-            const key = rows[0]?.key;
-            if (key) anchor.current = {key, offset: 0};
-            fetchEarlier();
-          }}>{msg("Load earlier messages")}</button>}
-          <div
-            ref={listWrap}
-            className="relative flex w-full flex-col"
-            style={{ height: list.getTotalSize() }}
-          >
-            {entries.map(({ i, start }) => (
+          <NativeChatTranscriptColumn ref={stack}>
+            <div ref={content} className="flex w-full flex-col gap-4">
+              {hasEarlier && (
+                <button
+                  type="button"
+                  className="self-center text-xs text-chat-link hover:underline"
+                  onClick={() => {
+                    follow.current = false;
+                    const key = rows[0]?.key;
+                    if (key) anchor.current = { key, offset: 0 };
+                    fetchEarlier();
+                  }}
+                >
+                  {msg("Load earlier messages")}
+                </button>
+              )}
               <div
-                key={rows[i].key}
-                className="flex w-full min-w-0 flex-col [overflow-wrap:anywhere]"
-                data-match={i === selected || undefined}
-                data-index={i}
-                ref={list.measureElement}
-                style={{
-                  paddingTop: chatRowGap(rows[i - 1], rows[i]),
-                  position: "absolute",
-                  top: 0,
-                  transform: "translateY(" + start + "px)",
-                }}
+                ref={listWrap}
+                className="relative flex w-full flex-col"
+                style={{ height: list.getTotalSize() }}
               >
-                {i === gapIndex && <button type="button" className="text-chat-link hover:underline" onClick={fillGap}>{msg("Load more")}</button>}
-                {i === unread && <NativeChatDividerRow label={msg("New")} />}
-                <TranscriptItem index={i} render={renderRow} />
+                {entries.map(({ i, start }) => (
+                  <div
+                    key={rows[i].key}
+                    className="flex w-full min-w-0 flex-col [overflow-wrap:anywhere]"
+                    data-match={i === selected || undefined}
+                    data-index={i}
+                    ref={list.measureElement}
+                    style={{
+                      paddingTop: chatRowGap(rows[i - 1], rows[i]),
+                      position: "absolute",
+                      top: 0,
+                      transform: "translateY(" + start + "px)",
+                    }}
+                  >
+                    {i === gapIndex && (
+                      <button
+                        type="button"
+                        className="text-chat-link hover:underline"
+                        onClick={fillGap}
+                      >
+                        {msg("Load more")}
+                      </button>
+                    )}
+                    {i === unread && (
+                      <NativeChatDividerRow label={msg("New")} />
+                    )}
+                    <TranscriptItem index={i} render={renderRow} />
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          {children}
-          </div>
-          <div ref={spacer} aria-hidden="true" data-native-chat-runway="" style={{ height: runway.current }} />
-        </NativeChatTranscriptColumn>
+              {children}
+            </div>
+            <div
+              ref={spacer}
+              aria-hidden="true"
+              data-native-chat-runway=""
+              style={{ height: runway.current }}
+            />
+          </NativeChatTranscriptColumn>
         </div>
       </div>
       <NativeChatMessageRail
@@ -654,16 +884,34 @@ export function NativeChatTranscriptViewport({
           if (deltaY < 0) follow.current = false;
         }}
       />
-      <NativeChatJumpToLatest visible={away} onJump={() => {
-        expanding.current = null;
-        follow.current = true;
-        setTargetKey(undefined);
-        if (scroll.current) scroll.current.scrollTo({ top: scroll.current.scrollHeight, behavior: "smooth" });
-      }} />
+      <NativeChatJumpToLatest
+        visible={away}
+        onJump={() => {
+          expanding.current = null;
+          follow.current = true;
+          setTargetKey(undefined);
+          if (scroll.current)
+            scroll.current.scrollTo({
+              top: scroll.current.scrollHeight,
+              behavior: "smooth",
+            });
+        }}
+      />
       {(pageFailed || earlierFailed) && (
-        <div role="alert" className="flex shrink-0 items-center justify-center gap-2 py-1 text-xs text-destructive">
+        <div
+          role="alert"
+          className="flex shrink-0 items-center justify-center gap-2 py-1 text-xs text-destructive"
+        >
           {msg("Could not load messages")}
-          <button type="button" className="text-chat-link hover:underline" onClick={() => earlierFailed ? retryHistory.current() : setRetryPage((value) => value + 1)}>
+          <button
+            type="button"
+            className="text-chat-link hover:underline"
+            onClick={() =>
+              earlierFailed
+                ? retryHistory.current()
+                : setRetryPage((value) => value + 1)
+            }
+          >
             {msg("Retry")}
           </button>
         </div>

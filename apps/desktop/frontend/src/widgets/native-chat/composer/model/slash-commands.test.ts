@@ -9,3 +9,9 @@ it("limits commands to the agent and conversation state", () => {
   expect(catalog("codex", true)).not.toContain("/fork");
   expect(catalog("codex", false)).toContain("/btw");
 });
+
+it("describes the assigned models instead of offering a model change in a team", () => {
+  const model = (team: boolean) => chatCommands("codex", true, true, true, false, false, team).find(c => c.cmd === "/model");
+  expect(model(true)?.desc).toBe("Team members");
+  expect(model(false)?.desc).toBe("Choose a model");
+});

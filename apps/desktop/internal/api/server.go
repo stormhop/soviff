@@ -35,6 +35,8 @@ type API struct {
 	settingsMu           sync.Mutex
 	reviewReads          reviewReadCache
 	eventClients         sync.Map
+	eventTransport       eventTransport
+	NativeEvents         bool
 	Store                *Store
 	Harness              *Harness
 	Watcher              *RepoWatchHub
@@ -47,6 +49,7 @@ type API struct {
 	NotifyAuthorization  func() (bool, error)
 	StartSystemDictation func() (bool, error)
 	RestartApp           func() error
+	WindowAction         func(string) error
 	OpenExternalURL      func(string) error
 	indexUndos           sync.Map
 	gitWrites            sync.Map
@@ -59,6 +62,9 @@ type API struct {
 }
 
 type Request struct {
+	TeamID      string `json:"teamId"`
+	TeamVersion int    `json:"teamVersion"`
+
 	ImportIntoCurrent bool                 `json:"importIntoCurrent"`
 	Days              int                  `json:"days"`
 	FileSearch        fileSearchOptions    `json:"fileSearch"`
@@ -158,6 +164,7 @@ func (a *API) watchHub() *RepoWatchHub {
 }
 
 func (a *API) Close() {
+	a.eventTransport.close()
 	a.closeTerminalWS()
 	if a.Watcher != nil {
 		a.Watcher.Close()
@@ -244,12 +251,26 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var result any
 	var err error
 	switch route {
+	case "events/transport":
+		if !a.NativeEvents {
+			err = errors.New("Native event transport unavailable")
+		} else {
+			result, err = a.eventURL(r.Header.Get("Origin"))
+		}
+	case "window/action":
+		if a.WindowAction == nil {
+			err = errors.New("Native window controls unavailable")
+		} else {
+			err = a.WindowAction(req.Action)
+			result = err == nil
+		}
 	case "app/info":
 		result = model.AppInfo{
-			Version:  AppVersion(),
-			OS:       runtime.GOOS,
-			Arch:     runtime.GOARCH,
-			Packaged: runningAsPackagedApp(),
+			Version:     AppVersion(),
+			OS:          runtime.GOOS,
+			Arch:        runtime.GOARCH,
+			Packaged:    runningAsPackagedApp(),
+			CustomFrame: a.WindowAction != nil,
 		}
 	case "app/update/check":
 		result = a.checkAppUpdate(r.Context())
@@ -281,7 +302,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				err = errors.New("macOS Dictation is unavailable or the focused field cannot receive dictation")
 			}
 		}
-	case "orchestration/workers", "orchestration/queue", "orchestration/worker-index", "orchestration/coverage", "orchestration/install", "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open", "orchestration/worker-clear-failed", "orchestration/worker-approve":
+	case "orchestration/team-action", "orchestration/team-stop", "orchestration/workers", "orchestration/queue", "orchestration/worker-index", "orchestration/coverage", "orchestration/install", "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open", "orchestration/worker-clear-failed", "orchestration/worker-approve":
 		result, err = a.Harness.orchestrationUI(route, req)
 	case "integrations/accounts":
 		result, err = a.hostedAccountsRoute(r.Context(), req)
@@ -367,7 +388,11 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if e != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
 			err = errors.New("Invalid terminal link")
 		} else {
-			err = exec.CommandContext(r.Context(), "/usr/bin/open", u.String()).Run()
+			if a.OpenExternalURL != nil {
+				err = a.OpenExternalURL(u.String())
+			} else {
+				err = exec.CommandContext(r.Context(), "/usr/bin/open", u.String()).Run()
+			}
 			result = err == nil
 		}
 	case "terminal/import-theme":
@@ -609,6 +634,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			})
 		case "thread/send":
 			result, err = a.Harness.SendThread(ThreadSendRequest{
+				TeamID: req.TeamID, TeamVersion: req.TeamVersion, WorkspaceID: req.WorkspaceID,
 				Repo:        req.Repo,
 				ID:          req.ID,
 				Provider:    req.Provider,
@@ -712,8 +738,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					env = append(env, "DISABLE_AUTOUPDATER=1")
 				}
 				if len(env) > 0 {
-					args = append(append(env, binary), args...)
-					binary = "/usr/bin/env"
+					binary, args = terminalLoginCommand(binary, args, env)
 				}
 			}
 			if err == nil {

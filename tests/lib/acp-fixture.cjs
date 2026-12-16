@@ -155,6 +155,31 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
         );
       }
     }
+    if (process.env.FIXTURE_TEAMS) {
+      const text = params.prompt.map((block) => block.text || "").join("\n");
+      const dispatch = text.startsWith("You coordinate a Soviff team");
+      if (dispatch) {
+        require("node:assert/strict").equal(model, "large");
+        const tasks = text.includes("Compare both guides.") ? ["Audit CLI", "Audit settings"] : ["Export Markdown"];
+        for (const title of tasks) {
+          require("node:child_process").execFileSync(process.env.SOVIFF_CLI_COMMAND, [
+            "orchestration", "worker-start", "--role", "implementation",
+            "--spec", title, "--task-title", title,
+          ]);
+        }
+      }
+      send({
+        method: "session/update",
+        params: {
+          sessionId: params.sessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: dispatch ? "Delegated export." : "Received team report." },
+          },
+        },
+      });
+      return send({ id, result: { stopReason: "end_turn" } });
+    }
     prompt = id;
     if (params.prompt.some((block) => block.text?.includes("Hit the quota"))) {
       send({

@@ -102,7 +102,7 @@ export function AgentLaunchSubmenu({
   const activeEffort = controls.effort ?? "";
   const activeTier = selectedTier ?? controls.defaultTier;
 
-  const { models, pending, older, hidden } = usePickerModels(
+  const { models, pending, saved, older, hidden } = usePickerModels(
     agent, catalog, activeModel, open, isFetching, refetch,
   );
   const terms = modelSearchTerms(search);
@@ -145,6 +145,7 @@ export function AgentLaunchSubmenu({
         />
       </div>
       <div className="max-h-[min(200px,42vh)] overflow-y-auto scrollbar-sleek p-1">
+        {saved && <div className="px-2.5 py-2 text-xs text-muted-foreground">{msg("Saved models")}</div>}
         {pending && !visibleModels.length && (
           <div className="px-2.5 py-2 text-xs text-muted-foreground">
             {msg("Loading models…")}
@@ -154,16 +155,19 @@ export function AgentLaunchSubmenu({
           <div className="px-2.5 py-2 text-xs text-muted-foreground">
             {terms.length
               ? msg("No models match your search.")
-              : msg("Default model")}
+              : agent.kind === "codex"
+                ? msg(catalog?.signInRequired ? "Sign in to Codex to load models." : "No models are available for this provider.")
+                : msg("Default model")}
           </div>
         )}
         {visibleModels.map((id) => {
           const opt = catalog?.modelOptions?.[id];
-          const current = id === activeModel;
+          const current = !saved && id === activeModel;
           return (
             <button
               key={id}
               type="button"
+              disabled={saved}
               onClick={() => {
                 setSelectedModel(id);
                 onPick?.({ ...buildOptions(), model: id, effort: undefined });
@@ -196,7 +200,7 @@ export function AgentLaunchSubmenu({
           </button>
         )}
       </div>
-      {!pending && (
+      {!pending && !saved && (
         <ModelSettings
           efforts={controls.efforts}
           effort={activeEffort}

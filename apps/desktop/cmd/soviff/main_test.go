@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -60,8 +61,11 @@ func TestCommandsOnRuntimeSocket(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer rt.Close()
-	st, e := os.Stat(rt.Path)
-	if e != nil || st.Mode().Perm() != 0600 {
+	if runtime.GOOS == "windows" {
+		if !strings.HasPrefix(rt.Path, `\\.\pipe\soviff-`) {
+			t.Fatal(rt.Path)
+		}
+	} else if st, e := os.Stat(rt.Path); e != nil || st.Mode().Perm() != 0600 {
 		t.Fatal(st, e)
 	}
 	token := func(id string) string { return strings.TrimPrefix(rt.Environment(id)[2], "SOVIFF_CALLER_TOKEN=") }

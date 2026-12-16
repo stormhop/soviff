@@ -194,7 +194,7 @@ func validateTaskWorktreeContext(ctx context.Context, repo, path, branch, base s
 		return fmt.Errorf("Task worktree is unavailable: %w", err)
 	}
 	canonicalPath, err := filepath.Abs(path)
-	if err != nil || filepath.Clean(canonicalPath) != filepath.Clean(resolved) {
+	if err != nil || !sameDirectory(canonicalPath, resolved) {
 		return errors.New("Task worktree path changed; refusing to run the agent")
 	}
 	root, err := gitWithContext(ctx, 2*time.Minute, resolved, "rev-parse", "--show-toplevel")
@@ -212,7 +212,7 @@ func validateTaskWorktreeContext(ctx context.Context, repo, path, branch, base s
 	}
 	originalCommon = resolveGitPath(repo, strings.TrimSpace(originalCommon))
 	worktreeCommon = resolveGitPath(resolved, strings.TrimSpace(worktreeCommon))
-	if filepath.Clean(originalCommon) != filepath.Clean(worktreeCommon) {
+	if !sameDirectory(originalCommon, worktreeCommon) {
 		return errors.New("Task worktree belongs to a different Git repository")
 	}
 	currentBranch, err := gitWithContext(ctx, 2*time.Minute, resolved, "symbolic-ref", "--quiet", "--short", "HEAD")

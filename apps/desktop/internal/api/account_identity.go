@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -36,7 +37,7 @@ func (h *Harness) antigravityIdentity(ctx context.Context, p Provider, overrides
 	if forceFile == "" {
 		forceFile = os.Getenv("AGY_CLI_FORCE_FILE_TOKEN_STORAGE")
 	}
-	if len(overrides) == 0 && !strings.EqualFold(forceFile, "true") && forceFile != "1" {
+	if runtime.GOOS == "darwin" && len(overrides) == 0 && !strings.EqualFold(forceFile, "true") && forceFile != "1" {
 		keychainCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
 		args := []string{"find-generic-password", "-s", "gemini", "-a", "antigravity"}
@@ -72,7 +73,7 @@ func (h *Harness) antigravityIdentity(ctx context.Context, p Provider, overrides
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 64<<10 {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 64<<10 || runtime.GOOS == "windows" && !privateCredential(file.Name(), info) {
 		return nil
 	}
 	data, err := io.ReadAll(io.LimitReader(file, (64<<10)+1))

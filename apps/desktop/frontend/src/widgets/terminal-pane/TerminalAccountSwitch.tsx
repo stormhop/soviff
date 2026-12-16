@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../shared/api/client";
 import { msg } from "../../shared/i18n/use-translate";
 import { Button } from "../../shared/ui/button";
+import { osPlatform } from "../../app/platform";
 import { getPane } from "./pane";
 
 type Move = {
@@ -37,9 +38,11 @@ export function idleAgentScreen(provider: string, lines: string[]) {
 export function TerminalAccountSwitch({
   id,
   workspaceId,
+  onRestart,
 }: {
   id: string;
   workspaceId: string;
+  onRestart: () => void;
 }) {
   const [move, setMove] = useState<Move>();
   const [error, setError] = useState("");
@@ -99,6 +102,7 @@ export function TerminalAccountSwitch({
         accountId: move.account,
       });
       setMove(undefined);
+      if (osPlatform === "win") onRestart();
     } catch (e) {
       setError((e as Error).message);
     } finally {

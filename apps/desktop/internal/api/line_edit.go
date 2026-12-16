@@ -83,7 +83,7 @@ func captureRange(req Request) (*editableRange, error) {
 	if req.Start < 1 || req.End < req.Start || req.End-req.Start >= editLineLimit {
 		return nil, errors.New("Select between 1 and 200 lines in one diff hunk")
 	}
-	if !filepath.IsLocal(req.Path) || filepath.Clean(req.Path) != req.Path {
+	if !cleanRelativePath(req.Path) {
 		return nil, errors.New("Choose a file in this checkout")
 	}
 	if _, err := agentPath(req.Repo, req.Path); err != nil {

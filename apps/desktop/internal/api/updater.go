@@ -21,6 +21,7 @@ import (
 	"github.com/Masterminds/semver/v3"
 	"github.com/minio/selfupdate"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/pty"
 )
 
 var appVersion = "dev"
@@ -120,6 +121,9 @@ func platformKey() string {
 	arch := goruntime.GOARCH
 	if goos == "darwin" {
 		return "darwin-universal"
+	}
+	if goos == "windows" {
+		return "windows-" + arch + "-bundle"
 	}
 	return fmt.Sprintf("%s-%s", goos, arch)
 }
@@ -335,6 +339,9 @@ func downloadAndApply(ctx context.Context, info *model.UpdateInfo) error {
 	if err := verifyUpdateSignature(ctx, tmpPath, info.SignatureURL, updatePublicKey); err != nil {
 		return err
 	}
+	if goruntime.GOOS == "windows" {
+		return applyWindowsPair(ctx, tmpPath, info.Version)
+	}
 	if isBundleArchive(info.AssetName) {
 		bundle := runningAppBundle()
 		if bundle == "" {
@@ -443,6 +450,26 @@ func (a *API) applyAppUpdate(ctx context.Context, info model.UpdateInfo) string 
 	if requested := strings.TrimSpace(strings.TrimPrefix(info.Version, "v")); requested != "" {
 		if requested != trusted.Version && !semverIsNewer(trusted.Version, requested) {
 			return friendlyUpdateError(errUpdateVersionRollback, "install the update")
+		}
+	}
+	if goruntime.GOOS == "windows" && a.Store != nil {
+		active, err := pty.DaemonRunning(applyCtx, a.Store.Dir)
+		if err != nil {
+			return "Cannot check terminal sessions before applying the update."
+		}
+		if active {
+			var sessions []pty.Info
+			if err := a.terminals.Call(applyCtx, a.Store.Dir, "list", pty.Request{}, &sessions); err != nil {
+				return "Cannot check terminal sessions before applying the update."
+			}
+			for _, session := range sessions {
+				if !session.Exited {
+					return "Close active terminals before applying the Windows update."
+				}
+			}
+			if err := a.terminals.Call(applyCtx, a.Store.Dir, "shutdown-if-idle", pty.Request{}, nil); err != nil {
+				return "Could not stop the terminal service for the update."
+			}
 		}
 	}
 	if err := downloadAndApply(applyCtx, trusted); err != nil {

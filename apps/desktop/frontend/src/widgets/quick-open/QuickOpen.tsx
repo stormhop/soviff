@@ -1,3 +1,4 @@
+import { isAbsoluteFilePath } from "../../shared/lib/local-path";
 import { msg } from "../../shared/i18n/use-translate";
 import { useEffect, useRef, useState } from "react";
 import { useRouterStore } from "../../shared/router/hash-router";
@@ -107,7 +108,7 @@ export function QuickOpen({
   const paths = found ? [...found.matches, ...found.ignored] : query ? [] :
     [...new Set([
       ...(tabs ?? []).filter(tab =>
-        tab.contentType === "editor" && !tab.location?.linkedFile && !tab.entityId.startsWith("/"),
+        tab.contentType === "editor" && !tab.location?.linkedFile && !isAbsoluteFilePath(tab.entityId),
       ).map(tab => tab.entityId),
       ...(visibleFiles ?? []).filter(file => !file.directory && !file.ignored).slice(0, 100).map(file => file.path),
     ])].slice(0, 100);

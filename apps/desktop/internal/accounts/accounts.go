@@ -3,6 +3,7 @@ package accounts
 import (
 	"errors"
 	"github.com/google/uuid"
+	"github.com/stormhop/soviff/apps/desktop/internal/dirlink"
 	"os"
 	"path/filepath"
 	"slices"
@@ -129,7 +130,7 @@ func ConfigureHistory(root, id string, share bool) error {
 	} else if !os.IsNotExist(e) {
 		return e
 	}
-	if err = os.Symlink(shared, history); err != nil && moved {
+	if err = dirlink.Create(shared, history); err != nil && moved {
 		if restore := os.Rename(private, history); restore != nil {
 			return errors.Join(err, restore)
 		}

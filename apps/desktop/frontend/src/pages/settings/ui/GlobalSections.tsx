@@ -1,3 +1,4 @@
+import { osPlatform } from "../../../app/platform";
 import { settingLabels, statusSegments } from "./setting-defaults";
 import {
   ThemeChoices,
@@ -29,6 +30,8 @@ import { Shortcuts } from "./Shortcuts";
 import { NotificationPreferences } from "./NotificationPreferences";
 import { DeveloperPermissionsPane } from "./DeveloperPermissionsPane";
 import { AppUpdatesSection } from "./AppUpdatesSection";
+import { TeamsSettings } from "./TeamsSettings";
+import { useRouterStore } from "../../../shared/router/hash-router";
 
 const OrchestrationCoverage = lazy(() =>
   import("./OrchestrationCoverage").then((m) => ({
@@ -206,7 +209,15 @@ export function GlobalSections({
             {row("confirmClosePinnedTab", { detail: "" })}
             {row("askBeforeClosingRunningTerminals", { detail: "" })}
           </SettingsGroup>
-          <SettingsGroup title={msg("On this Mac")}>
+          <SettingsGroup title={msg(osPlatform === "win" ? "On this PC" : "On this Mac")}>
+            {osPlatform === "win" && (
+              <SettingRow
+                name="Use system title bar"
+                detail={msg("Takes effect after restarting Soviff.")}
+                value={s.frameMode === "system"}
+                onSave={(value) => update({ frameMode: value === "true" ? "system" : "csd" })}
+              />
+            )}
             {row("keepComputerAwake", {
               options: [
                 ["on", "On"],
@@ -214,6 +225,7 @@ export function GlobalSections({
                 ["off", "Off"],
               ],
             })}
+            {registerCLI.error && <p role="alert">{registerCLI.error.message}</p>}
             <SettingRow
               name="Soviff CLI"
               detail={
@@ -555,7 +567,7 @@ export function GlobalSections({
               interaction: (
                 <>
                   <SettingsGroup title={msg("Interaction")}>
-                    {row("terminalOptionAlt")}
+                    {osPlatform !== "win" && row("terminalOptionAlt")}
                     {row("terminalCopySelect")}
                     {row("terminalRightPaste")}
                     {row("terminalFocusMouse")}
@@ -602,44 +614,69 @@ export function GlobalSections({
       );
     case "orchestration":
       return (
-        <Suspense fallback={null}>
-          <OrchestrationCoverage>
-            <SettingsGroup title={msg("Agent orchestration")}>
-              {row("orchestrationEnabled", {
-                detail: msg(
-                  "Allow coordinator chats to start and manage worker chats.",
-                ),
-              })}
-              {row("maximumParallelWorkers", {
-                number: { min: 1, max: 64 },
-                detail: msg(
-                  "Limit the number of workers running at the same time.",
-                ),
-              })}
-              {row("nestedWorkerMaxDepth", {
-                number: { min: 1, max: 64 },
-                detail: msg(
-                  "A depth of 1 lets only the coordinator start workers.",
-                ),
-              })}
-              {row("orchestrationAutoCloseWorkers", {
-                detail: msg(
-                  "Close a finished worker chat after two idle minutes unless you choose Keep open.",
-                ),
-              })}
-              {row("workersInheritPermissions", {
-                detail: msg(
-                  "New workers use the permissions mode of their coordinator.",
-                ),
-              })}
-              {row("coordinatorApprovals", {
-                detail: msg(
-                  "Allow a coordinator to answer a worker’s tool permission prompt. User questions still need a user reply.",
-                ),
-              })}
-            </SettingsGroup>
-          </OrchestrationCoverage>
-        </Suspense>
+        <div className="space-y-4">
+          <div className="team-settings-tabs" role="tablist" aria-label={msg("Orchestration settings")}>
+            {["General", "Teams"].map((item) => {
+              const selected = (target === "teams") === (item === "Teams");
+              return (
+                <Button
+                  key={item}
+                  size="sm"
+                  variant={selected ? "secondary" : "ghost"}
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => useRouterStore.getState().navigate({
+                    screen: "settings",
+                    settingsSection: "orchestration",
+                    target: item === "Teams" ? "teams" : undefined,
+                  })}
+                >
+                  {msg(item)}
+                </Button>
+              );
+            })}
+          </div>
+          {target === "teams" ? <TeamsSettings /> : (
+            <Suspense fallback={null}>
+              <OrchestrationCoverage>
+                <SettingsGroup title={msg("Agent orchestration")}>
+                  {row("orchestrationEnabled", {
+                    detail: msg(
+                      "Allow coordinator chats to start and manage worker chats.",
+                    ),
+                  })}
+                  {row("maximumParallelWorkers", {
+                    number: { min: 1, max: 64 },
+                    detail: msg(
+                      "Limit the number of workers running at the same time.",
+                    ),
+                  })}
+                  {row("nestedWorkerMaxDepth", {
+                    number: { min: 1, max: 64 },
+                    detail: msg(
+                      "A depth of 1 lets only the coordinator start workers.",
+                    ),
+                  })}
+                  {row("orchestrationAutoCloseWorkers", {
+                    detail: msg(
+                      "Close a finished worker chat after two idle minutes unless you choose Keep open.",
+                    ),
+                  })}
+                  {row("workersInheritPermissions", {
+                    detail: msg(
+                      "New workers use the permissions mode of their coordinator.",
+                    ),
+                  })}
+                  {row("coordinatorApprovals", {
+                    detail: msg(
+                      "Allow a coordinator to answer a worker’s tool permission prompt. User questions still need a user reply.",
+                    ),
+                  })}
+                </SettingsGroup>
+              </OrchestrationCoverage>
+            </Suspense>
+          )}
+        </div>
       );
     case "onboarding":
       return (

@@ -9,11 +9,15 @@ import { MarkdownContent } from "./MarkdownContent";
 import type { MarkdownPart } from "./lib/chat-markdown";
 import { formatDurationMs } from "./lib/activity-summary";
 
-export const StreamText = memo(function StreamText({ id, prefix }: { id: string; prefix?: MarkdownPart[] }) {
+export function teamReportText(text: string, worker?: boolean) {
+  return worker ? text.replace(/\s*\nSOVIFF_RESULT dispatch_[A-Z2-7]+ (?:succeeded|failed|approved|changes_requested)\s*$/, "") : text;
+}
+
+export const StreamText = memo(function StreamText({ id, prefix, worker }: { id: string; prefix?: MarkdownPart[]; worker?: boolean }) {
   const payload = useThreadsStore((s) => s.itemsById[id]?.payload) as (ReasoningPayload & MessagePayload) | undefined;
   const streaming = useThreadsStore((s) => s.itemsById[id]?.status === "in_progress");
   const text = payload?.text || payload?.summary || "";
-  const displayed = useSmoothStream(text, streaming);
+  const displayed = useSmoothStream(teamReportText(text, worker), streaming);
   return <MarkdownContent text={displayed} itemId={id} prefix={prefix} streaming={streaming} memorySources={payload?.memorySources} />;
 });
 

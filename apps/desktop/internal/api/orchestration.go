@@ -47,6 +47,8 @@ func (h *Harness) StartRuntime() error {
 }
 func (h *Harness) orchestrationHost() orchestration.Host {
 	return orchestration.Host{
+		Team: h.db.TeamInfo, Preflight: h.teamPreflight, Fingerprint: h.teamFingerprint,
+		Busy: func(thread string) bool { h.mu.Lock(); defer h.mu.Unlock(); return h.active[thread] != nil },
 		Liveness: func(thread string) string {
 			if s, ok := h.pool.Get(thread).(interface{ ProcessLiveness() string }); ok {
 				return s.ProcessLiveness()
@@ -200,7 +202,14 @@ func (h *Harness) createWorker(ctx context.Context, caller string, f orchestrati
 		}
 		ws = result.(model.Workspace).ID
 	}
-	thread, e := h.CreateThread(ThreadCreateRequest{WorkspaceID: ws, Provider: provider.ID, Title: f["name"], Model: f["model"], Settings: settings})
+	role, owner := "", ""
+	if parent.Thread.Team != nil {
+		role, owner = f["role"], caller
+		if role == "review" || parent.Thread.Team.ReadOnly {
+			settings.Mode = "ask"
+		}
+	}
+	thread, e := h.createAssignedThread(ThreadCreateRequest{WorkspaceID: ws, Provider: provider.ID, Title: f["name"], Model: f["model"], Settings: settings}, nil, parent.Thread.Team, role, owner)
 	return thread.ID, ws, e
 }
 func (h *Harness) cliWorktree(ctx context.Context, caller, cmd string, f orchestration.Flags) (any, error) {
@@ -273,6 +282,25 @@ func (h *Harness) cliWorktree(ctx context.Context, caller, cmd string, f orchest
 	case "current", "show":
 		return selected, nil
 	case "create":
+		if f["agent"] != "" || f["prompt"] != "" {
+			if caller != "" {
+				team, _, _, err := h.db.TeamInfo(caller)
+				if err != nil {
+					return nil, err
+				}
+				if team != nil {
+					return nil, orchestration.Fail("team_worker_managed", "Use the assigned team worker")
+				}
+			} else {
+				locked, err := h.db.TeamControlsWorkspace(current.ID, selected.ID)
+				if err != nil {
+					return nil, err
+				}
+				if locked {
+					return nil, orchestration.Fail("invalid_caller", "Start agent workspaces from an active chat while a team is running")
+				}
+			}
+		}
 		p, e := h.db.Project(selected.ProjectID)
 		if e != nil {
 			return nil, e
@@ -326,6 +354,31 @@ func (h *Harness) cliWorktree(ctx context.Context, caller, cmd string, f orchest
 }
 func (h *Harness) orchestrationUI(route string, req Request) (any, error) {
 	switch route {
+	case "orchestration/team-action", "orchestration/team-stop":
+		if req.ThreadID == "" {
+			return nil, errors.New("Coordinator chat is required")
+		}
+		team, role, _, err := h.db.TeamInfo(req.ThreadID)
+		if err != nil || team == nil || role != "coordinator" {
+			return nil, errors.New("Team coordinator chat is required")
+		}
+		if route == "orchestration/team-stop" {
+			err = h.orchestration.StopTeam(h.ctx, req.ThreadID)
+			if err == nil {
+				h.mu.Lock()
+				if cancel := h.active[req.ThreadID]; cancel != nil {
+					cancel()
+				}
+				h.mu.Unlock()
+			}
+		} else {
+			if !h.currentAppSettings().OrchestrationEnabled {
+				return nil, errors.New("Enable agent orchestration in Settings")
+			}
+			err = h.orchestration.TeamAction(h.ctx, req.ThreadID, req.ID, req.Action)
+		}
+		h.db.TerminalEvent("orchestration.updated", map[string]string{})
+		return err == nil, err
 	case "orchestration/worker-index":
 		return h.orchestration.Workers("")
 	case "orchestration/workers":
@@ -348,6 +401,14 @@ func (h *Harness) orchestrationUI(route string, req Request) (any, error) {
 				row["threadStatus"] = snap.Thread.Status
 				row["updatedAt"] = snap.Thread.UpdatedAt
 				row["model"] = snap.Thread.Model
+				if snap.Thread.Team != nil {
+					row["effort"] = snap.Thread.Settings.Effort
+					row["confirmedModel"] = h.db.ConfirmedModel(threadID)
+					if w, e := h.db.Workspace(snap.Thread.WorkspaceID); e == nil {
+						row["branch"] = w.Branch
+						row["workspaceName"] = w.DisplayName
+					}
+				}
 				if total := snap.Thread.Usage.InputTokens + snap.Thread.Usage.OutputTokens; total > 0 {
 					row["totalTokens"] = total
 				}

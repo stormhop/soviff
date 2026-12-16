@@ -1,6 +1,6 @@
 import { msg } from "../../../shared/i18n/use-translate";
 import { useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, SlidersHorizontal, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, RefreshCw, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Command,
@@ -24,6 +24,7 @@ export function SessionOptions({
   provider,
   model,
   modelCatalog,
+  needsModel,
   loadingModels,
   onRefreshModels,
   supportedEfforts,
@@ -43,6 +44,7 @@ export function SessionOptions({
   | "provider"
   | "model"
   | "modelCatalog"
+  | "needsModel"
   | "loadingModels"
   | "onRefreshModels"
   | "supportedEfforts"
@@ -66,13 +68,22 @@ export function SessionOptions({
   const [searchHeight, setSearchHeight] = useState<number>();
   const inputRef = useRef<HTMLInputElement>(null);
   const focus = useNativeChatPickerFocusReturn(focusComposer);
-  const { models, pending, older, hidden } = usePickerModels(
+  const { models, pending, saved, older, hidden } = usePickerModels(
     provider, modelCatalog, model, open, loadingModels, onRefreshModels,
   );
   const terms = modelSearchTerms(search);
-  const currentLabel = modelCatalog?.modelOptions?.[model]?.displayName || model ||
-    (pending ? msg("Loading…") : msg("Select model"));
+  const codex = provider?.kind === "codex";
   const needsSetup = provider && (!provider.ready || modelCatalog?.signInRequired);
+  const showSelection = !codex || !(needsModel || saved || needsSetup);
+  const currentLabel = (showSelection && (modelCatalog?.modelOptions?.[model]?.displayName || model)) ||
+    (pending ? msg("Loading…") : msg("Select model"));
+  let catalogNotice = "";
+  if (codex && !pending) {
+    if (saved) catalogNotice = msg("Saved models");
+    else if (modelCatalog?.signInRequired) catalogNotice = msg("Sign in to Codex to load models.");
+    else if (provider.ready && !models.length) catalogNotice = msg("No models are available for this provider.");
+    else if (needsModel && model) catalogNotice = msg("{{model}} is unavailable. Select another model.", { model });
+  }
   const showOlder = !terms.length && older.size > 0;
   const olderExpanded = expanded ?? older.has(model);
   const visibleModels = terms.length
@@ -105,7 +116,7 @@ export function SessionOptions({
 
   function renderModel(id: string) {
     const option = modelCatalog?.modelOptions?.[id];
-    const current = id === model;
+    const current = showSelection && id === model;
     const name = option?.displayName || id;
     return (
       <CommandItem
@@ -114,6 +125,7 @@ export function SessionOptions({
         className="session-model-row"
         data-older-model={older.has(id) || undefined}
         aria-label={name}
+        disabled={saved}
         aria-current={current || undefined}
         aria-description={option?.description}
         onSelect={() => {
@@ -125,7 +137,7 @@ export function SessionOptions({
         <Hint label={option?.description || name}>
           <span className="min-w-0 flex-1 truncate">{name}</span>
         </Hint>
-        {id === modelCatalog?.defaultModel && (
+        {!saved && id === modelCatalog?.defaultModel && (
           <span className="shrink-0 text-2xs text-muted-foreground">{msg("Default")}</span>
         )}
         {current && <Check className="size-3.5 text-primary" strokeWidth={2} />}
@@ -153,7 +165,7 @@ export function SessionOptions({
         >
           <span data-composer-label className="flex min-w-0 items-center gap-1">
             <span className="truncate text-chat-foreground">{currentLabel}</span>
-            {optionLabel && <span>{optionLabel}</span>}
+            {showSelection && optionLabel && <span>{optionLabel}</span>}
             <ChevronDown className="size-3" />
           </span>
           <SlidersHorizontal data-composer-compact-icon className="hidden size-3.5" />
@@ -174,7 +186,7 @@ export function SessionOptions({
           className="h-auto min-h-0 rounded-none"
           label={msg("Search models")}
           shouldFilter={false}
-          value={pending ? "" : highlighted || model}
+          value={pending || saved ? "" : highlighted || (showSelection ? model : "")}
           onValueChange={setHighlighted}
         >
           <CommandInput
@@ -201,6 +213,23 @@ export function SessionOptions({
                     <X />
                   </Button>
                 )}
+                {codex && provider.ready && (
+                  <Hint label={msg("Refresh models")}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={msg("Refresh models")}
+                      disabled={loadingModels}
+                      onClick={() => {
+                        onRefreshModels();
+                        inputRef.current?.focus();
+                      }}
+                    >
+                      <RefreshCw className={loadingModels ? "size-3 motion-safe:animate-spin" : "size-3"} />
+                    </Button>
+                  </Hint>
+                )}
                 {provider && (
                   <span className="session-model-provider">
                     <span aria-hidden="true"><AgentIcon agent={agentKind(provider)} /></span>
@@ -210,6 +239,11 @@ export function SessionOptions({
               </>
             }
           />
+          {catalogNotice && (
+            <p role="status" className="shrink-0 wrap-anywhere px-3 pt-2 text-xs text-muted-foreground">
+              {catalogNotice}
+            </p>
+          )}
           <CommandList
             ref={listRef}
             aria-busy={loadingModels}
@@ -243,10 +277,10 @@ export function SessionOptions({
               {pending && (
                 <CommandItem disabled>{msg("Loading models…")}</CommandItem>
               )}
-              {!terms.length && provider && !needsSetup && !models.length && !loadingModels && (
+              {!codex && !terms.length && provider && !needsSetup && !models.length && !loadingModels && (
                 <CommandItem value="Default model" onSelect={() => onSelectModel("")}>{msg("Default model")}</CommandItem>
               )}
-              {!pending && !terms.length && needsSetup && !modelCatalog?.models?.length && (
+              {!pending && !terms.length && needsSetup && !catalogNotice && !modelCatalog?.models?.length && (
                 <CommandItem
                   value={"Configure " + provider.name}
                   onSelect={() => {
@@ -259,7 +293,7 @@ export function SessionOptions({
             </CommandGroup>
           </CommandList>
         </Command>
-        {!pending && (
+        {!pending && showSelection && (
           <ModelSettings
             efforts={supportedEfforts}
             effort={effort}

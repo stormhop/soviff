@@ -98,6 +98,13 @@ func TestClassifyErrorUsageLimits(t *testing.T) {
 			wantKind:  "modelUnavailable",
 			wantReset: false,
 		},
+		{
+			name:      "model unsupported for account",
+			err:       "The 'gpt-6.2-astra' model is not supported when using Codex with a ChatGPT account.",
+			wantCode:  "model_unavailable",
+			wantKind:  "modelUnavailable",
+			wantReset: false,
+		},
 	}
 
 	for _, tc := range tests {

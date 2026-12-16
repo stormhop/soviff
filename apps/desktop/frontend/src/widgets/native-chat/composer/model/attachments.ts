@@ -1,3 +1,4 @@
+import { isAbsoluteFilePath } from "../../../../shared/lib/local-path";
 import { create } from "zustand";
 import type { Attachment } from "../../../../entities/session/model/types";
 import { api } from "../../../../shared/api/client";
@@ -48,7 +49,7 @@ export function uniqueAttachment(value: Attachment, existing: Attachment[]) {
 export function isStoredFileAttachment(attachment: { kind: string; path?: string }) {
   return (
     (attachment.kind === "file" || attachment.kind === "folder") &&
-    Boolean(attachment.path?.startsWith("/"))
+    Boolean(isAbsoluteFilePath(attachment.path))
   );
 }
 

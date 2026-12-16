@@ -146,6 +146,10 @@ type Usage struct {
 }
 
 type Thread struct {
+	Team         *Team  `json:"team,omitempty"`
+	TeamRole     string `json:"teamRole,omitempty"`
+	TeamParentID string `json:"teamParentId,omitempty"`
+
 	LastTurnEndedAt           string         `json:"lastTurnEndedAt,omitempty"`
 	WorkspacePath             string         `json:"workspacePath,omitempty"`
 	WorkspaceID               string         `json:"workspaceId,omitempty"`
@@ -335,6 +339,7 @@ type MemorySource struct {
 }
 
 type MessagePayload struct {
+	TeamResult    bool           `json:"teamResult,omitempty"`
 	Phase         string         `json:"phase,omitempty"`
 	MemorySources []MemorySource `json:"memorySources,omitempty"`
 	Attachments   []Attachment   `json:"attachments,omitempty"`
@@ -531,6 +536,10 @@ type ThreadCreateRequest struct {
 }
 
 type ThreadSendRequest struct {
+	WorkspaceID string `json:"workspaceId,omitempty"`
+	TeamID      string `json:"teamId,omitempty"`
+	TeamVersion int    `json:"teamVersion,omitempty"`
+
 	Repo        string       `json:"repo"`
 	ID          string       `json:"id,omitempty"`
 	Provider    string       `json:"provider,omitempty"`

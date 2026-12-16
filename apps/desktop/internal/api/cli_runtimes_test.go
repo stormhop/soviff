@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -16,15 +17,42 @@ func writeCLI(t *testing.T, path string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)
 	}
+	if runtime.GOOS == "windows" && filepath.Ext(path) == "" {
+		path += ".exe"
+	}
 	if err := os.WriteFile(path, []byte("#!/bin/sh\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestAgentExecutableFollowsManagedRuntimeOrder(t *testing.T) {
-	if !cliruntime.Supported("codex") {
-		t.Skip("Managed runtimes are supported on macOS")
+func testExecutable(path string) string {
+	if runtime.GOOS == "windows" && filepath.Ext(path) == "" {
+		return path + ".exe"
 	}
+	return path
+}
+
+func testPathList(paths ...string) string {
+	return strings.Join(paths, string(os.PathListSeparator))
+}
+
+func writeRuntimePointer(t *testing.T, root, generation string) {
+	t.Helper()
+	if err := os.MkdirAll(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		if err := os.WriteFile(filepath.Join(root, "current.txt"), []byte(generation), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if err := os.Symlink(generation, filepath.Join(root, "current")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAgentExecutableFollowsManagedRuntimeOrder(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	writeCLI(t, filepath.Join(home, "Library", "Application Support", "OtherApp", "agent-runtimes", "codex", "0.174.0", "bin", "codex"))
@@ -46,8 +74,9 @@ func TestAgentExecutableFollowsManagedRuntimeOrder(t *testing.T) {
 	}
 
 	writeCLI(t, filepath.Join(external, "codex"))
-	t.Setenv("PATH", external+":/usr/bin:/bin")
-	if path, err := h.agentExecutable(codex); err != nil || path != filepath.Join(external, "codex") {
+	pathName := testExecutable(filepath.Join(external, "codex"))
+	t.Setenv("PATH", testPathList(external, os.Getenv("PATH")))
+	if path, err := h.agentExecutable(codex); err != nil || path != pathName {
 		t.Fatalf("external codex = %q, %v", path, err)
 	}
 	if !h.externalCLI("codex") {
@@ -56,21 +85,22 @@ func TestAgentExecutableFollowsManagedRuntimeOrder(t *testing.T) {
 
 	root := filepath.Join(state, "agent-runtimes", "codex")
 	managed := filepath.Join(root, "0.175.0--test", "bin", "codex")
-	writeCLI(t, managed)
-	if err := os.Symlink("0.175.0--test", filepath.Join(root, "current")); err != nil {
-		t.Fatal(err)
+	if runtime.GOOS == "windows" {
+		managed += ".exe"
 	}
+	writeCLI(t, managed)
+	writeRuntimePointer(t, root, "0.175.0--test")
 	if path, err := h.agentExecutable(codex); err != nil || path != managed {
 		t.Fatalf("managed codex = %q, %v", path, err)
 	}
 
-	custom := filepath.Join(t.TempDir(), "my-codex")
+	custom := testExecutable(filepath.Join(t.TempDir(), "my-codex"))
 	writeCLI(t, custom)
 	if path, err := h.agentExecutable(Provider{ID: "codex", Kind: "codex", Binary: custom}); err != nil || path != custom {
 		t.Fatalf("custom codex = %q, %v", path, err)
 	}
 
-	t.Setenv("PATH", filepath.Dir(managed)+":/usr/bin:/bin")
+	t.Setenv("PATH", testPathList(filepath.Dir(managed), os.Getenv("PATH")))
 	if h.externalCLI("codex") {
 		t.Fatal("Soviff's own copy is reported as external")
 	}
@@ -83,13 +113,42 @@ func TestManagedPathEnvironmentAppendsAfterUserPath(t *testing.T) {
 	if env := managedPathEnvironment("/usr/bin", nil); env != nil {
 		t.Fatalf("env without managed runtimes = %v", env)
 	}
-	got := managedPathEnvironment("/opt/homebrew/bin:/usr/bin:/managed/codex", []string{"/managed/claude", "/managed/codex"})
+	got := managedPathEnvironment(testPathList("/opt/homebrew/bin", "/usr/bin", "/managed/codex"), []string{"/managed/claude", "/managed/codex"})
 	want := []string{
-		"PATH=/opt/homebrew/bin:/usr/bin:/managed/codex:/managed/claude",
-		"SOVIFF_MANAGED_AGENT_PATH=/managed/claude:/managed/codex",
+		"PATH=" + testPathList("/opt/homebrew/bin", "/usr/bin", "/managed/codex", "/managed/claude"),
+		"SOVIFF_MANAGED_AGENT_PATH=" + testPathList("/managed/claude", "/managed/codex"),
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("env = %v", got)
+	}
+}
+
+func TestWindowsEnvironmentReplacesKeysWithoutCaseDuplicates(t *testing.T) {
+	base := []string{"Path=C:\\Windows\\System32", "USERPROFILE=C:\\Users\\Test", "TEMP=C:\\Temp"}
+	overrides := []string{`path=C:\Duplicate`, `PATH=C:\Soviff;C:\Windows\System32`, "NO_COLOR=1"}
+	got := windowsEnvironment(base, overrides)
+	want := []string{"USERPROFILE=C:\\Users\\Test", "TEMP=C:\\Temp", "PATH=C:\\Soviff;C:\\Windows\\System32", "NO_COLOR=1"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("environment = %q, want %q", got, want)
+	}
+}
+
+func TestTerminalLoginCommandPreservesNativeExecutableAndArguments(t *testing.T) {
+	binary := filepath.Join("C:\\Users\\Test User", "AppData", "Local", "Programs", "agy.exe")
+	args := []string{"acp", "--login", "one value", "&"}
+	overrides := []string{"GEMINI_HOME=C:\\Users\\Test User\\Gemini", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true"}
+	command, commandArgs := terminalLoginCommand(binary, args, overrides)
+	if runtime.GOOS != "windows" {
+		if command != "/usr/bin/env" || !slices.Equal(commandArgs, append(append(overrides, binary), args...)) {
+			t.Fatalf("terminal login = %q %q", command, commandArgs)
+		}
+		return
+	}
+	if command != "powershell.exe" || len(commandArgs) != 5 || commandArgs[3] != "-Command" {
+		t.Fatalf("terminal login command = %q %q", command, commandArgs)
+	}
+	if strings.Contains(commandArgs[4], binary) || strings.Contains(commandArgs[4], "one value") {
+		t.Fatal("terminal login values were interpolated into PowerShell source")
 	}
 }
 
@@ -133,12 +192,9 @@ func TestCodingAgentsCatalogAndUpdateFields(t *testing.T) {
 }
 
 func TestCLIAgentsIncludesExternalAntigravityAndSkipsManaged(t *testing.T) {
-	if !cliruntime.Supported("agy") {
-		t.Skip("Managed runtimes are supported on macOS")
-	}
 	external := t.TempDir()
 	writeCLI(t, filepath.Join(external, "agy"))
-	t.Setenv("PATH", external+":/usr/bin:/bin")
+	t.Setenv("PATH", testPathList(external, os.Getenv("PATH")))
 
 	state := t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -161,11 +217,12 @@ func TestCLIAgentsIncludesExternalAntigravityAndSkipsManaged(t *testing.T) {
 
 	// Installing a managed agy runtime hands updates over to cliruntime.
 	root := filepath.Join(state, "agent-runtimes", "agy")
-	managed := filepath.Join(root, "1.5.25--test", "agy")
-	writeCLI(t, managed)
-	if err := os.Symlink("1.5.25--test", filepath.Join(root, "current")); err != nil {
-		t.Fatal(err)
+	managed := filepath.Join(root, "1.5.25--test", "agy.exe")
+	if runtime.GOOS != "windows" {
+		managed = filepath.Join(root, "1.5.25--test", "agy")
 	}
+	writeCLI(t, managed)
+	writeRuntimePointer(t, root, "1.5.25--test")
 
 	agents, err = h.cliAgents()
 	if err != nil {
@@ -176,7 +233,7 @@ func TestCLIAgentsIncludesExternalAntigravityAndSkipsManaged(t *testing.T) {
 	}
 
 	// Overriding binary to a custom path returns it to cliAgents.
-	custom := filepath.Join(t.TempDir(), "agy")
+	custom := testExecutable(filepath.Join(t.TempDir(), "agy"))
 	writeCLI(t, custom)
 	h.providers[0].Binary = custom
 	agents, err = h.cliAgents()
@@ -189,20 +246,18 @@ func TestCLIAgentsIncludesExternalAntigravityAndSkipsManaged(t *testing.T) {
 }
 
 func TestCheckManagedCLIsRunsWhenExternalAlsoExists(t *testing.T) {
-	if !cliruntime.Supported("agy") {
-		t.Skip("Managed runtimes are supported on macOS")
-	}
 	external := t.TempDir()
 	writeCLI(t, filepath.Join(external, "agy"))
-	t.Setenv("PATH", external+":/usr/bin:/bin")
+	t.Setenv("PATH", testPathList(external, os.Getenv("PATH")))
 
 	state := t.TempDir()
 	root := filepath.Join(state, "agent-runtimes", "agy")
-	managed := filepath.Join(root, "1.5.25--test", "agy")
-	writeCLI(t, managed)
-	if err := os.Symlink("1.5.25--test", filepath.Join(root, "current")); err != nil {
-		t.Fatal(err)
+	managed := filepath.Join(root, "1.5.25--test", "agy.exe")
+	if runtime.GOOS != "windows" {
+		managed = filepath.Join(root, "1.5.25--test", "agy")
 	}
+	writeCLI(t, managed)
+	writeRuntimePointer(t, root, "1.5.25--test")
 
 	ctx, cancel := context.WithCancel(context.Background())
 	// Cancel context after starting so Start would fail only if called; use an uncanceled
@@ -221,5 +276,12 @@ func TestCheckManagedCLIsRunsWhenExternalAlsoExists(t *testing.T) {
 	h.cliRuntime.Wait()
 	if status.Operation == "" {
 		t.Fatal("checkManagedCLIs skipped managed agy because external agy exists on PATH")
+	}
+}
+
+func TestWindowsEnvironmentUsesLastAccountProfile(t *testing.T) {
+	got := windowsEnvironment([]string{"CodeX_Home=old", "LANG=en", "CODEX_HOME=managed"}, nil)
+	if !slices.Equal(got, []string{"LANG=en", "CODEX_HOME=managed"}) {
+		t.Fatal(got)
 	}
 }

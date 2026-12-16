@@ -42,7 +42,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "../../shared/ui/tooltip";
-import { formatKeys, nativeWindow } from "../../app/platform";
+import { formatKeys, nativeWindow, osPlatform } from "../../app/platform";
 import { useNotificationSoundOptions } from "../../shared/api/notification-sounds";
 import { playNotificationSound } from "../activity/use-activity-navigation";
 import {
@@ -123,7 +123,7 @@ function ThemeChoices() {
   const modes = [
     ["light", "Light", "Warm paper for daylight"],
     ["dark", "Dark", "Easy on the eyes at night"],
-    ["system", "System", "Follow your macOS appearance"],
+    ["system", "System", osPlatform === "win" ? "Follow your Windows appearance" : "Follow your macOS appearance"],
   ] as const;
   return (
     <>
@@ -282,11 +282,7 @@ function NotificationSoundPicker() {
       >
         <SelectValue />
       </SelectTrigger>
-      <SelectContent
-        position="popper"
-        align="start"
-        className="max-h-[min(18rem,var(--radix-select-content-available-height))] w-(--radix-select-trigger-width)"
-      >
+      <SelectContent>
         {options.map(([value, label]) => (
           <SelectItem key={value} value={value}>
             {msg(label)}
@@ -326,7 +322,7 @@ function NotificationPermissionCard({
             <h3 className="text-sm font-medium">
               {enableNotifications ? msg("Notifications are off in Soviff") : msg("Notifications are enabled")}
             </h3>
-            <p className="text-ui leading-relaxed text-muted-foreground">{msg("macOS allows Soviff to send desktop notifications.")}</p>
+            <p className="text-ui leading-relaxed text-muted-foreground">{msg(osPlatform === "win" ? "Manage desktop notifications in Windows Settings." : "macOS allows Soviff to send desktop notifications.")}</p>
           </div>
         </div>
         {enableNotifications && (
@@ -350,12 +346,12 @@ function NotificationPermissionCard({
           )}
           <div className="min-w-0 space-y-0.5">
             <h3 className="text-sm font-medium">
-              {blocked ? msg("macOS is not delivering Soviff notifications") : msg("Allow notifications for Soviff")}
+              {blocked ? msg(osPlatform === "win" ? "Windows notifications are disabled" : "macOS is not delivering Soviff notifications") : msg("Allow notifications for Soviff")}
             </h3>
             <p className="max-w-[58ch] text-ui leading-relaxed text-muted-foreground">
               {blocked
                 ? msg("Turn on Allow notifications for Soviff in System Settings.")
-                : msg("Click Allow in the macOS dialog.")}
+                : msg(osPlatform === "win" ? "Allow notifications in Windows Settings." : "Click Allow in the macOS dialog.")}
             </p>
           </div>
         </div>

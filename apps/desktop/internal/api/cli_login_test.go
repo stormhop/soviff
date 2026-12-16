@@ -13,7 +13,7 @@ import (
 )
 
 func TestTerminalSignIn(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "local user's cli")
+	binary := filepath.Join(t.TempDir(), "local user's cli.exe")
 	if err := os.WriteFile(binary, nil, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -50,22 +50,58 @@ func TestTerminalSignIn(t *testing.T) {
 	}
 }
 
+func init() {
+	kind := os.Getenv("SOVIFF_TEST_CLI_KIND")
+	if kind == "" {
+		return
+	}
+	marker := os.Getenv("SOVIFF_TEST_CLI_MARKER")
+	args := os.Args[1:]
+	if kind == "codex" {
+		if slices.Equal(args, []string{"login"}) {
+			_ = os.WriteFile(marker, []byte("signed in"), 0600)
+			os.Exit(0)
+		}
+		if slices.Equal(args, []string{"login", "status"}) {
+			if _, err := os.Stat(marker); err == nil {
+				_, _ = os.Stdout.WriteString("Logged in\n")
+				os.Exit(0)
+			}
+			_, _ = os.Stderr.WriteString("Not logged in\n")
+			os.Exit(1)
+		}
+	}
+	if kind == "claude" {
+		if slices.Equal(args, []string{"auth", "login"}) {
+			_ = os.WriteFile(marker, []byte("signed in"), 0600)
+			os.Exit(0)
+		}
+		if slices.Equal(args, []string{"auth", "status", "--json"}) {
+			if _, err := os.Stat(marker); err == nil {
+				_, _ = os.Stdout.WriteString("{\"loggedIn\":true}")
+				os.Exit(0)
+			}
+			_, _ = os.Stdout.WriteString("{\"loggedIn\":false}")
+			os.Exit(1)
+		}
+	}
+	os.Exit(2)
+}
+
 func TestBrowserSignInChecksSavedCLI(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, kind := range []string{"codex", "claude"} {
 		t.Run(kind, func(t *testing.T) {
 			dir := t.TempDir()
-			path := filepath.Join(dir, "test cli")
-			script := `#!/bin/sh
-case "$*" in
-  "login"|"auth login") touch "$0.connected" ;;
-  "login status") test -f "$0.connected" && echo "Logged in" ;;
-  "auth status --json") test -f "$0.connected" && echo '{"loggedIn":true}' ;;
-  *) exit 1 ;;
-esac
-`
-			if err := os.WriteFile(path, []byte(script), 0700); err != nil {
+			path := filepath.Join(dir, "test user's cli.exe")
+			if err := os.Link(executable, path); err != nil {
 				t.Fatal(err)
 			}
+			t.Setenv("SOVIFF_TEST_CLI_KIND", kind)
+			t.Setenv("SOVIFF_TEST_CLI_MARKER", filepath.Join(dir, "connected"))
 			h := NewHarness(&Store{Dir: dir})
 			defer h.Close()
 			if err := h.Configure(AgentRequest{Providers: []Provider{{ID: kind, Name: kind, Kind: kind, Binary: path}}}); err != nil {

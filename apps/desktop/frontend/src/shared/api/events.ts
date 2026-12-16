@@ -1,3 +1,5 @@
+import { nativeWindow, osPlatform } from "../../app/platform";
+import { api } from "./client";
 import type { Event, EventType } from "../../entities/session/model/generated";
 
 const EVENT_TYPES: EventType[] = [
@@ -85,7 +87,7 @@ export function subscribeEvents(opts: SubscribeEventsOptions): () => void {
     flushTimer = undefined;
     writeStoredSeq(lastSeq);
   };
-  const buildURL = () => {
+  const buildURL = (endpoint: string) => {
     const params = new URLSearchParams();
     if (lastSeq > 0) params.set("since", String(lastSeq));
     if (opts.client) params.set("client", opts.client);
@@ -94,7 +96,7 @@ export function subscribeEvents(opts: SubscribeEventsOptions): () => void {
       if (r) params.append("repo", r);
     }
     const qs = params.toString();
-    return qs ? `/api/events?${qs}` : "/api/events";
+    return qs ? `${endpoint}?${qs}` : endpoint;
   };
 
   const handleMessage = (raw: MessageEvent) => {
@@ -116,14 +118,40 @@ export function subscribeEvents(opts: SubscribeEventsOptions): () => void {
     for (const type of EVENT_TYPES) {
       source.removeEventListener(type, handleMessage);
     }
+    source.onerror = null;
+    source.onopen = null;
     source.close();
     source = null;
   };
 
-  const connect = () => {
-    if (closed) return;
+  let attempt = 0;
+  const retry = () => {
+    if (closed || reconnectTimer !== null) return;
+    opts.onError?.();
     cleanupSource();
-    const es = new EventSource(buildURL());
+    const base = Math.min(8000, 1000 * Math.pow(2, retryAttempt));
+    retryAttempt = Math.min(retryAttempt + 1, 4);
+    reconnectTimer = window.setTimeout(() => {
+      reconnectTimer = null;
+      void connect();
+    }, base + Math.floor(Math.random() * 400));
+  };
+
+  const connect = async () => {
+    if (closed) return;
+    const generation = ++attempt;
+    cleanupSource();
+    let es: EventSource;
+    try {
+      const endpoint = nativeWindow && osPlatform === "win"
+        ? await api<string>("events/transport")
+        : "/api/events";
+      if (closed || generation !== attempt) return;
+      es = new EventSource(buildURL(endpoint));
+    } catch {
+      if (generation === attempt) retry();
+      return;
+    }
     source = es;
     for (const type of EVENT_TYPES) {
       es.addEventListener(type, handleMessage);
@@ -133,23 +161,14 @@ export function subscribeEvents(opts: SubscribeEventsOptions): () => void {
       opts.onOpen?.();
     };
     es.onerror = () => {
-      opts.onError?.();
-      if (closed) return;
-      cleanupSource();
-      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
-      const base = Math.min(8000, 1000 * Math.pow(2, retryAttempt));
-      const jitter = Math.floor(Math.random() * 400);
-      retryAttempt = Math.min(retryAttempt + 1, 4);
-      reconnectTimer = window.setTimeout(() => {
-        reconnectTimer = null;
-        connect();
-      }, base + jitter);
+      if (source === es) retry();
     };
   };
 
   const suspend = () => {
     flush();
     closed = true;
+    attempt++;
     if (reconnectTimer !== null) {
       window.clearTimeout(reconnectTimer);
       reconnectTimer = null;

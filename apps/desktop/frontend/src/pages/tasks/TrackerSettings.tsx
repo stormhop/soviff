@@ -1,3 +1,4 @@
+import { osPlatform } from "../../app/platform";
 import { RefreshButton } from "@/components/ui/refresh-icon";
 import { msg } from "../../shared/i18n/use-translate";
 import { openSidebarTab } from "../../widgets/right-sidebar/tabs";
@@ -51,7 +52,7 @@ export function TrackerSettings({ name }: { name: string }) {
   return (
     <SettingRow
       name={name}
-      detail={q.data ? msg("Connected") : msg("Access token in macOS Keychain")}
+      detail={q.data ? msg("Connected") : msg(osPlatform === "win" ? "Access token protected by Windows" : "Access token in macOS Keychain")}
     >
       <Button size="sm" variant="outline" onClick={() => show(true)}>
         {q.data ? msg("Manage access") : msg("Add ") + name + msg(" access")}

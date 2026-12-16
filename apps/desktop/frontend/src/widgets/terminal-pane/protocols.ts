@@ -1,3 +1,4 @@
+import { portablePath } from "../../shared/lib/local-path";
 import type { IDisposable, Terminal } from "@xterm/xterm";
 
 export type Osc133Event =
@@ -13,7 +14,7 @@ export function parseOsc7Cwd(data: string): string | null {
     const url = new URL(trimmed);
     if (url.protocol !== "file:") return null;
     const decoded = decodeURIComponent(url.pathname);
-    return decoded.startsWith("/") ? decoded : null;
+    return decoded.startsWith("/") ? portablePath(decoded) : null;
   } catch {
     return null;
   }

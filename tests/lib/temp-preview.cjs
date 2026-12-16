@@ -33,13 +33,13 @@ async function startTempPreview(prefix = "soviff-smoke-", env = process.env, opt
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
   const state = path.join(dir, "state");
   const assets = path.join(dir, "assets");
-  const previewBin = path.join(dir, "preview");
+  const previewBin = path.join(dir, process.platform === "win32" ? "preview.exe" : "preview");
   const port = options.port || await freePort();
   const address = `127.0.0.1:${port}`;
   const url = `http://${address}`;
   await fs.mkdir(state);
   try {
-    execFileSync(process.env.GO_BIN || "/usr/local/go/bin/go", ["build", "-o", previewBin, "./cmd/preview"], {
+    execFileSync(process.env.GO_BIN || "go", ["build", "-o", previewBin, "./cmd/preview"], {
       cwd: desktop,
       stdio: "inherit",
     });

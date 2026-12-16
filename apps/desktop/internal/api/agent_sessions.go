@@ -159,7 +159,8 @@ func pathWithin(path, root string) bool {
 	if path == "" || root == "" {
 		return false
 	}
-	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
+	relative, err := filepath.Rel(root, path)
+	return err == nil && filepath.IsLocal(relative)
 }
 
 func sessionGitRoot(path string, cache map[string]string) string {

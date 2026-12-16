@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/stormhop/soviff/apps/desktop/internal/dirlink"
 	"io"
 	"io/fs"
 	"os"
@@ -104,6 +105,7 @@ func copyTree(ctx context.Context, src, dst string) error {
 	})
 }
 func ApplyPaths(ctx context.Context, root, dest string, personal, shared []string) ([]string, error) {
+	root, dest = filepath.Clean(root), filepath.Clean(dest)
 	var warnings []string
 	budget := copyBudget{50000, 2 << 30}
 	apply := func(raw, kind string) error {
@@ -113,6 +115,9 @@ func ApplyPaths(ctx context.Context, root, dest string, personal, shared []strin
 		}
 		src, dst := filepath.Join(root, p), filepath.Join(dest, p)
 		for parent := filepath.Dir(dst); parent != dest; parent = filepath.Dir(parent) {
+			if parent == filepath.Dir(parent) {
+				return errors.New("Worktree path is outside destination")
+			}
 			info, err := os.Lstat(parent)
 			if err == nil && !info.IsDir() {
 				return nil
@@ -151,7 +156,7 @@ func ApplyPaths(ctx context.Context, root, dest string, personal, shared []strin
 			return err
 		}
 		if kind == "share" {
-			return os.Symlink(resolved, dst)
+			return dirlink.Create(resolved, dst)
 		}
 		var size int64
 		if kind == "include" {

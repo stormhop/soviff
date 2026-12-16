@@ -1,7 +1,7 @@
 import { msg } from "../../../shared/i18n/use-translate";
-import { formatKeys } from "../../../app/platform";
+import { formatKeys, osPlatform } from "../../../app/platform";
 
-export const sections = [
+const allSections = [
   [
     "Application",
     "general",
@@ -42,7 +42,7 @@ export const sections = [
     "Agents",
     "orchestration",
     "Orchestration",
-    "Agent orchestration|Maximum parallel workers|Maximum nested worker depth|Auto-close finished workers|Workers inherit permissions|Let coordinators approve worker permission prompts|Orchestration skill|Agent coverage|How to use it",
+    "Teams|Agent orchestration|Maximum parallel workers|Maximum nested worker depth|Auto-close finished workers|Workers inherit permissions|Let coordinators approve worker permission prompts|Orchestration skill|Agent coverage|How to use it",
   ],
   [
     "Agents",
@@ -108,8 +108,12 @@ export const sections = [
   ],
 ] as const;
 
+export const sections = allSections.filter(([, id]) =>
+  osPlatform !== "win" || id !== "developer-permissions",
+);
+
 export const sectionDescriptions: Record<string, string> = {
-  agents: "Accounts, usage limits, and launch options on this Mac.",
+  agents: osPlatform === "win" ? "Accounts, usage limits, and launch options on this PC." : "Accounts, usage limits, and launch options on this Mac.",
   maintenance: "Search index, diagnostics, and onboarding.",
   "mcp-servers": "Servers your agents can use. Changes apply to new sessions.",
   accounts:
@@ -133,7 +137,8 @@ export const sectionDescriptions: Record<string, string> = {
 };
 
 export type SettingsTab =
-  | (typeof sections)[number][1]
+  | (typeof allSections)[number][1]
+  | "teams"
   | `repo-${string}`
   | "providers"
   | "harness"

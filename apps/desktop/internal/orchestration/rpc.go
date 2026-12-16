@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -68,7 +69,6 @@ type Runtime struct {
 	Path    string
 	command string
 	server  *http.Server
-	lock    *os.File
 	cleanup func()
 	mu      sync.Mutex
 	callers map[string]string
@@ -80,49 +80,18 @@ func Command() string {
 		return s
 	}
 	exe, _ := os.Executable()
-	return filepath.Join(filepath.Dir(exe), "soviff")
+	name := "soviff"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	return filepath.Join(filepath.Dir(exe), name)
 }
 func Listen(state string, handle Handle) (*Runtime, error) {
-	path := filepath.Join(state, "runtime.sock")
-	cleanup := func() {}
-	if len(path) >= 100 {
-		dir, err := os.MkdirTemp("/tmp", "hk-runtime-")
-		if err != nil {
-			return nil, err
-		}
-		cleanup = func() { os.RemoveAll(dir) }
-		if err = os.Symlink(state, filepath.Join(dir, "state")); err != nil {
-			cleanup()
-			return nil, err
-		}
-		path = filepath.Join(dir, "state", "runtime.sock")
-	}
-	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_RDWR, 0600)
+	l, path, cleanup, err := listenRuntime(state)
 	if err != nil {
-		cleanup()
 		return nil, err
 	}
-	if err = lockFileExclusive(lock); err != nil {
-		lock.Close()
-		cleanup()
-		return nil, err
-	}
-	if st, e := os.Lstat(path); e == nil && st.Mode()&os.ModeSocket != 0 {
-		os.Remove(path)
-	}
-	l, err := net.Listen("unix", path)
-	if err != nil {
-		lock.Close()
-		cleanup()
-		return nil, err
-	}
-	if err = os.Chmod(path, 0600); err != nil {
-		l.Close()
-		lock.Close()
-		cleanup()
-		return nil, err
-	}
-	r := &Runtime{Path: path, command: Command(), lock: lock, cleanup: cleanup, callers: map[string]string{}, tokens: map[string]string{}}
+	r := &Runtime{Path: path, command: Command(), cleanup: cleanup, callers: map[string]string{}, tokens: map[string]string{}}
 	ctx, cancel := context.WithCancel(context.Background())
 	r.cancel = cancel
 	r.server = &http.Server{BaseContext: func(net.Listener) context.Context { return ctx }, ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
@@ -163,12 +132,11 @@ func (r *Runtime) Environment(thread string) []string {
 func (r *Runtime) Close() {
 	r.cancel()
 	r.server.Shutdown(context.Background())
-	r.lock.Close()
 	r.cleanup()
 }
 func Call(ctx context.Context, path, token, method string, flags Flags) Receipt {
 	tr := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", path)
+		return dialRuntime(ctx, path)
 	}}
 	defer tr.CloseIdleConnections()
 	id := rand.Text()
