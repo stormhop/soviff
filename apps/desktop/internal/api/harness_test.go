@@ -479,6 +479,7 @@ func TestCLIStreamAndResume(t *testing.T) {
 			script := "#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\ncat >/dev/null\nprintf '%s\\n' '{\"type\":\"thread.started\",\"thread_id\":\"remote-test\"}' '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Done\"}}'\nprintf '%s\\n' \"$@\" > arguments.txt\n"
 			if kind == "claude" {
 				script = `#!/bin/sh
+if [ "$1" = "--help" ]; then exit 0; fi
 printf '%s\n' "$@" > arguments.txt
 printf '%s\n' "$$" >> launches.txt
 while IFS= read -r frame; do
@@ -1098,6 +1099,7 @@ func TestCLIModeSandboxAndPermissions(t *testing.T) {
 			script := "#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\ncat >/dev/null\nprintf '%s\\n' '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"ok\"}}'\nprintf '%s\\n' \"$@\" > arguments.txt\n"
 			if tc.kind == "claude" {
 				script = `#!/bin/sh
+if [ "$1" = "--help" ]; then exit 0; fi
 printf '%s\n' "$@" > arguments.txt
 IFS= read -r frame
 printf '%s\n' '{"type":"result","result":"ok","is_error":false}'

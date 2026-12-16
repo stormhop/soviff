@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -329,6 +330,17 @@ var (
 	fakeBinErr  error
 )
 
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if fakeBinPath != "" {
+		if err := os.RemoveAll(filepath.Dir(fakeBinPath)); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			code = 1
+		}
+	}
+	os.Exit(code)
+}
+
 func buildFakeAgent(t *testing.T) string {
 	t.Helper()
 	fakeBinOnce.Do(func() {
@@ -337,14 +349,14 @@ func buildFakeAgent(t *testing.T) string {
 			fakeBinErr = err
 			return
 		}
-		out := filepath.Join(dir, "fakeagent")
-		cmd := exec.Command("go", "build", "-o", out, "../../cmd/fakeagent")
-		if b, err := cmd.CombinedOutput(); err != nil {
-			fakeBinErr = os.ErrInvalid
-			_ = b
-			return
+		fakeBinPath = filepath.Join(dir, "fakeagent")
+		if runtime.GOOS == "windows" {
+			fakeBinPath += ".exe"
 		}
-		fakeBinPath = out
+		cmd := exec.Command("go", "build", "-o", fakeBinPath, "../../cmd/fakeagent")
+		if b, err := cmd.CombinedOutput(); err != nil {
+			fakeBinErr = fmt.Errorf("%w: %s", err, b)
+		}
 	})
 	if fakeBinErr != nil || fakeBinPath == "" {
 		t.Fatalf("failed to build fakeagent: %v", fakeBinErr)
