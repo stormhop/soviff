@@ -94,6 +94,22 @@ export interface ReviewPreferences {
   template: boolean;
   jiraCasing: string;
 }
+export interface TeamRole {
+  provider: string;
+  model: string;
+  effort?: string;
+}
+export interface Team {
+  id: string;
+  version: number;
+  name: string;
+  coordinator: TeamRole;
+  implementation: TeamRole;
+  review?: TeamRole;
+  maxParallel: number;
+  readOnly?: boolean;
+  separateWorktrees: boolean;
+}
 export type AppSettings = GlobalSettings;
 export interface BoardStatus {
   id: string;
@@ -146,6 +162,9 @@ export interface GlobalSettings {
   terminalCursorOpacity: number;
   terminalDarkColors: string;
   terminalLightColors: string;
+  teams: Team[];
+  teamsVersion: number;
+  defaultTeamId: string;
   orchestrationEnabled: boolean;
   maximumParallelWorkers: number;
   nestedWorkerMaxDepth: number;
@@ -359,6 +378,9 @@ export interface Usage {
   costKnown?: boolean;
 }
 export interface Thread {
+  team?: Team;
+  teamRole?: string;
+  teamParentId?: string;
   lastTurnEndedAt?: string;
   workspacePath?: string;
   workspaceId?: string;
@@ -532,6 +554,7 @@ export interface MemorySource {
   note: string;
 }
 export interface MessagePayload {
+  teamResult?: boolean;
   phase?: string;
   memorySources?: MemorySource[];
   attachments?: Attachment[];
@@ -705,6 +728,9 @@ export interface ThreadCreateRequest {
   settings?: TurnSettings;
 }
 export interface ThreadSendRequest {
+  workspaceId?: string;
+  teamId?: string;
+  teamVersion?: number;
   repo: string;
   id?: string;
   provider?: string;

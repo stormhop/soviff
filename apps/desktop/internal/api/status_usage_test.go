@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -15,22 +14,13 @@ import (
 )
 
 func TestUsagePollingWithoutWindow(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("shell script fixture requires POSIX sh")
-	}
 	dir := t.TempDir()
-	script := filepath.Join(dir, "agy")
-	data := `#!/bin/sh
-echo call >> "$0.calls"
-if [ ! -f "$0.ready" ]; then
-  touch "$0.ready"
-  exit 1
-fi
-echo '{"groups":[{"name":"Models","buckets":[{"name":"Weekly","remaining_fraction":0.76}]}]}'
-`
-	if err := os.WriteFile(script, []byte(data), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	script := providerHelperBinary(t, dir, "agy")
+	calls := filepath.Join(dir, "calls")
+	ready := filepath.Join(dir, "ready")
+	t.Setenv("SOVIFF_PROVIDER_HELPER", "usage")
+	t.Setenv("SOVIFF_PROVIDER_CALLS", calls)
+	t.Setenv("SOVIFF_PROVIDER_READY", ready)
 	synctest.Test(t, func(t *testing.T) {
 		h := NewHarness(&Store{Dir: dir})
 		defer h.Close()
@@ -67,7 +57,7 @@ echo '{"groups":[{"name":"Models","buckets":[{"name":"Weekly","remaining_fractio
 		}
 		time.Sleep(15 * time.Minute)
 		synctest.Wait()
-		if calls, err := os.ReadFile(script + ".calls"); err != nil || string(calls) != "call\ncall\ncall\n" {
+		if calls, err := os.ReadFile(calls); err != nil || string(calls) != "call\ncall\ncall\n" {
 			t.Fatalf("unexpected CLI calls %q, err=%v", calls, err)
 		}
 	})
@@ -94,14 +84,8 @@ func TestUsageRefreshError(t *testing.T) {
 }
 
 func TestReadUsageTimeoutReturnsFriendlyError(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("shell script fixture requires POSIX sh")
-	}
-
-	script := filepath.Join(t.TempDir(), "slow-cli.sh")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\nsleep 5\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	script := providerHelperBinary(t, t.TempDir(), "slow-cli")
+	t.Setenv("SOVIFF_PROVIDER_HELPER", "wait")
 
 	t.Run("antigravity", func(t *testing.T) {
 		prev := antigravityUsageTimeout

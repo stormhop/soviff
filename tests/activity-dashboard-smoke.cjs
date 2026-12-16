@@ -229,6 +229,8 @@ async function smoke() {
     await dashboardDot.waitFor();
     await button("Agent dashboard").click();
     await needsYou.waitFor();
+    await inlinePermission.locator(".ws-permission-details > summary").click();
+    await inlinePermission.locator(".ws-permission-details > code").waitFor();
     await inlinePermission.getByRole("button", { name: "Allow", exact: true }).click();
     await inlinePermission.waitFor({ state: "hidden" });
     await needsYou.getByRole("button", { name: /Include draft releases/ }).click();
@@ -446,27 +448,32 @@ async function smoke() {
     await button("Agent dashboard").click();
     await page.keyboard.press("Meta+f");
     await searchAgents.and(page.locator(":focus")).waitFor();
+    const previewCommand = inlinePermission.locator("summary");
+    const openPermissions = () => page.locator(".ws-permission-group:not([open]) > summary").click();
     const requestApproval = async (title, command) => {
       await fs.writeFile(scenario, JSON.stringify({ op: "approval", kind: "command", always_ask: true, command }) + "\n");
       const session = await post("chat/create", { workspaceId: w.id, title, provider: "fake" });
       await post("thread/send", { repo, id: session.id, provider: "fake", prompt: title, settings: { mode: "ask" } });
-      await inlinePermission.getByText(command, { exact: true }).waitFor();
+      await previewCommand.getByText(command, { exact: true }).waitFor({ state: "attached" });
+      if (await inlinePermission.count() > 1) await openPermissions();
+      await previewCommand.getByText(command, { exact: true }).waitFor();
       return workspaceURL + encodeURIComponent(session.id);
     };
     const first = await requestApproval("Check the branch", "git branch");
     const second = await requestApproval("Check the history", "git log -1");
     await page.goto(first);
     await chatPermission.waitFor();
-    await inlinePermission.getByText("git branch", { exact: true }).waitFor({ state: "hidden" });
-    await inlinePermission.getByText("git log -1", { exact: true }).waitFor();
+    await previewCommand.getByText("git branch", { exact: true }).waitFor({ state: "hidden" });
+    await previewCommand.getByText("git log -1", { exact: true }).waitFor();
     await page.goto(second);
-    await inlinePermission.getByText("git branch", { exact: true }).waitFor();
-    await inlinePermission.getByText("git log -1", { exact: true }).waitFor({ state: "hidden" });
+    await previewCommand.getByText("git branch", { exact: true }).waitFor();
+    await previewCommand.getByText("git log -1", { exact: true }).waitFor({ state: "hidden" });
     await page.getByRole("tab", { name: /Check the history/ }).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
     await chatPermission.nth(1).waitFor();
     await inlinePermission.first().waitFor({ state: "hidden" });
     await button("Agent dashboard").click();
+    await openPermissions();
     await inlinePermission.nth(1).waitFor();
     assert.equal(await needsYou.count(), 2);
     console.log(

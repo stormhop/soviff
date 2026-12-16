@@ -2,8 +2,20 @@
 
 ## [Unreleased]
 
+### Added
+
+- Windows 11 preview builds for x64 and ARM64 include the desktop and command-line programs. The Windows build adds WebView2 event delivery, native terminals, provider discovery, local token protection and window controls. Native release validation is pending.
+
+- Teams in Settings → Orchestration lets you save a coordinator, an implementation agent and an optional reviewer. Pick a team in an empty chat or on Home. Existing chats keep their assigned roles when you edit a team.
+- The workers panel shows launch details and reports, including the model confirmed by the provider when available. You can stop a team, inspect branch changes, retry a failed attempt or return review findings for a new check.
+- Read-only research lets workers and reviewers inspect one folder in parallel while the coordinator keeps its own permissions.
+
 ### Changed
 
+- Your first team message appears immediately while Soviff checks providers in parallel. If preparation fails, retry with the same attachments and settings or edit the draft. No empty team chat is created.
+- The chat composer shows permissions as an icon. Hover to see the current mode. With a team selected, the team menu shows the assigned models and the full team name, and the standalone model picker is hidden.
+- Team coordinators receive the combined results after all required reviews pass. Open the review status to see each verdict and its findings. Workers can submit their reports without asking you to approve a reporting command.
+- The sidebar keeps permission requests compact and shows the full details before you decide. Requests already visible above the chat input appear only once.
 - Tasks now explains GitHub and GitLab timeouts, connection failures and service outages without showing raw request URLs.
 - Tasks, Activity, Agents and both boards use their own toolbar as the window title bar, freeing up space for content.
 - File and command suggestions open on the side of the message field with more space and keep the keyboard selection in view.
@@ -260,6 +272,12 @@
 - System appearance follows the OS from the first paint.
 
 ### Fixed
+
+- Long project, branch and settings lists now scroll within the available space. Menus and submenus stay clear of the status bar and adjust when the window resizes.
+- Chat shows a single error when the provider reports the same model refusal twice. The original message remains available in Details, including in older chats.
+- The model picker uses the local agent’s catalog and ignores defaults missing from that list. You can refresh the catalog and choose a different model without losing your draft. Saved results are labelled and disabled when the live list is unavailable.
+- Chats stay at the latest message as streamed replies, tools and panels change height. Scrolling up keeps your place until you return to the bottom or send a message.
+- Opening a database from an early Teams build now restores the workers panel and lets coordinators start and queue workers without recreating the team or chat.
 
 - Chat replies show file citations as links and keep memory sources in a collapsible list. Links to files such as `README.md:2` and line ranges in local file URLs open at the requested line.
 - Text, resource links and images in multipart replies stay together when a chat reopens. Supported inline images open in the chat gallery.

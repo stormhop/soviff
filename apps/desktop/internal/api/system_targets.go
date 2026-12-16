@@ -51,6 +51,10 @@ func openInTargets(goos string, installed []string, lookPath func(string) (strin
 			if slices.Contains(installed, app.bundleID) {
 				targets = append(targets, app.id)
 			}
+		case "windows":
+			if windowsApp(app.id) != "" {
+				targets = append(targets, app.id)
+			}
 		case "linux":
 			if _, err := lookPath(app.command); err == nil {
 				targets = append(targets, app.id)

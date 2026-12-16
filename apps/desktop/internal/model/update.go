@@ -1,10 +1,11 @@
 package model
 
 type AppInfo struct {
-	Version  string `json:"version"`
-	OS       string `json:"os"`
-	Arch     string `json:"arch"`
-	Packaged bool   `json:"packaged"`
+	CustomFrame bool   `json:"customFrame,omitempty"`
+	Version     string `json:"version"`
+	OS          string `json:"os"`
+	Arch        string `json:"arch"`
+	Packaged    bool   `json:"packaged"`
 }
 
 type UpdateInfo struct {

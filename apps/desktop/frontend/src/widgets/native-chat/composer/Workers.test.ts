@@ -1,3 +1,5 @@
+import type { Worker } from "../../../shared/api/orchestration";
+import { latestTeamWork, shortTaskTitle } from "./TeamWorkers";
 import { describe, expect, it } from "vitest";
 import { formatWorkerAction, formatWorkerTokens } from "./Workers";
 
@@ -43,5 +45,29 @@ describe("formatWorkerTokens", () => {
     expect(formatWorkerTokens(1460)).toBe("1.5k");
     expect(formatWorkerTokens(12400)).toBe("12k");
     expect(formatWorkerTokens(1250000)).toBe("1.3M");
+  });
+});
+
+describe("latest team work", () => {
+  const worker = (id: string, taskId: string, reviewOf?: string): Worker => ({
+    id, taskId, reviewOf, coordinator: "owner", threadId: id, title: id, workspaceId: "main",
+    agent: "test", status: "succeeded", role: reviewOf ? "review" : "implementation",
+  });
+  it("uses only the current implementation attempt and its review", () => {
+    const current = worker("v2", "task");
+    const verdict = worker("r2", "check2", current.id);
+    expect(latestTeamWork([worker("v1", "task"), worker("r1", "check1", "v1"),current,verdict])).toEqual([current,verdict]);
+  });
+  it("ignores superseded reviews when the fix is queued and keeps independent jobs", () => {
+    const main=worker("a","md"), extra=worker("b","json");
+    expect(latestTeamWork([main, extra, {...worker("old","check",main.id),superseded:true}])).toEqual([main,extra]);
+  });
+});
+
+describe("short team task titles", () => {
+  it("removes the legacy task prefix while keeping current titles intact", () => {
+    expect(shortTaskTitle("# Task: Audit the repository")).toBe("Audit the repository");
+    expect(shortTaskTitle("Review the findings")).toBe("Review the findings");
+    expect(shortTaskTitle(undefined)).toBe("");
   });
 });

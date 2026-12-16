@@ -13,19 +13,43 @@ import (
 func insertMail(tx *sql.Tx, run, from, to, kind, subject, body, task, dispatch, reason, reply string) (string, error) {
 	message := id("mail")
 	_, err := tx.Exec("INSERT INTO orch_messages(id,runId,sender,recipient,type,subject,body,taskId,dispatchId,stopReason,replyTo) VALUES(?,?,?,?,?,?,?,?,?,?,?)", message, run, from, to, kind, subject, body, task, dispatch, reason, reply)
+	if err == nil && (kind == "worker_done" || kind == "status" || kind == "handoff" || kind == "escalation" && reason != "permission") {
+		_, err = tx.Exec("UPDATE orch_messages SET deliveredAt=?,readAt=? WHERE id=? AND EXISTS(SELECT 1 FROM orch_team_runs WHERE runId=? AND threadId=?)", now(), now(), message, run, to)
+	}
 	return message, err
+}
+func mailEnvelope(m Record) string {
+	envelope := fmt.Sprintf("[Soviff mail · %s] %s\nFrom: %s · Run: %s · Message: %s · Dispatch: %s\n\n%s", m.str("type"), m.str("subject"), m.str("sender"), m.str("runId"), m.str("id"), m.str("dispatchId"), m.str("body"))
+	if len(envelope) > 64000 {
+		envelope = fmt.Sprintf("[Soviff mail · %s] Message exceeds the chat limit\nMessage: %s · Run soviff orchestration check --run %s", m.str("type"), m.str("id"), m.str("runId"))
+	}
+	return strings.TrimSpace(envelope)
 }
 func (s *Service) deliver(message string, interrupt bool) error {
 	s.delivery.Lock()
 	defer s.delivery.Unlock()
-	m, err := one(s.db, "SELECT * FROM orch_messages WHERE id=? AND deliveredAt IS NULL", message)
+	m, err := one(s.db, "SELECT * FROM orch_messages WHERE id=?", message)
 	if err != nil {
 		return err
 	}
-	envelope := fmt.Sprintf("[Soviff mail · %s] %s\nFrom: %s · Run: %s · Message: %s · Dispatch: %s\n\n%s", m.str("type"), m.str("subject"), m.str("sender"), m.str("runId"), message, m.str("dispatchId"), m.str("body"))
-	if len(envelope) > 64000 {
-		envelope = fmt.Sprintf("[Soviff mail · %s] Message exceeds the chat limit\nMessage: %s · Run soviff orchestration check --run %s", m.str("type"), message, m.str("runId"))
+	if m["deliveredAt"] != nil {
+		return nil
 	}
+	if m.str("type") == "team_result" {
+		if s.host.Busy != nil && s.host.Busy(m.str("recipient")) {
+			return nil
+		}
+		if _, err = one(s.db, finishedTeam, m.str("runId")); err != nil {
+			if _, stale := one(s.db, "SELECT runId FROM orch_team_runs WHERE threadId=? AND stopped=0 AND runId=? AND rowid=(SELECT max(rowid) FROM orch_team_runs WHERE threadId=?)", m.str("recipient"), m.str("runId"), m.str("recipient")); stale != nil {
+				if failure, ok := stale.(*Failure); ok && failure.Code == "not_found" {
+					_, err = s.db.Exec("UPDATE orch_messages SET readAt=?,deliveredAt=? WHERE id=?", now(), now(), message)
+					return err
+				}
+			}
+			return nil
+		}
+	}
+	envelope := mailEnvelope(m)
 	if s.host.Delivered == nil || !s.host.Delivered(m.str("recipient"), envelope) {
 		if err = s.host.Deliver(m.str("recipient"), envelope, interrupt); err != nil {
 			return err
@@ -55,8 +79,74 @@ func (s *Service) send(ctx context.Context, cmd, caller string, run Record, f Fl
 	if !slices.Contains([]string{"status", "question", "handoff", "worker_done", "reply"}, kind) || (kind == "reply" && cmd != "reply") {
 		return nil, errors.New("Invalid message type")
 	}
+	if f["verdict"] != "" && kind != "worker_done" {
+		return nil, errors.New("A review verdict is only valid on worker_done")
+	}
 	if strings.TrimSpace(body) == "" {
 		return nil, errors.New("A message body is required")
+	}
+	var teamDispatch Record
+	var resultFingerprint string
+	if kind == "worker_done" && caller != coordinator {
+		var lookupError error
+		teamDispatch, lookupError = one(s.db, `SELECT d.*,d.workspaceId AS dispatchWorkspace,td.role,td.reviewOf,td.fingerprintBefore,td.fingerprintResult,td.verdict AS priorVerdict,td.superseded, json_type(tr.teamJSON,'$.review') AS reviewType
+			FROM orch_dispatches d JOIN orch_team_dispatches td ON td.dispatchId=d.id JOIN orch_team_runs tr ON tr.runId=d.runId
+   WHERE d.id=? AND d.threadId=? AND d.runId=?`, f["dispatch-id"], caller, runID)
+		if lookupError != nil {
+			if missing, ok := lookupError.(*Failure); !ok || missing.Code != "not_found" {
+				return nil, lookupError
+			}
+		}
+		if teamDispatch != nil {
+			role := teamDispatch.str("role")
+			if role == "review" {
+				if superseded, _ := teamDispatch["superseded"].(bool); superseded {
+					return nil, Fail("review_superseded", "This review was superseded by a newer implementation attempt")
+				}
+				if outcome := f["outcome"]; outcome == "succeeded" && !slices.Contains([]string{"approved", "changes_requested"}, f["verdict"]) {
+					return nil, Fail("verdict_required", "A review report must include --verdict approved or changes_requested")
+				}
+				if f["outcome"] == "failed" && f["verdict"] != "" {
+					return nil, Fail("verdict_invalid", "A failed review cannot submit a verdict")
+				}
+				if f["verdict"] != "" {
+					latest, e := one(s.db, `SELECT d.id FROM orch_dispatches d JOIN orch_team_dispatches td ON td.dispatchId=d.id
+						WHERE d.taskId=(SELECT taskId FROM orch_dispatches WHERE id=?) AND td.role='implementation'
+						ORDER BY d.rowid DESC LIMIT 1`, teamDispatch.str("reviewOf"))
+					if e != nil || latest.str("id") != teamDispatch.str("reviewOf") {
+						return nil, Fail("review_stale", "This review is not for the latest implementation attempt")
+					}
+					impl, e := one(s.db, "SELECT fingerprintResult FROM orch_team_dispatches WHERE dispatchId=? AND role='implementation'", teamDispatch.str("reviewOf"))
+					if e != nil {
+						return nil, e
+					}
+					if s.host.Fingerprint == nil {
+						return nil, Fail("fingerprint_unavailable", "Cannot verify the implementation version under review")
+					}
+					resultFingerprint, e = s.host.Fingerprint(teamDispatch.str("dispatchWorkspace"))
+					if e != nil || impl.str("fingerprintResult") == "" || resultFingerprint != impl.str("fingerprintResult") {
+						return nil, Fail("review_stale", "The implementation changed after this review was assigned")
+					}
+				}
+			} else if role == "implementation" {
+				if f["verdict"] != "" {
+					return nil, Fail("verdict_invalid", "Only the assigned reviewer can submit a verdict")
+				}
+				if f["outcome"] == "succeeded" && teamDispatch.str("reviewType") == "object" {
+					if s.host.Fingerprint == nil {
+						return nil, Fail("fingerprint_unavailable", "Cannot verify implementation")
+					}
+					var fingerprintErr error
+					resultFingerprint, fingerprintErr = s.host.Fingerprint(teamDispatch.str("dispatchWorkspace"))
+					if fingerprintErr != nil || resultFingerprint == "" {
+						return nil, Fail("fingerprint_unavailable", "Cannot capture the implementation version for review")
+					}
+				}
+			}
+		}
+	}
+	if f["verdict"] != "" && teamDispatch == nil {
+		return nil, Fail("verdict_invalid", "Only a team reviewer can submit a verdict")
 	}
 	tx, e := s.db.Begin()
 	if e != nil {
@@ -126,7 +216,86 @@ func (s *Service) send(ctx context.Context, cmd, caller string, run Record, f Fl
 		if _, e = tx.Exec("UPDATE orch_dispatches SET status=? WHERE id=?", outcome, dispatch); e != nil {
 			return nil, e
 		}
-		if _, e = tx.Exec("UPDATE orch_tasks SET status=?,result=? WHERE id=?", status, body, task); e != nil {
+		if teamDispatch != nil {
+			role := teamDispatch.str("role")
+			if _, e = tx.Exec("UPDATE orch_team_dispatches SET fingerprintResult=?,report=? WHERE dispatchId=?", resultFingerprint, body, dispatch); e != nil {
+				return nil, e
+			}
+			if role == "review" && outcome == "succeeded" {
+				latest, latestErr := one(tx, `SELECT d.id FROM orch_dispatches d JOIN orch_team_dispatches td ON td.dispatchId=d.id
+					WHERE d.taskId=(SELECT taskId FROM orch_dispatches WHERE id=?) AND td.role='implementation'
+					ORDER BY d.rowid DESC LIMIT 1`, teamDispatch.str("reviewOf"))
+				if latestErr != nil || latest.str("id") != teamDispatch.str("reviewOf") {
+					return nil, Fail("review_stale", "This review is not for the latest implementation attempt")
+				}
+				var superseded int64
+				if e = tx.QueryRow("SELECT superseded FROM orch_team_dispatches WHERE dispatchId=?", dispatch).Scan(&superseded); e != nil {
+					return nil, e
+				}
+				if superseded != 0 {
+					return nil, Fail("review_superseded", "This review was superseded by a newer implementation attempt")
+				}
+				implementationTask, taskErr := one(tx, "SELECT taskId FROM orch_dispatches WHERE id=? AND runId=?", teamDispatch.str("reviewOf"), runID)
+				if taskErr != nil {
+					return nil, taskErr
+				}
+				verdictResult, verdictErr := tx.Exec("UPDATE orch_team_dispatches SET verdict=? WHERE dispatchId=? AND verdict=''", f["verdict"], dispatch)
+				if verdictErr != nil {
+					return nil, verdictErr
+				}
+				if verdictAffected, verdictErr := verdictResult.RowsAffected(); verdictErr != nil || verdictAffected != 1 {
+					return nil, Fail("verdict_conflict", "This review verdict was already recorded")
+				}
+				if _, e = tx.Exec("UPDATE orch_tasks SET status='completed',result=? WHERE id=?", body, task); e != nil {
+					return nil, e
+				}
+				if f["verdict"] == "approved" {
+					if e = affected(tx.Exec("UPDATE orch_tasks SET status='completed' WHERE id=? AND status='blocked'", implementationTask.str("taskId"))); e != nil {
+						return nil, e
+					}
+				}
+				body = "Review verdict: " + f["verdict"] + "\n" + body
+			} else if role == "implementation" && outcome == "succeeded" {
+				teamRow, teamErr := one(tx, "SELECT teamJSON,workspaceId FROM orch_team_runs WHERE runId=?", runID)
+				if teamErr != nil {
+					return nil, teamErr
+				}
+				team, teamErr := snapshotTeam(teamRow.str("teamJSON"))
+				if teamErr != nil {
+					return nil, teamErr
+				}
+				implStatus := status
+				if team.Review != nil {
+					implStatus = "blocked"
+				}
+				if _, e = tx.Exec("UPDATE orch_tasks SET status=?,result=? WHERE id=?", implStatus, body, task); e != nil {
+					return nil, e
+				}
+				if team.Review != nil {
+					implTask, taskErr := one(tx, "SELECT * FROM orch_tasks WHERE id=?", task)
+					if taskErr != nil {
+						return nil, taskErr
+					}
+					reviewSpec := fmt.Sprintf("Review this task in its implementation workspace. Do not edit files. Check the actual result and report any defects.\n\nOriginal task:\n%s\n\nImplementation report:\n%s", implTask.str("spec"), body)
+					if before, after := teamDispatch.str("fingerprintBefore"), resultFingerprint; before != "" && after != "" {
+						reviewSpec += "\n\nWorkspace states before and after the task (HEAD:index:working tree for Git): " + before + " → " + after + ". Compare the two working trees to isolate this attempt. Changes outside this scope may predate the task."
+					}
+					if len(reviewSpec) > 59000 {
+						reviewSpec = strings.ToValidUTF8(reviewSpec[:58500], "") + "\nSee the original worker output for the full report."
+					}
+					reviewTask, taskErr := createTask(tx, runID, Flags{"spec": reviewSpec, "task-title": "Review · " + implTask.str("title"), "stage": "review"})
+					if taskErr != nil {
+						return nil, taskErr
+					}
+					qf := Flags{"role": "review", "agent": team.Review.Provider, "model": team.Review.Model, "effort": team.Review.Effort, "worktree": teamDispatch.str("dispatchWorkspace"), "review-of": dispatch}
+					if taskErr = queueTeamTask(tx, runID, reviewTask.str("taskId"), qf, "Waiting for a review slot"); taskErr != nil {
+						return nil, taskErr
+					}
+				}
+			} else if _, e = tx.Exec("UPDATE orch_tasks SET status=?,result=? WHERE id=?", status, body, task); e != nil {
+				return nil, e
+			}
+		} else if _, e = tx.Exec("UPDATE orch_tasks SET status=?,result=? WHERE id=?", status, body, task); e != nil {
 			return nil, e
 		}
 	}
@@ -141,9 +310,18 @@ func (s *Service) send(ctx context.Context, cmd, caller string, run Record, f Fl
 		if e = refreshTasks(tx, runID); e != nil {
 			return nil, e
 		}
+		if teamDispatch != nil && f["outcome"] == "succeeded" {
+			if e = queueTeamResult(tx, runID, coordinator); e != nil {
+				return nil, e
+			}
+		}
 	}
 	if e = tx.Commit(); e != nil {
 		return nil, e
+	}
+	if kind == "worker_done" && teamDispatch != nil {
+		s.pumpTeamQueue(ctx)
+		s.DeliverTeamResult(coordinator)
 	}
 
 	receipt := Record{"messageId": msg, "dispatchId": dispatch, "taskId": task}
@@ -183,7 +361,7 @@ func (s *Service) inbox(cmd, run, caller string, limit int) (any, error) {
 		return nil, e
 	}
 	defer tx.Rollback()
-	query := "SELECT * FROM orch_messages WHERE runId=? AND recipient=?"
+	query := "SELECT * FROM orch_messages WHERE runId=? AND recipient=? AND type!='team_result'"
 	if cmd == "check" {
 		query += " AND readAt IS NULL ORDER BY rowid"
 	} else {
@@ -213,6 +391,13 @@ func (s *Service) gate(cmd, run, caller, coordinator string, f Flags) (Record, e
 	defer tx.Rollback()
 	if cmd == "gate-create" {
 		task := f["task"]
+		var assigned bool
+		if e = tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM orch_dispatches d JOIN orch_team_dispatches td ON td.dispatchId=d.id WHERE d.taskId=? AND d.runId=?)`, task, run).Scan(&assigned); e != nil {
+			return nil, e
+		}
+		if assigned {
+			return nil, Fail("team_task_managed", "Review and retry decisions are managed by the team panel")
+		}
 		if strings.TrimSpace(f["question"]) == "" {
 			return nil, errors.New("A gate requires a question")
 		}
@@ -294,7 +479,12 @@ func (s *Service) worker(cmd, caller string, run Record, f Flags, limit int) (an
 			if err != nil {
 				return nil, err
 			}
-			d["preamble"] = preamble(d.str("taskId"), dispatch, t.str("spec"))
+			role, roleErr := one(s.db, "SELECT role FROM orch_team_dispatches WHERE dispatchId=?", dispatch)
+			teamRole := "worker"
+			if roleErr == nil {
+				teamRole = role.str("role")
+			}
+			d["preamble"] = preamble(d.str("taskId"), dispatch, t.str("spec"), teamRole)
 		}
 	case "worker-read":
 		return s.host.Inspect(thread, limit)
@@ -398,12 +588,13 @@ func (s *Service) worker(cmd, caller string, run Record, f Flags, limit int) (an
 	return one(s.db, "SELECT * FROM orch_dispatches WHERE id=?", dispatch)
 }
 func (s *Service) WorkerEvent(thread, reason, detail string) {
+	allowCoordinator := reason == "permission" && s.host.Options != nil && s.host.Options().Approve
 	tx, e := s.db.Begin()
 	if e != nil {
 		return
 	}
 	defer tx.Rollback()
-	d, e := one(tx, "SELECT d.*,r.coordinator FROM orch_dispatches d JOIN orch_runs r ON r.id=d.runId WHERE d.threadId=? ORDER BY d.rowid DESC LIMIT 1", thread)
+	d, e := one(tx, "SELECT d.*,r.coordinator,td.role FROM orch_dispatches d LEFT JOIN orch_team_dispatches td ON td.dispatchId=d.id JOIN orch_runs r ON r.id=d.runId WHERE d.threadId=? ORDER BY d.rowid DESC LIMIT 1", thread)
 	if e != nil {
 		return
 	}
@@ -411,6 +602,13 @@ func (s *Service) WorkerEvent(thread, reason, detail string) {
 		tx.Rollback()
 		if reason == "idle" && (d.str("status") == "succeeded" || d.str("status") == "failed") && d["keepOpen"] != true && d["releasedAt"] == nil {
 			s.closeAfter.Store(d.str("id"), time.Now().Add(2*time.Minute))
+		}
+		return
+	}
+	if d.str("role") != "" && reason == "permission" && !allowCoordinator {
+		tx.Rollback()
+		if s.host.Changed != nil {
+			s.host.Changed()
 		}
 		return
 	}
@@ -438,6 +636,9 @@ func (s *Service) WorkerEvent(thread, reason, detail string) {
 		return
 	}
 	if reason != "permission" {
+		if _, e = tx.Exec("UPDATE orch_team_dispatches SET reason=? WHERE dispatchId=?", detail, d.str("id")); e != nil {
+			return
+		}
 		dispatchStatus, taskStatus := "failed", "ready"
 		if reason == "lost" {
 			dispatchStatus, taskStatus = "lost", "ready"

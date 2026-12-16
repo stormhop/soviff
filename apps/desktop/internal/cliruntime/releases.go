@@ -32,8 +32,16 @@ type release struct {
 }
 
 func Supported(kind string) bool {
-	return (kind == "codex" || kind == "claude" || kind == "agy") && runtime.GOOS == "darwin" &&
-		(runtime.GOARCH == "arm64" || runtime.GOARCH == "amd64")
+	if kind != "codex" && kind != "claude" && kind != "agy" {
+		return false
+	}
+	if runtime.GOARCH != "arm64" && runtime.GOARCH != "amd64" {
+		return false
+	}
+	if runtime.GOOS == "windows" {
+		return true
+	}
+	return runtime.GOOS == "darwin"
 }
 
 func validVersion(version string) bool {
@@ -118,11 +126,10 @@ func codexRelease(ctx context.Context, address string, github bool) (release, er
 	if !ok || !validVersion(version) || semver.Prerelease("v"+version) != "" {
 		return release{}, errors.New("Unexpected Codex release tag")
 	}
-	arch := "aarch64"
-	if runtime.GOARCH == "amd64" {
-		arch = "x86_64"
+	asset, err := codexPackageAsset(runtime.GOOS, runtime.GOARCH)
+	if err != nil {
+		return release{}, err
 	}
-	asset := "codex-package-" + arch + "-apple-darwin.tar.gz"
 	mirror := codexReleases + "/releases/" + version + "/"
 	origin := "https://github.com/openai/codex/releases/download/" + info.Tag + "/"
 	base, fallback := mirror, origin
@@ -139,7 +146,49 @@ func codexRelease(ctx context.Context, address string, github bool) (release, er
 		}
 		break
 	}
-	return release{}, errors.New("Codex release has no verified package for this Mac")
+	return release{}, fmt.Errorf("Codex release has no verified package for %s/%s", runtime.GOOS, runtime.GOARCH)
+}
+
+func codexPackageAsset(goos, arch string) (string, error) {
+	targetArch := ""
+	switch arch {
+	case "amd64":
+		targetArch = "x86_64"
+	case "arm64":
+		targetArch = "aarch64"
+	default:
+		return "", errors.New("Unsupported Codex architecture")
+	}
+	targetOS := ""
+	switch goos {
+	case "darwin":
+		targetOS = "apple-darwin"
+	case "windows":
+		targetOS = "pc-windows-msvc"
+	default:
+		return "", errors.New("Unsupported Codex operating system")
+	}
+	return "codex-package-" + targetArch + "-" + targetOS + ".tar.gz", nil
+}
+
+func claudePlatform(goos, arch string) (string, string, error) {
+	if goos == "darwin" {
+		switch arch {
+		case "arm64":
+			return "darwin-arm64", "claude", nil
+		case "amd64":
+			return "darwin-x64", "claude", nil
+		}
+	}
+	if goos == "windows" {
+		switch arch {
+		case "arm64":
+			return "win32-arm64", "claude.exe", nil
+		case "amd64":
+			return "win32-x64", "claude.exe", nil
+		}
+	}
+	return "", "", errors.New("Unsupported Claude Code platform")
 }
 
 func claudeRelease(ctx context.Context) (release, error) {
@@ -184,19 +233,23 @@ func claudeRelease(ctx context.Context) (release, error) {
 	if err := json.Unmarshal(data, &manifest); err != nil {
 		return release{}, err
 	}
-	platform := "darwin-arm64"
-	if runtime.GOARCH == "amd64" {
-		platform = "darwin-x64"
+	platform, wantBinary, err := claudePlatform(runtime.GOOS, runtime.GOARCH)
+	if err != nil {
+		return release{}, err
 	}
 	asset := manifest.Platforms[platform]
-	if manifest.Version != version || asset.Binary != "claude" || !validDigest(asset.Checksum) || asset.Size <= 0 {
-		return release{}, errors.New("Claude release has no verified binary for this Mac")
+	if manifest.Version != version || asset.Binary != wantBinary || !validDigest(asset.Checksum) || asset.Size <= 0 {
+		return release{}, fmt.Errorf("Claude release has no verified binary for %s", platform)
 	}
-	return release{version: version, url: base + "/" + platform + "/claude", digest: strings.ToLower(asset.Checksum), size: asset.Size}, nil
+	return release{version: version, url: base + "/" + platform + "/" + asset.Binary, digest: strings.ToLower(asset.Checksum), size: asset.Size}, nil
 }
 
 func agyRelease(ctx context.Context) (release, error) {
-	data, err := metadata(ctx, agyReleases+"/manifests/darwin_"+runtime.GOARCH+".json")
+	platform, err := agyManifestPlatform(runtime.GOOS, runtime.GOARCH)
+	if err != nil {
+		return release{}, err
+	}
+	data, err := metadata(ctx, agyReleases+"/manifests/"+platform+".json")
 	if err != nil {
 		return release{}, fmt.Errorf("Antigravity release lookup failed: %w", err)
 	}
@@ -221,4 +274,17 @@ func agyRelease(ctx context.Context) (release, error) {
 		version: info.Version, url: asset.String(), digest: strings.ToLower(info.Digest),
 		archive: strings.HasSuffix(asset.Path, ".tar.gz"), sha512: true,
 	}, nil
+}
+
+func agyManifestPlatform(goos, arch string) (string, error) {
+	if goos == "darwin" && (arch == "amd64" || arch == "arm64") {
+		return "darwin_" + arch, nil
+	}
+	if goos == "windows" && arch == "amd64" {
+		return "windows_amd64", nil
+	}
+	if goos == "windows" && arch == "arm64" {
+		return "windows_arm64", nil
+	}
+	return "", errors.New("Unsupported Antigravity platform")
 }

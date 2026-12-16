@@ -84,6 +84,102 @@ describe("NativeChatTranscriptViewport", () => {
     expect(scroller.scrollTop).toBe(900);
   });
 
+  it("keeps following when layout temporarily lowers scrollTop during a resize", () => {
+    const view = render(
+      <TooltipProvider>
+        <NativeChatTranscriptViewport
+          threadId="thread-follow-resize"
+          rows={rows(6)}
+          running={true}
+          render={(i) => <div>Row {i}</div>}
+        />
+      </TooltipProvider>,
+    );
+    const scroller = view.container.querySelector<HTMLElement>(
+      "[data-native-chat-scroll]",
+    )!;
+    expect(scroller.scrollTop).toBe(600);
+    scroller.scrollTop = 500;
+    act(() => scroller.dispatchEvent(new Event("scroll")));
+    height = 900;
+    act(() => {
+      for (const observer of observers.filter((entry) =>
+        entry.targets.includes(scroller),
+      ))
+        observer.callback([], observer as unknown as ResizeObserver);
+    });
+    expect(scroller.scrollTop).toBe(900);
+  });
+
+  it("preserves a reader's position during layout changes and follows after a sent user turn", () => {
+    const view = render(
+      <TooltipProvider>
+        <NativeChatTranscriptViewport
+          threadId="thread-reader-follow"
+          rows={rows(6)}
+          running={true}
+          render={(i) => <div>Row {i}</div>}
+        />
+      </TooltipProvider>,
+    );
+    const scroller = view.container.querySelector<HTMLElement>(
+      "[data-native-chat-scroll]",
+    )!;
+    height = 1200;
+    act(() => {
+      scroller.dispatchEvent(
+        new WheelEvent("wheel", { deltaY: -120, bubbles: true }),
+      );
+      scroller.scrollTop = 400;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    height = 1400;
+    act(() => {
+      for (const observer of observers.filter((entry) =>
+        entry.targets.includes(scroller),
+      ))
+        observer.callback([], observer as unknown as ResizeObserver);
+    });
+    expect(scroller.scrollTop).toBe(400);
+    view.rerender(
+      <TooltipProvider>
+        <NativeChatTranscriptViewport
+          threadId="thread-reader-follow"
+          rows={rows(7)}
+          running={true}
+          followLatestKey="user-turn-2"
+          render={(i) => <div>Row {i}</div>}
+        />
+      </TooltipProvider>,
+    );
+    expect(scroller.scrollTop).toBe(1400);
+  });
+
+  it("keeps the reading position on remount after a previous send", () => {
+    const chat = () => (
+      <TooltipProvider>
+        <NativeChatTranscriptViewport
+          threadId="thread-reader-remount"
+          followLatestKey="existing-turn"
+          rows={rows(10)}
+          running={false}
+          render={(i) => <div>Row {i}</div>}
+        />
+      </TooltipProvider>
+    );
+    height = 1200;
+    const first = render(chat());
+    const scroller = first.container.querySelector<HTMLElement>("[data-native-chat-scroll]")!;
+    act(() => {
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
+      scroller.scrollTop = 320;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    first.unmount();
+    const second = render(chat());
+    expect(second.container.querySelector<HTMLElement>("[data-native-chat-scroll]")!.scrollTop).toBe(320);
+  });
+
   it("resizes the last prompt runway in the same frame the reply grows", () => {
     let spacerTop = 250;
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(

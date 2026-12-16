@@ -107,7 +107,8 @@ export function matchesShortcut(
   const hasMod =
     platform === "mac"
       ? event.metaKey || event.ctrlKey
-      : event.ctrlKey || event.metaKey;
+      : platform === "win" ? event.ctrlKey : event.ctrlKey || event.metaKey;
+  if (platform === "win" && event.metaKey) return false;
   if (needCtrl && (!event.ctrlKey || event.metaKey)) return false;
   if (!needCtrl && needMod !== hasMod) return false;
   if (needShift !== event.shiftKey) return false;
@@ -122,7 +123,7 @@ export function matchesShortcut(
     return true;
   return (
     pressed === mainKey ||
-    (needAlt && event.code === "Key" + mainKey.toUpperCase())
+    ((needAlt || (platform === "win" && (needMod || needCtrl) && !/^[a-z]$/.test(pressed))) && event.code === "Key" + mainKey.toUpperCase())
   );
 }
 

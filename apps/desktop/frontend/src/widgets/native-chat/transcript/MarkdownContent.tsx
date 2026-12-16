@@ -1,3 +1,4 @@
+import { isWindowsAbsolute } from "../../../shared/lib/local-path";
 import type { MemorySource } from "../../../entities/session/model/types";
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
@@ -49,6 +50,7 @@ function classifyHref(href?: string): LinkKind {
   if (trimmed.startsWith("#")) return { kind: "anchor", href: trimmed };
   if (
     lineLink.test(trimmed) ||
+    isWindowsAbsolute(trimmed) ||
     trimmed.startsWith("/") ||
     trimmed.startsWith("./") ||
     trimmed.startsWith("../") ||
@@ -270,7 +272,7 @@ export const MarkdownContent = memo(function MarkdownContent({ text, itemId, pre
   return (
     <div data-chat-link-item={itemId} className="native-chat-markdown space-y-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ul]:list-disc [&_li]:ml-5 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_a]:underline">
       <MarkdownSources.Provider value={sources.reverse()}>
-        <ReactMarkdown urlTransform={(url, key) => (key === "href" || key === "src") && (/^file:\/\/\//i.test(url) || lineLink.test(url)) ? url : defaultUrlTransform(url)} remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={MARKDOWN_COMPONENTS}>
+        <ReactMarkdown urlTransform={(url, key) => (key === "href" || key === "src") && (/^file:\/\/\//i.test(url) || lineLink.test(url) || isWindowsAbsolute(url)) ? url : defaultUrlTransform(url)} remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={MARKDOWN_COMPONENTS}>
           {markdown}
         </ReactMarkdown>
       </MarkdownSources.Provider>

@@ -37,6 +37,7 @@ export type SessionDraft = {
   settings?: TurnSettings;
   isolated?: boolean;
   route?: { provider: string; model?: string };
+  teamSnapshot?: import("./generated").Team;
   reply?: ChatReply;
 };
 
@@ -777,6 +778,7 @@ function readSessionDraft(repo: string, threadId: string): SessionDraft {
     if (typeof parsed?.prompt === "string") {
       return {
         prompt: parsed.prompt,
+        teamSnapshot: parsed.teamSnapshot?.coordinator?.provider && parsed.teamSnapshot?.implementation?.provider ? parsed.teamSnapshot : undefined,
         attachment: parsed.attachment || null,
         attachments: parsed.attachments,
         settings: parsed.settings,
@@ -805,6 +807,7 @@ function writeSessionDraft(repo: string, threadId: string, next: SessionDraft) {
       !next.attachments?.length &&
       !next.settings &&
       !next.route &&
+      !next.teamSnapshot &&
       !next.reply &&
       next.isolated === undefined
     ) {

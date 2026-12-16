@@ -1,3 +1,4 @@
+import { osPlatform } from "../../../../app/platform";
 import { useId, useState } from "react";
 import { LoaderCircle, Lock } from "lucide-react";
 import { msg } from "../../../../shared/i18n/use-translate";
@@ -329,7 +330,7 @@ export function JiraConnectDialog({
             )}
             <p className="flex items-center gap-1.5 text-2xs text-muted-foreground/70">
               <Lock className="size-3 shrink-0" />
-              {msg("Credentials are stored locally in macOS Keychain.")}
+              {msg(osPlatform === "win" ? "Credentials are protected locally by Windows." : "Credentials are stored locally in macOS Keychain.")}
             </p>
           </div>
           <DialogFooter>

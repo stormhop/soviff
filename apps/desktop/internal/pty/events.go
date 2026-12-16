@@ -1,12 +1,11 @@
-//go:build !windows
-
 package pty
 
 import (
 	"encoding/json"
-	"golang.org/x/sys/unix"
 	"net/http"
 	"net/url"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -81,6 +80,14 @@ func parseOSC7(raw string) string {
 	if err != nil || !strings.EqualFold(u.Scheme, "file") || !strings.HasPrefix(u.Path, "/") {
 		return ""
 	}
+	if runtime.GOOS == "windows" {
+		if len(u.Path) > 3 && u.Path[2] == ':' {
+			return filepath.FromSlash(u.Path[1:])
+		}
+		if u.Host != "" && !strings.EqualFold(u.Host, "localhost") {
+			return filepath.FromSlash("//" + u.Host + u.Path)
+		}
+	}
 	return u.Path
 }
 
@@ -120,34 +127,4 @@ func (p *controlParser) feed(b []byte, title func(string), bell func(), cwd func
 			p.lastBell = time.Now()
 		}
 	}
-}
-func (s *session) inspectForeground() (name string, hasChild bool) {
-	if s.file == nil || s.info.Exited {
-		return "", false
-	}
-	fg, err := unix.IoctlGetInt(int(s.file.Fd()), unix.TIOCGPGRP)
-	if err != nil || fg <= 0 {
-		return "", false
-	}
-	proc, err := unix.SysctlKinfoProc("kern.proc.pid", fg)
-	if err != nil {
-		return "", fg != s.pid
-	}
-	return unix.ByteSliceToString(proc.Proc.P_comm[:]), fg != s.pid
-}
-
-func (s *session) foreground() string {
-	if s.file == nil || s.info.Exited {
-		return ""
-	}
-	pid, err := unix.IoctlGetInt(int(s.file.Fd()), unix.TIOCGPGRP)
-	if err != nil || pid <= 0 || pid == s.foregroundPID {
-		return ""
-	}
-	s.foregroundPID = pid
-	proc, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
-	if err != nil {
-		return ""
-	}
-	return unix.ByteSliceToString(proc.Proc.P_comm[:])
 }

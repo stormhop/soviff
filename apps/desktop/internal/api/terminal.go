@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"github.com/google/uuid"
-	"github.com/kballard/go-shellquote"
 	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 	"github.com/stormhop/soviff/apps/desktop/internal/pty"
@@ -16,6 +15,7 @@ import (
 	"net/http/httputil"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -106,7 +106,7 @@ func (a *API) terminalHTTP(w http.ResponseWriter, r *http.Request, op string) {
 				fail(err)
 				return
 			}
-			req.Args, _ = shellquote.Split(settings.TerminalShellArgs)
+			req.Args, _ = terminalShellArguments(settings.TerminalShellArgs)
 			req.Shell = settings.TerminalShell
 			req.Limit = settings.TerminalLimit
 			req.Scrollback = settings.TerminalScrollback
@@ -193,6 +193,13 @@ func (h *Harness) prepareChatTerminal(req *pty.Request) error {
 		} else if !errors.Is(err, errAgentFolderTrustRequired) {
 			return err
 		}
+	}
+	if runtime.GOOS == "windows" {
+		cmd := provider.Command(binary, req.Args...)
+		if cmd.Err != nil {
+			return cmd.Err
+		}
+		req.Shell, req.Args = cmd.Path, cmd.Args[1:]
 	}
 	return nil
 }
@@ -286,9 +293,5 @@ func (a *API) terminalStream(w http.ResponseWriter, r *http.Request, client *htt
 }
 
 func (a *API) hasTerminals() bool {
-	if _, err := os.Stat(filepath.Join(a.Store.Dir, "ptyd.sock")); !os.IsNotExist(err) {
-		return true
-	}
-	files, _ := filepath.Glob(filepath.Join(a.Store.Dir, "ptyd", "scrollback", "*.bin"))
-	return len(files) > 0
+	return pty.DaemonAvailable(a.Store.Dir)
 }

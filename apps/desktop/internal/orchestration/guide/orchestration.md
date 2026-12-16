@@ -32,6 +32,30 @@ If send, reply or worker-start fails, do only what the CLI prints and keep that 
 soviff orchestration worker-start --spec "<task>" --worktree current --agent <agent>
 ```
 
+## Team runs
+
+Team chats create and reuse their current Run automatically. Assign work with
+`worker-start --run <run_id> --role implementation --spec "<task>"` or
+`worker-start --run <run_id> --role implementation --task <task_id>`. Soviff
+selects the saved provider, model, effort and workspace. Omit `--agent`,
+`--model` and `--worktree` for team assignments. A requested task may return
+`status: queued` with a reason while it waits for dependencies, a worker slot or
+workspace access. Soviff starts requested tasks when their blockers clear.
+
+For a saved team, give each task a short `--task-title` in the user's
+language. Request every planned assignment, including dependent tasks.
+End your turn after dispatch. The team panel handles routine status updates,
+permissions, retries and requested changes. Wait for the combined results
+before writing one final answer. Include review caveats and unresolved limits.
+
+Soviff starts required reviews automatically. Team workers follow the
+reporting instructions in their dispatch prompt. Put the report and the
+specified result line in the final answer. Do not send a CLI completion
+command. Only the assigned reviewer can approve the current attempt.
+Read-only research workers share a workspace and cannot request write access.
+
+## One-off crews
+
 - Start independent workers at the same time, up to about 4 at once, and
   start the rest as those return. Separate tool calls often run one after
   another, so start each group from one shell command: load

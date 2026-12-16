@@ -66,7 +66,7 @@ func InspectRemoval(ctx context.Context, p model.Project, w model.Workspace, git
 	actual, e := filepath.EvalSymlinks(w.Path)
 	owner, e1 := common(p.Path)
 	tree, e2 := common(w.Path)
-	if err != nil || e != nil || actual != strings.TrimSpace(root) || e1 != nil || e2 != nil || owner != tree {
+	if err != nil || e != nil || actual != filepath.FromSlash(strings.TrimSpace(root)) || e1 != nil || e2 != nil || owner != tree {
 		r.Unknown = "Git checkout unavailable or ownership changed"
 		return
 	}
@@ -155,7 +155,11 @@ func RunArchiveHook(ctx context.Context, p model.Project, w model.Workspace, app
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "/bin/bash", "-c", BashScript(hooks.Archive))
+	binary, args, err := archiveCommand(BashScript(hooks.Archive))
+	if err != nil {
+		return approvedHash, err
+	}
+	cmd := exec.CommandContext(ctx, binary, args...)
 	cmd.Dir = w.Path
 	cmd.Env = append(os.Environ(), SetupEnvironment(p, w)...)
 	cmd.WaitDelay = time.Second

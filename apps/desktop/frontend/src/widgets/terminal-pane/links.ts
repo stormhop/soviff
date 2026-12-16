@@ -1,3 +1,4 @@
+import { isAbsoluteFilePath, isWindowsAbsolute, normalizeFilePath, portablePath } from "../../shared/lib/local-path";
 import type { IDisposable, ILink, Terminal } from "@xterm/xterm";
 
 export type ParsedFileLink = {
@@ -15,7 +16,7 @@ export type ParsedFileLink = {
 // - Relative paths: ./src/a.tsx:10, ../pkg/b.go:5
 // - Workspace-relative paths with at least one slash or known line suffix: apps/desktop/main.go:42, main.go:10
 const FILE_LINK_RE =
-  /(?:^|[\s([{"'`])((?:~\/|\.{1,2}\/|\/)?(?:[\w@.-]+\/)+[\w@.-]+\.[A-Za-z0-9_-]{1,12}|(?:~\/|\.{1,2}\/|\/)?[\w@.-]+\.[A-Za-z0-9_-]{1,12}(?=:\d+|\(\d+))(?::(\d+)(?::(\d+))?|\((\d+)(?:,(\d+))?\))?(?=$|[\s)\]}"'`,;])/g;
+  /(?:^|[\s([{"'`])((?:(?:[a-zA-Z]:[\\/]|\\\\)[^<>:"|\r\n?*]+?\.[a-zA-Z0-9_-]{1,12})|(?:~\/|\.{1,2}\/|\/)?(?:[\w@.-]+\/)+[\w@.-]+\.[A-Za-z0-9_-]{1,12}|(?:~\/|\.{1,2}\/|\/)?[\w@.-]+\.[A-Za-z0-9_-]{1,12}(?=:\d+|\(\d+))(?::(\d+)(?::(\d+))?|\((\d+)(?:,(\d+))?\))?(?=$|[\s)\]}"'`,;])/g;
 
 const VERSION_ONLY_RE = /^v?\d+\.\d+(?:\.\d+)*$/i;
 
@@ -51,18 +52,7 @@ export function parseFileLinks(lineText: string): ParsedFileLink[] {
 }
 
 export function normalizePosixPath(path: string): string {
-  const abs = path.startsWith("/");
-  const parts: string[] = [];
-  for (const part of path.split("/")) {
-    if (!part || part === ".") continue;
-    if (part === "..") {
-      if (parts.length > 0 && parts[parts.length - 1] !== "..") parts.pop();
-      else if (!abs) parts.push("..");
-    } else {
-      parts.push(part);
-    }
-  }
-  return (abs ? "/" : "") + parts.join("/");
+  return normalizeFilePath(path);
 }
 
 export function resolveTerminalFilePath(
@@ -71,15 +61,22 @@ export function resolveTerminalFilePath(
   cwd: string | undefined,
 ): string {
   const root = workspaceRoot ? normalizePosixPath(workspaceRoot) : "";
+  if (isWindowsAbsolute(workspaceRoot || "") || isWindowsAbsolute(cwd || "")) {
+    rawPath = rawPath.replaceAll("\\", "/");
+    if (cwd) cwd = portablePath(cwd);
+  }
   let resolved = rawPath;
-  if (!rawPath.startsWith("/") && !rawPath.startsWith("~/")) {
+  if (!isAbsoluteFilePath(rawPath) && !rawPath.startsWith("~/")) {
     const base = cwd || root;
     if (base) resolved = normalizePosixPath(base + "/" + rawPath);
-  } else if (rawPath.startsWith("/")) {
+  } else if (isAbsoluteFilePath(rawPath)) {
     resolved = normalizePosixPath(rawPath);
   }
-  if (root && resolved.startsWith(root + "/")) {
-    return resolved.slice(root.length + 1);
+  const prefix = root.endsWith("/") ? root : root + "/";
+  if (root && (isWindowsAbsolute(root) || root.startsWith("//")
+    ? resolved.toLowerCase().startsWith(prefix.toLowerCase())
+    : resolved.startsWith(prefix))) {
+    return resolved.slice(prefix.length);
   }
   return resolved;
 }

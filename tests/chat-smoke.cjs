@@ -161,7 +161,7 @@ async function smoke() {
     await page.getByText("Restored draft", { exact: true }).waitFor();
     const rail = page.getByRole("toolbar", { name: "Your messages" });
     await rail.waitFor();
-    await rail.getByRole("button", { name: /^Message 1000 of 1000:/ }).waitFor();
+    await rail.getByRole("button", { name: /^Message 400 of 400: Inspect release item 1999$/ }).waitFor();
     assert.equal(await rail.getByRole("button").count(), 20);
     assert.ok((await page.locator("[data-index]").count()) < 60);
     const metric = await page
@@ -199,16 +199,16 @@ async function smoke() {
       });
     console.log(JSON.stringify({ browser: engine.name(), ...metric }));
     assert.ok(metric.maxRows < 60 && metric.empty <= 1);
-    const tick = rail.getByRole("button", { name: /^Message 474 of 1000:/ });
+    const tick = rail.getByRole("button", { name: /^Message 379 of 400: Inspect release item 1957$/ });
     await tick.click({ force: true });
-    await page.locator("[data-native-chat-scroll]").getByText("Inspect release item 947", { exact: true }).waitFor();
+    await page.locator("[data-native-chat-scroll]").getByText("Inspect release item 1957", { exact: true }).waitFor();
     await tick.focus();
     await tick.press("Alt+ArrowDown");
     const railFilter = page.getByRole("combobox", { name: "Filter your messages" });
     assert.equal(await railFilter.evaluate((node) => node === document.activeElement), true);
-    await railFilter.fill("release item 899");
+    await railFilter.fill("release item 1899");
     await railFilter.press("Enter");
-    await page.locator("[data-native-chat-scroll]").getByText("Inspect release item 899", { exact: true }).waitFor();
+    await page.locator("[data-native-chat-scroll]").getByText("Inspect release item 1899", { exact: true }).waitFor();
     const composer = page.locator("[data-native-chat-prompt-editor]:visible");
     const dictationRequests = [];
     page.on("request", request => {
@@ -316,7 +316,7 @@ async function smoke() {
       preview.url + "/#screen=workspaces&ws=" + w.id + "&tab=chat:" + active.id
     );
     await page.getByRole("tab", { name: "Release checks" }).waitFor();
-    await page.getByRole("button", { name: "Model" }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
     await page.getByRole("option", { name: /More models/ }).click();
     await page.getByRole("option", { name: /Fake Archive/ }).click();
     assert.match(await page.locator(`[data-chat-thread="${active.id}"] button[aria-label="Model"] [data-composer-label]`).innerText(), /Fake Archive/);
@@ -364,7 +364,7 @@ async function smoke() {
     await linkMenu.getByRole("menuitem", { name: /Reveal in/ }).waitFor();
     await linkMenu.getByRole("menuitem", { name: "Link settings" }).click();
     await page.locator("#terminal-url-clicks").getByRole("heading", { name: "Terminal URL clicks" }).waitFor();
-    assert.match(page.url(), /sec=browser/);
+    assert.match(page.url(), /sec=terminal(?:&|$)/);
     await page.locator("#middle-click").waitFor();
     await shot("link-settings");
     await page.goBack();
@@ -425,7 +425,7 @@ async function smoke() {
     await page.getByRole("button", { name: "Close subagent" }).click();
     await page.getByRole("button", { name: "Permissions: Ask for approval" }).click();
     await page.getByRole("menuitemradio", { name: "Full access", exact: true }).click();
-    await page.getByRole("button", { name: "Model" }).click();
+    await page.getByRole("button", { name: "Model", exact: true }).click();
     await page.getByRole("option", { name: /Fake Agent Model/ }).click();
     const fast = page.getByRole("button", { name: "Fast", exact: true });
     await fast.click();

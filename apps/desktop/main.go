@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -48,14 +49,24 @@ func main() {
 	}
 	store, e := api.NewStore()
 	if e != nil {
-		log.Fatal(e)
+		startupError(e)
+	}
+	instance, forwarded, e := desktopInstance(store.Dir)
+	if e != nil {
+		startupError(e)
+	}
+	if forwarded {
+		return
+	}
+	if instance != nil {
+		defer instance.Close()
 	}
 	harness := api.NewHarness(store)
 	defer harness.Close()
 	if e = harness.StartRuntime(); e != nil {
-		log.Fatal(e)
+		startupError(e)
 	}
-	srv := &api.API{Store: store, Harness: harness, SignIn: openCLILogin}
+	srv := &api.API{Store: store, Harness: harness, SignIn: openCLILogin, NativeEvents: runtime.GOOS == "windows"}
 	srv.StartSystemDictation = startSystemDictation
 	defer srv.Close()
 	notificationService := notifications.New()
@@ -64,7 +75,14 @@ func main() {
 		srv.Initial = os.Args[1]
 	}
 	app := application.New(application.Options{Name: "Soviff", Description: "Local Git diff and review", Assets: application.AssetOptions{Handler: appHandler(srv, assets)}, Services: []application.Service{application.NewService(notificationService)}})
+	customFrame := false
+	if runtime.GOOS == "windows" && os.Getenv("SOVIFF_SYSTEM_FRAME") != "1" {
+		settings, err := srv.GetSettings()
+		customFrame = err == nil && settings.FrameMode == "csd"
+	}
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Frameless:        customFrame,
+		Windows:          application.WindowsWindow{NonClientRegionSupport: customFrame, WebView2CompositionHosting: customFrame},
 		Title:            "Soviff",
 		Width:            1440,
 		Height:           940,
@@ -75,9 +93,40 @@ func main() {
 		EnableFileDrop:   true,
 		Mac:              application.MacWindow{TitleBar: application.MacTitleBarHidden},
 	})
+	if customFrame {
+		srv.WindowAction = func(action string) error {
+			switch action {
+			case "minimize":
+				window.Minimise()
+			case "maximize":
+				window.ToggleMaximise()
+			case "close":
+				window.Close()
+			default:
+				return errors.New("Unknown window action")
+			}
+			return nil
+		}
+	}
 	var trafficLights sync.Once
 	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
-		trafficLights.Do(func() { placeTrafficLights(window) })
+		trafficLights.Do(func() {
+			placeTrafficLights(window)
+			if runtime.GOOS == "windows" {
+				go api.ConfirmWindowsUpdate()
+			}
+			if instance != nil {
+				go receiveLaunches(instance, func(folder string) {
+					window.UnMinimise()
+					window.Show()
+					window.Focus()
+					if folder != "" {
+						payload, _ := json.Marshal(folder)
+						window.ExecJS(fmt.Sprintf("window.dispatchEvent(new CustomEvent('soviff:open-folder',{detail:%s}))", string(payload)))
+					}
+				})
+			}
+		})
 	})
 	window.OnWindowEvent(events.Common.WindowFilesDropped, func(e *application.WindowEvent) {
 		files := e.Context().DroppedFiles()
@@ -218,7 +267,7 @@ func main() {
 	api.RepairStaleBundleInBackground(context.Background())
 	applyMenu(nil, "en")
 	if e = app.Run(); e != nil {
-		log.Fatal(e)
+		startupError(e)
 	}
 }
 

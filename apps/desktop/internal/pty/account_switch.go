@@ -34,3 +34,7 @@ func (d *daemon) moveAccounts(change AccountSwitch) error {
 	}
 	return nil
 }
+
+func (d *daemon) resumeAccount(s *session, pid int, account string, offset int64) error {
+	return s.resumeWithAccount(pid, account, offset)
+}

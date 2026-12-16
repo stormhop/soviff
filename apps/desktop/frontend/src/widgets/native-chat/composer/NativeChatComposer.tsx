@@ -10,6 +10,7 @@ import {
   FileVideo,
   ListEnd,
   Loader2,
+  LockKeyhole,
   PencilRuler,
   Plus,
   Reply,
@@ -42,6 +43,7 @@ import { NativeChatPromptEditor } from "./NativeChatPromptEditor";
 import { NativeChatPromptPill } from "./NativeChatPromptPill";
 import { ChatSignIn } from "./ChatSignIn";
 import { SessionOptions } from "./SessionOptions";
+import { TeamsPicker } from "./TeamsPicker";
 import { NativeChatDictationButton } from "./NativeChatDictationButton";
 import { PermissionPicker } from "./PermissionPicker";
 import type { NativeChatComposerProps } from "./model/types";
@@ -94,6 +96,8 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     glowing = false,
   } = props;
 
+  const orchestrationEnabled = useSettingsStore((s) => s.settings.orchestrationEnabled);
+  const defaultTeamId = useSettingsStore((s) => s.settings.defaultTeamId);
   const sendWithModifier = useSettingsStore((s) => s.settings.chatSendWithModifier);
   const queueFollowups = useSettingsStore((s) => s.settings.chatQueueFollowups);
   const servers = useSettingsStore((s) => s.settings.mcpServers);
@@ -118,7 +122,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
   }
 
   const [mcpOpen, setMcpOpen] = useState(false);
-  const [modelOpen, setModelOpen] = useState(false);
+  const [picker, setPicker] = useState<"model" | "teams" | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [slashIdx, setSlashIdx] = useState(0);
   const [previewId, setPreviewId] = useState<string>();
@@ -201,6 +205,9 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
   );
   const busy = running;
   const showPrimaryStop = running && !hasContent;
+  const teamCoordinator = props.teamRole === "coordinator";
+  const researchWorker = props.team?.readOnly && props.teamRole && !teamCoordinator;
+  const teamSelected = Boolean(props.team);
 
   const availableSlashCommands = useMemo(
     () =>
@@ -211,8 +218,9 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
         hasMessages,
         running,
         hasHandoffTarget,
+        teamSelected,
       ),
-    [currentProvider, canCompact, hasMessages, running, hasHandoffTarget],
+    [currentProvider, canCompact, hasMessages, running, hasHandoffTarget, teamSelected],
   );
 
   const skillAgent = currentProvider?.kind;
@@ -251,7 +259,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     }
     if (cmd === "/model") {
       onChange("");
-      setModelOpen(true);
+      setPicker(teamSelected ? "teams" : "model");
       return;
     }
     if (cmd === "/plan" && currentProvider?.capabilities?.plan && onTogglePlanMode) {
@@ -284,11 +292,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
       setMcpOpen(true);
       return;
     }
-    if (lower === "/model") {
-      onChange("");
-      setModelOpen(true);
-      return;
-    }
+    if (lower === "/model") return applySlash(lower);
     if (lower === "/compact" && canCompact) {
       onChange("");
       onCompact?.();
@@ -305,6 +309,10 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     if (side && availableSlashCommands.some((c) => c.cmd === side[1].toLowerCase())) {
       onChange("");
       onConversationCommand(side[1].toLowerCase(), side[2]);
+      return;
+    }
+    if (props.needsModel) {
+      setPicker("model");
       return;
     }
     if (busy) {
@@ -335,7 +343,13 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     {
       id: "permissions",
       priority: 5,
-      content: (
+      content: researchWorker ? (
+        <Hint label={msg("Read-only research")}>
+          <span role="img" aria-label={msg("Read-only research")} className="inline-flex size-8 items-center justify-center">
+            <LockKeyhole className="size-4" aria-hidden />
+          </span>
+        </Hint>
+      ) : (
         <PermissionPicker
           mode={effectiveMode}
           modes={modes}
@@ -369,20 +383,44 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     });
   }
 
-  const right: NativeChatComposerControl[] = [
-    {
+  const right: NativeChatComposerControl[] = [];
+  if (props.teams && props.onSelectTeam && props.onManageTeams) {
+    right.push({
+      id: "teams",
+      content: (
+        <TeamsPicker
+          open={picker === "teams"}
+          onOpenChange={(open) => setPicker(open ? "teams" : null)}
+          teams={props.teams}
+          team={props.team}
+          role={props.teamRole}
+          defaultId={defaultTeamId}
+          enabled={orchestrationEnabled}
+          onSelect={props.onSelectTeam}
+          onManage={props.onManageTeams}
+          onNewChat={props.onNewChatWithTeam}
+          onOpenCoordinator={props.onOpenTeamCoordinator}
+          stale={props.teamTemplateStale}
+          deleted={props.teamTemplateDeleted}
+          disabled={disabled && !props.teamLocked}
+          locked={props.teamLocked}
+        />
+      ),
+    });
+  }
+  if (!teamSelected) {
+    right.push({
       id: "model",
       content: (
         <SessionOptions
           {...props}
-          disabled={disabled}
-          open={modelOpen}
-          onOpenChange={setModelOpen}
+          open={picker === "model"}
+          onOpenChange={(open) => setPicker(open ? "model" : null)}
           focusComposer={focusComposer}
         />
       ),
-    },
-  ];
+    });
+  }
   if (currentProvider?.capabilities?.contextWindow && usage && ctxWindow > 0) {
     right.push({
       id: "context",
@@ -431,7 +469,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     : showPrimaryStop
       ? stopping
         ? "Stopping…"
-        : "Stop"
+        : teamCoordinator ? "Stop response" : "Stop"
       : steering
         ? "Steer"
         : running
@@ -835,10 +873,10 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                 primary={
                   <div className="flex items-center gap-1">
                     {running && hasContent && (
-                      <Hint label={stopping ? msg("Stopping…") : msg("Stop the agent")} keys="escape">
+                      <Hint label={stopping ? msg("Stopping…") : msg(teamCoordinator ? "Stop response" : "Stop the agent")} keys="escape">
                         <NativeChatComposerPrimaryButton
                           variant="secondary"
-                          aria-label={stopping ? msg("Stopping") : msg("Stop")}
+                          aria-label={stopping ? msg("Stopping") : msg(teamCoordinator ? "Stop response" : "Stop")}
                           disabled={stopping}
                           focusComposer={focusComposer}
                           onClick={(event) => {

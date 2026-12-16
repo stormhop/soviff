@@ -14,6 +14,7 @@ export interface AppInfo {
   os: string;
   arch: string;
   packaged: boolean;
+  customFrame?: boolean;
 }
 
 export interface UpdateInfo {

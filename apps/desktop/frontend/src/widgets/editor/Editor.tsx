@@ -1,3 +1,4 @@
+import { portablePath } from "../../shared/lib/local-path";
 import { msg } from "../../shared/i18n/use-translate";
 import {
   Component,
@@ -135,7 +136,7 @@ export default function Editor({ tab }: { tab: Tab }) {
           <button type="button" className="editor-header-path" aria-label={msg("Copy path ") + tab.entityId}
             onClick={() => void navigator.clipboard.writeText(tab.entityId).catch((error) => { doc.error = String(error); doc.changed(); })}>
             <span className="editor-header-path-prefix">{tab.entityId.slice(0, tab.entityId.lastIndexOf("/") + 1)}</span>
-            <span className="editor-header-path-file">{tab.entityId.split("/").pop()}</span>
+            <span className="editor-header-path-file">{portablePath(tab.entityId).split("/").pop()}</span>
           </button>
         </div>
         {hasSourceToggle && !doc.disk?.binary && <div role="group" aria-label={msg("Editor view")} className="flex overflow-hidden rounded-md border border-border">

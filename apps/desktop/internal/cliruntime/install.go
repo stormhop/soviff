@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -102,7 +103,7 @@ func unpack(ctx context.Context, source, dir string) error {
 		if (name == "" || name == ".") && entry.Typeflag == tar.TypeDir {
 			continue
 		}
-		if !fs.ValidPath(name) || name == "." || strings.Contains(name, "\\") {
+		if !fs.ValidPath(name) || !filepath.IsLocal(name) || name == "." || strings.Contains(name, "\\") {
 			return errors.New("Unsafe runtime archive path")
 		}
 		target := filepath.Join(dir, name)
@@ -150,9 +151,13 @@ func (r contextReader) Read(data []byte) (int, error) {
 func probe(ctx context.Context, kind, binary, version, dir string) error {
 	if kind == "codex" {
 		pkg := filepath.Dir(filepath.Dir(binary))
-		for _, helper := range []string{"bin/codex-exec-server", "bin/codex-code-mode-host", "codex-path/rg"} {
+		helpers := []string{"bin/codex-exec-server", "bin/codex-code-mode-host", "codex-path/rg"}
+		if runtime.GOOS == "windows" {
+			helpers = []string{"bin/codex-exec-server.exe", "bin/codex-code-mode-host.exe", "codex-path/rg.exe", "codex-resources/codex-windows-sandbox-setup.exe"}
+		}
+		for _, helper := range helpers {
 			info, err := os.Stat(filepath.Join(pkg, helper))
-			if err != nil || !info.Mode().IsRegular() || info.Mode()&0100 == 0 {
+			if err != nil || !info.Mode().IsRegular() || runtime.GOOS != "windows" && info.Mode()&0100 == 0 {
 				return fmt.Errorf("Codex package is missing executable %s", helper)
 			}
 		}
@@ -161,7 +166,16 @@ func probe(ctx context.Context, kind, binary, version, dir string) error {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "--version")
 	cmd.Dir = dir
-	cmd.Env = []string{"HOME=" + dir, "CODEX_HOME=" + dir, "CLAUDE_CONFIG_DIR=" + dir, "DISABLE_AUTOUPDATER=1", "AGY_CLI_DISABLE_AUTO_UPDATE=true", "PATH=/usr/bin:/bin"}
+	pkg := filepath.Dir(binary)
+	if kind == "codex" {
+		pkg = filepath.Dir(pkg)
+	}
+	path := filepath.Dir(binary) + string(os.PathListSeparator) + filepath.Join(pkg, "codex-path")
+	if runtime.GOOS == "windows" {
+		cmd.Env = []string{"HOME=" + dir, "USERPROFILE=" + dir, "APPDATA=" + filepath.Join(dir, "AppData", "Roaming"), "LOCALAPPDATA=" + filepath.Join(dir, "AppData", "Local"), "CODEX_HOME=" + dir, "CLAUDE_CONFIG_DIR=" + dir, "DISABLE_AUTOUPDATER=1", "AGY_CLI_DISABLE_AUTO_UPDATE=true", "PATH=" + path + string(os.PathListSeparator) + filepath.Join(os.Getenv("SystemRoot"), "System32")}
+	} else {
+		cmd.Env = []string{"HOME=" + dir, "CODEX_HOME=" + dir, "CLAUDE_CONFIG_DIR=" + dir, "DISABLE_AUTOUPDATER=1", "AGY_CLI_DISABLE_AUTO_UPDATE=true", "PATH=/usr/bin:/bin"}
+	}
 	out, err := cmd.Output()
 	if err != nil {
 		return fmt.Errorf("Could not run downloaded %s: %w", kind, err)

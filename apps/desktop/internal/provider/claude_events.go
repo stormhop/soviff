@@ -588,6 +588,11 @@ func (t *claudeTurn) handle(f claudeFrame) (bool, error) {
 			t.s.cfg.Limits(f.RateLimitInfo)
 		}
 	case "stream_event":
+		if f.Event.Type == "message_start" && f.ParentToolUseID == "" && t.s.cfg.ConfirmModel != nil && f.Event.Message.Model != "" && f.Event.Message.Model != "<synthetic>" {
+			if err := t.s.cfg.ConfirmModel(f.Event.Message.Model); err != nil {
+				return true, err
+			}
+		}
 		t.stream(f)
 	case "assistant", "user":
 		var message claudeMessage
@@ -601,6 +606,11 @@ func (t *claudeTurn) handle(f claudeFrame) (bool, error) {
 			}
 			if claudeLimitNotice(f, message) {
 				return false, nil
+			}
+			if f.ParentToolUseID == "" && t.s.cfg.ConfirmModel != nil && message.Model != "" && message.Model != "<synthetic>" && message.Model != t.model {
+				if err := t.s.cfg.ConfirmModel(message.Model); err != nil {
+					return true, err
+				}
 			}
 		}
 		t.message(message)

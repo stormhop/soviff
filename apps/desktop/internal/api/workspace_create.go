@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kballard/go-shellquote"
 	"github.com/stormhop/soviff/apps/desktop/internal/pty"
 	"io"
 	"math/rand/v2"
@@ -496,7 +495,7 @@ func (h *Harness) setupWorkspace(p model.Project, w model.Workspace, r Request) 
 		return e
 	}
 	spec := pty.Spec{WorkspaceID: w.ID, Cwd: w.Path, Shell: settings.TerminalShell, Limit: settings.TerminalLimit, Scrollback: settings.TerminalScrollback}
-	spec.Args, _ = shellquote.Split(settings.TerminalShellArgs)
+	spec.Args, _ = terminalShellArguments(settings.TerminalShellArgs)
 	for i, t := range hooks.Tabs {
 		if i == 0 && w.CreatedWithAgent != "" {
 			continue

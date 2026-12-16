@@ -61,7 +61,11 @@ func (h *Harness) removalPlan(ctx context.Context, req Request, all bool) (remov
 		byID[w.ID] = w
 	}
 	running := map[string]bool{}
-	if _, err := os.Stat(filepath.Join(h.store.Dir, "ptyd.sock")); err == nil {
+	available, err := pty.DaemonRunning(ctx, h.store.Dir)
+	if err != nil {
+		return removalPlan{}, err
+	}
+	if available {
 		var terms []pty.Info
 		if err = h.terminals.Call(ctx, h.store.Dir, "list", pty.Request{}, &terms); err != nil {
 			return removalPlan{}, err
@@ -71,8 +75,6 @@ func (h *Harness) removalPlan(ctx context.Context, req Request, all bool) (remov
 				running[t.WorkspaceID] = true
 			}
 		}
-	} else if !os.IsNotExist(err) {
-		return removalPlan{}, err
 	}
 	plan := removalPlan{Rows: []workspaces.RemovalPreview{}}
 	visited := map[string]bool{}

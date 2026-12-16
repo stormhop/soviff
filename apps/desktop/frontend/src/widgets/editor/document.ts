@@ -1,3 +1,4 @@
+import { isAbsoluteFilePath } from "../../shared/lib/local-path";
 import { useTabsStore } from "../../entities/workspace-layout/model/tabs-store";
 import { api } from "../../shared/api/client";
 import { monaco } from "./monaco";
@@ -81,7 +82,7 @@ export class FileDocument {
     const pending: { promise?: Promise<void> } = {};
     const promise = (async () => {
       try {
-        const origin = this.path.startsWith("/") && useTabsStore.getState().tabsByWorktree[this.workspaceId]?.find(tab => tab.entityId === this.path)?.location?.linkedFile;
+        const origin = isAbsoluteFilePath(this.path) && useTabsStore.getState().tabsByWorktree[this.workspaceId]?.find(tab => tab.entityId === this.path)?.location?.linkedFile;
         const file = await api<DiskFile>(origin ? "fs/read-linked" : "fs/read", {
           ...(origin || {}),
           workspaceId: this.workspaceId,
@@ -265,7 +266,7 @@ export function tabDocument(id: string, ws: string, path: string) {
   return tabFileDocument(id, ws, path);
 }
 export async function prefetchFileDocument(ws: string, path: string, speculative = false) {
-  if (path.startsWith("/")) return;
+  if (isAbsoluteFilePath(path)) return;
   const lease = documents.acquire(bufferKey(ws, path));
   try {
     const doc = lease.model;

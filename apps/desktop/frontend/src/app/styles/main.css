@@ -436,6 +436,21 @@
   scrollbar-color: auto;
 }
 
+@layer components {
+  .menu-list-bounds {
+    min-width: min(var(--menu-min-width, 11rem), var(--radix-popper-available-width, 100vw));
+    max-width: min(var(--menu-max-width, 22rem), var(--radix-popper-available-width, calc(100vw - 1rem)));
+    max-height: min(var(--menu-list-height), var(--radix-popper-available-height, 100dvh));
+    overflow-wrap: anywhere;
+  }
+}
+
+[data-slot="popover-content"]:has(> [data-slot="command"]:only-child) {
+  max-height: min(var(--menu-list-height), var(--radix-popover-content-available-height, 100dvh));
+  display: flex;
+  flex-direction: column;
+}
+
 [data-radix-popper-content-wrapper],
 [data-slot='sheet-overlay'],
 [data-slot='sheet-content'],

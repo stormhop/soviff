@@ -119,6 +119,8 @@
   padding-inline: 6px;
 }
 @container composer-field (width < 34rem) {
-  [data-composer-control="permissions"] [data-composer-label] { display: none; }
   [data-composer-control="model"] .native-chat-composer-chip { max-width: 46cqi; }
+}
+@container composer-field (width < 18rem) {
+  [data-composer-control="teams"] [data-team-label] { display: none; }
 }

@@ -61,7 +61,7 @@ export function NativeChatDictationButton({
 }) {
   const [active, setActive] = useState(false);
   const recognition = useRef<SpeechRecognitionInstance | null>(null);
-  const native = nativeWindow && osPlatform === "mac";
+  const native = nativeWindow && (osPlatform === "mac" || osPlatform === "win");
   const SpeechRecognition = native ? undefined : speechRecognitionConstructor();
   const unavailable = !native && !SpeechRecognition;
   const [starting, setStarting] = useState(false);
@@ -134,7 +134,7 @@ export function NativeChatDictationButton({
   const hint = unavailable
     ? msg("Dictation is unavailable in this browser")
     : native
-      ? msg("Start macOS Dictation")
+      ? msg(osPlatform === "win" ? "Start Windows voice typing" : "Start macOS Dictation")
       : label;
   return (
     <Hint label={hint}>

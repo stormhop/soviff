@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { create } from "zustand";
 import { api } from "./client";
 import type { Approval } from "../../entities/session/model/types";
 
@@ -11,6 +12,24 @@ export type WorkerAction = {
 export type Worker = {
   id: string;
   coordinator: string;
+  role?: "implementation" | "review";
+  spec?: string;
+  result?: string;
+  runId?: string;
+  reason?: string;
+  effort?: string;
+  requestedModel?: string;
+  passedModel?: string;
+  confirmedModel?: string;
+  branch?: string;
+  workspaceName?: string;
+  reviewOf?: string;
+  verdict?: "approved" | "changes_requested";
+  taskStatus?: string;
+  retryOf?: string;
+  superseded?: boolean;
+  stopped?: boolean;
+  startFailures?: number;
   threadId: string;
   workspaceId: string;
   taskId?: string;
@@ -28,6 +47,22 @@ export type Worker = {
   pendingApprovals?: Approval[];
 };
 
+type TeamApprovalVisibility = {
+  visibleByCoordinator: Record<string, string>;
+  setVisible: (coordinatorId: string, approvalId?: string) => void;
+};
+
+export const useTeamApprovalVisibilityStore = create<TeamApprovalVisibility>((set) => ({
+  visibleByCoordinator: {},
+  setVisible: (coordinatorId, approvalId) =>
+    set((state) => {
+      const visibleByCoordinator = { ...state.visibleByCoordinator };
+      if (approvalId) visibleByCoordinator[coordinatorId] = approvalId;
+      else delete visibleByCoordinator[coordinatorId];
+      return { visibleByCoordinator };
+    }),
+}));
+
 export function useWorkers(coordinatorId: string) {
   return useQuery({
     queryKey: ["orchestration", "dock", coordinatorId],
@@ -40,6 +75,8 @@ export type QueuedTask = {
   id: string;
   title: string;
   stage?: string;
+  reason?: string;
+  role?: string;
   status: "ready" | "pending" | "blocked";
 };
 

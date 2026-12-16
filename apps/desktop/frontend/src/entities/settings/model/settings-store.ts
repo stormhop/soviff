@@ -5,6 +5,7 @@ import { useWorkspaceStore } from "../../ui-layout/model/ui-layout-store";
 import { api } from "../../../shared/api/client";
 import type { ApprovalMode } from "../../harness/model/types";
 import type { DarkTheme, AppTheme, EditorTarget, FrameMode, ThemeMode } from "../../harness/model/ui-prefs";
+import type { Team } from "../../session/model/generated";
 
 export type AppSettings = {
   onboarding?: OnboardingProgress;
@@ -47,6 +48,9 @@ export type AppSettings = {
   terminalDarkColors: string;
   terminalLightColors: string;
   orchestrationEnabled: boolean;
+  teams: Team[];
+  teamsVersion: number;
+  defaultTeamId: string;
   maximumParallelWorkers: number;
   nestedWorkerMaxDepth: number;
   orchestrationAutoCloseWorkers: boolean;
@@ -192,6 +196,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   terminalDarkColors: "{}",
   terminalLightColors: "{}",
   orchestrationEnabled: false,
+  teams: [],
+  teamsVersion: 0,
+  defaultTeamId: "",
   maximumParallelWorkers: 4,
   nestedWorkerMaxDepth: 4,
   orchestrationAutoCloseWorkers: true,

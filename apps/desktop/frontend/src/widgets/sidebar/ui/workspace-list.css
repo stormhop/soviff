@@ -246,7 +246,30 @@
   background: color-mix(in srgb, var(--agent-question) 6%, var(--card));
   font-size: var(--text-2xs);
 }
-.ws-permission code { display: block; margin: 1px 0 6px; overflow-wrap: anywhere; }
+.ws-permission code { display: block; max-height: 7em; margin: 6px 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-permission-group > summary {
+  margin: 4px 0 2px 13px;
+  padding: 5px 8px;
+  font-size: var(--text-xs);
+  color: var(--agent-question);
+  cursor: pointer;
+}
+.ws-permission-details summary {
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-permission-details summary code {
+  max-height: none;
+  margin: 2px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+.ws-permission-details[open] summary code { display: none; }
+.ws-permission-details .activity-actions { margin-top: 6px; }
 .ws-permission .activity-actions { display: flex; gap: 4px; }
 .ws-permission button:first-child { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
 .ws-preview { width: 360px; border-radius: var(--radius-lg); }
@@ -685,11 +708,12 @@
 .ws-sidebar[data-view="sessions"] .ws-dot[data-state="working"] {
   width: 11px;
   height: 11px;
-  border: 2px solid var(--status-warning);
-  border-top-color: transparent;
+  border: 2px solid color-mix(in srgb, var(--status-warning) 32%, transparent);
+  border-bottom-color: var(--status-warning);
   background: transparent;
   animation: var(--agent-spinner-animation);
 }
+.ws-branch-heading > .ws-dot[data-state="working"] { margin-inline: 1px; }
 .ws-session .ws-dot[data-state="unread"] {
   width: 6px;
   height: 6px;

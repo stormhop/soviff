@@ -13,7 +13,7 @@ import {
 import { handleImeOverlayEscape } from "@/lib/text-input/ime/ime-overlay-escape";
 import { keepFocusWhileMenuCloses } from "./menu-item-closing-focus";
 import { useMenuPointerHighlight } from "./menu-pointer-highlight";
-import { MENU_SURFACE_CLASS } from "./menu-surface";
+import { MENU_SCROLL_CLASS, MENU_SURFACE_CLASS, useMenuBounds } from "./menu-surface";
 import {
   MENU_LABEL_CLASS,
   MENU_ITEM_INDICATOR_CLASS,
@@ -102,6 +102,7 @@ function ContextMenuSubContent({
   VariantProps<typeof contentAnimationVariants> & {
     density?: MenuDensity;
   }) {
+  const bounds = useMenuBounds();
   const pointerHighlight = useMenuPointerHighlight(props);
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(
     pointerHighlight.ref,
@@ -112,11 +113,13 @@ function ContextMenuSubContent({
       <OverlayFocusScope value={scope}>
         <MenuDensityProvider value={subDensity}>
           <ContextMenuPrimitive.SubContent
+            {...bounds}
             data-slot="context-menu-sub-content"
 
             alignOffset={alignOffset}
             className={cn(
-              "z-[70] min-w-[11rem] origin-(--radix-context-menu-content-transform-origin) overflow-hidden",
+              "z-[70] menu-list-bounds origin-(--radix-context-menu-content-transform-origin)",
+              MENU_SCROLL_CLASS,
               MENU_SURFACE_CLASS,
               contentAnimationVariants({ animation }),
               className,
@@ -152,6 +155,7 @@ function ContextMenuContent({
   VariantProps<typeof contentAnimationVariants> & {
     density?: MenuDensity;
   }) {
+  const bounds = useMenuBounds();
   const pointerHighlight = useMenuPointerHighlight(props);
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(
     pointerHighlight.ref,
@@ -161,9 +165,11 @@ function ContextMenuContent({
       <OverlayFocusScope value={scope}>
         <MenuDensityProvider value={density}>
           <ContextMenuPrimitive.Content
+            {...bounds}
             data-slot="context-menu-content"
             className={cn(
-              "z-[70] max-h-(--radix-context-menu-content-available-height) min-w-[11rem] origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto scrollbar-sleek",
+              "z-[70] menu-list-bounds origin-(--radix-context-menu-content-transform-origin)",
+              MENU_SCROLL_CLASS,
               MENU_SURFACE_CLASS,
               contentAnimationVariants({ animation }),
               className,

@@ -1,6 +1,6 @@
 import { msg } from "../../../shared/i18n/use-translate";
 import { useState } from "react";
-import { ChevronDown, Settings2 } from "lucide-react";
+import { Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/Icon";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -24,18 +24,14 @@ export function PermissionPicker({ mode, modes, provider, onSelect, focusCompose
             ref={focus.triggerRef}
             type="button"
             variant="ghost"
-            size="xs"
-            className="native-chat-composer-chip pointer-coarse:h-11"
+            size="icon-sm"
+            className="text-(--workspace-sub) pointer-coarse:size-11"
             disabled={disabled}
             aria-label={msg("Permissions: {{v0}}", { v0: selected.name })}
           >
             {selected.icon
-              ? <Icon name={selected.icon} className="size-3 shrink-0" aria-hidden />
-              : <Settings2 className="size-3 shrink-0" aria-hidden />}
-            <span data-composer-label className="flex min-w-0 items-center gap-1">
-              <span className="truncate">{selected.name}</span>
-              <ChevronDown className="size-3" aria-hidden />
-            </span>
+              ? <Icon name={selected.icon} className="size-4" aria-hidden />
+              : <Settings2 className="size-4" aria-hidden />}
           </Button>
         </DropdownMenuTrigger>
       </TooltipTrigger>

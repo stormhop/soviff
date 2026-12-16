@@ -114,7 +114,7 @@ export function ProjectCreateMenu({ project, current, agents, expand, submenu, o
           <GitBranch />
           <span className="truncate">{workspace.branch || workspace.displayName}</span>
         </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
+        <DropdownMenuSubContent>
           <WorkspaceChoices workspaces={workspaces} current={workspace.id} onChoose={(id) => {
             setTarget(id);
             setChoosing(false);
@@ -138,7 +138,7 @@ export function ProjectCreateMenu({ project, current, agents, expand, submenu, o
         <DropdownMenuSubTrigger>
           <MessageSquarePlus />{msg("New chat or terminal")}
         </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent className="min-w-48 max-w-72">{items}</DropdownMenuSubContent>
+        <DropdownMenuSubContent className="[--menu-min-width:12rem] [--menu-max-width:18rem]">{items}</DropdownMenuSubContent>
       </DropdownMenuSub>
     );
   }
@@ -151,7 +151,7 @@ export function ProjectCreateMenu({ project, current, agents, expand, submenu, o
           </button>
         </DropdownMenuTrigger>
       </Hint>
-      <DropdownMenuContent align="start" side="right" className="min-w-48 max-w-72" onCloseAutoFocus={onCloseAutoFocus}>
+      <DropdownMenuContent align="start" side="right" className="[--menu-min-width:12rem] [--menu-max-width:18rem]" onCloseAutoFocus={onCloseAutoFocus}>
         <DropdownMenuLabel className="truncate">{project.displayName}</DropdownMenuLabel>
         {items}
         {workspace && <DropdownMenuItem onSelect={() => openWorkspace(workspace.id)}>

@@ -92,6 +92,10 @@ func initSchema(db *sql.DB) error {
 			messages_json TEXT NOT NULL DEFAULT '[]'
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_threads_repo_updated ON threads(repo, updated_at DESC);`,
+		`CREATE TABLE IF NOT EXISTS chat_teams (
+   thread_id TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+   binding TEXT NOT NULL, confirmed_model TEXT NOT NULL DEFAULT ''
+  );`,
 		`CREATE TABLE IF NOT EXISTS thread_reads (
             thread_id TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
             seq INTEGER NOT NULL
@@ -217,6 +221,9 @@ func initSchema(db *sql.DB) error {
 	_, _ = db.Exec(`ALTER TABLE approvals ADD COLUMN rule_json TEXT NOT NULL DEFAULT '{}'`)
 	_, _ = db.Exec(`ALTER TABLE approvals ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'`)
 	_, _ = db.Exec(`ALTER TABLE orch_tasks ADD COLUMN stage TEXT NOT NULL DEFAULT ''`)
+	if err := ensureTeamSchema(db); err != nil {
+		return err
+	}
 	if err := initChatSearch(db); err != nil {
 		return err
 	}
@@ -366,62 +373,75 @@ func (s *Store) createThread(t model.Thread, legacy bool, turns []ImportedTurn) 
 	}
 	var outEv model.Event
 	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
-		var catalog []model.Event
-		if legacy {
-			id, err := ensureCheckout(tx, t, now, func(kind model.EventType, value any) error {
-				ev, err := s.catalogEvent(tx, kind, value)
-				catalog = append(catalog, ev)
-				return err
-			})
-			if err != nil {
-				return nil, err
-			}
-			t.WorkspaceID = id
-			t.WorkspacePath = t.Repo
-			if t.Worktree != "" {
-				t.WorkspacePath = t.Worktree
-			}
+		events, err := s.insertThread(tx, &t, legacy, turns, now)
+		if err == nil {
+			outEv = events[len(events)-1]
 		}
-		if t.WorkspaceID != "" {
-			var blocked bool
-			if err := tx.QueryRow("SELECT is_archived OR is_sleeping OR archived_checkout IS NOT NULL OR COALESCE(prunable,0) OR EXISTS(SELECT 1 FROM projects p WHERE p.id=w.project_id AND p.hidden_at IS NOT NULL) FROM workspaces w WHERE w.id=?", t.WorkspaceID).Scan(&blocked); err != nil {
-				return nil, err
-			}
-			if blocked {
-				return nil, errors.New("Workspace is unavailable")
-			}
-		}
-		archived := 0
-		if t.Archived {
-			archived = 1
-		}
-		_, err := tx.Exec(
-			`INSERT INTO threads (workspace_id, id, repo, worktree, branch, base_commit, target_branch, outcome, finish_cleanup, title, provider, model, status, settings_json, usage_json, created_at, updated_at, archived, remote_id, messages_json)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')`,
-			t.WorkspaceID, t.ID, t.Repo, t.Worktree, t.Branch, t.BaseCommit, t.TargetBranch, t.Outcome, mustJSON(t.FinishCleanup), t.Title, t.Provider, t.Model,
-			string(t.Status), mustJSON(t.Settings), mustJSON(t.Usage),
-			formatTime(t.CreatedAt), formatTime(t.UpdatedAt), archived, t.RemoteID,
-		)
-		if err != nil {
-			return nil, err
-		}
-		if err := insertImportedTurns(tx, t.ID, turns); err != nil {
-			return nil, err
-		}
-		data, _ := json.Marshal(t)
-		ev, err := s.appendEventTx(tx, model.Event{
-			ThreadID: t.ID,
-			Type:     model.EventThreadCreated,
-			Time:     now,
-			Data:     data,
+		return events, err
+	})
+	return t, outEv, err
+}
+
+func (s *Store) insertThread(tx *sql.Tx, t *model.Thread, legacy bool, turns []ImportedTurn, now time.Time) ([]model.Event, error) {
+	var catalog []model.Event
+	if legacy {
+		id, err := ensureCheckout(tx, *t, now, func(kind model.EventType, value any) error {
+			ev, err := s.catalogEvent(tx, kind, value)
+			catalog = append(catalog, ev)
+			return err
 		})
 		if err != nil {
 			return nil, err
 		}
-		outEv = ev
-		return append(catalog, ev), nil
+		t.WorkspaceID = id
+		t.WorkspacePath = t.Repo
+		if t.Worktree != "" {
+			t.WorkspacePath = t.Worktree
+		}
+	}
+	if t.WorkspaceID != "" {
+		var blocked bool
+		if err := tx.QueryRow("SELECT is_archived OR is_sleeping OR archived_checkout IS NOT NULL OR COALESCE(prunable,0) OR EXISTS(SELECT 1 FROM projects p WHERE p.id=w.project_id AND p.hidden_at IS NOT NULL) FROM workspaces w WHERE w.id=?", t.WorkspaceID).Scan(&blocked); err != nil {
+			return nil, err
+		}
+		if blocked {
+			return nil, errors.New("Workspace is unavailable")
+		}
+	}
+	archived := 0
+	if t.Archived {
+		archived = 1
+	}
+	_, err := tx.Exec(
+		`INSERT INTO threads (workspace_id, id, repo, worktree, branch, base_commit, target_branch, outcome, finish_cleanup, title, provider, model, status, settings_json, usage_json, created_at, updated_at, archived, remote_id, messages_json)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')`,
+		t.WorkspaceID, t.ID, t.Repo, t.Worktree, t.Branch, t.BaseCommit, t.TargetBranch, t.Outcome, mustJSON(t.FinishCleanup), t.Title, t.Provider, t.Model,
+		string(t.Status), mustJSON(t.Settings), mustJSON(t.Usage),
+		formatTime(t.CreatedAt), formatTime(t.UpdatedAt), archived, t.RemoteID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if t.Team != nil {
+		if err := insertTeamBinding(tx, *t); err != nil {
+			return nil, err
+		}
+	}
+	if err := insertImportedTurns(tx, t.ID, turns); err != nil {
+		return nil, err
+	}
+	data, _ := json.Marshal(t)
+	ev, err := s.appendEventTx(tx, model.Event{
+		ThreadID: t.ID,
+		Type:     model.EventThreadCreated,
+		Time:     now,
+		Data:     data,
 	})
-	return t, outEv, err
+	if err != nil {
+		return nil, err
+	}
+
+	return append(catalog, ev), nil
 }
 
 type threadMeta struct {
@@ -524,7 +544,8 @@ func applyApprovalMeta(a *model.Approval, raw string) {
 }
 
 const threadReadColumns = `COALESCE((SELECT path FROM workspaces WHERE id=threads.workspace_id),''),workspace_id,id, repo, worktree, branch, base_commit, target_branch, outcome, finish_cleanup, title, provider, model, status, settings_json, usage_json, created_at, updated_at, archived, remote_id, meta_json,
-	COALESCE((
+ COALESCE((SELECT binding FROM chat_teams WHERE thread_id=threads.id),''),
+ COALESCE((
 		SELECT seq
 		FROM thread_attention
 		WHERE thread_id=threads.id
@@ -575,12 +596,12 @@ func (s *Store) MarkThreadRead(id string, seq uint64) error {
 
 func scanThreadRow(scanner interface{ Scan(...any) error }) (model.Thread, error) {
 	var t model.Thread
-	var status, settingsJSON, usageJSON, createdAt, updatedAt, cleanupJSON, metaJSON string
+	var status, settingsJSON, usageJSON, createdAt, updatedAt, cleanupJSON, metaJSON, teamJSON string
 	var archived int
 	if err := scanner.Scan(
 		&t.WorkspacePath, &t.WorkspaceID, &t.ID, &t.Repo, &t.Worktree, &t.Branch, &t.BaseCommit, &t.TargetBranch, &t.Outcome, &cleanupJSON, &t.Title,
 		&t.Provider, &t.Model, &status, &settingsJSON, &usageJSON,
-		&createdAt, &updatedAt, &archived, &t.RemoteID, &metaJSON, &t.Unread, &t.Added, &t.Deleted, &t.HasChanges, &t.LastCheckoutBranch, &t.LastTurnEndedAt,
+		&createdAt, &updatedAt, &archived, &t.RemoteID, &metaJSON, &teamJSON, &t.Unread, &t.Added, &t.Deleted, &t.HasChanges, &t.LastCheckoutBranch, &t.LastTurnEndedAt,
 	); err != nil {
 		return model.Thread{}, err
 	}
@@ -591,6 +612,13 @@ func scanThreadRow(scanner interface{ Scan(...any) error }) (model.Thread, error
 	_ = json.Unmarshal([]byte(settingsJSON), &t.Settings)
 	_ = json.Unmarshal([]byte(usageJSON), &t.Usage)
 	applyThreadMeta(&t, metaJSON)
+	if teamJSON != "" {
+		var binding teamBinding
+		if err := json.Unmarshal([]byte(teamJSON), &binding); err != nil {
+			return model.Thread{}, err
+		}
+		t.Team, t.TeamRole, t.TeamParentID = binding.Team, binding.Role, binding.ParentID
+	}
 	t.CreatedAt = parseTime(createdAt)
 	t.UpdatedAt = parseTime(updatedAt)
 	t.Archived = archived != 0
@@ -764,6 +792,9 @@ func (s *Store) DeleteThread(id string) (model.Event, error) {
 }
 
 func (s *Store) StartTurn(turn model.Turn, userItem model.Item, provider, modelName string, settings model.TurnSettings) (model.Turn, []model.Event, error) {
+	return s.StartBoundTurn(turn, userItem, provider, modelName, settings, nil)
+}
+func (s *Store) StartBoundTurn(turn model.Turn, userItem model.Item, provider, modelName string, settings model.TurnSettings, binding *model.Thread) (model.Turn, []model.Event, error) {
 	now := time.Now().UTC()
 	if turn.StartedAt.IsZero() {
 		turn.StartedAt = now
@@ -773,6 +804,28 @@ func (s *Store) StartTurn(turn model.Turn, userItem model.Item, provider, modelN
 	}
 	var outTurn model.Turn
 	events, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
+		var evs []model.Event
+		if binding != nil {
+			if err := verifyTeamVersion(tx, binding.Team); err != nil {
+				return nil, err
+			}
+			if binding.CreatedAt.IsZero() {
+				binding.CreatedAt, binding.UpdatedAt = now, now
+				binding.Status = model.ThreadIdle
+				created, err := s.insertThread(tx, binding, false, nil, now)
+				if err != nil {
+					return nil, err
+				}
+				evs = append(evs, created...)
+			} else {
+				if err := insertTeamBinding(tx, *binding); err != nil {
+					return nil, err
+				}
+				if _, err := tx.Exec("UPDATE threads SET title=? WHERE id=?", binding.Title, binding.ID); err != nil {
+					return nil, err
+				}
+			}
+		}
 		var maxIdx int
 		if err := tx.QueryRow(`SELECT COALESCE(MAX(turn_index), 0) FROM turns WHERE thread_id=?`, turn.ThreadID).Scan(&maxIdx); err != nil {
 			return nil, err
@@ -794,7 +847,7 @@ func (s *Store) StartTurn(turn model.Turn, userItem model.Item, provider, modelN
 		); err != nil {
 			return nil, err
 		}
-		var evs []model.Event
+
 		statusData, _ := json.Marshal(model.ThreadStatusEventData{
 			Status: model.ThreadRunning, Provider: provider, Model: &modelName, Settings: &settings,
 		})

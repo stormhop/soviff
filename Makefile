@@ -1,4 +1,4 @@
-.PHONY: help dev types frontend package-dev build build-frontend test test-race test-perf run preview clean smoke-vite-dev \
+.PHONY: help dev types frontend package-dev build build-frontend test test-race test-perf run preview clean smoke smoke-vite-dev \
         install web-install web-dev web-build web-preview web-check web-scenes web-assets web-clean
 
 DESKTOP_DIR := apps/desktop
@@ -77,6 +77,10 @@ clean:
 	rm -rf $(DESKTOP_DIR)/build \
 	       $(DESKTOP_DIR)/frontend/dist/assets \
 	       $(DESKTOP_DIR)/frontend/dist/index.html
+
+smoke:
+	node tests/sse-transport-smoke.cjs
+	node tests/windows-platform-smoke.cjs
 
 smoke-vite-dev:
 	node tests/vite-dev-smoke.cjs

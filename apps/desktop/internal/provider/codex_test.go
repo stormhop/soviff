@@ -32,6 +32,7 @@ func TestCodexTurnStartPolicies(t *testing.T) {
 		{mode: "auto", approval: "on-request", sandbox: "workspaceWrite", reviewer: "auto_review"},
 		{mode: "ask", approval: "on-request", sandbox: "readOnly", reviewer: "user"},
 		{mode: "plan", approval: "never", sandbox: "readOnly"},
+		{mode: TeamReadOnly, approval: "never", sandbox: "readOnly"},
 		{mode: "own"},
 		{mode: "accept-edits", approval: "on-request", sandbox: "readOnly", reviewer: "user"},
 		{mode: "full-access", approval: "never", sandbox: "dangerFullAccess"},
@@ -79,10 +80,20 @@ func TestCodexTurnStartPolicies(t *testing.T) {
 				readerDone:     make(chan struct{}),
 				sink:           newRecordingSink(),
 			}
+			mode := tc.mode
+			if mode == TeamReadOnly {
+				session.cfg.PermissionMode = mode
+				mode = "full-access"
+				params := map[string]any{}
+				applyCodexPolicy(params, session.cfg.PermissionMode, false)
+				if params["sandbox"] != "read-only" || params["approvalPolicy"] != "never" {
+					t.Fatal(params)
+				}
+			}
 			go session.readLoop(output)
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			if err := session.SendTurn(ctx, TurnInput{TurnID: "turn", Prompt: "test", Settings: model.TurnSettings{Mode: tc.mode}}); err != nil {
+			if err := session.SendTurn(ctx, TurnInput{TurnID: "turn", Prompt: "test", Settings: model.TurnSettings{Mode: mode}}); err != nil {
 				t.Fatal(err)
 			}
 			params := <-requests
@@ -220,6 +231,96 @@ func (s *recordingSink) Error(turnID, message, code, resetAt string) {
 	s.mu.Lock()
 	s.errors = append(s.errors, message)
 	s.mu.Unlock()
+}
+
+func TestCodexTurnFailureIsReportedOnce(t *testing.T) {
+	makeSession := func() (*codexAppSession, *recordingSink, chan error) {
+		sink := newRecordingSink()
+		done := make(chan error, 1)
+		return &codexAppSession{sink: sink, activeTurnID: "turn", remoteTurnID: "remote-turn", turnDone: done}, sink, done
+	}
+	writeError := func(s *codexAppSession, message, code string) {
+		params, _ := json.Marshal(map[string]any{"willRetry": false, "error": map[string]string{"message": message, "codexErrorInfo": code}})
+		s.handleNotification(rpcEnvelope{Method: "error", Params: params})
+	}
+	complete := func(s *codexAppSession, status, message, code string) {
+		params, _ := json.Marshal(map[string]any{"turn": map[string]any{"id": "remote-turn", "status": status, "error": map[string]string{"message": message, "codexErrorInfo": code}}})
+		s.handleNotification(rpcEnvelope{Method: "turn/completed", Params: params})
+	}
+	t.Run("same error", func(t *testing.T) {
+		s, sink, done := makeSession()
+		writeError(s, "The model is not supported", "modelNotFound")
+		writeError(s, "The model is not supported", "modelNotFound")
+		complete(s, "failed", "The model is not supported", "modelNotFound")
+		if err := <-done; err == nil || !strings.Contains(err.Error(), "not supported") {
+			t.Fatalf("turn result error = %v", err)
+		}
+		if len(sink.errors) != 0 {
+			t.Fatalf("failed turn duplicated its error item: %v", sink.errors)
+		}
+		writeError(s, "The model is not supported", "modelNotFound")
+		if len(sink.errors) != 0 {
+			t.Fatalf("late duplicate was emitted: %v", sink.errors)
+		}
+	})
+	t.Run("quota remains a limit without a final reason", func(t *testing.T) {
+		s, sink, done := makeSession()
+		writeError(s, "Out of tokens", "usageLimitExceeded")
+		complete(s, "failed", "", "")
+		if err := <-done; err == nil || !strings.Contains(err.Error(), "usage limit") || len(sink.errors) > 0 {
+			t.Fatal(err, sink.errors)
+		}
+	})
+	t.Run("a late report from an earlier turn cannot contaminate the next", func(t *testing.T) {
+		s, sink, done := makeSession()
+		s.handleNotification(rpcEnvelope{Method: "error", Params: json.RawMessage(`{"turnId":"earlier","error":{"message":"previous failure","codexErrorInfo":"modelNotFound"}}`)})
+		complete(s, "completed", "", "")
+		if err := <-done; err != nil || len(sink.errors) != 0 {
+			t.Fatal(err, sink.errors)
+		}
+	})
+	t.Run("structured model refusal", func(t *testing.T) {
+		s, _, done := makeSession()
+		writeError(s, "Not permitted", "modelNotFound")
+		complete(s, "failed", "", "")
+		if err := <-done; err == nil || !strings.HasPrefix(err.Error(), "Model not found:") {
+			t.Fatal(err)
+		}
+	})
+	t.Run("empty turn failure", func(t *testing.T) {
+		s, sink, done := makeSession()
+		writeError(s, "The model is not supported", "modelNotFound")
+		complete(s, "failed", "", "")
+		if err := <-done; err == nil || !strings.Contains(err.Error(), "not supported") {
+			t.Fatalf("turn result lost the deferred cause: %v", err)
+		}
+		if len(sink.errors) != 0 {
+			t.Fatalf("failed turn duplicated its error item: %v", sink.errors)
+		}
+	})
+	t.Run("different errors", func(t *testing.T) {
+		s, sink, done := makeSession()
+		writeError(s, "The model is not supported", "modelNotFound")
+		writeError(s, "A second provider error", "providerFailure")
+		complete(s, "failed", "", "")
+		if err := <-done; err == nil || !strings.Contains(err.Error(), "not supported") || !strings.Contains(err.Error(), "second provider error") {
+			t.Fatalf("distinct causes were not retained: %v", err)
+		}
+		if len(sink.errors) != 0 {
+			t.Fatalf("failed turn duplicated its error items: %v", sink.errors)
+		}
+	})
+	t.Run("completed turn emits once", func(t *testing.T) {
+		s, sink, done := makeSession()
+		writeError(s, "The model is not supported", "modelNotFound")
+		complete(s, "completed", "", "")
+		if err := <-done; err != nil {
+			t.Fatalf("completed turn error = %v", err)
+		}
+		if len(sink.errors) != 1 || sink.errors[0] != "The model is not supported" {
+			t.Fatalf("completed turn errors = %v", sink.errors)
+		}
+	})
 }
 
 var (

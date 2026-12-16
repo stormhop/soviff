@@ -70,9 +70,7 @@ export function ProviderUsagePanel({
     <DropdownMenuSubContent
       aria-label={name + msg(" usage details")}
       variant="picker"
-      scrollable
-      collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
-      className="w-[440px] max-w-[calc(100vw-1rem)] border-border"
+      className="w-[440px] [--menu-max-width:440px] border-border"
     >
       <div className="space-y-3 p-3.5 text-xs">
         <div>

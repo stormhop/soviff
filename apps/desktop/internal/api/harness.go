@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -25,6 +26,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/kballard/go-shellquote"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
@@ -66,6 +68,8 @@ type Harness struct {
 	catalogMu                    sync.Mutex
 	numstatKeys                  map[string]numstatKey
 	claudeEfforts                sync.Map
+	teamCatalogMu                sync.Mutex
+	teamCatalogs                 map[string]teamModelCatalog
 	promptSuggestions            sync.Map
 	mu                           sync.Mutex
 	approvalMu                   sync.Mutex
@@ -108,15 +112,23 @@ func (h *Harness) antigravityProvider() (Provider, bool) {
 
 func (h *Harness) providerCLIEnvironment(p Provider, binary string) []string {
 	env := cliEnvironment()
+	overrides := make([]string, 0, len(p.Env)+2)
 	for _, key := range slices.Sorted(maps.Keys(p.Env)) {
-		env = append(env, key+"="+p.Env[key])
+		overrides = append(overrides, key+"="+p.Env[key])
 	}
 	if p.Kind == "claude" && h != nil && h.cliRuntime.Owns(binary) {
-		env = append(env, "DISABLE_AUTOUPDATER=1")
+		overrides = append(overrides, "DISABLE_AUTOUPDATER=1")
 	}
 	if isAntigravity(p) {
-		env = append(env, "AGY_CLI_DISABLE_AUTO_UPDATE=true")
+		overrides = append(overrides, "AGY_CLI_DISABLE_AUTO_UPDATE=true")
+		if runtime.GOOS == "windows" {
+			overrides = append(overrides, "AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true")
+		}
 	}
+	if runtime.GOOS == "windows" {
+		return windowsEnvironment(env, overrides)
+	}
+	env = append(env, overrides...)
 	return env
 }
 
@@ -244,6 +256,34 @@ func newID() (string, error) {
 
 func extraCLIDirs(home string) []string {
 	var dirs []string
+	if runtime.GOOS == "windows" {
+		if appData := os.Getenv("APPDATA"); appData != "" {
+			dirs = append(dirs,
+				filepath.Join(appData, "npm"),
+				filepath.Join(appData, "Volta", "bin"),
+				filepath.Join(appData, "pnpm"),
+			)
+		}
+		if localAppData := os.Getenv("LOCALAPPDATA"); localAppData != "" {
+			dirs = append(dirs,
+				filepath.Join(localAppData, "agy", "bin"),
+				filepath.Join(localAppData, "pnpm"),
+				filepath.Join(localAppData, "Programs", "nodejs"),
+				filepath.Join(localAppData, "Volta", "bin"),
+				filepath.Join(localAppData, "Microsoft", "WinGet", "Links"),
+			)
+		}
+		if home != "" {
+			dirs = append(dirs,
+				filepath.Join(home, ".local", "bin"),
+				filepath.Join(home, ".claude", "local"),
+				filepath.Join(home, "scoop", "shims"),
+				filepath.Join(home, "AppData", "Local", "Programs", "nodejs"),
+				filepath.Join(home, "AppData", "Roaming", "npm"),
+			)
+		}
+		return dirs
+	}
 	if home != "" {
 		dirs = append(
 			dirs,
@@ -291,6 +331,12 @@ func localExecutable(name string) string {
 	home, _ := os.UserHomeDir()
 	for _, dir := range extraCLIDirs(home) {
 		p := filepath.Join(dir, name)
+		if runtime.GOOS == "windows" {
+			if resolved, err := exec.LookPath(p); err == nil {
+				return resolved
+			}
+			continue
+		}
 		if info, err := os.Stat(p); err == nil && !info.IsDir() && info.Mode()&0111 != 0 {
 			return p
 		}
@@ -312,10 +358,37 @@ func cliEnvironment() []string {
 	home, _ := os.UserHomeDir()
 	directories := filepath.SplitList(os.Getenv("PATH"))
 	directories = append(directories, extraCLIDirs(home)...)
-	directories = append(directories, "/usr/bin", "/bin")
+	if runtime.GOOS == "windows" {
+		directories = append(directories, os.Getenv("SystemRoot"), filepath.Join(os.Getenv("SystemRoot"), "System32"))
+	} else {
+		directories = append(directories, "/usr/bin", "/bin")
+	}
 	path := strings.Join(directories, string(os.PathListSeparator))
 	env := repositoryEnvironment()
+	if runtime.GOOS == "windows" {
+		env = windowsEnvironment(env, []string{"NO_COLOR=1", "PATH=" + path})
+		return env
+	}
 	return append(env, "NO_COLOR=1", "PATH="+path)
+}
+
+func windowsEnvironment(base, overrides []string) []string {
+	entries := append(append(make([]string, 0, len(base)+len(overrides)), base...), overrides...)
+	seen := make(map[string]bool, len(entries))
+	result := make([]string, 0, len(entries))
+	for i := len(entries) - 1; i >= 0; i-- {
+		name, _, ok := strings.Cut(entries[i], "=")
+		key := strings.ToUpper(name)
+		if ok && key != "" {
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+		}
+		result = append(result, entries[i])
+	}
+	slices.Reverse(result)
+	return result
 }
 
 func (h *Harness) Providers() ([]Provider, error) {
@@ -463,6 +536,9 @@ func (h *Harness) CreateThread(req ThreadCreateRequest) (Thread, error) {
 	return h.createThread(req, nil)
 }
 func (h *Harness) createThread(req ThreadCreateRequest, history *dbstore.ChatImport) (Thread, error) {
+	return h.createAssignedThread(req, history, nil, "", "")
+}
+func (h *Harness) createAssignedThread(req ThreadCreateRequest, history *dbstore.ChatImport, team *model.Team, role, parent string) (Thread, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.loadErr != nil {
@@ -502,7 +578,7 @@ func (h *Harness) createThread(req ThreadCreateRequest, history *dbstore.ChatImp
 			return Thread{}, err
 		}
 	}
-	t := Thread{ID: id, WorkspaceID: w.ID, WorkspacePath: w.Path, Repo: p.Path, Title: title, Provider: req.Provider, Model: req.Model, Settings: req.Settings}
+	t := Thread{Team: team, TeamRole: role, TeamParentID: parent, ID: id, WorkspaceID: w.ID, WorkspacePath: w.Path, Repo: p.Path, Title: title, Provider: req.Provider, Model: req.Model, Settings: req.Settings}
 	if history != nil {
 		created, _, err := h.db.ImportThread(t, *history)
 		return created, err
@@ -565,6 +641,10 @@ func (h *Harness) ArchiveThread(id string) (Thread, error) {
 		h.mu.Unlock()
 		return Thread{}, errors.New("Thread store is unavailable")
 	}
+	if err := h.db.CheckTeamRemoval(id); err != nil {
+		h.mu.Unlock()
+		return Thread{}, err
+	}
 	updated, _, err := h.db.UpdateThread(id, func(t *model.Thread) error {
 		if err := threadWritable(*t); err != nil {
 			return err
@@ -623,6 +703,12 @@ func (h *Harness) DeleteThreadConfirmed(id string, confirmWorktree bool) (thread
 		return result, err
 	}
 	t := snap.Thread
+	if t.Team != nil {
+		if err := h.db.CheckTeamRemoval(id); err != nil {
+			h.mu.Unlock()
+			return result, err
+		}
+	}
 	if t.Worktree != "" && !confirmWorktree {
 		h.mu.Unlock()
 		return result, errors.New("Confirm removal of this thread's isolated worktree")
@@ -1452,10 +1538,22 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 		}
 		args = append(append([]string{}, args...), extra...)
 	}
+	permissionMode := thread.Settings.Mode
+	if readOnlyWorker(thread) {
+		if p.Kind != "codex" && p.Kind != "fake" {
+			return provider.SessionConfig{}, errors.New("Read-only research requires Codex for workers and reviewers")
+		}
+		permissionMode = provider.TeamReadOnly
+		clean, err := cleanAgentArguments("codex", shellquote.Join(args...))
+		if err != nil {
+			return provider.SessionConfig{}, err
+		}
+		args = append(clean, "-c", "mcp_servers={}")
+	}
 	threadID := thread.ID
 	mcpServers := make([]model.MCPServer, 0, len(settings.MCPServers))
 	for _, server := range settings.MCPServers {
-		if server.Enabled {
+		if server.Enabled && !readOnlyWorker(thread) {
 			mcpServers = append(mcpServers, server)
 		}
 	}
@@ -1472,7 +1570,7 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 	}
 	env := h.providerCLIEnvironment(p, binary)
 	var sessionEnvironment func() []string
-	if rt := h.runtime.Load(); rt != nil && (p.Kind == "codex" || p.Kind == "claude" || p.Kind == "fake" || p.Kind == "acp") {
+	if rt := h.runtime.Load(); rt != nil && !readOnlyWorker(thread) && (p.Kind == "codex" || p.Kind == "claude" || p.Kind == "fake" || p.Kind == "acp") {
 		sessionEnvironment = func() []string { return rt.Environment(thread.ID) }
 	}
 	account := ""
@@ -1533,6 +1631,9 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 			}
 		}
 	}
+	if runtime.GOOS == "windows" {
+		env = windowsEnvironment(env, nil)
+	}
 	return provider.SessionConfig{LaunchEnv: launchEnv, AuthMethod: authMethod, Antigravity: isAntigravity(p), Account: account, Limits: func(raw json.RawMessage) {
 		if p.Kind == "claude" {
 			windows := usage.ParseClaude(raw)
@@ -1545,7 +1646,7 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 	},
 		Turns:          h.db,
 		ThreadID:       threadID,
-		PermissionMode: thread.Settings.Mode,
+		PermissionMode: permissionMode,
 		TrustedProject: p.Kind == "codex",
 		Workspace:      threadWorkspace(thread),
 		RemoteID:       thread.RemoteID,
@@ -1666,7 +1767,18 @@ func (h *Harness) sendThread(req ThreadSendRequest, retryTurn string) (ThreadSna
 }
 
 func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fromOrch bool, fromSender string) (ThreadSnapshot, error) {
-	root, err := Root(req.Repo)
+	var binding *model.Thread
+	var root string
+	var err error
+	if req.TeamID != "" {
+		binding, err = h.prepareTeam(&req)
+		if err != nil {
+			return ThreadSnapshot{}, err
+		}
+		root = binding.Repo
+	} else {
+		root, err = Root(req.Repo)
+	}
 	if err != nil && req.ID != "" && h.db != nil {
 		if thread, e := h.db.ThreadMetadata(req.ID); e == nil && thread.WorkspaceID != "" && filepath.Clean(req.Repo) == thread.Repo {
 			root = thread.Repo
@@ -1726,6 +1838,20 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 			h.mu.Unlock()
 			return ThreadSnapshot{}, errors.New("Cannot send a message to an archived thread")
 		}
+		if binding != nil && (snap.Thread.Team != nil || len(snap.Turns) != 0 || len(snap.Queue) != 0 || snap.Thread.WorkspaceID != binding.WorkspaceID || snap.Thread.Status != model.ThreadIdle) {
+			h.mu.Unlock()
+			return ThreadSnapshot{}, errors.New("Select a team in an empty chat")
+		}
+		if snap.Thread.Team != nil {
+			if err := pinTeamRole(&req, snap.Thread); err != nil {
+				h.mu.Unlock()
+				return ThreadSnapshot{}, err
+			}
+			if !fromOrch && (!h.appSettingsLocked().OrchestrationEnabled || h.runtime.Load() == nil) {
+				h.mu.Unlock()
+				return ThreadSnapshot{}, errors.New("Enable agent orchestration in Settings")
+			}
+		}
 		if req.Provider == "" {
 			req.Provider = snap.Thread.Provider
 		}
@@ -1735,6 +1861,8 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 	requestedPath := root
 	if existing != nil {
 		requestedPath = threadWorkspace(existing.Thread)
+	} else if binding != nil {
+		requestedPath = threadWorkspace(*binding)
 	} else if req.Isolated {
 		requestedPath = ""
 	}
@@ -1771,7 +1899,7 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 		h.mu.Unlock()
 		return ThreadSnapshot{}, errors.New("Choose a provider")
 	}
-	if existing != nil && existing.Thread.Provider != "" && existing.Thread.Provider != selectedProvider.ID {
+	if binding == nil && existing != nil && existing.Thread.Provider != "" && existing.Thread.Provider != selectedProvider.ID {
 		h.mu.Unlock()
 		return ThreadSnapshot{}, errors.New("This chat is bound to another agent. Use Hand off to agent to continue in a new chat")
 	}
@@ -1795,7 +1923,8 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 	if req.Settings.Mode == "" {
 		req.Settings.Mode = chatPermissionDefault(appCfg, selectedProvider.ID)
 	}
-	if req.Settings.Effort == "" {
+	teamChat := binding != nil || existing != nil && existing.Thread.Team != nil
+	if req.Settings.Effort == "" && !teamChat {
 		req.Settings.Effort = selectedProvider.Effort
 	}
 	if err := normalizeChatPermission(selectedProvider.Kind, &req.Settings); err != nil {
@@ -1812,6 +1941,13 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 	if slashErr != nil {
 		h.mu.Unlock()
 		return ThreadSnapshot{}, slashErr
+	}
+	if teamChat && slash.Action == orchestrator.SlashHandoff {
+		h.mu.Unlock()
+		return ThreadSnapshot{}, errors.New("Use Hand off to agent to continue in a new chat")
+	}
+	if teamChat && (slash.Command == "/soviff-orchestration" || slash.Command == "/orchestration") {
+		slash.Prompt = req.Prompt
 	}
 	if slash.Command == "/review" && (selectedProvider.Kind == "codex" || selectedProvider.Kind == "claude") {
 		slash.Prompt = req.Prompt
@@ -1958,7 +2094,7 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 		if existing.Thread.QueuePaused {
 			_ = h.db.SetQueuePause(existing.Thread.ID, false, "")
 		}
-		if appCfg.GeneratedChatTitles && len(existing.Turns) == 0 && (existing.Thread.Title == "" || existing.Thread.Title == "New chat" || existing.Thread.Title == "New thread") {
+		if binding == nil && appCfg.GeneratedChatTitles && len(existing.Turns) == 0 && (existing.Thread.Title == "" || existing.Thread.Title == "New chat" || existing.Thread.Title == "New thread") {
 			if title := model.ChatTitle(req.Prompt); title != "" {
 				existing.Thread.Title = title
 				if _, _, err := h.db.UpdateThread(existing.Thread.ID, func(t *model.Thread) error { t.Title = title; return nil }); err != nil {
@@ -1971,7 +2107,14 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 
 	preparing := false
 	var thread model.Thread
-	if existing == nil {
+	if binding != nil {
+		thread = *binding
+		thread.Provider, thread.Model, thread.Settings = selectedProvider.ID, selectedProvider.Model, req.Settings
+		if appCfg.GeneratedChatTitles && (thread.Title == "New chat" || thread.Title == "New thread" || thread.Title == "") && model.ChatTitle(req.Prompt) != "" {
+			thread.Title = model.ChatTitle(req.Prompt)
+		}
+		binding = &thread
+	} else if existing == nil {
 		id, err := newID()
 		if err != nil {
 			h.mu.Unlock()
@@ -2043,7 +2186,7 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 		req.Attachments,
 		req.Settings,
 		appCfg.Retry,
-		preparing,
+		preparing, binding, !fromOrch && retryTurn == "" && !req.Settings.Plan && slash.Action != orchestrator.SlashCompact,
 	)
 }
 
@@ -2118,7 +2261,7 @@ func (h *Harness) ContinueThread(id string) (ThreadSnapshot, error) {
 		nil,
 		dec.Next.Thread.Settings,
 		appCfg.Retry,
-		false,
+		false, nil, false,
 	)
 }
 
@@ -2132,8 +2275,10 @@ func (h *Harness) startAndLaunchLocked(
 	settings model.TurnSettings,
 	retryEnabled bool,
 	preparing bool,
+	binding *model.Thread,
+	beginTeam bool,
 ) (ThreadSnapshot, error) {
-	enabled := h.appSettingsLocked().Checkpoints.Enabled
+	enabled := h.appSettingsLocked().Checkpoints.Enabled && !readOnlyWorker(thread)
 	var checkpoint model.Checkpoint
 	var err error
 	if enabled {
@@ -2146,15 +2291,22 @@ func (h *Harness) startAndLaunchLocked(
 		}
 		return ThreadSnapshot{}, fmt.Errorf("Create before-turn checkpoint: %w", err)
 	}
-	userPayload, _ := json.Marshal(model.MessagePayload{Text: prompt, Attachments: reqAttachments})
+	displayPrompt := prompt
+	if thread.Team != nil && thread.TeamRole != "coordinator" && strings.HasPrefix(prompt, "You are working inside Soviff, a multi-agent IDE. You are a dispatched worker.") {
+		if _, task, found := strings.Cut(prompt, "\n=== TASK ===\n"); found {
+			displayPrompt = task
+		}
+	}
+	internalResult := !beginTeam && thread.TeamRole == "coordinator" && strings.HasPrefix(prompt, "[Soviff mail · team_result] ")
+	userPayload, _ := json.Marshal(model.MessagePayload{Text: displayPrompt, Attachments: reqAttachments, TeamResult: internalResult})
 	chatSettings := settings
 	chatSettings.Plan = false
-	_, err = h.sink.CommitTurnStart(
+	_, _, err = h.db.StartBoundTurn(
 		model.Turn{ID: turnID, ThreadID: thread.ID},
 		model.Item{ID: userItemID, TurnID: turnID, Kind: model.ItemUserMessage, Status: model.ItemCompleted, Payload: userPayload},
 		selectedProvider.ID,
 		selectedProvider.Model,
-		chatSettings,
+		chatSettings, binding,
 	)
 	if err != nil {
 		if enabled {
@@ -2206,7 +2358,24 @@ func (h *Harness) startAndLaunchLocked(
 	go func() {
 		defer h.wg.Done()
 		turnPrompt := prompt
+		if readOnlyWorker(threadCopy) {
+			turnPrompt = "Read-only research. Inspect the existing workspace without writing, requesting elevated access or starting other agents. Report any unavailable evidence.\n" + prompt
+		}
 		cfg, cfgErr := h.sessionConfigFor(threadCopy, selectedProvider)
+		if cfgErr == nil && threadCopy.TeamRole == "coordinator" && !settings.Plan && prompt != "/compact" {
+			turnPrompt, cfgErr = h.teamPrompt(threadCopy, prompt, beginTeam)
+		}
+		if threadCopy.Team != nil {
+			cfg.ConfirmModel = func(actual string) error {
+				if err := h.db.SetConfirmedModel(threadCopy.ID, actual); err != nil {
+					return err
+				}
+				if actual != threadCopy.Model {
+					return h.checkConfirmedModel(threadCopy)
+				}
+				return nil
+			}
+		}
 		accountKey := "thread-account/" + threadCopy.ID + "/" + selectedProvider.Kind
 		changedAccount := false
 		if cfgErr == nil && (selectedProvider.Kind == "codex" || selectedProvider.Kind == "claude") {
@@ -2291,14 +2460,17 @@ func (h *Harness) startAndLaunchLocked(
 }
 
 func (h *Harness) finishTurn(threadCopy model.Thread, turnID, providerKind, account string, runErr error, ctxCanceled, checkpoints bool) {
-	if class := orchestrator.ClassifyError(runErr, time.Now()); class.Code == "usage_limit" && class.ResetAt == "" {
+	class := orchestrator.ClassifyError(runErr, time.Now())
+	if class.Code == "model_unavailable" || class.Code == "auth_required" {
+		h.discardTeamCatalog(threadCopy.Provider)
+	}
+	if class.Code == "usage_limit" && class.ResetAt == "" {
 		if reset := h.limits.Reset(providerKind + ":" + account); reset > time.Now().Unix() {
 			runErr = fmt.Errorf("%w (resets at %s)", runErr, time.Unix(reset, 0).UTC().Format(time.RFC3339))
 		}
 	}
 	errItemID, _ := newID()
 	h.deliveryMu.Lock()
-	defer h.deliveryMu.Unlock()
 	h.mu.Lock()
 	latestSnap, snapErr := h.db.GetThreadState(threadCopy.ID)
 	if snapErr != nil {
@@ -2306,6 +2478,7 @@ func (h *Harness) finishTurn(threadCopy model.Thread, turnID, providerKind, acco
 		h.syncAwakeLocked()
 		delete(h.activeWorkspaces, threadCopy.ID)
 		h.mu.Unlock()
+		h.deliveryMu.Unlock()
 		return
 	}
 	state := h.threadStateLocked(latestSnap, threadWorkspace(latestSnap.Thread))
@@ -2339,6 +2512,7 @@ func (h *Harness) finishTurn(threadCopy model.Thread, turnID, providerKind, acco
 		h.syncAwakeLocked()
 		delete(h.activeWorkspaces, threadCopy.ID)
 		h.mu.Unlock()
+		h.deliveryMu.Unlock()
 		return
 	}
 	if checkpoints {
@@ -2362,11 +2536,19 @@ func (h *Harness) finishTurn(threadCopy model.Thread, turnID, providerKind, acco
 		}
 	}
 	h.mu.Unlock()
+	h.deliveryMu.Unlock()
 	if !closed && popped == nil && h.runtime.Load() != nil {
 		reason := "idle"
 		detail := ""
 		if runErr == nil && !ctxCanceled && h.orchestration.HasActiveDispatch(threadCopy.ID) {
 			detail = h.turnOutput(threadCopy.ID, turnID)
+			if threadCopy.Team != nil && threadCopy.TeamRole != "coordinator" {
+				if e := h.orchestration.FinishTeamWorker(h.ctx, threadCopy.ID, detail); e != nil {
+					reason, detail = "errored", e.Error()
+				}
+			} else if text := []rune(detail); len(text) > 2000 {
+				detail = "…" + string(text[len(text)-2000:])
+			}
 		}
 		if ctxCanceled {
 			reason = "stopped"
@@ -2381,7 +2563,11 @@ func (h *Harness) finishTurn(threadCopy model.Thread, turnID, providerKind, acco
 				reason = "usage_limit"
 			}
 		}
-		h.orchestration.WorkerEvent(threadCopy.ID, reason, detail)
+		if threadCopy.TeamRole == "coordinator" {
+			h.orchestration.DeliverTeamResult(threadCopy.ID)
+		} else {
+			h.orchestration.WorkerEvent(threadCopy.ID, reason, detail)
+		}
 	}
 	orchestrator.DispatchEffects(dec.Effects, orchestrator.EffectHandlers{
 		Notify: h.OnNotify,
@@ -2423,11 +2609,7 @@ func (h *Harness) turnOutput(threadID, turnID string) string {
 		if json.Unmarshal(it.Payload, &payload) != nil {
 			return ""
 		}
-		text := []rune(strings.TrimSpace(payload.Text))
-		if len(text) > 2000 {
-			text = append([]rune("…"), text[len(text)-2000:]...)
-		}
-		return string(text)
+		return strings.TrimSpace(payload.Text)
 	}
 	return ""
 }

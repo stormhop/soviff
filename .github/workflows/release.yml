@@ -13,6 +13,7 @@ env:
   GO_MODULE: github.com/stormhop/soviff/apps/desktop/internal/api
   UPDATE_REPOSITORY: stormhop/soviff
   UPDATE_PUBLIC_KEY: ${{ vars.UPDATE_PUBLIC_KEY }}
+  WINDOWS_RELEASE: ${{ vars.WINDOWS_RELEASE_ENABLED }}
 
 jobs:
   build:
@@ -20,18 +21,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-latest
-            platform: darwin/universal
-            artifact: macos
-          - os: windows-latest
-            platform: windows/amd64
-            artifact: windows
-            arch: amd64
-          - os: windows-11-arm
-            platform: windows/arm64
-            artifact: windows-arm64
-            arch: arm64
+        include: >-
+          ${{ fromJSON(vars.WINDOWS_RELEASE_ENABLED == 'true'
+            && '[{"os":"macos-latest","artifact":"macos"},{"os":"windows-latest","artifact":"windows","arch":"amd64"},{"os":"windows-11-arm","artifact":"windows-arm64","arch":"arm64"}]'
+            || '[{"os":"macos-latest","artifact":"macos"}]') }}
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -116,7 +109,7 @@ jobs:
           $ldflags = "-s -w -H=windowsgui -X $($env:GO_MODULE).appVersion=$($env:VERSION) -X $($env:GO_MODULE).githubRepo=$($env:UPDATE_REPOSITORY) -X $($env:GO_MODULE).updatePublicKey=$($env:UPDATE_PUBLIC_KEY)"
           go build -tags production -trimpath -ldflags $ldflags -o build\bin\soviff-desktop.exe .
           if ($LASTEXITCODE -ne 0) { throw "go build soviff-desktop.exe failed" }
-          go build -tags production -trimpath -ldflags "-s -w" -o build\bin\soviff.exe .\cmd\soviff
+          go build -tags production -trimpath -ldflags "-s -w -X main.cliVersion=$env:VERSION" -o build\bin\soviff.exe .\cmd\soviff
           if ($LASTEXITCODE -ne 0) { throw "go build soviff.exe failed" }
 
           makensis /DPRODUCT_VERSION="$env:VERSION" /DARCH="${{ matrix.arch }}" packaging\windows\installer\project.nsi
@@ -130,6 +123,7 @@ jobs:
           MSIX_CERTIFICATE_BASE64: ${{ secrets.MSIX_CERTIFICATE_BASE64 }}
           MSIX_CERTIFICATE_PASSWORD: ${{ secrets.MSIX_CERTIFICATE_PASSWORD }}
         run: |
+          if ([string]::IsNullOrWhiteSpace($env:MSIX_CERTIFICATE_BASE64)) { throw "Windows releases require an MSIX signing certificate" }
           $certificatePath = ""
           if (-not [string]::IsNullOrWhiteSpace($env:MSIX_CERTIFICATE_BASE64)) {
             $certificatePath = Join-Path $env:RUNNER_TEMP "soviff-msix.pfx"
@@ -177,7 +171,8 @@ jobs:
 
           $raw = "apps\desktop\build\bin\soviff-desktop.exe"
           if (-not (Test-Path -LiteralPath $raw)) { throw "Raw Windows binary not found in build\bin" }
-          Copy-Item $raw "release\soviff-$env:VERSION-windows-${{ matrix.arch }}-portable.exe"
+          $cli = "apps\desktop\build\bin\soviff.exe"
+          Compress-Archive -Path $raw, $cli -DestinationPath "release\soviff-$env:VERSION-windows-${{ matrix.arch }}-portable.zip"
 
       - name: Smoke test the macOS binary
         if: runner.os == 'macOS'
@@ -206,7 +201,11 @@ jobs:
         shell: pwsh
         run: |
           $out = Join-Path $env:RUNNER_TEMP "soviff-version.txt"
-          $process = Start-Process -FilePath "release\soviff-$env:VERSION-windows-${{ matrix.arch }}-portable.exe" `
+          $portable = Join-Path $env:RUNNER_TEMP "soviff-portable"
+          Expand-Archive "release\soviff-$env:VERSION-windows-${{ matrix.arch }}-portable.zip" -DestinationPath $portable
+          $cliVersion = & "$portable\soviff.exe" --version
+          if ($cliVersion -ne "soviff $env:VERSION") { throw "Unexpected CLI version" }
+          $process = Start-Process -FilePath "$portable\soviff-desktop.exe" `
             -ArgumentList "--version" -Wait -PassThru -NoNewWindow -RedirectStandardOutput $out
           if ($process.ExitCode -ne 0) {
             throw "built binary exited with $($process.ExitCode)"
@@ -279,7 +278,11 @@ jobs:
           key_file="$(mktemp)"
           printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key_file"
           trap 'rm -f "$key_file"' EXIT
-          for asset in release/soviff-darwin-universal release/soviff-darwin-universal.app.zip "release/soviff-${GITHUB_REF_NAME#v}-windows-amd64-portable.exe" "release/soviff-${GITHUB_REF_NAME#v}-windows-arm64-portable.exe"; do
+          assets=(release/soviff-darwin-universal release/soviff-darwin-universal.app.zip)
+          if [[ "$WINDOWS_RELEASE" == true ]]; then
+            assets+=("release/soviff-${GITHUB_REF_NAME#v}-windows-amd64-portable.zip" "release/soviff-${GITHUB_REF_NAME#v}-windows-arm64-portable.zip")
+          fi
+          for asset in "${assets[@]}"; do
             if [ ! -f "$asset" ]; then
               echo "::error::missing asset for signing: $asset"
               exit 1
@@ -295,12 +298,16 @@ jobs:
           UPDATE_PUBLIC_KEY: ${{ env.UPDATE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
+          platforms=darwin-universal,darwin-universal-app
+          if [[ "$WINDOWS_RELEASE" == true ]]; then
+            platforms+=,windows-amd64-bundle,windows-arm64-bundle
+          fi
           args=(
             --release-dir release
             --tag "$GITHUB_REF_NAME"
             --repo "$UPDATE_REPOSITORY"
             --notes-file release-notes.md
-            --platforms darwin-universal,darwin-universal-app,windows-amd64,windows-arm64
+            --platforms "$platforms"
             --require-signature
           )
           python3 scripts/make-latest-json.py "${args[@]}"

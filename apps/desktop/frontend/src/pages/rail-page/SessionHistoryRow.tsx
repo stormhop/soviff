@@ -1,3 +1,4 @@
+import { portablePath } from "../../shared/lib/local-path";
 import { msg } from "../../shared/i18n/use-translate";
 import { memo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -238,7 +239,7 @@ export const SessionHistoryRow = memo(function SessionHistoryRow({
   const folderWorkspace = workspace?.kind === "folder";
   const resumeLabel = folderWorkspace ? msg("Resume in Folder") : msg("Resume in Worktree");
   const branch = workspace?.branch || raw?.branch;
-  const folderName = row.folder.split("/").filter(Boolean).at(-1);
+  const folderName = portablePath(row.folder).split("/").filter(Boolean).at(-1);
   const location = project?.displayName || folderName || msg("Unknown folder");
   const path = row.folder.replace(/^\/Users\/[^/]+/, "~");
   const excerpt = [row.evidence, latest, row.preview].find((text) => text && text.trim() !== row.title.trim());

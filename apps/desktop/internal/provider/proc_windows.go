@@ -6,6 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 const createNoWindow = 0x08000000
@@ -22,4 +25,77 @@ func killProcessGroup(proc *os.Process) error {
 		return os.ErrProcessDone
 	}
 	return proc.Kill()
+}
+
+func startAgentProcess(cmd *exec.Cmd) error {
+	job, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		return err
+	}
+	var limits windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+	limits.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+	if _, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&limits)), uint32(unsafe.Sizeof(limits))); err != nil {
+		windows.CloseHandle(job)
+		return err
+	}
+	if cmd.SysProcAttr == nil {
+		setProcessGroup(cmd)
+	}
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED
+	if err = cmd.Start(); err != nil {
+		windows.CloseHandle(job)
+		return err
+	}
+	var wait windows.Handle
+	var setupErr error
+	err = cmd.Process.WithHandle(func(h uintptr) {
+		if setupErr = windows.AssignProcessToJobObject(job, windows.Handle(h)); setupErr != nil {
+			return
+		}
+		current := windows.CurrentProcess()
+		setupErr = windows.DuplicateHandle(current, windows.Handle(h), current, &wait, windows.SYNCHRONIZE, false, 0)
+	})
+	if err == nil {
+		err = setupErr
+	}
+	if err == nil {
+		err = resumeAgentThread(uint32(cmd.Process.Pid))
+	}
+	if err != nil {
+		_ = cmd.Process.Kill()
+		windows.CloseHandle(job)
+		if wait != 0 {
+			windows.CloseHandle(wait)
+		}
+		_ = cmd.Wait()
+		return err
+	}
+	go func() {
+		defer windows.CloseHandle(job)
+		defer windows.CloseHandle(wait)
+		_, _ = windows.WaitForSingleObject(wait, windows.INFINITE)
+	}()
+	return nil
+}
+
+func resumeAgentThread(pid uint32) error {
+	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, 0)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(snapshot)
+	thread := windows.ThreadEntry32{Size: uint32(unsafe.Sizeof(windows.ThreadEntry32{}))}
+	for err = windows.Thread32First(snapshot, &thread); err == nil; err = windows.Thread32Next(snapshot, &thread) {
+		if thread.OwnerProcessID != pid {
+			continue
+		}
+		handle, e := windows.OpenThread(windows.THREAD_SUSPEND_RESUME, false, thread.ThreadID)
+		if e != nil {
+			return e
+		}
+		defer windows.CloseHandle(handle)
+		_, e = windows.ResumeThread(handle)
+		return e
+	}
+	return err
 }

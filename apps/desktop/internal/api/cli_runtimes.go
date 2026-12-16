@@ -2,13 +2,16 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/cliruntime"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 )
 
 func managedCommand(p Provider) bool {
@@ -21,7 +24,14 @@ func (h *Harness) agentExecutable(p Provider) (string, error) {
 			return path, nil
 		}
 	}
-	return executable(p.Binary)
+	path, err := platformAgentPath(p)
+	if err != nil {
+		return "", err
+	}
+	if err := provider.ValidateExecutable(path); err != nil {
+		return "", fmt.Errorf("%s is installed but cannot be started: %w", p.Name, err)
+	}
+	return path, nil
 }
 
 func (h *Harness) externalCLI(kind string) bool {
@@ -48,7 +58,13 @@ func managedPathEnvironment(current string, dirs []string) []string {
 	existing := filepath.SplitList(current)
 	path := existing
 	for _, dir := range dirs {
-		if !slices.Contains(existing, dir) {
+		found := slices.Contains(existing, dir)
+		if !found && runtime.GOOS == "windows" {
+			found = slices.ContainsFunc(existing, func(item string) bool {
+				return strings.EqualFold(filepath.Clean(item), filepath.Clean(dir))
+			})
+		}
+		if !found {
 			path = append(path, dir)
 		}
 	}

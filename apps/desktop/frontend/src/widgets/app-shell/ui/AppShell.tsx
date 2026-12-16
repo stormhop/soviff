@@ -1,16 +1,19 @@
 import {
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { flushSync } from "react-dom";
 import type { Workspace } from "../../../entities/workspace/model/generated-workspace";
 import { StatusWorkspace } from "../../status-bar/workspace";
+import { useAppUpdateStore } from "../../../features/app-update/update-store";
+import { WindowButtons } from "./WindowButtons";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 import { nativeWindow, osPlatform } from "../../../app/platform";
+import { MenuBoundary } from "../../../shared/ui/menu-surface";
 import { ShellResources } from "./ShellChrome";
 import "./chrome.css";
 import {
@@ -88,6 +91,11 @@ function ShellColumnView({
   );
 }
 
+function subscribeWindowSize(notify: () => void) {
+  window.addEventListener("resize", notify);
+  return () => window.removeEventListener("resize", notify);
+}
+
 export function AppShell({
   columns,
   workspace,
@@ -99,22 +107,9 @@ export function AppShell({
   dismissMainOverlay,
   overlays,
 }: AppShellProps) {
-  const winRef = useRef<HTMLDivElement>(null);
-  const colsRef = useRef<HTMLDivElement>(null);
+  const [cols, setCols] = useState<HTMLDivElement | null>(null);
   const cancelResize = useRef<(() => void) | null>(null);
-  const [winWidth, setWinWidth] = useState(() => window.innerWidth);
-
-  useEffect(() => {
-    const el = winRef.current;
-    if (!el) return;
-    const ro = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        setWinWidth(entry.contentRect.width);
-      }
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+  const winWidth = useSyncExternalStore(subscribeWindowSize, () => window.innerWidth);
 
   const sideCol = columns.find((c) => c.kind === "side");
   const dockCol = columns.find((c) => c.kind === "dock");
@@ -165,7 +160,6 @@ export function AppShell({
 
   function startResize(col: ShellColumn, event: ReactPointerEvent<HTMLDivElement>) {
     const commit = col.onResize;
-    const cols = colsRef.current;
     const handle: HTMLDivElement = event.currentTarget;
     const panel = handle.parentElement;
     if (!commit || !cols || !panel || event.button !== 0 || !event.isPrimary || cancelResize.current) return;
@@ -228,69 +222,72 @@ export function AppShell({
     window.addEventListener("blur", cancel, options);
   }
 
+  const customFrame = useAppUpdateStore((s) => osPlatform === "win" && s.appInfo?.customFrame);
   return (
-    <div
-      ref={winRef}
-      className="hk-window"
-      data-os={osPlatform}
-      data-native={String(nativeWindow)}
-      data-frame={frame}
-      style={{ ["--code-fs" as string]: `${codeFontSize}px` }}
-    >
-      {!workspaceSidebar && <div className="shell-page-title" />}
+    <MenuBoundary value={cols}>
       <div
-        ref={colsRef}
-        className="cols"
-        data-workspace-main={workspaceMain || undefined}
-        style={{
-          ["--section-inset" as string]: workspaceSidebar && !sideOpen ? "var(--titlebar-collapsed-width)" : "0px",
-          ["--workspace-titlebar-width" as string]: sideOpen
-            ? sideWidth
-            : "var(--titlebar-collapsed-width)",
-        }}
-        onClickCapture={(event) => {
-          if (mainOverlay && event.target instanceof Element && event.target.closest("[data-dismiss-main-overlay]"))
-            dismissMainOverlay?.();
-        }}
+        className="hk-window"
+        data-os={osPlatform}
+        data-native={String(nativeWindow)}
+        data-frame={osPlatform === "win" ? (customFrame ? "csd" : "system") : frame}
+        style={{ ["--code-fs" as string]: `${codeFontSize}px` }}
       >
-        {workspaceMain && !mainOverlay && (
-          <header className="shell-header">
-            <WorkspaceHeader key={workspace?.id} workspace={workspace} />
-          </header>
+        {customFrame && <WindowButtons />}
+        {!workspaceSidebar && <div className="shell-page-title" />}
+        <div
+          ref={setCols}
+          className="cols"
+          data-workspace-main={workspaceMain || undefined}
+          style={{
+            ["--section-inset" as string]: workspaceSidebar && !sideOpen ? "var(--titlebar-collapsed-width)" : "0px",
+            ["--workspace-titlebar-width" as string]: sideOpen
+              ? sideWidth
+              : "var(--titlebar-collapsed-width)",
+          }}
+          onClickCapture={(event) => {
+            if (mainOverlay && event.target instanceof Element && event.target.closest("[data-dismiss-main-overlay]"))
+              dismissMainOverlay?.();
+          }}
+        >
+          {workspaceMain && !mainOverlay && (
+            <header className="shell-header">
+              <WorkspaceHeader key={workspace?.id} workspace={workspace} />
+            </header>
+          )}
+          {columns.map((col) => {
+            const isOverlay =
+              col.kind === "dock" && (col.overlay ?? autoOverlayDock);
+            const colW =
+              col.kind === "side"
+                ? layoutSideW
+                : col.kind === "dock"
+                  ? effectiveDockW
+                  : undefined;
+            return (
+              <ShellColumnView
+                key={col.id}
+                col={col}
+                colW={colW}
+                isOverlay={isOverlay}
+                covered={Boolean(mainOverlay) && col.kind === "main" && col.id !== "workspace-main"}
+                onStartResize={startResize}
+              />
+            );
+          })}
+          {mainOverlay && (
+            <div className="shell-main-overlay" style={{ insetInlineStart: sideWidth }}>
+              {mainOverlay}
+            </div>
+          )}
+        </div>
+        {workspaceSidebar && (
+          <StatusWorkspace value={workspace?.id ?? ""}>
+            <ShellResources />
+          </StatusWorkspace>
         )}
-        {columns.map((col) => {
-          const isOverlay =
-            col.kind === "dock" && (col.overlay ?? autoOverlayDock);
-          const colW =
-            col.kind === "side"
-              ? layoutSideW
-              : col.kind === "dock"
-                ? effectiveDockW
-                : undefined;
-          return (
-            <ShellColumnView
-              key={col.id}
-              col={col}
-              colW={colW}
-              isOverlay={isOverlay}
-              covered={Boolean(mainOverlay) && col.kind === "main" && col.id !== "workspace-main"}
-              onStartResize={startResize}
-            />
-          );
-        })}
-        {mainOverlay && (
-          <div className="shell-main-overlay" style={{ insetInlineStart: sideWidth }}>
-            {mainOverlay}
-          </div>
-        )}
+        {overlays}
+        <ToastStack items={toasts} onDismiss={onDismissToast ?? (() => {})} />
       </div>
-      {workspaceSidebar && (
-        <StatusWorkspace value={workspace?.id ?? ""}>
-          <ShellResources />
-        </StatusWorkspace>
-      )}
-      {overlays}
-      <ToastStack items={toasts} onDismiss={onDismissToast ?? (() => {})} />
-    </div>
+    </MenuBoundary>
   );
 }

@@ -111,7 +111,7 @@ func TestMSIXPackageURLMatchesTheReleaseWorkflowAssetName(t *testing.T) {
 		t.Fatalf("release workflow no longer publishes %s; update msixPackageURL to match", asset)
 	}
 	for _, arch := range []string{"amd64", "arm64"} {
-		if !strings.Contains(string(workflow), "arch: "+arch) {
+		if !strings.Contains(string(workflow), `"arch":"`+arch+`"`) {
 			t.Fatalf("release workflow has no MSIX build for %s", arch)
 		}
 		if got := msixPackageURL("1.2.3", arch); !strings.HasSuffix(got, "/v1.2.3/soviff-1.2.3-windows-"+arch+".msix") {

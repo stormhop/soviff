@@ -3,6 +3,7 @@ import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import * as SelectPrimitive from "radix-ui/select";
 import { cva, type VariantProps } from "class-variance-authority";
 
+import { useMenuBounds } from "./menu-surface";
 import { usePortalContainer } from "./portal-container-context";
 import { cn } from "@/lib/utils";
 import { handleOverlayCloseAutoFocus } from "@/lib/overlay-interaction/overlay-focus-ownership";
@@ -74,6 +75,7 @@ function SelectContent({
 }: React.ComponentProps<typeof SelectPrimitive.Content> & {
   portalContainer?: HTMLElement | null;
 }) {
+  const bounds = useMenuBounds();
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref);
   return (
     <SelectPrimitive.Portal
@@ -81,10 +83,11 @@ function SelectContent({
     >
       <OverlayFocusScope value={scope}>
         <SelectPrimitive.Content
+          {...bounds}
           data-slot="select-content"
-
           className={cn(
-            "relative z-[70] max-h-(--radix-select-content-available-height) min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto scrollbar-sleek rounded-menu border border-floating-border bg-floating-surface text-popover-foreground shadow-floating backdrop-blur-2xl data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
+            position === "popper" && "w-(--radix-select-trigger-width)",
+            "relative z-[70] menu-list-bounds [--menu-min-width:8rem] origin-(--radix-select-content-transform-origin) overflow-hidden rounded-menu border border-floating-border bg-floating-surface text-popover-foreground shadow-floating backdrop-blur-2xl data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
             className,
           )}
           position={position}
@@ -98,11 +101,7 @@ function SelectContent({
         >
           <SelectScrollUpButton />
           <SelectPrimitive.Viewport
-            className={cn(
-              "p-1",
-              position === "popper" &&
-                "w-full min-w-[var(--radix-select-trigger-width)] scroll-my-1",
-            )}
+            className="min-h-0 w-full scroll-my-1 overscroll-contain p-1"
           >
             {children}
           </SelectPrimitive.Viewport>
@@ -125,7 +124,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+        "relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground *:[span]:last:flex *:[span]:last:min-w-0 *:[span]:last:items-center *:[span]:last:gap-2",
         className,
       )}
       {...props}

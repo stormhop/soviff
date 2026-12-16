@@ -39,7 +39,7 @@ export function AddProjectMenu({ create }: { create?: () => void }) {
         </TooltipTrigger>
         <TooltipContent side="right" sideOffset={6}>{msg("Add project or workspace")}</TooltipContent>
       </Tooltip>
-      <DropdownMenuContent side="right" align="start" sideOffset={6} className="min-w-60 w-max max-w-[calc(100vw-16px)]">
+      <DropdownMenuContent side="right" align="start" sideOffset={6} className="w-max [--menu-min-width:15rem]">
         {create && <>
           <DropdownMenuItem onSelect={create}>
             <GitBranchPlus />{msg("New workspace")}

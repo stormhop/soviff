@@ -59,7 +59,7 @@ type acpSession struct {
 }
 
 func startACP(ctx context.Context, cfg SessionConfig, sink Sink) (*acpSession, error) {
-	cmd := exec.Command(cfg.Binary, cfg.Args...)
+	cmd := Command(cfg.Binary, cfg.Args...)
 	cmd.Dir, cmd.Env = cfg.Workspace, cfg.Env
 	setProcessGroup(cmd)
 	stdin, err := cmd.StdinPipe()
@@ -73,7 +73,7 @@ func startACP(ctx context.Context, cfg SessionConfig, sink Sink) (*acpSession, e
 	}
 	s := &acpSession{cfg: cfg, sink: sink, cmd: cmd, stdin: stdin}
 	cmd.Stderr = &boundedStderr{buf: &s.stderr, mu: &s.stderrMu, max: 16000}
-	if err := cmd.Start(); err != nil {
+	if err := startAgentProcess(cmd); err != nil {
 		stdin.Close()
 		stdout.Close()
 		return nil, err
@@ -189,6 +189,7 @@ func (s *acpSession) setConfigOption(ctx context.Context, id acp.SessionConfigId
 
 func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 	modelID, variant := in.Model, false
+	confirmed := true
 	if s.cfg.Antigravity {
 		modelID, variant = antigravityModelChoice(s.options, modelID, in.Settings.Effort)
 		if selected := acpModelOption(s.options); selected != nil && string(selected.CurrentValue) == modelID {
@@ -205,6 +206,19 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 		}
 		if len(options) > 0 {
 			s.options = options
+		} else {
+			confirmed = false
+		}
+	}
+	if s.cfg.ConfirmModel != nil && confirmed {
+		if selected := acpModelOption(s.options); selected != nil && selected.CurrentValue != "" {
+			name := string(selected.CurrentValue)
+			if family, effort, _ := antigravityVariant(name); variant && family == in.Model && (in.Settings.Effort == "" || in.Settings.Effort == effort) {
+				name = family
+			}
+			if err := s.cfg.ConfirmModel(name); err != nil {
+				return err
+			}
 		}
 	}
 	if s.cfg.Antigravity {

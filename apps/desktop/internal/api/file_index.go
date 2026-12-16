@@ -18,9 +18,10 @@ func workspaceFiles(ctx context.Context, root *os.Root, folder, ignored bool, sc
 	if scope == "" {
 		scope = "."
 	}
-	if scope != "." && (!filepath.IsLocal(scope) || filepath.Clean(scope) != scope || strings.Contains("/"+strings.ToLower(scope)+"/", "/.git/")) {
+	if workspaceRelativePath(scope, true) != nil {
 		return nil, errors.New("Invalid index path")
 	}
+	scope = filepath.ToSlash(scope)
 	limit := 200000
 	if ignored {
 		limit = 50000
@@ -65,6 +66,7 @@ func workspaceFiles(ctx context.Context, root *os.Root, folder, ignored bool, sc
 	}
 	args = append(args, "--", scope)
 	cmd := exec.CommandContext(ctx, "git", args...)
+	hideCmdWindow(cmd)
 	cmd.Dir = root.Name()
 	out, err := cmd.StdoutPipe()
 	if err != nil {

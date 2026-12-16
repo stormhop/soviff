@@ -11,8 +11,8 @@ from pathlib import Path
 DEFAULT_ASSETS = {
     "darwin-universal": "soviff-darwin-universal",
     "darwin-universal-app": "soviff-darwin-universal.app.zip",
-    "windows-amd64": "soviff-{version}-windows-amd64-portable.exe",
-    "windows-arm64": "soviff-{version}-windows-arm64-portable.exe",
+    "windows-amd64-bundle": "soviff-{version}-windows-amd64-portable.zip",
+    "windows-arm64-bundle": "soviff-{version}-windows-arm64-portable.zip",
 }
 
 

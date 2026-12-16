@@ -50,6 +50,10 @@ func (a *API) handleEventsSSE(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	a.streamEvents(w, r)
+}
+
+func (a *API) streamEvents(w http.ResponseWriter, r *http.Request) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "Streaming unsupported", http.StatusInternalServerError)
@@ -87,6 +91,22 @@ func (a *API) handleEventsSSE(w http.ResponseWriter, r *http.Request) {
 		a.eventClients.Store(client, subscription)
 		defer a.eventClients.CompareAndDelete(client, subscription)
 	}
+	var sub <-chan model.Event
+	unsub := func() {}
+	var lastSeq uint64 = since
+	if a.Harness != nil && a.Harness.DB() != nil {
+		db := a.Harness.DB()
+		sub, unsub = db.Hub().Subscribe(128)
+		defer unsub()
+		if !hasSince {
+			latest, err := db.LatestSeq()
+			if err != nil {
+				http.Error(w, "Event store unavailable", http.StatusServiceUnavailable)
+				return
+			}
+			lastSeq = latest
+		}
+	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -95,30 +115,32 @@ func (a *API) handleEventsSSE(w http.ResponseWriter, r *http.Request) {
 	_, _ = fmt.Fprint(w, ": connected\n\n")
 	flusher.Flush()
 
-	var sub <-chan model.Event
-	unsub := func() {}
-	var lastSeq uint64 = since
-	if a.Harness != nil && a.Harness.DB() != nil {
+	if hasSince && a.Harness != nil && a.Harness.DB() != nil {
+		const batch = 2000
 		db := a.Harness.DB()
-		sub, unsub = db.Hub().Subscribe(128)
-		defer unsub()
-		if hasSince {
-			if replayed, err := db.Replay(since, threadFilter, 2000); err == nil {
-				for _, ev := range replayed {
-					if ev.Seq <= lastSeq {
-						continue
-					}
-					if err := writeSSEEvent(w, flusher, ev.Seq, string(ev.Type), ev); err != nil {
-						return
-					}
-					lastSeq = ev.Seq
-				}
+		high, err := db.LatestSeq()
+		if err != nil {
+			return
+		}
+		for lastSeq < high && r.Context().Err() == nil {
+			rows, err := db.Replay(lastSeq, threadFilter, batch)
+			if err != nil {
+				return
 			}
-		} else if latest, err := db.LatestSeq(); err == nil {
-			lastSeq = latest
+			for _, ev := range rows {
+				if ev.Seq <= lastSeq {
+					continue
+				}
+				if err := writeSSEEvent(w, flusher, ev.Seq, string(ev.Type), ev); err != nil {
+					return
+				}
+				lastSeq = ev.Seq
+			}
+			if len(rows) < batch {
+				break
+			}
 		}
 	}
-
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 

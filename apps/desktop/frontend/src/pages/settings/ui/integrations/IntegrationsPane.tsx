@@ -1,3 +1,4 @@
+import { osPlatform } from "../../../../app/platform";
 import { RefreshButton } from "@/components/ui/refresh-icon";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -440,7 +441,7 @@ export function JiraIntegrationCard() {
             })}
             <p className="text-2xs text-muted-foreground/70">
               {msg(
-                "Each connected Jira site has its token stored securely in macOS Keychain.",
+                osPlatform === "win" ? "Windows protects the token of each connected Jira site." : "Each connected Jira site has its token stored securely in macOS Keychain.",
               )}
             </p>
           </div>
@@ -466,7 +467,7 @@ export function JiraIntegrationCard() {
           <>
             <p className="text-xs text-muted-foreground">
               {msg(
-                "Connect a Jira Cloud site with an API token, or a self-hosted Jira with a personal access token or username and password. Credentials are stored locally in macOS Keychain.",
+                osPlatform === "win" ? "Connect Jira Cloud with an API token or a self-hosted Jira with a token or password. Windows protects your credentials locally." : "Connect a Jira Cloud site with an API token, or a self-hosted Jira with a personal access token or username and password. Credentials are stored locally in macOS Keychain.",
               )}
             </p>
             {recheck}

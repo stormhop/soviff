@@ -4,6 +4,7 @@ import type { Usage } from "../../../../entities/session/model/types";
 import type { ApprovalMode, AttachmentChip, QueuedPrompt } from "../../../../entities/harness/model/types";
 import type { Provider } from "../../../../entities/provider/model/types";
 import type { ModelsResponse, ReasoningOption, ServiceTier } from "../../../../shared/api/query-client";
+import type { Team } from "../../../../entities/session/model/generated";
 
 export type FollowupDelivery = "queue" | "steer" | "interrupt";
 
@@ -29,8 +30,19 @@ export type NativeChatComposerProps = {
   stopping?: boolean;
   disabled?: boolean;
   needsSignIn?: boolean;
+  needsModel?: boolean;
   hasMessages?: boolean;
   hasHandoffTarget: boolean;
+  teams?: Team[];
+  team?: Team;
+  teamRole?: string;
+  onSelectTeam?: (team?: Team) => void;
+  onManageTeams?: () => void;
+  onNewChatWithTeam?: () => void;
+  teamLocked?: boolean;
+  teamTemplateStale?: boolean;
+  teamTemplateDeleted?: boolean;
+  onOpenTeamCoordinator?: () => void;
   provider?: Provider;
   model: string;
   onSelectModel: (model: string) => void;

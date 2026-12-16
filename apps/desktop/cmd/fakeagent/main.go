@@ -154,13 +154,16 @@ func loadScenario(path string) [][]scenarioStep {
 
 func main() {
 	args := os.Args[1:]
-	name := filepath.Base(os.Args[0])
+	name := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
 	if parityCLI(name, args) {
 		return
 	}
 	modelName := "fake-pro"
 	if name == "codex" {
 		modelName = "gpt-5.5"
+	}
+	if configured := os.Getenv("SOVIFF_FAKE_MODEL"); configured != "" {
+		modelName = configured
 	}
 	if len(args) > 0 && args[0] == "app-server" {
 		args = args[1:]
@@ -245,7 +248,11 @@ func main() {
 			srv.resumed = false
 			tid := srv.threadID
 			srv.mu.Unlock()
-			srv.reply(msg.ID, map[string]any{"thread": map[string]any{"id": tid}})
+			response := map[string]any{"thread": map[string]any{"id": tid}}
+			if os.Getenv("SOVIFF_FAKE_MODEL") != "" {
+				response["model"] = modelName
+			}
+			srv.reply(msg.ID, response)
 		case "thread/resume":
 			var p struct {
 				ThreadID string `json:"threadId"`
@@ -443,10 +450,10 @@ func (s *server) runTurn(tid, turnID string, turnIdx int, prompt, modelName, eff
 
 	values := map[string]string{}
 	for _, word := range strings.Fields(prompt) {
-		if strings.HasPrefix(word, "dispatch_") {
+		if strings.HasPrefix(word, "dispatch_") && values["dispatchId"] == "" {
 			values["dispatchId"] = word
 		}
-		if strings.HasPrefix(word, "task_") {
+		if strings.HasPrefix(word, "task_") && values["taskId"] == "" {
 			values["taskId"] = word
 		}
 	}
@@ -463,6 +470,10 @@ func (s *server) runTurn(tid, turnID string, turnIdx int, prompt, modelName, eff
 			break
 		}
 
+		if step.Op == "team_result" {
+			step.Op = "text_delta"
+			step.Text = "\n" + step.Text + "\nSOVIFF_RESULT " + values["dispatchId"] + " " + step.Kind
+		}
 		if step.Op == "soviff" {
 			args := make([]string, 0, len(step.Args)+1)
 			for _, arg := range step.Args {

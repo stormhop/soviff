@@ -1,3 +1,4 @@
+import { portablePath } from "../../shared/lib/local-path";
 import { msg } from "../../shared/i18n/use-translate";
 import { Checkbox } from "@/components/ui/checkbox";
 import { listWorkspaces } from "../../shared/api/workspaces";
@@ -196,7 +197,7 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
       const available = paths.filter((p) => !addedPaths.has(p.path));
       setFound(available);
       select(available.map((p) => p.path));
-      setGroup(path.split("/").filter(Boolean).pop() || "Projects");
+      setGroup(portablePath(path).split("/").filter(Boolean).pop() || "Projects");
     } finally {
       scan.current = null;
     }

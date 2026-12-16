@@ -1,3 +1,4 @@
+import { portablePath } from "../../../shared/lib/local-path";
 import { useState, type ReactNode } from "react";
 import { ChevronRight, EyeOff } from "lucide-react";
 import { msg } from "../../../shared/i18n/use-translate";
@@ -45,6 +46,8 @@ export function nativeChatFileType(path: string) {
 }
 
 function relativePath(path: string, root?: string) {
+  path = portablePath(path);
+  if (root) root = portablePath(root);
   if (root && path.startsWith(root.replace(/\/$/, "") + "/")) return path.slice(root.replace(/\/$/, "").length + 1);
   return path;
 }

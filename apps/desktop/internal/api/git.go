@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -125,6 +126,9 @@ func gitEnvironment() []string {
 	env := repositoryEnvironment()
 	home, _ := os.UserHomeDir()
 	extra := []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"}
+	if runtime.GOOS == "windows" {
+		extra = nil
+	}
 	if home != "" {
 		extra = append([]string{filepath.Join(home, ".local/bin")}, extra...)
 	}
@@ -132,10 +136,13 @@ func gitEnvironment() []string {
 	hasGitAskpass := false
 	hasSSHAskpass := false
 	for i, entry := range env {
-		key, _, _ := strings.Cut(entry, "=")
+		key, value, _ := strings.Cut(entry, "=")
+		if runtime.GOOS == "windows" {
+			key = strings.ToUpper(key)
+		}
 		switch key {
 		case "PATH":
-			dirs := filepath.SplitList(strings.TrimPrefix(entry, "PATH="))
+			dirs := filepath.SplitList(value)
 			seen := make(map[string]bool, len(dirs))
 			for _, d := range dirs {
 				seen[d] = true
@@ -261,7 +268,7 @@ func RootWithContext(ctx context.Context, path string) (string, error) {
 		return "", err
 	}
 	s, err := gitWithContext(ctx, 15*time.Second, p, "rev-parse", "--show-toplevel")
-	return strings.TrimSpace(s), err
+	return filepath.FromSlash(strings.TrimSpace(s)), err
 }
 func comparison(q Query) ([]string, error) {
 	switch q.Mode {

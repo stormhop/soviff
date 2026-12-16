@@ -1,16 +1,12 @@
-//go:build !windows
-
 package pty
 
 import (
 	"bufio"
 	"context"
 	"encoding/binary"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 )
@@ -389,11 +385,15 @@ func (d *daemon) serveMux(w http.ResponseWriter, r *http.Request) {
 	if err := rw.Flush(); err != nil {
 		return
 	}
+	d.serveMuxConn(conn, rw.Reader)
+}
 
+func (d *daemon) serveMuxConn(conn net.Conn, reader *bufio.Reader) {
+	defer conn.Close()
 	m := &muxConn{
 		d:    d,
 		conn: conn,
-		br:   rw.Reader,
+		br:   reader,
 		subs: map[string]*muxSub{},
 	}
 	defer m.closeAll()
@@ -451,39 +451,5 @@ func (c *Client) DialMux(ctx context.Context, state string) (*MuxConn, error) {
 	if _, err := c.Connect(ctx, state); err != nil {
 		return nil, err
 	}
-	socket, release, err := socketPath(state)
-	if err != nil {
-		return nil, err
-	}
-	defer release()
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", socket)
-	if err != nil {
-		return nil, err
-	}
-	req := "GET /mux HTTP/1.1\r\nHost: ptyd\r\nConnection: Upgrade\r\nUpgrade: soviff-pty-mux\r\n\r\n"
-	if _, err := io.WriteString(conn, req); err != nil {
-		conn.Close()
-		return nil, err
-	}
-	br := bufio.NewReaderSize(conn, 65536)
-	statusLine, err := br.ReadString('\n')
-	if err != nil {
-		conn.Close()
-		return nil, err
-	}
-	if !strings.Contains(statusLine, " 101 ") {
-		conn.Close()
-		return nil, fmt.Errorf("Unexpected mux upgrade response: %s", strings.TrimSpace(statusLine))
-	}
-	for {
-		line, err := br.ReadString('\n')
-		if err != nil {
-			conn.Close()
-			return nil, err
-		}
-		if line == "\r\n" || line == "\n" {
-			break
-		}
-	}
-	return &MuxConn{conn: conn, br: br}, nil
+	return dialMux(ctx, state)
 }

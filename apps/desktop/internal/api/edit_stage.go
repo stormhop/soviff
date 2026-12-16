@@ -23,7 +23,7 @@ type lineRange struct {
 }
 
 func stageEditedLines(repo, path string, original []byte, start, end int, replacement []byte, expected checkoutVersion) error {
-	if path == "" || strings.HasPrefix(path, "/") || strings.ContainsRune(path, 0) {
+	if validateRepoPath(path) != nil {
 		return errors.New("Choose a repository file")
 	}
 	if !utf8.Valid(original) || !utf8.Valid(replacement) || bytes.ContainsRune(original, 0) || bytes.ContainsRune(replacement, 0) {

@@ -75,6 +75,7 @@ const effortOrder = new Map(
 );
 
 export type ModelsResponse = {
+  cachedModels?: boolean;
   partialModels?: boolean;
   authMethods?: AgentHealth["authMethods"];
   claudeAuto?: boolean;
@@ -102,29 +103,12 @@ const signedOutAntigravityModels: StarterModel[] = [
 ];
 
 const standardEfforts = ["low", "medium", "high", "xhigh", "max"];
-const codexEfforts = [...standardEfforts, "ultra"];
-
-const signedOutCliModels: Partial<Record<string, StarterModel[]>> = {
-  codex: [
-    ["gpt-6.2-sol", "GPT-6.2-Sol", codexEfforts, "low"],
-    ["gpt-6.2-astra", "GPT-6.2-Astra", codexEfforts, "low"],
-    ["gpt-6.1-terra", "GPT-6.1 Terra", codexEfforts, "low"],
-    ["gpt-6.1-sol", "GPT-6.1-Sol", codexEfforts, "low"],
-    ["gpt-6-astra", "GPT-6-Astra", codexEfforts, "low"],
-    ["gpt-6-sol", "GPT-6-Sol", codexEfforts, "medium"],
-    ["gpt-6-luna", "GPT-6-Luna", standardEfforts, "medium"],
-    ["gpt-5.6-sol", "GPT-5.6-Sol", codexEfforts, "low"],
-    ["gpt-5.6-terra", "GPT-5.6-Terra", codexEfforts, "medium"],
-    ["gpt-5.6-luna", "GPT-5.6-Luna", standardEfforts, "medium"],
-    ["gpt-5.5", "GPT-5.5", ["low", "medium", "high", "xhigh"], "medium"],
-  ],
-  claude: [
-    ["claude-opus-5-5", "Opus 5.5", standardEfforts],
-    ["claude-fable-5-2", "Fable 5.2", standardEfforts],
-    ["claude-sonnet-5-5", "Sonnet 5.5", standardEfforts],
-    ["claude-haiku-5-5", "Haiku 5.5", standardEfforts],
-  ],
-};
+const signedOutClaudeModels: StarterModel[] = [
+  ["claude-opus-5-5", "Opus 5.5", standardEfforts],
+  ["claude-fable-5-2", "Fable 5.2", standardEfforts],
+  ["claude-sonnet-5-5", "Sonnet 5.5", standardEfforts],
+  ["claude-haiku-5-5", "Haiku 5.5", standardEfforts],
+];
 
 function antigravityCatalogVariant(catalog: ModelsResponse | undefined, id: string) {
   if (catalog?.modelOptions?.[id]) return null;
@@ -249,8 +233,10 @@ function providerModelsQuery(provider: Provider | null, cwd: string, threadId?: 
     queryKey: provider
       ? [...queryKeys.models(provider, cwd), ...(threadId ? [threadId] : [])]
       : ["models", "none"],
-    staleTime: (query: { state: { data?: ModelsResponse } }) => query.state.data?.signInRequired ? 0 : 5 * 60 * 1000,
-    refetchOnWindowFocus: (query: { state: { data?: ModelsResponse } }) => Boolean(query.state.data?.signInRequired),
+    staleTime: (query: { state: { data?: ModelsResponse } }) =>
+      query.state.data?.signInRequired || query.state.data?.cachedModels ? 0 : 5 * 60 * 1000,
+    refetchOnWindowFocus: (query: { state: { data?: ModelsResponse } }) =>
+      Boolean(query.state.data?.signInRequired || query.state.data?.cachedModels),
     queryFn: async ({
       signal,
     }: {
@@ -268,8 +254,22 @@ function providerModelsQuery(provider: Provider | null, cwd: string, threadId?: 
         },
         signal,
       );
+      if (provider.kind === "codex") {
+        if (provider.ready && !res.signInRequired && (res.cachedModels || !res.models?.length)) {
+          const health = await queryClient.fetchQuery(agentHealthQuery(provider));
+          res.signInRequired = health.signInRequired;
+        }
+        const models = [...new Set((res.models || []).filter(Boolean))];
+        const live = provider.ready && res.ok !== false && !res.cachedModels && !res.signInRequired;
+        return {
+          ...res,
+          models,
+          cachedModels: !live && models.length > 0,
+          defaultModel: live && res.defaultModel && models.includes(res.defaultModel) ? res.defaultModel : undefined,
+        };
+      }
       if (!res.models?.length || res.partialModels) {
-        const cliModels = signedOutCliModels[provider.kind];
+        const cliModels = provider.kind === "claude" ? signedOutClaudeModels : undefined;
         if (cliModels && !res.models?.length && provider.ready && !res.signInRequired) {
           const health = await queryClient.fetchQuery(agentHealthQuery(provider));
           res.signInRequired = health.signInRequired;

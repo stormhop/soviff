@@ -6,7 +6,8 @@ export function chatCommands(
   canCompact: boolean,
   hasMessages: boolean,
   running: boolean,
-  multipleAgents: boolean
+  multipleAgents: boolean,
+  teamSelected = false
 ) {
   const list: Array<{ cmd: string; desc: string }> = [];
   if (plan) {
@@ -34,7 +35,7 @@ export function chatCommands(
   if (kind === "claude" || kind === "codex") {
     list.push(
       { cmd: "/init", desc: msg("Initialize project instructions") },
-      { cmd: "/model", desc: msg("Choose a model") }
+      { cmd: "/model", desc: msg(teamSelected ? "Team members" : "Choose a model") }
     );
     if (kind === "codex")
       list.push({ cmd: "$skill", desc: msg("Run an agent skill") });

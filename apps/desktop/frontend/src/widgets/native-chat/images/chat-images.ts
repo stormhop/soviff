@@ -1,3 +1,4 @@
+import { isAbsoluteFilePath, isWindowsAbsolute } from "../../../shared/lib/local-path";
 import { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
@@ -23,7 +24,7 @@ export type ChatImage = {
 const markdown = unified().use(remarkParse).use(remarkGfm).use(remarkMath).use(chatMarkdown).use(remarkRehype);
 
 export function markdownImage(itemId: string, index: number, url: string, alt?: string): ChatImage | undefined {
-  const localFile = /^file:\/\/\//i.test(url);
+  const localFile = isWindowsAbsolute(url) || /^file:\/\/\//i.test(url);
   if (!url || url.startsWith("#") || (!localFile && !defaultUrlTransform(url))) return;
   const remote = /^https?:\/\//i.test(url);
   if (!remote && !localFile && (/^[a-z][\w+.-]*:/i.test(url) || url.startsWith("//"))) return;
@@ -37,7 +38,7 @@ export function attachmentImage(itemId: string, index: number, file: Attachment)
   if (file.kind === "image" && file.content) {
     return { itemId, index, name, src: `data:${file.mimeType || "image/png"};base64,${file.content}` };
   }
-  if (file.kind === "file" && file.mimeType?.startsWith("image/") && file.path?.startsWith("/")) {
+  if (file.kind === "file" && file.mimeType?.startsWith("image/") && isAbsoluteFilePath(file.path)) {
     return { itemId, index, name, path: file.path };
   }
 }

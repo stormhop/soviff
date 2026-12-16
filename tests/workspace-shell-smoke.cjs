@@ -225,14 +225,17 @@ async function smoke(engine) {
     assert.equal(await page.getByRole("tooltip").count(), 0);
     assert.ok(await chat("search").getAttribute("aria-description"));
     const working = chat("shortcuts").locator('.ws-dot[data-state="working"]');
+    const branchWorking = side.locator('[data-row="agents:pagination"] .ws-branch-heading .ws-dot[data-state="working"]');
+    assert.ok(await branchWorking.isVisible());
+    assert.equal(await side.locator('[data-row="agents:beacon-main"] .ws-branch-heading .ws-dot').count(), 0);
     await chat("shortcuts").hover();
     assert.ok(await working.isVisible());
     assert.ok((await working.boundingBox()).x < (await chat("shortcuts").locator(".ws-chat-line > svg").boundingBox()).x);
     assert.equal(await working.evaluate((el) => getComputedStyle(el).animationName), "none");
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.waitForFunction(() => {
-      const rings = document.querySelectorAll('.workspace-tab .agent-working-spinner, .ws-session .ws-dot[data-state="working"]');
-      return rings.length >= 2 && [...rings].every((ring) => ring.getAnimations()[0]?.startTime === 0);
+      const rings = document.querySelectorAll('.workspace-tab .agent-working-spinner, .ws-branch-heading .ws-dot[data-state="working"], .ws-session .ws-dot[data-state="working"]');
+      return rings.length >= 3 && [...rings].every((ring) => ring.getAnimations()[0]?.startTime === 0);
     });
     const animation = await working.evaluate((el) => {
       const [spin] = el.getAnimations();
@@ -855,6 +858,10 @@ async function smoke(engine) {
       response.url().endsWith("/chat/page") && response.request().postDataJSON().id === "notes" &&
         response.request().postDataJSON().offset === 400,
     );
+    const timelineBounds = await timeline.boundingBox();
+    await page.mouse.move(timelineBounds.x + timelineBounds.width / 2, timelineBounds.y + timelineBounds.height / 2);
+    await page.mouse.wheel(0, -180);
+    await page.locator('[data-native-chat-jump-latest][data-shown="true"]').waitFor();
     await timeline.evaluate((el) => { el.scrollTop = Math.floor(el.scrollHeight * 0.52); });
     assert.ok((await earlierPage).ok());
     assert.ok((await timeline.locator("[data-native-chat-user-message]").count()) < 50);

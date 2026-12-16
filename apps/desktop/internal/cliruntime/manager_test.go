@@ -12,14 +12,15 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
 
 func TestManagedRuntimePublishesOnlyVerifiedReleases(t *testing.T) {
-	if !Supported("claude") {
-		t.Skip("Managed runtimes are supported on macOS")
+	if runtime.GOOS == "windows" || !Supported("claude") {
+		t.Skip("fixture uses a POSIX executable")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -107,8 +108,8 @@ func fixtureCLI(version string) string {
 }
 
 func TestManagedAgyInstallsAndUpdatesVendorArchive(t *testing.T) {
-	if !Supported("agy") {
-		t.Skip("Managed runtimes are supported on macOS")
+	if runtime.GOOS == "windows" || !Supported("agy") {
+		t.Skip("fixture uses a POSIX executable")
 	}
 	archives := make(map[string][]byte)
 	for _, version := range []string{"1.0.0", "1.1.0"} {
@@ -155,9 +156,125 @@ func TestManagedAgyInstallsAndUpdatesVendorArchive(t *testing.T) {
 	}
 }
 
+func TestWindowsManagedRuntimeCatalog(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows runtime paths require Windows")
+	}
+	for _, kind := range []string{"codex", "claude"} {
+		if !Supported(kind) {
+			t.Fatalf("%s runtime is unsupported for %s/%s", kind, runtime.GOOS, runtime.GOARCH)
+		}
+		if got := filepath.Base(binaryIn(filepath.Join("generation", "runtime"), kind)); got != kind+".exe" {
+			t.Fatalf("%s runtime binary = %q", kind, got)
+		}
+	}
+	if !Supported("agy") {
+		t.Fatal("Antigravity runtime should be available on a supported Windows architecture")
+	}
+	if got := filepath.Base(binaryIn(filepath.Join("generation", "runtime"), "agy")); got != "agy.exe" {
+		t.Fatalf("Antigravity runtime binary = %q", got)
+	}
+}
+
+func TestWindowsManagedRuntimeInstallUpdateAndRemove(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows runtime layout requires Windows")
+	}
+	for _, kind := range []string{"codex", "claude", "agy"} {
+		t.Run(kind, func(t *testing.T) {
+			version := "1.0.0"
+			payload := []byte("verified windows runtime")
+			if kind == "codex" {
+				payload = windowsCodexPackage(t)
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write(payload)
+			}))
+			defer server.Close()
+			manager := New(context.Background(), t.TempDir(), nil)
+			manager.lookup = func(context.Context, string) (release, error) {
+				if kind == "codex" {
+					digest := fmt.Sprintf("%x", sha256.Sum256(payload))
+					return release{version: version, url: server.URL, digest: digest, size: int64(len(payload)), archive: true}, nil
+				}
+				digest := fmt.Sprintf("%x", sha256.Sum256(payload))
+				return release{version: version, url: server.URL, digest: digest, size: int64(len(payload))}, nil
+			}
+			manager.probe = func(_ context.Context, agent, binary, gotVersion, profile string) error {
+				if agent != kind || gotVersion != version || profile == "" {
+					return fmt.Errorf("invalid probe %s %s %s", agent, gotVersion, profile)
+				}
+				if _, err := os.Stat(binary); err != nil {
+					return err
+				}
+				return nil
+			}
+			if err := manager.Start(kind, Install); err != nil {
+				t.Fatal(err)
+			}
+			manager.Wait()
+			binary, installed := manager.Installed(kind)
+			if installed != version || filepath.Ext(binary) != ".exe" {
+				t.Fatalf("installed = %q %q", binary, installed)
+			}
+			if pointer, err := os.ReadFile(filepath.Join(manager.root, kind, "current.txt")); err != nil || !strings.HasPrefix(string(pointer), version+"--") {
+				t.Fatalf("current pointer = %q %v", pointer, err)
+			}
+			version = "1.1.0"
+			if err := manager.Start(kind, Update); err != nil {
+				t.Fatal(err)
+			}
+			manager.Wait()
+			updated, actual := manager.Installed(kind)
+			if actual != version || updated == binary {
+				t.Fatal("failed to switch versions", actual)
+			}
+			if _, err := os.Stat(binary); err != nil {
+				t.Fatal("retired executable removed too early", err)
+			}
+			if err := manager.Remove(kind); err != nil {
+				t.Fatal(err)
+			}
+			if binary, version := manager.Installed(kind); binary != "" || version != "" {
+				t.Fatalf("runtime survived remove = %q %q", binary, version)
+			}
+		})
+	}
+}
+
+func windowsCodexPackage(t *testing.T) []byte {
+	t.Helper()
+	var data bytes.Buffer
+	gzipWriter := gzip.NewWriter(&data)
+	tarWriter := tar.NewWriter(gzipWriter)
+	entries := []string{
+		"bin/codex.exe",
+		"bin/codex-exec-server.exe",
+		"bin/codex-code-mode-host.exe",
+		"codex-path/rg.exe",
+		"codex-resources/codex-windows-sandbox-setup.exe",
+	}
+	for _, name := range entries {
+		payload := []byte("fixture")
+		if err := tarWriter.WriteHeader(&tar.Header{Name: name, Mode: 0755, Size: int64(len(payload))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tarWriter.Write(payload); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tarWriter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gzipWriter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return data.Bytes()
+}
+
 func TestManagedRuntimeRemovesInstalledVersion(t *testing.T) {
-	if !Supported("claude") {
-		t.Skip("Managed runtimes are supported on macOS")
+	if runtime.GOOS == "windows" || !Supported("claude") {
+		t.Skip("fixture uses a POSIX executable")
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		_, _ = fmt.Fprint(w, fixtureCLI("1.0.0"))
@@ -199,8 +316,8 @@ func TestManagedRuntimeRemovesInstalledVersion(t *testing.T) {
 }
 
 func TestPruneOldGenerationsKeepsCurrentAndRecent(t *testing.T) {
-	if !Supported("claude") {
-		t.Skip("Managed runtimes are supported on macOS")
+	if runtime.GOOS == "windows" || !Supported("claude") {
+		t.Skip("fixture uses POSIX executables and symlinks")
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		_, _ = fmt.Fprint(w, fixtureCLI(strings.TrimPrefix(req.URL.Path, "/")))

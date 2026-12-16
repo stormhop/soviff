@@ -81,6 +81,7 @@
   --divider-grab-reach: 7px;
   --divider-hover-delay: 200ms;
   --app-header-height: 44px;
+  --menu-list-height: min(20rem, 50dvh);
   --app-font-family:
     "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-sans: var(--app-font-family);

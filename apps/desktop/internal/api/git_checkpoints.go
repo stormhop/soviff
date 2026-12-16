@@ -853,7 +853,7 @@ func treeHasPath(repo, commit, path string) (bool, error) {
 }
 
 func validateRepoPath(path string) error {
-	if path == "" || filepath.IsAbs(path) || filepath.Clean(path) != path || path == "." || path == ".." || strings.HasPrefix(path, ".."+string(filepath.Separator)) || strings.Contains("/"+strings.ToLower(strings.ReplaceAll(path, "\\", "/"))+"/", "/.git/") {
+	if !cleanRelativePath(path) || strings.Contains("/"+strings.ToLower(strings.ReplaceAll(path, "\\", "/"))+"/", "/.git/") {
 		return errors.New("Invalid repository path")
 	}
 	return nil

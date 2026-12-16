@@ -1,3 +1,4 @@
+import { formatKeys, osPlatform } from "../../../app/platform";
 import { msg } from "../../../shared/i18n/use-translate";
 import { Search, Plus, X, RotateCcw } from "lucide-react";
 import { Button } from "../../../shared/ui/button";
@@ -5,7 +6,6 @@ import { Input } from "../../../shared/ui/input";
 import { useState } from "react";
 import {
   commandRegistry,
-  formatShortcut,
   resolveCommandTitle,
   readCommandContext,
 } from "../../../shared/commands";
@@ -19,7 +19,7 @@ export function shortcutConflicts(
   for (const { id, keys } of bindings)
     for (const chord of keys) {
       const key = chord
-        .map((k) => k.toLowerCase())
+        .map((k) => osPlatform === "win" && k === "mod" ? "ctrl" : k.toLowerCase())
         .sort()
         .join("+");
       const set = owners.get(key) ?? new Set();
@@ -58,7 +58,7 @@ export function Shortcuts() {
     Conflicts: c => conflicts.has(c.id),
   };
   const visible = commands.filter(c =>
-    filters[filter](c) && [c.title, ...c.keys.map(k => k.join("+") + " " + formatShortcut(k))].join(" ").toLowerCase().includes(query.toLowerCase()));
+    filters[filter](c) && [c.title, ...c.keys.map(k => k.join("+") + " " + formatKeys(k))].join(" ").toLowerCase().includes(query.toLowerCase()));
   async function save(id: string, keys?: string[][]) {
     const shortcutOverrides = { ...settings.shortcutOverrides };
     if (keys) shortcutOverrides[id] = keys;
@@ -107,7 +107,7 @@ export function Shortcuts() {
               <span role="alert">{msg("Could not save shortcut")}</span>
             )}
             {c.keys.map((k) => (
-              <kbd key={k.join("+")}>{formatShortcut(k)}</kbd>
+              <kbd key={k.join("+")}>{formatKeys(k)}</kbd>
             ))}
             <Button variant="ghost" size={record === c.id ? "sm" : "icon-xs"}
               aria-label={msg("Record shortcut for {{v0}}", { v0: c.title })}
@@ -117,7 +117,7 @@ export function Shortcuts() {
               }}
               onBlur={() => setRecord("")}
               onKeyDown={(e) => {
-                if (record !== c.id) return;
+                if (record !== c.id || e.nativeEvent.isComposing || (osPlatform === "win" && (e.metaKey || e.getModifierState("AltGraph")))) return;
                 e.preventDefault();
                 e.stopPropagation();
                 if (e.key === "Escape") {
@@ -126,7 +126,7 @@ export function Shortcuts() {
                 }
                 if (["Meta", "Control", "Shift", "Alt"].includes(e.key)) return;
                 const chord = [
-                  ...(e.metaKey ? ["mod"] : e.ctrlKey ? ["ctrl"] : []),
+                  ...(e.metaKey || (osPlatform === "win" && e.ctrlKey) ? ["mod"] : e.ctrlKey ? ["ctrl"] : []),
                   ...(e.shiftKey ? ["shift"] : []),
                   ...(e.altKey ? ["alt"] : []),
                   e.key.toLowerCase(),
@@ -134,8 +134,8 @@ export function Shortcuts() {
                 if (
                   !c.keys.some(
                     (keys) =>
-                      formatShortcut(keys).toLowerCase() ===
-                      formatShortcut(chord).toLowerCase(),
+                      formatKeys(keys).toLowerCase() ===
+                      formatKeys(chord).toLowerCase(),
                   )
                 )
                   void save(c.id, [...c.keys, chord]);

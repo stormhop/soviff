@@ -1,3 +1,4 @@
+import { portablePath } from "../../shared/lib/local-path";
 import { msg } from "../../shared/i18n/use-translate";
 import { LinkActionsMenu, type LinkMenu } from "../../shared/ui/LinkActionsMenu";
 import { registerTerminalFileLinks } from "./links";
@@ -94,7 +95,7 @@ export default function TerminalPane({
                   tab.groupId,
                   "editor",
                   file,
-                  file.split("/").pop() || file,
+                  portablePath(file).split("/").pop() || file,
                 ),
                 location: line ? { line } : undefined,
               },
@@ -215,7 +216,11 @@ export default function TerminalPane({
       }}
     >
       {focused && linkMenu && <LinkActionsMenu menu={linkMenu} close={() => setLinkMenu(null)} />}
-      {!attached && <TerminalAccountSwitch id={tab.entityId} workspaceId={tab.worktreeId} />}
+      {!attached && <TerminalAccountSwitch id={tab.entityId} workspaceId={tab.worktreeId} onRestart={() => {
+        disposePane(tab.entityId);
+        setStatus("");
+        reload((v) => v + 1);
+      }} />}
       <div className="terminal-mount" ref={host} />
       {search && <TerminalSearch isOpen inputRef={field} searchAddon={pane().search} onClose={() => {
         showSearch(false);

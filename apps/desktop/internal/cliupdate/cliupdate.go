@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -15,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 	"golang.org/x/mod/semver"
 )
 
@@ -91,7 +91,7 @@ func PlanFor(kind, installed, realPath string) Plan {
 		if command := homebrew("claude-code", path); command != "" {
 			return Plan{Command: command}
 		}
-		if strings.Contains(path, "/node_modules/") {
+		if strings.Contains(path, "/node_modules/") || strings.EqualFold(filepath.Ext(path), ".cmd") {
 			return Plan{Command: "npm install -g @anthropic-ai/claude-code@latest"}
 		}
 		return Plan{Runnable: true, Args: []string{"update"}}
@@ -99,7 +99,7 @@ func PlanFor(kind, installed, realPath string) Plan {
 		if command := homebrew("codex", path); command != "" {
 			return Plan{Command: command}
 		}
-		if strings.Contains(path, "/node_modules/") {
+		if strings.Contains(path, "/node_modules/") || strings.EqualFold(filepath.Ext(path), ".cmd") {
 			return Plan{Command: "npm install -g @openai/codex@latest"}
 		}
 		if semver.IsValid("v"+installed) && semver.Compare("v"+installed, "v0.126.0") >= 0 {
@@ -172,7 +172,7 @@ func antigravityLatest(ctx context.Context) (string, error) {
 }
 
 func runCommand(ctx context.Context, path string, args ...string) (string, error) {
-	out, err := exec.CommandContext(ctx, path, args...).CombinedOutput()
+	out, err := provider.CommandContext(ctx, path, args...).CombinedOutput()
 	return string(out), err
 }
 

@@ -73,8 +73,9 @@ func TestRecordedCodexTurns(t *testing.T) {
 						t.Fatalf("usage limit: %v, extra errors %v", outcome, sink.errors)
 					}
 				case "failed-turn":
-					if outcome == nil || len(sink.errors) == 0 {
-						t.Fatal("missing recorded failure")
+					if outcome == nil || len(sink.errors) != 0 || orchestrator.ClassifyError(outcome, time.Now()).Code != "model_unavailable" ||
+						strings.Count(outcome.Error(), "soviff-fixture-unavailable") != 1 {
+						t.Fatalf("expected a single model refusal, got %v and extra errors %v", outcome, sink.errors)
 					}
 				default:
 					if outcome != nil {

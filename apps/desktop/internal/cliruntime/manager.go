@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,6 +47,7 @@ type Manager struct {
 	ctx     context.Context
 	root    string
 	lookup  func(context.Context, string) (release, error)
+	probe   func(context.Context, string, string, string, string) error
 	changed func(bool)
 	mu      sync.Mutex
 	wg      sync.WaitGroup
@@ -64,6 +66,13 @@ func New(ctx context.Context, stateDir string, changed func(bool)) *Manager {
 }
 
 func binaryIn(dir, kind string) string {
+	if runtime.GOOS == "windows" {
+		name := kind + ".exe"
+		if kind == "codex" {
+			return filepath.Join(dir, "bin", name)
+		}
+		return filepath.Join(dir, name)
+	}
 	if kind == "codex" {
 		return filepath.Join(dir, "bin", "codex")
 	}
@@ -75,7 +84,7 @@ func (m *Manager) Installed(kind string) (binary, version string) {
 		return "", ""
 	}
 	root := filepath.Join(m.root, kind)
-	generation, err := os.Readlink(filepath.Join(root, "current"))
+	generation, err := currentGeneration(root)
 	if err != nil || filepath.Base(generation) != generation {
 		return "", ""
 	}
@@ -85,7 +94,7 @@ func (m *Manager) Installed(kind string) (binary, version string) {
 	}
 	binary = binaryIn(filepath.Join(root, generation), kind)
 	info, err := os.Stat(binary)
-	if err != nil || !info.Mode().IsRegular() || info.Mode()&0111 == 0 {
+	if err != nil || !info.Mode().IsRegular() || runtime.GOOS != "windows" && info.Mode()&0111 == 0 {
 		return "", ""
 	}
 	return binary, version
@@ -185,12 +194,19 @@ func (m *Manager) Wait() {
 	m.wg.Wait()
 }
 
+func runtimeLockPath(root string) string {
+	if runtime.GOOS == "windows" {
+		return filepath.Join(filepath.Dir(root), "."+filepath.Base(root)+".install.lock")
+	}
+	return filepath.Join(root, ".install.lock")
+}
+
 func (m *Manager) install(ctx context.Context, kind string, mode InstallMode, job *operation) error {
 	root := filepath.Join(m.root, kind)
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return err
 	}
-	lock, err := os.OpenFile(filepath.Join(root, ".install.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	lock, err := os.OpenFile(runtimeLockPath(root), os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return err
 	}
@@ -266,7 +282,7 @@ func cleanStaging(root string) error {
 }
 
 func pruneOldGenerations(root string, maxAge time.Duration) {
-	current, _ := os.Readlink(filepath.Join(root, "current"))
+	current, _ := currentGeneration(root)
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return
@@ -368,7 +384,11 @@ func (m *Manager) publish(ctx context.Context, kind, root string, r release, job
 	if err := os.Mkdir(profile, 0700); err != nil {
 		return err
 	}
-	if err := probe(ctx, kind, binary, r.version, profile); err != nil {
+	probeRuntime := m.probe
+	if probeRuntime == nil {
+		probeRuntime = probe
+	}
+	if err := probeRuntime(ctx, kind, binary, r.version, profile); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
@@ -376,8 +396,10 @@ func (m *Manager) publish(ctx context.Context, kind, root string, r release, job
 	}
 	generation := r.version + "--" + strings.TrimPrefix(filepath.Base(stage), ".stage-")
 	pointer := filepath.Join(stage, "current")
-	if err := os.Symlink(generation, pointer); err != nil {
-		return err
+	if runtime.GOOS != "windows" {
+		if err := os.Symlink(generation, pointer); err != nil {
+			return err
+		}
 	}
 	target := filepath.Join(root, generation)
 	m.mu.Lock()
@@ -388,14 +410,40 @@ func (m *Manager) publish(ctx context.Context, kind, root string, r release, job
 	if err := os.Rename(tree, target); err != nil {
 		return err
 	}
-	previous, _ := os.Readlink(filepath.Join(root, "current"))
-	if err := os.Rename(pointer, filepath.Join(root, "current")); err != nil {
+	previous, _ := currentGeneration(root)
+	var publishErr error
+	if runtime.GOOS == "windows" {
+		publishErr = publishCurrent(root, generation)
+	} else {
+		publishErr = os.Rename(pointer, filepath.Join(root, "current"))
+	}
+	if publishErr != nil {
 		_ = os.RemoveAll(target)
-		return err
+		return publishErr
 	}
 	if previous != "" && previous != generation {
 		now := time.Now()
 		_ = os.Chtimes(filepath.Join(root, previous), now, now)
+	}
+	return nil
+}
+
+func currentGeneration(root string) (string, error) {
+	if runtime.GOOS == "windows" {
+		data, err := os.ReadFile(filepath.Join(root, "current.txt"))
+		return strings.TrimSpace(string(data)), err
+	}
+	return os.Readlink(filepath.Join(root, "current"))
+}
+
+func publishCurrent(root, generation string) error {
+	tmp := filepath.Join(root, ".current-"+strconv.FormatInt(time.Now().UnixNano(), 10)+".tmp")
+	if err := os.WriteFile(tmp, []byte(generation), 0600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, filepath.Join(root, "current.txt")); err != nil {
+		os.Remove(tmp)
+		return err
 	}
 	return nil
 }
@@ -418,7 +466,7 @@ func (m *Manager) Remove(kind string) error {
 	} else if err != nil {
 		return err
 	}
-	lock, err := os.OpenFile(filepath.Join(root, ".install.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	lock, err := os.OpenFile(runtimeLockPath(root), os.O_CREATE|os.O_RDWR, 0600)
 	if err != nil {
 		return err
 	}
@@ -442,5 +490,5 @@ func (m *Manager) Owns(binary string) bool {
 		return false
 	}
 	relative, err := filepath.Rel(m.root, binary)
-	return err == nil && relative != "." && relative != ".." && !strings.HasPrefix(relative, "../")
+	return err == nil && relative != "." && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
 }

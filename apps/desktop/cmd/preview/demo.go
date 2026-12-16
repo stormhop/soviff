@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/ports"
 	"github.com/stormhop/soviff/apps/desktop/internal/resources"
@@ -46,7 +47,11 @@ func prepareDemo(parent string) (string, error) {
 	if err = os.Mkdir(bin, 0700); err != nil {
 		return "", err
 	}
-	build := exec.Command("go", "build", "-o", filepath.Join(bin, "fakeagent"), "./cmd/fakeagent")
+	helper := "fakeagent"
+	if runtime.GOOS == "windows" {
+		helper += ".exe"
+	}
+	build := exec.Command("go", "build", "-o", filepath.Join(bin, helper), "./cmd/fakeagent")
 	if _, err := os.Stat("cmd/fakeagent"); os.IsNotExist(err) {
 		build.Dir = "apps/desktop"
 	}
@@ -54,7 +59,17 @@ func prepareDemo(parent string) (string, error) {
 		return "", fmt.Errorf("build fakeagent: %w: %s", err, out)
 	}
 	for _, name := range []string{"codex", "claude", "gh", "glab"} {
-		if err = os.Symlink("fakeagent", filepath.Join(bin, name)); err != nil {
+		if runtime.GOOS == "windows" {
+			err = os.Link(filepath.Join(bin, helper), filepath.Join(bin, name+".exe"))
+		} else {
+			err = os.Symlink("fakeagent", filepath.Join(bin, name))
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	if runtime.GOOS == "windows" {
+		if err = os.Setenv("USERPROFILE", dir); err != nil {
 			return "", err
 		}
 	}

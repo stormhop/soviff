@@ -11,9 +11,9 @@ var commands = map[string]string{
 	"worktree.current": "", "worktree.list": "repo", "worktree.ps": "repo", "worktree.show": "worktree", "worktree.create": "name parent agent prompt setup", "worktree.set": "worktree comment workspace-status", "worktree.rm": "worktree force",
 	"orchestration.run-create":  "objective",
 	"orchestration.task-create": "spec task-title deps depends-on stage", "orchestration.task-list": "ready brief status", "orchestration.task-update": "id task status result stage",
-	"orchestration.worker-start": "task spec task-title worktree name agent model effort keep-open retry-of setup stage",
+	"orchestration.worker-start": "task spec task-title worktree name agent model effort keep-open retry-of setup stage role",
 	"orchestration.worker-list":  "", "orchestration.worker-show": "dispatch", "orchestration.worker-read": "dispatch limit", "orchestration.worker-stop": "dispatch", "orchestration.worker-release": "dispatch", "orchestration.worker-keep-open": "dispatch", "orchestration.worker-abandon": "dispatch",
-	"orchestration.send": "to type subject body interrupt task-id dispatch-id outcome files-modified", "orchestration.ask": "question options wait", "orchestration.reply": "id body", "orchestration.check": "limit", "orchestration.inbox": "limit",
+	"orchestration.send": "to type subject body interrupt task-id dispatch-id outcome files-modified verdict", "orchestration.ask": "question options wait", "orchestration.reply": "id body", "orchestration.check": "limit", "orchestration.inbox": "limit",
 	"orchestration.gate-create": "task question options", "orchestration.gate-resolve": "id resolution", "orchestration.approve": "dispatch prompt reason", "orchestration.deny": "dispatch prompt reason", "orchestration.dispatch-show": "task preamble", "orchestration.reset": "tasks messages all",
 }
 

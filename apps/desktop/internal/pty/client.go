@@ -10,8 +10,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"sync"
 	"time"
 )
@@ -27,12 +25,7 @@ func (c *Client) Connect(ctx context.Context, state string) (*http.Client, error
 	if c.http == nil {
 
 		c.http = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			socket, release, err := socketPath(state)
-			if err != nil {
-				return nil, err
-			}
-			defer release()
-			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
+			return dialDaemon(ctx, state)
 		}}}
 	}
 	replacing := false
@@ -79,16 +72,9 @@ func (c *Client) Connect(ctx context.Context, state string) (*http.Client, error
 		return c.http, err
 	}
 	if !replacing {
-		exe, err := os.Executable()
-		if err != nil {
+		if err := startDaemonProcess(state); err != nil {
 			return nil, err
 		}
-		cmd := exec.Command(exe, "--ptyd", state)
-		detachProcess(cmd)
-		if err = cmd.Start(); err != nil {
-			return nil, err
-		}
-		go cmd.Wait()
 	}
 	for range 100 {
 		select {
@@ -98,6 +84,21 @@ func (c *Client) Connect(ctx context.Context, state string) (*http.Client, error
 		}
 		if ok, err := check(); ok || err != nil {
 			return c.http, err
+		}
+	}
+	if replacing && startDaemonAfterReplace() {
+		if err := startDaemonProcess(state); err != nil {
+			return nil, err
+		}
+		for range 100 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(20 * time.Millisecond):
+			}
+			if ok, err := check(); ok || err != nil {
+				return c.http, err
+			}
 		}
 	}
 	return nil, errors.New("Terminal daemon did not start")
@@ -129,22 +130,4 @@ func (c *Client) Call(ctx context.Context, state, op string, req Request, out an
 		return json.NewDecoder(res.Body).Decode(out)
 	}
 	return nil
-}
-
-func socketPath(state string) (string, func(), error) {
-	path := filepath.Join(state, "ptyd.sock")
-	if len(path) < 100 {
-		return path, func() {}, nil
-	}
-	dir, err := os.MkdirTemp("/tmp", "soviff-socket-")
-	if err != nil {
-		return "", nil, err
-	}
-	release := func() { os.RemoveAll(dir) }
-	link := filepath.Join(dir, "state")
-	if err = os.Symlink(state, link); err != nil {
-		release()
-		return "", nil, err
-	}
-	return filepath.Join(link, "ptyd.sock"), release, nil
 }

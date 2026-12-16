@@ -20,13 +20,17 @@ your own CLI sign-ins.
 
 ## Agent crews
 
-Start a chat with `/soviff-orchestration` and the agent becomes a coordinator. It breaks the task into steps, starts
-worker chats for the independent ones, each in its own workspace if you want, and waits for their reports before it
-writes the summary. The panel above the composer shows which workers are running, which are done and which tasks are
-still queued, with the action each worker is taking right now. Workers inherit the coordinator's permissions, ask you
-before risky steps, and close themselves when they finish unless you keep them open.
+Turn on **Agent orchestration** under **Settings → Orchestration → General**. Choose **Teams → Create team**
+to save a coordinator, an implementation agent and an optional reviewer. Each role has its own provider,
+model and reasoning effort. Select a team on Home or in an empty project chat, then write a task in plain language.
+The chat keeps its original team when you change the template.
 
-Limits, nesting depth and auto-close live in **Settings → Orchestration**.
+The workers panel shows assigned tasks, current actions, pending approvals, reports and review verdicts.
+Open the review status to inspect findings. The coordinator receives all accepted results together for a single summary.
+Use **Read-only research** to let Codex workers inspect one folder in parallel. Use **Separate worktrees** to edit independent branches in parallel. Review each branch before combining your work.
+
+For a one-off crew, start a regular chat with `/soviff-orchestration`.
+See [Teams and orchestration](apps/web/src/content/docs/docs/guides/orchestration.md) for setup and recovery.
 
 ## Why Soviff
 
@@ -42,7 +46,7 @@ Limits, nesting depth and auto-close live in **Settings → Orchestration**.
 - **Limits in view.** The bottom status bar shows provider quotas. Open it for five-hour and weekly limits, reset times
   and a forecast of when you will run out.
 - **Local and private.** Git review, staging and commits work offline. Chats, settings and usage stay in a local SQLite
-  database, and integration tokens stay in the macOS Keychain.
+  database. Integration tokens use Keychain on macOS and user-scoped Windows Data Protection on Windows.
 
 ---
 
@@ -83,7 +87,7 @@ Limits, nesting depth and auto-close live in **Settings → Orchestration**.
 
 ## Requirements
 
-- macOS 15 Sequoia or later.
+- macOS 15 Sequoia or later. Windows 11 x64 and ARM64 builds are available for [local testing](#windows-preview).
 - At least one of [Codex](https://github.com/openai/codex), [Claude Code](https://docs.anthropic.com/en/docs/claude-code)
   or Antigravity (`agy`), or let Soviff install its own copy from **Settings → Providers**.
 - Optional: `gh`, `glab` for GitHub and GitLab, `rg` for file search.
@@ -99,6 +103,8 @@ There is no public build yet. Build the app from source with the steps below.
 - Go 1.26.11 or later (pinned by `toolchain` in `go.work`)
 - Node.js 22.12+
 - Xcode Command Line Tools
+
+### macOS
 
 **Dev mode** with Vite hot reload and background Go rebuilds:
 
@@ -134,6 +140,21 @@ make test
 | Remove build output                             | `make clean`                                               |
 
 ---
+
+### Windows preview
+
+Native Windows acceptance is still pending. Use an isolated test account and a disposable project for initial testing. Windows builds require the WebView2 Runtime. Install Git for Windows for Git operations and trusted Bash hooks. A local agent can be selected by its full executable path under **Settings → Providers**. Standard npm launchers require Node.js.
+
+From the repository root in PowerShell, with Go and Node.js installed, run the following commands.
+
+```powershell
+./scripts/windows.ps1 -Action build
+./scripts/windows.ps1 -Action test
+```
+
+The build produces `soviff-desktop.exe` and `soviff.exe` under `apps/desktop/build/windows-amd64` or `apps/desktop/build/windows-arm64`. Keep both files together. Use `-Action dev` for Vite, `-Action types` to regenerate frontend types or `-Action installer -Version 0.1.0-test` for NSIS and the portable ZIP. The installer action requires `makensis` on PATH. Set `SOVIFF_SYSTEM_FRAME=1` before launch to force a standard Windows title bar.
+
+Install test dependencies with `npm ci --workspaces=false` and `npx playwright install chromium`. Run `node tests/windows-platform-smoke.cjs` for the browser checks. Run `node tests/windows-native-smoke.cjs apps/desktop/build/windows-amd64/soviff-desktop.exe` on a disposable interactive Windows desktop, substituting the ARM64 folder when appropriate. The native test launches a separate WebView2 profile and uses a local test agent.
 
 ## Performance checks
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -103,9 +104,8 @@ func startTestDaemon(t *testing.T) (string, *Client) {
 	}
 	stopped := make(chan error, 1)
 	go func() { stopped <- Serve(state) }()
-	socket := filepath.Join(state, "ptyd.sock")
 	for range 100 {
-		if _, err = os.Stat(socket); err == nil {
+		if DaemonAvailable(state) {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -129,7 +129,12 @@ func TestMuxAttachInputOutputResizeExit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 
-	if err := c.Call(ctx, state, "open", Request{Spec: Spec{ID: "m1", Shell: "/bin/sh", Cwd: state}}, nil); err != nil {
+	shell, args := "/bin/sh", []string(nil)
+	if runtime.GOOS == "windows" {
+		shell = filepath.Join(os.Getenv("WINDIR"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+		args = []string{"-NoLogo", "-NoProfile"}
+	}
+	if err := c.Call(ctx, state, "open", Request{Spec: Spec{ID: "m1", Shell: shell, Args: args, Cwd: state}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	mux, err := c.DialMux(ctx, state)
@@ -151,6 +156,9 @@ func TestMuxAttachInputOutputResizeExit(t *testing.T) {
 
 	// INPUT
 	cmd := []byte("stty size; printf 'MUX_OK\\n'; exit 9\n")
+	if runtime.GOOS == "windows" {
+		cmd = []byte("Write-Output MUX_OK; exit 9\r\n")
+	}
 	inPayload := make([]byte, 4+len(cmd))
 	binary.BigEndian.PutUint32(inPayload[0:4], 1)
 	copy(inPayload[4:], cmd)
@@ -189,7 +197,7 @@ func TestMuxAttachInputOutputResizeExit(t *testing.T) {
 	if exitCode != 9 {
 		t.Fatalf("expected exit code 9, got %d (output: %q)", exitCode, out.String())
 	}
-	if !bytes.Contains(out.Bytes(), []byte("30 100")) || !bytes.Contains(out.Bytes(), []byte("MUX_OK")) {
+	if !bytes.Contains(out.Bytes(), []byte("MUX_OK")) || (runtime.GOOS != "windows" && !bytes.Contains(out.Bytes(), []byte("30 100"))) {
 		t.Fatalf("unexpected mux output: %q", out.String())
 	}
 }
@@ -200,7 +208,12 @@ func TestMuxHiddenDeliveryGateAndUnhideReset(t *testing.T) {
 	defer cancel()
 
 	// Produce > HiddenDeltaLimit (128 KiB) while the client is hidden.
-	if err := c.Call(ctx, state, "open", Request{Spec: Spec{ID: "h1", Shell: "/bin/sh", Cwd: state}}, nil); err != nil {
+	shell, args := "/bin/sh", []string(nil)
+	if runtime.GOOS == "windows" {
+		shell = filepath.Join(os.Getenv("WINDIR"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+		args = []string{"-NoLogo", "-NoProfile"}
+	}
+	if err := c.Call(ctx, state, "open", Request{Spec: Spec{ID: "h1", Shell: shell, Args: args, Cwd: state}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	mux, err := c.DialMux(ctx, state)
@@ -218,9 +231,13 @@ func TestMuxHiddenDeliveryGateAndUnhideReset(t *testing.T) {
 	}
 
 	// Trigger ~200 KiB of output and exit via HTTP input while mux subscriber is hidden.
+	data := "head -c 200000 /dev/zero | tr '\\0' 'A'; printf '\\nTAIL_MARKER\\n'; exit 0\n"
+	if runtime.GOOS == "windows" {
+		data = "Write-Output ('A' * 200000); Write-Output TAIL_MARKER; exit 0\r\n"
+	}
 	if err := c.Call(ctx, state, "input", Request{
 		Spec: Spec{ID: "h1"},
-		Data: "head -c 200000 /dev/zero | tr '\\0' 'A'; printf '\\nTAIL_MARKER\\n'; exit 0\n",
+		Data: data,
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -265,5 +282,22 @@ func TestMuxHiddenDeliveryGateAndUnhideReset(t *testing.T) {
 			}
 			return
 		}
+	}
+}
+
+func TestUpdatePreservesTerminalSessions(t *testing.T) {
+	d := &daemon{sessions: map[string]*session{"running": {}}}
+	if _, err := d.run("shutdown-if-idle", Request{}); err == nil || d.draining {
+		t.Fatal("closed running terminal")
+	}
+	d.sessions["running"].info.Exited = true
+	if _, err := d.run("shutdown-if-idle", Request{}); err != nil || !d.draining {
+		t.Fatal(err)
+	}
+	if len(d.sessions) != 1 {
+		t.Fatal("lost scrollback on update")
+	}
+	if _, err := d.run("open", Request{Spec: Spec{ID: "new"}}); err == nil {
+		t.Fatal("started terminal during update")
 	}
 }

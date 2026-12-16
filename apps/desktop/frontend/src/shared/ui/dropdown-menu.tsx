@@ -13,7 +13,7 @@ import {
 import { handleImeOverlayEscape } from "@/lib/text-input/ime/ime-overlay-escape";
 import { keepFocusWhileMenuCloses } from "./menu-item-closing-focus";
 import { useMenuPointerHighlight } from "./menu-pointer-highlight";
-import { MENU_SURFACE_CLASS } from "./menu-surface";
+import { MENU_SCROLL_CLASS, MENU_SURFACE_CLASS, useMenuBounds } from "./menu-surface";
 import { SECURITY_SURFACE_CLASS } from "./security-surface";
 import {
   MENU_ITEM_INDICATOR_CLASS,
@@ -95,6 +95,7 @@ function DropdownMenuContent({
   onOpenAutoFocus?: (event: Event) => void;
 }) {
   const container = usePortalContainer(portalContainer);
+  const bounds = useMenuBounds();
   const pointerHighlight = useMenuPointerHighlight(props);
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(
     pointerHighlight.ref,
@@ -105,10 +106,12 @@ function DropdownMenuContent({
         <OverlayFocusScope value={scope}>
           <MenuDensityProvider value={density}>
             <DropdownMenuPrimitive.Content
+              {...bounds}
               data-slot="dropdown-menu-content"
               sideOffset={sideOffset}
               className={cn(
-                "z-[70] max-h-(--radix-dropdown-menu-content-available-height) min-w-[11rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto scrollbar-sleek",
+                "z-[70] menu-list-bounds origin-(--radix-dropdown-menu-content-transform-origin)",
+                MENU_SCROLL_CLASS,
                 MENU_SURFACE_CLASS,
                 surface === "security" && SECURITY_SURFACE_CLASS,
                 dropdownMenuContentVariants({ density, variant }),
@@ -356,7 +359,6 @@ function DropdownMenuSubContent({
   portalContainer,
   style,
   alignOffset,
-  scrollable = false,
   variant = "default",
   density,
   ...props
@@ -364,10 +366,10 @@ function DropdownMenuSubContent({
   portalContainer?: HTMLElement | null;
 
   density?: MenuDensity;
-  scrollable?: boolean;
   variant?: "default" | "picker";
 }) {
   const container = usePortalContainer(portalContainer);
+  const bounds = useMenuBounds();
   const pointerHighlight = useMenuPointerHighlight(props);
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(
     pointerHighlight.ref,
@@ -381,17 +383,17 @@ function DropdownMenuSubContent({
         <OverlayFocusScope value={scope}>
           <MenuDensityProvider value={subDensity}>
             <DropdownMenuPrimitive.SubContent
+              {...bounds}
               data-slot="dropdown-menu-sub-content"
               data-variant={variant}
 
               alignOffset={resolvedAlignOffset}
               className={cn(
-                "z-[70] min-w-[11rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden",
+                "z-[70] menu-list-bounds origin-(--radix-dropdown-menu-content-transform-origin)",
+                MENU_SCROLL_CLASS,
                 MENU_SURFACE_CLASS,
                 "data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=open]:zoom-in-[0.98]",
                 dropdownMenuContentVariants({ density: subDensity, variant }),
-                scrollable &&
-                  "max-h-(--radix-dropdown-menu-content-available-height) overflow-x-hidden overflow-y-auto scrollbar-sleek",
                 className,
               )}
 

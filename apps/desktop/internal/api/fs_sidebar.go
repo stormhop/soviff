@@ -38,10 +38,10 @@ func workspaceRelativePath(path string, allowRoot bool) error {
 	if (path == "" || path == ".") && allowRoot {
 		return nil
 	}
-	if !filepath.IsLocal(path) || filepath.Clean(path) != path || path == "." {
+	if !cleanRelativePath(path) {
 		return errors.New("Choose a path inside the workspace")
 	}
-	for _, part := range strings.Split(path, "/") {
+	for _, part := range strings.Split(filepath.ToSlash(path), "/") {
 		if strings.EqualFold(part, ".git") {
 			return errors.New("Git metadata is protected")
 		}
@@ -57,7 +57,7 @@ func sidebarPath(root *os.Root, path string, allowRoot bool) error {
 		return nil
 	}
 	dir := ""
-	for _, part := range strings.Split(path, "/") {
+	for _, part := range strings.Split(filepath.ToSlash(path), "/") {
 		dir = filepath.Join(dir, part)
 		fi, e := root.Lstat(dir)
 		if e != nil && !os.IsNotExist(e) {
@@ -161,7 +161,7 @@ func explorerList(ctx context.Context, root *os.Root, dir string) ([]explorerEnt
 		if strings.EqualFold(entry.Name(), ".git") {
 			continue
 		}
-		p := filepath.Join(dir, entry.Name())
+		p := filepath.ToSlash(filepath.Join(dir, entry.Name()))
 		isDir := entry.IsDir()
 		if !isDir && entry.Type()&os.ModeSymlink != 0 {
 			if info, statErr := os.Stat(filepath.Join(fullDir, entry.Name())); statErr == nil && info.IsDir() {
@@ -342,6 +342,7 @@ func grepFiles(ctx context.Context, root, dir, query string, opts fileSearchOpti
 		gitRepo = false
 		cmd = exec.CommandContext(ctx, "grep", append([]string{"--null", "-rnIH", "--exclude-dir=.git", "--exclude-dir=node_modules"}, common...)...)
 	}
+	hideCmdWindow(cmd)
 	cmd.Dir = root
 	var diagnostic bytes.Buffer
 	cmd.Stderr = &diagnostic
@@ -377,7 +378,7 @@ func grepFiles(ctx context.Context, root, dir, query string, opts fileSearchOpti
 		if (len(include) != 0 && !slices.ContainsFunc(include, matches)) || slices.ContainsFunc(exclude, matches) {
 			continue
 		}
-		cleanPath := strings.Clone(filepath.Clean(strings.TrimPrefix(path, "./")))
+		cleanPath := strings.Clone(filepath.ToSlash(filepath.Clean(strings.TrimPrefix(path, "./"))))
 		var spans [][]int
 		if matcher != nil {
 			spans = matcher.FindAllStringIndex(text, maxSearchMatches+1-len(rows))
@@ -429,6 +430,11 @@ func searchFiles(ctx context.Context, root, dir, query string, opts fileSearchOp
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if _, err := exec.LookPath("rg"); err != nil {
+		if runtime.GOOS == "windows" {
+			if _, e := os.Stat(filepath.Join(root, ".git")); os.IsNotExist(e) {
+				return searchFolder(ctx, root, dir, query, opts)
+			}
+		}
 		return grepFiles(ctx, root, dir, query, opts)
 	}
 	args := append([]string{"--json", "--sort", "path", "--max-filesize", "2M"}, opts.flags("")...)
@@ -439,6 +445,7 @@ func searchFiles(ctx context.Context, root, dir, query string, opts fileSearchOp
 		args = append(args, "--glob", "!"+pattern)
 	}
 	cmd := exec.CommandContext(ctx, "rg", append(args, "--", query, dir)...)
+	hideCmdWindow(cmd)
 	cmd.Dir = root
 	var diagnostic bytes.Buffer
 	cmd.Stderr = &diagnostic
@@ -464,7 +471,7 @@ func searchFiles(ctx context.Context, root, dir, query string, opts fileSearchOp
 			}
 		}
 		if json.Unmarshal(lines.Bytes(), &v) == nil && v.Type == "match" {
-			cleanPath := filepath.Clean(v.Data.Path.Text)
+			cleanPath := filepath.ToSlash(filepath.Clean(v.Data.Path.Text))
 			if len(v.Data.Submatches) == 0 {
 				snippet := []rune(strings.TrimSpace(v.Data.Lines.Text))
 				rows = append(rows, fileMatch{Path: cleanPath, Line: v.Data.Line, Text: string(snippet[:min(len(snippet), 512)])})
@@ -700,15 +707,26 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		if e != nil || port == 0 {
 			return nil, errors.New("Invalid port")
 		}
-		return true, exec.CommandContext(ctx, "open", "http://127.0.0.1:"+strconv.Itoa(int(port))).Run()
+		address := "http://127.0.0.1:" + strconv.Itoa(int(port))
+		if a.OpenExternalURL != nil {
+			return true, a.OpenExternalURL(address)
+		}
+		return true, exec.CommandContext(ctx, "open", address).Run()
 	}
-	if route == "ports/list" {
-		return ports.Scan(ctx, w.Path)
-	}
-	if route == "ports/stop" {
-		rows, e := ports.Scan(ctx, w.Path)
-		if e != nil {
-			return nil, e
+	if route == "ports/list" || route == "ports/stop" {
+		var rows []ports.Port
+		var e error
+		if runtime.GOOS == "windows" {
+			owners, err := a.processOwners(ctx)
+			if err != nil {
+				return nil, err
+			}
+			rows, e = ports.ScanOwned(ctx, w.Path, owners, w.ID)
+		} else {
+			rows, e = ports.Scan(ctx, w.Path)
+		}
+		if e != nil || route == "ports/list" {
+			return rows, e
 		}
 		pid, e := ports.Stoppable(rows, r.Text, r.Offset)
 		if e != nil {
@@ -774,8 +792,14 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 					return nil, nil
 				}
 			}
+			if runtime.GOOS == "windows" {
+				return readEditorFile(root, r.Path)
+			}
 			return readEditorFilePath(fullPath)
 		case "fs/write":
+			if runtime.GOOS == "windows" {
+				return a.writeEditorFile(root, r)
+			}
 			return a.writeEditorFilePath(fullPath, r)
 		case "fs/reveal":
 			return true, openLocalFile(w.Path, r.Path, "finder")
@@ -799,6 +823,13 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 	case "fs/rename", "fs/duplicate":
 		if err = sidebarPath(root, r.Name, false); err != nil {
 			return nil, err
+		}
+		if runtime.GOOS == "windows" && route == "fs/rename" && r.Path != r.Name && strings.EqualFold(r.Path, r.Name) {
+			if a, e := root.Lstat(r.Path); e == nil {
+				if b, e := root.Lstat(r.Name); e == nil && os.SameFile(a, b) {
+					return true, root.Rename(r.Path, r.Name)
+				}
+			}
 		}
 		if _, e := root.Lstat(r.Name); !os.IsNotExist(e) {
 			return nil, errors.New("Destination already exists")
@@ -892,13 +923,6 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 	return nil, errors.New("Unknown workspace action")
 }
 
-func trashLocalPath(ctx context.Context, path string) error {
-	if runtime.GOOS == "darwin" {
-		return exec.CommandContext(ctx, "osascript", "-l", "JavaScript", "-e", `ObjC.import('Foundation'); function run(argv){const error=Ref();if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError($.NSURL.fileURLWithPath(argv[0]),null,error))throw Error(ObjC.unwrap(error[0].localizedDescription))}`, path).Run()
-	}
-	return os.RemoveAll(path)
-}
-
 func (a *API) serveWorkspaceFile(w http.ResponseWriter, r *http.Request) {
 	if a.Harness == nil || a.Harness.DB() == nil {
 		http.Error(w, "Workspace store unavailable", 503)
@@ -914,7 +938,22 @@ func (a *API) serveWorkspaceFile(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	file, err := os.Open(filepath.Join(ws.Path, rel))
+	var file *os.File
+	if runtime.GOOS == "windows" {
+		root, e := os.OpenRoot(ws.Path)
+		if e != nil {
+			http.Error(w, "Workspace unavailable", 400)
+			return
+		}
+		defer root.Close()
+		if e = sidebarPath(root, rel, false); e != nil {
+			http.Error(w, e.Error(), 400)
+			return
+		}
+		file, err = root.Open(rel)
+	} else {
+		file, err = os.Open(filepath.Join(ws.Path, rel))
+	}
 	if err != nil {
 		if os.IsNotExist(err) {
 			http.NotFound(w, r)
@@ -986,7 +1025,7 @@ func watchFolderEvents(ctx context.Context, w model.Workspace, out chan<- model.
 		}
 		for _, p := range paths {
 			rel, e := filepath.Rel(root, p)
-			if e == nil && filepath.IsLocal(rel) && !shouldIgnoreWorktreePath(rel) {
+			if e == nil && filepath.IsLocal(rel) && !shouldIgnoreWorktreePath(filepath.ToSlash(rel)) {
 				pending[rel] = true
 			}
 		}

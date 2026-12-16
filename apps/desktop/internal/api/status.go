@@ -273,7 +273,8 @@ func (h *Harness) readAntigravityUsage(ctx context.Context, c accounts.Catalog, 
 	}
 	cmdCtx, cancel := context.WithTimeout(ctx, antigravityUsageTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(cmdCtx, path, "usage", "--json")
+	cmd := provider.CommandContext(cmdCtx, path, "usage", "--json")
+	hideCmdWindow(cmd)
 	cmd.Env, _, err = c.Environment(h.store.Dir, "antigravity", h.providerCLIEnvironment(p, path))
 	if err != nil {
 		return err
@@ -505,6 +506,14 @@ func (h *Harness) usageSnapshot(kind string, c accounts.Catalog) map[string]any 
 func (a *API) resourceSnapshot(ctx context.Context) (any, error) {
 	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
+	owners, err := a.processOwners(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return resources.Read(ctx, os.Getpid(), owners)
+}
+
+func (a *API) processOwners(ctx context.Context) (map[int]resources.Owner, error) {
 	owners := map[int]resources.Owner{}
 	if a.hasTerminals() {
 		var pid int
@@ -531,7 +540,7 @@ func (a *API) resourceSnapshot(ctx context.Context) (any, error) {
 		}
 		owners[pid] = owner
 	}
-	return resources.Read(ctx, os.Getpid(), owners)
+	return owners, nil
 }
 
 func (a *API) statusBlame(ctx context.Context, r Request) (any, error) {

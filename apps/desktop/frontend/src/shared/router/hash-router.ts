@@ -16,6 +16,7 @@ const SETTINGS_TABS = new Set<SettingsTab>([
   "general",
   "accounts","appearance","terminal","quick-commands",
   "notifications",
+  "teams",
   "keyboard",
   "providers",
   "harness",

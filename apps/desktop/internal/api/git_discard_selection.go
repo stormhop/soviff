@@ -80,7 +80,7 @@ func discardSelection(ctx context.Context, repo string, r Request) (string, erro
 			err = errors.New("file changed since preview")
 		}
 		if err == nil {
-			err = root.Remove(path)
+			err = discardUntracked(ctx, root, path)
 		}
 		if err != nil {
 			return "", fmt.Errorf("Discarded %d of %d files. %s: %w", len(tracked)+i, len(r.Paths), path, err)

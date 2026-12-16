@@ -173,7 +173,7 @@ export function SidebarProject({
                 <FolderOpen />
                 {msg("Open workspace")}
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="max-h-80 overflow-y-auto">
+              <DropdownMenuSubContent>
                 <WorkspaceChoices workspaces={workspaces} current={current} />
               </DropdownMenuSubContent>
             </DropdownMenuSub>

@@ -2,6 +2,7 @@ package model
 
 import (
 	"path/filepath"
+	"runtime"
 	"slices"
 )
 
@@ -16,6 +17,24 @@ type ReviewPreferences struct {
 	Template   bool            `json:"template"`
 	JiraCasing string          `json:"jiraCasing"`
 }
+type TeamRole struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Effort   string `json:"effort,omitempty"`
+}
+
+type Team struct {
+	ID                string    `json:"id"`
+	Version           int       `json:"version"`
+	Name              string    `json:"name"`
+	Coordinator       TeamRole  `json:"coordinator"`
+	Implementation    TeamRole  `json:"implementation"`
+	Review            *TeamRole `json:"review,omitempty"`
+	MaxParallel       int       `json:"maxParallel"`
+	ReadOnly          bool      `json:"readOnly,omitempty"`
+	SeparateWorktrees bool      `json:"separateWorktrees"`
+}
+
 type AppSettings = GlobalSettings
 
 type BoardStatus struct {
@@ -71,6 +90,9 @@ type GlobalSettings struct {
 	TerminalCursorOpacity            float64               `json:"terminalCursorOpacity"`
 	TerminalDarkColors               string                `json:"terminalDarkColors"`
 	TerminalLightColors              string                `json:"terminalLightColors"`
+	Teams                            []Team                `json:"teams"`
+	TeamsVersion                     int                   `json:"teamsVersion"`
+	DefaultTeamID                    string                `json:"defaultTeamId"`
 	OrchestrationEnabled             bool                  `json:"orchestrationEnabled"`
 	MaximumParallelWorkers           int                   `json:"maximumParallelWorkers"`
 	NestedWorkerMaxDepth             int                   `json:"nestedWorkerMaxDepth"`
@@ -234,8 +256,12 @@ func DefaultAppSettings() AppSettings {
 }
 
 func DefaultGlobalSettings() GlobalSettings {
+	args := "-l"
+	if runtime.GOOS == "windows" {
+		args = ""
+	}
 	return GlobalSettings{
-		MaximumParallelWorkers: 4, NestedWorkerMaxDepth: 4, OrchestrationAutoCloseWorkers: true, WorkersInheritPermissions: true, ChatQueueFollowups: true, ChatAutoContinue: true, GeneratedChatTitles: true,
+		Teams: []Team{}, MaximumParallelWorkers: 4, NestedWorkerMaxDepth: 4, OrchestrationAutoCloseWorkers: true, WorkersInheritPermissions: true, ChatQueueFollowups: true, ChatAutoContinue: true, GeneratedChatTitles: true,
 		AgentPermissionDefault:   "full-access",
 		AgentPermissionOverrides: map[string]string{},
 		AgentDefaultArgs:         map[string]string{},
@@ -244,7 +270,7 @@ func DefaultGlobalSettings() GlobalSettings {
 		PromptCacheTtlMs:         300000, CheckAgentCliUpdates: true, ShareCodexHistory: true, KeepComputerAwake: "off",
 		AgentWorkspaceTrustEnabled: true,
 		ShortcutOverrides:          map[string][][]string{},
-		TerminalShellArgs:          "-l", AskBeforeClosingRunningTerminals: true, TerminalLightTheme: "soviff", TerminalDarkTheme: "soviff", TerminalShell: "",
+		TerminalShellArgs:          args, AskBeforeClosingRunningTerminals: true, TerminalLightTheme: "soviff", TerminalDarkTheme: "soviff", TerminalShell: "",
 		TerminalLimit:           0,
 		TerminalScrollback:      10000,
 		TerminalFont:            "IBM Plex Mono, SF Mono, Menlo, Monaco, monospace",

@@ -722,9 +722,15 @@ function CommandSync() {
       }
     };
     window.addEventListener("keydown", onKeyDown);
+    const onOpenFolder = (event: globalThis.Event) => {
+      const path = (event as CustomEvent<unknown>).detail;
+      if (typeof path === "string" && path) void openProject(path);
+    };
+    window.addEventListener("soviff:open-folder", onOpenFolder);
     window.addEventListener("soviff:command", onNativeCommand);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("soviff:open-folder", onOpenFolder);
       window.removeEventListener("soviff:command", onNativeCommand);
     };
   }, []);

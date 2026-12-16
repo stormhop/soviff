@@ -1,0 +1,317 @@
+.team-settings-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 7px;
+  background: var(--workspace-side);
+}
+.team-settings-tabs button {
+  min-height: 23px;
+  height: auto;
+  padding: 3px 14px;
+  color: var(--workspace-hint);
+  font-size: var(--text-xs);
+}
+.team-settings-tabs button[aria-selected="true"] {
+  color: var(--workspace-accent);
+  background: var(--workspace-active);
+}
+.teams-settings {
+  color: var(--workspace-ink);
+  font-size: var(--text-ui);
+}
+.team-list-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 0 10px;
+  border-bottom: 1px solid var(--workspace-outline);
+}
+.team-item {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 76px;
+  border-bottom: 1px solid var(--workspace-line);
+  padding: 10px 0;
+}
+.team-option-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--workspace-line);
+}
+.team-warning {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--status-warning-background);
+  border: 1px solid var(--status-warning-border);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 12px 0 18px;
+}
+.team-editor-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: end;
+  position: sticky;
+  bottom: 0;
+  background: var(--background);
+  padding: 14px 0;
+  z-index: 1;
+}
+.teams-settings h3 {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.team-item strong {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.team-list-head h3 span {
+  margin-left: 5px;
+  font-weight: 400;
+  font-size: var(--text-xs);
+  color: var(--workspace-hint);
+}
+.team-item-content {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.team-item-content:hover strong {
+  color: var(--workspace-accent);
+}
+.team-default {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--workspace-accent);
+  white-space: nowrap;
+  font-size: var(--text-2xs);
+}
+.team-chain {
+  display: flex;
+  align-items: center;
+  color: var(--workspace-sub);
+  font-size: var(--text-xs);
+  flex-wrap: wrap;
+  margin-top: 7px;
+  gap: 5px 10px;
+  overflow-wrap: anywhere;
+}
+.team-chain span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--workspace-sub);
+  font-size: var(--text-xs);
+  min-width: 0;
+}
+.team-availability span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--workspace-sub);
+  font-size: var(--text-xs);
+}
+.team-notice {
+  display: flex;
+  gap: 6px;
+  font-size: var(--text-xs);
+  margin: 14px 0 0;
+  color: var(--status-warning-text);
+  margin-top: 5px;
+  align-items: center;
+}
+.team-default-hint {
+  display: flex;
+  gap: 6px;
+  font-size: var(--text-xs);
+  margin: 14px 0 0;
+  align-items: start;
+  color: var(--workspace-hint);
+}
+.team-chain span > svg:first-child:not(:last-child) {
+  margin-right: 3px;
+  color: var(--workspace-hint);
+}
+.team-availability {
+  margin-right: 8px;
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+}
+.team-availability small {
+  color: var(--workspace-hint);
+  font-size: var(--text-2xs);
+}
+.team-availability i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--status-warning);
+}
+.team-availability i[data-ok="true"] {
+  background: var(--status-success);
+}
+.team-warning > svg {
+  flex-shrink: 0;
+}
+.team-notice svg {
+  flex-shrink: 0;
+}
+.team-default-hint svg {
+  flex-shrink: 0;
+}
+.team-option-row p {
+  margin-top: 3px;
+  color: var(--workspace-sub);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+.team-warning p {
+  margin-top: 3px;
+  color: var(--workspace-sub);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+.teams-empty p {
+  margin-top: 3px;
+  color: var(--workspace-sub);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  max-width: 360px;
+  margin-bottom: 6px;
+}
+.team-option-row b {
+  font-weight: 500;
+}
+.team-name-field {
+  font-weight: 500;
+  display: grid;
+  max-width: 390px;
+  gap: 7px;
+  margin: 0 0 20px;
+}
+.team-role-label {
+  font-weight: 500;
+}
+.team-settings-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.48fr 1.75fr 1.15fr;
+  align-items: center;
+  gap: 12px;
+}
+.team-columns {
+  font-size: var(--text-xs);
+  color: var(--workspace-sub);
+  font-weight: 500;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--workspace-outline);
+}
+.team-role-editor {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--workspace-line);
+}
+.team-settings-grid > button {
+  width: 100%;
+  min-width: 0;
+  height: 31px;
+  font-size: var(--text-ui);
+  font-weight: 400;
+}
+.team-settings-grid [data-slot="select-value"] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.team-editor h3 {
+  margin-top: 22px;
+  border-bottom: 1px solid var(--workspace-outline);
+  padding-bottom: 7px;
+}
+.team-stepper {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid var(--workspace-outline);
+  border-radius: 6px;
+  background: var(--workspace-card);
+}
+.teams-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 9px;
+  min-height: 300px;
+  border-block: 1px solid var(--workspace-line);
+}
+.teams-empty > svg {
+  box-sizing: content-box;
+  padding: 10px;
+  background: var(--workspace-card);
+  border: 1px solid var(--workspace-outline);
+  border-radius: 12px;
+  color: var(--workspace-sub);
+}
+@container settings-content (max-width:700px) {
+  .team-settings-grid {
+    gap: 6px;
+  }
+  .team-settings-grid > button {
+    padding-inline: 6px;
+    font-size: var(--text-xs);
+  }
+  .team-item {
+    gap: 4px;
+  }
+  .team-availability {
+    display: none;
+  }
+}
+@container settings-content (max-width:575px) {
+  .team-settings-grid {
+    grid-template-columns: 1.15fr 1.4fr 1fr;
+  }
+  .team-role-label {
+    grid-column: 1/-1;
+  }
+  .team-columns {
+    display: none;
+  }
+}
+@container settings-content (max-width:400px) {
+  .team-settings-grid {
+    grid-template-columns: 1fr;
+  }
+  .team-item {
+    flex-wrap: wrap;
+  }
+  .team-item-content {
+    flex-basis: 100%;
+  }
+}
+@media (max-height: 820px) {
+  .teams-settings .team-role-editor,
+  .teams-settings .team-option-row {
+    padding-block: 8px;
+  }
+  .teams-settings .team-editor h3 {
+    margin-top: 12px;
+  }
+  .teams-settings .team-editor-actions {
+    padding: 10px 0;
+  }
+}

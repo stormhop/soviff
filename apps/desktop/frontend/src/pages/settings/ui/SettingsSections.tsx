@@ -1,3 +1,4 @@
+import { formatKeys, osPlatform } from "../../../app/platform";
 import { msg } from "../../../shared/i18n/use-translate";
 import { UsageStatsPane } from "./stats/UsageStatsPane";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
@@ -40,7 +41,6 @@ import { Hint } from "../../../shared/ui/Hint";
 import { Button } from "../../../shared/ui/button";
 import { Input } from "../../../shared/ui/input";
 import {
-  formatShortcut,
   getCommandShortcut,
   registerFocusHandler,
 } from "../../../shared/commands";
@@ -185,12 +185,14 @@ export function SettingsSections(props: SettingsProps) {
         (props.initialTab === "instructions" ? "instruction-files" : undefined))
       : undefined;
   const target =
-    routeTarget === "save-summary-as-png" ? "share-png" : routeTarget === "delete-agent-history-with-workspace"
+    routeTarget === undefined && props.initialTab === "teams" ? "teams" : routeTarget === "save-summary-as-png" ? "share-png" : routeTarget === "delete-agent-history-with-workspace"
       ? "delete-chats-with-deleted-workspaces"
       : routeTarget;
   const requestedTab = legacy[props.initialTab] || props.initialTab;
   const inputSettings = sections.find(([, id]) => id === "input");
   let tab = requestedTab;
+  if (osPlatform === "win" && tab === "developer-permissions") tab = "general";
+  if (tab === "teams") tab = "orchestration";
   if (
     target &&
     (tab === "general" || tab === "appearance") &&
@@ -498,7 +500,7 @@ export function SettingsSections(props: SettingsProps) {
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchInput}
-            className="h-7 bg-card pl-8 pr-9 text-ui"
+            className={osPlatform === "win" ? "h-7 bg-card pl-8 pr-14 text-ui" : "h-7 bg-card pl-8 pr-9 text-ui"}
             role="combobox"
             aria-expanded={isSearching && results.length > 0}
             aria-autocomplete="list"
@@ -506,7 +508,7 @@ export function SettingsSections(props: SettingsProps) {
             aria-activedescendant={
               activeResult ? optionId(selected) : undefined
             }
-            placeholder={msg("Search settings")}
+            placeholder={msg(osPlatform === "win" ? "Search" : "Search settings")}
             aria-label={msg("Search settings")}
             value={query}
             onChange={(e) => changeQuery(e.target.value)}
@@ -550,7 +552,7 @@ export function SettingsSections(props: SettingsProps) {
             </Button>
           ) : searchShortcut?.length ? (
             <kbd className="settings-search-hint pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
-              {formatShortcut(searchShortcut)}
+              {formatKeys(searchShortcut)}
             </kbd>
           ) : null}
         </div>

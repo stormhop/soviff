@@ -86,13 +86,15 @@ export function usePickerModels(
   const pending = loading && (!listed.length || Boolean(provider && isAntigravity(provider) && catalog?.signInRequired));
   const models = useMemo(() => {
     if (pending) return emptyModels;
-    return model && !listed.includes(model) ? [model, ...listed] : listed;
-  }, [listed, model, pending]);
+    return provider?.kind !== "codex" && model && !listed.includes(model) ? [model, ...listed] : listed;
+  }, [listed, model, pending, provider?.kind]);
   const groups = useMemo(
     () => modelPickerModels(models, provider?.kind, catalog),
     [models, provider?.kind, catalog],
   );
-  return { models, pending, ...groups };
+  const saved = provider?.kind === "codex" && models.length > 0 &&
+    Boolean(catalog?.cachedModels || catalog?.signInRequired || !provider.ready);
+  return { models, pending, saved, ...groups };
 }
 
 function normalizeModelSearch(text: string) {

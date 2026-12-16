@@ -194,6 +194,9 @@ func (s *systemAntigravityCredentialStore) defaultStore() string {
 }
 
 func forceAntigravityFileStore() bool {
+	if runtime.GOOS == "windows" {
+		return true
+	}
 	value := os.Getenv("AGY_CLI_FORCE_FILE_TOKEN_STORAGE")
 	return strings.EqualFold(value, "true") || value == "1"
 }
@@ -380,7 +383,7 @@ func readSystemAntigravityFile() ([]byte, bool, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, false, nil
 	}
-	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > 64<<10 || info.Mode().Perm()&0077 != 0 {
+	if err != nil || !info.Mode().IsRegular() || info.Size() == 0 || info.Size() > 64<<10 || !privateCredential(path, info) {
 		return nil, false, errors.New("The system Antigravity account file could not be read safely")
 	}
 	data, err := os.ReadFile(path)
