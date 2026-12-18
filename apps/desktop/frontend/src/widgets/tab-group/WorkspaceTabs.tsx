@@ -67,6 +67,7 @@ type Props = {
   workspaceId: string;
   path: string;
   agents: Provider[];
+  isolated?: boolean;
   isTerminalRunning?: (ptyId: string) => boolean;
   renderChat: (id: string, focused: boolean, actions: ChatPaneActions) => ReactNode;
 };
@@ -74,6 +75,7 @@ export function WorkspaceTabs({
   workspaceId: ws,
   path,
   agents,
+  isolated,
   renderChat,
   isTerminalRunning,
 }: Props) {
@@ -107,7 +109,7 @@ export function WorkspaceTabs({
     return stop;
   }, [responding]);
   const layout = useLayout(ws);
-  useEffect(() => watchLastTab(ws), [ws]);
+  useEffect(() => (isolated ? undefined : watchLastTab(ws)), [ws, isolated]);
   useEffect(() => () => parkWorkspaceEditors(ws), [ws]);
   const workspace = useWorkspacesStore((s) => s.byId[ws]);
   useEffect(() => {
@@ -194,7 +196,10 @@ export function WorkspaceTabs({
   const routedTab = restoring.current && route.screen === "workspaces" && route.workspaceId === ws && route.tabId
     ? tabsById.get(route.tabId) : undefined;
   const routedChatId = route.screen === "workspaces" && route.tabId?.startsWith("chat:") ? route.tabId.slice(5) : "";
-  const routedChat = useThreadsStore(s => routedChatId ? s.threadsById[routedChatId] : undefined);
+  const routedWorkspace = useThreadsStore(s => {
+    const thread = routedChatId && s.threadsById[routedChatId];
+    return thread ? thread.workspaceId || "" : undefined;
+  });
   const [menu, setMenu] = useState(""),
     [draggedTab, setDraggedTab] = useState<ReactNode>(null),
     [error, setError] = useState(""),
@@ -207,7 +212,7 @@ export function WorkspaceTabs({
   );
   const toast = useWorkspaceStore.getState().setToast;
   function sync() {
-    syncWorkspaceTab(ws);
+    if (!isolated) syncWorkspaceTab(ws);
   }
   function dispatch(action: Action) {
     apply(ws, action);
@@ -228,10 +233,10 @@ export function WorkspaceTabs({
         const l = currentLayout(ws)!,
           id = route.tabId;
         const t = l.tabs.find((t) => t.id === id);
-        if (routedChatId && !routedChat) return;
+        if (routedChatId && routedWorkspace === undefined) return;
         if (
-          routedChat?.workspaceId && routedChat.workspaceId !== ws &&
-          t?.location?.linkedWorkspaceId !== routedChat.workspaceId
+          routedWorkspace && routedWorkspace !== ws &&
+          t?.location?.linkedWorkspaceId !== routedWorkspace
         ) return;
         if (t) {
           if (
@@ -260,7 +265,7 @@ export function WorkspaceTabs({
     return () => {
       live = false;
     };
-  }, [ws, route, attempt, routedChatId, routedChat?.id, routedChat?.workspaceId]);
+  }, [ws, route, attempt, routedChatId, routedWorkspace]);
   function open(
     group: string,
     kind: Tab["contentType"],
@@ -708,6 +713,7 @@ export function WorkspaceTabs({
         if (id) dispatch({ type: "focus", group: g.id, id });
       }
     }
+    if (isolated) return;
     window.addEventListener("workspace-tab-command", command);
     return () => {
       window.removeEventListener("workspace-tab-command", command);
@@ -789,7 +795,7 @@ export function WorkspaceTabs({
         <SelectionQuote workspaceId={ws} />
         <SplitTree
           node={layout.root}
-          resize={(path, ratio) => dispatch({ type: "resize", path, ratio })}
+          resize={(path, ratio) => apply(ws, { type: "resize", path, ratio })}
           render={(group, topLeft, topRight) => {
             const g = layout.groups.find((g) => g.id === group)!,
               tabs = g.tabOrder.map(id => tabsById.get(id)!),
@@ -817,6 +823,7 @@ export function WorkspaceTabs({
                 key={group}
                 tabIndex={-1}
                 data-tab-pane={group}
+                data-editor-active={t?.contentType === "editor" || t?.contentType === "diff" || undefined}
                 className="workspace-pane"
                 onPointerDownCapture={() => {
                   if (!focused) dispatch({ type: "focus", group });

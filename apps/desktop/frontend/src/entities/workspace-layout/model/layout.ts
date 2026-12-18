@@ -132,12 +132,16 @@ function replaceLeaf(
     second = replaceLeaf(node.second, id, replace);
   return first && second ? { ...node, first, second } : first || second;
 }
+export function clampSplitRatio(ratio: number) {
+  return Math.min(0.85, Math.max(0.15, ratio));
+}
+
 export function transition(
   previous: WorkspaceLayout,
   action: Action,
 ): WorkspaceLayout {
   if (action.type === "resize") {
-    const ratio = Math.min(0.85, Math.max(0.15, action.ratio));
+    const ratio = clampSplitRatio(action.ratio);
     function resized(
       node: TabGroupLayoutNode,
       path: string,

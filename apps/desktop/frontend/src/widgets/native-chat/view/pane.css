@@ -59,6 +59,7 @@
   stroke-width: 1.7;
 }
 .worker-breadcrumb {
+  container: worker-breadcrumb / inline-size;
   display: flex;
   min-width: 0;
   overflow: hidden;
@@ -85,6 +86,25 @@
   color: var(--foreground);
 }
 .worker-breadcrumb > span:last-child { min-width: 0; }
+@container worker-breadcrumb (width < 255px) {
+  .worker-breadcrumb button {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    justify-content: center;
+  }
+  .worker-breadcrumb button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .worker-breadcrumb > span:first-of-type {
+    display: none;
+  }
+}
 .worker-breadcrumb button:hover {
   background: var(--accent);
 }

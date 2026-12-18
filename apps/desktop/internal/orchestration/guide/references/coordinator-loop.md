@@ -1,4 +1,6 @@
-# Coordinator loop
+# Coordinator loop (one-off crews only)
+
+For a saved team, stop here. Use the existing run and the instructions in your team prompt or load references/team.md. The commands below apply only to one-off crews.
 
 ## Task DAGs
 

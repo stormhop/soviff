@@ -241,6 +241,7 @@ async function waitForServer(url, timeoutMs = 15000) {
     await open("input");
     const fontSize = page.locator("#code-font-size input");
     const originalSize = await fontSize.inputValue();
+    assert.equal(originalSize, "14");
     await fontSize.fill("999");
     await fontSize.press("Tab");
     await page.locator("#code-font-size [role=alert]").waitFor();

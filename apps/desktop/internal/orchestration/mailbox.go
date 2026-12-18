@@ -128,11 +128,11 @@ func (s *Service) send(ctx context.Context, cmd, caller string, run Record, f Fl
 						return nil, Fail("review_stale", "The implementation changed after this review was assigned")
 					}
 				}
-			} else if role == "implementation" {
+			} else if role == "implementation" || role == "research" {
 				if f["verdict"] != "" {
 					return nil, Fail("verdict_invalid", "Only the assigned reviewer can submit a verdict")
 				}
-				if f["outcome"] == "succeeded" && teamDispatch.str("reviewType") == "object" {
+				if role == "implementation" && f["outcome"] == "succeeded" && teamDispatch.str("reviewType") == "object" {
 					if s.host.Fingerprint == nil {
 						return nil, Fail("fingerprint_unavailable", "Cannot verify implementation")
 					}
@@ -265,31 +265,15 @@ func (s *Service) send(ctx context.Context, cmd, caller string, run Record, f Fl
 					return nil, teamErr
 				}
 				implStatus := status
-				if team.Review != nil {
+				if team.Review != nil && !team.FinalReview {
 					implStatus = "blocked"
 				}
 				if _, e = tx.Exec("UPDATE orch_tasks SET status=?,result=? WHERE id=?", implStatus, body, task); e != nil {
 					return nil, e
 				}
-				if team.Review != nil {
-					implTask, taskErr := one(tx, "SELECT * FROM orch_tasks WHERE id=?", task)
-					if taskErr != nil {
-						return nil, taskErr
-					}
-					reviewSpec := fmt.Sprintf("Review this task in its implementation workspace. Do not edit files. Check the actual result and report any defects.\n\nOriginal task:\n%s\n\nImplementation report:\n%s", implTask.str("spec"), body)
-					if before, after := teamDispatch.str("fingerprintBefore"), resultFingerprint; before != "" && after != "" {
-						reviewSpec += "\n\nWorkspace states before and after the task (HEAD:index:working tree for Git): " + before + " → " + after + ". Compare the two working trees to isolate this attempt. Changes outside this scope may predate the task."
-					}
-					if len(reviewSpec) > 59000 {
-						reviewSpec = strings.ToValidUTF8(reviewSpec[:58500], "") + "\nSee the original worker output for the full report."
-					}
-					reviewTask, taskErr := createTask(tx, runID, Flags{"spec": reviewSpec, "task-title": "Review · " + implTask.str("title"), "stage": "review"})
-					if taskErr != nil {
-						return nil, taskErr
-					}
-					qf := Flags{"role": "review", "agent": team.Review.Provider, "model": team.Review.Model, "effort": team.Review.Effort, "worktree": teamDispatch.str("dispatchWorkspace"), "review-of": dispatch}
-					if taskErr = queueTeamTask(tx, runID, reviewTask.str("taskId"), qf, "Waiting for a review slot"); taskErr != nil {
-						return nil, taskErr
+				if team.Review != nil && !team.FinalReview {
+					if e = queueReview(tx, runID, dispatch, team.Review, false); e != nil {
+						return nil, e
 					}
 				}
 			} else if _, e = tx.Exec("UPDATE orch_tasks SET status=?,result=? WHERE id=?", status, body, task); e != nil {
@@ -311,7 +295,7 @@ func (s *Service) send(ctx context.Context, cmd, caller string, run Record, f Fl
 			return nil, e
 		}
 		if teamDispatch != nil && f["outcome"] == "succeeded" {
-			if e = queueTeamResult(tx, runID, coordinator); e != nil {
+			if e = finalizeTeam(tx, runID, coordinator); e != nil {
 				return nil, e
 			}
 		}
@@ -320,6 +304,14 @@ func (s *Service) send(ctx context.Context, cmd, caller string, run Record, f Fl
 		return nil, e
 	}
 	if kind == "worker_done" && teamDispatch != nil {
+		if teamDispatch.str("role") == "research" && f["outcome"] == "succeeded" && s.host.Research != nil {
+			writer, err := one(s.db, `SELECT d.threadId,m.turnId FROM orch_dispatches d JOIN orch_team_dispatches td ON d.id=td.dispatchId
+ JOIN orch_team_turns m ON m.dispatchId=d.id WHERE d.runId=? AND d.status='running' AND td.role='implementation'
+ ORDER BY m.rowid DESC LIMIT 1`, runID)
+			if err == nil {
+				s.host.Research(writer.str("threadId"), writer.str("turnId"), clippedEvidence(body, 5000))
+			}
+		}
 		s.pumpTeamQueue(ctx)
 		s.DeliverTeamResult(coordinator)
 	}
@@ -605,7 +597,7 @@ func (s *Service) WorkerEvent(thread, reason, detail string) {
 		}
 		return
 	}
-	if d.str("role") != "" && reason == "permission" && !allowCoordinator {
+	if d.str("role") != "" && (reason == "idle" || reason == "permission" && !allowCoordinator) {
 		tx.Rollback()
 		if s.host.Changed != nil {
 			s.host.Changed()

@@ -200,6 +200,11 @@ async function smoke() {
     const token = page.locator("[data-native-chat-code-content] .shiki-tok").first();
     const color = await token.evaluate(el => getComputedStyle(el).color);
     await page.screenshot({ path: path.join(screensDir, "timeline-markdown-dark.png") });
+    await post("settings/set", { patch: { darkTheme: "catppuccin-mocha" } });
+    await page.locator('html[data-theme="catppuccin-mocha"]').waitFor();
+    const mocha = await token.evaluate(el => getComputedStyle(el).color);
+    assert.equal(mocha, "rgb(245, 194, 231)");
+    assert.notEqual(mocha, color);
     await post("settings/set", { patch: { themeMode: "light" } });
     await page.waitForFunction(() => !document.documentElement.classList.contains("dark"));
     assert.notEqual(await token.evaluate(el => getComputedStyle(el).color), color);

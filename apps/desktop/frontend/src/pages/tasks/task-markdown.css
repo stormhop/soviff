@@ -46,8 +46,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.task-issue-code .shiki-tok { color: var(--shiki-light, inherit); }
-.dark .task-issue-code .shiki-tok { color: var(--shiki-dark, inherit); }
 .task-issue-markdown :is(ul, ol) {
   padding-inline-start: 1.5em;
   list-style-type: disc;

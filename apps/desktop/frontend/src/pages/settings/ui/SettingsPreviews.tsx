@@ -18,6 +18,7 @@ import { Button } from "../../../shared/ui/button";
 import { usageProviderNames } from "../../../shared/api/provider-usage";
 import { headerQuotas } from "../../../widgets/status-bar/usage-format";
 import { UsageStrip } from "../../../widgets/status-bar/UsageFooter";
+import { editorTypography } from "../../../widgets/editor/typography";
 import { SettingRow } from "./SettingRow";
 
 export function ThemeChoices() {
@@ -187,17 +188,18 @@ export function StatusPreview() {
 
 export function EditorPreview() {
   const s = useSettingsStore((state) => state.settings);
+  const typography = editorTypography(s, "editor");
   return (
     <pre
-      className="settings-sample overflow-auto"
+      className="settings-sample settings-editor-preview overflow-auto"
       style={{
-        fontFamily: s.editorFont || s.terminalFont,
-        fontSize: s.codeFontSize,
+        ...typography,
+        lineHeight: typography.lineHeight + "px",
         whiteSpace: s.editorWordWrap ? "pre-wrap" : "pre",
       }}
     >
-      <span className="text-primary">const</span> pageSize = 50;{"\n"}
-      <span className="text-primary">return</span> paginate(results, pageSize);
+      <span style={{ color: "var(--editor-keyword)" }}>const</span> pageSize = <span style={{ color: "var(--editor-number)" }}>50</span>;{"\n"}
+      <span style={{ color: "var(--editor-keyword)" }}>return</span> <span style={{ color: "var(--editor-function)" }}>paginate</span>(results, pageSize);
     </pre>
   );
 }

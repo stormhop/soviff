@@ -39,6 +39,12 @@ func applyTeamSettings(current *AppSettings, fields map[string]json.RawMessage) 
 			return errors.New("Choose a unique team name of up to 80 characters")
 		}
 		ids[t.ID], names[name] = true, true
+		if t.FinalReview && (t.Review == nil || t.ReadOnly || t.SeparateWorktrees) {
+			return errors.New("Final review requires a reviewer and one shared implementation workspace")
+		}
+		if t.AdaptiveEffort && t.Implementation.Effort != "high" {
+			return errors.New("Adaptive effort requires High as the implementation default")
+		}
 		if t.ReadOnly && t.SeparateWorktrees {
 			return errors.New("Read-only workers share the current workspace")
 		}

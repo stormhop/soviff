@@ -131,8 +131,15 @@ async function smoke() {
     const contentSearch = side.getByRole("searchbox", { name: "Search file contents" });
     await searchHint.waitFor();
     await shot("explorer-contents");
-    await contentSearch.fill("Searchable");
+    const searches = [];
+    const captureSearch = request => {
+      if (request.url().endsWith("/api/fs/search")) searches.push(request.postDataJSON().query);
+    };
+    page.on("request", captureSearch);
+    await contentSearch.pressSequentially("Searchable", { delay: 20 });
     await side.locator(".explorer-search-match", { hasText: "Searchable notes" }).waitFor();
+    page.off("request", captureSearch);
+    assert.deepEqual(searches, ["Searchable"]);
     await searchHint.waitFor({ state: "hidden" });
     await contentSearch.fill("");
     await searchHint.waitFor();

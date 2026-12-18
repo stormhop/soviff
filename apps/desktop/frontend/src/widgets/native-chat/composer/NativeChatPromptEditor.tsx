@@ -120,7 +120,12 @@ export function NativeChatPromptEditor({ value, placeholder, onChange, disabled,
         className="native-chat-prompt-hint pointer-events-none absolute inset-x-2 top-1 overflow-hidden whitespace-break-spaces break-words text-sm text-chat-foreground-faint"
       >
         <span aria-hidden={activeSuggestion ? undefined : true}>
-          {activeSuggestion || defaultPlaceholder}
+          {activeSuggestion || placeholder || (
+            <>
+              <span className="native-chat-hint-long">{defaultPlaceholder}</span>
+              <span className="native-chat-hint-short">{msg("Message")}</span>
+            </>
+          )}
         </span>
         {activeSuggestion && onAcceptSuggestion && (
           <button

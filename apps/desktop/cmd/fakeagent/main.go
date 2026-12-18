@@ -69,6 +69,7 @@ type server struct {
 	nextReqID    atomic.Int64
 	pendingResp  map[int64]chan json.RawMessage
 	interruptCh  chan struct{}
+	answerCh     chan string
 	cwd          string
 }
 
@@ -326,17 +327,25 @@ func main() {
 			srv.reply(msg.ID, map[string]any{})
 		case "turn/steer":
 			var p struct {
-				ExpectedTurnID string `json:"expectedTurnId"`
+				ExpectedTurnID string                  `json:"expectedTurnId"`
+				Input          []struct{ Text string } `json:"input"`
 			}
 			_ = json.Unmarshal(msg.Params, &p)
 			srv.mu.Lock()
 			current := fmt.Sprintf("turn-%d", srv.turnCount)
+			answer := srv.answerCh
 			srv.mu.Unlock()
 			if p.ExpectedTurnID != current {
 				srv.send(map[string]any{"id": msg.ID, "error": map[string]any{"code": -32602, "message": "Turn changed"}})
 				continue
 			}
 			srv.reply(msg.ID, map[string]any{"turnId": current})
+			if answer != nil && len(p.Input) > 0 {
+				select {
+				case answer <- p.Input[0].Text:
+				default:
+				}
+			}
 		case "turn/interrupt":
 			srv.mu.Lock()
 			ch := srv.interruptCh
@@ -514,6 +523,32 @@ func (s *server) runTurn(tid, turnID string, turnIdx int, prompt, modelName, eff
 				status = "interrupted"
 			}
 
+		case "async_question":
+			answer := make(chan string, 1)
+			s.mu.Lock()
+			s.answerCh = answer
+			s.mu.Unlock()
+			s.notify("item/completed", map[string]any{
+				"threadId": tid, "turnId": turnID,
+				"item": map[string]any{
+					"id": fmt.Sprintf("%s-question-%d", turnID, i), "type": "agentMessage", "phase": "final_answer",
+					"delivery": "async", "text": step.Text + "\n- " + strings.Join(step.Args, "\n- "),
+					"questions": []any{map[string]any{"title": step.Text, "options": step.Args}},
+				},
+			})
+			select {
+			case input := <-answer:
+				if input != "Question: "+step.Text+"\nAnswer: "+step.AfterAccept {
+					status, turnErrMsg = "failed", "Unexpected answer: "+input
+				}
+			case <-interruptCh:
+				status = "interrupted"
+			case <-time.After(30 * time.Second):
+				status, turnErrMsg = "failed", "No answer received"
+			}
+			s.mu.Lock()
+			s.answerCh = nil
+			s.mu.Unlock()
 		case "wait_interrupt":
 			ms := step.MS
 			if ms <= 0 {

@@ -106,6 +106,8 @@ export interface Team {
   coordinator: TeamRole;
   implementation: TeamRole;
   review?: TeamRole;
+  finalReview?: boolean;
+  adaptiveEffort?: boolean;
   maxParallel: number;
   readOnly?: boolean;
   separateWorktrees: boolean;
@@ -220,6 +222,7 @@ export interface GlobalSettings {
   editorMinimap: boolean;
   editorFinalNewline: boolean;
   editorFont: string;
+  editorTypographyVersion: number;
   editorSpellcheck: boolean;
   markdownView: string;
   collapseUnchanged: boolean;
@@ -238,6 +241,7 @@ export interface GlobalSettings {
   terminalMiddleClickBehavior: string;
   chatLinkClickBehavior: string;
   agentDashboard: boolean;
+  scratchpadEnabled: boolean;
   dashboardShowIdle: boolean;
   notificationSound: string;
   notificationVolume: number;

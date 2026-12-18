@@ -1,13 +1,12 @@
 import { useLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
-import { fileSectionQuery } from "./file-section-query";
+import { diffFilesQuery, fileSectionQuery } from "./file-section-query";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Columns2, FileText, ListTree, Minus, MoreHorizontal, Plus, Rows2, Save, Undo2 } from "lucide-react";
-import Markdown from "react-markdown";
 import type { Note } from "./review";
 import type { Tab } from "../../entities/workspace-layout/model/layout";
-import type { Diff, FileEntry } from "../../entities/diff/model/types";
+import type { Diff } from "../../entities/diff/model/types";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { api } from "../../shared/api/client";
 import { invalidateRepoQueries, useGitStateQuery } from "../../shared/api/query-client";
@@ -20,7 +19,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../../shared/ui/dropdown-menu";
-import { DiffSurface, type Anchor } from "../editor/DiffSurface";
+import { DiffSurface } from "../editor/DiffSurface";
+import { useDiffNotes } from "./use-diff-notes";
 import { tabFileDocument } from "../editor/document";
 import { apply } from "../../entities/workspace-layout/model/tabs-store";
 import type { monaco } from "../editor/monaco";
@@ -50,29 +50,13 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
   const [error, fail] = useState("");
   const [applying, setApplying] = useState(false);
   const [inspectHunks, showHunks] = useState(false);
-  const [anchor, setAnchor] = useState<Anchor>();
-  const [body, write] = useState("");
-  const [reply, setReply] = useState("");
   const notesQuery = useQuery({
     queryKey: ["diff-comments", ws, scope],
     queryFn: () => api<Note[]>("diff/comments", { workspaceId: ws, entityId: scope }),
   });
-  const notes = (notesQuery.data ?? []).filter((n) => n.path === path);
-  async function change(action: string, comment: Partial<Note>) {
-    try {
-      await api("diff/comment", { workspaceId: ws, entityId: scope, action, comment });
-      await qc.invalidateQueries({ queryKey: ["diff-comments", ws, scope] });
-      write("");
-      setAnchor(undefined);
-      setReply("");
-    } catch (e) {
-      fail(e instanceof Error ? e.message : String(e));
-    }
-  }
-  const files = useQuery({
-    queryKey: ["combined-diff", ws, scope, "files"],
-    queryFn: ({ signal }) => api<FileEntry[]>("diff/files", { workspaceId: ws, entityId: scope }, signal),
-  });
+  const notes = useMemo(() => (notesQuery.data ?? []).filter((n) => n.path === path), [notesQuery.data, path]);
+  const review = useDiffNotes(ws, scope, path, notes, split, fail);
+  const files = useQuery(diffFilesQuery(ws, scope));
   const file = files.data?.find((f) => f.path === path);
   const read = useQuery(fileSectionQuery(ws,scope,path,file?.previousPath));
   const gitlink = !!(file?.submodule || read.data?.original.gitlink || read.data?.modified.gitlink);
@@ -129,7 +113,7 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
   }, [tab, document.dirty, ws]);
   useEffect(() => {
     if (!editable) return;
-    void document.refresh();
+    if (!document.loading) void document.refresh();
     const changed = (event: Event) => {
       const detail = (event as CustomEvent).detail;
       if (detail?.workspaceId === ws && detail.paths?.some((item: string) => item === "." || item === path || path.startsWith(item + "/")))
@@ -139,7 +123,9 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
     return () => window.removeEventListener("workspace-fs-changed", changed);
   }, [document, ws, path, editable]);
   useEffect(() => {
-    if (editable && file && !read.isStale && read.data?.modified) document.seed(read.data.modified);
+    if (!editable || !file || !read.data?.modified || read.isStale) return;
+    if (read.data.modified.binary) return;
+    document.seed(read.data.modified);
   }, [document, editable, file, read.data?.modified, read.isStale]);
   const hunkButtons = useMemo(() => {
     const preview = hunks.data;
@@ -152,25 +138,6 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
         apply: () => void run.current("hunk", i, preview.hash),
       }));
   }, [language, hunks.data, scope, applying, inspectHunks]);
-  const form = (
-    <textarea
-      aria-label={msg("Review note")}
-      autoFocus
-      className="min-h-16 w-full resize-y rounded-md border border-input bg-transparent px-2 py-1.5 text-xs outline-none focus-visible:border-ring"
-      value={body}
-      onChange={(e) => write(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          setAnchor(undefined);
-          setReply("");
-        }
-        if (e.key === "Enter" && !e.shiftKey && body.trim()) {
-          e.preventDefault();
-          void change(reply ? "reply" : "add", reply ? { id: reply, body } : { ...anchor, path, body });
-        }
-      }}
-    />
-  );
   const content = read.data;
   const changeCount = (file?.added ?? 0) + (file?.deleted ?? 0);
   const canOpen = file?.status !== "D" && !gitlink;
@@ -188,6 +155,7 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
             <span className="editor-header-path-prefix">{path.slice(0, slash + 1)}</span>
             <span className="editor-header-path-file">{path.slice(slash + 1)}</span>
           </button>
+          <span className="editor-header-mode">{msg("(diff)")}</span>
         </div>
         <Hint label={msg("Open file tab")}>
           <button
@@ -270,7 +238,7 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
         </p>
       ) : files.data && !file ? (
         <p className="p-3 text-xs text-muted-foreground">{msg("No changes in ")}{path}.</p>
-      ) : !content || (editable && document.loading) ? (
+      ) : !content || (editable && document.loading && !content.modified.binary) ? (
         <div aria-busy="true" className="p-3" />
       ) : content.original.binary || content.modified.binary ? (
         (() => {
@@ -306,56 +274,20 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
           split={split}
           hunks={hunkButtons}
           original={content.original.content}
-          modified={editable ? document.model.getValue() : content.modified.content}
+          modified={content.modified.content}
           modifiedModel={editable ? document.model : undefined}
           editable={editable}
           collapseUnchanged={false}
           revealLine={tab.location?.line}
           notes={notes}
-          onNote={(a) => {
-            setAnchor(a);
-            setReply("");
-            write("");
+          onNote={review.open}
+          onEditor={(ed) => {
+            editor.current = ed;
+            review.setEditor(ed);
           }}
-          onEditor={(ed) => (editor.current = ed)}
         />
       )}
-      {(anchor || notes.length > 0) && (
-        <div className="max-h-[40%] shrink-0 overflow-y-auto border-t border-border px-3 py-2 text-xs">
-          {anchor && (
-            <div className="review-note space-y-1">
-              <b>{msg("Line ")}{anchor.start}</b>
-              {form}
-            </div>
-          )}
-          {notes.map((n) => (
-            <div key={n.id} className="review-note space-y-1 py-1" tabIndex={-1} data-note-id={n.id}>
-              <b>{msg("Line ")}{n.start}
-                {n.end !== n.start ? "–" + n.end : ""}
-              </b>{" "}
-              <span className="text-muted-foreground">{n.outdated ? msg("Outdated") : n.status === "sent" ? msg("Sent") : ""}</span>
-              {n.status !== "resolved" && <Markdown>{n.body}</Markdown>}
-              <div className="flex gap-2">
-                <button className="text-muted-foreground hover:text-foreground" onClick={() => void change(n.status === "resolved" ? "reopen" : "resolve", { id: n.id })}>
-                  {n.status === "resolved" ? msg("Reopen") : msg("Resolve")}
-                </button>
-                <button
-                  className="text-muted-foreground hover:text-foreground"
-                  onClick={() => {
-                    setReply(n.id);
-                    setAnchor(undefined);
-                    write("");
-                  }}
-                >
-                  {msg("Reply")}
-                </button>
-                <button className="text-muted-foreground hover:text-foreground" onClick={() => void change("delete", { id: n.id })}>{msg("Delete")}</button>
-              </div>
-              {reply === n.id && form}
-            </div>
-          ))}
-        </div>
-      )}
+      {review.cards}
     </section>
   );
 }

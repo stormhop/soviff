@@ -10,9 +10,9 @@ import { Hint } from "../../../shared/ui/Hint";
 import { ImageViewer, type ImageControls } from "../../editor/ImageViewer";
 import { fileTarget } from "../transcript/ChatLink";
 import type { ChatImage } from "./chat-images";
-import type { Thread } from "../../../entities/session/model/types";
+import type { TranscriptThread } from "../../../entities/session/model/types";
 
-export function useChatImage(image: ChatImage, thread?: Thread | null) {
+export function useChatImage(image: ChatImage, thread?: TranscriptThread | null) {
   const request = { workspaceId: thread?.workspaceId, threadId: thread?.id, id: image.itemId, text: image.path };
   const query = useQuery({
     queryKey: ["chat-image", request],
@@ -91,7 +91,7 @@ function CopyTools({ image, path, url }: { image: ImageControls["image"]; path?:
 export function ChatImageViewer({ images, start, thread, onClose }: {
   images: ChatImage[];
   start: number;
-  thread?: Thread | null;
+  thread?: TranscriptThread | null;
   onClose: () => void;
 }) {
   const [index, setIndex] = useState(start);

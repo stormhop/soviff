@@ -30,6 +30,8 @@ type Team struct {
 	Coordinator       TeamRole  `json:"coordinator"`
 	Implementation    TeamRole  `json:"implementation"`
 	Review            *TeamRole `json:"review,omitempty"`
+	FinalReview       bool      `json:"finalReview,omitempty"`
+	AdaptiveEffort    bool      `json:"adaptiveEffort,omitempty"`
 	MaxParallel       int       `json:"maxParallel"`
 	ReadOnly          bool      `json:"readOnly,omitempty"`
 	SeparateWorktrees bool      `json:"separateWorktrees"`
@@ -150,6 +152,7 @@ type GlobalSettings struct {
 	EditorMinimap                       bool               `json:"editorMinimap"`
 	EditorFinalNewline                  bool               `json:"editorFinalNewline"`
 	EditorFont                          string             `json:"editorFont"`
+	EditorTypographyVersion             int                `json:"editorTypographyVersion"`
 	EditorSpellcheck                    bool               `json:"editorSpellcheck"`
 	MarkdownView                        string             `json:"markdownView"`
 	CollapseUnchanged                   bool               `json:"collapseUnchanged"`
@@ -168,6 +171,7 @@ type GlobalSettings struct {
 	TerminalMiddleClickBehavior         string             `json:"terminalMiddleClickBehavior"`
 	ChatLinkClickBehavior               string             `json:"chatLinkClickBehavior"`
 	AgentDashboard                      bool               `json:"agentDashboard"`
+	ScratchpadEnabled                   bool               `json:"scratchpadEnabled"`
 	DashboardShowIdle                   bool               `json:"dashboardShowIdle"`
 	NotificationSound                   string             `json:"notificationSound"`
 	NotificationVolume                  int                `json:"notificationVolume"`
@@ -313,7 +317,8 @@ func DefaultGlobalSettings() GlobalSettings {
 		ReviewLayout:             "unified",
 		GitFileDiffLayout:        "unified",
 		WrapLines:                false, EditorAutoSaveDelayMs: 1000, EditorWordWrap: true, MarkdownView: "Rich", CollapseUnchanged: false,
-		CodeFontSize:          12,
+		EditorFont:            "Menlo",
+		CodeFontSize:          14,
 		PushAfter:             false,
 		CollapseViewed:        true,
 		NotificationsEnabled:  true,
@@ -323,6 +328,7 @@ func DefaultGlobalSettings() GlobalSettings {
 		HostedReview:          ReviewPreferences{Sources: map[string]bool{}, Template: true, JiraCasing: "uppercase"},
 		ChatLinkClickBehavior: "actions", TerminalMiddleClickBehavior: "open",
 		AgentDashboard:     true,
+		ScratchpadEnabled:  true,
 		DashboardShowIdle:  false,
 		NotificationSound:  "System Default",
 		NotificationVolume: 80,

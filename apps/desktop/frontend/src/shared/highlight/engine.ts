@@ -1,13 +1,9 @@
 import { createHighlighterCore, type HighlighterCore } from "shiki/core";
 import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
-import githubDarkDefault from "@shikijs/themes/github-dark-default";
-import githubLightDefault from "@shikijs/themes/github-light-default";
+import { codeThemes } from "./themes";
 import { normalizeLanguage } from "./languages";
 import { LANG_LOADERS } from "./loaders";
 import type { HighlightLine } from "./types";
-
-const DARK_THEME = "github-dark-default";
-const LIGHT_THEME = "github-light-default";
 
 let highlighterPromise: Promise<HighlighterCore> | null = null;
 const loadingLangs = new Map<string, Promise<void>>();
@@ -19,7 +15,7 @@ function plainLines(code: string): HighlightLine[] {
 function getHighlighter(): Promise<HighlighterCore> {
   if (!highlighterPromise) {
     highlighterPromise = createHighlighterCore({
-      themes: [githubDarkDefault, githubLightDefault],
+      themes: Object.values(codeThemes),
       langs: [],
       engine: createJavaScriptRegexEngine({ forgiving: true }),
     });
@@ -56,20 +52,20 @@ export async function tokenizeWithShiki(code: string, rawLang: string): Promise<
     const result = highlighter.codeToTokens(code, {
       lang,
       themes: {
-        dark: DARK_THEME,
-        light: LIGHT_THEME,
+        dark: codeThemes.dark.name,
+        light: codeThemes.light.name,
+        mocha: codeThemes["catppuccin-mocha"].name,
       },
       defaultColor: false,
     });
     return result.tokens.map((line) =>
       line.map((tok) => {
-        const style = tok.htmlStyle;
-        const dark = typeof style === "object" && style ? style["--shiki-dark"] : undefined;
-        const light = typeof style === "object" && style ? style["--shiki-light"] : undefined;
+        const style = typeof tok.htmlStyle === "object" ? tok.htmlStyle : undefined;
         return {
           content: tok.content,
-          dark,
-          light,
+          dark: style?.["--shiki-dark"],
+          light: style?.["--shiki-light"],
+          mocha: style?.["--shiki-mocha"],
           fontStyle: tok.fontStyle || undefined,
         };
       }),

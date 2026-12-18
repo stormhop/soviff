@@ -122,6 +122,7 @@ export type AppSettings = {
   terminalMiddleClickBehavior: string;
   chatLinkClickBehavior: string;
   agentDashboard: boolean;
+  scratchpadEnabled: boolean;
   dashboardShowIdle: boolean;
   notificationSound: string;
   notificationVolume: number;
@@ -241,9 +242,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   ctrlTabOrderMode: "mru",
   confirmClosePinnedTab: true,
   diffShowWhitespace: false,
-  editorAutoSave:false, editorAutoSaveDelayMs:1000, editorWordWrap:true, editorMinimap:false, editorFont:"", editorFinalNewline:false, editorSpellcheck:false, markdownView:"Rich", collapseUnchanged:false,
+  editorAutoSave:false, editorAutoSaveDelayMs:1000, editorWordWrap:true, editorMinimap:false, editorFont:"Menlo", editorFinalNewline:false, editorSpellcheck:false, markdownView:"Rich", collapseUnchanged:false,
   wrapLines: false,
-  codeFontSize: 12,
+  codeFontSize: 14,
   pushAfter: false,
   collapseViewed: true,
   notificationsEnabled: true,
@@ -254,6 +255,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   terminalMiddleClickBehavior: "open",
   chatLinkClickBehavior: "actions",
   agentDashboard: true,
+  scratchpadEnabled: true,
   dashboardShowIdle: false,
   notificationSound: "System Default",
   notificationVolume: 80,

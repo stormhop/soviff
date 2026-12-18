@@ -28,8 +28,7 @@
   white-space: nowrap;
   font-family: var(--font-mono);
 }
-.editor-toolbar:not(.editor-header) button,
-.review-note button {
+.editor-toolbar:not(.editor-header) button {
   padding: 3px 6px;
   border-radius: var(--radius-row);
 }
@@ -81,11 +80,61 @@
 .pdf-viewer-scroll .pdfViewer .canvasWrapper {
   background-color: var(--document-paper);
 }
-.diff-add-note:before {
-  content: "+";
-  color: var(--accent);
+.diff-whole-file-added .monaco-diff-editor :is(.monaco-editor, .diff-review) :is(.char-insert, .char-delete, .line-delete, .gutter-delete, .inline-deleted-margin-view-zone),
+.diff-whole-file-deleted .monaco-diff-editor :is(.monaco-editor, .diff-review) :is(.char-delete, .char-insert, .line-insert, .gutter-insert, .inline-added-margin-view-zone) {
+  background-color: transparent;
+  border-color: transparent;
+}
+.editor-surface .monaco-diff-editor:not(.side-by-side) .editor.original .delete-sign,
+.diff-whole-file-added .monaco-diff-editor :is(.delete-sign, .inline-deleted-margin-view-zone .lightbulb-glyph),
+.diff-whole-file-deleted .monaco-diff-editor :is(.insert-sign, .inline-added-margin-view-zone .lightbulb-glyph) {
+  visibility: hidden;
+  pointer-events: none;
+}
+.diff-add-note-btn {
+  position: absolute;
+  left: 4px;
+  z-index: 5;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: var(--radius-row);
+  border: 1px solid color-mix(in srgb, var(--foreground) 22%, var(--border));
+  background: color-mix(in srgb, var(--foreground) 5%, var(--editor-surface));
+  color: color-mix(in srgb, var(--foreground) 78%, var(--muted-foreground));
   cursor: pointer;
-  font-weight: bold;
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 12%, transparent);
+  transition: color 100ms, background-color 100ms, border-color 100ms, box-shadow 100ms;
+}
+.diff-add-note-btn svg {
+  pointer-events: none;
+}
+.diff-add-note-btn:hover {
+  color: var(--primary);
+  border-color: color-mix(in srgb, var(--primary) 52%, var(--border));
+  background: color-mix(in srgb, var(--primary) 12%, var(--background));
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--foreground) 16%, transparent);
+}
+.diff-add-note-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.monaco-editor .diff-comment-range-highlight {
+  background: color-mix(in srgb, var(--ring) 38%, transparent);
+  border-left: 3px solid var(--ring);
+}
+.monaco-editor .diff-comment-range-margin {
+  background: color-mix(in srgb, var(--ring) 26%, transparent);
+}
+.diff-comment-range-dragging {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.monaco-editor {
+  letter-spacing: 0;
 }
 .monaco-editor .inline-deleted-margin-view-zone .lightbulb-glyph {
   right: 16px !important;
@@ -144,19 +193,33 @@
 }
 
 .editor-header-text {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
   min-width: 0;
   flex: 1;
   overflow: hidden;
+  container-type: inline-size;
+}
+.editor-header-mode {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--muted-foreground);
+}
+@container (width < 340px) {
+  .editor-header-mode {
+    display: none;
+  }
 }
 
 .editor-header-path {
   display: flex;
   align-items: center;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   padding: 0;
   max-width: 100%;
-  width: 100%;
   overflow: hidden;
   border: none;
   background: transparent;

@@ -20,7 +20,7 @@ import { Hint } from "../../../shared/ui/Hint";
 import { EditWorkspaceDetails } from "../../sidebar/ui/EditWorkspaceDetails";
 import { projectWorkspaces, recentWorkspace, WorkspaceChoices } from "../../sidebar/ui/WorkspaceChoices";
 import { openWorkspace } from "../../sidebar/ui/WorkspaceMenu";
-import { DockToggle, StatusBarRestore } from "./ShellChrome";
+import { DockToggle, ScratchpadToggle, StatusBarRestore } from "./ShellChrome";
 
 function ProjectPicker({ project }: { project: Project }) {
   const [open, setOpen] = useState(false);
@@ -168,6 +168,7 @@ export function WorkspaceHeader({ workspace }: { workspace?: Workspace }) {
           </DropdownMenu>
         )}
         {showWorkspace && editing && <EditWorkspaceDetails key={workspace.id} workspace={workspace} close={() => setEditing(false)} />}
+        <ScratchpadToggle />
       </div>
       {(showWorkspace || (home && workspace)) && <DockToggle />}
     </>

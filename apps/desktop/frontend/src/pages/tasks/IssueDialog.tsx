@@ -258,7 +258,7 @@ export function IssueDialog({
           <div
             ref={scroll}
             tabIndex={-1}
-            className="task-issue-scroll scrollbar-sleek min-w-0 overflow-y-auto overscroll-contain outline-none"
+            className="task-issue-scroll scrollbar-sleek min-w-0 overflow-y-auto overscroll-none outline-none"
           >
             <div className="mx-auto max-w-[860px] px-4 py-4 md:px-6">
               <DialogTitle className="select-text text-base leading-snug [overflow-wrap:anywhere]">
@@ -344,7 +344,7 @@ export function IssueDialog({
               </section>
             </div>
           </div>
-          <aside className="scrollbar-sleek hidden overflow-y-auto overscroll-contain border-l bg-muted/35 px-5 py-6 md:block">
+          <aside className="scrollbar-sleek hidden overflow-y-auto overscroll-none border-l bg-muted/35 px-5 py-6 md:block">
             <IssueProperties item={item} />
             <IssueOutline scroll={scroll} count={count} />
           </aside>

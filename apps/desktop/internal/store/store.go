@@ -975,15 +975,16 @@ func (s *Store) CompleteTurn(threadID, turnID, turnStatus string, threadStatus m
 		}
 		evs := openEvents
 		pendingRows, err := tx.Query(
-			`SELECT id, thread_id, turn_id, item_id, kind, tool, summary, command, paths_json, options_json, auto_decision, rule_json, created_at FROM approvals WHERE thread_id=? AND status='pending'`,
+			`SELECT id, thread_id, turn_id, item_id, kind, tool, summary, command, paths_json, options_json, auto_decision, rule_json, meta_json, created_at FROM approvals WHERE thread_id=? AND status='pending'`,
 			threadID,
 		)
 		if err == nil {
 			var pending []model.Approval
 			for pendingRows.Next() {
 				var a model.Approval
-				var pathsJSON, optsJSON, ruleJSON, createdAt string
-				if scanErr := pendingRows.Scan(&a.ID, &a.ThreadID, &a.TurnID, &a.ItemID, &a.Kind, &a.Tool, &a.Summary, &a.Command, &pathsJSON, &optsJSON, &a.AutoDecision, &ruleJSON, &createdAt); scanErr == nil {
+				var pathsJSON, optsJSON, ruleJSON, metaJSON, createdAt string
+				if scanErr := pendingRows.Scan(&a.ID, &a.ThreadID, &a.TurnID, &a.ItemID, &a.Kind, &a.Tool, &a.Summary, &a.Command, &pathsJSON, &optsJSON, &a.AutoDecision, &ruleJSON, &metaJSON, &createdAt); scanErr == nil {
+					applyApprovalMeta(&a, metaJSON)
 					_ = json.Unmarshal([]byte(pathsJSON), &a.Paths)
 					_ = json.Unmarshal([]byte(optsJSON), &a.Options)
 					_ = json.Unmarshal([]byte(ruleJSON), &a.Rule)
@@ -1259,8 +1260,8 @@ func (s *Store) CompleteItem(threadID string, item model.Item) (model.Event, err
 	var outEv model.Event
 	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
 		res, err := tx.Exec(
-			`UPDATE items SET status=?, payload_json=? WHERE id=?`,
-			string(item.Status), mustJSON(item.Payload), item.ID,
+			`UPDATE items SET status=?, payload_json=?, kind=? WHERE id=?`,
+			string(item.Status), mustJSON(item.Payload), string(item.Kind), item.ID,
 		)
 		if err != nil {
 			return nil, err
@@ -1367,8 +1368,10 @@ func (s *Store) RequestApproval(a model.Approval) (model.Event, error) {
 		} else if n == 0 {
 			return nil, errors.New("Approval turn is no longer active")
 		}
-		if _, err := tx.Exec(`UPDATE threads SET status=?, updated_at=? WHERE id=?`, string(model.ThreadWaitingApproval), formatTime(now), a.ThreadID); err != nil {
-			return nil, err
+		if !a.IsAsyncQuestion() {
+			if _, err := tx.Exec(`UPDATE threads SET status=?, updated_at=? WHERE id=?`, string(model.ThreadWaitingApproval), formatTime(now), a.ThreadID); err != nil {
+				return nil, err
+			}
 		}
 		data, _ := json.Marshal(a)
 		ev, err := s.appendEventTx(tx, model.Event{
@@ -1382,6 +1385,10 @@ func (s *Store) RequestApproval(a model.Approval) (model.Event, error) {
 		if err != nil {
 			return nil, err
 		}
+		outEv = ev
+		if a.IsAsyncQuestion() {
+			return []model.Event{ev}, nil
+		}
 		statusData, _ := json.Marshal(model.ThreadStatusEventData{Status: model.ThreadWaitingApproval})
 		evStatus, err := s.appendEventTx(tx, model.Event{
 			ThreadID: a.ThreadID,
@@ -1393,7 +1400,6 @@ func (s *Store) RequestApproval(a model.Approval) (model.Event, error) {
 		if err != nil {
 			return nil, err
 		}
-		outEv = ev
 		return []model.Event{ev, evStatus}, nil
 	})
 	return outEv, err
@@ -1495,7 +1501,7 @@ func (s *Store) ResolveApprovalWithDetails(id, decision, feedback string, answer
 		}
 		evs := []model.Event{ev}
 		var remaining int
-		_ = tx.QueryRow(`SELECT COUNT(*) FROM approvals WHERE thread_id=? AND status='pending'`, a.ThreadID).Scan(&remaining)
+		_ = tx.QueryRow(`SELECT COUNT(*) FROM approvals WHERE thread_id=? AND status='pending' AND NOT (kind='question' AND tool=?)`, a.ThreadID, model.AsyncQuestionTool).Scan(&remaining)
 		if remaining == 0 {
 			var curStatus string
 			if tx.QueryRow(`SELECT status FROM threads WHERE id=?`, a.ThreadID).Scan(&curStatus) == nil && curStatus == string(model.ThreadWaitingApproval) {

@@ -35,6 +35,16 @@ async function smoke() {
     });
     page.setDefaultTimeout(7500);
     const errors = [];
+    const received = [];
+    page.on("websocket", (socket) => {
+      if (new URL(socket.url()).pathname !== "/pty") return;
+      socket.on("framesent", ({ payload }) => {
+        if (!Buffer.isBuffer(payload) || payload[0] !== 1 || payload[1] !== 0x12) return;
+        const end = 3 + payload[2];
+        if (payload.toString("utf8", 3, end) === "atlas-shell")
+          received.push(payload.toString("utf8", end + 4));
+      });
+    });
     page.on("pageerror", (e) => {
       errors.push(e.message);
       console.error(e.message);
@@ -151,10 +161,6 @@ async function smoke() {
       await write("\x1b]52;c;" + Buffer.from("OSC тест").toString("base64") + "\x07");
       assert.equal(await page.evaluate(() => window.copied), enabled ? "OSC тест" : "");
     };
-    const received = [];
-    page.on("request", (r) => {
-      if (r.url().endsWith("/api/pty/input")) received.push(r.postDataJSON().data);
-    });
     const checkPaste = async (enabled) => {
       received.length = 0;
       await page.evaluate(() => {
@@ -180,7 +186,17 @@ async function smoke() {
     };
     const initial = await live();
     console.log("renderer", initial.gpu ? "WebGL" : "DOM");
-    await check({ bg: "rgb(18, 19, 21)", size: 14, style: "block", blink: true, alt: true, images: true });
+    await check({ bg: "rgb(29, 28, 26)", size: 14, style: "block", blink: true, alt: true, images: true });
+    for (const [darkTheme, colorScheme, background] of [
+      ["catppuccin-mocha", "dark", "rgb(30, 30, 46)"],
+      ["catppuccin-mocha", "light", "rgb(253, 253, 254)"],
+      ["dark", "dark", "rgb(29, 28, 26)"],
+    ]) {
+      await post("settings/set", { patch: { darkTheme } });
+      await page.emulateMedia({ colorScheme });
+      await page.waitForFunction((color) => getComputedStyle(document.querySelector(".terminal-grid")).backgroundColor === color, background);
+      assert.equal(await pid(), initialPid);
+    }
     await checkCopy(false);
     await checkPaste(false);
     assert.ok((await altKey()).includes("\x1bb"));
@@ -209,12 +225,12 @@ async function smoke() {
     await select("Dark theme", "Solarized Dark", "terminalDarkTheme", "solarized");
     await check({ bg: "rgb(0, 43, 54)" });
     await select("Dark theme", "Catppuccin Mocha", "terminalDarkTheme", "catppuccin-mocha");
-    await check({ bg: "rgb(30, 30, 45)" });
+    await check({ bg: "rgb(30, 30, 46)" });
     const custom = label("Dark color overrides");
     await custom.fill('{"background":"invalid"}');
     await custom.blur();
     await prefs.getByRole("alert").filter({ hasText: "Invalid color" }).waitFor();
-    await check({ bg: "rgb(30, 30, 45)" });
+    await check({ bg: "rgb(30, 30, 46)" });
     await fill("Dark color overrides", "terminalDarkColors", '{"background":"#112233","cursor":"#abcdef"}');
     await check({ bg: "rgb(17, 34, 51)", cursor: "#abcdef" });
     await saved("terminalDarkColors", '{"background":"#abcdef","foreground":"#101010"}', () =>
@@ -231,7 +247,7 @@ async function smoke() {
     await check({ bg: "rgb(51, 68, 85)", fg: "#ffeedd" });
     await saved("terminalDarkColors", "{}", () => button("Reset Dark color overrides").click());
     await saved("terminalTheme", "match", () => radio("Match app").click());
-    await check({ bg: "rgb(30, 30, 45)" });
+    await check({ bg: "rgb(30, 30, 46)" });
     for (const [name, value] of [
       ["Normal", "normal"],
       ["Medium", "500"],
@@ -300,6 +316,7 @@ async function smoke() {
     await toggle("Draw bold text in bright colors", "terminalBoldBright", true);
     await close();
     await check({ bold: true, images: true });
+    await pane.evaluate((p) => p.term.clearSelection());
     assert.match(await marker.getAttribute("class"), /xterm-fg-9\b/);
     await write(image);
     assert.ok(await pane.evaluate((p) => p.images.storageUsage > 0));

@@ -32,6 +32,18 @@ describe("Git file tree", () => {
     expect(rows[1].path).toBe("apps/desktop/cmd/fakeagent");
   });
 
+  it("offers discard only for directories containing a file outside submodules", () => {
+    const rows = gitFileRows([
+      { path: "root/a/dependency", status: "M", submodule: true },
+      { path: "root/b/src/readme", status: "?" },
+    ], true);
+    expect(rows.filter(row => !("file" in row))).toMatchObject([
+      { path: "root", canDiscard: true },
+      { path: "root/a", canDiscard: false },
+      { path: "root/b/src", canDiscard: true },
+    ]);
+  });
+
   it("keeps a nested collapse when its parent is reopened", () => {
     const rows = gitFileRows(files, true);
     const collapsed = new Set(["apps/desktop", "apps/desktop/src"]);

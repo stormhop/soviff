@@ -220,6 +220,9 @@ func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 			_ = bridge.Close()
 		}
 	}()
+	if s.cfg.ScratchDir != "" {
+		args = append(args, "--add-dir", s.cfg.ScratchDir)
+	}
 	if config != "" {
 		args = append(args, "--mcp-config", config)
 	}

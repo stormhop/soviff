@@ -106,7 +106,7 @@ const { chromium, webkit } = require(
       const bounds = await changed.boundingBox();
       const gutter = await section.locator(".modified .glyph-margin").last().boundingBox();
       await page.mouse.click(gutter.x + gutter.width / 2, bounds.y + bounds.height / 2);
-      const editor = section.getByLabel("Review note");
+      const editor = section.getByLabel("Review note", { exact: true });
       await editor.fill(note);
       const saved = page.waitForResponse(response => response.url().endsWith("/api/diff/comment") && response.ok());
       await editor.press("Enter");

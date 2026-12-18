@@ -459,6 +459,9 @@ func searchFiles(ctx context.Context, root, dir, query string, opts fileSearchOp
 	lines := bufio.NewScanner(out)
 	lines.Buffer(make([]byte, 8192), 8<<20)
 	for lines.Scan() {
+		if bytes.HasPrefix(lines.Bytes(), []byte(`{"type":"begin"`)) || bytes.HasPrefix(lines.Bytes(), []byte(`{"type":"end"`)) {
+			continue
+		}
 		var v struct {
 			Type string
 			Data struct {

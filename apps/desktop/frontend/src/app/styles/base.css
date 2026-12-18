@@ -1,7 +1,7 @@
 @reference "./main.css";
 
 @layer base {
-  :where(textarea, .overflow-auto, .overflow-scroll) {
+  :where(textarea, .scrollbar-sleek, .overflow-auto, .overflow-scroll) {
     overscroll-behavior: none;
   }
   :where(.overflow-x-auto, .overflow-x-scroll) {
@@ -9,9 +9,6 @@
   }
   :where(.overflow-y-auto, .overflow-y-scroll) {
     overscroll-behavior-y: none;
-  }
-  :where([data-native-chat-scroll]) :where(.overflow-auto, .overflow-y-auto) {
-    overscroll-behavior-y: auto;
   }
 }
 

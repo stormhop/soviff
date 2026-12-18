@@ -4,6 +4,10 @@
 
 ### Added
 
+- Floating Scratchpad overlay (`⌘⇧J`, toggleable in Settings → Appearance → Sidebar) for quick chats, terminals, and Markdown notes outside projects, plus automatic per-chat scratch directories (`SOVIFF_CHAT_SCRATCH_DIR`) passed to agent CLIs and cleaned up when a chat is deleted.
+- Teams can keep one implementation chat for a shared workspace, run read-only research alongside it and review the integrated result at the end. Per-task reviews remain available. Supported models can use High by default and Max for complex assignments.
+- Run statistics show time to first worker, active time, queue time, average and peak concurrency, completed-turn tokens and the shared verification plan.
+
 - Windows 11 preview builds for x64 and ARM64 include the desktop and command-line programs. The Windows build adds WebView2 event delivery, native terminals, provider discovery, local token protection and window controls. Native release validation is pending.
 
 - Teams in Settings → Orchestration lets you save a coordinator, an implementation agent and an optional reviewer. Pick a team in an empty chat or on Home. Existing chats keep their assigned roles when you edit a team.
@@ -11,6 +15,17 @@
 - Read-only research lets workers and reviewers inspect one folder in parallel while the coordinator keeps its own permissions.
 
 ### Changed
+
+- The right sidebar Files / Git bar stretches both tabs evenly across the available width and switches to icons with the change count when narrowed.
+- Source Control shows added and deleted line counts (`+N -M`) in compact list mode, tree mode and submodule file rows.
+- Whole-file added and deleted diffs no longer display red gutter and header strips, and hovering any diff line shows a floating `+` button with click, Shift+click range and vertical drag selection for review notes.
+- Review notes and replies open under the selected lines in file diffs and View All. The field grows as you type. Repositioning a draft or scrolling away from a file keeps its text.
+- Unified diffs update the syntax colors of removed lines when highlighting finishes. View All keeps the preview in place while the editor loads, and changing wrapping or whitespace preserves the editor.
+- Code and diff editors use TextMate color themes (`dark-plus`, `light-plus` and `catppuccin-mocha`) with lazy background semantic syntax highlighting and bracket pair colorization.
+- Files, diffs, and code blocks follow the app's Light, Dark, or Catppuccin Mocha theme. The default typeface is Menlo at 14 px in files and 13.5 px in diffs.
+- Terminals set to Match app follow the workspace background, including in light mode. Custom palettes and color overrides still take precedence.
+- File comparison tabs show Git status. Line numbers sit on a neutral background, and switching between inline and side-by-side views keeps the editor open.
+- Clicking inside editors and diffs places the caret without smooth animation delay, cancels pending auto-reveal on user input, resets editor letter spacing and remeasures fonts after webfonts load.
 
 - Settings opens faster on the first visit. Hovering over or focusing the Settings button prepares the dialog in advance.
 - Your first team message appears immediately while Soviff checks providers in parallel. If preparation fails, retry with the same attachments and settings or edit the draft. No empty team chat is created.
@@ -274,6 +289,24 @@
 
 ### Fixed
 
+- Opening a modified file diff avoids a full checkout scan. Git reuses line counts for unchanged untracked files and stops scanning when the view cancels a request.
+- File search waits for a pause in typing or Enter before scanning. Explorer and Source Control reuse file lists and counts while you navigate and type.
+- Large diffs create stage and unstage buttons only for visible hunks and keep them clear of the scrollbar.
+- Split chats follow new messages and tool updates immediately, including when another pane has focus. Scrolling up pauses following until you return to the bottom or send a message.
+- Typing a draft leaves the chat history in place. Streaming updates skip unchanged message rows, unrelated chats, tabs and workspace panels.
+- A failed team assignment can continue with an explicit clarification in its own chat. Link a completed replacement to move pending dependencies and retire duplicate stages without losing the failed attempt. Provider refusals no longer offer an unchanged retry in the team panel.
+- Worker requests show the command and decision buttons together. You can switch between pending requests and bring deferred requests back to the panel.
+- Follow-up reviews can reuse the same reviewer chat. Workers receive a short summary of prerequisite results from other chats. Run statistics now distinguish uncached input and chat reuse.
+- Worker lists, task panels, suggestions and other scrollable views stop at their edges without rubber-banding.
+- Split dividers now resize panes directly during a drag and save the layout once on release. Press Escape to cancel the resize.
+- Dragging a split divider no longer selects text in the adjacent chat.
+- Narrow split panes keep the active tab and its close button in view. Other tabs and Split right are available in Pane actions. Chat controls, long messages and worker review counts adapt to each pane's width.
+- Chat messages stay aligned as text wraps when resizing split panes or sidebars. The latest message stays at the bottom, and widening a pane no longer makes its text column narrower.
+- Asynchronous questions in agent chats now offer selectable answers and free text. Replies reach the active turn in the chat that asked, including team worker chats.
+- Team coordinators get instructions for their saved team and can queue dependent assignments directly with `worker-start --deps`. The CLI now supports `help`, `--help` and `orchestration run-show`.
+- Agent shells and terminals can use the bundled `rg` when available, with user-installed tools taking priority.
+- The Projects filter menu fits its labels and uses the available space above the status bar. Short windows keep the menu scrollable, and menus stop at their edges without bouncing.
+- Fast trackpad swipes in files and single-file diffs on macOS now follow the gesture through direction changes. Mouse wheel notches still scroll smoothly.
 - Long project, branch and settings lists now scroll within the available space. Menus and submenus stay clear of the status bar and adjust when the window resizes.
 - Chat shows a single error when the provider reports the same model refusal twice. The original message remains available in Details, including in older chats.
 - The model picker uses the local agent’s catalog and ignores defaults missing from that list. You can refresh the catalog and choose a different model without losing your draft. Saved results are labelled and disabled when the live list is unavailable.

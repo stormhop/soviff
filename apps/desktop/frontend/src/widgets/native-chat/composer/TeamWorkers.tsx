@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  ChartNoAxesColumn,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -28,6 +29,7 @@ import type {
 import { msg } from "../../../shared/i18n/use-translate";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
 import { Button } from "../../../shared/ui/button";
+import { Hint } from "../../../shared/ui/Hint";
 import { confirmAction } from "../../../shared/ui/confirm-dialog";
 import {
   Dialog,
@@ -42,6 +44,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
 } from "../../../shared/ui/dropdown-menu";
+import { TeamStatsDialog } from "./TeamStatsDialog";
 import { openSidebarTab } from "../../right-sidebar/tabs";
 
 type Props = {
@@ -78,7 +81,10 @@ function workerLabel(w: Worker, { describe, formatAction }: Props) {
     return msg("Waiting for a worker report");
   if (w.status === "running" && w.role === "review" && !w.currentAction?.active)
     return msg("Review in progress");
-  if (w.status === "succeeded" && w.role === "implementation")
+  if (
+    w.status === "succeeded" &&
+    (w.role === "implementation" || w.role === "research")
+  )
     return msg("Report received");
   return w.status === "running" && w.currentAction?.active
     ? formatAction(w.currentAction)
@@ -217,16 +223,29 @@ export function TeamWorkers(props: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [branches, showBranches] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const client = useQueryClient();
-  const current = latestTeamWork(workers);
+  const [replacementFor, setReplacementFor] = useState<string>();
+  const [selectedIssue, setSelectedIssue] = useState<string>();
+  const [collapsedIssue, setCollapsedIssue] = useState<string>();
+  const queued = new Set(queue.map((task) => task.id));
+  const current = latestTeamWork(workers).filter(w => !queued.has(w.taskId || ""));
+  const replaceSource = current.find(w => w.id === replacementFor);
+  const candidates = (source: Worker) => current.slice(current.indexOf(source) + 1).filter(w =>
+    w.role === "implementation" && w.workspaceId === source.workspaceId && w.taskId !== source.taskId
+    && w.status === "succeeded" && w.taskStatus === "completed" &&
+    (!team.review || team.finalReview || current.some(review => review.reviewOf === w.id && review.verdict === "approved" && review.status === "succeeded"))
+  );
   const running = current.filter(active);
   const waiting = current.find(
     (w) => w.pendingApprovals?.length || w.threadStatus === "waiting_approval",
   );
-  const issue = current.find(
+  const issues = current.filter(
     (w) => mismatch(w) || failed(w) || w.verdict === "changes_requested",
   );
+  const issue = issues.find(w => w.id === selectedIssue) || issues.at(-1);
+  const refused = !!issue && (issue.refused || /flagged for possible cybersecurity risk|content_policy_violation/i.test(issue.reason || ""));
   const completed = current.filter(
     (w) => w.role === "implementation" && w.status === "succeeded",
   );
@@ -237,6 +256,7 @@ export function TeamWorkers(props: Props) {
   );
   const implementationTotal =
     implementations.length + queuedImplementations.length;
+  const reviewTotal = team.finalReview ? 1 : implementationTotal;
   const passedReviews = reviews.filter(
     (w) => w.status === "succeeded" && w.verdict === "approved",
   ).length;
@@ -245,14 +265,16 @@ export function TeamWorkers(props: Props) {
     completed.length === implementationTotal &&
     implementationTotal > 0 &&
     !queue.some((task) => task.role === "review") &&
-    completed.every((w) =>
-      current.some(
-        (r) =>
-          r.reviewOf === w.id &&
-          r.verdict === "approved" &&
-          r.status === "succeeded",
-      ),
-    );
+    (team.finalReview
+      ? passedReviews === 1 && !running.length && !queue.length
+      : completed.every((w) =>
+          reviews.some(
+            (r) =>
+              r.reviewOf === w.id &&
+              r.verdict === "approved" &&
+              r.status === "succeeded",
+          ),
+        ));
   const run = workers.at(-1)?.runId;
   const working = !!(running.length || queue.length);
   const expanded =
@@ -268,8 +290,9 @@ export function TeamWorkers(props: Props) {
     ).values(),
   ];
   async function perform(
-    kind: "stop" | "fix" | "retry" | "retry-review",
+    kind: "stop" | "fix" | "retry" | "retry-review" | "replace",
     w?: Worker,
+    replacement?: Worker,
   ) {
     if (locked) return;
     if (
@@ -295,16 +318,23 @@ export function TeamWorkers(props: Props) {
       }))
     )
       return;
+    if (kind === "replace" && (!w || !replacement || !(await confirmAction({
+      title: msg("Use this completed replacement?"),
+      description: msg("{{from}} → {{to}}. Pending dependencies will move to the replacement. Duplicate pending stages will be retired. The failed attempt stays in history.", { from: w.title, to: replacement.title }),
+      confirmLabel: msg("Link replacement"),
+    })))) return;
     setBusy(true);
     setError("");
     try {
       await api(
         kind === "stop"
           ? "orchestration/team-stop"
-          : "orchestration/team-action",
-        { threadId, id: w?.id, action: kind },
+          : kind === "replace" ? "orchestration/team-replace" : "orchestration/team-action",
+        { threadId, id: w?.id, action: kind, replacementId: replacement?.id },
       );
       setOverride(undefined);
+      setReplacementFor(undefined);
+      setSelectedIssue(undefined);
       await client.invalidateQueries({ queryKey: ["orchestration"] });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -354,22 +384,35 @@ export function TeamWorkers(props: Props) {
               : team.review
                 ? msg("Awaiting review")
                 : msg("Report received");
+  const reviewLabel = approved
+    ? msg("Review passed {{done}}/{{total}}", {
+        done: passedReviews,
+        total: reviewTotal,
+      })
+    : msg("Review progress {{done}}/{{total}}", {
+        done: passedReviews,
+        total: reviewTotal,
+      });
   return (
     <div
       data-team-workers=""
       className="team-workers mx-auto w-full max-w-(--chat-content-max-width) text-xs"
     >
       <div className="team-worker-box">
-        <div className="flex min-h-9 items-center gap-1">
+        <div className="team-worker-header flex min-h-9 items-center gap-1">
           <button
             type="button"
-            className="flex min-w-0 items-center gap-2 text-left"
+            aria-label={msg("Workers") + " · " + summary}
+            className="team-worker-toggle flex min-w-0 items-center gap-2 text-left"
             aria-expanded={expanded}
             onClick={() => setOverride({ run, expanded: !expanded })}
           >
             <UsersRound className="size-4 shrink-0" />
-            <span className="font-medium">{msg("Workers")}</span>
+            <span className="team-worker-title shrink-0 font-medium">
+              {msg("Workers")}
+            </span>
             <span
+              data-team-summary=""
               className={
                 issue || waiting
                   ? "truncate text-status-warning-text"
@@ -393,25 +436,33 @@ export function TeamWorkers(props: Props) {
               <ChevronUp className="size-3.5" />
             )}
           </button>
-          <div className="flex-1" />
           {team.review && implementationTotal > 0 && (
-            <Button
-              size="xs"
-              variant={approved ? "ghost-muted" : "outline"}
-              aria-label={msg("Review results")}
-              onClick={() => setReviewOpen(true)}
-            >
-              <ShieldCheck className="size-3.5" />
-              {approved
-                ? msg("Review passed {{done}}/{{total}}", {
-                    done: passedReviews,
-                    total: implementationTotal,
-                  })
-                : msg("Review progress {{done}}/{{total}}", {
-                    done: passedReviews,
-                    total: implementationTotal,
-                  })}
-            </Button>
+            <Hint label={reviewLabel}>
+              <Button
+                size="xs"
+                variant={approved ? "ghost-muted" : "outline"}
+                aria-label={msg("Review results")}
+                onClick={() => setReviewOpen(true)}
+              >
+                <ShieldCheck className="size-3.5" />
+                <span className="team-review-label">{reviewLabel}</span>
+                <span className="team-review-count">
+                  {passedReviews}/{reviewTotal}
+                </span>
+              </Button>
+            </Hint>
+          )}
+          {run && workers.some((worker) => worker.startedAt) && (
+            <Hint label={msg("Run statistics")}>
+              <Button
+                size="icon-xs"
+                variant="ghost-muted"
+                aria-label={msg("Run statistics")}
+                onClick={() => setStatsOpen(true)}
+              >
+                <ChartNoAxesColumn />
+              </Button>
+            </Hint>
           )}
           {working && (
             <Button
@@ -458,17 +509,23 @@ export function TeamWorkers(props: Props) {
                 <button
                   type="button"
                   className="flex min-w-0 flex-1 items-center gap-2 text-left hover:text-accent-foreground"
+                  aria-description={workerLabel(w, props)}
                   onClick={() => (w.threadId ? open(w) : details(w))}
                 >
                   <AgentIcon agent={w.agent} className="size-4 shrink-0" />
                   <span className="truncate font-medium">
-                    {shortTaskTitle(w.title) ||
-                      msg(w.role === "review" ? "Reviewer" : "Implementation")}
+                    {w.role === "research" && msg("Researcher") + " · "}
+                    {team.finalReview && w.role === "review"
+                      ? msg("Final review")
+                      : shortTaskTitle(w.title) ||
+                        msg(
+                          w.role === "review" ? "Reviewer" : "Implementation",
+                        )}
                   </span>
                   <code className="team-worker-wide shrink-0 truncate text-2xs text-muted-foreground">
                     {w.model || w.requestedModel}
                   </code>
-                  <span className="ml-auto truncate text-muted-foreground">
+                  <span className="team-worker-status ml-auto truncate text-muted-foreground">
                     {workerLabel(w, props)}
                   </span>
                   {w.role === "review" && (
@@ -508,25 +565,39 @@ export function TeamWorkers(props: Props) {
                     <DropdownMenuItem onSelect={() => details(w)}>
                       {msg("Worker details…")}
                     </DropdownMenuItem>
+                    {issues.includes(w) && (
+                      <DropdownMenuItem onSelect={() => {
+                        setSelectedIssue(w.id);
+                        setCollapsedIssue(undefined);
+                      }}>
+                        {msg("Show task issue")}
+                      </DropdownMenuItem>
+                    )}
                     {w.threadId && (
                       <DropdownMenuItem onSelect={() => open(w)}>
                         {msg("Open worker")}
                       </DropdownMenuItem>
                     )}
-                    {w.threadId && !w.keepOpen && !w.releasedAt && (
-                      <DropdownMenuItem
-                        onSelect={() => void action(w, "keep-open")}
-                      >
-                        {msg("Keep open")}
-                      </DropdownMenuItem>
-                    )}
-                    {w.threadId && !w.releasedAt && !active(w) && (
-                      <DropdownMenuItem
-                        onSelect={() => void action(w, "release")}
-                      >
-                        {msg("Close worker chat")}
-                      </DropdownMenuItem>
-                    )}
+                    {w.threadId &&
+                      !w.historical &&
+                      !w.keepOpen &&
+                      !w.releasedAt && (
+                        <DropdownMenuItem
+                          onSelect={() => void action(w, "keep-open")}
+                        >
+                          {msg("Keep open")}
+                        </DropdownMenuItem>
+                      )}
+                    {w.threadId &&
+                      !w.historical &&
+                      !w.releasedAt &&
+                      !active(w) && (
+                        <DropdownMenuItem
+                          onSelect={() => void action(w, "release")}
+                        >
+                          {msg("Close worker chat")}
+                        </DropdownMenuItem>
+                      )}
                     {active(w) && (
                       <DropdownMenuItem onSelect={() => void stop(w.id)}>
                         {msg("Stop worker")}
@@ -556,10 +627,13 @@ export function TeamWorkers(props: Props) {
           </div>
         )}
       </div>
-      {issue && !stopped && (
-        <div className="team-worker-issue">
-          <strong>
-            {mismatch(issue)
+      {issue && !stopped && !waiting && (
+        <div className="team-worker-issue" data-team-issue={issue.id}>
+          <button type="button" className="flex w-full min-w-0 items-center gap-2 text-left"
+            aria-expanded={collapsedIssue !== issue.id}
+            onClick={() => setCollapsedIssue(collapsedIssue === issue.id ? undefined : issue.id)}>
+          <strong className="shrink-0">
+            {refused ? msg("Provider declined") : mismatch(issue)
               ? msg("The provider reported a different model.")
               : issue.verdict === "changes_requested"
                 ? msg("Changes requested")
@@ -567,6 +641,10 @@ export function TeamWorkers(props: Props) {
                   ? msg("Review interrupted")
                   : workerLabel(issue, props)}
           </strong>
+          <span className="min-w-0 flex-1 truncate">{shortTaskTitle(issue.title)}</span>
+          <ChevronDown className="size-3.5 shrink-0" />
+          </button>
+          {collapsedIssue !== issue.id && <>
           {(issue.result || issue.reason) && (
             <p className="line-clamp-2 break-words">
               {issue.result || issue.reason}
@@ -583,7 +661,12 @@ export function TeamWorkers(props: Props) {
             <Button size="xs" variant="outline" onClick={() => details(issue)}>
               {msg("Worker details")}
             </Button>
-            {issue.verdict === "changes_requested" ? (
+            {issue.canReplace && candidates(issue).length > 0 && !team.separateWorktrees && (
+              <Button size="xs" variant="outline" onClick={() => setReplacementFor(issue.id)}>{msg("Link replacement")}</Button>
+            )}
+            {refused ? (
+              <Button size="xs" variant="outline" onClick={() => open(issue)}>{msg("Open worker")}</Button>
+            ) : issue.verdict === "changes_requested" ? (
               <Button
                 size="xs"
                 disabled={locked}
@@ -610,12 +693,42 @@ export function TeamWorkers(props: Props) {
               )
             )}
           </div>
+          </>}
         </div>
+      )}
+      {replaceSource && (
+        <Dialog open onOpenChange={v => {if (!v) setReplacementFor(undefined);}}>
+          <DialogContent size="form">
+            <DialogTitle>{msg("Link replacement")}</DialogTitle>
+            <DialogDescription>{msg("Choose a completed task that covers the remaining work for {{title}}.", {title: replaceSource.title})}</DialogDescription>
+            <div className="max-h-[50vh] space-y-2 overflow-auto">
+            {candidates(replaceSource).map(candidate => (
+              <div key={candidate.id} className="rounded-lg border border-border p-3 text-ui">
+                <strong>{candidate.title}</strong>
+                <p className="my-1 line-clamp-3 break-words">{candidate.result}</p>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button size="xs" variant="outline" onClick={() => details(candidate)}>{msg("Worker details")}</Button>
+                  <Button size="xs" disabled={locked} onClick={() => void perform("replace",replaceSource,candidate)}>{msg("Link replacement")}</Button>
+                </div>
+              </div>
+            ))}
+            </div>
+            {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+          </DialogContent>
+        </Dialog>
       )}
       {error && (
         <p role="alert" className="text-xs text-destructive">
           {error}
         </p>
+      )}
+      {statsOpen && run && (
+        <TeamStatsDialog
+          threadId={threadId}
+          run={run}
+          live={working || threadStatus === "running"}
+          close={() => setStatsOpen(false)}
+        />
       )}
       {reviewOpen && (
         <Dialog open onOpenChange={setReviewOpen}>
@@ -624,11 +737,14 @@ export function TeamWorkers(props: Props) {
             <DialogDescription>
               {msg("{{done}} of {{total}} reviews passed", {
                 done: passedReviews,
-                total: implementationTotal,
+                total: reviewTotal,
               })}
             </DialogDescription>
             <div className="max-h-[55vh] space-y-2 overflow-auto">
-              {implementations.map((implementation) => {
+              {(team.finalReview
+                ? implementations.slice(-1)
+                : implementations
+              ).map((implementation) => {
                 const review = reviews.find(
                   (item) => item.reviewOf === implementation.id,
                 );
@@ -647,7 +763,9 @@ export function TeamWorkers(props: Props) {
                         <AlertCircle className="size-4 text-status-warning-text" />
                       )}
                       <strong className="min-w-0 flex-1 truncate">
-                        {shortTaskTitle(implementation.title)}
+                        {team.finalReview
+                          ? msg("Final review")
+                          : shortTaskTitle(implementation.title)}
                       </strong>
                       <span className="text-muted-foreground">
                         {review

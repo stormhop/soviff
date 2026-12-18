@@ -431,4 +431,60 @@ describe("SourceControl error handling and edge cases", () => {
     fireEvent.keyDown(composer, { key: "Enter" });
     expect(composer.value).toBe("chore: wip");
   });
+
+  it("renders added and deleted line counts in compact list mode including deferred untracked files", async () => {
+    const state = baseState({
+      deferredCounts: true,
+      staged: [{ path: "staged.ts", status: "A", added: 14, deleted: 0 }],
+      unstaged: [
+        { path: "modified.ts", status: "M", added: 8, deleted: 3 },
+        { path: "removed.ts", status: "D", added: 0, deleted: 12 },
+        { path: "new.ts", status: "?", added: 0, deleted: 0 },
+      ],
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    apiMock.mockImplementation((route: string, body?: Record<string, unknown>) => {
+      if (route === "git/state") return Promise.resolve(state);
+      if (route === "git/operation/state") return Promise.resolve("");
+      if (route === "git/branches") return Promise.resolve({ refs: ["origin/main"], primary: "origin/main" });
+      if (route === "git/numstat-breakdown") return Promise.resolve({});
+      if (route === "diff/comments") return Promise.resolve([]);
+      if (route === "git/history") return Promise.resolve({ ahead: 0, behind: 0, branch: false, items: [] });
+      if (route === "fs/line-counts") {
+        expect(body?.paths).toEqual(["new.ts"]);
+        return Promise.resolve({ "new.ts": 27 });
+      }
+      return Promise.resolve({});
+    });
+
+    const { container } = render(
+      <QueryClientProvider client={client}>
+        <TooltipProvider>
+          <SourceControl ws="ws-test" repo={state.repo} base="origin/main" onReveal={() => {}} />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+
+    const stagedRow = await screen.findByRole("button", { name: "staged.ts" });
+    expect(stagedRow.closest(".scm-file")?.querySelector(".rs-num")?.textContent).toBe("+14");
+
+    const modifiedRow = screen.getByRole("button", { name: "modified.ts" }).closest(".scm-file");
+    expect(modifiedRow?.querySelector(".rs-num .add")?.textContent).toBe("+8");
+    expect(modifiedRow?.querySelector(".rs-num .del")?.textContent).toBe("−3");
+
+    const removedRow = screen.getByRole("button", { name: "removed.ts" }).closest(".scm-file");
+    expect(removedRow?.querySelector(".rs-num .del")?.textContent).toBe("−12");
+    expect(removedRow?.querySelector(".rs-num .add")).toBeNull();
+
+    const newRow = screen.getByRole("button", { name: "new.ts" }).closest(".scm-file");
+    await waitFor(() => {
+      expect(newRow?.querySelector(".rs-num")?.textContent).toBe("+27");
+    });
+
+    const panel = container.querySelector(".scm-panel");
+    expect(panel?.hasAttribute("data-tree")).toBe(false);
+    expect(panel?.hasAttribute("data-detailed")).toBe(false);
+  });
 });

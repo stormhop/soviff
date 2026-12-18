@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createThreadListSelector } from "./thread-list";
 import {
   createInitialThreadsNormalizedState,
   hydrateThreadListState,
@@ -30,6 +31,27 @@ function makeThread(overrides: Partial<Thread> = {}): Thread {
     ...overrides,
   };
 }
+
+describe("thread list subscriptions", () => {
+  it("skips invisible activity updates while keeping the latest thread order and status", () => {
+    const now = Date.parse("2026-12-01T10:00:20Z");
+    const select = createThreadListSelector(now);
+    const a = makeThread({ id: "a" });
+    const b = makeThread({ id: "b", updatedAt: "2026-12-01T10:00:10Z" });
+    const first = select({ threadsById: { a, b } });
+    const updated = { ...b, updatedAt: "2026-12-01T10:00:25Z", usage: {} };
+    const next = { a, b: updated };
+    expect(select({ threadsById: next })).toBe(first);
+    expect(createThreadListSelector(now + 60000)({ threadsById: next })).toBe(next);
+    const reordered = { ...next, a: { ...a, updatedAt: "2026-12-01T10:00:22Z" } };
+    expect(select({ threadsById: reordered })).toBe(reordered);
+    const unread = { ...reordered, b: { ...updated, unread: true } };
+    expect(select({ threadsById: unread })).toBe(unread);
+    const waiting = { ...unread, b: { ...updated, status: "waiting_approval" as const } };
+    expect(select({ threadsById: waiting })).toBe(waiting);
+    expect(select({ threadsById: { b } })).toEqual({ b });
+  });
+});
 
 function makeTurn(overrides: Partial<Turn> = {}): Turn {
   return {

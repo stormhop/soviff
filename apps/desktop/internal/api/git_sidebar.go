@@ -177,7 +177,7 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		}
 		return run(args...)
 	case "git/workspace-summary":
-		return workspaceGitSummary(repo, r.Base, run)
+		return workspaceGitSummary(ctx, repo, r.Base, run)
 	case "git/history":
 		return readGitHistory(run, r.Base)
 	case "git/numstat-breakdown":
@@ -191,7 +191,7 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 				args = []string{strings.TrimSpace(b)}
 			}
 		}
-		files, err := comparisonFiles(repo, args, "working")
+		files, err := comparisonFilesWithContext(ctx, repo, args, "working")
 		return fileBreakdown(files), err
 	case "git/operation/state":
 		return operationName(repo)
@@ -587,7 +587,7 @@ type workspaceSummary struct {
 	Deleted int    `json:"deleted"`
 }
 
-func workspaceGitSummary(repo, base string, run func(...string) (string, error)) (workspaceSummary, error) {
+func workspaceGitSummary(ctx context.Context, repo, base string, run func(...string) (string, error)) (workspaceSummary, error) {
 	if base == "" {
 		upstream, err := run("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}")
 		if err == nil {
@@ -620,7 +620,7 @@ func workspaceGitSummary(repo, base string, run func(...string) (string, error))
 			}
 		}
 	}
-	files, err := comparisonFiles(repo, args, "working")
+	files, err := comparisonFilesWithContext(ctx, repo, args, "working")
 	if err != nil {
 		return summary, err
 	}

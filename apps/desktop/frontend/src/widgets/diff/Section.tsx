@@ -1,10 +1,10 @@
 import { RefreshButton } from "@/components/ui/refresh-icon";
 import { useLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
+import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import Markdown from "react-markdown";
 import { api } from "../../shared/api/client";
 import {
   type GitState,
@@ -16,7 +16,8 @@ import {
   stageOrUnstageHunk,
 } from "../../features/git-index/model/git-index";
 import { openSidebarTab } from "../right-sidebar/tabs";
-import { DiffSurface, type Anchor } from "../editor/DiffSurface";
+import { DiffSurface } from "../editor/DiffSurface";
+import { useDiffNotes, type createNoteDrafts } from "./use-diff-notes";
 import { bufferKey, useDirty } from "../editor/buffers";
 import { fileSectionQuery } from "./file-section-query";
 import type { FileDocument } from "../editor/document";
@@ -30,6 +31,7 @@ import { confirmAction } from "../../shared/ui/confirm-dialog";
 import { isEditableFileDiffScope } from "./file-diff-entity";
 import { fileExtension, isImageExt, isPdfExt } from "../editor/file-types";
 import { ImageDiffViewer } from "./ImageDiffViewer";
+import { readPreview } from "./preview-queue";
 import { ScrollPreview } from "./ScrollPreview";
 import { scheduleEditor, type sectionQueue } from "./section-queue";
 const emptySubscribe = () => () => {};
@@ -43,7 +45,9 @@ export const Section = memo(function Section({
   split,
   whitespace,
   notes,
+  drafts,
   visible,
+  nearby,
   first,
   scrolling,
   queue,
@@ -62,7 +66,9 @@ export const Section = memo(function Section({
   split: boolean;
   whitespace: boolean;
   notes: Note[];
+  drafts: ReturnType<typeof createNoteDrafts>;
   visible: boolean;
+  nearby: boolean;
   first: boolean;
   scrolling: boolean;
   queue: ReturnType<typeof sectionQueue>;
@@ -74,17 +80,17 @@ export const Section = memo(function Section({
   toggle: (path: string) => void;
 }) {
   const language = useLanguage();
-  const [anchor, setAnchor] = useState<Anchor>(),
-    [body, write] = useState(""),
-    [reply, setReply] = useState(""),
-    [error, fail] = useState(""),
+  const [error, fail] = useState(""),
     [applying, setApplying] = useState(false);
+  const review = useDiffNotes(ws, entity, file.path, notes, split, fail, drafts);
   const qc = useQueryClient();
   const large = (file.added || 0) + (file.deleted || 0) > 3000;
   const editable = isEditableFileDiffScope(entity) && !file.submodule && file.status !== "D" && !file.binary;
   const ext = fileExtension(file.path);
   const image = isImageExt(ext) || isPdfExt(ext);
   const [ready, setReady] = useState(false);
+  const collapse = useSettingsStore((s) => s.settings.collapseUnchanged);
+  const [painted, setPainted] = useState(false);
   const [prefetch, setPrefetch] = useState(false);
   const enabled = !collapsed && (!large || force);
   const query = fileSectionQuery(ws, entity, file.path, file.previousPath);
@@ -99,10 +105,10 @@ export const Section = memo(function Section({
   const binary = content?.original.binary || content?.modified.binary;
   const dirty = useDirty((s) => editable && !!s.keys[bufferKey(ws, file.path)]);
   useEffect(() => {
-    if (ready || prefetch || !enabled) return;
+    if (ready || prefetch || !enabled || (!scrolling && !nearby)) return;
     const timer = window.setTimeout(() => setPrefetch(true), scrolling ? 36 : 90);
     return () => window.clearTimeout(timer);
-  }, [ready, prefetch, enabled, scrolling]);
+  }, [ready, prefetch, enabled, nearby, scrolling]);
   useEffect(() => {
     if (ready || !enabled || !content || scrolling || !visible) return;
     if (first) {
@@ -115,7 +121,16 @@ export const Section = memo(function Section({
   const [doc, setDoc] = useState<FileDocument | null>(null);
   const document = documentEnabled ? doc : null;
   const loading = !ready || !content || (documentEnabled && (!document || document.loading));
-  const preview = loading && enabled && content && !dirty && !binary && !image && !notes.length;
+  const preview = enabled && content && !dirty && !binary && !image && !notes.length &&
+    (loading || (!painted && readPreview(content, collapse))) && (
+      <ScrollPreview
+        content={content}
+        split={split}
+        visible={visible}
+        prepare={!ready && (scrolling || !first)}
+        fitted={fittedFiles.has(file)}
+      />
+    );
   useSyncExternalStore(document?.subscribe ?? emptySubscribe, document?.snapshot ?? emptySnapshot);
   useEffect(() => {
     if (!documentEnabled) {
@@ -138,22 +153,6 @@ export const Section = memo(function Section({
     await document.save();
     invalidateRepoQueries(repo);
     await qc.invalidateQueries({ queryKey: ["combined-diff", ws] });
-  }
-  async function change(action: string, comment: Partial<Note>) {
-    try {
-      await api("diff/comment", {
-        workspaceId: ws,
-        entityId: entity,
-        action,
-        comment,
-      });
-      await qc.invalidateQueries({ queryKey: ["diff-comments", ws, entity] });
-      write("");
-      setAnchor(undefined);
-      setReply("");
-    } catch (e) {
-      fail(String(e));
-    }
   }
   async function fileAction(action: string, index?: number, hash?: string) {
     const state = git;
@@ -243,27 +242,6 @@ export const Section = memo(function Section({
         apply: () => void runAction.current("stage", i, preview.hash),
       }));
   }, [language, inspectHunks, hunks.data, staged, applying]);
-  const form = (
-    <textarea
-      aria-label={msg("Review note")}
-      autoFocus
-      value={body}
-      onChange={(e) => write(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") {
-          setAnchor(undefined);
-          setReply("");
-        }
-        if (e.key === "Enter" && !e.shiftKey && body.trim()) {
-          e.preventDefault();
-          void change(
-            reply ? "reply" : "add",
-            reply ? { id: reply, body } : { ...anchor, path: file.path, body },
-          );
-        }
-      }}
-    />
-  );
   return (
     <article className="diff-section" data-editable={editable}>
       <div className="diff-section-header sticky top-0 z-10 flex w-full items-center bg-background px-3 py-1.5 text-left text-xs transition-colors hover:bg-accent">
@@ -312,16 +290,8 @@ export const Section = memo(function Section({
           ) : read.error ? (
             <RefreshButton variant="ghost" size="xs" pending={read.isFetching} onRefresh={() => read.refetch()}>
               {read.error.message}{msg(" · Retry")}</RefreshButton>
-          ) : preview ? (
-            <ScrollPreview
-              content={content}
-              split={split}
-              visible={visible}
-              prepare={!ready && (scrolling || !first)}
-              fitted={fittedFiles.has(file)}
-            />
           ) : loading ? (
-            <div aria-busy="true" className="diff-section-body diff-placeholder" />
+            preview || <div aria-busy="true" className="diff-section-body diff-placeholder" />
           ) : image ? (
             <ImageDiffViewer
               original={content.original}
@@ -339,7 +309,10 @@ export const Section = memo(function Section({
                 fit
                 onEditor={(editor) => {
                   if (editor) fittedFiles.add(file);
+                  else setPainted(false);
+                  review.setEditor(editor);
                 }}
+                onPaint={() => setPainted(true)}
                 path={file.path}
                 split={split}
                 notes={notes}
@@ -349,52 +322,12 @@ export const Section = memo(function Section({
                 modified={content.modified.content}
                 modifiedModel={editable ? document?.model : undefined}
                 editable={editable}
-                onNote={(a) => {
-                  setAnchor(a);
-                  setReply("");
-                  write("");
-                }}
+                onNote={review.open}
               />
+              {preview}
             </div>
           )}
-          {anchor && (
-            <div className="review-note">{msg("Line ")}{anchor.start} {form}
-            </div>
-          )}
-          {(!loading || (large && !force) || read.isError) && notes.map((n) => (
-            <div
-              key={n.id}
-              className="review-note"
-              tabIndex={-1}
-              data-note-id={n.id}
-            >
-              <b>{msg("Line ")}{n.start}
-                {n.end !== n.start ? "–" + n.end : ""}
-              </b>{" "}
-              {n.outdated ? msg("Outdated") : n.status === "sent" ? msg("Sent") : ""}
-              {n.status !== "resolved" && <Markdown>{n.body}</Markdown>}
-              <button
-                onClick={() =>
-                  void change(n.status === "resolved" ? "reopen" : "resolve", {
-                    id: n.id,
-                  })
-                }
-              >
-                {n.status === "resolved" ? msg("Reopen") : msg("Resolve")}
-              </button>
-              <button
-                onClick={() => {
-                  setReply(n.id);
-                  setAnchor(undefined);
-                  write("");
-                }}
-              >
-                {msg("Reply")}
-              </button>
-              <button onClick={() => void change("delete", { id: n.id })}>{msg("Delete")}</button>
-              {reply === n.id && form}
-            </div>
-          ))}
+          {(!loading || (large && !force) || read.isError) && review.cards}
         </>
       )}
       {(error || (inspectHunks && hunks.error)) && (

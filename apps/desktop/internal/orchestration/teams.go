@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
@@ -32,10 +33,15 @@ func (s *Service) BeginTeamRun(threadID, objective string) (string, error) {
 		stopped, _ := latest["stopped"].(bool)
 		if !stopped {
 			var unfinished int
-			if err = s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM orch_tasks WHERE runId=? AND status NOT IN ('completed','failed','stopped'))", latest.str("id")).Scan(&unfinished); err != nil {
+			if err = s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM orch_tasks WHERE runId=? AND status NOT IN ('completed','failed','stopped','superseded'))", latest.str("id")).Scan(&unfinished); err != nil {
 				return "", err
 			}
 			if unfinished != 0 {
+				if s.host.Busy != nil && s.host.Busy(threadID) {
+					if _, err := s.db.Exec("UPDATE orch_team_plan SET assigning=1 WHERE runId=?", latest.str("id")); err != nil {
+						return "", err
+					}
+				}
 				return latest.str("id"), nil
 			}
 		}
@@ -51,6 +57,7 @@ func (s *Service) BeginTeamRun(threadID, objective string) (string, error) {
 		maximum = 1
 	}
 	runID := id("run")
+	assigning := s.host.Busy != nil && s.host.Busy(threadID)
 	tx, err := s.db.Begin()
 	if err != nil {
 		return "", err
@@ -62,10 +69,10 @@ func (s *Service) BeginTeamRun(threadID, objective string) (string, error) {
 	if _, err = tx.Exec("INSERT INTO orch_team_runs(runId,threadId,workspaceId,teamId,teamVersion,teamJSON,maxParallel,separateWorktrees) VALUES(?,?,?,?,?,?,?,?)", runID, threadID, workspaceID, team.ID, team.Version, string(teamJSON), maximum, team.SeparateWorktrees); err != nil {
 		return "", err
 	}
-	if err = tx.Commit(); err != nil {
+	if _, err = tx.Exec("INSERT INTO orch_team_plan(runId,createdAt,assigning) VALUES(?,?,?)", runID, now(), assigning); err != nil {
 		return "", err
 	}
-	return runID, nil
+	return runID, tx.Commit()
 }
 
 func (s *Service) CurrentTeamRun(threadID string) string {
@@ -146,10 +153,26 @@ func (s *Service) StopTeam(ctx context.Context, coordinator string) error {
 }
 
 func (s *Service) TeamAction(ctx context.Context, coordinator, dispatchID, action string) error {
+	return s.teamAction(ctx, coordinator, dispatchID, action, "")
+}
+
+func (s *Service) ClarifyTask(ctx context.Context, coordinator, thread, dispatchID, body string) error {
+	var worker string
+	if err := s.db.QueryRow("SELECT d.threadId FROM orch_dispatches d WHERE d.id=? AND d.rowid=(SELECT max(rowid) FROM orch_dispatches WHERE threadId=d.threadId)", dispatchID).Scan(&worker); err != nil || worker == "" || worker != thread {
+		return Fail("invalid_caller", "This task belongs to another worker")
+	}
+	body = strings.TrimSpace(body)
+	if body == "" || len(body) > 12000 {
+		return Fail("invalid_argument", "Provide a clarification of up to 12000 bytes")
+	}
+	return s.teamAction(ctx, coordinator, dispatchID, "retry", body)
+}
+
+func (s *Service) teamAction(ctx context.Context, coordinator, dispatchID, action, clarification string) error {
 	if action != "fix" && action != "retry" && action != "retry-review" {
 		return Fail("invalid_argument", "Unknown team action")
 	}
-	row, err := one(s.db, `SELECT d.*,t.spec,t.result AS taskResult,t.status AS taskStatus,tr.threadId AS owner,CASE WHEN tr.stopped THEN 'true' ELSE 'false' END AS teamStopped,td.role,td.verdict,td.reviewOf,td.superseded
+	row, err := one(s.db, `SELECT d.*,t.spec,t.result AS taskResult,t.status AS taskStatus,tr.threadId AS owner,CASE WHEN tr.stopped THEN 'true' ELSE 'false' END AS teamStopped,td.role,td.effort,td.reason,td.verdict,td.reviewOf,td.superseded
 		FROM orch_dispatches d JOIN orch_tasks t ON t.id=d.taskId JOIN orch_team_runs tr ON tr.runId=d.runId
 		LEFT JOIN orch_team_dispatches td ON td.dispatchId=d.id
 		WHERE d.id=? AND d.runId=?`, dispatchID, s.CurrentTeamRun(coordinator))
@@ -158,6 +181,16 @@ func (s *Service) TeamAction(ctx context.Context, coordinator, dispatchID, actio
 	}
 	if row.str("owner") != coordinator || row.str("teamStopped") == "true" {
 		return Fail("invalid_caller", "Dispatch does not belong to the active team run")
+	}
+	if row["superseded"] == true {
+		return Fail("review_superseded", "This assignment was replaced")
+	}
+	if clarification != "" {
+		if row.str("role") != "implementation" || row.str("threadId") == "" || !slices.Contains([]string{"failed", "stopped"}, row.str("status")) || s.host.Reusable != nil && !s.host.Reusable(row.str("threadId"), coordinator, row.str("workspaceId"), row.str("role")) {
+			return Fail("dispatch_inactive", "The original worker must be available and idle")
+		}
+	} else if policyRefusal(row.str("reason")) {
+		return Fail("provider_refusal", "The provider declined this task. Do not replay the rejected request.")
 	}
 	if action == "fix" {
 		if row.str("role") != "review" || row.str("verdict") != "changes_requested" || row["superseded"] == true {
@@ -228,6 +261,9 @@ func (s *Service) TeamAction(ctx context.Context, coordinator, dispatchID, actio
 	}
 	role := row.str("role")
 	assignment := team.Implementation
+	if role == "implementation" && team.AdaptiveEffort && row.str("effort") == "max" {
+		assignment.Effort = "max"
+	}
 	if role == "review" {
 		if team.Review == nil {
 			return Fail("invalid_role", "This team has no reviewer")
@@ -239,6 +275,9 @@ func (s *Service) TeamAction(ctx context.Context, coordinator, dispatchID, actio
 		return err
 	}
 	err = affected(tx.Exec(`UPDATE orch_tasks SET status='ready' WHERE id=? AND runId=? AND status IN ('failed','stopped','ready') AND NOT EXISTS(SELECT 1 FROM orch_team_queue q WHERE q.taskId=orch_tasks.id AND q.requested=1) AND (SELECT id FROM orch_dispatches WHERE taskId=orch_tasks.id ORDER BY rowid DESC LIMIT 1)=?`, row.str("taskId"), row.str("runId"), dispatchID))
+	if err == nil && clarification != "" {
+		_, err = tx.Exec("INSERT INTO orch_team_clarifications(dispatchId,body) VALUES(?,?)", dispatchID, clarification)
+	}
 	if err == nil {
 		err = queueTeamTask(tx, row.str("runId"), row.str("taskId"), Flags{"role": role, "agent": assignment.Provider, "model": assignment.Model, "effort": assignment.Effort, "worktree": row.str("workspaceId"), "review-of": row.str("reviewOf"), "previous-dispatch": dispatchID, "retry-of": dispatchID}, "Waiting for a worker slot")
 	}

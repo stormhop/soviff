@@ -3,7 +3,9 @@ import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
 import { providerDisplayName } from "../../../entities/provider/model/types";
 import { WorkspaceDialog } from "../../../shared/ui/ActionDialog";
-import { memo, useEffect, useMemo, useState, type Ref } from "react";
+import { memo, useCallback, useEffect, useMemo, useState, type Ref } from "react";
+import { replaceEqualDeep } from "@tanstack/react-query";
+import { shallow } from "zustand/shallow";
 import type {
   Approval,
   Attachment,
@@ -16,7 +18,7 @@ import type {
   PlanPayload,
   ReasoningPayload,
   StatusPayload,
-  Thread,
+  TranscriptThread,
   Turn,
 } from "../../../entities/session/model/types";
 import { Icon } from "../../../shared/ui/Icon";
@@ -61,7 +63,6 @@ import {
 } from "lucide-react";
 import { Button } from "../../../shared/ui/WorkspaceControls";
 import { Button as ActionButton } from "../../../shared/ui/button";
-import { useWorkerIndex } from "../../../shared/api/orchestration";
 import { AnimatedHeight } from "../../../shared/ui/AnimatedHeight";
 import { parseReply } from "../composer/model/reply";
 import { ChatGallery, ChatThumbnail } from "../images/ChatGallery";
@@ -76,6 +77,7 @@ import {
 import { NativeChatDiffLines } from "./NativeChatDiffCard";
 import {
   NativeChatTranscriptViewport,
+  type RowActions,
   retainedFolds,
 } from "./NativeChatTranscriptViewport";
 import { NativeChatLoadingCue } from "./NativeChatLoadingCue";
@@ -423,7 +425,7 @@ function buildBlocks(items: Item[], approvals: Approval[]): TimelineBlock[] {
 }
 
 type NativeChatMessageListProps = {
-  thread: Thread | null;
+  thread: TranscriptThread | null;
   readOnly?: boolean;
   approvals?: Approval[];
   checkpoints: Checkpoint[];
@@ -476,13 +478,11 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
   const turnDiffSummaryHidden = useWorkspaceStore(
     (s) => s.turnDiffSummaryHidden,
   );
-  const { data: workers = [] } = useWorkerIndex();
   const hasEarlier = useThreadsStore(
     (s) => !!s.historyBefore[thread?.id || ""],
   );
   const historyAfter = useThreadsStore((s) => s.historyAfter[thread?.id || ""]);
   const itemIds = useThreadsStore((s) => s.itemIdsByThread[thread?.id || ""]);
-  const teamWorker = thread?.teamRole === "implementation" || thread?.teamRole === "review";
   const items = useMemo(() => {
     const { itemsById } = useThreadsStore.getState();
     return (itemIds ?? [])
@@ -512,9 +512,11 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 30000);
-    return () => window.clearInterval(id);
-  }, []);
+    const midnight = new Date(now);
+    midnight.setHours(24, 0, 0, 0);
+    const id = window.setTimeout(() => setNow(Date.now()), midnight.getTime() - Date.now());
+    return () => window.clearTimeout(id);
+  }, [now]);
 
   const { afterByTurn, beforeCommits } = useMemo(() => {
     const afterByTurn = new Map<string, Checkpoint>();
@@ -716,21 +718,9 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
   }, [language, turns, items]);
   const [reasoningOpen, setReasoningOpen] = useState(false);
 
-  const workerByThread = useMemo(
-    () => new Map(workers.map((w) => [w.threadId, w])),
-    [workers],
-  );
-
-  function isFoldOpen(key: string, defaultOpen: boolean) {
-    return key in folds ? folds[key] : defaultOpen;
-  }
-
-  function toggleFold(key: string, defaultOpen: boolean) {
-    setFolds((prev) => ({
-      ...prev,
-      [key]: !(key in prev ? prev[key] : defaultOpen),
-    }));
-  }
+  const toggleFold = useCallback((key: string) => {
+    setFolds((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
 
   const lastBlock = blocks.at(-1);
   const showActivity = running && pendingApprovals.length === 0;
@@ -871,594 +861,35 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
           hasEarlier={hasEarlier}
           running={running}
           followLatestKey={followLatestKey}
-          render={(idx, { searching, expandedGroup, scrollToTop }) => {
+          render={(idx, actions) => {
             const block = blocks[idx];
-            if (block.kind === "subagent") {
-              return (
-                <NativeChatSubagentRow
-                  threadId={thread?.id || ""}
-                  itemId={block.id}
-                />
-              );
-            }
-
-            if (block.kind === "turn-status") {
-              const turn = block.turn;
-              const foldId = block.foldId;
-              return (
-                <NativeChatTurnStatus
-                  workedSeconds={workedSeconds(turn.startedAt, turn.endedAt)}
-                  verdict={turnVerdict(turn.status)}
-                  expanded={
-                    foldId
-                      ? foldId === expandedGroup || isFoldOpen(foldId, false)
-                      : false
-                  }
-                  onToggleExpanded={
-                    foldId ? () => toggleFold(foldId, false) : undefined
-                  }
-                />
-              );
-            }
-
-            if (block.kind === "status") {
-              if (block.statusKind === "retry") {
-                return (
-                  <NativeChatNoticeRow
-                    tone="warning"
-                    messageId={block.id}
-                    text={retryNoticeText(agent, block.detail)}
-                  />
-                );
-              }
-              return (
-                <NativeChatDividerRow
-                  label={
-                    block.statusKind === "background"
-                      ? block.text === "A background agent needs you"
-                        ? msg("A background agent needs you")
-                        : msg("Background work finished")
-                      : block.detail
-                        ? `${block.text} · ${block.detail}`
-                        : block.text
-                  }
-                />
-              );
-            }
-
-            if (
-              block.kind === "history" ||
-              ("preview" in block && block.preview)
-            ) {
-              return (
-                <div
-                  data-native-chat-preview={block.id}
-                  className="select-none text-sm text-chat-foreground-faint"
-                >
-                  {rows[idx].text && (
-                    <div className="line-clamp-3">{rows[idx].text}…</div>
-                  )}
-                  <span className="text-xs">{msg("Loading message…")}</span>
-                </div>
-              );
-            }
-
-            const foldKey = rows[idx].key;
-
-            if (block.kind === "approval") {
-              const a = block.approval;
-              const autoRule = Boolean(a.autoDecision || a.rule);
-              const heading =
-                a.kind === "question"
-                  ? a.decision === "cancelled" || a.decision === "deny"
-                    ? msg("Question skipped")
-                    : a.decision?.replace(/^answer:/, "") || msg("Answered")
-                  : a.decision === "cancelled"
-                    ? msg("Cancelled")
-                    : a.decision === "deny"
-                      ? msg("Declined")
-                      : autoRule
-                        ? msg("Auto-approved{{v0}}", {
-                            v0: a.rule?.pattern
-                              ? ` (${a.rule.pattern})`
-                              : " by rule",
-                          })
-                        : a.decision === "always"
-                          ? msg("Always allowed")
-                          : msg("Allowed");
-              return (
-                <NativeChatCardFrame
-                  avatar={
-                    autoRule ? (
-                      <ShieldCheck className="size-3.5 text-status-success" />
-                    ) : undefined
-                  }
-                  heading={heading}
-                  title={a.summary}
-                >
-                  <div className="flex flex-col gap-1 text-xs text-chat-foreground-faint">
-                    {(a.command || a.paths?.length) && (
-                      <span className="font-mono break-all">
-                        {a.command || a.paths?.join(", ")}
-                      </span>
-                    )}
-                    {a.feedback && (
-                      <span className="text-chat-foreground">
-                        {msg("Feedback: ")}
-                        {a.feedback}
-                      </span>
-                    )}
-                  </div>
-                </NativeChatCardFrame>
-              );
-            }
-
-            if (block.kind === "turn") {
-              if (!block.turn) return null;
-              const patches: Record<string, React.ReactNode> = {};
-              for (const it of items) {
-                if (
-                  it.turnId !== block.turn.id ||
-                  it.kind !== "file_change" ||
-                  it.status !== "completed"
-                )
-                  continue;
-                for (const change of ((it.payload || {}) as FileChangePayload)
-                  .changes || []) {
-                  if (change.path && change.diff)
-                    patches[change.path] = (
-                      <InlineDiffBlock diff={change.diff} />
-                    );
-                }
-              }
-              return (
-                <NativeChatTurnRow
-                  thread={thread}
-                  turn={block.turn}
-                  after={block.after}
-                  patches={patches}
-                />
-              );
-            }
-
-            if (block.kind === "user") {
-              const mail = parseAgentMail(block.text);
-              if (mail) {
-                const sender = workerByThread.get(mail.from);
-                const senderThread =
-                  useThreadsStore.getState().threadsById[mail.from];
-                return (
-                  <NativeChatAgentMailRow
-                    mail={mail}
-                    itemId={block.id}
-                    senderName={sender?.title || senderThread?.title}
-                    senderAgent={sender?.agent || senderThread?.provider}
-                    forceOpen={searching}
-                  />
-                );
-              }
-              const ctxSplit = block.text.split(
-                "\n\n--- Current review context ---\n",
-              );
-              const mainText = ctxSplit[0];
-              const ctxMatch = ctxSplit[1]?.match(/^File:\s*(.+)$/m);
-              const { body, reply } = parseReply(mainText);
-              const ts = formatMessageTimestamp(
-                block.createdAt,
-                now,
-                block.turn?.startedAt,
-              );
-              return (
-                <div
-                  key={idx}
-                  data-native-chat-message-author="user"
-                  data-native-chat-message-id={block.id}
-                  className="group relative flex flex-col items-end gap-0.5"
-                >
-                  <NativeChatUserBubble className="select-text">
-                    {(ctxSplit.length > 1 ||
-                      Boolean(block.attachments?.length)) && (
-                      <div className="mb-1.5 flex flex-wrap gap-1.5">
-                        {ctxSplit.length > 1 && (
-                          <span className="attach-chip">
-                            <Icon name="diff" size={12} />
-                            {ctxMatch ? ctxMatch[1] : msg("Review context")}
-                          </span>
-                        )}
-                        {block.attachments?.map((a, i) => {
-                          const image = attachmentImage(block.id, i, a);
-                          return image ? (
-                            <ChatThumbnail key={i} image={image} attachment />
-                          ) : (
-                            <span className="attach-chip" key={i}>
-                              {a.mimeType?.startsWith("video/") ? (
-                                <FileVideo className="size-3" />
-                              ) : a.mimeType?.startsWith("image/") ? (
-                                <FileImage className="size-3" />
-                              ) : (
-                                <Icon
-                                  name={
-                                    a.kind === "diff"
-                                      ? "diff"
-                                      : a.kind === "review_comments"
-                                        ? "message"
-                                        : "file"
-                                  }
-                                  size={12}
-                                />
-                              )}
-                              {isAbsoluteFilePath(a.path)
-                                ? a.label || a.path
-                                : a.path || a.label || a.kind}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    )}
-                    {reply && (
-                      <details
-                        className="group/quote mb-1.5 min-w-0 text-xs text-chat-foreground-faint"
-                        open={searching || undefined}
-                        data-native-chat-quoted-reply=""
-                      >
-                        <summary className="flex cursor-pointer items-center gap-1">
-                          <Reply className="size-3 shrink-0" />
-                          <span className="shrink-0" data-chat-find-skip="">
-                            {reply.author === "user"
-                              ? msg("Replied to your message")
-                              : msg("Replied to {{v0}}", {
-                                  v0: reply.agentLabel,
-                                })}
-                          </span>
-                          <span aria-hidden className="group-open/quote:hidden">
-                            ·
-                          </span>
-                          <span
-                            className="min-w-0 truncate group-open/quote:hidden"
-                            data-chat-find-skip=""
-                          >
-                            {reply.text.split("\n").find((line) => line.trim())}
-                          </span>
-                        </summary>
-                        <div className="mt-1 whitespace-pre-wrap">
-                          {reply.text}
-                        </div>
-                      </details>
-                    )}
-                    <NativeChatUserMessageBody
-                      text={body}
-                      open={isFoldOpen(foldKey, false)}
-                      searching={searching}
-                      onToggle={() => toggleFold(foldKey, false)}
-                      onRefold={scrollToTop}
-                    />
-                  </NativeChatUserBubble>
-                  <div className="native-chat-row-actions">
-                    {!readOnly && (
-                      <Hint label={msg("Edit & resend")}>
-                        <button
-                          type="button"
-                          aria-label={msg("Edit & resend")}
-                          onClick={() =>
-                            onEditPrompt(mainText, block.attachments)
-                          }
-                        >
-                          <Pencil />
-                        </button>
-                      </Hint>
-                    )}
-                    {mainText && <CopyButton text={mainText} />}
-                    {!readOnly && onReply && body.trim() && (
-                      <ReplyButton
-                        onClick={() =>
-                          onReply({ id: block.id, author: "user", text: body })
-                        }
-                      />
-                    )}
-                    {ts && (
-                      <span
-                        tabIndex={0}
-                        className="whitespace-nowrap text-xs tabular-nums"
-                      >
-                        {ts}
-                      </span>
-                    )}
-                    {!running &&
-                      historyActions &&
-                      block.historyAction &&
-                      block.turn && (
-                        <Hint label={msg("Rewind to here")}>
-                          <button
-                            type="button"
-                            aria-label={msg("Rewind to here")}
-                            onClick={() =>
-                              setRewind({
-                                turn: block.turn!.id,
-                                text: mainText,
-                                attachments: block.attachments,
-                              })
-                            }
-                          >
-                            <History />
-                          </button>
-                        </Hint>
-                      )}
-                  </div>
-                </div>
-              );
-            }
-
-            if (block.kind === "thinking") {
-              return (
-                <NativeChatReasoningRow
-                  key={idx}
-                  id={block.id}
-                  durationMs={block.durationMs}
-                  streaming={block.streaming}
-                  open={searching || isFoldOpen(foldKey, false)}
-                  onToggle={() => toggleFold(foldKey, false)}
-                />
-              );
-            }
-
-            if (block.kind === "tools") {
-              const open = searching || isFoldOpen(foldKey, false);
-              const reviewTurn =
-                thread?.workspaceId &&
-                block.after?.commit &&
-                block.turn &&
-                beforeCommits.has(block.turn.id)
-                  ? block.turn
-                  : undefined;
-              return (
-                <NativeChatToolRun
-                  key={idx}
-                  items={block.items}
-                  active={block === activeTools}
-                  startedAt={startedAt}
-                  asides={block.asides}
-                  open={open}
-                  forceLineOpen={searching}
-                  openLabel={reviewTurn ? msg("Open diff") : msg("Open file")}
-                  onToggle={() => toggleFold(foldKey, false)}
-                  onOpenPath={(item) => {
-                    if (!item.path) return;
-                    if (
-                      item.category === "fileChange" &&
-                      reviewTurn &&
-                      thread
-                    ) {
-                      openTurnChanges(thread, reviewTurn.id, item.path);
-                    } else {
-                      onOpenFile(item.path);
-                    }
-                  }}
-                  renderDiff={(diff) => <InlineDiffBlock diff={diff} />}
-                />
-              );
-            }
-
-            if (block.kind === "plan") {
-              if (block.error) {
-                return (
-                  <NativeChatNoticeRow
-                    tone="error"
-                    messageId={block.id}
-                    text={block.error}
-                  />
-                );
-              }
-              const doneCount = block.steps.filter(
-                (s) => s.status === "completed",
-              ).length;
-              return (
-                <NativeChatCardFrame
-                  heading={
-                    block.steps.length
-                      ? msg("Tasks {{v0}}/{{v1}}", {
-                          v0: doneCount,
-                          v1: block.steps.length,
-                        })
-                      : msg("Plan")
-                  }
-                  title={
-                    block.title !== "Plan" && block.title !== "Tasks"
-                      ? block.title
-                      : undefined
-                  }
-                >
-                  {block.filePath && (
-                    <button
-                      type="button"
-                      className="mb-1.5 font-mono text-xs text-chat-link hover:underline"
-                      onClick={() => onOpenFile(block.filePath!)}
-                    >
-                      {block.filePath}
-                    </button>
-                  )}
-                  <ul className="space-y-1 text-xs">
-                    {block.steps.map((step, i) => (
-                      <li
-                        key={i}
-                        className={`flex items-start gap-2 ${
-                          step.status === "completed"
-                            ? "text-chat-foreground-faint line-through"
-                            : step.status === "in_progress"
-                              ? "font-medium text-chat-foreground-strong"
-                              : "text-chat-foreground"
-                        }`}
-                      >
-                        <span aria-label={step.status} className="shrink-0">
-                          {step.status === "completed"
-                            ? "✓"
-                            : step.status === "in_progress"
-                              ? "◐"
-                              : "○"}
-                        </span>
-                        <span>{step.text}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </NativeChatCardFrame>
-              );
-            }
-
-            if (block.kind === "handoff") {
-              return (
-                <NativeChatCardFrame
-                  heading={msg("Hand off")}
-                  title={msg("Handed off from {{v0}} to {{v1}}", {
-                    v0: block.from,
-                    v1: block.to,
-                  })}
-                >
-                  <MarkdownContent text={block.summary} />
-                </NativeChatCardFrame>
-              );
-            }
-
-            if (block.kind === "error") {
-              const notice = failureNotice({
-                agent,
-                code: block.code,
-                failureKind: block.failureKind,
-                message: block.text,
-                details: block.details,
-                model: thread?.model,
-              });
-              const resolved = Boolean(notice.setup && block.resolved);
-              const setup = notice.setup;
-              const offerContinue =
-                notice.canContinue &&
-                !readOnly &&
-                !running &&
-                block.latestTurn &&
-                Boolean(onContinue);
-              return (
-                <NativeChatNoticeRow
-                  tone="error"
-                  messageId={block.id}
-                  text={notice.text}
-                  detail={notice.detail}
-                  resolved={resolved}
-                  action={
-                    offerContinue ? (
-                      <ActionButton
-                        type="button"
-                        size="xs"
-                        onClick={onContinue}
-                      >
-                        <Play />
-                        {msg("Continue")}
-                      </ActionButton>
-                    ) : null
-                  }
-                  footer={
-                    setup && onSetup && !readOnly && !resolved ? (
-                      <ActionButton
-                        type="button"
-                        size="lg"
-                        className="h-auto min-h-10 max-w-full whitespace-normal"
-                        onClick={() => onSetup(setup)}
-                      >
-                        {setup === "sign-in" ? msg("Sign in") : msg("Install")}
-                      </ActionButton>
-                    ) : null
-                  }
-                />
-              );
-            }
-
-            const ts = formatMessageTimestamp(
-              block.createdAt,
-              now,
-              block.turn?.endedAt || block.turn?.startedAt,
-            );
-            const response = () =>
-              useThreadsStore.getState().itemsById[block.id]
-                ?.payload as MessagePayload;
-            const responseText = () => {
-              const payload = response();
-              const parts = [
-                ...(block.earlier ?? []),
-                messageText(block.prefix, teamReportText(payload?.text || "", teamWorker)),
-              ];
-              return parts
-                .filter(Boolean)
-                .map((part) => providerMarkdown(part).text)
-                .join("\n\n");
-            };
-            const hasText = !!block.earlier || !!response()?.text;
-            const isLatestResponse = block.latestTurn && block.historyAction;
+            const key = block.kind === "turn-status" ? block.foldId : rows[idx].key;
             return (
-              <div
-                key={idx}
-                data-native-chat-message-author="agent"
-                data-native-chat-message-id={block.id}
-                className="group relative max-w-full select-text text-sm leading-relaxed text-chat-foreground"
-              >
-                {block.attachments?.map((file, i) => {
-                  const image = responseImage(block.id, i, file);
-                  return image && <ChatThumbnail key={i} image={image} />;
-                })}
-                <StreamText id={block.id} prefix={block.prefix} worker={teamWorker} />
-                {(!block.turn || block.historyAction) &&
-                  !(running && block.latestTurn) && (
-                    <div
-                      className="native-chat-row-actions"
-                      data-latest={isLatestResponse || undefined}
-                    >
-                      {hasText && (
-                        <CopyButton timestamp={ts} text={responseText} />
-                      )}
-                      {hasText && !readOnly && onReply && (
-                        <ReplyButton
-                          onClick={() =>
-                            onReply({
-                              id: block.id,
-                              author: "agent",
-                              agentLabel: response()?.providerName,
-                              text: responseText(),
-                            })
-                          }
-                        />
-                      )}
-                      {!running &&
-                        historyActions &&
-                        block.historyAction &&
-                        block.turn && (
-                          <Hint label={msg("Fork from this response")}>
-                            <button
-                              type="button"
-                              aria-label={msg("Fork from this response")}
-                              onClick={() =>
-                                void onHistory(block.turn!.id, true)
-                              }
-                            >
-                              <GitFork />
-                            </button>
-                          </Hint>
-                        )}
-                      <Hint label={msg("Scroll this message to top")}>
-                        <button
-                          type="button"
-                          data-native-chat-scroll-to-top=""
-                          aria-label={msg("Scroll this message to top")}
-                          onClick={scrollToTop}
-                        >
-                          <ArrowUp />
-                        </button>
-                      </Hint>
-                      {ts && (
-                        <Hint label={block.durationLabel}>
-                          <span className="whitespace-nowrap text-xs tabular-nums">
-                            {ts}
-                          </span>
-                        </Hint>
-                      )}
-                    </div>
-                  )}
-              </div>
+              <MessageBlock
+                {...actions}
+                block={block}
+                text={rows[idx].text}
+                foldKey={key}
+                foldedOpen={!!key && !!folds[key]}
+                toggleFold={toggleFold}
+                items={block.kind === "turn" ? items : undefined}
+                active={block === activeTools}
+                startedAt={block === activeTools ? startedAt : undefined}
+                canReview={!!block.turn && beforeCommits.has(block.turn.id)}
+                thread={thread}
+                now={now}
+                agent={agent}
+                readOnly={readOnly}
+                running={running}
+                historyActions={historyActions}
+                setRewind={setRewind}
+                onEditPrompt={onEditPrompt}
+                onReply={onReply}
+                onOpenFile={onOpenFile}
+                onHistory={onHistory}
+                onContinue={onContinue}
+                onSetup={onSetup}
+              />
             );
           }}
         >
@@ -1535,3 +966,610 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
     </div>
   );
 });
+
+type MessageBlockProps = RowActions & Pick<
+  NativeChatMessageListProps,
+  "thread" | "running" | "historyActions" | "readOnly" | "onHistory" |
+  "onEditPrompt" | "onReply" | "onOpenFile" | "onContinue" | "onSetup"
+> & {
+  block: RenderEntry;
+  text: string;
+  foldKey?: string;
+  foldedOpen: boolean;
+  toggleFold: (key: string) => void;
+  items?: Item[];
+  active: boolean;
+  startedAt?: string;
+  canReview: boolean;
+  agent: string;
+  now: number;
+  setRewind: (prompt: { turn: string; text: string; attachments?: Attachment[] }) => void;
+};
+
+const MessageBlock = memo(function MessageBlock({
+  block, text, foldKey = "", foldedOpen, toggleFold, items, active, startedAt, canReview,
+  thread, now, agent, readOnly, running, historyActions, setRewind, onEditPrompt,
+  onReply, onOpenFile, onHistory, onContinue, onSetup, searching, expandedGroup, scrollToTop,
+}: MessageBlockProps) {
+  useLanguage();
+  const teamWorker = !!thread?.teamRole && thread.teamRole !== "coordinator";
+  if (block.kind === "subagent") {
+    return (
+      <NativeChatSubagentRow
+        threadId={thread?.id || ""}
+        itemId={block.id}
+      />
+    );
+  }
+
+  if (block.kind === "turn-status") {
+    const turn = block.turn;
+    const foldId = block.foldId;
+    return (
+      <NativeChatTurnStatus
+        workedSeconds={workedSeconds(turn.startedAt, turn.endedAt)}
+        verdict={turnVerdict(turn.status)}
+        expanded={
+          foldId
+            ? foldId === expandedGroup || foldedOpen
+            : false
+        }
+        onToggleExpanded={
+          foldId ? () => toggleFold(foldId) : undefined
+        }
+      />
+    );
+  }
+
+  if (block.kind === "status") {
+    if (block.statusKind === "retry") {
+      return (
+        <NativeChatNoticeRow
+          tone="warning"
+          messageId={block.id}
+          text={retryNoticeText(agent, block.detail)}
+        />
+      );
+    }
+    return (
+      <NativeChatDividerRow
+        label={
+          block.statusKind === "background"
+            ? block.text === "A background agent needs you"
+              ? msg("A background agent needs you")
+              : msg("Background work finished")
+            : block.detail
+              ? `${block.text} · ${block.detail}`
+              : block.text
+        }
+      />
+    );
+  }
+
+  if (
+    block.kind === "history" ||
+    ("preview" in block && block.preview)
+  ) {
+    return (
+      <div
+        data-native-chat-preview={block.id}
+        className="select-none text-sm text-chat-foreground-faint"
+      >
+        {text && (
+          <div className="line-clamp-3">{text}…</div>
+        )}
+        <span className="text-xs">{msg("Loading message…")}</span>
+      </div>
+    );
+  }
+
+  if (block.kind === "approval") {
+    const a = block.approval;
+    const autoRule = Boolean(a.autoDecision || a.rule);
+    const heading =
+      a.kind === "question"
+        ? a.decision === "cancelled" || a.decision === "deny"
+          ? msg("Question skipped")
+          : a.decision?.replace(/^answer:/, "") || msg("Answered")
+        : a.decision === "cancelled"
+          ? msg("Cancelled")
+          : a.decision === "deny"
+            ? msg("Declined")
+            : autoRule
+              ? msg("Auto-approved{{v0}}", {
+                  v0: a.rule?.pattern
+                    ? ` (${a.rule.pattern})`
+                    : " by rule",
+                })
+              : a.decision === "always"
+                ? msg("Always allowed")
+                : msg("Allowed");
+    return (
+      <NativeChatCardFrame
+        avatar={
+          autoRule ? (
+            <ShieldCheck className="size-3.5 text-status-success" />
+          ) : undefined
+        }
+        heading={heading}
+        title={a.summary}
+      >
+        <div className="flex flex-col gap-1 text-xs text-chat-foreground-faint">
+          {(a.command || a.paths?.length) && (
+            <span className="font-mono break-all">
+              {a.command || a.paths?.join(", ")}
+            </span>
+          )}
+          {a.feedback && (
+            <span className="text-chat-foreground">
+              {msg("Feedback: ")}
+              {a.feedback}
+            </span>
+          )}
+        </div>
+      </NativeChatCardFrame>
+    );
+  }
+
+  if (block.kind === "turn") {
+    if (!block.turn) return null;
+    const patches: Record<string, React.ReactNode> = {};
+    for (const it of items ?? []) {
+      if (
+        it.turnId !== block.turn.id ||
+        it.kind !== "file_change" ||
+        it.status !== "completed"
+      )
+        continue;
+      for (const change of ((it.payload || {}) as FileChangePayload)
+        .changes || []) {
+        if (change.path && change.diff)
+          patches[change.path] = (
+            <InlineDiffBlock diff={change.diff} />
+          );
+      }
+    }
+    return (
+      <NativeChatTurnRow
+        thread={thread}
+        turn={block.turn}
+        after={block.after}
+        patches={patches}
+      />
+    );
+  }
+
+  if (block.kind === "user") {
+    const mail = parseAgentMail(block.text);
+    if (mail) {
+      return (
+        <NativeChatAgentMailRow
+          mail={mail}
+          itemId={block.id}
+          forceOpen={searching}
+        />
+      );
+    }
+    const ctxSplit = block.text.split(
+      "\n\n--- Current review context ---\n",
+    );
+    const mainText = ctxSplit[0];
+    const ctxMatch = ctxSplit[1]?.match(/^File:\s*(.+)$/m);
+    const { body, reply } = parseReply(mainText);
+    const ts = formatMessageTimestamp(
+      block.createdAt,
+      now,
+      block.turn?.startedAt,
+    );
+    return (
+      <div
+        data-native-chat-message-author="user"
+        data-native-chat-message-id={block.id}
+        className="group relative flex flex-col items-end gap-0.5"
+      >
+        <NativeChatUserBubble className="select-text">
+          {(ctxSplit.length > 1 ||
+            Boolean(block.attachments?.length)) && (
+            <div className="mb-1.5 flex flex-wrap gap-1.5">
+              {ctxSplit.length > 1 && (
+                <span className="attach-chip">
+                  <Icon name="diff" size={12} />
+                  {ctxMatch ? ctxMatch[1] : msg("Review context")}
+                </span>
+              )}
+              {block.attachments?.map((a, i) => {
+                const image = attachmentImage(block.id, i, a);
+                return image ? (
+                  <ChatThumbnail key={i} image={image} attachment />
+                ) : (
+                  <span className="attach-chip" key={i}>
+                    {a.mimeType?.startsWith("video/") ? (
+                      <FileVideo className="size-3" />
+                    ) : a.mimeType?.startsWith("image/") ? (
+                      <FileImage className="size-3" />
+                    ) : (
+                      <Icon
+                        name={
+                          a.kind === "diff"
+                            ? "diff"
+                            : a.kind === "review_comments"
+                              ? "message"
+                              : "file"
+                        }
+                        size={12}
+                      />
+                    )}
+                    {isAbsoluteFilePath(a.path)
+                      ? a.label || a.path
+                      : a.path || a.label || a.kind}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+          {reply && (
+            <details
+              className="group/quote mb-1.5 min-w-0 text-xs text-chat-foreground-faint"
+              open={searching || undefined}
+              data-native-chat-quoted-reply=""
+            >
+              <summary className="flex cursor-pointer items-center gap-1">
+                <Reply className="size-3 shrink-0" />
+                <span className="shrink-0" data-chat-find-skip="">
+                  {reply.author === "user"
+                    ? msg("Replied to your message")
+                    : msg("Replied to {{v0}}", {
+                        v0: reply.agentLabel,
+                      })}
+                </span>
+                <span aria-hidden className="group-open/quote:hidden">
+                  ·
+                </span>
+                <span
+                  className="min-w-0 truncate group-open/quote:hidden"
+                  data-chat-find-skip=""
+                >
+                  {reply.text.split("\n").find((line) => line.trim())}
+                </span>
+              </summary>
+              <div className="mt-1 whitespace-pre-wrap">
+                {reply.text}
+              </div>
+            </details>
+          )}
+          <NativeChatUserMessageBody
+            text={body}
+            open={foldedOpen}
+            searching={searching}
+            onToggle={() => toggleFold(foldKey)}
+            onRefold={scrollToTop}
+          />
+        </NativeChatUserBubble>
+        <div className="native-chat-row-actions">
+          {!readOnly && (
+            <Hint label={msg("Edit & resend")}>
+              <button
+                type="button"
+                aria-label={msg("Edit & resend")}
+                onClick={() =>
+                  onEditPrompt(mainText, block.attachments)
+                }
+              >
+                <Pencil />
+              </button>
+            </Hint>
+          )}
+          {mainText && <CopyButton text={mainText} />}
+          {!readOnly && onReply && body.trim() && (
+            <ReplyButton
+              onClick={() =>
+                onReply({ id: block.id, author: "user", text: body })
+              }
+            />
+          )}
+          {ts && (
+            <span
+              tabIndex={0}
+              className="whitespace-nowrap text-xs tabular-nums"
+            >
+              {ts}
+            </span>
+          )}
+          {!running &&
+            historyActions &&
+            block.historyAction &&
+            block.turn && (
+              <Hint label={msg("Rewind to here")}>
+                <button
+                  type="button"
+                  aria-label={msg("Rewind to here")}
+                  onClick={() =>
+                    setRewind({
+                      turn: block.turn!.id,
+                      text: mainText,
+                      attachments: block.attachments,
+                    })
+                  }
+                >
+                  <History />
+                </button>
+              </Hint>
+            )}
+        </div>
+      </div>
+    );
+  }
+
+  if (block.kind === "thinking") {
+    return (
+      <NativeChatReasoningRow
+        id={block.id}
+        durationMs={block.durationMs}
+        streaming={block.streaming}
+        open={searching || foldedOpen}
+        onToggle={() => toggleFold(foldKey)}
+      />
+    );
+  }
+
+  if (block.kind === "tools") {
+    const open = searching || foldedOpen;
+    const reviewTurn =
+      thread?.workspaceId &&
+      block.after?.commit &&
+      block.turn &&
+      canReview
+        ? block.turn
+        : undefined;
+    return (
+      <NativeChatToolRun
+        items={block.items}
+        active={active}
+        startedAt={startedAt}
+        asides={block.asides}
+        open={open}
+        forceLineOpen={searching}
+        openLabel={reviewTurn ? msg("Open diff") : msg("Open file")}
+        onToggle={() => toggleFold(foldKey)}
+        onOpenPath={(item) => {
+          if (!item.path) return;
+          if (
+            item.category === "fileChange" &&
+            reviewTurn &&
+            thread
+          ) {
+            openTurnChanges(thread, reviewTurn.id, item.path);
+          } else {
+            onOpenFile(item.path);
+          }
+        }}
+        renderDiff={(diff) => <InlineDiffBlock diff={diff} />}
+      />
+    );
+  }
+
+  if (block.kind === "plan") {
+    if (block.error) {
+      return (
+        <NativeChatNoticeRow
+          tone="error"
+          messageId={block.id}
+          text={block.error}
+        />
+      );
+    }
+    const doneCount = block.steps.filter(
+      (s) => s.status === "completed",
+    ).length;
+    return (
+      <NativeChatCardFrame
+        heading={
+          block.steps.length
+            ? msg("Tasks {{v0}}/{{v1}}", {
+                v0: doneCount,
+                v1: block.steps.length,
+              })
+            : msg("Plan")
+        }
+        title={
+          block.title !== "Plan" && block.title !== "Tasks"
+            ? block.title
+            : undefined
+        }
+      >
+        {block.filePath && (
+          <button
+            type="button"
+            className="mb-1.5 font-mono text-xs text-chat-link hover:underline"
+            onClick={() => onOpenFile(block.filePath!)}
+          >
+            {block.filePath}
+          </button>
+        )}
+        <ul className="space-y-1 text-xs">
+          {block.steps.map((step, i) => (
+            <li
+              key={i}
+              className={`flex items-start gap-2 ${
+                step.status === "completed"
+                  ? "text-chat-foreground-faint line-through"
+                  : step.status === "in_progress"
+                    ? "font-medium text-chat-foreground-strong"
+                    : "text-chat-foreground"
+              }`}
+            >
+              <span aria-label={step.status} className="shrink-0">
+                {step.status === "completed"
+                  ? "✓"
+                  : step.status === "in_progress"
+                    ? "◐"
+                    : "○"}
+              </span>
+              <span>{step.text}</span>
+            </li>
+          ))}
+        </ul>
+      </NativeChatCardFrame>
+    );
+  }
+
+  if (block.kind === "handoff") {
+    return (
+      <NativeChatCardFrame
+        heading={msg("Hand off")}
+        title={msg("Handed off from {{v0}} to {{v1}}", {
+          v0: block.from,
+          v1: block.to,
+        })}
+      >
+        <MarkdownContent text={block.summary} />
+      </NativeChatCardFrame>
+    );
+  }
+
+  if (block.kind === "error") {
+    const notice = failureNotice({
+      agent,
+      code: block.code,
+      failureKind: block.failureKind,
+      message: block.text,
+      details: block.details,
+      model: thread?.model,
+    });
+    const resolved = Boolean(notice.setup && block.resolved);
+    const setup = notice.setup;
+    const offerContinue =
+      notice.canContinue &&
+      !readOnly &&
+      !running &&
+      block.latestTurn &&
+      Boolean(onContinue);
+    return (
+      <NativeChatNoticeRow
+        tone="error"
+        messageId={block.id}
+        text={notice.text}
+        detail={notice.detail}
+        resolved={resolved}
+        action={
+          offerContinue ? (
+            <ActionButton
+              type="button"
+              size="xs"
+              onClick={onContinue}
+            >
+              <Play />
+              {msg("Continue")}
+            </ActionButton>
+          ) : null
+        }
+        footer={
+          setup && onSetup && !readOnly && !resolved ? (
+            <ActionButton
+              type="button"
+              size="lg"
+              className="h-auto min-h-10 max-w-full whitespace-normal"
+              onClick={() => onSetup(setup)}
+            >
+              {setup === "sign-in" ? msg("Sign in") : msg("Install")}
+            </ActionButton>
+          ) : null
+        }
+      />
+    );
+  }
+
+  const ts = formatMessageTimestamp(
+    block.createdAt,
+    now,
+    block.turn?.endedAt || block.turn?.startedAt,
+  );
+  const response = () =>
+    useThreadsStore.getState().itemsById[block.id]
+      ?.payload as MessagePayload;
+  const responseText = () => {
+    const payload = response();
+    const parts = [
+      ...(block.earlier ?? []),
+      messageText(block.prefix, teamReportText(payload?.text || "", teamWorker)),
+    ];
+    return parts
+      .filter(Boolean)
+      .map((part) => providerMarkdown(part).text)
+      .join("\n\n");
+  };
+  const hasText = !!block.earlier || !!response()?.text;
+  const isLatestResponse = block.latestTurn && block.historyAction;
+  return (
+    <div
+      data-native-chat-message-author="agent"
+      data-native-chat-message-id={block.id}
+      className="group relative max-w-full select-text text-sm leading-relaxed text-chat-foreground"
+    >
+      {block.attachments?.map((file, i) => {
+        const image = responseImage(block.id, i, file);
+        return image && <ChatThumbnail key={i} image={image} />;
+      })}
+      <StreamText id={block.id} prefix={block.prefix} worker={teamWorker} />
+      {(!block.turn || block.historyAction) &&
+        !(running && block.latestTurn) && (
+          <div
+            className="native-chat-row-actions"
+            data-latest={isLatestResponse || undefined}
+          >
+            {hasText && (
+              <CopyButton timestamp={ts} text={responseText} />
+            )}
+            {hasText && !readOnly && onReply && (
+              <ReplyButton
+                onClick={() =>
+                  onReply({
+                    id: block.id,
+                    author: "agent",
+                    agentLabel: response()?.providerName,
+                    text: responseText(),
+                  })
+                }
+              />
+            )}
+            {!running &&
+              historyActions &&
+              block.historyAction &&
+              block.turn && (
+                <Hint label={msg("Fork from this response")}>
+                  <button
+                    type="button"
+                    aria-label={msg("Fork from this response")}
+                    onClick={() =>
+                      void onHistory(block.turn!.id, true)
+                    }
+                  >
+                    <GitFork />
+                  </button>
+                </Hint>
+              )}
+            <Hint label={msg("Scroll this message to top")}>
+              <button
+                type="button"
+                data-native-chat-scroll-to-top=""
+                aria-label={msg("Scroll this message to top")}
+                onClick={scrollToTop}
+              >
+                <ArrowUp />
+              </button>
+            </Hint>
+            {ts && (
+              <Hint label={block.durationLabel}>
+                <span className="whitespace-nowrap text-xs tabular-nums">
+                  {ts}
+                </span>
+              </Hint>
+            )}
+          </div>
+        )}
+    </div>
+  );
+}, (prev, next) =>
+  shallow({ ...prev, block: next.block }, next) &&
+  replaceEqualDeep(prev.block, next.block) === prev.block,
+);

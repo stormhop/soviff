@@ -462,6 +462,12 @@
   @apply rounded-xl border border-border bg-worktree-sidebar px-4 py-3.5;
   margin-bottom: 20px;
 }
+.settings-editor-preview {
+  letter-spacing: 0;
+  color: var(--foreground);
+  background: var(--editor-surface);
+  font-feature-settings: "liga" off, "calt" off;
+}
 #status-bar .settings-sample { margin: 10px 0; }
 .theme-choices {
   @apply grid grid-cols-3 gap-3 mb-4;

@@ -30,10 +30,12 @@
   container: native-chat-scroll / inline-size;
 }
 
-@container native-chat-scroll (width >= 512px) {
-  .native-chat-transcript-inset {
-    padding-inline: calc(var(--spacing) * 9);
-  }
+.native-chat-transcript-inset {
+  padding-inline: clamp(
+    calc(var(--spacing) * 4),
+    calc(var(--spacing) * 6.5 + (100cqi - 512px) / 4),
+    calc(var(--spacing) * 9)
+  );
 }
 
 [data-native-chat-user-message] {
@@ -58,6 +60,38 @@
 
 .native-chat-markdown li + li {
   margin-top: calc(var(--spacing) * 0.75);
+}
+
+[data-native-chat-user-message] .native-chat-fold-toggle {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  height: auto;
+  min-height: calc(var(--spacing) * 6);
+}
+.native-chat-fold-toggle :is(.fold-compact, .fold-icon) {
+  display: none;
+}
+@container native-chat-scroll (width < 380px) {
+  .native-chat-fold-toggle .fold-label {
+    display: none;
+  }
+  .native-chat-fold-toggle .fold-compact {
+    display: inline;
+  }
+}
+@container native-chat-scroll (width < 260px) {
+  .native-chat-appearance [data-native-chat-user-message] {
+    max-width: 100%;
+  }
+}
+@container native-chat-scroll (width < 160px) {
+  .native-chat-fold-toggle .fold-compact {
+    display: none;
+  }
+  .native-chat-fold-toggle .fold-icon {
+    display: block;
+  }
 }
 
 [data-native-chat-user-message-folded] {
@@ -261,12 +295,21 @@
 [data-native-chat-message-author="user"] > .native-chat-row-actions {
   margin-top: calc(var(--spacing) * 0.5);
   height: calc(var(--spacing) * 6);
+  justify-content: flex-end;
 }
 
 [data-native-chat-message-author="agent"] > .native-chat-row-actions {
   margin-top: calc(var(--spacing) * 2);
   margin-left: calc(var(--spacing) * -1.25);
   height: calc(var(--spacing) * 5);
+}
+
+@container native-chat-scroll (width < 240px) {
+  [data-native-chat-message-author] > .native-chat-row-actions {
+    flex-wrap: wrap;
+    height: auto;
+    gap: 2px;
+  }
 }
 
 .native-chat-row-actions button {

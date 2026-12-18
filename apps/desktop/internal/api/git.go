@@ -376,19 +376,19 @@ func snapshotForComparison(q Query, root, branch, head string, branches, args []
 }
 
 func comparisonFiles(root string, args []string, mode string) ([]File, error) {
+	return comparisonFilesWithContext(context.Background(), root, args, mode)
+}
+
+func comparisonFilesWithContext(ctx context.Context, root string, args []string, mode string) ([]File, error) {
 	var untracked []string
 	if mode == "" || mode == "working" || mode == "unstaged" || mode == "task" {
-		out, err := git(root, "ls-files", "--others", "--exclude-standard", "-z")
+		out, err := gitWithContext(ctx, 15*time.Second, root, "ls-files", "--others", "--exclude-standard", "-z")
 		if err != nil {
 			return nil, err
 		}
 		untracked = strings.Split(out, "\x00")
 	}
-	return readComparisonFiles(root, args, untracked)
-}
-
-func readComparisonFiles(root string, args, untracked []string) ([]File, error) {
-	return comparisonFilesContext(context.Background(), root, args, untracked, nil)
+	return comparisonFilesContext(ctx, root, args, untracked, nil)
 }
 
 func comparisonFilesContext(ctx context.Context, root string, args, untracked []string, counts map[string]File) ([]File, error) {
@@ -441,6 +441,7 @@ func comparisonFilesContext(ctx context.Context, root string, args, untracked []
 			}
 		}
 	}
+	var missing []int
 	for _, path := range untracked {
 		if _, ok := indices[path]; path == "" || ok {
 			continue
@@ -451,12 +452,20 @@ func comparisonFilesContext(ctx context.Context, root string, args, untracked []
 		f, ok := counts[path]
 		if !ok {
 			f = File{Path: path, Status: "?"}
-			f.Added, f.Binary = countUntrackedLines(filepath.Join(root, path))
-			if counts != nil {
-				counts[path] = f
-			}
+			missing = append(missing, len(files))
 		}
 		files = append(files, f)
+	}
+	if err := scanReviewFiles(ctx, len(missing), func(i int) {
+		f := &files[missing[i]]
+		f.Added, f.Binary = countUntrackedLines(filepath.Join(root, f.Path))
+	}); err != nil {
+		return nil, err
+	}
+	if counts != nil {
+		for _, i := range missing {
+			counts[files[i].Path] = files[i]
+		}
 	}
 	return files, nil
 }
@@ -646,14 +655,60 @@ func diffForComparison(q Query, file File, args []string) (Diff, string, error) 
 }
 func diffForComparisonContext(ctx context.Context, q Query, file File, args []string) (Diff, string, error) {
 	diff, patch, err := filePatchContext(ctx, q, file, args)
-	if err == nil && !diff.Binary && len(diff.Lines) > 0 && editableComparison(q.Mode) && file.Status != "U" && utf8.ValidString(patch) {
+	if err == nil {
+		setDiffEditable(q, file, &diff, patch)
+	}
+	return diff, patch, err
+}
+
+func setDiffEditable(q Query, file File, diff *Diff, patch string) {
+	if !diff.Binary && len(diff.Lines) > 0 && editableComparison(q.Mode) && file.Status != "U" && utf8.ValidString(patch) {
 		path, pathErr := agentPath(q.Repo, q.Path)
 		if pathErr == nil {
 			info, statErr := os.Lstat(path)
 			diff.CanEdit = statErr == nil && editableFile(info)
 		}
 	}
-	return diff, patch, err
+}
+
+func patchCommand() []string {
+	return []string{"-c", "diff.noprefix=false", "-c", "diff.mnemonicprefix=false", "-c", "color.ui=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", "--unified=5"}
+}
+
+func modifiedFileDiff(ctx context.Context, q Query) (Diff, bool) {
+	if workspaceRelativePath(q.Path, false) != nil || ctx.Err() != nil {
+		return Diff{}, false
+	}
+	args := append(patchCommand(), "--raw", "-z")
+	switch q.Mode {
+	case "working", "":
+		args = append(args, "HEAD")
+	case "staged":
+		args = append(args, "--cached")
+	case "unstaged":
+	default:
+		return Diff{}, false
+	}
+	root, err := RootWithContext(ctx, q.Repo)
+	if err != nil || !sameDirectory(resolveRealPath(q.Repo), resolveRealPath(root)) {
+		return Diff{}, false
+	}
+	q.Repo = root
+	out, err := gitWithContext(ctx, 15*time.Second, root, append(args, "--", q.Path)...)
+	if err != nil {
+		return Diff{}, false
+	}
+	header, rest, ok := strings.Cut(out, "\x00")
+	if !ok || !strings.HasPrefix(header, ":100") || !strings.HasSuffix(header, " M") {
+		return Diff{}, false
+	}
+	patch, ok := strings.CutPrefix(rest, q.Path+"\x00\x00")
+	if !ok || !strings.HasPrefix(patch, "diff --git ") {
+		return Diff{}, false
+	}
+	diff := Parse(patch)
+	setDiffEditable(q, File{Path: q.Path, Status: "M"}, &diff, patch)
+	return diff, true
 }
 
 func filePatch(q Query, file File, args []string) (Diff, string, error) {
@@ -686,7 +741,7 @@ func filePatchContext(ctx context.Context, q Query, file File, args []string) (D
 		raw := patch.String()
 		return Parse(raw), raw, nil
 	}
-	args = append(append([]string{"-c", "diff.noprefix=false", "-c", "diff.mnemonicprefix=false", "-c", "color.ui=false", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--find-renames", "--unified=5"}, args...), "--", q.Path)
+	args = append(append(patchCommand(), args...), "--", q.Path)
 	if file.PreviousPath != "" {
 		args = append(args, file.PreviousPath)
 	}

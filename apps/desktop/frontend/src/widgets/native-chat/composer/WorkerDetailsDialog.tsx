@@ -42,7 +42,7 @@ export function WorkerDetailsDialog({
     [
       "Role",
       worker.role &&
-        msg(worker.role === "review" ? "Reviewer" : "Implementation"),
+        msg(worker.role === "research" ? "Researcher" : worker.role === "review" ? "Reviewer" : "Implementation"),
     ],
     [
       "Assigned model",

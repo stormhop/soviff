@@ -10,6 +10,7 @@ import {
   writableTabFile,
 } from "./buffers";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
+import { detectMonacoLanguage, setModelFilePath } from "./monaco-syntax";
 export type DiskFile = {
   imageType?: string;
   mimeType?: string;
@@ -52,9 +53,10 @@ export class FileDocument {
     this.key = bufferKey(workspaceId, path);
     this.model = monaco.editor.createModel(
       "",
-      undefined,
+      detectMonacoLanguage(path, monaco.languages.getLanguages()),
       monaco.Uri.from({ scheme: "file", path: "/" + workspaceId + "/" + path }),
     );
+    setModelFilePath(this.model, path);
     this.model.onDidChangeContent(() => {
       if (this.applying) return;
       this.dirty = this.model.getAlternativeVersionId() !== this.savedVersion;
@@ -119,6 +121,7 @@ export class FileDocument {
     if (!file.binary) this.model.setValue(file.content);
     if (file.size > 5 * 1024 * 1024 || this.model.getLineCount() > 50000)
       monaco.editor.setModelLanguage(this.model, "plaintext");
+    else if (!file.binary) this.model.detectIndentation(true, 2);
     this.applying = false;
     this.savedVersion = this.model.getAlternativeVersionId();
     this.dirty = false;

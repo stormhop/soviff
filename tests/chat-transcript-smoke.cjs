@@ -253,6 +253,209 @@ async function smoke() {
     await feed.getByRole("button", { name: "Wrap code", exact: true }).click();
     await feed.getByRole("button", { name: "Unwrap code" }).waitFor();
     assert.ok(await code.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    const resizeTurn = (i) => [
+      user("Review item " + i),
+      agent("The first set of checks is complete. ".repeat(6)),
+      command("Details"),
+      agent("The next stage must verify that the export, keyboard shortcuts and integration tests work for all providers. ".repeat(3)),
+      command("Details"),
+      agent("Some text at the end of the chat. ".repeat(28) + "End of item " + i),
+    ];
+    await page.setViewportSize({ width: 1530, height: 680 });
+    await open("ShortFeed", Array.from({ length: 3 }, (_, i) => resizeTurn(i)));
+    await page.getByRole("tab", { name: "ShortFeed" }).dblclick();
+    await open("LongFeed", Array.from({ length: 60 }, (_, i) => resizeTurn(i)));
+    await page.getByRole("tab", { name: "LongFeed" }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
+    const divider = page.getByRole("separator", { name: "Resize split" });
+    await divider.waitFor();
+    await page.waitForFunction(() => {
+      const feeds = [...document.querySelectorAll("[data-native-chat-scroll]")].filter(el => el.clientHeight);
+      return feeds.length === 2 && feeds.every(el =>
+        el.innerText.includes("End of item") && el.scrollHeight - el.clientHeight - el.scrollTop <= 1,
+      );
+    });
+    const trace = await feed.evaluateAll(els => {
+      const samples = els.map(el => {
+        const widths = new Set();
+        let bottomDrift = 0, rowGap = 0, widthReversal = 0, previous;
+        const observer = new ResizeObserver(() => {
+          const rows = [...el.querySelectorAll("[data-index]")];
+          const last = rows.at(-1);
+          if (!last) return;
+          const inset = parseFloat(getComputedStyle(el.firstElementChild).paddingBottom);
+          const bottom = el.getBoundingClientRect().bottom - inset;
+          bottomDrift = Math.max(bottomDrift, Math.abs(bottom - last.getBoundingClientRect().bottom));
+          for (let i = 1; i < rows.length; i++) {
+            if (Number(rows[i].dataset.index) !== Number(rows[i - 1].dataset.index) + 1) continue;
+            const gap = rows[i].getBoundingClientRect().top - rows[i - 1].getBoundingClientRect().bottom;
+            rowGap = Math.max(rowGap, Math.abs(gap));
+          }
+          if (previous && previous.width !== el.clientWidth) {
+            const direction = Math.sign(el.clientWidth - previous.width);
+            widthReversal = Math.max(widthReversal, direction * (previous.column - last.clientWidth));
+          }
+          previous = { width: el.clientWidth, column: last.clientWidth };
+          widths.add(el.clientWidth);
+        });
+        observer.observe(el);
+        observer.observe(el.querySelector("[data-native-chat-transcript-column]"));
+        return () => {
+          observer.disconnect();
+          return { widths: widths.size, bottomDrift, rowGap, widthReversal };
+        };
+      });
+      window.finishResizeTrace = () => samples.map(read => read());
+      return els.length;
+    });
+    assert.equal(trace, 2);
+    const grip = await divider.boundingBox();
+    const x = grip.x + grip.width / 2, y = grip.y + 120;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    let previousDelta = 0;
+    for (const delta of [80, -80, 50, 0]) {
+      for (let step = 1; step <= 20; step++) {
+        await page.mouse.move(x + previousDelta + (delta - previousDelta) * step / 20, y);
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+      }
+      previousDelta = delta;
+    }
+    await page.mouse.up();
+    const stats = await page.evaluate(() => window.finishResizeTrace());
+    for (const sample of stats) {
+      assert.ok(sample.widths > 25 && sample.bottomDrift <= 2 && sample.rowGap <= 1 && sample.widthReversal <= 1, JSON.stringify(stats));
+    }
+    await page.evaluate(() => {
+      window.getSelection()?.removeAllRanges();
+      window.dragSelectionStarts = 0;
+      document.addEventListener("selectstart", () => window.dragSelectionStarts++, { once: true });
+    });
+    const handle = await divider.boundingBox();
+    const dragX = handle.x + 4, dragY = handle.y + handle.height * 0.45;
+    const savedRatios = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/workspace/layout/set")) {
+        savedRatios.push(request.postDataJSON().layout.root.ratio);
+      }
+    });
+    const paneWidth = () => feed.first().evaluate(el => el.clientWidth);
+    const startWidth = await paneWidth();
+    await page.mouse.move(dragX, dragY);
+    await page.mouse.down();
+    await page.evaluate(() => {
+      const set = Storage.prototype.setItem;
+      window.focusWrites = 0;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === "soviff.focusedTabId" || key === "soviff.focusedWorkspaceId") window.focusWrites++;
+        return set.call(this, key, value);
+      };
+      window.restoreStorage = () => { Storage.prototype.setItem = set; };
+    });
+    for (const delta of [40, 75, 135, 166]) {
+      await page.mouse.move(dragX + delta, dragY);
+      assert.equal(await page.evaluate(() => window.getSelection()?.toString()), "");
+    }
+    await page.waitForTimeout(650);
+    assert.ok(Math.abs((await paneWidth()) - startWidth - 166) <= 1);
+    assert.equal(await page.evaluate(() => {
+      window.restoreStorage();
+      return window.focusWrites;
+    }), 0);
+    assert.deepEqual(savedRatios, []);
+    const stored = page.waitForResponse("**/api/workspace/layout/set");
+    await page.mouse.up();
+    assert.equal((await stored).status(), 200);
+    const ratio = Number(await divider.getAttribute("aria-valuenow"));
+    assert.ok(ratio > 60);
+    assert.equal(savedRatios.length, 1);
+    assert.equal(Math.round(savedRatios[0] * 100), ratio);
+    for (const action of ["Escape", "blur"]) {
+      const current = await divider.boundingBox();
+      await page.mouse.move(current.x + 3, dragY);
+      await page.mouse.down();
+      await page.mouse.move(current.x - 100, dragY, { steps: 5 });
+      await page.waitForFunction(value => document.querySelector(".workspace-divider").getAttribute("aria-valuenow") !== value, String(ratio));
+      if (action === "Escape") await page.keyboard.press("Escape");
+      else await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+      await page.mouse.up();
+      assert.equal(Number(await divider.getAttribute("aria-valuenow")), ratio);
+      assert.equal(await divider.getAttribute("data-resizing"), null);
+      assert.ok(Math.abs((await paneWidth()) - startWidth - 166) <= 1);
+    }
+    assert.equal(await page.evaluate(() => window.dragSelectionStarts), 0);
+    assert.equal(await page.evaluate(() => window.getSelection()?.toString()), "");
+    const text = feed.first().locator('[data-native-chat-message-author="agent"] p').last();
+    const box = await text.boundingBox();
+    const lineY = box.y + box.height - 10;
+    await page.mouse.move(box.x + 2, lineY);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 96, lineY, { steps: 8 });
+    await page.mouse.up();
+    assert.ok(await page.evaluate(() => window.getSelection()?.toString().trim().length > 0));
+    console.log("Split chat resize", stats);
+
+    const steps = [];
+    for (let i = 0; i < 10; i++) {
+      steps.push(
+        { op: "text_delta", text: "Live update " + i + ". " + "Checking the next set of changes. ".repeat(6) },
+        { op: "sleep", ms: 120 },
+        { op: "command", command: "echo step " + i, output: "done" },
+        { op: "sleep", ms: 150 },
+      );
+    }
+    steps.push({ op: "text_delta", text: "SPLIT_STREAM_DONE" });
+    await fs.writeFile(scenario, steps.map(step => JSON.stringify(step)).join("\n") + "\n");
+    const live = feed.last();
+    const liveElement = await live.elementHandle();
+    const update = index => page.waitForFunction(
+      ({ el, index }) => el.textContent.includes("Live update " + index + "."),
+      { el: liveElement, index },
+    );
+    await composer.last().fill("Check this split");
+    await composer.last().press("Enter");
+    await update(0);
+    await composer.first().click();
+    await live.evaluate(el => {
+      const jump = el.parentElement.querySelector("[data-native-chat-jump-latest]");
+      const heights = new Set();
+      let frame, missed = 0, consecutive = 0, arrow = false;
+      function sample() {
+        heights.add(el.scrollHeight);
+        const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
+        consecutive = gap > 16 ? consecutive + 1 : 0;
+        missed = Math.max(missed, consecutive);
+        arrow ||= jump.dataset.shown === "true";
+        frame = requestAnimationFrame(sample);
+      }
+      window.stopFollowTrace = () => {
+        cancelAnimationFrame(frame);
+        return { heights: heights.size, missed, arrow };
+      };
+      sample();
+      el.scrollTop -= 48;
+    });
+    await update(5);
+    const followStats = await page.evaluate(() => window.stopFollowTrace());
+    assert.ok(followStats.heights >= 3 && followStats.missed <= 1 && !followStats.arrow, JSON.stringify(followStats));
+    assert.ok(await composer.first().evaluate(el => el.contains(document.activeElement)));
+    const region = await live.boundingBox();
+    await page.mouse.move(region.x + region.width / 2, region.y + region.height / 2);
+    await page.mouse.wheel(0, -320);
+    const jump = page.locator('[data-native-chat-jump-latest][data-shown="true"]').last();
+    await jump.waitFor();
+    const readingTop = await live.evaluate(el => el.scrollTop);
+    await update(8);
+    const reading = await live.evaluate(el => ({
+      top: el.scrollTop,
+      gap: el.scrollHeight - el.clientHeight - el.scrollTop,
+    }));
+    assert.ok(reading.gap > 150 && Math.abs(reading.top - readingTop) <= 2, JSON.stringify({ readingTop, reading }));
+    await jump.click();
+    await jump.waitFor({ state: "hidden" });
+    await live.getByText("SPLIT_STREAM_DONE", { exact: false }).first().waitFor();
+    assert.ok(await live.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop <= 16));
+    console.log("Split chat follow", followStats);
     assert.deepEqual(errors, []);
     console.log("PASS: transcript positions, long replies, nested search, history retry, full draft, responsive layout, folding and code wrapping.");
   } finally {

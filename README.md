@@ -26,7 +26,8 @@ model and reasoning effort. Select a team on Home or in an empty project chat, t
 The chat keeps its original team when you change the template.
 
 The workers panel shows assigned tasks, current actions, pending approvals, reports and review verdicts.
-Open the review status to inspect findings. The coordinator receives all accepted results together for a single summary.
+In a shared workspace, one writer keeps its context across assignments. Choose **After each task** or **At the end** for review timing.
+Open **Run statistics** to inspect queue time, concurrency and token counts. The coordinator receives the results together for a single summary.
 Use **Read-only research** to let Codex workers inspect one folder in parallel. Use **Separate worktrees** to edit independent branches in parallel. Review each branch before combining your work.
 
 For a one-off crew, start a regular chat with `/soviff-orchestration`.

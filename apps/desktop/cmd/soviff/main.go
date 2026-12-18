@@ -14,9 +14,14 @@ import (
 
 func run(args []string) orchestration.Receipt {
 	var words []string
+	help := len(args) == 0
 	flags := orchestration.Flags{}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
+		if arg == "help" || arg == "-h" || arg == "--help" {
+			help = true
+			continue
+		}
 		if !strings.HasPrefix(arg, "--") {
 			words = append(words, arg)
 			continue
@@ -33,14 +38,6 @@ func run(args []string) orchestration.Receipt {
 				value = args[i]
 			}
 		}
-		if key == "body-file" || key == "spec-file" {
-			b, err := os.ReadFile(value)
-			if err != nil {
-				return orchestration.Failed(err)
-			}
-			key = strings.TrimSuffix(key, "-file")
-			value = string(b)
-		}
 		if _, exists := flags[key]; exists {
 			return orchestration.Failed(orchestration.Fail("invalid_argument", "Duplicate --"+key))
 		}
@@ -49,6 +46,26 @@ func run(args []string) orchestration.Receipt {
 	method := strings.Join(words, ".")
 	if method == "skills.get.soviff-orchestration" {
 		method = "skills.get.orchestration"
+	}
+	if help {
+		usage, err := orchestration.Help(method)
+		if err != nil {
+			return orchestration.Failed(err)
+		}
+		return orchestration.Receipt{OK: true, Result: usage}
+	}
+	for _, key := range []string{"body", "spec"} {
+		if file, ok := flags[key+"-file"]; ok {
+			if _, duplicate := flags[key]; duplicate {
+				return orchestration.Failed(orchestration.Fail("invalid_argument", "Duplicate --"+key))
+			}
+			b, err := os.ReadFile(file)
+			if err != nil {
+				return orchestration.Failed(err)
+			}
+			delete(flags, key+"-file")
+			flags[key] = string(b)
+		}
 	}
 	if err := orchestration.Validate(method, flags); err != nil {
 		return orchestration.Failed(err)

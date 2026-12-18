@@ -106,11 +106,10 @@ export function useNativeChatMessageRail({
     }, NATIVE_CHAT_RAIL_IDLE_MS);
   }, [readActiveId]);
 
+  const visible = wideEnough && items.length > 0;
   useEffect(() => {
     const element = scrollRef.current;
-    if (!element) {
-      return;
-    }
+    if (!element || !visible) return;
     scheduleRead();
     element.addEventListener("scroll", scheduleRead, { passive: true });
     return () => {
@@ -120,34 +119,39 @@ export function useNativeChatMessageRail({
         idleTimerRef.current = null;
       }
     };
-  }, [scheduleRead, scrollRef]);
+  }, [scheduleRead, scrollRef, visible]);
 
   useEffect(() => {
-    if (clickedRef.current?.offset !== null) {
+    if (visible && clickedRef.current?.offset !== null) {
       readActiveId();
     }
-  }, [items, readActiveId]);
+  }, [visible, items, readActiveId]);
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
     if (!element) {
       return;
     }
-    const measure = (): void => {
-      setWideEnough(element.clientWidth >= NATIVE_CHAT_RAIL_MIN_WIDTH_PX);
-      setMaxTicks(nativeChatRailTickCapacity(element.clientHeight));
+    let wide: boolean | undefined;
+    let capacity: number | undefined;
+    const measure = (sync: boolean) => {
+      const nextWide = element.clientWidth >= NATIVE_CHAT_RAIL_MIN_WIDTH_PX;
+      const nextCapacity = nativeChatRailTickCapacity(element.clientHeight);
+      if (wide === nextWide && (!nextWide || capacity === nextCapacity)) return;
+      wide = nextWide;
+      capacity = nextCapacity;
+      const update = () => {
+        setWideEnough(nextWide);
+        setMaxTicks(nextCapacity);
+      };
+      if (sync) flushSync(update);
+      else update();
     };
-    measure();
+    measure(false);
     if (typeof ResizeObserver === "undefined") {
       return;
     }
-    const observer = new ResizeObserver(() => {
-      try {
-        flushSync(measure);
-      } catch {
-        measure();
-      }
-    });
+    const observer = new ResizeObserver(() => measure(true));
     observer.observe(element);
     return () => observer.disconnect();
   }, [scrollRef]);
@@ -177,13 +181,13 @@ export function useNativeChatMessageRail({
       maxTicks,
       activeId,
       onActivate,
-      visible: wideEnough && items.length > 0,
+      visible,
       previewId,
       previewReply,
       onPreview: setPreviewId,
       focusId,
       onFocusItem: setFocusId,
     }),
-    [items, maxTicks, activeId, onActivate, wideEnough, previewId, previewReply, focusId]
+    [items, maxTicks, activeId, onActivate, visible, previewId, previewReply, focusId]
   );
 }

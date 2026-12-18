@@ -1,3 +1,4 @@
+import { mochaPalette } from "../../shared/lib/mocha-palette";
 import type { ITheme } from '@xterm/xterm'
 
 const soviffAnsi = {
@@ -30,30 +31,7 @@ export const terminalThemes = {
     ...soviffAnsi
   },
 
-  catppuccinMocha: {
-    background: '#1e1e2d',
-    foreground: '#cdd6f4',
-    cursor: '#f5e0dc',
-    cursorAccent: '#1e1e2d',
-    selectionBackground: '#585b70',
-    selectionForeground: '#cdd6f4',
-    black: '#45475a',
-    red: '#f38ba8',
-    green: '#a6e3a1',
-    yellow: '#f9e2af',
-    blue: '#89b4fa',
-    magenta: '#f5c2e7',
-    cyan: '#94e2d5',
-    white: '#bac2de',
-    brightBlack: '#585b70',
-    brightRed: '#f38ba8',
-    brightGreen: '#a6e3a1',
-    brightYellow: '#f9e2af',
-    brightBlue: '#89b4fa',
-    brightMagenta: '#f5c2e7',
-    brightCyan: '#94e2d5',
-    brightWhite: '#a6adc8'
-  },
+  catppuccinMocha: mochaPalette,
 
   tangoLight: {
     background: '#ffffff',
@@ -81,13 +59,28 @@ export const terminalThemes = {
   },
 
   light: {
-    background: '#1d1f23',
-    foreground: '#d5d8de',
-    cursor: '#d5d8de',
-    cursorAccent: '#1d1f23',
-    selectionBackground: '#404040',
-    selectionForeground: '#d5d8de',
-    ...soviffAnsi
+    background: '#fdfdfe',
+    foreground: '#252939',
+    cursor: '#252939',
+    cursorAccent: '#fdfdfe',
+    selectionBackground: '#dee8fe',
+    selectionForeground: '#252939',
+    black: '#24292f',
+    red: '#b42324',
+    green: '#176a35',
+    yellow: '#805500',
+    blue: '#2455a8',
+    magenta: '#8036a2',
+    cyan: '#006673',
+    white: '#697188',
+    brightBlack: '#57606a',
+    brightRed: '#cf222e',
+    brightGreen: '#1a7f37',
+    brightYellow: '#946100',
+    brightBlue: '#0969da',
+    brightMagenta: '#923bb5',
+    brightCyan: '#00778c',
+    brightWhite: '#ffffff'
   }
 } satisfies Record<"dark" | "catppuccinMocha" | "light" | "tangoLight", ITheme>
 

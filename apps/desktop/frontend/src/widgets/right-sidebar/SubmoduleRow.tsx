@@ -142,6 +142,12 @@ export function SubmoduleRow({
                   >
                     {child.path}
                   </button>
+                  {(child.added || child.deleted) && (
+                    <span className="rs-num">
+                      {!!child.added && <span className="add">+{child.added}</span>}
+                      {!!child.deleted && <span className="del">−{child.deleted}</span>}
+                    </span>
+                  )}
                   <span className="rs-st">{child.status === "?" ? msg("U") : child.status}</span>
                   {!child.scope.startsWith("diff:range:") && (
                     <span className="rs-actions">

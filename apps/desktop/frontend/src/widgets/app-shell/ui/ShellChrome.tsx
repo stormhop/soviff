@@ -7,7 +7,7 @@ import {
 } from "../../status-bar/UsageRoster";
 import { usageProviderNames } from "../../../shared/api/provider-usage";
 import type { ReactNode } from "react";
-import { ArrowLeft, ArrowRight, PanelBottom, PanelLeft, PanelRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, NotebookPen, PanelBottom, PanelLeft, PanelRight } from "lucide-react";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useRouterStore } from "../../../shared/router/hash-router";
@@ -53,6 +53,27 @@ export function ShellTitlebar({ children }: { children?: ReactNode }) {
       </div>}
       {sidebarOpen && children}
     </div>
+  );
+}
+
+export function ScratchpadToggle() {
+  const enabled = useSettingsStore((s) => s.settings.scratchpadEnabled);
+  const open = useWorkspaceStore((s) => s.scratchpadOpen);
+  if (!enabled) return null;
+  const label = msg("Toggle scratchpad");
+  return (
+    <Hint label={label} keys="mod,shift,J">
+      <button
+        type="button"
+        className="scratchpad-toggle"
+        aria-label={label}
+        aria-pressed={open}
+        aria-expanded={open}
+        onClick={() => runCommand("toggle-scratchpad")}
+      >
+        <NotebookPen size={15} />
+      </button>
+    </Hint>
   );
 }
 

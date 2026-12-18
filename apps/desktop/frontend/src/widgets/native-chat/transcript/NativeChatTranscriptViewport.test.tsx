@@ -84,6 +84,73 @@ describe("NativeChatTranscriptViewport", () => {
     expect(scroller.scrollTop).toBe(900);
   });
 
+  it("follows new rows and virtual size corrections before a resize notification", () => {
+    const chat = (count: number) => (
+      <TooltipProvider>
+        <NativeChatTranscriptViewport
+          threadId="streaming-split"
+          rows={rows(count)}
+          running
+          render={(i) => <div>Row {i}</div>}
+        />
+      </TooltipProvider>
+    );
+    const view = render(chat(8));
+    const el = view.container.querySelector<HTMLElement>("[data-native-chat-scroll]")!;
+    height = 920;
+    view.rerender(chat(9));
+    expect(el.scrollTop).toBe(920);
+    el.scrollTop = 665;
+    act(() => el.dispatchEvent(new Event("scroll")));
+    const frame = vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0];
+    act(() => frame(0));
+    expect(el.scrollTop).toBe(920);
+    expect(view.container.querySelector('[data-native-chat-jump-latest][data-shown="true"]')).toBeNull();
+
+    el.scrollTop = 450;
+    act(() => el.dispatchEvent(new Event("scroll")));
+    const duringWheel = vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0];
+    act(() => {
+      el.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
+      duringWheel(16);
+    });
+    height = 1250;
+    view.rerender(chat(10));
+    expect(el.scrollTop).toBe(450);
+    expect(view.container.querySelector('[data-native-chat-jump-latest][data-shown="true"]')).toBeTruthy();
+    el.scrollTop = 1050;
+    act(() => el.dispatchEvent(new Event("scroll")));
+    height = 1630;
+    view.rerender(chat(11));
+    expect(el.scrollTop).toBe(1630);
+  });
+
+  it("does not rearm on a previous bottom scroll event delivered after a wheel up", () => {
+    const view = render(
+      <TooltipProvider>
+        <NativeChatTranscriptViewport
+          threadId="async-scroll"
+          rows={rows(6)}
+          running
+          render={(i) => <div>Row {i}</div>}
+        />
+      </TooltipProvider>,
+    );
+    const el = view.container.querySelector<HTMLElement>("[data-native-chat-scroll]")!;
+    act(() => {
+      el.scrollTop = 400;
+      el.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
+      el.dispatchEvent(new Event("scroll"));
+    });
+    height = 1200;
+    act(() => {
+      for (const o of observers.filter((o) => o.targets.includes(el)))
+        o.callback([], o as unknown as ResizeObserver);
+    });
+    expect(el.scrollTop).toBe(400);
+    expect(view.container.querySelector('[data-native-chat-jump-latest][data-shown="true"]')).toBeTruthy();
+  });
+
   it("keeps following when layout temporarily lowers scrollTop during a resize", () => {
     const view = render(
       <TooltipProvider>

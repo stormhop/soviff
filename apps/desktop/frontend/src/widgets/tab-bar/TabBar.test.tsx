@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import { DndContext } from "@dnd-kit/core";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Tab, TabGroup } from "../../entities/workspace-layout/model/layout";
 import { useThreadsStore } from "../../entities/session/model/threads-store";
 import { currentLanguage, setLanguagePreference } from "../../shared/i18n/language";
 import { TooltipProvider } from "../../shared/ui/tooltip";
+import { diffFilesQuery } from "../diff/file-section-query";
 import { TabBar } from "./TabBar";
 
 beforeEach(() => {
@@ -55,7 +57,7 @@ function makeChatTab(overrides: Partial<Tab> = {}): Tab {
   };
 }
 
-function renderTabBar(tabs: Tab[], action = vi.fn()) {
+function renderTabBar(tabs: Tab[], action = vi.fn(), client = new QueryClient()) {
   const group: TabGroup = {
     id: "g-1",
     worktreeId: "ws-1",
@@ -64,7 +66,7 @@ function renderTabBar(tabs: Tab[], action = vi.fn()) {
     recentTabIds: tabs.map((t) => t.id),
   };
   render(
-    <TooltipProvider><DndContext>
+    <QueryClientProvider client={client}><TooltipProvider><DndContext>
       <TabBar
         topLeft={false}
         topRight={false}
@@ -80,7 +82,7 @@ function renderTabBar(tabs: Tab[], action = vi.fn()) {
         canSplit
         canClosePane={false}
       />
-    </DndContext></TooltipProvider>,
+    </DndContext></TooltipProvider></QueryClientProvider>,
   );
   return { action };
 }
@@ -93,9 +95,24 @@ it("shows the filename for restored comparisons and preserves custom titles", ()
   });
   renderTabBar([tab, { ...tab, id: "tab-2", entityId: "file:diff:staged::src/main.go", customLabel: "Ready" }]);
   const working = screen.getByRole("tab", { name: "main.go" });
-  expect(working.textContent).toBe("main.go");
+  expect(working.textContent).toBe("main.go (diff)");
   expect(working.getAttribute("aria-description")).toBe("src/main.go · Working tree");
   expect(screen.getByRole("tab", { name: "Ready" }).getAttribute("aria-description")).toBe("src/main.go · Staged");
+  expect(screen.getByRole("tab", { name: "Ready" }).textContent).toBe("Ready");
+});
+
+it("reads each comparison's own status without fetching the list for restored tabs", () => {
+  const client = new QueryClient();
+  for (const [scope, status] of [["diff:working", "?"], ["diff:staged", "M"]]) {
+    client.setQueryData(diffFilesQuery("ws-1", scope).queryKey, [{ path: "src/main.go", status }]);
+  }
+  const tabs = ["working", "staged", "unstaged"].map((kind) =>
+    makeChatTab({ id: kind, contentType: "diff", entityId: "file:diff:" + kind + "::src/main.go" }),
+  );
+  renderTabBar(tabs, vi.fn(), client);
+  expect(screen.getAllByRole("tab").map((tab) => tab.querySelector(".tab-diff-status")?.textContent))
+    .toEqual(["U", "M", undefined]);
+  expect(client.isFetching()).toBe(0);
 });
 
 it("localizes built-in comparison titles after switching scopes and keeps custom labels", () => {

@@ -125,10 +125,30 @@
   border: 1px solid var(--workspace-line);
   border-radius: 11px;
 }
+.team-worker-header {
+  flex-wrap: wrap;
+  padding-block: 4px;
+}
+.team-worker-toggle {
+  margin-right: auto;
+  flex-basis: 0;
+  flex-grow: 1;
+  min-width: 140px;
+  min-height: 24px;
+}
+.team-worker-toggle > svg {
+  flex-shrink: 0;
+}
+.team-review-count {
+  display: none;
+}
 .team-worker-scroll {
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   max-height: min(22vh, 204px);
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
+  scrollbar-gutter: stable;
+  padding-inline-end: 8px;
 }
 .team-worker-row {
   display: flex;
@@ -157,4 +177,98 @@
     display: none;
   }
 }
-.worker-approval-details summary { width: fit-content; margin: 4px 0 6px; cursor: pointer; color: var(--muted-foreground); }
+@container team-workers (max-width: 380px) {
+  .team-review-label {
+    display: none;
+  }
+  .team-review-count {
+    display: inline;
+  }
+  .team-worker-box {
+    padding-inline: 6px;
+  }
+  .team-worker-toggle {
+    gap: 4px;
+  }
+  .team-worker-header button {
+    padding-inline: 4px;
+  }
+  .team-worker-header {
+    row-gap: 0;
+  }
+}
+@container team-workers (max-width: 360px) {
+  .team-worker-toggle [data-team-summary] {
+    display: none;
+  }
+  .team-worker-toggle {
+    flex: none;
+    min-width: max-content;
+  }
+  .team-worker-row,
+  .team-worker-row > button:first-child {
+    gap: 4px;
+  }
+  .team-worker-status {
+    display: none;
+  }
+  .team-worker-issue {
+    padding-inline: 6px;
+    overflow-wrap: anywhere;
+  }
+  .team-worker-issue button {
+    max-width: 100%;
+    height: auto;
+    min-height: 24px;
+    white-space: normal;
+  }
+}
+@container team-workers (max-width: 280px) {
+  .team-worker-title {
+    display: none;
+  }
+  .team-worker-header {
+    column-gap: 2px;
+  }
+  .team-worker-header .team-worker-toggle {
+    padding-inline: 0;
+  }
+}
+@container team-workers (max-width: 160px) {
+  .team-worker-row {
+    flex-wrap: wrap;
+  }
+  .team-worker-row > button:first-child {
+    min-width: 100%;
+  }
+}
+[data-team-dock] {
+  min-height: 0;
+  max-height: min(54cqh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: none;
+}
+[data-team-dock] > * {
+  flex-shrink: 0;
+}
+.worker-request {
+  order: -1;
+  min-width: 0;
+}
+.worker-request-body {
+  max-height: min(16cqh, 112px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: none;
+}
+.worker-request button,
+.team-worker-issue button {
+  max-width: 100%;
+  min-height: 24px;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-team-dock]:has(.worker-request) .team-worker-scroll {
+  max-height: min(12cqh, 104px);
+}

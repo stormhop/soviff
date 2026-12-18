@@ -44,10 +44,15 @@ func readRecords[T any](db catalogReader, query string, args ...any) ([]T, error
 	return list, rows.Err()
 }
 
+const (
+	ScratchpadProjectID   = "scratchpad"
+	ScratchpadWorkspaceID = "scratchpad"
+)
+
 const workspaceSelect = `SELECT json_set(w.data,'$.status',CASE (SELECT max(CASE status WHEN 'waiting_approval' THEN 5 WHEN 'paused' THEN 5 WHEN 'failed' THEN 4 WHEN 'running' THEN 3 WHEN 'starting' THEN 3 WHEN 'completed' THEN 2 ELSE 1 END) FROM threads WHERE workspace_id=w.id AND archived=0) WHEN 5 THEN 'needs' WHEN 4 THEN 'failed' WHEN 3 THEN 'working' WHEN 2 THEN 'done' ELSE 'idle' END) FROM workspaces w JOIN projects owner ON owner.id=w.project_id AND owner.hidden_at IS NULL`
 
 func (s *Store) Projects() ([]model.Project, error) {
-	return readRecords[model.Project](s.db, "SELECT data FROM projects WHERE hidden_at IS NULL ORDER BY sort_order,added_at,id")
+	return readRecords[model.Project](s.db, "SELECT data FROM projects WHERE hidden_at IS NULL AND id!=? ORDER BY sort_order,added_at,id", ScratchpadProjectID)
 }
 func (s *Store) Project(id string) (model.Project, error) {
 	return readRecord[model.Project](s.db.QueryRow("SELECT data FROM projects WHERE id=? AND hidden_at IS NULL", id))
@@ -61,10 +66,10 @@ func (s *Store) CatalogPaths() (int64, []string, error) {
 	if err := s.db.QueryRow("PRAGMA data_version").Scan(&version); err != nil {
 		return 0, nil, err
 	}
-	rows, err := s.db.Query(`SELECT path FROM projects WHERE hidden_at IS NULL
+	rows, err := s.db.Query(`SELECT path FROM projects WHERE hidden_at IS NULL AND id!=?
 		UNION SELECT w.path FROM workspaces w JOIN projects p ON p.id=w.project_id
-		WHERE p.hidden_at IS NULL AND NOT w.is_main AND NOT w.is_archived AND w.setup_state IS NOT 'creating'
-		ORDER BY path`)
+		WHERE p.hidden_at IS NULL AND p.id!=? AND NOT w.is_main AND NOT w.is_archived AND w.setup_state IS NOT 'creating'
+		ORDER BY path`, ScratchpadProjectID, ScratchpadProjectID)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -85,10 +90,69 @@ func (s *Store) Workspaces(project string) ([]model.Workspace, error) {
 	if project != "" {
 		return readRecords[model.Workspace](s.db, query+" WHERE w.project_id=? ORDER BY w.sort_order,w.id", project)
 	}
-	return readRecords[model.Workspace](s.db, query+" ORDER BY w.project_id,w.sort_order,w.id")
+	return readRecords[model.Workspace](s.db, query+" WHERE w.id!=? ORDER BY w.project_id,w.sort_order,w.id", ScratchpadWorkspaceID)
 }
 func (s *Store) Workspace(id string) (model.Workspace, error) {
 	return readRecord[model.Workspace](s.db.QueryRow(workspaceSelect+" WHERE w.id=?", id))
+}
+
+func (s *Store) EnsureScratchpad(path string, now time.Time) (model.Workspace, error) {
+	var out model.Workspace
+	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
+		p, err := readRecord[model.Project](tx.QueryRow("SELECT data FROM projects WHERE id=?", ScratchpadProjectID))
+		if errors.Is(err, sql.ErrNoRows) {
+			p = model.Project{
+				ID:          ScratchpadProjectID,
+				Path:        path,
+				Kind:        "folder",
+				DisplayName: "Scratchpad",
+				BadgeColor:  "#6B7280",
+				AgentTrust:  "trusted",
+				AddedAt:     now,
+			}
+			if _, err = tx.Exec("INSERT INTO projects(id,data) VALUES(?,?)", p.ID, mustJSON(p)); err != nil {
+				return nil, err
+			}
+		} else if err != nil {
+			return nil, err
+		} else if p.Path != path || p.HiddenAt != nil || p.AgentTrust != "trusted" {
+			p.Path = path
+			p.HiddenAt = nil
+			p.AgentTrust = "trusted"
+			if _, err = tx.Exec("UPDATE projects SET data=? WHERE id=?", mustJSON(p), p.ID); err != nil {
+				return nil, err
+			}
+		}
+		w, err := readRecord[model.Workspace](tx.QueryRow("SELECT data FROM workspaces WHERE id=?", ScratchpadWorkspaceID))
+		if errors.Is(err, sql.ErrNoRows) {
+			w = model.Workspace{
+				ID:             ScratchpadWorkspaceID,
+				ProjectID:      ScratchpadProjectID,
+				Kind:           "folder",
+				Path:           path,
+				IsMain:         true,
+				DisplayName:    "Scratchpad",
+				CreatedAt:      now,
+				LastActivityAt: now,
+				SetupState:     "ready",
+			}
+			if _, err = tx.Exec("INSERT INTO workspaces(id,data) VALUES(?,?)", w.ID, mustJSON(w)); err != nil {
+				return nil, err
+			}
+		} else if err != nil {
+			return nil, err
+		} else if w.Path != path || w.IsArchived || w.IsSleeping {
+			w.Path = path
+			w.IsArchived = false
+			w.IsSleeping = false
+			if _, err = tx.Exec("UPDATE workspaces SET data=? WHERE id=?", mustJSON(w), w.ID); err != nil {
+				return nil, err
+			}
+		}
+		out = w
+		return nil, nil
+	})
+	return out, err
 }
 func (s *Store) catalogEvent(tx *sql.Tx, kind model.EventType, value any) (model.Event, error) {
 	return s.appendEventTx(tx, model.Event{Type: kind, Data: json.RawMessage(mustJSON(value))})

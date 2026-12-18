@@ -77,7 +77,7 @@ export function TeamsPicker({
   const label = child
     ? team.name +
       " · " +
-      msg(role === "implementation" ? "Implementation" : "Reviewer")
+      msg(role === "research" ? "Researcher" : role === "implementation" ? "Implementation" : "Reviewer")
     : team?.name || msg("Teams");
   const preferred = teams.find((t) => t.id === defaultId);
   const options = preferred
@@ -157,7 +157,7 @@ export function TeamsPicker({
                   </span>
                   {value.effort && (
                     <span className="block text-muted-foreground">
-                      {effortLabel(value.effort)}
+                      {value === team.implementation && team.adaptiveEffort ? msg("High · Max for complex tasks") : effortLabel(value.effort)}
                     </span>
                   )}
                 </span>
@@ -178,6 +178,11 @@ export function TeamsPicker({
                 {msg("Up to {{v0}} workers", { v0: team.maxParallel })}
               </span>
             </div>
+            {team.review && (
+              <div className="px-2 pb-2 text-xs text-muted-foreground">
+                {msg("Review timing")} · {team.finalReview ? msg("At the end") : msg("After each task")}
+              </div>
+            )}
             {stale && !locked && !deleted && (
               <DropdownMenuItem
                 onSelect={() => onSelect(teams.find((t) => t.id === team.id))}

@@ -1,16 +1,16 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { ImageOff, Loader2 } from "lucide-react";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
-import type { Thread } from "../../../entities/session/model/types";
+import type { TranscriptThread } from "../../../entities/session/model/types";
 import { msg } from "../../../shared/i18n/use-translate";
 import { ChatLink } from "../transcript/ChatLink";
 import { chatImages, markdownImage, type ChatImage } from "./chat-images";
 import { ChatImageViewer, useChatImage } from "./ChatImageViewer";
 
-const Gallery = createContext<{ thread: Thread | null; open: (image: ChatImage) => void } | null>(null);
+const Gallery = createContext<{ thread: TranscriptThread | null; open: (image: ChatImage) => void } | null>(null);
 export const ImageLink = createContext<{ href: string; file: boolean } | null>(null);
 
-export function ChatGallery({ thread, children }: { thread: Thread | null; children: ReactNode }) {
+export function ChatGallery({ thread, children }: { thread: TranscriptThread | null; children: ReactNode }) {
   const [gallery, setGallery] = useState<{ images: ChatImage[]; start: number }>();
   const context = useMemo(() => ({
     thread,

@@ -42,10 +42,21 @@ async function main() {
     const section = page.locator("[data-file-diff]:visible");
     await section.getByRole("button", { name: "More diff actions" }).click();
     await page.getByRole("menuitem", { name: "Show hunk actions" }).click();
-    await section.getByText("Stage hunk 2", { exact: true }).waitFor();
+    const first = section.getByText("Stage hunk 1", { exact: true });
+    const second = section.getByText("Stage hunk 2", { exact: true });
+    await first.waitFor();
+    if (!(await second.isVisible())) {
+      const editor = await section.locator(".modified .monaco-editor").first().boundingBox();
+      await page.mouse.move(editor.x + 80, editor.y + 120);
+      await page.mouse.wheel(0, 800);
+      await second.waitFor();
+      await first.waitFor({ state: "detached" });
+      await page.mouse.wheel(0, -800);
+      await first.waitFor();
+    }
     const [stage] = await Promise.all([
       page.waitForResponse(response => response.url().endsWith("/api/git/index")),
-      section.getByText("Stage hunk 1", { exact: true }).click(),
+      first.click(),
     ]);
     assert.ok(stage.ok(), await stage.text());
     const staged = git("diff", "--cached");

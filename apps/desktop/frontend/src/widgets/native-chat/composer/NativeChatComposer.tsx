@@ -206,7 +206,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
   const busy = running;
   const showPrimaryStop = running && !hasContent;
   const teamCoordinator = props.teamRole === "coordinator";
-  const researchWorker = props.team?.readOnly && props.teamRole && !teamCoordinator;
+  const researchWorker = props.teamRole === "research" || (props.team?.readOnly && props.teamRole && !teamCoordinator);
   const teamSelected = Boolean(props.team);
 
   const availableSlashCommands = useMemo(

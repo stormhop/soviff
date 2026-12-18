@@ -9,7 +9,7 @@ fi
 npm --prefix frontend run build
 
 review_bundle="build/Soviff Dev Package.app"
-review_candidate="$review_bundle.next.app"
+review_candidate="$review_bundle.staging"
 trap 'rm -rf "$review_candidate"' EXIT
 rm -rf "$review_candidate"
 mkdir -p "$review_candidate/Contents/MacOS" "$review_candidate/Contents/Resources"
@@ -25,4 +25,5 @@ if [ -e "$review_bundle" ] && lsof -t "$review_bundle/Contents/MacOS/soviff-desk
 fi
 rm -rf "$review_bundle"
 mv "$review_candidate" "$review_bundle"
+touch "$review_bundle"
 printf '%s\n' "$review_bundle"

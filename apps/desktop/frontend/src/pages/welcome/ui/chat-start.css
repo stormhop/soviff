@@ -3,6 +3,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  overscroll-behavior: none;
   padding: clamp(14px, 4cqi, 32px);
   background: var(--workspace-body);
   color: var(--workspace-ink);

@@ -144,6 +144,8 @@ async function smoke(browserType, name) {
     await diffTab.click();
     const diff = page.locator('.file-editor[data-file-diff="src/long-file.go"]:visible');
     assert.equal(await diff.locator(".editor-header-path").textContent(), "src/long-file.go");
+    assert.equal(await diff.locator(".editor-header-mode").textContent(), "(diff)");
+    assert.equal(await diffTab.locator(".tab-diff-status").textContent(), "M");
     await diff.locator(".modified .view-line").filter({ hasText: "func Work4100() int { return 4101 }" }).waitFor();
     const monacoDiff = diff.locator(".monaco-diff-editor").last();
     const diffOpenMs = coldDiffOpenMs;
@@ -196,21 +198,36 @@ async function smoke(browserType, name) {
     const screenshot = process.env.DIFF_OPENING_SCREENSHOT || path.join(process.cwd(), "reports/ui/requested-ui/right-recheck", `diff-opening-${name}.png`);
     await fs.mkdir(path.dirname(screenshot), { recursive: true });
     await page.screenshot({ path: screenshot, fullPage: false });
-    const lightColors = await monacoDiff.locator(".modified .monaco-editor").last().evaluate((editor) => ({
-      surface: getComputedStyle(document.documentElement).getPropertyValue("--editor-surface").trim(),
-      background: getComputedStyle(editor.querySelector(".monaco-editor-background")).backgroundColor,
-    }));
-    assert.deepEqual(lightColors, { surface: "#fbfaf8", background: "rgb(251, 250, 248)" });
-    await page.evaluate(() => document.documentElement.classList.add("dark"));
-    await page.waitForFunction(() => getComputedStyle(document.querySelector(".monaco-editor-background")).backgroundColor === "rgb(29, 28, 26)");
-    const darkColors = await monacoDiff.locator(".modified .monaco-editor").last().evaluate((editor) => ({
-      surface: getComputedStyle(document.documentElement).getPropertyValue("--editor-surface").trim(),
-      background: getComputedStyle(editor.querySelector(".monaco-editor-background")).backgroundColor,
-    }));
-    assert.deepEqual(darkColors, { surface: "#1d1c1a", background: "rgb(29, 28, 26)" });
+    const expectTheme = async (theme, color) => {
+      await page.waitForFunction(({ theme, color }) => {
+        if (document.documentElement.dataset.theme !== theme) return false;
+        const pane = document.querySelector(".workspace-pane[data-editor-active]");
+        return [".workspace-tab-bar", "[data-file-diff] .editor-header", ".modified .monaco-editor-background", ".modified .margin"]
+          .every(selector => {
+            const node = pane.querySelector(selector);
+            return node && getComputedStyle(node).backgroundColor === color;
+          });
+      }, { theme, color });
+    };
+    await expectTheme("light", "rgb(253, 253, 254)");
+    const originalEditor = await monacoDiff.elementHandle();
+    assert.deepEqual(await monacoDiff.locator(".modified .view-lines .view-line:visible").first().evaluate((line) => ({
+      size: getComputedStyle(line).fontSize,
+      height: line.getBoundingClientRect().height,
+    })), { size: "13.5px", height: 20 });
+    await post("settings/set", { patch: { themeMode: "dark", darkTheme: "dark" } });
+    await expectTheme("dark", "rgb(29, 28, 26)");
     await page.screenshot({ path: path.join(path.dirname(screenshot), `diff-opening-${name}-dark.png`), fullPage: false });
-    await page.evaluate(() => document.documentElement.classList.remove("dark"));
-    await page.waitForFunction(() => getComputedStyle(document.querySelector(".monaco-editor-background")).backgroundColor === "rgb(251, 250, 248)");
+    await post("settings/set", { patch: { darkTheme: "catppuccin-mocha" } });
+    await expectTheme("catppuccin-mocha", "rgb(30, 30, 46)");
+    await post("settings/set", { patch: { themeMode: "system" } });
+    await page.emulateMedia({ colorScheme: "light" });
+    await expectTheme("light", "rgb(253, 253, 254)");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await expectTheme("catppuccin-mocha", "rgb(30, 30, 46)");
+    await page.emulateMedia({ colorScheme: "light" });
+    await expectTheme("light", "rgb(253, 253, 254)");
+    assert.ok(await originalEditor.evaluate((el) => el.isConnected));
 
     await diff.locator(".modified .monaco-editor").last().click({ position: { x: 220, y: 64 } });
     await page.keyboard.press(modifier === "Meta" ? "Meta+ArrowDown" : "Control+End");

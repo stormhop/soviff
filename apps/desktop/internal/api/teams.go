@@ -22,7 +22,7 @@ func teamRole(t *model.Team, role string) (model.TeamRole, error) {
 	switch role {
 	case "coordinator":
 		return t.Coordinator, nil
-	case "implementation":
+	case "implementation", "research":
 		return t.Implementation, nil
 	case "review":
 		if t.Review != nil {
@@ -94,13 +94,16 @@ func (h *Harness) prepareTeam(req *ThreadSendRequest) (*model.Thread, error) {
 }
 
 func readOnlyWorker(t model.Thread) bool {
-	return t.Team != nil && t.Team.ReadOnly && t.TeamRole != "coordinator"
+	return t.Team != nil && (t.Team.ReadOnly || t.TeamRole == "research") && t.TeamRole != "coordinator"
 }
 
 func pinTeamRole(req *ThreadSendRequest, t model.Thread) error {
 	role, e := teamRole(t.Team, t.TeamRole)
 	if e != nil {
 		return e
+	}
+	if t.Team.AdaptiveEffort && t.TeamRole == "implementation" && req.Settings.Effort == "max" {
+		role.Effort = "max"
 	}
 	if (req.Provider != "" && req.Provider != role.Provider) || (req.Model != nil && *req.Model != "" && *req.Model != role.Model) || (req.Settings.Effort != "" && role.Effort != "" && req.Settings.Effort != role.Effort) {
 		return errors.New("This team chat uses its assigned provider, model and reasoning effort")
@@ -135,6 +138,12 @@ func (h *Harness) teamPreflight(ctx context.Context, caller string, f orchestrat
 	role, err := teamRole(t.Team, f["role"])
 	if err != nil {
 		return err
+	}
+	if t.Team.AdaptiveEffort && f["role"] == "implementation" && f["effort"] == "max" {
+		team := *t.Team
+		team.Implementation.Effort = "max"
+		t.Team = &team
+		role.Effort = "max"
 	}
 	if f["agent"] != role.Provider || f["model"] != role.Model || f["effort"] != role.Effort {
 		return errors.New("Worker parameters conflict with the assigned team role")
@@ -185,7 +194,7 @@ func (h *Harness) checkTeamMembers(ctx context.Context, t model.Thread, cfg AppS
 			check = &providerCheck{provider: p}
 			checks[role.Provider] = check
 		}
-		if t.Team.ReadOnly && name != "coordinator" && check.provider.Kind != "codex" && check.provider.Kind != "fake" {
+		if (t.Team.ReadOnly || name == "research") && name != "coordinator" && check.provider.Kind != "codex" && check.provider.Kind != "fake" {
 			return errors.New("Read-only research requires Codex for workers and reviewers")
 		}
 		check.roles = append(check.roles, role)
@@ -259,17 +268,31 @@ func (h *Harness) teamPrompt(t model.Thread, prompt string, begin bool) (string,
 	if team.Review != nil {
 		review = "Soviff schedules independent review automatically. Do not start a reviewer or mark work accepted yourself. Soviff shows requested changes in the team panel and lets the user send them back for fixes."
 	}
-	placement := "Use the current workspace. Serialize changes in it."
+	if team.FinalReview {
+		review = "Soviff runs one independent review of the integrated feature after all assignments succeed. Never dispatch a reviewer yourself."
+	}
+	placement := "Use one implementation assignment for the whole feature, including integration and tests. The same writer retains context across necessary stages. Put the broad verification plan in --checks on the final implementation assignment only. Do not copy full suites into individual stages."
+	if !team.ReadOnly && !team.SeparateWorktrees && team.MaxParallel > 1 {
+		if p, e := h.savedProvider(team.Implementation.Provider); e == nil && (p.Kind == "codex" || p.Kind == "fake") {
+			placement += " For independent investigation, dispatch --role research alongside the writer. Researchers have a read-only sandbox. Use --deps only for true prerequisites. Do not wait or poll."
+		}
+	}
+	if team.AdaptiveEffort && !team.ReadOnly {
+		review += " Implementation uses high effort. Add --complex only for exceptionally difficult work requiring max effort."
+	}
 	if team.ReadOnly {
 		placement = "Research only. Workers share this workspace in parallel under a read-only sandbox. Do not edit files or delegate changes. If a change is needed, explain the limitation."
 	} else if team.SeparateWorktrees {
 		placement = "Soviff creates separate child worktrees. Never create your own checkouts. Report their branches without merging."
 	}
-	return fmt.Sprintf(`You coordinate a Soviff team. Run %s already exists. Read the bundled instructions with "$SOVIFF_CLI_COMMAND" skills get soviff-orchestration. The following team rules override its defaults.
-For implementation or delegated investigation, delegate the work to Soviff, even for one task. Do not implement it yourself or use native subagents. For a question or clarification you may answer directly. Respect plan-only and read-only requests.
-Use "$SOVIFF_CLI_COMMAND" orchestration worker-start --run %s --role implementation --task-title "<short title in the user’s language>" --spec "<self-contained task and acceptance criteria>". Do not set agent, model, effort or worktree. Soviff selects %s / %s. %s The team limit is %d. Dispatch all work now, including dependent tasks which Soviff queues automatically. Do not repeat queued or failed launches. End your turn immediately after dispatch with at most a short progress update. Do not poll, read partial reports, or give a final answer before Soviff sends the combined results. %s Summarize evidence and unresolved issues in the user's language. Never claim delegation or approval without a matching report.
+	return fmt.Sprintf(`You coordinate a Soviff team. Run %[1]s already exists. Answer simple questions directly. Respect plan-only and read-only requests.
+For changes or a delegated investigation, dispatch immediately using the user's request and source paths. Leave codebase exploration and test planning to the worker. Do not implement, use native subagents, invent file limits or require extra approvals.
+%[2]s Limit: %[3]d workers. %[4]s
+"$SOVIFF_CLI_COMMAND" orchestration worker-start --run %[1]s --role implementation --task-title "<short title in user's language>" --spec "<self-contained requirements and constraints>"
+Use --spec-file for multiline text. Add --deps "<taskId>" only if needed. For an existing task use --task "<taskId>" instead of a spec. Omit agent, model, effort and worktree. Assign all planned tasks now. A queued receipt is success. Never retry a failed or uncertain launch. For recovery keep the original task IDs and queue. Never clone tasks, mark a failed task complete or replace a declined action. Direct the user to the original worker to clarify or the team panel to link a completed replacement. End your turn after dispatch. Wait for the combined results before summarizing verified evidence and limitations in the user's language.
 
-%s`, run, run, team.Implementation.Provider, team.Implementation.Model, placement, team.MaxParallel, review, prompt), nil
+=== USER REQUEST ===
+%[5]s`, run, placement, team.MaxParallel, review, prompt), nil
 }
 
 func firstNonemptyText(s, fallback string) string {

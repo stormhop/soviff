@@ -11,14 +11,16 @@ npm --prefix frontend run build
 review_port=${PORT:-5176}
 review_bin_dir="build/bin"
 review_bundle="$review_bin_dir/Soviff Dev.app"
-review_pending_bundle="$review_bin_dir/Soviff Dev.pending.app"
-review_candidate_bundle="$review_bin_dir/Soviff Dev.candidate.app"
+review_pending_bundle="$review_bin_dir/Soviff Dev.pending"
+review_candidate_bundle="$review_bin_dir/Soviff Dev.candidate"
+review_staging_bundle="$review_bin_dir/Soviff Dev.staging"
 review_vite_pid=
 review_app_pid=
 review_pending=false
 
 rm -rf build/Soviff\ Dev-*.app "build/Soviff Dev Package.app" build/soviff-dev \
-       "$review_pending_bundle" "$review_candidate_bundle"
+       "$review_bin_dir/Soviff Dev.pending.app" "$review_bin_dir/Soviff Dev.candidate.app" \
+       "$review_pending_bundle" "$review_candidate_bundle" "$review_staging_bundle"
 
 review_process_running() {
     review_process_state=$(ps -p "$1" -o stat= 2>/dev/null | tr -d ' ')
@@ -39,7 +41,7 @@ review_cleanup() {
         kill "$review_vite_pid" 2>/dev/null || true
         wait "$review_vite_pid" 2>/dev/null || true
     fi
-    rm -rf "$review_pending_bundle" "$review_candidate_bundle"
+    rm -rf "$review_pending_bundle" "$review_candidate_bundle" "$review_staging_bundle"
 }
 trap review_cleanup EXIT
 trap 'exit 130' INT
@@ -62,14 +64,17 @@ review_source_hash() {
 
 review_build_bundle() {
     review_target_bundle=$1
+    rm -rf "$review_staging_bundle"
+    mkdir -p "$review_staging_bundle/Contents/MacOS" "$review_staging_bundle/Contents/Resources" || return $?
+    cp packaging/Info.plist "$review_staging_bundle/Contents/Info.plist" || { rm -rf "$review_staging_bundle"; return 1; }
+    cp packaging/icon.icns "$review_staging_bundle/Contents/Resources/icon.icns" || { rm -rf "$review_staging_bundle"; return 1; }
+    /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier dev.soviff.app.dev' "$review_staging_bundle/Contents/Info.plist" || { rm -rf "$review_staging_bundle"; return 1; }
+    CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_staging_bundle/Contents/MacOS/soviff-desktop" . || { rm -rf "$review_staging_bundle"; return 1; }
+    CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_staging_bundle/Contents/MacOS/soviff" ./cmd/soviff || { rm -rf "$review_staging_bundle"; return 1; }
+    codesign --force --deep --sign - "$review_staging_bundle" || { rm -rf "$review_staging_bundle"; return 1; }
     rm -rf "$review_target_bundle"
-    mkdir -p "$review_target_bundle/Contents/MacOS" "$review_target_bundle/Contents/Resources" || return $?
-    cp packaging/Info.plist "$review_target_bundle/Contents/Info.plist" || return $?
-    cp packaging/icon.icns "$review_target_bundle/Contents/Resources/icon.icns" || return $?
-    /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier dev.soviff.app.dev' "$review_target_bundle/Contents/Info.plist" || return $?
-    CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_target_bundle/Contents/MacOS/soviff-desktop" . || return $?
-    CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -ldflags="-extldflags=-mmacosx-version-min=15.0" -o "$review_target_bundle/Contents/MacOS/soviff" ./cmd/soviff || return $?
-    codesign --force --deep --sign - "$review_target_bundle"
+    mv "$review_staging_bundle" "$review_target_bundle" || { rm -rf "$review_staging_bundle"; return 1; }
+    touch "$review_target_bundle"
 }
 
 review_launch_app() {
@@ -142,6 +147,7 @@ while :; do
         if [ "$review_pending" = true ]; then
             rm -rf "$review_bundle"
             mv "$review_pending_bundle" "$review_bundle"
+            touch "$review_bundle"
             review_pending=false
             review_launch_app "$@"
             printf '%s\n' 'Soviff reopened with latest build.'

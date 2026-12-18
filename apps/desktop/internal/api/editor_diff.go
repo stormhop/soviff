@@ -144,7 +144,7 @@ func (a *API) editorDiff(ctx context.Context, w model.Workspace, route string, r
 		return nil, err
 	}
 	if route == "diff/files" {
-		files, err := comparisonFiles(w.Path, args, q.Mode)
+		files, err := comparisonFilesWithContext(ctx, w.Path, args, q.Mode)
 		if module != "" {
 			for i := range files {
 				files[i].Path = module + "/" + files[i].Path

@@ -112,6 +112,12 @@ func (h *Harness) antigravityProvider() (Provider, bool) {
 
 func (h *Harness) providerCLIEnvironment(p Provider, binary string) []string {
 	env := cliEnvironment()
+	if h != nil {
+		if dir := h.cliRuntime.RipgrepDir(); dir != "" {
+			path, _ := envValue(env, "PATH")
+			env = setEnvValue(env, "PATH", appendPathDirs(path, []string{dir}))
+		}
+	}
 	overrides := make([]string, 0, len(p.Env)+2)
 	for _, key := range slices.Sorted(maps.Keys(p.Env)) {
 		overrides = append(overrides, key+"="+p.Env[key])
@@ -219,6 +225,7 @@ func NewHarness(stateStore *Store) *Harness {
 			go h.checkpointGC()
 			h.wg.Add(1)
 			go h.scheduledCleanup()
+			h.wg.Go(h.gcChatScratch)
 			h.wg.Go(h.pollManagedCLIs)
 			h.mu.Lock()
 			if candidates, err := db.RetryCandidates(); err == nil {
@@ -771,6 +778,9 @@ func (h *Harness) DeleteThreadConfirmed(id string, confirmWorktree bool) (thread
 	if _, err := h.db.DeleteThread(id); err != nil {
 		return result, err
 	}
+	if h.store != nil {
+		removeChatScratchDir(h.store.Dir, id)
+	}
 	if t.WorkspaceID != "" && t.Worktree == "" {
 		if w, err := h.db.Workspace(t.WorkspaceID); err == nil && w.Kind == "folder" {
 			return result, nil
@@ -800,14 +810,30 @@ func (h *Harness) RespondApprovalWithDetails(id, decision, feedback string, answ
 	if decision != "allow" && decision != "deny" && decision != "always" && decision != "cancelled" && !validAnswer && !(decision == "answer" && len(answers) > 0) {
 		return Approval{}, errors.New("Invalid approval decision")
 	}
+	_, existing, err := h.db.FindApprovalByID(id)
+	if errors.Is(err, dbstore.ErrNotFound) {
+		return Approval{}, errors.New("Approval request not found")
+	}
+	if err != nil {
+		return Approval{}, err
+	}
+	if existing.Status != "pending" {
+		return Approval{}, dbstore.ErrAlreadyResolved
+	}
+	if existing.IsAsyncQuestion() && decision != "cancelled" && decision != "deny" {
+		if resolvedBy != "user" || !existing.PersonOnly || (decision != "answer" && !validAnswer) {
+			return Approval{}, errors.New("A user answer is required")
+		}
+		if err := h.answerAsyncQuestion(existing, decision, answers); err != nil {
+			return Approval{}, err
+		}
+	}
 	if decision == "answer" && len(answers) > 0 {
 		labelByID := map[string]string{}
-		if _, existing, findErr := h.db.FindApprovalByID(id); findErr == nil {
-			for _, q := range existing.Questions {
-				for _, opt := range q.Options {
-					if opt.ID != "" && opt.Label != "" {
-						labelByID[opt.ID] = opt.Label
-					}
+		for _, q := range existing.Questions {
+			for _, opt := range q.Options {
+				if opt.ID != "" && opt.Label != "" {
+					labelByID[opt.ID] = opt.Label
 				}
 			}
 		}
@@ -852,6 +878,9 @@ func (h *Harness) RespondApprovalWithDetails(id, decision, feedback string, answ
 	h.mu.Lock()
 	h.syncAwakeLocked()
 	h.mu.Unlock()
+	if resolved.IsAsyncQuestion() {
+		return resolved, nil
+	}
 	if sess := h.pool.Get(resolved.ThreadID); sess != nil {
 		if err := sess.RespondApproval(id, provider.Decision{Action: decision, Feedback: feedback, Answers: answers}); err != nil {
 			if !strings.Contains(strings.ToLower(err.Error()), "no longer pending") {
@@ -860,6 +889,52 @@ func (h *Harness) RespondApprovalWithDetails(id, decision, feedback string, answ
 		}
 	}
 	return resolved, nil
+}
+
+func (h *Harness) answerAsyncQuestion(a Approval, decision string, answers []model.QuestionAnswer) error {
+	steerer, ok := h.pool.Get(a.ThreadID).(interface {
+		Steer(context.Context, provider.TurnInput) error
+	})
+	if !ok {
+		return errors.New("The active agent cannot receive an answer")
+	}
+	prompt, err := asyncAnswerPrompt(a.Questions, decision, answers)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(h.ctx, 10*time.Second)
+	defer cancel()
+	return steerer.Steer(ctx, provider.TurnInput{TurnID: a.TurnID, Prompt: prompt})
+}
+
+func asyncAnswerPrompt(questions []model.StructuredQuestion, decision string, answers []model.QuestionAnswer) (string, error) {
+	if len(answers) == 0 && len(questions) == 1 && strings.HasPrefix(decision, "answer:") {
+		answers = []model.QuestionAnswer{{QuestionID: questions[0].ID, Other: strings.TrimPrefix(decision, "answer:")}}
+	}
+	if len(questions) == 0 || len(answers) != len(questions) {
+		return "", errors.New("Answer each question")
+	}
+	var parts []string
+	for _, q := range questions {
+		index := slices.IndexFunc(answers, func(a model.QuestionAnswer) bool { return a.QuestionID == q.ID })
+		if index < 0 {
+			return "", errors.New("Missing answer")
+		}
+		a := answers[index]
+		value := strings.TrimSpace(a.Other)
+		if len(a.OptionIDs) > 0 {
+			option := slices.IndexFunc(q.Options, func(o model.ApprovalOption) bool { return o.ID == a.OptionIDs[0] })
+			if option < 0 || len(a.OptionIDs) != 1 || value != "" {
+				return "", errors.New("Invalid answer option")
+			}
+			value = q.Options[option].Label
+		}
+		if value == "" {
+			return "", errors.New("Empty answer")
+		}
+		parts = append(parts, fmt.Sprintf("Question: %s\nAnswer: %s", q.Question, value))
+	}
+	return strings.Join(parts, "\n\n"), nil
 }
 
 func (h *Harness) persistApprovalRule(id string) error {
@@ -1631,6 +1706,14 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 			}
 		}
 	}
+	scratchDir := ""
+	if h.store != nil && h.store.Dir != "" && threadID != "" {
+		if dir, err := ensureChatScratchDir(h.store.Dir, threadID); err == nil {
+			scratchDir = dir
+			env = setEnvValue(env, chatScratchEnvVar, scratchDir)
+			launchEnv["soviff-chat-scratch"] = scratchDir
+		}
+	}
 	if runtime.GOOS == "windows" {
 		env = windowsEnvironment(env, nil)
 	}
@@ -1649,6 +1732,7 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 		PermissionMode: permissionMode,
 		TrustedProject: p.Kind == "codex",
 		Workspace:      threadWorkspace(thread),
+		ScratchDir:     scratchDir,
 		RemoteID:       thread.RemoteID,
 		ProviderID:     p.ID,
 		ProviderName:   p.Name,
@@ -2365,6 +2449,9 @@ func (h *Harness) startAndLaunchLocked(
 		if cfgErr == nil && threadCopy.TeamRole == "coordinator" && !settings.Plan && prompt != "/compact" {
 			turnPrompt, cfgErr = h.teamPrompt(threadCopy, prompt, beginTeam)
 		}
+		if cfgErr == nil && threadCopy.Team != nil && h.orchestration != nil && !settings.Plan && prompt != "/compact" {
+			cfgErr = h.orchestration.TrackTurn(threadCopy.ID, threadCopy.TeamRole, turnID)
+		}
 		if threadCopy.Team != nil {
 			cfg.ConfirmModel = func(actual string) error {
 				if err := h.db.SetConfirmedModel(threadCopy.ID, actual); err != nil {
@@ -2564,6 +2651,9 @@ func (h *Harness) finishTurn(threadCopy model.Thread, turnID, providerKind, acco
 			}
 		}
 		if threadCopy.TeamRole == "coordinator" {
+			if e := h.orchestration.EndAssignments(h.ctx, threadCopy.ID); e != nil {
+				h.recordError(threadCopy.ID, turnID, e.Error(), "team_schedule_failed", "")
+			}
 			h.orchestration.DeliverTeamResult(threadCopy.ID)
 		} else {
 			h.orchestration.WorkerEvent(threadCopy.ID, reason, detail)
