@@ -8,14 +8,15 @@ type Folder = {
   files: GitFile[];
   count: number;
   untracked: boolean;
+  canDiscard: boolean;
 };
 
 export type GitRow = { path: string; depth: number } & (
-  { file: GitFile } | { name: string; count: number; untracked: boolean }
+  { file: GitFile } | { name: string; count: number; untracked: boolean; canDiscard: boolean }
 );
 
 function directory(path: string): Folder {
-  return { path, children: new Map(), files: [], count: 0, untracked: true };
+  return { path, children: new Map(), files: [], count: 0, untracked: true, canDiscard: false };
 }
 
 export function gitFileRows(files: GitFile[], tree: boolean): GitRow[] {
@@ -31,6 +32,7 @@ export function gitFileRows(files: GitFile[], tree: boolean): GitRow[] {
         dir.children.set(name, child);
       }
       child.count++;
+      if (!file.submodule) child.canDiscard = true;
       if (file.status !== "?") child.untracked = false;
       dir = child;
     }
@@ -40,8 +42,8 @@ export function gitFileRows(files: GitFile[], tree: boolean): GitRow[] {
   function visit(dir: Folder, depth: number) {
     for (let child of dir.children.values()) {
       while (!child.files.length && child.children.size === 1) child = child.children.values().next().value!;
-      const { path, count, untracked } = child;
-      rows.push({ path, name: path.slice(dir.path ? dir.path.length + 1 : 0), count, untracked, depth });
+      const { path, count, untracked, canDiscard } = child;
+      rows.push({ path, name: path.slice(dir.path ? dir.path.length + 1 : 0), count, untracked, canDiscard, depth });
       visit(child, depth + 1);
     }
     for (const file of dir.files) rows.push({ file, path: file.path, depth });

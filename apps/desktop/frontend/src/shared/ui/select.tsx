@@ -101,7 +101,7 @@ function SelectContent({
         >
           <SelectScrollUpButton />
           <SelectPrimitive.Viewport
-            className="min-h-0 w-full scroll-my-1 overscroll-contain p-1"
+            className="min-h-0 w-full scroll-my-1 overscroll-none p-1"
           >
             {children}
           </SelectPrimitive.Viewport>

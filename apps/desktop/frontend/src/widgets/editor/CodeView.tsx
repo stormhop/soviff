@@ -1,8 +1,9 @@
 import { isAbsoluteFilePath } from "../../shared/lib/local-path";
 import { msg } from "../../shared/i18n/use-translate";
 import { useEditorCursor } from "./cursor";
-import { useEffect, useRef } from "react";
-import { chrome, editorFont, monaco, observeLayout } from "./monaco";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { chrome, monaco, observeLayout } from "./monaco";
+import { editorTypography } from "./typography";
 import { FileDocument } from "./document";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 const viewKey = (ws: string, id: string) => JSON.stringify([ws, id]);
@@ -19,17 +20,26 @@ export function CodeView({
   const host = useRef<HTMLDivElement>(null),
     editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const settings = useSettingsStore((s) => s.settings);
+  const large = (doc.disk?.size || 0) > 5 * 1024 * 1024 || doc.model.getLineCount() > 50000;
+  const appearance = useMemo<monaco.editor.IEditorOptions>(() => ({
+    ...editorTypography(settings, "editor"),
+    wordWrap: settings.editorWordWrap ? "on" : "off",
+    minimap: { enabled: !large && settings.editorMinimap },
+    folding: !large,
+  }), [large, settings.editorWordWrap, settings.editorMinimap, settings.editorFont, settings.terminalFont, settings.codeFontSize]);
+  useLayoutEffect(() => {
+    editor.current?.updateOptions(appearance);
+  }, [appearance]);
   useEffect(() => {
     const node = host.current!;
     const ed = monaco.editor.create(node, {
       ...chrome,
+      ...appearance,
       model: doc.model,
       readOnly: isAbsoluteFilePath(doc.path),
       automaticLayout: false,
       scrollBeyondLastLine: false,
-      cursorSmoothCaretAnimation: "off",
-      tabSize: 2,
-      padding: { top: 8, bottom: 8 },
+      padding: { top: 6, bottom: 8 },
     });
     editor.current = ed;
     ed.restoreViewState(views.get(viewKey(doc.workspaceId, id)) || null);
@@ -67,19 +77,6 @@ export function CodeView({
       editor.current = null;
     };
   }, [doc, id]);
-  useEffect(() => {
-    const large =
-      (doc.disk?.size || 0) > 5 * 1024 * 1024 ||
-      doc.model.getLineCount() > 50000;
-    editor.current?.updateOptions({
-      wordWrap: settings.editorWordWrap ? "on" : "off",
-      minimap: { enabled: !large && settings.editorMinimap },
-      folding: !large,
-      fontFamily: editorFont(settings.editorFont, settings.terminalFont),
-      fontSize: settings.codeFontSize,
-      lineHeight: Math.round((settings.codeFontSize || 13) * 1.55),
-    });
-  }, [doc, id, settings.editorWordWrap, settings.editorMinimap, settings.editorFont, settings.terminalFont, settings.codeFontSize]);
   useEffect(() => {
     if (line) {
       editor.current?.setPosition({ lineNumber: line, column: 1 });

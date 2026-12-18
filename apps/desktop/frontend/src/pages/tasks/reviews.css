@@ -97,7 +97,7 @@
   min-height: 0;
   flex: 1;
   overflow: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
   padding: 14px var(--review-pad);
 }
 .review-scroll > :is(.task-issue-markdown, .review-thread) {

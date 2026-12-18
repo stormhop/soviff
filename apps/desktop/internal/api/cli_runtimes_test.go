@@ -109,6 +109,39 @@ func TestAgentExecutableFollowsManagedRuntimeOrder(t *testing.T) {
 	}
 }
 
+func TestManagedRipgrepAvailableToAntigravityAfterUserTools(t *testing.T) {
+	state := t.TempDir()
+	h := &Harness{cliRuntime: cliruntime.New(t.Context(), state, nil)}
+	root := filepath.Join(state, "agent-runtimes", "codex")
+	generation := "0.178.0--test"
+	dir := filepath.Join(root, generation, "codex-path")
+	writeCLI(t, filepath.Join(root, generation, "bin", "codex"))
+	writeRuntimePointer(t, root, generation)
+	p := Provider{Kind: "acp", ID: "antigravity", Binary: "agy"}
+	user := t.TempDir()
+	t.Setenv("PATH", user)
+	path := func() string {
+		value, _ := envValue(h.providerCLIEnvironment(p, "agy"), "PATH")
+		return value
+	}
+	if strings.Contains(path(), dir) {
+		t.Fatal("missing rg directory added")
+	}
+	writeCLI(t, filepath.Join(dir, "rg"))
+	parts := filepath.SplitList(path())
+	if parts[0] != user || parts[len(parts)-1] != dir || !slices.Contains(h.managedCLIPath(), dir) {
+		t.Fatal(parts)
+	}
+	t.Setenv("PATH", testPathList(user, dir))
+	if strings.Count(path(), dir) != 1 {
+		t.Fatal(path())
+	}
+	p.Env = map[string]string{"PATH": user}
+	if path() != user {
+		t.Fatal(path())
+	}
+}
+
 func TestManagedPathEnvironmentAppendsAfterUserPath(t *testing.T) {
 	if env := managedPathEnvironment("/usr/bin", nil); env != nil {
 		t.Fatalf("env without managed runtimes = %v", env)

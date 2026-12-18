@@ -502,7 +502,7 @@ export function SourceControl({
   }, [s]);
   const countGroups = useMemo(() => {
     const groups = new Map<string, string[]>();
-    if (!s?.deferredCounts || (!tree && !detailed)) return groups;
+    if (!s?.deferredCounts) return groups;
     let group: string[] = [];
     for (const file of changes) {
       if (file.status !== "?") continue;
@@ -511,7 +511,7 @@ export function SourceControl({
       groups.set(file.path, group);
     }
     return groups;
-  }, [changes, s?.deferredCounts, tree, detailed]);
+  }, [changes, s?.deferredCounts]);
   const filtered = useMemo(() => {
     const select = (files: GitFile[] = []) => filterQuery
       ? files.filter((file) => file.path.toLowerCase().includes(filterQuery))
@@ -524,6 +524,30 @@ export function SourceControl({
       commit: select(commitFiles.data),
     };
   }, [filterQuery, changes, stagedChanges, conflicts, branchFiles.data, commitFiles.data]);
+  const { uncommittedFiles, allFiles } = useMemo(() => {
+    const paths = new Set<string>();
+    for (const file of s?.staged ?? []) paths.add(file.path);
+    for (const file of s?.unstaged ?? []) paths.add(file.path);
+    const uncommittedFiles = paths.size;
+    if (branchEntity) {
+      for (const file of branchFiles.data ?? []) paths.add(file.path);
+    }
+    return { uncommittedFiles, allFiles: paths.size };
+  }, [s?.staged, s?.unstaged, branchEntity, branchFiles.data]);
+  const { canDiscard, onlyUntracked } = useMemo(() => {
+    let canDiscard = false;
+    for (const file of changes) {
+      if (file.submodule) continue;
+      canDiscard = true;
+      if (file.status !== "?") return { canDiscard, onlyUntracked: false };
+    }
+    return { canDiscard, onlyUntracked: true };
+  }, [changes]);
+  const noteCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const note of reviewNotes.data ?? []) counts.set(note.path, (counts.get(note.path) ?? 0) + 1);
+    return counts;
+  }, [reviewNotes.data]);
   const branchRefresh = useRefresh(refresh);
   usePanelScroll(scrollElement, filterQuery ? "" : "git:" + ws + ":" + (commitEntity || scope.kind) + (tree ? ":tree" : ":list"), !!s);
   if (!s || git.error)
@@ -945,12 +969,6 @@ export function SourceControl({
   }
   const disabledPrimaryReason = primaryHint();
   const disabledPrimary = !!busy || !!disabledPrimaryReason;
-  const uncommittedFiles = new Set([...state.staged, ...state.unstaged].map((f) => f.path)).size;
-  const allFiles = new Set(
-    [...state.staged, ...state.unstaged, ...(branchEntity ? (branchFiles.data ?? []) : [])].map(
-      (f) => f.path,
-    ),
-  ).size;
   const scopeFiles =
     scope.kind === "all"
       ? allFiles
@@ -972,8 +990,6 @@ export function SourceControl({
       : ["Conflicts", "Changes", "Staged Changes"]
   ) as ("Conflicts" | "Changes" | "Staged Changes")[];
 
-  const noteCounts = new Map<string, number>();
-  for (const note of reviewNotes.data ?? []) noteCounts.set(note.path, (noteCounts.get(note.path) ?? 0) + 1);
   const fileRow = (f: GitFile, entity: string, staged?: boolean) => {
     if (f.submodule && staged !== undefined && !isConflict(f))
       return (
@@ -1100,10 +1116,12 @@ export function SourceControl({
               {noteCount}
             </span>
           )}
-          <span className="rs-num">
-            {countGroup ? <UntrackedCount ws={ws} path={f.path} paths={countGroup} /> : !!f.added && <span className="add">+{f.added}</span>}{" "}
-            {!!f.deleted && <span className="del">−{f.deleted}</span>}
-          </span>
+          {(countGroup || f.added || f.deleted) && (
+            <span className="rs-num">
+              {countGroup ? <UntrackedCount ws={ws} path={f.path} paths={countGroup} /> : !!f.added && <span className="add">+{f.added}</span>}
+              {!!f.deleted && <span className="del">−{f.deleted}</span>}
+            </span>
+          )}
           <span className="rs-st" data-s={f.status}>
             {f.status === "?" ? translate("U") : f.status}
           </span>
@@ -1890,10 +1908,10 @@ export function SourceControl({
                     actions={
                       group === "Changes" ? (
                         <>
-                          {!filterQuery && changes.some((file) => !file.submodule) && (
+                          {!filterQuery && canDiscard && (
                             <Hint
                               label={
-                                changes.filter((file) => !file.submodule).every((file) => file.status === "?")
+                                onlyUntracked
                                   ? translate("Delete all untracked")
                                   : translate("Discard all")
                               }
@@ -1903,14 +1921,14 @@ export function SourceControl({
                                 size="icon-xs"
                                 className="size-5"
                                 aria-label={
-                                  changes.filter((file) => !file.submodule).every((file) => file.status === "?")
+                                  onlyUntracked
                                     ? translate("Delete all untracked")
                                     : translate("Discard all")
                                 }
                                 disabled={!!busy}
                                 onClick={() => void prepareDiscard(changes)}
                               >
-                                {changes.filter((file) => !file.submodule).every((file) => file.status === "?") ? (
+                                {onlyUntracked ? (
                                   <Trash2 className="size-3.5" />
                                 ) : (
                                   <Undo2 className="size-3.5" />

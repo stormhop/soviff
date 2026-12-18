@@ -6,7 +6,7 @@ import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import type {
   Checkpoint,
-  Thread,
+  TranscriptThread,
   Turn,
 } from "../../../entities/session/model/types";
 import {
@@ -22,7 +22,7 @@ import { ChangeFileIcon } from "../../right-sidebar/ChangeFileIcon";
 
 const TURN_DIFF_FILE_LIMIT = 5;
 
-export function openTurnChanges(thread: Thread, turnId: string, path?: string) {
+export function openTurnChanges(thread: TranscriptThread, turnId: string, path?: string) {
   const ws = thread.workspaceId;
   const layout = ws && currentLayout(ws);
   const turn = useThreadsStore.getState().turnsById[turnId];
@@ -133,7 +133,7 @@ export function NativeChatTurnRow({
   after,
   patches,
 }: {
-  thread: Thread | null;
+  thread: TranscriptThread | null;
   turn: Turn;
   after?: Checkpoint;
   patches?: Record<string, ReactNode>;

@@ -41,6 +41,10 @@
 }
 .native-chat-prompt [contenteditable="true"] { cursor: text; }
 .native-chat-prompt-hint {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  max-height: 2lh;
   padding-inline-start: 4px;
 }
 .native-chat-prompt:has([contenteditable="true"]:focus > p:only-child > br:only-child) .native-chat-prompt-hint::before {
@@ -121,6 +125,9 @@
 @container composer-field (width < 34rem) {
   [data-composer-control="model"] .native-chat-composer-chip { max-width: 46cqi; }
 }
+.native-chat-hint-short { display: none; }
 @container composer-field (width < 18rem) {
+  .native-chat-hint-long { display: none; }
+  .native-chat-hint-short { display: inline; }
   [data-composer-control="teams"] [data-team-label] { display: none; }
 }

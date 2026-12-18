@@ -49,12 +49,16 @@ build-frontend: types
 	cd $(DESKTOP_DIR)/frontend && npm ci --no-audit --no-fund && npm run build
 
 build: build-frontend
-	mkdir -p "$(APP_BUNDLE)/Contents/MacOS" "$(APP_BUNDLE)/Contents/Resources"
-	cp $(DESKTOP_DIR)/packaging/Info.plist "$(APP_BUNDLE)/Contents/Info.plist"
-	cp $(DESKTOP_DIR)/packaging/icon.icns "$(APP_BUNDLE)/Contents/Resources/icon.icns"
-	cd $(DESKTOP_DIR) && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "build/bin/Soviff.app/Contents/MacOS/soviff-desktop" .
-	cd $(DESKTOP_DIR) && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "build/bin/Soviff.app/Contents/MacOS/soviff" ./cmd/soviff
-	codesign --force --deep --sign - "$(APP_BUNDLE)"
+	rm -rf "$(APP_BUNDLE).staging"
+	mkdir -p "$(APP_BUNDLE).staging/Contents/MacOS" "$(APP_BUNDLE).staging/Contents/Resources"
+	cp $(DESKTOP_DIR)/packaging/Info.plist "$(APP_BUNDLE).staging/Contents/Info.plist"
+	cp $(DESKTOP_DIR)/packaging/icon.icns "$(APP_BUNDLE).staging/Contents/Resources/icon.icns"
+	cd $(DESKTOP_DIR) && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "build/bin/Soviff.app.staging/Contents/MacOS/soviff-desktop" .
+	cd $(DESKTOP_DIR) && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "build/bin/Soviff.app.staging/Contents/MacOS/soviff" ./cmd/soviff
+	codesign --force --deep --sign - "$(APP_BUNDLE).staging"
+	rm -rf "$(APP_BUNDLE)"
+	mv "$(APP_BUNDLE).staging" "$(APP_BUNDLE)"
+	touch "$(APP_BUNDLE)"
 
 test:
 	cd $(DESKTOP_DIR) && go test -race ./...

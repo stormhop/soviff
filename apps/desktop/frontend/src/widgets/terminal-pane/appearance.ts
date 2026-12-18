@@ -72,6 +72,14 @@ export function applyTerminalAppearance(
           ? terminalThemes.tangoLight
           : terminalThemes[dark ? "dark" : "light"];
   const theme = { ...base, ...colors, overviewRulerBorder: "transparent" };
+  if (s.terminalTheme === "match" && selected === "soviff") {
+    const styles = getComputedStyle(document.documentElement);
+    const background = styles.getPropertyValue("--terminal-background").trim();
+    const foreground = styles.getPropertyValue("--foreground").trim();
+    theme.background = colors.background ?? background;
+    theme.foreground = colors.foreground ?? foreground;
+    theme.cursorAccent = colors.cursorAccent ?? background;
+  }
   theme.cursor = cursorColor(theme.cursor, s.terminalCursorOpacity);
   Object.assign(term.options, {
     fontFamily: s.terminalFont,

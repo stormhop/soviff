@@ -27,6 +27,18 @@ func (s *Service) Recover() error {
 			return e
 		}
 	}
+	interrupted, err := records(tx, "SELECT p.runId,tr.threadId FROM orch_team_plan p JOIN orch_team_runs tr USING(runId) WHERE p.assigning=1 AND tr.stopped=0")
+	if err != nil {
+		return err
+	}
+	for _, row := range interrupted {
+		if _, e = tx.Exec("UPDATE orch_team_plan SET assigning=0 WHERE runId=?", row.str("runId")); e != nil {
+			return e
+		}
+		if e = finalizeTeam(tx, row.str("runId"), row.str("threadId")); e != nil {
+			return e
+		}
+	}
 	return tx.Commit()
 }
 func (s *Service) RetryMail(ctx context.Context) {
@@ -92,7 +104,11 @@ func refreshTasks(tx *sql.Tx, run string) error {
 			SELECT 1 FROM json_each(child.deps) j LEFT JOIN orch_tasks p ON p.id=j.value
 			LEFT JOIN orch_team_runs tr ON tr.runId=p.runId
 			WHERE p.status IS NULL OR p.status!='completed' OR
-			(tr.runId IS NOT NULL AND json_extract(tr.teamJSON,'$.review') IS NOT NULL AND NOT EXISTS(
+			(tr.runId IS NOT NULL AND json_extract(tr.teamJSON,'$.review') IS NOT NULL
+			 AND COALESCE(json_extract(tr.teamJSON,'$.finalReview'),0)=0
+			 AND NOT EXISTS(SELECT 1 FROM orch_dispatches rd JOIN orch_team_dispatches rt ON rt.dispatchId=rd.id
+			 WHERE rd.taskId=p.id AND rt.role='research' AND rd.status='succeeded')
+			 AND NOT EXISTS(
 				SELECT 1 FROM orch_team_dispatches verdict
 				JOIN orch_dispatches review ON review.id=verdict.dispatchId
 				JOIN orch_dispatches impl ON impl.id=verdict.reviewOf

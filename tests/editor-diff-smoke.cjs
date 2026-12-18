@@ -472,8 +472,8 @@ async function smoke() {
     const glyphs = file.locator(".modified .glyph-margin").last();
     const glyphBounds = await glyphs.boundingBox();
     await page.mouse.click(glyphBounds.x + glyphBounds.width / 2, lineBounds.y + lineBounds.height / 2);
-    await file.getByLabel("Review note").fill("Keep retries configurable.");
-    await file.getByLabel("Review note").press("Enter");
+    await file.getByLabel("Review note", { exact: true }).fill("Keep retries configurable.");
+    await file.getByLabel("Review note", { exact: true }).press("Enter");
     await file.getByText("Keep retries configurable.").waitFor();
     await shot("note");
     if (await diff.getByRole("button", {name: "Diff layout"}).innerText() === "Inline") await diff.getByRole("button", {name: "Diff layout"}).click();

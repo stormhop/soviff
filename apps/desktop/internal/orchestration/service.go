@@ -32,6 +32,15 @@ CREATE INDEX IF NOT EXISTS orch_team_thread ON orch_team_runs(threadId,runId);
 CREATE TABLE IF NOT EXISTS orch_team_dispatches(dispatchId TEXT PRIMARY KEY REFERENCES orch_dispatches(id),role TEXT NOT NULL,provider TEXT NOT NULL,requestedModel TEXT NOT NULL,passedModel TEXT NOT NULL,spec TEXT NOT NULL,report TEXT NOT NULL DEFAULT '',effort TEXT NOT NULL DEFAULT '',reason TEXT NOT NULL DEFAULT '',fingerprintBefore TEXT NOT NULL DEFAULT '',fingerprintResult TEXT NOT NULL DEFAULT '',reviewOf TEXT NOT NULL DEFAULT '',verdict TEXT NOT NULL DEFAULT '',superseded BOOLEAN NOT NULL DEFAULT 0,supersededBy TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS orch_team_queue(taskId TEXT PRIMARY KEY REFERENCES orch_tasks(id),runId TEXT NOT NULL REFERENCES orch_runs(id),role TEXT NOT NULL,provider TEXT NOT NULL,model TEXT NOT NULL,effort TEXT NOT NULL DEFAULT '',worktree TEXT NOT NULL DEFAULT '',reviewOf TEXT NOT NULL DEFAULT '',previousDispatch TEXT NOT NULL DEFAULT '',retryOf TEXT NOT NULL DEFAULT '',requestedAt TEXT NOT NULL,reason TEXT NOT NULL DEFAULT '',requested BOOLEAN NOT NULL DEFAULT 1);
 CREATE INDEX IF NOT EXISTS orch_team_queue_run ON orch_team_queue(runId,requestedAt);
+CREATE TABLE IF NOT EXISTS orch_team_replacements(runId TEXT NOT NULL REFERENCES orch_team_runs(runId),taskId TEXT PRIMARY KEY REFERENCES orch_tasks(id),replacementId TEXT NOT NULL REFERENCES orch_tasks(id),changedAt TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS orch_team_clarifications(dispatchId TEXT PRIMARY KEY REFERENCES orch_dispatches(id) ON DELETE CASCADE,body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS orch_team_plan(runId TEXT PRIMARY KEY REFERENCES orch_team_runs(runId),createdAt TEXT NOT NULL,assigning BOOLEAN NOT NULL DEFAULT 0,checks TEXT NOT NULL DEFAULT '',checkTask TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS orch_team_times(dispatchId TEXT PRIMARY KEY REFERENCES orch_dispatches(id) ON DELETE CASCADE,requestedAt TEXT NOT NULL,startedAt TEXT NOT NULL,endedAt TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS orch_team_turns(turnId TEXT PRIMARY KEY,runId TEXT NOT NULL REFERENCES orch_team_runs(runId),dispatchId TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS orch_team_turns_run ON orch_team_turns(runId,dispatchId);
+CREATE TRIGGER IF NOT EXISTS orch_team_finished AFTER UPDATE OF status ON orch_dispatches
+ WHEN OLD.status IN ('starting','running','stopping') AND NEW.status NOT IN ('starting','running','stopping')
+ BEGIN UPDATE orch_team_times SET endedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE dispatchId=NEW.id; END;
 `
 
 type Record map[string]any
@@ -65,7 +74,7 @@ func records(db reader, q string, args ...any) ([]Record, error) {
 		r := Record{}
 		for i, k := range cols {
 			r[k] = vals[i]
-			if slices.Contains([]string{"keepOpen", "superseded", "stopped", "requested"}, k) {
+			if slices.Contains([]string{"keepOpen", "superseded", "stopped", "requested", "canClarify"}, k) {
 				if v, ok := vals[i].(int64); ok {
 					r[k] = v != 0
 				}
@@ -96,6 +105,9 @@ type Host struct {
 	Preflight   func(context.Context, string, Flags) error
 	Fingerprint func(string) (string, error)
 	Busy        func(string) bool
+	Reusable    func(thread, coordinator, workspace, role string) bool
+	HasContext  func(thread string) bool
+	Research    func(thread, turn, evidence string)
 	Liveness    func(string) string
 	Launch      func(context.Context, string, string) error
 	Delivered   func(string, string) bool
@@ -127,20 +139,33 @@ func New(db *sql.DB, host Host) *Service {
 func (s *Service) Workers(coordinator string) ([]Record, error) {
 	if coordinator != "" {
 		if run := s.CurrentTeamRun(coordinator); run != "" {
-			return records(s.db, `SELECT d.*,t.title,t.stage,t.status AS taskStatus,td.spec,td.report AS result,r.coordinator,
+			rows, err := records(s.db, `SELECT d.*,t.title,t.stage,t.status AS taskStatus,td.spec,td.report AS result,r.coordinator,
     td.role,td.requestedModel,td.requestedModel AS model,td.passedModel,td.effort,td.reason,
-    td.verdict,td.reviewOf,td.superseded,td.supersededBy,tr.stopped
+    td.verdict,td.reviewOf,td.superseded,td.supersededBy,tr.stopped,tm.requestedAt,tm.startedAt,tm.endedAt
     FROM orch_dispatches d JOIN orch_tasks t ON t.id=d.taskId JOIN orch_runs r ON r.id=d.runId
     JOIN orch_team_runs tr ON tr.runId=r.id JOIN orch_team_dispatches td ON td.dispatchId=d.id
+    LEFT JOIN orch_team_times tm ON tm.dispatchId=d.id
     WHERE d.runId=? ORDER BY d.rowid`, run)
+			for _, row := range rows {
+				row["refused"] = policyRefusal(row.str("reason"))
+				row["canReplace"] = row.str("role") == "implementation" && slices.Contains([]string{"failed", "stopped"}, row.str("status")) && row["superseded"] != true && row["stopped"] != true
+			}
+			return rows, err
 		}
 	}
-	return records(s.db, `SELECT d.*,t.title,t.stage,r.coordinator FROM orch_dispatches d JOIN orch_tasks t ON t.id=d.taskId JOIN orch_runs r ON r.id=d.runId WHERE r.coordinator=? OR ?='' ORDER BY d.rowid`, coordinator, coordinator)
+	return records(s.db, `SELECT d.*,t.title,t.stage,r.coordinator,td.role,
+ (td.role='implementation' AND d.status IN ('failed','stopped') AND tr.stopped=0 AND td.superseded=0
+ AND tr.rowid=(SELECT max(rowid) FROM orch_team_runs WHERE threadId=r.coordinator)
+ AND d.rowid=(SELECT max(rowid) FROM orch_dispatches WHERE taskId=d.taskId)
+ AND NOT EXISTS(SELECT 1 FROM orch_team_queue WHERE taskId=d.taskId AND requested=1)) AS canClarify
+ FROM orch_dispatches d JOIN orch_tasks t ON t.id=d.taskId JOIN orch_runs r ON r.id=d.runId
+ LEFT JOIN orch_team_dispatches td ON td.dispatchId=d.id LEFT JOIN orch_team_runs tr ON tr.runId=r.id
+ WHERE r.coordinator=? OR ?='' ORDER BY d.rowid`, coordinator, coordinator)
 }
 func (s *Service) QueuedTasks(coordinator string) ([]Record, error) {
 	if coordinator != "" {
 		if run := s.CurrentTeamRun(coordinator); run != "" {
-			return records(s.db, `SELECT t.id,t.runId,t.title,t.stage,t.status,q.role,q.reason
+			return records(s.db, `SELECT t.id,t.runId,t.title,t.stage,t.status,q.role,q.reason,q.requestedAt
     FROM orch_team_queue q JOIN orch_tasks t ON t.id=q.taskId
     WHERE q.runId=? AND q.requested=1 AND t.status IN ('ready','pending','blocked')
     ORDER BY q.requestedAt,q.rowid`, run)
@@ -222,7 +247,7 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 		}
 		f["run"] = current
 	}
-	if team != nil && team.ReadOnly && slices.Contains([]string{"worktree.create", "worktree.set", "worktree.rm"}, method) {
+	if team != nil && (team.ReadOnly || teamRole == "research") && slices.Contains([]string{"worktree.create", "worktree.set", "worktree.rm"}, method) {
 		return nil, "", Fail("read_only", "Read-only research cannot modify worktrees")
 	}
 	if team != nil && method == "worktree.create" && (f["agent"] != "" || f["prompt"] != "") {
@@ -267,6 +292,13 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 	var result any
 	next := ""
 	switch cmd {
+	case "run-show":
+		result, err = one(s.db, `SELECT r.id AS runId,r.objective,r.coordinator,
+			(SELECT count(*) FROM orch_tasks WHERE runId=r.id AND status!='superseded') AS tasks,
+			(SELECT count(*) FROM orch_dispatches WHERE runId=r.id AND status IN ('starting','running','stopping')) AS activeWorkers,
+			(SELECT count(*) FROM orch_team_queue WHERE runId=r.id AND requested=1) AS queued,
+			tr.teamId,tr.maxParallel,tr.separateWorktrees,tr.stopped,p.checks,p.checkTask
+			FROM orch_runs r LEFT JOIN orch_team_runs tr ON tr.runId=r.id LEFT JOIN orch_team_plan p ON p.runId=r.id WHERE r.id=?`, runID)
 	case "task-create":
 		result, err = s.task(runID, f)
 	case "task-list":
@@ -315,11 +347,23 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 		err = tx.Commit()
 		result = Record{"taskId": task, "status": status}
 	case "worker-start":
+		if team == nil && (f["checks"] != "" || f["complex"] != "") {
+			return nil, "", Fail("invalid_argument", "Checks and adaptive effort are team options")
+		}
 		if f["task"] != "" && f["spec"] != "" {
 			return nil, "", Fail("invalid_argument", "Choose --task or --spec")
 		}
+		if f["deps"] != "" || f["depends-on"] != "" {
+			if team == nil || f["task"] != "" || f["spec"] == "" {
+				return nil, "", Fail("invalid_argument", "Set dependencies on task-create or a new team worker-start with --spec")
+			}
+		}
 		result, err = s.start(ctx, runID, caller, f, nil)
-		next = "End your turn. Soviff wakes you when mail arrives."
+		if team != nil {
+			next = "Assign any remaining planned tasks, including dependent tasks. Do not repeat this assignment. After all assignments, end your turn and wait for the combined results."
+		} else {
+			next = "End your turn. Soviff wakes you when mail arrives."
+		}
 	case "worker-list":
 		workers, e := records(s.db, "SELECT * FROM orch_dispatches WHERE runId=? ORDER BY rowid DESC", runID)
 		seen := map[string]bool{}
@@ -349,7 +393,7 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 	default:
 		err = fmt.Errorf("Unknown orchestration command %q", cmd)
 	}
-	if err == nil && s.host.Changed != nil && !slices.Contains([]string{"task-list", "worker-list", "worker-show", "worker-read", "dispatch-show", "inbox"}, cmd) {
+	if err == nil && s.host.Changed != nil && !slices.Contains([]string{"run-show", "task-list", "worker-list", "worker-show", "worker-read", "dispatch-show", "inbox"}, cmd) {
 		s.host.Changed()
 	}
 	return result, next, err
@@ -396,6 +440,9 @@ func (s *Service) task(run string, f Flags) (Record, error) {
 		return nil, e
 	}
 	defer tx.Rollback()
+	if e = rejectTeamDuplicate(tx, run, f); e != nil {
+		return nil, e
+	}
 	result, e := createTask(tx, run, f)
 	if e != nil {
 		return nil, e
@@ -453,7 +500,7 @@ func preamble(task, dispatch, spec string, roles ...string) string {
 	if len(roles) > 0 && roles[0] != "" {
 		role = roles[0]
 	}
-	if role == "implementation" || role == "review" {
+	if role == "implementation" || role == "review" || role == "research" {
 		return teamPreamble(task, dispatch, spec, role)
 	}
 	return fmt.Sprintf(`You are working inside Soviff, a multi-agent IDE. You are a dispatched worker. Your assigned role is %[4]s.
@@ -476,9 +523,15 @@ After worker_done, end your turn. Do not start other work or run a sleep or poll
 func (s *Service) start(ctx context.Context, run, caller string, f Flags, previous Record) (Record, error) {
 	if retry := f["retry-of"]; retry != "" && s.CurrentTeamRun(caller) == run {
 		var err error
-		previous, err = one(s.db, `SELECT d.*,td.role FROM orch_dispatches d JOIN orch_team_dispatches td ON td.dispatchId=d.id WHERE d.id=? AND d.taskId=? AND d.runId=?`, retry, f["task"], run)
+		previous, err = one(s.db, `SELECT d.*,td.role,td.effort,td.reason,td.superseded FROM orch_dispatches d JOIN orch_team_dispatches td ON td.dispatchId=d.id WHERE d.id=? AND d.taskId=? AND d.runId=?`, retry, f["task"], run)
 		if err != nil {
 			return nil, err
+		}
+		if previous["superseded"] == true {
+			return nil, Fail("review_superseded", "This assignment was replaced")
+		}
+		if policyRefusal(previous.str("reason")) {
+			return nil, Fail("provider_refusal", "The provider declined this task. Wait for user clarification in the worker chat. Do not retry or create a substitute.")
 		}
 		if previous.str("role") != "implementation" {
 			return nil, Fail("invalid_role", "Use the team panel to retry review")
@@ -499,13 +552,21 @@ func (s *Service) startAs(ctx context.Context, run, caller string, f Flags, prev
 		} else if role == "" {
 			role = "implementation"
 		}
-		if role != "implementation" && !(role == "review" && internalRole == "review") {
-			return nil, Fail("invalid_role", "Only implementation tasks can be assigned directly")
+		if role != "implementation" && role != "research" && !(role == "review" && internalRole == "review") {
+			return nil, Fail("invalid_role", "Assign implementation or research. Reviews are scheduled automatically.")
 		}
 		if team == nil {
 			return nil, Fail("team_unavailable", "The saved team configuration is unavailable")
 		}
+		if role == "research" && (team.ReadOnly || separate || teamMax < 2) {
+			return nil, Fail("invalid_role", "Parallel research needs a shared implementation team with at least two slots")
+		}
 		assignment := team.Implementation
+		if team.AdaptiveEffort && role == "implementation" && (f["complex"] == "true" || internalRole != "" && f["effort"] == "max" || previous.str("effort") == "max") {
+			assignment.Effort = "max"
+		} else if f["complex"] == "true" {
+			return nil, Fail("invalid_argument", "Complex assignments require adaptive implementation effort")
+		}
 		if role == "review" {
 			if team.Review == nil || internalRole != "review" {
 				return nil, Fail("invalid_role", "Review tasks can only be started by Soviff")
@@ -569,10 +630,20 @@ func (s *Service) startAs(ctx context.Context, run, caller string, f Flags, prev
 			if reserved {
 				return nil, Fail("team_task_managed", "This task already has an assignment. Use the team panel to retry or request fixes.")
 			}
+			if title := strings.TrimSpace(f["task-title"]); title != "" {
+				if _, err = tx.Exec("UPDATE orch_tasks SET title=? WHERE id=? AND runId=?", shortTeamTitle(title), f["task"], run); err != nil {
+					return nil, err
+				}
+			}
 		}
 	}
 	task := f["task"]
 	if task == "" {
+		if teamRun {
+			if err = rejectTeamDuplicate(tx, run, f); err != nil {
+				return nil, err
+			}
+		}
 		r, e := createTask(tx, run, f)
 		if e != nil {
 			return nil, e
@@ -586,6 +657,14 @@ func (s *Service) startAs(ctx context.Context, run, caller string, f Flags, prev
 	t, err := one(tx, "SELECT * FROM orch_tasks WHERE id=? AND runId=?", task, run)
 	if err != nil {
 		return nil, err
+	}
+	if checks := strings.TrimSpace(f["checks"]); checks != "" {
+		if !teamRun || role != "implementation" || separate || team.ReadOnly || len(checks) > 4000 {
+			return nil, Fail("invalid_argument", "Assign a verification plan of up to 4000 bytes to one shared writer")
+		}
+		if err = affected(tx.Exec("UPDATE orch_team_plan SET checks=?,checkTask=? WHERE runId=? AND checkTask=''", checks, task, run)); err != nil {
+			return nil, Fail("checks_assigned", "This run already has a verification owner")
+		}
 	}
 	failures := int64(0)
 	if retry := f["retry-of"]; retry != "" {
@@ -671,13 +750,15 @@ func (s *Service) startAs(ctx context.Context, run, caller string, f Flags, prev
 		var conflicting bool
 		if err = tx.QueryRow(`SELECT EXISTS(
     SELECT 1 FROM orch_dispatches d LEFT JOIN orch_team_runs tr ON tr.runId=d.runId
+    LEFT JOIN orch_team_dispatches td ON td.dispatchId=d.id
     WHERE d.workspaceId=? AND d.status IN ('starting','running','stopping')
+      AND NOT (d.runId=? AND (?='research' OR COALESCE(td.role,'')='research'))
       AND (?=0 OR COALESCE(json_extract(tr.teamJSON,'$.readOnly'),0)!=1)
     UNION ALL
     SELECT 1 FROM orch_team_queue q JOIN orch_team_runs tr ON tr.runId=q.runId
     WHERE q.worktree=? AND q.role='review' AND q.requested=1 AND tr.stopped=0
       AND ?='implementation' AND (?=0 OR COALESCE(json_extract(tr.teamJSON,'$.readOnly'),0)!=1)
-  )`, checkoutReservation, team.ReadOnly, checkoutReservation, role, team.ReadOnly).Scan(&conflicting); err != nil {
+  )`, checkoutReservation, run, role, team.ReadOnly, checkoutReservation, role, team.ReadOnly).Scan(&conflicting); err != nil {
 			return nil, err
 		}
 		if conflicting {
@@ -702,6 +783,11 @@ func (s *Service) startAs(ctx context.Context, run, caller string, f Flags, prev
 		return nil, err
 	}
 	if teamRun {
+		started := now()
+		if _, err = tx.Exec(`INSERT INTO orch_team_times(dispatchId,requestedAt,startedAt)
+ VALUES(?,COALESCE((SELECT requestedAt FROM orch_team_queue WHERE taskId=? AND requested=1),?),?)`, dispatch, task, started, started); err != nil {
+			return nil, err
+		}
 		if _, err = tx.Exec("DELETE FROM orch_team_queue WHERE taskId=?", task); err != nil {
 			return nil, err
 		}
@@ -747,7 +833,28 @@ func (s *Service) startAs(ctx context.Context, run, caller string, f Flags, prev
 		return nil, Fail("team_stopped", "Team stopped while the worker was starting")
 	}
 	thread, ws := previous.str("threadId"), previous.str("workspaceId")
-	if thread == "" {
+	if teamRun && role == "implementation" && !team.ReadOnly && !separate && thread == "" {
+		var writer string
+		err = s.db.QueryRow(`SELECT d.threadId FROM orch_dispatches d JOIN orch_team_dispatches td ON td.dispatchId=d.id
+ WHERE d.runId=? AND d.workspaceId=? AND td.role='implementation' AND d.status='succeeded' AND d.threadId!=''
+ AND td.superseded=0 AND td.provider=? AND td.requestedModel=? ORDER BY d.rowid DESC LIMIT 1`, run, teamWorkspace, f["agent"], f["model"]).Scan(&writer)
+		if errors.Is(err, sql.ErrNoRows) {
+			err = nil
+		}
+		if writer != "" && (s.host.Reusable == nil || s.host.Reusable(writer, caller, teamWorkspace, role)) {
+			thread, ws = writer, teamWorkspace
+			_, err = s.db.Exec(`UPDATE orch_dispatches SET keepOpen=1 WHERE id=? AND EXISTS(
+ SELECT 1 FROM orch_dispatches WHERE threadId=? AND keepOpen=1 AND releasedAt IS NULL)`, dispatch, writer)
+		}
+	}
+	recheck := ""
+	if teamRun && role == "review" && thread == "" && s.host.Reusable != nil {
+		thread, recheck, err = s.reviewerContext(run, caller, f)
+		if thread != "" {
+			ws = f["worktree"]
+		}
+	}
+	if thread == "" && err == nil {
 		thread, ws, err = s.host.Create(startCtx, caller, f)
 	}
 	if teamRun && (startCtx.Err() != nil || !s.teamStartActive(run, dispatch)) {
@@ -765,7 +872,18 @@ func (s *Service) startAs(ctx context.Context, run, caller string, f Flags, prev
 		}
 	}
 	if err == nil {
-		prompt := preamble(task, dispatch, t.str("spec"), role)
+		spec := first(recheck, t.str("spec"))
+		if teamRun && previous != nil && previous.str("threadId") == thread {
+			spec, err = s.followupSpec(previous.str("id"), spec, role)
+			if err != nil {
+				s.failStart(run, task, dispatch, caller, err)
+				return nil, err
+			}
+		}
+		prompt := preamble(task, dispatch, spec, role)
+		if teamRun {
+			prompt = s.teamContext(run, task, role, thread, prompt)
+		}
 		if teamRun {
 			s.teamLaunch.Lock()
 			if startCtx.Err() != nil || !s.teamStartActive(run, dispatch) {

@@ -155,11 +155,14 @@
 .hk-window .attach-chip .ib {
   @apply w-4.5 h-4.5;
 }
-.hk-window .shiki-tok {
+.shiki-tok {
+  color: var(--shiki-light, inherit);
+}
+.dark .shiki-tok {
   color: var(--shiki-dark, inherit);
 }
-:root:not(.dark) .hk-window .shiki-tok {
-  color: var(--shiki-light, inherit);
+.dark[data-theme="catppuccin-mocha"] .shiki-tok {
+  color: var(--shiki-mocha, var(--shiki-dark, inherit));
 }
 .hk-window .text-input {
   @apply min-w-0 h-7.5 rounded-md bg-card;

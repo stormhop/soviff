@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -70,12 +70,16 @@ function RoleEditor({
   providers,
   value,
   onChange,
+  adaptive,
+  preferHigh,
   cwd,
 }: {
   role: keyof typeof roleNames;
   providers: Provider[];
   value: TeamRole;
-  onChange: (role: TeamRole) => void;
+  onChange: (role: TeamRole, adaptive?: boolean) => void;
+  adaptive: boolean;
+  preferHigh: boolean;
   cwd: string;
 }) {
   const provider = providers.find((p) => p.id === value.provider);
@@ -98,7 +102,24 @@ function RoleEditor({
     value.model,
     value.effort,
   );
+  const [autoSelect, setAutoSelect] = useState(preferHigh && !value.effort);
+  const supports = (name: string) =>
+    controls.efforts.some((e) => e.reasoningEffort === name);
+  const canAdapt =
+    role === "implementation" && supports("high") && supports("max");
+  useEffect(() => {
+    if (
+      !autoSelect ||
+      !catalog.data ||
+      !value.model ||
+      role !== "implementation"
+    )
+      return;
+    setAutoSelect(false);
+    if (supports("high")) onChange({ ...value, effort: "high" }, canAdapt);
+  }, [autoSelect, catalog.data, value, role, canAdapt, onChange]);
   const select = (model: string) => {
+    setAutoSelect(true);
     onChange({ provider: value.provider, model });
     setOpen(false);
   };
@@ -139,9 +160,10 @@ function RoleEditor({
           aria-label={header + " · " + msg("Provider")}
           options={list}
           value={value.provider}
-          onValueChange={(next) =>
-            onChange(member(providers.find((p) => p.id === next)))
-          }
+          onValueChange={(next) => {
+            setAutoSelect(true);
+            onChange(member(providers.find((p) => p.id === next)));
+          }}
         />
         <Popover
           open={open}
@@ -221,16 +243,30 @@ function RoleEditor({
         </Popover>
         <SelectField
           aria-label={header + " · " + msg("Reasoning effort")}
-          value={value.effort || ""}
+          value={adaptive ? "adaptive" : value.effort || ""}
           options={[
             { value: "", label: msg("Provider default") },
+            ...(canAdapt || adaptive
+              ? [
+                  {
+                    value: "adaptive",
+                    label: msg("High · Max for complex tasks"),
+                  },
+                ]
+              : []),
             ...controls.efforts.map((e) => ({
               value: e.reasoningEffort,
               label: effortLabel(e.reasoningEffort),
             })),
           ]}
           disabled={!value.model || !controls.efforts.length}
-          onValueChange={(v) => onChange({ ...value, effort: v || undefined })}
+          onValueChange={(v) => {
+            setAutoSelect(false);
+            onChange(
+              { ...value, effort: v === "adaptive" ? "high" : v || undefined },
+              v === "adaptive",
+            );
+          }}
         />
       </div>
       {notice && (
@@ -298,7 +334,10 @@ export function TeamsSettings() {
               preferred("acp"),
           ),
           implementation: member(preferred("codex")),
-          maxParallel: 1,
+          maxParallel: Math.max(
+            1,
+            Math.min(3, settings.maximumParallelWorkers),
+          ),
           separateWorktrees: false,
         };
     setError("");
@@ -416,7 +455,15 @@ export function TeamsSettings() {
         providers={providers}
         cwd={repo}
         value={draft[key]}
-        onChange={(v) => change({ [key]: v })}
+        adaptive={key === "implementation" && !!draft.adaptiveEffort}
+        preferHigh={key === "implementation" && !draft.version}
+        onChange={(v, adaptive) =>
+          change(
+            key === "implementation"
+              ? { implementation: v, adaptiveEffort: !!adaptive }
+              : { [key]: v },
+          )
+        }
       />
     );
   return (
@@ -475,17 +522,18 @@ export function TeamsSettings() {
           <div className="team-option-row">
             <div>
               <b>{msg("Require review")}</b>
-              <p>
-                {msg(
-                  "A separate agent checks each result. Reviews use the provider’s quota.",
-                )}
-              </p>
+              <p>{msg("Independent reviews use the reviewer’s quota.")}</p>
             </div>
             <Switch
               aria-label={msg("Require review")}
               checked={!!draft.review}
               onCheckedChange={(v) =>
                 change({
+                  finalReview:
+                    v &&
+                    !draft.readOnly &&
+                    !draft.separateWorktrees &&
+                    !draft.version,
                   review: v
                     ? editor?.original.review ||
                       member(preferred(draft.readOnly ? "codex" : "claude"))
@@ -495,6 +543,31 @@ export function TeamsSettings() {
             />
           </div>
           {editorRole("review")}
+          {draft.review && !draft.separateWorktrees && !draft.readOnly && (
+            <div className="team-option-row">
+              <div>
+                <b>{msg("Review timing")}</b>
+                <p>
+                  {draft.finalReview
+                    ? msg(
+                        "One integrated review after all stages. Fixes are reviewed again.",
+                      )
+                    : msg(
+                        "Each implementation must pass review before dependent tasks start.",
+                      )}
+                </p>
+              </div>
+              <SelectField
+                aria-label={msg("Review timing")}
+                value={draft.finalReview ? "final" : "each"}
+                options={[
+                  { value: "each", label: msg("After each task") },
+                  { value: "final", label: msg("At the end") },
+                ]}
+                onValueChange={(v) => change({ finalReview: v === "final" })}
+              />
+            </div>
+          )}
           <h3>{msg("Execution")}</h3>
           <div className="team-option-row">
             <div>
@@ -541,7 +614,11 @@ export function TeamsSettings() {
               aria-label={msg("Read-only research")}
               checked={!!draft.readOnly}
               onCheckedChange={(readOnly) =>
-                change({ readOnly, separateWorktrees: false })
+                change({
+                  readOnly,
+                  separateWorktrees: false,
+                  finalReview: false,
+                })
               }
             />
           </div>
@@ -556,14 +633,18 @@ export function TeamsSettings() {
                       ? msg(
                           "New branches start from the base revision without local changes.",
                         )
-                      : msg("Changes in the same workspace run one at a time.")}
+                      : msg(
+                          "One writer keeps the chat across tasks. With extra slots, Codex can research in parallel without editing files.",
+                        )}
                 </p>
               </div>
               <Switch
                 aria-label={msg("Separate worktrees")}
                 disabled={folder && !draft.separateWorktrees}
                 checked={draft.separateWorktrees}
-                onCheckedChange={(v) => change({ separateWorktrees: v })}
+                onCheckedChange={(v) =>
+                  change({ separateWorktrees: v, finalReview: false })
+                }
               />
             </div>
           )}

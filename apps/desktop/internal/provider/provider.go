@@ -47,6 +47,7 @@ type SessionConfig struct {
 	Turns              ProviderTurns
 	ThreadID           string
 	Workspace          string
+	ScratchDir         string
 	RemoteID           string
 	ProviderID         string
 	ProviderName       string

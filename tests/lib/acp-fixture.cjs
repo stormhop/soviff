@@ -160,7 +160,18 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
       const dispatch = text.startsWith("You coordinate a Soviff team");
       if (dispatch) {
         require("node:assert/strict").equal(model, "large");
-        const tasks = text.includes("Compare both guides.") ? ["Audit CLI", "Audit settings"] : ["Export Markdown"];
+        if (text.includes("Test integrated team flow.")) {
+          const assign = (role, title, ...args) =>
+            JSON.parse(require("node:child_process").execFileSync(process.env.SOVIFF_CLI_COMMAND, [
+              "orchestration", "worker-start", "--role", role, "--task-title", title, "--spec", title, ...args, "--json",
+            ], { encoding: "utf8" })).result;
+          const writer = assign("implementation", "Build export");
+          const reader = assign("research", "Read export contract");
+          assign("implementation", "Verify integration", "--deps", JSON.stringify([writer.taskId, reader.taskId]),
+            "--complex", "--checks", "Run the integrated checks");
+        }
+        const tasks = text.includes("Test integrated team flow.") ? [] :
+          text.includes("Compare both guides.") ? ["Audit CLI", "Audit settings"] : ["Export Markdown"];
         for (const title of tasks) {
           require("node:child_process").execFileSync(process.env.SOVIFF_CLI_COMMAND, [
             "orchestration", "worker-start", "--role", "implementation",

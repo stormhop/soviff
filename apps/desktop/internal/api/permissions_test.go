@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
@@ -137,6 +139,101 @@ func TestAlwaysApprovalPersistsOnlyExactPendingTarget(t *testing.T) {
 	snapshot, err := h.db.GetThread(thread.ID)
 	if err != nil || len(snapshot.Approvals) != 2 || snapshot.Approvals[1].Status != "pending" {
 		t.Fatalf("broad Always request was changed: %+v %v", snapshot.Approvals, err)
+	}
+}
+
+type questionAgent struct {
+	provider.FakeAdapter
+	session *questionSession
+}
+
+type questionSession struct {
+	provider.Session
+	received []provider.TurnInput
+	err      error
+}
+
+func (a questionAgent) Open(context.Context, provider.SessionConfig, provider.Sink) (provider.Session, error) {
+	return a.session, nil
+}
+func (s *questionSession) Steer(_ context.Context, input provider.TurnInput) error {
+	s.received = append(s.received, input)
+	return s.err
+}
+func (s *questionSession) Close() error { return nil }
+
+func TestAsyncQuestionAnswerTargetsActiveTurnAndSurvivesDeliveryFailure(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	thread, _, err := h.db.CreateThread(model.Thread{ID: "worker", Repo: t.TempDir(), Provider: "codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = h.db.StartTurn(model.Turn{ID: "turn", ThreadID: thread.ID}, model.Item{}, thread.Provider, "", model.TurnSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	session := &questionSession{err: errors.New("steer failed")}
+	if _, err = h.pool.Acquire(t.Context(), thread.ID, &questionAgent{session: session}, provider.SessionConfig{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	sink := &threadSink{h: h, threadID: thread.ID}
+	q := model.Approval{ID: "async", Kind: "question", Tool: model.AsyncQuestionTool, PersonOnly: true, TurnID: "turn", Questions: []model.StructuredQuestion{
+		{ID: "change", Question: "Change tests?", Options: []model.ApprovalOption{{ID: "yes", Label: "Yes"}}},
+		{ID: "scope", Question: "Which?", FreeText: true},
+	}}
+	sink.ApprovalRequested(q)
+	sink.ApprovalRequested(q)
+	check := func(status model.ThreadStatus, pending bool) {
+		t.Helper()
+		thread, a, err := h.db.FindApprovalByID(q.ID)
+		if err != nil || thread.Status != status || (a.Status == "pending") != pending || len(a.Questions) != 2 {
+			t.Fatal(thread.Status, a, err)
+		}
+	}
+	check(model.ThreadRunning, true)
+	sink.ApprovalRequested(model.Approval{ID: "cmd", TurnID: "turn", Kind: "command", Tool: "Bash"})
+	check(model.ThreadWaitingApproval, true)
+	if _, _, err := h.db.ResolveApproval("cmd", "deny"); err != nil {
+		t.Fatal(err)
+	}
+	check(model.ThreadRunning, true)
+	answers := []model.QuestionAnswer{{QuestionID: "scope", Other: "Only one"}, {QuestionID: "change", OptionIDs: []string{"yes"}}}
+	answer := func(by string) error {
+		_, err := h.RespondApprovalWithDetails(q.ID, "answer", "", answers, by)
+		return err
+	}
+	if answer("coordinator") == nil || len(session.received) > 0 {
+		t.Fatal("coordinator answered")
+	}
+	if err := answer("user"); !errors.Is(err, session.err) {
+		t.Fatal(err)
+	}
+	check(model.ThreadRunning, true)
+	session.err = nil
+	if err := answer("user"); err != nil {
+		t.Fatal(err)
+	}
+	check(model.ThreadRunning, false)
+	if answer("user") == nil || len(session.received) != 2 {
+		t.Fatal("duplicate delivery")
+	}
+	if got := session.received[1]; got.TurnID != "turn" || got.Prompt != "Question: Change tests?\nAnswer: Yes\n\nQuestion: Which?\nAnswer: Only one" {
+		t.Fatal(got)
+	}
+	q.ID = "skip"
+	sink.ApprovalRequested(q)
+	if _, err = h.CancelApproval(q.ID); err != nil || len(session.received) != 2 {
+		t.Fatal(err, session.received)
+	}
+	check(model.ThreadRunning, false)
+	q.ID = "late"
+	sink.ApprovalRequested(q)
+	if _, err = h.db.CompleteTurn(thread.ID, "turn", "completed", model.ThreadCompleted, model.Usage{}); err != nil {
+		t.Fatal(err)
+	}
+	check(model.ThreadCompleted, false)
+	if answer("user") == nil || len(session.received) != 2 {
+		t.Fatal("late answer delivered")
 	}
 }
 

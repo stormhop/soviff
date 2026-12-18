@@ -47,6 +47,9 @@ func (h *Harness) managedCLIPath() []string {
 				dirs = append(dirs, filepath.Dir(path))
 			}
 		}
+		if dir := h.cliRuntime.RipgrepDir(); dir != "" {
+			dirs = append(dirs, dir)
+		}
 	}
 	return dirs
 }
@@ -55,6 +58,13 @@ func managedPathEnvironment(current string, dirs []string) []string {
 	if len(dirs) == 0 {
 		return nil
 	}
+	return []string{
+		"PATH=" + appendPathDirs(current, dirs),
+		"SOVIFF_MANAGED_AGENT_PATH=" + strings.Join(dirs, string(os.PathListSeparator)),
+	}
+}
+
+func appendPathDirs(current string, dirs []string) string {
 	existing := filepath.SplitList(current)
 	path := existing
 	for _, dir := range dirs {
@@ -68,10 +78,7 @@ func managedPathEnvironment(current string, dirs []string) []string {
 			path = append(path, dir)
 		}
 	}
-	return []string{
-		"PATH=" + strings.Join(path, string(os.PathListSeparator)),
-		"SOVIFF_MANAGED_AGENT_PATH=" + strings.Join(dirs, string(os.PathListSeparator)),
-	}
+	return strings.Join(path, string(os.PathListSeparator))
 }
 
 func (h *Harness) managedCLIStatus() map[string]cliruntime.Status {

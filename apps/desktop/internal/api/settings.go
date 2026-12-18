@@ -120,6 +120,13 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	default:
 		s.MarkdownView = def.MarkdownView
 	}
+	if s.EditorTypographyVersion == 0 {
+		if s.CodeFontSize == 12 && s.EditorFont == "" && s.TerminalFont == def.TerminalFont {
+			s.CodeFontSize = def.CodeFontSize
+			s.EditorFont = def.EditorFont
+		}
+		s.EditorTypographyVersion = 1
+	}
 	if s.CodeFontSize < 10 || s.CodeFontSize > 18 {
 		s.CodeFontSize = def.CodeFontSize
 	}

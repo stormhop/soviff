@@ -24,6 +24,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -55,7 +56,7 @@ import {
 } from "../../../shared/ui/dropdown-menu";
 import { isAntigravity } from "../../../entities/provider/model/types";
 import { api } from "../../../shared/api/client";
-import { useWorkerIndex } from "../../../shared/api/orchestration";
+import { useThreadWorker } from "../../../shared/api/orchestration";
 import {
   useAgentHealth,
   modelControls,
@@ -143,6 +144,14 @@ function scopeFromThread(
     worktreeBranch: t.branch || undefined,
     baseCommit: t.baseCommit || undefined,
   };
+}
+
+function useChatAction<Args extends unknown[], Result>(handler: (...args: Args) => Result) {
+  const latest = useRef(handler);
+  useLayoutEffect(() => {
+    latest.current = handler;
+  }, [handler]);
+  return useCallback((...args: Args) => latest.current(...args), []);
 }
 
 export function NativeChatView({
@@ -245,10 +254,23 @@ export function NativeChatView({
   const updateSettings = useSettingsStore((s) => s.updateSettings);
   const setAgentScope = useReviewStore((s) => s.setAgentScope);
 
-  const threads = useThreadsStore(
-    useShallow((s) => selectRepoThreads(s, repo)),
+  const fallbackThreadId = useThreadsStore((s) =>
+    threadId || homeWorkspaceId || id || !repoLoaded || userSelected
+      ? undefined
+      : selectRepoThreads(s, repo)[0]?.id,
   );
-  const currentThread = useThreadsStore((s) => s.threadsById[id] || null);
+  const currentThread = useThreadsStore(useShallow((s) => {
+    const thread = s.threadsById[id];
+    if (!thread) return null;
+    const { updatedAt, ...chat } = thread;
+    return chat;
+  }));
+  const transcriptThread = useThreadsStore(useShallow((s) => {
+    const thread = s.threadsById[id];
+    if (!thread) return null;
+    const { id: threadId, workspaceId, workspacePath, worktree, repo, model, teamRole } = thread;
+    return { id: threadId, workspaceId, workspacePath, worktree, repo, model, teamRole };
+  }));
   const approvals = useThreadsStore(
     useShallow((s) =>
       (s.approvalIdsByThread[id] || []).map((k) => s.approvalsById[k]),
@@ -284,7 +306,7 @@ export function NativeChatView({
       ? undefined
       : displayTeam;
   const assignedRole =
-    currentThread?.teamRole === "implementation"
+    currentThread?.teamRole === "implementation" || currentThread?.teamRole === "research"
       ? displayTeam?.implementation
       : currentThread?.teamRole === "review"
         ? displayTeam?.review
@@ -389,14 +411,12 @@ export function NativeChatView({
     const source = reply?.id && state.itemsById[reply.id];
     return !!source && state.turnsById[source.turnId]?.status !== "reverted";
   });
-  const { data: allWorkers = [] } = useWorkerIndex();
-  const workerSelf = useMemo(
-    () => (id ? allWorkers.find((w) => w.threadId === id) : undefined),
-    [allWorkers, id],
-  );
-  const coordinatorThread = useThreadsStore((s) =>
-    workerSelf?.coordinator ? s.threadsById[workerSelf.coordinator] : undefined,
-  );
+  const workerSelf = useThreadWorker(id);
+  const [continueDispatch, setContinueDispatch] = useState("");
+  const coordinatorThread = useThreadsStore(useShallow((s) => {
+    const thread = workerSelf?.coordinator && s.threadsById[workerSelf.coordinator];
+    return thread ? { title: thread.title, workspaceId: thread.workspaceId } : undefined;
+  }));
 
   useEffect(() => {
     if (!focused) return;
@@ -418,21 +438,20 @@ export function NativeChatView({
       setActiveThreadId("");
       return;
     }
-    if (!id && threads.length > 0 && !userSelected) {
+    if (fallbackThreadId) {
       const existingDraft = getDraft(repo, "");
       if (!existingDraft.prompt.trim()) {
-        setActiveThreadId(threads[0].id);
+        setActiveThreadId(fallbackThreadId);
       }
     }
   }, [
     repo,
     id,
-    threads,
+    fallbackThreadId,
     threadId,
     homeWorkspaceId,
     repoLoaded,
     currentThread,
-    userSelected,
     routeThreadId,
     routeWorkspace,
     setActiveThreadId,
@@ -467,6 +486,7 @@ export function NativeChatView({
     currentThread?.status === "running" ||
     currentThread?.status === "starting" ||
     waitingApproval;
+  const clarification = workerSelf?.canClarify && workerSelf.id === continueDispatch && !running && !readOnly;
   const isolated = Boolean(worktreePath);
   const workspace =
     checkout?.path ||
@@ -1018,7 +1038,14 @@ export function NativeChatView({
           delivery: resolvedDelivery,
           settings: sendSettings,
         };
-        const next = await api<ThreadSnapshot>("thread/send", request).catch(
+        if (clarification && (effectiveAttachments.length || reply || planMode || text.trim().startsWith("/"))) {
+          throw new Error(msg("Use a plain text clarification or switch back to regular chat."));
+        }
+        const next = clarification
+          ? await api<ThreadSnapshot>("orchestration/team-clarify", {
+              threadId: chatId, id: workerSelf.id, prompt: text.trim(),
+            })
+          : await api<ThreadSnapshot>("thread/send", request).catch(
           async (e: unknown) => {
             if (!(
               e instanceof Error &&
@@ -1049,6 +1076,7 @@ export function NativeChatView({
           return;
         }
         sent = true;
+        if (clarification) setContinueDispatch("");
         setFollowLatestKey(
           next.thread.id +
             ":" +
@@ -1115,6 +1143,8 @@ export function NativeChatView({
     },
     [
       attachmentKey,
+      clarification,
+      workerSelf,
       preparation,
       homeWorkspaceId,
       activeTeam,
@@ -1377,6 +1407,29 @@ export function NativeChatView({
     },
   });
 
+  const editPrompt = useChatAction((text: string, attachments?: Attachment[]) => {
+    void replaceDraftFromHistory(id, text, attachments)
+      .then(() => promptInput.current?.focus())
+      .catch((e) => setError(message(e)));
+  });
+  const editHistory = useChatAction(changeHistory);
+  const replyToMessage = useChatAction((next: ChatReply) => {
+    setReply(next);
+    promptInput.current?.focus();
+  });
+  const retryLoad = useCallback(() => {
+    if (id) void loadThread(id);
+  }, [id, loadThread]);
+  const openTranscriptFile = useChatAction((filePath: string) => {
+    if (pathUnavailable || readOnly) return;
+    if (onOpenFile) onOpenFile(filePath);
+    else onReview(filePath, currentThread ? scopeFromThread(currentThread) : undefined);
+  });
+  const continueChat = useChatAction(() => {
+    if (!pathUnavailable && !readOnly)
+      void start("Continue where you left off.", false, []);
+  });
+
   return (
     <div
       className="relative flex h-full min-h-0 min-w-0 w-full"
@@ -1612,7 +1665,7 @@ export function NativeChatView({
         {!preparation && !sleepingEmpty && !startWorkspace && (
           <NativeChatMessageList
             key={currentThread?.id}
-            thread={currentThread}
+            thread={transcriptThread}
             readOnly={readOnly || pathUnavailable}
             approvals={approvals}
             turns={turns}
@@ -1624,39 +1677,19 @@ export function NativeChatView({
               !!turns.length &&
               ["fake", "codex", "claude"].includes(currentProvider?.kind || "")
             }
-            onEditPrompt={(text, messageAttachments) => {
-              void replaceDraftFromHistory(id, text, messageAttachments)
-                .then(() => promptInput.current?.focus())
-                .catch((e) => setError(message(e)));
-            }}
-            onHistory={changeHistory}
+            onEditPrompt={editPrompt}
+            onHistory={editHistory}
             revealMessage={revealMessage}
-            onReply={(next) => {
-              setReply(next);
-              promptInput.current?.focus();
-            }}
+            onReply={replyToMessage}
             running={running}
             loading={loading}
             loadError={loadError}
-            onRetryLoad={() => {
-              if (id) void loadThread(id);
-            }}
+            onRetryLoad={retryLoad}
             onSetup={openProviderSetup}
             agent={agentLabel(currentProvider?.kind, currentProvider?.name)}
-            onOpenFile={(filePath) => {
-              if (pathUnavailable || readOnly) return;
-              if (onOpenFile) onOpenFile(filePath);
-              else
-                onReview(
-                  filePath,
-                  currentThread ? scopeFromThread(currentThread) : undefined,
-                );
-            }}
+            onOpenFile={openTranscriptFile}
             stopping={stopping}
-            onContinue={() => {
-              if (!pathUnavailable && !readOnly)
-                void start("Continue where you left off.", false, []);
-            }}
+            onContinue={continueChat}
           />
         )}
         {paused && !readOnly && !pathUnavailable && !showUsageLimitCard && (
@@ -1739,6 +1772,22 @@ export function NativeChatView({
               }}
             />
           </Suspense>
+        )}
+        {workerSelf?.canClarify && !running && !readOnly && (
+          <div className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-wrap items-center gap-2 px-3 py-1 text-xs">
+            <span className="min-w-0 flex-1 text-muted-foreground">
+              {clarification
+                ? msg("Your next message continues the original team task.")
+                : msg("This attempt ended. A regular message only goes to this chat.")}
+            </span>
+            <Button size="xs" variant="outline" aria-pressed={!!clarification}
+              onClick={() => {
+                setContinueDispatch(clarification ? "" : workerSelf.id);
+                promptInput.current?.focus();
+              }}>
+              {clarification ? msg("Use regular chat") : msg("Clarify task")}
+            </Button>
+          </div>
         )}
         {pendingApproval && !readOnly && (
           <NativeChatPromptCard

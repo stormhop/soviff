@@ -51,6 +51,8 @@ type WorkspaceState = {
   statusBar: "hidden" | "pinned";
   setStatusBar: (mode: WorkspaceState["statusBar"]) => void;
   workspaceBoardOpen: boolean;
+  scratchpadOpen: boolean;
+  scratchpadWidth: number;
   dockOpen: boolean;
   dockWidth: number;
   treeWidth: number;
@@ -78,6 +80,9 @@ type WorkspaceState = {
   toggleSidebar: () => void;
   setSidebarWidth: (w: number) => void;
   setWorkspaceBoardOpen: (open: boolean) => void;
+  setScratchpadOpen: (open: boolean) => void;
+  toggleScratchpad: () => void;
+  setScratchpadWidth: (w: number) => void;
   setDockOpen: (v: boolean) => void;
   toggleDock: () => void;
   setDockWidth: (w: number) => void;
@@ -109,6 +114,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     set({ statusBar });
   },
   workspaceBoardOpen: false,
+  scratchpadOpen: false,
+  scratchpadWidth: Number(readStorage("soviff-scratchpad-w")) || 640,
   dockOpen: readInitialDockOpen(),
   dockWidth: Number(readStorage("hk-dock-w")) || 286,
   treeWidth: Number(readStorage("hk-tree-w")) || 280,
@@ -150,6 +157,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     set({ sidebarWidth });
   },
   setWorkspaceBoardOpen: (workspaceBoardOpen) => set({ workspaceBoardOpen }),
+  setScratchpadOpen: (scratchpadOpen) => set({ scratchpadOpen }),
+  toggleScratchpad: () => set((state) => ({ scratchpadOpen: !state.scratchpadOpen })),
+  setScratchpadWidth: (scratchpadWidth) => {
+    writeStorage("soviff-scratchpad-w", String(scratchpadWidth));
+    set({ scratchpadWidth });
+  },
   setDockOpen: (dockOpen) => {
     writeStorage("split-diff-open", String(dockOpen));
     set({ dockOpen });

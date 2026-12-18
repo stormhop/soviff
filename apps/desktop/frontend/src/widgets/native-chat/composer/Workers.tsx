@@ -1,5 +1,5 @@
 import type { Team } from "../../../entities/session/model/generated";
-import { TeamWorkers } from "./TeamWorkers";
+import { TeamWorkers, latestTeamWork } from "./TeamWorkers";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -248,6 +248,7 @@ export function Workers({
   const [detailsId, setDetailsId] = useState("");
   const [actionError, setActionError] = useState("");
   const [dismissedApprovals, setDismissedApprovals] = useState<Record<string, boolean>>({});
+  const [selectedApproval, setSelectedApproval] = useState("");
   const [busyId, setBusyId] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const dockRef = useRef<HTMLDivElement>(null);
@@ -273,7 +274,8 @@ export function Workers({
     let failed = 0;
     let done = 0;
     const pendingApprovals: Array<{ worker: Worker; approval: NonNullable<Worker["pendingApprovals"]>[number] }> = [];
-    for (const w of allWorkers) {
+    const seen = new Set<string>();
+    for (const w of team ? latestTeamWork(allWorkers) : allWorkers) {
       const st = workerDisplayState(w);
       if (!team) {
         if (st.category === "running") running++;
@@ -282,9 +284,9 @@ export function Workers({
         else if (st.category === "done") done++;
       }
       for (const a of w.pendingApprovals || []) {
-        if (!dismissedApprovals[a.id]) {
-          pendingApprovals.push({ worker: w, approval: a });
-        }
+        if (w.historical || w.superseded || a.status !== "pending" || seen.has(a.id)) continue;
+        seen.add(a.id);
+        pendingApprovals.push({ worker: w, approval: a });
       }
     }
     for (const work of background) {
@@ -292,10 +294,18 @@ export function Workers({
       else running++;
     }
     return { running, needsYou, failed, done, pendingApprovals };
-  }, [allWorkers, team, background, dismissedApprovals]);
+  }, [allWorkers, team, background]);
   const details = allWorkers.find((worker) => worker.id === detailsId);
-  const activeApproval = stats.pendingApprovals.find(({approval}) => !team || approval.kind !== "question") || null;
-  const extraApprovals = Math.max(0, stats.pendingApprovals.length - 1);
+  const pending = stats.pendingApprovals.filter(({approval}) => !dismissedApprovals[approval.id]);
+  const activeApproval = pending.find(({approval}) => approval.id === selectedApproval)
+    ?? pending.find(({approval}) => approval.kind !== "question") ?? pending[0];
+  const nextApproval = activeApproval && pending.length > 1
+    ? pending[(pending.indexOf(activeApproval) + 1) % pending.length] : undefined;
+  const deferred = stats.pendingApprovals.length - pending.length;
+  useEffect(() => {
+    if (activeApproval && dockRef.current) dockRef.current.scrollTop = 0;
+  }, [activeApproval?.approval.id]);
+  const needsChat = activeApproval && (activeApproval.approval.kind === "question" || activeApproval.approval.kind === "plan" || activeApproval.approval.personOnly);
   const approvalSummary = activeApproval?.approval.command &&
     activeApproval.approval.summary.startsWith("Run command:")
       ? msg("Run command")
@@ -437,6 +447,7 @@ export function Workers({
     <div
       ref={dockRef}
       data-native-chat-background-tasks="true"
+      data-team-dock={team ? "true" : undefined}
       className="native-chat-composer-gutter flex flex-col items-center gap-1.5 pb-1"
     >
       {team && (
@@ -460,77 +471,59 @@ export function Workers({
       )}
       {activeApproval && (
         <div
+          key={activeApproval.approval.id}
           data-native-chat-worker-approvals="true"
-          className="mx-auto w-full max-w-(--chat-content-max-width) rounded-xl border border-status-warning/35 bg-card p-2.5 text-xs shadow-sm"
+          className="worker-request mx-auto w-full max-w-(--chat-content-max-width) rounded-xl border border-status-warning/35 bg-card p-2.5 text-xs shadow-sm"
         >
-          <div className="mb-1.5 flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5 font-medium text-chat-foreground-strong">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 font-medium text-chat-foreground-strong">
               <Shield className="size-3.5 shrink-0 text-status-warning-text" />
               <span className="truncate">{msg("Worker · {{title}} · Waiting on you", { title: activeApproval.worker.title })}</span>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => open(activeApproval.worker)}
-              >
-                <ExternalLink className="size-3" />{msg("Open worker")}</Button>
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() =>
-                  setDismissedApprovals((prev) => ({ ...prev, [activeApproval.approval.id]: true }))
-                }
-              >
-                {msg("Not now")}
+            {nextApproval && (
+              <Button size="xs" variant="outline" aria-label={msg("Next request")}
+                onClick={() => setSelectedApproval(nextApproval.approval.id)}>
+                {pending.indexOf(activeApproval) + 1}/{pending.length} <ChevronDown className="size-3" />
               </Button>
-            </div>
+            )}
           </div>
-          <div className="mb-1.5 line-clamp-2 whitespace-pre-wrap break-words text-chat-foreground">{approvalSummary}</div>
-          <details key={activeApproval.approval.id} className="worker-approval-details">
-            <summary>{msg("Review request details before deciding")}</summary>
-            {(activeApproval.approval.command || activeApproval.approval.paths?.length) ? (
-              <pre className="mb-2 max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-md bg-chat-code-surface p-1.5 font-mono text-2xs">
+          <div className="worker-request-body">
+            <div className="whitespace-pre-wrap break-words text-chat-foreground">{approvalSummary}</div>
+            {!!(activeApproval.approval.command || activeApproval.approval.paths?.length) && (
+              <pre className="mt-1 whitespace-pre-wrap break-words rounded-md bg-chat-code-surface p-1.5 font-mono text-2xs">
                 {activeApproval.approval.command || activeApproval.approval.paths?.join("\n")}
               </pre>
-            ) : (
-              <p className="my-2 text-chat-foreground-faint">{msg("No command details were provided")}</p>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap gap-1.5">
-                <Button
-                  size="xs"
-                  disabled={busyId === activeApproval.approval.id}
-                  onClick={() => void handleWorkerApproval(activeApproval.approval.id, "allow")}
-                >
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1">
+            {!needsChat && (
+              <>
+                <Button size="xs" disabled={!!busyId} onClick={() => void handleWorkerApproval(activeApproval.approval.id, "allow")}>
                   {msg("Allow")}
                 </Button>
+                <Button size="xs" variant="outline" disabled={!!busyId} onClick={() => void handleWorkerApproval(activeApproval.approval.id, "deny")}>
+                  {msg("Deny")}
+                </Button>
                 {(activeApproval.approval.options || []).includes("always") && (
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    disabled={busyId === activeApproval.approval.id}
-                    onClick={() => void handleWorkerApproval(activeApproval.approval.id, "always")}
-                  >
+                  <Button size="xs" variant="outline" disabled={!!busyId} onClick={() => void handleWorkerApproval(activeApproval.approval.id, "always")}>
                     {msg("Always allow")}
                   </Button>
                 )}
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  disabled={busyId === activeApproval.approval.id}
-                  onClick={() => void handleWorkerApproval(activeApproval.approval.id, "deny")}
-                >
-                  {msg("Deny")}
-                </Button>
-              </div>
-              {extraApprovals > 0 && (
-                <span className="text-2xs text-chat-foreground-faint">
-                  {msg("+{{count}} more waiting on you", { count: extraApprovals })}</span>
-              )}
-            </div>
-          </details>
+              </>
+            )}
+            <Button size="xs" variant={needsChat ? "default" : "ghost"} onClick={() => open(activeApproval.worker)}>
+              <ExternalLink className="size-3" />{msg("Open worker")}
+            </Button>
+            <Button size="xs" variant="ghost" onClick={() =>
+              setDismissedApprovals((prev) => ({ ...prev, [activeApproval.approval.id]: true }))
+            }>{msg("Not now")}</Button>
+          </div>
         </div>
+      )}
+      {deferred > 0 && (
+        <Button size="xs" variant="ghost" onClick={() => setDismissedApprovals({})}>
+          {msg("Show deferred requests ({{count}})", {count: deferred})}
+        </Button>
       )}
 
       {expanded && (

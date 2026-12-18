@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
+import { useThreadList } from "../../../entities/session/model/thread-list";
 import type { Thread } from "../../../entities/session/model/types";
 import type { Workspace, Project } from "../../../entities/workspace/model/generated-workspace";
 import { ChevronRight, CircleHelp, CircleX } from "lucide-react";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
-import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { chatDisplayTitle } from "../../../entities/provider/model/types";
 import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
@@ -46,7 +46,7 @@ export function selectRecentThreads(
 
 export function RecentChats({ workspaceId, excludeThreadId }: { workspaceId: string; excludeThreadId?: string }) {
   const [projectOnly, setProjectOnly] = useState(false);
-  const threads = useThreadsStore((state) => state.threadsById);
+  const { threads, now } = useThreadList();
   const workspaces = useWorkspacesStore((state) => state.byId);
   const projects = useProjectsStore((state) => state.byId);
   const currentWorkspace = workspaces[workspaceId];
@@ -125,7 +125,7 @@ export function RecentChats({ workspaceId, excludeThreadId }: { workspaceId: str
                   <span>−{thread.deleted ?? 0}</span>
                 </span>
               ) : null}
-              <time dateTime={thread.updatedAt}>{relativeTime(thread.updatedAt)}</time>
+              <time dateTime={thread.updatedAt}>{relativeTime(thread.updatedAt, now)}</time>
               <ChevronRight className="recent-chat-chevron" aria-hidden="true" />
             </button>
           );

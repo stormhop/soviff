@@ -46,6 +46,7 @@ import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
+import { useThreadList } from "../../../entities/session/model/thread-list";
 import { apply, currentLayout, loadLayout, makeTab, preloadSidebarTabs, useTabsStore } from "../../../entities/workspace-layout/model/tabs-store";
 import type { Thread } from "../../../entities/session/model/types";
 import { api } from "../../../shared/api/client";
@@ -249,23 +250,19 @@ function SidebarDragOverlay({ project }: { project?: Project }) {
   );
 }
 const createWorkspace = () => openNewWorkspace();
+const selectWorkerIds = (workers: { threadId: string }[]) => workers.map(worker => worker.threadId);
 export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId }: { homeWorkspaceId?: string }) {
   const language = useLanguage();
-  const workers = useWorkerIndex();
+  const workers = useWorkerIndex(selectWorkerIds);
   const { data: agents } = useProvidersQuery();
   const cacheTtl = useSettingsStore((s) => (s.settings.promptCacheTimerEnabled ? s.settings.promptCacheTtlMs : 0));
   const defaultProvider = useSettingsStore((s) => s.settings.provider);
   const unread = useUnread();
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 60000);
-    return () => clearInterval(timer);
-  }, []);
-  const workerIds = useMemo(() => new Set(workers.data?.map((worker) => worker.threadId)), [workers.data]);
+  const workerIds = useMemo(() => new Set(workers.data), [workers.data]);
   const catalogLoaded = useProjectsStore((s) => s.loaded);
   const projectMap = useProjectsStore((s) => s.byId);
   const catalog = useWorkspacesStore((s) => s.byId);
-  const threads = useThreadsStore((s) => s.threadsById);
+  const { threads, now } = useThreadList();
   const { workspaceStates, projectStates } = useMemo(() => {
     const unreadWorkspaces = new Set(
       Object.values(threads)

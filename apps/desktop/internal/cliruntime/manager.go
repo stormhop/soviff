@@ -100,6 +100,23 @@ func (m *Manager) Installed(kind string) (binary, version string) {
 	return binary, version
 }
 
+func (m *Manager) RipgrepDir() string {
+	binary, _ := m.Installed("codex")
+	if binary == "" {
+		return ""
+	}
+	dir := filepath.Join(filepath.Dir(filepath.Dir(binary)), "codex-path")
+	name := "rg"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	info, err := os.Stat(filepath.Join(dir, name))
+	if err != nil || !info.Mode().IsRegular() || runtime.GOOS != "windows" && info.Mode()&0111 == 0 {
+		return ""
+	}
+	return dir
+}
+
 func (m *Manager) Status(kind string) Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()

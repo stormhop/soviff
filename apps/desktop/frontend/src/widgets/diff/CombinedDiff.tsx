@@ -28,11 +28,14 @@ import type {
 import { useThreadsStore } from "../../entities/session/model/threads-store";
 import type { FileEntry } from "../../entities/diff/model/types";
 import { openSidebarTab } from "../right-sidebar/tabs";
+import { createNoteDrafts } from "./use-diff-notes";
 import { Section } from "./Section";
 import { sectionQueue } from "./section-queue";
 import { useSectionNotes } from "./use-section-notes";
 import { dirtyTabPaths, useDirty } from "../editor/buffers";
+import { editorTypography } from "../editor/typography";
 import { fileDiffScopeLabel } from "./file-diff-entity";
+import { diffFilesQuery } from "./file-section-query";
 import { formatNotes, type Note } from "./review";
 import { useRegisterCombinedNavigation } from "./combined-navigation";
 import "../editor/editor.css";
@@ -93,8 +96,7 @@ export default function CombinedDiff({
     [sending, sendBusy] = useState(false);
   const host = useRef<HTMLDivElement>(null);
   const qc = useQueryClient(),
-    settings = useSettingsStore((s) => s.settings),
-    threads = useThreadsStore((s) => s.threadsById);
+    settings = useSettingsStore((s) => s.settings);
   const whitespace = settings.diffShowWhitespace;
   const container = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -106,15 +108,7 @@ export default function CombinedDiff({
     return () => observer.disconnect();
   }, []);
   const split = compact && compactSplit !== undefined ? compactSplit : settings.reviewLayout === "split";
-  const files = useQuery({
-    queryKey: ["combined-diff", ws, entity, "files"],
-    queryFn: ({ signal }) =>
-      api<FileEntry[]>(
-        "diff/files",
-        { workspaceId: ws, entityId: entity },
-        signal,
-      ),
-  });
+  const files = useQuery(diffFilesQuery(ws, entity));
   const mutable = ["diff:working", "diff:staged", "diff:unstaged"].includes(entity);
   const git = useGitStateQuery(repo, mutable);
   const { notesByPath, openNotes } = useSectionNotes(ws, entity, files.data);
@@ -122,6 +116,7 @@ export default function CombinedDiff({
     () => new Map(files.data?.map((file, index) => [file.path, index])),
     [files.data],
   );
+  const drafts = useMemo(createNoteDrafts, [ws, entity]);
   const queue = useMemo(() => sectionQueue(3), []);
   const fittedFiles = useMemo(() => new WeakSet<FileEntry>(), [
     split,
@@ -135,6 +130,7 @@ export default function CombinedDiff({
     const path = files.data![index].path;
     return (collapsed.has(path) ? "closed:" : "open:") + path;
   }, [files.data, collapsed]);
+  const { lineHeight } = editorTypography(settings, "diff");
   const scrollMemory = useRef(initial?.scroll ?? 0);
   const fileState = useRef({ collapsed, loaded });
   fileState.current = { collapsed, loaded };
@@ -154,7 +150,7 @@ export default function CombinedDiff({
       if (collapsed.has(file.path)) return 30;
       const changes = (file.added ?? 0) + (file.deleted ?? 0);
       if (changes > 3000) return 60;
-      return 30 + Math.max(60, Math.min(4000, (changes + 8) * 20 + 12));
+      return 30 + Math.max(60, Math.min(4000, (changes + 8) * lineHeight + 18));
     },
     measureElement: measureVirtualRowRetainingHiddenSize,
     rangeExtractor: nearbyFiles,
@@ -234,7 +230,7 @@ export default function CombinedDiff({
       ).filter((n) => n.status !== "resolved");
       if (!prepared.length) return;
       let id = target;
-      let projectPath = threads[target]?.repo;
+      let projectPath = useThreadsStore.getState().threadsById[target]?.repo;
       if (target.startsWith("new:")) {
         const t = await api<Thread>("chat/create", {
           workspaceId: ws,
@@ -287,9 +283,7 @@ export default function CombinedDiff({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="min-w-[220px]">
-                {Object.values(threads).filter((t) => t.workspaceId === ws && !t.archived).map((t) => (
-                  <DropdownMenuItem key={t.id} onSelect={() => void send(t.id)}>{t.title}</DropdownMenuItem>
-                ))}
+                <ThreadTargets workspaceId={ws} send={send} />
                 {agents.map((a) => (
                   <DropdownMenuItem key={a.id} onSelect={() => void send("new:" + a.id)}>{msg("New chat ▸ ")}{a.name}</DropdownMenuItem>
                 ))}
@@ -440,8 +434,10 @@ export default function CombinedDiff({
                   split={split}
                   whitespace={whitespace}
                   git={mutable ? git.data : undefined}
+                  drafts={drafts}
                   notes={notesByPath.get(f.path) ?? noNotes}
                   visible={v.index >= first && v.index <= last}
+                  nearby={v.index >= first - 1 && v.index <= last + 1}
                   first={v.index === first}
                   scrolling={sections.isScrolling}
                   queue={queue}
@@ -458,4 +454,11 @@ export default function CombinedDiff({
       </div>
     </section>
   );
+}
+
+function ThreadTargets({ workspaceId, send }: { workspaceId: string; send: (id: string) => void }) {
+  const threads = useThreadsStore((s) => s.threadsById);
+  return Object.values(threads).filter((t) => t.workspaceId === workspaceId && !t.archived).map((t) => (
+    <DropdownMenuItem key={t.id} onSelect={() => void send(t.id)}>{t.title}</DropdownMenuItem>
+  ));
 }

@@ -168,8 +168,10 @@ async function smoke() {
     await first.locator(".editor.modified .view-line").filter({ hasText: "entry0" }).first().waitFor();
     await save.waitFor();
     assert.ok(!(await fs.readFile(path.join(repo, "file-000.ts"), "utf8")).includes("unsavedEdit"));
+    const inlineEditor = await first.locator(".monaco-diff-editor").elementHandle();
     await pane.getByRole("button", { name: "Diff layout" }).click();
     await first.locator(".editor.original .view-line").first().waitFor();
+    assert.ok(await inlineEditor.evaluate((el) => el.isConnected));
     await page.mouse.move(x, y);
     await page.mouse.wheel(0, 420);
     await page.waitForFunction(() => document.querySelector(".diff-scroll").scrollTop > 300);
@@ -182,6 +184,15 @@ async function smoke() {
     await tree.locator('[data-current][data-file="file-001.ts"]').waitFor();
     await second.locator(".modified .line-insert").first().waitFor({ state: "attached" });
     const measuredHeight = await second.evaluate(el => el.offsetHeight);
+    await page.waitForFunction(() => {
+      const row = [...document.querySelectorAll(".diff-section")].find((item) =>
+        item.querySelector("[data-diff-path]")?.textContent === "file-001.ts");
+      const bar = row?.querySelector(".modified .scrollbar.horizontal");
+      const slider = bar?.querySelector(".slider");
+      return slider && slider.offsetWidth > 0 && slider.offsetWidth < bar.offsetWidth / 2;
+    });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(await second.evaluate(el => el.offsetHeight), measuredHeight);
     assert.ok(Math.abs((await second.locator(".diff-section-header").boundingBox()).y - box.y) < 2);
     assert.equal(await page.locator('[data-file-diff]:visible').count(), 0);
     await jump("file-000.ts");

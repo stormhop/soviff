@@ -71,10 +71,18 @@ async function main() {
       "The requested checks passed.",
     ],
   };
+  const question = "May I update the existing test expectations?";
+  const answer = "Update only the expected values";
   const scenario = path.join(preview.dir, "coder.jsonl");
   await fs.writeFile(
     scenario,
     [
+      {
+        op: "async_question",
+        text: question,
+        args: [answer, "Keep the old behavior"],
+        after_accept: answer,
+      },
       {
         op: "approval",
         kind: "command",
@@ -209,11 +217,41 @@ async function main() {
       rows.some((worker) => worker.pendingApprovals?.length),
       JSON.stringify(rows),
     );
+    const worker = rows.find((row) => row.pendingApprovals?.length);
+    assert.equal(worker.threadStatus, "running");
+    assert.equal(worker.pendingApprovals[0].tool, "requestUserInputAsync");
+    assert.equal(worker.pendingApprovals[0].personOnly, true);
+    const openChat = (id) =>
+      page.goto(
+        `${preview.url}/#screen=workspaces&ws=${workspace.id}&tab=chat:${id}`,
+      );
+    await openChat(worker.threadId);
+    const card = page.getByRole("region", { name: "Agent question" });
+    await card.getByText(question, { exact: true }).waitFor();
+    assert.equal(
+      await page.locator("[data-native-chat-question-options]").count(),
+      1,
+    );
+    await card.getByText(answer, { exact: true }).click();
+    await shot("00-worker-question");
+    await card.getByRole("button", { name: "Submit" }).click();
+    await card.waitFor({ state: "detached" });
+    await openChat(thread.id);
+    for (let attempt = 0; attempt < 120; attempt++) {
+      rows = await workers();
+      if (rows.some((row) => row.pendingApprovals?.[0]?.command)) break;
+      await page.waitForTimeout(100);
+    }
     const workerApproval = rows.flatMap(
       (worker) => worker.pendingApprovals || [],
     )[0];
     assert.equal(workerApproval.command, command);
-    await page.locator("[data-native-chat-worker-approvals]").waitFor();
+    const request = page.locator("[data-native-chat-worker-approvals]");
+    await request.waitFor();
+    await request.getByRole("button", { name: "Allow", exact: true }).waitFor();
+    await request.getByRole("button", { name: "Deny", exact: true }).waitFor();
+    await request.getByText(command, { exact: true }).waitFor();
+    assert.equal(await request.locator("details").count(), 0);
     const teamToggle = teamPanel.locator("[aria-expanded]").first();
     if ((await teamToggle.getAttribute("aria-expanded")) === "true")
       await teamToggle.click();
@@ -225,6 +263,12 @@ async function main() {
       .locator(".ws-permission")
       .filter({ hasText: "Permission requested by" })
       .first();
+    await sidebarApproval.waitFor();
+    await page
+      .getByRole("button", { name: "Show deferred requests (1)" })
+      .click();
+    await request.getByRole("button", { name: "Deny", exact: true }).waitFor();
+    await request.getByRole("button", { name: "Not now" }).click();
     await sidebarApproval.waitFor();
     assert.equal(
       await sidebarApproval
@@ -316,6 +360,80 @@ async function main() {
     await compactApproval.waitFor();
     assert.equal(await compactApproval.locator("details[open]").count(), 0);
     await shot("05-single");
+    const config = await post("settings/get");
+    const saved = config.teams.find((t) => t.id === "dev");
+    await fs.writeFile(
+      scenario,
+      [
+        {
+          op: "error",
+          code: "content_policy_violation",
+          message: "This content was flagged for possible cybersecurity risk.",
+        },
+        { op: "turn_separator" },
+        {
+          op: "team_result",
+          kind: "succeeded",
+          text: "Updated the documentation.",
+        },
+      ]
+        .map((step) => JSON.stringify(step))
+        .join("\n"),
+    );
+    const declined = await post("thread/send", {
+      repo,
+      workspaceId: workspace.id,
+      teamId: saved.id,
+      teamVersion: saved.version,
+      prompt: "Document the export feature.",
+      settings: { mode: "ask" },
+    });
+    const owner = declined.thread.id;
+    await openChat(owner);
+    const alert = page
+      .locator("[data-team-issue]")
+      .filter({ hasText: "Provider declined" });
+    await alert.waitFor();
+    assert.equal(
+      await alert.getByRole("button", { name: "Retry", exact: true }).count(),
+      0,
+    );
+    const [old] = await post("orchestration/workers", { threadId: owner });
+    assert.equal(old.refused, true);
+    await shot("06-declined");
+    await openChat(old.threadId);
+    await page
+      .getByRole("button", { name: "Clarify task", exact: true })
+      .click();
+    const text = page
+      .locator(
+        '[data-chat-thread="' +
+          old.threadId +
+          '"] [data-native-chat-prompt-editor]',
+      )
+      .first();
+    await text.fill("Please only correct the spelling in README.md.");
+    await shot("07-clarify");
+    const clarify = page.waitForResponse("**/api/orchestration/team-clarify");
+    await text.press("Enter");
+    const answerResponse = await clarify;
+    assert.equal(answerResponse.status(), 200, await answerResponse.text());
+    await openChat(owner);
+    const panel = page.locator(
+      '[data-chat-thread="' + owner + '"] [data-team-workers]',
+    );
+    await panel.waitFor();
+    await page
+      .locator('[data-chat-thread="' + owner + '"]')
+      .getByText("Received team report.", { exact: true })
+      .waitFor();
+    assert.equal(await panel.locator("[data-team-issue]").count(), 0);
+    const attempts = await post("orchestration/workers", { threadId: owner });
+    assert.equal(attempts.length, 2);
+    assert.equal(attempts[1].taskId, old.taskId);
+    assert.equal(attempts[1].threadId, old.threadId);
+    assert.equal(attempts[1].status, "succeeded");
+    await shot("08-resolved");
     assert.deepEqual(pageErrors, []);
     console.log(`Team approval smoke passed: ${browserName}`);
   } catch (error) {

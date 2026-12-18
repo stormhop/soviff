@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -169,5 +170,25 @@ func TestSearchSnippetsUseBoundedUnicodeWindows(t *testing.T) {
 	s, start, end, col = snippet(len(text)-2, len(text))
 	if !strings.HasPrefix(s, "...") || len(s) > 60 || start != 27 || end != 28 || col != 1000010 {
 		t.Fatalf("last: %q %d %d %d", s, start, end, col)
+	}
+}
+
+func TestRipgrepKeepsOrderAndTruncatedPrefix(t *testing.T) {
+	if _, err := exec.LookPath("rg"); err != nil {
+		t.Skip("ripgrep unavailable")
+	}
+	dir := repo(t)
+	for _, path := range []string{"c.txt", "a.txt", "b.txt"} {
+		write(t, dir, path, "needle\nneedle needle\n")
+	}
+	rows, err := searchFiles(t.Context(), dir, ".", "needle", fileSearchOptions{})
+	if err != nil || len(rows) != 9 || rows[0].Path != "a.txt" || rows[3].Path != "b.txt" ||
+		rows[6].Path != "c.txt" || rows[1].Line != 2 || rows[1].Column >= rows[2].Column {
+		t.Fatalf("unordered matches: %v %v", rows, err)
+	}
+	write(t, dir, "b.txt", strings.Repeat("needle\n", maxSearchMatches))
+	rows, err = searchFiles(t.Context(), dir, ".", "needle", fileSearchOptions{})
+	if err != nil || len(rows) != maxSearchMatches+1 || rows[0].Path != "a.txt" || rows[maxSearchMatches].Path != "b.txt" {
+		t.Fatalf("unexpected truncated results: %d %v", len(rows), err)
 	}
 }

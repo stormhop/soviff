@@ -24,8 +24,8 @@ import { ChangeFileIcon } from "./ChangeFileIcon";
 import { osPlatform } from "../../app/platform";
 import { usePanelMemory } from "./usePanelMemory";
 import { usePanelScroll } from "./usePanelScroll";
-import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { skipToken, useQuery, useQueries, useQueryClient } from "@tanstack/react-query";
 import {
   Folder,
   FolderOpen,
@@ -68,7 +68,9 @@ type SearchRow =
   | { kind: "file"; path: string; count: number; collapsed: boolean }
   | { kind: "match"; key: string; match: FileMatch };
 
-const name = (path: string) => path.split("/").pop() || path;
+const entryKey = (entry: Entry) => entry.path;
+const searchKey = (row: SearchRow) => row.kind === "file" ? "file:" + row.path : row.key;
+const name = (path: string) => path.slice(path.lastIndexOf("/") + 1) || path;
 const dirOf = (path: string) => {
   const idx = path.lastIndexOf("/");
   return idx > 0 ? path.slice(0, idx) : "";
@@ -156,7 +158,7 @@ export function Explorer({
   const [showFilters, setShowFilters] = useState(false);
   const [collapsedSearchFiles, setCollapsedSearchFiles] = useState<Record<string, boolean>>({});
   useEffect(() => {
-    setCollapsedSearchFiles({});
+    setCollapsedSearchFiles(previous => Object.keys(previous).length ? {} : previous);
   }, [ws, scope, query]);
   const normalizedName = nameQuery.trim().toLowerCase();
   const names = useQueries({
@@ -168,73 +170,93 @@ export function Explorer({
         api<string[]>("fs/index", { workspaceId: ws, action }, signal),
     })),
   });
-  const dirs = ["", ...expanded],
+  const dirs = useMemo(() => ["", ...expanded], [expanded]),
     lists = useQueries({
       queries: dirs.map((dir) => ({
         queryKey: ["explorer", ws, dir],
         queryFn: ({ signal }: { signal: AbortSignal }) =>
           api<Entry[]>("fs/list", { workspaceId: ws, dir }, signal),
       })),
+      combine: results => ({
+        entries: results.map(result => result.data),
+        pending: results.some(result => result.isPending),
+        error: results[0]?.error,
+      }),
     });
+  const request = useMemo(
+    () => search && query ? { workspaceId: ws, dir: scope, query, fileSearch } : null,
+    [ws, scope, query, fileSearch, search],
+  );
+  const [submitted, setSubmitted] = useState<typeof request>(null);
+  useEffect(() => {
+    if (!request || submitted === request) return;
+    const timer = window.setTimeout(() => setSubmitted(request), 150);
+    return () => clearTimeout(timer);
+  }, [request, submitted]);
+  const ready = !!request && submitted === request;
   const matches = useQuery({
-    queryKey: ["fs-search", ws, scope, query, fileSearch],
-    enabled: search && !!query,
+    queryKey: ["fs-search", ws, scope, ready ? query : "", fileSearch],
     gcTime: 5000,
-    queryFn: ({ signal }) =>
-      api<FileSearchResult>(
-        "fs/search",
-        { workspaceId: ws, dir: scope, query, fileSearch },
-        signal,
-      ),
+    queryFn: ready
+      ? ({ signal }) => api<FileSearchResult>("fs/search", request, signal)
+      : skipToken,
   });
-  const searchMatches = matches.data?.matches ?? [];
-  const searchGroups: { path: string; items: FileMatch[] }[] = [];
-  for (const m of searchMatches) {
-    const last = searchGroups[searchGroups.length - 1];
-    if (last && last.path === m.path) last.items.push(m);
-    else searchGroups.push({ path: m.path, items: [m] });
-  }
-  const searchRows: SearchRow[] = [];
-  for (const group of searchGroups) {
-    const collapsed = Boolean(collapsedSearchFiles[group.path]);
-    searchRows.push({ kind: "file", path: group.path, count: group.items.length, collapsed });
-    if (!collapsed) {
-      group.items.forEach((m, idx) => {
+  const searchMatches = matches.data?.matches;
+  const { searchRows, fileCount } = useMemo(() => {
+    const searchRows: SearchRow[] = [];
+    let fileCount = 0;
+    let group: Extract<SearchRow, { kind: "file" }> | undefined;
+    for (const match of searchMatches ?? []) {
+      if (!group || group.path !== match.path) {
+        group = { kind: "file", path: match.path, count: 0, collapsed: !!collapsedSearchFiles[match.path] };
+        searchRows.push(group);
+        fileCount++;
+      }
+      const idx = group.count++;
+      if (!group.collapsed) {
         searchRows.push({
           kind: "match",
-          key: `${m.path}:${m.line}:${m.column ?? idx}:${idx}`,
-          match: m,
+          key: `${match.path}:${match.line}:${match.column ?? idx}:${idx}`,
+          match,
         });
-      });
-    }
-  }
-  const { refresh, refreshing } = useRefresh(() => client.invalidateQueries({ queryKey: ["explorer", ws] }));
-  const rows: Entry[] = [];
-  function flatten(dir: string) {
-    for (const row of lists[dirs.indexOf(dir)]?.data ?? []) {
-      const hidden = (!dots && name(row.path).startsWith(".")) || (!ignored && row.ignored);
-      if (hidden && revealPath !== row.path && !revealPath.startsWith(row.path + "/")) continue;
-      rows.push(row);
-      if (row.directory && expanded.includes(row.path)) flatten(row.path);
-    }
-  }
-  const filtering = !search && !!normalizedName;
-  usePanelScroll(scroll, filtering || search ? "" : "files:" + ws, !lists.some((list) => list.isPending));
-  if (filtering) {
-    const seen = new Set<string>();
-    for (const list of names) {
-      for (const path of list.data ?? []) {
-        if (
-          seen.has(path) ||
-          !path.toLowerCase().includes(normalizedName) ||
-          (!dots && path.split("/").some((part) => part.startsWith(".")))
-        )
-          continue;
-        seen.add(path);
-        rows.push({ path, directory: false, ignored: list === names[1] });
       }
     }
-  } else flatten("");
+    return { searchRows, fileCount };
+  }, [searchMatches, collapsedSearchFiles]);
+  const { refresh, refreshing } = useRefresh(() => client.invalidateQueries({ queryKey: ["explorer", ws] }));
+  const filtering = !search && !!normalizedName;
+  usePanelScroll(scroll, filtering || search ? "" : "files:" + ws, !lists.pending);
+  const files = names[0].data;
+  const ignoredFiles = names[1]?.data;
+  const rows = useMemo(() => {
+    const rows: Entry[] = [];
+    if (filtering) {
+      const seen = new Set<string>();
+      for (const paths of [files, ignoredFiles]) {
+        for (const path of paths ?? []) {
+          if (
+            !path.toLowerCase().includes(normalizedName) ||
+            (!dots && (path.startsWith(".") || path.includes("/."))) ||
+            seen.has(path)
+          ) continue;
+          seen.add(path);
+          rows.push({ path, directory: false, ignored: paths === ignoredFiles });
+        }
+      }
+      return rows;
+    }
+    const children = new Map(dirs.map((dir, index) => [dir, lists.entries[index]]));
+    function flatten(dir: string) {
+      for (const row of children.get(dir) ?? []) {
+        const hidden = (!dots && name(row.path).startsWith(".")) || (!ignored && row.ignored);
+        if (hidden && revealPath !== row.path && !revealPath.startsWith(row.path + "/")) continue;
+        rows.push(row);
+        if (row.directory && children.has(row.path)) flatten(row.path);
+      }
+    }
+    flatten("");
+    return rows;
+  }, [filtering, files, ignoredFiles, normalizedName, dots, ignored, dirs, lists.entries, revealPath]);
   const picked = rows.find((r) => r.path === selected);
   const revealed = picked?.path === revealPath;
   useEffect(() => {
@@ -324,17 +346,21 @@ export function Explorer({
       await client.invalidateQueries({ queryKey: ["explorer", ws] });
     }
   }
-  const statuses = new Map(
-    [...(git.data?.staged ?? []), ...(git.data?.unstaged ?? [])].map((f) => [f.path, f.status]),
-  );
-  const changedDirs = new Set<string>();
-  for (const path of statuses.keys()) {
-    const parts = path.split("/");
-    while (parts.length > 1) {
-      parts.pop();
-      changedDirs.add(parts.join("/"));
+  const { statuses, changedDirs } = useMemo(() => {
+    const statuses = new Map<string, string>();
+    const changedDirs = new Set<string>();
+    for (const group of [git.data?.staged, git.data?.unstaged]) {
+      for (const file of group ?? []) {
+        statuses.set(file.path, file.status);
+        let dir = dirOf(file.path);
+        while (dir && !changedDirs.has(dir)) {
+          changedDirs.add(dir);
+          dir = dirOf(dir);
+        }
+      }
     }
-  }
+    return { statuses, changedDirs };
+  }, [git.data?.staged, git.data?.unstaged]);
   return (
     <>
       <header className="explorer-toolbar">
@@ -389,6 +415,10 @@ export function Explorer({
             value={search ? query : nameQuery}
             onChange={(event) => (search ? setQuery(event.target.value) : setNameQuery(event.target.value))}
             onKeyDown={(event) => {
+              if (event.key === "Enter" && request && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                setSubmitted(request);
+              }
               if (event.key === "Escape") {
                 event.preventDefault();
                 if (!(search ? query || scope : nameQuery)) closeSearch();
@@ -491,15 +521,15 @@ export function Explorer({
           <button type="button" onClick={() => { setAction(""); fail(""); }}>{msg("Cancel")}</button>
         </form>
       )}
-      {(error || lists[0].error || matches.error || names.some((list) => list.error)) && (
+      {(error || lists.error || matches.error || names.some((list) => list.error)) && (
         <p role="alert">
-          {error || String(lists[0].error ?? matches.error ?? names.find((list) => list.error)?.error)}
+          {error || String(lists.error ?? matches.error ?? names.find((list) => list.error)?.error)}
         </p>
       )}
       {filtering && names.some((list, i) => (list.data?.length ?? 0) >= (i ? 50000 : 200000)) && (
         <div className="explorer-search-summary">{msg("File index limit reached. Some files may be missing.")}</div>
       )}
-      {search && query && matches.isSuccess && searchMatches.length > 0 && (
+      {search && query && matches.isSuccess && !!searchMatches?.length && (
         <div className="explorer-search-summary">
           {msg("{{count}} results", {
             count: searchMatches.length,
@@ -507,7 +537,7 @@ export function Explorer({
           })}
           {" · "}
           {msg("{{count}} files", {
-            count: searchGroups.length,
+            count: fileCount,
             defaultValue_one: "{{count}} file",
           })}
           {matches.data?.truncated ? ` (${msg("results truncated")})` : ""}
@@ -526,14 +556,14 @@ export function Explorer({
           >
             {search && !query ? (
               <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">{msg("Type to search in files")}</div>
-            ) : search && matches.isSuccess && !searchMatches.length ? (
+            ) : search && matches.isSuccess && !searchMatches?.length ? (
               <p>{msg("No matches")}</p>
             ) : query && search ? (
               <VirtualizedList
                 rows={searchRows}
                 scrollElement={scroll}
                 estimateRowHeight={(row) => (row.kind === "file" ? 28 : 22)}
-                getRowKey={(row) => (row.kind === "file" ? `file:${row.path}` : row.key)}
+                getRowKey={searchKey}
                 renderRow={(row) =>
                   row.kind === "file" ? (
                     <button
@@ -591,8 +621,8 @@ export function Explorer({
                 activeRowKey={selected || undefined}
                 revealActiveRowOnKeyChangeOnly
                 scrollElement={scroll}
-                getRowKey={(r) => r.path}
-                renderRow={(r) => (
+                getRowKey={entryKey}
+                renderRow={(r, index) => (
                   <button
                     className="rs-row rs-explorer-row"
                     key={r.path}
@@ -637,7 +667,7 @@ export function Explorer({
                       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                         e.preventDefault();
                         const step = e.key === "ArrowDown" ? 1 : -1;
-                        const next = rows[rows.indexOf(r) + step];
+                        const next = rows[index + step];
                         if (next) {
                           select(next.path);
                           requestAnimationFrame(() =>

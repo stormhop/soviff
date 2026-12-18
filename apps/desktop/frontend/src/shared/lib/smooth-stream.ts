@@ -34,15 +34,7 @@ export function useSmoothStream(text: string, streaming: boolean): string {
   targetRef.current = text;
 
   useEffect(() => {
-    if (!active) {
-      if (rafRef.current !== null) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
-      return;
-    }
-
-    if (cursorRef.current >= targetRef.current.length) {
+    if (!active || rafRef.current !== null || cursorRef.current >= targetRef.current.length) {
       return;
     }
 
@@ -57,17 +49,17 @@ export function useSmoothStream(text: string, streaming: boolean): string {
       }
     };
 
-    if (rafRef.current === null) {
-      rafRef.current = requestAnimationFrame(step);
-    }
+    rafRef.current = requestAnimationFrame(step);
+  }, [text, active]);
 
+  useEffect(() => {
     return () => {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
     };
-  }, [text, active]);
+  }, [active]);
 
   if (!active) return text;
   const clamped = Math.min(cursorRef.current, text.length);

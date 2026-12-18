@@ -31,10 +31,19 @@ import {
   type Ref,
 } from "react";
 import { chatRowGap, estimateChatRow, type ChatRow } from "./lib/chat-rows";
-import { scrollOffsetOfElement } from "./lib/active-rail-item";
+import { NATIVE_CHAT_FOLLOW_REARM_PX, scrollOffsetOfElement } from "./lib/active-rail-item";
 import { useNativeChatMessageRail } from "./lib/use-native-chat-message-rail";
 import { shouldAdjustTranscriptScroll } from "./lib/scroll-adjust";
 import type { NativeChatRailItem } from "./lib/rail-ticks";
+
+function distanceToEnd(el: HTMLElement) {
+  return el.scrollHeight - el.clientHeight - el.scrollTop;
+}
+
+function followEnd(el: HTMLElement) {
+  if (Math.abs(distanceToEnd(el)) > 0.5) el.scrollTop = el.scrollHeight;
+  return distanceToEnd(el) <= NATIVE_CHAT_FOLLOW_REARM_PX;
+}
 
 type ViewportState = {
   sizes: VirtualItem[];
@@ -77,7 +86,7 @@ function revealMatch(range: Range, viewport: HTMLElement) {
   }
 }
 
-type RowActions = {
+export type RowActions = {
   searching: boolean;
   expandedGroup?: string;
   scrollToTop: () => void;
@@ -85,12 +94,21 @@ type RowActions = {
 
 const TranscriptItem = memo(function TranscriptItem({
   index,
+  sourceIndex,
+  searching,
+  expandedGroup,
+  jump,
   render,
 }: {
   index: number;
-  render: (index: number) => ReactNode;
+  sourceIndex: number;
+  searching: boolean;
+  expandedGroup?: string;
+  jump: (index: number, align: "start") => void;
+  render: (index: number, actions: RowActions) => ReactNode;
 }) {
-  return render(index);
+  const scrollToTop = useCallback(() => jump(index, "start"), [jump, index]);
+  return render(sourceIndex, { searching, expandedGroup, scrollToTop });
 });
 
 export function NativeChatTranscriptViewport({
@@ -168,7 +186,13 @@ export function NativeChatTranscriptViewport({
     () => (unreadKey ? rows.findIndex((r) => r.key === unreadKey) : -1),
     [rows, unreadKey],
   );
-  const [away, setAway] = useState(false);
+  const [away, showJump] = useState(false);
+  const showingJump = useRef(false);
+  const setAway = useCallback((value: boolean) => {
+    if (showingJump.current === value) return;
+    showingJump.current = value;
+    showJump(value);
+  }, []);
   const runway = useRef(saved.current?.runway ?? 0);
   const spacer = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -177,19 +201,20 @@ export function NativeChatTranscriptViewport({
   const scrollbarPointer = useRef(false);
   const touchY = useRef<number | undefined>(undefined);
   const [targetKey, setTargetKey] = useState<string>();
+  const leavingEnd = useRef(false);
   const lastSend = useRef(followLatestKey);
   useLayoutEffect(() => {
     if (!followLatestKey || lastSend.current === followLatestKey) return;
     lastSend.current = followLatestKey;
+    leavingEnd.current = false;
     follow.current = true;
     setUnreadKey("");
     expanding.current = null;
     setTargetKey(undefined);
     const el = scroll.current;
     if (el) {
-      el.scrollTop = el.scrollHeight;
+      setAway(!followEnd(el));
       lastTop.current = el.scrollTop;
-      setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 16);
     }
   }, [followLatestKey]);
   const target = useMemo(
@@ -228,7 +253,7 @@ export function NativeChatTranscriptViewport({
   lastPrompt.current = prompts.at(-1) ?? -1;
   const getItemKey = useCallback((i: number) => rows[i].key, [rows]);
   const list = useVirtualizer({
-    useAnimationFrameWithResizeObserver: true,
+    useFlushSync: false,
     initialRect: { width: 640, height: 1 },
     initialMeasurementsCache: saved.current?.sizes,
     initialOffset: saved.current?.position ?? 0,
@@ -278,7 +303,7 @@ export function NativeChatTranscriptViewport({
         .sort((a, b) => a - b),
   });
   list.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) =>
-    shouldAdjustTranscriptScroll(item, instance, scroll.current?.scrollTop);
+    !follow.current && shouldAdjustTranscriptScroll(item, instance, scroll.current?.scrollTop);
   const getRailVirtualItems = useCallback(() => {
     const scrollEl = scroll.current;
     if (!scrollEl) return [];
@@ -328,22 +353,19 @@ export function NativeChatTranscriptViewport({
         list.scrollToIndex(i, { align: "center" });
       }
       lastTop.current = scrollEl.scrollTop;
-      const atEnd =
-        scrollEl.scrollHeight - scrollEl.scrollTop - scrollEl.clientHeight <=
-        16;
-      setAway(!atEnd);
+      setAway(distanceToEnd(scrollEl) > NATIVE_CHAT_FOLLOW_REARM_PX);
     },
     [list],
   );
   const jump = useCallback(
     (i: number, align: "start" | "center" = "center") => {
-      if (i < 0 || i >= rows.length) return;
+      if (i < 0 || i >= keyAt.current.length) return;
       follow.current = false;
       targetAlign.current = align;
       setTargetKey(keyAt.current[i].key);
       scrollRowTo(i, align);
     },
-    [rows.length, scrollRowTo],
+    [scrollRowTo],
   );
   useImperativeHandle(
     revealMessage,
@@ -412,16 +434,8 @@ export function NativeChatTranscriptViewport({
     if (selected >= 0) jump(selected);
   }, [selected, occurrence, find.needle, jump]);
 
-  const renderRow = useCallback(
-    (index: number) =>
-      render(rows[index].index, {
-        searching: index === selected,
-        expandedGroup,
-        scrollToTop: () => jump(index, "start"),
-      }),
-    [render, rows, selected, expandedGroup, jump],
-  );
-
+  const alignEnd = useRef<() => void>(undefined);
+  const correctScroll = useRef<() => void>(undefined);
   useLayoutEffect(() => {
     const el = scroll.current;
     if (!el || !stack.current || !content.current) return;
@@ -439,19 +453,15 @@ export function NativeChatTranscriptViewport({
       if (start === undefined || !listWrap.current) return;
       return listWrap.current.getBoundingClientRect().top + start;
     };
+    let pending = 0;
     const align = () => {
       if (!el.clientHeight) return;
       const end = spacer.current?.getBoundingClientRect().top;
       const top = lastPrompt.current < 0 ? undefined : promptTop();
       if (end !== undefined && top !== undefined) {
-        const inset =
-          parseFloat(
-            getComputedStyle(el.firstElementChild as HTMLElement).paddingTop,
-          ) || 0;
-        const bottom =
-          parseFloat(
-            getComputedStyle(el.firstElementChild as HTMLElement).paddingBottom,
-          ) || 0;
+        const style = getComputedStyle(el.firstElementChild as HTMLElement);
+        const inset = parseFloat(style.paddingTop) || 0;
+        const bottom = parseFloat(style.paddingBottom) || 0;
         setRunway(
           Math.max(
             0,
@@ -459,11 +469,30 @@ export function NativeChatTranscriptViewport({
           ),
         );
       } else if (lastPrompt.current < 0) setRunway(0);
-      if (follow.current && !expanding.current) el.scrollTop = el.scrollHeight;
-      const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
-      if (atEnd || expanding.current) follow.current = atEnd;
+      const atEnd = follow.current && !expanding.current
+        ? followEnd(el)
+        : distanceToEnd(el) <= NATIVE_CHAT_FOLLOW_REARM_PX;
+      if (atEnd) lastTop.current = el.scrollTop;
+      if (!atEnd) leavingEnd.current = false;
+      if ((atEnd && !leavingEnd.current) || expanding.current) follow.current = atEnd;
       setAway(!atEnd);
     };
+    const sync = () => {
+      if (pending) return;
+      if (
+        follow.current && el.scrollTop < lastTop.current - 1 &&
+        distanceToEnd(el) > NATIVE_CHAT_FOLLOW_REARM_PX
+      ) {
+        pending = requestAnimationFrame(() => {
+          pending = 0;
+          align();
+        });
+        return;
+      }
+      align();
+    };
+    alignEnd.current = align;
+    correctScroll.current = sync;
     if (saved.current && !follow.current) {
       if (saved.current.key) {
         const index = rows.findIndex((r) => r.key === saved.current?.key);
@@ -473,12 +502,15 @@ export function NativeChatTranscriptViewport({
       } else if (saved.current.offset > 0) {
         el.scrollTop = saved.current.offset;
       }
-    } else align();
+    }
     const observer = new ResizeObserver(align);
     observer.observe(content.current);
     observer.observe(el);
     return () => {
       observer.disconnect();
+      cancelAnimationFrame(pending);
+      alignEnd.current = undefined;
+      correctScroll.current = undefined;
       const position = el.clientHeight
         ? el.scrollTop
         : (list.scrollOffset ?? lastTop.current);
@@ -498,9 +530,16 @@ export function NativeChatTranscriptViewport({
       if (retained.size > 32) retained.delete(retained.keys().next().value!);
     };
   }, []);
-  const entries = list
-    .getVirtualItems()
-    .map((item) => ({ i: item.index, start: item.start }));
+  const totalSize = list.getTotalSize();
+  useLayoutEffect(() => {
+    if (follow.current && !expanding.current) alignEnd.current?.();
+  }, [rows, totalSize, running, children, followLatestKey]);
+  const virtualRows = list.getVirtualItems();
+  const entries = virtualRows.map((item, index) => ({
+    i: item.index,
+    before: item.start - (virtualRows[index - 1]?.end ?? 0),
+  }));
+  const after = totalSize - (virtualRows.at(-1)?.end ?? 0);
   const visibleKeys = entries.map(({ i }) => rows[i].key).join("\n");
   const previews = entries
     .filter(({ i }) => rows[i].preview)
@@ -721,7 +760,21 @@ export function NativeChatTranscriptViewport({
         className="scrollbar-sleek relative h-full overflow-x-hidden overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:outline-none"
         onWheel={(event) => {
           setTargetKey(undefined);
-          if (event.deltaY < 0) follow.current = false;
+          if (event.defaultPrevented || event.ctrlKey) return;
+          const el = event.currentTarget;
+          if (event.deltaY > 0) {
+            leavingEnd.current = false;
+            if (distanceToEnd(el) <= NATIVE_CHAT_FOLLOW_REARM_PX) follow.current = true;
+          }
+          if (event.deltaY >= 0 || !follow.current || el.scrollHeight <= el.clientHeight) return;
+          let child = event.target instanceof Element ? event.target : null;
+          while (child && child !== el) {
+            if (child.scrollTop > 0 && /auto|scroll/.test(getComputedStyle(child).overflowY)) return;
+            child = child.parentElement;
+          }
+          leavingEnd.current = running &&
+            (event.deltaMode !== 0 || -event.deltaY > NATIVE_CHAT_FOLLOW_REARM_PX);
+          follow.current = false;
         }}
         onTouchStart={(event) => {
           setTargetKey(undefined);
@@ -782,13 +835,17 @@ export function NativeChatTranscriptViewport({
         }}
         onScroll={(e) => {
           const el = e.currentTarget;
-          const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight <= 16;
-          if (atEnd) follow.current = true;
-          else if (
-            scrollbarPointer.current &&
-            el.scrollTop < lastTop.current - 1
-          )
+          const atEnd = distanceToEnd(el) <= NATIVE_CHAT_FOLLOW_REARM_PX;
+          if (!atEnd) leavingEnd.current = false;
+          if (atEnd) {
+            if (!leavingEnd.current) follow.current = true;
+          } else if (scrollbarPointer.current && el.scrollTop < lastTop.current - 1)
             follow.current = false;
+          else if (running && follow.current && !expanding.current && !scrollbarPointer.current) {
+            correctScroll.current?.();
+            lastTop.current = el.scrollTop;
+            return;
+          }
           if (
             hasEarlier &&
             !atEnd &&
@@ -807,11 +864,11 @@ export function NativeChatTranscriptViewport({
             fetchEarlier();
           }
           lastTop.current = el.scrollTop;
-          if (atEnd) setUnreadKey("");
+          if (atEnd && unreadKey) setUnreadKey("");
           setAway(!atEnd);
         }}
       >
-        <div className="native-chat-transcript-inset overflow-x-clip px-3 pt-10 pb-8 sm:px-4">
+        <div className="native-chat-transcript-inset overflow-x-clip pt-10 pb-8">
           <NativeChatTranscriptColumn ref={stack}>
             <div ref={content} className="flex w-full flex-col gap-4">
               {hasEarlier && (
@@ -831,20 +888,22 @@ export function NativeChatTranscriptViewport({
               <div
                 ref={listWrap}
                 className="relative flex w-full flex-col"
-                style={{ height: list.getTotalSize() }}
+                style={{
+                  minHeight: totalSize,
+                  paddingBottom: after,
+                  justifyContent: follow.current ? "flex-end" : undefined,
+                }}
               >
-                {entries.map(({ i, start }) => (
+                {entries.map(({ i, before }) => (
                   <div
                     key={rows[i].key}
-                    className="flex w-full min-w-0 flex-col [overflow-wrap:anywhere]"
+                    className="relative flex w-full min-w-0 shrink-0 flex-col [overflow-wrap:anywhere]"
                     data-match={i === selected || undefined}
                     data-index={i}
                     ref={list.measureElement}
                     style={{
                       paddingTop: chatRowGap(rows[i - 1], rows[i]),
-                      position: "absolute",
-                      top: 0,
-                      transform: "translateY(" + start + "px)",
+                      marginTop: before,
                     }}
                   >
                     {i === gapIndex && (
@@ -859,7 +918,14 @@ export function NativeChatTranscriptViewport({
                     {i === unread && (
                       <NativeChatDividerRow label={msg("New")} />
                     )}
-                    <TranscriptItem index={i} render={renderRow} />
+                    <TranscriptItem
+                      index={i}
+                      sourceIndex={rows[i].index}
+                      searching={i === selected}
+                      expandedGroup={expandedGroup}
+                      jump={jump}
+                      render={render}
+                    />
                   </div>
                 ))}
               </div>
@@ -888,12 +954,13 @@ export function NativeChatTranscriptViewport({
         visible={away}
         onJump={() => {
           expanding.current = null;
+          leavingEnd.current = false;
           follow.current = true;
           setTargetKey(undefined);
           if (scroll.current)
             scroll.current.scrollTo({
               top: scroll.current.scrollHeight,
-              behavior: "smooth",
+              behavior: running ? "instant" : "smooth",
             });
         }}
       />

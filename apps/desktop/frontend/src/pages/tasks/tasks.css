@@ -115,7 +115,7 @@
   margin: -4px -16px -4px -4px;
   padding: 4px 20px 4px 4px;
   scrollbar-gutter: stable;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
 }
 .jira-form,
 .jira-field {

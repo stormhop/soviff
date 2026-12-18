@@ -1,7 +1,7 @@
 import { useEffect, useReducer } from "react";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import type { DiskFile } from "../editor/document";
-import { editorFont } from "../editor/monaco";
+import { editorTypography } from "../editor/typography";
 import { preparePreview, readPreview } from "./preview-queue";
 
 function lines(text: string, start: number, count: number, kind?: "add" | "remove") {
@@ -28,13 +28,9 @@ export function ScrollPreview({
   prepare: boolean;
   fitted: boolean;
 }) {
-  const {
-    codeFontSize: size,
-    editorFont: font,
-    terminalFont,
-    collapseUnchanged,
-    wrapLines,
-  } = useSettingsStore((s) => s.settings);
+  const settings = useSettingsStore((s) => s.settings);
+  const { collapseUnchanged, wrapLines } = settings;
+  const typography = editorTypography(settings, "diff");
   const [, refresh] = useReducer((n) => n + 1, 0);
   const blocks = readPreview(content, collapseUnchanged);
   useEffect(() => {
@@ -52,17 +48,19 @@ export function ScrollPreview({
   }, [blocks, content, collapseUnchanged, visible, prepare]);
 
   if (!blocks) return <div aria-busy="true" className="diff-section-body diff-placeholder" />;
+  const last = blocks.at(-1);
+  const maxLine = last ? Math.max(last.left + last.removed, last.right + last.added) - 1 : 0;
   return (
     <div
-      className="diff-scroll-preview"
+      className="diff-scroll-preview editor-typography-surface"
       data-split={split || undefined}
       data-wrap={wrapLines || undefined}
       aria-hidden
       style={{
         minHeight: fitted ? "var(--diff-body-height)" : undefined,
-        fontSize: size,
-        lineHeight: Math.round(size * 1.5) + "px",
-        fontFamily: editorFont(font, terminalFont),
+        ...typography,
+        lineHeight: typography.lineHeight + "px",
+        ["--diff-preview-numbers" as string]: Math.max(3, String(maxLine).length) + "ch",
       }}
     >
       {blocks.map((b, i) => {
@@ -76,9 +74,9 @@ export function ScrollPreview({
         return (
           <div className="diff-preview-block" key={i}>
             {(split || changed) && (
-              <div>{lines(b.original, b.left, b.removed, changed ? "remove" : undefined)}</div>
+              <div>{content.original.content ? lines(b.original, b.left, b.removed, changed ? "remove" : undefined) : "\n"}</div>
             )}
-            <div>{lines(b.modified, b.right, b.added, changed ? "add" : undefined)}</div>
+            <div>{content.modified.content ? lines(b.modified, b.right, b.added, changed ? "add" : undefined) : "\n"}</div>
           </div>
         );
       })}

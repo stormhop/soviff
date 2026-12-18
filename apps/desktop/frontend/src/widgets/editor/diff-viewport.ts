@@ -30,7 +30,7 @@ export function fitDiffViewport(
   node: HTMLElement,
   scroll: HTMLElement,
   editor: monaco.editor.IStandaloneDiffEditor,
-  split: boolean,
+  sideBySide: () => boolean,
   collapse: boolean,
 ) {
   const track = node.parentElement!;
@@ -85,7 +85,7 @@ export function fitDiffViewport(
     top = next;
     node.style.transform = "translateY(" + top + "px)";
     modified.setScrollTop(top, monaco.editor.ScrollType.Immediate);
-    if (split) original.render();
+    if (sideBySide()) original.render();
     modified.render();
     syncing = false;
     placeFind();
@@ -95,13 +95,13 @@ export function fitDiffViewport(
     viewport = scroll.clientHeight;
     if (!width || !viewport) return;
     syncing = true;
-    const reserved = diffReady ? 0 : track.clientHeight - 12;
+    const reserved = diffReady ? 0 : track.clientHeight;
     const content = collapse && !diffReady
-      ? Math.max(48, reserved)
-      : Math.max(48, reserved, original.getContentHeight(), modified.getContentHeight());
+      ? Math.max(60, reserved)
+      : Math.max(60, reserved, original.getContentHeight(), modified.getContentHeight());
     height = Math.min(content, viewport + buffer * 3);
     maxTop = content - height;
-    if (diffReady || !collapse) track.style.height = content + 12 + "px";
+    if (diffReady || !collapse) track.style.height = content + "px";
     node.style.height = height + "px";
     editor.layout({ width, height });
     syncing = false;

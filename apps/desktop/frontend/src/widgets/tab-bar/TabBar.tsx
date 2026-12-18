@@ -1,13 +1,15 @@
 import { msg } from "../../shared/i18n/use-translate";
-import { comparisons } from "../../entities/diff/model/types";
+import { comparisons, type FileEntry } from "../../entities/diff/model/types";
+import { useQuery } from "@tanstack/react-query";
 import { chatDisplayTitle } from "../../entities/provider/model/types";
 import { SessionAgentIcon } from "../../shared/ui/agent-icon";
 import { agentState } from "../../shared/ui/agent-state-dot";
 import { Input } from "../../shared/ui/input";
 import { Hint } from "../../shared/ui/Hint";
 import { fileDiffScopeLabel, parseFileDiffEntity } from "../diff/file-diff-entity";
+import { diffFilesQuery } from "../diff/file-section-query";
 import { dirtyTabPaths, useDirty } from "../editor/buffers";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import {
   Terminal,
@@ -19,6 +21,7 @@ import {
   ChevronDown,
   X,
   Archive, Trash2, Pencil, Copy, CopyX, Pin, Columns2, Rows2,
+  Check,
   ChevronLeft,
   ChevronRight,
   ArrowRightLeft,
@@ -38,6 +41,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../shared/ui/dropdown-menu";
@@ -45,6 +49,7 @@ import type {
   Tab,
   TabGroup,
 } from "../../entities/workspace-layout/model/layout";
+import { useShallow } from "zustand/react/shallow";
 import { useThreadsStore } from "../../entities/session/model/threads-store";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 
@@ -84,6 +89,40 @@ function defaultTabLabel(tab: Tab) {
   return tab.label;
 }
 
+function FileDiffLabel({ tab, scope, path, label }: { tab: Tab; scope: string; path: string; label: string }) {
+  const select = useCallback((files: FileEntry[]) => files.find((file) => file.path === path)?.status, [path]);
+  const { data: status } = useQuery({
+    ...diffFilesQuery(tab.worktreeId, scope),
+    enabled: false,
+    select,
+  });
+  return (
+    <span className="tab-diff-label" data-status={status}>
+      <span className="tab-name">
+        {label}{!tab.customLabel && !tab.generatedLabel && " " + msg("(diff)")}
+      </span>
+      {status && <span className="tab-diff-status">{status === "?" ? msg("U") : status}</span>}
+    </span>
+  );
+}
+
+function tabTitle(tab: Tab, threadTitle?: string) {
+  const diff = tab.contentType === "diff" && parseFileDiffEntity(tab.entityId);
+  return tab.customLabel ?? (threadTitle !== undefined
+    ? chatDisplayTitle(threadTitle)
+    : tab.generatedLabel ?? (diff ? diff.path.slice(diff.path.lastIndexOf("/") + 1) : defaultTabLabel(tab)));
+}
+
+function TabMenuItem({ tab, active, select }: { tab: Tab; active: boolean; select: () => void }) {
+  const title = useThreadsStore((s) => tab.contentType === "agent-session" ? s.threadsById[tab.entityId]?.title : undefined);
+  return (
+    <DropdownMenuItem onSelect={select}>
+      <Check className={active ? "size-3.5" : "invisible size-3.5"} />
+      <span className="truncate">{tabTitle(tab, title)}</span>
+    </DropdownMenuItem>
+  );
+}
+
 function TabButton({
   tab,
   active,
@@ -92,20 +131,20 @@ function TabButton({
 }: Pick<Props, "action" | "canSplit" | "agents" | "groups"> & { tab: Tab; active: boolean }) {
   const dirty = useDirty(s => dirtyTabPaths(tab, s).length > 0);
   const drop = useDroppable({ id: "before:" + tab.id });
-  const thread = useThreadsStore((s) =>
-    tab.contentType === "agent-session"
-      ? s.threadsById[tab.entityId]
-      : undefined,
-  );
+  const thread = useThreadsStore(useShallow((s) => {
+    if (tab.contentType !== "agent-session") return;
+    const chat = s.threadsById[tab.entityId];
+    if (!chat) return;
+    const { provider, title, status, unread, worktree } = chat;
+    return { provider, title, status, unread, worktree };
+  }));
   const defaultProvider = useSettingsStore(s => s.settings.provider);
   const provider = thread?.provider || tab.agentSessionAgent || defaultProvider;
   const providerAgent = agents.find((agent) => agent.id === provider);
   const providerIcon = providerAgent?.name.toLowerCase().includes("antigravity") ? "antigravity" : provider;
   const Icon = tabIcons[tab.contentType];
   const diff = tab.contentType === "diff" && parseFileDiffEntity(tab.entityId);
-  const label = tab.customLabel ?? (thread
-    ? chatDisplayTitle(thread.title)
-    : tab.generatedLabel ?? (diff ? diff.path.slice(diff.path.lastIndexOf("/") + 1) : defaultTabLabel(tab)));
+  const label = tabTitle(tab, thread?.title);
   const comparison = diff ? diff.path + " · " + fileDiffScopeLabel(diff.scope) : undefined;
   const unread = !!thread?.unread && !active;
   const unreadDone = unread && agentState(thread.status) === "done";
@@ -116,7 +155,7 @@ function TabButton({
   const contents = (
     <>
       {leading}
-      <span className="tab-name">{label}</span>
+      {diff ? <FileDiffLabel tab={tab} {...diff} label={label} /> : <span className="tab-name">{label}</span>}
       {tab.color && <i className="tab-color" style={{ background: tab.color }} />}
       {unread && <span className="tab-unread" data-done={unreadDone} role="img" aria-label={msg("Unread")} />}
       {tab.isPinned && dirtyMark}
@@ -219,7 +258,7 @@ function TabButton({
             </div>
           ) : (
             <>
-              <Hint label={comparison}>
+              <Hint label={comparison ?? label}>
                 <button
                   ref={drag.setNodeRef}
                   onDragStart={event => event.preventDefault()}
@@ -309,12 +348,25 @@ export function TabBar({
   canSplit,
   canClosePane,
 }: Props) {
-  const strip = useRef<HTMLDivElement>(null),
-    [overflow, setOverflow] = useState(false);
+  const strip = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  const [narrow, setNarrow] = useState(false);
+  const arrows = !narrow && tabs.length > 1 && overflow;
   const drop = useDroppable({ id: "strip:" + group.id });
+  useLayoutEffect(() => {
+    const bar = strip.current?.parentElement;
+    if (!bar) return;
+    const measure = () => {
+      if (bar.clientWidth) setNarrow(bar.clientWidth < 280);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar, { box: "border-box" });
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     const el = strip.current;
-    if (!el) return;
+    if (!el || narrow) return;
     const revealActive = () => {
       el.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
     };
@@ -322,25 +374,35 @@ export function TabBar({
     const observer = new ResizeObserver(revealActive);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [group.activeTabId]);
+  }, [group.activeTabId, narrow]);
   useEffect(() => {
     const el = strip.current;
-    if (!el) return;
-    const measure = () => setOverflow(el.scrollWidth > el.clientWidth + 1);
+    if (!el || narrow || tabs.length < 2) {
+      setOverflow(false);
+      return;
+    }
+    const measure = () => {
+      const arrow = el.previousElementSibling;
+      const reserved = arrow?.classList.contains("tab-scroll-button")
+        ? 2 * (el.getBoundingClientRect().left - arrow.getBoundingClientRect().left + parseFloat(getComputedStyle(arrow).marginLeft))
+        : 0;
+      setOverflow(el.scrollWidth > el.clientWidth + reserved + 1);
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [tabs]);
+  }, [tabs, narrow]);
   return (
     <div
       className="workspace-tab-bar"
       data-dismiss-main-overlay=""
       data-split={canClosePane}
+      data-narrow={narrow || undefined}
       data-focused={focused}
       ref={drop.setNodeRef}
     >
-      {overflow && (
+      {arrows && (
         <button
           className="tab-scroll-button"
           aria-label={msg("Scroll tabs left")}
@@ -369,7 +431,7 @@ export function TabBar({
           />
         ))}
       </div>
-      {overflow && (
+      {arrows && (
         <button
           className="tab-scroll-button"
           aria-label={msg("Scroll tabs right")}
@@ -388,7 +450,7 @@ export function TabBar({
           {createMenu}
         </DropdownMenuContent>
       </DropdownMenu>
-      {canSplit && (
+      {canSplit && !narrow && (
         <button className="tab-split" aria-label={msg("Split right")} onClick={() => action("new-split")}>
           <Columns2 size={14} />
         </button>
@@ -400,6 +462,21 @@ export function TabBar({
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" side="bottom" sideOffset={4}>
+          {narrow && tabs.length > 1 && (
+            <>
+              <DropdownMenuLabel>{msg("Tabs")}</DropdownMenuLabel>
+              {tabs.map(tab => (
+                <TabMenuItem key={tab.id} tab={tab} active={tab.id === group.activeTabId} select={() => action("select", tab)} />
+              ))}
+              <DropdownMenuSeparator />
+            </>
+          )}
+          {narrow && canSplit && (
+            <DropdownMenuItem onSelect={() => action("new-split")}>
+              <Columns2 className="size-4" />
+              {msg("Split right")}
+            </DropdownMenuItem>
+          )}
           {paneMenu}
           {paneMenu && canClosePane && <DropdownMenuSeparator />}
           {canClosePane && (

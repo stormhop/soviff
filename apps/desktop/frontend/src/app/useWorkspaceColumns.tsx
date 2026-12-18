@@ -2,7 +2,9 @@ import { msg } from "../shared/i18n/use-translate";
 import { WorkspaceTabs, type ChatPaneActions } from "../widgets/tab-group/WorkspaceTabs";
 import { useWorkspacesStore } from "../entities/workspace/model/workspaces-store";
 import { useProjectsStore } from "../entities/project/model/projects-store";
-import { useMemo, useRef, useLayoutEffect } from "react";
+import { useCallback, useMemo, useRef, useLayoutEffect } from "react";
+import { useShallow } from "zustand/react/shallow";
+import type { Provider } from "../entities/provider/model/types";
 import { useProvidersQuery } from "../shared/api/query-client";
 import { underlyingRoute, useRouterStore } from "../shared/router/hash-router";
 import {
@@ -22,6 +24,55 @@ import { useSettingsStore } from "../entities/settings/model/settings-store";
 import { canStartChat } from "../pages/welcome/ui/HomeControls";
 import { WelcomeHome } from "../pages/welcome/ui/WelcomeHome";
 
+const setupAgent = (id?: string) => openSettingsScreen("agents", id);
+const lockedReview = () => {};
+
+function WorkspaceChat({
+  threadId, focused, paneActions, homeWorkspaceId, workspaceId, workspacePath, repo, providers, visible,
+}: {
+  threadId?: string;
+  focused: boolean;
+  paneActions?: ChatPaneActions;
+  homeWorkspaceId?: string;
+  workspaceId?: string;
+  workspacePath?: string;
+  repo: string;
+  providers: Provider[];
+  visible: boolean;
+}) {
+  const thread = useThreadsStore(useShallow(s => {
+    if (homeWorkspaceId) return;
+    const chat = s.threadsById[threadId || s.activeThreadId];
+    if (!chat) return;
+    const { workspaceId, workspacePath, repo, worktree, outcome } = chat;
+    return { workspaceId, workspacePath, repo, worktree, outcome };
+  }));
+  const target = thread?.workspacePath || thread?.worktree || workspacePath || repo;
+  const project = thread?.worktree ? thread.repo : undefined;
+  const openFile = useCallback((path: string) => {
+    navigateReview({ repo: target, mode: "working", base: "" }, path, project);
+  }, [target, project]);
+  if (
+    thread?.workspaceId && workspaceId && thread.workspaceId !== workspaceId &&
+    thread.workspaceId !== paneActions?.linkedWorkspaceId
+  )
+    return <div className="workspace-fill" aria-label={msg("Opening conversation")} />;
+  return (
+    <NativeChatView
+      homeWorkspaceId={homeWorkspaceId}
+      threadId={threadId}
+      focused={focused}
+      paneActions={paneActions}
+      repo={thread?.repo || repo}
+      visible={visible}
+      providers={providers}
+      onSetup={setupAgent}
+      onOpenFile={thread?.outcome ? undefined : openFile}
+      onReview={thread?.outcome ? lockedReview : reviewTask}
+    />
+  );
+}
+
 export function useWorkspaceColumns() {
   const route = useRouterStore(underlyingRoute);
   const active = route.screen === "workspaces";
@@ -38,10 +89,7 @@ export function useWorkspaceColumns() {
   const dockWidth = useWorkspaceStore((s) => s.dockWidth);
   const setDockWidth = useWorkspaceStore((s) => s.setDockWidth);
 
-
-  const activeThreadId = useThreadsStore(s => s.activeThreadId);
   const dockOpen = useWorkspaceStore((s) => s.dockOpen);
-  const currentSession = useThreadsStore(s => s.threadsById[activeThreadId] || null);
   const { data: providers } = useProvidersQuery();
   const providersList = useMemo(() => providers || [], [providers]);
 
@@ -79,32 +127,20 @@ export function useWorkspaceColumns() {
     { ...sidebarColumn, open: sidebarOpen },
   ];
 
-  const threadsById = useThreadsStore(s => s.threadsById);
-  const renderChat = (threadId?: string, focused = true, paneActions?: ChatPaneActions) => {
-    const thread = home ? null : threadId ? threadsById[threadId] : currentSession;
-    if (
-      thread?.workspaceId && workspace && thread.workspaceId !== workspace.id &&
-      thread.workspaceId !== paneActions?.linkedWorkspaceId
-    )
-      return <div className="workspace-fill" aria-label={msg("Opening conversation")} />;
-    const target = thread?.workspacePath || thread?.worktree || workspace?.path || activeRepo;
-    const locked = Boolean(thread?.outcome);
-    return (
-        <NativeChatView
-          key={home?.id ?? threadId}
-          homeWorkspaceId={home?.id}
-          threadId={threadId}
-          focused={focused}
-          paneActions={paneActions}
-          repo={home ? projects[home.projectId].path : thread?.repo || activeRepo}
-          visible={active || !!home}
-          providers={providersList}
-          onSetup={(id) => openSettingsScreen("agents", id)}
-          onOpenFile={locked ? undefined : (path) => navigateReview({repo: target, mode:"working",base:""}, path, thread?.worktree ? thread.repo : undefined)}
-          onReview={locked ? () => {} : reviewTask}
-        />
-    );
-  };
+  const renderChat = (threadId?: string, focused = true, paneActions?: ChatPaneActions) => (
+    <WorkspaceChat
+      key={home?.id ?? threadId}
+      homeWorkspaceId={home?.id}
+      workspaceId={workspace?.id}
+      workspacePath={workspace?.path}
+      threadId={threadId}
+      focused={focused}
+      paneActions={paneActions}
+      repo={home ? projects[home.projectId].path : activeRepo}
+      visible={active || !!home}
+      providers={providersList}
+    />
+  );
 
   if (!active && !home) return { columns, workspace };
 

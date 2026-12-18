@@ -70,6 +70,35 @@ async function smoke() {
     await page.goto(url(second));
     await page.getByRole("tab", { name: "Review changes" }).waitFor();
     const panes = page.locator("[data-tab-pane]");
+    const bar = panes.first().locator(".workspace-tab-bar");
+    const resizePane = async (width) => {
+      await panes.first().evaluate((el, width) => {
+        el.style.width = width ? width + "px" : "";
+      }, width);
+      await page.waitForFunction((compact) =>
+        document.querySelector(".workspace-tab-bar")?.hasAttribute("data-narrow") === compact, Boolean(width));
+    };
+    for (const width of [155, 205, 260]) {
+      await resizePane(width);
+      await bar.getByRole("tab", { name: "Review changes" }).waitFor();
+      assert.equal(await bar.getByRole("tab").count(), 1);
+      assert.equal(await bar.locator(".tab-scroll-button").count(), 0);
+      assert.ok(await bar.evaluate((el) => {
+        const strip = el.querySelector(".workspace-tab-strip");
+        const tab = strip.querySelector('[data-active="true"]');
+        return el.scrollWidth <= el.clientWidth && strip.scrollWidth <= strip.clientWidth + 1 &&
+          tab.offsetWidth > 60 && tab.offsetWidth <= strip.clientWidth + 1;
+      }));
+      await bar.getByRole("button", { name: "Pane actions" }).click();
+      await page.getByRole("menuitem", { name: "Split right", exact: true }).waitFor();
+      await page.getByRole("menuitem", { name: "Plan release", exact: true }).click();
+      await bar.getByRole("tab", { name: "Plan release", selected: true }).waitFor();
+      await bar.getByRole("button", { name: "Pane actions" }).click();
+      await page.getByRole("menuitem", { name: "Review changes", exact: true }).click();
+    }
+    await resizePane(0);
+    await bar.getByRole("button", { name: "Split right", exact: true }).waitFor();
+    assert.equal(await bar.getByRole("tab").count(), 2);
     const shot = async (name, beforeCapture, afterCapture) => {
       if (!process.env.REVIEW_SCREENSHOTS) return;
       await fs.mkdir(process.env.REVIEW_SCREENSHOTS, { recursive: true });
@@ -215,6 +244,18 @@ async function smoke() {
       const moved = await panes.filter({ has: terminal }).boundingBox();
       const original = await planPane.boundingBox();
       assert.ok(zone === "left" ? moved.x + moved.width <= original.x : moved.y + moved.height <= original.y);
+      if (zone === "up") {
+        const handle = page.getByRole("separator", { name: "Resize split" });
+        const rect = await handle.boundingBox();
+        const cx = rect.x + rect.width / 2, cy = rect.y - 2;
+        await page.mouse.move(cx, cy);
+        await page.mouse.down();
+        await page.mouse.move(cx, cy + 74, { steps: 6 });
+        await page.mouse.up();
+        const after = await panes.filter({ has: terminal }).boundingBox();
+        assert.ok(Math.abs(after.height - moved.height - 74) <= 1);
+        assert.equal(await handle.getAttribute("data-resizing"), null);
+      }
       await dragTo(terminal, planPane, "center", 0.5, 0.5);
       await page.mouse.up();
       await panes.nth(1).waitFor({ state: "detached" });

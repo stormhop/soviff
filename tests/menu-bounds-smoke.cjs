@@ -135,7 +135,7 @@ async function smoke() {
       await page.keyboard.press("Escape");
       await popup.waitFor({ state: "hidden" });
     };
-    const check = async (popup, scroller = popup) => {
+    const checkBounds = async (popup, scroller = popup) => {
       await popup.waitFor();
       await popup.evaluate(async (el) => {
         await Promise.allSettled(
@@ -151,6 +151,7 @@ async function smoke() {
       const stats = await scroller.evaluate((el) => ({
         height: el.clientHeight,
         scroll: el.scrollHeight,
+        overscroll: getComputedStyle(el).overscrollBehaviorY,
       }));
       const detail = JSON.stringify({ rect, bounds, viewport, stats });
       assert.ok(
@@ -161,9 +162,14 @@ async function smoke() {
       assert.ok(rect.x >= 7 && rect.y >= 7, detail);
       assert.ok(rect.x + rect.width <= viewport.width - 7, detail);
       assert.ok(rect.y + rect.height <= bounds.y + bounds.height - 7, detail);
+      assert.equal(stats.overscroll, "none", detail);
+      console.log(detail);
+      return { rect, viewport, stats, detail };
+    };
+    const check = async (popup, scroller) => {
+      const { rect, viewport, stats, detail } = await checkBounds(popup, scroller);
       assert.ok(rect.height <= Math.min(320, viewport.height / 2) + 1, detail);
       assert.ok(stats.scroll > stats.height && stats.height > 0, detail);
-      console.log(detail);
     };
     await page.goto(url + "/#/welcome?ws=" + primary.id);
     await status.waitFor();
@@ -287,6 +293,44 @@ async function smoke() {
       await snapshot("05-projects-ru-" + size.width);
     }
     await close(menu);
+
+    await page.goto(
+      url + "/#screen=workspaces&ws=" + primary.id + "&tab=chat:" + chat.id,
+    );
+    const filter = page.locator(".ws-filter");
+    const filters = page.locator(".ws-filter-menu");
+    const activity = filters.getByRole("menuitem", { name: "Активность в боковой панели" });
+    const checkFilters = async () => {
+      await filter.click();
+      const { stats, detail } = await checkBounds(filters);
+      assert.equal(stats.scroll, stats.height, detail);
+      assert.equal(
+        (await activity.boundingBox()).height,
+        (await filters.getByRole("menuitem", { name: "Развернуть всё" }).boundingBox()).height,
+        detail,
+      );
+    };
+    await checkFilters();
+    await snapshot("06-sidebar-filters");
+    await filters.getByRole("menuitem", { name: "Проекты", exact: true }).hover();
+    await check(page.locator('[data-slot="dropdown-menu-sub-content"]'));
+    await close(filters);
+    await filter.click();
+    await filters.getByRole("menuitemcheckbox", { name: "Только проекты с сессиями" }).click();
+    await checkFilters();
+    await filters.getByRole("menuitemcheckbox", { name: "Подробный вид" }).click();
+    await checkFilters();
+    await page.setViewportSize({ width: 830, height: 455 });
+    const small = await checkBounds(filters);
+    assert.ok(small.stats.scroll > small.stats.height, small.detail);
+    await filters.getByRole("menuitemcheckbox", { name: "Открытые сессии" }).hover();
+    await page.mouse.wheel(0, 400);
+    await page.waitForFunction(() => {
+      const menu = document.querySelector(".ws-filter-menu");
+      return menu.scrollTop > 0 && menu.lastElementChild.getBoundingClientRect().bottom <= menu.getBoundingClientRect().bottom;
+    });
+    await snapshot("07-sidebar-filters-small");
+    await close(filters);
     assert.deepEqual(errors, []);
   } catch (error) {
     await snapshot("failure");

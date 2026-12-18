@@ -20,11 +20,20 @@
 }
 .diff-scroll-preview {
   min-height: 60px;
-  padding-bottom: 12px;
+  padding-block: 6px 12px;
+  background: var(--editor-surface);
+  font-feature-settings: "liga" off, "calt" off;
+  letter-spacing: 0;
   white-space: pre;
   overflow: hidden;
   tab-size: 4;
   color: var(--foreground);
+}
+.diff-section-body > .diff-scroll-preview {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
 }
 .diff-scroll-preview[data-split] .diff-preview-block {
   display: grid;
@@ -35,18 +44,16 @@
 }
 .diff-preview-lines {
   display: grid;
-  grid-template-columns: 54px minmax(0, 1fr);
-  gap: 12px;
-  margin-left: 32px;
+  grid-template-columns: var(--diff-preview-numbers) minmax(0, 1fr);
+  gap: 10px;
+  margin-left: calc(40px + 1lh);
 }
 .diff-scroll-preview[data-split] .diff-preview-lines {
-  grid-template-columns: 36px minmax(0, 1fr);
-  margin-left: 18px;
+  margin-left: 1lh;
 }
 .diff-preview-lines > span:first-child {
   text-align: right;
   color: var(--muted-foreground);
-  opacity: .7;
 }
 .diff-scroll-preview[data-wrap] .diff-preview-lines > span + span {
   white-space: pre-wrap;
@@ -59,18 +66,140 @@
   background: var(--muted);
   color: var(--muted-foreground);
 }
-.diff-scroll-preview [data-change="add"] { background: var(--diff-added-background); }
-.diff-scroll-preview [data-change="remove"] { background: var(--diff-removed-background); }
+.diff-scroll-preview [data-change="add"] > span + span { background: var(--editor-diff-added); }
+.diff-scroll-preview [data-change="remove"] > span + span { background: var(--editor-diff-removed); }
+.diff-note-zone {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  max-width: 420px;
+  padding: 4px 0 6px;
+}
+.diff-note-margin {
+  border-right: 3px solid var(--primary);
+}
+.diff-detached-notes {
+  overscroll-behavior: none;
+  flex-shrink: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 40%;
+  padding: 8px 12px;
+  overflow-y: auto;
+}
 .review-note {
-  padding: 10px 16px;
-  margin: 6px 12px;
-  background: var(--card);
-  border-left: 2px solid var(--accent);
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 420px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 10%, var(--border));
+  border-radius: var(--radius-panel);
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--app-font-family);
+  font-size: var(--text-ui);
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow-xs);
+  cursor: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.dark .review-note {
+  border-color: color-mix(in srgb, var(--foreground) 14%, var(--border));
+  background: color-mix(in srgb, var(--foreground) 2%, var(--editor-surface));
+}
+.monaco-editor .review-note button:focus,
+.monaco-editor .review-note[tabindex]:focus {
+  outline-color: var(--ring);
+}
+.diff-note-label {
+  margin-bottom: 2px;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
 }
 .review-note textarea {
-  display: block;
   width: 100%;
-  background: var(--chat-composer-surface);
+  min-height: 60px;
+  max-height: 240px;
+  padding: 8px 12px;
+  overflow-y: auto;
+  resize: none;
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, var(--border));
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.dark .review-note textarea {
+  background: color-mix(in srgb, var(--foreground) 3%, var(--editor-surface));
+}
+.monaco-editor .review-note textarea:focus,
+.diff-detached-notes .review-note textarea:focus {
+  outline: none;
+  border-color: color-mix(in srgb, var(--ring) 70%, var(--border));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 16%, transparent);
+}
+:is(.diff-note-footer, .diff-note-header) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.diff-note-footer {
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+.diff-note-header {
+  justify-content: space-between;
+}
+.diff-note-header b {
+  font-weight: 600;
+}
+.diff-note-actions {
+  display: flex;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--muted-foreground);
+}
+.diff-note-actions button {
+  padding: 5px;
+  border-radius: var(--radius-row);
+}
+.diff-note-actions button:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.diff-note-actions svg {
+  pointer-events: none;
+  width: 14px;
+  height: 14px;
+}
+.diff-note-body {
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+.diff-note-body :is(pre, code) {
+  white-space: pre-wrap;
+  font-family: var(--font-mono);
+}
+.diff-note-body p + p {
+  margin-top: 6px;
+}
+.diff-note-body img {
+  max-width: 100%;
 }
 .combined-diff {
   container-type: inline-size;
@@ -116,6 +245,9 @@
   z-index: 5;
   overflow: hidden;
 }
+[data-file-diff] .hunk-actions {
+  right: 20px;
+}
 .hunk-control {
   position: absolute;
   right: 16px;
@@ -131,7 +263,7 @@
 
 .review-note-pin::before {
   content: "●";
-  color: var(--accent);
+  color: var(--workspace-accent);
   cursor: pointer;
 }
 

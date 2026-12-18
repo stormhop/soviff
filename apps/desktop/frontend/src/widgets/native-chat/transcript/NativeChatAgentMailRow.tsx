@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useThreadWorker } from "../../../shared/api/orchestration";
+import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import { ChevronRight, Mail } from "lucide-react";
 import { msg } from "../../../shared/i18n/use-translate";
 import { cn } from "../../../shared/lib/utils";
@@ -9,21 +11,21 @@ import { agentMailLead, type AgentMail } from "./lib/agent-cycle";
 export function NativeChatAgentMailRow({
   mail,
   itemId,
-  senderName,
-  senderAgent,
   forceOpen = false,
 }: {
   mail: AgentMail;
   itemId: string;
-  senderName?: string;
-  senderAgent?: string;
   forceOpen?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const shown = open || forceOpen;
   const lead = agentMailLead(mail.kind);
   const kindWord = mail.kind === "dispatch" || mail.kind === "task" ? msg("Task") : null;
-  const name = senderName || msg("an agent");
+  const sender = useThreadWorker(mail.from);
+  const title = useThreadsStore((s) => s.threadsById[mail.from]?.title);
+  const provider = useThreadsStore((s) => s.threadsById[mail.from]?.provider);
+  const name = sender?.title || title || msg("an agent");
+  const senderAgent = sender?.agent || provider;
   const preview = mail.subject || mail.body.split("\n").find((line) => line.trim()) || "";
   const expandable = Boolean(mail.body);
   return (

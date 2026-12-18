@@ -28,6 +28,24 @@ func TestCLIProcess(t *testing.T) {
 		}
 	}
 }
+func TestOfflineHelpDoesNotStartWorkersOrReadSpecFiles(t *testing.T) {
+	t.Setenv("SOVIFF_RUNTIME_SOCKET", filepath.Join(t.TempDir(), "absent"))
+	for args, needle := range map[string]string{
+		"help": "orchestration", "--help": "orchestration", "orchestration --help": "run-show",
+		"orchestration help": "worker-start", "help orchestration worker-start": "--spec-file",
+		"orchestration worker-start --help": "--role", "orchestration worker-start --spec-file absent --help --json": "--deps",
+		"orchestration task-create -h": "--task-title",
+	} {
+		got := run(strings.Fields(args))
+		if !got.OK || !strings.Contains(got.Result.(string), needle) {
+			t.Fatalf("%s: %+v", args, got)
+		}
+	}
+	if got := run([]string{"orchestration", "worker-start", "--spec", "help", "--unknown", "1"}); got.OK || got.Error.Code != "invalid_argument" {
+		t.Fatal(got)
+	}
+}
+
 func TestCommandsOnRuntimeSocket(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -121,6 +139,10 @@ func TestCommandsOnRuntimeSocket(t *testing.T) {
 	invoke("forged", "invalid_caller", "orchestration", "worker-list")
 	invoke(owner, "invalid_argument", "orchestration", "worker-start", "--on", "other")
 	run := field(orch(owner, "run-create", "--objective", "Test orchestration"), "runId")
+	if field(orch(owner, "run-show", "--run", run), "runId") != run {
+		t.Fatal("unexpected run")
+	}
+	invoke(token("unrelated"), "not_found", "orchestration", "run-show", "--run", run)
 	spec := filepath.Join(home, "spec")
 	if e = os.WriteFile(spec, []byte("Review schema"), 0600); e != nil {
 		t.Fatal(e)

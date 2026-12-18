@@ -2,6 +2,7 @@ export type HighlightToken = {
   content: string;
   dark?: string;
   light?: string;
+  mocha?: string;
   fontStyle?: number;
 };
 

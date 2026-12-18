@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { msg } from "../../../shared/i18n/use-translate";
 import { Button } from "../../../shared/ui/button";
@@ -16,6 +17,8 @@ export function NativeChatUserMessageBody({
   onRefold: () => void;
 }) {
   const id = useId();
+  const label = open ? msg("Show less") : msg("Show full message");
+  const ToggleIcon = open ? ChevronUp : ChevronDown;
   const content = useRef<HTMLDivElement>(null);
   const refold = useRef(false);
   const [overflow, setOverflow] = useState(false);
@@ -59,6 +62,7 @@ export function NativeChatUserMessageBody({
             type="button"
             variant="ghost"
             size="xs"
+            aria-label={label}
             aria-expanded={open}
             aria-controls={id}
             className="native-chat-fold-toggle"
@@ -67,7 +71,9 @@ export function NativeChatUserMessageBody({
               onToggle();
             }}
           >
-            {open ? msg("Show less") : msg("Show full message")}
+            <span className="fold-label">{label}</span>
+            <span className="fold-compact">{open ? msg("Collapse") : msg("Expand")}</span>
+            <ToggleIcon aria-hidden className="fold-icon size-3.5" />
           </Button>
         </div>
       )}

@@ -19,6 +19,7 @@ export const settingLabels = {
   confirmClosePinnedTab: "Confirm closing pinned tabs",
   askBeforeClosingRunningTerminals: "Ask before closing running terminals",
   agentDashboard: "Agent dashboard",
+  scratchpadEnabled: "Scratchpad",
   editorAutoSave: "Auto save files",
   editorAutoSaveDelayMs: "Auto save delay (ms)",
   editorFinalNewline: "Insert final newline",

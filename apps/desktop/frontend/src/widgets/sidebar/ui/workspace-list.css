@@ -246,7 +246,7 @@
   background: color-mix(in srgb, var(--agent-question) 6%, var(--card));
   font-size: var(--text-2xs);
 }
-.ws-permission code { display: block; max-height: 7em; margin: 6px 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ws-permission code { display: block; max-height: 7em; margin: 6px 0; overflow: auto; overscroll-behavior: none; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ws-permission-group > summary {
   margin: 4px 0 2px 13px;
   padding: 5px 8px;
@@ -404,7 +404,11 @@
   width: 20px;
   height: 20px;
 }
-.ws-filter-menu { width: 226px; }
+.ws-filter-menu {
+  --menu-min-width: 226px;
+  --menu-list-height: 100dvh;
+  width: max-content;
+}
 .ws-list-search {
   gap: 5px;
   margin-top: 8px;

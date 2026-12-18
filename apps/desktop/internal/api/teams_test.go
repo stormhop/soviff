@@ -122,6 +122,9 @@ func (f *testTeam) start(id string) string {
 	f.opened("neon", "gemini-4-neon")
 	v := f.turn(snap.Thread.ID, "--role implementation")
 	run := f.orchestration.CurrentTeamRun(snap.Thread.ID)
+	if !strings.Contains(v.prompt, "--deps") || !strings.Contains(v.prompt, "--task ") || strings.Contains(v.prompt, "<run_id>") || strings.Contains(v.prompt, "run-create") {
+		f.Fatal(v.prompt)
+	}
 	if run == "" || !strings.Contains(v.prompt, run) || !strings.Contains(v.prompt, "Export Markdown") {
 		f.Fatal(v.prompt)
 	}
@@ -309,7 +312,7 @@ func TestTeamReviewRoundTrip(t *testing.T) {
 	f.check(f.report(next, "", "order fixed"))
 	f.finish(fix)
 	f.noWake(owner)
-	review = f.turn("", "order fixed")
+	review = f.turn(check["threadId"].(string), "order fixed")
 	updated := f.dispatch(owner, review.thread)
 	write(t, f.ws.Path, "export.md", "unexpected edit")
 	if e := f.report(updated, "approved", "incorrect version"); e == nil {
@@ -585,10 +588,16 @@ func TestTeamFastWorkersWaitForCoordinatorAndSendOneResult(t *testing.T) {
 	owner := snap.Thread.ID
 	f.opened("neon", "gemini-4-neon")
 	lead := f.turn(owner, "--task-title")
+	var firstWorker string
 	for _, title := range []string{"Check documentation", "Check examples"} {
 		d := f.call(owner, "worker-start", orchestration.Flags{"spec": "# Task: " + title + "\nMore detailed acceptance criteria"})
 		worker := d["threadId"].(string)
-		f.opened("astra", "gpt-6.3-astra")
+		if firstWorker == "" {
+			firstWorker = worker
+			f.opened("astra", "gpt-6.3-astra")
+		} else if firstWorker != worker || len(f.probe.opened) != 0 {
+			t.Fatal("shared writer or its session was replaced")
+		}
 		v := f.turn(worker, "SOVIFF_RESULT")
 		if strings.Contains(v.prompt, "worker_done") {
 			t.Fatal("worker was asked to submit a shell command")
@@ -729,6 +738,52 @@ func TestTeamIncompleteWorkerResultNeedsAttention(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Fatal("missing result did not surface a retryable failure")
+}
+
+func TestTeamAssignmentsAndRunSummary(t *testing.T) {
+	f := fixtureTeam(t, false)
+	owner := f.start("")
+	run := f.orchestration.CurrentTeamRun(owner)
+	assign := func(flags orchestration.Flags) orchestration.Record {
+		t.Helper()
+		flags["role"] = "implementation"
+		result, next, err := f.orchestration.Run(t.Context(), owner, "orchestration.worker-start", flags)
+		if err != nil || !strings.Contains(next, "remaining planned tasks") {
+			t.Fatal(next, err)
+		}
+		return result.(orchestration.Record)
+	}
+	first := assign(orchestration.Flags{"spec": "Write export"})
+	worker := f.turn(first["threadId"].(string), "Write export")
+	second := assign(orchestration.Flags{"spec": "Check export", "deps": first["taskId"].(string)})
+	third := f.call(owner, "task-create", orchestration.Flags{"spec": "Document export", "depends-on": second["taskId"].(string)})
+	if _, _, err := f.orchestration.Run(t.Context(), owner, "orchestration.worker-start", orchestration.Flags{"task": third["taskId"].(string), "deps": first["taskId"].(string)}); err == nil {
+		t.Fatal("changed dependencies on an existing task")
+	}
+	last := assign(orchestration.Flags{"task": third["taskId"].(string), "task-title": "Documentation"})
+	if second["status"] != "queued" || last["status"] != "queued" {
+		t.Fatal(second, last)
+	}
+	info := f.call(owner, "run-show", orchestration.Flags{"run": run})
+	if info["runId"] != run || info["tasks"] != int64(3) || info["activeWorkers"] != int64(1) || info["queued"] != int64(2) {
+		t.Fatal(info)
+	}
+	list, _, err := f.orchestration.Run(t.Context(), owner, "orchestration.task-list", orchestration.Flags{"brief": "true"})
+	if err != nil || list.([]orchestration.Record)[2]["title"] != "Documentation" {
+		t.Fatal(list, err)
+	}
+	for i, task := range []orchestration.Record{first, second, third} {
+		if i != 0 {
+			worker = f.turn("", []string{"", "Check export", "Document export"}[i])
+		}
+		dispatch := f.dispatch(owner, worker.thread)
+		if dispatch["taskId"] != task["taskId"] {
+			t.Fatal(dispatch)
+		}
+		f.check(f.report(dispatch, "", "done"))
+		f.finish(worker)
+	}
+	f.finish(f.turn(owner, "done"))
 }
 
 func TestTeamSharedCheckoutReviewsBeforeNextEdit(t *testing.T) {

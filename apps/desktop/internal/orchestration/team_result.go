@@ -11,15 +11,19 @@ import (
 func teamPreamble(task, dispatch, spec, role string) string {
 	outcome := "succeeded"
 	instructions := "Report the result, evidence, limitations and any files changed. Use succeeded for a completed investigation even if the findings are negative."
+	if role == "research" {
+		instructions = "Read-only research. Do not edit files or run broad test suites. A writer may be changing files concurrently. Report exact paths and evidence, noting anything that may have changed."
+	}
 	if role == "review" {
 		outcome = "approved"
-		instructions = "Do not edit files. Check the actual implementation against the task. Give evidence and any limitations. Use approved only if it passes. Replace approved with changes_requested for defects and give actionable feedback."
+		instructions = "Do not edit files. Check the actual implementation against the task. Reuse reported test evidence. Run focused verification for specific gaps, not another full suite unless the evidence is invalid or the user requires it. Give evidence and any limitations. Use approved only if it passes. Replace approved with changes_requested for defects and give actionable feedback."
 	}
 	return fmt.Sprintf(`You are working inside Soviff, a multi-agent IDE. You are a dispatched worker. Your assigned role is %s.
 Your task ID is: %s
 Your dispatch ID is: %s
 
 Do only the task below. Do not start other agents. %s
+For a decision only the user can make, use your structured question tool if available. The user can answer in this chat. The coordinator does not see local questions. Continue independent work while waiting for an asynchronous answer. Never assume consent. If blocked, include the unresolved question in your report.
 Soviff sends your final answer directly to the team. Do not run shell commands to report or send status. Write the report in your final answer, followed by this exact standalone last line without markdown (use failed instead of %s if you cannot complete the task):
 SOVIFF_RESULT %s %s
 
@@ -58,7 +62,8 @@ func (s *Service) FinishTeamWorker(ctx context.Context, thread, output string) e
 
 const finishedTeam = `SELECT tr.runId FROM orch_team_runs tr WHERE tr.runId=? AND tr.stopped=0
  AND tr.rowid=(SELECT max(rowid) FROM orch_team_runs WHERE threadId=tr.threadId)
- AND NOT EXISTS(SELECT 1 FROM orch_tasks t WHERE t.runId=tr.runId AND t.status!='completed')
+ AND NOT EXISTS(SELECT 1 FROM orch_team_plan WHERE runId=tr.runId AND assigning=1)
+ AND NOT EXISTS(SELECT 1 FROM orch_tasks t WHERE t.runId=tr.runId AND t.status NOT IN ('completed','superseded'))
  AND NOT EXISTS(SELECT 1 FROM orch_team_queue q WHERE q.runId=tr.runId AND q.requested=1)
  AND NOT EXISTS(SELECT 1 FROM orch_dispatches d WHERE d.runId=tr.runId AND d.status IN ('starting','running','stopping'))`
 
@@ -85,10 +90,10 @@ func (s *Service) TeamResultPrompt(thread, envelope string) (string, error) {
 	if _, err = one(s.db, finishedTeam, run); err != nil {
 		return "", err
 	}
-	rows, err := records(s.db, `SELECT t.title,d.id AS dispatch,td.report,review.report AS review,review.verdict
+	rows, err := records(s.db, `SELECT t.title,d.id AS dispatch,td.role,td.report,review.report AS review,review.verdict
  FROM orch_tasks t JOIN orch_dispatches d ON d.taskId=t.id JOIN orch_team_dispatches td ON td.dispatchId=d.id
  LEFT JOIN orch_team_dispatches review ON review.reviewOf=d.id AND review.superseded=0 AND review.verdict='approved'
- WHERE t.runId=? AND td.role='implementation' AND d.status='succeeded'
+ WHERE t.runId=? AND t.status='completed' AND td.superseded=0 AND td.role IN ('implementation','research') AND d.status='succeeded'
  AND d.rowid=(SELECT max(rowid) FROM orch_dispatches WHERE taskId=t.id)
  ORDER BY t.rowid`, run)
 	if err != nil {
@@ -105,7 +110,11 @@ func (s *Service) TeamResultPrompt(thread, envelope string) (string, error) {
 			}
 		}
 	}
-	data, err := json.Marshal(Record{"request": m.str("objective"), "results": rows})
+	links, err := records(s.db, `SELECT old.title AS retired,new.title AS replacement FROM orch_team_replacements x JOIN orch_tasks old ON old.id=x.taskId JOIN orch_tasks new ON new.id=x.replacementId WHERE x.runId=? ORDER BY x.rowid`, run)
+	if err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(Record{"request": m.str("objective"), "results": rows, "replacements": links})
 	if err != nil {
 		return "", err
 	}

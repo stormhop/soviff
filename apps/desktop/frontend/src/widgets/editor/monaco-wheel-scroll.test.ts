@@ -62,6 +62,21 @@ describe("monaco-wheel-scroll", () => {
     expect(feed(classifier, [[400, -1.2], [412, -1], [424, -2], [436, -3]])).toEqual([true, true, true, true]);
   });
 
+  it("recognizes fast pixel gestures and keeps direct scrolling through a reversal", () => {
+    const classifier = new WebKitWheelClassifier();
+    const pixel = (timeStamp: number, x: number, y: number) => {
+      const browserEvent = new WheelEvent("wheel", { deltaX: x, deltaY: y });
+      Object.defineProperty(browserEvent, "timeStamp", { value: timeStamp });
+      classifier.acceptStandardWheelEvent({ deltaX: -x / 40, deltaY: -y / 40, browserEvent });
+      return classifier.isPhysicalMouseWheel();
+    };
+    expect([pixel(0, 0, 53), pixel(16, 0, 80), pixel(32, 0, -40)]).toEqual([false, false, false]);
+    expect([pixel(200, 64, 0), pixel(216, 40, 0)]).toEqual([false, false]);
+    expect([pixel(400, 0, 40), pixel(416, 0, 77), pixel(432, 0, 120)]).toEqual([true, false, false]);
+    expect([pixel(600, 0, 40), pixel(680, 0, 80), pixel(760, 0, 120)]).toEqual([true, true, true]);
+    expect(pixel(776, 40, 80)).toBe(false);
+  });
+
   it("starts a new decision after a pause", () => {
     const classifier = new WebKitWheelClassifier();
     feed(classifier, [[0, -1], [10, -2]]);

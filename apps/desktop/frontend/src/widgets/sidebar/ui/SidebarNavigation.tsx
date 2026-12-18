@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Activity, Inbox, LayoutDashboard, ListChecks, MessagesSquare, Search, Settings } from "lucide-react";
+import { Activity, Inbox, LayoutDashboard, ListChecks, MessagesSquare, NotebookPen, Search, Settings } from "lucide-react";
 import { formatKeys } from "../../../app/platform";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
@@ -19,7 +19,9 @@ export function SidebarNav({ unread, waiting, workspaceId, children }: {
   const screen = useRouterStore((s) => s.route.screen);
   const navigate = useRouterStore((s) => s.navigate);
   const dashboardEnabled = useSettingsStore((s) => s.settings.agentDashboard);
+  const scratchpadEnabled = useSettingsStore((s) => s.settings.scratchpadEnabled);
   const boardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen) || screen === "workspace-board";
+  const scratchpadOpen = useWorkspaceStore((s) => s.scratchpadOpen);
   const current = (id: string) => !boardOpen && screen === id ? "page" : undefined;
   const shortcuts = useSettingsStore(s => s.settings.shortcutOverrides);
   const keys = (id: string) => id in shortcuts ? shortcuts[id][0] : getCommandShortcut(id);
@@ -61,6 +63,11 @@ export function SidebarNav({ unread, waiting, workspaceId, children }: {
           <button aria-label={msg("Agent dashboard")} aria-current={current("dashboard")} onClick={() => runCommand("toggle-agent-dashboard")}>
             <Activity />
             {waiting > 0 && <span className="ws-nav-count" aria-label={msg("{{count}} needs you", { count: waiting })} />}
+          </button>
+        </Hint>}
+        {scratchpadEnabled && <Hint label={msg("Scratchpad")} keys={keys("toggle-scratchpad")?.join(",")}>
+          <button aria-label={msg("Scratchpad")} aria-pressed={scratchpadOpen} onClick={() => runCommand("toggle-scratchpad")}>
+            <NotebookPen />
           </button>
         </Hint>}
         <Hint label={msg("Settings")} keys={keys("open-settings")?.join(",")}>

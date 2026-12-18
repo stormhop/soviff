@@ -97,7 +97,16 @@ async function run() {
             wheel(13 + (i % 4));
           }
           await frame();
-          return { firstStep, gap, momentumStep, progress: position() - after };
+          const progress = position() - after;
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          const fastSteps = [];
+          for (const delta of [53, 75, 80, -40, -19]) {
+            const previous = position();
+            wheel(delta);
+            fastSteps.push(position() - previous);
+            await frame();
+          }
+          return { firstStep, gap, momentumStep, progress, fastSteps };
         };
         const gesture = webkit ? await burst() : null;
         const intervals = samples
@@ -116,6 +125,7 @@ async function run() {
         assert.equal(result.gesture.firstStep, 25);
         if (result.gesture.gap < 100) assert.equal(result.gesture.momentumStep, 50);
         assert.ok(result.gesture.progress > 500);
+        assert.deepEqual(result.gesture.fastSteps, [67, 94, 100, -50, -24]);
       }
       const top = () => editor.locator(".lines-content").evaluate((node) => parseFloat(node.style.top));
       const before = await top();

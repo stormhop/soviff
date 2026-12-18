@@ -105,10 +105,10 @@ async function smoke() {
     await preferences.waitFor({state:"detached"});
     assert.ok(await input.evaluate(node => node.isConnected));
     assert.equal(await terminalPid(), pid);
-    for (const [mode, background, red] of [
-      ["dark", "rgb(18, 19, 21)", "#cc6666"],
-      ["light", "rgb(29, 31, 35)", "#cc6666"],
-      ["dark", "rgb(18, 19, 21)", "#cc6666"],
+    for (const [mode, background, red, contrast] of [
+      ["dark", "rgb(29, 28, 26)", "#cc6666", 3],
+      ["light", "rgb(253, 253, 254)", "#b42324", 4.5],
+      ["dark", "rgb(29, 28, 26)", "#cc6666", 3],
     ]) {
       await page.emulateMedia({ colorScheme: mode });
       await page.waitForFunction(color => getComputedStyle(document.querySelector(".terminal-grid")).backgroundColor === color, background);
@@ -118,7 +118,7 @@ async function smoke() {
         return { red: theme.red, minimumContrastRatio };
       });
       assert.equal(options.red, red);
-      assert.equal(options.minimumContrastRatio, 3);
+      assert.equal(options.minimumContrastRatio, contrast);
       assert.ok(await input.evaluate(el => el.isConnected));
       assert.equal(await terminalPid(), pid);
       await page.getByRole("tab", { name: "Terminal 1", exact: true, selected: true }).waitFor();

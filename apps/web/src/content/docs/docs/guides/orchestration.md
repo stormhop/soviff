@@ -3,7 +3,7 @@ title: Teams and orchestration
 description: Save a team, delegate work in a project chat and check the results before accepting changes.
 ---
 
-A team is a saved set of roles for project chats. You talk to the coordinator. It can ask a question, answer directly or delegate a task. Each delegated task opens a worker chat and returns its report to the coordinator.
+A team is a saved set of roles for project chats. You talk to the coordinator. It can ask a question, answer directly or delegate a task. In a shared workspace the same implementation chat can handle multiple stages of a run.
 
 ## Create your first team
 
@@ -29,13 +29,23 @@ The default team is listed first in the picker. Regular chats keep their existin
 
 ## Require a review
 
-Enable **Require review** to select a separate reviewer. Every successful implementation is checked in its own workspace before dependent tasks can proceed. Reviews use the reviewer's provider quota. Reviewers receive instructions to inspect the result without editing files. They use the provider’s approval mode unless you enable **Read-only research**.
+Enable **Require review** to select a separate reviewer. Reviews use the reviewer's provider quota. Reviewers receive instructions to inspect the result without editing files. They use the provider’s approval mode unless you enable **Read-only research**.
+
+For a shared implementation workspace, choose **Review timing**. With **After each task**, dependent work waits for approval. With **At the end**, dependent tasks can proceed once their prerequisites succeed. One reviewer checks the integrated feature, the original requirements and the reported checks. Separate worktrees and research-only teams use per-task reviews.
 
 The coordinator receives one request to summarize the work after all assigned tasks and required reviews succeed. The workers panel collapses when work is complete. Select **Review passed** to see the findings for each task. Use **Open review** to read the full conversation.
 
 If the reviewer requests changes, read the findings and select **Send back for fixes** to return them to the original worker. The new result needs a fresh review. A failed or interrupted review cannot approve an implementation.
 
 ## Parallel work
+
+For a feature in a single working tree, keep **Separate worktrees** off. With at least two slots and a Codex implementation model, the coordinator can assign read-only research alongside the writer. Researchers can inspect work in progress. Their findings are available to the writer and in the combined report. Only one writer edits the workspace at a time.
+
+If the implementation model supports both levels, **High · Max for complex tasks** uses High for ordinary work and lets the coordinator request Max for a difficult assignment. Selecting a fixed effort keeps it fixed.
+
+The coordinator can assign a single verification plan to the last implementation task with `--checks`. Workers should run focused checks and reuse valid evidence. They can repeat tests when changes invalidate earlier results or project policy requires it.
+
+Open **Workers → Run statistics** to see how long the coordinator took to start work and how much time workers spent active or queued. Average concurrency counts workers during busy periods. Queue durations can overlap. Token counts cover completed turns, including retries, and cached tokens are part of the input count.
 
 Enable **Read-only research** to let multiple Codex workers and reviewers inspect the same local folder at the same time. Set the worker limit to at least two. The coordinator can use another provider and keeps its own permissions. The workers use the read-only sandbox without permission escalation. Network access may be restricted, so include local copies of any evidence they need. Choose a new chat after changing the template.
 
@@ -45,6 +55,9 @@ Use **Changes by branch** to inspect each workspace. Decide which changes to com
 
 ## If a task stops
 
+- Open the failed implementation chat and choose **Clarify task** before typing a new instruction. The next plain-text message starts a new attempt on the same task. Ordinary messages stay in that chat. A provider refusal remains in history. If the task is still blocked, leave it stopped.
+- In a shared workspace, if a later completed task covers the remaining work, choose **Link replacement** in the team panel. Read its report and confirm the replacement. Pending tasks follow the new dependency. Matching queued stages are retired and the failed attempt is kept in history. A replacement must belong to this run and meet its review requirements.
+- Worker permissions appear above the task list. Check the command before choosing **Allow** or **Deny**. Use **Next request** to switch between requests. **Not now** defers a decision without granting permission.
 - Check **Settings → Providers** if a model, account or executable is unavailable. The app does not silently substitute another model.
 - If the connection is lost, inspect the worker's chat and files before retrying. The previous process might still be running.
 - **Stop response** interrupts the coordinator’s current reply. **Stop team** cancels queued assignments and requests that active workers stop. Check their final states. Existing edits and worktrees are kept.

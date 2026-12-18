@@ -254,6 +254,12 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
     const dock = page.locator("[data-team-workers]").first();
     await dock.waitFor();
     await shot("03-running");
+    const scroll = dock.locator(".team-worker-scroll");
+    await scroll.waitFor();
+    assert.equal(
+      await scroll.evaluate((el) => getComputedStyle(el).overscrollBehaviorY),
+      "none",
+    );
     const list = () =>
       post(url, "orchestration/workers", { threadId: thread.id });
     let workers = [];
@@ -299,6 +305,23 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
       "false",
     );
     await shot("04-approved");
+    await dock.getByRole("button", { name: "Run statistics" }).click();
+    const metrics = page
+      .getByRole("dialog")
+      .filter({ hasText: "Run statistics" });
+    await metrics.getByText("Combined queue time").waitFor();
+    const stats = await post(url, "orchestration/team-stats", {
+      threadId: thread.id,
+    });
+    assert.equal(stats.peak, 1);
+    assert.ok(stats.busyMs > 0 && stats.elapsedMs >= stats.busyMs);
+    assert.deepEqual(
+      stats.steps.map((step) => step.role),
+      ["coordinator", "implementation", "review"],
+    );
+    await shot("04-stats");
+    await page.keyboard.press("Escape");
+    await metrics.waitFor({ state: "detached" });
     await dock.getByRole("button", { name: "Review results" }).click();
     const results = page
       .getByRole("dialog")
@@ -333,6 +356,90 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
       );
     }
     await shot("04-review-chat");
+    const split = page.locator(".workspace-split").first();
+    const columns = await split.evaluate((el) => el.style.gridTemplateColumns);
+    await post(url, "settings/set", { patch: { uiLanguage: "ru" } });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.reload();
+    await breadcrumb.waitFor();
+    await dock.waitFor();
+    const workersToggle = dock.locator("[aria-expanded]").first();
+    if ((await workersToggle.getAttribute("aria-expanded")) === "false")
+      await workersToggle.click();
+    for (const width of [155, 205, 265, 320, 400]) {
+      await split.evaluate((el, width) => {
+        el.style.gridTemplateColumns = width + "px 1px " + width + "px";
+      }, width);
+      const fold = page
+        .getByRole("button", {
+          name: "Показать сообщение целиком",
+          exact: true,
+        })
+        .last();
+      await fold.waitFor();
+      await page.waitForFunction((width) => {
+        const bars = [
+          ...document.querySelectorAll(".workspace-tab-bar"),
+        ].filter((el) => el.clientWidth);
+        return (
+          bars.length === 2 &&
+          bars.every(
+            (el) =>
+              el.clientWidth === width &&
+              el.hasAttribute("data-narrow") === width < 280,
+          )
+        );
+      }, width);
+      const clipped = await split.evaluate((el) => {
+        const issues = [];
+        for (const node of el.querySelectorAll(
+          ".workspace-tab-bar, .workspace-tab-strip, .team-worker-box, .team-worker-header, .team-worker-row, .native-chat-row-actions, .worker-breadcrumb, .native-chat-fold-toggle",
+        )) {
+          if (node.clientWidth && node.scrollWidth > node.clientWidth + 1)
+            issues.push(node.className);
+        }
+        for (const button of el.querySelectorAll(
+          ".team-worker-header button, .native-chat-fold-toggle, .tab-close",
+        )) {
+          const parent = button.closest(
+            "[data-native-chat-user-message], .workspace-tab-strip, .team-worker-header",
+          );
+          const rect = button.getBoundingClientRect();
+          const bounds = parent.getBoundingClientRect();
+          if (
+            rect.width &&
+            (rect.left < bounds.left - 1 ||
+              rect.right > bounds.right + 1 ||
+              button.scrollWidth > button.clientWidth + 1)
+          )
+            issues.push(button.getAttribute("aria-label") || button.innerText);
+        }
+        return issues;
+      });
+      assert.deepEqual(
+        clipped,
+        [],
+        "Clipped at " + width + ": " + clipped.join(", "),
+      );
+      if (width === 205) {
+        await shot("04-narrow-dark");
+        await fold.click();
+        await page
+          .getByRole("button", { name: "Свернуть", exact: true })
+          .and(page.locator(".native-chat-fold-toggle"))
+          .last()
+          .click();
+        await fold.waitFor();
+        await page.emulateMedia({ colorScheme: "light" });
+        await shot("04-narrow-light");
+      }
+    }
+    await split.evaluate((el, value) => {
+      el.style.gridTemplateColumns = value;
+    }, columns);
+    await post(url, "settings/set", { patch: { uiLanguage: "en" } });
+    await page.reload();
+    await breadcrumb.waitFor();
     await breadcrumb.getByRole("button", { name: "Coordinator" }).click();
     await dock.getByText("Review passed 1/1").waitFor();
     if (await results.isVisible()) await page.keyboard.press("Escape");
@@ -354,8 +461,7 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
     const reviewScenario = path.join(dir, "auditor.jsonl");
     await fs.writeFile(
       reviewScenario,
-      JSON.stringify(finish("Add an ordering test", "changes_requested")) +
-        "\n",
+      [finish("Add an ordering test", "changes_requested"), {op:"turn_separator"}, finish("Verified order", "approved")].map(step=>JSON.stringify(step)).join("\n")+"\n",
     );
     await input.waitFor();
     await input.fill("Export one more conversation.");
@@ -383,6 +489,7 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
     assert.equal(rechecked.length, 4);
     assert.equal(rechecked[0].threadId, rechecked[2].threadId);
     assert.equal(rechecked[1].superseded, true);
+    assert.equal(rechecked[1].threadId, rechecked[3].threadId);
     assert.equal(rechecked[3].verdict, "approved");
     await page
       .getByText("Received team report.", { exact: true })
@@ -412,6 +519,14 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
     await shot("08-edit");
     const editor = page.locator(".team-editor");
     const name = editor.locator(".team-name-field input");
+    await editor.getByText("After each task", { exact: true }).click();
+    await page.getByRole("option", { name: "At the end", exact: true }).click();
+    await editor
+      .getByText(
+        "One integrated review after all stages. Fixes are reviewed again.",
+      )
+      .waitFor();
+    await shot("08-final-review");
     await name.fill("Export crew");
     await editor.getByRole("button", { name: "Increase", exact: true }).click();
     await editor
@@ -426,6 +541,7 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
     assert.equal(cfg.teams[0].name, "Export crew");
     assert.equal(cfg.teams[0].maxParallel, 2);
     assert.equal(cfg.teams[0].separateWorktrees, true);
+    assert.ok(!cfg.teams[0].finalReview);
     assert.equal(
       (await post(url, "thread/get", { id: thread.id })).thread.team.name,
       team.name,
@@ -547,6 +663,117 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
     await page.getByRole("listbox").first().waitFor();
     await shot("12-models-ru");
 
+    const flowTeam = {
+      ...team,
+      id: "flow",
+      name: "Integrated",
+      maxParallel: 2,
+      finalReview: true,
+      adaptiveEffort: true,
+      implementation: { ...team.implementation, effort: "high" },
+    };
+    cfg = await post(url, "settings/get");
+    await post(url, "settings/set", {
+      patch: {
+        teams: [...cfg.teams, flowTeam],
+        teamsVersion: cfg.teamsVersion,
+      },
+    });
+    const savedFlow = (await post(url, "settings/get")).teams.find(
+      (t) => t.id === flowTeam.id,
+    );
+    await fs.writeFile(
+      worker.scenario,
+      [
+        { op: "sleep", ms: 1200 },
+        { op: "usage", input: 4000, output_tokens: 300, cached: 1000 },
+        finish("Implementation and checks verified"),
+      ]
+        .map((step) => JSON.stringify(step))
+        .join("\n"),
+    );
+    await fs.writeFile(
+      reviewScenario,
+      JSON.stringify(finish("Full review complete", "approved")) + "\n",
+    );
+    const flow = await post(url, "thread/send", {
+      repo,
+      workspaceId: main.id,
+      teamId: savedFlow.id,
+      teamVersion: savedFlow.version,
+      prompt: "Test integrated team flow.",
+      settings: { mode: "ask" },
+    });
+    const flowId = flow.thread.id;
+    await page.goto(
+      url + "/#screen=workspaces&ws=" + main.id + "&tab=chat:" + flowId,
+    );
+    let work = [];
+    for (let i = 0; i < 130; i++) {
+      work = await post(url, "orchestration/workers", { threadId: flowId });
+      if (work.some((w) => w.verdict === "approved")) break;
+      await page.waitForTimeout(100);
+    }
+    const writes = work.filter((w) => w.role === "implementation");
+    assert.equal(writes.length, 2, JSON.stringify(work).slice(0, 1200));
+    assert.equal(writes[0].threadId, writes[1].threadId);
+    assert.deepEqual(
+      writes.map((w) => w.effort),
+      ["high", "max"],
+    );
+    assert.equal(work.filter((w) => w.role === "research").length, 1);
+    assert.equal(work.filter((w) => w.role === "review").length, 1);
+    assert.equal(work.at(-1).verdict, "approved");
+    const summary = await post(url, "orchestration/team-stats", {
+      threadId: flowId,
+    });
+    assert.equal(summary.peak, 2);
+    assert.ok(summary.average > 1 && summary.queueMs > 0);
+    assert.equal(summary.checks, "Run the integrated checks");
+    console.log("Integrated run", JSON.stringify(summary));
+    const flowPanel = page.locator(
+      '[data-chat-thread="' + flowId + '"] [data-team-workers]',
+    );
+    await flowPanel.getByRole("button", { name: "Статистика запуска" }).click();
+    await page
+      .getByText("Run the integrated checks", { exact: true })
+      .waitFor();
+    await shot("13-flow-stats-ru");
+    await page.keyboard.press("Escape");
+    await flowPanel.getByRole("button", { name: "Результаты ревью" }).click();
+    await page.getByText("Итоговое ревью", { exact: true }).last().waitFor();
+    await shot("14-flow-review-ru");
+    await page.keyboard.press("Escape");
+    const flowToggle = flowPanel.locator("button[aria-expanded]").first();
+    if ((await flowToggle.getAttribute("aria-expanded")) !== "true")
+      await flowToggle.click();
+    const flowScroll = flowPanel.locator(".team-worker-scroll");
+    await flowScroll.evaluate((el) => {
+      el.style.maxHeight = "82px";
+    });
+    await flowScroll.hover();
+    await page.mouse.wheel(0, 480);
+    await page.waitForFunction((id) => {
+      const el = document.querySelector(
+        '[data-chat-thread="' + id + '"] .team-worker-scroll',
+      );
+      return el && el.scrollTop > 0;
+    }, flowId);
+    await page.mouse.wheel(0, -480);
+    await page.waitForFunction((id) => {
+      const el = document.querySelector(
+        '[data-chat-thread="' + id + '"] .team-worker-scroll',
+      );
+      return el && el.scrollTop === 0;
+    }, flowId);
+    assert.equal(
+      await flowScroll.evaluate(
+        (el) => getComputedStyle(el).overscrollBehaviorY,
+      ),
+      "none",
+    );
+    await page.emulateMedia({ colorScheme: "dark" });
+    await shot("15-team-scroll-ru");
     assert.deepEqual(errors, []);
     console.log("Teams smoke passed", process.env.REVIEW_BROWSER);
   } catch (error) {

@@ -747,6 +747,47 @@ func parsePatchChangeKind(raw json.RawMessage) string {
 	return "update"
 }
 
+func (s *codexAppSession) asyncQuestion(item model.Item, raw json.RawMessage) (model.Approval, bool) {
+	if item.Kind != model.ItemAssistantMessage || item.Status != model.ItemCompleted || item.TurnID == "" || !bytes.Contains(raw, []byte(`"questions"`)) {
+		return model.Approval{}, false
+	}
+	var msg struct {
+		Delivery  string
+		Questions []struct {
+			Title   string
+			Options []string
+		}
+	}
+	if json.Unmarshal(raw, &msg) != nil || msg.Delivery != "async" || len(msg.Questions) == 0 {
+		return model.Approval{}, false
+	}
+	a := model.Approval{
+		ID: "async-" + item.ID, ThreadID: s.cfg.ThreadID, TurnID: item.TurnID, ItemID: item.ID,
+		Kind: "question", Tool: model.AsyncQuestionTool, PersonOnly: true, Status: "pending",
+	}
+	for i, question := range msg.Questions {
+		title := strings.TrimSpace(question.Title)
+		if title == "" {
+			return model.Approval{}, false
+		}
+		q := model.StructuredQuestion{ID: fmt.Sprintf("q-%d", i), Question: title, FreeText: true}
+		for j, option := range question.Options {
+			if label := strings.TrimSpace(option); label != "" {
+				q.Options = append(q.Options, model.ApprovalOption{ID: fmt.Sprintf("%s-opt-%d", q.ID, j), Label: label})
+				if i == 0 {
+					a.Options = append(a.Options, label)
+				}
+			}
+		}
+		a.Questions = append(a.Questions, q)
+	}
+	a.Summary = a.Questions[0].Question
+	if len(a.Questions) > 1 {
+		a.Summary = fmt.Sprintf("%s (+%d more)", a.Summary, len(a.Questions)-1)
+	}
+	return a, true
+}
+
 func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 	if thread := codexParamsThread(env.Params); s.isChildThread(thread) {
 		s.handleChildNotification(thread, env)
@@ -801,6 +842,13 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 				it.TurnID = s.itemTurn(it.ID, turnID)
 				it = s.finishTerminal(it)
 				if s.sink != nil {
+					if approval, ok := s.asyncQuestion(it, p.Item); ok {
+						it.Kind = model.ItemApproval
+						it.Payload = rawJSON(model.ApprovalPayload{RequestID: approval.ID, Kind: approval.Kind, Summary: approval.Summary})
+						s.sink.ItemCompleted(it)
+						s.sink.ApprovalRequested(approval)
+						return
+					}
 					s.sink.ItemCompleted(it)
 				}
 			}
@@ -1433,6 +1481,11 @@ func (s *codexAppSession) SendTurn(ctx context.Context, in TurnInput) error {
 		"cwd":      s.cfg.Workspace,
 	}
 	applyCodexPolicy(params, s.cfg.codexMode(in.Settings.Mode), true)
+	if s.cfg.ScratchDir != "" {
+		if policy, ok := params["sandboxPolicy"].(map[string]any); ok && policy["type"] == "workspaceWrite" {
+			policy["writableRoots"] = []string{s.cfg.Workspace, s.cfg.ScratchDir}
+		}
+	}
 	modelName := in.Model
 	if modelName == "" {
 		modelName = s.cfg.Model

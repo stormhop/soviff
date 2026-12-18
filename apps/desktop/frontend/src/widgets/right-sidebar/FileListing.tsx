@@ -90,7 +90,7 @@ export function FileListing({
             </button>
             {(folderAction || onDiscardFolder) && (
               <span className="rs-actions">
-                {onDiscardFolder && descendants(row.path).some((file) => !file.submodule) && (
+                {onDiscardFolder && row.canDiscard && (
                   <Hint label={row.untracked ? msg("Delete untracked in folder") : msg("Discard folder")}>
                     <button
                       disabled={busy}

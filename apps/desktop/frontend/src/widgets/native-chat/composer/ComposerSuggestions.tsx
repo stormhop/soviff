@@ -56,7 +56,7 @@ export function ComposerSuggestions({ label, entries, selected, onHighlight }: {
       ref={ref}
       role="listbox"
       aria-label={label}
-      className="absolute inset-x-0 z-30 flex flex-col gap-0.5 overflow-y-auto overscroll-contain rounded-md border border-floating-border bg-floating-surface p-1 shadow-floating data-[side=top]:bottom-full data-[side=top]:mb-1 data-[side=bottom]:top-full data-[side=bottom]:mt-1"
+      className="absolute inset-x-0 z-30 flex flex-col gap-0.5 overflow-y-auto overscroll-none rounded-md border border-floating-border bg-floating-surface p-1 shadow-floating data-[side=top]:bottom-full data-[side=top]:mb-1 data-[side=bottom]:top-full data-[side=bottom]:mt-1"
     >
       {entries.map((entry, i) => (
         <button

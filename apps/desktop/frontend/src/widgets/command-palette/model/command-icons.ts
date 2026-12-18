@@ -19,6 +19,7 @@ const exact: Record<string, IconName> = {
   "add-quick-command": "terminal",
   "toggle-sidebar": "panelLeft",
   "toggle-dock": "panelRight",
+  "toggle-scratchpad": "doc",
   "toggle-theme": "moon",
   "open-settings": "settings",
   "search-settings": "settings",

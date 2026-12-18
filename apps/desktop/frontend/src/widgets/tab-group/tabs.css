@@ -42,7 +42,16 @@
   position: relative;
   z-index: 11;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
   background: var(--split-divider);
+}
+.workspace-divider[data-resizing]::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  cursor: inherit;
+  --wails-draggable: no-drag;
 }
 .workspace-divider-grab {
   position: absolute;
@@ -134,6 +143,37 @@
 .workspace-tab-bar:not(:has(.tab-split)) > .tab-pane-actions {
   margin-left: auto;
 }
+.workspace-tab-bar[data-narrow] {
+  container: narrow-tabs / inline-size;
+  gap: 2px;
+  padding-inline: 4px;
+}
+.workspace-tab-bar[data-narrow] > button {
+  width: 24px;
+}
+.workspace-tab-bar[data-narrow] .workspace-tab-strip {
+  flex: 1;
+}
+.workspace-tab-bar[data-narrow] .workspace-tab[data-active="false"] {
+  display: none;
+}
+.workspace-tab-bar[data-narrow] .workspace-tab {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+}
+@container narrow-tabs (width < 144px) {
+  .workspace-tab {
+    padding-inline: 3px;
+  }
+  .workspace-tab [role="tab"] {
+    gap: 2px;
+  }
+  .workspace-tab [role="tab"] > :first-child,
+  .workspace-tab-editing > :first-child {
+    display: none;
+  }
+}
 .workspace-tab-strip {
   display: flex;
   min-width: 0;
@@ -176,6 +216,31 @@
   color: var(--workspace-ink);
   border-color: var(--workspace-outline);
 }
+.workspace-pane[data-editor-active] .workspace-tab[data-active="true"] {
+  background: var(--tab-active);
+  border-color: transparent;
+  border-radius: var(--radius-lg);
+}
+.workspace-tab[data-kind="diff"] {
+  max-width: 220px;
+}
+.tab-diff-label {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+.tab-diff-status {
+  flex: none;
+  font-size: var(--text-2xs);
+  font-weight: 600;
+}
+.tab-diff-label[data-status="?"] { color: var(--git-decoration-untracked); }
+.tab-diff-label[data-status="A"] { color: var(--tab-decoration-added, var(--git-decoration-added)); }
+.tab-diff-label[data-status="M"] { color: var(--git-decoration-modified); }
+.tab-diff-label[data-status="D"] { color: var(--tab-decoration-deleted, var(--git-decoration-deleted)); }
+.tab-diff-label[data-status="R"] { color: var(--tab-decoration-renamed, var(--git-decoration-renamed)); }
+.tab-diff-label[data-status="C"] { color: var(--tab-decoration-copied, var(--git-decoration-copied)); }
 .workspace-tab[data-pinned="true"] {
   padding-inline: 8px;
 }

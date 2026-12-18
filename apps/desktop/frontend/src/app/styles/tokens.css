@@ -58,14 +58,14 @@
 [data-scheme="catppuccin-mocha"] {
   --workspace-rail: #161721;
   --workspace-side: #191a26;
-  --workspace-body: #1e1f2e;
-  --workspace-card: #252736;
-  --workspace-line: #303242;
+  --workspace-body: #1e1e2e;
+  --workspace-card: #272737;
+  --workspace-line: #303042;
   --workspace-subline: #292b3a;
   --workspace-outline: #3c3f52;
-  --workspace-ink: #d8dbed;
+  --workspace-ink: #cdd6f4;
   --workspace-sub: #afb4cc;
-  --workspace-hint: #9399b5;
+  --workspace-hint: #999fb9;
   --workspace-accent: #a4bffa;
   --workspace-solid: #91b3fa;
   --workspace-active: #2b3753;
@@ -125,7 +125,10 @@
   --security-floating-surface: rgba(255, 255, 255, 0.82);
   --security-dialog-surface: rgba(255, 255, 255, 0.96);
   --background: var(--workspace-body);
-  --editor-surface: #fbfaf8;
+  --editor-surface: var(--workspace-body);
+  --editor-keyword: #0000ff;
+  --editor-number: #098658;
+  --editor-function: #795e26;
   --foreground: var(--workspace-ink);
   --chat-canvas-mix: 0%;
   --chat-foreground-mix: 88%;
@@ -257,7 +260,7 @@
   --tertiary-foreground: var(--workspace-hint);
   --note-background: #fff7e0;
   --note-border: #f0dca0;
-  --terminal-background: #1d1f23;
+  --terminal-background: var(--workspace-body);
   --worktree-sidebar-active: var(--card);
   --worktree-sidebar-active-border: var(--border);
   --chat-code-block: var(--muted);
@@ -321,7 +324,9 @@
   --security-floating-surface: rgba(0, 0, 0, 0.72);
   --security-dialog-surface: rgba(23, 23, 23, 0.96);
   --background: var(--workspace-body);
-  --editor-surface: #1d1c1a;
+  --editor-keyword: #569cd6;
+  --editor-number: #b5cea8;
+  --editor-function: #dcdcaa;
   --foreground: var(--workspace-ink);
   --chat-canvas-mix: 0%;
   --chat-foreground-mix: 88%;
@@ -446,16 +451,22 @@
   --agent-working: #6b9cf5;
   --note-background: #3a3220;
   --note-border: #5c4d2a;
-  --terminal-background: #121315;
   --chat-code-block: var(--muted);
   --chat-inline-code: var(--muted);
   --unread-inverse: var(--agent-working);
 }
 
 .dark[data-theme="catppuccin-mocha"] {
-  --editor-surface: #1e1e2d;
   --primary-foreground: var(--workspace-rail);
   --brand-mark-foreground: var(--workspace-body);
+  --editor-keyword: #f5c2e7;
+  --editor-number: #94e2d5;
+  --editor-function: #89b4fa;
+  --tab-active: #373849;
+  --diff-added: #a6e3a1;
+  --diff-removed: #f38ba8;
+  --diff-added-background: #373d38;
+  --diff-removed-background: #422f43;
 }
 
 :root,

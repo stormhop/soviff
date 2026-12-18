@@ -57,10 +57,36 @@ function pdfSelectionLifetime(): Plugin {
   };
 }
 
+function monacoDiff() {
+  return {
+    name: "monaco-diff",
+    transform: {
+      filter: { id: /\/monaco-editor\/esm\/vs\/editor\/browser\/widget\/diffEditor\/(?:components\/diffEditorViewZones\/diffEditorViewZones|utils\/editorGutter)\.js(?:\?.*)?$/ },
+      handler(source: string, id: string) {
+        if (id.includes("/utils/editorGutter.js")) {
+          const reset = "reset(this._domNode);";
+          if (!source.includes(reset) || !source.includes("view.gutterItemView.dispose()"))
+            throw new Error("Check Monaco gutter toolbar disposal after upgrading");
+          return source.replace(reset, "for (const view of this.views.values()) view.gutterItemView.dispose(); this.views.clear(); " + reset);
+        }
+        const original = "() => m.model.original.tokenization.backgroundTokenizationState";
+        if (!source.includes(original)) throw new Error("Check Monaco inline diff token updates after upgrading");
+        return source.replace(original, "event => event?.semanticTokensApplied ? event : m.model.original.tokenization.backgroundTokenizationState");
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [tailwindcss(), pdfSelectionLifetime(), checkChunkBudget()],
+  plugins: [tailwindcss(), pdfSelectionLifetime(), monacoDiff(), checkChunkBudget()],
   optimizeDeps: {
-    entries: ["index.html", "src/shared/highlight/highlight.worker.ts", "src/widgets/diff/diff-preview.worker.ts"],
+    rolldownOptions: { plugins: [monacoDiff()] },
+    entries: [
+      "index.html",
+      "src/shared/highlight/highlight.worker.ts",
+      "src/widgets/diff/diff-preview.worker.ts",
+      "src/widgets/editor/monaco-tokens.worker.ts",
+    ],
     exclude: ["pdfjs-dist/legacy/web/pdf_viewer.mjs"],
   },
   resolve: {

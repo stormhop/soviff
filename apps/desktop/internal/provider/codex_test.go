@@ -234,6 +234,38 @@ func (s *recordingSink) Error(turnID, message, code, resetAt string) {
 	s.mu.Unlock()
 }
 
+func TestCodexAsyncQuestionsAreInteractiveOnlyOnCompletion(t *testing.T) {
+	sink := newRecordingSink()
+	s := &codexAppSession{cfg: SessionConfig{ThreadID: "worker"}, sink: sink, activeTurnID: "turn", remoteThreadID: "remote", itemIDs: map[string]string{}, startedItems: map[string]bool{}}
+	item := map[string]any{"id": "call-1", "type": "agentMessage", "phase": "final_answer", "text": "May I change the test?\n- Yes\n- No", "delivery": "async", "questions": []any{
+		map[string]any{"title": "May I change the test?", "options": []string{"Yes", "No"}},
+		map[string]any{"title": "Which test?", "options": nil},
+	}}
+	params := map[string]any{"threadId": "remote", "item": item}
+	s.handleNotification(codexNote("item/started", params))
+	if len(sink.approvals) != 0 {
+		t.Fatal("premature question")
+	}
+	s.handleNotification(codexNote("item/completed", params))
+	if len(sink.approvals) != 1 || len(sink.completed) != 1 || sink.completed[0].Kind != model.ItemApproval {
+		t.Fatal(sink.approvals, sink.completed)
+	}
+	a := sink.approvals[0]
+	if !a.IsAsyncQuestion() || !a.PersonOnly || a.ThreadID != "worker" || a.TurnID != "turn" || a.ItemID != sink.completed[0].ID || len(a.Questions) != 2 || len(a.Questions[0].Options) != 2 || a.Questions[0].Options[1].Label != "No" || !a.Questions[1].FreeText {
+		t.Fatal(a)
+	}
+	for _, key := range []string{"delivery", "questions"} {
+		value := item[key]
+		delete(item, key)
+		item["id"] = key
+		s.handleNotification(codexNote("item/completed", params))
+		if len(sink.approvals) != 1 || sink.completed[len(sink.completed)-1].Kind != model.ItemAssistantMessage {
+			t.Fatal(sink.approvals, sink.completed)
+		}
+		item[key] = value
+	}
+}
+
 func TestCodexTurnFailureIsReportedOnce(t *testing.T) {
 	makeSession := func() (*codexAppSession, *recordingSink, chan error) {
 		sink := newRecordingSink()

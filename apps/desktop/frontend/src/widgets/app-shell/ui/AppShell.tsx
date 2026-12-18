@@ -100,7 +100,7 @@ export function AppShell({
   columns,
   workspace,
   frame = "csd",
-  codeFontSize = 12,
+  codeFontSize = 14,
   toasts = [],
   onDismissToast,
   mainOverlay,

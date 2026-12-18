@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { create } from "zustand";
 import { api } from "./client";
@@ -12,7 +13,14 @@ export type WorkerAction = {
 export type Worker = {
   id: string;
   coordinator: string;
-  role?: "implementation" | "review";
+  role?: "implementation" | "review" | "research";
+  startedAt?: string;
+  endedAt?: string;
+  requestedAt?: string;
+  historical?: boolean;
+  canReplace?: boolean;
+  canClarify?: boolean;
+  refused?: boolean;
   spec?: string;
   result?: string;
   runId?: string;
@@ -88,11 +96,24 @@ export function useQueuedTasks(coordinatorId: string) {
   });
 }
 
-export function useWorkerIndex() {
+export function useWorkerIndex<T = Worker[]>(select?: (workers: Worker[]) => T) {
   return useQuery({
     queryKey: ["orchestration", "index"],
     queryFn: () => api<Worker[]>("orchestration/worker-index"),
+    select,
   });
+}
+
+export function useThreadWorker(threadId: string) {
+  return useWorkerIndex(useCallback((workers: Worker[]) => {
+    if (!threadId) return;
+    for (let i = workers.length - 1; i >= 0; i--) {
+      const worker = workers[i];
+      if (worker.threadId !== threadId) continue;
+      const { id, title, agent, coordinator, canClarify } = worker;
+      return { id, title, agent, coordinator, canClarify };
+    }
+  }, [threadId])).data;
 }
 
 export function stopBackgroundTask(threadId: string, itemId: string) {

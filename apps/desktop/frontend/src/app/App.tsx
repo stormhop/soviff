@@ -7,6 +7,7 @@ import { CleanupDialogs } from "../features/workspace-cleanup/CleanupDialog";
 import { HostedReviews } from "../pages/tasks/HostedReviews";
 import { NewWorkspaceDialogs } from "../features/new-workspace/NewWorkspaceDialogs";
 import { SettingsOverlay } from "../pages/settings/ui/SettingsOverlay";
+import { ScratchpadOverlay } from "../widgets/scratchpad/ScratchpadOverlay";
 import { UpdateBanner, useAppUpdateInit } from "../features/app-update/UpdateBanner";
 import { AppProviders } from "./providers/AppProviders";
 import { underlyingRoute, useRouterStore } from "../shared/router/hash-router";
@@ -76,6 +77,7 @@ function AppRoot() {
       overlays={
         <>
           <SettingsOverlay />
+          <ScratchpadOverlay />
           <CommandPalette />
           <ProjectAdmission/><CleanupDialogs /><NewWorkspaceDialogs /><HostedReviews/>
           <UpdateBanner />

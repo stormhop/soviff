@@ -1,4 +1,6 @@
-# Start independent workers in parallel
+# Start independent workers in parallel (one-off crews only)
+
+For a saved team, stop here. Use the existing run and the instructions in your team prompt or load references/team.md. The commands below apply only to one-off crews.
 
 Each `worker-start` waits until its agent is ready (often about 10 seconds). Many agents run their
 own tool calls one after another, so separate tool calls do not overlap. Start a group of up to

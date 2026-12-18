@@ -92,6 +92,40 @@ func TestSettingsGetSetAndMenuSync(t *testing.T) {
 	}
 }
 
+func TestEditorAppearanceDefaultsAndOverrides(t *testing.T) {
+	st := &Store{Dir: t.TempDir()}
+	h := NewHarness(st)
+	defer h.Close()
+	a := &API{Store: st, Harness: h}
+	for _, tt := range []struct {
+		raw  string
+		size int
+		font string
+	}{
+		{`{}`, 14, "Menlo"},
+		{`{"darkTheme":"dark","editorDarkTheme":"catppuccin-mocha"}`, 14, "Menlo"},
+		{`{"codeFontSize":12,"editorFont":""}`, 14, "Menlo"},
+		{`{"codeFontSize":15,"editorFont":""}`, 15, ""},
+		{`{"codeFontSize":12,"editorFont":"Fira Code"}`, 12, "Fira Code"},
+		{`{"codeFontSize":12,"editorFont":"","terminalFont":"Monaco"}`, 12, ""},
+	} {
+		if err := h.DB().SetSetting(appSettingsKey, tt.raw); err != nil {
+			t.Fatal(err)
+		}
+		s, err := a.GetSettings()
+		if err != nil || s.CodeFontSize != tt.size || s.EditorFont != tt.font || s.DarkTheme != "dark" {
+			t.Fatalf("read %s: %v %d %q %q", tt.raw, err, s.CodeFontSize, s.EditorFont, s.DarkTheme)
+		}
+	}
+	if _, err := a.SetSettings(json.RawMessage(`{"editorFont":"","codeFontSize":12,"terminalFont":"IBM Plex Mono, SF Mono, Menlo, Monaco, monospace","darkTheme":"catppuccin-mocha"}`)); err != nil {
+		t.Fatal(err)
+	}
+	s, err := a.GetSettings()
+	if err != nil || s.DarkTheme != "catppuccin-mocha" || s.CodeFontSize != 12 || s.EditorFont != "" {
+		t.Fatalf("editor settings after reload: %v %q %d %q", err, s.DarkTheme, s.CodeFontSize, s.EditorFont)
+	}
+}
+
 func TestGlobalSettingsStoredBeforeSettingsScreen(t *testing.T) {
 	st := &Store{Dir: t.TempDir()}
 	h := NewHarness(st)
