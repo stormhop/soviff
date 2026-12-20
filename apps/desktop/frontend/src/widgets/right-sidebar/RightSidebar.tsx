@@ -1,7 +1,7 @@
 import { msg } from "../../shared/i18n/use-translate";
 import { useHostedConnection } from "../../pages/tasks/HostedReviews";
 import { Hint } from "../../shared/ui/Hint";
-import { Activity, useEffect, useState } from "react";
+import { Activity, useEffect, useMemo, useState } from "react";
 import { Check, Folder, GitBranch, Rows2 } from "lucide-react";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
@@ -90,10 +90,10 @@ export function RightSidebar({
     return () => window.removeEventListener("workspace-right-panel", handle);
   }, [gitWorkspace]);
   const vertical = position === "side";
-  const changedPaths = new Set([
+  const changedPaths = useMemo(() => new Set([
     ...(gitState.data?.staged ?? []).map((file) => file.path),
     ...(gitState.data?.unstaged ?? []).map((file) => file.path),
-  ]);
+  ]), [gitState.data]);
   const move = (from: Panel, to?: Panel) => {
     if (!to || from === to || !order.includes(from)) return;
     const next = [...order];

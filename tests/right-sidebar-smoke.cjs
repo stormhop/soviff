@@ -138,9 +138,14 @@ async function smoke() {
     page.on("request", captureSearch);
     await contentSearch.pressSequentially("Searchable", { delay: 20 });
     await side.locator(".explorer-search-match", { hasText: "Searchable notes" }).waitFor();
+    await searchHint.waitFor({ state: "hidden" });
+    await contentSearch.fill("");
+    await searchHint.waitFor();
+    await contentSearch.fill("Searchable");
+    await side.locator(".explorer-search-match", { hasText: "Searchable notes" }).waitFor();
+    await page.waitForTimeout(200);
     page.off("request", captureSearch);
     assert.deepEqual(searches, ["Searchable"]);
-    await searchHint.waitFor({ state: "hidden" });
     await contentSearch.fill("");
     await searchHint.waitFor();
     await button("Git").click();

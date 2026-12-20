@@ -195,7 +195,7 @@ export function Explorer({
   }, [request, submitted]);
   const ready = !!request && submitted === request;
   const matches = useQuery({
-    queryKey: ["fs-search", ws, scope, ready ? query : "", fileSearch],
+    queryKey: ["fs-search", ws, scope, request?.query ?? "", fileSearch],
     gcTime: 5000,
     queryFn: ready
       ? ({ signal }) => api<FileSearchResult>("fs/search", request, signal)

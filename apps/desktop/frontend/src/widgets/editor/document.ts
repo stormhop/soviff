@@ -85,13 +85,15 @@ export class FileDocument {
     const promise = (async () => {
       try {
         const origin = isAbsoluteFilePath(this.path) && useTabsStore.getState().tabsByWorktree[this.workspaceId]?.find(tab => tab.entityId === this.path)?.location?.linkedFile;
-        const file = await api<DiskFile>(origin ? "fs/read-linked" : "fs/read", {
+        const file = await api<DiskFile | null>(origin ? "fs/read-linked" : "fs/read", {
           ...(origin || {}),
+          expectedMtime: !origin && !this.external && !this.error ? this.disk?.mtime : undefined,
           workspaceId: this.workspaceId,
           path: this.path,
         });
         if (this.disposed || ticket !== this.reading || this.writing) return;
-        if (file.mtime === this.disk?.mtime) {
+        if (file === null) return;
+        if (file.mtime === this.disk?.mtime && !this.error && !this.external) {
           if (this.loading) {
             this.loading = false;
             this.changed();

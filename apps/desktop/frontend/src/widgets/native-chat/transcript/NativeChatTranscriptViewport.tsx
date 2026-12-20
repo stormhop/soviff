@@ -252,6 +252,10 @@ export function NativeChatTranscriptViewport({
   );
   lastPrompt.current = prompts.at(-1) ?? -1;
   const getItemKey = useCallback((i: number) => rows[i].key, [rows]);
+  const overscan = useMemo(
+    () => rows.length <= 50 && rows.every(row => row.text.length <= 120) ? rows.length : 6,
+    [rows],
+  );
   const list = useVirtualizer({
     useFlushSync: false,
     initialRect: { width: 640, height: 1 },
@@ -288,7 +292,7 @@ export function NativeChatTranscriptViewport({
       });
       return height + chatRowGap(rows[i - 1], row);
     },
-    overscan: rows.length <= 50 ? rows.length : 6,
+    overscan,
     gap: 0,
     rangeExtractor: (range) =>
       Array.from(
@@ -402,6 +406,59 @@ export function NativeChatTranscriptViewport({
       cancelAnimationFrame(frame);
     };
   }, [target, scrollRowTo]);
+  useLayoutEffect(() => {
+    const viewport = scroll.current;
+    const wrap = listWrap.current;
+    if (!viewport || !wrap) return;
+    let width = wrap.clientWidth;
+    let frame = 0;
+    let pin: { node: HTMLElement; top: number } | undefined;
+    const remember = () => {
+      if (frame || follow.current || currentQuery.current || !viewport.clientHeight || wrap.clientWidth !== width) return;
+      const top = viewport.getBoundingClientRect().top;
+      for (const node of wrap.querySelectorAll<HTMLElement>(":scope > [data-index]")) {
+        const offset = node.getBoundingClientRect().top - top;
+        if (offset >= 0) {
+          pin = { node, top: offset };
+          return;
+        }
+      }
+      pin = undefined;
+    };
+    const observer = new ResizeObserver(() => {
+      if (!wrap.clientWidth || width === wrap.clientWidth) return;
+      width = wrap.clientWidth;
+      if (!pin || follow.current || currentQuery.current) return;
+      const restore = () => {
+        if (!pin || !pin.node.isConnected || follow.current || currentQuery.current) return;
+        const top = pin.node.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+        viewport.scrollTop += top - pin.top;
+      };
+      cancelAnimationFrame(frame);
+      restore();
+      frame = requestAnimationFrame(() => {
+        restore();
+        frame = 0;
+      });
+    });
+    observer.observe(wrap);
+    let settle: number | undefined;
+    const schedule = () => {
+      window.clearTimeout(settle);
+      settle = window.setTimeout(remember, 60);
+    };
+    const supportsScrollEnd = "onscrollend" in viewport;
+    const event = supportsScrollEnd ? "scrollend" : "scroll";
+    const handler = supportsScrollEnd ? remember : schedule;
+    viewport.addEventListener(event, handler);
+    remember();
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(settle);
+      viewport.removeEventListener(event, handler);
+      cancelAnimationFrame(frame);
+    };
+  }, [threadId]);
   const beforeFind = useRef<{ position: number; follow: boolean } | null>(null);
   useLayoutEffect(() => {
     const el = scroll.current;
@@ -541,7 +598,9 @@ export function NativeChatTranscriptViewport({
   }));
   const after = totalSize - (virtualRows.at(-1)?.end ?? 0);
   const visibleKeys = entries.map(({ i }) => rows[i].key).join("\n");
-  const previews = entries
+  const restoringEnd = follow.current && !find.needle && target < 0 &&
+    !entries.some(({ i }) => i === rows.length - 1);
+  const previews = restoringEnd ? "" : entries
     .filter(({ i }) => rows[i].preview)
     .map(({ i }) => rows[i].key)
     .join("\n");

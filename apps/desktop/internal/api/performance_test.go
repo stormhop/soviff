@@ -192,3 +192,55 @@ func TestRipgrepKeepsOrderAndTruncatedPrefix(t *testing.T) {
 		t.Fatalf("unexpected truncated results: %d %v", len(rows), err)
 	}
 }
+
+func TestDelayedNavigationDoesNotReplaceNewerProject(t *testing.T) {
+	a := &API{Store: &Store{Dir: t.TempDir()}}
+	defer a.Close()
+	first, second := repo(t), repo(t)
+	if err := a.rememberProject(second, 12); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.rememberProject(first, 11); err != nil {
+		t.Fatal(err)
+	}
+	if p := a.Store.Preferences(); p.Repo != second || len(p.Recent) != 1 {
+		t.Fatalf("out-of-order navigation: %+v", p)
+	}
+}
+
+func TestConditionalEditorRefresh(t *testing.T) {
+	dir := repo(t)
+	s := &Store{Dir: t.TempDir()}
+	h := NewHarness(s)
+	defer h.Close()
+	a := &API{Store: s, Harness: h}
+	defer a.Close()
+	if _, err := a.workspaceRoute("project/add", Request{Query: Query{Path: dir}}); err != nil {
+		t.Fatal(err)
+	}
+	workspaces, err := h.db.Workspaces("")
+	if err != nil || len(workspaces) != 1 {
+		t.Fatalf("setup: %v %v", workspaces, err)
+	}
+	r := Request{WorkspaceID: workspaces[0].ID, Query: Query{Path: "hello.go"}}
+	read := func() any {
+		t.Helper()
+		value, err := a.sidebarRoute(t.Context(), "fs/read", r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	r.ExpectedMtime = read().(editorFile).Mtime
+	if value := read(); value != nil {
+		t.Fatal("unchanged document returned its contents")
+	}
+	write(t, dir, r.Path, "external change")
+	if value := read(); value == nil || value.(editorFile).Content != "external change" {
+		t.Fatal("changed document was not returned")
+	}
+	r.Path = "../outside"
+	if _, err := a.sidebarRoute(t.Context(), "fs/read", r); err == nil {
+		t.Fatal("conditional read accepted an external path")
+	}
+}

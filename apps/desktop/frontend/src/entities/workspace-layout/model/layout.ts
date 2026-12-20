@@ -153,6 +153,22 @@ export function transition(
     }
     return { ...previous, root: resized(previous.root, action.path) };
   }
+  if (action.type === "focus") {
+    const group = previous.groups.find((g) => g.id === action.group);
+    if (!group) return previous;
+    const id = action.id && group.tabOrder.includes(action.id) ? action.id : undefined;
+    const updateGroup = id && (group.activeTabId !== id || group.recentTabIds?.at(-1) !== id);
+    if (!updateGroup && previous.activeGroupId === group.id && !action.time) return previous;
+    const groups = updateGroup
+      ? previous.groups.map((g) => g === group
+          ? { ...g, activeTabId: id, recentTabIds: [...(g.recentTabIds ?? []).filter((k) => k !== id), id] }
+          : g)
+      : previous.groups;
+    const tabs = id && action.time
+      ? previous.tabs.map((t) => t.id === id ? { ...t, lastFocusedAt: action.time } : t)
+      : previous.tabs;
+    return { ...previous, activeGroupId: group.id, groups, tabs };
+  }
   const state = structuredClone(previous);
   const group = (id: string) => state.groups.find((g) => g.id === id);
   const index = new Map(state.tabs.map((tab) => [tab.id, tab]));
@@ -221,14 +237,6 @@ export function transition(
         g.tabOrder.splice(t.sortOrder, 0, t.id);
       else g.tabOrder.push(t.id);
       if (!action.background || !g.activeTabId) focus(g, t.id);
-      break;
-    }
-    case "focus": {
-      const g = group(action.group);
-      if (!g) return previous;
-      focus(g, action.id);
-      if (action.id && action.time && tab(action.id))
-        tab(action.id)!.lastFocusedAt = action.time;
       break;
     }
     case "patch": {

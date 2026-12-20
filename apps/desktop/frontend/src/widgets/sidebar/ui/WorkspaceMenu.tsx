@@ -73,7 +73,15 @@ export function openWorkspace(id: string, chat?: string) {
   const workspace = useWorkspacesStore.getState().byId[id];
   const project =
     workspace && useProjectsStore.getState().byId[workspace.projectId];
-  if (!chat) useThreadsStore.getState().setActiveThreadId("");
+  const host = chat ? chatLayoutWorkspace(id, chat) : id;
+  const layout = currentLayout(host);
+  const group = layout?.groups.find((g) => g.id === layout.activeGroupId);
+  const tabId = chat ? "chat:" + chat : group?.activeTabId;
+  const tab = tabId && layout?.tabs.find((entry) => entry.id === tabId);
+  if (tab && (group?.id !== tab.groupId || group.activeTabId !== tab.id)) {
+    apply(host, { type: "focus", group: tab.groupId, id: tab.id });
+  }
+  if (!chat && !tabId?.startsWith("chat:")) useThreadsStore.getState().setActiveThreadId("");
   else if (useThreadsStore.getState().heldUnreadId === chat)
     useThreadsStore.setState({ heldUnreadId: "" });
   if (project?.kind === "folder" || (!chat && workspace?.kind === "folder")) {
@@ -83,8 +91,8 @@ export function openWorkspace(id: string, chat?: string) {
   }
   useRouterStore.getState().navigate({
     screen: "workspaces",
-    workspaceId: chat ? chatLayoutWorkspace(id, chat) : id,
-    ...(chat && { tabId: "chat:" + chat }),
+    workspaceId: host,
+    ...(tabId && { tabId }),
   });
 }
 export async function closeSidebarChat(thread: Thread) {

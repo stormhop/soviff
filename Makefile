@@ -15,7 +15,7 @@ help:
 	@printf '  %-24s %s\n' 'make run' 'Open built Soviff.app'
 	@printf '  %-24s %s\n' 'make preview' 'Run API without Wails on http://127.0.0.1:7421'
 	@printf '  %-24s %s\n' 'make test' 'Run Go race tests, style checks, Vitest, tsc and Vite build'
-	@printf '  %-24s %s\n' 'make test-perf' 'Run startup, large checkout, stream and memory checks'
+	@printf '  %-24s %s\n' 'make test-perf' 'Run startup, navigation, checkout, stream and memory checks'
 	@printf '  %-24s %s\n' 'make test-race' 'Run Go tests with the race detector'
 	@printf '  %-24s %s\n' 'make clean' 'Remove desktop build artifacts'
 	@printf '%s\n' ''
@@ -67,6 +67,7 @@ test:
 test-perf:
 	cd $(DESKTOP_DIR)/frontend && npm run build
 	node tests/performance-smoke.cjs
+	node tests/navigation-performance-smoke.cjs
 
 test-race:
 	cd $(DESKTOP_DIR) && go test -race ./...

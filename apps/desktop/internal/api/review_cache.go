@@ -86,7 +86,7 @@ func scanReviewFiles(ctx context.Context, count int, visit func(int)) error {
 			visit(i)
 		}
 	}
-	workers := min(3, runtime.GOMAXPROCS(0), count/64)
+	workers := min(4, runtime.GOMAXPROCS(0), count/64)
 	if workers < 2 {
 		scan(0, count)
 	} else {
@@ -140,7 +140,7 @@ func readReviewInputsContext(ctx context.Context, repo string, publish bool) (re
 		})
 	}
 	fetch(&info, "rev-parse", "--path-format=absolute", "--show-toplevel", "--absolute-git-dir")
-	fetch(&state, "--no-optional-locks", "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all")
+	fetch(&state, "--no-optional-locks", "status", "--porcelain=v2", "--branch", "--no-ahead-behind", "-z", "--untracked-files=all")
 	fetch(&refs, "for-each-ref", "--format=%(refname) %(refname:short) %(objectname)", "refs/heads", "refs/remotes", "refs/tags")
 	if publish {
 		fetch(&v.config, "config", "--null", "--list")
@@ -222,6 +222,16 @@ func readReviewInputsContext(ctx context.Context, repo string, publish bool) (re
 			stamp(filepath.Join(v.root, path))
 		}
 	}
+	copy(v.version[:], key.Sum(nil))
+	return v, nil
+}
+
+func (v *reviewInputs) stampUntracked(ctx context.Context, retain bool) error {
+	if len(v.untracked) == 0 || v.deferCounts {
+		return nil
+	}
+	key := sha256.New()
+	key.Write(v.version[:])
 	stamps := make([]fileStamp, len(v.untracked))
 	if err := scanReviewFiles(ctx, len(v.untracked), func(i int) {
 		info, err := os.Lstat(filepath.Join(v.root, v.untracked[i]))
@@ -231,9 +241,9 @@ func readReviewInputsContext(ctx context.Context, repo string, publish bool) (re
 		}
 		stamps[i] = fileStamp{info.Size(), info.ModTime().UnixNano(), info.Mode()}
 	}); err != nil {
-		return v, err
+		return err
 	}
-	if len(stamps) > 0 && len(stamps) <= 20000 {
+	if retain && len(stamps) <= 20000 {
 		v.stamps = make(map[string]fileStamp, len(stamps))
 	}
 	var record [20]byte
@@ -247,7 +257,7 @@ func readReviewInputsContext(ctx context.Context, repo string, publish bool) (re
 		}
 	}
 	copy(v.version[:], key.Sum(nil))
-	return v, nil
+	return nil
 }
 
 func (a *API) readReview(route string, q Query) (any, error) {
@@ -303,6 +313,13 @@ func (a *API) readReviewContext(ctx context.Context, route string, q Query) (any
 		}
 	}
 	q.Repo = v.root
+	v.deferCounts = route == "git/summary" && len(v.untracked) > 256
+	if err := v.stampUntracked(ctx, true); err != nil {
+		return nil, err
+	}
+	if route == "git/summary" && !v.deferCounts {
+		route = "git/state"
+	}
 	var watchVersion, priorVersion uint64
 	var changed []string
 	hub := a.watchHub()
@@ -340,7 +357,6 @@ func (a *API) readReviewContext(ctx context.Context, route string, q Query) (any
 			return v.reviewContext(ctx, route, q, snapshot.Files)
 		}
 	}
-	v.deferCounts = route == "git/summary" && len(v.untracked) > 256
 	cacheStats := !v.deferCounts && v.stamps != nil && (publish || route == "status" && (q.Mode == "" || q.Mode == "working" || q.Mode == "unstaged" || q.Mode == "task"))
 	if cacheStats {
 		v.counts = previous.reuse(v.stamps, changed)
@@ -351,6 +367,10 @@ func (a *API) readReviewContext(ctx context.Context, route string, q Query) (any
 		if err == nil {
 			next, err := readReviewInputsContext(ctx, q.Repo, true)
 			if err != nil {
+				return nil, err
+			}
+			next.deferCounts = v.deferCounts
+			if err := next.stampUntracked(ctx, false); err != nil {
 				return nil, err
 			}
 			if next.version != v.version {

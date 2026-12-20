@@ -26,3 +26,21 @@ it("keeps the scheduled frame when more text arrives and cancels it on completio
   expect(cancel).toHaveBeenCalledWith(2);
   view.unmount();
 });
+
+it("batches long responses but shows the completed text immediately", () => {
+  const request = vi.fn<(frame: FrameRequestCallback) => number>().mockReturnValue(1);
+  vi.stubGlobal("requestAnimationFrame", request);
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  const text = "word ".repeat(2000);
+  const view = renderHook(({ text, streaming }) => useSmoothStream(text, streaming), {
+    initialProps: { text, streaming: true },
+  });
+  view.rerender({ text: text + "first", streaming: true });
+  act(() => request.mock.calls[0][0](100));
+  view.rerender({ text: text + "first second", streaming: true });
+  act(() => request.mock.calls[1][0](116));
+  expect(view.result.current).toBe(text + "first");
+  view.rerender({ text: text + "first second", streaming: false });
+  expect(view.result.current).toBe(text + "first second");
+  view.unmount();
+});

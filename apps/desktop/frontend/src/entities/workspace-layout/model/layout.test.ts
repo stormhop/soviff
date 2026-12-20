@@ -121,3 +121,16 @@ it("collapsing a pane preserves its tabs in visual order", () => {
   expect(l.groups).toHaveLength(2);
   expect(next.tabs.every((t) => t.groupId === "main")).toBe(true);
 });
+
+it("focuses a tab without copying other panes or reordering the strip", () => {
+  const layout = open(open(emptyLayout("ws"), "a"), "b");
+  const next = transition(layout, { type: "focus", group: "main", id: "a", time: 123 });
+  expect(next.tabs[0]).toMatchObject({ id: "a", lastFocusedAt: 123 });
+  expect(next.tabs[1]).toBe(layout.tabs[1]);
+  expect(next.groups[0].tabOrder).toBe(layout.groups[0].tabOrder);
+  expect(next.root).toBe(layout.root);
+  expect(layout.groups[0].activeTabId).toBe("b");
+  expect(next.groups[0].recentTabIds).toEqual(["b", "a"]);
+  expect(transition(next, { type: "focus", group: "main", id: "a" })).toBe(next);
+  expect(transition(next, { type: "focus", group: "main", id: "b" }).tabs).toBe(next.tabs);
+});

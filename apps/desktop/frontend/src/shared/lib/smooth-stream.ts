@@ -21,6 +21,7 @@ export function useSmoothStream(text: string, streaming: boolean): string {
   const [, setTick] = useState(0);
   const targetRef = useRef(text);
   const cursorRef = useRef(text.length);
+  const lastPaint = useRef(0);
   const rafRef = useRef<number | null>(null);
 
   if (!active) {
@@ -38,10 +39,16 @@ export function useSmoothStream(text: string, streaming: boolean): string {
       return;
     }
 
-    const step = () => {
+    const step = (time: number) => {
       rafRef.current = null;
       const targetLen = targetRef.current.length;
-      const next = nextStreamCursor(cursorRef.current, targetLen);
+      const long = targetLen > 8192;
+      if (long && lastPaint.current && time - lastPaint.current < 48) {
+        rafRef.current = requestAnimationFrame(step);
+        return;
+      }
+      lastPaint.current = time;
+      const next = long ? targetLen : nextStreamCursor(cursorRef.current, targetLen);
       cursorRef.current = next;
       setTick((n) => n + 1);
       if (next < targetLen) {

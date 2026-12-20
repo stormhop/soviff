@@ -70,6 +70,29 @@ describe("WorkspaceTabs", () => {
     expect(await screen.findByText("first body")).toBeTruthy();
   });
 
+  it("parks old chat views without removing tabs and restores them on demand", async () => {
+    const ws = "ws-many";
+    await act(() => loadLayout(ws));
+    const tabs = Array.from({ length: 10 }, (_, i) =>
+      makeTab(ws, "main", "agent-session", "session-" + i, "Chat " + i),
+    );
+    for (const tab of tabs) apply(ws, { type: "open", tab });
+    const view = render(
+      <TooltipProvider>
+        <WorkspaceTabs workspaceId={ws} path="/tmp/project" agents={[]} renderChat={id => <div data-chat-thread={id}>{id}</div>} />
+      </TooltipProvider>,
+    );
+    for (const tab of tabs) {
+      act(() => apply(ws, { type: "focus", group: "main", id: tab.id }));
+      expect(await screen.findByText(tab.entityId)).toBeTruthy();
+    }
+    expect(view.container.querySelectorAll("[data-tab-id]")).toHaveLength(10);
+    expect(view.container.querySelectorAll("[data-chat-thread]").length).toBeLessThanOrEqual(4);
+    expect(screen.queryByText("session-0")).toBeNull();
+    act(() => apply(ws, { type: "focus", group: "main", id: tabs[0].id }));
+    expect(await screen.findByText("session-0")).toBeTruthy();
+  });
+
   it("offers workspace actions without the global welcome screen", async () => {
     await act(() => loadLayout("ws-empty"));
     renderTabs("ws-empty");

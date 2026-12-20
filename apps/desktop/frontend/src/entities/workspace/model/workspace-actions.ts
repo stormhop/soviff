@@ -23,6 +23,23 @@ import type { SettingsTab } from "../../../pages/settings/ui/settings-navigation
 import { useWorkspaceStore } from "../../ui-layout/model/ui-layout-store";
 
 let openProjectRevision = 0;
+let restoring: { folder: string; request: Promise<{ repo: string; needsGit: boolean }> } | undefined;
+
+export function needsProjectRestore(folder: string) {
+  return folder !== useWorkspaceStore.getState().activeRepo || !!restoring && restoring.folder !== folder;
+}
+
+function restoreProject(folder: string) {
+  if (restoring?.folder === folder) return restoring.request;
+  const request = api<{ repo: string; needsGit: boolean }>("project/open", {
+    repo: folder,
+    action: "remember",
+  }).finally(() => {
+    if (restoring?.request === request) restoring = undefined;
+  });
+  restoring = { folder, request };
+  return request;
+}
 let reviewRevision = 0;
 
 async function applyReviewQuery(
@@ -113,16 +130,16 @@ export async function openProject(
     (!options?.isCurrent || options.isCurrent());
   const ws = useWorkspaceStore.getState();
   const router = useRouterStore.getState();
-  ws.setWelcomeError("");
-  ws.setWelcomeBusy(true);
-  ws.setWelcomePath(folder);
-  ws.setInitFolder("");
+  const restore = !initialize && options?.keepRoute && router.route.screen !== "review";
+  if (!restore) {
+    restoring = undefined;
+    useWorkspaceStore.setState({ welcomeError: "", welcomeBusy: true, welcomePath: folder, initFolder: "" });
+  }
   try {
-    const restore = options?.keepRoute && router.route.screen !== "review";
-    const project = await api<{ repo: string; needsGit: boolean }>(
+    const project = await (restore ? restoreProject(folder) : api<{ repo: string; needsGit: boolean }>(
       initialize ? "project/init" : "project/open",
-      { repo: folder, action: restore ? "remember" : undefined },
-    );
+      { repo: folder },
+    ));
     if (!isCurrent()) return;
     if (project.needsGit) {
       ws.setWelcomePath(project.repo);
@@ -134,10 +151,13 @@ export async function openProject(
     const route = useRouterStore.getState().route;
     if (restore) {
       const main = Object.values(useWorkspacesStore.getState().byId).find(w => w.isMain && w.path === project.repo);
-      ws.setActiveRepo(project.repo);
-      ws.setSourceBranch(main?.branch ?? "");
-      ws.rememberRepo(project.repo);
-      ws.setTaskSourceRepo("");
+      useWorkspaceStore.setState((s) => ({
+        activeRepo: project.repo,
+        sourceBranch: main?.branch ?? "",
+        recent: [project.repo, ...s.recent.filter((p) => p !== project.repo)].slice(0, 8),
+        taskSourceRepo: "",
+        welcomeError: "",
+      }));
     } else if (options?.keepRoute && route.screen === "review") {
       ws.setActiveRepo(route.sourceRepo || route.repo || project.repo);
       ws.rememberRepo(route.sourceRepo || route.repo || project.repo);
@@ -164,7 +184,7 @@ export async function openProject(
       router.navigate({ screen: "welcome" });
     }
   } finally {
-    if (openProjectRevision === revision) ws.setWelcomeBusy(false);
+    if (openProjectRevision === revision && useWorkspaceStore.getState().welcomeBusy) ws.setWelcomeBusy(false);
   }
 }
 

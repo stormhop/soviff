@@ -4,7 +4,7 @@ import type { Provider } from "../../entities/provider/model/types";
 import { openNewWorkspace } from "../../shared/commands/new-workspace";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { QuickCommandMenu } from "../terminal-pane/QuickCommands";
-import { lazy, Suspense } from "react";
+import { lazy, memo, Suspense } from "react";
 import { Editor, CombinedDiff, FileDiff } from "./file-views";
 import { dirtyTabPaths, useDirty, parkWorkspaceEditors } from "../editor/buffers";
 import { confirmAction } from "../../shared/ui/confirm-dialog";
@@ -32,7 +32,7 @@ import {
   currentLayout,
   useLayout,
 } from "../../entities/workspace-layout/model/tabs-store";
-import { useThreadsStore } from "../../entities/session/model/threads-store";
+import { maxIdleChats, useThreadsStore } from "../../entities/session/model/threads-store";
 import type {
   Thread,
   ThreadSnapshot,
@@ -47,16 +47,18 @@ import { PaneDropOverlay, SplitTree } from "./SplitTree";
 import { TabPointerSensor } from "./TabPointerSensor";
 import { resolveTabDropTarget, tabDropId } from "./tab-drop-target";
 import "./tabs.css";
+import { queryClient } from "../../shared/api/query-client";
+import { fileSectionQuery } from "../diff/file-section-query";
 import { parseFileDiffEntity } from "../diff/file-diff-entity";
 import { NewTabMenu, type NewChatOptions } from "../tab-bar/NewTabMenu";
 const TerminalPane = lazy(() => import("../terminal-pane/TerminalPane"));
 
-function TabActivity({ selected, children }: { selected: boolean; children: ReactNode }) {
+const TabActivity = memo(function TabActivity({ selected, children }: { selected: boolean; children: ReactNode }) {
   const [visited, setVisited] = useState(selected);
   if (!visited && !selected) return null;
   if (!visited) setVisited(true);
   return <Activity mode={selected ? "visible" : "hidden"}>{children}</Activity>;
-}
+}, (prev, next) => !prev.selected && !next.selected);
 
 export type ChatPaneActions = {
   linkedWorkspaceId?: string;
@@ -85,6 +87,8 @@ export function WorkspaceTabs({
     const status = s.threadsById[s.activeThreadId]?.status;
     return status === "running" || status === "starting";
   });
+  const layout = useLayout(ws);
+  const hasFileDiff = layout?.tabs.some(tab => tab.contentType === "diff" && parseFileDiffEntity(tab.entityId));
   useEffect(() => {
     if (responding) return;
     let timer: number | undefined;
@@ -100,6 +104,7 @@ export function WorkspaceTabs({
         if (document.visibilityState !== "visible" || !document.hasFocus()) return;
         stop();
         void Editor.preload().catch(() => undefined);
+        if (hasFileDiff) void FileDiff.preload().catch(() => undefined);
       }, 1500);
     }
     window.addEventListener("input", schedule, true);
@@ -107,8 +112,7 @@ export function WorkspaceTabs({
     window.addEventListener("focus", schedule);
     schedule();
     return stop;
-  }, [responding]);
-  const layout = useLayout(ws);
+  }, [responding, hasFileDiff]);
   useEffect(() => (isolated ? undefined : watchLastTab(ws)), [ws, isolated]);
   useEffect(() => () => parkWorkspaceEditors(ws), [ws]);
   const workspace = useWorkspacesStore((s) => s.byId[ws]);
@@ -227,6 +231,7 @@ export function WorkspaceTabs({
           !live ||
           route !== useRouterStore.getState().route ||
           route.screen !== "workspaces" ||
+          (route.workspaceId && route.workspaceId !== ws) ||
           route.threadId
         )
           return;
@@ -457,6 +462,11 @@ export function WorkspaceTabs({
         break;
       case "select":
         if (t) {
+          const diff = t.contentType === "diff" && parseFileDiffEntity(t.entityId);
+          if (diff) {
+            void FileDiff.preload().catch(() => undefined);
+            void queryClient.prefetchQuery(fileSectionQuery(ws, diff.scope, diff.path));
+          }
           if (t.isPreview) dispatch({ type: "patch", id: t.id, patch: { isPreview: false } });
           dispatch({ type: "focus", group, id: t.id, time: Date.now() });
         }
@@ -801,6 +811,10 @@ export function WorkspaceTabs({
               tabs = g.tabOrder.map(id => tabsById.get(id)!),
               t = routedTab?.groupId === group ? routedTab : tabsById.get(g.activeTabId ?? ""),
               focused = group === layout.activeGroupId;
+            const recentChats = new Set(
+              g.recentTabIds?.filter(id => tabsById.get(id)?.contentType === "agent-session")
+                .slice(-(maxIdleChats + 1)),
+            );
             const terminal = () =>
               open(group, "terminal", crypto.randomUUID(), "Terminal");
             const createMenu = (
@@ -854,6 +868,8 @@ export function WorkspaceTabs({
                 >
                   {tabs.map((tab) => {
                     const selected = tab.id === t?.id;
+                    if (!selected && tab.contentType === "agent-session" &&
+                        recentChats.size > maxIdleChats && !recentChats.has(tab.id)) return null;
                     const Icon = tabIcons[tab.contentType];
                     return (
                       <TabActivity key={tab.id} selected={selected}>
@@ -880,7 +896,7 @@ export function WorkspaceTabs({
                             <Editor tab={tab} />
                           </Suspense>
                         ) : tab.contentType === "diff" && parseFileDiffEntity(tab.entityId) ? (
-                          <Suspense fallback={null}>
+                          <Suspense fallback={<div className="editor-loading" role="status">{msg("Loading...")}</div>}>
                             <FileDiff tab={tab} repo={path} />
                           </Suspense>
                         ) : tab.contentType === "diff" ? (

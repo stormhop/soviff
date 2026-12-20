@@ -1,8 +1,10 @@
 import { msg } from "../shared/i18n/use-translate";
+import type { Workspace } from "../entities/workspace/model/generated-workspace";
+import { currentLayout } from "../entities/workspace-layout/model/tabs-store";
 import { WorkspaceTabs, type ChatPaneActions } from "../widgets/tab-group/WorkspaceTabs";
 import { useWorkspacesStore } from "../entities/workspace/model/workspaces-store";
 import { useProjectsStore } from "../entities/project/model/projects-store";
-import { useCallback, useMemo, useRef, useLayoutEffect } from "react";
+import { Activity, memo, useCallback, useMemo, useRef, useLayoutEffect, useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { Provider } from "../entities/provider/model/types";
 import { useProvidersQuery } from "../shared/api/query-client";
@@ -71,6 +73,55 @@ function WorkspaceChat({
       onReview={thread?.outcome ? lockedReview : reviewTask}
     />
   );
+}
+
+const WorkspaceDock = memo(RightSidebar);
+
+const WorkspacePane = memo(function WorkspacePane({ workspace, repo, providers }: {
+  workspace: Workspace;
+  repo: string;
+  providers: Provider[];
+}) {
+  const { id, path } = workspace;
+  const renderChat = useCallback((threadId: string, focused: boolean, paneActions: ChatPaneActions) => (
+    <WorkspaceChat
+      threadId={threadId}
+      workspaceId={id}
+      workspacePath={path}
+      focused={focused}
+      paneActions={paneActions}
+      repo={repo}
+      visible
+      providers={providers}
+    />
+  ), [id, path, repo, providers]);
+  return <WorkspaceTabs workspaceId={id} path={path} agents={providers} renderChat={renderChat} />;
+});
+
+function WorkspaceViews({ workspace, providers }: { workspace: Workspace; providers: Provider[] }) {
+  const [recent, setRecent] = useState({ current: workspace.id, previous: "" });
+  const projects = useProjectsStore(s => s.byId);
+  const previous = useWorkspacesStore(s => s.byId[recent.previous]);
+  if (recent.current !== workspace.id) {
+    const layout = currentLayout(recent.current);
+    const keep = layout && layout.tabs.length <= 8 && layout.groups.length <= 2;
+    setRecent({ current: workspace.id, previous: keep ? recent.current : "" });
+  }
+  useEffect(() => {
+    if (!recent.previous) return;
+    const timer = window.setTimeout(() => setRecent(s => ({ ...s, previous: "" })), 45000);
+    return () => window.clearTimeout(timer);
+  }, [recent]);
+  const panes = [workspace];
+  if (previous && previous.id !== workspace.id && !previous.isArchived && !previous.pathUnavailable &&
+      !previous.isSleeping && projects[previous.projectId] && !projects[previous.projectId].hiddenAt) {
+    panes.push(previous);
+  }
+  return panes.map(pane => (
+    <Activity key={pane.id} mode={pane.id === workspace.id ? "visible" : "hidden"}>
+      <WorkspacePane workspace={pane} repo={projects[pane.projectId]?.path ?? pane.path} providers={providers} />
+    </Activity>
+  ));
 }
 
 export function useWorkspaceColumns() {
@@ -151,12 +202,12 @@ export function useWorkspaceColumns() {
     body: initializing ? (
       <div className="workspace-fill workspace-opening" role="status" aria-label={msg("Opening workspace")} />
     ) : home ? renderChat() : (
-      workspace ? <WorkspaceTabs key={workspace.id} workspaceId={workspace.id} path={workspace.path} agents={providersList} renderChat={renderChat}/> : route.screen === "workspaces" && route.workspaceId ? <WelcomeHome /> : renderChat()
+      workspace ? <WorkspaceViews workspace={workspace} providers={providersList} /> : route.screen === "workspaces" && route.workspaceId ? <WelcomeHome /> : renderChat()
 
     ),
   });
 
-  columns.push({id:"right-sidebar",kind:"dock",minWidth:220,maxWidth:2000,width:dockWidth,onResize:setDockWidth,body:initializing ? null : <RightSidebar key={workspace?.id} ws={workspace?.id??""} repo={workspace?.path??""} base={workspace?.baseRef??""}/>,open:dockOpen});
+  columns.push({id:"right-sidebar",kind:"dock",minWidth:220,maxWidth:2000,width:dockWidth,onResize:setDockWidth,body:initializing ? null : <WorkspaceDock key={workspace?.id} ws={workspace?.id??""} repo={workspace?.path??""} base={workspace?.baseRef??""}/>,open:dockOpen});
 
   return { columns, workspace };
 }
