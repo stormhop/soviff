@@ -4,9 +4,11 @@ import { useEditorCursor } from "./cursor";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { chrome, monaco, observeLayout } from "./monaco";
 import { editorTypography } from "./typography";
+import { editorCache } from "./editor-cache";
 import { FileDocument } from "./document";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 const viewKey = (ws: string, id: string) => JSON.stringify([ws, id]);
+const editors = editorCache<monaco.editor.IStandaloneCodeEditor>();
 const views = new Map<string, monaco.editor.ICodeEditorViewState>();
 export function CodeView({
   doc,
@@ -32,7 +34,8 @@ export function CodeView({
   }, [appearance]);
   useEffect(() => {
     const node = host.current!;
-    const ed = monaco.editor.create(node, {
+    const cached = editors.take(node);
+    const ed = cached ?? monaco.editor.create(node, {
       ...chrome,
       ...appearance,
       model: doc.model,
@@ -41,6 +44,10 @@ export function CodeView({
       scrollBeyondLastLine: false,
       padding: { top: 6, bottom: 8 },
     });
+    if (cached) {
+      ed.updateOptions({ ...appearance, readOnly: isAbsoluteFilePath(doc.path) });
+      if (ed.getModel() !== doc.model) ed.setModel(doc.model);
+    }
     editor.current = ed;
     ed.restoreViewState(views.get(viewKey(doc.workspaceId, id)) || null);
     const save = ed.addAction({
@@ -73,7 +80,8 @@ export function CodeView({
       stop();
       save.dispose();
       wrap.dispose();
-      ed.dispose();
+      if (doc.model.getValueLength() > 512 * 1024) ed.setModel(null);
+      editors.release(node, ed);
       editor.current = null;
     };
   }, [doc, id]);

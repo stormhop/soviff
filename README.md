@@ -161,6 +161,8 @@ Install test dependencies with `npm ci --workspaces=false` and `npx playwright i
 
 Run `PLAYWRIGHT_MODULE=/path/to/node_modules/playwright make test-perf` on macOS with Git, SQLite, WebKit and Chromium installed. The test creates a temporary profile, 30 projects, a checkout with 50,000 tracked and 10,000 untracked files, and a chat with 20,000 messages. It prints one JSON record per measurement. Times are in milliseconds. Heap and resident memory are in MiB.
 
+The navigation check measures tab selection and content readiness separately for chats, projects, files and diffs. It checks for duplicate reads, unwanted history pages, stale project selection and lost external edits. Run it alone with `PLAYWRIGHT_MODULE=/path/to/node_modules/playwright PERF_STRICT=1 node tests/navigation-performance-smoke.cjs` after building the desktop frontend. Both checks use isolated previews.
+
 For a longer check, run the following command after building the frontend.
 
 ```bash

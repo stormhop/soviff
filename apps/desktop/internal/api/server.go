@@ -21,6 +21,8 @@ import (
 )
 
 type API struct {
+	navigationMu         sync.Mutex
+	lastNavigation       int64
 	gitlabClient         gitlab.Client
 	githubClient         github.Client
 	focusedWorkspace     atomic.Value
@@ -61,7 +63,23 @@ type API struct {
 	OpenNotificationSettings func() error
 }
 
+func (a *API) rememberProject(repo string, navigation int64) error {
+	a.navigationMu.Lock()
+	defer a.navigationMu.Unlock()
+	if navigation > 0 && navigation < a.lastNavigation {
+		return nil
+	}
+	if err := a.Store.Remember(repo); err != nil {
+		return err
+	}
+	if navigation > 0 {
+		a.lastNavigation = navigation
+	}
+	return nil
+}
+
 type Request struct {
+	Navigation    int64  `json:"navigation"`
 	TeamID        string `json:"teamId"`
 	ReplacementID string `json:"replacementId"`
 	TeamVersion   int    `json:"teamVersion"`
@@ -468,7 +486,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var project projectFolder
 		project, err = openProjectFolder(req.Repo, route == "project/init")
 		if err == nil && !project.NeedsGit && req.Action == "remember" && a.Store != nil {
-			err = a.Store.Remember(project.Repo)
+			err = a.rememberProject(project.Repo, req.Navigation)
 		}
 		result = project
 	case "git/state", "git/preview", "git/index", "git/index/undo", "git/commit", "git/push", "git/track", "git/fetch", "git/remote", "git/edit-preview", "git/edit", "git/discard", "git/discard/undo":
@@ -766,7 +784,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			s = result.(Snapshot)
 		}
 		if err == nil && req.Mode != "task" && req.Mode != "turn" {
-			err = a.Store.Remember(s.Repo)
+			err = a.rememberProject(s.Repo, req.Navigation)
 		}
 		result = s
 	case "history":

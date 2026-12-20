@@ -522,6 +522,30 @@ describe("bounded chat history", () => {
     release();
   });
 
+  it("releases large older payloads before dropping recent messages", () => {
+    const store = useThreadsStore.getState();
+    for (const id of ["one", "two"]) {
+      const snap = snapshot(id);
+      snap.items.unshift(makeItem({
+        id: "older-" + id, turnId: "r" + id, status: "completed", payload: { text: "x".repeat(2200000) },
+      }));
+      store.hydrateSnapshot(snap);
+    }
+    const pinned = retainChat("two");
+    trimChatHistory();
+    let state = useThreadsStore.getState();
+    expect(state.itemsById["older-one"]).toMatchObject({ preview: true, payload: { text: "x".repeat(192) } });
+    expect(state.itemsById["older-two"].preview).toBeFalsy();
+    pinned();
+    trimChatHistory();
+    state = useThreadsStore.getState();
+    expect(state.itemsById["older-two"].preview).toBe(true);
+    for (const id of ["one", "two"]) {
+      expect(state.itemsById["i" + id].payload).toEqual({ text: "message" });
+      expect(state.itemIdsByThread[id]).toEqual(["older-" + id, "i" + id]);
+    }
+  });
+
   it("deduplicates readers and excludes closed chats from reconnect", async () => {
     const fetch = vi.fn(async (_url, init) => ({
       ok: true,

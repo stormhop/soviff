@@ -16,6 +16,8 @@
 
 ### Changed
 
+- Switching back to a recent workspace reuses its tabs. File and diff editors reuse recently hidden views, check for external edits and skip transferring unchanged contents. Restored diff tabs start loading on hover or keyboard focus.
+- Opening a chat at the latest message skips older pages. Long responses render in batches, and inactive chats keep recent messages ahead of older payloads.
 - The right sidebar Files / Git bar stretches both tabs evenly across the available width and switches to icons with the change count when narrowed.
 - Source Control shows added and deleted line counts (`+N -M`) in compact list mode, tree mode and submodule file rows.
 - Whole-file added and deleted diffs no longer display red gutter and header strips, and hovering any diff line shows a floating `+` button with click, Shift+click range and vertical drag selection for review notes.
@@ -289,6 +291,7 @@
 
 ### Fixed
 
+- A delayed project switch can no longer replace a newer selection in recent projects. Chat reading position stays anchored when resizing the window.
 - Opening a modified file diff avoids a full checkout scan. Git reuses line counts for unchanged untracked files and stops scanning when the view cancels a request.
 - File search waits for a pause in typing or Enter before scanning. Explorer and Source Control reuse file lists and counts while you navigate and type.
 - Large diffs create stage and unstage buttons only for visible hunks and keep them clear of the scrollbar.

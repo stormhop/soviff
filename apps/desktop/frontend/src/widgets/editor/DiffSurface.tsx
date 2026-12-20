@@ -1,3 +1,4 @@
+import { editorCache } from "./editor-cache";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { msg } from "../../shared/i18n/use-translate";
 import { chrome, monaco, observeLayout } from "./monaco";
@@ -15,6 +16,8 @@ function syncLineNumbers(editor: monaco.editor.IStandaloneDiffEditor, split: boo
   if (original.getRawOptions().lineNumbers !== wanted) original.updateOptions({ lineNumbers: wanted });
   if (modified.getRawOptions().lineNumbers !== "on") modified.updateOptions({ lineNumbers: "on" });
 }
+
+const editors = editorCache<monaco.editor.IStandaloneDiffEditor>();
 
 export function DiffSurface({
   original,
@@ -86,7 +89,8 @@ export function DiffSurface({
   }, [appearance, split]);
   useEffect(() => {
     const node = host.current!;
-    const ed = monaco.editor.createDiffEditor(node, {
+    const cached = !fit ? editors.take(node) : undefined;
+    const ed = cached ?? monaco.editor.createDiffEditor(node, {
       ...chrome,
       ...(fit
         ? {
@@ -137,6 +141,14 @@ export function DiffSurface({
             },
           }),
     });
+    if (cached) {
+      ed.updateOptions({
+        ...appearance,
+        readOnly: !editable,
+        glyphMargin: !!callback.current,
+        hideUnchangedRegions: { enabled: collapse, minimumLineCount: 6, contextLineCount: 3 },
+      });
+    }
     const lineNumberPolicy = () => syncLineNumbers(ed, sideBySide.current);
     lineNumberPolicy();
     const lineNumberSubscriptions = [
@@ -340,7 +352,8 @@ export function DiffSurface({
       editorCallback.current?.(null);
       ed.setModel(null);
       if (scroll?.isConnected && !section?.isConnected) disposeAfterScroll(scroll, ed);
-      else ed.dispose();
+      else if (fit) ed.dispose();
+      else editors.release(node, ed);
       viewModel.dispose();
       left.dispose();
       if (!modifiedModel) right.dispose();

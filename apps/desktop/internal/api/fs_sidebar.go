@@ -786,6 +786,23 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		fullPath := filepath.Join(w.Path, r.Path)
 		switch route {
 		case "fs/read":
+			if r.ExpectedMtime != "" {
+				var info os.FileInfo
+				if runtime.GOOS == "windows" {
+					if err := sidebarPath(root, r.Path, false); err != nil {
+						return nil, err
+					}
+					info, err = root.Stat(r.Path)
+				} else {
+					info, err = os.Stat(fullPath)
+				}
+				if err != nil {
+					return nil, err
+				}
+				if info.Mode().IsRegular() && strconv.FormatInt(info.ModTime().UnixNano(), 10) == r.ExpectedMtime {
+					return nil, nil
+				}
+			}
 			if r.Mode == "prefetch" {
 				info, err := os.Stat(fullPath)
 				if err != nil {

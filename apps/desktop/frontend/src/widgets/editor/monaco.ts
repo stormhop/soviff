@@ -24,9 +24,9 @@ delayer.cancel = function () {
   });
   cancel.call(this);
 };
-if (nativeWindow) {
-  BrowserClipboardService.prototype.installWebKitWriteTextWorkaround = installNativeClipboard;
-}
+BrowserClipboardService.prototype.installWebKitWriteTextWorkaround = function () {
+  if (nativeWindow) installNativeClipboard.call(this);
+};
 installWebKitWheelClassifier();
 loader.config({ monaco });
 self.MonacoEnvironment = {

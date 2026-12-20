@@ -863,7 +863,7 @@ type ThreadsStoreState = ThreadsNormalizedState & {
 const readers = new Map<string, number>();
 const idleChats = new Map<string, number>();
 const requests = new Map<string, { controller: AbortController; promise: Promise<ThreadSnapshot | null> }>();
-const maxIdleChats = 3;
+export const maxIdleChats = 3;
 const maxIdleBytes = 4 * 1024 * 1024;
 
 function protectedChat(state: ThreadsStoreState, id: string) {
@@ -879,6 +879,53 @@ function forgetRequest(id: string) {
   idleChats.delete(id);
 }
 
+const retainedBytes = new WeakMap<object, number>();
+
+function historyBytes(value: unknown): number {
+  if (typeof value === "string") return value.length * 2;
+  if (!value || typeof value !== "object") return 8;
+  const known = retainedBytes.get(value);
+  if (known !== undefined) return known;
+  let bytes = 32;
+  if (Array.isArray(value)) {
+    for (const entry of value) bytes += 8 + historyBytes(entry);
+  } else {
+    for (const entry of Object.values(value)) bytes += 16 + historyBytes(entry);
+  }
+  retainedBytes.set(value, bytes);
+  return bytes;
+}
+
+function compactIdleHistory(snapshot: ThreadSnapshot) {
+  const size = historyBytes(snapshot);
+  const budget = maxIdleBytes / maxIdleChats;
+  if (size <= budget || snapshot.items.length < 2) return size;
+  const items = snapshot.items.slice();
+  let bytes = size;
+  let changed = false;
+  for (let i = 0; i < items.length - 1 && bytes > budget; i++) {
+    const item = items[i];
+    if (item.preview || item.status === "in_progress") continue;
+    const text = (item.payload as { text?: string })?.text;
+    const excerpt = typeof text === "string" ? Array.from(text.slice(0, 192)).join("") : "";
+    const preview = { ...item, preview: true, payload: { text: excerpt } };
+    const saved = historyBytes(item) - historyBytes(preview);
+    if (saved <= 0) continue;
+    bytes -= saved;
+    items[i] = preview;
+    changed = true;
+  }
+  if (changed && bytes <= maxIdleBytes) {
+    const id = snapshot.thread.id;
+    useThreadsStore.setState(s => {
+      const itemsById = { ...s.itemsById };
+      for (const item of items) itemsById[item.id] = item;
+      return { itemsById, itemIdsByThread: { ...s.itemIdsByThread, [id]: s.itemIdsByThread[id].slice() } };
+    });
+  }
+  return bytes;
+}
+
 export function trimChatHistory() {
   const state = useThreadsStore.getState();
   for (const id of Object.keys(state.itemIdsByThread)) {
@@ -886,7 +933,7 @@ export function trimChatHistory() {
       idleChats.delete(id);
     } else if (!idleChats.has(id)) {
       const snapshot = selectThreadSnapshot(state, id);
-      idleChats.set(id, snapshot ? JSON.stringify(snapshot).length * 2 : Infinity);
+      idleChats.set(id, snapshot ? compactIdleHistory(snapshot) : Infinity);
     }
   }
   let bytes = 0;

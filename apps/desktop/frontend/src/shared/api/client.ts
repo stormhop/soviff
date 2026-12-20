@@ -1,5 +1,6 @@
 import { msg } from "../i18n/use-translate";
 let page = new AbortController();
+let lastNavigation = 0;
 if (typeof window !== "undefined") {
   const suspend = () => page.abort();
   window.addEventListener("beforeunload", suspend);
@@ -18,6 +19,10 @@ export async function api<T>(
   if (!keepalive && typeof window !== "undefined") {
     page.signal.throwIfAborted();
     if (signal) signal = AbortSignal.any([page.signal, signal]);
+  }
+  if (method === "project/open" || method === "status") {
+    lastNavigation = Math.max(lastNavigation + 1, Math.floor((performance.timeOrigin + performance.now()) * 1000));
+    body = { ...body, navigation: lastNavigation };
   }
   const response = await fetch(`/api/${method}`, {
     method: "POST",

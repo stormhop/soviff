@@ -6,6 +6,7 @@ import { SessionAgentIcon } from "../../shared/ui/agent-icon";
 import { agentState } from "../../shared/ui/agent-state-dot";
 import { Input } from "../../shared/ui/input";
 import { Hint } from "../../shared/ui/Hint";
+import { CombinedDiff, Editor, FileDiff } from "../tab-group/file-views";
 import { fileDiffScopeLabel, parseFileDiffEntity } from "../diff/file-diff-entity";
 import { diffFilesQuery } from "../diff/file-section-query";
 import { dirtyTabPaths, useDirty } from "../editor/buffers";
@@ -144,6 +145,11 @@ function TabButton({
   const providerIcon = providerAgent?.name.toLowerCase().includes("antigravity") ? "antigravity" : provider;
   const Icon = tabIcons[tab.contentType];
   const diff = tab.contentType === "diff" && parseFileDiffEntity(tab.entityId);
+  function prepare() {
+    if (active) return;
+    if (tab.contentType === "editor") void Editor.preload().catch(() => undefined);
+    if (tab.contentType === "diff") void (diff ? FileDiff : CombinedDiff).preload().catch(() => undefined);
+  }
   const label = tabTitle(tab, thread?.title);
   const comparison = diff ? diff.path + " · " + fileDiffScopeLabel(diff.scope) : undefined;
   const unread = !!thread?.unread && !active;
@@ -216,6 +222,8 @@ function TabButton({
           ref={drop.setNodeRef}
           className="workspace-tab"
           data-tab-id={tab.id}
+          onPointerEnter={prepare}
+          onFocus={prepare}
           data-kind={tab.contentType}
           data-before={drop.isOver && !drag.isDragging}
           data-active={active}

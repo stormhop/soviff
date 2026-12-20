@@ -1,3 +1,4 @@
+import { useShallow } from "zustand/react/shallow";
 import { WorkspaceKind } from "./WorkspaceKind";
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
@@ -281,7 +282,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
     return { workspaceStates, projectStates };
   }, [catalog, threads]);
   const route = useRouterStore((s) => s.route);
-  const currentThread = useThreadsStore((s) => s.activeThreadId);
+  const currentThread = useThreadsStore((s) => routedThreadId(route) || s.activeThreadId);
   const activeRepo = useWorkspaceStore((s) => s.activeRepo);
   const sidebarOpen = useWorkspaceStore((s) => s.sidebarOpen);
   const linkedThreadId = routedThreadId(route);
@@ -371,7 +372,13 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
   const projectDragRef = useRef(projectDrag);
   projectDragRef.current = projectDrag;
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
-  const tabsByWorktree = useTabsStore((s) => s.tabsByWorktree);
+  const sessions = useTabsStore(useShallow((s) =>
+    Object.entries(s.tabsByWorktree).flatMap(([id, tabs]) =>
+      tabs.filter((tab) => tab.contentType === "agent-session")
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .flatMap((tab) => [tab.location?.linkedWorkspaceId || id, tab.entityId]),
+    ),
+  ));
   useEffect(() => {
     if (!catalogLoaded) return;
     const workspaces = Object.values(useWorkspacesStore.getState().byId);
@@ -379,15 +386,10 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
   }, [catalogLoaded]);
   const openChats = useMemo(() => {
     const chats: Record<string, Set<string>> = Object.create(null);
-    for (const [id, tabs] of Object.entries(tabsByWorktree)) {
-      const sessions = tabs.filter((t) => t.contentType === "agent-session").sort((a, b) => a.sortOrder - b.sortOrder);
-      for (const session of sessions) {
-        const owner = session.location?.linkedWorkspaceId || id;
-        (chats[owner] ??= new Set()).add(session.entityId);
-      }
-    }
+    for (let i = 0; i < sessions.length; i += 2)
+      (chats[sessions[i]] ??= new Set()).add(sessions[i + 1]);
     return chats;
-  }, [tabsByWorktree]);
+  }, [sessions]);
   const rows = useMemo(
     () =>
       !catalogLoaded
@@ -439,6 +441,16 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
     },
     [rows],
   );
+  const handleChatKey = useCallback((e: React.KeyboardEvent<HTMLButtonElement>) => {
+    const id = e.currentTarget.dataset.sidebarChat!;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      step("chat:" + id, e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "ArrowLeft") {
+      const owner = catalog[threads[id]?.workspaceId ?? ""];
+      if (owner) setFocus({ id: owner.projectId });
+    } else return;
+    e.preventDefault();
+  }, [catalog, step, threads]);
   const sortable = useMemo(
     () => rows.filter((r) => r.type === "workspace" || r.type === "project").map((r) => r.key),
     [rows],
@@ -805,13 +817,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
                       : 0
                   }
                   age={relativeTime(thread.updatedAt, now)}
-                  onKeyDown={(e) => {
-                    if (e.key === "ArrowDown" || e.key === "ArrowUp")
-                      step(row.key, e.key === "ArrowDown" ? 1 : -1);
-                    else if (e.key === "ArrowLeft") setFocus({ id: w.projectId });
-                    else return;
-                    e.preventDefault();
-                  }}
+                  onKeyDown={handleChatKey}
                 />
               </div>
             </WorkspaceMenu>
@@ -1071,6 +1077,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
       setPinnedIds,
       setCollapse,
       step,
+      handleChatKey,
       currentThread,
       dragPreview,
       filters.sort,

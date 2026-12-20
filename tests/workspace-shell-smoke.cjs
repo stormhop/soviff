@@ -98,7 +98,7 @@ async function checkRail(nav) {
   assert.deepEqual(buttons.slice(0, 3).map(button => button.name), ["Search", "Tasks", "Activity"]);
   assert.equal(buttons.filter(button => button.name === "Tasks").length, 1);
   assert.equal(buttons.some(button => button.name === "New chat"), false);
-  assert.deepEqual(buttons.slice(-2).map(button => button.name), ["Agent dashboard", "Settings"]);
+  assert.deepEqual(buttons.slice(-3).map(button => button.name), ["Agent dashboard", "Scratchpad", "Settings"]);
   assert.ok(buttons.some(button => button.name === "Activity"));
   assert.ok(!buttons.some(button => ["Help", "Reviews and checks"].includes(button.name)));
   for (const button of buttons.filter(button => button.name)) {

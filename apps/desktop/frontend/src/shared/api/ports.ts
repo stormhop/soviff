@@ -15,7 +15,7 @@ export type PortOwner = { id: string; path: string; displayName: string };
 export type PortGroup = { owner: PortOwner; ports: WorkspacePort[] };
 
 export function useWorkspacePorts(ws: string, visible: boolean) {
-  const active = useBackgroundChecks();
+  const active = useBackgroundChecks(ws);
   return useQuery({
     enabled: !!ws && (active || visible),
     queryKey: ["ports", ws],

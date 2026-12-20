@@ -138,7 +138,6 @@ async function smoke() {
     assert.equal(await page.getByRole("button", { name: "Retry", exact: true }).count(), 0);
     await send("Retry this original prompt");
     await page.getByText("Retry completed with the original prompt.", { exact: true }).waitFor();
-    await page.getByRole("button", { name: /^Worked for/ }).last().click();
     await page.getByText(/prompt=Retry this original prompt/).waitFor();
 
     await configure(allowScenario);
