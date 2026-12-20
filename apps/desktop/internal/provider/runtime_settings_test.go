@@ -49,6 +49,8 @@ func TestClaudeBuildsPermissionAndMCPArguments(t *testing.T) {
 			},
 			MCPServers: []model.MCPServer{
 				{Name: "enabled", Command: "node", Args: []string{"server.js", "--stdio"}, Env: map[string]string{"TOKEN": "value"}, Enabled: true},
+				{Name: "remote-http", Transport: "http", URL: "https://mcp.example.com/mcp", Headers: map[string]string{"Authorization": "Bearer secret"}, Enabled: true},
+				{Name: "remote-sse", Transport: "sse", URL: "https://mcp.example.com/sse", Enabled: true},
 				{Name: "disabled", Command: "unused", Enabled: false},
 			},
 		},
@@ -90,9 +92,12 @@ func TestClaudeBuildsPermissionAndMCPArguments(t *testing.T) {
 	}
 	var decoded struct {
 		Servers map[string]struct {
+			Type    string            `json:"type"`
 			Command string            `json:"command"`
 			Args    []string          `json:"args"`
 			Env     map[string]string `json:"env"`
+			URL     string            `json:"url"`
+			Headers map[string]string `json:"headers"`
 		} `json:"mcpServers"`
 	}
 	if err := json.Unmarshal(config, &decoded); err != nil {
@@ -100,6 +105,12 @@ func TestClaudeBuildsPermissionAndMCPArguments(t *testing.T) {
 	}
 	if decoded.Servers["enabled"].Command != "node" || !slices.Equal(decoded.Servers["enabled"].Args, []string{"server.js", "--stdio"}) || decoded.Servers["enabled"].Env["TOKEN"] != "value" {
 		t.Fatalf("enabled MCP server was not passed through: %s", config)
+	}
+	if decoded.Servers["remote-http"].Type != "http" || decoded.Servers["remote-http"].URL != "https://mcp.example.com/mcp" || decoded.Servers["remote-http"].Headers["Authorization"] != "Bearer secret" {
+		t.Fatalf("remote HTTP MCP server was not passed through: %s", config)
+	}
+	if decoded.Servers["remote-sse"].Type != "sse" || decoded.Servers["remote-sse"].URL != "https://mcp.example.com/sse" {
+		t.Fatalf("remote SSE MCP server was not passed through: %s", config)
 	}
 	if _, ok := decoded.Servers["disabled"]; ok {
 		t.Fatalf("disabled MCP server was included: %s", config)
@@ -112,6 +123,7 @@ func TestClaudeBuildsPermissionAndMCPArguments(t *testing.T) {
 func TestCodexMCPOverridesBuildCLIConfigArguments(t *testing.T) {
 	servers := []model.MCPServer{
 		{Name: "local tools", Command: "node", Args: []string{"server.js", "--stdio", ""}, Env: map[string]string{"Z": "last", "A": "first"}, Enabled: true},
+		{Name: "board", Transport: "http", URL: "https://board.example.com/mcp", Headers: map[string]string{"X-Org": "team", "Authorization": "Bearer tok"}, Enabled: true},
 		{Name: "disabled", Command: "unused", Enabled: false},
 	}
 	got := codexMCPOverrides(servers)
@@ -119,6 +131,8 @@ func TestCodexMCPOverridesBuildCLIConfigArguments(t *testing.T) {
 		`mcp_servers."local tools".command="node"`,
 		`mcp_servers."local tools".args=["server.js","--stdio",""]`,
 		`mcp_servers."local tools".env={"A"="first","Z"="last"}`,
+		`mcp_servers."board".url="https://board.example.com/mcp"`,
+		`mcp_servers."board".http_headers={"Authorization"="Bearer tok","X-Org"="team"}`,
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("Codex MCP overrides = %#v, want %#v", got, want)
