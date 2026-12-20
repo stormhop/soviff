@@ -85,7 +85,7 @@ export function NativeChatPromptEditor({ value, placeholder, onChange, disabled,
     onUpdate: ({ editor }) => change.current(editor.getText({ blockSeparator: "\n" })),
   });
   useLayoutEffect(() => {
-    if (!editor) return;
+    if (!editor || editor.isDestroyed) return;
     inputRef.current = editor.view.dom;
     return () => { inputRef.current = null; };
   }, [editor, inputRef]);
@@ -104,7 +104,7 @@ export function NativeChatPromptEditor({ value, placeholder, onChange, disabled,
   }, [editor, disabled, insertTextRef]);
   useLayoutEffect(() => { editor?.setEditable(!disabled, false); }, [editor, disabled]);
   useLayoutEffect(() => {
-    if (!editor || editor.view.composing) return;
+    if (!editor || editor.isDestroyed || editor.view.composing) return;
     if (editor.getText({ blockSeparator: "\n" }) === value) {
       const expected = documentFor(value, skills, files, images);
       if (editor.state.doc.eq(editor.schema.nodeFromJSON(expected))) return;
