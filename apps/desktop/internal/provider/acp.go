@@ -105,11 +105,45 @@ func (ACPAdapter) Open(parent context.Context, cfg SessionConfig, sink Sink) (Se
 	}
 	servers := []acp.McpServer{}
 	for _, entry := range cfg.MCPServers {
-		server := acp.McpServerStdio{Name: entry.Name, Command: entry.Command, Args: append([]string{}, entry.Args...), Env: []acp.EnvVariable{}}
-		for name, value := range entry.Env {
-			server.Env = append(server.Env, acp.EnvVariable{Name: name, Value: value})
+		if !entry.Enabled {
+			continue
 		}
-		servers = append(servers, acp.McpServer{Stdio: &server})
+		switch entry.NormalizedTransport() {
+		case "http":
+			if !s.info.AgentCapabilities.McpCapabilities.Http {
+				continue
+			}
+			headers := make([]acp.HttpHeader, 0, len(entry.Headers))
+			for name, value := range entry.Headers {
+				headers = append(headers, acp.HttpHeader{Name: name, Value: value})
+			}
+			servers = append(servers, acp.McpServer{Http: &acp.McpServerHttpInline{
+				Type:    "http",
+				Name:    entry.Name,
+				Url:     entry.URL,
+				Headers: headers,
+			}})
+		case "sse":
+			if !s.info.AgentCapabilities.McpCapabilities.Sse {
+				continue
+			}
+			headers := make([]acp.HttpHeader, 0, len(entry.Headers))
+			for name, value := range entry.Headers {
+				headers = append(headers, acp.HttpHeader{Name: name, Value: value})
+			}
+			servers = append(servers, acp.McpServer{Sse: &acp.McpServerSseInline{
+				Type:    "sse",
+				Name:    entry.Name,
+				Url:     entry.URL,
+				Headers: headers,
+			}})
+		default:
+			server := acp.McpServerStdio{Name: entry.Name, Command: entry.Command, Args: append([]string{}, entry.Args...), Env: []acp.EnvVariable{}}
+			for name, value := range entry.Env {
+				server.Env = append(server.Env, acp.EnvVariable{Name: name, Value: value})
+			}
+			servers = append(servers, acp.McpServer{Stdio: &server})
+		}
 	}
 	var options []acp.SessionConfigOption
 	if cfg.RemoteID != "" && s.info.AgentCapabilities.LoadSession {

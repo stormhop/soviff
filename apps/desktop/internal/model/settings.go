@@ -201,11 +201,26 @@ type PermissionRule struct {
 }
 
 type MCPServer struct {
-	Name    string            `json:"name"`
-	Command string            `json:"command"`
-	Args    []string          `json:"args,omitempty"`
-	Env     map[string]string `json:"env,omitempty"`
-	Enabled bool              `json:"enabled"`
+	Name      string            `json:"name"`
+	Transport string            `json:"transport,omitempty"`
+	Command   string            `json:"command,omitempty"`
+	Args      []string          `json:"args,omitempty"`
+	Env       map[string]string `json:"env,omitempty"`
+	URL       string            `json:"url,omitempty"`
+	Headers   map[string]string `json:"headers,omitempty"`
+	Enabled   bool              `json:"enabled"`
+}
+
+func (m MCPServer) NormalizedTransport() string {
+	switch m.Transport {
+	case "http", "sse", "stdio":
+		return m.Transport
+	default:
+		if m.URL != "" && m.Command == "" {
+			return "http"
+		}
+		return "stdio"
+	}
 }
 
 func (p PermissionSettings) Decision(provider, tool, target, project string) string {

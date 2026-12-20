@@ -26,10 +26,22 @@ func writeMCPConfigWithExtra(servers []model.MCPServer, extra map[string]any) (s
 		if !server.Enabled {
 			continue
 		}
-		values[server.Name] = map[string]any{
-			"command": server.Command,
-			"args":    server.Args,
-			"env":     server.Env,
+		switch server.NormalizedTransport() {
+		case "http", "sse":
+			entry := map[string]any{
+				"type": server.NormalizedTransport(),
+				"url":  server.URL,
+			}
+			if len(server.Headers) > 0 {
+				entry["headers"] = server.Headers
+			}
+			values[server.Name] = entry
+		default:
+			values[server.Name] = map[string]any{
+				"command": server.Command,
+				"args":    server.Args,
+				"env":     server.Env,
+			}
 		}
 	}
 	for name, value := range extra {
@@ -71,22 +83,39 @@ func codexMCPOverrides(servers []model.MCPServer) []string {
 			continue
 		}
 		prefix := "mcp_servers." + strconv.Quote(server.Name) + "."
-		overrides = append(overrides, prefix+"command="+strconv.Quote(server.Command))
-		args := make([]string, len(server.Args))
-		for i, arg := range server.Args {
-			args[i] = strconv.Quote(arg)
+		switch server.NormalizedTransport() {
+		case "http", "sse":
+			overrides = append(overrides, prefix+"url="+strconv.Quote(server.URL))
+			if len(server.Headers) > 0 {
+				headerKeys := make([]string, 0, len(server.Headers))
+				for key := range server.Headers {
+					headerKeys = append(headerKeys, key)
+				}
+				slices.Sort(headerKeys)
+				headerValues := make([]string, 0, len(headerKeys))
+				for _, key := range headerKeys {
+					headerValues = append(headerValues, strconv.Quote(key)+"="+strconv.Quote(server.Headers[key]))
+				}
+				overrides = append(overrides, prefix+"http_headers={"+strings.Join(headerValues, ",")+"}")
+			}
+		default:
+			overrides = append(overrides, prefix+"command="+strconv.Quote(server.Command))
+			args := make([]string, len(server.Args))
+			for i, arg := range server.Args {
+				args[i] = strconv.Quote(arg)
+			}
+			overrides = append(overrides, prefix+"args=["+strings.Join(args, ",")+"]")
+			envKeys := make([]string, 0, len(server.Env))
+			for key := range server.Env {
+				envKeys = append(envKeys, key)
+			}
+			slices.Sort(envKeys)
+			envValues := make([]string, 0, len(envKeys))
+			for _, key := range envKeys {
+				envValues = append(envValues, strconv.Quote(key)+"="+strconv.Quote(server.Env[key]))
+			}
+			overrides = append(overrides, prefix+"env={"+strings.Join(envValues, ",")+"}")
 		}
-		overrides = append(overrides, prefix+"args=["+strings.Join(args, ",")+"]")
-		envKeys := make([]string, 0, len(server.Env))
-		for key := range server.Env {
-			envKeys = append(envKeys, key)
-		}
-		slices.Sort(envKeys)
-		envValues := make([]string, 0, len(envKeys))
-		for _, key := range envKeys {
-			envValues = append(envValues, strconv.Quote(key)+"="+strconv.Quote(server.Env[key]))
-		}
-		overrides = append(overrides, prefix+"env={"+strings.Join(envValues, ",")+"}")
 	}
 	return overrides
 }

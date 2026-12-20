@@ -6,6 +6,7 @@ import (
 	"errors"
 	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -153,6 +154,18 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	if s.MCPServers == nil {
 		s.MCPServers = []model.MCPServer{}
 	}
+	for i := range s.MCPServers {
+		s.MCPServers[i].Transport = s.MCPServers[i].NormalizedTransport()
+		if s.MCPServers[i].Args == nil {
+			s.MCPServers[i].Args = []string{}
+		}
+		if s.MCPServers[i].Env == nil {
+			s.MCPServers[i].Env = map[string]string{}
+		}
+		if s.MCPServers[i].Headers == nil {
+			s.MCPServers[i].Headers = map[string]string{}
+		}
+	}
 	return s
 }
 
@@ -224,22 +237,8 @@ func validateAppSettings(s AppSettings) error {
 	}
 	seen := map[string]bool{}
 	for _, server := range s.MCPServers {
-		if !settingNamePattern.MatchString(server.Name) || server.Command == "" || strings.ContainsAny(server.Command, "\r\n") || seen[server.Name] {
-			return errors.New("MCP servers require unique names and commands")
-		}
-		seen[server.Name] = true
-		if len(server.Args) > 128 || len(server.Env) > 128 {
-			return errors.New("MCP server configuration is too large")
-		}
-		for _, arg := range server.Args {
-			if len(arg) > 2048 || strings.ContainsAny(arg, "\r\n") {
-				return errors.New("MCP arguments must be valid single-line values")
-			}
-		}
-		for key, value := range server.Env {
-			if !settingNamePattern.MatchString(key) || len(value) > 4096 || strings.ContainsAny(value, "\r\n") {
-				return errors.New("MCP environment values must be valid single-line values")
-			}
+		if err := validateMCPServer(server, seen); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -470,6 +469,51 @@ func (a *API) settingsProjectFiles(id string) (map[string]any, error) {
 		break
 	}
 	return map[string]any{"yaml": yaml, "filename": filename, "configs": configs}, nil
+}
+
+func validateMCPServer(server model.MCPServer, seen map[string]bool) error {
+	if !settingNamePattern.MatchString(server.Name) || (seen != nil && seen[server.Name]) {
+		return errors.New("MCP servers require unique names")
+	}
+	if seen != nil {
+		seen[server.Name] = true
+	}
+	transport := server.NormalizedTransport()
+	switch transport {
+	case "http", "sse":
+		parsed, err := url.Parse(strings.TrimSpace(server.URL))
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || len(server.URL) > 2048 || strings.ContainsAny(server.URL, "\r\n") {
+			return errors.New("Remote MCP servers require a valid HTTP or HTTPS URL")
+		}
+		if len(server.Headers) > 64 {
+			return errors.New("MCP server configuration is too large")
+		}
+		for key, value := range server.Headers {
+			if !settingNamePattern.MatchString(key) || len(value) > 4096 || strings.ContainsAny(value, "\r\n") {
+				return errors.New("MCP header values must be valid single-line values")
+			}
+		}
+	case "stdio":
+		if strings.TrimSpace(server.Command) == "" || strings.ContainsAny(server.Command, "\r\n") {
+			return errors.New("MCP servers require unique names and commands")
+		}
+		if len(server.Args) > 128 || len(server.Env) > 128 {
+			return errors.New("MCP server configuration is too large")
+		}
+		for _, arg := range server.Args {
+			if len(arg) > 2048 || strings.ContainsAny(arg, "\r\n") {
+				return errors.New("MCP arguments must be valid single-line values")
+			}
+		}
+		for key, value := range server.Env {
+			if !settingNamePattern.MatchString(key) || len(value) > 4096 || strings.ContainsAny(value, "\r\n") {
+				return errors.New("MCP environment values must be valid single-line values")
+			}
+		}
+	default:
+		return errors.New("Unknown MCP transport")
+	}
+	return nil
 }
 
 func cleanAgentArguments(agent, text string) ([]string, error) {
