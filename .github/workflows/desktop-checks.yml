@@ -2,6 +2,21 @@ name: Desktop checks
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      os:
+        required: true
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - 'apps/desktop/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'go.work*'
+      - 'Makefile'
+      - 'package*.json'
+      - '.github/workflows/desktop-checks.yml'
   pull_request:
     paths:
       - 'apps/desktop/**'
@@ -17,10 +32,11 @@ permissions:
 
 jobs:
   desktop:
+    if: ${{ inputs.os || github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, windows-11-arm]
+        os: ${{ fromJSON(inputs.os || '["macos-latest","windows-latest","windows-11-arm"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -76,3 +92,6 @@ jobs:
           go test -timeout 12m ./...
       - name: Update manifest tests
         run: python -B scripts/test_make_latest_json.py
+      - name: macOS signing tests
+        if: runner.os == 'macOS'
+        run: python3 -B scripts/test_macos_signing.py
