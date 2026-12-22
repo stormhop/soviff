@@ -20,12 +20,12 @@ describe("appearance", () => {
     }
   });
 
-  it("resolves all three app themes", () => {
-    expect(resolveAppTheme("light", "catppuccin-mocha", false)).toBe("light");
-    expect(resolveAppTheme("dark", "dark", true)).toBe("dark");
-    expect(resolveAppTheme("dark", "catppuccin-mocha", true)).toBe("catppuccin-mocha");
-    expect(resolveAppTheme("system", "dark", false)).toBe("dark");
-    expect(resolveAppTheme("system", "catppuccin-mocha", false)).toBe("catppuccin-mocha");
-    expect(resolveAppTheme("system", "catppuccin-mocha", true)).toBe("light");
+  it("resolves the picked theme for the active scheme", () => {
+    expect(resolveAppTheme("light", "github-light", "nord", false)).toBe("github-light");
+    expect(resolveAppTheme("dark", "github-light", "nord", true)).toBe("nord");
+    expect(resolveAppTheme("system", "flexoki-paper", "one-dark", true)).toBe("flexoki-paper");
+    expect(resolveAppTheme("system", "flexoki-paper", "one-dark", false)).toBe("one-dark");
+    expect(resolveAppTheme("light", "nord", "dark", true)).toBe("light");
+    expect(resolveAppTheme("dark", "light", "unknown", true)).toBe("dark");
   });
 });

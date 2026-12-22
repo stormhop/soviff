@@ -15,6 +15,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kballard/go-shellquote"
@@ -80,9 +81,10 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	default:
 		s.ThemeMode = def.ThemeMode
 	}
-	switch s.DarkTheme {
-	case "dark", "catppuccin-mocha":
-	default:
+	if _, ok := model.LightThemes[s.LightTheme]; !ok {
+		s.LightTheme = def.LightTheme
+	}
+	if _, ok := model.DarkThemes[s.DarkTheme]; !ok {
 		s.DarkTheme = def.DarkTheme
 	}
 	if s.SidebarLayout != "list" && s.SidebarLayout != "panels" {
@@ -388,6 +390,8 @@ func githubStatus(ctx context.Context) string {
 
 func (h *Harness) installedAgentVersions(ctx context.Context) map[string]string {
 	result := map[string]string{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
 	providers := []Provider{{ID: "codex", Kind: "codex", Binary: "codex"}, {ID: "claude", Kind: "claude", Binary: "claude"}}
 	if h != nil {
 		if p, ok := h.antigravityProvider(); ok {
@@ -395,21 +399,25 @@ func (h *Harness) installedAgentVersions(ctx context.Context) map[string]string 
 		}
 	}
 	for _, p := range providers {
-		ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
-		path, err := h.agentExecutable(p)
-		if err != nil {
-			cancel()
-			continue
-		}
-		cmd := provider.CommandContext(ctx, path, "--version")
-		hideCmdWindow(cmd)
-		cmd.Env = h.providerCLIEnvironment(p, path)
-		data, err := cmd.Output()
-		cancel()
-		if err == nil {
-			result[p.ID] = strings.TrimSpace(string(data))
-		}
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			defer cancel()
+			path, err := h.agentExecutable(p)
+			if err != nil {
+				return
+			}
+			cmd := provider.CommandContext(ctx, path, "--version")
+			hideCmdWindow(cmd)
+			cmd.Env = h.providerCLIEnvironment(p, path)
+			data, err := cmd.Output()
+			if err == nil {
+				mu.Lock()
+				result[p.ID] = strings.TrimSpace(string(data))
+				mu.Unlock()
+			}
+		})
 	}
+	wg.Wait()
 	return result
 }
 

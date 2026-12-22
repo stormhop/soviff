@@ -1,7 +1,7 @@
 import { msg } from "../../shared/i18n/use-translate";
 import { ArrowDown, ArrowUp, ListFilter, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { statusColors, WorkspaceStatusIcon } from "../../entities/workspace/ui/WorkspaceStatusIcon";
+import { type statusColors, WorkspaceStatusIcon } from "../../entities/workspace/ui/WorkspaceStatusIcon";
 import type { Project } from "../../entities/workspace/model/generated-workspace";
 import { workspaceStatusLabel, type WorkspaceBoardStatus } from "../../entities/workspace/model/workspace-statuses";
 import {
@@ -19,11 +19,24 @@ import { Hint } from "../../shared/ui/Hint";
 import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/popover";
 import { SelectField } from "../../shared/ui/select";
 
-const iconOptions = [
-  ["circle", "Circle"], ["dot", "Dot"], ["progress", "Progress"],
-  ["review", "Review"], ["done", "Check"], ["pull", "Pull request"],
-].map(([value, label]) => ({ value, label }));
-const colorOptions = Object.keys(statusColors).map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) }));
+const iconOptions = () => [
+  { value: "circle", label: msg("Circle") },
+  { value: "dot", label: msg("Dot") },
+  { value: "progress", label: msg("Progress") },
+  { value: "review", label: msg("In review") },
+  { value: "done", label: msg("Check") },
+  { value: "pull", label: msg("Pull request") },
+];
+const colorLabels: Record<keyof typeof statusColors, () => string> = {
+  neutral: () => msg("Neutral"),
+  amber: () => msg("Amber"),
+  green: () => msg("Green"),
+  sand: () => msg("Sand"),
+  blue: () => msg("Blue"),
+  violet: () => msg("Violet"),
+  rose: () => msg("Rose"),
+};
+const colorOptions = () => Object.entries(colorLabels).map(([value, label]) => ({ value, label: label() }));
 
 export type BoardFilters = {
   hiddenProjectIds: string[];
@@ -136,8 +149,8 @@ export function WorkspaceBoardSettings({ all, save }: {
                 <button type="button" className="board-icon-button" disabled={statuses.length === 1} aria-label={msg("Remove ") + workspaceStatusLabel(status)} onClick={() => patch(status.id, { hidden: true })}><Trash2 size={13} /></button>
               </div>
               <div className="flex gap-1 pl-4">
-                <SelectField aria-label={workspaceStatusLabel(status) + msg(" color")} size="xs" value={status.color} options={colorOptions} onValueChange={(color) => patch(status.id, { color })} />
-                <SelectField aria-label={workspaceStatusLabel(status) + msg(" icon")} size="xs" value={status.icon} options={iconOptions} onValueChange={(icon) => patch(status.id, { icon })} />
+                <SelectField aria-label={workspaceStatusLabel(status) + msg(" color")} size="xs" value={status.color} options={colorOptions()} onValueChange={(color) => patch(status.id, { color })} />
+                <SelectField aria-label={workspaceStatusLabel(status) + msg(" icon")} size="xs" value={status.icon} options={iconOptions()} onValueChange={(icon) => patch(status.id, { icon })} />
               </div>
             </div>
           ))}

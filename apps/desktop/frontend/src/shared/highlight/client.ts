@@ -1,7 +1,10 @@
 import { msg } from "../i18n/use-translate";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSettingsStore } from "../../entities/settings/model/settings-store";
+import { knownTheme } from "../lib/app-themes";
 import { normalizeLanguage } from "./languages";
 import type {
+  CodeThemePair,
   HighlightLine,
   HighlightRequest,
   HighlightResponse,
@@ -28,8 +31,8 @@ let poolFailed = false;
 let nextRequestId = 1;
 let nextSlot = 0;
 
-function cacheKey(code: string, lang: string): string {
-  return `${lang}\0${code}`;
+function cacheKey(code: string, lang: string, themes: CodeThemePair): string {
+  return `${themes.light}\0${themes.dark}\0${lang}\0${code}`;
 }
 
 function setCached(key: string, lines: HighlightLine[]): void {
@@ -91,7 +94,7 @@ function plainLines(code: string): HighlightLine[] {
   return code.split("\n").map((line) => (line ? [{ content: line }] : []));
 }
 
-function runInWorker(code: string, lang: string): Promise<HighlightLine[]> {
+function runInWorker(code: string, lang: string, themes: CodeThemePair): Promise<HighlightLine[]> {
   const slots = getPool();
   if (!slots || slots.length === 0) {
     return Promise.resolve(plainLines(code));
@@ -101,7 +104,7 @@ function runInWorker(code: string, lang: string): Promise<HighlightLine[]> {
   const id = nextRequestId++;
   return new Promise<HighlightLine[]>((resolve, reject) => {
     slot.pending.set(id, { resolve, reject });
-    const req: HighlightRequest = { id, code, lang };
+    const req: HighlightRequest = { id, code, lang, themes };
     slot.worker.postMessage(req);
   }).catch(() => plainLines(code));
 }
@@ -109,10 +112,11 @@ function runInWorker(code: string, lang: string): Promise<HighlightLine[]> {
 function getCachedHighlight(
   code: string,
   rawLang: string,
+  themes: CodeThemePair,
 ): HighlightLine[] | null {
   const lang = normalizeLanguage(rawLang);
   if (!code || lang === "text") return null;
-  const key = cacheKey(code, lang);
+  const key = cacheKey(code, lang, themes);
   const hit = cache.get(key);
   if (!hit) return null;
   cache.delete(key);
@@ -123,6 +127,7 @@ function getCachedHighlight(
 function highlightLines(
   code: string,
   rawLang: string,
+  themes: CodeThemePair,
 ): Promise<HighlightLine[]> {
   const lang = normalizeLanguage(rawLang);
   if (!code) return Promise.resolve([[]]);
@@ -131,12 +136,12 @@ function highlightLines(
       code.split("\n").map((line) => (line ? [{ content: line }] : [])),
     );
   }
-  const key = cacheKey(code, lang);
-  const hit = getCachedHighlight(code, lang);
+  const key = cacheKey(code, lang, themes);
+  const hit = getCachedHighlight(code, lang, themes);
   if (hit) return Promise.resolve(hit);
   const existing = inflight.get(key);
   if (existing) return existing;
-  const promise = runInWorker(code, lang)
+  const promise = runInWorker(code, lang, themes)
     .then((lines) => {
       setCached(key, lines);
       return lines;
@@ -153,8 +158,11 @@ export function useHighlightedLines(
   rawLang: string,
 ): HighlightLine[] | null {
   const lang = normalizeLanguage(rawLang);
-  const key = cacheKey(code, lang);
-  const cached = getCachedHighlight(code, lang);
+  const light = useSettingsStore((s) => knownTheme("light", s.settings.lightTheme));
+  const dark = useSettingsStore((s) => knownTheme("dark", s.settings.darkTheme));
+  const themes = useMemo(() => ({ light, dark }), [light, dark]);
+  const key = cacheKey(code, lang, themes);
+  const cached = getCachedHighlight(code, lang, themes);
   const [state, setState] = useState<{
     key: string;
     lang: string;
@@ -167,7 +175,7 @@ export function useHighlightedLines(
       setState(null);
       return;
     }
-    const hit = getCachedHighlight(code, lang);
+    const hit = getCachedHighlight(code, lang, themes);
     if (hit) {
       setState((prev) =>
         prev?.key === key ? prev : { key, lang, code, lines: hit },
@@ -175,7 +183,7 @@ export function useHighlightedLines(
       return;
     }
     let cancelled = false;
-    void highlightLines(code, lang).then((lines) => {
+    void highlightLines(code, lang, themes).then((lines) => {
       if (!cancelled) {
         setState({ key, lang, code, lines });
       }
@@ -183,7 +191,7 @@ export function useHighlightedLines(
     return () => {
       cancelled = true;
     };
-  }, [key, code, lang]);
+  }, [key, code, lang, themes]);
 
   if (!code || lang === "text") return null;
   if (cached) return cached;

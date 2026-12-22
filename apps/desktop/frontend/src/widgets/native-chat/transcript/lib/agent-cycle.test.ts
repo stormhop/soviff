@@ -12,6 +12,7 @@ import {
   turnStatusLabel,
   turnVerdict,
   workedSeconds,
+  workStart,
 } from "./agent-cycle";
 
 describe("turn status", () => {
@@ -33,9 +34,19 @@ describe("turn status", () => {
   });
 
   it("measures settled turns and ignores a missing end", () => {
-    expect(workedSeconds("2026-12-06T10:00:00Z", "2026-12-06T10:01:02Z")).toBe(62);
-    expect(workedSeconds("2026-12-06T10:00:00Z", "0001-01-01T00:00:00Z")).toBeNull();
-    expect(workedSeconds("2026-12-06T10:00:00Z")).toBeNull();
+    const startedAt = "2026-12-06T10:00:00Z";
+    expect(workedSeconds({ startedAt, endedAt: "2026-12-06T10:01:02Z" })).toBe(62);
+    expect(workedSeconds({ startedAt, endedAt: "0001-01-01T00:00:00Z" })).toBeNull();
+    expect(workedSeconds({ startedAt })).toBeNull();
+  });
+
+  it("counts from the first agent output instead of the sent prompt", () => {
+    const startedAt = "2026-12-06T10:00:00Z";
+    const endedAt = "2026-12-06T10:01:02Z";
+    expect(workedSeconds({ startedAt, workingAt: "2026-12-06T10:00:12Z", endedAt })).toBe(50);
+    expect(workedSeconds({ startedAt, workingAt: "0001-01-01T00:00:00Z", endedAt })).toBe(62);
+    expect(workStart({ workingAt: "0001-01-01T00:00:00Z" })).toBeUndefined();
+    expect(workStart({ workingAt: endedAt })).toBe(endedAt);
   });
 
   it("prefers stopping, then live activity, then thinking for the tail line", () => {
@@ -43,6 +54,7 @@ describe("turn status", () => {
     expect(activeTurnLabelText(activeTurnLabel({ activityText: "Running npm test", thinking: true }))).toBe("Running npm test");
     expect(activeTurnLabelText(activeTurnLabel({ thinking: true }))).toBe("Thinking");
     expect(activeTurnLabelText(activeTurnLabel({ thinking: false }))).toBe("Working…");
+    expect(activeTurnLabelText(activeTurnLabel({ thinking: false, sendingTo: "Codex" }))).toBe("Sending to Codex…");
   });
 });
 

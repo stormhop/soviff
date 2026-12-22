@@ -87,8 +87,8 @@ async function smoke() {
     await page.getByRole("radio", { name: "Sessions", exact: true }).click();
     await page.getByRole("button", { name: "Manage sessions", exact: true }).waitFor();
     await page.goto(preview.url + "/#screen=workspaces&ws=" + workspace.id);
-    await page.getByRole("button", { name: "Workspace actions" }).click();
-    await page.getByRole("menuitem", { name: "New Terminal Tab", exact: true }).click();
+    await page.getByRole("button", { name: "New tab", exact: true }).last().click();
+    await page.getByRole("group", { name: "New tab actions" }).getByRole("menuitem", { name: "New Terminal", exact: true }).click();
     let first;
     for (let i = 0; i < 80 && !first; i++) {
       first = (await post("pty/list", { workspaceId: workspace.id }))[0];
@@ -140,8 +140,8 @@ async function smoke() {
     assert.equal((await post("pty/list")).length, 0);
 
     await page.goto(preview.url + "/#screen=workspaces&ws=" + workspace.id);
-    await page.getByRole("button", { name: "Workspace actions" }).click();
-    await page.getByRole("menuitem", { name: "New Terminal Tab", exact: true }).click();
+    await page.getByRole("button", { name: "New tab", exact: true }).last().click();
+    await page.getByRole("group", { name: "New tab actions" }).getByRole("menuitem", { name: "New Terminal", exact: true }).click();
     const input = page.getByRole("textbox", { name: "Terminal input" });
     await input.waitFor({ state: "attached" });
     await page.goto(preview.url + "/#screen=settings&sec=terminal&target=manage-sessions");
@@ -167,8 +167,8 @@ async function smoke() {
     ]);
     assert.equal((await post("settings/get")).terminalLimit, 0);
     await page.goto(preview.url + "/#screen=workspaces&ws=" + workspace.id);
-    await page.getByRole("button", { name: "Workspace actions" }).click();
-    await page.getByRole("menuitem", { name: "New Terminal Tab", exact: true }).click();
+    await page.getByRole("button", { name: "New tab", exact: true }).last().click();
+    await page.getByRole("group", { name: "New tab actions" }).getByRole("menuitem", { name: "New Terminal", exact: true }).click();
     let zeroSession;
     for (let i = 0; i < 80 && !zeroSession; i++) {
       zeroSession = (await post("pty/list", { workspaceId: workspace.id }))[0];
@@ -202,8 +202,8 @@ async function smoke() {
       ),
     );
     await page.goto(preview.url + "/#screen=workspaces&ws=" + workspace.id);
-    await page.getByRole("button", { name: "Workspace actions" }).click();
-    await page.getByRole("menuitem", { name: "New Terminal Tab", exact: true }).click();
+    await page.getByRole("button", { name: "New tab", exact: true }).last().click();
+    await page.getByRole("group", { name: "New tab actions" }).getByRole("menuitem", { name: "New Terminal", exact: true }).click();
     const terminalInput = page.getByRole("textbox", { name: "Terminal input" });
     await terminalInput.waitFor({ state: "attached" });
     await terminalInput.focus();

@@ -1,9 +1,9 @@
 import { createHighlighterCore, type HighlighterCore } from "shiki/core";
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
-import { codeThemes } from "./themes";
+import { createSyntaxEngine } from "./regex-engine";
+import { loadCodeTheme } from "./themes";
 import { normalizeLanguage } from "./languages";
 import { LANG_LOADERS } from "./loaders";
-import type { HighlightLine } from "./types";
+import type { CodeThemePair, HighlightLine } from "./types";
 
 let highlighterPromise: Promise<HighlighterCore> | null = null;
 const loadingLangs = new Map<string, Promise<void>>();
@@ -15,9 +15,9 @@ function plainLines(code: string): HighlightLine[] {
 function getHighlighter(): Promise<HighlighterCore> {
   if (!highlighterPromise) {
     highlighterPromise = createHighlighterCore({
-      themes: Object.values(codeThemes),
+      themes: [],
       langs: [],
-      engine: createJavaScriptRegexEngine({ forgiving: true }),
+      engine: createSyntaxEngine(),
     });
   }
   return highlighterPromise;
@@ -41,7 +41,11 @@ async function ensureLanguage(highlighter: HighlighterCore, lang: string): Promi
   return highlighter.getLoadedLanguages().includes(lang);
 }
 
-export async function tokenizeWithShiki(code: string, rawLang: string): Promise<HighlightLine[]> {
+export async function tokenizeWithShiki(
+  code: string,
+  rawLang: string,
+  themes: CodeThemePair = { light: "light", dark: "dark" },
+): Promise<HighlightLine[]> {
   if (!code) return [[]];
   const lang = normalizeLanguage(rawLang);
   if (lang === "text") return plainLines(code);
@@ -49,12 +53,13 @@ export async function tokenizeWithShiki(code: string, rawLang: string): Promise<
     const highlighter = await getHighlighter();
     const ready = await ensureLanguage(highlighter, lang);
     if (!ready) return plainLines(code);
+    const [light, dark] = await Promise.all([loadCodeTheme(themes.light), loadCodeTheme(themes.dark)]);
+    await highlighter.loadTheme(light, dark);
     const result = highlighter.codeToTokens(code, {
       lang,
       themes: {
-        dark: codeThemes.dark.name,
-        light: codeThemes.light.name,
-        mocha: codeThemes["catppuccin-mocha"].name,
+        dark: dark.name,
+        light: light.name,
       },
       defaultColor: false,
     });
@@ -65,7 +70,6 @@ export async function tokenizeWithShiki(code: string, rawLang: string): Promise<
           content: tok.content,
           dark: style?.["--shiki-dark"],
           light: style?.["--shiki-light"],
-          mocha: style?.["--shiki-mocha"],
           fontStyle: tok.fontStyle || undefined,
         };
       }),

@@ -1,13 +1,16 @@
 import darkPlus from "@shikijs/themes/dark-plus";
 import lightPlus from "@shikijs/themes/light-plus";
 import catppuccinMocha from "@shikijs/themes/catppuccin-mocha";
+import type { ThemeRegistration } from "shiki/core";
+import type { AppTheme } from "../lib/app-themes";
 import { mochaPalette as palette } from "../lib/mocha-palette";
 
+const paint = (foreground: string, ...scope: string[]) => ({
+  scope,
+  settings: { foreground, fontStyle: "" },
+});
+
 function mochaRules() {
-  const paint = (foreground: string, ...scope: string[]) => ({
-    scope,
-    settings: { foreground, fontStyle: "" },
-  });
   return [
     ...(catppuccinMocha.tokenColors ?? []),
     paint(palette.magenta, "keyword", "keyword.control", "keyword.operator", "storage.type", "storage.modifier"),
@@ -21,8 +24,42 @@ function mochaRules() {
   ];
 }
 
+const flexokiRules = [
+  ...(lightPlus.tokenColors ?? []),
+  paint("#205ea6", "keyword", "keyword.control", "storage.type", "storage.modifier"),
+  paint("#5f5e5a", "comment", "punctuation.definition.comment", "keyword.operator"),
+  paint("#1f6f68", "string", "string.quoted", "attribute.value", "meta.embedded.assembly"),
+  paint("#5e409d", "constant.numeric", "constant.language", "constant.language.boolean"),
+  paint("#a44812", "entity.name.function", "support.function"),
+  paint("#7a5a00", "entity.name.type", "entity.name.class", "support.type", "support.type.primitive", "support.class.component"),
+  paint("#205ea6", "support.type.property-name", "support.type.property-name.json", "entity.name.tag"),
+  paint("#100f0f", "variable", "variable.parameter", "variable.other.readwrite", "variable.other.property", "meta.object-literal.key"),
+];
+
+export type CodeTheme = ThemeRegistration & { name: string };
+
 export const codeThemes = {
-  light: lightPlus,
-  dark: darkPlus,
-  "catppuccin-mocha": { ...catppuccinMocha, tokenColors: mochaRules() },
+  light: lightPlus as CodeTheme,
+  dark: darkPlus as CodeTheme,
+  "catppuccin-mocha": { ...catppuccinMocha, tokenColors: mochaRules() } as CodeTheme,
+  "flexoki-paper": { ...lightPlus, name: "flexoki-paper", tokenColors: flexokiRules } as CodeTheme,
 };
+
+const loaders: Record<Exclude<AppTheme, keyof typeof codeThemes>, () => Promise<{ default: ThemeRegistration }>> = {
+  "github-light": () => import("@shikijs/themes/github-light-default"),
+  "catppuccin-latte": () => import("@shikijs/themes/catppuccin-latte"),
+  "github-dimmed": () => import("@shikijs/themes/github-dark-dimmed"),
+  "one-dark": () => import("@shikijs/themes/one-dark-pro"),
+  "tokyo-night": () => import("@shikijs/themes/tokyo-night"),
+  nord: () => import("@shikijs/themes/nord"),
+  everforest: () => import("@shikijs/themes/everforest-dark"),
+};
+
+export function isBundledTheme(id: AppTheme): id is keyof typeof codeThemes {
+  return Object.hasOwn(codeThemes, id);
+}
+
+export async function loadCodeTheme(id: AppTheme): Promise<CodeTheme> {
+  if (isBundledTheme(id)) return codeThemes[id];
+  return (await loaders[id]()).default as CodeTheme;
+}

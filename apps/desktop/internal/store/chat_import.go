@@ -120,13 +120,13 @@ func (s *Store) ChatLinkMessage(workspaceID, threadID, itemID string) (string, e
 	return message, err
 }
 
-func (s *Store) ChatImageSource(workspaceID, threadID, itemID, path string) (string, bool, error) {
+func (s *Store) ChatMediaSource(workspaceID, threadID, itemID, path string) (string, bool, error) {
 	var message string
 	var attached bool
 	err := s.db.QueryRow(`SELECT coalesce(nullif(json_extract(i.payload_json,'$.text'),''),json_extract(i.payload_json,'$.summary'),''),
 		i.kind='user_message' AND EXISTS (
 			SELECT 1 FROM json_each(i.payload_json,'$.attachments') a
-			WHERE json_extract(a.value,'$.kind')='file' AND json_extract(a.value,'$.mimeType') LIKE 'image/%'
+			WHERE json_extract(a.value,'$.kind')='file' AND (json_extract(a.value,'$.mimeType') LIKE 'image/%' OR json_extract(a.value,'$.mimeType') LIKE 'video/%')
 			AND json_extract(a.value,'$.path')=?
 		)
 		FROM items i JOIN threads t ON t.id=i.thread_id

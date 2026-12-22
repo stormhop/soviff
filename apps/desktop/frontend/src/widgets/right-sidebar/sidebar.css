@@ -197,6 +197,7 @@
   border: 1px solid var(--input);
 }
 .rs-scroll {
+  isolation: isolate;
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -1886,4 +1887,24 @@ button.rs-chip:hover {
   border-top: 1px solid var(--workspace-line);
   color: var(--workspace-hint);
   font-size: var(--text-2xs);
+}
+:is(.rs-bar, .rs-side-title)[data-top] {
+  height: var(--app-header-height);
+  padding-inline-end: calc(var(--reserve-r) + 8px);
+  background: var(--workspace-body);
+  --wails-draggable: drag;
+}
+:is(.rs-bar, .rs-side-title)[data-top] button {
+  --wails-draggable: no-drag;
+}
+.rs-window-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 4px;
+}
+.right-sidebar .rs-window-actions svg {
+  width: 16px;
+  height: 16px;
 }

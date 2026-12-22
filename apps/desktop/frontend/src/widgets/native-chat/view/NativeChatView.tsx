@@ -1,3 +1,4 @@
+import { usingKeyboard } from "../../../shared/lib/last-input";
 import { isAbsoluteFilePath } from "../../../shared/lib/local-path";
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
@@ -152,6 +153,8 @@ function useChatAction<Args extends unknown[], Result>(handler: (...args: Args) 
   }, [handler]);
   return useCallback((...args: Args) => latest.current(...args), []);
 }
+
+let startingUp = true;
 
 export function NativeChatView({
   repo,
@@ -1333,6 +1336,14 @@ export function NativeChatView({
     catalogPending;
   const composerDisabled = composerBlocked || !!preparation;
   const initialFocus = useRef(false);
+  const opened = useRef(false);
+  const openedFrom = useRef<Element | null>(null);
+  useEffect(() => {
+    opened.current = visible;
+    if (!visible) return;
+    openedFrom.current = startingUp ? document.body : document.activeElement;
+    startingUp = false;
+  }, [visible]);
   const focusAfterWake = useRef(false);
   const sleepingEmpty =
     checkout?.isSleeping && hydrated && !hasMessages && !loading && !loadError;
@@ -1343,25 +1354,39 @@ export function NativeChatView({
     emptyChat && !pathUnavailable && !loadError && !workerSelf
       ? checkout?.id
       : undefined;
+  const startScreen = useRef(false);
   useEffect(() => {
-    if (readOnly || composerDisabled || !focused || !visible || settingsOpen)
+    if (startScreen.current && !startWorkspace && visible) {
+      opened.current = true;
+      openedFrom.current = document.body;
+    }
+    startScreen.current = !!startWorkspace;
+  }, [startWorkspace, visible]);
+  useEffect(() => {
+    if (visible && !focused) opened.current = false;
+    if (readOnly || composerDisabled || !focused || !visible || settingsOpen || waitingApproval)
       return;
-    if (!focusAfterWake.current && (initialFocus.current || !emptyChat)) return;
+    if (!focusAfterWake.current && !opened.current && (initialFocus.current || !emptyChat)) return;
     const frame = requestAnimationFrame(() => {
       const input = promptInput.current;
       if (!input?.isContentEditable || input.closest("[inert]")) return;
+      const active = document.activeElement;
+      const moved = (!emptyChat || initialFocus.current) && !focusAfterWake.current && active !== document.body && active !== openedFrom.current;
       initialFocus.current = true;
+      opened.current = false;
       focusAfterWake.current = false;
       if (
         document.activeElement?.closest(
-          "input, textarea, [contenteditable=true], [role=menu], [role=dialog], [role=alertdialog], [role=listbox]",
+          (usingKeyboard() ? "[role=tab], " : "") +
+            "input, textarea, [contenteditable=true], [role=menu], [role=dialog], [role=alertdialog], [role=listbox]",
         )
       )
         return;
+      if (moved) return;
       input.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [readOnly, emptyChat, composerDisabled, focused, visible, settingsOpen]);
+  }, [readOnly, emptyChat, composerDisabled, focused, visible, settingsOpen, waitingApproval]);
   const inlineImages = Boolean(currentProvider?.capabilities?.images);
   const effectiveRepo = worktreePath || repo;
   const attachmentOptions = {
@@ -1410,6 +1435,22 @@ export function NativeChatView({
     void replaceDraftFromHistory(id, text, attachments)
       .then(() => promptInput.current?.focus())
       .catch((e) => setError(message(e)));
+  });
+  const addMediaNotes = useChatAction(async (files: File[], text: string) => {
+    for (const file of files) {
+      let failure = "";
+      await trackAttachment(
+        attachmentKey,
+        attachLocalFile(file, { ...attachmentOptions, onError: (reason) => { failure = reason; } }),
+      );
+      if (failure) throw new Error(failure);
+    }
+    const current = getDraft(repo, draftId);
+    setDraft(repo, draftId, {
+      ...current,
+      prompt: [current.prompt.trimEnd(), text].filter(Boolean).join("\n\n") + "\n",
+    });
+    promptInput.current?.focus();
   });
   const editHistory = useChatAction(changeHistory);
   const replyToMessage = useChatAction((next: ChatReply) => {
@@ -1671,6 +1712,7 @@ export function NativeChatView({
             onHistory={editHistory}
             revealMessage={revealMessage}
             onReply={replyToMessage}
+            onAddNotes={addMediaNotes}
             running={running}
             loading={loading}
             loadError={loadError}
@@ -1951,7 +1993,7 @@ export function NativeChatView({
               running={running}
               stopping={stopping}
               disabled={composerDisabled}
-              hasMessages={hasMessages}
+              hasMessages={hasMessages || (!!id && !hydrated)}
               hasHandoffTarget={providers.some(
                 (p) => p.id !== providerID && p.ready,
               )}
@@ -2047,6 +2089,7 @@ export function NativeChatView({
                     ? `data:${a.mimeType};base64,${a.content}`
                     : undefined,
               }))}
+              onAddNotes={addMediaNotes}
               onRemoveAttachment={(key) => {
                 const index = Number(key);
                 if (attachment && index === 0) removeAttachedDiff();

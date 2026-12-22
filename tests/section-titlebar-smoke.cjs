@@ -28,11 +28,11 @@ async function smoke() {
     await page.route("**/wails/runtime.js", route => route.fulfill({ contentType: "application/javascript", body: "" }));
     await post(preview.url, "settings/set", { patch: { uiLanguage: "ru", agentDashboard: true, themeMode: "dark" } });
     const toggle = page.locator(".shell-titlebar button").first();
-    const check = async (selector, folded) => {
+    const check = async (selector, folded, top = 0) => {
       const row = page.locator(selector + " .section-header");
       await row.waitFor();
       const bounds = await row.boundingBox();
-      assert.equal(bounds.y, 0, selector);
+      assert.equal(bounds.y, top, selector);
       assert.equal(bounds.height, 44, selector);
       assert.equal(await page.locator(".shell-header").count(), 0);
       assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
@@ -66,22 +66,22 @@ async function smoke() {
     await page.goto(preview.url + "/#screen=workspaces&ws=pagination&tab=chat:search");
     const tabs = page.locator(".workspace-tab-bar").first();
     await tabs.waitFor();
-    assert.equal((await tabs.boundingBox()).y, 44);
+    assert.equal((await tabs.boundingBox()).y, 0);
     await page.locator(".ws-tools .lucide-layout-dashboard").click();
-    await check(".workspace-board", false);
-    assert.equal((await tabs.boundingBox()).y, 44);
+    await check(".workspace-board", false, 44);
+    assert.equal((await tabs.boundingBox()).y, 0);
     const toolbar = await page.locator(".workspace-board [data-rail-page-toolbar]").boundingBox();
-    assert.equal(toolbar.y, 80);
+    assert.equal(toolbar.y, 88);
     await shot("board-over-chat");
     await tabs.locator('[role="tab"]').first().click();
     await page.locator(".workspace-board").waitFor({ state: "hidden" });
-    await page.locator(".shell-header .workspace-path").waitFor();
+    assert.equal(await page.locator(".workspace-path").count(), 0);
     await shot("chat");
     await page.locator(".ws-tools .lucide-layout-dashboard").click();
-    await check(".workspace-board", false);
+    await check(".workspace-board", false, 44);
     await toggle.click();
     await page.locator(".workspace-board").waitFor({ state: "hidden" });
-    await page.locator(".shell-header .workspace-path").waitFor();
+    await page.locator(".workspace-tab-bar .workspace-path").waitFor();
     assert.deepEqual(errors, []);
     console.log("Section title bars, collapsed macOS controls, status restore and board over chat passed");
   } catch (error) {

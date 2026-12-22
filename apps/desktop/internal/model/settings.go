@@ -138,6 +138,7 @@ type GlobalSettings struct {
 	TestCommands                        map[string]string  `json:"testCommands,omitempty"`
 	UILanguage                          string             `json:"uiLanguage"`
 	ThemeMode                           string             `json:"themeMode"`
+	LightTheme                          string             `json:"lightTheme"`
 	DarkTheme                           string             `json:"darkTheme"`
 	FrameMode                           string             `json:"frameMode"`
 	ReviewLayout                        string             `json:"reviewLayout"`
@@ -323,6 +324,7 @@ func DefaultGlobalSettings() GlobalSettings {
 		TestCommand:              "",
 		UILanguage:               "system",
 		ThemeMode:                "system",
+		LightTheme:               "light",
 		DarkTheme:                "dark",
 		SidebarLayout:            "list",
 		FrameMode:                "csd",

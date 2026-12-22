@@ -523,10 +523,8 @@ async function waitForServer(url, timeoutMs = 15000) {
     for (const theme of ["dark", "light"]) {
       await open("appearance");
       await page
-        .getByRole("button", {
-          name: theme === "dark" ? "Dark" : "Light",
-          exact: true,
-        })
+        .getByRole("radiogroup", { name: "Color mode" })
+        .getByRole("radio", { name: theme === "dark" ? "Dark" : "Light", exact: true })
         .click();
       await page
         .locator(
@@ -562,6 +560,20 @@ async function waitForServer(url, timeoutMs = 15000) {
           });
       }
     }
+    await open("appearance");
+    for (const [group, name, id, background] of [
+      ["Dark theme", "Tokyo Night", "tokyo-night", "rgb(26, 27, 38)"],
+      ["Light theme", "Flexoki Paper", "flexoki-paper", "rgb(255, 252, 240)"],
+    ]) {
+      const choice = page.getByRole("group", { name: group }).getByRole("button", { name, exact: true });
+      await choice.click();
+      await page.locator(`html[data-theme="${id}"]`).waitFor();
+      assert.equal(await choice.getAttribute("aria-pressed"), "true");
+      assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--workspace-body").trim()
+        .replace(/^#(..)(..)(..)$/, (_, r, g, b) => `rgb(${[r, g, b].map((v) => parseInt(v, 16)).join(", ")})`)), background);
+    }
+    await page.getByRole("button", { name: "Reset Theme", exact: true }).click();
+    await page.getByRole("radiogroup", { name: "Color mode" }).getByRole("radio", { name: "System", checked: true }).waitFor();
     const workspaces = await page.request.post(url + "/api/workspaces/list", {
       data: { projectId: project.id },
     });

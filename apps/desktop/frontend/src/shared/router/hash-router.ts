@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import { sections,type SettingsTab } from "../../pages/settings/ui/settings-navigation";
-import { startScreenTransition, type TransitionDirection } from "../lib/view-transition";
 
 export type Route =
   | { screen: "tasks" | "activity" | "dashboard" | "workspace-board" }
@@ -199,14 +198,6 @@ export function underlyingRoute(state: RouterState): Route {
   return state.route.screen === "settings" ? state.previousRoute : state.route;
 }
 
-function screenDirection(from: Route["screen"], to: Route["screen"]): TransitionDirection {
-  if (from === "workspaces" && (to === "review" || to === "settings")) return "forward";
-  if ((from === "review" || from === "settings") && to === "workspaces") return "back";
-  if (from === "welcome" && to === "workspaces") return "forward";
-  if (from === "workspaces" && to === "welcome") return "back";
-  return "crossfade";
-}
-
 export const useRouterStore = create<RouterState>((set, get) => ({
   route: readWindowHash(true),
   historyIndex: historyIndex(),
@@ -225,12 +216,7 @@ export const useRouterStore = create<RouterState>((set, get) => ({
     const pushed = writeHistory(targetHash, !!options?.replace);
     const index = pushed ?? historyIndex();
     const end = pushed ?? get().historyEnd;
-    const commit = () => set({ route: next, previousRoute: prev, historyIndex: index, historyEnd: end });
-    if (current.screen !== next.screen && !options?.replace && current.screen !== "settings" && next.screen !== "settings") {
-      startScreenTransition(commit, screenDirection(current.screen, next.screen));
-    } else {
-      commit();
-    }
+    set({ route: next, previousRoute: prev, historyIndex: index, historyEnd: end });
   },
   goBack: (fallback = { screen: "workspaces" }) => {
     const prev = get().previousRoute;
@@ -250,12 +236,7 @@ export const useRouterStore = create<RouterState>((set, get) => ({
       current.screen !== next.screen && (current.screen !== "welcome" || next.screen === "settings") && current.screen !== "settings"
         ? current
         : get().previousRoute;
-    const commit = () => set({ route: next, previousRoute: prev, historyIndex: index });
-    if (current.screen !== next.screen && current.screen !== "settings" && next.screen !== "settings") {
-      startScreenTransition(commit, screenDirection(current.screen, next.screen));
-    } else {
-      commit();
-    }
+    set({ route: next, previousRoute: prev, historyIndex: index });
   },
 }));
 

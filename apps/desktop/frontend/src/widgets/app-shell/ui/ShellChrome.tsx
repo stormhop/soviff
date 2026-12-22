@@ -6,7 +6,7 @@ import {
   UsageRoster,
 } from "../../status-bar/UsageRoster";
 import { usageProviderNames } from "../../../shared/api/provider-usage";
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, PanelBottom, PanelLeft, PanelRight } from "lucide-react";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
@@ -21,6 +21,7 @@ import {
   ContextMenuTrigger,
 } from "../../../shared/ui/context-menu";
 import { Hint } from "../../../shared/ui/Hint";
+import { OwlMark } from "./OwlMark";
 import { useStatusSegments } from "./registry";
 
 export function ShellTitlebar({ children }: { children?: ReactNode }) {
@@ -39,6 +40,7 @@ export function ShellTitlebar({ children }: { children?: ReactNode }) {
           <PanelLeft size={16} />
         </button>
       </Hint>
+      {sidebarOpen && <OwlMark />}
       {sidebarOpen && <div className="shell-history">
         <Hint label={msg("Go back")}>
           <button type="button" aria-label={msg("Go back")} disabled={index === 0} onClick={() => window.history.back()}>
@@ -66,7 +68,14 @@ export function DockToggle() {
         className="dock-toggle"
         aria-label={label}
         aria-expanded={open}
-        onClick={() => runCommand("toggle-dock")}
+        onClick={(event) => {
+          const focused = document.activeElement === event.currentTarget;
+          runCommand("toggle-dock");
+          if (focused) requestAnimationFrame(() => {
+            [...document.querySelectorAll<HTMLElement>(".dock-toggle")]
+              .find((button) => button.offsetParent)?.focus({ preventScroll: true });
+          });
+        }}
       >
         <PanelRight size={16} />
       </button>
@@ -84,6 +93,18 @@ export function StatusBarRestore() {
       <PanelBottom size={15} />
     </button>
   </Hint>;
+}
+
+export const DockBeside = createContext(false);
+
+export function TabBarActions({ dock = true }: { dock?: boolean }) {
+  if (useContext(DockBeside)) return null;
+  return <div className="tab-bar-actions"><StatusBarRestore />{dock && <DockToggle />}</div>;
+}
+
+export function DockActions() {
+  if (!useContext(DockBeside)) return null;
+  return <div className="rs-window-actions"><StatusBarRestore /><DockToggle /></div>;
 }
 
 function attachStatusScroll(strip: HTMLDivElement | null) {

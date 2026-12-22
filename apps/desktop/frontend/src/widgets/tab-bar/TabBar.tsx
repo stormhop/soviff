@@ -64,8 +64,9 @@ export const tabIcons = {
 };
 const colors = { None: "", Blue: "#3b82f6", Purple: "#a855f7", Pink: "#ec4899", Red: "#ef4444", Orange: "#f97316", Yellow: "#eab308", Green: "#22c55e", Teal: "#14b8a6", Gray: "#9ca3af" };
 type Props = {
-  topLeft: boolean;
-  topRight: boolean;
+  top?: boolean;
+  leading?: ReactNode;
+  trailing?: ReactNode;
   group: TabGroup;
   groups: TabGroup[];
   tabs: Tab[];
@@ -146,6 +147,7 @@ function TabButton({
   const Icon = tabIcons[tab.contentType];
   const diff = tab.contentType === "diff" && parseFileDiffEntity(tab.entityId);
   function prepare() {
+    action("prepare", tab);
     if (active) return;
     if (tab.contentType === "editor") void Editor.preload().catch(() => undefined);
     if (tab.contentType === "diff") void (diff ? FileDiff : CombinedDiff).preload().catch(() => undefined);
@@ -344,7 +346,7 @@ function TabButton({
   );
 }
 export function TabBar({
-  topLeft, topRight,
+  top, leading, trailing,
   group,
   tabs,agents,groups,
   focused,
@@ -359,19 +361,26 @@ export function TabBar({
   const strip = useRef<HTMLDivElement>(null);
   const [overflow, setOverflow] = useState(false);
   const [narrow, setNarrow] = useState(false);
+  const [room, setRoom] = useState<"mid" | "wide">();
+  const lead = !!leading;
   const arrows = !narrow && tabs.length > 1 && overflow;
   const drop = useDroppable({ id: "strip:" + group.id });
   useLayoutEffect(() => {
-    const bar = strip.current?.parentElement;
+    const bar = strip.current?.closest<HTMLElement>(".workspace-tab-bar");
     if (!bar) return;
     const measure = () => {
-      if (bar.clientWidth) setNarrow(bar.clientWidth < 280);
+      if (!bar.clientWidth) return;
+      const width = (selector: string) => bar.querySelector<HTMLElement>(selector)?.offsetWidth ?? 0;
+      const inset = lead ? parseFloat(getComputedStyle(bar).paddingInlineStart) - 8 : 0;
+      const free = bar.clientWidth - Math.max(0, inset) - width(".workspace-home") - width(".tab-bar-actions");
+      setNarrow(free < 280);
+      setRoom(free >= 680 ? "wide" : free >= 440 ? "mid" : undefined);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(bar, { box: "border-box" });
     return () => observer.disconnect();
-  }, []);
+  }, [lead]);
   useEffect(() => {
     const el = strip.current;
     if (!el || narrow) return;
@@ -406,10 +415,14 @@ export function TabBar({
       className="workspace-tab-bar"
       data-dismiss-main-overlay=""
       data-split={canClosePane}
+      data-top={top || undefined}
+      data-lead={lead || undefined}
+      data-room={room}
       data-narrow={narrow || undefined}
       data-focused={focused}
       ref={drop.setNodeRef}
     >
+      {leading}
       {arrows && (
         <button
           className="tab-scroll-button"
@@ -498,6 +511,7 @@ export function TabBar({
           )}
         </DropdownMenuContent>
       </DropdownMenu>
+      {trailing}
     </div>
   );
 }

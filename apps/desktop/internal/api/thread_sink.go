@@ -135,7 +135,7 @@ func (h *Harness) beginBackgroundTurn(threadID, reason string) (string, error) {
 	settings := snap.Thread.Settings
 	settings.Plan = false
 	if _, err := h.sink.CommitTurnStart(
-		model.Turn{ID: turnID, ThreadID: threadID},
+		model.Turn{ID: turnID, ThreadID: threadID, WorkingAt: time.Now().UTC()},
 		model.Item{ID: itemID, TurnID: turnID, Kind: model.ItemStatusNotice, Status: model.ItemCompleted, Payload: payload},
 		snap.Thread.Provider,
 		snap.Thread.Model,

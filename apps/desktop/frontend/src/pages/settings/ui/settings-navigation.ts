@@ -155,11 +155,11 @@ export const projectRows =
 
 const sectionKeywords: Record<string, string> = {
   agents:
-    "provider antigravity agy codex claude subscription model install launch options retries",
+    "provider antigravity agy codex claude subscription default model reasoning effort install launch options retries модель по умолчанию глубина рассуждений",
   shortcuts: "keyboard bindings conflict hotkeys горячие клавиши",
   terminal: "терминала",
   appearance:
-    "light dark catppuccin mocha colors font display theme sidebar dashboard",
+    "light dark catppuccin mocha latte github one dark tokyo night nord everforest flexoki system colors font display theme sidebar dashboard",
   general: "path command line shell language",
   maintenance: "diagnostics support export session search index onboarding",
   git: "git push commit viewed branch",

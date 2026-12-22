@@ -1,7 +1,7 @@
 import { msg } from "../../shared/i18n/use-translate";
 import { useHostedConnection } from "../../pages/tasks/HostedReviews";
 import { Hint } from "../../shared/ui/Hint";
-import { Activity, useEffect, useMemo, useState } from "react";
+import { Activity, useContext, useEffect, useMemo, useState } from "react";
 import { Check, Folder, GitBranch, Rows2 } from "lucide-react";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
@@ -14,6 +14,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "../../shared/ui/context-menu";
+import { DockActions, DockBeside } from "../app-shell/ui/ShellChrome";
 import { PanelDivider } from "./PanelDivider";
 import { Explorer } from "./Explorer";
 import { SourceControl } from "./SourceControl";
@@ -49,6 +50,7 @@ export function RightSidebar({
   base: string;
 }) {
   const workspaceBoardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen);
+  const beside = useContext(DockBeside);
   const [position, setPosition] = useState<"top" | "side">(() => read("soviff.right.position", "top"));
   const [target, setTarget] = useState<Panel>();
   const [lastSingle, setLastSingle] = useState<Panel>(() => {
@@ -107,6 +109,8 @@ export function RightSidebar({
       <ContextMenuTrigger asChild>
         <nav
           className={vertical ? "rs-bar rs-bar-side" : "rs-bar"}
+          data-top={(beside && !vertical) || undefined}
+          data-dismiss-main-overlay=""
           aria-label={msg("Workspace panels")}
           onContextMenu={(event) =>
             setTarget(
@@ -149,6 +153,7 @@ export function RightSidebar({
               <Rows2 />
             </button>
           </Hint>}
+          {!vertical && <DockActions />}
         </nav>
       </ContextMenuTrigger>
       <ContextMenuContent>
@@ -203,8 +208,9 @@ export function RightSidebar({
     <aside className="right-sidebar" data-position={position} data-layout={panel} aria-label={msg("Right sidebar")}>
       {!vertical && navBar}
       {vertical && (
-        <div className="rs-side-title" data-dismiss-main-overlay="">
+        <div className="rs-side-title" data-top={beside || undefined} data-dismiss-main-overlay="">
           <span>{panelTitle(panel)}</span>
+          <DockActions />
         </div>
       )}
       <div className="rs-panels" inert={workspaceBoardOpen || undefined}>

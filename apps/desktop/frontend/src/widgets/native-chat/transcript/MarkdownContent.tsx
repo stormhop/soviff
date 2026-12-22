@@ -2,7 +2,7 @@ import { isWindowsAbsolute } from "../../../shared/lib/local-path";
 import type { MemorySource } from "../../../entities/session/model/types";
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
-import { ImageLink, MarkdownImage } from "../images/ChatGallery";
+import { ImageLink, MarkdownImage, VideoLink } from "../images/ChatGallery";
 import { ChatLink } from "./ChatLink";
 import { Checkbox } from "@/components/ui/checkbox";
 import { createContext, Fragment, isValidElement, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -230,7 +230,9 @@ const MARKDOWN_COMPONENTS: Components = {
         </a>
       );
     }
-    return <ChatLink href={link.path} file itemId={source.id}>{children}</ChatLink>;
+    return (
+      <VideoLink itemId={source.id} index={(node?.position?.start.offset ?? 0) - source.offset} href={link.path}>{children}</VideoLink>
+    );
   },
   img: function ChatMarkdownImage({ src, alt, node }) {
     const offset = node?.position?.start.offset ?? 0;

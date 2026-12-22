@@ -1,16 +1,20 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import { ImageOff, Loader2 } from "lucide-react";
+import { ImageOff, Loader2, Play } from "lucide-react";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import type { TranscriptThread } from "../../../entities/session/model/types";
 import { msg } from "../../../shared/i18n/use-translate";
 import { ChatLink } from "../transcript/ChatLink";
-import { chatImages, markdownImage, type ChatImage } from "./chat-images";
-import { ChatImageViewer, useChatImage } from "./ChatImageViewer";
+import { chatImages, markdownImage, videoLink, type ChatImage } from "./chat-images";
+import { ChatImageViewer, useChatImage, type AddNotes } from "./ChatImageViewer";
 
 const Gallery = createContext<{ thread: TranscriptThread | null; open: (image: ChatImage) => void } | null>(null);
 export const ImageLink = createContext<{ href: string; file: boolean } | null>(null);
 
-export function ChatGallery({ thread, children }: { thread: TranscriptThread | null; children: ReactNode }) {
+export function ChatGallery({ thread, onAddNotes, children }: {
+  thread: TranscriptThread | null;
+  onAddNotes?: AddNotes;
+  children: ReactNode;
+}) {
   const [gallery, setGallery] = useState<{ images: ChatImage[]; start: number }>();
   const context = useMemo(() => ({
     thread,
@@ -26,7 +30,7 @@ export function ChatGallery({ thread, children }: { thread: TranscriptThread | n
   }), [thread]);
   return <Gallery.Provider value={context}>
     {children}
-    {gallery && <ChatImageViewer {...gallery} thread={thread} onClose={() => setGallery(undefined)} />}
+    {gallery && <ChatImageViewer {...gallery} thread={thread} onAddNotes={onAddNotes} onClose={() => setGallery(undefined)} />}
   </Gallery.Provider>;
 }
 
@@ -41,16 +45,35 @@ export function MarkdownImage({ itemId, src, alt, index }: { itemId: string; src
   </ChatLink>;
 }
 
+export function VideoLink({ itemId, index, href, children }: { itemId: string; index: number; href: string; children: ReactNode }) {
+  const gallery = useContext(Gallery);
+  const video = gallery ? videoLink(itemId, index, href) : undefined;
+  const preview = video && {
+    label: msg("Open video {{name}}", { name: video.name }),
+    className: "md-link",
+    open: () => gallery?.open(video),
+  };
+  return <ChatLink href={href} file itemId={itemId} preview={preview}>{children}</ChatLink>;
+}
+
 export function ChatThumbnail({ image, attachment }: { image: ChatImage; attachment?: boolean }) {
   const gallery = useContext(Gallery);
   const link = useContext(ImageLink);
   const { src, loading } = useChatImage(image, gallery?.thread);
   const [failed, setFailed] = useState<string>();
-  const label = msg("Open image {{name}}", { name: image.name });
+  const label = image.video ? msg("Open video {{name}}", { name: image.name }) : msg("Open image {{name}}", { name: image.name });
   const preview = () => gallery?.open(image);
   const className = "inline-flex max-w-full cursor-zoom-in items-center justify-center overflow-hidden rounded-md border border-border align-middle focus-visible:ring-2 focus-visible:ring-ring " +
     (attachment ? "size-16" : "");
-  const content = src && failed !== src ? (
+  const content = src && failed !== src && image.video ? (
+    <span className={"relative grid place-items-center " + (attachment ? "size-full" : "min-h-16 min-w-28")}>
+      <video src={src + "#t=0.1"} muted playsInline preload="metadata" aria-hidden tabIndex={-1} onError={() => setFailed(src)}
+        className={"pointer-events-none " + (attachment ? "size-full object-cover" : "max-h-85 max-w-full")} />
+      <span className={"absolute grid place-items-center rounded-full bg-scrim/70 text-on-scrim " + (attachment ? "size-7" : "size-10")}>
+        <Play className="size-4 fill-current" />
+      </span>
+    </span>
+  ) : src && failed !== src ? (
     <img loading="lazy" src={src} alt={image.alt || image.name} onError={() => setFailed(src)}
       className={attachment ? "size-full object-cover" : "max-h-85 max-w-full object-contain"} />
   ) : (

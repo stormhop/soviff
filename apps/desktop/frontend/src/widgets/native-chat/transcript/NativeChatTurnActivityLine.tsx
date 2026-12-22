@@ -30,6 +30,7 @@ export function NativeChatTurnActivityLine({
   activityText,
   thinking,
   stopping,
+  sendingTo,
   reasoning,
   open = false,
   onOpenChange,
@@ -38,11 +39,12 @@ export function NativeChatTurnActivityLine({
   activityText?: string | null;
   thinking: boolean;
   stopping?: boolean;
+  sendingTo?: string;
   reasoning?: ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
-  const label = activeTurnLabelText(activeTurnLabel({ activityText, thinking, stopping }));
+  const label = activeTurnLabelText(activeTurnLabel({ activityText, thinking, stopping, sendingTo }));
   const labelId = useId();
   const expandable = Boolean(reasoning);
   const shown = expandable && open;

@@ -120,6 +120,16 @@
   padding: 0 8px;
   gap: 4px;
 }
+.workspace-tab-bar[data-top] {
+  height: var(--app-header-height);
+  --wails-draggable: drag;
+}
+.tab-bar-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+}
 .workspace-tab-bar > button:where(:not(.dock-toggle)) {
   display: grid;
   place-items: center;
@@ -147,6 +157,12 @@
   container: narrow-tabs / inline-size;
   gap: 2px;
   padding-inline: 4px;
+}
+.workspace-tab-bar[data-lead] {
+  padding-inline-start: calc(var(--section-inset) + 8px);
+}
+.workspace-tab-bar:has(> .tab-bar-actions) {
+  padding-inline-end: calc(var(--reserve-r) + 8px);
 }
 .workspace-tab-bar[data-narrow] > button {
   width: 24px;

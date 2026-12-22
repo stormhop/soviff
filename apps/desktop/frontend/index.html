@@ -6,13 +6,32 @@
     <meta http-equiv="Content-Security-Policy" content="frame-src http://127.0.0.1:*" />
     <meta name="color-scheme" content="dark light" />
     <script>
+      const themes = {
+        light: ["light", "github-light", "catppuccin-latte", "flexoki-paper"],
+        dark: ["dark", "catppuccin-mocha", "github-dimmed", "one-dark", "tokyo-night", "nord", "everforest"],
+      };
       const mode = localStorage.getItem("soviff.themeMode");
-      const darkTheme = localStorage.getItem("soviff.darkTheme") === "catppuccin-mocha" ? "catppuccin-mocha" : "dark";
       const light = mode === "light" || (mode !== "dark" && matchMedia("(prefers-color-scheme: light)").matches);
-      document.documentElement.classList.add(light ? "light" : "dark");
-      document.documentElement.dataset.theme = light ? "light" : darkTheme;
+      const scheme = light ? "light" : "dark";
+      const saved = localStorage.getItem(light ? "soviff.lightTheme" : "soviff.darkTheme");
+      document.documentElement.classList.add(scheme);
+      document.documentElement.dataset.theme = themes[scheme].includes(saved) ? saved : scheme;
     </script>
-    <style>html.dark { color-scheme: dark; background: #1d1c1a } html.dark[data-theme="catppuccin-mocha"] { background: #1e1e2e } html.light { color-scheme: light; background: #fdfdfe }</style>
+    <style>
+      html.light { color-scheme: light }
+      html.dark { color-scheme: dark }
+      html[data-theme="light"] { background: #fdfdfe }
+      html[data-theme="dark"] { background: #1d1c1a }
+      html[data-theme="catppuccin-mocha"] { background: #1e1e2e }
+      html[data-theme="github-light"] { background: #ffffff }
+      html[data-theme="catppuccin-latte"] { background: #eff1f5 }
+      html[data-theme="flexoki-paper"] { background: #fffcf0 }
+      html[data-theme="github-dimmed"] { background: #22272e }
+      html[data-theme="one-dark"] { background: #282c34 }
+      html[data-theme="tokyo-night"] { background: #1a1b26 }
+      html[data-theme="nord"] { background: #2e3440 }
+      html[data-theme="everforest"] { background: #2d353b }
+    </style>
     <link rel="icon" type="image/png" href="/soviff.png" />
     <title>Soviff</title>
   </head>

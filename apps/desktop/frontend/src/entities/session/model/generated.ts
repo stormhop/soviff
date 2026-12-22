@@ -208,6 +208,7 @@ export interface GlobalSettings {
   testCommands?: { [key: string]: string};
   uiLanguage: string;
   themeMode: string;
+  lightTheme: string;
   darkTheme: string;
   frameMode: string;
   reviewLayout: string;
@@ -427,6 +428,7 @@ export interface Turn {
   index: number;
   status: string;
   startedAt: string;
+  workingAt?: string;
   endedAt?: string;
   usage: Usage;
   checkpointBefore?: string;

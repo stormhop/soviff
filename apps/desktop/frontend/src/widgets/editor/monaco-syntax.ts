@@ -195,7 +195,7 @@ const MODEL_PATHS = new WeakMap<monaco.editor.ITextModel, string>();
 const MAX_SESSIONS = 16;
 const MAX_MODEL_CHARS = 500_000;
 const MAX_MODEL_LINES = 20_000;
-const WORKER_IDLE_MS = 60_000;
+const WORKER_IDLE_MS = 10 * 60_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 
 let semanticOverlayRegistered = false;
@@ -278,8 +278,8 @@ type ModelSession = {
   disposables: monaco.IDisposable[];
 };
 
-export function registerSemanticSyntaxOverlay(monacoInstance: typeof monaco): void {
-  if (semanticOverlayRegistered) return;
+export function registerSemanticSyntaxOverlay(monacoInstance: typeof monaco): () => void {
+  if (semanticOverlayRegistered) return () => {};
   semanticOverlayRegistered = true;
 
   let worker: Worker | null = null;
@@ -458,4 +458,8 @@ export function registerSemanticSyntaxOverlay(monacoInstance: typeof monaco): vo
       return { data };
     },
   });
+
+  return () => {
+    if (ensureWorker()) touchIdleTimer();
+  };
 }

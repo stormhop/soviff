@@ -42,6 +42,7 @@ import {
   turnStatusLabel,
   turnVerdict,
   workedSeconds,
+  workStart,
 } from "./lib/agent-cycle";
 import {
   itemToToolEntries,
@@ -66,6 +67,7 @@ import { Button as ActionButton } from "../../../shared/ui/button";
 import { AnimatedHeight } from "../../../shared/ui/AnimatedHeight";
 import { parseReply } from "../composer/model/reply";
 import { ChatGallery, ChatThumbnail } from "../images/ChatGallery";
+import type { AddNotes } from "../images/ChatImageViewer";
 import { attachmentImage, responseImage } from "../images/chat-images";
 import { MarkdownContent } from "./MarkdownContent";
 import { providerMarkdown } from "./lib/provider-markdown";
@@ -437,6 +439,7 @@ type NativeChatMessageListProps = {
     attachments?: Attachment[],
   ) => Promise<void>;
   onReply?: (reply: ChatReply) => void;
+  onAddNotes?: AddNotes;
   revealMessage?: Ref<(id: string) => void>;
   onEditPrompt: (text: string, attachments?: Attachment[]) => void;
   turns: Turn[];
@@ -467,6 +470,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
   onHistory,
   onEditPrompt,
   onReply,
+  onAddNotes,
   revealMessage,
   onOpenFile,
   onContinue,
@@ -632,7 +636,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
       const showStatus =
         !liveActivity && (folding || turnVerdict(turn.status) !== "success");
       if (!liveActivity && !showStatus && response?.kind === "assistant") {
-        const worked = workedSeconds(turn.startedAt, turn.endedAt);
+        const worked = workedSeconds(turn);
         if (worked != null) response.durationLabel = turnStatusLabel(worked);
       }
       const statusEntry: TurnStatusEntry = {
@@ -735,7 +739,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
   const latestTurn = turns.at(-1);
   const startedAt =
     latestTurn && isTurnActivityLive(latestTurn.status, running, true, false)
-      ? latestTurn.startedAt
+      ? workStart(latestTurn)
       : undefined;
 
   const rows = useMemo(
@@ -851,7 +855,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <ChatGallery key={thread?.id} thread={thread}>
+      <ChatGallery key={thread?.id} thread={thread} onAddNotes={readOnly ? undefined : onAddNotes}>
         <NativeChatTranscriptViewport
           revealMessage={revealMessage}
           threadId={thread?.id || ""}
@@ -900,6 +904,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
                 activityText={liveStatusInfo.liveLabel}
                 thinking={Boolean(liveStatusInfo.reasoningId)}
                 stopping={stopping}
+                sendingTo={startedAt ? undefined : agent}
                 open={reasoningOpen}
                 onOpenChange={setReasoningOpen}
                 reasoning={
@@ -1007,7 +1012,7 @@ const MessageBlock = memo(function MessageBlock({
     const foldId = block.foldId;
     return (
       <NativeChatTurnStatus
-        workedSeconds={workedSeconds(turn.startedAt, turn.endedAt)}
+        workedSeconds={workedSeconds(turn)}
         verdict={turnVerdict(turn.status)}
         expanded={
           foldId

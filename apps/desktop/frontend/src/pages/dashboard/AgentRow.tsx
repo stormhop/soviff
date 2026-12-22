@@ -148,8 +148,8 @@ export const AgentRow = memo(function AgentRow({
       <div className="dashboard-progress">
         <div className="dashboard-status">
           <span>{label}</span>
-          {lane === "Working" && agent.startedAt ? (
-            <RunningTime since={agent.startedAt} />
+          {lane === "Working" && agent.workingAt ? (
+            <RunningTime since={agent.workingAt} />
           ) : (
             <time dateTime={time}>{relativeTime(time, now)}</time>
           )}

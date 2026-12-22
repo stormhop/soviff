@@ -47,6 +47,7 @@ type WorkspaceState = {
   taskSourceRepo: string;
   sourceBranch: string;
   sidebarOpen: boolean;
+  projectsListed: boolean;
   sidebarWidth: number;
   statusBar: "hidden" | "pinned";
   setStatusBar: (mode: WorkspaceState["statusBar"]) => void;
@@ -102,6 +103,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   taskSourceRepo: "",
   sourceBranch: "",
   sidebarOpen: readStorage("hk-sidebar") !== "false",
+  projectsListed: true,
   sidebarWidth: Number(readStorage("hk-sidebar-w")) || 272,
   statusBar: readStatusBar(),
   setStatusBar: (statusBar) => {

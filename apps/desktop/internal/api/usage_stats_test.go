@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/base64"
+	"io"
 	"testing"
 )
 
@@ -14,7 +15,9 @@ func TestUsageCardNativeSave(t *testing.T) {
 	}
 	for _, save := range []bool{false, true} {
 		called := false
-		a.Export = func(name, data string) (bool, error) {
+		a.Export = func(name string, source io.Reader) (bool, error) {
+			content, _ := io.ReadAll(source)
+			data := string(content)
 			called = true
 			if name != "soviff-usage.png" || data != image {
 				t.Fatal(name, data)

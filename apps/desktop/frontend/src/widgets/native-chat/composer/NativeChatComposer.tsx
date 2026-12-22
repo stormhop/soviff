@@ -927,7 +927,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
       </div>
 
       {previewIndex >= 0 && (
-        <ChatImageViewer images={previews} start={previewIndex} onClose={() => setPreviewId(undefined)} />
+        <ChatImageViewer images={previews} start={previewIndex} onAddNotes={props.onAddNotes} onClose={() => setPreviewId(undefined)} />
       )}
     </section>
   );

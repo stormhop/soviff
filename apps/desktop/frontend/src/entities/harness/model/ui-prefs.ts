@@ -1,11 +1,13 @@
+import type { AppTheme, DarkTheme, LightTheme } from "../../../shared/lib/app-themes";
+
 export type ThemeMode = "dark" | "light" | "system";
-export type DarkTheme = "dark" | "catppuccin-mocha";
-export type AppTheme = "light" | "dark" | "catppuccin-mocha";
+export type { AppTheme, DarkTheme, LightTheme };
 export type FrameMode = "csd" | "system";
 export type EditorTarget = "goland" | "vscode" | "zed" | "cursor";
 
 export type UIPreferences = {
   themeMode: ThemeMode;
+  lightTheme: LightTheme;
   darkTheme: DarkTheme;
   frameMode: FrameMode;
   wrapLines: boolean;

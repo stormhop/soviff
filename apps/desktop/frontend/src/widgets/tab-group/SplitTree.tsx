@@ -24,7 +24,8 @@ export function PaneDropOverlay({ group }: { group: string }) {
 type Props = {
   node: TabGroupLayoutNode;
   path?: string;
-  render: (id: string, topLeft: boolean, topRight: boolean) => ReactNode;
+  render: (id: string, edges: { top: boolean; topLeft: boolean; topRight: boolean }) => ReactNode;
+  top?: boolean;
   topLeft?: boolean;
   topRight?: boolean;
   resize: (path: string, ratio: number) => void;
@@ -33,12 +34,12 @@ function splitTracks(ratio: number) {
   return `minmax(0,${ratio}fr) 1px minmax(0,${1 - ratio}fr)`;
 }
 
-export function SplitTree({ node, path = "", render, resize, topLeft = true, topRight = true }: Props) {
+export function SplitTree({ node, path = "", render, resize, top = true, topLeft = true, topRight = true }: Props) {
   const cancelDrag = useRef<(() => void) | null>(null);
   const direction = node.type === "split" ? node.direction : null;
   const ratio = node.type === "split" ? node.ratio ?? 0.5 : 0.5;
   useLayoutEffect(() => () => cancelDrag.current?.(), [path, direction, ratio]);
-  if (node.type === "leaf") return render(node.groupId, topLeft, topRight);
+  if (node.type === "leaf") return render(node.groupId, { top, topLeft, topRight });
   const horizontal = direction === "horizontal";
   const grid = horizontal ? "gridTemplateColumns" : "gridTemplateRows";
 
@@ -108,6 +109,7 @@ export function SplitTree({ node, path = "", render, resize, topLeft = true, top
   return (
     <div className="workspace-split" style={{ [grid]: splitTracks(ratio) }}>
       <SplitTree
+        top={top}
         topLeft={topLeft}
         topRight={topRight && !horizontal}
         node={node.first}
@@ -141,6 +143,7 @@ export function SplitTree({ node, path = "", render, resize, topLeft = true, top
         }}
       ><span className="workspace-divider-grab" /><span className="workspace-divider-band" /></div>
       <SplitTree
+        top={top && horizontal}
         topLeft={false}
         topRight={topRight && horizontal}
         node={node.second}

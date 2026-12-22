@@ -1,9 +1,7 @@
 import { useState } from "react";
 import {
-  Check, ChevronDown, ChevronRight, Ellipsis, Folder, GitBranch, GitBranchPlus, House,
-  MessageSquarePlus, Moon, Pencil, Settings, SquareTerminal, Sun,
+  Check, ChevronDown, ChevronRight, Folder, GitBranch, GitBranchPlus, House,
 } from "lucide-react";
-import { resolveLightTheme, useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
@@ -17,10 +15,9 @@ import { Command, CommandInput, CommandItem, CommandList, CommandEmpty } from ".
 import { Popover, PopoverTrigger, PopoverContent } from "../../../shared/ui/popover";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "../../../shared/ui/dropdown-menu";
 import { Hint } from "../../../shared/ui/Hint";
-import { EditWorkspaceDetails } from "../../sidebar/ui/EditWorkspaceDetails";
 import { projectWorkspaces, recentWorkspace, WorkspaceChoices } from "../../sidebar/ui/WorkspaceChoices";
 import { openWorkspace } from "../../sidebar/ui/WorkspaceMenu";
-import { DockToggle, StatusBarRestore } from "./ShellChrome";
+import { TabBarActions } from "./ShellChrome";
 
 function ProjectPicker({ project }: { project: Project }) {
   const [open, setOpen] = useState(false);
@@ -37,12 +34,12 @@ function ProjectPicker({ project }: { project: Project }) {
           </button>
         </PopoverTrigger>
       </Hint>
-      <PopoverContent align="start" className="w-72">
+      {open && <PopoverContent align="start" className="w-72">
         <Command density="menu" label={label} loop>
           <CommandInput aria-label={msg("Find project")} placeholder={msg("Find project")} />
           <CommandList className="scrollbar-sleek max-h-80 overscroll-none p-1">
             <CommandEmpty>{msg("No matching projects")}</CommandEmpty>
-            {open && ids.map(id => {
+            {ids.map(id => {
               const item = projects[id];
               if (!item || item.hiddenAt) return null;
               const workspace = recentWorkspace(projectWorkspaces(id));
@@ -64,112 +61,82 @@ function ProjectPicker({ project }: { project: Project }) {
             })}
           </CommandList>
         </Command>
-      </PopoverContent>
+      </PopoverContent>}
     </Popover>
   );
 }
 
-function HomeTools({ workspace }: { workspace: Workspace }) {
-  const light = useSettingsStore(s => resolveLightTheme(s.settings.themeMode, s.systemLight));
-  const label = light ? msg("Switch to dark theme") : msg("Switch to light theme");
+function HomeChanges({ workspace }: { workspace: Workspace }) {
   const dockOpen = useWorkspaceStore(s => s.dockOpen);
   const { data } = useGitStateQuery(workspace.path, !dockOpen && workspace.kind !== "folder" && !!workspace.head);
   const count = !dockOpen && data ? new Set([...(data.staged ?? []), ...(data.unstaged ?? [])].map(file => file.path)).size : 0;
-  return <>
-    {count > 0 && (
-      <button type="button" className="home-changes" onClick={() => useWorkspaceStore.getState().setDockOpen(true)}>
-        <GitBranch size={13} />{msg("{{count}} files", { count, defaultValue_one: "{{count}} file" })}
-      </button>
-    )}
-    <Hint label={label}>
-      <button type="button" aria-label={label} onClick={() => useSettingsStore.getState().toggleTheme()}>
-        {light ? <Moon size={15} /> : <Sun size={15} />}
-      </button>
-    </Hint>
-  </>;
+  if (!count) return null;
+  return (
+    <button type="button" className="home-changes" onClick={() => useWorkspaceStore.getState().setDockOpen(true)}>
+      <GitBranch size={13} />{msg("{{count}} files", { count, defaultValue_one: "{{count}} file" })}
+    </button>
+  );
 }
 
 export function WorkspaceHeader({ workspace }: { workspace?: Workspace }) {
-  const [editing, setEditing] = useState(false);
-  const [choosing, setChoosing] = useState(false);
-  const project = useProjectsStore(s => workspace && s.byId[workspace.projectId]);
-  const active = useRouterStore(s => s.route.screen === "workspaces");
   const home = useRouterStore(s => s.route.screen === "welcome");
-  const loaded = useWorkspaceStore(s => !s.initializing);
-  const showWorkspace = active && loaded && !!project && !!workspace;
-  const git = useGitStateQuery(workspace?.path ?? "", showWorkspace && workspace.kind !== "folder" && !!workspace.head);
-  const branch = git.data?.branch || workspace?.branch;
-  const ids = useWorkspacesStore(s => workspace && s.idsByProject[workspace.projectId]);
-  const navigate = useRouterStore(s => s.navigate);
-  function newTab(kind: "new-chat" | "terminal") {
-    window.dispatchEvent(new CustomEvent("workspace-tab-command", { detail: kind }));
-  }
   return (
     <>
       <div className="workspace-header justify-end">
         {home && workspace && <span className="mr-auto flex items-center gap-2 px-2 text-ui font-medium"><House size={14} />{msg("Home")}</span>}
-        {showWorkspace && (
-          <div className="workspace-path">
-            <Hint label={msg("Home")}>
-              <button type="button" aria-label={msg("Home")} onClick={() => navigate({ screen: "welcome", homeWorkspaceId: workspace.id })}>
-                <House size={15} />
-              </button>
-            </Hint>
-            <ProjectPicker project={project} />
-            {(project.kind === "git" || (ids?.length ?? 0) > 1) && <>
-              <ChevronRight className="workspace-path-divider" size={12} />
-              <DropdownMenu open={choosing} onOpenChange={setChoosing}>
-                <Hint label={msg("Switch workspace") + " · " + workspace.path}>
-                  <DropdownMenuTrigger asChild>
-                    <button type="button" className="workspace-branch" aria-label={msg("Switch workspace")}>
-                      {project.kind === "git" ? <GitBranch size={13} /> : <Folder size={13} />}
-                      <span className="truncate">{branch || workspace.displayName}</span>
-                      <ChevronDown size={12} />
-                    </button>
-                  </DropdownMenuTrigger>
-                </Hint>
-                <DropdownMenuContent align="start" className="[--menu-min-width:13rem]">
-                  {choosing && <WorkspaceChoices workspaces={projectWorkspaces(project.id)} current={workspace.id} />}
-                  {project.kind === "git" && <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => openNewWorkspace(project.id)}>
-                      <GitBranchPlus />{msg("New workspace")}
-                    </DropdownMenuItem>
-                  </>}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </>}
-          </div>
-        )}
-        <StatusBarRestore />
-        {home && workspace && <HomeTools workspace={workspace} />}
-        {showWorkspace && (
-          <DropdownMenu modal={false}>
-            <Hint label={msg("Workspace actions")}>
-              <DropdownMenuTrigger asChild>
-                <button type="button" aria-label={msg("Workspace actions")}><Ellipsis size={15} /></button>
-              </DropdownMenuTrigger>
-            </Hint>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => newTab("new-chat")}>
-                <MessageSquarePlus />{msg("New chat")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => newTab("terminal")}>
-                <SquareTerminal />{msg("New Terminal Tab")}
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setEditing(true)}>
-                <Pencil />{msg("Edit Details…")}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => navigate({ screen: "settings", settingsSection: `repo-${project.id}` })}>
-                <Settings />{msg("Project settings")}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-        {showWorkspace && editing && <EditWorkspaceDetails key={workspace.id} workspace={workspace} close={() => setEditing(false)} />}
+        {home && workspace && <HomeChanges workspace={workspace} />}
       </div>
-      {(showWorkspace || (home && workspace)) && <DockToggle />}
+      <TabBarActions dock={home && !!workspace} />
     </>
   );
+}
+
+function WorkspacePath({ workspace, project }: { workspace: Workspace; project: Project }) {
+  const [choosing, setChoosing] = useState(false);
+  const git = useGitStateQuery(workspace.path, workspace.kind !== "folder" && !!workspace.head);
+  const branch = git.data?.branch || workspace.branch;
+  const ids = useWorkspacesStore(s => s.idsByProject[workspace.projectId]);
+  return (
+    <div className="workspace-path">
+      <ProjectPicker project={project} />
+      {(project.kind === "git" || (ids?.length ?? 0) > 1) && <>
+        <ChevronRight className="workspace-path-divider" size={12} />
+        <DropdownMenu open={choosing} onOpenChange={setChoosing}>
+          <Hint label={msg("Switch workspace") + " · " + workspace.path}>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className="workspace-branch" aria-label={msg("Switch workspace")}>
+                {project.kind === "git" ? <GitBranch size={13} /> : <Folder size={13} />}
+                <span className="truncate">{branch || workspace.displayName}</span>
+                <ChevronDown size={12} />
+              </button>
+            </DropdownMenuTrigger>
+          </Hint>
+          {choosing && <DropdownMenuContent align="start" className="[--menu-min-width:13rem]">
+            <WorkspaceChoices workspaces={projectWorkspaces(project.id)} current={workspace.id} />
+            {project.kind === "git" && <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => openNewWorkspace(project.id)}>
+                <GitBranchPlus />{msg("New workspace")}
+              </DropdownMenuItem>
+            </>}
+          </DropdownMenuContent>}
+        </DropdownMenu>
+      </>}
+    </div>
+  );
+}
+
+export function WorkspaceLead({ workspace }: { workspace: Workspace }) {
+  const project = useProjectsStore(s => s.byId[workspace.projectId]);
+  const navigate = useRouterStore(s => s.navigate);
+  const listed = useWorkspaceStore(s => s.projectsListed);
+  return <>
+    <Hint label={msg("Home")}>
+      <button type="button" className="workspace-home" aria-label={msg("Home")}
+        onClick={() => navigate({ screen: "welcome", homeWorkspaceId: workspace.id })}>
+        <House size={15} />
+      </button>
+    </Hint>
+    {!listed && project && <WorkspacePath workspace={workspace} project={project} />}
+  </>;
 }

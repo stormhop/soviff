@@ -229,7 +229,8 @@ async function smoke() {
     await page.goto(
       url + "/#screen=workspaces&ws=" + primary.id + "&tab=chat:" + chat.id,
     );
-    const header = page.locator(".workspace-header");
+    const header = page.locator(".workspace-tab-bar:visible").first();
+    await page.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
     await header.getByRole("button", { name: "Switch project" }).click();
     const search = page.getByPlaceholder("Find project");
     await search.waitFor();
@@ -244,6 +245,7 @@ async function smoke() {
     await header.getByRole("button", { name: "Switch workspace" }).click();
     await check(menu);
     await close(menu);
+    await page.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
     await page
       .getByRole("button", { name: "Workspace board", exact: true })
       .click();

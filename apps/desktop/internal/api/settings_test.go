@@ -169,3 +169,18 @@ func TestHeaderProviders(t *testing.T) {
 		t.Fatalf("unexpected header providers %v", got)
 	}
 }
+
+func TestAppThemesSurviveReloadAndRejectUnknownIDs(t *testing.T) {
+	a := &API{Store: &Store{Dir: t.TempDir()}}
+	if _, err := a.SetSettings(json.RawMessage(`{"lightTheme":"github-light","darkTheme":"tokyo-night"}`)); err != nil {
+		t.Fatal(err)
+	}
+	s, err := a.GetSettings()
+	if err != nil || s.LightTheme != "github-light" || s.DarkTheme != "tokyo-night" {
+		t.Fatalf("saved themes: %v %q %q", err, s.LightTheme, s.DarkTheme)
+	}
+	s, err = a.SetSettings(json.RawMessage(`{"lightTheme":"nord","darkTheme":"missing"}`))
+	if err != nil || s.LightTheme != "light" || s.DarkTheme != "dark" {
+		t.Fatalf("unknown themes: %v %q %q", err, s.LightTheme, s.DarkTheme)
+	}
+}

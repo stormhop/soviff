@@ -5,7 +5,6 @@ function tokenStyle(tok: HighlightToken): CSSProperties | undefined {
   const style: Record<string, string> = {};
   if (tok.dark) style["--shiki-dark"] = tok.dark;
   if (tok.light) style["--shiki-light"] = tok.light;
-  if (tok.mocha) style["--shiki-mocha"] = tok.mocha;
   if (tok.fontStyle) {
     if (tok.fontStyle & 1) style.fontStyle = "italic";
     if (tok.fontStyle & 2) style.fontWeight = "600";

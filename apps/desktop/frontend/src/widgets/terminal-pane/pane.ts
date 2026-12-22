@@ -27,6 +27,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { ImageAddon } from "@xterm/addon-image";
 import { LigaturesAddon } from "@xterm/addon-ligatures";
 import { copyText } from "../../shared/lib/clipboard";
+import { msg } from "../../shared/i18n/use-translate";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import "@xterm/xterm/css/xterm.css";
 
@@ -292,7 +293,7 @@ class Pane {
         if (this.running) this.message("");
       },
       onReconnecting: () => {
-        if (this.running) this.message("Reconnecting…");
+        if (this.running) this.message(msg("Reconnecting…"));
       },
       onSnapshot: (offset, _cols, _rows, data) => {
         this.replaying = true;
@@ -333,10 +334,10 @@ class Pane {
         this.running = false;
         this.connected = false;
         terminalTransport.detach(this.id);
-        this.message("Exited (" + code + ")");
+        this.message(msg("Exited ({{code}})", { code }));
       },
-      onError: (msg) => {
-        if (this.running) this.message(msg);
+      onError: (text) => {
+        if (this.running) this.message(text);
       },
     });
   }

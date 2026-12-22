@@ -161,9 +161,6 @@
 .dark .shiki-tok {
   color: var(--shiki-dark, inherit);
 }
-.dark[data-theme="catppuccin-mocha"] .shiki-tok {
-  color: var(--shiki-mocha, var(--shiki-dark, inherit));
-}
 .hk-window .text-input {
   @apply min-w-0 h-7.5 rounded-md bg-card;
   padding: 0 10px;

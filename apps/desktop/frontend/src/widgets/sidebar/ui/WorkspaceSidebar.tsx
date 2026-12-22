@@ -9,7 +9,7 @@ import { AgentListToggle } from "./AgentListToggle";
 import { ChatRow } from "./ChatRow";
 import { useWorkerIndex } from "../../../shared/api/orchestration";
 import { useReviewCardRef } from "../../../pages/tasks/visible";
-import { memo, useMemo, useCallback, useState, useRef, useEffect, type ReactNode } from "react";
+import { memo, useMemo, useCallback, useState, useRef, useEffect, useLayoutEffect, type ReactNode } from "react";
 import {
   DndContext,
   DragOverlay,
@@ -359,6 +359,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
   const [panel, setPanel] = useState(readSidebarPanel);
   const [inboxOpen, setInboxOpen] = useState(false);
   const sidebarBody: SidebarPanel = panels ? panel : inboxOpen ? "activity" : "workspaces";
+  const projectsListed = sidebarOpen && sidebarBody === "workspaces";
+  useLayoutEffect(() => useWorkspaceStore.setState({ projectsListed }), [projectsListed]);
   function setSidebarBody(next: SidebarPanel) {
     if (panels) {
       setPanel(next);

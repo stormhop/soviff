@@ -83,6 +83,7 @@ async function smoke() {
       button = (name) => side.getByRole("button", { name, exact: true });
     await button("Files").click();
     await button("README.md").waitFor();
+    assert.equal(await side.locator(".rs-files .rs-scroll").evaluate(el => getComputedStyle(el).isolation), "isolate");
     const provider = (await post("settings/get", {})).provider;
     const defaultProvider = provider === "antigravity" ? "Antigravity" : provider || "Unknown agent";
     await page.locator('.workspace-tab[data-kind="agent-session"][data-active="true"]').getByRole("img", {name: defaultProvider, exact: true}).waitFor();

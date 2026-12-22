@@ -19,7 +19,11 @@ export type ChatImage = {
   alt?: string;
   src?: string;
   path?: string;
+  video?: boolean;
 };
+
+const videoName = /\.(?:mp4|m4v|mov|webm)$/i;
+const mediaMarkup = /!\[|\.(?:mp4|m4v|mov|webm)/i;
 
 const markdown = unified().use(remarkParse).use(remarkGfm).use(remarkMath).use(chatMarkdown).use(remarkRehype);
 
@@ -30,7 +34,16 @@ export function markdownImage(itemId: string, index: number, url: string, alt?: 
   if (!remote && !localFile && (/^[a-z][\w+.-]*:/i.test(url) || url.startsWith("//"))) return;
   let name = fileName(url.split(/[?#]/)[0]);
   try { name = decodeURIComponent(name); } catch {}
-  return { itemId, index, name: name || alt || msg("Image attachment"), alt, ...(remote ? { src: url } : { path: url }) };
+  return {
+    itemId, index, name: name || alt || msg("Image attachment"), alt,
+    ...(remote ? { src: url } : { path: url }),
+    ...(videoName.test(name) && { video: true }),
+  };
+}
+
+export function videoLink(itemId: string, index: number, href: string): ChatImage | undefined {
+  const media = markdownImage(itemId, index, href);
+  return media?.video && media.path ? media : undefined;
 }
 
 export function attachmentImage(itemId: string, index: number, file: Attachment): ChatImage | undefined {
@@ -38,8 +51,8 @@ export function attachmentImage(itemId: string, index: number, file: Attachment)
   if (file.kind === "image" && file.content) {
     return { itemId, index, name, src: `data:${file.mimeType || "image/png"};base64,${file.content}` };
   }
-  if (file.kind === "file" && file.mimeType?.startsWith("image/") && isAbsoluteFilePath(file.path)) {
-    return { itemId, index, name, path: file.path };
+  if (file.kind === "file" && /^(?:image|video)\//.test(file.mimeType ?? "") && isAbsoluteFilePath(file.path)) {
+    return { itemId, index, name, path: file.path, ...(file.mimeType?.startsWith("video/") && { video: true }) };
   }
 }
 
@@ -58,10 +71,17 @@ export function chatImages(items: Item[]) {
         if (image) images.push(image);
       });
     }
-    if (item.kind !== "assistant_message" || !payload?.text?.includes("![")) continue;
+    if (item.kind !== "assistant_message" || !payload?.text || !mediaMarkup.test(payload.text)) continue;
     const text = prepareChatMarkdown(providerMarkdown(payload.text).text);
     const tree = markdown.runSync(markdown.parse(text), text);
     visit(tree, "element", node => {
+      const { href } = node.properties;
+      if (node.tagName === "a" && typeof href === "string") {
+        const wrapsImage = node.children.length === 1 && node.children[0].type === "element" && node.children[0].tagName === "img";
+        const video = wrapsImage ? undefined : videoLink(item.id, node.position?.start.offset ?? 0, href);
+        if (video) images.push(video);
+        return;
+      }
       if (node.tagName !== "img" || typeof node.properties.src !== "string") return;
       const image = markdownImage(item.id, node.position?.start.offset ?? 0, node.properties.src, String(node.properties.alt || ""));
       if (image) images.push(image);

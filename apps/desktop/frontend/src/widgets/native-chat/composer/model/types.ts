@@ -63,6 +63,7 @@ export type NativeChatComposerProps = {
   onTogglePlanMode?: (next: boolean) => void;
   attachments: AttachmentChip[];
   onRemoveAttachment: (id: string) => void;
+  onAddNotes?: (files: File[], text: string) => Promise<void>;
   queued: QueuedPrompt[];
   queuePaused?: boolean;
   queuePauseReason?: string;

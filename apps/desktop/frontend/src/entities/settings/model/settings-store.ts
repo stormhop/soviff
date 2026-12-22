@@ -4,7 +4,8 @@ import { create } from "zustand";
 import { useWorkspaceStore } from "../../ui-layout/model/ui-layout-store";
 import { api } from "../../../shared/api/client";
 import type { ApprovalMode } from "../../harness/model/types";
-import type { DarkTheme, AppTheme, EditorTarget, FrameMode, ThemeMode } from "../../harness/model/ui-prefs";
+import { knownTheme } from "../../../shared/lib/app-themes";
+import type { DarkTheme, LightTheme, AppTheme, EditorTarget, FrameMode, ThemeMode } from "../../harness/model/ui-prefs";
 import type { Team } from "../../session/model/generated";
 
 export type AppSettings = {
@@ -91,6 +92,7 @@ export type AppSettings = {
   testCommands?: Record<string, string>;
   uiLanguage: import("../../../shared/i18n/language").LanguagePreference;
   themeMode: ThemeMode;
+  lightTheme: LightTheme;
   darkTheme: DarkTheme;
   frameMode: FrameMode;
   reviewLayout: "unified" | "split";
@@ -234,6 +236,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   testCommand: "",
   uiLanguage: "system",
   themeMode: "system",
+  lightTheme: "light",
   darkTheme: "dark",
   frameMode: "csd",
   reviewLayout: "unified",
@@ -279,11 +282,13 @@ export function resolveLightTheme(mode: ThemeMode, systemLight: boolean): boolea
 
 export function resolveAppTheme(
   mode: ThemeMode,
-  darkTheme: DarkTheme | string | undefined,
+  lightTheme: string | undefined,
+  darkTheme: string | undefined,
   systemLight: boolean,
 ): AppTheme {
-  if (resolveLightTheme(mode, systemLight)) return "light";
-  return darkTheme === "catppuccin-mocha" ? "catppuccin-mocha" : "dark";
+  return resolveLightTheme(mode, systemLight)
+    ? knownTheme("light", lightTheme)
+    : knownTheme("dark", darkTheme);
 }
 
 type SettingsState = {

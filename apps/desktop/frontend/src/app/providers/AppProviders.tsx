@@ -171,6 +171,7 @@ function SettingsSync() {
     if (loaded) setLanguagePreference(language);
   }, [language, loaded]);
   const themeMode = useSettingsStore((s) => s.settings.themeMode);
+  const lightTheme = useSettingsStore((s) => s.settings.lightTheme);
   const darkTheme = useSettingsStore((s) => s.settings.darkTheme);
   const systemLight = useSettingsStore((s) => s.systemLight);
   const settingsLoaded = useSettingsStore((s) => s.loaded);
@@ -192,14 +193,15 @@ function SettingsSync() {
 
   useLayoutEffect(() => {
     if (!settingsLoaded) return;
-    const appTheme = resolveAppTheme(themeMode, darkTheme, systemLight);
-    const light = appTheme === "light";
+    const appTheme = resolveAppTheme(themeMode, lightTheme, darkTheme, systemLight);
+    const light = resolveLightTheme(themeMode, systemLight);
     document.documentElement.classList.toggle("dark", !light);
     document.documentElement.classList.toggle("light", light);
     document.documentElement.dataset.theme = appTheme;
     localStorage.setItem("soviff.themeMode", themeMode);
+    localStorage.setItem("soviff.lightTheme", lightTheme || "light");
     localStorage.setItem("soviff.darkTheme", darkTheme || "dark");
-  }, [themeMode, darkTheme, systemLight, settingsLoaded]);
+  }, [themeMode, lightTheme, darkTheme, systemLight, settingsLoaded]);
 
   useEffect(() => {
     if (!settingsLoaded || !providers || providers.length === 0) return;

@@ -52,7 +52,6 @@ type ViewportState = {
   key?: string;
   offset: number;
   follow: boolean;
-  runway: number;
   query: string;
 };
 const retained = new Map<string, ViewportState>();
@@ -193,10 +192,7 @@ export function NativeChatTranscriptViewport({
     showingJump.current = value;
     showJump(value);
   }, []);
-  const runway = useRef(saved.current?.runway ?? 0);
-  const spacer = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const lastPrompt = useRef(-1);
   const lastTop = useRef(0);
   const scrollbarPointer = useRef(false);
   const touchY = useRef<number | undefined>(undefined);
@@ -246,11 +242,6 @@ export function NativeChatTranscriptViewport({
     ? rows.findIndex((r) => r.key === find.selected?.key)
     : -1;
   const occurrence = find.selected?.occurrence;
-  const prompts = useMemo(
-    () => rows.flatMap((row, i) => (row.kind === "user" ? [i] : [])),
-    [rows],
-  );
-  lastPrompt.current = prompts.at(-1) ?? -1;
   const getItemKey = useCallback((i: number) => rows[i].key, [rows]);
   const overscan = useMemo(
     () => rows.length <= 50 && rows.every(row => row.text.length <= 120) ? rows.length : 6,
@@ -330,20 +321,6 @@ export function NativeChatTranscriptViewport({
       const scrollEl = scroll.current;
       if (!scrollEl) return;
       if (align === "start") {
-        const row = listWrap.current?.querySelector<HTMLElement>(
-          `[data-index="${i}"]`,
-        );
-        if (row && spacer.current && i > lastPrompt.current) {
-          const needed =
-            row.getBoundingClientRect().top -
-            scrollEl.getBoundingClientRect().top;
-          const available =
-            scrollEl.scrollHeight - scrollEl.clientHeight - scrollEl.scrollTop;
-          if (needed > available) {
-            runway.current += Math.ceil(needed - available);
-            spacer.current.style.height = runway.current + "px";
-          }
-        }
         const margin = listWrap.current
           ? scrollOffsetOfElement(listWrap.current, scrollEl)
           : 0;
@@ -496,36 +473,9 @@ export function NativeChatTranscriptViewport({
   useLayoutEffect(() => {
     const el = scroll.current;
     if (!el || !stack.current || !content.current) return;
-    const setRunway = (height: number) => {
-      if (height === runway.current || !spacer.current) return;
-      runway.current = height;
-      spacer.current.style.height = height + "px";
-    };
-    const promptTop = () => {
-      const prompt = el.querySelector<HTMLElement>(
-        `[data-index="${lastPrompt.current}"]`,
-      );
-      if (prompt) return prompt.getBoundingClientRect().top;
-      const start = list.measurementsCache[lastPrompt.current]?.start;
-      if (start === undefined || !listWrap.current) return;
-      return listWrap.current.getBoundingClientRect().top + start;
-    };
     let pending = 0;
     const align = () => {
       if (!el.clientHeight) return;
-      const end = spacer.current?.getBoundingClientRect().top;
-      const top = lastPrompt.current < 0 ? undefined : promptTop();
-      if (end !== undefined && top !== undefined) {
-        const style = getComputedStyle(el.firstElementChild as HTMLElement);
-        const inset = parseFloat(style.paddingTop) || 0;
-        const bottom = parseFloat(style.paddingBottom) || 0;
-        setRunway(
-          Math.max(
-            0,
-            Math.floor(el.clientHeight - inset - bottom - (end - top)),
-          ),
-        );
-      } else if (lastPrompt.current < 0) setRunway(0);
       const atEnd = follow.current && !expanding.current
         ? followEnd(el)
         : distanceToEnd(el) <= NATIVE_CHAT_FOLLOW_REARM_PX;
@@ -580,7 +530,6 @@ export function NativeChatTranscriptViewport({
         key: row ? String(row.key) : undefined,
         offset: position - (row?.start || 0),
         follow: follow.current,
-        runway: runway.current,
         query: currentQuery.current,
       };
       retained.set(threadId, saved.current);
@@ -990,12 +939,6 @@ export function NativeChatTranscriptViewport({
               </div>
               {children}
             </div>
-            <div
-              ref={spacer}
-              aria-hidden="true"
-              data-native-chat-runway=""
-              style={{ height: runway.current }}
-            />
           </NativeChatTranscriptColumn>
         </div>
       </div>

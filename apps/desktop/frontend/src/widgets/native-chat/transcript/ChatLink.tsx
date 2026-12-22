@@ -25,34 +25,42 @@ export function fileTarget(raw: string, root: string) {
   return { path: normalizeFilePath(path), line: Number(match?.[1] || match?.[2]) || undefined };
 }
 
+export async function openChatFile(
+  thread: { id: string; workspaceId?: string; workspacePath?: string; worktree?: string; repo?: string } | null | undefined,
+  item: string | undefined,
+  href: string,
+) {
+  const ws = thread?.workspaceId;
+  if (!ws) throw new Error(msg("Chat workspace unavailable"));
+  const origin = { threadId: thread.id, id: item, text: href };
+  const target = await api<{path: string; directory: boolean; relative?: string}>("fs/link-target", {workspaceId: ws, ...origin});
+  if (target.directory) {
+    return api("system/open-file", { repo: thread.workspacePath || thread.worktree || thread.repo || "", path: href, text: "finder" });
+  }
+  const owner = Object.values(useWorkspacesStore.getState().byId)
+    .filter(w => !w.isArchived && !w.isSleeping && portablePath(target.path).startsWith(portablePath(w.path).replace(/\/$/, "") + "/"))
+    .sort((a,b) => b.path.length - a.path.length)[0];
+  const relative = target.relative || (owner && portablePath(target.path).slice(portablePath(owner.path).replace(/\/$/, "").length + 1));
+  const dest = relative || target.path;
+  const label = portablePath(dest).split("/").at(-1) || dest;
+  return openSidebarTab(target.relative ? ws : owner?.id || ws, "editor", dest, label, false, false, {
+    line: fileTarget(href, "").line, markdownPreview: /\.(md|markdown|mdx)$/i.test(dest),
+    linkedFile: relative ? undefined : origin,
+  });
+}
+
 function linkActions(href: string, file: boolean, source: HTMLElement) {
   const store = useThreadsStore.getState();
   const id = source.closest<HTMLElement>("[data-chat-thread]")?.dataset.chatThread;
   const thread = store.threadsById[id || store.activeThreadId];
-  const ws = thread?.workspaceId;
   const shortcut = formatKeys(["mod"]);
   const alternate = formatKeys(["shift", "mod"]);
   if (file) {
     const root = thread?.workspacePath || thread?.worktree || thread?.repo || useWorkspaceStore.getState().activeRepo || "";
-    const { path, line } = fileTarget(href, root);
+    const { path } = fileTarget(href, root);
     const item = source.closest<HTMLElement>("[data-chat-link-item]")?.dataset.chatLinkItem
       || source.closest<HTMLElement>("[data-native-chat-message-id]")?.dataset.nativeChatMessageId;
-    async function openFile() {
-      if (!ws) throw new Error(msg("Chat workspace unavailable"));
-      const origin = { threadId: thread.id, id: item, text: href };
-      const target = await api<{path: string; directory: boolean; relative?: string}>("fs/link-target", {workspaceId: ws, ...origin});
-      if (target.directory) return open("finder");
-      const owner = Object.values(useWorkspacesStore.getState().byId)
-        .filter(w => !w.isArchived && !w.isSleeping && portablePath(target.path).startsWith(portablePath(w.path).replace(/\/$/, "") + "/"))
-        .sort((a,b) => b.path.length - a.path.length)[0];
-      const relative = target.relative || (owner && portablePath(target.path).slice(portablePath(owner.path).replace(/\/$/, "").length + 1));
-      const dest = relative || target.path;
-      const label = portablePath(dest).split("/").at(-1) || dest;
-      return openSidebarTab(target.relative ? ws : owner?.id || ws, "editor", dest, label, false, false, {
-        line, markdownPreview: /\.(md|markdown|mdx)$/i.test(dest),
-        linkedFile: relative ? undefined : origin,
-      });
-    }
+    const openFile = () => openChatFile(thread, item, href);
     const open = (text: string) => api("system/open-file", { repo: root, path: href, text });
     const reveal: Action = {
       label: osPlatform === "mac" ? msg("Reveal in Finder") : msg("Reveal in file manager"),
@@ -92,7 +100,7 @@ export function ChatLink({ href, file = false, children, preview, itemId }: {
   }
   const props = { onClick: activate, onAuxClick: (event: MouseEvent<HTMLElement>) => { if (event.button === 1) activate(event); }, onContextMenu: activate, "aria-haspopup": "menu" as const, "aria-expanded": !!menu };
   return <>
-    {preview ? <button type="button" {...props} aria-haspopup="dialog" className={preview.className} aria-label={preview.label} data-chat-image>{children}</button>
+    {preview ? <button type="button" {...props} aria-haspopup="dialog" className={preview.className} aria-label={preview.label} data-chat-image data-chat-link-item={itemId || undefined}>{children}</button>
       : file ? <button type="button" className="md-link" data-chat-link-item={itemId || undefined} {...props}>{children}</button>
       : <a href={href} target="_blank" rel="noopener noreferrer" {...props}>{children}</a>}
     {menu && <LinkActionsMenu menu={menu} file={file} close={() => setMenu(null)} />}

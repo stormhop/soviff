@@ -40,8 +40,8 @@ WITH rows(id,thread,n,status,start,finish) AS (VALUES
  ('cyc-plan-1','cyc-plan',1,'running','-25 seconds',''),
  ('cyc-agents-1','cyc-agents',1,'running','-3 minutes',''),
  ('cyc-quota-1','cyc-quota',1,'failed','-40 minutes','-39 minutes'))
-INSERT INTO turns(id,thread_id,turn_index,status,started_at,ended_at)
-SELECT id,thread,n,status,strftime('%Y-%m-%dT%H:%M:%SZ','now',start),
+INSERT INTO turns(id,thread_id,turn_index,status,started_at,working_at,ended_at)
+SELECT id,thread,n,status,strftime('%Y-%m-%dT%H:%M:%SZ','now',start),strftime('%Y-%m-%dT%H:%M:%SZ','now',start),
  CASE WHEN finish='' THEN '' WHEN id='cyc-done-2' THEN strftime('%Y-%m-%dT%H:%M:%SZ','now','-5 minutes','+7 seconds') WHEN id='cyc-mail-2' THEN strftime('%Y-%m-%dT%H:%M:%SZ','now','-20 minutes','+18 seconds') WHEN id='cyc-mail-3' THEN strftime('%Y-%m-%dT%H:%M:%SZ','now','-3 minutes','+12 seconds') ELSE strftime('%Y-%m-%dT%H:%M:%SZ','now',finish) END
 FROM rows;
 

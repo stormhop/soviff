@@ -8,10 +8,8 @@ import {
   Activity,
   RotateCcw,
 } from "lucide-react";
-import {
-  useSettingsStore,
-  resolveLightTheme,
-} from "../../../entities/settings/model/settings-store";
+import { useSettingsStore } from "../../../entities/settings/model/settings-store";
+import { appThemes } from "../../../shared/lib/app-themes";
 import { msg } from "../../../shared/i18n/use-translate";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
 import { Button } from "../../../shared/ui/button";
@@ -20,89 +18,70 @@ import { headerQuotas } from "../../../widgets/status-bar/usage-format";
 import { UsageStrip } from "../../../widgets/status-bar/UsageFooter";
 import { editorTypography } from "../../../widgets/editor/typography";
 import { SettingRow } from "./SettingRow";
+import { SettingsSegmentedControl } from "./SettingsSegmentedControl";
+
+const themeModes = [["system", "System"], ["light", "Light"], ["dark", "Dark"]] as const;
+const themeGroups = [["light", "Light theme"], ["dark", "Dark theme"]] as const;
 
 export function ThemeChoices() {
-  const { settings: s, updateSettings, systemLight } = useSettingsStore();
-  const light = resolveLightTheme(s.themeMode, systemLight);
-  const themes = [
-    ["light", "Light"],
-    ["dark", "Dark"],
-    ["catppuccin-mocha", "Catppuccin Mocha"],
-  ] as const;
+  const { settings: s, updateSettings } = useSettingsStore();
+  const changed = s.themeMode !== "system" || s.lightTheme !== "light" || s.darkTheme !== "dark";
+  function choose(theme: (typeof appThemes)[number]) {
+    const slot = theme.scheme === "light" ? { lightTheme: theme.id } : { darkTheme: theme.id };
+    void updateSettings(s.themeMode === "system" ? slot : { ...slot, themeMode: theme.scheme });
+  }
   return (
     <section id="theme" className="settings-group">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="!m-0">{msg("Theme")}</h2>
-        {(s.themeMode !== "system" || s.darkTheme !== "dark") && (
+        {changed && (
           <Button
             size="icon-xs"
             variant="ghost"
             aria-label={msg("Reset {{name}}", { name: msg("Theme") })}
             onClick={() =>
-              void updateSettings({ themeMode: "system", darkTheme: "dark" })
+              void updateSettings({ themeMode: "system", lightTheme: "light", darkTheme: "dark" })
             }
           >
             <RotateCcw />
           </Button>
         )}
       </div>
-      <div className="theme-choices" id="dark-theme">
-        {themes.map(([id, name]) => {
-          const selected = (light ? "light" : s.darkTheme) === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={selected}
-              onClick={() =>
-                void updateSettings(
-                  id === "light"
-                    ? { themeMode: "light" }
-                    : { themeMode: "dark", darkTheme: id },
-                )
-              }
-            >
-              <span
-                className="theme-thumbnail"
-                data-scheme={id}
-                aria-hidden="true"
-              >
-                <span>
-                  <span>
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                  <span>
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                </span>
-              </span>
-              <span className="mt-2 flex items-center justify-between gap-1 text-left text-xs">
-                {msg(name)}
-                {selected && (
-                  <CheckCircle2 className="size-4 shrink-0 text-primary" />
-                )}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <SettingRow
-        name="Follow system appearance"
-        value={s.themeMode === "system"}
-        onSave={(v) =>
-          updateSettings({
-            themeMode: v === "true" ? "system" : light ? "light" : "dark",
-          })
-        }
+      <SettingsSegmentedControl
+        ariaLabel={msg("Color mode")}
+        value={s.themeMode}
+        onChange={(themeMode) => void updateSettings({ themeMode })}
+        options={themeModes.map(([value, name]) => ({ value, label: msg(name) }))}
       />
+      {s.themeMode === "system" && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {msg("Soviff follows the system and switches between the two themes you pick below.")}
+        </p>
+      )}
+      {themeGroups.map(([scheme, title]) => (
+        <div key={scheme} id={scheme + "-theme"} role="group" aria-label={msg(title)}>
+          <h3 className="mt-4 mb-2 text-xs font-medium text-muted-foreground">{msg(title)}</h3>
+          <div className="theme-choices">
+            {appThemes.filter((theme) => theme.scheme === scheme).map((theme) => {
+              const selected = (scheme === "light" ? s.lightTheme : s.darkTheme) === theme.id;
+              return (
+                <button key={theme.id} type="button" aria-pressed={selected} onClick={() => choose(theme)}>
+                  <span className="theme-thumbnail" data-scheme={theme.id} aria-hidden="true">
+                    <span>
+                      <span><i /><i /><i /><i /></span>
+                      <span><i /><i /><i /><i /><i /><i /></span>
+                    </span>
+                  </span>
+                  <span className="mt-2 flex h-4 items-center justify-between gap-1 text-left text-xs">
+                    <span className="truncate">{msg(theme.name)}</span>
+                    {selected && <CheckCircle2 className="size-4 shrink-0 text-primary" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </section>
   );
 }
