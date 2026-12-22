@@ -12,6 +12,7 @@ export type BackgroundWork = {
   needsYou: boolean;
   background: boolean;
   startedAt?: string;
+  quietSince?: string;
 };
 
 function validStart(value?: string): string | undefined {
@@ -34,6 +35,7 @@ export function backgroundWorkFromItem(item: Item | undefined): BackgroundWork |
       needsYou: !!p.needsYou,
       background: !!p.background,
       startedAt: validStart(p.startedAt),
+      quietSince: p.needsYou ? undefined : validStart(p.lastActivityAt),
     };
   }
   if (item.kind === "command") {

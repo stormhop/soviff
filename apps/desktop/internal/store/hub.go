@@ -67,6 +67,12 @@ func (h *Hub) Publish(events ...model.Event) {
 	}
 }
 
+func (h *Hub) Closed() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.closed
+}
+
 func (h *Hub) Close() {
 	h.mu.Lock()
 	if h.closed {

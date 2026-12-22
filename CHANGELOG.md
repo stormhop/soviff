@@ -4,6 +4,8 @@
 
 ### Added
 
+- A single Codex subagent can be stopped from its panel or the list above the message field.
+- Subagents that have been silent for five minutes show how long there has been no activity.
 - Undo turn on the changed files card restores files, removes the turn from the chat and puts your message back in the message field. It works with Codex and Claude Code and can be turned off in Settings → Chat.
 - First-run setup installs Codex, Claude Code or Antigravity with one button and shows the download progress.
 - If the interface fails, Soviff shows a recovery screen with Reload, Open Home, Copy error and Report a problem.
@@ -325,6 +327,11 @@
 
 ### Fixed
 
+- Codex subagents no longer stay in progress forever after the main agent finishes first or Codex exits. Cards that were already stuck close the next time Soviff starts.
+- Chats with many subagents no longer inflate the local database. Soviff stores only the latest progress update of each subagent.
+- Steps of subagents started by other Codex subagents appear in the parent subagent's card instead of piling up in memory.
+- Stopping a turn with many running subagents no longer drops the connection and reloads the window's data.
+- The agent list refreshes at most once a second while tools run, which lowers CPU use with many parallel chats.
 - Agent task complete notifications also cover failed agent turns and failed workspace setup.
 - Modified settings lists the default agent, source control group order and review settings, and each can be reset.
 - Settings search scrolls to App updates and Update mode when the interface is in Russian.

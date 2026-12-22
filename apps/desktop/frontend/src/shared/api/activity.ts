@@ -73,6 +73,14 @@ export function openTarget(workspaceId: string, tabId?: string) {
 const pending = new Set<string>();
 let frame = 0;
 let dockTimer = 0;
+let dashboardTimer = 0;
+function scheduleDashboardRefresh() {
+  if (dashboardTimer) return;
+  dashboardTimer = window.setTimeout(() => {
+    dashboardTimer = 0;
+    void queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+  }, 1000);
+}
 function scheduleDockRefresh() {
   if (dockTimer) return;
   dockTimer = window.setTimeout(() => {
@@ -93,11 +101,12 @@ export function refreshActivity(type?: string) {
     pending.add("activity");
   if (
     !type ||
-    /^(thread\.|turn\.|approval\.|workspace\.removed|item\.started|item\.completed)/.test(
+    /^(thread\.|turn\.|approval\.|workspace\.removed)/.test(
       type,
     )
   )
     pending.add("dashboard");
+  else if (type === "item.started" || type === "item.completed") scheduleDashboardRefresh();
   if (!pending.size || frame) return;
   frame = requestAnimationFrame(() => {
     for (const key of pending)

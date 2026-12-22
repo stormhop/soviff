@@ -25,6 +25,7 @@ import { stopBackgroundTask } from "../../../shared/api/orchestration";
 import { useSubagentPanelStore } from "../model/subagent-panel-store";
 import { MarkdownContent } from "./MarkdownContent";
 import { formatDurationMs } from "./lib/activity-summary";
+import { SubagentQuiet } from "./SubagentQuiet";
 import {
   formatSubagentTokens,
   subagentStateLabel,
@@ -156,6 +157,7 @@ export function NativeChatSubagentPanel({ threadId, itemId }: { threadId: string
           >
             {subagentStateLabel(view.state)}
           </span>
+          <SubagentQuiet since={view.quietSince} />
         </nav>
         <div className="flex shrink-0 items-center gap-1.5 text-2xs tabular-nums text-chat-foreground-faint">
           {view.agentType && <span className="hidden sm:inline">{view.agentType}</span>}

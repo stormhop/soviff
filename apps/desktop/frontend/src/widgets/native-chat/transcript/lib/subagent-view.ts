@@ -17,6 +17,7 @@ export type SubagentView = {
   tokenCount?: number;
   toolUses?: number;
   background: boolean;
+  quietSince?: string;
   taskId?: string;
   endedAs?: string;
 };
@@ -63,6 +64,7 @@ export function subagentView(item: Item): SubagentView {
     tokenCount: raw.tokenCount,
     toolUses: raw.toolUses,
     background: !!raw.background,
+    quietSince: state === "working" ? raw.lastActivityAt : undefined,
     taskId: raw.taskId,
     endedAs: item.endedAs,
   };

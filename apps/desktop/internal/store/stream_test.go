@@ -172,3 +172,86 @@ func TestLongAssistantStreamMatchesSavedMessage(t *testing.T) {
 		}
 	}
 }
+
+func TestItemUpdatesKeepOnlyTheLatestEvent(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "soviff.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, _, err := s.CreateThread(model.Thread{ID: "chat", Repo: "/repo", Provider: "fake"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.StartTurn(model.Turn{ID: "turn", ThreadID: "chat"}, model.Item{ID: "prompt", TurnID: "turn", Kind: model.ItemUserMessage}, "fake", "", model.TurnSettings{}); err != nil {
+		t.Fatal(err)
+	}
+	since, err := s.LatestSeq()
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := func(id, label string) model.Item {
+		payload, _ := json.Marshal(model.SubagentPayload{Label: label})
+		return model.Item{ID: id, TurnID: "turn", Kind: model.ItemSubagent, Payload: payload}
+	}
+	for _, id := range []string{"one", "two"} {
+		if _, err := s.StartItem("chat", card(id, "start")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, label := range []string{"first", "second", "third"} {
+		for _, id := range []string{"one", "two"} {
+			if _, err := s.UpdateItem("chat", card(id, label)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	updates := func() map[string]string {
+		events, err := s.Replay(since, "chat", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := map[string]string{}
+		for _, ev := range events {
+			if ev.Type != model.EventItemUpdated {
+				continue
+			}
+			if found[ev.ItemID] != "" {
+				t.Fatalf("%s has more than one stored update", ev.ItemID)
+			}
+			found[ev.ItemID] = string(ev.Data)
+		}
+		return found
+	}
+	if got := updates(); len(got) != 2 || !strings.Contains(got["one"], "third") || !strings.Contains(got["two"], "third") {
+		t.Fatalf("updates: %v", got)
+	}
+	if _, err := s.CompleteItem("chat", card("one", "done")); err != nil {
+		t.Fatal(err)
+	}
+	if got := updates(); len(got) != 1 || got["two"] == "" {
+		t.Fatalf("updates after completion: %v", got)
+	}
+}
+
+func TestRestartClosesItemsStuckInFinishedChats(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "soviff.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, _, err := s.CreateThread(model.Thread{ID: "chat", Repo: "/repo", Provider: "fake", Status: model.ThreadCompleted}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO turns(id,thread_id,turn_index,status,started_at) VALUES('turn','chat',1,'completed','2026-01-01T00:00:00Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.StartItem("chat", model.Item{ID: "card", TurnID: "turn", Kind: model.ItemSubagent, Payload: json.RawMessage(`{"status":"working"}`)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RecoverRunningThreads(); err != nil {
+		t.Fatal(err)
+	}
+	if it, err := s.GetItem("chat", "card"); err != nil || it.Status != model.ItemFailed {
+		t.Fatalf("item: %+v %v", it, err)
+	}
+}

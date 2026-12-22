@@ -4,6 +4,7 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import { useSubagentPanelStore } from "../model/subagent-panel-store";
 import { formatDurationMs } from "./lib/activity-summary";
+import { SubagentQuiet } from "./SubagentQuiet";
 import { formatSubagentTokens, subagentStepText, subagentView } from "./lib/subagent-view";
 
 export const NativeChatSubagentRow = memo(function NativeChatSubagentRow({
@@ -54,6 +55,7 @@ export const NativeChatSubagentRow = memo(function NativeChatSubagentRow({
           {msg("Background")}
         </span>
       )}
+      <SubagentQuiet since={view.quietSince} />
       {latest && <span className="min-w-0 truncate text-chat-foreground-faint">{latest}</span>}
       {view.state === "stopped" && <span className="shrink-0 text-chat-foreground-faint">{msg("Stopped")}</span>}
       {dur && <span className="shrink-0 tabular-nums text-chat-foreground-faint">{dur}</span>}

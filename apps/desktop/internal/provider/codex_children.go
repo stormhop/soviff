@@ -8,8 +8,13 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
+const maxOrphanBytes = 4 * 1024 * 1024
+
 type codexChild struct {
 	threadID string
+	turnID   string
+	closed   bool
+	endedAs  string
 	item     model.Item
 	payload  model.SubagentPayload
 	steps    map[string]int
@@ -36,6 +41,116 @@ func (s *codexAppSession) childFor(threadID string) *codexChild {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.children[threadID]
+}
+
+func (s *codexAppSession) childOwner(threadID string) (*codexChild, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if child := s.children[threadID]; child != nil {
+		return child, false
+	}
+	child := s.nested[threadID]
+	return child, child != nil
+}
+
+func (s *codexAppSession) takeOrphans(threadID string) []rpcEnvelope {
+	queued := s.orphans[threadID]
+	for _, env := range queued {
+		s.orphanBytes -= len(env.Params)
+	}
+	delete(s.orphans, threadID)
+	return queued
+}
+
+func (c *codexChild) putStep(step model.SubagentStep) {
+	if idx, exists := c.steps[step.ID]; exists {
+		if step.StartedAt == "" || strings.HasPrefix(step.StartedAt, "0001") {
+			step.StartedAt = c.payload.Steps[idx].StartedAt
+		}
+		if step.Title == "" {
+			step.Title = c.payload.Steps[idx].Title
+		}
+		c.payload.Steps[idx] = step
+		return
+	}
+	c.payload.Steps = append(c.payload.Steps, step)
+	if over := len(c.payload.Steps) - maxSubagentSteps; over > 0 {
+		c.payload.Steps = append([]model.SubagentStep(nil), c.payload.Steps[over:]...)
+		c.payload.StepsDropped += over
+	}
+	c.steps = make(map[string]int, len(c.payload.Steps))
+	for i, st := range c.payload.Steps {
+		c.steps[st.ID] = i
+	}
+}
+
+func (s *codexAppSession) handleNestedAgent(child *codexChild, raw json.RawMessage) {
+	var call struct {
+		Type              string                                      `json:"type"`
+		Kind              string                                      `json:"kind"`
+		AgentThreadID     string                                      `json:"agentThreadId"`
+		AgentPath         string                                      `json:"agentPath"`
+		Tool              string                                      `json:"tool"`
+		Prompt            string                                      `json:"prompt"`
+		ReceiverThreadIDs []string                                    `json:"receiverThreadIds"`
+		AgentsStates      map[string]struct{ Status, Message string } `json:"agentsStates"`
+	}
+	if json.Unmarshal(raw, &call) != nil {
+		return
+	}
+	title := ""
+	var opened []string
+	states := map[string]string{}
+	if call.Type == "subAgentActivity" {
+		title = codexAgentName(call.AgentPath)
+		if call.Kind == "started" {
+			opened = []string{call.AgentThreadID}
+		} else if call.Kind == "completed" || call.Kind == "interrupted" {
+			states[call.AgentThreadID] = call.Kind
+		}
+	} else {
+		if call.Tool == "spawnAgent" {
+			title = strings.TrimSpace(firstLine(call.Prompt))
+			opened = call.ReceiverThreadIDs
+		}
+		for id, state := range call.AgentsStates {
+			states[id] = state.Status
+		}
+	}
+	title = clipStep(title)
+	if title == "" {
+		title = "Subagent"
+	}
+	var replay []rpcEnvelope
+	changed := false
+	s.mu.Lock()
+	for _, id := range opened {
+		if id == "" || id == s.remoteThreadID || s.children[id] != nil || s.nested[id] != nil {
+			continue
+		}
+		if s.nested == nil {
+			s.nested = map[string]*codexChild{}
+		}
+		s.nested[id] = child
+		replay = append(replay, s.takeOrphans(id)...)
+		if child.payload.Status == "working" {
+			child.putStep(model.SubagentStep{ID: "agent:" + id, Kind: "subagent", Title: title, Status: "running", StartedAt: time.Now().UTC().Format(time.RFC3339)})
+			changed = true
+		}
+	}
+	for id, state := range states {
+		mapped, terminal := codexAgentStatus(state)
+		if terminal && s.nested[id] == child && child.finishNested(id, mapped) {
+			changed = true
+		}
+	}
+	s.mu.Unlock()
+	if changed {
+		s.markChild(child)
+	}
+	for _, env := range replay {
+		s.handleChildNotification(codexParamsThread(env.Params), env)
+	}
 }
 
 func codexAgentStatus(status string) (string, bool) {
@@ -67,23 +182,13 @@ func (s *codexAppSession) collabItem(turnID, localID string, itemStatus model.It
 			s.applyChildState(id, st.Status, st.Message)
 		}
 		s.mu.Lock()
-		payload := child.payload
-		s.mu.Unlock()
+		defer s.mu.Unlock()
 		if itemStatus == model.ItemFailed && len(call.ReceiverThreadIDs) == 0 {
-			payload.Status = "failed"
-			payload.Result = "Agent spawn failed"
-			data, _ := json.Marshal(payload)
-			return model.Item{ID: localID, TurnID: turnID, Kind: model.ItemSubagent, Status: model.ItemFailed, Payload: data}, true
+			child.payload.Result = "Agent spawn failed"
+			child.finish("failed")
+			delete(s.children, "pending:"+localID)
 		}
-		status := model.ItemInProgress
-		switch payload.Status {
-		case "completed":
-			status = model.ItemCompleted
-		case "failed", "stopped":
-			status = model.ItemFailed
-		}
-		data, _ := json.Marshal(payload)
-		return model.Item{ID: localID, TurnID: turnID, Kind: model.ItemSubagent, Status: status, Payload: data}, true
+		return child.snapshot(), true
 	}
 	for id, st := range call.AgentsStates {
 		s.applyChildState(id, st.Status, st.Message)
@@ -116,6 +221,7 @@ func (s *codexAppSession) subAgentActivityItem(turnID, localID string, raw json.
 		child, replay := s.ensureChild(turnID, localID, "", []string{act.AgentThreadID})
 		s.mu.Lock()
 		child.payload.Tool = "subAgentActivity"
+		child.payload.TaskID = act.AgentThreadID
 		if name := codexAgentName(act.AgentPath); name != "" {
 			child.payload.Name = clipStep(name)
 		}
@@ -124,18 +230,17 @@ func (s *codexAppSession) subAgentActivityItem(turnID, localID string, raw json.
 			s.handleChildNotification(codexParamsThread(env.Params), env)
 		}
 		s.mu.Lock()
-		payload := child.payload
-		item := child.item
+		item := child.snapshot()
 		s.mu.Unlock()
-		item.Payload, _ = json.Marshal(payload)
-		item.Status = model.ItemInProgress
 		return item, true
 	case "completed":
 		s.applyChildState(act.AgentThreadID, "completed", "")
 	case "interrupted":
 		s.applyChildState(act.AgentThreadID, "interrupted", "")
 	case "interacted":
-		s.applyChildState(act.AgentThreadID, "running", "")
+		if child := s.childFor(act.AgentThreadID); child != nil {
+			s.reopenChild(child)
+		}
 	}
 	return model.Item{}, false
 }
@@ -175,6 +280,7 @@ func (s *codexAppSession) ensureChild(turnID, localID, prompt string, threads []
 	for _, id := range threads {
 		if id != "" {
 			child.threadID = id
+			child.payload.TaskID = id
 			s.children[id] = child
 		}
 	}
@@ -185,8 +291,7 @@ func (s *codexAppSession) ensureChild(turnID, localID, prompt string, threads []
 	}
 	var replay []rpcEnvelope
 	for _, id := range threads {
-		replay = append(replay, s.orphans[id]...)
-		delete(s.orphans, id)
+		replay = append(replay, s.takeOrphans(id)...)
 	}
 	return child, replay
 }
@@ -203,22 +308,42 @@ func (s *codexAppSession) applyChildState(threadID, status, message string) {
 	}
 	mapped, terminal := codexAgentStatus(status)
 	s.mu.Lock()
-	child.payload.Status = mapped
-	if message != "" {
+	changed := message != "" && child.payload.Result != TruncateText(message)
+	if changed {
 		child.payload.Result = TruncateText(message)
-	}
-	if terminal {
-		child.payload.CompletedAt = time.Now().UTC().Format(time.RFC3339)
-		if started, err := time.Parse(time.RFC3339, child.payload.StartedAt); err == nil {
-			child.payload.DurationMS = time.Since(started).Milliseconds()
-		}
 	}
 	s.mu.Unlock()
 	if terminal {
-		s.emitChild(child, true)
+		endedAs := ""
+		if mapped == "stopped" {
+			endedAs = "interrupted"
+		}
+		s.finishChild(child, mapped, endedAs)
+	}
+	if changed || !terminal {
+		s.markChild(child)
+	}
+}
+
+func (s *codexAppSession) noteChildActivity(child *codexChild, nested bool, env rpcEnvelope) {
+	var p struct {
+		TurnID string `json:"turnId"`
+	}
+	_ = json.Unmarshal(env.Params, &p)
+	s.mu.Lock()
+	if child.closed {
+		s.mu.Unlock()
 		return
 	}
-	s.markChild(child)
+	if !nested && p.TurnID != "" {
+		child.turnID = p.TurnID
+	}
+	child.payload.LastActivityAt = time.Now().UTC().Format(time.RFC3339)
+	stale := time.Since(child.lastEmit) > childActivityInterval
+	s.mu.Unlock()
+	if stale {
+		s.markChild(child)
+	}
 }
 
 func codexStepFromItem(it model.Item) (model.SubagentStep, bool) {
@@ -282,19 +407,23 @@ func codexStepFromItem(it model.Item) (model.SubagentStep, bool) {
 }
 
 func (s *codexAppSession) handleChildNotification(threadID string, env rpcEnvelope) {
-	child := s.childFor(threadID)
+	child, nested := s.childOwner(threadID)
 	if child == nil {
 		s.mu.Lock()
 		if s.orphans == nil {
 			s.orphans = map[string][]rpcEnvelope{}
 		}
-		if len(s.orphans[threadID]) < 500 {
+		if len(s.orphans[threadID]) < 500 && s.orphanBytes+len(env.Params) <= maxOrphanBytes {
+			s.orphanBytes += len(env.Params)
 			s.orphans[threadID] = append(s.orphans[threadID], env)
 		}
 		s.mu.Unlock()
 		return
 	}
+	s.noteChildActivity(child, nested, env)
 	switch env.Method {
+	case "turn/started", "turn/completed":
+		s.childTurn(child, threadID, nested, env)
 	case "item/started", "item/completed":
 		var p struct {
 			Item json.RawMessage `json:"item"`
@@ -310,10 +439,17 @@ func (s *codexAppSession) handleChildNotification(threadID string, env rpcEnvelo
 			ID   string `json:"id"`
 			Type string `json:"type"`
 		}
-		if json.Unmarshal(p.Item, &base) != nil || base.Type == "reasoning" || base.Type == "collabAgentToolCall" || base.Type == "subAgentActivity" {
+		if json.Unmarshal(p.Item, &base) != nil || base.Type == "reasoning" {
+			return
+		}
+		if base.Type == "collabAgentToolCall" || base.Type == "subAgentActivity" {
+			s.handleNestedAgent(child, p.Item)
 			return
 		}
 		if base.Type == "userMessage" {
+			if nested {
+				return
+			}
 			s.childPrompt(child, p.Item)
 			return
 		}
@@ -326,26 +462,18 @@ func (s *codexAppSession) handleChildNotification(threadID string, env rpcEnvelo
 			return
 		}
 		step.ID = base.ID
-		s.mu.Lock()
-		if idx, exists := child.steps[step.ID]; exists {
-			if step.StartedAt == "" || strings.HasPrefix(step.StartedAt, "0001") {
-				step.StartedAt = child.payload.Steps[idx].StartedAt
-			}
-			child.payload.Steps[idx] = step
-		} else {
-			child.payload.Steps = append(child.payload.Steps, step)
-			if over := len(child.payload.Steps) - maxSubagentSteps; over > 0 {
-				child.payload.Steps = append([]model.SubagentStep(nil), child.payload.Steps[over:]...)
-				child.payload.StepsDropped += over
-			}
-			child.steps = make(map[string]int, len(child.payload.Steps))
-			for i, st := range child.payload.Steps {
-				child.steps[st.ID] = i
-			}
+		if nested {
+			step.ID = threadID + ":" + base.ID
 		}
+		s.mu.Lock()
+		if nested && child.payload.Status != "working" {
+			s.mu.Unlock()
+			return
+		}
+		child.putStep(step)
 		if step.Kind != "message" {
 			child.payload.Label = step.Kind
-		} else if status == model.ItemCompleted {
+		} else if status == model.ItemCompleted && !nested {
 			var msg model.MessagePayload
 			if json.Unmarshal(it.Payload, &msg) == nil && strings.TrimSpace(msg.Text) != "" {
 				child.payload.Result = TruncateText(msg.Text)
@@ -354,6 +482,9 @@ func (s *codexAppSession) handleChildNotification(threadID string, env rpcEnvelo
 		s.mu.Unlock()
 		s.markChild(child)
 	case "thread/tokenUsage/updated":
+		if nested {
+			return
+		}
 		var p struct {
 			TokenUsage struct {
 				Total struct {
@@ -416,49 +547,35 @@ func (s *codexAppSession) markChild(child *codexChild) {
 	if wait < 0 {
 		wait = 0
 	}
-	child.timer = time.AfterFunc(wait, func() { s.emitChild(child, false) })
+	child.timer = time.AfterFunc(wait, func() { s.emitChild(child) })
 	s.mu.Unlock()
 }
 
-func (s *codexAppSession) emitChild(child *codexChild, final bool) {
+func (s *codexAppSession) emitChild(child *codexChild) {
+	s.emitMu.Lock()
+	defer s.emitMu.Unlock()
 	s.mu.Lock()
 	if child.timer != nil {
 		child.timer.Stop()
 		child.timer = nil
 	}
-	if !child.dirty && !final {
+	if !child.dirty {
 		s.mu.Unlock()
 		return
 	}
 	child.dirty = false
 	child.lastEmit = time.Now()
-	payload := child.payload
-	if final {
-		for i := range payload.Steps {
-			if payload.Steps[i].Status == "running" {
-				payload.Steps[i].Status = "completed"
-			}
-		}
-		child.payload = payload
-	}
-	data, _ := json.Marshal(payload)
-	it := child.item
-	it.Payload = data
-	it.Status = model.ItemInProgress
+	it := child.snapshot()
+	closed := child.closed
 	s.mu.Unlock()
 	if s.sink == nil {
 		return
 	}
-	if !final {
-		EmitItemUpdated(s.sink, it)
+	if closed {
+		s.sink.ItemCompleted(it)
 		return
 	}
-	it.CompletedAt = time.Now().UTC()
-	it.Status = model.ItemCompleted
-	if payload.Status == "failed" || payload.Status == "stopped" {
-		it.Status = model.ItemFailed
-	}
-	s.sink.ItemCompleted(it)
+	EmitItemUpdated(s.sink, it)
 }
 
 func (s *codexAppSession) requestApproval(params json.RawMessage, a model.Approval) {
@@ -466,7 +583,7 @@ func (s *codexAppSession) requestApproval(params json.RawMessage, a model.Approv
 		return
 	}
 	if thread := codexParamsThread(params); s.isChildThread(thread) {
-		if child := s.childFor(thread); child != nil {
+		if child, _ := s.childOwner(thread); child != nil {
 			s.mu.Lock()
 			a.Agent = child.payload.Name
 			a.AgentItemID = child.item.ID

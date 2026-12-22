@@ -506,6 +506,7 @@ func (s *claudeSession) markAgent(agent *claudeAgent) {
 	if agent.closed {
 		return
 	}
+	agent.payload.LastActivityAt = time.Now().UTC().Format(time.RFC3339)
 	agent.payload.DurationMS = max(agent.payload.DurationMS, time.Since(agent.startedAt).Milliseconds())
 	agent.dirty = true
 	if s.agentTimer == nil {

@@ -430,27 +430,28 @@ type PlanPayload struct {
 }
 
 type SubagentPayload struct {
-	ID           string         `json:"id,omitempty"`
-	Tool         string         `json:"tool,omitempty"`
-	Name         string         `json:"name,omitempty"`
-	Label        string         `json:"label,omitempty"`
-	GroupID      string         `json:"groupId,omitempty"`
-	ParentID     string         `json:"parentId,omitempty"`
-	Prompt       string         `json:"prompt,omitempty"`
-	Result       string         `json:"result,omitempty"`
-	Status       string         `json:"status,omitempty"`
-	StartedAt    string         `json:"startedAt,omitempty"`
-	CompletedAt  string         `json:"completedAt,omitempty"`
-	DurationMS   int64          `json:"durationMs,omitempty"`
-	TokenCount   int            `json:"tokenCount,omitempty"`
-	ToolUses     int            `json:"toolUses,omitempty"`
-	AgentType    string         `json:"agentType,omitempty"`
-	TaskID       string         `json:"taskId,omitempty"`
-	Background   bool           `json:"background,omitempty"`
-	NeedsYou     bool           `json:"needsYou,omitempty"`
-	Steps        []SubagentStep `json:"steps,omitempty"`
-	StepsDropped int            `json:"stepsDropped,omitempty"`
-	AgentsStates map[string]any `json:"agentsStates,omitempty"`
+	ID             string         `json:"id,omitempty"`
+	Tool           string         `json:"tool,omitempty"`
+	Name           string         `json:"name,omitempty"`
+	Label          string         `json:"label,omitempty"`
+	GroupID        string         `json:"groupId,omitempty"`
+	ParentID       string         `json:"parentId,omitempty"`
+	Prompt         string         `json:"prompt,omitempty"`
+	Result         string         `json:"result,omitempty"`
+	Status         string         `json:"status,omitempty"`
+	StartedAt      string         `json:"startedAt,omitempty"`
+	CompletedAt    string         `json:"completedAt,omitempty"`
+	LastActivityAt string         `json:"lastActivityAt,omitempty"`
+	DurationMS     int64          `json:"durationMs,omitempty"`
+	TokenCount     int            `json:"tokenCount,omitempty"`
+	ToolUses       int            `json:"toolUses,omitempty"`
+	AgentType      string         `json:"agentType,omitempty"`
+	TaskID         string         `json:"taskId,omitempty"`
+	Background     bool           `json:"background,omitempty"`
+	NeedsYou       bool           `json:"needsYou,omitempty"`
+	Steps          []SubagentStep `json:"steps,omitempty"`
+	StepsDropped   int            `json:"stepsDropped,omitempty"`
+	AgentsStates   map[string]any `json:"agentsStates,omitempty"`
 }
 
 type SubagentStep struct {
