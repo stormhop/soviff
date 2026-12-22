@@ -1,0 +1,101 @@
+# Development
+
+## Build and run
+
+**Prerequisites**
+
+- Go 1.26.11 or later (pinned by `toolchain` in `go.work`)
+- Node.js 22.12+
+- Xcode Command Line Tools
+
+### macOS
+
+**Dev mode** with Vite hot reload and background Go rebuilds:
+
+```bash
+git clone https://github.com/stormhop/soviff
+cd soviff/apps/desktop/frontend && npm ci && cd ../../..
+make dev
+```
+
+A new Go build is applied when you quit the dev app with ⌘Q. Use `PORT=5177 make dev` to pick another frontend port.
+
+**Production build**, signed ad hoc:
+
+```bash
+make build
+make run
+```
+
+The app is written to `apps/desktop/build/bin/Soviff.app`.
+
+**Run the checks**: Go tests with the race detector, style checks, Vitest, TypeScript and the Vite build:
+
+```bash
+make test
+```
+
+| During development                              | Command                                                    |
+|-------------------------------------------------|------------------------------------------------------------|
+| The API without Wails, for a browser            | `make preview` (opens on `http://127.0.0.1:7421`)          |
+| Preview with demo projects                      | `cd apps/desktop && go run ./cmd/preview -fixture demo` |
+| TypeScript types from Go models                 | `make types`                                               |
+| One browser smoke test                          | `PLAYWRIGHT_MODULE=<path>/playwright node tests/<name>-smoke.cjs` |
+| Remove build output                             | `make clean`                                               |
+
+## Windows preview
+
+Native Windows acceptance is still pending. Use an isolated test account and a disposable project for initial testing. Windows builds require the WebView2 Runtime. Install Git for Windows for Git operations and trusted Bash hooks. A local agent can be selected by its full executable path under **Settings → Providers**. Standard npm launchers require Node.js.
+
+From the repository root in PowerShell, with Go and Node.js installed, run the following commands.
+
+```powershell
+./scripts/windows.ps1 -Action build
+./scripts/windows.ps1 -Action test
+```
+
+The build produces `soviff-desktop.exe` and `soviff.exe` under `apps/desktop/build/windows-amd64` or `apps/desktop/build/windows-arm64`. Keep both files together. Use `-Action dev` for Vite, `-Action types` to regenerate frontend types or `-Action installer -Version 0.1.0-test` for NSIS and the portable ZIP. The installer action requires `makensis` on PATH. Set `SOVIFF_SYSTEM_FRAME=1` before launch to force a standard Windows title bar.
+
+Install test dependencies with `npm ci --workspaces=false` and `npx playwright install chromium`. Run `node tests/windows-platform-smoke.cjs` for the browser checks. Run `node tests/windows-native-smoke.cjs apps/desktop/build/windows-amd64/soviff-desktop.exe` on a disposable interactive Windows desktop, substituting the ARM64 folder when appropriate. The native test launches a separate WebView2 profile and uses a local test agent.
+
+## Performance checks
+
+Run `PLAYWRIGHT_MODULE=/path/to/node_modules/playwright make test-perf` on macOS with Git, SQLite, WebKit and Chromium installed. The test creates a temporary profile, 30 projects, a checkout with 50,000 tracked and 10,000 untracked files, and a chat with 20,000 messages. It prints one JSON record per measurement. Times are in milliseconds. Heap and resident memory are in MiB.
+
+The navigation check measures tab selection and content readiness separately for chats, projects, files and diffs. It checks for duplicate reads, unwanted history pages, stale project selection and lost external edits. Run it alone with `PLAYWRIGHT_MODULE=/path/to/node_modules/playwright PERF_STRICT=1 node tests/navigation-performance-smoke.cjs` after building the desktop frontend. Both checks use isolated previews.
+
+For a longer check, run the following command after building the frontend.
+
+```bash
+PLAYWRIGHT_MODULE=/path/to/node_modules/playwright PERF_RUNS=30 PERF_CYCLES=100 PERF_SOAK_SECONDS=3600 PERF_STRICT=1 node tests/performance-smoke.cjs
+```
+
+The startup measurements use fresh browser contexts and an already running preview server. The first screen is ready when the welcome content appears or the chat field receives focus and accepts typing. The memory check uses Chromium garbage collection and samples the Go preview process separately. During a soak, the test simulates stream disconnects and checks which chats reload. Strict timing checks are intended for a dedicated benchmark machine.
+
+## Project layout
+
+```text
+apps/desktop/
+  main.go                 Window, native menus, dialogs and notifications
+  cmd/soviff/             The soviff CLI that agents use for orchestration
+  cmd/preview/            The same API over HTTP, for the browser and smoke tests
+  cmd/fakeagent/          A scripted agent for tests
+  internal/api/           HTTP API, events, Git operations, chat harness and workspaces
+  internal/provider/      Codex, Claude Code and Antigravity adapters
+  internal/orchestration/ Coordinator, tasks, workers and mailbox
+  internal/store/         SQLite storage and the event bus
+  frontend/src/           React 19, TypeScript and Tailwind v4
+tests/                    Browser smoke tests
+```
+
+App data lives in `~/Library/Application Support/Soviff/`.
+
+## Release artwork
+
+| Artwork | Command |
+|---|---|
+| DMG background and Windows setup window | `node scripts/gen-installer-assets.mjs` |
+| README banner and social preview | `node scripts/gen-github-assets.mjs` |
+| Notification sounds (needs `ffmpeg`) | `node scripts/gen-notification-sounds.mjs` |
+
+Run `npm install` in the repository root first.
