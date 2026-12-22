@@ -16,6 +16,12 @@ env:
   WINDOWS_RELEASE: ${{ vars.WINDOWS_RELEASE_ENABLED }}
 
 jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/desktop-checks.yml
+    with:
+      os: ${{ vars.WINDOWS_RELEASE_ENABLED == 'true' && '["macos-latest","windows-latest","windows-11-arm"]' || '["macos-latest"]' }}
+
   build:
     name: Build ${{ matrix.artifact }}
     strategy:
@@ -84,14 +90,16 @@ jobs:
           CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=amd64 go build -tags production -trimpath -ldflags="$LDFLAGS" -o build/universal/soviff-desktop-amd64 .
           lipo -create -output build/bin/Soviff.app/Contents/MacOS/soviff-desktop build/universal/soviff-desktop-arm64 build/universal/soviff-desktop-amd64
 
-          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=arm64 go build -tags production -trimpath -ldflags="$LDFLAGS" -o build/universal/soviff-arm64 ./cmd/soviff
-          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=amd64 go build -tags production -trimpath -ldflags="$LDFLAGS" -o build/universal/soviff-amd64 ./cmd/soviff
+          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=arm64 go build -tags production -trimpath -ldflags="$LDFLAGS -X main.cliVersion=${VERSION}" -o build/universal/soviff-arm64 ./cmd/soviff
+          CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 GOARCH=amd64 go build -tags production -trimpath -ldflags="$LDFLAGS -X main.cliVersion=${VERSION}" -o build/universal/soviff-amd64 ./cmd/soviff
           lipo -create -output build/bin/Soviff.app/Contents/MacOS/soviff build/universal/soviff-arm64 build/universal/soviff-amd64
 
           cp packaging/Info.plist build/bin/Soviff.app/Contents/Info.plist
           plutil -replace CFBundleShortVersionString -string "${VERSION}" build/bin/Soviff.app/Contents/Info.plist
           plutil -replace CFBundleVersion -string "${VERSION}" build/bin/Soviff.app/Contents/Info.plist
           cp packaging/icon.icns build/bin/Soviff.app/Contents/Resources/icon.icns
+          cp ../../LICENSE build/bin/Soviff.app/Contents/Resources/LICENSE
+          node ../../scripts/gen-third-party-notices.mjs build/bin/Soviff.app/Contents/Resources/THIRD_PARTY_NOTICES.txt
           codesign --force --deep --sign - build/bin/Soviff.app
         working-directory: apps/desktop
 
@@ -138,22 +146,11 @@ jobs:
             -CertificatePassword "$env:MSIX_CERTIFICATE_PASSWORD"
         working-directory: apps/desktop
 
-      - name: Package macOS raw binary and bundle zip
+      - name: Archive the macOS app for signing
         if: runner.os == 'macOS'
         run: |
           mkdir -p release
-          cp apps/desktop/build/bin/Soviff.app/Contents/MacOS/soviff-desktop release/soviff-darwin-universal
-          (cd apps/desktop/build/bin && ditto -c -k --keepParent Soviff.app "$GITHUB_WORKSPACE/release/soviff-darwin-universal.app.zip")
-
-      - name: Package macOS DMG
-        if: runner.os == 'macOS'
-        run: |
-          brew install create-dmg
-          mkdir -p release
-          apps/desktop/packaging/darwin/make-dmg.sh \
-            apps/desktop/build/bin/Soviff.app \
-            "release/soviff-${VERSION}-darwin-universal.dmg" \
-            "Soviff ${VERSION}"
+          ditto -c -k --keepParent apps/desktop/build/bin/Soviff.app release/unsigned.zip
 
       - name: Package Windows artifacts
         if: runner.os == 'Windows'
@@ -173,28 +170,6 @@ jobs:
           if (-not (Test-Path -LiteralPath $raw)) { throw "Raw Windows binary not found in build\bin" }
           $cli = "apps\desktop\build\bin\soviff.exe"
           Compress-Archive -Path $raw, $cli -DestinationPath "release\soviff-$env:VERSION-windows-${{ matrix.arch }}-portable.zip"
-
-      - name: Smoke test the macOS binary
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          set -euo pipefail
-          output="$(release/soviff-darwin-universal --version)"
-          echo "$output"
-          case "$output" in
-            *"$VERSION"*) ;;
-            *) echo "::error::built binary reports '$output', expected version $VERSION"; exit 1 ;;
-          esac
-          bundle_dir="$(mktemp -d)"
-          ditto -x -k release/soviff-darwin-universal.app.zip "$bundle_dir"
-          bundle_version="$(plutil -extract CFBundleShortVersionString raw -o - "$bundle_dir/Soviff.app/Contents/Info.plist")"
-          if [ "$bundle_version" != "$VERSION" ]; then
-            echo "::error::the app bundle reports version '$bundle_version', expected $VERSION"
-            exit 1
-          fi
-          test -f "$bundle_dir/Soviff.app/Contents/Resources/icon.icns"
-          test -x "$bundle_dir/Soviff.app/Contents/MacOS/soviff-desktop"
-          test -x "$bundle_dir/Soviff.app/Contents/MacOS/soviff"
 
       - name: Smoke test the Windows binary
         if: runner.os == 'Windows'
@@ -219,14 +194,73 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
-          name: soviff-${{ matrix.artifact }}
+          name: ${{ runner.os == 'macOS' && 'unsigned-macos' || format('soviff-{0}', matrix.artifact) }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 1
+
+  sign-macos:
+    name: Sign and notarize macOS
+    needs: build
+    runs-on: macos-latest
+    environment: macos-signing
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: unsigned-macos
+
+      - name: Prepare app and disk image tools
+        run: |
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          ditto -x -k unsigned.zip "$RUNNER_TEMP/unsigned"
+          brew install create-dmg
+
+      - name: Sign and notarize the app and disk image
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_BASE64: ${{ secrets.APPLE_API_KEY_BASE64 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: apps/desktop/packaging/darwin/sign-ci.sh "$RUNNER_TEMP/unsigned/Soviff.app" release "$VERSION"
+
+      - name: Smoke test the macOS binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          output="$(release/soviff-darwin-universal --version)"
+          echo "$output"
+          case "$output" in
+            *"$VERSION"*) ;;
+            *) echo "::error::built binary reports '$output', expected version $VERSION"; exit 1 ;;
+          esac
+          bundle_dir="$(mktemp -d)"
+          ditto -x -k release/soviff-darwin-universal.app.zip "$bundle_dir"
+          bundle_version="$(plutil -extract CFBundleShortVersionString raw -o - "$bundle_dir/Soviff.app/Contents/Info.plist")"
+          if [ "$bundle_version" != "$VERSION" ]; then
+            echo "::error::the app bundle reports version '$bundle_version', expected $VERSION"
+            exit 1
+          fi
+          test -f "$bundle_dir/Soviff.app/Contents/Resources/icon.icns"
+          test -s "$bundle_dir/Soviff.app/Contents/Resources/LICENSE"
+          test -s "$bundle_dir/Soviff.app/Contents/Resources/THIRD_PARTY_NOTICES.txt"
+          test -x "$bundle_dir/Soviff.app/Contents/MacOS/soviff-desktop"
+          test "$("$bundle_dir/Soviff.app/Contents/MacOS/soviff" --version)" = "soviff $VERSION"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: soviff-macos
           path: release/*
           if-no-files-found: error
           retention-days: 1
 
   publish:
     name: Publish release
-    needs: build
+    needs: [checks, build, sign-macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -258,6 +292,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           path: release
+          pattern: soviff-*
           merge-multiple: true
 
       - name: Sign update artifacts
