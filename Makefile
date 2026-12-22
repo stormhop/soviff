@@ -53,6 +53,8 @@ build: build-frontend
 	mkdir -p "$(APP_BUNDLE).staging/Contents/MacOS" "$(APP_BUNDLE).staging/Contents/Resources"
 	cp $(DESKTOP_DIR)/packaging/Info.plist "$(APP_BUNDLE).staging/Contents/Info.plist"
 	cp $(DESKTOP_DIR)/packaging/icon.icns "$(APP_BUNDLE).staging/Contents/Resources/icon.icns"
+	cp LICENSE "$(APP_BUNDLE).staging/Contents/Resources/LICENSE"
+	node scripts/gen-third-party-notices.mjs "$(APP_BUNDLE).staging/Contents/Resources/THIRD_PARTY_NOTICES.txt"
 	cd $(DESKTOP_DIR) && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "build/bin/Soviff.app.staging/Contents/MacOS/soviff-desktop" .
 	cd $(DESKTOP_DIR) && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=15.0 go build -tags production -trimpath -ldflags="-s -w -extldflags=-mmacosx-version-min=15.0" -o "build/bin/Soviff.app.staging/Contents/MacOS/soviff" ./cmd/soviff
 	codesign --force --deep --sign - "$(APP_BUNDLE).staging"

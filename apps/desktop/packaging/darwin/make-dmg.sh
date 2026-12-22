@@ -44,7 +44,7 @@ fi
 
 create-dmg \
   --volname "$VOL_NAME" \
-  "${EXTRA_ARGS[@]}" \
+  ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} \
   --window-pos 200 120 \
   --window-size 720 500 \
   --icon-size 104 \

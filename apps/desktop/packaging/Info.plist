@@ -13,5 +13,7 @@
 <key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSAppleEventsUsageDescription</key><string>Open Terminal when you choose to sign in to a CLI provider.</string>
+<key>NSMicrophoneUsageDescription</key><string>Agents and terminal programs in Soviff can use the microphone when you allow it.</string>
+<key>NSCameraUsageDescription</key><string>Agents and terminal programs in Soviff can use the camera when you allow it.</string>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>

@@ -10,19 +10,19 @@ require github.com/yuin/goldmark v1.7.17
 
 require github.com/coder/acp-go-sdk v0.20.0
 
-require github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51
-
 require (
-	aead.dev/minisign v0.3.0 // indirect
-	github.com/Masterminds/semver/v3 v3.5.0 // indirect
-	github.com/minio/selfupdate v0.6.0 // indirect
-	golang.org/x/crypto v0.57.0 // indirect
+	aead.dev/minisign v0.3.0
+	github.com/Masterminds/semver/v3 v3.5.0
+	github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51
+	github.com/minio/selfupdate v0.6.0
 )
+
+require golang.org/x/crypto v0.57.0 // indirect
 
 require (
 	git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3 // indirect
 	github.com/klauspost/compress v1.18.7
-	golang.org/x/image v0.45.0 // indirect
+	golang.org/x/image v0.45.0
 )
 
 require (
