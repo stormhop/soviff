@@ -96,6 +96,31 @@ describe("Settings", () => {
       changedNames({ ...DEFAULT_APP_SETTINGS, terminalDarkTheme: "custom" }),
     ).toEqual(new Set(["Dark theme"]));
   });
+  it("lists changed review, source control and agent settings with their defaults", () => {
+    expect(
+      changedNames({
+        ...DEFAULT_APP_SETTINGS,
+        provider: "codex",
+        sourceControlGroupOrder: "staged-first",
+        hostedReview: { sources: {}, draft: true, open: true, template: false, jiraCasing: "lowercase" },
+      }),
+    ).toEqual(
+      new Set([
+        "Source control group order",
+        "Draft by default",
+        "Open review after creation",
+        "Use pull request template",
+        "Jira key casing",
+        "Default agent",
+      ]),
+    );
+    expect(
+      changedNames({ ...DEFAULT_APP_SETTINGS, provider: "codex", automaticAgent: true }).size,
+    ).toBe(0);
+    expect(defaultValue("Use pull request template")).toBe(true);
+    expect(defaultValue("Jira key casing")).toBe("uppercase");
+    expect(defaultValue("Default agent")).toBe("");
+  });
   it("opens the right terminal panel for search results and old links", () => {
     expect(searchSettings(sections, "terminal font size")[0].matches).toContain(
       "Font size",

@@ -1,3 +1,4 @@
+import { TasksWindowButton } from "./TasksWindowButton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { TaskDescription } from "./TaskDescription";
@@ -433,6 +434,7 @@ function TasksView({
             onClick={() => create(true)}
           />
         ) : null}
+        <TasksWindowButton />
         <RailPageRefreshButton
           label={msg("Refresh")}
           busy={refreshing}

@@ -65,15 +65,21 @@ func discardSelection(ctx context.Context, repo string, r Request) (string, erro
 	if r.Hash != hash {
 		return "", errors.New("Files changed. Review the selection again")
 	}
+	return undoableDiscard(repo, r.Paths, func() error {
+		return discardFiles(ctx, repo, root, tracked, untracked, untrackedHashes)
+	})
+}
+
+func discardFiles(ctx context.Context, repo string, root *os.Root, tracked, untracked []string, untrackedHashes map[string]string) error {
 	if len(tracked) > 0 {
 		paths := strings.NewReader(strings.Join(tracked, "\x00") + "\x00")
 		if _, err := gitCommand(ctx, 30*time.Second, repo, paths, nil, "restore", "--worktree", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
-			return "", err
+			return err
 		}
 	}
-	for i, path := range untracked {
+	for _, path := range untracked {
 		if err := ctx.Err(); err != nil {
-			return "", err
+			return err
 		}
 		hash, _, _, err := worktreeSourceHash(repo, path)
 		if err == nil && hash != untrackedHashes[path] {
@@ -83,8 +89,8 @@ func discardSelection(ctx context.Context, repo string, r Request) (string, erro
 			err = discardUntracked(ctx, root, path)
 		}
 		if err != nil {
-			return "", fmt.Errorf("Discarded %d of %d files. %s: %w", len(tracked)+i, len(r.Paths), path, err)
+			return fmt.Errorf("Could not discard %s: %w", path, err)
 		}
 	}
-	return hash, nil
+	return nil
 }

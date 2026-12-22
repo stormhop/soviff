@@ -101,12 +101,6 @@ export const screens = {
   "settings-agents": settings("agents", "Providers"),
   "settings-appearance": settings("appearance", "Appearance"),
   "settings-shortcuts": settings("shortcuts", "Keyboard shortcuts"),
-  activity: screen("#screen=activity", (p) =>
-    label(p, "Search activity").waitFor(),
-  ),
-  dashboard: screen("#screen=dashboard", (p) =>
-    label(p, "Search agents").waitFor(),
-  ),
   tasks: screen("#screen=tasks", (p) => heading(p, "Tasks")),
   stats: settings("stats", "Stats & Usage"),
   onboarding: screen("#/welcome", (p) =>
@@ -124,10 +118,6 @@ export const screens = {
       .getByRole("tab", { name: "Paginate search results" })
       .click({ button: "right" });
     await p.getByRole("menu").waitFor();
-  }),
-  notifications: chat(async (p) => {
-    await click("Notifications")(p);
-    await label(p, "Search activity").waitFor();
   }),
   "status-bar-hover-usage": chat(async (p) => {
     await label(p, "Codex usage").hover();

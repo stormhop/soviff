@@ -18,8 +18,6 @@ export const settingLabels = {
   defaultEditor: "Open files in",
   confirmClosePinnedTab: "Confirm closing pinned tabs",
   askBeforeClosingRunningTerminals: "Ask before closing running terminals",
-  sidebarLayout: "Sidebar layout",
-  agentDashboard: "Agent dashboard",
   editorAutoSave: "Auto save files",
   editorAutoSaveDelayMs: "Auto save delay (ms)",
   editorFinalNewline: "Insert final newline",
@@ -37,6 +35,7 @@ export const settingLabels = {
   chatQueueFollowups: "Queue follow-ups",
   chatSendWithModifier: "Send with Command or Ctrl + Enter",
   chatAutoContinue: "Continue when a usage limit resets",
+  turnUndo: "Undo agent turns",
   skipCodexResetConfirmation: "Skip Codex reset confirmation",
   terminalShell: "Default shell",
   terminalShellArgs: "Shell arguments",
@@ -83,7 +82,7 @@ export const settingLabels = {
   pushAfter: "Push after commit",
   commitMessageRecipe: "Commit message recipe",
   sourceControlCompareAgainstUpstream: "Compare against the upstream branch",
-  collapseViewed: "Mark file viewed collapses it",
+  sourceControlGroupOrder: "Source control group order",
   notifyApproval: "Agent needs input",
   notifyDone: "Agent task complete",
   notifyBell: "Terminal bell",
@@ -119,6 +118,13 @@ export const statusSegments = {
   "cli-updates": "CLI updates",
 };
 
+const reviewSettings = {
+  "Draft by default": "draft",
+  "Open review after creation": "open",
+  "Use pull request template": "template",
+  "Jira key casing": "jiraCasing",
+} as const;
+
 const keys = new Map(
   Object.entries(settingLabels).map(([key, label]) => [
     label,
@@ -135,6 +141,11 @@ export function defaultValue(name: string) {
   if (name === "Usage detail") return "compact";
   if (name === "Usage format") return "used";
   if (name === "Refresh local base") return false;
+  if (name === "Default agent") return "";
+  if (name in reviewSettings)
+    return DEFAULT_APP_SETTINGS.hostedReview[
+      reviewSettings[name as keyof typeof reviewSettings]
+    ];
   const key = keys.get(name);
   if (!key) return undefined;
   return DEFAULT_APP_SETTINGS[key] ?? "";
@@ -156,6 +167,11 @@ export function changedNames(settings: AppSettings) {
     settings.darkTheme !== DEFAULT_APP_SETTINGS.darkTheme
   )
     changed.add("Theme");
+  for (const [label, key] of Object.entries(reviewSettings)) {
+    if (settings.hostedReview[key] !== DEFAULT_APP_SETTINGS.hostedReview[key])
+      changed.add(label);
+  }
+  if (settings.provider && !settings.automaticAgent) changed.add("Default agent");
   if (settings.keepLocalMainUpToDate) changed.add("Refresh local base");
   return changed;
 }

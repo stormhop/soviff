@@ -126,6 +126,7 @@
 }
 .ob-projects > button:first-child { border-color: var(--primary); }
 .ob-agent > label { width: 100%; }
+.ob-install { display: flex; width: 100%; flex-direction: column; align-items: flex-start; gap: 6px; }
 .ob-themes [aria-checked=true], .ob-permissions [aria-checked=true], .ob-agent:has(input:checked) {
   border-color: var(--primary);
   box-shadow: 0 0 0 1px var(--primary);

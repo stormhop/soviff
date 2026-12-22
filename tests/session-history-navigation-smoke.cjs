@@ -114,12 +114,17 @@ async function smoke() {
     let originalB;
     for (let i = 0; i < 120; i++) {
       originalB = await post("thread/get", { id: chatB.id });
-      if (originalB.turns.at(-1)?.status === "completed") break;
+      if (originalB.turns.at(-1)?.checkpointAfter) break;
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     assert.equal(originalB.turns.at(-1)?.status, "completed");
     assert.ok(execFileSync("sqlite3", [path.join(preview.state, "soviff.db"), `SELECT remote_id FROM threads WHERE id='${chatB.id}'`], { encoding: "utf8" }).trim());
-    const originalA = await post("thread/get", { id: chatA.id });
+    let originalA;
+    for (let i = 0; i < 120; i++) {
+      originalA = await post("thread/get", { id: chatA.id });
+      if (!originalA.turns.length || originalA.turns.at(-1).checkpointAfter) break;
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
     browser = await chromium.launch();
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     page.setDefaultTimeout(12000);

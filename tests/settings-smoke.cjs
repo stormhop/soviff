@@ -492,7 +492,6 @@ async function waitForServer(url, timeoutMs = 15000) {
     assert.equal(saved.ctrlTabOrderMode, "visual");
     assert.equal(saved.confirmClosePinnedTab, false);
     assert.equal(saved.editorAutoSaveDelayMs, 1500);
-    assert.equal(saved.reviewLayout, "split");
     assert.equal(saved.gitFileDiffLayout, "split");
     assert.equal(saved.diffShowWhitespace, true);
     assert.equal(saved.terminalSize, 16);

@@ -4,10 +4,18 @@
 
 ### Added
 
+- Undo turn on the changed files card restores files, removes the turn from the chat and puts your message back in the message field. It works with Codex and Claude Code and can be turned off in Settings → Chat.
+- First-run setup installs Codex, Claude Code or Antigravity with one button and shows the download progress.
+- If the interface fails, Soviff shows a recovery screen with Reload, Open Home, Copy error and Report a problem.
+- Export diagnostics includes the app version, macOS and agent versions and the latest app log. Home folder paths and access tokens are removed. Report a problem in Settings → Maintenance opens a prefilled GitHub form.
+- Agent rules in Settings → Providers block commands and file changes in every access mode, for all projects or one of them.
+- Discarding changes in Git shows Undo.
+- Merge and finish in the workspace menu merges a worktree branch into another branch, then offers to archive or delete the workspace.
+- Agents can list and read Jira issues with `soviff jira`. Comments, status changes and new issues need permission in Settings → Integrations.
+- Tasks can open in a separate window.
 - Add notes to images and videos in chat. Pin a spot or box an area, and Soviff puts the marked image and numbered notes in your draft. Video notes keep the frame and its time.
 - Videos linked by an agent or attached to a message play in the chat viewer, with seeking and playback speed. The viewer can also download a file or open it in the editor.
 - Settings → Appearance has eleven themes. Pick one light and one dark theme, and Soviff switches between them with the system or stays in the mode you choose. Editors, diffs, code blocks and terminals follow the theme.
-- Settings → Appearance → Sidebar has a Panels layout. An icon strip opens projects, chats or activity one at a time, and stays in place when the sidebar is hidden. The chat panel groups chats that need you, are in progress or finished recently, with search across projects.
 - Each chat gets its own scratch directory (`SOVIFF_CHAT_SCRATCH_DIR`). Soviff passes it to agent CLIs and deletes it with the chat.
 - Teams can keep one implementation chat for a shared workspace, run read-only research alongside it and review the integrated result at the end. Per-task reviews remain available. Supported models can use High by default and Max for complex assignments.
 - Run statistics show time to first worker, active time, queue time, average and peak concurrency, completed-turn tokens and the shared verification plan.
@@ -20,7 +28,12 @@
 
 ### Changed
 
-- The Soviff owl sits on a branch above the sidebar and follows the theme color.
+- File diffs and the combined diff share one layout, so changing it in Settings or in either view applies to both.
+- Settings → Git no longer has Mark file viewed collapses it, which had no effect. App updates are only in Settings → General.
+- All themes are calmer: selected rows and secondary buttons use neutral tones, and accents and status colors are less saturated.
+- The sidebar always has an icon strip that opens projects, chats or activity one at a time and stays in place when the sidebar is hidden.
+- The Activity page and Agent dashboard are gone. The Chats panel groups chats that need you, failed, are in progress or finished recently. You can answer permission requests and stop a turn there. The full list of sessions stays in Agents.
+- The Soviff owl sits on a branch next to the sidebar button and follows the theme color.
 - Workspace tabs and the Files / Git switcher now sit in the window header, which frees a row for content. The project and branch appear there only when the sidebar does not list projects.
 - The workspace header no longer has a ••• menu. Its actions stay in the sidebar menus and the New tab menu.
 - Settings search finds the provider page by “default model”.
@@ -312,6 +325,11 @@
 
 ### Fixed
 
+- Agent task complete notifications also cover failed agent turns and failed workspace setup.
+- Modified settings lists the default agent, source control group order and review settings, and each can be reset.
+- Settings search scrolls to App updates and Update mode when the interface is in Russian.
+- Row actions in the activity inbox no longer cover the event description on hover.
+- Deleting a team no longer closes the editor of a team you started creating right after.
 - The timer in a chat and on the agent dashboard starts with the agent's first output instead of the sent message. Until then the chat shows “Sending to” with the agent's name.
 - Russian covers folder staging hints, board status icons and colors, Codex reset messages and terminal connection states.
 - If Soviff cannot start on macOS, it explains why instead of closing without a message. Reopening it right after quitting waits for the previous copy to finish.

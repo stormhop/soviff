@@ -252,10 +252,6 @@ func TestOrchestratorSlashCommandsOnServer(t *testing.T) {
 	st := &Store{Dir: t.TempDir()}
 	h := NewHarness(st)
 	defer h.Close()
-	srv := &API{Store: st, Harness: h}
-	if _, err := srv.SetSettings(json.RawMessage(`{"testCommand":"go test ./internal/orchestrator"}`)); err != nil {
-		t.Fatal(err)
-	}
 	p := installScriptAgent(t, h, func(_ context.Context, _ provider.SessionConfig, in provider.TurnInput, sink provider.Sink) error {
 		seenPrompt.Store(in.Prompt)
 		seenMode.Store(in.Settings.Mode)
@@ -278,7 +274,7 @@ func TestOrchestratorSlashCommandsOnServer(t *testing.T) {
 	}
 	waitThread(t, h, s2.Thread.ID)
 	got, _ := seenPrompt.Load().(string)
-	if !strings.Contains(got, "go test ./internal/orchestrator") {
-		t.Fatalf("expected /test to include project testCommand, got %q", got)
+	if !strings.Contains(got, "Run the project's test suite") {
+		t.Fatalf("expected /test to ask for the project tests, got %q", got)
 	}
 }

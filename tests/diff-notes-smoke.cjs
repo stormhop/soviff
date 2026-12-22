@@ -42,7 +42,7 @@ async function smoke() {
     const project = await post("project/add", { path: repo });
     const [ws] = await post("workspaces/list", { projectId: project.id });
     await post("settings/set", { patch: {
-      uiLanguage: "en", themeMode: "dark", darkTheme: "catppuccin-mocha", reviewLayout: "unified",
+      uiLanguage: "en", themeMode: "dark", darkTheme: "catppuccin-mocha", gitFileDiffLayout: "unified",
       gitFileDiffLayout: "unified", collapseUnchanged: false, editorAutoSave: false,
     } });
     const tabs = [

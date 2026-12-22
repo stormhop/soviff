@@ -12,7 +12,7 @@ const allSections = [
     "Application",
     "appearance",
     "Appearance",
-    "Theme|Dark theme|Sidebar layout|Agent dashboard|Status bar|Status bar providers|Codex usage|Claude usage|Antigravity usage|Agent activity|Ports|Resource Manager|Keep awake|Git blame|CLI updates|Usage format|Usage detail",
+    "Theme|Dark theme|Status bar|Status bar providers|Codex usage|Claude usage|Antigravity usage|Agent activity|Ports|Resource Manager|Keep awake|Git blame|CLI updates|Usage format|Usage detail",
   ],
   [
     "Application",
@@ -30,13 +30,13 @@ const allSections = [
     "Agents",
     "agents",
     "Providers",
-    "Default agent|Agent permissions|Trust the folder when Soviff starts an agent|Check for agent CLI updates|Retry transient errors|Cache timer|Timer duration",
+    "Default agent|Agent permissions|Agent rules|Trust the folder when Soviff starts an agent|Check for agent CLI updates|Retry transient errors|Cache timer|Timer duration",
   ],
   [
     "Agents",
     "chat-ui",
     "Chat",
-    "Chat width|Generated chat titles|Queue follow-ups|Send with Command or Ctrl + Enter|Continue when a usage limit resets|Skip Codex reset confirmation",
+    "Chat width|Generated chat titles|Queue follow-ups|Send with Command or Ctrl + Enter|Continue when a usage limit resets|Undo agent turns|Skip Codex reset confirmation",
   ],
   [
     "Agents",
@@ -66,7 +66,7 @@ const allSections = [
     "Workspace preferences",
     "git",
     "Git",
-    "Push after commit|Commit message recipe|Compare against the upstream branch|Source control group order|Mark file viewed collapses it|Branch prefix|Refresh local base|Draft by default|Open review after creation|Use pull request template|Jira key casing",
+    "Push after commit|Commit message recipe|Compare against the upstream branch|Source control group order|Branch prefix|Refresh local base|Draft by default|Open review after creation|Use pull request template|Jira key casing",
   ],
   [
     "Workspace preferences",
@@ -90,7 +90,7 @@ const allSections = [
     "System settings",
     "maintenance",
     "Maintenance",
-    "Rebuild search index|Export diagnostics|Reset onboarding",
+    "Rebuild search index|Export diagnostics|Report a problem|Reset onboarding",
   ],
   [
     "More",
@@ -162,7 +162,7 @@ const sectionKeywords: Record<string, string> = {
     "light dark catppuccin mocha latte github one dark tokyo night nord everforest flexoki system colors font display theme sidebar dashboard",
   general: "path command line shell language",
   maintenance: "diagnostics support export session search index onboarding",
-  git: "git push commit viewed branch",
+  git: "git push commit branch",
   "mcp-servers": "model context protocol command arguments environment stdio",
   integrations: "gh glab authentication status github gitlab jira tasks",
   "developer-permissions":

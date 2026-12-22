@@ -77,6 +77,13 @@ func run(args []string) orchestration.Receipt {
 		}
 		return orchestration.Receipt{OK: true, Result: s}
 	}
+	if method == "skills.get.jira" {
+		s, err := orchestration.JiraGuide()
+		if err != nil {
+			return orchestration.Failed(err)
+		}
+		return orchestration.Receipt{OK: true, Result: s}
+	}
 	flags["cwd"], _ = os.Getwd()
 	path := os.Getenv("SOVIFF_RUNTIME_SOCKET")
 	if path == "" {

@@ -43,15 +43,13 @@ func TestSettingsGetSetAndMenuSync(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &initial); err != nil {
 		t.Fatal(err)
 	}
-	if initial.UILanguage != "system" || initial.Mode != "auto" || initial.ThemeMode != "system" || initial.DefaultEditor != "goland" {
+	if initial.UILanguage != "system" || initial.ThemeMode != "system" || initial.DefaultEditor != "goland" {
 		t.Fatalf("unexpected defaults: %+v", initial)
 	}
 
 	res = post("settings/set", map[string]any{
 		"patch": map[string]any{
 			"provider":      "codex",
-			"effort":        "ultra",
-			"mode":          "plan",
 			"themeMode":     "light",
 			"uiLanguage":    "ru",
 			"defaultEditor": "zed",
@@ -64,10 +62,10 @@ func TestSettingsGetSetAndMenuSync(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &updated); err != nil {
 		t.Fatal(err)
 	}
-	if updated.UILanguage != "ru" || updated.Provider != "codex" || updated.Effort != "ultra" || updated.Mode != "plan" || updated.ThemeMode != "light" || updated.DefaultEditor != "zed" {
+	if updated.UILanguage != "ru" || updated.Provider != "codex" || updated.ThemeMode != "light" || updated.DefaultEditor != "zed" {
 		t.Fatalf("unexpected updated settings: %+v", updated)
 	}
-	if !updated.CollapseViewed {
+	if !updated.NotifyDone || updated.SourceControlGroupOrder != "changes-first" {
 		t.Fatalf("unspecified settings were not preserved: %+v", updated)
 	}
 
@@ -104,7 +102,6 @@ func TestEditorAppearanceDefaultsAndOverrides(t *testing.T) {
 	}{
 		{`{}`, 14, "Menlo"},
 		{`{"darkTheme":"dark","editorDarkTheme":"catppuccin-mocha"}`, 14, "Menlo"},
-		{`{"codeFontSize":12,"editorFont":""}`, 14, "Menlo"},
 		{`{"codeFontSize":15,"editorFont":""}`, 15, ""},
 		{`{"codeFontSize":12,"editorFont":"Fira Code"}`, 12, "Fira Code"},
 		{`{"codeFontSize":12,"editorFont":"","terminalFont":"Monaco"}`, 12, ""},
@@ -131,11 +128,11 @@ func TestGlobalSettingsStoredBeforeSettingsScreen(t *testing.T) {
 	h := NewHarness(st)
 	defer h.Close()
 	a := &API{Store: st, Harness: h}
-	if err := h.DB().SetSetting(appSettingsKey, `{"themeMode":"light","worktree":true}`); err != nil {
+	if err := h.DB().SetSetting(appSettingsKey, `{"themeMode":"light","sourceControlGroupOrder":""}`); err != nil {
 		t.Fatal(err)
 	}
 	s, err := a.GetSettings()
-	if err != nil || s.UILanguage != "system" || s.ThemeMode != "light" || !s.Worktree || s.AgentPermissionDefault != "full-access" || !s.AgentWorkspaceTrustEnabled || !s.GeneratedChatTitles || s.CleanupInactiveDays != 30 || s.TerminalShortcutPolicy != "soviff-first" {
+	if err != nil || s.UILanguage != "system" || s.ThemeMode != "light" || s.SourceControlGroupOrder != "changes-first" || s.AgentPermissionDefault != "full-access" || !s.AgentWorkspaceTrustEnabled || !s.GeneratedChatTitles || s.CleanupInactiveDays != 30 || s.TerminalShortcutPolicy != "soviff-first" {
 		t.Fatalf("Read settings: %+v %v", s, err)
 	}
 	if !s.EditorPreviewTabsEnabled || !s.ConfirmClosePinnedTab || s.CtrlTabOrderMode != "mru" ||
@@ -151,7 +148,7 @@ func TestGlobalSettingsStoredBeforeSettingsScreen(t *testing.T) {
 		t.Fatalf("Arguments: %v %v", words, err)
 	}
 	s, err = a.SetSettings(json.RawMessage(`{"shortcutOverrides":{}}`))
-	if err != nil || len(s.ShortcutOverrides) != 0 || !s.Worktree {
+	if err != nil || len(s.ShortcutOverrides) != 0 || s.ThemeMode != "light" {
 		t.Fatalf("Reset: %+v %v", s, err)
 	}
 	if _, err = a.SetSettings(json.RawMessage(`{"cleanupInactiveDays":0}`)); err == nil {

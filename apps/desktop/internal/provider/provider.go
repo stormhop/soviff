@@ -56,6 +56,7 @@ type SessionConfig struct {
 	Model              string
 	ProjectRoot        string
 	Permissions        model.PermissionSettings
+	Guarded            bool
 	MCPServers         []model.MCPServer
 	HelperBinary       string
 	EffortLevels       []string

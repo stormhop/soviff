@@ -1,3 +1,4 @@
+import { TasksWindowButton } from "../TasksWindowButton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Columns3, List, ListFilter, Loader2, Plus, Star, Trash2, X } from "lucide-react";
@@ -499,6 +500,7 @@ export function JiraTasksView({ headerScope, activeSite = "" }: JiraTasksViewPro
             onClick={() => setCreateOpen(true)}
           />
         ) : null}
+        <TasksWindowButton />
         <RailPageRefreshButton label={msg("Refresh")} busy={refreshing} onRefresh={() => void refresh()} />
       </RailPageHeader>
 

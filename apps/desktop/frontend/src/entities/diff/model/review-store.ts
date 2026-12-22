@@ -64,7 +64,6 @@ type ReviewState = {
   addComment: () => void;
   toggleResolveComment: (id: string) => void;
   deleteComment: (id: string) => void;
-  markViewed: (targetPath?: string) => void;
 };
 
 const confirmedNotes = new Map<string, Notes>();
@@ -228,15 +227,6 @@ export const useReviewStore = create<ReviewState>((set, get) => ({
       ...notes,
       comments: notes.comments.filter((c) => c.id !== id),
     });
-  },
-  markViewed: (targetPath) => {
-    const { diff, selected, notes, changeNotes } = get();
-    const path = targetPath || selected;
-    if (!diff || !path) return;
-    const next = { ...notes.viewed };
-    if (notes.viewed[path] === diff.hash) delete next[path];
-    else next[path] = diff.hash;
-    changeNotes({ ...notes, viewed: next });
   },
 }));
 

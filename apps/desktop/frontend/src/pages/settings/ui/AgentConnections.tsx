@@ -1,3 +1,4 @@
+import { AgentRules } from "./AgentRules";
 import { ProviderSummary } from "./ProviderSummary";
 import { msg } from "../../../shared/i18n/use-translate";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
@@ -814,7 +815,11 @@ export function AgentConnections(props: AgentProps) {
         {props.providers.map(p => <ProviderSummary key={p.id} provider={p} />)}
       </SettingsGroup>
       <SettingsGroup title={msg("New agents")} description={msg("Defaults for new agents on this host.")}>
-        <SettingRow name="Default agent">
+        <SettingRow
+          name="Default agent"
+          value={settings.automaticAgent ? "" : settings.provider}
+          onSave={(provider) => updateSettings({ provider, automaticAgent: !provider })}
+        >
           <SelectField
             aria-label={msg("Default agent")}
             size="sm"
@@ -852,6 +857,7 @@ export function AgentConnections(props: AgentProps) {
           }
         />
       </SettingsGroup>
+      <AgentRules />
       {props.providerError && <p role="alert">{props.providerError}</p>}
       {props.providersLoading && (
         <p

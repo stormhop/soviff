@@ -46,7 +46,7 @@ async function smoke() {
     const [ws] = await post("workspaces/list", { projectId: project.id });
     const thread = await post("chat/create", { workspaceId: ws.id, title: "Workspace", provider: "fake" });
     await post("settings/set", {
-      patch: { uiLanguage: "en", editorAutoSave: false, reviewLayout: "unified", collapseUnchanged: false },
+      patch: { uiLanguage: "en", editorAutoSave: false, gitFileDiffLayout: "unified", collapseUnchanged: false },
     });
     browser = await engines[engine].launch();
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });

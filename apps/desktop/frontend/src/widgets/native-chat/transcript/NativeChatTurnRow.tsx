@@ -1,6 +1,6 @@
 import { portablePath } from "../../../shared/lib/local-path";
 import { useState, type ReactNode } from "react";
-import { ChevronRight, EyeOff } from "lucide-react";
+import { ChevronRight, EyeOff, Undo2 } from "lucide-react";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
@@ -132,11 +132,13 @@ export function NativeChatTurnRow({
   turn,
   after,
   patches,
+  onUndo,
 }: {
   thread: TranscriptThread | null;
   turn: Turn;
   after?: Checkpoint;
   patches?: Record<string, ReactNode>;
+  onUndo?: () => void;
 }) {
   const [showAll, setShowAll] = useState(false);
   const files = after?.files || [];
@@ -166,7 +168,13 @@ export function NativeChatTurnRow({
           deleted={files.reduce((n, f) => n + (f.deleted || 0), 0)}
           hideZero
         />
-        <span className="-my-1 ml-auto flex shrink-0 pointer-events-none opacity-0 transition-opacity group-hover/chat-card:pointer-events-auto group-hover/chat-card:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100">
+        {onUndo && (
+          <Button variant="ghost" size="xs" className="-my-1 ml-auto" onClick={onUndo}>
+            <Undo2 aria-hidden />
+            {msg("Undo turn")}
+          </Button>
+        )}
+        <span className={(onUndo ? "" : "ml-auto ") + "-my-1 flex shrink-0 pointer-events-none opacity-0 transition-opacity group-hover/chat-card:pointer-events-auto group-hover/chat-card:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100"}>
           <Hint label={msg("Hide")}>
             <Button
               variant="ghost"

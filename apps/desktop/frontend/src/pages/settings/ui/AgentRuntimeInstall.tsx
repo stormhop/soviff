@@ -70,6 +70,27 @@ function megabytes(bytes: number) {
   return (bytes / 1_000_000).toFixed(1);
 }
 
+export function runtimeDownload(status: RuntimeStatus) {
+  const loaded = status.downloaded ?? 0;
+  const total = status.total ?? 0;
+  return status.phase === "downloading" && total > 0 ? Math.min(100, (loaded / total) * 100) : undefined;
+}
+
+export function runtimePhase(status: RuntimeStatus) {
+  const loaded = megabytes(status.downloaded ?? 0);
+  switch (status.phase) {
+    case "checking": return msg("Checking for the latest release…");
+    case "downloading": return status.total
+      ? msg("Downloading {{loaded}} MB of {{total}} MB", { loaded, total: megabytes(status.total) })
+      : msg("Downloading {{loaded}} MB", { loaded });
+    case "extracting": return msg("Unpacking…");
+    case "verifying": return msg("Verifying…");
+    case "cancelling": return msg("Cancelling…");
+    case "cancelled": return msg("Installation cancelled.");
+    default: return "";
+  }
+}
+
 export function AgentRuntimeInstall({
   name,
   status,
@@ -83,20 +104,7 @@ export function AgentRuntimeInstall({
 }) {
   const active = isRuntimeRunning(status);
   const busy = action.isPending || active;
-  const loaded = status.downloaded ?? 0;
-  const total = status.total ?? 0;
-  const progress = status.phase === "downloading" && total > 0;
-  const label = {
-    checking: msg("Checking for the latest release…"),
-    downloading: total
-      ? msg("Downloading {{loaded}} MB of {{total}} MB", { loaded: megabytes(loaded), total: megabytes(total) })
-      : msg("Downloading {{loaded}} MB", { loaded: megabytes(loaded) }),
-    extracting: msg("Unpacking…"),
-    verifying: msg("Verifying…"),
-    cancelling: msg("Cancelling…"),
-    cancelled: msg("Installation cancelled."),
-    failed: "",
-  };
+  const progress = runtimeDownload(status);
   const error = status.error || (action.error instanceof Error ? action.error.message : "");
   const externalOnly = commandOverride || Boolean(status.external);
   const settled = status.version
@@ -113,16 +121,16 @@ export function AgentRuntimeInstall({
           <div className="text-xs font-medium text-foreground">{msg("Chat runtime")}</div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
             <span className="flex items-center gap-1.5" role="status">
-              {((active && !progress) || action.isPending) && (
+              {((active && progress === undefined) || action.isPending) && (
                 <Loader2 className="size-3 animate-spin motion-reduce:animate-none" aria-hidden />
               )}
-              {status.phase ? label[status.phase] || settled : settled}
+              {runtimePhase(status) || settled}
             </span>
-            {progress && (
+            {progress !== undefined && (
               <Progress
                 className="h-1 w-32"
                 aria-label={name + msg(" download")}
-                value={Math.min(100, (loaded / total) * 100)}
+                value={progress}
               />
             )}
             {active ? (

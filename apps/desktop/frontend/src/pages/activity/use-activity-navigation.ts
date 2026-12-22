@@ -1,7 +1,8 @@
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useEffect } from "react";
-import { useRouterStore } from "../../shared/router/hash-router";
+import { openSidebarPanel } from "../../entities/ui-layout/model/sidebar-panel";
+import { tasksWindow, useRouterStore } from "../../shared/router/hash-router";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { api } from "../../shared/api/client";
 import { registerWorkspaceAction } from "../../shared/commands/workspace-views";
@@ -20,24 +21,14 @@ export function playNotificationSound() {
   void audio.play().catch(reportError);
 }
 export function useActivityNavigation() {
-  const route = useRouterStore((s) => s.route),
-    enabled = useSettingsStore((s) => s.settings.agentDashboard);
-  useEffect(() => {
-    if (route.screen === "dashboard" && !enabled)
-      useRouterStore.getState().navigate({ screen: "workspaces" }, { replace: true });
-  }, [enabled, route.screen]);
   useEffect(() => {
     const stops = [
-      registerWorkspaceAction("toggle-agent-dashboard", {
-        enabled: () => useSettingsStore.getState().settings.agentDashboard,
-        run: () => {
-          const r = useRouterStore.getState();
-          if (r.route.screen === "dashboard") r.goBack();
-          else r.navigate({ screen: "dashboard" });
-        },
+      registerWorkspaceAction("show-chats", {
+        enabled: () => !tasksWindow,
+        run: () => openSidebarPanel("chats"),
       }),
       registerWorkspaceAction("toggle-workspace-board", {
-        enabled: () => !location.search.includes("popout=dashboard"),
+        enabled: () => !tasksWindow,
         run: () => {
           const router = useRouterStore.getState();
           const workspace = useWorkspaceStore.getState();
@@ -48,7 +39,7 @@ export function useActivityNavigation() {
         },
       }),
     ];
-    if (location.search.includes("popout=dashboard")) return () => stops.forEach((stop) => stop());
+    if (tasksWindow) return () => stops.forEach((stop) => stop());
     let queue = Promise.resolve();
     let leaving = false;
     const pending = new AbortController();

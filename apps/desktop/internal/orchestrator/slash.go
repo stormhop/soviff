@@ -24,7 +24,7 @@ type SlashResult struct {
 	TargetProvider string
 }
 
-func ParseSlashCommand(raw string, caps model.ProviderCapabilities, testCommand string) (SlashResult, error) {
+func ParseSlashCommand(raw string, caps model.ProviderCapabilities) (SlashResult, error) {
 	trimmed := strings.TrimSpace(raw)
 	if !strings.HasPrefix(trimmed, "/") {
 		return SlashResult{Action: SlashSend, Prompt: trimmed}, nil
@@ -76,13 +76,7 @@ func ParseSlashCommand(raw string, caps model.ProviderCapabilities, testCommand 
 		}, nil
 
 	case "/test":
-		cmdText := strings.TrimSpace(testCommand)
-		var prompt string
-		if cmdText != "" {
-			prompt = fmt.Sprintf("Run the project test command `%s`, inspect any failures, and report the results clearly.", cmdText)
-		} else {
-			prompt = "Run the project's test suite, inspect any failures, and report the results clearly."
-		}
+		prompt := "Run the project's test suite, inspect any failures, and report the results clearly."
 		if rest != "" {
 			prompt = fmt.Sprintf("%s\n\nAdditional instructions: %s", prompt, rest)
 		}

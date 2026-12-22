@@ -73,19 +73,7 @@ func (h *Harness) ChangeChatHistory(id, turnID, latest string, fork bool) (Threa
 		if fork {
 			handle, err = provider.ClaudeForkCursor(h.db, turnID)
 		} else {
-			configDir := ""
-			if cfg.Account != "" && h.store != nil {
-				if dir, _, pathErr := accounts.Path(h.store.Dir, "claude", cfg.Account); pathErr == nil {
-					configDir = dir
-				}
-			}
-			for _, envEntry := range cfg.Env {
-				if val, ok := strings.CutPrefix(envEntry, "CLAUDE_CONFIG_DIR="); ok && val != "" {
-					configDir = val
-					break
-				}
-			}
-			handle, err = provider.ClaudeRewindCursorInDir(h.db, turnID, configDir)
+			handle, err = h.claudeRewindCursor(cfg, turnID)
 		}
 		if err != nil {
 			return ThreadSnapshot{}, err
@@ -144,4 +132,20 @@ func (h *Harness) ChangeChatHistory(id, turnID, latest string, fork bool) (Threa
 		return ThreadSnapshot{}, err
 	}
 	return h.db.GetThread(id)
+}
+
+func (h *Harness) claudeRewindCursor(cfg provider.SessionConfig, turnID string) (string, error) {
+	configDir := ""
+	if cfg.Account != "" && h.store != nil {
+		if dir, _, err := accounts.Path(h.store.Dir, "claude", cfg.Account); err == nil {
+			configDir = dir
+		}
+	}
+	for _, entry := range cfg.Env {
+		if value, ok := strings.CutPrefix(entry, "CLAUDE_CONFIG_DIR="); ok && value != "" {
+			configDir = value
+			break
+		}
+	}
+	return provider.ClaudeRewindCursorInDir(h.db, turnID, configDir)
 }

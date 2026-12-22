@@ -111,7 +111,7 @@
 }
 .rs-bar > button[aria-pressed="true"] {
   background: var(--workspace-active);
-  color: var(--workspace-accent);
+  color: var(--workspace-ink);
 }
 .rs-bar > button small {
   color: var(--tertiary-foreground);
@@ -1303,7 +1303,7 @@ button.rs-chip:hover {
 }
 .rs-files .rs-explorer-row > svg:first-child { color: var(--workspace-hint); }
 .rs-files .rs-explorer-row:has(> svg:first-child) { color: var(--workspace-ink); }
-.rs-files .rs-explorer-row[data-selected="true"], .scm-panel .scm-file[data-current] .rs-path { color: var(--workspace-accent); }
+.rs-files .rs-explorer-row[data-selected="true"], .scm-panel .scm-file[data-current] .rs-path { color: var(--workspace-ink); }
 .scm-file-type {
   display: inline-flex;
   width: 14px;
@@ -1360,7 +1360,7 @@ button.rs-chip:hover {
 }
 .scm-msg-action[data-unsaved] {
   background: var(--workspace-active);
-  color: var(--workspace-accent);
+  color: var(--workspace-ink);
 }
 .scm-msg-action[data-saved] {
   color: var(--workspace-accent);
@@ -1373,7 +1373,7 @@ button.rs-chip:hover {
   box-shadow: none;
   font-size: var(--text-xs);
   background: var(--workspace-active);
-  color: var(--workspace-accent);
+  color: var(--workspace-ink);
 }
 .scm-primary-split button:disabled { opacity: .8; color: var(--workspace-sub); }
 .scm-primary-split button:enabled:hover {
@@ -1403,7 +1403,7 @@ button.rs-chip:hover {
 .scm-tpl-trigger[data-state="open"],
 .scm-tpl-trigger[aria-expanded="true"] {
   background: var(--workspace-active);
-  color: var(--workspace-accent);
+  color: var(--workspace-ink);
   border-color: transparent;
 }
 .scm-tpl-count {
@@ -1452,7 +1452,7 @@ button.rs-chip:hover {
   padding: 6px 9px;
   border-bottom: 1px solid var(--workspace-line);
   background: var(--workspace-active);
-  color: var(--workspace-accent);
+  color: var(--workspace-ink);
   font-size: var(--text-2xs);
   font-weight: 500;
   text-align: left;
@@ -1703,7 +1703,7 @@ button.rs-chip:hover {
 .scm-tpl-slash-row:hover,
 .scm-tpl-slash-row[data-selected] {
   background: var(--workspace-active);
-  color: var(--workspace-accent);
+  color: var(--workspace-ink);
 }
 .scm-tpl-slash-label {
   flex: 0 1 auto;
@@ -1789,7 +1789,7 @@ button.rs-chip:hover {
   background: var(--workspace-hover);
 }
 .scm-history-menu [role="menuitemradio"][aria-checked="true"] {
-  color: var(--workspace-accent);
+  color: var(--workspace-ink);
   background: var(--workspace-active);
 }
 .scm-history-menu [data-slot="dropdown-menu-label"] {

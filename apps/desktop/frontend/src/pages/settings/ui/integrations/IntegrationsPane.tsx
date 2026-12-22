@@ -25,6 +25,7 @@ import {
   integrationRow,
 } from "./IntegrationCardShell";
 import { JiraIcon } from "./JiraIcon";
+import { JiraAgentAccess } from "./JiraAgentAccess";
 import { JiraConnectDialog } from "./JiraConnectDialog";
 import type {
   IntegrationCLIState,
@@ -468,6 +469,7 @@ export function JiraIntegrationCard() {
             {recheck}
           </>
         ) : null}
+        {connected && <JiraAgentAccess />}
       </IntegrationCardDetails>
 
       <JiraConnectDialog

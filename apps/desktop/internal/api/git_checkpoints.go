@@ -337,7 +337,28 @@ func Discard(repo, mode, path string, hunkIndex *int, expectedHash string) (stri
 			}
 		}
 	}
-	commit, err := discardSnapshotCommit(root, paths)
+	return undoableDiscard(root, paths, func() error {
+		if selected != "" {
+			if reverseIndex {
+				if err := applyIndexPatch(root, selected, true); err != nil {
+					return err
+				}
+			}
+			return applyWorktreeReversePatch(root, selected)
+		}
+		if mode == "working" || mode == "staged" {
+			return discardToHead(root, paths)
+		}
+		return discardWorktreeFile(root, paths)
+	})
+}
+
+func undoableDiscard(repo string, paths []string, discard func() error) (string, error) {
+	repo, err := Root(repo)
+	if err != nil {
+		return "", err
+	}
+	commit, err := discardSnapshotCommit(repo, paths)
 	if err != nil {
 		return "", err
 	}
@@ -346,30 +367,18 @@ func Discard(repo, mode, path string, hunkIndex *int, expectedHash string) (stri
 		return "", err
 	}
 	ref := "refs/soviff/discard/" + fmt.Sprintf("%d-%s", time.Now().UTC().UnixNano(), token)
-	if _, err = git(root, "update-ref", ref, commit); err != nil {
+	if _, err = git(repo, "update-ref", ref, commit); err != nil {
 		return "", err
 	}
-	if selected != "" {
-		if reverseIndex {
-			err = applyIndexPatch(root, selected, true)
-		}
-		if err == nil {
-			err = applyWorktreeReversePatch(root, selected)
-		}
-	} else if mode == "working" || mode == "staged" {
-		err = discardToHead(root, paths)
-	} else {
-		err = discardWorktreeFile(root, paths)
+	if err = discard(); err != nil {
+		return "", rollbackDiscard(repo, commit, ref, paths, err)
 	}
+	finalCommit, err := finalizeDiscardSnapshot(repo, commit)
 	if err != nil {
-		return "", rollbackDiscard(root, commit, ref, paths, err)
+		return "", rollbackDiscard(repo, commit, ref, paths, err)
 	}
-	finalCommit, err := finalizeDiscardSnapshot(root, commit)
-	if err != nil {
-		return "", rollbackDiscard(root, commit, ref, paths, err)
-	}
-	if _, err = git(root, "update-ref", ref, finalCommit, commit); err != nil {
-		return "", rollbackDiscard(root, commit, ref, paths, err)
+	if _, err = git(repo, "update-ref", ref, finalCommit, commit); err != nil {
+		return "", rollbackDiscard(repo, commit, ref, paths, err)
 	}
 	return ref, nil
 }

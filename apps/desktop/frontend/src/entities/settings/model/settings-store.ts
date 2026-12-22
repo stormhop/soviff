@@ -60,6 +60,7 @@ export type AppSettings = {
   chatQueueFollowups: boolean;
   chatSendWithModifier: boolean;
   chatAutoContinue: boolean;
+  turnUndo: boolean;
   skipCodexResetConfirmation: boolean;
   agentPermissionDefault: string;
   agentPermissionOverrides: Record<string, string>;
@@ -84,18 +85,12 @@ export type AppSettings = {
   keepLocalMainUpToDate?: boolean;
   provider: string;
   automaticAgent: boolean;
-  mode: ApprovalMode;
-  effort: string;
-  worktree: boolean;
   retry: boolean;
-  testCommand?: string;
-  testCommands?: Record<string, string>;
   uiLanguage: import("../../../shared/i18n/language").LanguagePreference;
   themeMode: ThemeMode;
   lightTheme: LightTheme;
   darkTheme: DarkTheme;
   frameMode: FrameMode;
-  reviewLayout: "unified" | "split";
   gitFileDiffLayout: "unified" | "split";
   editorPreviewTabsEnabled: boolean;
   ctrlTabOrderMode: "mru" | "visual";
@@ -112,20 +107,16 @@ export type AppSettings = {
   collapseUnchanged: boolean;
   wrapLines: boolean;
   codeFontSize: number;
-  sourceControlGroupOrder?:string;
+  sourceControlGroupOrder: string;
   sourceControlCompareAgainstUpstream: boolean;
   commitMessageRecipe?:string;
   pushAfter: boolean;
-  collapseViewed: boolean;
   notificationsEnabled: boolean;
   suppressWhileFocused: boolean;
   notifyBell: boolean;
   notifyChecks: boolean;
   terminalMiddleClickBehavior: string;
   chatLinkClickBehavior: string;
-  agentDashboard: boolean;
-  sidebarLayout: string;
-  dashboardShowIdle: boolean;
   notificationSound: string;
   notificationVolume: number;
   workspaceBoardStatuses?: import("../../workspace/model/workspace-statuses").WorkspaceBoardStatus[];
@@ -134,6 +125,7 @@ export type AppSettings = {
   notifyDone: boolean;
   defaultEditor: EditorTarget;
   permissions: PermissionsSettings;
+  agentJiraWrites: boolean;
   mcpServers: MCPServer[];
 };
 
@@ -144,6 +136,7 @@ export type PermissionRule = {
   scope: "project" | "all";
   project?: string;
   provider?: string;
+  source?: string;
 };
 
 export type PermissionsSettings = {
@@ -210,12 +203,14 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   chatQueueFollowups: true,
   chatSendWithModifier: false,
   chatAutoContinue: true,
+  turnUndo: true,
   skipCodexResetConfirmation: false,
   agentPermissionDefault: "full-access",
   agentPermissionOverrides: {},
   agentDefaultArgs: {},
   disabledAgents: [],
   chatWidth: "comfortable",
+  sourceControlGroupOrder: "changes-first",
   sourceControlCompareAgainstUpstream: false,
   generatedChatTitles: true,
   keepComputerAwake: "off",
@@ -229,17 +224,12 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
 
   provider: "",
   automaticAgent: false,
-  mode: "auto",
-  effort: "medium",
-  worktree: false,
   retry: true,
-  testCommand: "",
   uiLanguage: "system",
   themeMode: "system",
   lightTheme: "light",
   darkTheme: "dark",
   frameMode: "csd",
-  reviewLayout: "unified",
   gitFileDiffLayout: "unified",
   editorPreviewTabsEnabled: true,
   ctrlTabOrderMode: "mru",
@@ -249,7 +239,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   wrapLines: false,
   codeFontSize: 14,
   pushAfter: false,
-  collapseViewed: true,
   notificationsEnabled: true,
   suppressWhileFocused: true,
   notifyBell: true,
@@ -257,14 +246,12 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   hostedReview:{sources:{},draft:false,open:false,template:true,jiraCasing:"uppercase"},
   terminalMiddleClickBehavior: "open",
   chatLinkClickBehavior: "actions",
-  agentDashboard: true,
-  sidebarLayout: "list",
-  dashboardShowIdle: false,
   notificationSound: "System Default",
   notificationVolume: 80,
   notifyApproval: true,
   notifyDone: true,
   defaultEditor: "goland",
+  agentJiraWrites: false,
   permissions: { allowedTools: [], disallowedTools: [], rules: [] },
   mcpServers: [],
 };

@@ -301,13 +301,13 @@ async function smoke() {
     );
     const filter = page.locator(".ws-filter");
     const filters = page.locator(".ws-filter-menu");
-    const activity = filters.getByRole("menuitem", { name: "Активность в боковой панели" });
+    const collapseAll = filters.getByRole("menuitem", { name: "Свернуть всё" });
     const checkFilters = async () => {
       await filter.click();
       const { stats, detail } = await checkBounds(filters);
       assert.equal(stats.scroll, stats.height, detail);
       assert.equal(
-        (await activity.boundingBox()).height,
+        (await collapseAll.boundingBox()).height,
         (await filters.getByRole("menuitem", { name: "Развернуть всё" }).boundingBox()).height,
         detail,
       );
@@ -322,7 +322,7 @@ async function smoke() {
     await checkFilters();
     await filters.getByRole("menuitemcheckbox", { name: "Подробный вид" }).click();
     await checkFilters();
-    await page.setViewportSize({ width: 830, height: 455 });
+    await page.setViewportSize({ width: 830, height: 340 });
     const small = await checkBounds(filters);
     assert.ok(small.stats.scroll > small.stats.height, small.detail);
     await filters.getByRole("menuitemcheckbox", { name: "Открытые сессии" }).hover();

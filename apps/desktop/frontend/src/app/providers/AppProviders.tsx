@@ -656,7 +656,7 @@ function EventStreamSync() {
         if (ev.type === "agent.runtime.updated") {
           void queryClient.invalidateQueries({queryKey: ["agent-runtime-status"]});
           if ((ev.data as {published?: boolean})?.published) {
-            for (const key of ["providers", "agent-health", "models", "cli-updates"]) {
+            for (const key of ["providers", "settings-agent-versions", "agent-health", "models", "cli-updates"]) {
               void queryClient.invalidateQueries({queryKey: [key]});
             }
           }

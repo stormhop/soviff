@@ -83,7 +83,7 @@ SELECT id||'-main',json_object('id',id||'-main','kind','folder','projectId',id,'
 COMMIT;`;
 
 async function checkRail(nav) {
-  const buttons = await nav.evaluate(nav => [...nav.querySelectorAll(".ws-quick button, .ws-tools button")].map((button) => {
+  const buttons = await nav.evaluate(nav => [...nav.querySelectorAll(".ws-rail button")].map((button) => {
     const box = button.getBoundingClientRect();
     const icon = button.querySelector("svg")?.getBoundingClientRect();
     return {
@@ -95,10 +95,9 @@ async function checkRail(nav) {
     };
   }));
   assert.ok(buttons.length >= 7);
-  assert.deepEqual(buttons.slice(0, 3).map(button => button.name), ["Search", "Tasks", "Activity"]);
+  assert.deepEqual(buttons.map(button => button.name), ["Search", "Projects", "Chats", "Activity", "Tasks", "Agents", "Workspace board", "Settings"]);
   assert.equal(buttons.filter(button => button.name === "Tasks").length, 1);
   assert.equal(buttons.some(button => button.name === "New chat"), false);
-  assert.deepEqual(buttons.slice(-2).map(button => button.name), ["Agent dashboard", "Settings"]);
   assert.ok(buttons.some(button => button.name === "Activity"));
   assert.ok(!buttons.some(button => ["Help", "Reviews and checks"].includes(button.name)));
   for (const button of buttons.filter(button => button.name)) {
@@ -192,11 +191,10 @@ async function smoke(engine) {
     await chat("search").waitFor();
     await side.waitFor({ state: "attached" });
     const sidebarBox = await side.boundingBox();
-    assert.equal(sidebarBox?.width, 271);
-    const quick = await nav.locator(".ws-quick").boundingBox();
-    const tools = await nav.locator(".ws-tools").boundingBox();
+    assert.equal(sidebarBox?.width, 315);
+    const rail = await nav.locator(".ws-rail").boundingBox();
     const list = await nav.locator(".ws-catalog").boundingBox();
-    assert.ok(quick.y + quick.height <= list.y && list.y + list.height <= tools.y);
+    assert.ok(rail.x + rail.width <= list.x);
     const dock = page.locator(".right-sidebar");
     const split = btn(dock, "Files and Git");
     await dock.locator(".scm-scroll").waitFor();
@@ -338,7 +336,7 @@ async function smoke(engine) {
     await chat("shortcuts").waitFor();
     await key(toggleChats, "ArrowLeft");
     await chat("shortcuts").waitFor({ state: "detached" });
-    await btn(nav, "Projects").click();
+    await btn(nav.locator(".ws-rail"), "Projects").click();
     await chat("shortcuts").waitFor();
     await sidebarView("Open sessions");
     await side.locator('[data-sidebar-chat="search"]').waitFor();
@@ -529,7 +527,7 @@ async function smoke(engine) {
     assert.equal(await prompt.innerText(), "Draft while the project is folded");
     await project("atlas").hover();
     await expandedAtlas.click();
-    await btn(nav, "Projects").click();
+    await btn(nav.locator(".ws-rail"), "Projects").click();
     await chat("search").waitFor();
     await project("atlas").click();
     await atlasPanel.waitFor({ state: "detached" });
@@ -569,7 +567,7 @@ async function smoke(engine) {
     await key(chat("quota"), "ArrowLeft");
     assert.ok(await project("atlas").evaluate((el) => el === document.activeElement));
     await key(project("atlas"), "ArrowLeft");
-    await btn(nav, "Projects").click();
+    await btn(nav.locator(".ws-rail"), "Projects").click();
     await chat("search").waitFor();
     assert.equal(await project("atlas").getAttribute("aria-expanded"), "true");
     await close("notes");
@@ -744,7 +742,7 @@ async function smoke(engine) {
     await shot("sessions");
     await page.setViewportSize({ width: 940, height: 640 });
     await dock.waitFor({ state: "hidden" });
-    assert.ok((await page.locator(".col-main").boundingBox()).width > 640);
+    assert.ok((await page.locator(".col-main").boundingBox()).width > 600);
     await shot("compact");
     await page.setViewportSize({ width: 1360, height: 844 });
     await dock.waitFor();
@@ -795,7 +793,7 @@ async function smoke(engine) {
     assert.ok(Math.abs(before - offset) <= 1, JSON.stringify({ before, offset }));
     await btn(page, "Toggle sidebar").click();
     await scroll.waitFor({ state: "detached" });
-    assert.equal((await side.boundingBox()).width, 0);
+    assert.equal((await page.locator(".col-side").boundingBox()).width, 44);
     await btn(page, "Toggle sidebar").click();
     await scroll.waitFor();
     await waitFrame();
@@ -834,7 +832,7 @@ async function smoke(engine) {
     assert.deepEqual(layouts, ["pagination"]);
     assert.ok(lists.length <= 2 && lists.every((p) => !p.repo), JSON.stringify(lists));
     const startup = { ...stats, layouts: [...layouts], lists: [...lists] };
-    await btn(nav, "Projects").click();
+    await btn(nav.locator(".ws-rail"), "Projects").click();
     await chat("search").waitFor();
     await page.waitForFunction(() => document.querySelector(".ws-scroll").scrollTop < 120);
     seed(readingHistory);

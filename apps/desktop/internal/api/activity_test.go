@@ -50,6 +50,18 @@ func TestWorkspaceNotificationPolicy(t *testing.T) {
 	}
 }
 
+func TestTaskNotificationsIncludeFailures(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		s := model.DefaultAppSettings()
+		s.NotifyDone = enabled
+		for _, kind := range []string{"completed", "failed", "setup.failed"} {
+			if got := shouldNotify(s, kind, false, false); got != enabled {
+				t.Fatalf("%s with notifyDone=%v: got %v", kind, enabled, got)
+			}
+		}
+	}
+}
+
 func TestActivityDeliveryUsesNativeFocusAndWorkspace(t *testing.T) {
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()

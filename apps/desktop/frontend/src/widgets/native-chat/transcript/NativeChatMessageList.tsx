@@ -438,6 +438,7 @@ type NativeChatMessageListProps = {
     text?: string,
     attachments?: Attachment[],
   ) => Promise<void>;
+  onUndoTurn: (turn: string) => void;
   onReply?: (reply: ChatReply) => void;
   onAddNotes?: AddNotes;
   revealMessage?: Ref<(id: string) => void>;
@@ -468,6 +469,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
   onRetryLoad,
   historyActions,
   onHistory,
+  onUndoTurn,
   onEditPrompt,
   onReply,
   onAddNotes,
@@ -891,6 +893,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
                 onReply={onReply}
                 onOpenFile={onOpenFile}
                 onHistory={onHistory}
+                onUndoTurn={onUndoTurn}
                 onContinue={onContinue}
                 onSetup={onSetup}
               />
@@ -974,7 +977,7 @@ export const NativeChatMessageList = memo(function NativeChatMessageList({
 
 type MessageBlockProps = RowActions & Pick<
   NativeChatMessageListProps,
-  "thread" | "running" | "historyActions" | "readOnly" | "onHistory" |
+  "thread" | "running" | "historyActions" | "readOnly" | "onHistory" | "onUndoTurn" |
   "onEditPrompt" | "onReply" | "onOpenFile" | "onContinue" | "onSetup"
 > & {
   block: RenderEntry;
@@ -994,7 +997,7 @@ type MessageBlockProps = RowActions & Pick<
 const MessageBlock = memo(function MessageBlock({
   block, text, foldKey = "", foldedOpen, toggleFold, items, active, startedAt, canReview,
   thread, now, agent, readOnly, running, historyActions, setRewind, onEditPrompt,
-  onReply, onOpenFile, onHistory, onContinue, onSetup, searching, expandedGroup, scrollToTop,
+  onReply, onOpenFile, onHistory, onUndoTurn, onContinue, onSetup, searching, expandedGroup, scrollToTop,
 }: MessageBlockProps) {
   useLanguage();
   const teamWorker = !!thread?.teamRole && thread.teamRole !== "coordinator";
@@ -1140,6 +1143,11 @@ const MessageBlock = memo(function MessageBlock({
         turn={block.turn}
         after={block.after}
         patches={patches}
+        onUndo={
+          historyActions && canReview && !running && !readOnly
+            ? () => onUndoTurn(block.turn!.id)
+            : undefined
+        }
       />
     );
   }

@@ -1,3 +1,4 @@
+import { WorkspaceMergeDialog } from "./WorkspaceMergeDialog";
 import { useQuery } from "@tanstack/react-query";
 import { msg } from "../../../shared/i18n/use-translate";
 import {
@@ -14,6 +15,7 @@ import {
   GitBranchPlus,
   Network,
   GitFork,
+  GitMerge,
   Workflow,
   Kanban,
   MessageSquare,
@@ -182,7 +184,7 @@ export function WorkspaceMenu({
   children: ReactElement;
 }) {
   const [open, setOpen] = useState(false);
-  const [dialog, setDialog] = useState<"group" | "parent">();
+  const [dialog, setDialog] = useState<"group" | "parent" | "merge">();
   const [chatId, setChatId] = useState<string>();
   const contextChatId = useRef<string>(undefined);
   const contextOrigin = useRef<{ x: number; y: number } | null>(null);
@@ -419,6 +421,8 @@ export function WorkspaceMenu({
             ) : action(allSleeping ? msg("Wake") : msg("Sleep"), () => (allSleeping ? wakeWorkspaces : sleepWorkspaces)(ids), allSleeping ? Sun : Moon)}
             {single && !chat && toggle("isUnread", msg("Mark Read"), msg("Mark Unread"))}
             {single && !chat && toggle("isMuted", msg("Unmute Notifications"), msg("Mute Notifications"))}
+            {single && removable.length === 1 && !workspace.isSleeping &&
+              action(msg("Merge and finish…"), () => setDialog("merge"), GitMerge)}
             {!chat && removable.length > 0 && (
               <>
                 {action(
@@ -466,6 +470,7 @@ export function WorkspaceMenu({
         )}
       </ContextMenu>
       {dialog === "group" && project && <ProjectGroupDialog project={project} close={() => setDialog(undefined)} />}
+      {dialog === "merge" && <WorkspaceMergeDialog workspace={workspace} close={() => setDialog(undefined)} />}
       {dialog === "parent" && <WorkspaceParentDialog workspace={workspace} close={() => setDialog(undefined)} />}
       {chatDialog && <ChatRowDialog
         dialog={chatDialog.type}

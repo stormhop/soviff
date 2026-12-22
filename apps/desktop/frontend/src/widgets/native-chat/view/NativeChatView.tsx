@@ -57,7 +57,7 @@ import {
 import { isAntigravity } from "../../../entities/provider/model/types";
 import { api } from "../../../shared/api/client";
 import { useThreadWorker } from "../../../shared/api/orchestration";
-import {
+import { invalidateRepoQueries,
   useAgentHealth,
   modelControls,
   useProviderModelsQuery,
@@ -606,7 +606,7 @@ export function NativeChatView({
     selectedModel,
     assignedRole?.effort ||
       agentEffort ||
-      (codex && !catalog ? settings.effort : ""),
+      (codex && !catalog ? "medium" : ""),
   );
   const catalogPending = codex && !assignedRole && !catalog && loadingModels;
   const needsModel = Boolean(codex && !assignedRole && ready && !catalogPending &&
@@ -929,6 +929,36 @@ export function NativeChatView({
       }
     } catch (e) {
       setError(message(e));
+    }
+  }
+
+  async function undoTurnChanges(turnId: string) {
+    const latestTurnId = latestActiveTurnId(turns);
+    if (!currentThread || !latestTurnId) return;
+    const later = turnId !== latestTurnId;
+    const confirmed = await confirmAction({
+      title: msg("Undo this turn?"),
+      description: later
+        ? msg("Files return to their state before this turn. This turn and all later ones are removed from the chat, and your message goes back to the message field.")
+        : msg("Files return to their state before this turn. The turn is removed from the chat, and your message goes back to the message field."),
+      confirmLabel: msg("Undo turn"),
+      destructive: true,
+    });
+    if (!confirmed) return;
+    const { itemIdsByThread, itemsById } = useThreadsStore.getState();
+    const request = (itemIdsByThread[id] ?? [])
+      .map((itemId) => itemsById[itemId])
+      .find((item) => item?.turnId === turnId && item.kind === "user_message")
+      ?.payload as { text?: string; attachments?: Attachment[] } | undefined;
+    try {
+      await api("turn/undo", { threadId: id, turnId, latestTurnId });
+      await replaceDraftFromHistory(id, request?.text || "", request?.attachments);
+      promptInput.current?.focus();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      void loadThread(id);
+      void invalidateRepoQueries(currentThread.workspacePath || currentThread.worktree || currentThread.repo);
     }
   }
 
@@ -1453,6 +1483,7 @@ export function NativeChatView({
     promptInput.current?.focus();
   });
   const editHistory = useChatAction(changeHistory);
+  const undoTurn = useChatAction((turnId: string) => void undoTurnChanges(turnId));
   const replyToMessage = useChatAction((next: ChatReply) => {
     setReply(next);
     promptInput.current?.focus();
@@ -1710,6 +1741,7 @@ export function NativeChatView({
             }
             onEditPrompt={editPrompt}
             onHistory={editHistory}
+            onUndoTurn={undoTurn}
             revealMessage={revealMessage}
             onReply={replyToMessage}
             onAddNotes={addMediaNotes}

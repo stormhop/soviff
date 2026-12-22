@@ -209,7 +209,7 @@ func (s *acpSession) reusable(cfg SessionConfig) bool {
 		return false
 	default:
 	}
-	return cfg.Account == s.cfg.Account && cfg.PermissionMode == s.cfg.PermissionMode && maps.Equal(cfg.LaunchEnv, s.cfg.LaunchEnv) && s.cfg.Binary == cfg.Binary && reflect.DeepEqual(s.cfg.Args, cfg.Args) && reflect.DeepEqual(s.cfg.MCPServers, cfg.MCPServers) && cfg.Model == s.cfg.Model
+	return cfg.Account == s.cfg.Account && cfg.Guarded == s.cfg.Guarded && cfg.PermissionMode == s.cfg.PermissionMode && maps.Equal(cfg.LaunchEnv, s.cfg.LaunchEnv) && s.cfg.Binary == cfg.Binary && reflect.DeepEqual(s.cfg.Args, cfg.Args) && reflect.DeepEqual(s.cfg.MCPServers, cfg.MCPServers) && cfg.Model == s.cfg.Model
 }
 
 type acpHistoryEntry struct{ User, Assistant string }
@@ -265,7 +265,11 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 			var value string
 			switch {
 			case sel.Id == "mode":
-				value = antigravityMode(sel, in.Settings.Mode)
+				mode := in.Settings.Mode
+				if s.cfg.Guarded && mode != "plan" {
+					mode = "ask"
+				}
+				value = antigravityMode(sel, mode)
 			case sel == effort && !variant:
 				if slices.ContainsFunc(selectOptions(sel), func(choice acp.SessionConfigSelectOption) bool {
 					return string(choice.Value) == in.Settings.Effort

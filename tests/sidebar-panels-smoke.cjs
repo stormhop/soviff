@@ -24,21 +24,9 @@ async function smoke() {
       assert.ok(response.ok(), await response.text());
       return response.json();
     };
-    assert.equal((await set({ onboarding: { done: true }, uiLanguage: "en", themeMode: "dark" })).sidebarLayout, "list");
-    assert.equal((await set({ sidebarLayout: "unknown" })).sidebarLayout, "list");
+    await set({ onboarding: { done: true }, uiLanguage: "en", themeMode: "dark" });
     await page.goto(preview.url);
     const side = page.locator(".ws-sidebar");
-    const button = (name) => side.getByRole("button", { name, exact: true });
-    await button("Projects").waitFor();
-    assert.equal(await side.locator(".ws-rail").count(), 0);
-    await shot("list");
-
-    await page.goto(preview.url + "/#screen=settings&sec=appearance");
-    await page.getByRole("radio", { name: "Panels", exact: true }).click();
-    await shot("setting");
-    await page.keyboard.press("Escape");
-    await page.getByRole("dialog").waitFor({ state: "detached" });
-    await page.reload();
     const rail = side.locator(".ws-rail");
     await rail.waitFor();
     const railButton = (name) => rail.getByRole("button", { name, exact: true });
@@ -52,14 +40,22 @@ async function smoke() {
     const title = await chats.first().locator(".ws-panel-chat-text > span").innerText();
     await side.getByLabel("Search chats").fill(title);
     assert.ok(await chats.count() <= total && await chats.count() > 0);
-    await chats.first().click();
+    await chats.first().locator(".ws-panel-chat-open").click();
     await side.locator("[data-panel-chat][aria-current]").waitFor();
     await side.getByLabel("Search chats").press("Escape");
     assert.equal(await chats.count(), total);
 
+    const working = side.locator("[data-panel-chat][data-stoppable]").first();
+    await working.hover();
+    await shot("chat-stop");
+    await working.getByRole("button", { name: "Stop the agent" }).click();
+    const confirm = page.getByRole("dialog");
+    await confirm.getByText("Stop this agent?").waitFor();
+    await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+    await confirm.waitFor({ state: "detached" });
+
     await railButton("Activity").click();
     await side.getByText("Activity inbox", { exact: true }).waitFor();
-    assert.equal(await side.getByRole("button", { name: "Back to projects" }).count(), 0);
     await shot("activity");
     await page.reload();
     await side.getByText("Activity inbox", { exact: true }).waitFor();
