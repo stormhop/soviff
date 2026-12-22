@@ -24,6 +24,15 @@ func TestAppBundleFromExecutable(t *testing.T) {
 	}
 }
 
+func TestBundleNeedsInstallWhenMacOSRunsATemporaryCopy(t *testing.T) {
+	if !bundleNeedsInstall("/private/var/folders/ab/T/AppTranslocation/1234/d/Soviff.app") {
+		t.Fatal("a translocated app cannot be replaced")
+	}
+	if bundleNeedsInstall(t.TempDir()) || bundleNeedsInstall("") {
+		t.Fatal("a writable location or a bare binary should accept updates")
+	}
+}
+
 func TestUpdatePlatformKeysPreferTheBundleInsideAMacApp(t *testing.T) {
 	if got := updatePlatformKeys("darwin", "/Applications/Soviff.app", "darwin-universal"); strings.Join(got, ",") != "darwin-universal-app,darwin-universal" {
 		t.Fatalf("a Mac app should ask for the whole bundle first, got %v", got)
