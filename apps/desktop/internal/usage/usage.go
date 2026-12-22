@@ -28,6 +28,12 @@ type cachedUsage struct {
 	signInRequired bool
 	nextPoll       time.Time
 	retryDelay     time.Duration
+	failure        Failure
+}
+
+type Failure struct {
+	Message string `json:"message"`
+	Code    string `json:"code,omitempty"`
 }
 
 func (c *Cache) Get(key string) []Window {
@@ -198,6 +204,27 @@ func (c *Cache) Reset(key string) int64 {
 		}
 	}
 	return reset
+}
+
+func (c *Cache) Failure(key string) Failure {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.entries[key].failure
+}
+
+func (c *Cache) SetFailure(key string, failure Failure) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entry := c.entries[key]
+	if entry.failure == failure {
+		return false
+	}
+	if c.entries == nil {
+		c.entries = map[string]cachedUsage{}
+	}
+	entry.failure = failure
+	c.entries[key] = entry
+	return true
 }
 
 func (c *Cache) NextPoll(key string) time.Time {

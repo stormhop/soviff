@@ -94,13 +94,3 @@ func (h *Harness) gcChatScratch() {
 	}
 	cleanupOrphanedChatScratch(h.store.Dir, active)
 }
-
-func (h *Harness) ChatScratchDir(threadID string) (string, error) {
-	if h == nil || h.store == nil || h.store.Dir == "" || h.db == nil {
-		return "", errors.New("Chat scratch directory is unavailable")
-	}
-	if _, err := h.GetThread(threadID); err != nil {
-		return "", err
-	}
-	return ensureChatScratchDir(h.store.Dir, threadID)
-}

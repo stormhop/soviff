@@ -436,7 +436,8 @@ func (a *API) handleGit(ctx context.Context, operation string, req Request) (any
 		if req.Action == "summary" {
 			route = "git/summary"
 		}
-		return a.readReviewContext(ctx, route, Query{Repo: req.Repo})
+		data, err := a.readReviewContext(ctx, route, Query{Repo: req.Repo})
+		return data, interruptedReadError(err)
 	}
 	ctx = withInteractiveGit(ctx)
 	repo, err := RootWithContext(ctx, req.Repo)

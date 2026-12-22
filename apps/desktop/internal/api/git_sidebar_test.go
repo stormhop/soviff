@@ -723,3 +723,30 @@ func TestSidebarPullAndSyncErrors(t *testing.T) {
 		t.Fatalf("expected detached pull error, got: %v", err)
 	}
 }
+
+func TestBranchListsStartWithNewestCommits(t *testing.T) {
+	r := repo(t)
+	for _, branch := range []struct{ name, date string }{
+		{"1.0/release", "2001-01-01T00:00:00Z"},
+		{"3.0/release", "2003-01-01T00:00:00Z"},
+		{"2.0/release", "2002-01-01T00:00:00Z"},
+	} {
+		t.Setenv("GIT_COMMITTER_DATE", branch.date)
+		run(t, r, "switch", "-c", branch.name)
+		run(t, r, "commit", "--allow-empty", "-m", branch.name)
+	}
+	run(t, r, "branch", "2.0/copy")
+	run(t, r, "update-ref", "refs/remotes/origin/3.0/release", "3.0/release")
+	run(t, r, "branch", "-D", "main")
+	local := []string{"3.0/release", "2.0/copy", "2.0/release", "1.0/release"}
+	all := []string{"3.0/release", "origin/3.0/release", "2.0/copy", "2.0/release", "1.0/release"}
+	api := &API{}
+	result, err := api.sidebarGit(t.Context(), r, "git/branches", Request{})
+	if err != nil || !slices.Equal(result.([]string), local) {
+		t.Fatal(result, err)
+	}
+	result, err = api.sidebarGit(t.Context(), r, "git/branches", Request{Action: "compare", GitAction: GitAction{Remote: "origin"}})
+	if err != nil || !slices.Equal(result.(branchChoices).Refs, all) {
+		t.Fatal(result, err)
+	}
+}

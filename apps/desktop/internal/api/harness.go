@@ -2630,6 +2630,7 @@ func (h *Harness) finishTurn(threadCopy model.Thread, turnID, providerKind, acco
 		if runErr == nil && !ctxCanceled && h.orchestration.HasActiveDispatch(threadCopy.ID) {
 			detail = h.turnOutput(threadCopy.ID, turnID)
 			if threadCopy.Team != nil && threadCopy.TeamRole != "coordinator" {
+				detail = h.teamReport(threadCopy.ID, detail)
 				if e := h.orchestration.FinishTeamWorker(h.ctx, threadCopy.ID, detail); e != nil {
 					reason, detail = "errored", e.Error()
 				}
@@ -2683,6 +2684,24 @@ func (h *Harness) finishTurn(threadCopy model.Thread, turnID, providerKind, acco
 			}
 		}(*popped)
 	}
+}
+
+func (h *Harness) teamReport(threadID, output string) string {
+	marker := orchestration.TeamResultMarker + h.orchestration.RunningDispatch(threadID)
+	if strings.Contains(output, marker) {
+		return output
+	}
+	snap, err := h.db.GetThread(threadID)
+	if err != nil {
+		return output
+	}
+	for i := len(snap.Items) - 1; i >= 0; i-- {
+		var payload model.MessagePayload
+		if snap.Items[i].Kind == model.ItemAssistantMessage && json.Unmarshal(snap.Items[i].Payload, &payload) == nil && strings.Contains(payload.Text, marker) {
+			return strings.TrimSpace(output + "\n\n" + payload.Text)
+		}
+	}
+	return output
 }
 
 func (h *Harness) turnOutput(threadID, turnID string) string {

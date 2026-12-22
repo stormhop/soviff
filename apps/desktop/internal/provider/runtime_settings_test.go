@@ -138,3 +138,24 @@ func TestCodexMCPOverridesBuildCLIConfigArguments(t *testing.T) {
 		t.Fatalf("Codex MCP overrides = %#v, want %#v", got, want)
 	}
 }
+
+func TestClaudeSurvivesVeryLargeOutputLine(t *testing.T) {
+	workspace := t.TempDir()
+	binary := filepath.Join(t.TempDir(), "claude")
+	script := "#!/bin/sh\nIFS= read -r frame\n" +
+		"printf '{\"type\":\"user\",\"message\":{\"content\":\"'\n" +
+		"/usr/bin/head -c 9437184 /dev/zero | /usr/bin/tr '\\000' x\n" +
+		"printf '\"}}\\n'\n" +
+		"printf '%s\\n' '{\"type\":\"result\",\"result\":\"ok\"}'\n"
+	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	session := &claudeSession{
+		cfg:  SessionConfig{ThreadID: "thread", Workspace: workspace, ProviderID: "claude", ProviderName: "Claude", Kind: "claude", Binary: binary, HelperBinary: "/opt/soviff/soviff", Env: []string{"PATH=/usr/bin:/bin"}},
+		sink: newRecordingSink(),
+	}
+	defer session.Close()
+	if err := session.SendTurn(t.Context(), TurnInput{TurnID: "turn", Prompt: "Read a large image", Settings: model.TurnSettings{Mode: "ask"}}); err != nil {
+		t.Fatalf("a 9 MB line ended the turn: %v", err)
+	}
+}

@@ -261,7 +261,7 @@ func (s *Store) removeEntityTabs(kind, entity, event string) error {
 }
 
 func (s *Store) PaletteTabs() (map[string]json.RawMessage, error) {
-	rows, err := s.db.Query("SELECT workspace_id, json_extract(layout_json,'$.tabs') FROM workspace_layouts WHERE workspace_id!=?", ScratchpadWorkspaceID)
+	rows, err := s.db.Query("SELECT workspace_id, json_extract(layout_json,'$.tabs') FROM workspace_layouts")
 	if err != nil {
 		return nil, err
 	}

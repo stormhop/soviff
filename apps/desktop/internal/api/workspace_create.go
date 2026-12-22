@@ -61,7 +61,7 @@ func (h *Harness) creationRoute(route string, r Request) (any, error) {
 		data, err := io.ReadAll(io.NewSectionReader(f, max(0, info.Size()-65536), 65536))
 		return string(data), err
 	case "project/branches":
-		raw, err := git(p.Path, "for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes")
+		raw, err := git(p.Path, "for-each-ref", "--sort=refname", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads", "refs/remotes")
 		if err != nil {
 			return nil, err
 		}

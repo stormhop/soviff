@@ -413,17 +413,15 @@ func (h *Harness) orchestrationUI(route string, req Request) (any, error) {
 			return nil, errors.New("Team coordinator chat is required")
 		}
 		if route == "orchestration/team-stats" {
-			return h.db.TeamStats(h.orchestration.CurrentTeamRun(req.ThreadID), time.Now().UTC())
+			return h.db.TeamStats(h.orchestration.VisibleTeamRun(req.ThreadID), time.Now().UTC())
 		}
 		if route == "orchestration/team-stop" {
 			err = h.orchestration.StopTeam(h.ctx, req.ThreadID)
-			if err == nil {
-				h.mu.Lock()
-				if cancel := h.active[req.ThreadID]; cancel != nil {
-					cancel()
-				}
-				h.mu.Unlock()
+			h.mu.Lock()
+			if cancel := h.active[req.ThreadID]; cancel != nil {
+				cancel()
 			}
+			h.mu.Unlock()
 		} else {
 			if !h.currentAppSettings().OrchestrationEnabled {
 				return nil, errors.New("Enable agent orchestration in Settings")

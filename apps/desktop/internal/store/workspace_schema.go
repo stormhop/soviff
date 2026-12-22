@@ -64,6 +64,7 @@ UNIQUE(project_id,path), FOREIGN KEY(project_id) REFERENCES projects(id) ON DELE
 );
 CREATE INDEX IF NOT EXISTS idx_workspaces_project_archive ON workspaces(project_id,is_archived);
 CREATE INDEX IF NOT EXISTS idx_threads_workspace ON threads(workspace_id);
+UPDATE projects SET data=json_set(data,'$.hiddenAt',strftime('%Y-%m-%dT%H:%M:%SZ','now')) WHERE id='scratchpad' AND hidden_at IS NULL;
 `)
 	return err
 }

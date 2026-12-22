@@ -1,7 +1,6 @@
 package provider
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -286,17 +285,14 @@ func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 		defer cleanup()
 		defer bridge.Close()
 		defer stdin.Close()
-		scanner := bufio.NewScanner(stdout)
-		scanner.Buffer(make([]byte, 64*1024), 8<<20)
-	readLoop:
-		for scanner.Scan() {
-			rawLine := bytes.TrimSpace(scanner.Bytes())
+		err := readLines(stdout, agentLineLimit, func(raw []byte) {
+			rawLine := bytes.TrimSpace(raw)
 			if len(rawLine) == 0 || rawLine[0] != '{' {
-				continue
+				return
 			}
 			var frame claudeFrame
 			if err := json.Unmarshal(rawLine, &frame); err != nil {
-				continue
+				return
 			}
 			if frame.Type == "prompt_suggestion" {
 				s.mu.Lock()
@@ -305,15 +301,14 @@ func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 				if !closed {
 					EmitPromptSuggestion(s.sink, frame.Suggestion)
 				}
-				continue
+				return
 			}
 			select {
 			case p.frames <- frame:
 			case <-ctx.Done():
-				break readLoop
 			}
-		}
-		if err := scanner.Err(); err != nil {
+		})
+		if err != nil {
 			p.err = err
 			cancel()
 		}

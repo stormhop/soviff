@@ -85,6 +85,57 @@ func (s *Service) CurrentTeamRun(threadID string) string {
 	return runID
 }
 
+const emptyFollowUps = `SELECT tr.runId FROM orch_team_runs tr WHERE tr.threadId=?
+ AND NOT EXISTS(SELECT 1 FROM orch_tasks WHERE runId=tr.runId)
+ AND NOT EXISTS(SELECT 1 FROM orch_messages WHERE runId=tr.runId)
+ AND EXISTS(SELECT 1 FROM orch_team_runs earlier JOIN orch_dispatches d ON d.runId=earlier.runId
+ WHERE earlier.threadId=tr.threadId AND earlier.rowid<tr.rowid)`
+
+func dropEmptyFollowUps(tx *sql.Tx, thread string) error {
+	runs, err := records(tx, emptyFollowUps, thread)
+	if err != nil {
+		return err
+	}
+	for _, run := range runs {
+		for _, query := range []string{
+			"DELETE FROM orch_team_turns WHERE runId=?",
+			"DELETE FROM orch_team_plan WHERE runId=?",
+			"DELETE FROM orch_team_runs WHERE runId=?",
+			"DELETE FROM orch_runs WHERE id=?",
+		} {
+			if _, err = tx.Exec(query, run.str("runId")); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (s *Service) settleFollowUps(thread string) error {
+	if s.host.Busy != nil && s.host.Busy(thread) {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err = dropEmptyFollowUps(tx, thread); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Service) VisibleTeamRun(threadID string) string {
+	var runID string
+	err := s.db.QueryRow(`SELECT tr.runId FROM orch_team_runs tr WHERE tr.threadId=?
+ ORDER BY EXISTS(SELECT 1 FROM orch_tasks WHERE runId=tr.runId) DESC,tr.rowid DESC LIMIT 1`, threadID).Scan(&runID)
+	if err != nil {
+		return ""
+	}
+	return runID
+}
+
 func (s *Service) requestTeamStop(runID string) ([]Record, error) {
 	s.teamLaunch.Lock()
 	defer s.teamLaunch.Unlock()
@@ -171,6 +222,12 @@ func (s *Service) ClarifyTask(ctx context.Context, coordinator, thread, dispatch
 func (s *Service) teamAction(ctx context.Context, coordinator, dispatchID, action, clarification string) error {
 	if action != "fix" && action != "retry" && action != "retry-review" {
 		return Fail("invalid_argument", "Unknown team action")
+	}
+	if err := s.settleFollowUps(coordinator); err != nil {
+		return err
+	}
+	if s.CurrentTeamRun(coordinator) != s.VisibleTeamRun(coordinator) {
+		return Fail("coordinator_busy", "Wait for the coordinator to finish its reply")
 	}
 	row, err := one(s.db, `SELECT d.*,t.spec,t.result AS taskResult,t.status AS taskStatus,tr.threadId AS owner,CASE WHEN tr.stopped THEN 'true' ELSE 'false' END AS teamStopped,td.role,td.effort,td.reason,td.verdict,td.reviewOf,td.superseded
 		FROM orch_dispatches d JOIN orch_tasks t ON t.id=d.taskId JOIN orch_team_runs tr ON tr.runId=d.runId
@@ -270,11 +327,20 @@ func (s *Service) teamAction(ctx context.Context, coordinator, dispatchID, actio
 		}
 		assignment = *team.Review
 	}
+	fingerprint := ""
+	if role == "review" && s.host.Fingerprint != nil {
+		if fingerprint, err = s.host.Fingerprint(row.str("workspaceId")); err != nil {
+			return err
+		}
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	err = affected(tx.Exec(`UPDATE orch_tasks SET status='ready' WHERE id=? AND runId=? AND status IN ('failed','stopped','ready') AND NOT EXISTS(SELECT 1 FROM orch_team_queue q WHERE q.taskId=orch_tasks.id AND q.requested=1) AND (SELECT id FROM orch_dispatches WHERE taskId=orch_tasks.id ORDER BY rowid DESC LIMIT 1)=?`, row.str("taskId"), row.str("runId"), dispatchID))
+	if err == nil && fingerprint != "" {
+		err = refreshReviewVersion(tx, row.str("taskId"), row.str("reviewOf"), fingerprint)
+	}
 	if err == nil && clarification != "" {
 		_, err = tx.Exec("INSERT INTO orch_team_clarifications(dispatchId,body) VALUES(?,?)", dispatchID, clarification)
 	}
@@ -291,6 +357,15 @@ func (s *Service) teamAction(ctx context.Context, coordinator, dispatchID, actio
 	}
 	s.pumpTeamQueue(ctx)
 	return nil
+}
+
+func refreshReviewVersion(tx *sql.Tx, task, implementation, fingerprint string) error {
+	if _, err := tx.Exec(`UPDATE orch_tasks SET spec=replace(spec,' → '||(SELECT fingerprintResult FROM orch_team_dispatches WHERE dispatchId=?),' → '||?)
+ WHERE id=? AND EXISTS(SELECT 1 FROM orch_team_dispatches WHERE dispatchId=? AND fingerprintResult!='')`, implementation, fingerprint, task, implementation); err != nil {
+		return err
+	}
+	_, err := tx.Exec("UPDATE orch_team_dispatches SET fingerprintResult=? WHERE dispatchId=? AND role='implementation'", fingerprint, implementation)
+	return err
 }
 
 func snapshotTeam(raw string) (*model.Team, error) {

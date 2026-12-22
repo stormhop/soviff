@@ -215,3 +215,86 @@ func TestSSERepoChangedEvent(t *testing.T) {
 		t.Fatalf("unexpected repo.changed payload: %s %v", string(got[0].Data), err)
 	}
 }
+
+func TestSSERepoChangedReportsStagingAndCommits(t *testing.T) {
+	d := repo(t)
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Store: h.store, Harness: h}
+	defer a.Close()
+	events := make(chan model.Event, 32)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	root, err := Root(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go a.watchEventsRepo(ctx, root, events)
+	next := func(accept func(model.RepoChangedEventData) bool, what string) {
+		t.Helper()
+		deadline := time.After(8 * time.Second)
+		for {
+			select {
+			case ev := <-events:
+				var data model.RepoChangedEventData
+				if ev.Type == model.EventRepoChanged && json.Unmarshal(ev.Data, &data) == nil && accept(data) {
+					return
+				}
+			case <-deadline:
+				t.Fatal("no event for " + what)
+			}
+		}
+	}
+	time.Sleep(500 * time.Millisecond)
+	gitState := func(e model.RepoChangedEventData) bool { return e.GitStateChanged && !e.HeadChanged }
+	write(t, d, "staged.txt", "one\n")
+	next(gitState, "new file")
+	run(t, d, "add", "staged.txt")
+	next(gitState, "staging")
+	write(t, d, "staged.txt", "two\n")
+	next(gitState, "edit after staging")
+	write(t, d, "staged.txt", "three\n")
+	next(func(e model.RepoChangedEventData) bool { return !e.GitStateChanged }, "edit with the same status")
+	run(t, d, "add", "staged.txt")
+	next(gitState, "staging again")
+	run(t, d, "commit", "-m", "staged")
+	next(func(e model.RepoChangedEventData) bool { return e.HeadChanged }, "commit")
+}
+
+func TestNumstatDelayFollowsSlowRepositories(t *testing.T) {
+	if got := numstatDelay(10 * time.Millisecond); got != time.Second {
+		t.Fatalf("fast repository delay = %s", got)
+	}
+	if got := numstatDelay(2 * time.Second); got != 6*time.Second {
+		t.Fatalf("slow repository delay = %s", got)
+	}
+}
+
+func TestLineCountsRefreshDuringContinuousWrites(t *testing.T) {
+	d := repo(t)
+	root, err := Root(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Store: h.store, Harness: h}
+	defer a.Close()
+	if _, err := a.workspaceRoute("project/add", Request{Query: Query{Path: root}}); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	events := make(chan model.Event, 256)
+	go a.watchEventsRepo(ctx, root, events)
+	time.Sleep(1500 * time.Millisecond)
+	deadline := time.Now().Add(6 * time.Second)
+	for i := 0; time.Now().Before(deadline); i++ {
+		write(t, d, "hello.go", strings.Repeat("line\n", i+1))
+		time.Sleep(200 * time.Millisecond)
+		if w, err := h.db.WorkspaceAtPath(root); err == nil && w.Added > 0 {
+			return
+		}
+	}
+	t.Fatal("line counts did not refresh until writing stopped")
+}

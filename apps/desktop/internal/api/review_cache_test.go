@@ -1,10 +1,16 @@
 package api
 
 import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestReviewCacheFollowsRepositoryChanges(t *testing.T) {
@@ -128,5 +134,105 @@ func TestUntrackedCountsReuseOnlyUnchangedFiles(t *testing.T) {
 	delete(got, "same")
 	if cache.files["same"].Added != 4 {
 		t.Fatal("cached map was modified")
+	}
+}
+
+func TestGitStateReadsWhileFilesKeepChanging(t *testing.T) {
+	dir := repo(t)
+	root, err := Root(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root, err = filepath.EvalSymlinks(root); err != nil {
+		t.Fatal(err)
+	}
+	a := &API{}
+	defer a.Close()
+	replace := func(name, content string) {
+		temp := filepath.Join(filepath.Dir(root), name+".next")
+		if os.WriteFile(temp, []byte(content), 0600) == nil {
+			_ = os.Rename(temp, filepath.Join(root, name))
+		}
+	}
+	stop, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+				replace("hello.go", strings.Repeat("line\n", i%50+1))
+				replace("new.txt", strings.Repeat("line\n", i%30+1))
+				time.Sleep(time.Millisecond)
+			}
+		}
+	}()
+	for range 8 {
+		data, err := a.readReview("git/state", Query{Repo: root})
+		if err != nil {
+			close(stop)
+			<-done
+			t.Fatalf("state unavailable during file writes: %v", err)
+		}
+		if state := data.(publishState); len(state.Unstaged) == 0 || state.Head == "" {
+			t.Errorf("incomplete state: %+v", state)
+		}
+	}
+	close(stop)
+	<-done
+	write(t, root, "new.txt", "a\nb\nc\n")
+	data, err := a.readReview("git/state", Query{Repo: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range data.(publishState).Unstaged {
+		if file.Path == "new.txt" && file.Added != 3 {
+			t.Fatalf("stale count remained after writes stopped: %+v", file)
+		}
+	}
+}
+
+func TestCheckoutVersionTracksIndexAndBranchOnly(t *testing.T) {
+	dir := repo(t)
+	read := func() reviewInputs {
+		t.Helper()
+		v, err := readReviewInputs(dir, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	before := read()
+	write(t, dir, "hello.go", "worktree edit\n")
+	edited := read()
+	if edited.checkout != before.checkout || edited.version == before.version {
+		t.Fatal("a worktree edit must change only the full version")
+	}
+	run(t, dir, "add", "hello.go")
+	staged := read()
+	if staged.checkout == edited.checkout {
+		t.Fatal("staging did not change the checkout version")
+	}
+	run(t, dir, "switch", "-c", "other")
+	if read().checkout == staged.checkout {
+		t.Fatal("switching branches did not change the checkout version")
+	}
+}
+
+func TestInterruptedGitReadCanBeRetried(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("signals are not reported on Windows")
+	}
+	killed := exec.Command("/bin/sh", "-c", "kill -KILL $$").Run()
+	if got := errorCode(interruptedReadError(gitExecError{err: killed})); got != "git_checkout_changed" {
+		t.Fatalf("interrupted read code = %q", got)
+	}
+	failed := exec.Command("/bin/sh", "-c", "exit 128").Run()
+	if got := interruptedReadError(gitExecError{err: failed}); errorCode(got) != "" {
+		t.Fatalf("ordinary Git failure was hidden: %v", got)
+	}
+	if err := errors.New("other"); interruptedReadError(err) != err {
+		t.Fatal("unrelated error changed")
 	}
 }

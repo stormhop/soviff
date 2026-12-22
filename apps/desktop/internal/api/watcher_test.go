@@ -260,3 +260,53 @@ func TestRepoWatchFetchWithoutUpstream(t *testing.T) {
 		t.Fatal("did not notice the new remote branch for a local branch without upstream")
 	}
 }
+
+func TestRepoWatchSkipsGitStatusForIgnoredFiles(t *testing.T) {
+	previousWatch := startRepoPlatformWatch
+	var emit func([]string)
+	startRepoPlatformWatch = func(_ []string, notify func([]string)) (platformWatch, error) {
+		emit = notify
+		return silentPlatformWatch{}, nil
+	}
+	defer func() { startRepoPlatformWatch = previousWatch }()
+
+	repo := filepath.Join(resolveRealPath(t.TempDir()), "repo")
+	runGit := newWatchTestRepo(t, repo)
+	if err := os.WriteFile(filepath.Join(repo, ".gitignore"), []byte("build/\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(repo, "add", ".")
+	runGit(repo, "commit", "-m", "ignore build")
+	if err := os.MkdirAll(filepath.Join(repo, "build"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	hub := NewRepoWatchHub()
+	defer hub.Close()
+	initial, err := hub.Watch(t.Context(), repo, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ignored := filepath.Join(repo, "build", "out.o")
+	for path, content := range map[string]string{ignored: "x", filepath.Join(repo, "a.txt"): "2\n"} {
+		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := watchChange(t, hub, repo, initial.Version, 1200*time.Millisecond, func() { emit([]string{ignored}) })
+	if res.Changed {
+		t.Fatalf("an ignored file caused a full repository check: %+v", res)
+	}
+	res = watchChange(t, hub, repo, initial.Version, 5*time.Second, func() {
+		emit([]string{ignored, filepath.Join(repo, "a.txt")})
+	})
+	if !res.Changed || len(res.Paths) != 1 || res.Paths[0] != "a.txt" {
+		t.Fatalf("a tracked change next to an ignored one was lost: %+v", res)
+	}
+	runGit(repo, "add", "a.txt")
+	staged := watchChange(t, hub, repo, res.Version, 5*time.Second, func() {
+		emit([]string{ignored, filepath.Join(repo, ".git", "index")})
+	})
+	if !staged.Changed || staged.state.index == res.state.index || staged.state.status == res.state.status {
+		t.Fatalf("staging next to an ignored change was lost: %+v", staged)
+	}
+}

@@ -579,6 +579,18 @@ func (s *Service) worker(cmd, caller string, run Record, f Flags, limit int) (an
 	}
 	return one(s.db, "SELECT * FROM orch_dispatches WHERE id=?", dispatch)
 }
+func (s *Service) settleStoppedWorker(d Record) {
+	result, err := s.db.Exec(`UPDATE orch_dispatches SET status='stopped' WHERE id=? AND status='stopping'
+ AND EXISTS(SELECT 1 FROM orch_team_runs WHERE runId=orch_dispatches.runId AND stopped=1)`, d.str("id"))
+	if affected(result, err) != nil {
+		return
+	}
+	_, _ = s.db.Exec("UPDATE orch_tasks SET status='stopped',result='Team stopped' WHERE id=? AND status='dispatched'", d.str("taskId"))
+	if s.host.Changed != nil {
+		s.host.Changed()
+	}
+}
+
 func (s *Service) WorkerEvent(thread, reason, detail string) {
 	allowCoordinator := reason == "permission" && s.host.Options != nil && s.host.Options().Approve
 	tx, e := s.db.Begin()
@@ -588,6 +600,11 @@ func (s *Service) WorkerEvent(thread, reason, detail string) {
 	defer tx.Rollback()
 	d, e := one(tx, "SELECT d.*,r.coordinator,td.role FROM orch_dispatches d LEFT JOIN orch_team_dispatches td ON td.dispatchId=d.id JOIN orch_runs r ON r.id=d.runId WHERE d.threadId=? ORDER BY d.rowid DESC LIMIT 1", thread)
 	if e != nil {
+		return
+	}
+	if d.str("status") == "stopping" && d.str("role") != "" && reason != "permission" {
+		tx.Rollback()
+		s.settleStoppedWorker(d)
 		return
 	}
 	if d.str("status") != "running" {

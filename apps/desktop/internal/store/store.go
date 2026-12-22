@@ -315,7 +315,7 @@ func (s *Store) appendEventTx(tx *sql.Tx, ev model.Event) (model.Event, error) {
 	}
 	if ev.ThreadID != "" && s.MaxEventsPerThread > 0 && (ev.Type != model.EventItemDelta || ev.Seq%256 == 0) {
 		if _, err := tx.Exec(
-			`DELETE FROM events WHERE thread_id = ? AND seq NOT IN (SELECT seq FROM events WHERE thread_id = ? ORDER BY seq DESC LIMIT ?)`,
+			`DELETE FROM events WHERE thread_id = ? AND seq <= (SELECT seq FROM events WHERE thread_id = ? ORDER BY seq DESC LIMIT 1 OFFSET ?)`,
 			ev.ThreadID, ev.ThreadID, s.MaxEventsPerThread,
 		); err != nil {
 			return model.Event{}, err

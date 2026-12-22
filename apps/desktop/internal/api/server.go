@@ -729,12 +729,6 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case "turn/undo":
 			result, err = a.Harness.UndoTurn(req.ThreadID, req.TurnID, req.LatestTurnID)
 		}
-	case "scratchpad/open":
-		result, err = a.openScratchpad()
-	case "scratchpad/note/create":
-		result, err = a.createScratchpadNote(req.Name)
-	case "chat/scratch":
-		result, err = a.chatScratch(req.ThreadID)
 	case "agent/sign-in":
 		switch {
 		case a.SignIn == nil:
