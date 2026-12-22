@@ -3748,5 +3748,7 @@
   "Allows comments, status changes and new issues. Reading is always available.": "Разрешает комментарии, смену статуса и создание задач. Чтение доступно всегда.",
   "Open in a separate window": "Открыть в отдельном окне",
   "Add rule": "Добавить правило",
-  "Merge branch": "Слить ветку"
+  "Merge branch": "Слить ветку",
+  "No activity for {{count}} min": "Нет активности {{count}} мин",
+  "No activity for {{count}} h": "Нет активности {{count}} ч"
 }

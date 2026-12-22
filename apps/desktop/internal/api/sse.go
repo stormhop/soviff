@@ -97,7 +97,7 @@ func (a *API) streamEvents(w http.ResponseWriter, r *http.Request) {
 	if a.Harness != nil && a.Harness.DB() != nil {
 		db := a.Harness.DB()
 		sub, unsub = db.Hub().Subscribe(128)
-		defer unsub()
+		defer func() { unsub() }()
 		if !hasSince {
 			latest, err := db.LatestSeq()
 			if err != nil {
@@ -115,24 +115,24 @@ func (a *API) streamEvents(w http.ResponseWriter, r *http.Request) {
 	_, _ = fmt.Fprint(w, ": connected\n\n")
 	flusher.Flush()
 
-	if hasSince && a.Harness != nil && a.Harness.DB() != nil {
+	replay := func() bool {
 		const batch = 2000
 		db := a.Harness.DB()
 		high, err := db.LatestSeq()
 		if err != nil {
-			return
+			return false
 		}
 		for lastSeq < high && r.Context().Err() == nil {
 			rows, err := db.Replay(lastSeq, threadFilter, batch)
 			if err != nil {
-				return
+				return false
 			}
 			for _, ev := range rows {
 				if ev.Seq <= lastSeq {
 					continue
 				}
 				if err := writeSSEEvent(w, flusher, ev.Seq, string(ev.Type), ev); err != nil {
-					return
+					return false
 				}
 				lastSeq = ev.Seq
 			}
@@ -140,6 +140,10 @@ func (a *API) streamEvents(w http.ResponseWriter, r *http.Request) {
 				break
 			}
 		}
+		return r.Context().Err() == nil
+	}
+	if hasSince && a.Harness != nil && a.Harness.DB() != nil && !replay() {
+		return
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
@@ -194,7 +198,16 @@ func (a *API) streamEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		case ev, ok := <-sub:
 			if !ok {
-				return
+				hub := a.Harness.DB().Hub()
+				if hub.Closed() {
+					return
+				}
+				unsub()
+				sub, unsub = hub.Subscribe(128)
+				if !replay() {
+					return
+				}
+				continue
 			}
 			if ev.Seq <= lastSeq {
 				continue

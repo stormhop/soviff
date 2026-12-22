@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -297,4 +298,76 @@ func TestLineCountsRefreshDuringContinuousWrites(t *testing.T) {
 		}
 	}
 	t.Fatal("line counts did not refresh until writing stopped")
+}
+
+type gatedStream struct {
+	*httptest.ResponseRecorder
+	entered chan struct{}
+	release chan struct{}
+	seqs    chan string
+	blocked bool
+}
+
+func (w *gatedStream) Write(data []byte) (int, error) {
+	if id, ok := strings.CutPrefix(string(data), "id: "); ok {
+		if !w.blocked {
+			w.blocked = true
+			close(w.entered)
+			<-w.release
+		}
+		w.seqs <- strings.TrimSpace(id)
+	}
+	return len(data), nil
+}
+
+func TestSSESurvivesBurstLargerThanItsBuffer(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Store: h.store, Harness: h}
+	defer a.Close()
+	since, err := h.DB().LatestSeq()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	w := &gatedStream{ResponseRecorder: httptest.NewRecorder(), entered: make(chan struct{}), release: make(chan struct{}), seqs: make(chan string, 1000)}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		a.streamEvents(w, httptest.NewRequest("GET", "/api/events?since="+fmt.Sprint(since), nil).WithContext(ctx))
+	}()
+	send := func() {
+		if err := h.DB().TerminalEvent("orchestration.updated", map[string]string{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send()
+	select {
+	case <-w.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("stream did not start")
+	}
+	for range 400 {
+		send()
+	}
+	close(w.release)
+	for i := range 401 {
+		select {
+		case got := <-w.seqs:
+			if got != fmt.Sprint(since+uint64(i)+1) {
+				t.Fatalf("event %d has seq %s", i, got)
+			}
+		case <-done:
+			t.Fatalf("stream closed after %d events", i)
+		case <-time.After(5 * time.Second):
+			t.Fatalf("stream stalled after %d events", i)
+		}
+	}
+	h.DB().Hub().Close()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("stream outlived the event hub")
+	}
 }

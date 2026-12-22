@@ -132,12 +132,20 @@ func (s *codexAppSession) BackgroundBusy() bool {
 			return true
 		}
 	}
+	for _, child := range s.children {
+		if !child.closed {
+			return true
+		}
+	}
 	return false
 }
 
 func (s *codexAppSession) StopTask(taskID string) error {
 	if taskID == "" {
 		return ErrTaskUnavailable
+	}
+	if child := s.childFor(taskID); child != nil {
+		return s.stopChild(child)
 	}
 	s.mu.Lock()
 	localID := ""

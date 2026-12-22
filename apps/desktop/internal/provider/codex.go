@@ -139,7 +139,10 @@ type codexAppSession struct {
 	sampleUnsupported atomic.Bool
 	sampleSeq         atomic.Int64
 	children          map[string]*codexChild
+	nested            map[string]*codexChild
 	orphans           map[string][]rpcEnvelope
+	orphanBytes       int
+	emitMu            sync.Mutex
 	itemTurns         map[string]string
 	terminals         map[string]*codexTerminal
 }
@@ -449,6 +452,7 @@ func (s *codexAppSession) readLoop(stdout io.Reader) {
 	defer func() {
 		close(s.readerDone)
 		s.stopTerminals("interrupted")
+		s.closeChildren("interrupted")
 		s.mu.Lock()
 		for id, p := range s.pending {
 			close(p.ch)
@@ -986,6 +990,7 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 		ch, threadID := s.turnDone, s.remoteThreadID
 		reports := s.turnErrors
 		s.turnErrors = nil
+		s.orphans, s.orphanBytes = nil, 0
 		s.mu.Unlock()
 		var turnErr error
 		if strings.EqualFold(p.Turn.Status, "failed") {
@@ -1008,6 +1013,11 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 			}
 		}
 		s.detachTerminals(turnID)
+		if strings.EqualFold(p.Turn.Status, "interrupted") {
+			s.stopTurnChildren()
+		} else {
+			s.detachChildren()
+		}
 		if ch != nil {
 			select {
 			case ch <- turnErr:
@@ -1558,6 +1568,7 @@ func (s *codexAppSession) Interrupt() error {
 	if closed || tid == "" {
 		return nil
 	}
+	defer s.stopTurnChildren()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	_, err := s.call(ctx, "turn/interrupt", map[string]any{

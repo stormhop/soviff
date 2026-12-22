@@ -639,6 +639,7 @@ export interface SubagentPayload {
   status?: string;
   startedAt?: string;
   completedAt?: string;
+  lastActivityAt?: string;
   durationMs?: number;
   tokenCount?: number;
   toolUses?: number;

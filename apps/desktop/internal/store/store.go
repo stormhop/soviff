@@ -151,6 +151,7 @@ func initSchema(db *sql.DB) error {
 		`CREATE INDEX IF NOT EXISTS idx_events_attention ON events(thread_id,seq) WHERE type IN ('turn.completed','approval.requested');`,
 		`INSERT OR IGNORE INTO thread_attention(thread_id,seq) SELECT e.thread_id,max(e.seq) FROM events e JOIN threads t ON t.id=e.thread_id WHERE e.type IN ('turn.completed','approval.requested') GROUP BY e.thread_id;`,
 		`CREATE INDEX IF NOT EXISTS idx_events_thread_seq ON events(thread_id, seq ASC);`,
+		`CREATE INDEX IF NOT EXISTS idx_events_item_updated ON events(item_id) WHERE type='item.updated';`,
 		`CREATE TABLE IF NOT EXISTS approvals (
 			id TEXT PRIMARY KEY,
 			thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
@@ -297,6 +298,11 @@ func (s *Store) appendEventTx(tx *sql.Tx, ev model.Event) (model.Event, error) {
 		dataStr = string(ev.Data)
 	} else {
 		ev.Data = json.RawMessage("{}")
+	}
+	if ev.ItemID != "" && (ev.Type == model.EventItemUpdated || ev.Type == model.EventItemCompleted) {
+		if _, err := tx.Exec(`DELETE FROM events WHERE item_id=? AND type='item.updated' AND thread_id=?`, ev.ItemID, ev.ThreadID); err != nil {
+			return model.Event{}, err
+		}
 	}
 	res, err := tx.Exec(
 		`INSERT INTO events (thread_id, turn_id, item_id, type, time, data_json) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -1914,7 +1920,7 @@ func (s *Store) RecoverRunningThreads() ([]model.Event, error) {
 			ids = append(ids, id)
 		}
 		rows.Close()
-		if _, err := tx.Exec(`UPDATE items SET status='failed' WHERE status='in_progress' AND COALESCE(json_extract(payload_json,'$.background'),0)=1`); err != nil {
+		if _, err := tx.Exec(`UPDATE items SET status='failed' WHERE status='in_progress'`); err != nil {
 			return nil, err
 		}
 		var evs []model.Event

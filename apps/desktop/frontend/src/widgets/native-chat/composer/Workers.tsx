@@ -46,6 +46,7 @@ import { VirtualizedList } from "../../../shared/ui/virtualized-list";
 import "./workers.css";
 import { useBackgroundWork, type BackgroundWork } from "../model/background-work";
 import { useSubagentPanelStore } from "../model/subagent-panel-store";
+import { SubagentQuiet } from "../transcript/SubagentQuiet";
 
 function workerDisplayState(w: Worker): {
   category: "running" | "needs-you" | "failed" | "done" | "idle";
@@ -207,6 +208,7 @@ function BackgroundWorkRow({
           </span>
         </span>
       </button>
+      <SubagentQuiet since={work.quietSince} />
       {age && <span className="shrink-0 tabular-nums text-2xs text-chat-foreground-faint group-hover/brow:hidden">{age}</span>}
       <div className="hidden shrink-0 items-center gap-1 group-hover/brow:flex group-focus-within/brow:flex">
         {work.taskId && (
