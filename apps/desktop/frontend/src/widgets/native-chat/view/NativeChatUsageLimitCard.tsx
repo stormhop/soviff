@@ -9,8 +9,7 @@ import {
   MoreHorizontal,
   Play,
   RotateCcw,
-  Users,
-} from "lucide-react";
+  Users, Gauge } from "lucide-react";
 import { Button } from "../../../shared/ui/button";
 import { Hint } from "../../../shared/ui/Hint";
 import {
@@ -36,25 +35,6 @@ function formatClock(ms: number) {
 
 function formatDay(ms: number) {
   return new Date(ms).toLocaleString(currentLanguage(), { weekday: "short", hour: "numeric", minute: "2-digit" });
-}
-
-function GaugeMaxIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-      className={className}
-    >
-      <path d="M3.34 19a10 10 0 1 1 17.32 0" />
-      <path d="m12 14 5-5" />
-      <path d="M19 6l1.5-1.5" />
-    </svg>
-  );
 }
 
 export function NativeChatUsageLimitCard({
@@ -236,7 +216,7 @@ export function NativeChatUsageLimitCard({
         {ready ? (
           <Check aria-hidden="true" className="size-3.5 shrink-0 text-status-success" />
         ) : (
-          <GaugeMaxIcon className="size-3.5 shrink-0 text-status-warning-text" />
+          <Gauge className="size-3.5 shrink-0 text-status-warning-text" />
         )}
         <div
           aria-hidden="true"

@@ -6,7 +6,7 @@ import {
   useQueries,
   useQueryClient,
 } from "@tanstack/react-query";
-import { BarChart3, Check, ChevronRight, Loader2, SlidersHorizontal, Users } from "lucide-react";
+import { BarChart3, Check, ChevronRight, Loader2, SlidersHorizontal, TriangleAlert, Users } from "lucide-react";
 import { api } from "../../shared/api/client";
 import { useRouterStore } from "../../shared/router/hash-router";
 import {
@@ -73,14 +73,8 @@ export function useUsageRefresh(ids: string[]) {
     const results = await Promise.allSettled(
       targets.map((id) => refreshProviderUsage(client, id)),
     );
-    const errors = results.flatMap((result, index) =>
-      result.status === "rejected"
-        ? [formatUsageRefreshError(targets[index], result.reason)]
-        : [],
-    );
-    if (errors.length) {
-      useWorkspaceStore.getState().setToast(errors.join(" · "));
-    }
+    if (results.some((result) => result.status === "rejected"))
+      await client.invalidateQueries({ queryKey: ["status-usage"] });
   }, fetching > 0);
   return { ...state, canRefresh: targets.length > 0 };
 }
@@ -150,14 +144,16 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
       .map((window) => window.resetsAt)
       .filter((time) => time > 0);
     const nextReset = resets.length ? Math.min(...resets) : 0;
+    const problem = data.failure ?? (data.updatedAt ? undefined : polls[i].error);
+    const failure = problem && !data.signInRequired ? formatUsageRefreshError(id, problem) : "";
     const message = polls[i].isFetching
       ? msg("Checking usage…")
       : data.signInRequired
         ? msg("Sign in required")
-        : polls[i].error
-          ? formatUsageRefreshError(id, polls[i].error)
+        : failure
+          ? msg("Could not update")
           : msg("No usage data yet");
-    return [{ id, data, windows, top, choice, nextReset, message }];
+    return [{ id, data, windows, top, choice, nextReset, message, failure }];
   });
   const missingAntigravity = rows.some(
     (row) => row.id === "antigravity" && !row.top,
@@ -348,7 +344,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
             .sort(
               (a, b) => (b.top?.usedPercent ?? -1) - (a.top?.usedPercent ?? -1),
             )
-            .map(({ id, windows, top, data, message, nextReset }) => (
+            .map(({ id, windows, top, data, message, failure, nextReset }) => (
               <DropdownMenuSub key={id}>
                 <DropdownMenuSubTrigger
                   className="w-full rounded-lg px-3.5 py-2.5"
@@ -376,6 +372,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
                           </span>
                         )}
                       </span>
+                      {failure && <TriangleAlert aria-label={msg("Could not update")} className="size-3.5 shrink-0 text-status-warning-text" />}
                       <span className="ml-auto shrink-0 text-2xs text-muted-foreground">
                         {top
                           ? msg(resetTime(detailed ? nextReset : top.resetsAt, now, true))
@@ -422,6 +419,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
                   name={usageProviderNames[id]}
                   data={data}
                   message={message}
+                  failure={failure}
                   now={now}
                   remaining={settings.usageRemaining}
                   onToggle={toggleDisplay}

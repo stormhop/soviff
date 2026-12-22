@@ -68,6 +68,8 @@ import { Tooltip, TooltipTrigger } from "../../../shared/ui/tooltip";
 import { WorkspacePreview } from "./WorkspacePreview";
 import { sidebarState, SidebarStatus, statusPriority } from "./SidebarStatus";
 import { SidebarNav } from "./SidebarNavigation";
+import { SidebarRail, readSidebarPanel, saveSidebarPanel, type SidebarPanel } from "./SidebarRail";
+import { SidebarChats } from "./SidebarChats";
 import { AddProjectMenu } from "./AddProjectMenu";
 import { WorkspaceFilters, slotsDefault } from "./WorkspaceFilters";
 import {
@@ -353,9 +355,18 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
   const anchor = useRef("");
   const [rename, setRename] = useState("");
   const [details, setDetails] = useState("");
-  const [sidebarBody, setSidebarBody] = useState<"workspaces" | "activity">("workspaces");
+  const panels = useSettingsStore((s) => s.settings.sidebarLayout === "panels");
+  const [panel, setPanel] = useState(readSidebarPanel);
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const sidebarBody: SidebarPanel = panels ? panel : inboxOpen ? "activity" : "workspaces";
+  function setSidebarBody(next: SidebarPanel) {
+    if (panels) {
+      setPanel(next);
+      saveSidebarPanel(next);
+    } else setInboxOpen(next === "activity");
+  }
   useEffect(() => {
-    if (route.screen === "activity") setSidebarBody("workspaces");
+    if (route.screen === "activity") setInboxOpen(false);
     if (route.screen === "welcome") {
       setSelection([]);
       anchor.current = "";
@@ -1170,6 +1181,138 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
     }
   }
 
+  const catalogPanel = (
+    <div className="ws-catalog">
+      {sidebarBody === "chats" ? (
+        <SidebarChats
+          threads={threads}
+          now={now}
+          workerIds={workerIds}
+          current={current ? linkedThreadId || currentThread : ""}
+        />
+      ) : activityOpen ? (
+        <>
+          <header className="ws-heading">
+            {!panels && <Hint label={msg("Back to projects")}>
+              <button aria-label={msg("Back to projects")} onClick={() => setSidebarBody("workspaces")}>
+                <X size={14} />
+              </button>
+            </Hint>}
+            <span className="ws-heading-title">{msg("Activity inbox")}</span>
+            <Hint label={msg("Mark all read")}>
+              <button
+                aria-label={msg("Mark all read")}
+                disabled={unread === 0}
+                onClick={() => void changeActivity("read-all")}
+              >
+                <CheckCheck size={14} />
+              </button>
+            </Hint>
+          </header>
+          <SidebarActivityInbox />
+        </>
+      ) : (
+        <>
+          <header className="ws-heading ws-projects-heading">
+            <h2 className="ws-heading-title">
+              <button type="button" onClick={showProjects}>{msg("Projects")}</button>
+            </h2>
+            <WorkspaceFilters
+              compact={compact}
+              filters={filters}
+              setFilters={setFilters}
+              slots={slots}
+              setSlots={setSlots}
+              projects={projects}
+              filtered={activeFilters > 0}
+              foldAll={foldAll}
+              showActivity={route.screen === "activity" ? undefined : () => setSidebarBody("activity")}
+              search={openSearch}
+            />
+            <Hint label={foldLabel}>
+              <button type="button" aria-label={foldLabel} onClick={() => foldAll(expanded)}>
+                {expanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
+              </button>
+            </Hint>
+            <AddProjectMenu create={create} />
+          </header>
+          {searchVisible ? (
+            <div className="ws-filter-summary ws-list-search">
+              <Search size={13} />
+              <input
+                ref={searchField}
+                autoFocus={filtering}
+                aria-label={msg("Filter workspaces")}
+                placeholder={msg("Project, branch or session")}
+                value={filters.query}
+                onChange={(event) => {
+                  setSearchCollapse({});
+                  setFilters({ ...filters, query: event.target.value });
+                }}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return;
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    clearSearch();
+                  } else if (event.key === "ArrowDown" || event.key === "Enter") {
+                    event.preventDefault();
+                    const first =
+                      rows.find((row) => row.type === "session") ?? rows.find((row) => row.type === "project");
+                    if (first) setFocus({ id: first.key });
+                  }
+                }}
+              />
+              <button type="button" aria-label={msg("Clear filters")} onClick={clearSearch}>
+                <X size={13} />
+              </button>
+            </div>
+          ) : (
+            activeFilters > 0 && (
+              <div className="ws-filter-summary">
+                <span className="truncate">
+                  {filters.query.trim() ||
+                    (compact && filters.onlyOpen
+                      ? msg("Only projects with sessions")
+                      : msg("Active filters") + " · " + activeFilters)}
+                </span>
+                <button
+                  type="button"
+                  aria-label={msg("Clear filters")}
+                  onClick={() => setFilters({ ...filters, ...defaultFilters, onlyOpen: false })}
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            )
+          )}
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragStart={handleDragStart}
+            onDragOver={updateProjectDragPosition}
+            onDragMove={updateProjectDragPosition}
+            onDragCancel={handleDragCancel}
+            onDragEnd={(e) => void drop(e).catch(reportError)}
+          >
+            <SortableContext items={sortable} strategy={verticalListSortingStrategy}>
+              <SidebarViewport
+                rows={rows}
+                activeWorkspaceId={compact ? (linkedThreadId && threads[linkedThreadId]?.workspaceId) || current : undefined}
+                dragSourceKeys={dragPreview.dimmedRowKeys}
+                focus={focus}
+                render={render}
+                filtered={!!filters.query.trim()}
+                permissionKey={permissionKey}
+              />
+            </SortableContext>
+            <SidebarDragOverlay project={projectDrag ? projectMap[projectDrag.activeProjectId] : undefined} />
+          </DndContext>
+        </>
+      )}
+    </div>
+  );
+
   return (
     <aside
       className="ws-sidebar"
@@ -1179,134 +1322,27 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
       <div className="workspace-titlebar" data-floating={!sidebarOpen}>
         <ShellTitlebar />
       </div>
-      {sidebarOpen && (
+      {panels ? (
+        <SidebarRail
+          unread={unread}
+          waiting={waiting}
+          workspaceId={sessionWorkspaceId || undefined}
+          panel={sidebarBody}
+          open={sidebarOpen}
+          select={(panel) => {
+            setSidebarBody(panel);
+            if (!sidebarOpen) useWorkspaceStore.getState().setSidebarOpen(true);
+          }}
+        >
+          {catalogPanel}
+        </SidebarRail>
+      ) : sidebarOpen && (
         <SidebarNav
           unread={unread}
           waiting={waiting}
           workspaceId={sessionWorkspaceId || undefined}
         >
-          <div className="ws-catalog">
-            {activityOpen ? (
-              <>
-                <header className="ws-heading">
-                  <Hint label={msg("Back to projects")}>
-                    <button aria-label={msg("Back to projects")} onClick={() => setSidebarBody("workspaces")}>
-                      <X size={14} />
-                    </button>
-                  </Hint>
-                  <span className="ws-heading-title">{msg("Activity inbox")}</span>
-                  <Hint label={msg("Mark all read")}>
-                    <button
-                      aria-label={msg("Mark all read")}
-                      disabled={unread === 0}
-                      onClick={() => void changeActivity("read-all")}
-                    >
-                      <CheckCheck size={14} />
-                    </button>
-                  </Hint>
-                </header>
-                <SidebarActivityInbox />
-              </>
-            ) : (
-              <>
-                <header className="ws-heading ws-projects-heading">
-                  <h2 className="ws-heading-title">
-                    <button type="button" onClick={showProjects}>{msg("Projects")}</button>
-                  </h2>
-                  <WorkspaceFilters
-                    compact={compact}
-                    filters={filters}
-                    setFilters={setFilters}
-                    slots={slots}
-                    setSlots={setSlots}
-                    projects={projects}
-                    filtered={activeFilters > 0}
-                    foldAll={foldAll}
-                    showActivity={route.screen === "activity" ? undefined : () => setSidebarBody("activity")}
-                    search={openSearch}
-                  />
-                  <Hint label={foldLabel}>
-                    <button type="button" aria-label={foldLabel} onClick={() => foldAll(expanded)}>
-                      {expanded ? <ChevronsDownUp size={14} /> : <ChevronsUpDown size={14} />}
-                    </button>
-                  </Hint>
-                  <AddProjectMenu create={create} />
-                </header>
-                {searchVisible ? (
-                  <div className="ws-filter-summary ws-list-search">
-                    <Search size={13} />
-                    <input
-                      ref={searchField}
-                      autoFocus={filtering}
-                      aria-label={msg("Filter workspaces")}
-                      placeholder={msg("Project, branch or session")}
-                      value={filters.query}
-                      onChange={(event) => {
-                        setSearchCollapse({});
-                        setFilters({ ...filters, query: event.target.value });
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.nativeEvent.isComposing) return;
-                        if (event.key === "Escape") {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          clearSearch();
-                        } else if (event.key === "ArrowDown" || event.key === "Enter") {
-                          event.preventDefault();
-                          const first =
-                            rows.find((row) => row.type === "session") ?? rows.find((row) => row.type === "project");
-                          if (first) setFocus({ id: first.key });
-                        }
-                      }}
-                    />
-                    <button type="button" aria-label={msg("Clear filters")} onClick={clearSearch}>
-                      <X size={13} />
-                    </button>
-                  </div>
-                ) : (
-                  activeFilters > 0 && (
-                    <div className="ws-filter-summary">
-                      <span className="truncate">
-                        {filters.query.trim() ||
-                          (compact && filters.onlyOpen
-                            ? msg("Only projects with sessions")
-                            : msg("Active filters") + " · " + activeFilters)}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={msg("Clear filters")}
-                        onClick={() => setFilters({ ...filters, ...defaultFilters, onlyOpen: false })}
-                      >
-                        <X size={13} />
-                      </button>
-                    </div>
-                  )
-                )}
-                <DndContext
-                  sensors={sensors}
-                  collisionDetection={closestCenter}
-                  onDragStart={handleDragStart}
-                  onDragOver={updateProjectDragPosition}
-                  onDragMove={updateProjectDragPosition}
-                  onDragCancel={handleDragCancel}
-                  onDragEnd={(e) => void drop(e).catch(reportError)}
-                >
-                  <SortableContext items={sortable} strategy={verticalListSortingStrategy}>
-                    <SidebarViewport
-                      rows={rows}
-                      activeWorkspaceId={compact ? (linkedThreadId && threads[linkedThreadId]?.workspaceId) || current : undefined}
-                      dragSourceKeys={dragPreview.dimmedRowKeys}
-                      focus={focus}
-                      render={render}
-                      filtered={!!filters.query.trim()}
-                      permissionKey={permissionKey}
-                    />
-                  </SortableContext>
-                  <SidebarDragOverlay project={projectDrag ? projectMap[projectDrag.activeProjectId] : undefined} />
-                </DndContext>
-              </>
-            )}
-          </div>
+          {catalogPanel}
         </SidebarNav>
       )}
       {catalog[details] && (

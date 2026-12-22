@@ -1,125 +1,38 @@
-import * as React from "react";
-import type { VariantProps } from "class-variance-authority";
-import * as ToggleGroupPrimitive from "radix-ui/toggle-group";
+import { createContext, useContext, type ComponentProps } from "react";
+import * as Radix from "radix-ui/toggle-group";
+import { cn } from "../lib/utils";
+import { toggleVariants, type ToggleLook } from "./toggle";
 
-import { cn } from "@/lib/utils";
-import { toggleVariants } from "@/components/ui/toggle";
+const Look = createContext<ToggleLook & { joined?: boolean }>({});
 
-type ToggleGroupVariantProps = Omit<
-  VariantProps<typeof toggleVariants>,
-  "variant"
-> & {
-  variant?:
-    | VariantProps<typeof toggleVariants>["variant"]
-    | "segmented-card"
-    | "segmented-pill"
-    | "underline";
-};
-
-const ToggleGroupContext = React.createContext<
-  ToggleGroupVariantProps & {
-    spacing?: number;
-    density?: "default" | "compact";
-  }
->({
-  size: "default",
-  variant: "default",
-  spacing: 0,
-});
-
-function ToggleGroup({
-  className,
-  variant,
-  size,
-  spacing = 0,
-  density = "default",
-  children,
-  ...props
-}: React.ComponentProps<typeof ToggleGroupPrimitive.Root> &
-  ToggleGroupVariantProps & {
-    spacing?: number;
-    density?: "default" | "compact";
-  }) {
-  const contextValue = React.useMemo(
-    () => ({ variant, size, spacing, density }),
-    [variant, size, spacing, density],
-  );
-
+export function ToggleGroup({ className, variant, size, spacing = 0, children, style, ...props }: ComponentProps<typeof Radix.Root> & ToggleLook & { spacing?: number }) {
   return (
-    <ToggleGroupPrimitive.Root
+    <Radix.Root
       data-slot="toggle-group"
       data-variant={variant}
-      data-size={size}
-      data-spacing={spacing}
-      style={{ "--gap": spacing } as React.CSSProperties}
-      className={cn(
-        "group/toggle-group flex w-fit items-center gap-[--spacing(var(--gap))] rounded-md data-[spacing=default]:data-[variant=outline]:shadow-xs",
-        variant === "segmented-card" &&
-          "grid w-full grid-cols-2 rounded-md bg-muted p-0.5",
-        variant === "segmented-pill" && "shrink-0 rounded-full bg-muted p-0.5",
-
-        variant === "underline" &&
-          "h-full shrink-0 items-stretch gap-4.5 rounded-none",
-        className,
-      )}
+      style={{ ...style, gap: variant === "underline" ? undefined : `calc(var(--spacing) * ${spacing})` }}
+      className={cn("flex w-fit items-center rounded-md", variant === "underline" && "h-full shrink-0 items-stretch gap-4.5", className)}
       {...props}
     >
-      <ToggleGroupContext.Provider value={contextValue}>
-        {children}
-      </ToggleGroupContext.Provider>
-    </ToggleGroupPrimitive.Root>
+      <Look value={{ variant, size, joined: !spacing && variant !== "underline" }}>{children}</Look>
+    </Radix.Root>
   );
 }
 
-function ToggleGroupItem({
-  className,
-  children,
-  variant,
-  size,
-  ...props
-}: React.ComponentProps<typeof ToggleGroupPrimitive.Item> &
-  ToggleGroupVariantProps) {
-  const context = React.useContext(ToggleGroupContext);
-  const selectedVariant = context.variant || variant;
-
+export function ToggleGroupItem({ className, ...props }: ComponentProps<typeof Radix.Item>) {
+  const { variant, size, joined } = useContext(Look);
   return (
-    <ToggleGroupPrimitive.Item
+    <Radix.Item
       data-slot="toggle-group-item"
-      data-variant={selectedVariant}
-      data-size={context.size || size}
-      data-spacing={context.spacing}
+      data-variant={variant}
+      data-size={size}
       className={cn(
-        toggleVariants({
-          variant:
-            selectedVariant === "segmented-card" ||
-            selectedVariant === "segmented-pill" ||
-            selectedVariant === "underline"
-              ? "default"
-              : selectedVariant,
-          size: context.size || size,
-        }),
-        "w-auto min-w-0 shrink-0 px-3 focus:z-10 focus-visible:z-10",
-        context.density === "compact"
-          ? "data-[size=xs]:px-1"
-          : "data-[size=xs]:px-2",
-        "data-[spacing=0]:rounded-none data-[spacing=0]:shadow-none data-[spacing=0]:first:rounded-l-md data-[spacing=0]:last:rounded-r-md data-[spacing=0]:data-[variant=outline]:border-l-0 data-[spacing=0]:data-[variant=outline]:first:border-l",
-
-        selectedVariant === "segmented-card" &&
-          "h-7 rounded-sm border-0 bg-transparent text-muted-foreground shadow-none hover:bg-card/70 hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-card-foreground data-[state=on]:shadow-xs data-[state=on]:inset-ring-1 data-[state=on]:inset-ring-foreground/12",
-
-        selectedVariant === "segmented-pill" &&
-          "h-5 data-[spacing=0]:rounded-full data-[spacing=0]:first:rounded-l-full data-[spacing=0]:last:rounded-r-full border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-card-foreground data-[state=on]:inset-ring-1 data-[state=on]:inset-ring-foreground/12",
-        selectedVariant === "underline" && RAIL_UNDERLINE_ITEM_CLASS,
+        toggleVariants({ variant, size }),
+        "min-w-0 focus-visible:z-10",
+        joined && "rounded-none shadow-none first:rounded-l-md last:rounded-r-md not-first:border-l-0",
         className,
       )}
       {...props}
-    >
-      {children}
-    </ToggleGroupPrimitive.Item>
+    />
   );
 }
-
-const RAIL_UNDERLINE_ITEM_CLASS =
-  "relative h-full gap-1.5 rounded-none border-0 bg-transparent px-0 text-xs font-medium text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground focus-visible:ring-inset data-[state=on]:bg-transparent data-[state=on]:text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-t-sm after:bg-transparent after:content-[''] data-[state=on]:after:bg-(--workspace-accent) aria-[current=page]:text-foreground aria-[current=page]:after:bg-(--workspace-accent)";
-
-export { ToggleGroup, ToggleGroupItem };

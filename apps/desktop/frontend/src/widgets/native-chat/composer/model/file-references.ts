@@ -1,15 +1,8 @@
-export function formatNativeChatFileReference(filePath: string): string {
-  if (!/[\s@]/.test(filePath) && !/^["']/.test(filePath)) {
-    return `@${filePath}`;
-  }
-  if (!filePath.includes('"')) {
-    return `@"${filePath}"`;
-  }
-  if (!filePath.includes("'")) {
-    return `@'${filePath}'`;
-  }
-  const escaped = filePath.replace(/"/g, '\\"');
-  return `@"${escaped}"`;
+export function formatNativeChatFileReference(path: string) {
+  const plain = !/[\s@]|^["']/.test(path);
+  if (plain) return "@" + path;
+  const quote = path.includes('"') && !path.includes("'") ? "'" : '"';
+  return "@" + quote + path.replaceAll(quote, "\\" + quote) + quote;
 }
 
 export function formatNativeChatImageReference(index: number): string {

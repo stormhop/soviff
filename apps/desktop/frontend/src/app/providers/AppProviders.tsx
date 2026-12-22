@@ -38,6 +38,7 @@ import { readChat, relocateProjectChats, useThreadsStore } from "../../entities/
 import { resolveAppTheme, resolveLightTheme, useSettingsStore } from "../../entities/settings/model/settings-store";
 import { needsProjectRestore, openProject } from "../../entities/workspace/model/workspace-actions";
 import { selectProjects, useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
+import { createRepoRefresher, type RepoChange } from "../../shared/api/repo-refresh";
 import { prefetchIntegrationsStatus } from "../../pages/settings/ui/integrations/prefetch";
 import { isAntigravity, type Provider } from "../../entities/provider/model/types";
 
@@ -412,7 +413,15 @@ function EventStreamSync() {
 
   useEffect(() => {
     const client = crypto.randomUUID();
-    const gitRefresh=new Map<string,number>();
+    const gitRefresh = createRepoRefresher(({ repo, headChanged, gitStateChanged }) => {
+      const refreshes = [invalidateRepoQueries(repo)];
+      const workspace = Object.values(useWorkspacesStore.getState().byId).find((w) => w.path === repo);
+      if (workspace) {
+        refreshes.push(queryClient.invalidateQueries({ queryKey: ["scm", workspace.id] }));
+        if (headChanged || gitStateChanged) refreshes.push(queryClient.invalidateQueries({ queryKey: ["combined-diff", workspace.id] }));
+      }
+      return Promise.all(refreshes);
+    });
     let connected = false;
     let sent = "";
     let desired = "";
@@ -589,7 +598,7 @@ function EventStreamSync() {
         if (!disconnectedRef.current) return;
         disconnectedRef.current = false;
         void useThreadsStore.getState().catchUpOpenThreads();
-        invalidateRepoQueries();
+        void invalidateRepoQueries();
       },
       onError: () => {
         connected = false;
@@ -681,14 +690,8 @@ function EventStreamSync() {
         if(ev.type.startsWith("thread.")||ev.type==="turn.completed")void queryClient.invalidateQueries({queryKey:["sessions"]});
         if (ev.type === "repo.changed") {
           useThreadsStore.getState().advanceSeq(ev.seq);
-          const event = ev.data as { repo: string; headChanged: boolean; gitStateChanged: boolean };
-          clearTimeout(gitRefresh.get(event.repo));
-          gitRefresh.set(event.repo,window.setTimeout(()=>{
-            gitRefresh.delete(event.repo);
-            invalidateRepoQueries(event.repo);
-            const workspace=Object.values(useWorkspacesStore.getState().byId).find(w=>w.path===event.repo);
-            if(workspace){void queryClient.invalidateQueries({queryKey:["scm",workspace.id]});if(event.headChanged||event.gitStateChanged)void queryClient.invalidateQueries({queryKey:["combined-diff",workspace.id]})}
-          },1000));
+          const event = ev.data as RepoChange;
+          gitRefresh.schedule(event);
           if(event.headChanged)void queryClient.invalidateQueries({queryKey:queryKeys.history(event.repo)});
           return;
         }
@@ -710,7 +713,7 @@ function EventStreamSync() {
       window.clearTimeout(scanTimer);
       scan?.abort();
       catalog.close();
-      gitRefresh.forEach(clearTimeout);
+      gitRefresh.dispose();
       window.removeEventListener("focus", recheck);
       document.removeEventListener("visibilitychange", recheck);
       window.clearInterval(catalogTimer);

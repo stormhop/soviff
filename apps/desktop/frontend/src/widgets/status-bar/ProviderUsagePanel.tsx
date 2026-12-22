@@ -43,6 +43,7 @@ export function ProviderUsagePanel({
   name,
   data,
   message,
+  failure,
   now,
   remaining,
   onToggle,
@@ -54,6 +55,7 @@ export function ProviderUsagePanel({
   name: string;
   data: UsageData;
   message: string;
+  failure: string;
   now: number;
   remaining: boolean;
   onToggle: () => void;
@@ -65,7 +67,19 @@ export function ProviderUsagePanel({
   const updated = data.updatedAt ? updatedAgo(data.updatedAt, now) : null;
   const codex = id === "codex";
   const toggle = <UsageDisplayToggle remaining={remaining} onToggle={onToggle} />;
-  const windowsContent = <QuotaWindows id={id} windows={windows} remaining={remaining} now={now} updatedAt={data.updatedAt} message={message} />;
+  const windowsContent = (
+    <>
+      {failure && (
+        <div role="status" className="quota-failure">
+          <strong>{msg("Could not update")}</strong>
+          <p>{failure}</p>
+        </div>
+      )}
+      {(windows.length > 0 || !failure) && (
+        <QuotaWindows id={id} windows={windows} remaining={remaining} now={now} updatedAt={data.updatedAt} message={message} />
+      )}
+    </>
+  );
   return (
     <DropdownMenuSubContent
       aria-label={name + msg(" usage details")}

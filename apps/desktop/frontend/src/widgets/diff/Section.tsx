@@ -151,7 +151,7 @@ export const Section = memo(function Section({
   async function save() {
     if (!document) return;
     await document.save();
-    invalidateRepoQueries(repo);
+    void invalidateRepoQueries(repo);
     await qc.invalidateQueries({ queryKey: ["combined-diff", ws] });
   }
   async function fileAction(action: string, index?: number, hash?: string) {
@@ -194,7 +194,7 @@ export const Section = memo(function Section({
           unstage: staged,
           gitState: state,
         });
-      invalidateRepoQueries(repo);
+      void invalidateRepoQueries(repo);
       await qc.invalidateQueries({ queryKey: ["combined-diff", ws] });
     } catch (e) {
       fail(String(e));

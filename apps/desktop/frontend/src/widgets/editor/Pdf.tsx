@@ -13,6 +13,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = worker;
 const MIN_SCALE = 0.25;
 const MAX_SCALE = 5;
 const ZOOM_STEP = 1.25;
+const LAYERED_PAGE_RADIUS = 8;
 const SCALE_STORAGE_KEY = "soviff.pdf.scale-preferences.v1";
 
 type ScalePref = "page-width" | number;
@@ -66,6 +67,22 @@ function prioritizeScrollingPages(viewer: PDFViewer, container: HTMLElement, sig
     const fast = performance.now() < fastUntil;
     return priority(visible, views, down, extra || fast, ignoreDetails || fast);
   };
+}
+
+function layerNearbyPages(viewer: PDFViewer, eventBus: EventBus, signal: AbortSignal) {
+  let layered = new Set<HTMLElement>();
+  eventBus.on("updateviewarea", ({ location }: { location: { pageNumber: number } }) => {
+    const next = new Set<HTMLElement>();
+    const last = Math.min(viewer.pagesCount, location.pageNumber + LAYERED_PAGE_RADIUS);
+    for (let page = Math.max(1, location.pageNumber - LAYERED_PAGE_RADIUS); page <= last; page++) {
+      const div: HTMLElement | undefined = viewer.getPageView(page - 1)?.div;
+      if (!div) continue;
+      next.add(div);
+      if (!layered.has(div)) div.dataset.layered = "";
+    }
+    for (const div of layered) if (!next.has(div)) delete div.dataset.layered;
+    layered = next;
+  }, { signal });
 }
 
 function PdfFindBar({
@@ -261,6 +278,7 @@ export default function Pdf({
         } as ConstructorParameters<typeof PdfJsViewer>[0]);
         linkService.setViewer(viewer);
         prioritizeScrollingPages(viewer, container, abort.signal);
+        layerNearbyPages(viewer, eventBus, abort.signal);
         eventBusRef.current = eventBus;
         viewerRef.current = viewer;
 

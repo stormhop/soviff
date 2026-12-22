@@ -1,41 +1,25 @@
-import * as React from 'react'
-import { CheckIcon, MinusIcon } from 'lucide-react'
-import * as CheckboxPrimitive from 'radix-ui/checkbox'
+import type { ComponentProps } from "react";
+import { Check, Minus } from "lucide-react";
+import * as Radix from "radix-ui/checkbox";
+import { cn } from "../lib/utils";
+import { focusRing } from "./overlay";
 
-import { cn } from '@/lib/utils'
-
-function Checkbox({
-  className,
-  checked,
-  size = 'default',
-  ...props
-}: React.ComponentProps<typeof CheckboxPrimitive.Root> & {
-
-  size?: 'default' | 'sm'
-}) {
+export function Checkbox({ className, checked, size, ...props }: ComponentProps<typeof Radix.Root> & { size?: "sm" }) {
+  const Mark = checked === "indeterminate" ? Minus : Check;
   return (
-    <CheckboxPrimitive.Root
+    <Radix.Root
       data-slot="checkbox"
-      data-size={size}
       checked={checked}
       className={cn(
-        'peer size-4 shrink-0 rounded-row data-[size=sm]:size-3 data-[size=sm]:rounded-[3px] border border-input bg-background shadow-xs outline-none transition-shadow focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground dark:data-[state=unchecked]:border-muted-foreground/60',
-        className
+        "grid shrink-0 place-items-center rounded-row border border-muted-foreground/60 bg-background disabled:cursor-not-allowed disabled:opacity-50",
+        "not-data-[state=unchecked]:border-primary not-data-[state=unchecked]:bg-primary not-data-[state=unchecked]:text-primary-foreground",
+        size ? "size-3" : "size-4",
+        focusRing,
+        className,
       )}
       {...props}
     >
-      <CheckboxPrimitive.Indicator
-        data-slot="checkbox-indicator"
-        className="flex items-center justify-center text-current"
-      >
-        {checked === 'indeterminate' ? (
-          <MinusIcon className={size === 'sm' ? 'size-2.5' : 'size-3.5'} />
-        ) : (
-          <CheckIcon className={size === 'sm' ? 'size-2.5' : 'size-3.5'} />
-        )}
-      </CheckboxPrimitive.Indicator>
-    </CheckboxPrimitive.Root>
-  )
+      <Radix.Indicator><Mark strokeWidth={3} className={size ? "size-2" : "size-3"} /></Radix.Indicator>
+    </Radix.Root>
+  );
 }
-
-export { Checkbox }

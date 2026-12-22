@@ -1,17 +1,15 @@
 import type { ReactNode } from "react";
-import { AlertCircle, AlertTriangle, ChevronRight, Info } from "lucide-react";
+import { AlertCircle, AlertTriangle, ChevronRight, Info, type LucideIcon } from "lucide-react";
 import { msg } from "../../../shared/i18n/use-translate";
 import { cn } from "../../../shared/lib/utils";
 
 export type NativeChatNoticeTone = "warning" | "error" | "notice";
 
-function toneClass(tone: NativeChatNoticeTone) {
-  return tone === "warning"
-    ? "text-chat-warning"
-    : tone === "error"
-      ? "text-destructive"
-      : "text-chat-foreground-faint";
-}
+const tones: Record<NativeChatNoticeTone, { color: string; icon: LucideIcon }> = {
+  warning: { color: "text-chat-warning", icon: AlertTriangle },
+  error: { color: "text-destructive", icon: AlertCircle },
+  notice: { color: "text-chat-foreground-faint", icon: Info },
+};
 
 export function NativeChatDetailsDisclosure({
   summary,
@@ -56,7 +54,7 @@ export function NativeChatNoticeRow({
   resolved?: boolean;
   messageId?: string;
 }) {
-  const Icon = tone === "warning" ? AlertTriangle : tone === "error" ? AlertCircle : tone === "notice" ? Info : null;
+  const Icon = tone && tones[tone].icon;
   const trimmed = detail?.trim();
   return (
     <div
@@ -65,8 +63,8 @@ export function NativeChatNoticeRow({
       role={tone === "error" ? "alert" : undefined}
       className={cn(
         "space-y-2 text-sm text-chat-foreground",
-        Icon && !resolved && "rounded-md border border-border bg-muted/20 p-3",
-        tone && toneClass(resolved ? "notice" : tone),
+        tone && !resolved && "rounded-lg border border-border p-3",
+        tone && tones[resolved ? "notice" : tone].color,
       )}
     >
       <div className="flex items-start gap-2">

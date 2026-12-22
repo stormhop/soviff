@@ -13,6 +13,7 @@ import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 import { providerMarkdown } from "./lib/provider-markdown";
 import { chatMarkdown, messageText, prepareChatMarkdown, type MarkdownPart } from "./lib/chat-markdown";
+import { splitMarkdown } from "./lib/markdown-chunks";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { Check, Copy, WrapText } from "lucide-react";
 import { Hint } from "../../../shared/ui/Hint";
@@ -21,7 +22,8 @@ import { renderHighlightTokens } from "../../../shared/highlight/render";
 
 const REMARK_PLUGINS = [remarkGfm, remarkMath, chatMarkdown];
 const REHYPE_PLUGINS = [rehypeKatex];
-const MarkdownSources = createContext<Array<{ id: string; offset: number }>>([]);
+type MarkdownSource = { id: string; offset: number };
+const MarkdownSources = createContext<MarkdownSource[]>([]);
 
 function useSource(offset: number) {
   const sources = useContext(MarkdownSources);
@@ -251,6 +253,38 @@ const MARKDOWN_COMPONENTS: Components = {
   },
 };
 
+function markdownUrl(url: string, key: string) {
+  return (key === "href" || key === "src") && (/^file:\/\/\//i.test(url) || lineLink.test(url) || isWindowsAbsolute(url))
+    ? url
+    : defaultUrlTransform(url);
+}
+
+const MarkdownChunk = memo(function MarkdownChunk({ text, sources }: { text: string; sources: MarkdownSource[] }) {
+  return (
+    <MarkdownSources.Provider value={sources}>
+      <ReactMarkdown urlTransform={markdownUrl} remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={MARKDOWN_COMPONENTS}>
+        {text}
+      </ReactMarkdown>
+    </MarkdownSources.Provider>
+  );
+}, (prev, next) =>
+  prev.text === next.text &&
+  prev.sources.length === next.sources.length &&
+  prev.sources.every((source, i) => source.id === next.sources[i].id && source.offset === next.sources[i].offset),
+);
+
+function usePreparedChunks(text: string, streaming = false) {
+  const cache = useRef<Array<{ raw: string; live: boolean; text: string }>>([]);
+  const raw = splitMarkdown(text);
+  cache.current = raw.map((part, i) => {
+    const live = streaming && i === raw.length - 1;
+    const previous = cache.current[i];
+    if (previous?.raw === part && previous.live === live) return previous;
+    return { raw: part, live, text: prepareChatMarkdown(part, live) };
+  });
+  return cache.current.map(chunk => chunk.text);
+}
+
 export const MarkdownContent = memo(function MarkdownContent({ text, itemId, prefix, streaming, memorySources }: {
   text: string;
   itemId?: string;
@@ -260,8 +294,9 @@ export const MarkdownContent = memo(function MarkdownContent({ text, itemId, pre
 }) {
   const reply = providerMarkdown(messageText(prefix, text), streaming);
   const notes = memorySources?.length ? memorySources : reply.sources;
-  const markdown = prepareChatMarkdown(reply.text);
-  const sources = [];
+  const chunks = usePreparedChunks(reply.text, streaming);
+  const markdown = prefix?.length ? chunks.join("") : "";
+  const sources: MarkdownSource[] = [];
   let offset = 0;
   for (const part of prefix ?? []) {
     sources.push({ id: part.id, offset });
@@ -269,13 +304,15 @@ export const MarkdownContent = memo(function MarkdownContent({ text, itemId, pre
     for (let i = 0; i < lines; i++) offset = markdown.indexOf("\n", offset) + 1;
   }
   sources.push({ id: itemId ?? "", offset });
+  sources.reverse();
+  let base = 0;
   return (
     <div data-chat-link-item={itemId} className="native-chat-markdown space-y-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ul]:list-disc [&_li]:ml-5 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_a]:underline">
-      <MarkdownSources.Provider value={sources.reverse()}>
-        <ReactMarkdown urlTransform={(url, key) => (key === "href" || key === "src") && (/^file:\/\/\//i.test(url) || lineLink.test(url) || isWindowsAbsolute(url)) ? url : defaultUrlTransform(url)} remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={MARKDOWN_COMPONENTS}>
-          {markdown}
-        </ReactMarkdown>
-      </MarkdownSources.Provider>
+      {chunks.map((chunk, i) => {
+        const shifted = sources.map(source => ({ id: source.id, offset: source.offset - base }));
+        base += chunk.length;
+        return <MarkdownChunk key={i} text={chunk} sources={shifted} />;
+      })}
       {notes.length > 0 && (
         <details className="text-xs text-muted-foreground">
           <summary className="cursor-pointer">{msg("Memory sources")}</summary>

@@ -1,186 +1,102 @@
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import type { Usage } from "../../../entities/session/model/types";
 import { msg } from "../../../shared/i18n/use-translate";
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Progress } from '@/components/ui/progress'
-import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/utils'
-import { Button } from "@/components/ui/button"
-import type { Usage } from "../../../entities/session/model/types"
-import { formatContextTokenCount } from './model/context-usage'
+import { cn } from "../../../shared/lib/utils";
+import { Button } from "../../../shared/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "../../../shared/ui/popover";
+import { Progress } from "../../../shared/ui/progress";
+import { shortTokens } from "./model/context-usage";
 
-const RING_SIZE = 16
-const RING_STROKE = 2
-const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
-const HOVER_OPEN_DELAY_MS = 150
-const HOVER_CLOSE_DELAY_MS = 100
+export function NativeChatContextUsageRing({ usage, onCompact }: { usage: Usage; onCompact?: () => unknown }) {
+  const { contextTokens = 0, contextWindow = 0 } = usage;
+  const percent = contextWindow ? Math.min(100, Math.round((contextTokens / contextWindow) * 100)) : 0;
+  const total = `${shortTokens(contextTokens)}/${shortTokens(contextWindow)}`;
+  const label = msg("Context {{used}} of {{window}} tokens, {{percent}}% used", {
+    used: shortTokens(contextTokens),
+    window: shortTokens(contextWindow),
+    percent,
+  });
+  const [open, setOpen] = useState(false);
+  const [compacting, setCompacting] = useState(false);
+  const hover = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(hover.current), []);
+  const change = (next: boolean) => {
+    clearTimeout(hover.current);
+    setOpen(next);
+  };
+  const hoverTo = (next: boolean) => ({ pointerType }: PointerEvent) => {
+    clearTimeout(hover.current);
+    if (pointerType === "mouse") hover.current = setTimeout(setOpen, next ? 150 : 100, next);
+  };
+  const details: [string, string][] = [
+    ["Input", usage.inputTokens], ["Output", usage.outputTokens], ["Cached", usage.cachedTokens],
+  ].flatMap(([name, count]) => (count ? [[name, shortTokens(Number(count))] as [string, string]] : []));
+  if (usage.costKnown && typeof usage.costUSD === "number") details.push(["Cost", `$${usage.costUSD.toFixed(4)}`]);
 
-function useContextCardOpen(): {
-  open: boolean
-  setOpen: (next: boolean) => void
-  setOpenAfterHover: (next: boolean) => void
-} {
-  const [open, setOpenState] = useState(false)
-  const cancelPendingHover = useRef<(() => void) | null>(null)
-  const dropPendingHover = useCallback((): void => {
-    cancelPendingHover.current?.()
-    cancelPendingHover.current = null
-  }, [])
-  useEffect(() => dropPendingHover, [dropPendingHover])
-  const setOpen = useCallback(
-    (next: boolean): void => {
-      dropPendingHover()
-      setOpenState(next)
-    },
-    [dropPendingHover]
-  )
-  const setOpenAfterHover = useCallback(
-    (next: boolean): void => {
-      dropPendingHover()
+  async function compact() {
+    setCompacting(true);
+    try {
+      await onCompact?.();
+      change(false);
+    } finally {
+      setCompacting(false);
+    }
+  }
 
-      const onKeyDown = (event: KeyboardEvent): void => {
-        if (event.key === 'Escape') {
-          dropPendingHover()
-        }
-      }
-      const timer = setTimeout(
-        () => setOpen(next),
-        next ? HOVER_OPEN_DELAY_MS : HOVER_CLOSE_DELAY_MS
-      )
-      document.addEventListener('keydown', onKeyDown, true)
-      cancelPendingHover.current = () => {
-        clearTimeout(timer)
-        document.removeEventListener('keydown', onKeyDown, true)
-      }
-    },
-    [dropPendingHover, setOpen]
-  )
-  return { open, setOpen, setOpenAfterHover }
-}
-
-export function NativeChatContextUsageRing({ usage, onCompact }: {
-  usage: Usage
-  onCompact?: () => void
-}): React.JSX.Element {
-  const { t } = useTranslate()
-  const used = usage.contextTokens ?? 0
-  const capacity = usage.contextWindow ?? 0
-  const filled = capacity > 0 ? Math.min(100, Math.max(0, Math.round(100 * used / capacity))) : 0
-  const critical = filled >= 90
-  const tokens = {used:formatContextTokenCount(used),window:formatContextTokenCount(capacity)}
-  const label = t('components.native-chat.contextUsage.label', 'Context {{used}} of {{window}} tokens, {{percent}}% used', {...tokens,percent:filled})
-  const { open, setOpen, setOpenAfterHover } = useContextCardOpen()
-  const [compacting, setCompacting] = useState(false)
-  const rows = [["Input",usage.inputTokens],["Output",usage.outputTokens],["Cached",usage.cachedTokens]] as const
   return (
-    <div
-      className="flex"
-
-      onPointerEnter={(event) => {
-        if (event.pointerType === 'mouse') {
-          setOpenAfterHover(true)
-        }
-      }}
-      onPointerLeave={(event) => {
-        if (event.pointerType === 'mouse') {
-          setOpenAfterHover(false)
-        }
-      }}
-      onContextMenu={() => setOpen(false)}
-    >
-      <Popover open={open} onOpenChange={setOpen}>
+    <div className="flex" onPointerEnter={hoverTo(true)} onPointerLeave={hoverTo(false)} onContextMenu={() => change(false)} onKeyDown={() => clearTimeout(hover.current)}>
+      <Popover open={open} onOpenChange={change}>
         <PopoverTrigger asChild>
           <button
             type="button"
             aria-label={label}
-            aria-expanded={open}
-            data-native-chat-context-usage={filled}
+            data-native-chat-context-usage={percent}
             className={cn(
-              'flex h-7 min-w-7 items-center justify-center gap-1 rounded-md px-1.5 text-2xs tabular-nums text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11',
-              critical && 'text-destructive'
+              "flex h-7 min-w-7 items-center justify-center gap-1 rounded-md px-1.5 text-2xs text-muted-foreground tabular-nums outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11",
+              percent >= 90 && "text-destructive",
             )}
-
             onMouseDown={(event) => event.preventDefault()}
             onClick={(event) => {
-
-              event.preventDefault()
-              setOpen(true)
+              event.preventDefault();
+              change(true);
             }}
           >
-            <svg
-              width={RING_SIZE}
-              height={RING_SIZE}
-              viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
-              aria-hidden="true"
-              className="-rotate-90"
-            >
-              <circle
-                cx={RING_SIZE / 2}
-                cy={RING_SIZE / 2}
-                r={RING_RADIUS}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={RING_STROKE}
-                className="opacity-25"
-              />
-              <circle
-                cx={RING_SIZE / 2}
-                cy={RING_SIZE / 2}
-                r={RING_RADIUS}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={RING_STROKE}
-                strokeLinecap="round"
-                strokeDasharray={RING_CIRCUMFERENCE}
-                strokeDashoffset={RING_CIRCUMFERENCE * (1 - filled / 100)}
-              />
+            <svg viewBox="0 0 18 18" width={16} height={16} aria-hidden fill="none" stroke="currentColor" strokeWidth={2.2}>
+              <circle cx={9} cy={9} r={7.5} opacity={0.25} />
+              <circle cx={9} cy={9} r={7.5} pathLength={100} strokeDasharray={`${percent} 100`} transform="rotate(-90 9 9)" />
             </svg>
-            <span className="native-chat-context-percent">
-              <span className="native-chat-context-label">{msg("Context")} </span>{filled}%
-            </span>
+            <span><span className="native-chat-context-label">{msg("Context")} </span>{percent}%</span>
           </button>
         </PopoverTrigger>
         <PopoverContent
-          aria-label={label}
           side="top"
           align="end"
           sideOffset={8}
-          className="w-72"
+          aria-label={label}
+          className="grid w-72 gap-3 p-4 text-xs"
           onOpenAutoFocus={(event) => event.preventDefault()}
-
           onCloseAutoFocus={(event) => event.preventDefault()}
         >
-          <div className="p-4">
-            <div className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="font-medium text-foreground">
-                {t('components.native-chat.contextUsage.title', 'Context')}
-              </span>
-              <span className="tabular-nums text-muted-foreground">
-                {tokens.used}/{tokens.window}
-              </span>
-            </div>
-            <Progress value={filled} aria-label={label} className="mt-2 h-1.5" />
-            <dl className="mt-3 space-y-1 text-xs">
-              {rows.map(([name,count]) => count ? <div key={name} className="flex justify-between gap-3"><dt>{msg(name)}</dt><dd className="tabular-nums text-muted-foreground">{formatContextTokenCount(count)}</dd></div> : null)}
-              {usage.costKnown && typeof usage.costUSD === "number" && (
-                <div className="flex justify-between gap-3 border-t border-border/60 pt-1">
-                  <dt>{msg("Cost")}</dt>
-                  <dd className="tabular-nums text-muted-foreground">${usage.costUSD.toFixed(4)}</dd>
-                </div>
-              )}
-            </dl>
-            {onCompact && <Button variant="outline" size="xs" className="mt-3 w-full" disabled={compacting} onClick={async () => {
-              setCompacting(true)
-              try {
-                await onCompact()
-                setOpen(false)
-              } finally {
-                setCompacting(false)
-              }
-            }}>{compacting ? msg("Compacting…") : msg("Compact context")}</Button>}
+          <div className="flex justify-between text-sm">
+            <strong className="font-medium">{msg("Context")}</strong>
+            <span className="text-muted-foreground tabular-nums">{total}</span>
           </div>
+          <Progress value={percent} aria-label={label} className="h-1.5" />
+          <dl className="grid grid-cols-[1fr_auto] gap-y-1">
+            {details.map(([name, value]) => (
+              <div key={name} className="contents">
+                <dt>{msg(name)}</dt>
+                <dd className="text-muted-foreground tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          {onCompact && (
+            <Button variant="outline" size="xs" disabled={compacting} onClick={compact}>
+              {compacting ? msg("Compacting…") : msg("Compact context")}
+            </Button>
+          )}
         </PopoverContent>
       </Popover>
     </div>
-  )
+  );
 }

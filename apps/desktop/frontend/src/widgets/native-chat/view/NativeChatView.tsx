@@ -33,7 +33,6 @@ import {
   ArrowLeft,
   ArrowRight,
   ChevronRight,
-  Columns2,
   Ellipsis,
   Moon,
   Terminal,
@@ -1515,15 +1514,6 @@ export function NativeChatView({
                 </button>
               </Hint>
             )}
-            <Hint label={msg("Split right")}>
-              <button
-                aria-label={msg("Split right")}
-                disabled={!paneActions.splitRight}
-                onClick={paneActions.splitRight}
-              >
-                <Columns2 />
-              </button>
-            </Hint>
             <DropdownMenu>
               <Hint label={msg("Chat settings")}>
                 <DropdownMenuTrigger asChild>

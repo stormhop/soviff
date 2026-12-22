@@ -1,408 +1,110 @@
-import * as React from "react";
-import { cva, type VariantProps } from "class-variance-authority";
-import { Minus, XIcon } from "lucide-react";
-import * as DialogPrimitive from "radix-ui/dialog";
-
+import { type ComponentProps, type ReactNode } from "react";
+import { X } from "lucide-react";
+import * as Radix from "radix-ui/dialog";
+import { msg } from "../i18n/use-translate";
+import { escapeOutsideIme } from "../lib/ime";
+import { cn } from "../lib/utils";
+import { dialogMotion, fade } from "./overlay";
 import { usePortalContainer } from "./portal-container-context";
-import { cn } from "@/lib/utils";
-import { handleOverlayCloseAutoFocus } from "@/lib/overlay-interaction/overlay-focus-ownership";
-import {
-  OverlayFocusScope,
-  useOverlayFocusScope,
-} from "./use-overlay-focus-scope";
-import { handleImeOverlayEscape } from "@/lib/text-input/ime/ime-overlay-escape";
-import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import { useTranslate } from "@/i18n/use-translate";
-import {
-  DialogLayoutContext,
-  isUnifiedDialogSize,
-  useDialogLayout,
-  type DialogLayout,
-  type UnifiedDialogSize,
-} from "./dialog-layout-context";
 
-function Dialog({
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
-}
-
-function DialogTrigger({
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
-  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
-}
-
-function DialogPortal({
-  container,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-  const inherited = usePortalContainer();
-  const portalContainer =
-    container === undefined ? (inherited ?? undefined) : container;
-  return (
-    <DialogPrimitive.Portal
-      data-slot="dialog-portal"
-      container={portalContainer}
-      {...props}
-    />
-  );
-}
-
-function DialogOverlay({
-  className,
-  scrim = "default",
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay> & {
-  scrim?: "default" | "dark";
-}) {
-  return (
-    <DialogPrimitive.Overlay
-      data-slot="dialog-overlay"
-      className={cn(
-        "fixed inset-0 z-50 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
-        scrim === "dark" ? "bg-scrim/80" : "bg-scrim/55",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-const MEDIA_SURFACE_CLASS =
-  "inset-0 h-dvh w-screen max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none border-0 bg-transparent p-0 shadow-none data-[state=closed]:[--tw-exit-scale:1]! data-[state=open]:[--tw-enter-scale:1]! sm:max-w-none dark:shadow-none";
-
-const dialogContentVariants = cva("", {
-  variants: {
-    density: {
-      default: "",
-      compact: "gap-2.5 p-4",
-    },
-    surface: {
-      default: "",
-
-      "feature-tip":
-        "gap-0 bg-[color-mix(in_srgb,var(--foreground)_8%,var(--background))] p-0 dark:bg-[color-mix(in_srgb,var(--foreground)_16%,var(--background))]",
-
-      panel: "gap-0 p-0",
-
-      "opaque-panel": "gap-0 bg-popover p-0",
-
-      media: MEDIA_SURFACE_CLASS,
-
-      "media-gallery": `${MEDIA_SURFACE_CLASS} group/media-gallery`,
-    },
-  },
-  defaultVariants: { density: "default", surface: "default" },
-});
-
-function DialogContentCloseButton({
-  variant,
-}: {
-  variant: "close" | "minimize";
-}) {
-  const { t } = useTranslate();
-  const label =
-    variant === "minimize"
-      ? t("auto.components.ui.dialog.minimize", "Minimize")
-      : t("auto.components.ui.dialog.f26c4baeda", "Close");
-  const button = (
-    <DialogPrimitive.Close
-      data-slot="dialog-close"
-      className="absolute top-4 right-4 rounded-xs opacity-70 outline-none transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
-    >
-      {variant === "minimize" ? <Minus className="size-3.5" /> : <XIcon />}
-      <span className="sr-only">{label}</span>
-    </DialogPrimitive.Close>
-  );
-  return variant === "minimize" ? (
-    <Tooltip>
-      <TooltipTrigger asChild>{button}</TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
-  ) : (
-    button
-  );
-}
-
-const unifiedDialogSizeClass: Record<UnifiedDialogSize, string> = {
-  confirm: "sm:max-w-[420px]",
-  form: "sm:max-w-[480px]",
-  list: "sm:max-w-[520px]",
-
-  review:
-    "flex h-[min(28rem,calc(100dvh-3rem))] flex-col sm:max-w-[680px] data-[state=open]:[--tw-enter-scale:1]! data-[state=closed]:[--tw-exit-scale:1]!",
+const widths = {
+  confirm: "max-w-[420px]",
+  form: "max-w-[480px]",
+  list: "max-w-[520px]",
+  default: "max-w-lg",
+  flush: "max-w-lg gap-0 p-0",
+};
+const surfaces = {
+  default: "",
+  panel: "gap-0 p-0",
+  media: "size-full max-h-none max-w-none rounded-none border-0 bg-transparent p-0 shadow-none",
 };
 
-function DialogContent({
-  className,
-  children,
-  overlayClassName,
-  showCloseButton,
-  closeButtonVariant = "close",
-  surface,
-  density,
-  size,
-  scrollable = false,
-  phoneSheet = false,
-  busy = false,
-  initialFocus,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> &
-  VariantProps<typeof dialogContentVariants> & {
-    overlayClassName?: string;
+export const Dialog = Radix.Root;
+export const DialogTrigger = Radix.Trigger;
 
-    showCloseButton?: boolean;
-    closeButtonVariant?: "close" | "minimize";
-
-    size?: "default" | "compact" | "flush" | UnifiedDialogSize;
-
-    scrollable?: boolean;
-
-    phoneSheet?: boolean;
-
-    busy?: boolean;
-
-    initialFocus?: "cancel";
-  }) {
-  const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref);
-  const unified = isUnifiedDialogSize(size);
-  const hasCloseButton = showCloseButton ?? !unified;
-  const layout = React.useMemo<DialogLayout>(
-    () => ({ unified, busy, hasCloseButton }),
-    [unified, busy, hasCloseButton],
-  );
-  const { onOpenAutoFocus, onPointerDownOutside, onInteractOutside } = props;
-  return (
-    <DialogPortal data-slot="dialog-portal">
-      <DialogOverlay
-        className={overlayClassName}
-        scrim={
-          surface === "media" || surface === "media-gallery"
-            ? "dark"
-            : "default"
-        }
-      />
-      <DialogPrimitive.Content
-        data-slot="dialog-content"
-        data-size={size}
-
-        className={cn(
-          "fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] translate-x-[-50%] translate-y-[-50%] gap-3 rounded-lg border border-floating-border bg-dialog-surface p-5 text-ui text-foreground shadow-dialog duration-200 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg data-[size=compact]:sm:max-w-sm data-[size=flush]:gap-0 data-[size=flush]:p-0",
-          unified &&
-            cn(
-              "[&_[data-slot=checkbox][data-state=unchecked]]:border-muted-foreground",
-              unifiedDialogSizeClass[size],
-            ),
-          dialogContentVariants({ density, surface }),
-          (scrollable || size === "confirm" || size === "form") &&
-            "max-h-[calc(100vh-3rem)] overflow-y-auto scrollbar-sleek",
-          phoneSheet &&
-            "max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:max-w-full max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none",
-          className,
-        )}
-        {...props}
-        ref={focusScopeRef}
-        onOpenAutoFocus={(event) => {
-          onOpenAutoFocus?.(event);
-          if (event.defaultPrevented || initialFocus !== "cancel") {
-            return;
-          }
-          const cancel =
-            event.target instanceof HTMLElement
-              ? event.target.querySelector<HTMLElement>("[data-dialog-cancel]")
-              : null;
-          if (cancel && !cancel.matches(":disabled")) {
-            event.preventDefault();
-            cancel.focus();
-          }
-        }}
-        onPointerDownOutside={(event) => {
-          if (busy) {
-            event.preventDefault();
-          }
-          onPointerDownOutside?.(event);
-        }}
-        onInteractOutside={(event) => {
-          if (busy) {
-            event.preventDefault();
-          }
-          onInteractOutside?.(event);
-        }}
-        onCloseAutoFocus={(event) =>
-          handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)
-        }
-        onEscapeKeyDown={(event) => {
-          if (busy) {
-            event.preventDefault();
-            return;
-          }
-          handleImeOverlayEscape(event, props.onEscapeKeyDown);
-        }}
-      >
-        <OverlayFocusScope value={scope}>
-          <DialogLayoutContext.Provider value={layout}>
-            {children}
-            {hasCloseButton && !busy && (
-              <DialogContentCloseButton variant={closeButtonVariant} />
-            )}
-          </DialogLayoutContext.Provider>
-        </OverlayFocusScope>
-      </DialogPrimitive.Content>
-    </DialogPortal>
-  );
+export function DialogOverlay({ className, ...props }: ComponentProps<typeof Radix.Overlay>) {
+  return <Radix.Overlay data-slot="dialog-overlay" className={cn("fixed inset-0 z-50 bg-scrim/55", fade, className)} {...props} />;
 }
 
-function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
-  const { unified, hasCloseButton } = useDialogLayout();
-  return (
-    <div
-      data-slot="dialog-header"
-      className={cn(
-        "flex flex-col gap-2 text-center sm:text-left",
-        unified && "gap-0.5 text-left",
-        hasCloseButton && "[&>[data-slot=dialog-title]]:pr-8",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-const unifiedFooterButtonClass =
-  "[&>[data-slot=button]]:h-auto [&>[data-slot=button]]:min-h-8 [&>[data-slot=button]]:text-ui [&>[data-slot=button]]:max-w-full [&>[data-slot=button]]:py-1.5 [&>[data-slot=button]]:text-center [&>[data-slot=button]]:whitespace-normal [&>[data-slot=button]]:[overflow-wrap:anywhere]";
-
-const unifiedFooterStartClass = "has-[>[data-variant=ghost]:first-child]:-ml-3";
-
-function DialogFooter({
-  className,
-  showCloseButton = false,
-  start,
-  variant = "default",
-  children,
-  ...props
-}: React.ComponentProps<"div"> & {
+export function DialogContent({
+  className, children, overlayClassName, size = "default", surface = "default", scrollable, busy = false,
+  showCloseButton = size === "default" || size === "flush", initialFocus, ...props
+}: ComponentProps<typeof Radix.Content> & {
+  overlayClassName?: string;
+  size?: keyof typeof widths;
+  surface?: keyof typeof surfaces;
+  scrollable?: boolean;
+  busy?: boolean;
   showCloseButton?: boolean;
-
-  start?: React.ReactNode;
-
-  variant?: "default" | "bar";
+  initialFocus?: "cancel";
 }) {
-  const { t } = useTranslate();
-  const { unified } = useDialogLayout();
-  const closeButton = showCloseButton && (
-    <DialogPrimitive.Close asChild>
-      <Button variant="outline" size={unified ? "sm" : "default"}>
-        {t("auto.components.ui.dialog.f26c4baeda", "Close")}
-      </Button>
-    </DialogPrimitive.Close>
-  );
-  if (unified) {
-    return (
-      <div
-        data-slot="dialog-footer"
+  const unlessBusy = <E extends Event>(next?: (event: E) => void) => (event: E) => {
+    if (busy) event.preventDefault();
+    next?.(event);
+  };
+  return (
+    <Radix.Portal container={usePortalContainer() ?? undefined}>
+      <DialogOverlay className={cn(surface === "media" && "bg-scrim/80", overlayClassName)} />
+      <Radix.Content
+        data-slot="dialog-content"
         className={cn(
-          "mt-2 flex flex-wrap items-center gap-2",
-          variant === "bar" && "mt-0 border-t border-border px-4 py-3",
+          "fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] -translate-1/2 grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border border-floating-border bg-dialog-surface p-5 text-ui text-foreground shadow-dialog outline-none",
+          dialogMotion,
+          (scrollable || size === "confirm" || size === "form") && "max-h-[calc(100vh-3rem)] overflow-y-auto scrollbar-sleek",
+          widths[size],
+          surfaces[surface],
           className,
         )}
         {...props}
+        onOpenAutoFocus={(event) => {
+          props.onOpenAutoFocus?.(event);
+          if (event.defaultPrevented || initialFocus !== "cancel") return;
+          const cancel = (event.target as HTMLElement).querySelector<HTMLElement>("[data-dialog-cancel]:enabled");
+          if (!cancel) return;
+          event.preventDefault();
+          cancel.focus();
+        }}
+        onPointerDownOutside={unlessBusy(props.onPointerDownOutside)}
+        onInteractOutside={unlessBusy(props.onInteractOutside)}
+        onEscapeKeyDown={busy ? (event) => event.preventDefault() : escapeOutsideIme(props.onEscapeKeyDown)}
       >
-        {start ? (
-          <div
-            data-slot="dialog-footer-start"
-            className={cn(
-              "flex min-w-0 items-center gap-2",
-              unifiedFooterButtonClass,
-              unifiedFooterStartClass,
-            )}
+        {children}
+        {showCloseButton && !busy && (
+          <Radix.Close
+            data-slot="dialog-close"
+            aria-label={msg("Close")}
+            className="absolute top-3.5 right-3.5 grid size-6 place-items-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           >
-            {start}
-          </div>
-        ) : null}
-        <div
-          data-slot="dialog-footer-actions"
-          className={cn(
-            "ml-auto flex max-w-full flex-wrap items-center justify-end gap-2",
-            unifiedFooterButtonClass,
-          )}
-        >
-          {children}
-          {closeButton}
-        </div>
-      </div>
-    );
-  }
+            <X size={15} />
+          </Radix.Close>
+        )}
+      </Radix.Content>
+    </Radix.Portal>
+  );
+}
+
+export function DialogHeader({ className, ...props }: ComponentProps<"div">) {
+  return <div data-slot="dialog-header" className={cn("flex flex-col gap-1 pr-8", className)} {...props} />;
+}
+
+export function DialogFooter({ className, start, variant, children, ...props }: ComponentProps<"div"> & { start?: ReactNode; variant?: "bar" }) {
   return (
     <div
       data-slot="dialog-footer"
-      className={cn(
-        "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
-        variant === "bar" && "border-t border-border px-4 py-3",
-        className,
-      )}
+      className={cn("mt-2 flex flex-wrap items-center justify-end gap-2", variant && "mt-0 border-t border-border px-4 py-3", className)}
       {...props}
     >
+      {start && <div className="mr-auto flex min-w-0 items-center gap-2">{start}</div>}
       {children}
-      {closeButton}
     </div>
   );
 }
 
-function DialogTitle({
-  className,
-  size = "default",
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Title> & {
-  size?: "default" | "display" | "compact";
-}) {
-  return (
-    <DialogPrimitive.Title
-      data-slot="dialog-title"
-      data-size={size}
-      className={cn(
-        "text-heading leading-snug font-semibold break-words data-[size=compact]:text-sm data-[size=display]:text-2xl data-[size=display]:leading-tight data-[size=display]:tracking-tight md:data-[size=display]:text-display",
-        className,
-      )}
-      {...props}
-    />
-  );
+export function DialogTitle({ className, size, ...props }: ComponentProps<typeof Radix.Title> & { size?: "compact" }) {
+  return <Radix.Title data-slot="dialog-title" className={cn("font-semibold break-words", size ? "text-sm" : "text-heading leading-snug", className)} {...props} />;
 }
 
-function DialogDescription({
-  className,
-  size = "default",
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Description> & {
-  size?: "default" | "compact";
-}) {
-  return (
-    <DialogPrimitive.Description
-      data-slot="dialog-description"
-      data-size={size}
-      className={cn(
-        "text-ui leading-normal text-muted-foreground data-[size=compact]:text-xs",
-        className,
-      )}
-      {...props}
-    />
-  );
+export function DialogDescription({ className, size, ...props }: ComponentProps<typeof Radix.Description> & { size?: "compact" }) {
+  return <Radix.Description data-slot="dialog-description" className={cn("text-muted-foreground", size ? "text-xs" : "text-ui", className)} {...props} />;
 }
-
-export {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogOverlay,
-  DialogTitle,
-  DialogTrigger,
-};

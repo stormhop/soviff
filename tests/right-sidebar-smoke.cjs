@@ -297,7 +297,7 @@ async function smoke() {
     const listTab = page.getByRole("tab", { name: "list.md", exact: true });
     await listTab.waitFor();
     await page.getByRole("group", { name: "Editor view" }).getByRole("button", { name: "Rich", exact: true }).click();
-    await page.locator(".rich-markdown-editor").waitFor();
+    await page.locator(".rich-prose").waitFor();
     await page.waitForTimeout(1500);
     assert.equal(await page.getByLabel("Unsaved changes").count(), 0);
     assert.equal(await fs.readFile(path.join(repo, "list.md"), "utf8"), listing);

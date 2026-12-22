@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from "../../../shared/ui/dialog";
 import { formatDurationMs } from "../transcript/lib/activity-summary";
-import { formatContextTokenCount } from "./model/context-usage";
+import { shortTokens } from "./model/context-usage";
 
 type Step = {
   id: string;
@@ -58,7 +58,7 @@ export function TeamStatsDialog({
     refetchInterval: live ? 2000 : false,
   });
   const sum = (field: "input" | "output" | "cached") =>
-    formatContextTokenCount(
+    shortTokens(
       data?.steps.reduce((total, step) => total + step[field], 0) ?? 0,
     );
   return (
@@ -84,7 +84,7 @@ export function TeamStatsDialog({
                 [msg("Before first worker"), duration(data.firstWorkerMs)],
                 [msg("Time with active workers"), duration(data.busyMs)],
                 [msg("Combined queue time"), duration(data.queueMs)],
-                [msg("Uncached input"), formatContextTokenCount(data.steps.reduce((n, step) => n + Math.max(0, step.input - step.cached), 0))],
+                [msg("Uncached input"), shortTokens(data.steps.reduce((n, step) => n + Math.max(0, step.input - step.cached), 0))],
                 [msg("Tasks continued in an existing chat"), String(data.steps.filter(step => step.continued).length)],
                 [
                   msg("Average / peak concurrency"),
@@ -130,7 +130,7 @@ export function TeamStatsDialog({
                         duration: duration(step.queueMs),
                       }),
                     msg("{{value}} tokens", {
-                      value: formatContextTokenCount(step.input + step.output),
+                      value: shortTokens(step.input + step.output),
                     }),
                   ]
                     .filter(Boolean)

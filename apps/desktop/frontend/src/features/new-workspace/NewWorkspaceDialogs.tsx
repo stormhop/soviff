@@ -48,7 +48,7 @@ import { ButtonKeyHint } from "../../shared/ui/ButtonKeyHint";
 import { formatKeys } from "../../app/platform";
 import { Button } from "../../shared/ui/button";
 import { Input } from "../../shared/ui/input";
-import { Textarea } from "../../shared/ui/textarea";
+import { Textarea } from "../../shared/ui/input";
 import "./new-workspace.css";
 
 import {
@@ -576,9 +576,7 @@ function Composer({
                 <small>{msg("(optional)")}</small>
               </span>
               <Textarea
-                placeholder={t(
-                  "auto.components.NewWorkspaceComposerCard.090cfedeb4",
-                  "Write a note",
+                placeholder={msg("Write a note",
                 )}
                 value={note}
                 onChange={(e) => {
@@ -599,18 +597,14 @@ function Composer({
               aria-expanded={advanced}
               onClick={() => setAdvanced(!advanced)}
             >
-              {t(
-                "auto.components.NewWorkspaceComposerCard.f0470c7383",
-                "Advanced",
+              {msg("Advanced",
               )}{" "}
               <ChevronDown size={13} />
             </Button>
             {advanced && (
               <div className="nw-grid">
                 <label>
-                  {t(
-                    "auto.components.NewWorkspaceComposerCard.runOn",
-                    "Run on",
+                  {msg("Run on",
                   )}
                   <span className="nw-host">
                     <Monitor size={14} />{" "}
@@ -638,9 +632,7 @@ function Composer({
             {advanced && (
               <div className="nw-properties">
                 <label>
-                  {t(
-                    "auto.components.NewWorkspaceComposerCard.branchName",
-                    "Branch name",
+                  {msg("Branch name",
                   )}
                   <Input
                     placeholder={msg("feature/my-branch")}
@@ -650,16 +642,12 @@ function Composer({
                 </label>
                 {presetNames.length > 0 && (
                   <label>
-                    {t(
-                      "auto.components.NewWorkspaceComposerCard.d861de981b",
-                      "Sparse checkout",
+                    {msg("Sparse checkout",
                     )}
                     <SelectField
                       value={preset}
                       onValueChange={setPreset}
-                      aria-label={t(
-                        "auto.components.NewWorkspaceComposerCard.d861de981b",
-                        "Sparse checkout",
+                      aria-label={msg("Sparse checkout",
                       )}
                       className="w-full min-w-0"
                       options={[
@@ -703,7 +691,7 @@ function Composer({
               aria-label={msg("Create workspace")}
               disabled={busy || !project || (external && !linked) || !!previewError}
             >
-              {t("auto.components.NewWorkspaceComposerFooter.create", "Create")}{" "}
+              {msg("Create")}{" "}
               <ButtonKeyHint modifierLabel={formatKeys(["mod"])} />
             </Button>
           </div>

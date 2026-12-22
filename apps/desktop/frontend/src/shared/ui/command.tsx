@@ -1,384 +1,145 @@
-import * as React from "react";
-import { cva, type VariantProps } from "class-variance-authority";
-import { Command as CommandPrimitive } from "cmdk";
-import { SearchIcon } from "lucide-react";
-import * as DialogPrimitive from "radix-ui/dialog";
-
+import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
+import { Command as Cmdk } from "cmdk";
+import { Search } from "lucide-react";
+import * as Radix from "radix-ui/dialog";
+import { useComposedRefs } from "radix-ui/internal";
+import { osPlatform } from "../../app/platform";
+import { msg } from "../i18n/use-translate";
+import { escapeOutsideIme, useImeFieldProps } from "../lib/ime";
+import { cn } from "../lib/utils";
+import { wheelPixels } from "../lib/wheel-scroll-delta";
+import { DialogOverlay } from "./dialog";
+import { dialogMotion, icons } from "./overlay";
 import { usePortalContainer } from "./portal-container-context";
-import { cn } from "@/lib/utils";
-import { handleOverlayCloseAutoFocus } from "@/lib/overlay-interaction/overlay-focus-ownership";
-import { getWheelScrollDeltaY } from "@/lib/wheel-scroll-delta";
-import {
-  OverlayFocusScope,
-  useOverlayFocusScope,
-} from "./use-overlay-focus-scope";
-import { useTranslate } from "@/i18n/use-translate";
-import { handleImeOverlayEscape } from "@/lib/text-input/ime/ime-overlay-escape";
-import { useImeTextFieldProps } from "@/lib/text-input/ime/ime-text-field";
-import { isCommandInputCaretKey } from "@/lib/keyboard/command-input-caret-keys";
-import { DialogOverlay } from "@/components/ui/dialog";
-import { observeCommandPaletteScrollbarGutter } from "./command-palette-gutter";
-import {
-  COMMAND_ITEM_BASE_CLASS,
-  commandGroupVariants,
-  commandInputVariants,
-  commandItemVariants,
-} from "./command-list-variants";
 
-const commandVariants = cva(
-  "flex h-full w-full flex-col overflow-hidden rounded-md outline-none",
-  {
-    variants: {
-      surface: {
-        default: "bg-popover text-popover-foreground",
-        inline: "bg-transparent text-foreground",
-        menu: "rounded-none bg-transparent text-foreground",
-      },
-      density: {
-        default: "",
+const surfaces = { default: "bg-popover text-popover-foreground", inline: "text-foreground", menu: "rounded-none text-foreground" };
+const densities = {
+  default: "",
+  menu: "[&_[cmdk-empty]]:text-xs [&_[cmdk-input]]:h-8 [&_[cmdk-input]]:text-xs [&_[cmdk-item]]:py-1 [&_[cmdk-item]]:text-xs",
+  card: "rounded-xl border border-border [&_[cmdk-input]]:h-10 [&_[cmdk-item]]:h-9 [&_[cmdk-item]]:gap-2.5 [&_[cmdk-item]]:px-2.5 [&_[cmdk-list]]:h-[196px] [&_[cmdk-list]]:p-2",
+};
 
-        menu: "[&_[cmdk-item]]:py-[4px] [&_[cmdk-item]]:text-xs",
-
-        model: [
-          "[&_[data-cmdk-input-wrapper]]:h-9 [&_[data-cmdk-input-wrapper]]:bg-transparent [&_[data-cmdk-input-wrapper]]:px-2.5 [&_[data-cmdk-input-wrapper]]:py-0 [&_[data-cmdk-input-wrapper]_svg]:size-3.5",
-          "[&_[cmdk-input]]:h-9 [&_[cmdk-input]]:py-0 [&_[cmdk-input]]:text-ui [&_[cmdk-group]]:p-0",
-          "[&_[cmdk-item]]:h-9 [&_[cmdk-item]]:rounded-none [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:py-0 [&_[cmdk-item]]:text-ui",
-        ],
-
-        card: [
-          "rounded-xl border border-border",
-
-          "[&_[data-cmdk-input-wrapper]]:h-10 [&_[cmdk-list]]:p-2 [&_[cmdk-list]]:h-[196px] [&_[data-cmdk-input-wrapper]]:px-[18px]",
-          "[&_[data-cmdk-input-wrapper]]:gap-2.5 [&_[data-cmdk-input-wrapper]]:bg-transparent [&_[data-cmdk-input-wrapper]]:py-0 [&_[data-cmdk-input-wrapper]>svg]:mr-0 [&_[data-cmdk-input-wrapper]>svg]:opacity-80",
-          "[&_[cmdk-input]]:h-full [&_[cmdk-input]]:py-0 [&_[cmdk-input]]:leading-none [&_[cmdk-input]]:text-ellipsis [&_[cmdk-group]]:p-0",
-          "[&_[cmdk-item]]:h-9 [&_[cmdk-item]]:gap-2.5 [&_[cmdk-item]]:rounded-control [&_[cmdk-item]]:px-2.5 [&_[cmdk-item]]:py-0",
-        ],
-      },
-    },
-    compoundVariants: [
-      {
-        density: "menu",
-        className:
-          "[&_[cmdk-empty]]:text-xs [&_[cmdk-input-wrapper]_svg]:size-3.5 [&_[cmdk-input]]:h-8 [&_[cmdk-input]]:text-xs [&_[cmdk-item]]:rounded-md [&_[cmdk-item]]:leading-[17px] [&_[cmdk-item]]:font-[450]",
-      },
-    ],
-    defaultVariants: { surface: "default", density: "default" },
-  },
-);
-
-function Command({
-  className,
-  surface,
-  density,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive> &
-  VariantProps<typeof commandVariants>) {
-  return (
-    <CommandPrimitive
-      data-slot="command"
-      className={cn(commandVariants({ surface, density }), className)}
-      {...props}
-    />
-  );
-}
-
-function CommandDialog({
-  children,
-  title,
-  description,
-  shouldFilter,
-  onOpenAutoFocus,
-  onCloseAutoFocus,
-  contentClassName,
-  overlayClassName,
-  surface = "default",
-  commandProps,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Root> & {
-  title?: string;
-  description?: string;
-  shouldFilter?: boolean;
-  onOpenAutoFocus?: (e: Event) => void;
-  onCloseAutoFocus?: (e: Event) => void;
-  contentClassName?: string;
-  overlayClassName?: string;
-
-  surface?: "default" | "palette";
-  commandProps?: React.ComponentProps<typeof CommandPrimitive>;
+export function Command({ className, surface = "default", density = "default", ...props }: ComponentProps<typeof Cmdk> & {
+  surface?: keyof typeof surfaces;
+  density?: keyof typeof densities;
 }) {
-  const { t } = useTranslate();
-  const { ref: focusScopeRef, scope } = useOverlayFocusScope();
-  const { className: commandClassName, ...commandRootProps } =
-    commandProps ?? {};
-
-  return (
-    <DialogPrimitive.Root {...props}>
-      <DialogPrimitive.Portal container={usePortalContainer() ?? undefined}>
-        <DialogOverlay className={overlayClassName} />
-        <OverlayFocusScope value={scope}>
-          <DialogPrimitive.Content
-            data-slot="command-dialog-content"
-            ref={focusScopeRef}
-
-            className={cn(
-              "fixed top-[20%] left-[50%] z-50 w-[660px] max-w-[90vw] translate-x-[-50%] rounded-lg border border-floating-border bg-dialog-surface text-foreground shadow-dialog outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
-              surface === "palette" &&
-                "rounded-xl border-floating-border/70 shadow-dialog",
-              contentClassName,
-            )}
-            onEscapeKeyDown={(event) => handleImeOverlayEscape(event)}
-            onOpenAutoFocus={onOpenAutoFocus}
-            onCloseAutoFocus={(event) =>
-              handleOverlayCloseAutoFocus(event, onCloseAutoFocus)
-            }
-          >
-            <DialogPrimitive.Title className="sr-only">
-              {title ??
-                t("auto.components.ui.command.paletteTitle", "Command Palette")}
-            </DialogPrimitive.Title>
-            <DialogPrimitive.Description className="sr-only">
-              {description ??
-                t(
-                  "auto.components.ui.command.paletteDescription",
-                  "Search for a command to run...",
-                )}
-            </DialogPrimitive.Description>
-            <Command
-              shouldFilter={shouldFilter}
-              className={cn(
-                "[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]:not([hidden])_~[cmdk-group]]:pt-0 [&_[cmdk-input-wrapper]_svg]:h-5 [&_[cmdk-input-wrapper]_svg]:w-5 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-3",
-                commandClassName,
-              )}
-              {...commandRootProps}
-            >
-              {children}
-            </Command>
-          </DialogPrimitive.Content>
-        </OverlayFocusScope>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
-  );
+  return <Cmdk data-slot="command" className={cn("flex size-full flex-col overflow-hidden rounded-md outline-none", surfaces[surface], densities[density], className)} {...props} />;
 }
 
-function withoutTrailingEllipsis(
-  value: string | undefined,
-): string | undefined {
-  return value
-    ?.trim()
-    .replace(/(?:\.{3}|…)$/, "")
-    .trimEnd();
-}
-
-function CommandInput({
-  className,
-  variant,
-  wrapperClassName,
-  iconClassName,
-  leading,
-  trailing,
-  truncatePlaceholder = false,
-  ref,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input> &
-  VariantProps<typeof commandInputVariants> & {
-    wrapperClassName?: string;
-    iconClassName?: string;
-
-    leading?: React.ReactNode;
-
-    trailing?: React.ReactNode;
-
-    truncatePlaceholder?: boolean;
+export function CommandDialog({ children, title, description, shouldFilter, contentClassName, overlayClassName, surface, commandProps, onOpenAutoFocus, onCloseAutoFocus, ...props }: ComponentProps<typeof Radix.Root> &
+  Pick<ComponentProps<typeof Radix.Content>, "onOpenAutoFocus" | "onCloseAutoFocus"> & {
+    title?: string;
+    description?: string;
+    shouldFilter?: boolean;
+    contentClassName?: string;
+    overlayClassName?: string;
+    surface?: "palette";
+    commandProps?: ComponentProps<typeof Command>;
   }) {
-  const imeProps = useImeTextFieldProps<HTMLInputElement>(props);
-  const placeholderHint = truncatePlaceholder
-    ? props.placeholder
-    : props["aria-placeholder"];
-  const repeatsName =
-    withoutTrailingEllipsis(placeholderHint) ===
-    withoutTrailingEllipsis(props["aria-label"]);
-  const input = (
-    <CommandPrimitive.Input
-      ref={ref}
-      data-slot="command-input"
-      className={cn(
-        "flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50",
-        variant === "menu" && "h-8 py-0 text-ui",
-        className,
-      )}
-      {...props}
-      {...imeProps}
-      onKeyDown={(event) => {
-        if (isCommandInputCaretKey(event)) {
-          event.stopPropagation();
-        }
-        imeProps.onKeyDown?.(event);
-      }}
-      placeholder={truncatePlaceholder ? undefined : props.placeholder}
-      aria-placeholder={repeatsName ? undefined : placeholderHint}
-    />
+  return (
+    <Radix.Root {...props}>
+      <Radix.Portal container={usePortalContainer() ?? undefined}>
+        <DialogOverlay className={overlayClassName} />
+        <Radix.Content
+          data-slot="command-dialog-content"
+          className={cn(
+            "fixed top-[20%] left-1/2 z-50 w-[660px] max-w-[90vw] -translate-x-1/2 border border-floating-border bg-dialog-surface text-foreground shadow-dialog outline-none",
+            surface ? "rounded-xl" : "rounded-lg",
+            dialogMotion,
+            contentClassName,
+          )}
+          onEscapeKeyDown={escapeOutsideIme()}
+          onOpenAutoFocus={onOpenAutoFocus}
+          onCloseAutoFocus={onCloseAutoFocus}
+        >
+          <Radix.Title className="sr-only">{title ?? msg("Command Palette")}</Radix.Title>
+          <Radix.Description className="sr-only">{description ?? msg("Search for a command to run...")}</Radix.Description>
+          <Command shouldFilter={shouldFilter} {...commandProps}>{children}</Command>
+        </Radix.Content>
+      </Radix.Portal>
+    </Radix.Root>
   );
+}
+
+export function CommandInput({ className, variant, wrapperClassName, iconClassName, leading, trailing, ...props }: ComponentProps<typeof Cmdk.Input> & {
+  variant?: "menu" | "palette";
+  wrapperClassName?: string;
+  iconClassName?: string;
+  leading?: ReactNode;
+  trailing?: ReactNode;
+}) {
+  const ime = useImeFieldProps<HTMLInputElement>(props);
   return (
     <div
-      className={cn(commandInputVariants({ variant }), wrapperClassName)}
       data-cmdk-input-wrapper=""
-    >
-      <SearchIcon
-        className={cn(
-          "mr-2 h-4 w-4 shrink-0 opacity-50",
-          variant === "menu" && "hidden",
-          variant === "palette" && "mr-3 text-muted-foreground/60 opacity-100",
-          iconClassName,
-        )}
-      />
-      {leading}
-      {truncatePlaceholder ? (
-        <div className="relative flex min-w-0 flex-1">
-          {input}
-          {props.value === "" ? (
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 flex items-center"
-            >
-              <span className="truncate text-sm text-muted-foreground">
-                {props.placeholder}
-              </span>
-            </span>
-          ) : null}
-        </div>
-      ) : (
-        input
+      className={cn(
+        "flex items-center gap-2 border-b border-border px-3",
+        variant === "menu" && "h-8 border-menu-separator px-2.5",
+        variant === "palette" && "gap-3 rounded-lg border bg-muted/30",
+        wrapperClassName,
       )}
+    >
+      {variant !== "menu" && <Search className={cn("size-4 shrink-0 text-muted-foreground", iconClassName)} />}
+      {leading}
+      <Cmdk.Input
+        data-slot="command-input"
+        className={cn("h-10 w-full min-w-0 bg-transparent text-sm text-ellipsis outline-none placeholder:text-muted-foreground disabled:opacity-50", variant === "menu" && "h-8 text-ui", className)}
+        {...props}
+        {...ime}
+        onKeyDown={(event) => {
+          const caret = event.key === "Home" || event.key === "End";
+          const modified = event.metaKey || event.ctrlKey || event.altKey;
+          if (caret && !modified && (event.shiftKey || osPlatform !== "mac")) event.stopPropagation();
+          ime.onKeyDown(event);
+        }}
+      />
       {trailing}
     </div>
   );
 }
 
-function CommandList({
-  className,
-  animateHeight = false,
-  variant = "default",
-  ref,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.List> & {
-  animateHeight?: boolean;
-  variant?: "default" | "palette";
-}) {
-  const internalRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    const el = internalRef.current;
-    if (!el) {
-      return;
-    }
-    const onWheel = (e: WheelEvent): void => {
-      if (el.scrollHeight <= el.clientHeight) {
-        return;
-      }
-      e.preventDefault();
-      el.scrollTop += getWheelScrollDeltaY(e, el.clientHeight);
+export function CommandList({ className, variant, ref, ...props }: ComponentProps<typeof Cmdk.List> & { variant?: "palette" }) {
+  const [list, setList] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!list) return;
+    const scroll = (event: WheelEvent) => {
+      if (list.scrollHeight <= list.clientHeight) return;
+      event.preventDefault();
+      list.scrollTop += wheelPixels(event, list.clientHeight);
     };
-    el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, []);
-
-  React.useLayoutEffect(() => {
-    const el = variant === "palette" ? internalRef.current : null;
-    return el
-      ? (observeCommandPaletteScrollbarGutter(el) ?? undefined)
-      : undefined;
-  }, [variant]);
-
-  const mergedRef = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      internalRef.current = node;
-      if (typeof ref === "function") {
-        ref(node);
-      } else if (ref) {
-        ref.current = node;
-      }
-    },
-    [ref],
-  );
-
+    list.addEventListener("wheel", scroll, { passive: false });
+    return () => list.removeEventListener("wheel", scroll);
+  }, [list]);
   return (
-    <CommandPrimitive.List
-      ref={mergedRef}
+    <Cmdk.List
       data-slot="command-list"
-      className={cn(
-        "max-h-[min(400px,60vh)] overflow-y-auto overflow-x-hidden scrollbar-sleek scroll-pb-4 scroll-pt-4",
-        variant === "palette" &&
-          "px-2.5 pb-2.5 pt-2 scroll-pb-2.5 scroll-pt-2 [scrollbar-gutter:stable] [&_[cmdk-list-sizer]]:flow-root",
-        animateHeight &&
-          "h-[min(var(--cmdk-list-height),400px,60vh)] transition-[height] duration-150 ease-out motion-reduce:transition-none",
-        className,
-      )}
+      className={cn("max-h-[min(400px,60vh)] scroll-py-3 overflow-x-hidden overflow-y-auto scrollbar-sleek", variant && "p-2.5 [scrollbar-gutter:stable]", className)}
       {...props}
+      ref={useComposedRefs(ref, setList)}
     />
   );
 }
 
-function CommandEmpty({
-  className,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.Empty>) {
-  return (
-    <CommandPrimitive.Empty
-      data-slot="command-empty"
-      className={cn(
-        "py-6 text-center text-sm text-muted-foreground",
-        className,
-      )}
-      {...props}
-    />
-  );
+export function CommandEmpty({ className, ...props }: ComponentProps<typeof Cmdk.Empty>) {
+  return <Cmdk.Empty data-slot="command-empty" className={cn("p-6 text-center text-sm text-muted-foreground", className)} {...props} />;
 }
 
-function CommandGroup({
-  className,
-  variant,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.Group> &
-  VariantProps<typeof commandGroupVariants>) {
+export function CommandGroup({ className, ...props }: ComponentProps<typeof Cmdk.Group>) {
   return (
-    <CommandPrimitive.Group
+    <Cmdk.Group
       data-slot="command-group"
-      className={cn(commandGroupVariants({ variant }), className)}
+      className={cn("p-1 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground", className)}
       {...props}
     />
   );
 }
 
-function CommandItem({
-  className,
-  selection,
-  density,
-  emphasis,
-  shape,
-  ref,
-  ...props
-}: React.ComponentProps<typeof CommandPrimitive.Item> &
-  VariantProps<typeof commandItemVariants>) {
+export function CommandItem({ className, ...props }: ComponentProps<typeof Cmdk.Item>) {
   return (
-    <CommandPrimitive.Item
-      ref={ref}
+    <Cmdk.Item
       data-slot="command-item"
-      className={cn(
-        COMMAND_ITEM_BASE_CLASS,
-        commandItemVariants({ selection, density, emphasis, shape }),
-        className,
-      )}
+      className={cn("flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[selected=true]:bg-accent", icons, className)}
       {...props}
     />
   );
 }
-
-export {
-  Command,
-  CommandDialog,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-};

@@ -10,7 +10,9 @@ const directive = /:{1,2}(codex-file-citation|browser-complete)\{((?:[ \t]*[\w-]
 const memory = /^<oai-mem-citation>\s*<citation_entries>([^<]*)<\/citation_entries>\s*<rollout_ids>[^<]*<\/rollout_ids>\s*<\/oai-mem-citation>[ \t]*\r?$/gm;
 
 function literal(value: string) {
-  return value.replace(/[\\`*_{}[\]()<>!|~$&]/g, "\\$&");
+  return value
+    .replace(/[\\`*_{}<>!|~$&]/g, "\\$&")
+    .replace(/[[\]()]/g, char => `&#${char.charCodeAt(0)};`);
 }
 
 function renderDirective(name: string, attrs: string) {

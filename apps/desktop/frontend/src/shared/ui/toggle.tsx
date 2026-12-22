@@ -1,56 +1,24 @@
-import * as React from 'react'
-import { cva, type VariantProps } from 'class-variance-authority'
-import * as TogglePrimitive from 'radix-ui/toggle'
+import type { ComponentProps } from "react";
+import * as Radix from "radix-ui/toggle";
+import { cn } from "../lib/utils";
+import { focusRing, icons } from "./overlay";
 
-import { cn } from '@/lib/utils'
+const variants = {
+  default: "hover:bg-muted data-[state=on]:bg-accent data-[state=on]:text-accent-foreground",
+  outline: "border border-input shadow-xs hover:bg-accent data-[state=on]:bg-accent data-[state=on]:text-accent-foreground",
+  chip: "border border-input text-muted-foreground hover:bg-accent/50 hover:text-foreground data-[pressed=true]:border-transparent data-[pressed=true]:bg-accent data-[pressed=true]:text-foreground data-[state=on]:border-transparent data-[state=on]:bg-accent data-[state=on]:text-foreground",
+  underline: "relative h-full rounded-none px-0 text-xs text-muted-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-t-sm hover:text-foreground data-[state=on]:text-foreground data-[state=on]:after:bg-(--workspace-accent) aria-[current=page]:text-foreground aria-[current=page]:after:bg-(--workspace-accent)",
+};
+const sizes = { default: "h-[26px] min-w-[26px] px-2 text-sm", sm: "h-8 min-w-8 px-3 text-sm", xs: "h-6 min-w-6 px-2 text-xs", "toolbar-compact": "h-6 min-w-6 gap-1 px-2 text-xs" };
+export type ToggleLook = { variant?: keyof typeof variants; size?: keyof typeof sizes };
 
-const toggleVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[color,box-shadow] outline-none hover:bg-muted hover:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[state=on]:bg-accent data-[state=on]:text-accent-foreground dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-  {
-    variants: {
-      variant: {
-        default: 'bg-transparent',
-        outline:
-          'border border-input bg-transparent shadow-xs hover:bg-accent hover:text-accent-foreground',
-
-        segmented:
-          'bg-transparent text-muted-foreground transition-[color,background-color,box-shadow] hover:bg-transparent hover:text-foreground data-[state=on]:bg-foreground/12 data-[state=on]:text-foreground dark:data-[state=on]:bg-accent',
-
-        chip: 'border border-input bg-transparent text-muted-foreground transition-[color,background-color,box-shadow] hover:bg-foreground/6 hover:text-foreground data-[pressed=true]:border-transparent data-[pressed=true]:bg-foreground/12 data-[pressed=true]:text-foreground data-[state=on]:border-transparent data-[state=on]:bg-foreground/12 data-[state=on]:text-foreground dark:hover:bg-accent/50 dark:data-[pressed=true]:bg-accent dark:data-[state=on]:bg-accent',
-
-        'chip-filter':
-          'border border-border bg-background text-foreground shadow-xs transition-[color,background-color,border-color,box-shadow] hover:border-muted-foreground/35 hover:bg-accent hover:text-accent-foreground data-[state=on]:border-foreground data-[state=on]:bg-foreground data-[state=on]:text-background data-[state=on]:hover:border-foreground/90 data-[state=on]:hover:bg-foreground/90 dark:border-input dark:bg-input/30 dark:hover:bg-input/50 dark:data-[state=on]:border-foreground dark:data-[state=on]:bg-foreground dark:data-[state=on]:text-background'
-      },
-      size: {
-        default: 'h-[26px] min-w-[26px] px-2',
-        xs: 'h-6 min-w-6 px-2 text-xs',
-
-        'toolbar-compact': 'h-6 min-w-6 shrink-0 gap-1 rounded-md px-2 text-xs',
-        'icon-toolbar-compact': 'size-6 shrink-0 rounded-md',
-        sm: 'h-8 min-w-8 px-1.5',
-        lg: 'h-10 min-w-10 px-2.5'
-      }
-    },
-    defaultVariants: {
-      variant: 'default',
-      size: 'default'
-    }
-  }
-)
-
-function Toggle({
-  className,
-  variant,
-  size,
-  ...props
-}: React.ComponentProps<typeof TogglePrimitive.Root> & VariantProps<typeof toggleVariants>) {
-  return (
-    <TogglePrimitive.Root
-      data-slot="toggle"
-      className={cn(toggleVariants({ variant, size, className }))}
-      {...props}
-    />
-  )
+export function toggleVariants({ variant = "default", size = "default" }: ToggleLook) {
+  return cn(
+    "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-50",
+    focusRing, icons, sizes[size], variants[variant],
+  );
 }
 
-export { Toggle, toggleVariants }
+export function Toggle({ className, variant, size, ...props }: ComponentProps<typeof Radix.Root> & ToggleLook) {
+  return <Radix.Root data-slot="toggle" className={cn(toggleVariants({ variant, size }), className)} {...props} />;
+}

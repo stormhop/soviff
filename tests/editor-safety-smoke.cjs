@@ -61,7 +61,7 @@ async function smoke() {
     };
     await button(side, "Files").click();
     await open("manual.md");
-    const rich = editor.locator(".rich-markdown-editor");
+    const rich = editor.locator(".rich-prose");
     await rich.getByText("One line").click();
     await type(" EDIT");
     await button(editor, "Save").waitFor();

@@ -1,7 +1,7 @@
 import { msg } from "../../shared/i18n/use-translate";
 import { Button } from "../../shared/ui/button";
 import { Input } from "../../shared/ui/input";
-import { Textarea } from "../../shared/ui/textarea";
+import { Textarea } from "../../shared/ui/input";
 import { SettingsEmpty, SettingsGroup } from "../../pages/settings/ui/SettingsGroup";
 import { SettingRow } from "../../pages/settings/ui/SettingRow";
 import { Checkbox } from "@/components/ui/checkbox";

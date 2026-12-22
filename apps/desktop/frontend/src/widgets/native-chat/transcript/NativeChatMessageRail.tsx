@@ -1,6 +1,7 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { cn } from "@/lib/utils";
+import { wheelPixels } from "../../../shared/lib/wheel-scroll-delta";
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
 import {
@@ -12,26 +13,17 @@ import { NativeChatRailMessagePanel } from "./NativeChatRailMessagePanel";
 import type { NativeChatMessageRailState } from "./lib/use-native-chat-message-rail";
 import { useNativeChatRailListOpen } from "./lib/use-native-chat-rail-list-open";
 
-const WHEEL_DELTA_LINE = 1;
-const WHEEL_DELTA_PAGE = 2;
-const WHEEL_LINE_PX = 16;
 
 type NativeChatRailPreviewTarget = { id: string; top: number; reply: string };
 
 const PREVIEW_FIRST_LINE_PX = 24;
 
-function railKeyStep(key: string, index: number, count: number): number | null {
-  if (key === "ArrowDown") {
-    return index + 1;
-  }
-  if (key === "ArrowUp") {
-    return index - 1;
-  }
-  if (key === "Home") {
-    return 0;
-  }
-  return key === "End" ? count - 1 : null;
-}
+const railMoves: Record<string, (index: number, count: number) => number> = {
+  ArrowDown: (index) => index + 1,
+  ArrowUp: (index) => index - 1,
+  Home: () => 0,
+  End: (_, count) => count - 1,
+};
 
 export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   rail,
@@ -183,37 +175,20 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
                 }
                 return;
               }
-              const next = railKeyStep(
-                event.key,
-                items.findIndex((item) => item.id === tabId),
-                items.length
-              );
-              if (next === null) {
-                return;
-              }
+              const move = railMoves[event.key];
+              if (!move) return;
               event.preventDefault();
-              const item = items[next];
-              if (item) {
-                focusRequest.current = item.id;
-                rail.onFocusItem(item.id);
-              }
+              const target = items[move(positions.get(tabId ?? "") ?? -1, items.length)];
+              if (!target) return;
+              focusRequest.current = target.id;
+              rail.onFocusItem(target.id);
             }}
             onWheel={(event) => {
-              const element = scrollRef.current;
-              if (!element) {
-                return;
-              }
-              const scale =
-                event.deltaMode === WHEEL_DELTA_LINE
-                  ? WHEEL_LINE_PX
-                  : event.deltaMode === WHEEL_DELTA_PAGE
-                    ? element.clientHeight
-                    : 1;
-              if (event.ctrlKey) {
-                return;
-              }
-              onReaderScroll?.(event.deltaY * scale);
-              element.scrollTop += event.deltaY * scale;
+              const scroller = scrollRef.current;
+              if (!scroller || event.ctrlKey) return;
+              const distance = wheelPixels(event, scroller.clientHeight);
+              onReaderScroll?.(distance);
+              scroller.scrollTop += distance;
             }}
             className="group/rail absolute top-1/2 right-2.5 z-10 flex w-6 -translate-y-1/2 flex-col"
           >

@@ -1,15 +1,4 @@
-import {
-  buildPaletteDocument,
-  type PaletteDocument,
-} from "./match/palette-document";
-import { matchPaletteDocument } from "./match/match-document";
-import {
-  comparePaletteEntityRanks,
-  preparePaletteActivity,
-  type PaletteEntityRankInput,
-} from "./match/palette-ranking";
-import type { MatchRange } from "./match/normalized-text";
-import { preparePaletteQuery } from "./match/palette-query";
+import { joinRanges, matchTerm, queryTerms, type TextRange } from "./fuzzy";
 
 export interface Target {
   id: string;
@@ -60,79 +49,54 @@ export function visibleRecent(
 ) {
   return ids.map((id) => targets.get(id)).filter((row): row is Target => !!row);
 }
-const documents = new WeakMap<Target, PaletteDocument>();
-function documentFor(row: Target) {
-  const cached = documents.get(row);
-  if (cached) return cached;
-  const document = buildPaletteDocument({
-    id: row.id,
-    evidence: [],
-    visibleFields: [
-      {
-        id: "title",
-        text: row.title,
-        profile: "structured-label",
-        role: "primary",
-        destinationEligible: true,
-      },
-      {
-        id: "detail",
-        text: row.detail,
-        profile: "structured-label",
-        role: "container",
-        destinationEligible: false,
-      },
-      {
-        id: "extra",
-        text: row.extra ?? "",
-        profile: "structured-label",
-        role: "container",
-        destinationEligible: false,
-      },
-      ...(row.reviews ?? []).map((text) => ({
-        id: text,
-        text,
-        profile: "identifier" as const,
-        role: "secondary" as const,
-        destinationEligible: true,
-        identifier: { kind: "number" as const, sigil: text[0] as "#" | "!" },
-      })),
-    ],
-  });
-  documents.set(row, document);
-  return document;
-}
-export function rankTargets(rows: Target[], text: string) {
-  const query = preparePaletteQuery(text);
-  if (query.state !== "ready") return [];
-  const context = { nowMs: Date.now() };
-  const results: (PaletteEntityRankInput & {
-    id: string;
-    ranges: readonly MatchRange[];
-    detailRanges: readonly MatchRange[];
-  })[] = [];
-  const numbers = query.tokens.filter((t) => /^[#!]\d+$/.test(t.text));
-  for (const row of rows) {
-    if (numbers.some((t) => !row.reviews?.includes(t.text))) continue;
-    const match = matchPaletteDocument({
-      document: documentFor(row),
-      tokens: query.tokens,
-      normalizedQuery: query.normalized,
-      tokenCountBeforeDeduplication: query.tokenCountBeforeDeduplication,
-      exactIntent: numbers.length === 1 && query.tokens.length === 1,
+const fields = [
+  { read: (row: Target) => row.title, weight: 1 },
+  { read: (row: Target) => row.detail, weight: 0.55 },
+  { read: (row: Target) => row.extra ?? "", weight: 0.45 },
+] as const;
+
+function matchRow(row: Target, terms: string[]) {
+  const ranges: TextRange[][] = [[], [], []];
+  let score = 0;
+  for (const term of terms) {
+    if (/^[#!]\d+$/.test(term)) {
+      if (!row.reviews?.includes(term)) return null;
+      score += 100;
+      continue;
+    }
+    let best = 0;
+    fields.forEach(({ read, weight }, i) => {
+      const match = matchTerm(read(row), term);
+      if (!match) return;
+      ranges[i].push(...match.ranges);
+      best = Math.max(best, match.score * weight);
     });
-    if (match)
-      results.push({
-        id: row.id,
-        rank: match.rank,
-        identity: row.id,
-        position: row.active ? -2 : row.current ? -1 : 0,
-        activity: preparePaletteActivity(row.time, context),
-        ranges: match.rangesByField.get("title") ?? [],
-        detailRanges: match.rangesByField.get("detail") ?? [],
-      });
+    if (!best) return null;
+    score += best;
   }
-  return results
-    .sort(comparePaletteEntityRanks)
-    .map(({ id, ranges, detailRanges }) => ({ id, ranges, detailRanges }));
+  return {
+    id: row.id,
+    score: score / terms.length,
+    ranges: joinRanges(ranges[0]),
+    detailRanges: joinRanges(ranges[1]),
+  };
+}
+
+export function rankTargets(rows: Target[], text: string) {
+  const terms = queryTerms(text);
+  if (!terms.length) return [];
+  const place = (row: Target) => (row.active ? 2 : row.current ? 1 : 0);
+  return rows
+    .flatMap((row) => {
+      const match = matchRow(row, terms);
+      return match ? [{ row, match }] : [];
+    })
+    .sort(
+      (a, b) =>
+        b.match.score - a.match.score ||
+        place(b.row) - place(a.row) ||
+        (b.row.time ?? 0) - (a.row.time ?? 0) ||
+        a.row.title.length - b.row.title.length,
+    )
+    .map(({ match: { id, ranges, detailRanges } }) => ({ id, ranges, detailRanges }));
 }

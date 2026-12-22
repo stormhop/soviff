@@ -337,5 +337,5 @@ export function openCommitPanel() {
   showRightPanel("Source Control");
 }
 export function refreshCurrentWorkspace() {
-  invalidateRepoQueries(useReviewStore.getState().query.repo);
+  void invalidateRepoQueries(useReviewStore.getState().query.repo);
 }

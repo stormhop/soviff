@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { msg } from "../../shared/i18n/use-translate";
 import { Button } from "../../shared/ui/button";
-import { Textarea } from "../../shared/ui/textarea";
+import { Textarea } from "../../shared/ui/input";
 import { TaskMarkdown } from "./TaskMarkdown";
 
 export function TaskDescription({ value, change }: { value: string; change: (value: string) => void }) {

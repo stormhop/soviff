@@ -12,7 +12,7 @@ const allSections = [
     "Application",
     "appearance",
     "Appearance",
-    "Theme|Dark theme|Agent dashboard|Scratchpad|Status bar|Status bar providers|Codex usage|Claude usage|Antigravity usage|Agent activity|Ports|Resource Manager|Keep awake|Git blame|CLI updates|Usage format|Usage detail",
+    "Theme|Dark theme|Sidebar layout|Agent dashboard|Status bar|Status bar providers|Codex usage|Claude usage|Antigravity usage|Agent activity|Ports|Resource Manager|Keep awake|Git blame|CLI updates|Usage format|Usage detail",
   ],
   [
     "Application",

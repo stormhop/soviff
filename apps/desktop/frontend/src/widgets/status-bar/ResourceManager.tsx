@@ -23,7 +23,7 @@ import {
 } from "../../entities/workspace-layout/model/tabs-store";
 import { openCleanup } from "../../features/workspace-cleanup/cleanup";
 import { api } from "../../shared/api/client";
-import { isKeyboardOrVirtualFocus } from "../../shared/lib/keyboard/keyboard-input-modality";
+import { usingKeyboard } from "../../shared/lib/last-input";
 import { useRouterStore } from "../../shared/router/hash-router";
 import { AgentIcon } from "../../shared/ui/agent-icon";
 import { Button } from "../../shared/ui/button";
@@ -404,7 +404,7 @@ export function ResourceManager() {
         aria-label={msg("Resource Manager")}
         aria-describedby={undefined}
         onOpenAutoFocus={(event) => {
-          if (isKeyboardOrVirtualFocus()) return;
+          if (usingKeyboard()) return;
           event.preventDefault();
           panel.current?.focus({ preventScroll: true });
         }}
@@ -425,8 +425,8 @@ export function ResourceManager() {
               className="resource-manager-tabs"
               data-keyboard-focus={keyboardTabFocus}
               onPointerDownCapture={() => setKeyboardTabFocus(false)}
-              onKeyDownCapture={() => setKeyboardTabFocus(isKeyboardOrVirtualFocus())}
-              onFocusCapture={() => setKeyboardTabFocus(isKeyboardOrVirtualFocus())}
+              onKeyDownCapture={() => setKeyboardTabFocus(usingKeyboard())}
+              onFocusCapture={() => setKeyboardTabFocus(usingKeyboard())}
             >
               <TabsTrigger value="resources">
                 <Activity className="size-3" />{msg("Resources")}</TabsTrigger>

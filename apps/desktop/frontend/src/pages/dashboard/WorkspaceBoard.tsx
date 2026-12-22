@@ -89,7 +89,7 @@ function StatusLane({
       <div className="workspace-board-lane-scroll scrollbar-sleek" ref={setScroll}
         onFocusCapture={(event) => setFocused(event.target.closest<HTMLElement>("[data-row-id]")?.dataset.rowId)}>
         {!rows.length && <div className="workspace-board-empty">{msg("Empty")}</div>}
-        <VirtualizedList rows={rows} activeRowKey={focused} revealActiveRowOnKeyChangeOnly getRowKey={keyOf}
+        <VirtualizedList rows={rows} activeRowKey={focused} revealOnce getRowKey={keyOf}
           renderRow={render} scrollElement={scroll} estimateRowHeightPx={76} />
       </div>
       <div

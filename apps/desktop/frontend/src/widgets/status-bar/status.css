@@ -226,6 +226,23 @@
   background: transparent;
   box-shadow: none;
 }
+.quota-alert {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--status-warning-text);
+}
+.quota-failure {
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+}
+.quota-failure strong { font-weight: 500; }
+.quota-failure p {
+  margin-top: 2px;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
 .quota-mini {
   display: grid;
   grid-template-columns: 52px auto;

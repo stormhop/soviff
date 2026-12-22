@@ -1,3 +1,4 @@
+import { TriangleAlert } from "lucide-react";
 import { UsageMeter } from "./UsageMeter";
 import { msg } from "../../shared/i18n/use-translate";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
@@ -14,7 +15,7 @@ import {
   headerQuotas,
 } from "./usage-format";
 
-type Row = { id: string; top: UsageWindow | null; windows: UsageWindow[]; choice?: UsageWindow };
+type Row = { id: string; top: UsageWindow | null; windows: UsageWindow[]; choice?: UsageWindow; failure?: string };
 type Format = "full" | "text" | "headline" | "bar" | "minimal";
 
 function WindowSummary({
@@ -100,7 +101,7 @@ export function UsageStrip({
           >
             <AgentIcon agent={row.id} className="size-3.5 shrink-0" />
             {!row.top ? (
-              <span aria-label={msg("Usage unavailable")}>—</span>
+              !row.failure && <span aria-label={msg("Usage unavailable")}>—</span>
             ) : format === "minimal" ? (
               <span>{quotaPercent(row.top, remaining)}%</span>
             ) : format === "bar" ? (
@@ -150,6 +151,7 @@ export function UsageStrip({
                 )}
               </>
             )}
+            {row.failure && <TriangleAlert className="quota-alert" role="img" aria-label={msg("Could not update")} />}
           </span>
         );
       })}

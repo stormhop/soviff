@@ -1,27 +1,15 @@
-import * as React from 'react'
-import * as ProgressPrimitive from 'radix-ui/progress'
+import type { ComponentProps } from "react";
+import * as Radix from "radix-ui/progress";
+import { cn } from "../lib/utils";
 
-import { cn } from '@/lib/utils'
-
-function Progress({
-  className,
-  value,
-  ...props
-}: React.ComponentProps<typeof ProgressPrimitive.Root>) {
+export function Progress({ className, value, ...props }: ComponentProps<typeof Radix.Root>) {
   return (
-    <ProgressPrimitive.Root
-      data-slot="progress"
-      value={value}
-      className={cn('relative h-2 w-full overflow-hidden rounded-full bg-primary/20', className)}
-      {...props}
-    >
-      <ProgressPrimitive.Indicator
+    <Radix.Root data-slot="progress" value={value} className={cn("h-2 w-full overflow-hidden rounded-full bg-primary/20", className)} {...props}>
+      <Radix.Indicator
         data-slot="progress-indicator"
-        className="h-full w-full flex-1 bg-primary transition-all duration-300 ease-out motion-reduce:transition-none"
-        style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
+        className="h-full rounded-full bg-primary transition-[width] duration-300 motion-reduce:transition-none"
+        style={{ width: `${value ?? 0}%` }}
       />
-    </ProgressPrimitive.Root>
-  )
+    </Radix.Root>
+  );
 }
-
-export { Progress }

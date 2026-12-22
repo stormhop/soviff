@@ -5,15 +5,12 @@ import { api } from "./client";
 const sounds = [
   "System Default",
   "Silent",
-  "Ding",
-  "Bong",
-  "Beep",
-  "Clack",
-  "Blop",
-  "Sonar",
-  "Blip",
-  "Thump",
-  "Two Tone",
+  "Chime",
+  "Drop",
+  "Hoot",
+  "Knock",
+  "Pulse",
+  "Rise",
 ];
 export function useNotificationSoundOptions(current: string): string[][] {
   const system = useQuery({

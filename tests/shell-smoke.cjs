@@ -132,7 +132,9 @@ async function smoke() {
     await page.locator('[data-chat-width="wide"]').waitFor();
     await chatActions.getByRole("button", { name: "Chat settings" }).click();
     await page.getByRole("menuitemradio", { name: "Comfortable" }).click();
-    await chatActions.getByRole("button", { name: "Split right" }).click();
+    await page.getByRole("button", { name: "Split right", exact: true }).first().waitFor();
+    assert.equal(await page.getByRole("button", { name: "Split right", exact: true }).count(), 1);
+    await page.locator(".workspace-tab-bar").getByRole("button", { name: "Split right", exact: true }).click();
     await page.getByRole("button", { name: "Close split pane" }).click();
     await chatActions.waitFor();
     for (const [width, height] of [[1440,900], [1180,800]]) {

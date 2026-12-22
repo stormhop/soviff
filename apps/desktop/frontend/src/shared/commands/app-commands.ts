@@ -238,18 +238,6 @@ const APP_COMMANDS: CommandDefinition[] = [
     run: () => useWorkspaceStore.getState().toggleDock(),
   },
   {
-    id: "toggle-scratchpad",
-    title: "Toggle scratchpad",
-    group: "Actions",
-    menu: "View",
-    icon: "doc",
-    shortcut: ["mod", "shift", "J"],
-    enabled: (ctx) =>
-      useSettingsStore.getState().settings.scratchpadEnabled &&
-      (!ctx.dialogOpen || useWorkspaceStore.getState().scratchpadOpen),
-    run: () => useWorkspaceStore.getState().toggleScratchpad(),
-  },
-  {
     id: "open-agent",
     title: "Agent workspace",
     group: "Navigation",

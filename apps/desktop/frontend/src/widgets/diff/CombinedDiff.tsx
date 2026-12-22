@@ -7,9 +7,9 @@ import { apply } from "../../entities/workspace-layout/model/tabs-store";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defaultRangeExtractor, elementScroll, useVirtualizer, type Range, type VirtualItem } from "@tanstack/react-virtual";
 import {
-  measureVirtualRowRetainingHiddenSize,
-  shouldAdjustListScroll,
-} from "@/lib/list-interaction/virtualized-hidden-row-measurement";
+  measureVisible,
+  holdsPosition,
+} from "@/lib/virtual-list";
 import { useGitStateQuery } from "../../shared/api/query-client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -152,12 +152,12 @@ export default function CombinedDiff({
       if (changes > 3000) return 60;
       return 30 + Math.max(60, Math.min(4000, (changes + 8) * lineHeight + 18));
     },
-    measureElement: measureVirtualRowRetainingHiddenSize,
+    measureElement: measureVisible,
     rangeExtractor: nearbyFiles,
     getItemKey: sectionKey,
   });
   sections.shouldAdjustScrollPositionOnItemSizeChange = (item, delta, list) =>
-    item.end <= (list.scrollElement?.scrollTop ?? 0) || shouldAdjustListScroll(item, delta, list);
+    item.end <= (list.scrollElement?.scrollTop ?? 0) || holdsPosition(item, delta, list);
   const [currentPath, setCurrentPath] = useState<string>();
   const reveal = useCallback((path: string) => {
     const index = fileIndices.get(path);

@@ -1,6 +1,6 @@
 import { memo, useMemo, useRef, useCallback, useLayoutEffect, useState, type ReactNode } from "react";
 import { useVirtualizer, elementScroll, type Range } from "@tanstack/react-virtual";
-import { extractPinnedVirtualRange } from "../../../shared/lib/list-interaction/pinned-virtual-range";
+import { withPinned } from "../../../shared/lib/virtual-list";
 import type { Row } from "../model/sidebar-rows";
 
 const SidebarRow = memo(function SidebarRow({ row, render }: { row: Row; render: (row: Row) => ReactNode }) {
@@ -90,7 +90,7 @@ export function SidebarViewport({
       );
     },
     rangeExtractor: useCallback(
-      (range: Range) => extractPinnedVirtualRange(range, [active, headerAt[range.startIndex]]),
+      (range: Range) => withPinned(range, [active, headerAt[range.startIndex]]),
       [headerAt, active],
     ),
     overscan: 10,

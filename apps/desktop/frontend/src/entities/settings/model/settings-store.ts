@@ -122,7 +122,7 @@ export type AppSettings = {
   terminalMiddleClickBehavior: string;
   chatLinkClickBehavior: string;
   agentDashboard: boolean;
-  scratchpadEnabled: boolean;
+  sidebarLayout: string;
   dashboardShowIdle: boolean;
   notificationSound: string;
   notificationVolume: number;
@@ -255,7 +255,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   terminalMiddleClickBehavior: "open",
   chatLinkClickBehavior: "actions",
   agentDashboard: true,
-  scratchpadEnabled: true,
+  sidebarLayout: "list",
   dashboardShowIdle: false,
   notificationSound: "System Default",
   notificationVolume: 80,

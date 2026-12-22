@@ -15,14 +15,14 @@ import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import { common, createLowlight } from "lowlight";
 import type { FileDocument } from "./document";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
-import { RichMarkdownTableControls } from "./tables/RichMarkdownTableControls";
-import { RichMarkdownToolbar } from "./RichMarkdownToolbar";
+import { TableBar } from "./TableBar";
+import { RichToolbar } from "./RichToolbar";
 import { RichNotes } from "./RichNotes";
 import "./rich.css";
-import { createRichMarkdownAnnotationHighlightExtension } from "./rich-markdown-annotation-highlight";
+import { NoteHighlight } from "./note-highlight";
 
 const extensions = [
-  createRichMarkdownAnnotationHighlightExtension(),
+  NoteHighlight,
   StarterKit.configure({ codeBlock: false, link: { openOnClick: false } }),
   Markdown,
   TableKit,
@@ -62,7 +62,7 @@ export default function Rich({ doc }: { doc: FileDocument }) {
     {
       extensions,
       editorProps: {
-        attributes: { class: "rich-markdown-editor" },
+        attributes: { class: "rich-prose" },
         handleDOMEvents: {
           beforeinput: () => {
             intent.current = true;
@@ -123,7 +123,7 @@ export default function Rich({ doc }: { doc: FileDocument }) {
   }, [doc, ed]);
   return (
     <div
-      className="rich-markdown-editor-shell"
+      className="rich-editor relative"
       spellCheck={spell}
       onInputCapture={(e) => (intent.current ||= isRichEditIntent(e.nativeEvent))}
       onBeforeInputCapture={(e) => (intent.current ||= isRichEditIntent(e.nativeEvent))}
@@ -134,10 +134,10 @@ export default function Rich({ doc }: { doc: FileDocument }) {
       onPointerDownCapture={(e) => (intent.current ||= isRichEditIntent(e.nativeEvent))}
       onKeyDownCapture={(e) => (intent.current ||= isRichEditIntent(e.nativeEvent))}
     >
-      <RichMarkdownToolbar editor={ed} />
+      {ed && <RichToolbar editor={ed} />}
       <div className="relative min-h-0 flex-1 overflow-auto select-text" ref={scroll}>
         <EditorContent editor={ed} />
-        {mounted && <RichMarkdownTableControls editor={ed} scrollContainerRef={scroll} />}
+        {ed && mounted && <TableBar editor={ed} scroll={scroll} />}
       </div>
       {ed && mounted && <RichNotes editor={ed} doc={doc} />}
     </div>

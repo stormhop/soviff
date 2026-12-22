@@ -763,3 +763,107 @@
     padding-inline: 0;
   }
 }
+.ws-panels {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.ws-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  width: 43px;
+  padding-block: 8px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.ws-rail + .ws-catalog { border-left: 1px solid var(--workspace-line); }
+.ws-rail hr {
+  flex: none;
+  width: 20px;
+  margin-block: 4px;
+  border: 0;
+  border-top: 1px solid var(--workspace-line);
+}
+.ws-rail button {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  color: var(--workspace-hint);
+}
+.ws-rail button > svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.7;
+}
+.ws-rail button:hover { background: var(--workspace-hover); color: var(--workspace-ink); }
+.ws-rail button:is([aria-pressed="true"], [aria-current="page"]) {
+  background: var(--workspace-active);
+  color: var(--workspace-accent);
+}
+.ws-rail:has([aria-current="page"]) button[aria-pressed="true"] {
+  background: transparent;
+  color: var(--workspace-ink);
+}
+.ws-rail .ws-settings { margin-top: auto; }
+.ws-panel-search { margin-top: 0; }
+.ws-panel-list {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 8px 12px;
+  overflow-y: auto;
+  overscroll-behavior: none;
+}
+.ws-panel-list h3 {
+  display: flex;
+  gap: 6px;
+  padding: 10px 6px 4px;
+  color: var(--workspace-hint);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+}
+.ws-panel-chat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: var(--radius-md);
+  color: var(--workspace-sub);
+  text-align: left;
+}
+.ws-panel-chat:hover { background: var(--workspace-hover); color: var(--workspace-ink); }
+.ws-panel-chat[aria-current] { background: var(--workspace-active); color: var(--workspace-accent); }
+.ws-panel-chat-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-size: var(--text-xs);
+}
+.ws-panel-chat-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-panel-chat :is(small, time) {
+  color: var(--workspace-hint);
+  font-size: var(--text-2xs);
+}
+.ws-panel-chat time { flex: none; font-variant-numeric: tabular-nums; }
+.ws-panel-more {
+  width: 100%;
+  height: 28px;
+  border-radius: var(--radius-md);
+  color: var(--workspace-hint);
+  font-size: var(--text-xs);
+}
+.ws-panel-more:hover { background: var(--workspace-hover); color: var(--workspace-ink); }

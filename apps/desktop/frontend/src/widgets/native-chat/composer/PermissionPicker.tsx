@@ -3,17 +3,16 @@ import { useState } from "react";
 import { Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/Icon";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { PermissionChoiceRadioItem } from "./PermissionChoiceRadioItem";
 import { approvalModeInfo, type ApprovalMode, type ModeProvider } from "../../../entities/harness/model/types";
-import { useNativeChatPickerFocusReturn } from "./native-chat-picker-focus-return";
+import { usePickerFocus } from "./picker-focus";
 
 export function PermissionPicker({ mode, modes, provider, onSelect, focusComposer, disabled = false }: {
   mode: ApprovalMode; modes: ApprovalMode[]; provider?: ModeProvider | null; onSelect: (mode: ApprovalMode) => void; focusComposer: () => void; disabled?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const focus = useNativeChatPickerFocusReturn(focusComposer);
+  const focus = usePickerFocus(focusComposer);
   const selected = approvalModeInfo(mode, provider);
   const menuModes = modes.filter((key) => key !== "own");
   return <DropdownMenu open={open} onOpenChange={setOpen}>
@@ -44,12 +43,15 @@ export function PermissionPicker({ mode, modes, provider, onSelect, focusCompose
       <DropdownMenuRadioGroup aria-label={msg("Permissions")} value={mode}>
       {menuModes.map(key => {
         const info = approvalModeInfo(key, provider);
-        return <PermissionChoiceRadioItem key={key} value={key} description={info.desc} disabled={disabled} onSelect={() => { focus.notePick(); onSelect(key); }}>
-          <span className={`flex min-w-0 items-center gap-1.5 ${key === "full-access" ? "text-status-warning" : ""}`}>
-            {info.icon && <Icon name={info.icon} className="size-3.5 shrink-0" aria-hidden />}
-            <span>{info.name}</span>
-          </span>
-        </PermissionChoiceRadioItem>;
+        return <DropdownMenuRadioItem key={key} value={key} aria-label={info.name} aria-description={info.desc} disabled={disabled} onSelect={() => { focus.notePick(); onSelect(key); }}>
+          <div className="min-w-0">
+            <span className={`flex items-center gap-1.5 ${key === "full-access" ? "text-status-warning" : ""}`}>
+              {info.icon && <Icon name={info.icon} className="size-3.5 shrink-0" aria-hidden />}
+              {info.name}
+            </span>
+            <p className="mt-0.5 text-xs text-muted-foreground">{info.desc}</p>
+          </div>
+        </DropdownMenuRadioItem>;
       })}</DropdownMenuRadioGroup>
     </DropdownMenuContent>
   </DropdownMenu>;

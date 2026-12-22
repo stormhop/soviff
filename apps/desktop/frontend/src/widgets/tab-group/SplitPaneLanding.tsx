@@ -83,7 +83,7 @@ export function SplitPaneLanding(props: Props) {
       <CommandList>
         <CommandEmpty>{error || msg("No matches")}</CommandEmpty>
         {!filesOnly && <CommandGroup>
-          {!query && <CommandItem selection="palette" onSelect={() => props.newChat()}>
+          {!query && <CommandItem onSelect={() => props.newChat()}>
             <AgentIcon agent={provider} /><span className="min-w-0 truncate">{msg("New chat")}</span>
             {props.agents.length > 0 && <DropdownMenu open={chooseAgent} onOpenChange={setChooseAgent}>
               <DropdownMenuTrigger asChild><button type="button" className="-ml-1 grid size-6 place-items-center rounded text-muted-foreground hover:bg-foreground/10" aria-label={msg("Choose chat agent")} onClick={event => event.stopPropagation()}><ChevronDown size={14} /></button></DropdownMenuTrigger>
@@ -92,13 +92,13 @@ export function SplitPaneLanding(props: Props) {
               </DropdownMenuContent>
             </DropdownMenu>}
           </CommandItem>}
-          {query && props.agents.map(agent => <CommandItem key={agent.id} selection="palette" onSelect={() => props.newChat(agent.id)}><AgentIcon agent={agent.name.toLowerCase().includes("antigravity") ? "antigravity" : agent.id} />{agent.name}</CommandItem>)}
-          {actions.map(action => <CommandItem key={action.command} value={action.label} selection="palette" onSelect={action.select}>
+          {query && props.agents.map(agent => <CommandItem key={agent.id} onSelect={() => props.newChat(agent.id)}><AgentIcon agent={agent.name.toLowerCase().includes("antigravity") ? "antigravity" : agent.id} />{agent.name}</CommandItem>)}
+          {actions.map(action => <CommandItem key={action.command} value={action.label} onSelect={action.select}>
             <action.icon className="text-muted-foreground" /><span className="min-w-0 flex-1 truncate">{action.label}</span>
             <span className="text-xs tabular-nums text-muted-foreground">{formatKeys(getCommandShortcut(action.command) ?? [])}</span>
           </CommandItem>)}
         </CommandGroup>}
-        {(query || filesOnly) && <CommandGroup>{files.map(file => <CommandItem key={file} value={file} selection="palette" onSelect={() => openFile(file)}>
+        {(query || filesOnly) && <CommandGroup>{files.map(file => <CommandItem key={file} value={file} onSelect={() => openFile(file)}>
           <File className="text-muted-foreground" /><span className="truncate">{file}</span>
         </CommandItem>)}</CommandGroup>}
       </CommandList>

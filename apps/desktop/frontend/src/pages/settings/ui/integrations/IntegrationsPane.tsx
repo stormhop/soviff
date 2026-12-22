@@ -20,10 +20,9 @@ import { TaskSourceSettings } from "../../../tasks/TrackerSettings";
 import { SettingsGroup } from "../SettingsGroup";
 import {
   IntegrationCardDetails,
-  IntegrationCardPresentationProvider,
   IntegrationCardShell,
-  useIntegrationCommandRowClass,
-  useIntegrationSubordinateRowClass,
+  integrationCommand,
+  integrationRow,
 } from "./IntegrationCardShell";
 import { JiraIcon } from "./JiraIcon";
 import { JiraConnectDialog } from "./JiraConnectDialog";
@@ -80,7 +79,6 @@ function CLIIntegrationCard({
  const name=isGitHub?"GitHub":"GitLab";const tokenActive=!!useHostedAccounts().data?.active[name];
   const [signingIn, setSigningIn] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
-  const commandRowClass = useIntegrationCommandRowClass();
 
   const query = useQuery({
     queryKey: ["integration-cli", provider],
@@ -209,7 +207,7 @@ function CLIIntegrationCard({
                       "The GitLab CLI is installed but not authenticated. Run this command in a terminal:",
                     )}
               </p>
-              <div className={commandRowClass}>
+              <div className={integrationCommand}>
                 <Terminal className="size-3.5 shrink-0 text-muted-foreground" />
                 {loginCommand}
               </div>
@@ -287,9 +285,6 @@ export function JiraIntegrationCard() {
   const connected = Boolean(query.data?.connected);
   const sites = query.data?.sites ?? [];
   const siteCount = sites.length || (connected ? 1 : 0);
-  const subordinateRowClass = useIntegrationSubordinateRowClass(
-    "flex items-center gap-3",
-  );
 
   const refreshJira = () =>
     Promise.all([
@@ -384,7 +379,7 @@ export function JiraIntegrationCard() {
               const testing = testingSiteId === site.id;
               const disconnecting = disconnectingSiteId === site.id;
               return (
-                <div key={site.id} className={subordinateRowClass}>
+                <div key={site.id} className={integrationRow}>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-foreground">
                       {site.displayName}
@@ -482,8 +477,6 @@ export function JiraIntegrationCard() {
           setTestResultBySite({});
           void refreshJira();
         }}
-        overlayClassName="z-[110]"
-        contentClassName="z-[120]"
       />
     </IntegrationCardShell>
   );
@@ -491,7 +484,7 @@ export function JiraIntegrationCard() {
 
 export function IntegrationsPane() {
   return (
-    <IntegrationCardPresentationProvider value="setup-guide">
+    <div className="@container">
       <div className="space-y-8">
         <SettingsGroup
           title={msg("Review providers")}
@@ -526,6 +519,6 @@ export function IntegrationsPane() {
           <TaskSourceSettings />
         </SettingsGroup>
       </div>
-    </IntegrationCardPresentationProvider>
+    </div>
   );
 }

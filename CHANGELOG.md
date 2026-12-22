@@ -4,7 +4,8 @@
 
 ### Added
 
-- Floating Scratchpad overlay (`⌘⇧J`, toggleable in Settings → Appearance → Sidebar) for quick chats, terminals, and Markdown notes outside projects, plus automatic per-chat scratch directories (`SOVIFF_CHAT_SCRATCH_DIR`) passed to agent CLIs and cleaned up when a chat is deleted.
+- Settings → Appearance → Sidebar has a Panels layout. An icon strip opens projects, chats or activity one at a time, and stays in place when the sidebar is hidden. The chat panel groups chats that need you, are in progress or finished recently, with search across projects.
+- Each chat gets its own scratch directory (`SOVIFF_CHAT_SCRATCH_DIR`). Soviff passes it to agent CLIs and deletes it with the chat.
 - Teams can keep one implementation chat for a shared workspace, run read-only research alongside it and review the integrated result at the end. Per-task reviews remain available. Supported models can use High by default and Max for complex assignments.
 - Run statistics show time to first worker, active time, queue time, average and peak concurrency, completed-turn tokens and the shared verification plan.
 
@@ -16,6 +17,15 @@
 
 ### Changed
 
+- The Markdown editor has a formatting toolbar with all heading levels. A bar above the selected table adds and removes rows and columns.
+- Jump to (⌘J) ranks whole words, prefixes and initials ahead of partial matches.
+- Notification sounds are new: Chime, Drop, Hoot, Knock, Pulse and Rise. Choose a sound again if you used one of the old built-in sounds.
+- The macOS disk image and the Windows setup window have Soviff artwork. Windows setup shows progress and follows the light or dark theme.
+- Soviff is licensed under the Apache License 2.0. The app bundle includes the licenses of its npm packages, Go modules and fonts.
+- Updating a copy that runs from a disk image or straight from Downloads explains that Soviff must first be moved to Applications.
+- Chats no longer repeat the Split right button. It stays in the tab bar above, and in the pane menu when the pane is narrow.
+- On macOS, scrolling and animations follow the display refresh rate, up to 120 Hz on ProMotion screens. Files, diffs and long lists previously stopped at 60 frames per second.
+- Branch pickers and the Git Graph branch filter list branches by latest commit, newest first.
 - Switching back to a recent workspace reuses its tabs. File and diff editors reuse recently hidden views, check for external edits and skip transferring unchanged contents. Restored diff tabs start loading on hover or keyboard focus.
 - Opening a chat at the latest message skips older pages. Long responses render in batches, and inactive chats keep recent messages ahead of older payloads.
 - The right sidebar Files / Git bar stretches both tabs evenly across the available width and switches to icons with the change count when narrowed.
@@ -291,6 +301,19 @@
 
 ### Fixed
 
+- Requesting microphone or camera access in Settings no longer closes the app on macOS.
+- Very long chat responses with many tables and formulas stream smoothly.
+- Chat responses typeset formulas written as `\(…\)` and `\[…\]`. Single-line `$$…$$` formulas appear as centered blocks, and unfinished formulas no longer flash red while a response streams.
+- Scrolling PDFs quickly no longer flashes black areas over pages, and fast scrolling through them is smoother.
+- Usage limits that could not be read show a warning next to the provider. Open the limits to see what the agent reported. The error no longer pops up as a notification.
+- Asking a team coordinator a question after its run finishes keeps the workers, reports and retry actions in the panel.
+- Team workers keep their report when you write to them mid-task or when the agent adds formatting to the result line.
+- Retrying a team review checks the current files, so an edit made during the first review no longer blocks approval.
+- Stopping a team frees its slot and workspace even when a worker takes more than five seconds to stop.
+- Source Control and sidebar line counts keep updating while an agent writes files without pausing. Edits made during a refresh no longer replace the panel with an error.
+- Writing build output to ignored folders no longer triggers a full Git status, and each file change starts fewer Git processes.
+- Long chats save new activity faster once their event history reaches the retention limit.
+- Claude chats no longer stop when a tool returns more than 8 MB in one message.
 - A delayed project switch can no longer replace a newer selection in recent projects. Chat reading position stays anchored when resizing the window.
 - Opening a modified file diff avoids a full checkout scan. Git reuses line counts for unchanged untracked files and stops scanning when the view cancels a request.
 - File search waits for a pause in typing or Enter before scanning. Explorer and Source Control reuse file lists and counts while you navigate and type.

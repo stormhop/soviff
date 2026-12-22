@@ -178,6 +178,59 @@ describe("Chat Markdown tables", () => {
   });
 });
 
+describe("LaTeX delimiters", () => {
+  const live = (text: string) => renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MarkdownContent, { text, streaming: true })));
+  const count = (html: string, name: string) => html.split(`class="${name}"`).length - 1;
+
+  it("typesets inline and display formulas", () => {
+    const html = render("Costs $5, where \\(a_1 * b_1\\) and \\(n\\) hold.\n\n\\[\n\\sum_{i=1}^n i\n= \\frac{n(n+1)}{2} \\\\[4pt]\n\\]\n\nSo \\[ x^2 \\] follows.\n\n$$\\int_0^1 x$$");
+    expect(count(html, "katex")).toBe(5);
+    expect(count(html, "katex-display")).toBe(3);
+    expect(html).toContain("Costs $5, where ");
+    expect(html).toContain(" follows.");
+    expect(html).not.toContain("katex-error");
+    expect(html).not.toContain("textstyle");
+  });
+
+  it("typesets formulas in lists, quotes and tables", () => {
+    const html = render("- Item\n  \\[\n  x^2\n  \\]\n- Next\n\n> \\[\n> y^2\n> \\]\n\n| A | B |\n|---|---|\n| \\(|x|\\) | end |");
+    expect(count(html, "katex")).toBe(3);
+    expect(count(html, "katex-display")).toBe(2);
+    expect(html).toContain("<td>end</td>");
+    expect(html).toContain("Next");
+    expect(html).not.toContain("katex-error");
+  });
+
+  it("leaves code, escaped brackets and plain words alone", () => {
+    const html = render("`\\(x\\)` \\[WIP\\] \\(see note\\) \\[x\\](y) \\\\(z\\\\)\n\n```tex\n\\[ x^2 \\]\n```");
+    expect(html).not.toContain("katex");
+    expect(html).toContain("\\(x\\)</code>");
+    expect(html).toContain("[WIP] (see note) [x](y)");
+    expect(html).toContain("\\[ x^2 \\]");
+    expect(render("[Part \\[1\\]](https://e.com)")).toContain("Part [1]");
+  });
+
+  it("holds an unfinished formula while streaming and never shows an error", () => {
+    for (const formula of ["$$\n\\frac{a}{b}\n$$", "\\[\n\\frac{a}{b}\n\\]", "\\(\\frac{a}{b}\\)"]) {
+      for (let end = 1; end <= formula.length; end++) {
+        const html = live("Before\n\n" + formula.slice(0, end));
+        expect(html).toContain("Before");
+        expect(html).not.toContain("katex-error");
+        if (end > 2 && end < formula.length) expect(html).not.toContain("frac");
+      }
+      expect(count(live("Before\n\n" + formula + "\n\nAfter"), "katex")).toBe(1);
+    }
+    expect(render("\\[ x^2")).toContain("[ x^2");
+  });
+});
+
+it("attributes links in a long response to the right part", () => {
+  const long = "A paragraph that keeps going for quite a while.\n\n".repeat(80);
+  const html = render(long + "[Last](b.ts:2)", [{ id: "first", text: long + "[First](a.ts:1)\n" }]);
+  expect(html).toMatch(/data-chat-link-item="first"[^>]*>First<\/button>/);
+  expect(html).toMatch(/data-chat-link-item="last"[^>]*>Last<\/button>/);
+});
+
 describe("Provider markup", () => {
   const citation = ':codex-file-citation{path="/tmp/База знаний/Kurlo Flows.pdf" purpose="output"}';
 
@@ -221,6 +274,9 @@ describe("Provider markup", () => {
       expect(html).toContain("Project conventions");
       expect(html).not.toMatch(/oai-mem|internal-id|browser-complete/);
     }
+    const title = render('::browser-complete{title="Checked (v2) [x]"}');
+    expect(title).toContain("Checked (v2) [x]");
+    expect(title).not.toContain("katex");
     expect(render("~~~xml\n" + block + "\n~~~")).toContain("oai-mem-citation");
   });
 

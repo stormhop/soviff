@@ -1,140 +1,46 @@
-import * as React from 'react'
-import * as HoverCardPrimitive from 'radix-ui/hover-card'
-import { useControllableState } from 'radix-ui/internal'
-import { cva, type VariantProps } from 'class-variance-authority'
+import { createContext, useContext, useRef, type ComponentProps } from "react";
+import * as Radix from "radix-ui/hover-card";
+import { useControllableState } from "radix-ui/internal";
+import { cn } from "../lib/utils";
+import { floating, popIn } from "./overlay";
+import { usePortalContainer } from "./portal-container-context";
 
-import { usePortalContainer } from './portal-container-context'
-import { cn } from '@/lib/utils'
+const Press = createContext((_: boolean) => {});
 
-const HoverCardInteractionContext = React.createContext({
-  dismiss: () => {},
-  reset: () => {}
-})
-
-function HoverCard({
-  open: controlledOpen,
-  defaultOpen,
-  onOpenChange,
-  ...props
-}: React.ComponentProps<typeof HoverCardPrimitive.Root>) {
-  const [open, setOpen] = useControllableState({
-    prop: controlledOpen,
-    defaultProp: defaultOpen ?? false,
-    onChange: onOpenChange,
-    caller: 'HoverCard'
-  })
-  const blocked = React.useRef(false)
-  const dismiss = React.useCallback(() => {
-    blocked.current = true
-    setOpen(false)
-  }, [setOpen])
-  const reset = React.useCallback(() => {
-    blocked.current = false
-  }, [])
-  const interaction = React.useMemo(() => ({ dismiss, reset }), [dismiss, reset])
+export function HoverCard({ open, defaultOpen = false, onOpenChange, ...props }: ComponentProps<typeof Radix.Root>) {
+  const [shown, show] = useControllableState({ prop: open, defaultProp: defaultOpen, onChange: onOpenChange });
+  const pressed = useRef(false);
   return (
-    <HoverCardInteractionContext value={interaction}>
-      <HoverCardPrimitive.Root
-        data-slot="hover-card"
-        {...props}
-        open={open}
-        onOpenChange={(next) => {
-          if (!next || !blocked.current) {
-            setOpen(next)
-          }
-        }}
-      />
-    </HoverCardInteractionContext>
-  )
+    <Press value={(down) => {
+      pressed.current = down;
+      if (down) show(false);
+    }}>
+      <Radix.Root {...props} open={shown} onOpenChange={(next) => show(next && !pressed.current)} />
+    </Press>
+  );
 }
 
-function HoverCardTrigger({
-  onPointerDown,
-  onPointerLeave,
-  onContextMenu,
-  onFocus,
-  onBlur,
-  ...props
-}: React.ComponentProps<typeof HoverCardPrimitive.Trigger>) {
-  const { dismiss, reset } = React.useContext(HoverCardInteractionContext)
+export function HoverCardTrigger(props: ComponentProps<typeof Radix.Trigger>) {
+  const press = useContext(Press);
   return (
-    <HoverCardPrimitive.Trigger
-      data-slot="hover-card-trigger"
+    <Radix.Trigger
       {...props}
-      onPointerDown={(event) => {
-        onPointerDown?.(event)
-        dismiss()
-      }}
-      onContextMenu={(event) => {
-        onContextMenu?.(event)
-        dismiss()
-      }}
-      onPointerLeave={(event) => {
-        onPointerLeave?.(event)
-        reset()
-      }}
+      onPointerDown={(event) => { props.onPointerDown?.(event); press(true); }}
+      onContextMenu={(event) => { props.onContextMenu?.(event); press(true); }}
+      onPointerLeave={(event) => { props.onPointerLeave?.(event); press(false); }}
+      onBlur={(event) => { props.onBlur?.(event); press(false); }}
       onFocus={(event) => {
-        onFocus?.(event)
-
-        if (!(event.target instanceof Element && event.target.matches(':focus-visible'))) {
-          event.preventDefault()
-        }
-      }}
-      onBlur={(event) => {
-        onBlur?.(event)
-        reset()
+        props.onFocus?.(event);
+        if (!event.target.matches(":focus-visible")) event.preventDefault();
       }}
     />
-  )
+  );
 }
 
-const hoverCardContentVariants = cva('', {
-  variants: {
-    variant: {
-      default: 'w-64 p-4',
-      'workspace-details':
-        'w-[360px] max-w-[calc(100vw-2rem)] max-h-[28rem] overflow-y-auto p-3 text-xs scrollbar-sleek',
-
-      'row-details':
-        'max-h-(--radix-hover-card-content-available-height) w-64 overflow-y-auto p-2.5 text-xs leading-4 [overflow-wrap:anywhere]'
-    },
-    motion: {
-      default:
-        'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
-      none: ''
-    }
-  },
-  defaultVariants: { variant: 'default', motion: 'default' }
-})
-
-function HoverCardContent({
-  className,
-  variant,
-  motion,
-  align = 'center',
-  sideOffset = 4,
-  ...props
-}: React.ComponentProps<typeof HoverCardPrimitive.Content> &
-  VariantProps<typeof hoverCardContentVariants>) {
+export function HoverCardContent({ className, ...props }: ComponentProps<typeof Radix.Content>) {
   return (
-    <HoverCardPrimitive.Portal
-      data-slot="hover-card-portal"
-      container={usePortalContainer() ?? undefined}
-    >
-      <HoverCardPrimitive.Content
-        data-slot="hover-card-content"
-        align={align}
-        sideOffset={sideOffset}
-
-        className={cn(
-          'z-50 origin-(--radix-hover-card-content-transform-origin) rounded-md border border-floating-border bg-floating-surface text-popover-foreground shadow-floating backdrop-blur-2xl outline-hidden',
-          hoverCardContentVariants({ variant, motion }),
-          className
-        )}
-        {...props}
-      />
-    </HoverCardPrimitive.Portal>
-  )
+    <Radix.Portal container={usePortalContainer() ?? undefined}>
+      <Radix.Content data-slot="hover-card-content" sideOffset={4} className={cn(floating, "z-50 w-64 p-4 outline-hidden", popIn, className)} {...props} />
+    </Radix.Portal>
+  );
 }
-
-export { HoverCard, HoverCardTrigger, HoverCardContent }

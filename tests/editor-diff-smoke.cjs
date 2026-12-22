@@ -256,6 +256,16 @@ async function smoke() {
         const lastPageTextMs = await page.evaluate(stop => performance.now() - stop, scroll.stop);
         console.log({ pdfPages: pageCount, lastPageTextMs, framesWithNewText: scroll.during });
         assert.ok(scroll.during > 0, "PDF text rendering stalled throughout fast scrolling");
+        const layers = await viewer.evaluate((el) => {
+          const pages = Array.from(el.querySelectorAll(".page"));
+          return {
+            count: pages.filter((page) => getComputedStyle(page, "::before").willChange === "transform").length,
+            last: getComputedStyle(pages.at(-1), "::before").backgroundColor,
+            paper: getComputedStyle(pages.at(-1).querySelector(".canvasWrapper")).backgroundColor,
+          };
+        });
+        assert.equal(layers.last, layers.paper, "The page in view has no paper layer after fast scrolling");
+        assert.ok(layers.count <= 17, `Too many PDF page layers: ${layers.count}`);
         await page.waitForFunction(
           () => {
             const viewer = document.querySelector(".file-editor .pdf-viewer-scroll");
@@ -294,7 +304,7 @@ async function smoke() {
     const [richNote] = await post("diff/comments", { workspaceId: ws.id, entityId: "diff:working" });
     assert.equal(richNote.text, "# Workspace guide");
     assert.equal(richNote.start, 1);
-    await rich.locator(".rich-markdown-annotation-selection").filter({hasText: "Workspace guide"}).first().waitFor();
+    await rich.locator(".rich-note").filter({hasText: "Workspace guide"}).first().waitFor();
     await rich.getByText("Review the changes before publishing.", {exact: true}).click();
     await page.keyboard.press("Meta+ArrowRight");
     await page.keyboard.press("Enter");
@@ -303,9 +313,7 @@ async function smoke() {
     await cell.click();
     await page.keyboard.type("Release checklist");
     const table = rich.locator("table");
-    const bottom = await table.boundingBox();
-    await page.mouse.move(bottom.x + 10, bottom.y + bottom.height - 2);
-    await editor.getByLabel("Add row", { exact: true }).click();
+    await editor.getByRole("toolbar", { name: "Table actions" }).getByRole("button", { name: "Insert row below" }).click();
     assert.equal(await table.locator("tr").count(), 4);
     await toolbar.getByRole("button", { name: "Save", exact: true }).click();
     await page.waitForFunction(() => !document.querySelector('.editor-header [aria-label="Save"]'));

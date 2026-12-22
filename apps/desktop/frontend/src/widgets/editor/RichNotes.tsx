@@ -8,8 +8,8 @@ import { api } from "../../shared/api/client";
 import { Button } from "../../shared/ui/button";
 import type { Note } from "../diff/review";
 import type { FileDocument } from "./document";
-import { richMarkdownAnnotationHighlightPluginKey } from "./rich-markdown-annotation-highlight";
-import { getRichMarkdownCommentBlocks } from "./rich-markdown-comment-blocks";
+import { highlightNotes } from "./note-highlight";
+import { blockLines } from "./block-lines";
 
 export function sourceRanges(source: string, splitLists: boolean) {
   let offset = 0;
@@ -30,7 +30,7 @@ export function sourceRanges(source: string, splitLists: boolean) {
 }
 
 function sourceBlocks(editor: Editor, doc: FileDocument) {
-  const blocks = getRichMarkdownCommentBlocks(editor);
+  const blocks = blockLines(editor);
   const source = doc.model.getValue().replace(/\r\n/g, "\n");
   if (source.trimEnd() === editor.getMarkdown().trimEnd()) return blocks;
   for (const splitLists of [true, false]) {
@@ -73,7 +73,7 @@ export function RichNotes({ editor, doc }: { editor: Editor; doc: FileDocument }
       if (lines.slice(note.start - 1, note.end).join("\n") !== note.text) return [];
       return blocks.filter(block => block.startLine <= note.end && block.endLine >= note.start);
     });
-    editor.view.dispatch(editor.state.tr.setMeta(richMarkdownAnnotationHighlightPluginKey, { noteRanges: ranges }));
+    editor.view.dispatch(highlightNotes(editor.state, { notes: ranges }));
   }, [editor, doc, doc.revision, notes.data]);
   function open() {
     const next = selectionAnchor(editor, doc);
@@ -82,7 +82,7 @@ export function RichNotes({ editor, doc }: { editor: Editor; doc: FileDocument }
       return;
     }
     const { from, to } = editor.state.selection;
-    editor.view.dispatch(editor.state.tr.setMeta(richMarkdownAnnotationHighlightPluginKey, { activeRange: { from, to } }));
+    editor.view.dispatch(highlightNotes(editor.state, { draft: [{ from, to }] }));
     setAnchor(next);
     write("");
     fail("");
@@ -106,7 +106,7 @@ export function RichNotes({ editor, doc }: { editor: Editor; doc: FileDocument }
   }, [editor, doc]);
   useEffect(() => { if (anchor) field.current?.focus(); }, [anchor]);
   useEffect(() => {
-    if (!anchor) editor.view.dispatch(editor.state.tr.setMeta(richMarkdownAnnotationHighlightPluginKey, { activeRange: null }));
+    if (!anchor) editor.view.dispatch(highlightNotes(editor.state, { draft: [] }));
   }, [editor, anchor]);
   async function save() {
     if (!anchor || !body.trim() || saving.current) return;

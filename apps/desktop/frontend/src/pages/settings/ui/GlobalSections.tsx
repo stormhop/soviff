@@ -311,8 +311,14 @@ export function GlobalSections({
         <>
           <ThemeChoices />
           <SettingsGroup title={msg("Sidebar")}>
+            {row("sidebarLayout", {
+              options: [
+                ["list", "Single list"],
+                ["panels", "Panels"],
+              ],
+              segmented: true,
+            })}
             {row("agentDashboard")}
-            {row("scratchpadEnabled")}
           </SettingsGroup>
           <SettingsGroup title={msg("Status bar")} id="status-bar" action={<span className="text-xs text-muted-foreground">{msg("Sample")}</span>}>
             <StatusPreview />

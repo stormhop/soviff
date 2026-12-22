@@ -92,7 +92,7 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
       } else if (action === "hunk")
         await stageOrUnstageHunk({ repo, path, hunkIndex: index!, hash, mode: staged ? "staged" : "unstaged", gitState: state });
       else await stageOrUnstageFile({ repo, path, unstage: staged, gitState: state });
-      invalidateRepoQueries(repo);
+      void invalidateRepoQueries(repo);
       await qc.invalidateQueries({ queryKey: ["combined-diff", ws] });
     } catch (e) {
       fail(e instanceof Error ? e.message : String(e));
@@ -104,7 +104,7 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
   run.current = act;
   async function save() {
     await document.save();
-    invalidateRepoQueries(repo);
+    void invalidateRepoQueries(repo);
     await qc.invalidateQueries({ queryKey: ["combined-diff", ws] });
   }
   useEffect(() => {

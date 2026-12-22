@@ -29,7 +29,7 @@ describe("Sidebar navigation", () => {
   it("places search, tasks, and activity above the catalog and remaining tools at the bottom", () => {
     render(navigation());
     expect(screen.getAllByRole("button").map(button => button.getAttribute("aria-label"))).toEqual([
-      "Search", "Tasks", "Activity", "Agents", "Workspace board", "Agent dashboard", "Scratchpad", "Settings",
+      "Search", "Tasks", "Activity", "Agents", "Workspace board", "Agent dashboard", "Settings",
     ]);
     const catalog = screen.getByTestId("catalog");
     expect(catalog.previousElementSibling?.className).toBe("ws-quick");
