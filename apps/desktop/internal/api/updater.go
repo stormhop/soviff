@@ -327,6 +327,9 @@ func downloadAndApply(ctx context.Context, info *model.UpdateInfo) error {
 	if !IsDevBuild() && !semverIsNewer(info.Version, appVersion) {
 		return errUpdateVersionRollback
 	}
+	if bundleNeedsInstall(runningAppBundle()) {
+		return errUpdateBundleNotInstalled
+	}
 	tmpPath, err := downloadUpdateAsset(ctx, info.DownloadURL)
 	if err != nil {
 		return err
@@ -500,6 +503,8 @@ func friendlyUpdateError(err error, action string) string {
 		return base + " The update server returned an unexpected location. Please try again later."
 	case errors.Is(err, errUpdateVersionRollback):
 		return base + " The available update is not newer than the installed version."
+	case errors.Is(err, errUpdateBundleNotInstalled):
+		return base + " Move Soviff to the Applications folder, open it from there and try again."
 	case errors.Is(err, errUpdateManagedByPackage):
 		return base + " Soviff is installed from the Windows app package, which Windows keeps read-only. Download the new package and open it to update."
 	}

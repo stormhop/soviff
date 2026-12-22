@@ -23,6 +23,8 @@ const (
 var (
 	errUpdateBundleInvalid  = errors.New("update bundle is not a Soviff application")
 	errUpdateBundleMismatch = errors.New("update bundle carries a different version")
+
+	errUpdateBundleNotInstalled = errors.New("the running app bundle is on a read-only volume")
 )
 
 func runningAppBundle() string {
@@ -45,6 +47,13 @@ func appBundleFromExecutable(exe string) string {
 		return ""
 	}
 	return exe[:idx+len(".app")]
+}
+
+func bundleNeedsInstall(bundlePath string) bool {
+	if bundlePath == "" {
+		return false
+	}
+	return strings.Contains(bundlePath, "/AppTranslocation/") || onReadOnlyVolume(bundlePath)
 }
 
 func isBundleArchive(assetName string) bool {
@@ -175,7 +184,7 @@ func repairStaleBundle(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if installed == current {
+	if installed == current || bundleNeedsInstall(bundle) {
 		return nil
 	}
 	archiveURL, signatureURL := bundleArchiveURLs(githubRepo, current)

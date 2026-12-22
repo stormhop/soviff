@@ -203,6 +203,7 @@ func TestFriendlyUpdateErrorClasses(t *testing.T) {
 		{name: "permission", err: errors.New("permission denied"), want: "permission"},
 		{name: "asset", err: errors.New("no release asset found for soviff-darwin-universal"), want: "compatible update package"},
 		{name: "checksum", err: errors.New("update checksum mismatch"), want: "verified"},
+		{name: "read-only volume", err: errUpdateBundleNotInstalled, want: "Applications folder"},
 		{name: "generic", err: http.ErrServerClosed, want: "try again"},
 	}
 	for _, tt := range tests {
