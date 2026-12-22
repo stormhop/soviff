@@ -528,3 +528,61 @@ func TestCurrentChatAccountFollowsSelectionUntilFirstLaunch(t *testing.T) {
 		t.Fatal("looked up account for a different provider")
 	}
 }
+
+func TestEventTrimKeepsOtherThreads(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "soviff.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	s.MaxEventsPerThread = 3
+	for _, id := range []string{"busy", "quiet"} {
+		if _, _, err := s.CreateThread(model.Thread{ID: id, Repo: "/tmp/repo"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 1; i <= 6; i++ {
+		if _, err := s.SetThreadStatus("busy", model.ThreadRunning); err != nil {
+			t.Fatal(err)
+		}
+		busy, err := s.Replay(0, "busy", 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := min(i+1, 3); len(busy) != want {
+			t.Fatalf("after %d updates kept %d events, want %d", i, len(busy), want)
+		}
+	}
+	quiet, err := s.Replay(0, "quiet", 100)
+	if err != nil || len(quiet) != 1 {
+		t.Fatalf("trimming touched another chat: %+v %v", quiet, err)
+	}
+}
+
+func TestOpenHidesRetiredScratchpadProject(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "soviff.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.db.Exec(`INSERT INTO projects(id,data) VALUES('scratchpad','{"id":"scratchpad","path":"/tmp/scratchpad","kind":"folder"}');
+INSERT INTO workspaces(id,data) VALUES('scratchpad','{"id":"scratchpad","projectId":"scratchpad","path":"/tmp/scratchpad","kind":"folder"}')`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	projects, err := s.Projects()
+	if err != nil || len(projects) != 0 {
+		t.Fatal(projects, err)
+	}
+	workspaces, err := s.Workspaces("")
+	if err != nil || len(workspaces) != 0 {
+		t.Fatal(workspaces, err)
+	}
+	if _, paths, err := s.CatalogPaths(); err != nil || len(paths) != 0 {
+		t.Fatal(paths, err)
+	}
+}

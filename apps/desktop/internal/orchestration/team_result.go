@@ -31,6 +31,23 @@ SOVIFF_RESULT %s %s
 %s`, role, task, dispatch, instructions, outcome, dispatch, outcome, spec)
 }
 
+const TeamResultMarker = "SOVIFF_RESULT "
+
+func splitTeamResult(output string) (string, string) {
+	lines := strings.Split(strings.TrimSpace(output), "\n")
+	fenced := len(lines) > 1 && strings.TrimSpace(lines[len(lines)-1]) == "```"
+	if fenced {
+		lines = lines[:len(lines)-1]
+	}
+	last := len(lines) - 1
+	line := strings.TrimSpace(strings.Trim(strings.TrimSpace(lines[last]), "`*_."))
+	body := lines[:last]
+	if fenced && len(body) > 0 && strings.HasPrefix(strings.TrimSpace(body[len(body)-1]), "```") {
+		body = body[:len(body)-1]
+	}
+	return strings.TrimSpace(strings.Join(body, "\n")), line
+}
+
 func (s *Service) FinishTeamWorker(ctx context.Context, thread, output string) error {
 	d, err := one(s.db, `SELECT d.id,d.taskId,d.runId,r.coordinator,td.role FROM orch_dispatches d
  JOIN orch_team_dispatches td ON td.dispatchId=d.id JOIN orch_runs r ON r.id=d.runId
@@ -38,13 +55,11 @@ func (s *Service) FinishTeamWorker(ctx context.Context, thread, output string) e
 	if err != nil {
 		return err
 	}
-	output = strings.TrimSpace(output)
-	i := strings.LastIndexByte(output, '\n')
-	if i < 1 {
+	body, line := splitTeamResult(output)
+	if line == "" {
 		return Fail("missing_report", "Worker finished without a team result")
 	}
-	body := strings.TrimSpace(output[:i])
-	status, ok := strings.CutPrefix(strings.TrimSpace(output[i+1:]), "SOVIFF_RESULT "+d.str("id")+" ")
+	status, ok := strings.CutPrefix(line, TeamResultMarker+d.str("id")+" ")
 	if !ok || body == "" {
 		return Fail("missing_report", "Worker finished without a valid result for this assignment")
 	}

@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -262,6 +263,23 @@ func usageRefreshError(kind string, parentCtx context.Context, err error) error 
 	return err
 }
 
+var terminalEscape = regexp.MustCompile("\x1b\\[[0-9;?]*[A-Za-z]")
+
+func antigravityUsageFailure(err error, outputs ...string) error {
+	for _, output := range outputs {
+		detail := strings.Join(strings.Fields(terminalEscape.ReplaceAllString(output, "")), " ")
+		detail = strings.TrimSpace(strings.TrimPrefix(detail, "Error:"))
+		if detail == "" {
+			continue
+		}
+		if text := []rune(detail); len(text) > 400 {
+			detail = string(text[:399]) + "…"
+		}
+		return withErrorCode("usage_agent_reported", errors.New(detail))
+	}
+	return fmt.Errorf("agy usage --json failed: %w", err)
+}
+
 func (h *Harness) readAntigravityUsage(ctx context.Context, c accounts.Catalog, key string) error {
 	p, ok := h.antigravityProvider()
 	if !ok {
@@ -295,7 +313,7 @@ func (h *Harness) readAntigravityUsage(ctx context.Context, c accounts.Catalog, 
 			}
 			return nil
 		}
-		return errors.New("Could not read quota with agy usage --json")
+		return antigravityUsageFailure(err, diagnostics.data.String(), output.data.String())
 	}
 	windows, err := usage.ParseAntigravity(output.data.Bytes())
 	if err != nil {
@@ -419,6 +437,15 @@ func (h *Harness) refreshUsage(ctx context.Context, kind string, force bool) err
 	retry := err != nil && !errors.Is(err, usage.ErrClaudeCredentials) && !errors.Is(err, usage.ErrClaudeRateLimited) &&
 		!strings.Contains(strings.ToLower(err.Error()), "authentication required")
 	h.limits.SchedulePoll(key, interval, retry)
+	if ctx.Err() == nil {
+		failure := usage.Failure{}
+		if err != nil {
+			failure = usage.Failure{Message: err.Error(), Code: errorCode(err)}
+		}
+		if h.limits.SetFailure(key, failure) {
+			h.publishProviderUsage(key, false)
+		}
+	}
 	h.WakeUsage()
 	return err
 }
@@ -491,6 +518,9 @@ func (h *Harness) usageSnapshot(kind string, c accounts.Catalog) map[string]any 
 	}
 	if signInRequired {
 		result["signInRequired"] = true
+	}
+	if failure := h.limits.Failure(key); failure.Message != "" {
+		result["failure"] = failure
 	}
 	if credits != nil {
 		result["resetCredits"] = credits

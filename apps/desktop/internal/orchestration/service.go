@@ -138,7 +138,7 @@ func New(db *sql.DB, host Host) *Service {
 }
 func (s *Service) Workers(coordinator string) ([]Record, error) {
 	if coordinator != "" {
-		if run := s.CurrentTeamRun(coordinator); run != "" {
+		if run := s.VisibleTeamRun(coordinator); run != "" {
 			rows, err := records(s.db, `SELECT d.*,t.title,t.stage,t.status AS taskStatus,td.spec,td.report AS result,r.coordinator,
     td.role,td.requestedModel,td.requestedModel AS model,td.passedModel,td.effort,td.reason,
     td.verdict,td.reviewOf,td.superseded,td.supersededBy,tr.stopped,tm.requestedAt,tm.startedAt,tm.endedAt
@@ -164,7 +164,7 @@ func (s *Service) Workers(coordinator string) ([]Record, error) {
 }
 func (s *Service) QueuedTasks(coordinator string) ([]Record, error) {
 	if coordinator != "" {
-		if run := s.CurrentTeamRun(coordinator); run != "" {
+		if run := s.VisibleTeamRun(coordinator); run != "" {
 			return records(s.db, `SELECT t.id,t.runId,t.title,t.stage,t.status,q.role,q.reason,q.requestedAt
     FROM orch_team_queue q JOIN orch_tasks t ON t.id=q.taskId
     WHERE q.runId=? AND q.requested=1 AND t.status IN ('ready','pending','blocked')
@@ -180,6 +180,11 @@ func (s *Service) HasActiveDispatch(thread string) bool {
 	var exists bool
 	err := s.db.QueryRow("SELECT EXISTS(SELECT 1 FROM orch_dispatches WHERE threadId=? AND status IN ('starting','running'))", thread).Scan(&exists)
 	return err == nil && exists
+}
+func (s *Service) RunningDispatch(thread string) string {
+	var dispatch string
+	_ = s.db.QueryRow("SELECT id FROM orch_dispatches WHERE threadId=? AND status='running'", thread).Scan(&dispatch)
+	return dispatch
 }
 func (s *Service) DispatchActionUI(dispatchID, command string) error {
 	switch command {

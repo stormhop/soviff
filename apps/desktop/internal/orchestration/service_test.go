@@ -686,3 +686,44 @@ func TestTeamResultRecoversOnceAndNeverWakesAStoppedRun(t *testing.T) {
 		})
 	}
 }
+
+func TestSlowTeamStopReleasesItsSlot(t *testing.T) {
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "team-stop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if _, err = db.Exec(Schema); err != nil {
+		t.Fatal(err)
+	}
+	team := &model.Team{ID: "dev", Version: 1, Name: "Development", Implementation: model.TeamRole{Provider: "codex", Model: "astra"}, MaxParallel: 1}
+	s := New(db, Host{
+		Options: func() Options { return Options{Enabled: true, Maximum: 2} },
+		Team: func(thread string) (*model.Team, string, string, error) {
+			if thread == "owner" {
+				return team, "coordinator", "workspace", nil
+			}
+			return team, "implementation", "workspace", nil
+		},
+		Create:    func(context.Context, string, Flags) (string, string, error) { return "worker", "workspace", nil },
+		Launch:    func(context.Context, string, string) error { return nil },
+		Deliver:   func(string, string, bool) error { return nil },
+		Delivered: func(string, string) bool { return true },
+		Stop:      func(string) error { return errors.New("Worker is still stopping") },
+	})
+	if _, err = s.BeginTeamRun("owner", "Export chats"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = s.Run(t.Context(), "owner", "orchestration.worker-start", Flags{"spec": "Markdown"}); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.StopTeam(t.Context(), "owner"); err == nil {
+		t.Fatal("slow stop was reported as finished")
+	}
+	s.WorkerEvent("worker", "stopped", "Stopped by user")
+	rows, err := s.Workers("owner")
+	if err != nil || len(rows) != 1 || rows[0].str("status") != "stopped" || rows[0].str("taskStatus") != "stopped" {
+		t.Fatal(rows, err)
+	}
+}

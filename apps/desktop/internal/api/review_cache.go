@@ -7,7 +7,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -120,6 +122,7 @@ type reviewInputs struct {
 	untracked   []string
 	config      string
 	version     [32]byte
+	checkout    [32]byte
 }
 
 func readReviewInputs(repo string, publish bool) (reviewInputs, error) {
@@ -157,17 +160,19 @@ func readReviewInputsContext(ctx context.Context, repo string, publish bool) (re
 		}
 		v.root, v.gitDir = root, strings.TrimPrefix(paths, root+"\n")
 	}
-	key := sha256.New()
+	key, checkout := sha256.New(), sha256.New()
+	both := io.MultiWriter(key, checkout)
 
-	fmt.Fprintln(key, info, state, refs, v.config)
-	stamp := func(path string) {
+	fmt.Fprintln(key, state)
+	fmt.Fprintln(both, info, refs, v.config)
+	stamp := func(target io.Writer, path string) {
 		if st, err := os.Lstat(path); err == nil {
-			fmt.Fprintln(key, st.Size(), st.ModTime().UnixNano(), st.Mode())
+			fmt.Fprintln(target, st.Size(), st.ModTime().UnixNano(), st.Mode())
 		}
 	}
-	stamp(filepath.Join(v.gitDir, "index"))
-	stamp(filepath.Join(v.gitDir, "config"))
-	stamp(filepath.Join(v.gitDir, "info", "attributes"))
+	stamp(both, filepath.Join(v.gitDir, "index"))
+	stamp(both, filepath.Join(v.gitDir, "config"))
+	stamp(both, filepath.Join(v.gitDir, "info", "attributes"))
 	v.branches = []string{}
 	v.remoteRefs = map[string]bool{}
 	for line := range strings.SplitSeq(strings.TrimSuffix(refs, "\n"), "\n") {
@@ -219,10 +224,12 @@ func readReviewInputsContext(ctx context.Context, repo string, publish bool) (re
 			return v, ctx.Err()
 		}
 		if path != "" && line[0] != '?' {
-			stamp(filepath.Join(v.root, path))
+			stamp(key, filepath.Join(v.root, path))
 		}
 	}
+	fmt.Fprintln(checkout, v.head, v.branch)
 	copy(v.version[:], key.Sum(nil))
+	copy(v.checkout[:], checkout.Sum(nil))
 	return v, nil
 }
 
@@ -373,8 +380,11 @@ func (a *API) readReviewContext(ctx context.Context, route string, q Query) (any
 			if err := next.stampUntracked(ctx, false); err != nil {
 				return nil, err
 			}
+			if next.checkout != v.checkout {
+				return nil, checkoutChangedError()
+			}
 			if next.version != v.version {
-				return nil, withErrorCode("git_checkout_changed", errors.New("The checkout changed while Git was reading it. Refresh and try again"))
+				return data, nil
 			}
 		}
 	} else {
@@ -399,6 +409,18 @@ func (a *API) readReviewContext(ctx context.Context, route string, q Query) (any
 	}
 	cache.entries[key] = reviewReadEntry{v.version, watchVersion, data}
 	return data, nil
+}
+
+func checkoutChangedError() error {
+	return withErrorCode("git_checkout_changed", errors.New("The checkout changed while Git was reading it. Refresh and try again"))
+}
+
+func interruptedReadError(err error) error {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == -1 {
+		return checkoutChangedError()
+	}
+	return err
 }
 
 func fullObjectID(s string) bool {

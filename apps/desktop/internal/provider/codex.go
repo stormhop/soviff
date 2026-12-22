@@ -79,7 +79,7 @@ func (a *CodexAdapter) Open(ctx context.Context, cfg SessionConfig, sink Sink) (
 
 var errAppServerFallback = errors.New("app-server unavailable")
 
-const codexLineLimit = 64 << 20
+const agentLineLimit = 64 << 20
 
 type rpcEnvelope struct {
 	JSONRPC string          `json:"jsonrpc,omitempty"`
@@ -463,7 +463,7 @@ func (s *codexAppSession) readLoop(stdout io.Reader) {
 		s.mu.Unlock()
 	}()
 
-	_ = readLines(stdout, codexLineLimit, func(raw []byte) {
+	_ = readLines(stdout, agentLineLimit, func(raw []byte) {
 		line := bytes.TrimSpace(raw)
 		if len(line) == 0 {
 			return

@@ -129,6 +129,9 @@ func finalizeTeam(tx *sql.Tx, run, owner string) error {
 }
 
 func (s *Service) EndAssignments(ctx context.Context, owner string) error {
+	if err := s.settleFollowUps(owner); err != nil {
+		return err
+	}
 	run := s.CurrentTeamRun(owner)
 	if run == "" {
 		return nil

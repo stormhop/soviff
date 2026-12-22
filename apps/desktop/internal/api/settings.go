@@ -85,6 +85,9 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	default:
 		s.DarkTheme = def.DarkTheme
 	}
+	if s.SidebarLayout != "list" && s.SidebarLayout != "panels" {
+		s.SidebarLayout = def.SidebarLayout
+	}
 	if s.FrameMode != "csd" && s.FrameMode != "system" {
 		s.FrameMode = def.FrameMode
 	}

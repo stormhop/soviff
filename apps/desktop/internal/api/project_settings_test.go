@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -128,5 +129,22 @@ func TestFolderInstructionSettings(t *testing.T) {
 	req.Path = "../outside"
 	if _, err := a.projectInstructions("project/instructions/save", req); err == nil || !strings.Contains(err.Error(), "AGENTS.md") {
 		t.Fatal(err)
+	}
+}
+
+func TestProjectBranchesStartWithNewestCommits(t *testing.T) {
+	h, p := stageFourFixture(t)
+	for _, branch := range []struct{ name, date string }{
+		{"1.0/release", "2001-01-01T00:00:00Z"},
+		{"3.0/release", "2003-01-01T00:00:00Z"},
+		{"2.0/release", "2002-01-01T00:00:00Z"},
+	} {
+		t.Setenv("GIT_COMMITTER_DATE", branch.date)
+		run(t, p.Path, "switch", "-c", branch.name)
+		run(t, p.Path, "commit", "--allow-empty", "-m", branch.name)
+	}
+	result, err := h.creationRoute("project/branches", Request{ProjectID: p.ID, Search: "release"})
+	if err != nil || !slices.Equal(result.([]string), []string{"3.0/release", "2.0/release", "1.0/release"}) {
+		t.Fatal(result, err)
 	}
 }

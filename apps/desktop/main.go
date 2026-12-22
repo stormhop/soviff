@@ -112,6 +112,7 @@ func main() {
 	window.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 		trafficLights.Do(func() {
 			placeTrafficLights(window)
+			useDisplayRefreshRate(window)
 			if runtime.GOOS == "windows" {
 				go api.ConfirmWindowsUpdate()
 			}

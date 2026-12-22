@@ -128,6 +128,9 @@ func relinkTeamTasks(tx *sql.Tx, run, failed, target string) error {
 }
 
 func (s *Service) ReplaceTeamTask(ctx context.Context, owner, failedID, targetID string) error {
+	if err := s.settleFollowUps(owner); err != nil {
+		return err
+	}
 	run := s.CurrentTeamRun(owner)
 	tx, err := s.db.Begin()
 	if err != nil {

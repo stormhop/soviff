@@ -171,3 +171,41 @@ func TestAccountWindowsUseTheirOwnProviderSnapshot(t *testing.T) {
 		t.Fatal("account windows include another provider")
 	}
 }
+
+func TestAntigravityUsageKeepsAgentError(t *testing.T) {
+	dir := t.TempDir()
+	binary := filepath.Join(dir, "agy")
+	refuse := "#!/bin/sh\nprintf '\\033[31mError: Eligibility check failed:\\033[0m not available in your location.\\n' >&2\nexit 1\n"
+	if err := os.WriteFile(binary, []byte(refuse), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h := NewHarness(&Store{Dir: dir})
+	defer h.Close()
+	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "antigravity", Name: "Antigravity", Kind: "acp", Binary: binary}}}); err != nil {
+		t.Fatal(err)
+	}
+	a := &API{Harness: h}
+	read := func(action string) (map[string]any, error) {
+		value, err := a.readUsage(t.Context(), Request{Provider: "antigravity", Action: action})
+		snapshot, _ := value.(map[string]any)
+		return snapshot, err
+	}
+	if _, err := read("refresh"); err == nil || errorCode(err) != "usage_agent_reported" {
+		t.Fatalf("refresh error = %v", err)
+	}
+	want := usage.Failure{Message: "Eligibility check failed: not available in your location.", Code: "usage_agent_reported"}
+	for _, action := range []string{"", "poll"} {
+		snapshot, err := read(action)
+		if err != nil || snapshot["failure"] != want {
+			t.Fatalf("%q snapshot = %v, %v", action, snapshot, err)
+		}
+	}
+	ready := "#!/bin/sh\nprintf '%s' '{\"groups\":[{\"name\":\"Gemini\",\"buckets\":[{\"name\":\"Weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.5}]}]}'\n"
+	if err := os.WriteFile(binary, []byte(ready), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := read("refresh")
+	if err != nil || snapshot["failure"] != nil || len(snapshot["windows"].([]usage.Window)) != 1 {
+		t.Fatalf("recovered snapshot = %v, %v", snapshot, err)
+	}
+}

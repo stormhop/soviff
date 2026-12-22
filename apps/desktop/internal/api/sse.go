@@ -221,6 +221,10 @@ func (a *API) streamEvents(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func numstatDelay(last time.Duration) time.Duration {
+	return max(time.Second, 3*last)
+}
+
 func (a *API) watchEventsRepo(ctx context.Context, repoRoot string, repoCh chan<- model.Event) {
 	hub := a.watchHub()
 	res, err := hub.Watch(ctx, repoRoot, 0)
@@ -233,8 +237,10 @@ func (a *API) watchEventsRepo(ctx context.Context, repoRoot string, repoCh chan<
 		defer func() { close(changes); <-done }()
 		go func() {
 			defer close(done)
-			timer := time.NewTimer(time.Second)
+			timer := time.NewTimer(numstatDelay(0))
 			defer timer.Stop()
+			waiting := true
+			var last time.Duration
 			for {
 				select {
 				case <-ctx.Done():
@@ -243,17 +249,22 @@ func (a *API) watchEventsRepo(ctx context.Context, repoRoot string, repoCh chan<
 					if !open {
 						return
 					}
-					timer.Reset(time.Second)
+					if !waiting {
+						waiting = true
+						timer.Reset(numstatDelay(last))
+					}
 				case <-timer.C:
+					waiting = false
+					start := time.Now()
 					a.Harness.refreshNumstat(repoRoot)
+					last = time.Since(start)
 				}
 			}
 		}()
 	}
 	version := res.Version
-	head, _ := optionalGit(repoRoot, "rev-parse", "--verify", "HEAD")
-	previousStatus, _ := git(repoRoot, "status", "--porcelain=v1", "-z", "--untracked-files=all")
-	previousIndex, _ := stagedTree(repoRoot)
+	previous := res.state
+	previousTree, _ := stagedTree(repoRoot)
 	for {
 		next, err := hub.Watch(ctx, repoRoot, version)
 		if err != nil {
@@ -276,14 +287,16 @@ func (a *API) watchEventsRepo(ctx context.Context, repoRoot string, repoCh chan<
 				case changes <- struct{}{}:
 				default:
 				}
-				newHead, _ := optionalGit(repoRoot, "rev-parse", "--verify", "HEAD")
-				newStatus, _ := git(repoRoot, "status", "--porcelain=v1", "-z", "--untracked-files=all")
-				newIndex, _ := stagedTree(repoRoot)
+				state, tree := next.state, previousTree
+				if state.index != previous.index {
+					tree, _ = stagedTree(repoRoot)
+				}
+				headChanged := state.head != previous.head
 				data, _ := json.Marshal(model.RepoChangedEventData{
 					Repo:    repoRoot,
-					Version: version, HeadChanged: head != newHead, GitStateChanged: head != newHead || previousStatus != newStatus || previousIndex != newIndex,
+					Version: version, HeadChanged: headChanged, GitStateChanged: headChanged || state.status != previous.status || tree != previousTree,
 				})
-				head, previousStatus, previousIndex = newHead, newStatus, newIndex
+				previous, previousTree = state, tree
 				ev := model.Event{
 					Type: model.EventRepoChanged,
 					Time: time.Now().UTC(),

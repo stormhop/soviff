@@ -171,7 +171,7 @@ type GlobalSettings struct {
 	TerminalMiddleClickBehavior         string             `json:"terminalMiddleClickBehavior"`
 	ChatLinkClickBehavior               string             `json:"chatLinkClickBehavior"`
 	AgentDashboard                      bool               `json:"agentDashboard"`
-	ScratchpadEnabled                   bool               `json:"scratchpadEnabled"`
+	SidebarLayout                       string             `json:"sidebarLayout"`
 	DashboardShowIdle                   bool               `json:"dashboardShowIdle"`
 	NotificationSound                   string             `json:"notificationSound"`
 	NotificationVolume                  int                `json:"notificationVolume"`
@@ -324,6 +324,7 @@ func DefaultGlobalSettings() GlobalSettings {
 		UILanguage:               "system",
 		ThemeMode:                "system",
 		DarkTheme:                "dark",
+		SidebarLayout:            "list",
 		FrameMode:                "csd",
 		ChatWidth:                "comfortable",
 		EditorPreviewTabsEnabled: true,
@@ -343,7 +344,6 @@ func DefaultGlobalSettings() GlobalSettings {
 		HostedReview:          ReviewPreferences{Sources: map[string]bool{}, Template: true, JiraCasing: "uppercase"},
 		ChatLinkClickBehavior: "actions", TerminalMiddleClickBehavior: "open",
 		AgentDashboard:     true,
-		ScratchpadEnabled:  true,
 		DashboardShowIdle:  false,
 		NotificationSound:  "System Default",
 		NotificationVolume: 80,

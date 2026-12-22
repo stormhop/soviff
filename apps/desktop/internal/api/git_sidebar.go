@@ -135,7 +135,7 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		if r.Action == "compare" {
 			return comparisonBranches(run, r.Remote)
 		}
-		out, e := run("for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads")
+		out, e := run("for-each-ref", "--sort=refname", "--sort=-committerdate", "--format=%(refname:lstrip=2)", "refs/heads")
 		return strings.Fields(out), e
 	case "git/graph":
 		if r.Action == "details" {
@@ -510,7 +510,7 @@ type branchChoices struct {
 
 func comparisonBranches(run func(...string) (string, error), remote string) (branchChoices, error) {
 	choices := branchChoices{Refs: []string{}}
-	out, err := run("for-each-ref", "--format=%(refname)%09%(refname:short)%09%(symref)", "refs/heads", "refs/remotes")
+	out, err := run("for-each-ref", "--sort=refname", "--sort=-committerdate", "--format=%(refname)%09%(refname:short)%09%(symref)", "refs/heads", "refs/remotes")
 	if err != nil {
 		return choices, err
 	}

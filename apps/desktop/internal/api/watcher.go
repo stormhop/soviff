@@ -42,6 +42,15 @@ type WatchResult struct {
 	Paths   []string `json:"paths,omitempty"`
 	Version uint64   `json:"version"`
 	Changed bool     `json:"changed"`
+
+	state repoState
+}
+
+type repoState struct {
+	fingerprint string
+	head        string
+	status      string
+	index       string
 }
 
 type platformWatch interface {
@@ -80,13 +89,17 @@ func (h *RepoWatchHub) Close() {
 }
 
 func (h *RepoWatchHub) Watch(ctx context.Context, repo string, since uint64) (WatchResult, error) {
-	root, err := Root(repo)
-	if err != nil {
-		return WatchResult{}, err
-	}
-	w, err := h.acquire(root)
-	if err != nil {
-		return WatchResult{}, err
+	h.mu.Lock()
+	w := h.watchers[repo]
+	h.mu.Unlock()
+	if w == nil || w.isStopped() {
+		root, err := Root(repo)
+		if err != nil {
+			return WatchResult{}, err
+		}
+		if w, err = h.acquire(root); err != nil {
+			return WatchResult{}, err
+		}
 	}
 	return w.wait(ctx, since)
 }
@@ -141,6 +154,7 @@ type repoWatcher struct {
 	onStop      func()
 	pending     map[string]bool
 	refsChanged bool
+	fullCheck   bool
 	paths       []string
 	previous    uint64
 	rawCh       chan struct{}
@@ -149,13 +163,13 @@ type repoWatcher struct {
 	doneCh      chan struct{}
 	osWatch     platformWatch
 
-	mu          sync.Mutex
-	stopped     bool
-	version     uint64
-	fingerprint string
-	notifyCh    chan struct{}
-	lastAccess  time.Time
-	activeWait  int
+	mu         sync.Mutex
+	stopped    bool
+	version    uint64
+	state      repoState
+	notifyCh   chan struct{}
+	lastAccess time.Time
+	activeWait int
 }
 
 func resolveRealPath(p string) string {
@@ -180,7 +194,7 @@ func newRepoWatcher(root string, onStop func()) (*repoWatcher, error) {
 	if watchCommon == watchGitDir {
 		commonDir, watchCommon = "", ""
 	}
-	fp := computeRepoFingerprint(root, gitDir, commonDir)
+	state := readRepoState(root, gitDir, commonDir)
 	w := &repoWatcher{
 		root:        root,
 		gitDir:      gitDir,
@@ -194,7 +208,7 @@ func newRepoWatcher(root string, onStop func()) (*repoWatcher, error) {
 		stopCh:      make(chan struct{}),
 		doneCh:      make(chan struct{}),
 		version:     watchVersionSeq.Add(1),
-		fingerprint: fp,
+		state:       state,
 		notifyCh:    make(chan struct{}),
 		lastAccess:  time.Now(),
 	}
@@ -211,6 +225,9 @@ func newRepoWatcher(root string, onStop func()) (*repoWatcher, error) {
 			if w.pending == nil {
 				w.pending = map[string]bool{}
 			}
+			if len(eventPaths) == 0 {
+				w.fullCheck = true
+			}
 			for _, p := range eventPaths {
 				if isSubpath(w.watchGitDir, p) || w.watchCommon != "" && isSubpath(w.watchCommon, p) {
 					base := w.watchCommon
@@ -220,10 +237,15 @@ func newRepoWatcher(root string, onStop func()) (*repoWatcher, error) {
 					if rel, err := filepath.Rel(base, p); err == nil && isCommonGitStatePath(filepath.ToSlash(rel)) {
 						w.refsChanged = true
 					}
+					if w.hasRelevantEvent([]string{p}) {
+						w.fullCheck = true
+					}
 					continue
 				}
 				rel, e := filepath.Rel(w.watchRoot, p)
-				if e == nil && filepath.IsLocal(rel) && !shouldIgnoreWorktreePath(rel) && !strings.HasPrefix(rel, ".git/") {
+				if e != nil || !filepath.IsLocal(rel) {
+					w.fullCheck = true
+				} else if !shouldIgnoreWorktreePath(rel) && !strings.HasPrefix(rel, ".git/") {
 					w.pending[rel] = true
 				}
 			}
@@ -466,12 +488,14 @@ func (w *repoWatcher) loop() {
 			check()
 		case <-w.recheckCh:
 			stopTimer()
+			w.requireFullCheck()
 			check()
 		case <-safety.C:
 			w.mu.Lock()
 			wanted := w.activeWait > 0 || time.Since(w.lastAccess) < watchIdleExpiry
 			w.mu.Unlock()
 			if wanted {
+				w.requireFullCheck()
 				check()
 			} else {
 				safety.Reset(watchSafetyDelay(lastDuration))
@@ -498,12 +522,20 @@ func (w *repoWatcher) loop() {
 	}
 }
 
+func (w *repoWatcher) requireFullCheck() {
+	w.mu.Lock()
+	w.fullCheck = true
+	w.mu.Unlock()
+}
+
 func (w *repoWatcher) checkAndNotify() {
 	w.mu.Lock()
 	pending := w.pending
 	refsChanged := w.refsChanged
+	fullCheck := w.fullCheck
 	w.pending = nil
 	w.refsChanged = false
+	w.fullCheck = false
 	w.mu.Unlock()
 	names := make([]string, 0, len(pending))
 	for name := range pending {
@@ -517,10 +549,13 @@ func (w *repoWatcher) checkAndNotify() {
 			}
 		}
 	}
-	fp := computeRepoFingerprint(w.root, w.gitDir, w.commonDir)
+	if len(pending) == 0 && !refsChanged && !fullCheck {
+		return
+	}
+	state := readRepoState(w.root, w.gitDir, w.commonDir)
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.stopped || fp == "" || (fp == w.fingerprint && len(pending) == 0 && !refsChanged) {
+	if w.stopped || state.fingerprint == "" || (state.fingerprint == w.state.fingerprint && len(pending) == 0 && !refsChanged) {
 		return
 	}
 	w.paths = nil
@@ -528,7 +563,7 @@ func (w *repoWatcher) checkAndNotify() {
 		w.paths = append(w.paths, p)
 	}
 	w.previous = w.version
-	w.fingerprint = fp
+	w.state = state
 	w.version = watchVersionSeq.Add(1)
 	close(w.notifyCh)
 	w.notifyCh = make(chan struct{})
@@ -542,18 +577,18 @@ func (w *repoWatcher) wait(ctx context.Context, since uint64) (WatchResult, erro
 	}
 	w.lastAccess = time.Now()
 	if since == 0 {
-		v := w.version
+		v, state := w.version, w.state
 		w.mu.Unlock()
-		return WatchResult{Version: v, Changed: false}, nil
+		return WatchResult{Version: v, Changed: false, state: state}, nil
 	}
 	if w.version != since {
-		v := w.version
+		v, state := w.version, w.state
 		paths := w.paths
 		if since != w.previous {
 			paths = []string{"."}
 		}
 		w.mu.Unlock()
-		return WatchResult{Version: v, Changed: true, Paths: paths}, nil
+		return WatchResult{Version: v, Changed: true, Paths: paths, state: state}, nil
 	}
 	ch := w.notifyCh
 	w.activeWait++
@@ -572,7 +607,7 @@ func (w *repoWatcher) wait(ctx context.Context, since uint64) (WatchResult, erro
 	select {
 	case <-ch:
 		w.mu.Lock()
-		v := w.version
+		v, state := w.version, w.state
 		paths := w.paths
 		if since != w.previous {
 			paths = []string{"."}
@@ -582,26 +617,39 @@ func (w *repoWatcher) wait(ctx context.Context, since uint64) (WatchResult, erro
 		if stopped {
 			return WatchResult{Version: v, Changed: false}, nil
 		}
-		return WatchResult{Version: v, Changed: v != since, Paths: paths}, nil
+		return WatchResult{Version: v, Changed: v != since, Paths: paths, state: state}, nil
 	case <-timer.C:
 		w.mu.Lock()
-		v := w.version
+		v, state := w.version, w.state
+		paths := w.paths
+		if since != w.previous {
+			paths = []string{"."}
+		}
 		w.mu.Unlock()
-		return WatchResult{Version: v, Changed: v != since}, nil
+		if v == since {
+			paths = nil
+		}
+		return WatchResult{Version: v, Changed: v != since, Paths: paths, state: state}, nil
 	case <-ctx.Done():
 		return WatchResult{}, ctx.Err()
 	}
 }
 
-func computeRepoFingerprint(root, gitDir, commonDir string) string {
+func readRepoState(root, gitDir, commonDir string) repoState {
+	var state repoState
 	h := sha256.New()
 	head, _ := gitWithTimeout(5*time.Second, root, "rev-parse", "--verify", "HEAD")
-	fmt.Fprintf(h, "head:%s\n", strings.TrimSpace(head))
+	state.head = strings.TrimSpace(head)
+	fmt.Fprintf(h, "head:%s\n", state.head)
 
 	if gitDir != "" {
 		for _, name := range []string{"HEAD", "index", "MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "FETCH_HEAD", "config", "config.worktree", "packed-refs"} {
 			if info, err := os.Stat(filepath.Join(gitDir, name)); err == nil {
-				fmt.Fprintf(h, "git:%s:%d:%d\n", name, info.Size(), info.ModTime().UnixNano())
+				stamp := fmt.Sprintf("%d:%d", info.Size(), info.ModTime().UnixNano())
+				if name == "index" {
+					state.index = stamp
+				}
+				fmt.Fprintf(h, "git:%s:%s\n", name, stamp)
 			}
 		}
 	}
@@ -615,8 +663,14 @@ func computeRepoFingerprint(root, gitDir, commonDir string) string {
 
 	status, err := gitWithTimeout(5*time.Second, root, "status", "--porcelain=v1", "-z", "-uall", "--branch")
 	if err != nil {
-		return ""
+		return repoState{}
 	}
+	files := status
+	if strings.HasPrefix(files, "## ") {
+		_, files, _ = strings.Cut(files, "\x00")
+	}
+	sum := sha256.Sum256([]byte(files))
+	state.status = hex.EncodeToString(sum[:])
 	h.Write([]byte("status:"))
 	h.Write([]byte(status))
 	h.Write([]byte{'\n'})
@@ -643,5 +697,6 @@ func computeRepoFingerprint(root, gitDir, commonDir string) string {
 			fmt.Fprintf(h, "f:%s:missing\n", relPath)
 		}
 	}
-	return hex.EncodeToString(h.Sum(nil))
+	state.fingerprint = hex.EncodeToString(h.Sum(nil))
+	return state
 }
