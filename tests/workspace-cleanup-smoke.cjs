@@ -118,18 +118,15 @@ async function smoke() {
     }
     assert.equal(await (await findCommand("Delete Worktree")).count(), 0);
     await page.keyboard.press("Escape");
-    for (const [command, screen] of [
-      ["Toggle Agent Dashboard", "dashboard"],
-      ["Toggle Workspace Board", "workspace-board"],
-    ]) {
-      await (await findCommand(command)).click();
-      if (screen === "workspace-board")
-        await page.getByRole("region", { name: "Workspace board", exact: true }).waitFor();
-      else await page.waitForURL((url) => url.hash.includes(screen));
-      await (await findCommand(command)).click();
-      await page.getByRole("region", { name: "Workspace board", exact: true }).waitFor({ state: "hidden" });
-      await page.waitForURL((url) => url.hash.includes(primary.id));
-    }
+    const board = page.getByRole("region", { name: "Workspace board", exact: true });
+    await (await findCommand("Toggle Workspace Board")).click();
+    await board.waitFor();
+    await (await findCommand("Toggle Workspace Board")).click();
+    await board.waitFor({ state: "hidden" });
+    await page.waitForURL((url) => url.hash.includes(primary.id));
+    await (await findCommand("Show Chats")).click();
+    await page.getByLabel("Search chats").waitFor();
+    await page.getByRole("button", { name: "Projects", exact: true }).first().click();
     await page.getByRole("button", { name: "Filter workspace visibility" }).click();
     await page.getByRole("menuitemcheckbox", { name: "Workspace details" }).click();
     await page

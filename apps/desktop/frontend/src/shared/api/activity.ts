@@ -1,5 +1,5 @@
 import { nativeWindow } from "../../app/platform";
-import { formatHash } from "../router/hash-router";
+import { formatHash, tasksWindow } from "../router/hash-router";
 import { api } from "./client";
 import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "./query-client";
@@ -57,9 +57,9 @@ export const changeActivity = (action: string, ids: string[] = []) =>
   api("activity/change", { action, ids }).catch(reportError);
 export function openTarget(workspaceId: string, tabId?: string) {
   const route = { screen: "workspaces" as const, workspaceId, tabId };
-  if (location.search.includes("popout=dashboard")) {
+  if (tasksWindow) {
     if (nativeWindow) {
-      void api("dashboard/open", { workspaceId, id: tabId }).catch(reportError);
+      void api("window/open-target", { workspaceId, id: tabId }).catch(reportError);
       return;
     }
     if (window.opener && !window.opener.closed) {

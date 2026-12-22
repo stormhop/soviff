@@ -622,7 +622,7 @@ async function smoke() {
     await filter.fill("notebook");
     await page.keyboard.press("Escape");
     await card("layout").waitFor({ state: "hidden" });
-    const reveal = side.locator(".ws-nav").getByRole("button", { name: "Projects", exact: true });
+    const reveal = side.locator(".ws-rail").getByRole("button", { name: "Projects", exact: true });
     const layoutRevealed = () => {
       const card = document.querySelector('[data-card="layout"]');
       const sidebar = card?.closest(".ws-scroll");

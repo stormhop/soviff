@@ -86,7 +86,7 @@ func TestCodexTurnStartPolicies(t *testing.T) {
 				session.cfg.PermissionMode = mode
 				mode = "full-access"
 				params := map[string]any{}
-				applyCodexPolicy(params, session.cfg.PermissionMode, false)
+				applyCodexPolicy(params, session.cfg.PermissionMode, false, false)
 				if params["sandbox"] != "read-only" || params["approvalPolicy"] != "never" {
 					t.Fatal(params)
 				}

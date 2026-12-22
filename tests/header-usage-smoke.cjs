@@ -90,7 +90,7 @@ async function smoke() {
     await refresh.click();
     await refreshed;
     await page.keyboard.press("Escape");
-    const nav = page.locator(".ws-nav");
+    const nav = page.locator(".ws-rail");
     const shell = page.locator(".cols");
     const actions = shell.locator(".workspace-home");
     const toggle = shell.getByRole("button", { name: "Toggle right sidebar" });
@@ -115,15 +115,11 @@ async function smoke() {
       assert.equal(bounds.length, 2);
       assert.equal((await page.locator(".workspace-tab-bar").first().boundingBox()).height, 44);
       const projects = await page.locator(".ws-projects-heading").boundingBox();
-      const quick = await page.locator(".ws-quick").boundingBox();
-      assert.equal(quick.y, 44);
-      assert.equal(projects.y, quick.y + quick.height);
+      assert.equal(projects.y, 44);
       assert.equal(projects.height, 36);
       for (const [name, selector] of [
         ["Agents", ".agents-page"],
         ["Tasks", ".tasks-page"],
-        ["Activity", ".activity-page"],
-        ["Agent dashboard", ".agent-dashboard"],
         ["Workspace board", ".workspace-board"],
       ]) {
         await nav.getByRole("button", { name, exact: true }).click();

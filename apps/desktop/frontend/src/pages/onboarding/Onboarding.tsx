@@ -33,6 +33,15 @@ import { showAdmission } from "./admission";
 import { SetupTerminal, type SetupSession } from "./SetupTerminal";
 import { ThemeLookCardPreview } from "./ThemeLookPreview";
 import { OnboardingFooter } from "./OnboardingFooter";
+import {
+  isRuntimeRunning,
+  runtimeDownload,
+  runtimePhase,
+  useAgentRuntimeAction,
+  useAgentRuntimeStatus,
+  type RuntimeStatus,
+} from "../settings/ui/AgentRuntimeInstall";
+import { Progress } from "../../shared/ui/progress";
 import { SettingsSegmentedControl } from "../settings/ui/SettingsSegmentedControl";
 import { WelcomeHome } from "../welcome/ui/WelcomeHome";
 import { isAntigravity, type Provider } from "../../entities/provider/model/types";
@@ -170,12 +179,60 @@ function AgentSignIn({ agent, login }: { agent: Provider; login: (id: string) =>
   );
 }
 
+const installGuides = {
+  codex: "https://developers.openai.com/codex/cli/",
+  claude: "https://code.claude.com/docs/en/setup",
+  antigravity: "https://antigravity.google/docs/getting-started?tab=cli",
+};
+
+function AgentInstall({ name, kind, status, guide }: { name: string; kind: string; status?: RuntimeStatus; guide: string }) {
+  const action = useAgentRuntimeAction(kind);
+  const running = isRuntimeRunning(status);
+  const progress = status && runtimeDownload(status);
+  const retry = status?.phase === "failed" || status?.phase === "cancelled";
+  const error = status?.error || (action.error instanceof Error ? action.error.message : "");
+  return (
+    <div className="ob-install">
+      {running && status ? (
+        <>
+          <span role="status" className="text-xs text-muted-foreground tabular-nums">{runtimePhase(status)}</span>
+          {progress !== undefined && <Progress className="h-1 w-full" aria-label={name + msg(" download")} value={progress} />}
+          <Button
+            variant="outline"
+            aria-label={msg("Cancel") + " " + name}
+            disabled={action.isPending || status.phase === "cancelling"}
+            onClick={() => status.operation && action.mutate({ cancel: status.operation })}
+          >
+            {msg("Cancel")}
+          </Button>
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          {status && (
+            <Button
+              variant="outline"
+              aria-label={(retry ? msg("Try again") : msg("Install")) + " " + name}
+              disabled={action.isPending}
+              onClick={() => action.mutate("install")}
+            >
+              {retry ? msg("Try again") : msg("Install")}
+            </Button>
+          )}
+          <a className="text-xs underline" href={guide} target="_blank" rel="noreferrer">{msg("Install guide")}</a>
+        </div>
+      )}
+      {error && <p role="alert" className="text-xs break-words text-destructive">{error}</p>}
+    </div>
+  );
+}
+
 function Agents({ login }: { login: (id: string) => void }) {
   const providers = useProvidersQuery(true);
   const versions = useQuery({
     queryKey: ["settings-agent-versions"],
     queryFn: () => api<Record<string, string>>("settings/agents"),
   });
+  const runtimes = useAgentRuntimeStatus();
   const { refetch: refetchProviders } = providers;
   const { refetch: refetchVersions } = versions;
   useEffect(() => {
@@ -233,18 +290,12 @@ function Agents({ login }: { login: (id: string) => void }) {
               {installed ? (
                 <AgentSignIn agent={agent} login={login} />
               ) : (
-                <a
-                  className="text-xs underline"
-                  href={
-                    kind === "codex"
-                      ? "https://developers.openai.com/codex/cli/"
-                      : kind === "antigravity" ? "https://antigravity.google/docs/getting-started?tab=cli" : "https://code.claude.com/docs/en/setup"
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {msg("Install")}
-                </a>
+                <AgentInstall
+                  name={label}
+                  kind={kind === "antigravity" ? "agy" : kind}
+                  status={runtimes.data?.[kind === "antigravity" ? "agy" : kind]}
+                  guide={installGuides[kind]}
+                />
               )}
             </div>
           );

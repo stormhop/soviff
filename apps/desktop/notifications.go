@@ -13,7 +13,7 @@ import (
 )
 
 func notificationRoute(row store.Activity) string {
-	q := url.Values{"screen": {"activity"}}
+	q := url.Values{"screen": {"workspaces"}}
 	if row.WorkspaceID != "" {
 		q.Set("screen", "workspaces")
 		q.Set("ws", row.WorkspaceID)
@@ -41,13 +41,13 @@ func configureNotifications(srv *api.API, app *application.App, window *applicat
 		window.ExecJS("window.location.hash=" + string(encoded))
 	}
 	srv.OpenActivityTarget = func(row store.Activity) { openRoute(notificationRoute(row)) }
-	srv.PopDashboard = func() {
-		if w, ok := app.Window.GetByName("dashboard"); ok {
+	srv.PopTasks = func() {
+		if w, ok := app.Window.GetByName("tasks"); ok {
 			w.Show()
 			w.Focus()
 			return
 		}
-		app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "dashboard", Title: nativeText("Agent dashboard"), Width: 1150, Height: 760, URL: "/?popout=dashboard#screen=dashboard"})
+		app.Window.NewWithOptions(application.WebviewWindowOptions{Name: "tasks", Title: nativeText("Tasks"), Width: 1200, Height: 800, URL: "/?popout=tasks#screen=tasks"})
 	}
 	srv.DeliverActivity = func(row store.Activity, s api.AppSettings) error {
 		ok, err := service.RequestNotificationAuthorization()

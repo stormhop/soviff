@@ -50,7 +50,7 @@ async function smoke() {
     await page.waitForURL(/#screen=tasks$/);
     await heading("Tasks").waitFor();
 
-    const popout = await open("/?popout=dashboard#screen=dashboard");
+    const popout = await open("/?popout=tasks#screen=tasks");
     await popout.close();
     await page.close();
     page = await open();

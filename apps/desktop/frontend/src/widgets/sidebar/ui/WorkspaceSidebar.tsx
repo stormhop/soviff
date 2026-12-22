@@ -67,8 +67,8 @@ import { SidebarPermissions, useSidebarPermissions } from "./SidebarPermission";
 import { Tooltip, TooltipTrigger } from "../../../shared/ui/tooltip";
 import { WorkspacePreview } from "./WorkspacePreview";
 import { sidebarState, SidebarStatus, statusPriority } from "./SidebarStatus";
-import { SidebarNav } from "./SidebarNavigation";
-import { SidebarRail, readSidebarPanel, saveSidebarPanel, type SidebarPanel } from "./SidebarRail";
+import { selectSidebarPanel as setSidebarBody, useSidebarPanel } from "../../../entities/ui-layout/model/sidebar-panel";
+import { SidebarRail } from "./SidebarRail";
 import { SidebarChats } from "./SidebarChats";
 import { AddProjectMenu } from "./AddProjectMenu";
 import { WorkspaceFilters, slotsDefault } from "./WorkspaceFilters";
@@ -355,20 +355,10 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
   const anchor = useRef("");
   const [rename, setRename] = useState("");
   const [details, setDetails] = useState("");
-  const panels = useSettingsStore((s) => s.settings.sidebarLayout === "panels");
-  const [panel, setPanel] = useState(readSidebarPanel);
-  const [inboxOpen, setInboxOpen] = useState(false);
-  const sidebarBody: SidebarPanel = panels ? panel : inboxOpen ? "activity" : "workspaces";
+  const sidebarBody = useSidebarPanel((s) => s.panel);
   const projectsListed = sidebarOpen && sidebarBody === "workspaces";
   useLayoutEffect(() => useWorkspaceStore.setState({ projectsListed }), [projectsListed]);
-  function setSidebarBody(next: SidebarPanel) {
-    if (panels) {
-      setPanel(next);
-      saveSidebarPanel(next);
-    } else setInboxOpen(next === "activity");
-  }
   useEffect(() => {
-    if (route.screen === "activity") setInboxOpen(false);
     if (route.screen === "welcome") {
       setSelection([]);
       anchor.current = "";
@@ -1190,16 +1180,12 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
           threads={threads}
           now={now}
           workerIds={workerIds}
+          permissions={permissions}
           current={current ? linkedThreadId || currentThread : ""}
         />
       ) : activityOpen ? (
         <>
           <header className="ws-heading">
-            {!panels && <Hint label={msg("Back to projects")}>
-              <button aria-label={msg("Back to projects")} onClick={() => setSidebarBody("workspaces")}>
-                <X size={14} />
-              </button>
-            </Hint>}
             <span className="ws-heading-title">{msg("Activity inbox")}</span>
             <Hint label={msg("Mark all read")}>
               <button
@@ -1228,7 +1214,6 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
               projects={projects}
               filtered={activeFilters > 0}
               foldAll={foldAll}
-              showActivity={route.screen === "activity" ? undefined : () => setSidebarBody("activity")}
               search={openSearch}
             />
             <Hint label={foldLabel}>
@@ -1324,29 +1309,23 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
       <div className="workspace-titlebar" data-floating={!sidebarOpen}>
         <ShellTitlebar />
       </div>
-      {panels ? (
-        <SidebarRail
+      <SidebarRail
           unread={unread}
           waiting={waiting}
           workspaceId={sessionWorkspaceId || undefined}
           panel={sidebarBody}
           open={sidebarOpen}
           select={(panel) => {
+            if (panel === "workspaces" && projectsListed) {
+              showProjects();
+              return;
+            }
             setSidebarBody(panel);
             if (!sidebarOpen) useWorkspaceStore.getState().setSidebarOpen(true);
           }}
         >
           {catalogPanel}
-        </SidebarRail>
-      ) : sidebarOpen && (
-        <SidebarNav
-          unread={unread}
-          waiting={waiting}
-          workspaceId={sessionWorkspaceId || undefined}
-        >
-          {catalogPanel}
-        </SidebarNav>
-      )}
+      </SidebarRail>
       {catalog[details] && (
         <EditWorkspaceDetails key={details} workspace={catalog[details]} close={() => setDetails("")} />
       )}

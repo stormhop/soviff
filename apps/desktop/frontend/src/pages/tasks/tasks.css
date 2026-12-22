@@ -100,7 +100,7 @@
 }
 .hosted-toolbar [aria-pressed="true"] {
   background: var(--workspace-active);
-  color: var(--workspace-accent);
+  color: var(--workspace-ink);
 }
 :is(.task-dialog, .jira-form, .jira-field) [data-slot="select-trigger"] {
   min-width: 0;
@@ -329,3 +329,6 @@
   background: color-mix(in srgb, var(--agent-working) 11%, transparent);
   color: var(--agent-working);
 }
+.tasks-window { display: flex; height: 100vh; }
+.tasks-window [data-rail-page-header] { --wails-draggable: drag; }
+.tasks-window [data-rail-page-header] :is(button, input, label) { --wails-draggable: no-drag; }

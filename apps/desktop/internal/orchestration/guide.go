@@ -50,15 +50,28 @@ func Guide(f Flags) (string, error) {
 	}
 	return string(b), nil
 }
+func JiraGuide() (string, error) {
+	b, err := guides.ReadFile("guide/jira.md")
+	return string(b), err
+}
+
 func Coverage(roots map[string]string, install bool) (map[string]string, error) {
+	return skillCoverage(roots, "soviff-orchestration", "guide/stub.md", install)
+}
+
+func JiraCoverage(roots map[string]string, install bool) (map[string]string, error) {
+	return skillCoverage(roots, "soviff-jira", "guide/jira.md", install)
+}
+
+func skillCoverage(roots map[string]string, name, source string, install bool) (map[string]string, error) {
 	result := map[string]string{}
-	stub, err := guides.ReadFile("guide/stub.md")
+	stub, err := guides.ReadFile(source)
 	if err != nil {
 		return nil, err
 	}
 	paths := make(map[string]string, len(roots))
 	for _, agent := range []string{"claude", "codex"} {
-		path := filepath.Join(roots[agent], "skills", "soviff-orchestration", "SKILL.md")
+		path := filepath.Join(roots[agent], "skills", name, "SKILL.md")
 		data, err := os.ReadFile(path)
 		switch {
 		case err == nil && string(data) == string(stub):

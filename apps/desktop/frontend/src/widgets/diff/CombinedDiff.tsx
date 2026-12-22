@@ -107,7 +107,7 @@ export default function CombinedDiff({
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
-  const split = compact && compactSplit !== undefined ? compactSplit : settings.reviewLayout === "split";
+  const split = compact && compactSplit !== undefined ? compactSplit : settings.gitFileDiffLayout === "split";
   const files = useQuery(diffFilesQuery(ws, entity));
   const mutable = ["diff:working", "diff:staged", "diff:unstaged"].includes(entity);
   const git = useGitStateQuery(repo, mutable);
@@ -313,7 +313,7 @@ export default function CombinedDiff({
             aria-label={msg("Diff layout")}
             onClick={() => {
               if (compact) setCompactSplit(!split);
-              else void useSettingsStore.getState().updateSettings({ reviewLayout: split ? "unified" : "split" });
+              else void useSettingsStore.getState().updateSettings({ gitFileDiffLayout: split ? "unified" : "split" });
             }}
           >
             {split ? msg("Inline") : msg("Side by Side")}

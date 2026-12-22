@@ -1,3 +1,4 @@
+import { offerDiscardUndo } from "../../features/git-index/model/discard-undo";
 import { currentLanguage } from "../../shared/i18n/language";
 import { msg as translate, t } from "../../shared/i18n/use-translate";
 import { RefreshButton, RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
@@ -899,14 +900,15 @@ export function SourceControl({
     if (action === "Discard")
       await run(action, async () => {
         if (confirm.discards) {
-          await post("discard-selection", {
+          const token = await post<string>("discard-selection", {
             ...confirm.snapshot,
             paths: confirm.discards,
             hash,
             action: "discard",
           });
+          offerDiscardUndo(repo, ws, token, confirm.discards.length);
         } else {
-          await post("discard-file", { ...confirm.snapshot, path, hash });
+          offerDiscardUndo(repo, ws, await post<string>("discard-file", { ...confirm.snapshot, path, hash }));
         }
       });
     if (action === "Keep deletion")
@@ -1621,7 +1623,6 @@ export function SourceControl({
                 ))}
               </ul>
             )}
-            {confirm.action === "Discard" && <span className="rs-dim">{translate("This cannot be undone.")}</span>}
             <div className="rs-line">
               <button className="rs-btn danger" disabled={!!busy} onClick={() => void confirmed()}>
                 {confirm.action === "Rebase"

@@ -5,10 +5,9 @@ import { useProjectsStore } from "../../../entities/project/model/projects-store
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { api } from "../../../shared/api/client";
 import { runCommand } from "../../../shared/commands";
+import { repositoryUrl } from "../../../shared/lib/problem-report";
 import { Button } from "../../../shared/ui/button";
 import { showAdmission } from "../../onboarding/admission";
-
-const repositoryUrl = "https://github.com/stormhop/soviff";
 
 export function WelcomeHome() {
   const hasProjects = useProjectsStore((s) => s.ids.length > 0);

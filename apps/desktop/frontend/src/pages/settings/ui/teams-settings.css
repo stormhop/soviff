@@ -14,7 +14,7 @@
   font-size: var(--text-xs);
 }
 .team-settings-tabs button[aria-selected="true"] {
-  color: var(--workspace-accent);
+  color: var(--workspace-ink);
   background: var(--workspace-active);
 }
 .teams-settings {

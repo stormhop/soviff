@@ -1,3 +1,4 @@
+import { offerDiscardUndo } from "../../features/git-index/model/discard-undo";
 import { useLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
 import { diffFilesQuery, fileSectionQuery } from "./file-section-query";
@@ -86,9 +87,10 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
       if (action === "discard") {
         const expected = { repo, path, expectedIndex: state.indexTree, expectedHead: state.head, expectedBranch: state.branch };
         const preview = await api<Diff>("git/preview", { ...expected, mode: "unstaged" });
-        if (!(await confirmAction({ title: msg("Discard changes to ") + path + "?", description: msg("This cannot be undone."), confirmLabel: msg("Discard"), destructive: true })))
+        if (!(await confirmAction({ title: msg("Discard changes to ") + path + "?", confirmLabel: msg("Discard"), destructive: true })))
           return;
-        await api("git/discard-file", { ...expected, workspaceId: ws, hash: preview.hash });
+        const token = await api<string>("git/discard-file", { ...expected, workspaceId: ws, hash: preview.hash });
+        offerDiscardUndo(repo, ws, token);
       } else if (action === "hunk")
         await stageOrUnstageHunk({ repo, path, hunkIndex: index!, hash, mode: staged ? "staged" : "unstaged", gitState: state });
       else await stageOrUnstageFile({ repo, path, unstage: staged, gitState: state });

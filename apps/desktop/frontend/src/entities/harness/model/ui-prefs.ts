@@ -13,7 +13,6 @@ export type UIPreferences = {
   wrapLines: boolean;
   codeFontSize: number;
   pushAfter: boolean;
-  collapseViewed: boolean;
   notifyApproval: boolean;
   notifyDone: boolean;
   defaultEditor: EditorTarget;

@@ -21,6 +21,7 @@ import (
 )
 
 type API struct {
+	clientErrors         clientErrors
 	navigationMu         sync.Mutex
 	lastNavigation       int64
 	gitlabClient         gitlab.Client
@@ -28,7 +29,7 @@ type API struct {
 	focusedWorkspace     atomic.Value
 	DeliverActivity      func(store.Activity, AppSettings) error
 	Badge                func(int)
-	PopDashboard         func()
+	PopTasks             func()
 	OpenActivityTarget   func(store.Activity)
 	terminals            pty.Client
 	termWS               terminalWSState
@@ -148,6 +149,7 @@ type Request struct {
 	Isolated              bool                   `json:"isolated"`
 	Action                string                 `json:"action"`
 	TargetBranch          string                 `json:"targetBranch"`
+	TargetHead            string                 `json:"targetHead"`
 	LossToken             string                 `json:"lossToken"`
 	ConfirmWorktreeDelete bool                   `json:"confirmWorktreeDelete"`
 	Prompt                string                 `json:"prompt"`
@@ -298,6 +300,9 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Packaged:    runningAsPackagedApp(),
 			CustomFrame: a.WindowAction != nil,
 		}
+	case "app/log-error":
+		a.clientErrors.record(req.Text)
+		result = true
 	case "app/update/check":
 		result = a.checkAppUpdate(r.Context())
 	case "app/update/apply":
@@ -328,7 +333,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				err = errors.New("macOS Dictation is unavailable or the focused field cannot receive dictation")
 			}
 		}
-	case "orchestration/team-clarify", "orchestration/team-replace", "orchestration/team-stats", "orchestration/team-action", "orchestration/team-stop", "orchestration/workers", "orchestration/queue", "orchestration/worker-index", "orchestration/coverage", "orchestration/install", "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open", "orchestration/worker-clear-failed", "orchestration/worker-approve":
+	case "orchestration/team-clarify", "orchestration/team-replace", "orchestration/team-stats", "orchestration/team-action", "orchestration/team-stop", "orchestration/workers", "orchestration/queue", "orchestration/worker-index", "jira-skill/coverage", "jira-skill/install", "orchestration/coverage", "orchestration/install", "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open", "orchestration/worker-clear-failed", "orchestration/worker-approve":
 		result, err = a.Harness.orchestrationUI(route, req)
 	case "integrations/accounts":
 		result, err = a.hostedAccountsRoute(r.Context(), req)
@@ -351,7 +356,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result = err == nil
 	case "dashboard/list":
 		result, err = a.Harness.DB().DashboardAgents()
-	case "dashboard/open":
+	case "window/open-target":
 		if a.OpenActivityTarget != nil {
 			a.OpenActivityTarget(store.Activity{WorkspaceID: req.WorkspaceID, TabID: req.ID})
 			result = true
@@ -360,9 +365,9 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case "notifications/system-sounds":
 		result = systemSounds()
-	case "dashboard/popout":
-		if a.PopDashboard != nil {
-			a.PopDashboard()
+	case "window/tasks":
+		if a.PopTasks != nil {
+			a.PopTasks()
 			result = true
 		} else {
 			result = false
@@ -464,6 +469,16 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result = true
 	case "workspace/setup/log", "workspace/create", "workspace/create/preview", "workspace/create/cancel", "workspace/setup/retry", "project/hooks/trust", "project/hooks/get", "project/branches":
 		result, err = a.Harness.creationRoute(route, req)
+	case "workspace/merge/preview", "workspace/merge":
+		if a.Harness == nil || a.Harness.db == nil {
+			err = errors.New("Workspace store unavailable")
+			break
+		}
+		if route == "workspace/merge/preview" {
+			result, err = a.Harness.PreviewWorkspaceMerge(req.ID, req.TargetBranch)
+		} else {
+			result, err = a.MergeWorkspace(req.ID, req.TargetBranch, req.Head, req.TargetHead)
+		}
 	case "workspace/branches/remove-preserved", "workspace/archive", "workspace/delete", "workspace/delete/preview", "workspace/cleanup/list", "workspace/cleanup/preview", "workspace/opened", "workspace/size", "workspace/restore", "workspace/editor-state":
 		if a.Harness == nil || a.Harness.db == nil {
 			err = errors.New("Workspace store unavailable")
@@ -541,7 +556,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "settings/developer-permissions/request":
 		result, err = requestDeveloperPermission(r.Context(), req.ID)
 	case "settings/diagnostics":
-		result = settingsDiagnostics()
+		result = a.diagnostics(r.Context())
 	case "settings/github":
 		result = githubStatus(r.Context())
 	case "settings/agents":

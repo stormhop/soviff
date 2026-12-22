@@ -118,7 +118,7 @@ async function smoke(engine) {
         .getByRole("navigation", { name: "App navigation" })
         .getByRole("button", { name, exact: true })
         .click();
-    await navigate("Activity");
+    await navigate("Tasks");
     await history.waitFor({ state: "detached" });
     await navigate("Agents");
     await details.getByText("Result 359", { exact: true }).waitFor();

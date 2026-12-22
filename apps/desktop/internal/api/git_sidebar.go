@@ -408,9 +408,12 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 			return nil, e
 		}
 		if untracked == r.Path+"\x00" {
-			return true, discardUntracked(ctx, root, r.Path)
+			return undoableDiscard(repo, []string{r.Path}, func() error { return discardUntracked(ctx, root, r.Path) })
 		}
-		return run("restore", "--worktree", "--", r.Path)
+		return undoableDiscard(repo, []string{r.Path}, func() error {
+			_, err := run("restore", "--worktree", "--", r.Path)
+			return err
+		})
 	case "git/operation/abort", "git/operation/continue":
 		op, e := operationName(repo)
 		if e != nil || op == "" || op != r.Action {

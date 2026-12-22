@@ -902,7 +902,13 @@ func (s *claudeSession) Compact() error {
 func claudeToolRules(cfg SessionConfig) ([]string, []string) {
 	allowed := append([]string(nil), cfg.Permissions.AllowedTools...)
 	disallowed := append([]string(nil), cfg.Permissions.DisallowedTools...)
+	for _, rule := range cfg.Permissions.UserRules(cfg.ProviderID, cfg.ProjectRoot, cfg.Workspace) {
+		disallowed = append(disallowed, claudeDenyRules(rule)...)
+	}
 	for _, rule := range cfg.Permissions.Rules {
+		if rule.Source == model.UserRule {
+			continue
+		}
 		if rule.Provider != "" && rule.Provider != cfg.ProviderID {
 			continue
 		}
@@ -924,6 +930,20 @@ func claudeToolRules(cfg SessionConfig) ([]string, []string) {
 		}
 	}
 	return uniqueToolRules(allowed), uniqueToolRules(disallowed)
+}
+
+func claudeDenyRules(rule model.PermissionRule) []string {
+	pattern := strings.TrimSpace(rule.Pattern)
+	if rule.Tool == "Bash" {
+		return []string{"Bash(" + pattern + ")", "Bash(" + pattern + " *)"}
+	}
+	pattern = strings.TrimSuffix(strings.TrimPrefix(pattern, "./"), "/")
+	if strings.HasPrefix(pattern, "/") {
+		pattern = "/" + pattern
+	} else if !strings.Contains(pattern, "/") {
+		pattern = "**/" + pattern
+	}
+	return []string{"Edit(" + pattern + ")", "Edit(" + strings.TrimSuffix(pattern, "/**") + "/**)"}
 }
 
 func uniqueToolRules(values []string) []string {

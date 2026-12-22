@@ -44,8 +44,8 @@ async function smoke() {
       await toggle.click({ trial: true });
     };
     for (const [screen, selector] of [
-      ["tasks", ".tasks-page"], ["activity", ".activity-page"], ["agents", ".agents-page"],
-      ["dashboard", ".agent-dashboard"], ["workspace-board", ".workspace-board"],
+      ["tasks", ".tasks-page"], ["agents", ".agents-page"],
+      ["workspace-board", ".workspace-board"],
     ]) {
       await page.goto(preview.url + "/#screen=" + screen);
       await check(selector, false);
@@ -67,7 +67,7 @@ async function smoke() {
     const tabs = page.locator(".workspace-tab-bar").first();
     await tabs.waitFor();
     assert.equal((await tabs.boundingBox()).y, 0);
-    await page.locator(".ws-tools .lucide-layout-dashboard").click();
+    await page.locator(".ws-rail .lucide-layout-dashboard").click();
     await check(".workspace-board", false, 44);
     assert.equal((await tabs.boundingBox()).y, 0);
     const toolbar = await page.locator(".workspace-board [data-rail-page-toolbar]").boundingBox();
@@ -77,7 +77,7 @@ async function smoke() {
     await page.locator(".workspace-board").waitFor({ state: "hidden" });
     assert.equal(await page.locator(".workspace-path").count(), 0);
     await shot("chat");
-    await page.locator(".ws-tools .lucide-layout-dashboard").click();
+    await page.locator(".ws-rail .lucide-layout-dashboard").click();
     await check(".workspace-board", false, 44);
     await toggle.click();
     await page.locator(".workspace-board").waitFor({ state: "hidden" });

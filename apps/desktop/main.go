@@ -63,6 +63,11 @@ func main() {
 	if instance != nil {
 		defer instance.Close()
 	}
+	if logFile, err := api.StartLog(store.Dir); err != nil {
+		log.Print(err)
+	} else {
+		defer logFile.Close()
+	}
 	harness := api.NewHarness(store)
 	defer harness.Close()
 	if e = harness.StartRuntime(); e != nil {

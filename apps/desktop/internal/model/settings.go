@@ -6,10 +6,6 @@ import (
 	"slices"
 )
 
-type CheckpointSettings struct {
-	Enabled bool `json:"enabled"`
-}
-
 type ReviewPreferences struct {
 	Sources    map[string]bool `json:"sources"`
 	Draft      bool            `json:"draft"`
@@ -127,21 +123,15 @@ type GlobalSettings struct {
 	BranchPrefix          string `json:"branchPrefix,omitempty"`
 	KeepLocalMainUpToDate *bool  `json:"keepLocalMainUpToDate,omitempty"`
 
-	Checkpoints                         CheckpointSettings `json:"checkpoints"`
+	TurnUndo                            bool               `json:"turnUndo"`
 	AutomaticAgent                      bool               `json:"automaticAgent"`
 	Provider                            string             `json:"provider"`
-	Mode                                string             `json:"mode"`
-	Effort                              string             `json:"effort"`
-	Worktree                            bool               `json:"worktree"`
 	Retry                               bool               `json:"retry"`
-	TestCommand                         string             `json:"testCommand,omitempty"`
-	TestCommands                        map[string]string  `json:"testCommands,omitempty"`
 	UILanguage                          string             `json:"uiLanguage"`
 	ThemeMode                           string             `json:"themeMode"`
 	LightTheme                          string             `json:"lightTheme"`
 	DarkTheme                           string             `json:"darkTheme"`
 	FrameMode                           string             `json:"frameMode"`
-	ReviewLayout                        string             `json:"reviewLayout"`
 	GitFileDiffLayout                   string             `json:"gitFileDiffLayout"`
 	EditorPreviewTabsEnabled            bool               `json:"editorPreviewTabsEnabled"`
 	CtrlTabOrderMode                    string             `json:"ctrlTabOrderMode"`
@@ -153,7 +143,6 @@ type GlobalSettings struct {
 	EditorMinimap                       bool               `json:"editorMinimap"`
 	EditorFinalNewline                  bool               `json:"editorFinalNewline"`
 	EditorFont                          string             `json:"editorFont"`
-	EditorTypographyVersion             int                `json:"editorTypographyVersion"`
 	EditorSpellcheck                    bool               `json:"editorSpellcheck"`
 	MarkdownView                        string             `json:"markdownView"`
 	CollapseUnchanged                   bool               `json:"collapseUnchanged"`
@@ -164,16 +153,12 @@ type GlobalSettings struct {
 	SourceControlGroupOrder             string             `json:"sourceControlGroupOrder"`
 	SourceControlCompareAgainstUpstream bool               `json:"sourceControlCompareAgainstUpstream"`
 	PushAfter                           bool               `json:"pushAfter"`
-	CollapseViewed                      bool               `json:"collapseViewed"`
 	NotificationsEnabled                bool               `json:"notificationsEnabled"`
 	SuppressWhileFocused                bool               `json:"suppressWhileFocused"`
 	NotifyBell                          bool               `json:"notifyBell"`
 	NotifyChecks                        bool               `json:"notifyChecks"`
 	TerminalMiddleClickBehavior         string             `json:"terminalMiddleClickBehavior"`
 	ChatLinkClickBehavior               string             `json:"chatLinkClickBehavior"`
-	AgentDashboard                      bool               `json:"agentDashboard"`
-	SidebarLayout                       string             `json:"sidebarLayout"`
-	DashboardShowIdle                   bool               `json:"dashboardShowIdle"`
 	NotificationSound                   string             `json:"notificationSound"`
 	NotificationVolume                  int                `json:"notificationVolume"`
 	WorkspaceBoardStatuses              []BoardStatus      `json:"workspaceBoardStatuses,omitempty"`
@@ -183,6 +168,7 @@ type GlobalSettings struct {
 	DefaultEditor                       string             `json:"defaultEditor"`
 	Permissions                         PermissionSettings `json:"permissions"`
 	MCPServers                          []MCPServer        `json:"mcpServers"`
+	AgentJiraWrites                     bool               `json:"agentJiraWrites"`
 }
 
 type PermissionSettings struct {
@@ -234,7 +220,7 @@ func (p PermissionSettings) Match(provider, tool, target, project string) (strin
 		return "deny", PermissionRule{Tool: tool, Action: "deny", Scope: "all", Source: "disallowedTools"}, true
 	}
 	for _, rule := range p.Rules {
-		if rule.Tool != tool || (rule.Provider != "" && rule.Provider != provider) || (rule.Scope == "project" && filepath.Clean(rule.Project) != filepath.Clean(project)) {
+		if rule.Source == UserRule || rule.Tool != tool || (rule.Provider != "" && rule.Provider != provider) || (rule.Scope == "project" && filepath.Clean(rule.Project) != filepath.Clean(project)) {
 			continue
 		}
 		if rule.Pattern != "" {
@@ -282,6 +268,7 @@ func DefaultGlobalSettings() GlobalSettings {
 	}
 	return GlobalSettings{
 		Teams: []Team{}, MaximumParallelWorkers: 4, NestedWorkerMaxDepth: 4, OrchestrationAutoCloseWorkers: true, WorkersInheritPermissions: true, ChatQueueFollowups: true, ChatAutoContinue: true, GeneratedChatTitles: true,
+		TurnUndo:                 true,
 		AgentPermissionDefault:   "full-access",
 		AgentPermissionOverrides: map[string]string{},
 		AgentDefaultArgs:         map[string]string{},
@@ -317,36 +304,28 @@ func DefaultGlobalSettings() GlobalSettings {
 		CleanupInactiveDays:     30,
 
 		Provider:                 "",
-		Mode:                     "auto",
-		Effort:                   "medium",
-		Worktree:                 false,
 		Retry:                    true,
-		TestCommand:              "",
 		UILanguage:               "system",
 		ThemeMode:                "system",
 		LightTheme:               "light",
 		DarkTheme:                "dark",
-		SidebarLayout:            "list",
 		FrameMode:                "csd",
 		ChatWidth:                "comfortable",
 		EditorPreviewTabsEnabled: true,
 		CtrlTabOrderMode:         "mru",
 		ConfirmClosePinnedTab:    true,
-		ReviewLayout:             "unified",
 		GitFileDiffLayout:        "unified",
 		WrapLines:                false, EditorAutoSaveDelayMs: 1000, EditorWordWrap: true, MarkdownView: "Rich", CollapseUnchanged: false,
-		EditorFont:            "Menlo",
-		CodeFontSize:          14,
-		PushAfter:             false,
-		CollapseViewed:        true,
-		NotificationsEnabled:  true,
-		SuppressWhileFocused:  true,
-		NotifyBell:            true,
-		NotifyChecks:          true,
-		HostedReview:          ReviewPreferences{Sources: map[string]bool{}, Template: true, JiraCasing: "uppercase"},
-		ChatLinkClickBehavior: "actions", TerminalMiddleClickBehavior: "open",
-		AgentDashboard:     true,
-		DashboardShowIdle:  false,
+		EditorFont:              "Menlo",
+		CodeFontSize:            14,
+		PushAfter:               false,
+		NotificationsEnabled:    true,
+		SuppressWhileFocused:    true,
+		NotifyBell:              true,
+		NotifyChecks:            true,
+		SourceControlGroupOrder: "changes-first",
+		HostedReview:            ReviewPreferences{Sources: map[string]bool{}, Template: true, JiraCasing: "uppercase"},
+		ChatLinkClickBehavior:   "actions", TerminalMiddleClickBehavior: "open",
 		NotificationSound:  "System Default",
 		NotificationVolume: 80,
 		NotifyApproval:     true,

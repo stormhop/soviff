@@ -84,9 +84,6 @@ export interface LineEdit {
 }
 
 
-export interface CheckpointSettings {
-  enabled: boolean;
-}
 export interface ReviewPreferences {
   sources: { [key: string]: boolean};
   draft: boolean;
@@ -197,21 +194,15 @@ export interface GlobalSettings {
   defaultWorktreeName?: string;
   branchPrefix?: string;
   keepLocalMainUpToDate?: boolean;
-  checkpoints: CheckpointSettings;
+  turnUndo: boolean;
   automaticAgent: boolean;
   provider: string;
-  mode: string;
-  effort: string;
-  worktree: boolean;
   retry: boolean;
-  testCommand?: string;
-  testCommands?: { [key: string]: string};
   uiLanguage: string;
   themeMode: string;
   lightTheme: string;
   darkTheme: string;
   frameMode: string;
-  reviewLayout: string;
   gitFileDiffLayout: string;
   editorPreviewTabsEnabled: boolean;
   ctrlTabOrderMode: string;
@@ -223,7 +214,6 @@ export interface GlobalSettings {
   editorMinimap: boolean;
   editorFinalNewline: boolean;
   editorFont: string;
-  editorTypographyVersion: number;
   editorSpellcheck: boolean;
   markdownView: string;
   collapseUnchanged: boolean;
@@ -234,16 +224,12 @@ export interface GlobalSettings {
   sourceControlGroupOrder: string;
   sourceControlCompareAgainstUpstream: boolean;
   pushAfter: boolean;
-  collapseViewed: boolean;
   notificationsEnabled: boolean;
   suppressWhileFocused: boolean;
   notifyBell: boolean;
   notifyChecks: boolean;
   terminalMiddleClickBehavior: string;
   chatLinkClickBehavior: string;
-  agentDashboard: boolean;
-  sidebarLayout: string;
-  dashboardShowIdle: boolean;
   notificationSound: string;
   notificationVolume: number;
   workspaceBoardStatuses?: BoardStatus[];
@@ -253,6 +239,7 @@ export interface GlobalSettings {
   defaultEditor: string;
   permissions: PermissionSettings;
   mcpServers: MCPServer[];
+  agentJiraWrites: boolean;
 }
 export interface PermissionSettings {
   allowedTools: string[];

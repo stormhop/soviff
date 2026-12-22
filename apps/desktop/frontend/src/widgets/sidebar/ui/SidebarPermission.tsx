@@ -5,7 +5,7 @@ import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import type { ThreadSnapshot } from "../../../entities/session/model/types";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useLayout } from "../../../entities/workspace-layout/model/tabs-store";
-import { ApprovalButtons } from "../../../pages/activity/ActivityPage";
+import { ApprovalButtons } from "./ApprovalButtons";
 import { useActivity, type Activity } from "../../../shared/api/activity";
 import { api } from "../../../shared/api/client";
 import { useTeamApprovalVisibilityStore } from "../../../shared/api/orchestration";

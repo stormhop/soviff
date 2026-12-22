@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { TooltipProvider } from "../../../shared/ui/tooltip";
 import { SidebarRail } from "./SidebarRail";
@@ -19,7 +18,6 @@ function rail(open: boolean, select = vi.fn()) {
 describe("Sidebar panels", () => {
   beforeEach(() => {
     useRouterStore.setState({ route: { screen: "workspaces", workspaceId: "w-1" } });
-    useSettingsStore.setState((state) => ({ settings: { ...state.settings, agentDashboard: true } }));
   });
   afterEach(cleanup);
 
@@ -27,7 +25,7 @@ describe("Sidebar panels", () => {
     const select = vi.fn();
     render(rail(true, select));
     expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
-      "Search", "Projects", "Chats", "Activity", "Tasks", "Agents", "Workspace board", "Agent dashboard", "Settings",
+      "Search", "Projects", "Chats", "Activity", "Tasks", "Agents", "Workspace board", "Settings",
     ]);
     expect(screen.getByRole("button", { name: "Chats" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Projects" }));

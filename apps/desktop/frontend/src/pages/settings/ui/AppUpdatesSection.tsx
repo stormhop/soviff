@@ -54,7 +54,7 @@ export function AppUpdatesSection() {
   return (
     <SettingsGroup title={msg("Updates")}>
       <SettingRow
-        name={msg("App updates")}
+        name="App updates"
         detail={statusDetail}
       >
         {state === "ready" ? (
@@ -91,7 +91,7 @@ export function AppUpdatesSection() {
         )}
       </SettingRow>
       <SettingRow
-        name={msg("Update mode")}
+        name="Update mode"
         detail={msg("Choose how Soviff handles new releases.")}
         value={mode}
         segmented

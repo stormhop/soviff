@@ -62,6 +62,11 @@ func main() {
 		log.Fatal(e)
 	}
 
+	if logFile, err := api.StartLog(store.Dir); err != nil {
+		log.Print(err)
+	} else {
+		defer logFile.Close()
+	}
 	mux := http.NewServeMux()
 	harness := api.NewHarness(store)
 	defer harness.Close()

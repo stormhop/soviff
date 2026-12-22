@@ -35,7 +35,6 @@ export function WorkspaceFilters({
   projects,
   filtered,
   foldAll,
-  showActivity,
   search,
 }: {
   compact: boolean;
@@ -46,7 +45,6 @@ export function WorkspaceFilters({
   projects: Project[];
   filtered: boolean;
   foldAll: (collapse: boolean) => void;
-  showActivity?: () => void;
   search: (open: boolean) => void;
 }) {
   const openingSearch = useRef(false);
@@ -188,9 +186,6 @@ export function WorkspaceFilters({
         <DropdownMenuSeparator />
         <Item onSelect={() => foldAll(true)}>{msg("Collapse all")}</Item>
         <Item onSelect={() => foldAll(false)}>{msg("Expand all")}</Item>
-        {showActivity && (
-          <Item onSelect={showActivity}><PanelLeft size={14} />{msg("Show activity in sidebar")}</Item>
-        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -147,16 +147,16 @@ function Counts() {
     </>
   );
   const badgeClass = "inline-flex h-5 items-center gap-3 rounded px-1 text-2xs tabular-nums text-muted-foreground";
-  const command = commandRegistry.get("toggle-agent-dashboard");
+  const command = commandRegistry.get("show-chats");
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         {command?.enabled?.(readCommandContext()) ? (
           <button
             type="button"
-            aria-label={msg("Agent Dashboard, {{v0}}", { v0: label })}
+            aria-label={msg("Chats, {{v0}}", { v0: label })}
             className={`${badgeClass} cursor-pointer transition-colors hover:bg-foreground/10 hover:text-foreground`}
-            onClick={() => runCommand("toggle-agent-dashboard")}
+            onClick={() => runCommand("show-chats")}
           >
             {badge}
           </button>

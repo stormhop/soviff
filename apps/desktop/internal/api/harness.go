@@ -13,6 +13,7 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/power"
 	"github.com/stormhop/soviff/apps/desktop/internal/pty"
 	"github.com/stormhop/soviff/apps/desktop/internal/usage"
+	"log"
 	"maps"
 	"net/http"
 	"os"
@@ -1319,7 +1320,8 @@ func (h *Harness) UndoTurn(threadID, turnID, latestTurnID string) (int, error) {
 		return 0, fmt.Errorf("Provider configuration is unavailable: %w", provider.ErrUnsupported)
 	}
 	adapter := h.adapters[providerEntry.Kind]
-	if adapter == nil || !adapter.Capabilities(snap.Thread.Model).Rollback {
+	claude := providerEntry.Kind == "claude"
+	if adapter == nil || (!claude && !adapter.Capabilities(snap.Thread.Model).Rollback) {
 		h.mu.Unlock()
 		return 0, provider.ErrUnsupported
 	}
@@ -1347,18 +1349,31 @@ func (h *Harness) UndoTurn(threadID, turnID, latestTurnID string) (int, error) {
 		delete(h.activeWorkspaces, threadID)
 		h.mu.Unlock()
 	}()
-	session, err := h.pool.Acquire(ctx, threadID, adapter, cfg, h.sinkFor(threadID))
-	if err != nil {
-		return 0, err
-	}
-	rollbackSession, ok := session.(provider.RollbackSession)
-	if !ok {
-		h.pool.Release(threadID, false)
-		return 0, provider.ErrUnsupported
-	}
-	defer h.pool.Release(threadID, false)
 	if len(paths) == 0 {
 		return 0, errors.New("There are no file changes to undo")
+	}
+	var remote *string
+	rollback := func() error {
+		h.pool.Evict(threadID)
+		return nil
+	}
+	if claude {
+		cursor, cursorErr := h.claudeRewindCursor(cfg, turnID)
+		if cursorErr != nil {
+			return 0, cursorErr
+		}
+		remote = &cursor
+	} else {
+		session, acquireErr := h.pool.Acquire(ctx, threadID, adapter, cfg, h.sinkFor(threadID))
+		if acquireErr != nil {
+			return 0, acquireErr
+		}
+		defer h.pool.Release(threadID, false)
+		rollbackSession, ok := session.(provider.RollbackSession)
+		if !ok {
+			return 0, provider.ErrUnsupported
+		}
+		rollback = func() error { return rollbackSession.Rollback(ctx, turnID) }
 	}
 	safety, err := captureCheckpoint(workspace)
 	if err != nil {
@@ -1386,7 +1401,7 @@ func (h *Harness) UndoTurn(threadID, turnID, latestTurnID string) (int, error) {
 		}
 	}
 	if !alreadyRewound {
-		if err = rollbackSession.Rollback(ctx, turnID); err != nil {
+		if err = rollback(); err != nil {
 			return 0, fmt.Errorf("Conversation rollback failed: %w", err)
 		}
 	}
@@ -1399,7 +1414,7 @@ func (h *Harness) UndoTurn(threadID, turnID, latestTurnID string) (int, error) {
 		return 0, failure
 	}
 	if err = h.restoreTurnFiles(workspace, target, paths); err == nil {
-		_, err = h.db.MarkTurnsReverted(threadID, turnID)
+		_, err = h.db.RewindChat(threadID, turnID, remote)
 	}
 	if err != nil {
 		recovery := restoreTurnState(workspace, safety.Commit, safety.IndexTree, paths)
@@ -1467,7 +1482,15 @@ func (s *threadSink) ApprovalRequested(a model.Approval) {
 		if snap, err := s.h.db.GetThreadState(s.threadID); err == nil && a.Kind != "question" && a.Kind != "plan" && !a.PersonOnly {
 			settings := s.h.currentAppSettings()
 			workspace := threadWorkspace(snap.Thread)
-			action, rule, matched := settings.Permissions.Match(snap.Thread.Provider, a.Tool, target, workspace)
+			userRules := settings.Permissions.UserRules(snap.Thread.Provider, snap.Thread.Repo, workspace)
+			rule, blocked := model.BlockedBy(userRules, workspace, a.Command, changedApprovalPaths(a))
+			if !blocked && len(userRules) > 0 && s.allowGuarded(snap.Thread.Settings.Mode, a) {
+				return
+			}
+			action, matched := "deny", blocked
+			if !blocked {
+				action, rule, matched = settings.Permissions.Match(snap.Thread.Provider, a.Tool, target, workspace)
+			}
 			if !matched && workspace != snap.Thread.Repo {
 				action, rule, matched = settings.Permissions.Match(snap.Thread.Provider, a.Tool, target, snap.Thread.Repo)
 			}
@@ -1495,6 +1518,23 @@ func (s *threadSink) ApprovalRequested(a model.Approval) {
 			}
 		}
 	}
+}
+
+func changedApprovalPaths(a model.Approval) []string {
+	if slices.Contains([]string{"Read", "Glob", "Grep", "LS", "Search"}, a.Tool) {
+		return nil
+	}
+	return a.Paths
+}
+
+func (s *threadSink) allowGuarded(mode string, a model.Approval) bool {
+	full := mode == "full-access" || mode == "full"
+	edit := mode == "accept-edits" && a.Command == "" && len(a.Paths) > 0
+	if !full && !edit {
+		return false
+	}
+	session := s.h.pool.Get(s.threadID)
+	return session != nil && session.RespondApproval(a.ID, provider.Decision{Action: "allow"}) == nil
 }
 
 func (h *Harness) currentAppSettings() AppSettings {
@@ -1594,6 +1634,7 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 		}
 		binary = resolved
 	}
+	guarded := len(settings.Permissions.UserRules(p.ID, thread.Repo, threadWorkspace(thread))) > 0
 	args := append(slices.Clone(p.Args), p.ExtraArgs...)
 	if isAntigravity(p) {
 		var err error
@@ -1601,7 +1642,9 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 		if err != nil {
 			return provider.SessionConfig{}, err
 		}
-		if thread.Settings.Mode == "full-access" {
+		if guarded {
+			args = slices.DeleteFunc(args, func(arg string) bool { return strings.HasPrefix(arg, "--dangerously-skip-permissions") })
+		} else if thread.Settings.Mode == "full-access" {
 			args = append(args, "--dangerously-skip-permissions")
 		}
 	}
@@ -1740,6 +1783,7 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 		Model:          p.Model,
 		ProjectRoot:    thread.Repo,
 		Permissions:    settings.Permissions,
+		Guarded:        guarded,
 		MCPServers:     mcpServers,
 		HelperBinary:   helperBinary,
 		EffortLevels:   efforts,
@@ -2015,13 +2059,7 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 		h.mu.Unlock()
 		return ThreadSnapshot{}, err
 	}
-	testCmd := appCfg.TestCommand
-	if appCfg.TestCommands != nil {
-		if repoCmd := strings.TrimSpace(appCfg.TestCommands[root]); repoCmd != "" {
-			testCmd = repoCmd
-		}
-	}
-	slash, slashErr := orchestrator.ParseSlashCommand(req.Prompt, adapter.Capabilities(selectedProvider.Model), testCmd)
+	slash, slashErr := orchestrator.ParseSlashCommand(req.Prompt, adapter.Capabilities(selectedProvider.Model))
 	if slashErr != nil {
 		h.mu.Unlock()
 		return ThreadSnapshot{}, slashErr
@@ -2362,18 +2400,13 @@ func (h *Harness) startAndLaunchLocked(
 	binding *model.Thread,
 	beginTeam bool,
 ) (ThreadSnapshot, error) {
-	enabled := h.appSettingsLocked().Checkpoints.Enabled && !readOnlyWorker(thread)
+	enabled := h.appSettingsLocked().TurnUndo && !readOnlyWorker(thread)
 	var checkpoint model.Checkpoint
 	var err error
 	if enabled {
-		checkpoint, err = CreateCheckpoint(threadWorkspace(thread), thread.ID, turnID, "before")
-	}
-	if err != nil {
-		h.mu.Unlock()
-		if preparing {
-			h.wg.Done()
-		}
-		return ThreadSnapshot{}, fmt.Errorf("Create before-turn checkpoint: %w", err)
+		var checkpointErr error
+		checkpoint, checkpointErr = CreateCheckpoint(threadWorkspace(thread), thread.ID, turnID, "before")
+		enabled = checkpointErr == nil
 	}
 	displayPrompt := prompt
 	if thread.Team != nil && thread.TeamRole != "coordinator" && strings.HasPrefix(prompt, "You are working inside Soviff, a multi-agent IDE. You are a dispatched worker.") {
@@ -2548,6 +2581,9 @@ func (h *Harness) startAndLaunchLocked(
 
 func (h *Harness) finishTurn(threadCopy model.Thread, turnID, providerKind, account string, runErr error, ctxCanceled, checkpoints bool) {
 	class := orchestrator.ClassifyError(runErr, time.Now())
+	if runErr != nil && !ctxCanceled {
+		log.Printf("agent turn failed: provider=%s code=%s", providerKind, class.Code)
+	}
 	if class.Code == "model_unavailable" || class.Code == "auth_required" {
 		h.discardTeamCatalog(threadCopy.Provider)
 	}
@@ -2557,6 +2593,11 @@ func (h *Harness) finishTurn(threadCopy model.Thread, turnID, providerKind, acco
 		}
 	}
 	errItemID, _ := newID()
+	var checkpoint model.Checkpoint
+	var checkpointErr error
+	if checkpoints {
+		checkpoint, checkpointErr = CreateCheckpoint(threadWorkspace(threadCopy), threadCopy.ID, turnID, "after")
+	}
 	h.deliveryMu.Lock()
 	h.mu.Lock()
 	latestSnap, snapErr := h.db.GetThreadState(threadCopy.ID)
@@ -2603,7 +2644,6 @@ func (h *Harness) finishTurn(threadCopy model.Thread, turnID, providerKind, acco
 		return
 	}
 	if checkpoints {
-		checkpoint, checkpointErr := CreateCheckpoint(threadWorkspace(threadCopy), threadCopy.ID, turnID, "after")
 		if checkpointErr == nil {
 			_, checkpointErr = h.db.SaveCheckpoint(checkpoint)
 			if checkpointErr != nil {

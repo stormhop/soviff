@@ -29,6 +29,9 @@ func TestWorkspaceSharedFakeAgent(t *testing.T) {
 		t.Fatal(list, err)
 	}
 	w := list[0]
+	if _, err = a.SetSettings(rawMessage(map[string]any{"turnUndo": false})); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = h.CreateThread(ThreadCreateRequest{}); err == nil {
 		t.Fatal("missing workspace accepted")
 	}

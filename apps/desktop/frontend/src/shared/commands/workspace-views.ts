@@ -2,7 +2,7 @@ import type { CommandDefinition } from "./types";
 
 const titles = {
   "delete-worktree": "Delete Worktree",
-  "toggle-agent-dashboard": "Toggle Agent Dashboard",
+  "show-chats": "Show Chats",
   "toggle-workspace-board": "Toggle Workspace Board",
 };
 type Action = keyof typeof titles;

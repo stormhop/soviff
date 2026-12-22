@@ -30,6 +30,8 @@ import { Shortcuts } from "./Shortcuts";
 import { NotificationPreferences } from "./NotificationPreferences";
 import { DeveloperPermissionsPane } from "./DeveloperPermissionsPane";
 import { AppUpdatesSection } from "./AppUpdatesSection";
+import { useAppUpdateStore } from "../../../features/app-update/update-store";
+import { problemReportUrl } from "../../../shared/lib/problem-report";
 import { TeamsSettings } from "./TeamsSettings";
 import { useRouterStore } from "../../../shared/router/hash-router";
 
@@ -88,6 +90,7 @@ export function GlobalSections({
   const s = useSettingsStore((state) => state.settings);
   const update = useSettingsStore((state) => state.updateSettings);
   const [message, setMessage] = useState("");
+  const appInfo = useAppUpdateStore((state) => state.appInfo);
   const cli = useQuery({
     queryKey: ["settings-cli"],
     queryFn: () => api<CLI>("settings/cli"),
@@ -282,7 +285,7 @@ export function GlobalSections({
             <SettingRow
               name="Export diagnostics"
               detail={msg(
-                "Download the app, platform and runtime versions for a support report.",
+                "Download the app, system and agent versions with the latest app log. Home folder paths and access tokens are removed.",
               )}
             >
               {runButton(msg("Export"), async () => {
@@ -299,8 +302,15 @@ export function GlobalSections({
                 setTimeout(() => URL.revokeObjectURL(href), 1000);
               })}
             </SettingRow>
+            <SettingRow
+              name="Report a problem"
+              detail={msg("Open a bug report on GitHub with the app version and platform filled in.")}
+            >
+              <Button variant="outline" size="sm" asChild>
+                <a href={problemReportUrl(appInfo ?? undefined)} target="_blank" rel="noreferrer">{msg("Report")}</a>
+              </Button>
+            </SettingRow>
           </SettingsGroup>
-          <AppUpdatesSection />
           {feedback}
           <h2>{msg("Onboarding checklist")}</h2>
           <GlobalSections tab="onboarding" />
@@ -310,16 +320,6 @@ export function GlobalSections({
       return (
         <>
           <ThemeChoices />
-          <SettingsGroup title={msg("Sidebar")}>
-            {row("sidebarLayout", {
-              options: [
-                ["list", "Single list"],
-                ["panels", "Panels"],
-              ],
-              segmented: true,
-            })}
-            {row("agentDashboard")}
-          </SettingsGroup>
           <SettingsGroup title={msg("Status bar")} id="status-bar" action={<span className="text-xs text-muted-foreground">{msg("Sample")}</span>}>
             <StatusPreview />
             <StatusBarProviders />
@@ -386,19 +386,7 @@ export function GlobalSections({
             {row("editorMinimap")}
           </SettingsGroup>
           <SettingsGroup title={msg("Diffs")}>
-            <SettingRow
-              name="Default diff view"
-              value={s.gitFileDiffLayout}
-              options={diffLayouts}
-              segmented
-              onSave={(value) => {
-                const layout = value === "split" ? "split" : "unified";
-                return update({
-                  gitFileDiffLayout: layout,
-                  reviewLayout: layout,
-                });
-              }}
-            />
+            {row("gitFileDiffLayout", { options: diffLayouts, segmented: true })}
             {row("wrapLines")}
             {row("diffShowWhitespace")}
             {row("collapseUnchanged")}
@@ -431,6 +419,7 @@ export function GlobalSections({
             {row("chatQueueFollowups")}
             {row("chatSendWithModifier")}
             {row("chatAutoContinue")}
+            {row("turnUndo")}
             {row("skipCodexResetConfirmation")}
           </SettingsGroup>
         </>
@@ -768,18 +757,12 @@ export function GlobalSections({
               placeholder: msg("Use default instructions"),
             })}
             {row("sourceControlCompareAgainstUpstream")}
-            <SettingRow
-              name="Source control group order"
-              value={s.sourceControlGroupOrder || "changes-first"}
-              options={[
+            {row("sourceControlGroupOrder", {
+              options: [
                 ["changes-first", "Changes first"],
                 ["staged-first", "Staged first"],
-              ]}
-              onSave={(sourceControlGroupOrder) =>
-                update({ sourceControlGroupOrder })
-              }
-            />
-            {row("collapseViewed")}
+              ],
+            })}
           </SettingsGroup>
           <SettingsGroup title={msg("Reviews")}>
             <ReviewSettings />

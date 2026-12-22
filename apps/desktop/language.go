@@ -34,7 +34,7 @@ var russianLabels = map[string]string{
 	"File":                           "Файл",
 	"View":                           "Вид",
 	"Open Soviff":                    "Открыть Soviff",
-	"Agent dashboard":                "Панель агентов",
+	"Tasks":                          "Задачи",
 	"Settings":                       "Настройки",
 	"Check for Updates…":             "Проверить обновления…",
 	"Quit Completely…":               "Завершить полностью…",

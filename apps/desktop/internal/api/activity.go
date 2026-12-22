@@ -90,7 +90,7 @@ func shouldNotify(s AppSettings, kind string, muted, viewing bool) bool {
 	switch kind {
 	case "question", "approval":
 		return s.NotifyApproval
-	case "completed":
+	case "completed", "failed", "setup.failed":
 		return s.NotifyDone
 	case "checks.failed":
 		return s.NotifyChecks

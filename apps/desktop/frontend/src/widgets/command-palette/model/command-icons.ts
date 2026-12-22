@@ -9,7 +9,7 @@ const exact: Record<string, IconName> = {
   "panel-e": "folder",
   "panel-g": "branch",
   "delete-worktree": "trash",
-  "toggle-agent-dashboard": "gauge",
+  "show-chats": "gauge",
   "toggle-workspace-board": "grid",
   "open-project": "folder",
   "workspace-terminal": "terminal",

@@ -38,7 +38,7 @@ import { VirtualizedList } from "../../../shared/ui/virtualized-list";
 import { Hint } from "../../../shared/ui/Hint";
 import { activityContext, activityCopy, activityStatuses, category } from "../../../pages/activity/events";
 import { relativeTime } from "../../../shared/lib/relative-time";
-import { ApprovalButtons } from "../../../pages/activity/ActivityPage";
+import { ApprovalButtons } from "./ApprovalButtons";
 
 type StatusFilter = (typeof activityStatuses)[number];
 
@@ -199,7 +199,7 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
       </div>
       <span
         className={
-          "absolute top-2 left-1.5 inline-flex size-4 items-center justify-center " +
+          "absolute top-[9px] left-[7px] inline-flex size-4 items-center justify-center " +
           (picking || picked
             ? "visible"
             : "invisible group-hover/inbox-row:visible")
@@ -215,7 +215,7 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
         />
       </span>
       {!picking && (
-        <span className="absolute top-1 right-1.5 hidden items-center gap-0.5 rounded-md border border-border bg-popover p-0.5 shadow-xs group-focus-within/inbox-row:flex group-hover/inbox-row:flex">
+        <span className="absolute top-[5px] right-[7px] hidden items-center gap-0.5 group-focus-within/inbox-row:flex group-hover/inbox-row:flex">
           {!isTodo && (
             <Button
               type="button"

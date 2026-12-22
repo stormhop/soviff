@@ -8,6 +8,7 @@ import (
 
 var commands = map[string]string{
 	"status": "", "skills.get.orchestration": "reference references full",
+	"skills.get.jira": "", "jira.list": "project filter query limit", "jira.show": "key", "jira.transitions": "key", "jira.comment": "key body", "jira.move": "key status", "jira.create": "project type title body",
 	"worktree.current": "", "worktree.list": "repo", "worktree.ps": "repo", "worktree.show": "worktree", "worktree.create": "name parent agent prompt setup", "worktree.set": "worktree comment workspace-status", "worktree.rm": "worktree force",
 	"orchestration.run-create": "objective", "orchestration.run-show": "",
 	"orchestration.task-create": "spec task-title deps depends-on stage", "orchestration.task-list": "ready brief status", "orchestration.task-update": "id task status result stage",
@@ -22,7 +23,7 @@ func BooleanFlag(key string) bool {
 }
 func Help(method string) (string, error) {
 	if method == "" {
-		return "Usage: soviff <command> [--json]\nCommands: status, skills get orchestration, worktree, orchestration\nUse soviff <command> --help for commands and flags.", nil
+		return "Usage: soviff <command> [--json]\nCommands: status, skills get orchestration, skills get jira, jira, worktree, orchestration\nUse soviff <command> --help for commands and flags.", nil
 	}
 	name := strings.ReplaceAll(method, ".", " ")
 	prefix := method + "."

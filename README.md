@@ -19,13 +19,13 @@ There is no Soviff account or cloud. Agents use your own CLI sign-ins.
 ## What you can do
 
 - **Run agents in parallel.** Each workspace is a checkout or a Git worktree with its own chats, terminals and tabs.
-- **Answer the agent that needs you.** The dashboard lists open questions, approvals, running work and failures.
+- **Answer the agent that needs you.** The Chats panel lists open questions, approvals, running work and failures.
 - **Review before you commit.** Edit the diff directly, leave line notes for the agent, then stage, commit and push.
 - **Work as a team.** A coordinator splits a task between agents and collects their reports and reviews.
 - **Watch your limits.** The status bar shows provider quotas, reset times and a forecast.
 - **Keep your data local.** Chats and settings live in SQLite. Integration tokens live in the macOS Keychain.
 
-| Review and edit | Agent dashboard |
+| Review and edit | Chats |
 |---|---|
 | <img src=".github/assets/review.png" alt="An editable diff with a changed line"> | <img src=".github/assets/agents.png" alt="Agents that ask a question or are working"> |
 

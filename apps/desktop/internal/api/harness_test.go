@@ -126,7 +126,7 @@ func waitThread(t *testing.T, h *Harness, id string) ThreadSnapshot {
 		if err != nil {
 			t.Fatal(err)
 		}
-		afterCheckpointSaved := !h.currentAppSettings().Checkpoints.Enabled || len(snap.Turns) == 0 || snap.Turns[len(snap.Turns)-1].CheckpointAfter != ""
+		afterCheckpointSaved := !h.currentAppSettings().TurnUndo || len(snap.Turns) == 0 || snap.Turns[len(snap.Turns)-1].CheckpointBefore == "" || snap.Turns[len(snap.Turns)-1].CheckpointAfter != ""
 		if snap.Thread.Status != model.ThreadRunning && snap.Thread.Status != model.ThreadStarting && afterCheckpointSaved {
 			return snap
 		}
@@ -1181,7 +1181,7 @@ func TestRevertWithoutProviderRollbackPreservesFiles(t *testing.T) {
 
 func enableTestCheckpoints(t *testing.T, h *Harness) {
 	t.Helper()
-	if _, err := (&API{Harness: h}).SetSettings(rawMessage(map[string]any{"checkpoints": map[string]bool{"enabled": true}})); err != nil {
+	if _, err := (&API{Harness: h}).SetSettings(rawMessage(map[string]any{"turnUndo": true})); err != nil {
 		t.Fatal(err)
 	}
 }

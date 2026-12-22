@@ -341,7 +341,7 @@ func (s *codexAppSession) ensureThread(ctx context.Context) error {
 	if len(shell) > 0 {
 		params["config"] = shell
 	}
-	applyCodexPolicy(params, s.cfg.PermissionMode, false)
+	applyCodexPolicy(params, s.cfg.PermissionMode, s.cfg.Guarded, false)
 	res, err := s.call(ctx, method, params)
 	if err != nil {
 		if method == "thread/resume" {
@@ -1373,7 +1373,14 @@ func (s SessionConfig) codexMode(mode string) string {
 	return mode
 }
 
-func applyCodexPolicy(params map[string]any, mode string, turn bool) {
+func applyCodexPolicy(params map[string]any, mode string, guarded, turn bool) {
+	guarded = guarded && mode != "plan" && mode != TeamReadOnly
+	if guarded {
+		defer func() {
+			params["approvalPolicy"] = "untrusted"
+			params["approvalsReviewer"] = "user"
+		}()
+	}
 	if mode == "own" {
 		return
 	}
@@ -1480,7 +1487,7 @@ func (s *codexAppSession) SendTurn(ctx context.Context, in TurnInput) error {
 		"input":    input,
 		"cwd":      s.cfg.Workspace,
 	}
-	applyCodexPolicy(params, s.cfg.codexMode(in.Settings.Mode), true)
+	applyCodexPolicy(params, s.cfg.codexMode(in.Settings.Mode), s.cfg.Guarded, true)
 	if s.cfg.ScratchDir != "" {
 		if policy, ok := params["sandboxPolicy"].(map[string]any); ok && policy["type"] == "workspaceWrite" {
 			policy["writableRoots"] = []string{s.cfg.Workspace, s.cfg.ScratchDir}
@@ -1732,7 +1739,7 @@ func (s *codexAppSession) reusable(cfg SessionConfig) bool {
 	default:
 	}
 	remoteMatch := cfg.RemoteID == "" || remote == "" || remote == cfg.RemoteID
-	return remoteMatch && (cfg.PermissionMode == TeamReadOnly) == (s.cfg.PermissionMode == TeamReadOnly) && maps.Equal(cfg.LaunchEnv, s.cfg.LaunchEnv) && s.cfg.Binary == cfg.Binary && slices.Equal(s.cfg.Args, cfg.Args) && (s.cfg.PermissionMode == "own") == (cfg.PermissionMode == "own") && s.cfg.TrustedProject == cfg.TrustedProject && reflect.DeepEqual(cfg.MCPServers, s.cfg.MCPServers)
+	return remoteMatch && cfg.Guarded == s.cfg.Guarded && (cfg.PermissionMode == TeamReadOnly) == (s.cfg.PermissionMode == TeamReadOnly) && maps.Equal(cfg.LaunchEnv, s.cfg.LaunchEnv) && s.cfg.Binary == cfg.Binary && slices.Equal(s.cfg.Args, cfg.Args) && (s.cfg.PermissionMode == "own") == (cfg.PermissionMode == "own") && s.cfg.TrustedProject == cfg.TrustedProject && reflect.DeepEqual(cfg.MCPServers, s.cfg.MCPServers)
 }
 
 func (s *codexAppSession) Close() error {
@@ -1775,6 +1782,9 @@ type codexExecSession struct {
 
 func (s *codexExecSession) SendTurn(ctx context.Context, in TurnInput) error {
 	mode := s.cfg.codexMode(in.Settings.Mode)
+	if s.cfg.Guarded && mode != TeamReadOnly && mode != "plan" {
+		return errors.New("Agent rules require Codex app-server. Update Codex or remove the rules for this project.")
+	}
 	if mode != TeamReadOnly && mode != "plan" && mode != "full" && mode != "full-access" {
 		return errors.New("Default permissions require Codex app-server to show approval requests. Update Codex or choose Read-only to inspect this project.")
 	}
@@ -2001,7 +2011,7 @@ func (s *codexAppSession) ForkChat(ctx context.Context, turn string) (string, er
 	if s.cfg.Model != "" {
 		params["model"] = s.cfg.Model
 	}
-	applyCodexPolicy(params, s.cfg.PermissionMode, false)
+	applyCodexPolicy(params, s.cfg.PermissionMode, s.cfg.Guarded, false)
 	result, err := s.call(ctx, "thread/fork", params)
 	if err != nil {
 		return "", err

@@ -189,9 +189,10 @@
 .owl-mark {
   display: grid;
   flex: 1;
-  place-items: center;
+  place-items: center start;
   align-self: stretch;
   min-width: 0;
+  padding-left: 4px;
   container: owl-mark / inline-size;
   pointer-events: none;
 }

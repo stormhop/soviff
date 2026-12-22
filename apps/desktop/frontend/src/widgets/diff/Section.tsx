@@ -1,3 +1,4 @@
+import { offerDiscardUndo } from "../../features/git-index/model/discard-undo";
 import { RefreshButton } from "@/components/ui/refresh-icon";
 import { useLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
@@ -172,12 +173,13 @@ export const Section = memo(function Section({
           ...expected,
           mode: "unstaged",
         });
-        if (!(await confirmAction({ title: msg("Discard changes to ") + file.path + "?", description: msg("This cannot be undone."), confirmLabel: msg("Discard"), destructive: true }))) return;
-        await api("git/discard-file", {
+        if (!(await confirmAction({ title: msg("Discard changes to ") + file.path + "?", confirmLabel: msg("Discard"), destructive: true }))) return;
+        const token = await api<string>("git/discard-file", {
           ...expected,
           workspaceId: ws,
           hash: diff.hash,
         });
+        offerDiscardUndo(repo, ws, token);
       } else if (index !== undefined)
         await stageOrUnstageHunk({
           repo,

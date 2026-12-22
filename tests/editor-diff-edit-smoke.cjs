@@ -33,7 +33,7 @@ async function smoke() {
     };
     const project = await post("project/add", { path: repo });
     const [ws] = await post("workspaces/list", { projectId: project.id });
-    await post("settings/set", { patch: { reviewLayout: "split", wrapLines: true, editorAutoSave: false } });
+    await post("settings/set", { patch: { gitFileDiffLayout: "unified", wrapLines: true, editorAutoSave: false } });
     const tabs = [
       ["source", "editor", "main.go", "main.go"],
       ["all-changes", "diff", "file:diff:all:HEAD::main.go", "All changes"],

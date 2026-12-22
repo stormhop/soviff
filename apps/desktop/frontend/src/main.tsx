@@ -4,8 +4,11 @@ import "./app/styles/base.css";
 import "./shared/ui/controls.css";
 import { initPlatform } from "./app/platform";
 import { App } from "./app/App";
+import { AppErrorBoundary } from "./app/AppErrorBoundary";
+import { initErrorLog } from "./shared/lib/problem-report";
 
 initPlatform();
+initErrorLog();
 document.addEventListener(
   "focusin",
   (e) => {
@@ -25,4 +28,4 @@ document.addEventListener(
   },
   true,
 );
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(<AppErrorBoundary><App /></AppErrorBoundary>);

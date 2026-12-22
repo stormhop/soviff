@@ -1,22 +1,39 @@
 import { useMemo, useState } from "react";
-import { Search, X } from "lucide-react";
+import { Search, Square, X } from "lucide-react";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import { chatDisplayTitle } from "../../../entities/provider/model/types";
 import type { Thread } from "../../../entities/session/model/types";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
+import { reportError, type Activity } from "../../../shared/api/activity";
+import { api } from "../../../shared/api/client";
+import { confirmAction } from "../../../shared/ui/confirm-dialog";
 import { msg } from "../../../shared/i18n/use-translate";
 import { relativeTime } from "../../../shared/lib/relative-time";
 import { groupChats } from "../model/chat-groups";
+import { SidebarPermissions } from "./SidebarPermission";
 import { sidebarState, SidebarStatus } from "./SidebarStatus";
 import { openWorkspace } from "./WorkspaceMenu";
 
 const pageSize = 50;
 
-export function SidebarChats({ threads, now, workerIds, current }: {
+async function stopChat(thread: Thread) {
+  const confirmed = await confirmAction({
+    title: msg("Stop this agent?"),
+    description: msg("Stop the current turn in “{{title}}”? The session will stay in your history.", {
+      title: chatDisplayTitle(thread.title),
+    }),
+    confirmLabel: msg("Stop"),
+    destructive: true,
+  });
+  if (confirmed) await api("thread/interrupt", { id: thread.id }).catch(reportError);
+}
+
+export function SidebarChats({ threads, now, workerIds, permissions, current }: {
   threads: Record<string, Thread>;
   now: number;
   workerIds: ReadonlySet<string>;
+  permissions: ReadonlyMap<string, Activity[]>;
   current: string;
 }) {
   const workspaces = useWorkspacesStore((s) => s.byId);
@@ -63,14 +80,18 @@ export function SidebarChats({ threads, now, workerIds, current }: {
                 const project = projects[workspace.projectId];
                 const state = sidebarState(thread.status, thread.unread);
                 return (
-                  <button
+                  <div
                     key={thread.id}
-                    type="button"
                     className="ws-panel-chat"
                     data-panel-chat={thread.id}
+                    data-stoppable={state === "working" || undefined}
                     aria-current={thread.id === current || undefined}
-                    onClick={() => openWorkspace(workspace.id, thread.id)}
                   >
+                    <button
+                      type="button"
+                      className="ws-panel-chat-open"
+                      onClick={() => openWorkspace(workspace.id, thread.id)}
+                    >
                     <ProjectBadge project={project} compact sidebar className="ws-project-badge" />
                     <span className="ws-panel-chat-text">
                       <span>{chatDisplayTitle(thread.title)}</span>
@@ -78,7 +99,22 @@ export function SidebarChats({ threads, now, workerIds, current }: {
                     </span>
                     {state !== "idle" && <SidebarStatus state={state} />}
                     <time dateTime={thread.updatedAt}>{relativeTime(thread.updatedAt, now)}</time>
-                  </button>
+                    </button>
+                    {state === "working" && (
+                      <button
+                        type="button"
+                        className="ws-panel-chat-stop"
+                        aria-label={msg("Stop the agent")}
+                        onClick={() => void stopChat(thread)}
+                      >
+                        <Square size={10} fill="currentColor" />
+                      </button>
+                    )}
+                    <SidebarPermissions
+                      items={permissions.get(workspace.id)?.filter((item) => item.threadId === thread.id)}
+                      agentName={() => undefined}
+                    />
+                  </div>
                 );
               })}
               {shown.length < group.threads.length && (

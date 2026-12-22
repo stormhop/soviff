@@ -11,8 +11,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
-	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -63,14 +61,6 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	if s.AgentPermissionOverrides == nil {
 		s.AgentPermissionOverrides = def.AgentPermissionOverrides
 	}
-	switch s.Mode {
-	case "plan", "ask", "auto", "full":
-	default:
-		s.Mode = def.Mode
-	}
-	if len(s.Effort) > 100 || !settingNamePattern.MatchString(s.Effort) {
-		s.Effort = def.Effort
-	}
 	switch s.UILanguage {
 	case "en", "ru", "system":
 	default:
@@ -86,9 +76,6 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	}
 	if _, ok := model.DarkThemes[s.DarkTheme]; !ok {
 		s.DarkTheme = def.DarkTheme
-	}
-	if s.SidebarLayout != "list" && s.SidebarLayout != "panels" {
-		s.SidebarLayout = def.SidebarLayout
 	}
 	if s.FrameMode != "csd" && s.FrameMode != "system" {
 		s.FrameMode = def.FrameMode
@@ -109,8 +96,8 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	default:
 		s.TerminalLightTheme = def.TerminalLightTheme
 	}
-	if s.ReviewLayout != "split" && s.ReviewLayout != "unified" {
-		s.ReviewLayout = def.ReviewLayout
+	if s.SourceControlGroupOrder != "staged-first" {
+		s.SourceControlGroupOrder = def.SourceControlGroupOrder
 	}
 	if s.ChatWidth != "full" && s.ChatWidth != "wide" && s.ChatWidth != "comfortable" {
 		s.ChatWidth = def.ChatWidth
@@ -125,13 +112,6 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	case "Rich", "Source", "Preview":
 	default:
 		s.MarkdownView = def.MarkdownView
-	}
-	if s.EditorTypographyVersion == 0 {
-		if s.CodeFontSize == 12 && s.EditorFont == "" && s.TerminalFont == def.TerminalFont {
-			s.CodeFontSize = def.CodeFontSize
-			s.EditorFont = def.EditorFont
-		}
-		s.EditorTypographyVersion = 1
 	}
 	if s.CodeFontSize < 10 || s.CodeFontSize > 18 {
 		s.CodeFontSize = def.CodeFontSize
@@ -232,6 +212,9 @@ func validateAppSettings(s AppSettings) error {
 	for _, rule := range s.Permissions.Rules {
 		if rule.Tool == "" || len(rule.Tool) > 100 || len(rule.Pattern) > 500 || strings.ContainsAny(rule.Tool+rule.Pattern+rule.Provider+rule.Project, "\r\n") {
 			return errors.New("Permission rules require a tool and a valid pattern")
+		}
+		if rule.Source == model.UserRule && (rule.Action != "deny" || strings.TrimSpace(rule.Pattern) == "" || strings.ContainsAny(rule.Pattern, "(),") || (rule.Tool != "Bash" && rule.Tool != "Write")) {
+			return errors.New("Agent rules need a command or file pattern without commas or parentheses")
 		}
 		if rule.Action != "allow" && rule.Action != "deny" && rule.Action != "ask" {
 			return errors.New("Permission rule action must be allow, deny, or ask")
@@ -352,14 +335,6 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 		}
 	}
 	return current, nil
-}
-
-func settingsDiagnostics() map[string]string {
-	version := "development"
-	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
-		version = info.Main.Version
-	}
-	return map[string]string{"app": "Soviff", "version": version, "platform": runtime.GOOS, "architecture": runtime.GOARCH, "runtime": runtime.Version()}
 }
 
 func githubStatus(ctx context.Context) string {

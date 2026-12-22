@@ -373,7 +373,7 @@ export function TeamsSettings() {
       defaultTeamId: def,
       teamsVersion: editor?.revision ?? teamsVersion,
     });
-    if (ok) setEditor(undefined);
+    if (ok) setEditor((current) => (current?.draft.id === editor?.draft.id ? undefined : current));
     else {
       await reload();
       setError(msg("Could not save teams. Your changes are still here."));

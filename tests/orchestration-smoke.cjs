@@ -141,7 +141,6 @@ async function smoke() {
       patch: {
         provider: "coordinator",
         orchestrationEnabled: true,
-        dashboardShowIdle: true,
       },
     });
     const project = await post("project/add", { path: repo });
@@ -282,16 +281,6 @@ async function smoke() {
     assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get("ws"), main.id);
     const restored = await post("thread/get", { id: verification.threadId });
     assert.equal(restored.thread.workspaceId, verification.workspaceId);
-    await page.goto(preview.url + "/#screen=dashboard");
-    const show = page.getByText("Show 2 child agents", { exact: true });
-    await show.waitFor();
-    await show.click();
-    await capture("dashboard");
-    const workerLinks = page.locator(".dashboard-children button");
-    assert.equal(await workerLinks.count(), 2);
-    await workerLinks.filter({ hasText: verification.title }).first().click();
-    await page.waitForURL((url) => new URLSearchParams(url.hash.slice(1)).get("tab") === "chat:" + verification.threadId);
-    await page.locator(".worker-breadcrumb").waitFor();
     await page.goto(preview.url + "/#screen=settings&sec=orchestration");
     await page
       .getByRole("button", { name: "Install orchestration skill" })

@@ -8,8 +8,9 @@ import { HostedReviews } from "../pages/tasks/HostedReviews";
 import { NewWorkspaceDialogs } from "../features/new-workspace/NewWorkspaceDialogs";
 import { SettingsOverlay } from "../pages/settings/ui/SettingsOverlay";
 import { UpdateBanner, useAppUpdateInit } from "../features/app-update/UpdateBanner";
+import { TasksWindow } from "./TasksWindow";
 import { AppProviders } from "./providers/AppProviders";
-import { underlyingRoute, useRouterStore } from "../shared/router/hash-router";
+import { tasksWindow, underlyingRoute, useRouterStore } from "../shared/router/hash-router";
 import { useSettingsStore } from "../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../entities/ui-layout/model/ui-layout-store";
 import { useWorkspaceColumns } from "./useWorkspaceColumns";
@@ -18,8 +19,6 @@ import { CommandPalette } from "../widgets/command-palette/ui/CommandPalette";
 import { AppShell } from "../widgets/app-shell/ui/AppShell";
 import type { ToastItem } from "../shared/ui/ToastNotifications";
 
-const ActivityPage = lazy(() => import("../pages/activity/ActivityPage").then(m => ({ default: m.ActivityPage })));
-const DashboardPage = lazy(() => import("../pages/dashboard/DashboardPage").then(m => ({ default: m.DashboardPage })));
 const WorkspaceBoard = lazy(() => import("../pages/dashboard/WorkspaceBoard").then(m => ({ default: m.WorkspaceBoard })));
 const AgentsPage = lazy(() => import("../pages/rail-page/AgentsPage").then(m => ({ default: m.AgentsPage })));
 const Tasks = lazy(() => import("../pages/tasks/Tasks").then(m => ({ default: m.Tasks })));
@@ -41,16 +40,13 @@ function AppRoot() {
 
   useActivityNavigation();
   useAppUpdateInit();
-  const dashboardEnabled=useSettingsStore(s=>s.settings.agentDashboard);
   const emptyCatalog=useProjectsStore(s=>s.loaded && s.ids.length===0);
   const { columns: agentColumns, workspace } = useWorkspaceColumns();
   const welcomeColumns = useWelcomeColumns(agentColumns[0]);
 
   const page = screen === "tasks" ? <Tasks />
     : screen === "agents" ? <AgentsPage />
-    : screen === "activity" ? <ActivityPage />
-    : screen === "workspace-board" ? <WorkspaceBoard />
-    : screen === "dashboard" ? (dashboardEnabled ? <DashboardPage /> : <WorkspaceBoard />) : null;
+    : screen === "workspace-board" ? <WorkspaceBoard /> : null;
   const columns = page
     ? [...agentColumns, {
         id: screen,
@@ -62,7 +58,7 @@ function AppRoot() {
 
   const toastItems: ToastItem[] = toast ? [{ id: "main-toast", text: toast }] : [];
 
-  if(location.search.includes("popout=dashboard")&&screen==="dashboard"&&dashboardEnabled)return <div style={{height:"100vh",display:"flex"}}><Suspense fallback={null}><DashboardPage/></Suspense></div>;
+  if (tasksWindow) return <TasksWindow />;
   return (
     <AppShell
       columns={columns}

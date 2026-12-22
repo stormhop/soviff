@@ -104,7 +104,7 @@ async function smoke() {
       assert.ok(response.ok());
       return response.json();
     };
-    assert.equal(await page.locator(".ws-quick").getByRole("button", { name: "New chat", exact: true }).count(), 0);
+    assert.equal(await page.locator(".ws-rail").getByRole("button", { name: "New chat", exact: true }).count(), 0);
     const empty = await start("Atlas");
     assert.equal(empty.workspaceId, git.id);
     const chatStart = page.locator('[data-chat-thread="' + empty.id + '"] .chat-start');

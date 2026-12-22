@@ -731,6 +731,12 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
     assert.ok(summary.average > 1 && summary.queueMs > 0);
     assert.equal(summary.checks, "Run the integrated checks");
     console.log("Integrated run", JSON.stringify(summary));
+    for (let i = 0; i < 100; i++) {
+      const { turns } = await post(url, "thread/get", { id: flowId });
+      if (turns.length > 1 && turns.every((turn) => turn.checkpointAfter)) break;
+      await page.waitForTimeout(100);
+    }
+    await page.locator('[data-chat-thread="' + flowId + '"] [data-native-chat-turn-activity]').waitFor({ state: "detached" });
     const flowPanel = page.locator(
       '[data-chat-thread="' + flowId + '"] [data-team-workers]',
     );

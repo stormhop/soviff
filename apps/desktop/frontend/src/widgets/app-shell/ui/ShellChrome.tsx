@@ -10,7 +10,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, PanelBottom, PanelLeft, PanelRight } from "lucide-react";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
-import { useRouterStore } from "../../../shared/router/hash-router";
+import { tasksWindow, useRouterStore } from "../../../shared/router/hash-router";
 import { runCommand } from "../../../shared/commands";
 import { useProvidersQuery } from "../../../shared/api/query-client";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
@@ -86,7 +86,7 @@ export function DockToggle() {
 export function StatusBarRestore() {
   const hidden = useWorkspaceStore((s) => s.statusBar === "hidden");
   const setMode = useWorkspaceStore((s) => s.setStatusBar);
-  if (!hidden || location.search.includes("popout=dashboard")) return null;
+  if (!hidden || tasksWindow) return null;
   const label = msg("Show status bar");
   return <Hint label={label}>
     <button type="button" className="status-restore" aria-label={label} onClick={() => setMode("pinned")}>

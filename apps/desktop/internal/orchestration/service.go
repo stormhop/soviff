@@ -119,6 +119,7 @@ type Host struct {
 	Release     func(string) error
 	Approve     func(string, string, string) error
 	Worktree    func(context.Context, string, string, Flags) (any, error)
+	Jira        func(context.Context, string, Flags) (any, error)
 	Changed     func()
 }
 type Service struct {
@@ -260,6 +261,17 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 	}
 	if strings.HasPrefix(method, "worktree.") {
 		r, e := s.host.Worktree(ctx, caller, strings.TrimPrefix(method, "worktree."), f)
+		return r, "", e
+	}
+	if strings.HasPrefix(method, "jira.") {
+		if caller == "" {
+			return nil, "", Fail("invalid_caller", "Run Jira commands from a Soviff chat")
+		}
+		command := strings.TrimPrefix(method, "jira.")
+		if team != nil && (team.ReadOnly || teamRole == "research") && slices.Contains([]string{"comment", "move", "create"}, command) {
+			return nil, "", Fail("read_only", "Read-only research cannot change Jira issues")
+		}
+		r, e := s.host.Jira(ctx, command, f)
 		return r, "", e
 	}
 	if !strings.HasPrefix(method, "orchestration.") || caller == "" {

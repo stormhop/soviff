@@ -20,8 +20,8 @@ import { rowId } from "./settings-navigation";
 import { formatKeys } from "../../../app/platform";
 
 export const descriptions: Record<string, string> = {
+  "Undo agent turns": "Save a snapshot of Git files before and after each turn, so you can undo it from the chat. Works with Codex and Claude Code.",
   "Status bar providers": "Choose up to three. The first stays visible in narrow windows. Clear the selection to switch back to automatic.",
-  "Sidebar layout": "Panels add an icon strip. Projects, chats and activity open one at a time, and the strip stays when the sidebar is hidden.",
   "Usage detail": "Show usage periods and reset times when space allows.",
   "Agent activity": "Shown when agents are working or waiting for approval.",
   "Ports": "Shows the port count for the current workspace.",
@@ -30,7 +30,6 @@ export const descriptions: Record<string, string> = {
   "CLI updates": "Shown when update checks are enabled and updates are available.",
   "Search command or keys":
     "Keyboard bindings, modified, conflicts, unassigned",
-  "GitHub CLI": "GitHub authentication status",
   "MCP configuration":
     "Model Context Protocol servers, arguments and environment",
   "Agent permissions":
@@ -53,6 +52,7 @@ export const descriptions: Record<string, string> = {
   "Draw bold text in bright colors":
     "Use the bright ANSI palette when applications display bold text.",
   "Inline images": "Render images sent by terminal applications.",
+  "Agent task complete": "Also alert when an agent or workspace setup fails.",
   "Terminal bell": "Alert when a terminal rings its bell.",
   "Notification volume":
     "Applies to the selected sound. System Default uses the system volume.",
@@ -61,8 +61,6 @@ export const descriptions: Record<string, string> = {
   "Push after commit": "Default for the commit button.",
   "Retry transient errors":
     "Retry temporary provider failures up to two times.",
-  "Turn completed": "Alert when an agent finishes a turn.",
-  "Approval needed": "Alert when an agent is waiting for your decision.",
 };
 
 type Props = {

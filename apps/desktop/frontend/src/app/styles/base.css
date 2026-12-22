@@ -74,3 +74,5 @@ svg {
     transition: none !important;
   }
 }
+.app-error { --wails-draggable: drag; }
+.app-error :is(button, a, pre) { --wails-draggable: no-drag; }

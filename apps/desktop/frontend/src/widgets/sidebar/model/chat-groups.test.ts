@@ -28,6 +28,11 @@ describe("groupChats", () => {
     ])).toEqual([["needs", "question"], ["working", "running"], ["recent", "newer", "older"]]);
   });
 
+  it("lifts unread failures above running chats", () => {
+    expect(ids([chat("running", "running"), { ...chat("broken", "failed"), unread: true }, chat("seen", "failed")]))
+      .toEqual([["failed", "broken"], ["working", "running"], ["recent", "seen"]]);
+  });
+
   it("skips empty, archived and hidden chats", () => {
     expect(ids([chat("empty", "idle"), { ...chat("archived", "completed"), archived: true }, chat("hidden", "completed", "gone")])).toEqual([]);
   });

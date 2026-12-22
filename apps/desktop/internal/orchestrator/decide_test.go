@@ -339,29 +339,29 @@ func TestParseSlashCommand(t *testing.T) {
 	fullCaps := model.ProviderCapabilities{Modes: []string{"plan", "auto"}, Compact: true}
 	noPlanCaps := model.ProviderCapabilities{Modes: []string{"auto"}, Compact: false}
 
-	res, err := ParseSlashCommand("/plan refactor auth", fullCaps, "")
+	res, err := ParseSlashCommand("/plan refactor auth", fullCaps)
 	if err != nil || res.Action != SlashSend || res.ModeOverride != "plan" || res.Prompt != "refactor auth" {
 		t.Fatalf("unexpected /plan result: %+v %v", res, err)
 	}
 
-	if _, err := ParseSlashCommand("/plan refactor auth", noPlanCaps, ""); err == nil {
+	if _, err := ParseSlashCommand("/plan refactor auth", noPlanCaps); err == nil {
 		t.Fatal("expected error for unsupported /plan")
 	}
 
-	res, err = ParseSlashCommand("/compact", fullCaps, "")
+	res, err = ParseSlashCommand("/compact", fullCaps)
 	if err != nil || res.Action != SlashCompact {
 		t.Fatalf("unexpected /compact result: %+v %v", res, err)
 	}
-	if _, err := ParseSlashCommand("/compact", noPlanCaps, ""); err == nil {
+	if _, err := ParseSlashCommand("/compact", noPlanCaps); err == nil {
 		t.Fatal("expected error for unsupported /compact")
 	}
 
-	res, err = ParseSlashCommand("/test focus api", fullCaps, "go test ./internal/...")
+	res, err = ParseSlashCommand("/test focus api", fullCaps)
 	if err != nil || res.Action != SlashSend || res.Command != "/test" {
 		t.Fatalf("unexpected /test result: %+v %v", res, err)
 	}
 
-	res, err = ParseSlashCommand("/handoff claude continue fixing tests", fullCaps, "")
+	res, err = ParseSlashCommand("/handoff claude continue fixing tests", fullCaps)
 	if err != nil || res.Action != SlashHandoff || res.TargetProvider != "claude" || res.Prompt != "continue fixing tests" {
 		t.Fatalf("unexpected /handoff result: %+v %v", res, err)
 	}

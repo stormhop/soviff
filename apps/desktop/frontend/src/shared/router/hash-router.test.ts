@@ -5,8 +5,10 @@ describe("hash router", () => {
   it("round trips workspace, tab and future screen links", () => {
     const route = { screen: "workspaces" as const, workspaceId: "work+1", tabId: "chat/thread" };
     expect(parseHash(formatHash(route))).toEqual(route);
-    for (const screen of ["tasks", "activity", "dashboard"] as const)
+    for (const screen of ["tasks", "workspace-board"] as const)
       expect(parseHash(formatHash({ screen }))).toEqual({ screen });
+    expect(parseHash("#screen=dashboard")).toEqual({ screen: "workspaces" });
+    expect(parseHash("#screen=activity")).toEqual({ screen: "workspaces" });
     expect(parseHash("#screen=automations")).toEqual({ screen: "workspaces" });
     expect(parseHash("#thread=old")).toEqual({ screen: "workspaces", threadId: "old" });
     expect(parseHash("#screen=review")).toEqual({ screen: "workspaces" });
@@ -53,14 +55,14 @@ it("continues navigating when WebKit throttles history and retries only the late
   vi.stubGlobal("window", { history, location });
   try {
     initial.navigate({ screen: "tasks" });
-    initial.navigate({ screen: "activity" });
-    expect(useRouterStore.getState().route.screen).toBe("activity");
+    initial.navigate({ screen: "workspace-board" });
+    expect(useRouterStore.getState().route.screen).toBe("workspace-board");
     expect(useRouterStore.getState().historyIndex).toBe(2);
     expect(history.replaceState).not.toHaveBeenCalled();
     history.pushState.mockReset();
     vi.advanceTimersByTime(1000);
     expect(history.pushState).toHaveBeenCalledTimes(1);
-    expect(history.pushState).toHaveBeenCalledWith({ soviffHistoryIndex: 3 }, "", "#screen=activity");
+    expect(history.pushState).toHaveBeenCalledWith({ soviffHistoryIndex: 3 }, "", "#screen=workspace-board");
     expect(useRouterStore.getState().historyIndex).toBe(3);
   } finally {
     vi.unstubAllGlobals();

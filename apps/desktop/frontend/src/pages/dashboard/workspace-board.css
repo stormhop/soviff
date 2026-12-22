@@ -1,3 +1,29 @@
+.board-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  background: var(--background);
+  color: var(--foreground);
+}
+.board-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: none;
+  overflow-y: hidden;
+  scrollbar-gutter: auto;
+  margin: 12px;
+}
+.agent-board {
+  display: flex;
+  width: 100%;
+  max-width: 1280px;
+  height: 100%;
+  margin-inline: auto;
+  gap: 12px;
+}
 .board-icon-button {
   display: inline-grid;
   flex: none;

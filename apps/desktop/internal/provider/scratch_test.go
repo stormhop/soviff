@@ -7,7 +7,7 @@ import (
 
 func TestCodexSandboxPolicyIncludesScratchDir(t *testing.T) {
 	params := map[string]any{}
-	applyCodexPolicy(params, "auto", true)
+	applyCodexPolicy(params, "auto", false, true)
 	policy, ok := params["sandboxPolicy"].(map[string]any)
 	if !ok || policy["type"] != "workspaceWrite" {
 		t.Fatalf("unexpected sandboxPolicy: %+v", params["sandboxPolicy"])

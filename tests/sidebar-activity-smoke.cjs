@@ -27,7 +27,7 @@ async function run() {
         kind: i === 1 ? "question" : i % 4 === 0 ? "failed" : "completed",
         title: i === 0 ? "Long activity title for narrow sidebar geometry" : "Activity event " + i,
         body:
-          i === 0
+          i === 0 || i === 2
             ? "Long event description for verifying wrapping and search in the sidebar inbox."
             : "Work completed",
         createdAt: new Date(Date.now() - i * 3600000).toISOString(),
@@ -48,9 +48,7 @@ async function run() {
       await page.addInitScript((w) => localStorage.setItem("hk-sidebar-w", String(w)), width);
       await page.goto(preview.url + "/#screen=workspaces&ws=pagination");
       const button = (name) => page.getByRole("button", { name, exact: true });
-      const menu = page.locator(".ws-filter");
       const toggle = button(ru ? "Показать или скрыть боковую панель" : "Toggle sidebar");
-      const projects = button(ru ? "Проекты" : "Projects");
       const inbox = page.locator(".ws-catalog [role=region]");
       const bar = inbox.locator(".inbox-toolbar");
       const shot = async (label) => {
@@ -60,11 +58,10 @@ async function run() {
             animations: "disabled",
           });
       };
+      const rail = page.locator(".ws-rail");
+      const panel = (name) => rail.getByRole("button", { name, exact: true });
       async function openInbox() {
-        await menu.click();
-        await page
-          .getByRole("menuitem", { name: ru ? "Активность в боковой панели" : "Show activity in sidebar" })
-          .click();
+        await panel(ru ? "Активность" : "Activity").click();
         await page.getByText(ru ? "Входящие" : "Activity inbox", { exact: true }).waitFor();
         await inbox.getByText("Activity event 1", { exact: true }).waitFor();
         await page.evaluate(() => document.fonts.ready);
@@ -89,6 +86,32 @@ async function run() {
       await page.locator('[data-workspace-layout="pagination"]').waitFor();
       await fits();
       await shot("inbox");
+      for (const id of ["activity-0", "activity-1", "activity-2"]) {
+        const row = inbox.locator('[data-activity-inbox-key="' + id + '"]');
+        await row.hover();
+        await row.getByRole("button", { name: ru ? "Очистить" : "Clear", exact: true }).waitFor();
+        const covered = await row.evaluate((root) => {
+          const actions = [...root.querySelectorAll(":scope > span button")].map((el) => el.getBoundingClientRect());
+          const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+          const hits = [];
+          while (walker.nextNode()) {
+            const parent = walker.currentNode.parentElement;
+            if (getComputedStyle(parent).visibility === "hidden") continue;
+            const own = parent.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(walker.currentNode);
+            for (const text of range.getClientRects()) {
+              const right = Math.min(text.right, own.right);
+              if (actions.some((box) => box.left < right && box.right > text.left && box.top < text.bottom && box.bottom > text.top))
+                hits.push(parent.textContent);
+            }
+          }
+          return hits;
+        });
+        assert.deepEqual(covered, [], "Row actions cover text at " + width + "px");
+      }
+      await shot("inbox-hover");
+      await page.mouse.move(0, 0);
       await bar.getByRole("checkbox").click();
       await fits();
       await bar.getByRole("button", { name: ru ? "Выбрать по" : "Select by" }).click();
@@ -104,40 +127,18 @@ async function run() {
       );
       await fits();
       await bar.getByRole("textbox").press("Escape");
-      await button(ru ? "К проектам" : "Back to projects").click();
+      await panel(ru ? "Проекты" : "Projects").click();
+      await page.locator(".ws-filter").waitFor();
       await openInbox();
       await toggle.click();
-      await page.locator(".col-side[data-folded]").waitFor({ state: "attached" });
+      await page.locator(".ws-catalog").waitFor({ state: "detached" });
+      assert.equal((await page.locator(".col-side").boundingBox()).width, 44);
       await toggle.click();
       await inbox.waitFor();
-      await button(ru ? "Активность" : "Activity").click();
-      const full = page.locator(".activity-page");
-      await full.waitFor();
-      await inbox.waitFor({ state: "hidden" });
-      await full.getByText("Activity event 3", { exact: true }).click();
-      await full.locator(".activity-detail").getByText("Activity event 3").waitFor();
-      await page.mouse.move(0, 0);
-      await shot("page");
-      const search = full.getByRole("searchbox", { name: ru ? "Поиск по событиям" : "Search activity" });
-      await search.fill("Activity event 22");
-      await button(ru ? "Показать прочитанные" : "Show read").click();
-      await full.getByText("Activity event 22", { exact: true }).waitFor();
-      await search.fill("Activity event 3");
-      await full.locator('[data-row-id="activity-3"] [role=checkbox]').click();
-      await search.fill("Activity event 23");
-      await full.locator('[data-row-id="activity-23"] [role=checkbox]').click();
-      const marked = page.waitForRequest((req) => req.url().endsWith("/activity/change"));
-      await full
-        .getByRole("button", { name: ru ? "Отметить прочитанным" : "Mark as read", exact: true })
-        .click();
-      assert.deepEqual((await marked).postDataJSON().ids, ["activity-23"]);
-      await projects.click();
-      await full.waitFor({ state: "hidden" });
-      await menu.waitFor();
       assert.deepEqual(errors, []);
       await page.close();
     }
-    console.log("Sidebar activity controls, selection, search, collapsed sidebar and page navigation passed");
+    console.log("Sidebar activity controls, selection, search and collapsed sidebar passed");
   } finally {
     await browser?.close();
     await preview.close();

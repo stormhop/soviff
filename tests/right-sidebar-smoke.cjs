@@ -320,7 +320,13 @@ async function smoke() {
       .getByRole("button", { name: "Delete", exact: true })
       .click();
     await button("Delete discard.txt").waitFor({ state: "detached" });
-    assert.equal(git("for-each-ref", "refs/soviff/discard").trim(), "");
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await button("Delete discard.txt").waitFor({ state: "attached" });
+    assert.equal(await fs.readFile(path.join(repo, "discard.txt"), "utf8"), "unpublished");
+    await scmRow("discard.txt").hover();
+    await button("Delete discard.txt").click();
+    await side.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
+    await button("Delete discard.txt").waitFor({ state: "detached" });
     git("switch", "-qc", "topic");
     await fs.writeFile(path.join(repo, "README.md"), "topic\n");
     git("commit", "-qam", "Topic");
