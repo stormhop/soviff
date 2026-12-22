@@ -1,193 +1,107 @@
-
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import type { ChatRow } from "./chat-rows";
+import { findActiveNativeChatRailItem, type NativeChatRailVirtualItem } from "./active-rail-item";
 import {
-  ALIGN_ARRIVED_PX,
-  findActiveNativeChatRailItem,
-  type NativeChatRailVirtualItem,
-} from "./active-rail-item";
-import {
-  buildNativeChatRailItems,
-  NATIVE_CHAT_RAIL_MAX_TICKS,
-  nativeChatRailReplyPreview,
-  nativeChatRailTickCapacity,
+  buildNativeChatRailItems, NATIVE_CHAT_RAIL_MAX_TICKS, nativeChatRailReplyPreview, nativeChatRailTickCapacity,
   type NativeChatRailItem,
 } from "./rail-ticks";
 
+const MIN_WIDTH = 512;
 export const NATIVE_CHAT_RAIL_IDLE_MS = 120;
 
-export const NATIVE_CHAT_RAIL_MIN_WIDTH_PX = 512;
-
-export type NativeChatMessageRailState = {
-  items: readonly NativeChatRailItem[];
-  listMode: boolean;
-  maxTicks: number;
-  activeId: string | null;
-  onActivate: (id: string) => void;
-  visible: boolean;
-  previewId: string | null;
-  focusId: string | null;
-  onFocusItem: (id: string | null) => void;
-  previewReply: string;
-  onPreview: (id: string | null) => void;
-};
-
-export function useNativeChatMessageRail({
-  scrollRef,
-  rows,
-  getVirtualItems,
-}: {
-  scrollRef: React.RefObject<HTMLDivElement | null>;
+export function useNativeChatMessageRail({ scrollRef, rows, getVirtualItems }: {
+  scrollRef: RefObject<HTMLDivElement | null>;
   rows: readonly ChatRow[];
   getVirtualItems: () => readonly NativeChatRailVirtualItem[];
-}): NativeChatMessageRailState {
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [wideEnough, setWideEnough] = useState(false);
-  const [maxTicks, setMaxTicks] = useState(NATIVE_CHAT_RAIL_MAX_TICKS);
-
-  const previousItemsRef = useRef<readonly NativeChatRailItem[]>([]);
-  const items = useMemo(
-    () => buildNativeChatRailItems(rows, previousItemsRef.current),
-    [rows]
-  );
-  useEffect(() => {
-    previousItemsRef.current = items;
-  }, [items]);
-
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
-  const getVirtualItemsRef = useRef(getVirtualItems);
-  getVirtualItemsRef.current = getVirtualItems;
-
-  const clickedRef = useRef<{ id: string; offset: number | null } | null>(null);
-
-  const readActiveId = useCallback(() => {
-    const element = scrollRef.current;
-    if (!element) {
-      return;
-    }
-    const virtualItems = getVirtualItemsRef.current();
-    const clicked = clickedRef.current;
-    if (clicked !== null) {
-      const top = element.scrollTop;
-      const slot = itemsRef.current.find((item) => item.id === clicked.id)?.slot;
-      const row = slot !== undefined ? virtualItems.find((item) => item.index === slot) : undefined;
-      if (row && row.end > top && row.start < top + element.clientHeight) {
-        if (clicked.offset === null) {
-          clicked.offset = row.start - top;
-        }
-        if (Math.abs(row.start - top - clicked.offset) <= ALIGN_ARRIVED_PX) {
-          return;
-        }
-      }
-      clickedRef.current = null;
-    }
-    setActiveId((previous) =>
-      findActiveNativeChatRailItem({
-        ticks: itemsRef.current,
-        virtualItems,
-        scrollTop: element.scrollTop,
-        clientHeight: element.clientHeight,
-        scrollHeight: element.scrollHeight,
-        previousActiveId: previous,
-      })
-    );
-  }, [scrollRef]);
-
-  const idleTimerRef = useRef<number | null>(null);
-  const scheduleRead = useCallback(() => {
-    if (idleTimerRef.current !== null) {
-      window.clearTimeout(idleTimerRef.current);
-    }
-    idleTimerRef.current = window.setTimeout(() => {
-      idleTimerRef.current = null;
-      readActiveId();
-    }, NATIVE_CHAT_RAIL_IDLE_MS);
-  }, [readActiveId]);
-
-  const visible = wideEnough && items.length > 0;
-  useEffect(() => {
-    const element = scrollRef.current;
-    if (!element || !visible) return;
-    scheduleRead();
-    element.addEventListener("scroll", scheduleRead, { passive: true });
-    return () => {
-      element.removeEventListener("scroll", scheduleRead);
-      if (idleTimerRef.current !== null) {
-        window.clearTimeout(idleTimerRef.current);
-        idleTimerRef.current = null;
-      }
-    };
-  }, [scheduleRead, scrollRef, visible]);
-
-  useEffect(() => {
-    if (visible && clickedRef.current?.offset !== null) {
-      readActiveId();
-    }
-  }, [visible, items, readActiveId]);
-
+}) {
+  const known = useRef<readonly NativeChatRailItem[]>([]);
+  const items = useMemo(() => buildNativeChatRailItems(rows, known.current), [rows]);
+  const readRows = useRef(getVirtualItems);
   useLayoutEffect(() => {
-    const element = scrollRef.current;
-    if (!element) {
-      return;
-    }
-    let wide: boolean | undefined;
-    let capacity: number | undefined;
-    const measure = (sync: boolean) => {
-      const nextWide = element.clientWidth >= NATIVE_CHAT_RAIL_MIN_WIDTH_PX;
-      const nextCapacity = nativeChatRailTickCapacity(element.clientHeight);
-      if (wide === nextWide && (!nextWide || capacity === nextCapacity)) return;
-      wide = nextWide;
-      capacity = nextCapacity;
-      const update = () => {
-        setWideEnough(nextWide);
-        setMaxTicks(nextCapacity);
-      };
-      if (sync) flushSync(update);
-      else update();
-    };
-    measure(false);
-    if (typeof ResizeObserver === "undefined") {
-      return;
-    }
-    const observer = new ResizeObserver(() => measure(true));
-    observer.observe(element);
-    return () => observer.disconnect();
+    known.current = items;
+    readRows.current = getVirtualItems;
+  });
+
+  const [pane, setPane] = useState({ wide: false, ticks: NATIVE_CHAT_RAIL_MAX_TICKS });
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const read = () => ({ wide: scroller.clientWidth >= MIN_WIDTH, ticks: nativeChatRailTickCapacity(scroller.clientHeight) });
+    const same = (a: typeof pane, b: typeof pane) => a.wide === b.wide && a.ticks === b.ticks;
+    let current = read();
+    setPane(current);
+    if (typeof ResizeObserver === "undefined") return;
+    const sizes = new ResizeObserver(() => {
+      const next = read();
+      if (same(next, current)) return;
+      current = next;
+      flushSync(() => setPane(next));
+    });
+    sizes.observe(scroller);
+    return () => sizes.disconnect();
   }, [scrollRef]);
 
-  const [previewId, setPreviewId] = useState<string | null>(null);
-  const [focusId, setFocusId] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const jump = useRef<{ id: string; top?: number } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const onActivate = useCallback(
-    (id: string) => {
-      clickedRef.current = { id, offset: null };
-      setActiveId(id);
-      scheduleRead();
-    },
-    [scheduleRead]
-  );
+  const settle = useCallback(() => {
+    const scroller = scrollRef.current;
+    if (!scroller) return;
+    const { scrollTop, clientHeight, scrollHeight } = scroller;
+    const virtualItems = readRows.current();
+    if (jump.current) {
+      const slot = known.current.find((item) => item.id === jump.current!.id)?.slot;
+      const target = virtualItems.find((row) => row.index === slot);
+      const top = target && target.end > scrollTop && target.start < scrollTop + clientHeight ? target.start - scrollTop : null;
+      if (top !== null && Math.abs(top - (jump.current.top ??= top)) <= 2) return;
+      jump.current = null;
+    }
+    setActiveId((previousActiveId) =>
+      findActiveNativeChatRailItem({ ticks: known.current, virtualItems, scrollTop, clientHeight, scrollHeight, previousActiveId }));
+  }, [scrollRef]);
+  const settleSoon = useCallback(() => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(settle, NATIVE_CHAT_RAIL_IDLE_MS);
+  }, [settle]);
 
+  const visible = pane.wide && items.length > 0;
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    if (!visible || !scroller) return;
+    scroller.addEventListener("scroll", settleSoon, { passive: true });
+    settleSoon();
+    return () => {
+      scroller.removeEventListener("scroll", settleSoon);
+      clearTimeout(timer.current);
+    };
+  }, [visible, scrollRef, settleSoon]);
+  useEffect(() => {
+    if (visible && (!jump.current || jump.current.top !== undefined)) settle();
+  }, [visible, items, settle]);
+
+  const onActivate = useCallback((id: string) => {
+    jump.current = { id };
+    setActiveId(id);
+    settleSoon();
+  }, [settleSoon]);
+
+  const [previewId, onPreview] = useState<string | null>(null);
+  const [focusId, onFocusItem] = useState<string | null>(null);
   const previewReply = useMemo(() => {
-    if (previewId === null) return "";
-    const item = items.find((candidate) => candidate.id === previewId);
-    return item ? nativeChatRailReplyPreview(rows, item.slot) : "";
-  }, [items, previewId, rows]);
+    const previewed = items.find((item) => item.id === previewId);
+    return previewed ? nativeChatRailReplyPreview(rows, previewed.slot) : "";
+  }, [items, rows, previewId]);
 
   return useMemo(
     () => ({
-      items,
-      listMode: items.length > maxTicks,
-      maxTicks,
-      activeId,
-      onActivate,
-      visible,
-      previewId,
-      previewReply,
-      onPreview: setPreviewId,
-      focusId,
-      onFocusItem: setFocusId,
+      items, visible, activeId, onActivate, previewId, onPreview, previewReply, focusId, onFocusItem,
+      maxTicks: pane.ticks,
+      listMode: items.length > pane.ticks,
     }),
-    [items, maxTicks, activeId, onActivate, visible, previewId, previewReply, focusId]
+    [items, visible, activeId, onActivate, previewId, previewReply, focusId, pane.ticks],
   );
 }
+
+export type NativeChatMessageRailState = ReturnType<typeof useNativeChatMessageRail>;

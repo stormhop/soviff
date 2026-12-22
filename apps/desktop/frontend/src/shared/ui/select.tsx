@@ -1,198 +1,85 @@
-import * as React from "react";
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
-import * as SelectPrimitive from "radix-ui/select";
-import { cva, type VariantProps } from "class-variance-authority";
-
+import type { ComponentProps, ReactNode } from "react";
+import { Check, ChevronDown, ChevronUp } from "lucide-react";
+import * as Radix from "radix-ui/select";
+import { cn } from "../lib/utils";
 import { useMenuBounds } from "./menu-surface";
+import { floating, focusRing, icons, invalid, popIn } from "./overlay";
 import { usePortalContainer } from "./portal-container-context";
-import { cn } from "@/lib/utils";
-import { handleOverlayCloseAutoFocus } from "@/lib/overlay-interaction/overlay-focus-ownership";
-import {
-  OverlayFocusScope,
-  useOverlayFocusScope,
-} from "./use-overlay-focus-scope";
 
-function Select({
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.Root>) {
-  return <SelectPrimitive.Root data-slot="select" {...props} />;
+const heights = { default: "h-7.5", sm: "h-[26px]", xs: "h-7 gap-1 px-2 text-xs" };
+type Size = keyof typeof heights;
+
+export const Select = Radix.Root;
+
+export function SelectValue(props: ComponentProps<typeof Radix.Value>) {
+  return <Radix.Value data-slot="select-value" {...props} />;
 }
 
-function SelectValue({
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.Value>) {
-  return <SelectPrimitive.Value data-slot="select-value" {...props} />;
-}
-
-const selectTriggerVariants = cva("", {
-  variants: {
-    density: {
-      default: "",
-      compact: "text-xs",
-    },
-  },
-  defaultVariants: { density: "default" },
-});
-
-function SelectTrigger({
-  className,
-  size = "default",
-  density,
-  children,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.Trigger> &
-  VariantProps<typeof selectTriggerVariants> & {
-    size?: "xs" | "sm" | "default";
-  }) {
+export function SelectTrigger({ className, size = "default", children, ...props }: ComponentProps<typeof Radix.Trigger> & { size?: Size }) {
   return (
-    <SelectPrimitive.Trigger
+    <Radix.Trigger
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "flex w-fit items-center justify-between gap-2 rounded-md border border-input bg-card px-2.5 py-1 text-ui whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 data-[placeholder]:text-muted-foreground data-[size=default]:h-7.5 data-[size=sm]:h-[26px] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 hover:border-ring dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground",
-        size === "xs" && "h-7 gap-1 px-2 py-0 text-xs",
-        selectTriggerVariants({ density }),
-        className,
+        "flex w-fit items-center justify-between gap-2 rounded-md border border-input bg-card px-2.5 text-ui whitespace-nowrap shadow-xs hover:border-ring disabled:cursor-not-allowed disabled:opacity-50 data-[placeholder]:text-muted-foreground",
+        "*:data-[slot=select-value]:flex *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 *:data-[slot=select-value]:truncate",
+        focusRing, invalid, icons, heights[size], className,
       )}
       {...props}
     >
       {children}
-      <SelectPrimitive.Icon asChild>
-        <ChevronDownIcon className="size-4 opacity-50" />
-      </SelectPrimitive.Icon>
-    </SelectPrimitive.Trigger>
+      <Radix.Icon asChild><ChevronDown className="size-4 text-muted-foreground" /></Radix.Icon>
+    </Radix.Trigger>
   );
 }
 
-function SelectContent({
-  className,
-  children,
-  position = "popper",
-  align = "start",
-  sideOffset = 4,
-  portalContainer,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.Content> & {
-  portalContainer?: HTMLElement | null;
-}) {
-  const bounds = useMenuBounds();
-  const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref);
+export function SelectContent({ className, children, portalContainer, ...props }: ComponentProps<typeof Radix.Content> & { portalContainer?: HTMLElement | null }) {
+  const edge = "grid place-items-center py-1 [&_svg]:size-4";
   return (
-    <SelectPrimitive.Portal
-      container={usePortalContainer(portalContainer) ?? undefined}
-    >
-      <OverlayFocusScope value={scope}>
-        <SelectPrimitive.Content
-          {...bounds}
-          data-slot="select-content"
-          className={cn(
-            position === "popper" && "w-(--radix-select-trigger-width)",
-            "relative z-[70] menu-list-bounds [--menu-min-width:8rem] origin-(--radix-select-content-transform-origin) overflow-hidden rounded-menu border border-floating-border bg-floating-surface text-popover-foreground shadow-floating backdrop-blur-2xl data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0",
-            className,
-          )}
-          position={position}
-          align={align}
-          sideOffset={sideOffset}
-          {...props}
-          ref={focusScopeRef}
-          onCloseAutoFocus={(event) =>
-            handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)
-          }
-        >
-          <SelectScrollUpButton />
-          <SelectPrimitive.Viewport
-            className="min-h-0 w-full scroll-my-1 overscroll-none p-1"
-          >
-            {children}
-          </SelectPrimitive.Viewport>
-          <SelectScrollDownButton />
-        </SelectPrimitive.Content>
-      </OverlayFocusScope>
-    </SelectPrimitive.Portal>
+    <Radix.Portal container={usePortalContainer(portalContainer) ?? undefined}>
+      <Radix.Content
+        position="popper"
+        align="start"
+        sideOffset={4}
+        {...useMenuBounds()}
+        data-slot="select-content"
+        className={cn(floating, "menu-list-bounds z-[70] w-(--radix-select-trigger-width) overflow-hidden [--menu-min-width:8rem]", popIn, className)}
+        {...props}
+      >
+        <Radix.ScrollUpButton className={edge}><ChevronUp /></Radix.ScrollUpButton>
+        <Radix.Viewport className="w-full overscroll-none p-1">{children}</Radix.Viewport>
+        <Radix.ScrollDownButton className={edge}><ChevronDown /></Radix.ScrollDownButton>
+      </Radix.Content>
+    </Radix.Portal>
   );
 }
 
-function SelectItem({
-  className,
-  children,
-  description,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.Item> & {
-  description?: React.ReactNode;
-}) {
+export function SelectItem({ className, children, description, ...props }: ComponentProps<typeof Radix.Item> & { description?: ReactNode }) {
   return (
-    <SelectPrimitive.Item
+    <Radix.Item
       data-slot="select-item"
       className={cn(
-        "relative flex w-full cursor-default items-center gap-2 rounded-sm py-1.5 pr-8 pl-2 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 [&_svg:not([class*='text-'])]:text-muted-foreground *:[span]:last:flex *:[span]:last:min-w-0 *:[span]:last:items-center *:[span]:last:gap-2",
-        className,
+        "flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-ui outline-hidden select-none focus:bg-accent data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
+        "[&>div>span]:flex [&>div>span]:items-center [&>div>span]:gap-2",
+        icons, className,
       )}
       {...props}
     >
-      <span
-        data-slot="select-item-indicator"
-        className="absolute right-2 flex size-3.5 items-center justify-center"
-      >
-        <SelectPrimitive.ItemIndicator>
-          <CheckIcon className="size-4" />
-        </SelectPrimitive.ItemIndicator>
-      </span>
-      {description ? (
-        <div className="flex min-w-0 flex-col">
-          <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
-          <span className="text-xs text-muted-foreground">{description}</span>
-        </div>
-      ) : (
-        <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
-      )}
-    </SelectPrimitive.Item>
+      <div className="min-w-0 flex-1">
+        <Radix.ItemText>{children}</Radix.ItemText>
+        {description && <p className="text-xs text-muted-foreground">{description}</p>}
+      </div>
+      <span className="size-4 shrink-0"><Radix.ItemIndicator><Check /></Radix.ItemIndicator></span>
+    </Radix.Item>
   );
 }
-
-function SelectScrollUpButton({
-  className,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollUpButton>) {
-  return (
-    <SelectPrimitive.ScrollUpButton
-      data-slot="select-scroll-up-button"
-      className={cn(
-        "flex cursor-default items-center justify-center py-1",
-        className,
-      )}
-      {...props}
-    >
-      <ChevronUpIcon className="size-4" />
-    </SelectPrimitive.ScrollUpButton>
-  );
-}
-
-function SelectScrollDownButton({
-  className,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollDownButton>) {
-  return (
-    <SelectPrimitive.ScrollDownButton
-      data-slot="select-scroll-down-button"
-      className={cn(
-        "flex cursor-default items-center justify-center py-1",
-        className,
-      )}
-      {...props}
-    >
-      <ChevronDownIcon className="size-4" />
-    </SelectPrimitive.ScrollDownButton>
-  );
-}
-
-export { Select, SelectContent, SelectItem, SelectTrigger, SelectValue };
 
 export function SelectField({
   value, onValueChange, options, placeholder, required, disabled, ...trigger
-}: Pick<React.ComponentProps<typeof SelectTrigger>, "aria-label" | "className" | "size"> & {
+}: Pick<ComponentProps<typeof SelectTrigger>, "aria-label" | "className" | "size"> & {
   value: string | number;
   onValueChange: (value: string) => void;
-  options: { value: string | number; label: React.ReactNode }[];
+  options: { value: string | number; label: ReactNode }[];
   placeholder?: string;
   required?: boolean;
   disabled?: boolean;

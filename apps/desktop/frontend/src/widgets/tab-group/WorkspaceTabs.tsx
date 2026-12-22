@@ -62,14 +62,12 @@ const TabActivity = memo(function TabActivity({ selected, children }: { selected
 
 export type ChatPaneActions = {
   linkedWorkspaceId?: string;
-  splitRight?: () => void;
   forkTerminal: () => Promise<void>;
 };
 type Props = {
   workspaceId: string;
   path: string;
   agents: Provider[];
-  isolated?: boolean;
   isTerminalRunning?: (ptyId: string) => boolean;
   renderChat: (id: string, focused: boolean, actions: ChatPaneActions) => ReactNode;
 };
@@ -77,7 +75,6 @@ export function WorkspaceTabs({
   workspaceId: ws,
   path,
   agents,
-  isolated,
   renderChat,
   isTerminalRunning,
 }: Props) {
@@ -113,7 +110,7 @@ export function WorkspaceTabs({
     schedule();
     return stop;
   }, [responding, hasFileDiff]);
-  useEffect(() => (isolated ? undefined : watchLastTab(ws)), [ws, isolated]);
+  useEffect(() => watchLastTab(ws), [ws]);
   useEffect(() => () => parkWorkspaceEditors(ws), [ws]);
   const workspace = useWorkspacesStore((s) => s.byId[ws]);
   useEffect(() => {
@@ -216,7 +213,7 @@ export function WorkspaceTabs({
   );
   const toast = useWorkspaceStore.getState().setToast;
   function sync() {
-    if (!isolated) syncWorkspaceTab(ws);
+    syncWorkspaceTab(ws);
   }
   function dispatch(action: Action) {
     apply(ws, action);
@@ -723,7 +720,6 @@ export function WorkspaceTabs({
         if (id) dispatch({ type: "focus", group: g.id, id });
       }
     }
-    if (isolated) return;
     window.addEventListener("workspace-tab-command", command);
     return () => {
       window.removeEventListener("workspace-tab-command", command);
@@ -884,7 +880,6 @@ export function WorkspaceTabs({
                         ) : tab.contentType === "agent-session" ? (
                           renderChat(tab.entityId, focused && selected, {
                             linkedWorkspaceId: tab.location?.linkedWorkspaceId,
-                            splitRight: layout.groups.length < 6 ? () => action(group, "new-split") : undefined,
                             forkTerminal: async () => {
                               const id = crypto.randomUUID();
                               await api("pty/open", { workspaceId: ws, id, forkChatId: tab.entityId });

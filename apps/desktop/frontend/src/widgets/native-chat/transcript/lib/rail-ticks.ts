@@ -1,19 +1,6 @@
 import { msg } from "../../../../shared/i18n/use-translate";
 import type { ChatRow } from "./chat-rows";
 
-export const NATIVE_CHAT_RAIL_MAX_TICKS = 20;
-
-export const NATIVE_CHAT_RAIL_TICK_PITCH_PX = 11;
-const NATIVE_CHAT_RAIL_MIN_TICKS = 3;
-const NATIVE_CHAT_RAIL_MAX_HEIGHT_SHARE = 0.7;
-
-export function nativeChatRailTickCapacity(listHeight: number): number {
-  const fit = Math.floor(
-    (listHeight * NATIVE_CHAT_RAIL_MAX_HEIGHT_SHARE) / NATIVE_CHAT_RAIL_TICK_PITCH_PX
-  );
-  return Math.min(NATIVE_CHAT_RAIL_MAX_TICKS, Math.max(NATIVE_CHAT_RAIL_MIN_TICKS, fit));
-}
-
 export type NativeChatRailItem = {
   id: string;
   slot: number;
@@ -22,171 +9,82 @@ export type NativeChatRailItem = {
   hasImages: boolean;
   createdAt?: string;
 };
+type Mark = { start: number; end: number };
 
-function collapsePreviewText(text: string): string {
-  const main = text.split("\n\n--- Current review context ---\n")[0] ?? text;
-  return main.replace(/\s+/g, " ").trim();
+const TICK_HEIGHT = 11;
+const SEARCHED_LENGTH = 200;
+const REVIEW_CONTEXT = "\n\n--- Current review context ---\n";
+export const NATIVE_CHAT_RAIL_MAX_TICKS = 20;
+
+const oneLine = (text: string) => text.trim().split(/\s+/).join(" ");
+const isSame = (a: NativeChatRailItem, b?: NativeChatRailItem) =>
+  !!b && (Object.keys(a) as (keyof NativeChatRailItem)[]).every((key) => a[key] === b[key]);
+
+export function nativeChatRailTickCapacity(paneHeight: number) {
+  const fitting = Math.trunc((paneHeight * 0.7) / TICK_HEIGHT);
+  return Math.max(3, Math.min(fitting, NATIVE_CHAT_RAIL_MAX_TICKS));
 }
 
-export function buildNativeChatRailItems(
-  rows: readonly ChatRow[],
-  previous: readonly NativeChatRailItem[] = []
-): readonly NativeChatRailItem[] {
-  const items: NativeChatRailItem[] = [];
-  for (let slot = 0; slot < rows.length; slot += 1) {
-    const row = rows[slot];
-    if (!row || row.kind !== "user") {
-      continue;
-    }
-    const index = items.length;
-    const text = collapsePreviewText(row.text);
-    const hasImages = Boolean(row.images && row.images > 0);
-    const prior = previous[index];
-    items.push(
-      prior?.id === row.key &&
-        prior.slot === slot &&
-        prior.index === index &&
-        prior.text === text &&
-        prior.hasImages === hasImages &&
-        prior.createdAt === row.createdAt
-        ? prior
-        : {
-            id: row.key,
-            slot,
-            index,
-            text,
-            hasImages,
-            createdAt: row.createdAt,
-          }
-    );
-  }
-  return items.length === previous.length && items.every((item, i) => item === previous[i])
-    ? previous
-    : items;
+export function buildNativeChatRailItems(rows: readonly ChatRow[], previous: readonly NativeChatRailItem[] = []): readonly NativeChatRailItem[] {
+  let changed = false;
+  const items = rows.flatMap((row, slot) => (row.kind === "user" ? [{ row, slot }] : [])).map(({ row, slot }, index) => {
+    const item: NativeChatRailItem = {
+      id: row.key,
+      slot,
+      index,
+      text: oneLine(row.text.split(REVIEW_CONTEXT, 1)[0]),
+      hasImages: !!row.images,
+      createdAt: row.createdAt,
+    };
+    if (isSame(item, previous[index])) return previous[index];
+    changed = true;
+    return item;
+  });
+  return changed || items.length !== previous.length ? items : previous;
 }
 
-export function nativeChatRailItemLabel(item: Pick<NativeChatRailItem, "text" | "hasImages">): string {
-  if (item.text.length > 0) {
-    return item.text;
-  }
-  return item.hasImages ? msg("Image attachment") : msg("Message");
+export function nativeChatRailItemLabel({ text, hasImages }: Pick<NativeChatRailItem, "text" | "hasImages">) {
+  return text || (hasImages ? msg("Image attachment") : msg("Message"));
 }
 
-export function nativeChatRailReplyPreview(rows: readonly ChatRow[], slot: number): string {
-  for (let i = slot + 1; i < rows.length; i += 1) {
-    const row = rows[i];
-    if (!row) continue;
-    if (row.kind === "user") break;
-    if (row.kind === "assistant" && row.text.trim()) {
-      return row.text.replace(/\s+/g, " ").trim();
-    }
-  }
-  return "";
+export function nativeChatRailReplyPreview(rows: readonly ChatRow[], slot: number) {
+  const next = rows.findIndex((row, i) => i > slot && row.kind === "user");
+  const reply = rows.slice(slot + 1, next < 0 ? undefined : next).find((row) => row.kind === "assistant" && row.text.trim());
+  return reply && "text" in reply ? oneLine(reply.text) : "";
 }
 
-export type NativeChatRailMatch = { start: number; end: number };
-
-export type NativeChatRailResult = {
-  item: NativeChatRailItem;
-  match: NativeChatRailMatch | null;
-};
-
-const OUTLINE_PREVIEW_MAX_CHARS = 200;
-
-export function filterNativeChatRailItems(
-  items: readonly NativeChatRailItem[],
-  query: string
-): readonly NativeChatRailResult[] {
-  const needle = query.trim().toLocaleLowerCase();
-  if (needle.length === 0) {
-    return items.map((item) => ({ item, match: null }));
-  }
-  const results: NativeChatRailResult[] = [];
-  for (const item of items) {
-    const haystack = item.text.slice(0, OUTLINE_PREVIEW_MAX_CHARS).toLocaleLowerCase();
-    const at = haystack.indexOf(needle);
-    if (at === -1) continue;
-    results.push({
-      item,
-      match: { start: at, end: at + needle.length },
-    });
-  }
-  return results;
+export function filterNativeChatRailItems(items: readonly NativeChatRailItem[], query: string) {
+  const term = query.trim().toLocaleLowerCase();
+  if (!term) return items.map((item) => ({ item, match: null as Mark | null }));
+  return items.flatMap((item) => {
+    const start = item.text.slice(0, SEARCHED_LENGTH).toLocaleLowerCase().indexOf(term);
+    return start < 0 ? [] : [{ item, match: { start, end: start + term.length } as Mark | null }];
+  });
 }
 
-export type NativeChatRailRowDisplay = {
-  text: string;
-  mark: NativeChatRailMatch | null;
-};
-
-const LEADING_ELLIPSIS = "…";
-
-export function nativeChatRailRowDisplay(
-  label: string,
-  match: NativeChatRailMatch | null
-): NativeChatRailRowDisplay {
-  if (match === null || match.start <= 0) {
-    return { text: label, mark: match };
-  }
-  const shift = LEADING_ELLIPSIS.length - match.start;
-  return {
-    text: LEADING_ELLIPSIS + label.slice(match.start),
-    mark: { start: LEADING_ELLIPSIS.length, end: match.end + shift },
-  };
+export function nativeChatRailRowDisplay(label: string, match: Mark | null): { text: string; mark: Mark | null } {
+  if (!match?.start) return { text: label, mark: match };
+  return { text: `…${label.slice(match.start)}`, mark: { start: 1, end: match.end - match.start + 1 } };
 }
 
-export function selectNativeChatRailTicks<T extends { id: string }>({
-  items,
-  keepIds = [],
-  maxTicks = NATIVE_CHAT_RAIL_MAX_TICKS,
-}: {
+export function selectNativeChatRailTicks<T extends { id: string }>({ items, keepIds = [], maxTicks = NATIVE_CHAT_RAIL_MAX_TICKS }: {
   items: readonly T[];
   keepIds?: readonly (string | null | undefined)[];
   maxTicks?: number;
 }): readonly T[] {
-  if (items.length <= maxTicks) {
-    return items;
-  }
-
-  const maxIndex = items.length - 1;
-  const sampled = new Set<number>();
-  for (let slot = 0; slot < maxTicks; slot += 1) {
-    sampled.add(Math.round((slot * maxIndex) / (maxTicks - 1)));
-  }
-
-  const kept = new Set<number>([0, maxIndex]);
+  if (items.length <= maxTicks) return items;
+  const last = items.length - 1;
+  const marks = Array.from({ length: maxTicks }, (_, i) => Math.round((i / (maxTicks - 1)) * last));
+  const pinned = new Set([0, maxTicks - 1]);
   for (const id of keepIds) {
-    const index = id == null ? -1 : items.findIndex((item) => item.id === id);
-    if (index >= 0) {
-      kept.add(index);
-    }
+    const wanted = items.findIndex((item) => item.id === id);
+    if (wanted < 0) continue;
+    const free = marks.map((mark, i) => ({ i, gap: Math.abs(mark - wanted) })).filter(({ i, gap }) => !gap || !pinned.has(i));
+    const nearest = free.sort((a, b) => a.gap - b.gap)[0];
+    if (!nearest) break;
+    marks[nearest.i] = wanted;
+    pinned.add(nearest.i);
   }
-  for (const keep of kept) {
-    if (sampled.has(keep)) {
-      continue;
-    }
-    sampled.add(keep);
-
-    let evict: number | null = null;
-    let evictDistance = Number.POSITIVE_INFINITY;
-    for (const index of sampled) {
-      const distance = Math.abs(index - keep);
-      if (!kept.has(index) && distance < evictDistance) {
-        evict = index;
-        evictDistance = distance;
-      }
-    }
-    if (evict !== null) {
-      sampled.delete(evict);
-    }
-  }
-
-  const ordered: T[] = [];
-  for (const index of Array.from(sampled).sort((left, right) => left - right)) {
-    const item = items[index];
-    if (item) {
-      ordered.push(item);
-    }
-  }
-  return ordered;
+  const chosen = new Set(marks);
+  return items.filter((_, i) => chosen.has(i));
 }

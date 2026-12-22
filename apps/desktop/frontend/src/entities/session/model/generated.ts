@@ -241,7 +241,7 @@ export interface GlobalSettings {
   terminalMiddleClickBehavior: string;
   chatLinkClickBehavior: string;
   agentDashboard: boolean;
-  scratchpadEnabled: boolean;
+  sidebarLayout: string;
   dashboardShowIdle: boolean;
   notificationSound: string;
   notificationVolume: number;
@@ -269,9 +269,12 @@ export interface PermissionRule {
 }
 export interface MCPServer {
   name: string;
-  command: string;
+  transport?: string;
+  command?: string;
   args?: string[];
   env?: { [key: string]: string};
+  url?: string;
+  headers?: { [key: string]: string};
   enabled: boolean;
 }
 export interface MenuCommand {

@@ -375,7 +375,7 @@ export function DashboardPage() {
           getRowKey={rowKey}
           scrollElement={scroll}
           activeRowKey={focused}
-          revealActiveRowOnKeyChangeOnly
+          revealOnce
           estimateRowHeightPx={76}
           renderRow={(agent) => <AgentRow key={agent.id} agent={agent} now={now} dismiss={dismiss} />}
         />

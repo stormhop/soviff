@@ -28,6 +28,7 @@ export type ShellColumn = {
   width?: number;
   minWidth?: number;
   maxWidth?: number;
+  foldedWidth?: number;
   onResize?: (width: number) => void;
   overlay?: boolean;
   body: ReactNode;
@@ -75,7 +76,7 @@ function ShellColumnView({
   return (
     <section
       className={cls}
-      data-folded={col.open === false || undefined}
+      data-folded={(col.open === false && !col.foldedWidth) || undefined}
       style={{ width }}
       aria-hidden={covered || undefined}
       inert={covered || undefined}
@@ -134,7 +135,8 @@ export function AppShell({
   const effectiveSideW = sideCol
     ? Math.max(sideMin, Math.min(sideCol.width ?? 268, sideLimit))
     : 0;
-  const layoutSideW = sideOpen ? effectiveSideW : 0;
+  const foldedSideW = sideCol?.foldedWidth ?? 0;
+  const layoutSideW = sideOpen ? effectiveSideW : foldedSideW;
 
   const availForDock = winWidth - layoutSideW - minMainWidth;
   const autoOverlayDock = Boolean(
@@ -239,7 +241,7 @@ export function AppShell({
           className="cols"
           data-workspace-main={workspaceMain || undefined}
           style={{
-            ["--section-inset" as string]: workspaceSidebar && !sideOpen ? "var(--titlebar-collapsed-width)" : "0px",
+            ["--section-inset" as string]: workspaceSidebar && !sideOpen ? `calc(var(--titlebar-collapsed-width) - ${foldedSideW}px)` : "0px",
             ["--workspace-titlebar-width" as string]: sideOpen
               ? sideWidth
               : "var(--titlebar-collapsed-width)",

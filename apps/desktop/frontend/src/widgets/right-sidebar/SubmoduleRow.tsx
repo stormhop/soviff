@@ -60,8 +60,8 @@ export function SubmoduleRow({
         path: child.path,
         unstage: child.scope === "diff:staged",
       });
-      invalidateRepoQueries(nestedRepo);
-      invalidateRepoQueries(repo);
+      void invalidateRepoQueries(nestedRepo);
+      void invalidateRepoQueries(repo);
       await qc.invalidateQueries({ queryKey: ["scm", ws] });
       await qc.invalidateQueries({ queryKey: ["combined-diff", ws] });
     } catch (error) {

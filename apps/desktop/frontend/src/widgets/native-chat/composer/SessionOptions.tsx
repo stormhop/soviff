@@ -16,7 +16,7 @@ import { agentKind, providerDisplayName } from "../../../entities/provider/model
 import { AgentIcon } from "../../../shared/ui/agent-icon";
 import { Hint } from "../../../shared/ui/Hint";
 import { ModelSettings } from "./ModelSettings";
-import { useNativeChatPickerFocusReturn } from "./native-chat-picker-focus-return";
+import { usePickerFocus } from "./picker-focus";
 import { modelSearchMatches, modelSearchTerms, usePickerModels } from "./model/model-picker";
 import type { NativeChatComposerProps } from "./model/types";
 
@@ -67,7 +67,7 @@ export function SessionOptions({
   const listRef = useRef<HTMLDivElement>(null);
   const [searchHeight, setSearchHeight] = useState<number>();
   const inputRef = useRef<HTMLInputElement>(null);
-  const focus = useNativeChatPickerFocusReturn(focusComposer);
+  const focus = usePickerFocus(focusComposer);
   const { models, pending, saved, older, hidden } = usePickerModels(
     provider, modelCatalog, model, open, loadingModels, onRefreshModels,
   );

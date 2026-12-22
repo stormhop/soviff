@@ -167,7 +167,7 @@ export function invalidateRepoQueries(
   gitState = true,
   branchChanged = true,
 ) {
-  void queryClient.invalidateQueries({
+  return queryClient.invalidateQueries({
     predicate: ({ queryKey: [type, target, mode] }) => {
       if (repo && target !== repo) return false;
       if (type === "git-state") return gitState;

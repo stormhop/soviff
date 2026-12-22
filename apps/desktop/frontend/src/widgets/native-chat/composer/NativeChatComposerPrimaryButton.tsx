@@ -1,34 +1,19 @@
-import type { ComponentProps } from 'react'
-import { Button } from '@/components/ui/button'
+import type { ComponentProps } from "react";
+import { Button } from "../../../shared/ui/button";
 
-export function NativeChatComposerPrimaryButton({
-  variant = 'default',
-  size = 'default',
-  focusComposer,
-  ...props
-}: Omit<ComponentProps<typeof Button>, 'size' | 'className' | 'onMouseDown'> & {
-  size?: 'default' | 'compact'
-  focusComposer?: () => void
-}): React.JSX.Element {
+export function NativeChatComposerPrimaryButton({ focusComposer, ...props }: Omit<ComponentProps<typeof Button>, "size" | "onMouseDown"> & { focusComposer: () => void }) {
   return (
     <Button
       type="button"
+      size="icon-round"
       data-composer-primary=""
-      variant={variant}
-      size={size === 'compact' ? 'icon-round-compact' : 'icon-round'}
       {...props}
       onMouseDown={(event) => {
-
-        event.preventDefault()
-
-        const button = event.currentTarget
-        const focusedChat = button.ownerDocument.activeElement
-          ?.closest('[data-native-chat-prompt-editor]')
-          ?.closest('[data-native-chat-root]')
-        if (event.button === 0 && focusedChat && !focusedChat.contains(button)) {
-          focusComposer?.()
-        }
+        event.preventDefault();
+        const chat = event.currentTarget.closest("[data-native-chat-root]");
+        const typing = document.activeElement?.closest("[data-native-chat-prompt-editor]");
+        if (event.button === 0 && typing && !chat?.contains(typing)) focusComposer();
       }}
     />
-  )
+  );
 }

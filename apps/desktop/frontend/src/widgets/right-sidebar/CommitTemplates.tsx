@@ -15,7 +15,7 @@ import { osPlatform } from "../../app/platform";
 import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/popover";
 import { Button } from "../../shared/ui/button";
 import { Input } from "../../shared/ui/input";
-import { Textarea } from "../../shared/ui/textarea";
+import { Textarea } from "../../shared/ui/input";
 import { SelectField } from "../../shared/ui/select";
 import { Hint } from "../../shared/ui/Hint";
 import {

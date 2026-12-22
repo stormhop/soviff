@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { api } from "../../shared/api/client";
 import { msg } from "../../shared/i18n/use-translate";
-import { Textarea } from "../../shared/ui/textarea";
+import { Textarea } from "../../shared/ui/input";
 import { Button } from "../../shared/ui/button";
 import { formatRelativeDate } from "./jira/helpers";
 import { TaskIconButton, TaskMarkdown } from "./TaskMarkdown";

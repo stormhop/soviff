@@ -427,7 +427,7 @@ async function main() {
       .locator('[data-chat-thread="' + owner + '"]')
       .getByText("Received team report.", { exact: true })
       .waitFor();
-    assert.equal(await panel.locator("[data-team-issue]").count(), 0);
+    await panel.locator("[data-team-issue]").waitFor({ state: "detached" });
     const attempts = await post("orchestration/workers", { threadId: owner });
     assert.equal(attempts.length, 2);
     assert.equal(attempts[1].taskId, old.taskId);

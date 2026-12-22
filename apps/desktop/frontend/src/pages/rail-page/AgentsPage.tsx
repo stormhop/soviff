@@ -954,7 +954,7 @@ function SessionHistory({ ws }: { ws: string }) {
             scrollElement={scroll}
             estimateRowHeight={estimateDisplayRowHeight}
             activeRowKey={selected?.key}
-            revealActiveRowOnKeyChangeOnly
+            revealOnce
             overscan={6}
             renderRow={(r) =>
               r.kind === "group" ? (

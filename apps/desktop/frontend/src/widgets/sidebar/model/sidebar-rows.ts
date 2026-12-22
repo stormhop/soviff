@@ -1,4 +1,4 @@
-import { compareCodePoints, createSidebarTextComparator } from "./text-order";
+import { compareIds, compareNames } from "./text-order";
 import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
 import type { Thread } from "../../../entities/session/model/types";
 import { splitWorkspaceName } from "../../../entities/workspace/model/workspace-name";
@@ -108,7 +108,6 @@ export function buildSidebarRows(
   }
   const hideSleeping = filters.hidden.includes("sleeping");
   const inSleepingSection = (w: Workspace) => w.isSleeping && !hideSleeping;
-  const compareText = createSidebarTextComparator();
   const matches = (w: Workspace) =>
     !query || [w.displayName, w.branch, names.get(w.projectId)].some((s) => s?.toLowerCase().includes(query));
   const visible = workspaces
@@ -126,7 +125,7 @@ export function buildSidebarRows(
     )
     .sort(
       filters.sort === "name"
-        ? (a, b) => compareText(a.displayName || "", b.displayName || "") || compareCodePoints(a.id, b.id)
+        ? (a, b) => compareNames(a.displayName || "", b.displayName || "") || compareIds(a.id, b.id)
         : filters.sort === "activity"
           ? recent
           : filters.sort === "agent"
@@ -222,7 +221,7 @@ export function buildSidebarRows(
       const sorted = [...groups].sort(([a, first], [b, second]) =>
         (order.get(a) ?? order.size) -
         (order.get(b) ?? order.size) ||
-        compareText(first.label, second.label),
+        compareNames(first.label, second.label),
       );
       for (const [key, { label, members }] of sorted) {
         section(key, label, members.length);
@@ -268,7 +267,7 @@ export function buildSidebarRows(
             }
             if (filters.sort && filters.sort !== "manual") {
               threads.sort((a, b) => {
-                if (filters.sort === "name") return compareText(a.title, b.title);
+                if (filters.sort === "name") return compareNames(a.title, b.title);
                 if (filters.sort === "agent") {
                   const rank = (activityRank[a.status] ?? 3) - (activityRank[b.status] ?? 3);
                   if (rank) return rank;

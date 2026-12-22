@@ -1,4 +1,4 @@
-import type { Root } from "mdast";
+import type { Paragraph, PhrasingContent, Root, RootContent } from "mdast";
 import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -7,6 +7,7 @@ import { SKIP, visit } from "unist-util-visit";
 
 const plain = unified().use(remarkParse).use(remarkMath);
 const gfm = unified().use(remarkParse).use(remarkGfm);
+const inlineMarker = "\\textstyle ";
 
 export type MarkdownPart = { id: string; text: string };
 
@@ -21,7 +22,90 @@ function tableSeparator(line: string) {
   return cells.every(cell => /^:?-+:?$/.test(cell.trim()));
 }
 
-export function prepareChatMarkdown(text: string) {
+function isDollarText(raw: string, next: string) {
+  return raw.startsWith("$") && !raw.startsWith("$$") &&
+    (/^\$\s|\s\$$/.test(raw) || /^\$\d/.test(raw) && /\d/.test(next));
+}
+
+const latexMath = /\\\[((?:\\[^[\]]|[^\\])+?)\\\]|\\\(((?:\\[^()]|[^\\])+?)\\\)/g;
+const openLatexMath = /\\(?:\[(?:\\[^[\]]|[^\\])*|\((?:\\[^()]|[^\\])*)\\?$/g;
+
+const literalNodes = new Set(["code", "inlineCode", "math", "inlineMath", "html", "link", "linkReference", "image"]);
+
+function literalRanges(text: string) {
+  const ranges: [number, number][] = [];
+  visit(plain.parse(text), node => {
+    if (!literalNodes.has(node.type)) return;
+    const start = node.position?.start.offset;
+    const end = node.position?.end.offset;
+    if (start === undefined || end === undefined) return;
+    if (node.type === "inlineMath" && isDollarText(text.slice(start, end), text.charAt(end))) return;
+    ranges.push([start, end]);
+  });
+  return ranges;
+}
+
+function isEscaped(text: string, index: number) {
+  let before = index;
+  while (text[before - 1] === "\\") before--;
+  return (index - before) % 2 === 1;
+}
+
+function findLatexMath(text: string, pattern: RegExp, ranges: [number, number][]) {
+  const found: RegExpExecArray[] = [];
+  pattern.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text))) {
+    const start = match.index;
+    const end = start + match[0].length;
+    if (isEscaped(text, start) || ranges.some(([from, to]) => from < end && to > start)) {
+      pattern.lastIndex = start + 2;
+      continue;
+    }
+    found.push(match);
+  }
+  return found;
+}
+
+function convertLatexMath(text: string, streaming: boolean) {
+  if (!text.includes("\\(") && !text.includes("\\[")) return text;
+  const ranges = literalRanges(text);
+  if (streaming) {
+    const open = findLatexMath(text, openLatexMath, ranges)[0];
+    if (open && !/\n[ \t]*\n/.test(open[0])) text = text.slice(0, open.index);
+  }
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const match of findLatexMath(text, latexMath, ranges)) {
+    const display = match[1] !== undefined;
+    const body = display ? match[1] : match[2];
+    const end = match.index + match[0].length;
+    const words = display ? /\p{L}{3,}/u : /\p{L}{4,}/u;
+    if (!body.trim() || body.includes("$$") || words.test(body) && !/[\\^_=+<>]/.test(body)) continue;
+    if (display ? text[end] === "(" : /\n[ \t]*\n/.test(body)) continue;
+    const lines = body.split("\n");
+    const math = lines.map((line, i) => (i ? line.replace(/^[ \t]*(?:>[ \t]?)*/, "") : line).trim()).join(" ").trim();
+    parts.push(text.slice(cursor, match.index), "$$", display ? "" : inlineMarker, math, "$$", "\n".repeat(lines.length - 1));
+    cursor = end;
+  }
+  return parts.join("") + text.slice(cursor);
+}
+
+function holdOpenMath(text: string) {
+  if (text.split("$$").length % 2) return text;
+  let node: Root | RootContent | undefined = plain.parse(text);
+  while (node && "children" in node) node = node.children.at(-1) as RootContent | undefined;
+  const start = node?.position?.start.offset;
+  if (node?.type !== "math" || start === undefined || /\n[ \t>]*\$\$+[ \t]*\n*$/.test(text.slice(start))) return text;
+  return text.slice(0, start);
+}
+
+export function prepareChatMarkdown(text: string, streaming = false) {
+  const converted = convertLatexMath(text, streaming);
+  return escapeTablePipes(streaming ? holdOpenMath(converted) : converted);
+}
+
+function escapeTablePipes(text: string) {
   if (!text.includes("|") || (!text.includes("`") && !text.includes("](") && !text.includes("$"))) return text;
   const lines = text.split(/\r\n?|\n/);
   const rows = new Set<number>();
@@ -74,10 +158,51 @@ export function chatMarkdown() {
       if (!parent || index === undefined || !node.position) return;
       const { start, end } = node.position;
       const raw = source.slice(start.offset, end.offset);
-      if (raw.startsWith("$") && !raw.startsWith("$$") &&
-        (/^\$\s|\s\$$/.test(raw) || /^\$\d/.test(raw) && /\d/.test(source.charAt(end.offset ?? source.length)))) {
+      if (isDollarText(raw, source.charAt(end.offset ?? source.length))) {
         parent.children[index] = { type: "text", value: raw, position: node.position };
       }
+    });
+    visit(tree, "paragraph", (paragraph, index, parent) => {
+      if (!parent || index === undefined) return;
+      const blocks: RootContent[] = [];
+      let inline: PhrasingContent[] = [];
+      const flush = () => {
+        if (inline.some(child => child.type !== "text" || child.value.trim())) {
+          blocks.push({ ...paragraph, children: inline } satisfies Paragraph);
+        }
+        inline = [];
+      };
+      for (const child of paragraph.children) {
+        const offset = child.position?.start.offset;
+        if (child.type !== "inlineMath" || offset === undefined || !source.startsWith("$$", offset) || child.value.startsWith(inlineMarker)) {
+          inline.push(child);
+          continue;
+        }
+        flush();
+        blocks.push({
+          type: "math",
+          value: child.value,
+          position: child.position,
+          data: {
+            hName: "pre",
+            hChildren: [{
+              type: "element",
+              tagName: "code",
+              properties: { className: ["language-math", "math-display"] },
+              children: [{ type: "text", value: child.value }],
+            }],
+          },
+        });
+      }
+      if (!blocks.length) return;
+      flush();
+      parent.children.splice(index, 1, ...blocks);
+      return [SKIP, index + blocks.length];
+    });
+    visit(tree, "inlineMath", node => {
+      if (!node.value.startsWith(inlineMarker)) return;
+      node.value = node.value.slice(inlineMarker.length);
+      if (node.data) node.data.hChildren = [{ type: "text", value: node.value }];
     });
     visit(tree, "html", (node, index, parent) => {
       if (parent && index !== undefined && /^<br\s*\/?>$/i.test(node.value)) {

@@ -1,103 +1,37 @@
-import * as React from 'react'
-import { cva, type VariantProps } from 'class-variance-authority'
+import type { ComponentProps } from "react";
+import { ImeInput, ImeTextarea } from "../lib/ime";
+import { cn } from "../lib/utils";
+import { focusRing, invalid } from "./overlay";
 
-import { cn } from '@/lib/utils'
-import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
+const field = [
+  "w-full min-w-0 rounded-md border border-input bg-card px-3 text-ui shadow-xs transition-[color,box-shadow]",
+  "placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
+  focusRing, invalid,
+];
+const densities = { default: "h-7.5", compact: "h-7 border-border px-2 text-xs shadow-none", row: "h-7.5 text-settings-detail" };
 
-const inputVariants = cva('', {
-  variants: {
-    variant: {
-      default: '',
-      name: 'h-9.5 font-medium not-focus:text-ellipsis',
-      identity:
-        'h-8 border-0 bg-transparent px-0 text-xl font-semibold shadow-none md:text-xl dark:bg-transparent',
-      code: 'font-mono text-xs md:text-xs',
+export function Input({ className, variant, surface, density = "default", inset, ...props }: ComponentProps<"input"> & {
+  variant?: "code";
+  surface?: "embedded";
+  density?: keyof typeof densities;
+  inset?: "leadingIcon";
+}) {
+  return (
+    <ImeInput
+      data-slot="input"
+      className={cn(
+        field,
+        densities[density],
+        variant && "font-mono text-xs",
+        surface && "h-auto border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0",
+        inset && "pl-8",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
 
-      heading:
-        'h-auto rounded-none border-0 border-b bg-transparent px-9 pt-1 pb-2 text-center text-2xl font-semibold shadow-none placeholder:font-medium hover:border-ring focus-visible:border-foreground focus-visible:ring-0 md:text-2xl dark:bg-transparent'
-    },
-    surface: {
-      default: '',
-      background:
-        'bg-background text-foreground placeholder:text-muted-foreground dark:bg-background',
-
-      embedded:
-        'h-auto border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent',
-
-      inline:
-        'h-[1lh] rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0 dark:bg-transparent'
-    },
-    density: {
-      default: '',
-
-      compact: 'h-7 border-border pr-2 pl-2 text-xs shadow-none md:text-xs',
-
-      row: 'text-settings-detail md:text-settings-detail'
-    },
-
-    inset: {
-      default: '',
-      leadingIcon: 'pl-8',
-      wideLeadingIcon: 'pl-11.25'
-    },
-
-    adornment: {
-      none: '',
-      trailing: 'pr-8',
-      warningAndClear: 'pr-20',
-      shortcut: 'pr-12 group-focus-within/rail-search:pr-2 @max-[48rem]/rail-page:pr-2',
-      shortcutAndClear: 'pr-16 @max-[40rem]/rail-page:pr-8'
-    },
-    focusFeedback: {
-      default: '',
-      border: 'focus-visible:border-ring/70 focus-visible:ring-0',
-      quiet: 'focus-visible:border-border focus-visible:ring-0'
-    }
-  },
-  compoundVariants: [{ density: 'compact', surface: 'default', className: 'bg-card' }],
-  defaultVariants: {
-    variant: 'default',
-    surface: 'default',
-    density: 'default',
-    inset: 'default',
-    adornment: 'none',
-    focusFeedback: 'default'
-  }
-})
-
-const Input = React.forwardRef<
-  HTMLInputElement,
-  React.ComponentProps<'input'> & VariantProps<typeof inputVariants>
->(
-  (
-    { className, type, variant, surface, density, inset, adornment, focusFeedback, ...props },
-    ref
-  ) => {
-    return (
-      <ImeInput
-        ref={ref}
-        type={type}
-        data-slot="input"
-        className={cn(
-          'h-7.5 w-full min-w-0 appearance-none rounded-md border border-input bg-card px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-ui',
-          'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
-          'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
-          inputVariants({
-            variant,
-            surface: surface ?? undefined,
-            density,
-            inset,
-            adornment,
-            focusFeedback
-          }),
-          className
-        )}
-        {...props}
-      />
-    )
-  }
-)
-
-Input.displayName = 'Input'
-
-export { Input }
+export function Textarea({ className, variant, ...props }: ComponentProps<"textarea"> & { variant?: "code" }) {
+  return <ImeTextarea data-slot="textarea" className={cn(field, "min-h-16 py-2 scrollbar-sleek", variant && "font-mono", className)} {...props} />;
+}

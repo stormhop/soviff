@@ -550,7 +550,8 @@ export function SourceControl({
   }, [reviewNotes.data]);
   const branchRefresh = useRefresh(refresh);
   usePanelScroll(scrollElement, filterQuery ? "" : "git:" + ws + ":" + (commitEntity || scope.kind) + (tree ? ":tree" : ":list"), !!s);
-  if (!s || git.error)
+  const reading = !!git.error && "code" in git.error && git.error.code === "git_checkout_changed";
+  if (!s || (git.error && !reading))
     return git.error ? (
       <div className="rs-banner error">
         <span role="alert" className="rs-error-summary">
@@ -632,7 +633,7 @@ export function SourceControl({
   }[primary];
   const rebasing = operation.data === "rebase";
   async function refresh() {
-    invalidateRepoQueries(repo);
+    void invalidateRepoQueries(repo);
     await client.invalidateQueries({ queryKey: ["scm", ws] });
   }
   function refreshAfterPush() {

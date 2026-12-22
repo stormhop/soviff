@@ -1,50 +1,27 @@
-import {
-  CircleCheckIcon,
-  InfoIcon,
-  Loader2Icon,
-  OctagonXIcon,
-  TriangleAlertIcon,
-} from "lucide-react";
+import type { CSSProperties } from "react";
+import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert } from "lucide-react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
-import { cn } from "../lib/utils";
 
 export { toast } from "sonner";
 
-export const INLINE_ACTION_CLASS_NAMES = {
-  content: "!basis-0",
-  actionButton: "!m-0 !self-center",
-};
+export const INLINE_ACTION_CLASS_NAMES = { content: "!basis-0", actionButton: "!m-0 !self-center" };
 
-const TOASTER_OFFSET = {
-  bottom:
-    "calc(2.5rem + env(safe-area-inset-bottom, 0px) + var(--notification-card-stack-height, 0px))",
-  right: "1rem",
+const corner = { right: 16, bottom: "calc(40px + var(--notification-card-stack-height, 0px))" };
+const icons = {
+  success: <CircleCheck size={16} />,
+  info: <Info size={16} />,
+  warning: <TriangleAlert size={16} />,
+  error: <CircleAlert size={16} />,
+  loading: <LoaderCircle size={16} className="animate-spin" />,
 };
-
-const TOASTER_STYLE: React.CSSProperties & Record<`--${string}`, string> = {
+const theme = {
   "--normal-bg": "var(--notice-surface)",
   "--normal-text": "var(--popover-foreground)",
   "--normal-border": "var(--notice-border)",
   "--border-radius": "var(--radius)",
-  "--width": "min(26rem, calc(100vw - 2rem))",
-};
+  "--width": "min(416px, calc(100vw - 32px))",
+} as CSSProperties;
 
-export function Toaster({ className, ...props }: ToasterProps) {
-  return (
-    <Sonner
-      position="bottom-right"
-      offset={TOASTER_OFFSET}
-      mobileOffset={TOASTER_OFFSET}
-      className={cn("toaster group", className)}
-      icons={{
-        success: <CircleCheckIcon className="size-4" />,
-        info: <InfoIcon className="size-4" />,
-        warning: <TriangleAlertIcon className="size-4" />,
-        error: <OctagonXIcon className="size-4" />,
-        loading: <Loader2Icon className="size-4 animate-spin" />,
-      }}
-      style={TOASTER_STYLE}
-      {...props}
-    />
-  );
+export function Toaster(props: ToasterProps) {
+  return <Sonner position="bottom-right" offset={corner} mobileOffset={corner} icons={icons} style={theme} {...props} />;
 }

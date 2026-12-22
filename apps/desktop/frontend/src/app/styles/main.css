@@ -97,17 +97,6 @@
 
 @custom-variant focus-visible (&:focus-visible:where(:not(:root[data-pointer-focus] :is(button, [role='button'], [data-slot='button'], a[href]))));
 
-@custom-variant can-hover (@media (hover: hover));
-
-@custom-variant reduce-effects (&:where(:root[data-reduce-effects] *));
-
-.theme-transition-disabled *,
-.theme-transition-disabled *::before,
-.theme-transition-disabled *::after {
-
-  transition: none !important;
-}
-
 @theme {
   --text-4xs: 0.5625rem;
   --text-caption: 0.71875rem;
@@ -132,27 +121,18 @@
   --color-foreground: var(--foreground);
   --color-chat-canvas: var(--chat-canvas);
   --color-chat-pane: var(--chat-pane);
-  --color-chat-sheet: var(--chat-sheet);
   --color-chat-foreground: var(--chat-foreground);
   --color-chat-foreground-strong: var(--chat-foreground-strong);
   --color-chat-foreground-faint: var(--chat-foreground-faint);
-  --color-chat-unread: var(--chat-unread);
   --color-chat-user-surface: var(--chat-user-surface);
   --color-chat-user-border: var(--chat-user-border);
   --color-chat-code-foreground: var(--chat-code-foreground);
   --color-chat-code-surface: var(--chat-code-surface);
   --color-chat-code-border: var(--chat-code-border);
-  --color-chat-inline-code-surface: var(--chat-inline-code-surface);
-  --color-chat-inline-code-border: var(--chat-inline-code-border-color);
   --color-chat-composer-surface: var(--chat-composer-surface);
   --color-chat-composer-border: var(--chat-composer-border);
   --color-chat-warning: var(--chat-warning);
-  --color-chat-diff-added: var(--chat-diff-added);
-  --color-chat-diff-removed: var(--chat-diff-removed);
   --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-brand-mark: var(--brand-mark);
-  --color-brand-mark-foreground: var(--brand-mark-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
@@ -176,61 +156,17 @@
   --color-menu-separator: var(--menu-separator, var(--menu-separator-default));
   --color-agent-question: var(--agent-question);
   --color-agent-working: var(--agent-working);
-  --color-agent-working-text: var(--agent-working-text);
   --color-agent-question-text: var(--agent-question-text);
-  --color-question-card-border: var(--question-card-border);
   --color-question-option-border: var(--question-option-border);
-  --color-chat-focus-ring: var(--chat-focus-ring);
   --color-unread: var(--unread);
-  --color-unread-inverse: var(--unread-inverse);
-  --color-unread-bell: var(--unread-bell);
-  --color-activity-bell-dot: var(--activity-bell-dot);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-worktree-sidebar: var(--worktree-sidebar);
-  --color-worktree-sidebar-foreground: var(--worktree-sidebar-foreground);
   --color-worktree-sidebar-accent: var(--worktree-sidebar-accent);
-  --color-worktree-sidebar-accent-foreground: var(--worktree-sidebar-accent-foreground);
-  --color-worktree-sidebar-border: var(--worktree-sidebar-border);
-
-  --color-worktree-sidebar-divider: color-mix(
-    in srgb,
-    var(--worktree-sidebar-foreground) 15%,
-    var(--worktree-sidebar-border)
-  );
-
-  --color-worktree-sidebar-section-divider: var(--worktree-sidebar-section-divider);
   --color-worktree-sidebar-ring: var(--worktree-sidebar-ring);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --color-terminal-pane-title-on-dark-fg: var(--terminal-pane-title-on-dark-fg);
-  --color-terminal-pane-title-on-dark-input-fg: var(--terminal-pane-title-on-dark-input-fg);
-  --color-terminal-pane-title-on-dark-placeholder: var(--terminal-pane-title-on-dark-placeholder);
-  --color-terminal-pane-title-on-dark-button-fg: var(--terminal-pane-title-on-dark-button-fg);
-  --color-terminal-pane-title-on-dark-button-hover-fg: var(
-    --terminal-pane-title-on-dark-button-hover-fg
-  );
-  --color-terminal-pane-title-on-dark-input-bg: var(--terminal-pane-title-on-dark-input-bg);
-  --color-terminal-pane-title-on-dark-separator: var(--terminal-pane-title-on-dark-separator);
-  --color-terminal-pane-title-on-light-fg: var(--terminal-pane-title-on-light-fg);
-  --color-terminal-pane-title-on-light-input-fg: var(--terminal-pane-title-on-light-input-fg);
-  --color-terminal-pane-title-on-light-placeholder: var(--terminal-pane-title-on-light-placeholder);
-  --color-terminal-pane-title-on-light-button-fg: var(--terminal-pane-title-on-light-button-fg);
-  --color-terminal-pane-title-on-light-button-hover-fg: var(
-    --terminal-pane-title-on-light-button-hover-fg
-  );
-  --color-terminal-pane-title-on-light-input-bg: var(--terminal-pane-title-on-light-input-bg);
-  --color-terminal-pane-title-on-light-separator: var(--terminal-pane-title-on-light-separator);
-  --color-ai-action-accent: var(--ai-action-accent);
   --color-scrim: var(--scrim);
   --color-on-scrim: var(--on-scrim);
   --color-switch-thumb: var(--switch-thumb);
@@ -238,7 +174,6 @@
   --color-status-success-text: var(--status-success-text);
   --color-status-success: var(--status-success);
   --color-status-success-background: var(--status-success-background);
-  --color-status-success-border: var(--status-success-border);
   --color-status-warning: var(--status-warning);
   --color-status-warning-text: var(--status-warning-text);
   --color-jira-priority-high: var(--jira-priority-high);
@@ -247,52 +182,17 @@
   --color-status-warning-background: var(--status-warning-background);
   --color-status-warning-border: var(--status-warning-border);
   --color-status-warning-foreground: var(--status-warning-foreground);
-  --color-callout-note: var(--callout-note);
   --color-callout-important: var(--callout-important);
-  --color-workspace-status-done: var(--workspace-status-done);
-  --color-workspace-status-review: var(--workspace-status-review);
-  --color-workspace-status-progress: var(--workspace-status-progress);
-  --color-tab-active: var(--tab-active);
-  --color-tab-inactive: var(--tab-inactive);
 
   --color-tab-bar: var(--tab-bar, var(--card));
-  --color-tab-active-foreground: var(--tab-active-foreground, var(--foreground));
-  --color-tab-unfocused-active-foreground: var(
-    --tab-unfocused-active-foreground,
-    color-mix(in srgb, var(--tab-active-foreground, var(--foreground)) 70%, var(--tab-active) 30%)
-  );
-  --color-tab-active-indicator: var(
-    --tab-active-indicator,
-    var(--tab-active-foreground, var(--foreground))
-  );
-
-  --color-tab-inactive-foreground: var(
-    --tab-inactive-foreground,
-    var(--tab-inactive-label, var(--muted-foreground))
-  );
-
-  --color-activity-bar-indicator: var(--tab-active-indicator, var(--foreground));
 
   --color-theme-accent: var(--text-link, var(--callout-note));
 
-  --color-theme-accent-fill: var(--theme-accent-fill, var(--text-link, var(--callout-note)));
+  --color-theme-accent-fill: var(--primary);
 
-  --color-theme-accent-fill-hover: color-mix(
-    in srgb,
-    var(--theme-accent-fill, var(--text-link, var(--callout-note))) 88%,
-    oklch(from var(--theme-accent-foreground) calc(1 - l) 0 0)
-  );
+  --color-theme-accent-fill-hover: color-mix(in srgb, var(--primary) 88%, var(--foreground));
 
   --color-theme-accent-foreground: var(--theme-accent-foreground);
-  --color-git-graph-ref: var(--git-graph-ref);
-  --color-git-graph-remote-ref: var(--git-graph-remote-ref);
-  --color-git-graph-base-ref: var(--git-graph-base-ref);
-  --color-git-graph-lane-1: var(--git-graph-lane-1);
-  --color-git-graph-lane-2: var(--git-graph-lane-2);
-  --color-git-graph-lane-3: var(--git-graph-lane-3);
-  --color-git-graph-lane-4: var(--git-graph-lane-4);
-  --color-git-graph-lane-5: var(--git-graph-lane-5);
-  --color-annotation-highlight: var(--annotation-highlight);
   --color-search-match: var(--markdown-search-match);
   --shadow-floating: var(--floating-shadow);
   --shadow-dialog: var(--dialog-shadow);
@@ -301,7 +201,7 @@
   --radius-control: 7px;
   --radius-panel: 8px;
   --radius-menu: 9px;
-  --shadow-notice: var(--notice-shadow);
+  --shadow-notice: var(--dialog-shadow);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: 6px;
   --radius-lg: var(--radius);
@@ -381,59 +281,34 @@
 }
 
 .scrollbar-sleek {
+  --thumb: color-mix(in srgb, var(--muted-foreground) 32%, transparent);
+  --bar: 11px;
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--muted-foreground) 34%, transparent) transparent;
+  scrollbar-color: var(--thumb) transparent;
+}
+
+.scrollbar-sleek:hover {
+  --thumb: color-mix(in srgb, var(--muted-foreground) 50%, transparent);
+}
+
+.scrollbar-sleek:is(.scrollbar-sleek-lg, .scrollbar-sleek-persistent) {
+  --bar: 15px;
+  scrollbar-width: auto;
+}
+
+.scrollbar-sleek-persistent {
+  scrollbar-color: auto;
 }
 
 .scrollbar-sleek::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
-}
-
-.scrollbar-sleek::-webkit-scrollbar-track {
-  background: transparent;
+  width: var(--bar);
+  height: var(--bar);
 }
 
 .scrollbar-sleek::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--muted-foreground) 28%, transparent);
+  min-height: 32px;
   border: 3px solid transparent;
-  border-radius: 0;
-  background-clip: padding-box;
-  min-height: 28px;
-}
-
-.scrollbar-sleek-lg {
-  scrollbar-width: auto;
-}
-
-.scrollbar-sleek-lg::-webkit-scrollbar {
-  width: 16px;
-  height: 16px;
-}
-
-.scrollbar-sleek-lg::-webkit-scrollbar-thumb {
-  border-width: 3px;
-  min-height: 36px;
-}
-
-.scrollbar-sleek::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in srgb, var(--muted-foreground) 48%, transparent);
-}
-
-.scrollbar-sleek::-webkit-scrollbar-thumb:active {
-  background-color: color-mix(in srgb, var(--foreground) 36%, transparent);
-}
-
-.scrollbar-sleek-parent:hover .scrollbar-sleek,
-.scrollbar-sleek:hover {
-  scrollbar-color: color-mix(in srgb, var(--muted-foreground) 48%, transparent) transparent;
-}
-
-.scrollbar-sleek.scrollbar-sleek-persistent,
-.scrollbar-sleek.scrollbar-sleek-persistent:hover,
-.scrollbar-sleek-parent:hover .scrollbar-sleek.scrollbar-sleek-persistent {
-  scrollbar-width: auto;
-  scrollbar-color: auto;
+  background: var(--thumb) padding-box;
 }
 
 @layer components {
@@ -451,23 +326,13 @@
   flex-direction: column;
 }
 
-[data-radix-popper-content-wrapper],
-[data-slot='sheet-overlay'],
-[data-slot='sheet-content'],
-[data-slot='dialog-overlay'],
-[data-slot='dialog-content'] {
-  -webkit-app-region: no-drag;
-}
-
-[data-radix-popper-content-wrapper]:has(> [data-slot='tooltip-content'].pointer-events-none),
-[data-radix-popper-content-wrapper]:has(> [data-workspace-board-moved-hint]),
-[data-slot='tooltip-content'].pointer-events-none {
-  pointer-events: none !important;
+[data-radix-popper-content-wrapper]:has(> [data-slot="tooltip-content"]) {
+  pointer-events: none;
 }
 
 .native-chat-appearance::selection {
   background-color: var(--chat-selection-surface);
-  color: var(--chat-selection-foreground, var(--chat-source-foreground));
+  color: var(--foreground);
 }
 
 .shell-titlebar {

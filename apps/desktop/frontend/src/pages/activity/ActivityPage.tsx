@@ -401,7 +401,7 @@ export function ActivityPage() {
                 scrollElement={scroll}
                 rows={rows}
                 activeRowKey={focusedRow}
-                revealActiveRowOnKeyChangeOnly
+                revealOnce
                 getRowKey={rowKey}
                 estimateRowHeightPx={84}
                 renderRow={(a) => (

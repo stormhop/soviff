@@ -91,33 +91,16 @@ export function filterCommits(items: GitHistoryItem[], query: string) {
 }
 
 function moveThroughCommitFilter(event: KeyboardEvent<HTMLDivElement>, input: HTMLInputElement | null) {
-  if (!input || event.nativeEvent.isComposing || !(event.target instanceof HTMLElement)) return;
-  const down = event.key === "ArrowDown";
-  if (!down && event.key !== "ArrowUp") return;
-  let above: HTMLElement | undefined;
-  let below: HTMLElement | undefined;
-  for (const item of event.currentTarget.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR)) {
-    if (item.hasAttribute("data-disabled")) continue;
-    if (item.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING) above = item;
-    else {
-      below = item;
-      break;
-    }
-  }
-  const row = event.target.closest(MENU_ITEM_SELECTOR);
-  const destination =
-    event.target === input
-      ? down
-        ? below
-        : above
-      : (down && row === above) || (!down && row === below)
-        ? input
-        : null;
-  if (destination) {
-    event.preventDefault();
-    event.stopPropagation();
-    destination.focus();
-  }
+  const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  if (!step || !input || event.nativeEvent.isComposing) return;
+  const stops = [...event.currentTarget.querySelectorAll<HTMLElement>(`input, ${MENU_ITEM_SELECTOR}`)]
+    .filter((stop) => stop === input || (stop.role?.startsWith("menuitem") && !("disabled" in stop.dataset)));
+  const from = stops.findIndex((stop) => stop.contains(event.target as Node));
+  const next = stops[from + step];
+  if (from < 0 || !next || (stops[from] !== input && next !== input)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  next.focus();
 }
 
 function ChangeScopeMenuContent({

@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Hint } from "../../../shared/ui/Hint";
 import { Input } from "../../../shared/ui/input";
 import { SelectField } from "../../../shared/ui/select";
-import { Textarea } from "../../../shared/ui/textarea";
+import { Textarea } from "../../../shared/ui/input";
 import { WorkspaceEmojiPicker } from "./WorkspaceEmojiPicker";
 
 function initialDetails(workspace: Workspace) {
@@ -82,7 +82,7 @@ export function EditWorkspaceDetails({ workspace, close }: { workspace: Workspac
             <div className="flex items-center gap-2">
               <WorkspaceEmojiPicker emoji={emoji} onChange={setEmoji} disabled={busy} />
               <Input id={nameId} value={name} onChange={(e) => setName(e.target.value)}
-                className="h-8 text-ui" focusFeedback="border" autoFocus required disabled={busy} />
+                className="h-8 text-ui" autoFocus required disabled={busy} />
             </div>
           </div>
           <label className="grid min-w-0 gap-1.5">

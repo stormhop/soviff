@@ -25,6 +25,6 @@ it("renders antigravity image for antigravity, agy, acp, and cached acp provider
     cleanup();
     render(<AgentIcon agent={agent} />);
     const img = screen.getByRole("img", { name: "Antigravity" });
-    expect(img.getAttribute("src")).toBe("/antigravity.png");
+    expect(img.getAttribute("src")).toBe("/antigravity.svg");
   }
 });

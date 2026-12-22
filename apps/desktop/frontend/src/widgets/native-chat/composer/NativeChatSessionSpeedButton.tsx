@@ -1,82 +1,55 @@
-import { ChevronDown } from 'lucide-react'
-import { Hint } from '@/components/ui/Hint'
-import { SwitchIndicator } from '@/components/ui/switch'
-import { Toggle, toggleVariants } from '@/components/ui/toggle'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
+import { ChevronDown } from "lucide-react";
 import type { ServiceTier } from "../../../shared/api/query-client";
 import { msg } from "../../../shared/i18n/use-translate";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
+import { Hint } from "../../../shared/ui/Hint";
+import { SwitchIndicator } from "../../../shared/ui/switch";
+import { Toggle, toggleVariants } from "../../../shared/ui/toggle";
 
-function isFastServiceTier(tier: ServiceTier) {
-  return tier.id.toLowerCase() === "fast" || tier.name.toLowerCase() === "fast";
-}
+const isFast = ({ id, name }: ServiceTier) => [id, name].some((text) => text.toLowerCase() === "fast");
 
-export function NativeChatSessionSpeedButton(props: {
-  label: string
-  standard: ServiceTier
-  tiers: ServiceTier[]
-  current: string | undefined
-  disabled: boolean
-  onSet: (value: string) => void
-}): React.JSX.Element {
-  const { label, standard, tiers, current, disabled, onSet } = props
-  const picked = tiers.find((choice) => choice.id === current)
-
-  const shown = picked ?? (current === standard.id ? standard : undefined)
-  const nameOf = (choice: ServiceTier) =>
-    msg(choice.name)
-
-  const only = tiers.length === 1 && isFastServiceTier(tiers[0]) ? tiers[0] : undefined
-  if (only) {
+export function NativeChatSessionSpeedButton({ label, standard, tiers, current, disabled, onSet }: {
+  label: string;
+  standard: ServiceTier;
+  tiers: ServiceTier[];
+  current: string | undefined;
+  disabled: boolean;
+  onSet: (value: string) => void;
+}) {
+  const extra = tiers.find((tier) => tier.id === current);
+  if (tiers.length === 1 && isFast(tiers[0])) {
+    const [fast] = tiers;
     return (
-      <Hint label={only.description}>
-        <Toggle
-          size="xs"
-          className="h-5 gap-1.5 px-0.5 text-2xs text-muted-foreground hover:text-foreground data-[state=on]:bg-transparent data-[state=on]:text-primary"
-          aria-label={nameOf(only)}
-          pressed={Boolean(picked)}
-          disabled={disabled}
-          onPressedChange={(pressed) => onSet(pressed ? only.id : standard.id)}
-        >
+      <Hint label={fast.description}>
+        <Toggle size="xs" className="px-0.5 text-2xs text-muted-foreground data-[state=on]:bg-transparent data-[state=on]:text-primary" aria-label={msg(fast.name)} pressed={!!extra} disabled={disabled} onPressedChange={(on) => onSet(on ? fast.id : standard.id)}>
           {msg("Fast mode")}
-          <SwitchIndicator checked={Boolean(picked)} size="compact" />
+          <SwitchIndicator checked={!!extra} size="compact" />
         </Toggle>
       </Hint>
-    )
+    );
   }
+  const choices = [standard, ...tiers];
+  const selected = choices.find((tier) => tier.id === current);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild disabled={disabled}>
-        <button
-          type="button"
-          aria-label={shown ? `${label}: ${nameOf(shown)}` : label}
-
-          data-pressed={Boolean(picked && isFastServiceTier(picked))}
-          className={toggleVariants({ variant: 'chip', size: 'xs' })}
-        >
-          {shown ? nameOf(shown) : label}
+        <button type="button" className={toggleVariants({ variant: "chip", size: "xs" })} data-pressed={!!extra && isFast(extra)} aria-label={selected ? `${label}: ${msg(selected.name)}` : label}>
+          {selected ? msg(selected.name) : label}
           <ChevronDown className="size-3 opacity-70" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" collisionPadding={8} className="min-w-56">
-        <DropdownMenuRadioGroup aria-label={label} value={shown?.id ?? ''} onValueChange={onSet}>
-          {[standard, ...tiers].map((choice) => (
-            <DropdownMenuRadioItem key={choice.id} value={choice.id}>
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span>{nameOf(choice)}</span>
-                {choice.description ? (
-                  <span className="text-xs text-muted-foreground">{choice.description}</span>
-                ) : null}
-              </span>
+      <DropdownMenuContent align="end" className="min-w-56">
+        <DropdownMenuRadioGroup aria-label={label} value={selected?.id ?? ""} onValueChange={onSet}>
+          {choices.map((tier) => (
+            <DropdownMenuRadioItem key={tier.id} value={tier.id}>
+              <div>
+                {msg(tier.name)}
+                {tier.description && <p className="mt-0.5 text-xs text-muted-foreground">{tier.description}</p>}
+              </div>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-  )
+  );
 }

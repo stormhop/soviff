@@ -1,20 +1,10 @@
-import React from 'react'
-import { CornerDownLeft } from 'lucide-react'
+import { CornerDownLeft } from "lucide-react";
 
-
-export function ButtonKeyHint({
-  modifierLabel
-}: {
-  
-  modifierLabel?: string
-}): React.JSX.Element {
+export function ButtonKeyHint({ modifierLabel }: { modifierLabel?: string }) {
   return (
-    <span
-      aria-hidden
-      className="ml-1 inline-flex items-center gap-0.5 rounded border border-current/20 px-1.5 py-0.5 text-3xs font-medium leading-none text-current/80"
-    >
-      {modifierLabel ? <span>{modifierLabel}</span> : null}
+    <kbd aria-hidden className="ml-1 inline-flex items-center gap-0.5 rounded-sm bg-current/10 px-1 py-0.5 font-sans text-3xs">
+      {modifierLabel}
       <CornerDownLeft className="size-3" />
-    </span>
-  )
+    </kbd>
+  );
 }

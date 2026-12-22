@@ -457,64 +457,32 @@ export function jiraListMinWidth(columns: readonly Pick<JiraListColumn, "width">
   return columnsWidth + LIST_ACTION_WIDTH_PX + columns.length * LIST_GRID_GAP_PX + LIST_ROW_PADDING_PX;
 }
 
-export function jiraPriorityTone(priorityName?: string): string {
-  switch (priorityName?.toLowerCase()) {
-    case "highest":
-    case "blocker":
-    case "critical":
-    case "high":
-    case "major":
-      return "text-jira-priority-high";
-    case "medium":
-    case "normal":
-      return "text-jira-priority-medium";
-    case "low":
-    case "minor":
-    case "lowest":
-    case "trivial":
-      return "text-jira-priority-low";
-    default:
-      return "text-muted-foreground";
-  }
+const priorityTones: [RegExp, string][] = [
+  [/^(highest|high|blocker|critical|major)$/i, "text-jira-priority-high"],
+  [/^(medium|normal)$/i, "text-jira-priority-medium"],
+  [/^(lowest|low|minor|trivial)$/i, "text-jira-priority-low"],
+];
+
+export function jiraPriorityTone(name = "") {
+  return priorityTones.find(([names]) => names.test(name))?.[1] ?? "text-muted-foreground";
 }
 
 export function jiraListColumnVisibility(column: JiraListColumnId): string | undefined {
   return column === "assignee" ? "@max-5xl:!hidden" : undefined;
 }
 
-function jiraListGridTemplate(columns: readonly JiraListColumn[], tier: 0 | 1 | 2): string {
-  return [
-    ...columns
-      .filter((column) => column.widths[tier] > 0)
-      .map((column) => (column.id === "title" ? "minmax(180px,1fr)" : `${column.widths[tier]}px`)),
-    "104px",
-  ].join(" ");
-}
+const ACTION_WIDTH = 104;
 
-function jiraListMinimumWidth(columns: readonly JiraListColumn[], tier: 0 | 1 | 2): string {
-  const shown = columns.filter((column) => column.widths[tier] > 0);
-  const tracks = shown.reduce((sum, column) => sum + column.widths[tier], 104);
-  return `${tracks + shown.length * 12 + 24}px`;
-}
-
-export type JiraGridStyle = CSSProperties & {
-  "--jira-cols-md": string;
-  "--jira-cols-lg": string;
-  "--jira-cols-xl": string;
-  "--jira-min-md": string;
-  "--jira-min-lg": string;
-  "--jira-min-xl": string;
-};
-
-export function jiraListGridStyle(columns: readonly JiraListColumn[]): JiraGridStyle {
-  return {
-    "--jira-cols-md": jiraListGridTemplate(columns, 0),
-    "--jira-cols-lg": jiraListGridTemplate(columns, 1),
-    "--jira-cols-xl": jiraListGridTemplate(columns, 2),
-    "--jira-min-md": jiraListMinimumWidth(columns, 0),
-    "--jira-min-lg": jiraListMinimumWidth(columns, 1),
-    "--jira-min-xl": jiraListMinimumWidth(columns, 2),
-  };
+export function jiraListGridStyle(columns: readonly JiraListColumn[]): CSSProperties & Record<string, string> {
+  const style: Record<string, string> = {};
+  (["md", "lg", "xl"] as const).forEach((size, tier) => {
+    const shown = columns.filter(({ widths }) => widths[tier] > 0);
+    const tracks = shown.map(({ id, widths }) => (id === "title" ? "minmax(180px,1fr)" : `${widths[tier]}px`));
+    const widths = shown.map((column) => column.widths[tier] + 12);
+    style[`--jira-cols-${size}`] = [...tracks, `${ACTION_WIDTH}px`].join(" ");
+    style[`--jira-min-${size}`] = `${widths.reduce((sum, width) => sum + width, ACTION_WIDTH + 24)}px`;
+  });
+  return style as CSSProperties & Record<string, string>;
 }
 
 export type JiraIssueSection = {

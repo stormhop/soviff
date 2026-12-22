@@ -8,10 +8,10 @@ import { NativeChatFileReferencePill } from "./NativeChatFileReferencePill";
 import { NativeChatImageReferencePill } from "./NativeChatImageReferencePill";
 import { NativeChatSkillPill } from "./NativeChatSkillPill";
 
-import { NativeChatHardBreakParagraphs } from "./native-chat-hard-break-paragraphs";
+import { SplitHardBreaks } from "./split-hard-breaks";
 
 const extensions = [
-  NativeChatHardBreakParagraphs,
+  SplitHardBreaks,
   StarterKit.configure({
     paragraph: { HTMLAttributes: { dir: "auto" } },
     blockquote: false, bold: false, bulletList: false, code: false, codeBlock: false,

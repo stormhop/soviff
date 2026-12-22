@@ -1,230 +1,66 @@
-import * as React from "react";
-import * as PopoverPrimitive from "radix-ui/popover";
-import { cva } from "class-variance-authority";
-
-import { cn } from "@/lib/utils";
-import { handleOverlayCloseAutoFocus } from "@/lib/overlay-interaction/overlay-focus-ownership";
-import { getWheelScrollDeltaY } from "@/lib/wheel-scroll-delta";
-import {
-  OverlayFocusScope,
-  useOverlayFocusScope,
-} from "./use-overlay-focus-scope";
-import { handleImeOverlayEscape } from "@/lib/text-input/ime/ime-overlay-escape";
-import {
-  PortalContainerContext,
-  usePortalContainer,
-} from "./portal-container-context";
+import { useEffect, useState, type ComponentProps } from "react";
+import * as Radix from "radix-ui/popover";
+import { useComposedRefs } from "radix-ui/internal";
+import { escapeOutsideIme } from "../lib/ime";
+import { cn } from "../lib/utils";
+import { wheelPixels } from "../lib/wheel-scroll-delta";
 import { MENU_SCROLL_CLASS, MENU_SURFACE_CLASS, useMenuBounds } from "./menu-surface";
+import { floating, popIn, undraggable } from "./overlay";
+import { PortalContainerContext, usePortalContainer } from "./portal-container-context";
 
-const consumerPreventedWheelEvents = new WeakSet<WheelEvent>();
+const tones = {
+  default: cn(floating, MENU_SCROLL_CLASS),
+  menu: cn(MENU_SURFACE_CLASS, MENU_SCROLL_CLASS),
+  panel: cn(floating, "overflow-hidden rounded-lg"),
+};
 
-type PopoverTone = "default" | "inverted" | "menu" | "panel";
+export const Popover = Radix.Root;
+export const PopoverTrigger = Radix.Trigger;
 
-const popoverToneVariants = cva("", {
-  variants: {
-    tone: {
-      default: "overflow-hidden rounded-menu border border-floating-border bg-floating-surface text-ui text-popover-foreground backdrop-blur-2xl shadow-floating",
-
-      inverted:
-        "overflow-visible rounded-lg bg-foreground p-2.5 text-xs text-background shadow-floating",
-      menu: cn("overflow-hidden backdrop-blur-2xl", MENU_SURFACE_CLASS),
-
-      panel:
-        "overflow-hidden rounded-lg border border-floating-border bg-floating-surface p-0 text-popover-foreground shadow-floating",
-    },
-  },
-});
-
-function Popover(props: React.ComponentProps<typeof PopoverPrimitive.Root>) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />;
+function scrollerAt(target: EventTarget | null, limit: HTMLElement) {
+  for (let node = target instanceof Element ? target : null; node && limit.contains(node); node = node.parentElement)
+    if (node.scrollHeight > node.clientHeight && /auto|scroll/.test(getComputedStyle(node).overflowY)) return node;
 }
 
-function PopoverTrigger(
-  props: React.ComponentProps<typeof PopoverPrimitive.Trigger>,
-) {
-  return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
-}
-
-function resolvePopoverScroller(
-  target: EventTarget | null,
-  content: HTMLElement,
-): HTMLElement | null {
-  let node = target instanceof Node ? target : null;
-  while (node && node !== content.parentNode) {
-    if (node instanceof HTMLElement && node.scrollHeight > node.clientHeight) {
-      const overflowY = getComputedStyle(node).overflowY;
-      if (overflowY === "auto" || overflowY === "scroll") {
-        return node;
-      }
-    }
-    node = node.parentNode;
-  }
-  return null;
-}
-
-function handlePopoverWheel(event: WheelEvent, content: HTMLDivElement): void {
-  if (
-    event.defaultPrevented ||
-    consumerPreventedWheelEvents.has(event) ||
-    !(event.target instanceof Node) ||
-    !content.contains(event.target)
-  ) {
-    return;
-  }
-
-  if (
-    !content.classList.contains("popover-scroll-content") &&
-    !content.classList.contains("popover-wheel-scroll")
-  ) {
-    return;
-  }
-
-  const el = resolvePopoverScroller(event.target, content);
-  if (!el) {
-    return;
-  }
-
-  const delta = getWheelScrollDeltaY(event, el.clientHeight);
-  const maxScrollTop = el.scrollHeight - el.clientHeight;
-  const nextScrollTop = Math.max(
-    0,
-    Math.min(maxScrollTop, el.scrollTop + delta),
-  );
-
-  if (nextScrollTop !== el.scrollTop) {
-    event.preventDefault();
-    el.scrollTop = nextScrollTop;
-  }
-}
-
-type PopoverContentRef = React.ComponentProps<
-  typeof PopoverPrimitive.Content
->["ref"];
-
-function attachPopoverContent(
-  content: HTMLDivElement,
-  portalContainer: HTMLElement | null | undefined,
-  forwardedRef: PopoverContentRef | undefined,
-): () => void {
-  const wheelTarget = portalContainer ?? content.ownerDocument.body;
-  const handleWheel = (event: WheelEvent): void =>
-    handlePopoverWheel(event, content);
-  wheelTarget.addEventListener("wheel", handleWheel, { passive: false });
-
-  const refCleanup =
-    typeof forwardedRef === "function" ? forwardedRef(content) : undefined;
-  if (forwardedRef && typeof forwardedRef !== "function") {
-    forwardedRef.current = content;
-  }
-
-  return () => {
-    wheelTarget.removeEventListener("wheel", handleWheel);
-    if (typeof refCleanup === "function") {
-      refCleanup();
-    } else if (typeof forwardedRef === "function") {
-      forwardedRef(null);
-    } else if (forwardedRef) {
-      forwardedRef.current = null;
-    }
-  };
-}
-
-function PopoverContent({
-  className,
-  align = "center",
-  sideOffset = 4,
-  wheelScroll = false,
-  portalContainer,
-  style,
-  onWheel,
-  onWheelCapture,
-  ref: forwardedRef,
-  tone = "default",
-  ...props
-}: React.ComponentProps<typeof PopoverPrimitive.Content> & {
-  portalContainer?: HTMLElement | null;
+export function PopoverContent({ className, style, tone = "default", wheelScroll, portalContainer, ref, ...props }: ComponentProps<typeof Radix.Content> & {
+  tone?: keyof typeof tones;
   wheelScroll?: boolean;
-
-  tone?: PopoverTone;
+  portalContainer?: HTMLElement | null;
 }) {
-  const bounds = useMenuBounds();
   const container = usePortalContainer(portalContainer);
-  const handleConsumerWheel = React.useCallback(
-    (event: React.WheelEvent<HTMLDivElement>): void => {
-      onWheel?.(event);
-      if (event.defaultPrevented) {
-        consumerPreventedWheelEvents.add(event.nativeEvent);
-      }
-    },
-    [onWheel],
-  );
-  const handleConsumerWheelCapture = React.useCallback(
-    (event: React.WheelEvent<HTMLDivElement>): void => {
-      onWheelCapture?.(event);
-      if (event.defaultPrevented) {
-        consumerPreventedWheelEvents.add(event.nativeEvent);
-      }
-    },
-    [onWheelCapture],
-  );
-
-  const setContentRef = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      if (node) {
-        return attachPopoverContent(node, container, forwardedRef);
-      }
-      if (typeof forwardedRef === "function") {
-        forwardedRef(null);
-      } else if (forwardedRef) {
-        forwardedRef.current = null;
-      }
-      return undefined;
-    },
-    [forwardedRef, container],
-  );
-
-  const { ref: focusScopeRef, scope } = useOverlayFocusScope(setContentRef);
-
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+  const manual = wheelScroll || !!className?.includes("popover-wheel-scroll");
+  useEffect(() => {
+    if (!panel || !manual) return;
+    const scroll = (event: WheelEvent) => {
+      const scroller = event.defaultPrevented ? undefined : scrollerAt(event.target, panel);
+      if (!scroller) return;
+      const before = scroller.scrollTop;
+      scroller.scrollTop += wheelPixels(event, scroller.clientHeight);
+      if (scroller.scrollTop !== before) event.preventDefault();
+    };
+    panel.addEventListener("wheel", scroll, { passive: false });
+    return () => panel.removeEventListener("wheel", scroll);
+  }, [panel, manual]);
   return (
     <PortalContainerContext value={container}>
-      <PopoverPrimitive.Portal container={container ?? undefined}>
-        <OverlayFocusScope value={scope}>
-          <PopoverPrimitive.Content
-            {...bounds}
-            data-slot="popover-content"
-            align={align}
-            sideOffset={sideOffset}
-
-            className={cn(
-              "z-[60] outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
-              popoverToneVariants({ tone }),
-              "max-h-(--radix-popover-content-available-height) max-w-(--radix-popover-content-available-width)",
-              (tone === "menu" || tone === "default") && MENU_SCROLL_CLASS,
-              wheelScroll && "popover-wheel-scroll",
-              className,
-            )}
-            ref={focusScopeRef}
-
-            style={
-              {
-                ...style,
-                "--wails-draggable": "no-drag",
-              } as React.CSSProperties
-            }
-            onWheel={handleConsumerWheel}
-            onWheelCapture={handleConsumerWheelCapture}
-            {...props}
-            onCloseAutoFocus={(event) =>
-              handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)
-            }
-            onEscapeKeyDown={(event) =>
-              handleImeOverlayEscape(event, props.onEscapeKeyDown)
-            }
-          />
-        </OverlayFocusScope>
-      </PopoverPrimitive.Portal>
+      <Radix.Portal container={container ?? undefined}>
+        <Radix.Content
+          sideOffset={4}
+          {...useMenuBounds()}
+          {...props}
+          ref={useComposedRefs(ref, setPanel)}
+          data-slot="popover-content"
+          style={undraggable(style)}
+          onEscapeKeyDown={escapeOutsideIme(props.onEscapeKeyDown)}
+          className={cn(
+            "z-[60] max-h-(--radix-popover-content-available-height) max-w-(--radix-popover-content-available-width) outline-none",
+            tones[tone],
+            popIn,
+            className,
+          )}
+        />
+      </Radix.Portal>
     </PortalContainerContext>
   );
 }
-
-export { Popover, PopoverContent, PopoverTrigger };

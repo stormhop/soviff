@@ -24,6 +24,7 @@ export type UsageData = {
   account: string;
   plan?: string;
   signInRequired?: boolean;
+  failure?: { message: string; code?: string };
   accounts: { id: string; name: string; provider: string }[] | null;
   resetCredits?: {
     availableCount: number;
@@ -67,10 +68,16 @@ export async function redeemCodexUsageReset(
 
 export function formatUsageRefreshError(provider: string, error: unknown): string {
   const code = (error as { code?: unknown } | null)?.code;
-  const message = error instanceof Error ? error.message : String(error);
+  const message = (error as { message?: string } | null)?.message ?? String(error);
   if (code === "usage_timeout" || /context deadline exceeded/i.test(message)) {
     return msg("{{provider}} did not respond in time. Try refreshing again.", {
       provider: usageProviderNames[provider] ?? provider,
+    });
+  }
+  if (code === "usage_agent_reported") {
+    return msg("{{provider}} usage is unavailable. The agent reported: {{detail}}", {
+      provider: usageProviderNames[provider] ?? provider,
+      detail: message,
     });
   }
   return message;

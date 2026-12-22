@@ -460,7 +460,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
     } catch (e) {
       setError(errorText(e));
     } finally {
-      invalidateRepoQueries(repo);
+      void invalidateRepoQueries(repo);
       await client.invalidateQueries({ queryKey: ["scm", workspaceId] });
       setBusy(false);
     }
@@ -560,7 +560,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
           <Input
             density="compact"
             inset="leadingIcon"
-            adornment={searchInput ? "trailing" : "none"}
+            className={searchInput ? "pr-8" : undefined}
             aria-label={msg("Search commit messages")}
             placeholder={msg("Search commits…")}
             value={searchInput}
@@ -646,7 +646,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
                   estimateRowHeightPx={SWIMLANE_HEIGHT}
                   overscan={12}
                   activeRowKey={selectedId || undefined}
-                  revealActiveRowOnKeyChangeOnly
+                  revealOnce
                   renderRow={(model) => (
                     <GitGraphRow
                       key={model.commit.id}

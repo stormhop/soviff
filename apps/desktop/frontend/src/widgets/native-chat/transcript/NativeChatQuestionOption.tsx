@@ -1,108 +1,52 @@
-import { Check } from 'lucide-react'
-import { cn } from '../../../shared/lib/utils'
-import { useTranslate } from '../../../shared/i18n/use-translate'
+import { Check } from "lucide-react";
+import { msg } from "../../../shared/i18n/use-translate";
+import { cn } from "../../../shared/lib/utils";
 
-function revealPreview(element: HTMLPreElement | null): void {
-  element?.scrollIntoView?.({ block: 'nearest' })
-}
+const RECOMMENDED = /\s*\(recommended\)$/i;
 
-export function NativeChatQuestionOption({
-  badge,
-  label,
-  description,
-  preview,
-  selected,
-  disabled,
-  onSelect,
-  onEnter
-}: {
-  badge: string
-  label: string
-  description?: string
-
-  preview?: string
-  selected: boolean
-  disabled: boolean
-  onSelect: () => void
-
-  onEnter: () => void
-}): React.JSX.Element {
-  const { t } = useTranslate()
-  const shown = label.replace(/\s*\(recommended\)$/i, '')
-  const recommended = shown !== label
+export function NativeChatQuestionOption({ badge, label, description, preview, selected, disabled, onSelect, onEnter }: {
+  badge: string;
+  label: string;
+  description?: string;
+  preview?: string;
+  selected: boolean;
+  disabled: boolean;
+  onSelect: () => void;
+  onEnter: () => void;
+}) {
   return (
-
-    <div
-      className={cn(
-        'rounded-lg outline-offset-2 outline-foreground/45 transition-colors has-[>button:focus-visible]:outline-2 has-[>button:focus-visible]:outline-solid',
-        selected
-          ? 'bg-accent text-accent-foreground ring-[1.5px] ring-inset ring-foreground/45'
-          : 'bg-foreground/5 text-foreground has-[>button:hover]:bg-foreground/8'
-      )}
-    >
+    <div className={cn("overflow-hidden rounded-lg border border-transparent bg-foreground/5 has-[>button:focus-visible]:border-ring", selected ? "border-foreground/45 bg-accent text-accent-foreground" : "hover:bg-foreground/8")}>
       <button
         type="button"
         disabled={disabled}
-        onClick={onSelect}
-
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' || event.nativeEvent.isComposing) {
-            return
-          }
-          event.preventDefault()
-          if (
-            !event.repeat &&
-            !event.metaKey &&
-            !event.ctrlKey &&
-            !event.altKey &&
-            !event.shiftKey
-          ) {
-            onEnter()
-          }
-        }}
         aria-pressed={selected}
-        className="flex w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-left focus-visible:outline-none disabled:pointer-events-none"
+        className="grid w-full grid-cols-[auto_1fr] gap-x-2.5 px-3 py-2.5 text-left outline-none disabled:pointer-events-none"
+        onClick={onSelect}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          const modified = event.metaKey || event.ctrlKey || event.altKey || event.shiftKey;
+          if (!event.repeat && !modified) onEnter();
+        }}
       >
-        <span
-          className={cn(
-            'flex size-5.5 shrink-0 items-center justify-center rounded-md text-xs font-semibold',
-            selected
-              ? 'bg-primary text-primary-foreground'
-              : 'bg-chat-composer-surface ring-1 ring-inset ring-question-option-border'
-          )}
-        >
+        <span className={cn("grid size-5.5 place-items-center rounded-md text-xs font-semibold", selected ? "bg-primary text-primary-foreground" : "border border-question-option-border bg-chat-composer-surface")}>
           {selected ? <Check className="size-3.5" strokeWidth={3} /> : badge}
         </span>
-        <span className="min-w-0">
-          <span className="block break-words text-sm font-medium">
-            {recommended ? <span className="sr-only">{label}</span> : null}
-            <span aria-hidden={recommended || undefined}>{shown}</span>
-            {recommended ? (
-              <span
-                aria-hidden
-                data-native-chat-question-recommended
-                className="ml-1.5 inline-block rounded-full bg-status-success/16 px-1.5 align-[1px] text-2xs leading-4 font-semibold whitespace-nowrap text-status-success"
-              >
-                {t('components.native-chat.question.recommended', 'Recommended')}
-              </span>
-            ) : null}
-          </span>
-          {description ? (
-            <span className="mt-px block whitespace-pre-wrap break-words text-[length:calc(var(--text-sm)*13/14)] leading-snug text-muted-foreground">
-              {description}
+        <span className="min-w-0 self-center text-sm font-medium break-words">
+          <span>{label.replace(RECOMMENDED, "")}</span>
+          {RECOMMENDED.test(label) && (
+            <span data-native-chat-question-recommended className="ml-1.5 rounded-full bg-status-success/16 px-1.5 text-2xs font-semibold whitespace-nowrap text-status-success">
+              {msg("Recommended")}
             </span>
-          ) : null}
+          )}
         </span>
+        {description && <span className="col-start-2 text-xs whitespace-pre-wrap text-muted-foreground">{description}</span>}
       </button>
-
-      {preview && selected ? (
-        <pre
-          ref={revealPreview}
-          className="-mt-2 mr-3 mb-2.5 ml-[calc(var(--spacing)*11)] max-h-56 overflow-auto whitespace-pre rounded-md bg-chat-code-surface px-2.5 py-2 font-mono text-chat-code leading-snug text-chat-foreground scrollbar-sleek"
-        >
+      {selected && preview && (
+        <pre ref={(node) => node?.scrollIntoView?.({ block: "nearest" })} className="max-h-56 overflow-auto border-t border-border bg-chat-code-surface px-3 py-2 font-mono text-chat-code scrollbar-sleek">
           {preview}
         </pre>
-      ) : null}
+      )}
     </div>
-  )
+  );
 }

@@ -2,7 +2,7 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { SettingsSegmentedControl } from "./SettingsSegmentedControl";
 import { Button } from "../../../shared/ui/button";
-import { Textarea } from "../../../shared/ui/textarea";
+import { Textarea } from "../../../shared/ui/input";
 import { Input } from "../../../shared/ui/input";
 import { Switch } from "../../../shared/ui/switch";
 import {
@@ -21,6 +21,7 @@ import { formatKeys } from "../../../app/platform";
 
 export const descriptions: Record<string, string> = {
   "Status bar providers": "Choose up to three. The first stays visible in narrow windows. Clear the selection to switch back to automatic.",
+  "Sidebar layout": "Panels add an icon strip. Projects, chats and activity open one at a time, and the strip stays when the sidebar is hidden.",
   "Usage detail": "Show usage periods and reset times when space allows.",
   "Agent activity": "Shown when agents are working or waiting for approval.",
   "Ports": "Shows the port count for the current workspace.",

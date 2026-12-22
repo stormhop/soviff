@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <defs>
+    <linearGradient id="base" x1="2" y1="22" x2="22" y2="22" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3186ff"/>
+      <stop offset="1" stop-color="#4a8cff"/>
+    </linearGradient>
+    <linearGradient id="crown" x1="6" y1="8" x2="18" y2="8" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1fb869"/>
+      <stop offset=".4" stop-color="#f6c02b"/>
+      <stop offset=".75" stop-color="#f4663b"/>
+      <stop offset="1" stop-color="#a86bd6"/>
+    </linearGradient>
+    <linearGradient id="fade" x1="0" y1="7" x2="0" y2="16" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="top"><path fill="url(#fade)" d="M0 0H24V24H0Z"/></mask>
+    <path id="arch" d="M12 2.5C8.6 2.5 7.5 6.3 6.3 10.4C5.2 14.2 4 17.4 1.9 19.6C1.1 20.5 2 21.8 3.2 21.3C6.6 19.9 8 15.2 12 15.2S17.4 19.9 20.8 21.3C22 21.8 22.9 20.5 22.1 19.6C20 17.4 18.8 14.2 17.7 10.4C16.5 6.3 15.4 2.5 12 2.5Z"/>
+  </defs>
+  <use href="#arch" fill="url(#base)"/>
+  <use href="#arch" fill="url(#crown)" mask="url(#top)"/>
+</svg>

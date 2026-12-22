@@ -22,4 +22,10 @@ describe("formatUsageRefreshError", () => {
       formatUsageRefreshError("claude", new Error("Authentication required")),
     ).toBe("Authentication required");
   });
+
+  it("shows what the agent reported from a saved failure", () => {
+    expect(
+      formatUsageRefreshError("antigravity", { code: "usage_agent_reported", message: "Not available in your location." }),
+    ).toBe("Antigravity usage is unavailable. The agent reported: Not available in your location.");
+  });
 });

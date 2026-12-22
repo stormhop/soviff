@@ -136,6 +136,7 @@ export function useWorkspaceColumns() {
   const activeRepo = useWorkspaceStore((s) => s.activeRepo);
   const sidebarOpen = useWorkspaceStore((s) => s.sidebarOpen);
   const sidebarWidth = useWorkspaceStore((s) => s.sidebarWidth);
+  const panels = useSettingsStore((s) => s.settings.sidebarLayout === "panels");
   const setSidebarWidth = useWorkspaceStore((s) => s.setSidebarWidth);
   const dockWidth = useWorkspaceStore((s) => s.dockWidth);
   const setDockWidth = useWorkspaceStore((s) => s.setDockWidth);
@@ -170,6 +171,7 @@ export function useWorkspaceColumns() {
   const home = route.screen === "welcome" ? workspace : undefined;
   const sidebarColumn = buildSidebarColumn({
     homeWorkspaceId: home?.id,
+    panels,
     width: sidebarWidth,
     onResize: setSidebarWidth,
   });

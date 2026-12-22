@@ -9,21 +9,14 @@
   --chat-foreground-faint: var(--workspace-hint);
   --chat-composer-surface: var(--workspace-card);
   --chat-composer-border: var(--workspace-outline);
-  --text-sm: var(--chat-font-size, 0.875rem);
-
-  --text-sm--line-height: var(--chat-line-height, calc(1.25 / 0.875));
-
-  --chat-ui-size: var(--chat-ui-font-size, var(--text-sm));
-  --text-xs: min(var(--text-sm), calc(var(--chat-ui-size) * 12 / 14));
-  --text-2xs: min(var(--text-sm), calc(var(--chat-ui-size) * 11 / 14));
-
-  --text-3xs: max(9px, calc(var(--chat-ui-size) * 10 / 14));
-  --text-chat-code: var(--chat-code-font-size, 0.75rem);
+  --text-sm: var(--chat-font-size);
+  --text-sm--line-height: var(--chat-line-height);
+  --text-xs: calc(var(--chat-font-size) * 0.857);
+  --text-2xs: calc(var(--chat-font-size) * 0.786);
+  --text-3xs: max(9px, calc(var(--chat-font-size) * 0.714));
+  --spacing: calc(var(--chat-font-size) / 3.5);
   --ring: var(--chat-focus-ring);
-
-  --spacing: calc(var(--chat-ui-size) / 3.5);
   font-family: var(--chat-font-family, var(--font-sans));
-  letter-spacing: 0;
 }
 
 [data-native-chat-scroll] {
@@ -130,33 +123,21 @@
   }
 }
 
-.native-chat-appearance :is(.font-sans, textarea, [contenteditable="true"]) {
-  font-family: inherit;
+.native-chat-appearance :is(textarea, [contenteditable="true"]) {
+  font: inherit;
 }
 
-.native-chat-appearance :is(.font-mono, code, pre) {
+.native-chat-appearance :is(code, pre, .font-mono) {
   font-family: var(--chat-code-font-family, var(--font-mono));
 }
 
-.native-chat-markdown :where(strong) {
-  color: var(--chat-bold-foreground, currentColor);
-}
-
-.native-chat-markdown :is(strong, b) {
+.native-chat-markdown :is(strong, b, h1, h2, h3, h4, h5, h6) {
   font-weight: 600;
 }
 
-.native-chat-markdown h1 {
-  font-size: 1.2857142857em;
-}
-
-.native-chat-markdown h2 {
-  font-size: 1.1428571429em;
-}
-
-.native-chat-markdown h3 {
-  font-size: 1.0714285714em;
-}
+.native-chat-markdown h1 { font-size: 1.3em; }
+.native-chat-markdown h2 { font-size: 1.15em; }
+.native-chat-markdown h3 { font-size: 1.07em; }
 
 .native-chat-markdown {
   min-width: 0;
@@ -244,32 +225,28 @@
 }
 
 .native-chat-markdown a {
-  word-break: normal;
-  overflow-wrap: anywhere;
   color: var(--chat-link);
-  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
-
-  text-underline-offset: 0.25em;
-}
-
-.native-chat-markdown a :is(code, strong) {
-  color: inherit;
+  overflow-wrap: anywhere;
+  text-underline-offset: 3px;
 }
 
 .native-chat-markdown code {
+  padding: 1px 5px;
   border: 1px solid var(--chat-inline-code-border-color);
-  border-radius: var(--radius-sm, 0.375rem);
+  border-radius: 5px;
   background: var(--chat-inline-code-surface);
-  padding: 0.0625rem 0.3125rem;
-  color: var(--chat-inline-code-foreground, var(--chat-code-foreground));
-  font-size: var(--chat-inline-code-ratio, 0.8571428571em);
+  color: var(--chat-code-foreground);
+  font-size: 0.86em;
+}
+
+.native-chat-markdown a code {
+  color: inherit;
 }
 
 .native-chat-markdown pre:not([data-native-chat-code-content]) {
   border: 1px solid var(--chat-code-border);
-  border-radius: var(--radius);
+  border-radius: 8px;
   background: var(--chat-code-surface);
-  color: var(--chat-code-foreground);
 }
 
 .native-chat-markdown pre code {
@@ -443,3 +420,29 @@
 }
 [data-native-chat-diff-line="add"] .chat-patch-sign { color: var(--status-success); }
 [data-native-chat-diff-line="del"] .chat-patch-sign { color: var(--destructive); }
+
+.native-chat-jump {
+  position: absolute;
+  bottom: max(12px, var(--native-chat-worker-jump-lift, 0px));
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--chat-composer-border);
+  border-radius: 50%;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  translate: -50% 0;
+  transition: opacity 150ms, translate 150ms;
+}
+.native-chat-jump:hover {
+  background: var(--accent);
+}
+.native-chat-jump[data-shown="false"] {
+  opacity: 0;
+  translate: -50% 4px;
+}
+[data-worker-dock-cramped] .native-chat-jump {
+  visibility: hidden;
+}

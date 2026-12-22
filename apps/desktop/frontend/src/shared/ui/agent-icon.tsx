@@ -20,7 +20,7 @@ export function AgentIcon({agent, className}: {agent: string; className?: string
   if (name.includes("antigravity") || name === "agy") {
     return (
       <img
-        src="/antigravity.png"
+        src="/antigravity.svg"
         alt="Antigravity"
         width={14}
         height={14}

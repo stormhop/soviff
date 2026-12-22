@@ -302,7 +302,7 @@ export function RailPageSearchInput({
       <Input
         ref={ref}
         type="search"
-        className="[&::-webkit-search-cancel-button]:appearance-none"
+        className={`[&::-webkit-search-cancel-button]:appearance-none ${value ? "pr-8" : shortcut ? "pr-12 group-focus-within/rail-search:pr-2 @max-[48rem]/rail-page:pr-2" : ""}`}
         value={value}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
@@ -310,9 +310,7 @@ export function RailPageSearchInput({
         placeholder={placeholder}
         aria-label={ariaLabel}
         density="compact"
-        surface="background"
         inset="leadingIcon"
-        adornment={value ? "trailing" : shortcut ? "shortcut" : "none"}
       />
       {value ? (
         <button

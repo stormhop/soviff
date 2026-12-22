@@ -619,7 +619,7 @@ export function Explorer({
               <VirtualizedList
                 rows={rows}
                 activeRowKey={selected || undefined}
-                revealActiveRowOnKeyChangeOnly
+                revealOnce
                 scrollElement={scroll}
                 getRowKey={entryKey}
                 renderRow={(r, index) => (

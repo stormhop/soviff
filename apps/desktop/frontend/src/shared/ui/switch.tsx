@@ -1,97 +1,25 @@
-import * as React from 'react'
-import * as SwitchPrimitive from 'radix-ui/switch'
-import { Loader2 } from 'lucide-react'
+import type { ComponentProps } from "react";
+import * as Radix from "radix-ui/switch";
+import { cn } from "../lib/utils";
+import { focusRing } from "./overlay";
 
-import { cn } from '@/lib/utils'
+const track = "inline-flex shrink-0 items-center rounded-full p-0.5 transition-colors data-[state=checked]:bg-primary data-[state=unchecked]:bg-muted-foreground/30";
+const thumb = "block aspect-square h-full rounded-full bg-switch-thumb shadow-sm transition-transform data-[state=checked]:translate-x-full";
+const sizes = { default: "h-5 w-9", compact: "h-3.5 w-6" };
 
-const trackClassName =
-  'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-transparent p-0.5 transition-colors data-[state=checked]:bg-primary data-[state=unchecked]:bg-muted-foreground/30'
-const thumbClassName =
-  'pointer-events-none block size-3.5 translate-x-0 rounded-full bg-switch-thumb shadow-sm transition-transform data-[state=checked]:translate-x-4'
-const compactTrackClassName = 'h-3.5 w-6 border-0 p-0.5'
-const compactThumbClassName = 'size-2.5 data-[state=checked]:translate-x-2.5'
-
-type SwitchProps = React.ComponentProps<typeof SwitchPrimitive.Root> & {
-  size?: 'default' | 'compact'
-  thumbClassName?: string
-
-  pending?: 'turning-on' | 'saving'
-}
-
-function Switch({
-  className,
-  size = 'default',
-  thumbClassName: thumbClasses,
-  pending,
-  ...props
-}: SwitchProps) {
+export function Switch({ className, ...props }: ComponentProps<typeof Radix.Root>) {
   return (
-    <SwitchPrimitive.Root
-      data-slot="switch"
-      className={cn(
-        trackClassName,
-        size === 'compact' && compactTrackClassName,
-        'cursor-pointer outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed',
-
-        !pending && 'aria-disabled:opacity-50',
-        pending === 'turning-on' && 'data-[state=checked]:bg-primary/45',
-        className
-      )}
-      aria-busy={pending ? true : undefined}
-      {...props}
-    >
-      <SwitchPrimitive.Thumb
-        data-slot="switch-thumb"
-        className={cn(
-          thumbClassName,
-          size === 'compact' && compactThumbClassName,
-          pending && 'flex items-center justify-center',
-          thumbClasses
-        )}
-      >
-        {pending ? (
-          <Loader2
-            aria-hidden="true"
-            className={cn(
-              'animate-spin text-muted-foreground motion-reduce:animate-none',
-              size === 'compact' ? 'size-2' : 'size-2.5'
-            )}
-          />
-        ) : null}
-      </SwitchPrimitive.Thumb>
-    </SwitchPrimitive.Root>
-  )
+    <Radix.Root data-slot="switch" className={cn(track, sizes.default, "cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50", focusRing, className)} {...props}>
+      <Radix.Thumb data-slot="switch-thumb" className={thumb} />
+    </Radix.Root>
+  );
 }
 
-type SwitchIndicatorProps = Omit<React.ComponentProps<'span'>, 'children'> & {
-  checked: boolean
-  size?: 'default' | 'compact'
-  thumbClassName?: string
-}
-
-function SwitchIndicator({
-  checked,
-  className,
-  size = 'default',
-  thumbClassName: thumbClasses,
-  ...props
-}: SwitchIndicatorProps) {
-  const state = checked ? 'checked' : 'unchecked'
+export function SwitchIndicator({ checked, className, size = "default", ...props }: Omit<ComponentProps<"span">, "children"> & { checked: boolean; size?: keyof typeof sizes }) {
+  const state = checked ? "checked" : "unchecked";
   return (
-    <span
-      aria-hidden="true"
-      data-slot="switch-indicator"
-      data-state={state}
-      className={cn(trackClassName, size === 'compact' && compactTrackClassName, className)}
-      {...props}
-    >
-      <span
-        data-slot="switch-thumb"
-        data-state={state}
-        className={cn(thumbClassName, size === 'compact' && compactThumbClassName, thumbClasses)}
-      />
+    <span aria-hidden data-state={state} className={cn(track, sizes[size], className)} {...props}>
+      <span data-state={state} className={thumb} />
     </span>
-  )
+  );
 }
-
-export { Switch, SwitchIndicator }

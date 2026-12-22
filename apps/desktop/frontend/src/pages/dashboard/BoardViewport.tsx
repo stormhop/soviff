@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
-import { getWheelScrollDeltaY } from "../../shared/lib/wheel-scroll-delta";
+import { wheelPixels } from "../../shared/lib/wheel-scroll-delta";
 
 export function BoardViewport({ label, children, gridStyle, fit }: { label: string; children: ReactNode; gridStyle?: CSSProperties; fit?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -13,7 +13,7 @@ export function BoardViewport({ label, children, gridStyle, fit }: { label: stri
         : Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : 0;
       if (!delta) return;
       event.preventDefault();
-      viewport.scrollLeft += getWheelScrollDeltaY(
+      viewport.scrollLeft += wheelPixels(
         { deltaMode: event.deltaMode, deltaY: delta },
         viewport.clientWidth,
       );

@@ -1,6 +1,6 @@
 import React, { useRef } from "react";
 import { cn } from "../../shared/lib/utils";
-import { useTranslate } from "../../shared/i18n/use-translate";
+import { msg, useTranslate } from "../../shared/i18n/use-translate";
 const WORKSPACE_CLEANUP_GROUPS = [
   "nothing-local",
   "local-files",
@@ -32,20 +32,14 @@ export function WorkspaceCleanupGroupCards({
   >;
   onChange: (group: WorkspaceCleanupGroup) => void;
 }): React.JSX.Element {
-  const { t } = useTranslate();
+  useTranslate();
   const tabRefs = useRef(new Map<WorkspaceCleanupGroup, HTMLButtonElement>());
   const names: Record<WorkspaceCleanupGroup, string> = {
-    "nothing-local": t(
-      "components.workspace.cleanup.group.nothingLocal",
-      "Nothing local",
+    "nothing-local": msg("Nothing local",
     ),
-    "local-files": t(
-      "components.workspace.cleanup.group.localFiles",
-      "Has local files",
+    "local-files": msg("Has local files",
     ),
-    "cannot-delete": t(
-      "components.workspace.cleanup.group.cannotDelete",
-      "Can't delete",
+    "cannot-delete": msg("Can't delete",
     ),
   };
 
@@ -73,9 +67,7 @@ export function WorkspaceCleanupGroupCards({
   return (
     <div
       role="tablist"
-      aria-label={t(
-        "components.workspace.cleanup.group.label",
-        "Workspace groups",
+      aria-label={msg("Workspace groups",
       )}
       className="grid grid-cols-3 gap-2 border-b border-border px-4 py-3"
     >
@@ -126,9 +118,7 @@ export function WorkspaceCleanupGroupCards({
             </span>
             {selectedCount > 0 ? (
               <span className="truncate text-xs text-muted-foreground">
-                {t(
-                  "components.workspace.cleanup.group.selected",
-                  "{{count}} selected",
+                {msg("{{count}} selected",
                   {
                     count: selectedCount,
                   },

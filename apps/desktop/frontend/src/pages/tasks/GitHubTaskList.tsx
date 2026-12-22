@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { TaskRows } from "./TaskRows";
 import {
   ArrowRight,
@@ -144,6 +144,8 @@ function ChecksBadge({ checks }: { checks?: string }) {
   );
 }
 
+const skeleton = (size: string) => <div className={cn("h-3.5 animate-pulse self-center rounded bg-muted/70", size)} />;
+
 export function GitHubTaskList({
   rows,
   mode,
@@ -220,38 +222,12 @@ export function GitHubTaskList({
                 key={i}
                 className={cn("grid min-h-12 gap-3 rail-page-row-gutter py-2.5", gridClass)}
               >
-                <div className={GITHUB_TASK_STICKY_ID_CELL_CLASS}>
-                  <div className="h-6 w-16 animate-pulse rounded-md bg-muted/70" />
-                </div>
-                <div className={GITHUB_TASK_STICKY_TITLE_CELL_CLASS}>
-                  <div className="h-3.5 w-3/5 animate-pulse rounded bg-muted/70" />
-                  <div className="mt-1.5 h-3 w-2/5 animate-pulse rounded bg-muted/60" />
-                </div>
-                {!showPRColumns ? (
-                  <div className="issue-assignees flex items-center">
-                    <div className="h-5 w-12 animate-pulse rounded-full bg-muted/60" />
-                  </div>
-                ) : null}
-                {showPRColumns ? (
-                  <>
-                    <div className="flex items-center">
-                      <div className="h-5 w-20 animate-pulse rounded-full bg-muted/70" />
-                    </div>
-                    <div className="flex items-center">
-                      <div className="h-5 w-20 animate-pulse rounded-full bg-muted/70" />
-                    </div>
-                    <div className="flex items-center">
-                      <div className="h-5 w-20 animate-pulse rounded-full bg-muted/70" />
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex items-center">
-                    <div className="h-5 w-14 animate-pulse rounded-full bg-muted/70" />
-                  </div>
-                )}
-                <div className="issue-updated flex items-center">
-                  <div className="h-3 w-16 animate-pulse rounded bg-muted/60" />
-                </div>
+                <div className={GITHUB_TASK_STICKY_ID_CELL_CLASS}>{skeleton("w-16")}</div>
+                <div className={GITHUB_TASK_STICKY_TITLE_CELL_CLASS}>{skeleton("w-3/5")}</div>
+                {(showPRColumns ? ["w-20", "w-20", "w-20"] : ["w-12 issue-assignees", "w-14"]).map((size, cell) => (
+                  <Fragment key={cell}>{skeleton(size)}</Fragment>
+                ))}
+                {skeleton("w-16 issue-updated")}
                 <div className="flex items-center justify-end">
                   <div className="h-6 w-18 animate-pulse rounded-md bg-muted/70" />
                 </div>
