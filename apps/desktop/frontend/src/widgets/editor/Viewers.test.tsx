@@ -102,7 +102,7 @@ describe("ImageViewer", () => {
     const pan = new WheelEvent("wheel", { deltaX: 15, deltaY: 40, cancelable: true });
     fireEvent(surface, pan);
     expect(pan.defaultPrevented).toBe(true);
-    expect(img.style.transform).toBe("translate3d(-15px, -40px, 0px)");
+    expect(img.parentElement!.style.transform).toBe("translate3d(-15px, -40px, 0px)");
   });
 });
 

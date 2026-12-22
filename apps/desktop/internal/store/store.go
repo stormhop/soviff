@@ -115,6 +115,7 @@ func initSchema(db *sql.DB) error {
 			turn_index INTEGER NOT NULL,
 			status TEXT NOT NULL DEFAULT 'running',
 			started_at TEXT NOT NULL,
+			working_at TEXT NOT NULL DEFAULT '',
 			ended_at TEXT NOT NULL DEFAULT '',
 			usage_json TEXT NOT NULL DEFAULT '{}',
 			checkpoint_before TEXT NOT NULL DEFAULT '',
@@ -215,6 +216,7 @@ func initSchema(db *sql.DB) error {
 	if _, err := db.Exec(`CREATE INDEX IF NOT EXISTS idx_threads_active_workspace ON threads(workspace_id,status) WHERE archived=0`); err != nil {
 		return err
 	}
+	_, _ = db.Exec(`ALTER TABLE turns ADD COLUMN working_at TEXT NOT NULL DEFAULT ''`)
 	_, _ = db.Exec(`ALTER TABLE queue ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'`)
 	_, _ = db.Exec(`ALTER TABLE approvals ADD COLUMN tool TEXT NOT NULL DEFAULT ''`)
 	_, _ = db.Exec(`ALTER TABLE approvals ADD COLUMN auto_decision TEXT NOT NULL DEFAULT ''`)
@@ -802,6 +804,10 @@ func (s *Store) StartBoundTurn(turn model.Turn, userItem model.Item, provider, m
 	if turn.Status == "" {
 		turn.Status = "running"
 	}
+	workingAt := ""
+	if !turn.WorkingAt.IsZero() {
+		workingAt = formatTime(turn.WorkingAt)
+	}
 	var outTurn model.Turn
 	events, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
 		var evs []model.Event
@@ -840,9 +846,9 @@ func (s *Store) StartBoundTurn(turn model.Turn, userItem model.Item, provider, m
 			return nil, err
 		}
 		if _, err := tx.Exec(
-			`INSERT INTO turns (id, thread_id, turn_index, status, started_at, ended_at, usage_json, checkpoint_before, checkpoint_after)
-			 VALUES (?, ?, ?, ?, ?, '', ?, ?, ?)`,
-			turn.ID, turn.ThreadID, turn.Index, turn.Status, formatTime(turn.StartedAt),
+			`INSERT INTO turns (id, thread_id, turn_index, status, started_at, working_at, ended_at, usage_json, checkpoint_before, checkpoint_after)
+			 VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?)`,
+			turn.ID, turn.ThreadID, turn.Index, turn.Status, formatTime(turn.StartedAt), workingAt,
 			mustJSON(turn.Usage), turn.CheckpointBefore, turn.CheckpointAfter,
 		); err != nil {
 			return nil, err
@@ -922,27 +928,61 @@ func (s *Store) StartBoundTurn(turn model.Turn, userItem model.Item, provider, m
 	return outTurn, events, err
 }
 
+func readTurnTx(tx *sql.Tx, turnID string) (model.Turn, error) {
+	var turn model.Turn
+	var startedAt, workingAt, usageJSON string
+	err := tx.QueryRow(
+		`SELECT id, thread_id, turn_index, status, started_at, working_at, usage_json, checkpoint_before, checkpoint_after FROM turns WHERE id=?`,
+		turnID,
+	).Scan(&turn.ID, &turn.ThreadID, &turn.Index, &turn.Status, &startedAt, &workingAt, &usageJSON, &turn.CheckpointBefore, &turn.CheckpointAfter)
+	if err != nil {
+		return turn, err
+	}
+	turn.StartedAt = parseTime(startedAt)
+	turn.WorkingAt = parseTime(workingAt)
+	_ = json.Unmarshal([]byte(usageJSON), &turn.Usage)
+	return turn, nil
+}
+
+func (s *Store) markTurnWorkingTx(tx *sql.Tx, threadID string, item model.Item, now time.Time) ([]model.Event, error) {
+	switch item.Kind {
+	case model.ItemUserMessage, model.ItemStatusNotice, model.ItemError:
+		return nil, nil
+	}
+	res, err := tx.Exec(`UPDATE turns SET working_at=? WHERE id=? AND thread_id=? AND working_at='' AND ended_at=''`, formatTime(now), item.TurnID, threadID)
+	if err != nil {
+		return nil, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, nil
+	}
+	turn, err := readTurnTx(tx, item.TurnID)
+	if err != nil {
+		return nil, err
+	}
+	ev, err := s.appendEventTx(tx, model.Event{
+		ThreadID: threadID,
+		TurnID:   turn.ID,
+		Type:     model.EventTurnStarted,
+		Time:     now,
+		Data:     []byte(mustJSON(turn)),
+	})
+	return []model.Event{ev}, err
+}
+
 func (s *Store) CompleteTurn(threadID, turnID, turnStatus string, threadStatus model.ThreadStatus, usage model.Usage) ([]model.Event, error) {
 	now := time.Now().UTC()
 	return s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
-		var turn model.Turn
-		var startedAt, usageJSON string
-		err := tx.QueryRow(
-			`SELECT id, thread_id, turn_index, status, started_at, usage_json, checkpoint_before, checkpoint_after FROM turns WHERE id=?`,
-			turnID,
-		).Scan(&turn.ID, &turn.ThreadID, &turn.Index, &turn.Status, &startedAt, &usageJSON, &turn.CheckpointBefore, &turn.CheckpointAfter)
+		turn, err := readTurnTx(tx, turnID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		if err != nil {
 			return nil, err
 		}
-		turn.StartedAt = parseTime(startedAt)
 		turn.EndedAt = now
 		turn.Status = turnStatus
-		if usage == (model.Usage{}) {
-			_ = json.Unmarshal([]byte(usageJSON), &turn.Usage)
-		} else {
+		if usage != (model.Usage{}) {
 			turn.Usage = usage
 		}
 		if _, err := tx.Exec(
@@ -1107,6 +1147,10 @@ func (s *Store) StartItem(threadID string, item model.Item) (model.Event, error)
 		if _, err := tx.Exec(`UPDATE threads SET updated_at=? WHERE id=?`, formatTime(now), threadID); err != nil {
 			return nil, err
 		}
+		events, err := s.markTurnWorkingTx(tx, threadID, item, now)
+		if err != nil {
+			return nil, err
+		}
 		data, _ := json.Marshal(item)
 		ev, err := s.appendEventTx(tx, model.Event{
 			ThreadID: threadID,
@@ -1120,7 +1164,7 @@ func (s *Store) StartItem(threadID string, item model.Item) (model.Event, error)
 			return nil, err
 		}
 		outEv = ev
-		return []model.Event{ev}, nil
+		return append(events, ev), nil
 	})
 	return outEv, err
 }
@@ -1279,6 +1323,10 @@ func (s *Store) CompleteItem(threadID string, item model.Item) (model.Event, err
 		if _, err := tx.Exec(`UPDATE threads SET updated_at=? WHERE id=?`, formatTime(now), threadID); err != nil {
 			return nil, err
 		}
+		events, err := s.markTurnWorkingTx(tx, threadID, item, now)
+		if err != nil {
+			return nil, err
+		}
 		data, _ := json.Marshal(item)
 		ev, err := s.appendEventTx(tx, model.Event{
 			ThreadID: threadID,
@@ -1292,7 +1340,7 @@ func (s *Store) CompleteItem(threadID string, item model.Item) (model.Event, err
 			return nil, err
 		}
 		outEv = ev
-		return []model.Event{ev}, nil
+		return append(events, ev), nil
 	})
 	return outEv, err
 }
@@ -2119,7 +2167,7 @@ func (s *Store) readChat(id string, mode chatReadMode, cursor ChatCursor) (model
 	}
 	turns := []model.Turn{}
 	turnRows, err := tx.Query(
-		`SELECT id, thread_id, turn_index, status, started_at, ended_at, usage_json, checkpoint_before, checkpoint_after
+		`SELECT id, thread_id, turn_index, status, started_at, working_at, ended_at, usage_json, checkpoint_before, checkpoint_after
          FROM turns WHERE thread_id=?`+turnFilter+` ORDER BY turn_index ASC`, turnArgs...,
 	)
 	if err != nil {
@@ -2127,12 +2175,13 @@ func (s *Store) readChat(id string, mode chatReadMode, cursor ChatCursor) (model
 	}
 	for turnRows.Next() {
 		var tr model.Turn
-		var startedAt, endedAt, usageJSON string
-		if err := turnRows.Scan(&tr.ID, &tr.ThreadID, &tr.Index, &tr.Status, &startedAt, &endedAt, &usageJSON, &tr.CheckpointBefore, &tr.CheckpointAfter); err != nil {
+		var startedAt, workingAt, endedAt, usageJSON string
+		if err := turnRows.Scan(&tr.ID, &tr.ThreadID, &tr.Index, &tr.Status, &startedAt, &workingAt, &endedAt, &usageJSON, &tr.CheckpointBefore, &tr.CheckpointAfter); err != nil {
 			turnRows.Close()
 			return model.ThreadSnapshot{}, err
 		}
 		tr.StartedAt = parseTime(startedAt)
+		tr.WorkingAt = parseTime(workingAt)
 		tr.EndedAt = parseTime(endedAt)
 		_ = json.Unmarshal([]byte(usageJSON), &tr.Usage)
 		turns = append(turns, tr)

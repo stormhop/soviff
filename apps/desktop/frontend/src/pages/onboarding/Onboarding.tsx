@@ -1,6 +1,6 @@
 import { RefreshButton } from "@/components/ui/refresh-icon";
 import { msg } from "../../shared/i18n/use-translate";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BellRing,
@@ -10,7 +10,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
-import { useProjectIds } from "../../entities/project/model/projects-store";
+import { useProjectIds, useProjectsStore } from "../../entities/project/model/projects-store";
 import { useAgentHealth, useProvidersQuery } from "../../shared/api/query-client";
 import { useRouterStore } from "../../shared/router/hash-router";
 import { api } from "../../shared/api/client";
@@ -176,6 +176,16 @@ function Agents({ login }: { login: (id: string) => void }) {
     queryKey: ["settings-agent-versions"],
     queryFn: () => api<Record<string, string>>("settings/agents"),
   });
+  const { refetch: refetchProviders } = providers;
+  const { refetch: refetchVersions } = versions;
+  useEffect(() => {
+    const refresh = () => {
+      void refetchProviders();
+      void refetchVersions();
+    };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [refetchProviders, refetchVersions]);
   const provider = useSettingsStore((s) => s.settings.provider),
     mode = useSettingsStore((s) => s.settings.agentPermissionDefault),
     save = useSettingsStore((s) => s.updateSettings);
@@ -187,6 +197,7 @@ function Agents({ login }: { login: (id: string) => void }) {
           const label = kind === "antigravity" ? msg("Antigravity") : kind === "claude" ? msg("Claude") : msg("Codex");
           const loginId = kind === "antigravity" ? agent?.id : kind;
           const version = loginId && versions.data?.[loginId];
+          const installed = !!agent && (!!version || agent.ready);
           return (
             <div
               className="ob-agent"
@@ -198,7 +209,7 @@ function Agents({ login }: { login: (id: string) => void }) {
                   type="radio"
                   name="default-agent"
                   checked={provider === agent?.id}
-                  disabled={!agent}
+                  disabled={!installed}
                   onChange={() =>
                     agent &&
                     void save({
@@ -215,11 +226,11 @@ function Agents({ login }: { login: (id: string) => void }) {
                   <small className="block text-2xs text-muted-foreground">
                     {versions.isLoading
                       ? msg("Checking installation…")
-                      : version || msg("Not installed")}
+                      : version || (installed ? msg("Installed") : msg("Not installed"))}
                   </small>
                 </span>
               </label>
-              {version && agent ? (
+              {installed ? (
                 <AgentSignIn agent={agent} login={login} />
               ) : (
                 <a
@@ -350,13 +361,13 @@ function NotificationPermissionCard({
             </h3>
             <p className="max-w-[58ch] text-ui leading-relaxed text-muted-foreground">
               {blocked
-                ? msg("Turn on Allow notifications for Soviff in System Settings.")
+                ? msg(osPlatform === "win" ? "Turn on notifications for Soviff in Windows Settings." : "Turn on Allow notifications for Soviff in System Settings.")
                 : msg(osPlatform === "win" ? "Allow notifications in Windows Settings." : "Click Allow in the macOS dialog.")}
             </p>
           </div>
         </div>
         <Button size="sm" variant={blocked ? "default" : "outline"} disabled={busy} onClick={openSettings}>
-          <Settings className="size-3.5" />{msg("Open System Settings")}</Button>
+          <Settings className="size-3.5" />{msg(osPlatform === "win" ? "Open Windows Settings" : "Open System Settings")}</Button>
       </div>
     </section>
   );
@@ -368,6 +379,7 @@ export function OnboardingPage() {
   const loaded = useSettingsStore((s) => s.loaded);
   const notificationsEnabled = useSettingsStore((s) => s.settings.notificationsEnabled);
   const count = useProjectIds().length;
+  const projectsLoaded = useProjectsStore((s) => s.loaded);
   const [skip, setSkip] = useState(false),
     [session, setSession] = useState<SetupSession | null>(null),
     [message, notify] = useState(""),
@@ -377,7 +389,7 @@ export function OnboardingPage() {
   const state = progress ?? initial;
   const step = Math.max(0, Math.min(4, state.step));
   const settingsOpen = useRouterStore((s) => s.route.screen === "settings");
-  const wizard = !settingsOpen && !state.done && (!!progress || !count);
+  const wizard = !settingsOpen && !state.done && (!!progress || (projectsLoaded && !count));
   const notificationPermission = useQuery({
     queryKey: notificationPermissionKey,
     queryFn: ({ signal }) =>
@@ -460,7 +472,7 @@ export function OnboardingPage() {
     try {
       await api("notifications/open-settings");
     } catch {
-      notify(msg("Could not open System Settings."));
+      notify(msg(osPlatform === "win" ? "Could not open Windows Settings." : "Could not open System Settings."));
     } finally {
       wait(false);
     }
@@ -495,6 +507,7 @@ export function OnboardingPage() {
               if (
                 (event.metaKey || event.ctrlKey) &&
                 event.key === "Enter" &&
+                !event.repeat &&
                 !busy &&
                 (step < 4 || count > 0)
               ) {

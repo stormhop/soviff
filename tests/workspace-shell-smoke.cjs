@@ -119,11 +119,12 @@ async function checkPrompt(page, prompt) {
     const marker = getComputedStyle(hint, "::before");
     return {
       editing: document.activeElement === el && el.contains(getSelection()?.anchorNode),
-      indicator: parseFloat(marker.width) >= 1 && parseFloat(marker.height) >= 12,
+      extra: marker.content !== "none",
+      color: getComputedStyle(el).caretColor,
       gap: parseFloat(getComputedStyle(hint).paddingInlineStart),
     };
   });
-  assert.ok(caret.editing && caret.indicator && caret.gap >= 3, JSON.stringify(caret));
+  assert.ok(caret.editing && !caret.extra && caret.color !== "rgba(0, 0, 0, 0)" && caret.gap >= 3, JSON.stringify(caret));
   await page.keyboard.type("draft");
   assert.equal(await prompt.innerText(), "draft");
   assert.equal(await page.locator(".native-chat-prompt-hint:visible").count(), 0);
@@ -615,10 +616,12 @@ async function smoke(engine) {
     assert.equal(await side.locator("[data-sidebar-chat]").count(), 5);
     await chat("search").click();
     await page.waitForURL(active);
-    const toolbar = page.locator(".workspace-header");
+    const toolbar = page.locator(".workspace-tab-bar:visible").first();
+    assert.equal(await toolbar.locator(".workspace-path").count(), 0);
+    await btn(page, "Toggle sidebar").click();
     const switchProject = async (value) => {
       await btn(toolbar, "Switch project").click();
-      const search = page.getByPlaceholder("Find project");
+      const search = page.getByPlaceholder("Find project").filter({ visible: true });
       await search.fill(value);
       await search.press("Enter");
       await search.waitFor({ state: "hidden" });
@@ -633,6 +636,7 @@ async function smoke(engine) {
     await btn(toolbar, "Switch workspace").click();
     await page.getByRole("menuitem", { name: "pagination", exact: true }).click();
     await page.waitForURL(active);
+    await btn(page, "Toggle sidebar").click();
     const [defaultResponse] = await Promise.all([
       page.waitForResponse(response => response.url().endsWith("/chat/create")),
       project("harbor").click(),
@@ -651,14 +655,12 @@ async function smoke(engine) {
     await project("harbor").click();
     await chat(defaultChat.id).waitFor();
     assert.equal(await btn(toolbar, "New Terminal Tab").count(), 0);
-    await btn(toolbar, "Workspace actions").click();
-    await page.getByRole("menuitem", { name: "New Terminal Tab", exact: true }).click();
+    assert.equal(await btn(toolbar, "Workspace actions").count(), 0);
+    await page.getByRole("button", { name: "New tab", exact: true }).last().click();
+    await page.getByRole("group", { name: "New tab actions" }).getByRole("menuitem", { name: "New Terminal", exact: true }).click();
     await page.locator('[data-workspace-layout="harbor-main"] .terminal-pane:visible').first().waitFor();
     await chat("search").click();
     await page.waitForURL(active);
-    await btn(toolbar, "Workspace actions").click();
-    assert.equal(await page.getByRole("menuitem", { name: "Workspace checks" }).count(), 0);
-    await page.keyboard.press("Escape");
     await split.waitFor();
     assert.equal(await split.getAttribute("aria-pressed"), "true");
     const divider = dock.getByRole("separator", { name: "Resize Files and Git" });

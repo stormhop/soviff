@@ -27,6 +27,7 @@ export type Agent = {
   status: string;
   updatedAt: string;
   startedAt?: string;
+  workingAt?: string;
   preview: string;
   previewKind?: string;
   approvalId: string;

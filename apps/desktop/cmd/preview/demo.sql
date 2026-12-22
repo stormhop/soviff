@@ -25,7 +25,7 @@ SELECT id,ws,root||'/Atlas',root||'/'||ws,ws,title,provider,model,status,json_ob
 
 UPDATE threads SET usage_json='{"contextTokens":68000,"contextWindow":100000}' WHERE id='search';
 
-INSERT INTO turns(id,thread_id,turn_index,status,started_at) SELECT 'turn-'||id,id,1,'running',stamp FROM threads CROSS JOIN fixture;
+INSERT INTO turns(id,thread_id,turn_index,status,started_at,working_at) SELECT 'turn-'||id,id,1,'running',stamp,stamp FROM threads CROSS JOIN fixture;
 INSERT INTO items(id,thread_id,turn_id,seq_order,kind,status,payload_json) VALUES
  ('prompt','search','turn-search',1,'user_message','completed','{"text":"Paginate the search results and check the default page size."}'),
  ('cmd','search','turn-search',2,'command','completed','{"command":"cat index.ts","output":"export const pageSize = 20;","exitCode":0}'),

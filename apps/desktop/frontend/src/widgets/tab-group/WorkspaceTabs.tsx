@@ -4,7 +4,7 @@ import type { Provider } from "../../entities/provider/model/types";
 import { openNewWorkspace } from "../../shared/commands/new-workspace";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { QuickCommandMenu } from "../terminal-pane/QuickCommands";
-import { lazy, memo, Suspense } from "react";
+import { lazy, memo, startTransition, Suspense } from "react";
 import { Editor, CombinedDiff, FileDiff } from "./file-views";
 import { dirtyTabPaths, useDirty, parkWorkspaceEditors } from "../editor/buffers";
 import { confirmAction } from "../../shared/ui/confirm-dialog";
@@ -21,7 +21,7 @@ import {
 import { toggleNavigationPalette } from "../../shared/commands/navigation-palette";
 import { syncWorkspaceTab, confirmClosingPinnedTabs, watchLastTab } from "./tab-navigation";
 import { SplitPaneLanding } from "./SplitPaneLanding";
-import type { Action, Tab } from "../../entities/workspace-layout/model/layout";
+import { transition, type Action, type Tab } from "../../entities/workspace-layout/model/layout";
 import {
   apply,
   loadLayout,
@@ -32,7 +32,7 @@ import {
   currentLayout,
   useLayout,
 } from "../../entities/workspace-layout/model/tabs-store";
-import { maxIdleChats, useThreadsStore } from "../../entities/session/model/threads-store";
+import { maxIdleChats, readChat, useThreadsStore } from "../../entities/session/model/threads-store";
 import type {
   Thread,
   ThreadSnapshot,
@@ -43,6 +43,8 @@ import { api } from "../../shared/api/client";
 import { copyText } from "../../shared/lib/clipboard";
 import { useRouterStore } from "../../shared/router/hash-router";
 import { TabBar, tabIcons } from "../tab-bar/TabBar";
+import { TabBarActions } from "../app-shell/ui/ShellChrome";
+import { WorkspaceLead } from "../app-shell/ui/WorkspaceHeader";
 import { PaneDropOverlay, SplitTree } from "./SplitTree";
 import { TabPointerSensor } from "./TabPointerSensor";
 import { resolveTabDropTarget, tabDropId } from "./tab-drop-target";
@@ -53,12 +55,12 @@ import { parseFileDiffEntity } from "../diff/file-diff-entity";
 import { NewTabMenu, type NewChatOptions } from "../tab-bar/NewTabMenu";
 const TerminalPane = lazy(() => import("../terminal-pane/TerminalPane"));
 
-const TabActivity = memo(function TabActivity({ selected, children }: { selected: boolean; children: ReactNode }) {
+const TabActivity = memo(function TabActivity({ selected, warm, children }: { selected: boolean; warm: boolean; children: ReactNode }) {
   const [visited, setVisited] = useState(selected);
-  if (!visited && !selected) return null;
+  if (!visited && !selected && !warm) return null;
   if (!visited) setVisited(true);
   return <Activity mode={selected ? "visible" : "hidden"}>{children}</Activity>;
-}, (prev, next) => !prev.selected && !next.selected);
+}, (prev, next) => !prev.selected && !next.selected && prev.warm === next.warm);
 
 export type ChatPaneActions = {
   linkedWorkspaceId?: string;
@@ -201,6 +203,7 @@ export function WorkspaceTabs({
     const thread = routedChatId && s.threadsById[routedChatId];
     return thread ? thread.workspaceId || "" : undefined;
   });
+  const [warmTab, setWarmTab] = useState("");
   const [menu, setMenu] = useState(""),
     [draggedTab, setDraggedTab] = useState<ReactNode>(null),
     [error, setError] = useState(""),
@@ -457,6 +460,16 @@ export function WorkspaceTabs({
         if (g.tabOrder.length) close(g.tabOrder);
         else dispatch({ type: "collapse", group });
         break;
+      case "prepare": {
+        const next = !t || g.activeTabId !== t.id ? t : transition(layout, { type: "close", ids: [t.id] })
+          .groups.find((item) => item.id === group)?.activeTabId;
+        const chat = layout.tabs.find((item) => item.id === (typeof next === "string" ? next : next?.id));
+        if (chat?.contentType !== "agent-session") break;
+        const warm = () => startTransition(() => setWarmTab(chat.id));
+        if (useThreadsStore.getState().historyBefore[chat.entityId] !== undefined) warm();
+        else void readChat(chat.entityId).then((snapshot) => snapshot && warm()).catch(() => undefined);
+        break;
+      }
       case "select":
         if (t) {
           const diff = t.contentType === "diff" && parseFileDiffEntity(t.entityId);
@@ -802,7 +815,7 @@ export function WorkspaceTabs({
         <SplitTree
           node={layout.root}
           resize={(path, ratio) => apply(ws, { type: "resize", path, ratio })}
-          render={(group, topLeft, topRight) => {
+          render={(group, { top, topLeft, topRight }) => {
             const g = layout.groups.find((g) => g.id === group)!,
               tabs = g.tabOrder.map(id => tabsById.get(id)!),
               t = routedTab?.groupId === group ? routedTab : tabsById.get(g.activeTabId ?? ""),
@@ -840,8 +853,9 @@ export function WorkspaceTabs({
                 }}
               >
                 <TabBar
-                  topLeft={topLeft}
-                  topRight={topRight}
+                  top={top}
+                  leading={topLeft && workspace ? <WorkspaceLead workspace={workspace} /> : undefined}
+                  trailing={topRight ? <TabBarActions /> : undefined}
                   agents={agents}
                   groups={layout.groups}
                   group={g}
@@ -865,10 +879,10 @@ export function WorkspaceTabs({
                   {tabs.map((tab) => {
                     const selected = tab.id === t?.id;
                     if (!selected && tab.contentType === "agent-session" &&
-                        recentChats.size > maxIdleChats && !recentChats.has(tab.id)) return null;
+                        recentChats.size > maxIdleChats && !recentChats.has(tab.id) && warmTab !== tab.id) return null;
                     const Icon = tabIcons[tab.contentType];
                     return (
-                      <TabActivity key={tab.id} selected={selected}>
+                      <TabActivity key={tab.id} selected={selected} warm={warmTab === tab.id}>
                         {tab.contentType === "terminal" ? (
                           <Suspense fallback={null}>
                             <TerminalPane

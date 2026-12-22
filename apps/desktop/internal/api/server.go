@@ -44,7 +44,7 @@ type API struct {
 	Watcher              *RepoWatchHub
 	Pick                 func() (string, error)
 	Copy                 func(string) error
-	Export               func(string, string) (bool, error)
+	Export               func(string, io.Reader) (bool, error)
 	SyncMenu             func([]MenuCommand, string)
 	Initial              string
 	SignIn               func(context.Context, string, []string) error
@@ -215,6 +215,11 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.serveWorkspaceFile(w, r)
 		return
 	}
+	if route == "fs/chat-video" && (r.Method == "GET" || r.Method == "HEAD") {
+		w.Header().Del("Content-Type")
+		a.serveChatVideo(w, r)
+		return
+	}
 	if route == "terminal/image" && r.Method == "POST" && r.Header.Get("Content-Type") == "application/octet-stream" {
 		b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 20<<20))
 		var path string
@@ -260,6 +265,8 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	limit := int64(2 << 20)
 	if route == "fs/write" {
 		limit = 384 << 20
+	} else if route == "fs/chat-save" {
+		limit = 96 << 20
 	} else if route == "thread/send" || route == "queue/update" {
 		limit = 20 << 20
 	}
@@ -422,6 +429,8 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, err = a.Harness.DB().CommitTemplates(route, req.ProjectID, req.CommitTemplate)
 	case "diff/prepare", "diff/comments", "diff/comment", "diff/files", "diff/section", "fs/read", "fs/link-target", "fs/read-linked", "fs/chat-image", "fs/write", "sessions/search", "sessions/rebuild", "sessions/agents", "sessions/scan", "sessions/original-workspace", "sessions/preview", "sessions/transcript", "sessions/import", "sessions/delete", "ports/list", "ports/open", "ports/stop", "fs/index", "fs/line-counts", "fs/list", "fs/search", "fs/create", "fs/rename", "fs/duplicate", "fs/trash", "fs/reveal", "fs/open-default", "git/branches", "git/checkout", "git/pull", "git/fast-forward", "git/rebase", "git/sync", "git/amend", "git/operation/state", "git/operation/continue", "git/operation/abort", "git/graph", "git/history", "git/workspace-summary", "git/numstat-breakdown", "git/submodule-changes", "git/stage-all", "git/unstage-all", "git/force-with-lease", "git/conflict-deletion", "git/discard-selection", "git/discard-file", "git/agent-action", "git/cherry-pick", "git/revert":
 		result, err = a.sidebarRoute(r.Context(), route, req)
+	case "fs/chat-save":
+		result, err = a.saveChatMedia(req)
 	case "events/subscription":
 		client, ok := a.eventClients.Load(req.ID)
 		if !ok {
@@ -800,7 +809,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if a.Export == nil {
 			err = errors.New("Native export unavailable")
 		} else {
-			result, err = a.Export(req.Path, req.Text)
+			result, err = a.Export(req.Path, strings.NewReader(req.Text))
 		}
 	case "copy":
 		if a.Copy == nil {

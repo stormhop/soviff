@@ -61,7 +61,7 @@ async function smoke() {
     }
     await button("Добавить проект").click();
     await button("Существующий проект или папка").click();
-    const project = page.locator(".workspace-project");
+    const project = page.locator(".ws-project[data-current]");
     await project.filter({ hasText: "Example project" }).waitFor();
     await page.locator(".shell-history").waitFor();
     await page.locator(".shell-status").waitFor();

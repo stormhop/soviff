@@ -470,12 +470,12 @@
 }
 #status-bar .settings-sample { margin: 10px 0; }
 .theme-choices {
-  @apply grid grid-cols-3 gap-3 mb-4;
+  @apply grid grid-cols-4 gap-3 mb-4;
 }
 .theme-thumbnail {
   display: block;
-  height: 96px;
-  padding: 12px 12px 0;
+  height: 80px;
+  padding: 10px 10px 0;
   background: var(--workspace-line);
   border-radius: var(--radius-menu);
   overflow: hidden;
@@ -543,6 +543,7 @@
 }
 @container settings-content (max-width:560px) {
   .provider-meter { display:none; }
+  .theme-choices { @apply grid-cols-3; }
   .theme-thumbnail { height:70px; padding:6px 6px 0; }
 }
 

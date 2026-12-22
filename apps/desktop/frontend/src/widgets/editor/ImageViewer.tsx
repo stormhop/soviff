@@ -46,6 +46,8 @@ export function ImageViewer({
   renderToolbar,
   loading,
   onBackdropClick,
+  overlay,
+  locked = false,
 }: {
   src?: string;
   base64?: string;
@@ -57,6 +59,8 @@ export function ImageViewer({
   renderToolbar?: (controls: ImageControls) => ReactNode;
   loading?: boolean;
   onBackdropClick?: () => void;
+  overlay?: ReactNode;
+  locked?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -144,6 +148,10 @@ export function ImageViewer({
     setOffset({ x: 0, y: 0 });
   }, []);
 
+  useLayoutEffect(() => {
+    if (locked) fit();
+  }, [locked, fit]);
+
   const showActualSize = useCallback(() => {
     setMode("manual");
     setManualScale(1);
@@ -151,7 +159,7 @@ export function ImageViewer({
   }, []);
 
   const wheelRef = useRef({ zoomBy, canPan: false, hasImage: false });
-  wheelRef.current = { zoomBy, canPan: mode === "manual", hasImage: !!imageSize };
+  wheelRef.current = { zoomBy, canPan: mode === "manual", hasImage: !!imageSize && !locked };
 
   useEffect(() => {
     const el = containerRef.current;
@@ -217,7 +225,7 @@ export function ImageViewer({
     <div className="flex h-full min-h-0 flex-1 flex-col outline-none" data-image-viewer
       tabIndex={renderToolbar ? -1 : undefined}
       onKeyDown={event => {
-        if (!renderToolbar || !imageSize || event.altKey || event.metaKey || event.ctrlKey) return;
+        if (!renderToolbar || !imageSize || locked || event.altKey || event.metaKey || event.ctrlKey) return;
         if (event.key === "+" || event.key === "=") zoomBy(ZOOM_STEP);
         else if (event.key === "-") zoomBy(1 / ZOOM_STEP);
         else if (event.key === "0") fit();
@@ -227,8 +235,8 @@ export function ImageViewer({
       {renderToolbar?.({
         image: imageSize && !hasError ? imageRef.current : null,
         percent,
-        zoomIn: imageSize && canZoomIn ? () => zoomBy(ZOOM_STEP) : undefined,
-        zoomOut: imageSize && canZoomOut ? () => zoomBy(1 / ZOOM_STEP) : undefined,
+        zoomIn: imageSize && !locked && canZoomIn ? () => zoomBy(ZOOM_STEP) : undefined,
+        zoomOut: imageSize && !locked && canZoomOut ? () => zoomBy(1 / ZOOM_STEP) : undefined,
         fit: imageSize && !isFitted ? fit : undefined,
         actualSize: showActualSize,
       })}
@@ -266,7 +274,7 @@ export function ImageViewer({
           setDragging(false);
         }}
         onDoubleClick={() => {
-          if (!imageSize) return;
+          if (!imageSize || locked) return;
           if (isFitted && percent !== 100) showActualSize();
           else fit();
         }}
@@ -286,22 +294,23 @@ export function ImageViewer({
           </div>
         ) : (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <img
-              ref={imageRef}
-              src={previewUrl}
-              alt={name}
-              draggable={false}
-              onLoad={handleLoad}
-              onError={() => setErrorUrl(previewUrl)}
-              style={{
-                width: imageSize ? imageSize.width * scale : undefined,
-                height: imageSize ? imageSize.height * scale : undefined,
-                maxWidth: imageSize ? "none" : "calc(100% - 32px)",
-                maxHeight: imageSize ? "none" : "calc(100% - 32px)",
-                transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
-              }}
-              className="pointer-events-auto block shrink-0 object-contain"
-            />
+            <div
+              className="relative flex shrink-0 items-center justify-center"
+              style={imageSize
+                ? { width: imageSize.width * scale, height: imageSize.height * scale, transform: `translate3d(${offset.x}px, ${offset.y}px, 0)` }
+                : { width: "calc(100% - 32px)", height: "calc(100% - 32px)" }}
+            >
+              <img
+                ref={imageRef}
+                src={previewUrl}
+                alt={name}
+                draggable={false}
+                onLoad={handleLoad}
+                onError={() => setErrorUrl(previewUrl)}
+                className={"pointer-events-auto block object-contain " + (imageSize ? "size-full" : "max-h-full max-w-full")}
+              />
+              {imageSize && overlay && <div className="pointer-events-auto absolute inset-0">{overlay}</div>}
+            </div>
           </div>
         )}
       </div>

@@ -104,10 +104,10 @@ export function FileListing({
                   </Hint>
                 )}
                 {folderAction && (
-                  <Hint label={msg(folderAction.staged ? "Unstage folder" : "Stage folder")}>
+                  <Hint label={folderAction.staged ? msg("Unstage folder") : msg("Stage folder")}>
                     <button
                       disabled={busy}
-                      aria-label={msg(folderAction.staged ? "Unstage folder" : "Stage folder") + " " + row.path}
+                      aria-label={(folderAction.staged ? msg("Unstage folder") : msg("Stage folder")) + " " + row.path}
                       onClick={() => folderAction.run(descendants(row.path))}
                     >
                       {folderAction.staged ? <Minus /> : <Plus />}

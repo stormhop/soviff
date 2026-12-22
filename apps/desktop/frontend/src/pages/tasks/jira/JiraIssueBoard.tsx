@@ -185,7 +185,7 @@ export function JiraIssueBoard({
 
                         <div className="flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground/80">
                           <span className="font-mono text-3xs">
-                            {issue.storyPoints != null ? issue.storyPoints + " SP" : issue.project.key}
+                            {issue.storyPoints != null ? msg("{{count}} SP", { count: issue.storyPoints }) : issue.project.key}
                           </span>
                           <time dateTime={issue.updatedAt}>{formatRelativeDate(issue.updatedAt)}</time>
                         </div>

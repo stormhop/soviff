@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -150,5 +152,62 @@ func TestChatFileCitationMatchesOnlyLinkedPath(t *testing.T) {
 		if got := messageLinksFile(test.message, test.href); got != test.want {
 			t.Errorf("messageLinksFile(%q, %q) = %t", test.message, test.href, got)
 		}
+	}
+}
+
+func TestChatVideoStreamsAndSavesLinkedFiles(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Harness: h, Store: h.store}
+	project := Request{}
+	project.Path = repo(t)
+	result, err := a.workspaceRoute("project/add", project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspaces, err := h.workspaceList(result.(model.Project).ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := workspaces[0]
+	const clip = "0123456789"
+	for _, name := range []string{"demo.mp4", "other.mp4", "secret.txt"} {
+		write(t, w.Path, name, clip)
+	}
+	history := store.ChatImport{Turns: []store.ImportedTurn{{ID: "turn", AnswerID: "reply", Answer: "[demo](./demo.mp4) [text](./secret.txt)"}}}
+	thread, err := h.createThread(ThreadCreateRequest{WorkspaceID: w.ID, Provider: "codex"}, &history)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]int{"./demo.mp4": 206, "./other.mp4": 404, "./secret.txt": 404} {
+		query := url.Values{"workspaceId": {w.ID}, "threadId": {thread.ID}, "id": {"reply"}, "text": {path}}
+		req := httptest.NewRequest("GET", "/api/fs/chat-video?"+query.Encode(), nil)
+		req.Header.Set("Range", "bytes=2-4")
+		rec := httptest.NewRecorder()
+		a.ServeHTTP(rec, req)
+		if rec.Code != want || (want == 206 && (rec.Body.String() != "234" || rec.Header().Get("Content-Type") != "video/mp4")) {
+			t.Fatalf("%s: %d %q", path, rec.Code, rec.Body.String())
+		}
+	}
+	save := Request{WorkspaceID: w.ID, Name: "demo.mp4"}
+	save.ThreadID, save.ID, save.Text = thread.ID, "reply", "./demo.mp4"
+	if got, err := a.saveChatMedia(save); err != nil || got != "download" {
+		t.Fatal(got, err)
+	}
+	saved := ""
+	a.Export = func(name string, source io.Reader) (bool, error) {
+		data, err := io.ReadAll(source)
+		saved = name + ":" + string(data)
+		return true, err
+	}
+	if got, err := a.saveChatMedia(save); err != nil || got != "saved" || saved != "demo.mp4:"+clip {
+		t.Fatal(got, saved, err)
+	}
+	save.Text = "./secret.txt"
+	if _, err := a.saveChatMedia(save); err == nil {
+		t.Fatal("saved a file that is not media")
+	}
+	if got, err := a.saveChatMedia(Request{Name: "../draft.png", Content: "aGk="}); err != nil || got != "saved" || saved != "draft.png:hi" {
+		t.Fatal(got, saved, err)
 	}
 }

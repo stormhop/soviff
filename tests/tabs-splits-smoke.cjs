@@ -381,7 +381,7 @@ async function smoke() {
     await page.goto(preview.url + "/#screen=workspaces&ws=" + other.id);
     const emptyWorkspace = page.locator('[data-workspace-layout="' + other.id + '"]');
     const welcome = page.locator("[data-welcome-workspace]");
-    const workspacePath = page.locator(".shell-header .workspace-path");
+    const workspacePath = page.locator(".ws-project[data-current]");
     const search = emptyWorkspace.getByPlaceholder("Search agents and files");
     await search.waitFor();
     assert.equal(await welcome.count(), 0);
@@ -402,7 +402,6 @@ async function smoke() {
     await welcome.locator(".home-context").waitFor();
     assert.equal(await welcome.getAttribute("data-welcome-workspace"), other.id);
     assert.equal(await page.locator("[data-workspace-layout], .workspace-path, .ws-project[data-current]").count(), 0);
-    assert.equal(await page.getByRole("button", { name: "Workspace actions" }).count(), 0);
     await page.keyboard.press("Escape");
     await welcome.waitFor();
     await page.keyboard.press("Meta+Shift+t");

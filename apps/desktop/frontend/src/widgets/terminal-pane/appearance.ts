@@ -1,7 +1,9 @@
 import { msg } from "../../shared/i18n/use-translate";
 import type { ITheme, Terminal } from "@xterm/xterm";
 import type { AppSettings } from "../../entities/settings/model/settings-store";
+import { knownTheme } from "../../shared/lib/app-themes";
 import {
+  appTerminalThemes,
   minimumTerminalContrast,
   solarizedThemes,
   terminalThemes,
@@ -59,18 +61,15 @@ export function applyTerminalAppearance(
     colors = JSON.parse(dark ? s.terminalDarkColors : s.terminalLightColors);
   } catch {}
   const selected = dark ? s.terminalDarkTheme : s.terminalLightTheme;
-  const mocha =
-    dark &&
-    (selected === "catppuccin-mocha" ||
-      (selected === "soviff" && s.darkTheme === "catppuccin-mocha"));
+  const appTheme = dark ? knownTheme("dark", s.darkTheme) : knownTheme("light", s.lightTheme);
   const base =
     selected === "solarized"
       ? solarizedThemes[dark ? "dark" : "light"]
-      : mocha
-        ? terminalThemes.catppuccinMocha
-        : s.terminalTheme === "light"
+      : selected !== "soviff"
+        ? appTerminalThemes[knownTheme(dark ? "dark" : "light", selected)]
+        : s.terminalTheme === "light" && appTheme === "light"
           ? terminalThemes.tangoLight
-          : terminalThemes[dark ? "dark" : "light"];
+          : appTerminalThemes[appTheme];
   const theme = { ...base, ...colors, overviewRulerBorder: "transparent" };
   if (s.terminalTheme === "match" && selected === "soviff") {
     const styles = getComputedStyle(document.documentElement);

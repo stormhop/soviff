@@ -100,21 +100,109 @@ type chatImageData struct {
 	Content  string `json:"content"`
 }
 
+var errChatMedia = errors.New("Chat file is unavailable")
+
+func (a *API) chatMediaPath(w model.Workspace, threadID, itemID, href string) (string, error) {
+	message, attached, err := a.Harness.DB().ChatMediaSource(w.ID, threadID, itemID, href)
+	if err != nil {
+		return "", errChatMedia
+	}
+	if attached && filepath.IsAbs(href) {
+		return href, nil
+	}
+	if !messageLinksFile(message, href) {
+		return "", errChatMedia
+	}
+	path, _, err := parseLocalFilePath(w.Path, href)
+	if err != nil {
+		return "", errChatMedia
+	}
+	return path, nil
+}
+
+func openChatMedia(path string) (*os.File, os.FileInfo, error) {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 {
+		return nil, nil, errChatMedia
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, nil, errChatMedia
+	}
+	return file, info, nil
+}
+
+func (a *API) serveChatVideo(w http.ResponseWriter, r *http.Request) {
+	if a.Harness == nil || a.Harness.DB() == nil {
+		http.Error(w, "Workspace store unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	query := r.URL.Query()
+	ws, err := a.Harness.availableWorkspace(query.Get("workspaceId"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	path, err := a.chatMediaPath(ws, query.Get("threadId"), query.Get("id"), query.Get("text"))
+	mime := mimeTypeForPath(path)
+	if err != nil || !strings.HasPrefix(mime, "video/") {
+		http.Error(w, errChatMedia.Error(), http.StatusNotFound)
+		return
+	}
+	file, info, err := openChatMedia(path)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	defer file.Close()
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", mime)
+	http.ServeContent(w, r, filepath.Base(path), info.ModTime(), file)
+}
+
+func (a *API) saveChatMedia(r Request) (string, error) {
+	if a.Export == nil {
+		return "download", nil
+	}
+	name := chatAttachmentName(r.Name)
+	var source io.Reader
+	if r.Content != "" {
+		data, err := base64.StdEncoding.DecodeString(r.Content)
+		if err != nil || len(data) == 0 {
+			return "", errChatMedia
+		}
+		source = bytes.NewReader(data)
+	} else {
+		ws, err := a.Harness.availableWorkspace(r.WorkspaceID)
+		if err != nil {
+			return "", err
+		}
+		path, err := a.chatMediaPath(ws, r.ThreadID, r.ID, r.Text)
+		if err != nil {
+			return "", err
+		}
+		if mime := mimeTypeForPath(path); !strings.HasPrefix(mime, "image/") && !strings.HasPrefix(mime, "video/") {
+			return "", errChatMedia
+		}
+		file, _, err := openChatMedia(path)
+		if err != nil {
+			return "", err
+		}
+		defer file.Close()
+		source = file
+	}
+	saved, err := a.Export(name, source)
+	if err != nil || !saved {
+		return "cancelled", err
+	}
+	return "saved", nil
+}
+
 func (a *API) chatImage(w model.Workspace, r Request) (any, error) {
 	unavailable := errors.New("Chat image is unavailable")
-	message, attached, err := a.Harness.DB().ChatImageSource(w.ID, r.ThreadID, r.ID, r.Text)
+	path, err := a.chatMediaPath(w, r.ThreadID, r.ID, r.Text)
 	if err != nil {
 		return nil, unavailable
-	}
-	path := r.Text
-	if !attached || !filepath.IsAbs(path) {
-		if !messageLinksFile(message, r.Text) {
-			return nil, unavailable
-		}
-		path, _, err = parseLocalFilePath(w.Path, r.Text)
-		if err != nil {
-			return nil, unavailable
-		}
 	}
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 64<<20 {

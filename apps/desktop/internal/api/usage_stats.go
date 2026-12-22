@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -70,7 +71,7 @@ func (a *API) saveUsageImage(content string) (string, error) {
 	if err != nil || !strings.HasPrefix(string(data), "\x89PNG\r\n\x1a\n") {
 		return "", errors.New("Invalid usage card")
 	}
-	saved, err := a.Export("soviff-usage.png", string(data))
+	saved, err := a.Export("soviff-usage.png", bytes.NewReader(data))
 	if !saved {
 		return "cancelled", err
 	}

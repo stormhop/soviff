@@ -192,6 +192,7 @@ type Turn struct {
 	Index            int       `json:"index"`
 	Status           string    `json:"status"`
 	StartedAt        time.Time `json:"startedAt"`
+	WorkingAt        time.Time `json:"workingAt,omitempty"`
 	EndedAt          time.Time `json:"endedAt,omitempty"`
 	Usage            Usage     `json:"usage"`
 	CheckpointBefore string    `json:"checkpointBefore,omitempty"`

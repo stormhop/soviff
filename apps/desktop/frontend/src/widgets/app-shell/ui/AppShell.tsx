@@ -14,7 +14,9 @@ import { WindowButtons } from "./WindowButtons";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 import { nativeWindow, osPlatform } from "../../../app/platform";
 import { MenuBoundary } from "../../../shared/ui/menu-surface";
-import { ShellResources } from "./ShellChrome";
+import { DockBeside, ShellResources } from "./ShellChrome";
+import { underlyingRoute, useRouterStore } from "../../../shared/router/hash-router";
+import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import "./chrome.css";
 import {
   ToastStack,
@@ -51,12 +53,14 @@ function ShellColumnView({
   colW,
   isOverlay,
   covered,
+  header,
   onStartResize,
 }: {
   col: ShellColumn;
   colW?: number;
   isOverlay: boolean;
   covered: boolean;
+  header?: ReactNode;
   onStartResize: (col: ShellColumn, event: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
   if (col.open === false && col.id !== "sidebar") {
@@ -81,6 +85,7 @@ function ShellColumnView({
       aria-hidden={covered || undefined}
       inert={covered || undefined}
     >
+      {header}
       {col.body}
       {col.onResize && col.open !== false && (
         <div
@@ -109,6 +114,7 @@ export function AppShell({
   overlays,
 }: AppShellProps) {
   const [cols, setCols] = useState<HTMLDivElement | null>(null);
+  const customFrame = useAppUpdateStore((s) => osPlatform === "win" && s.appInfo?.customFrame);
   const cancelResize = useRef<(() => void) | null>(null);
   const winWidth = useSyncExternalStore(subscribeWindowSize, () => window.innerWidth);
 
@@ -120,12 +126,15 @@ export function AppShell({
 
   const mainCol = columns.find((col) => col.kind === "main");
   const workspaceMain = workspaceSidebar && mainCol?.id === "workspace-main";
+  const loaded = useWorkspaceStore((s) => !s.initializing);
+  const workspaceOpen = useRouterStore((s) => underlyingRoute(s).screen === "workspaces");
+  const headerTabs = workspaceMain && workspaceOpen && loaded && !!workspace;
   useLayoutEffect(() => () => cancelResize.current?.(), [
     sideCol?.id, dockCol?.id, mainCol?.id, sideOpen, dockOpen, winWidth,
   ]);
 
   const minMainWidth = mainCol?.minWidth ?? 420;
-  const dockMin = dockCol?.minWidth ?? 280;
+  const dockMin = (dockCol?.minWidth ?? 280) + (customFrame ? 110 : 0);
   const dockMax = dockCol?.maxWidth ?? 640;
   const fitDock = mainCol?.minWidth !== undefined;
   const sideBudget = winWidth - minMainWidth;
@@ -146,6 +155,7 @@ export function AppShell({
         ? dockMin
         : Math.max(dockMin, Math.min(dockCol.width ?? 480, dockMax))),
   );
+  const dockOverlay = dockCol?.overlay ?? autoOverlayDock;
   const dockLimit = (sideWidth: number) => Math.max(
     dockMin,
     Math.min(
@@ -224,7 +234,6 @@ export function AppShell({
     window.addEventListener("blur", cancel, options);
   }
 
-  const customFrame = useAppUpdateStore((s) => osPlatform === "win" && s.appInfo?.customFrame);
   return (
     <MenuBoundary value={cols}>
       <div
@@ -240,6 +249,7 @@ export function AppShell({
           ref={setCols}
           className="cols"
           data-workspace-main={workspaceMain || undefined}
+          data-header-tabs={headerTabs || undefined}
           style={{
             ["--section-inset" as string]: workspaceSidebar && !sideOpen ? `calc(var(--titlebar-collapsed-width) - ${foldedSideW}px)` : "0px",
             ["--workspace-titlebar-width" as string]: sideOpen
@@ -251,14 +261,10 @@ export function AppShell({
               dismissMainOverlay?.();
           }}
         >
-          {workspaceMain && !mainOverlay && (
-            <header className="shell-header">
-              <WorkspaceHeader key={workspace?.id} workspace={workspace} />
-            </header>
-          )}
+          <DockBeside value={Boolean(workspaceMain) && dockOpen && !dockOverlay}>
           {columns.map((col) => {
             const isOverlay =
-              col.kind === "dock" && (col.overlay ?? autoOverlayDock);
+              col.kind === "dock" && dockOverlay;
             const colW =
               col.kind === "side"
                 ? layoutSideW
@@ -272,10 +278,16 @@ export function AppShell({
                 colW={colW}
                 isOverlay={isOverlay}
                 covered={Boolean(mainOverlay) && col.kind === "main" && col.id !== "workspace-main"}
+                header={workspaceMain && !headerTabs && !mainOverlay && col.kind === "main" && (
+                  <header className="shell-header">
+                    <WorkspaceHeader key={workspace?.id} workspace={workspace} />
+                  </header>
+                )}
                 onStartResize={startResize}
               />
             );
           })}
+          </DockBeside>
           {mainOverlay && (
             <div className="shell-main-overlay" style={{ insetInlineStart: sideWidth }}>
               {mainOverlay}

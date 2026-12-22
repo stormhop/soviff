@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/stormhop/soviff/apps/desktop/internal/pty"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"sync"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/api"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -75,11 +77,8 @@ func main() {
 		srv.Initial = os.Args[1]
 	}
 	app := application.New(application.Options{Name: "Soviff", Description: "Local Git diff and review", Assets: application.AssetOptions{Handler: appHandler(srv, assets)}, Services: []application.Service{application.NewService(notificationService)}})
-	customFrame := false
-	if runtime.GOOS == "windows" && os.Getenv("SOVIFF_SYSTEM_FRAME") != "1" {
-		settings, err := srv.GetSettings()
-		customFrame = err == nil && settings.FrameMode == "csd"
-	}
+	settings, settingsErr := srv.GetSettings()
+	customFrame := runtime.GOOS == "windows" && os.Getenv("SOVIFF_SYSTEM_FRAME") != "1" && settingsErr == nil && settings.FrameMode == "csd"
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Frameless:        customFrame,
 		Windows:          application.WindowsWindow{NonClientRegionSupport: customFrame, WebView2CompositionHosting: customFrame},
@@ -89,7 +88,7 @@ func main() {
 		MinWidth:         940,
 		MinHeight:        620,
 		URL:              "/",
-		BackgroundColour: application.NewRGB(11, 12, 14),
+		BackgroundColour: windowBackground(settings, systemDark()),
 		EnableFileDrop:   true,
 		Mac:              application.MacWindow{TitleBar: application.MacTitleBarHidden},
 	})
@@ -189,12 +188,23 @@ func main() {
 		}
 		return nil
 	}
-	srv.Export = func(name, text string) (bool, error) {
+	srv.Export = func(name string, source io.Reader) (bool, error) {
 		destination, err := app.Dialog.SaveFile().SetFilename(filepath.Base(name)).PromptForSingleSelection()
 		if err != nil || destination == "" {
 			return false, err
 		}
-		err = os.WriteFile(destination, []byte(text), 0600)
+		file, err := os.CreateTemp(filepath.Dir(destination), ".soviff-export-*")
+		if err != nil {
+			return false, err
+		}
+		defer os.Remove(file.Name())
+		_, err = io.Copy(file, source)
+		if closeErr := file.Close(); err == nil {
+			err = closeErr
+		}
+		if err == nil {
+			err = os.Rename(file.Name(), destination)
+		}
 		return err == nil, err
 	}
 	dispatchCommand := func(id string) {
@@ -270,6 +280,12 @@ func main() {
 	if e = app.Run(); e != nil {
 		startupError(e)
 	}
+}
+
+func windowBackground(settings api.AppSettings, dark bool) application.RGBA {
+	var r, g, b uint8
+	fmt.Sscanf(model.ThemeBackground(settings, dark), "#%02x%02x%02x", &r, &g, &b)
+	return application.NewRGB(r, g, b)
 }
 
 func appHandler(api http.Handler, frontend fs.FS) http.Handler {

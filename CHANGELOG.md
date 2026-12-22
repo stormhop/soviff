@@ -4,6 +4,9 @@
 
 ### Added
 
+- Add notes to images and videos in chat. Pin a spot or box an area, and Soviff puts the marked image and numbered notes in your draft. Video notes keep the frame and its time.
+- Videos linked by an agent or attached to a message play in the chat viewer, with seeking and playback speed. The viewer can also download a file or open it in the editor.
+- Settings → Appearance has eleven themes. Pick one light and one dark theme, and Soviff switches between them with the system or stays in the mode you choose. Editors, diffs, code blocks and terminals follow the theme.
 - Settings → Appearance → Sidebar has a Panels layout. An icon strip opens projects, chats or activity one at a time, and stays in place when the sidebar is hidden. The chat panel groups chats that need you, are in progress or finished recently, with search across projects.
 - Each chat gets its own scratch directory (`SOVIFF_CHAT_SCRATCH_DIR`). Soviff passes it to agent CLIs and deletes it with the chat.
 - Teams can keep one implementation chat for a shared workspace, run read-only research alongside it and review the integrated result at the end. Per-task reviews remain available. Supported models can use High by default and Max for complex assignments.
@@ -17,6 +20,14 @@
 
 ### Changed
 
+- The Soviff owl sits on a branch above the sidebar and follows the theme color.
+- Workspace tabs and the Files / Git switcher now sit in the window header, which frees a row for content. The project and branch appear there only when the sidebar does not list projects.
+- The workspace header no longer has a ••• menu. Its actions stay in the sidebar menus and the New tab menu.
+- Settings search finds the provider page by “default model”.
+- Home no longer shows a theme button in the window header. Change the theme in Settings or from the command palette.
+- Secondary text in the Light theme has more contrast.
+- Chats start at the top and, once they fill the screen, stay at the latest answer right above the message field. A short last answer no longer leaves empty space below a long chat.
+- Opening a chat or sending its first message puts the cursor in the message field unless you have already moved to another control.
 - The Markdown editor has a formatting toolbar with all heading levels. A bar above the selected table adds and removes rows and columns.
 - Jump to (⌘J) ranks whole words, prefixes and initials ahead of partial matches.
 - Notification sounds are new: Chime, Drop, Hoot, Knock, Pulse and Rise. Choose a sound again if you used one of the old built-in sounds.
@@ -301,6 +312,17 @@
 
 ### Fixed
 
+- The timer in a chat and on the agent dashboard starts with the agent's first output instead of the sent message. Until then the chat shows “Sending to” with the agent's name.
+- Russian covers folder staging hints, board status icons and colors, Codex reset messages and terminal connection states.
+- If Soviff cannot start on macOS, it explains why instead of closing without a message. Reopening it right after quitting waits for the previous copy to finish.
+- First-run setup detects agents installed while it is open, no longer reports slow CLIs as missing and does not flash before projects load. Holding ⌘Enter no longer skips steps.
+- Files and diffs show their final syntax colors right after opening and while scrolling. Previously the colors arrived only after scrolling stopped.
+- The caret no longer jumps up and down in an empty message field. The placeholder and typed text share the same size and position.
+- On macOS, the caret is visible in the message field of long chats.
+- Closing a chat tab shows the next chat at once, without an empty frame or a wrong placeholder.
+- Switching between Home, chats and other screens no longer shifts and fades the whole window.
+- The window opens in the color of your theme instead of flashing black.
+- The selected or hovered row in the Files and Git panels no longer covers the scrollbar on macOS.
 - Requesting microphone or camera access in Settings no longer closes the app on macOS.
 - Very long chat responses with many tables and formulas stream smoothly.
 - Chat responses typeset formulas written as `\(…\)` and `\[…\]`. Single-line `$$…$$` formulas appear as centered blocks, and unfinished formulas no longer flash red while a response streams.

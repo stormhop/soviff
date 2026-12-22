@@ -14,8 +14,8 @@ func (s *Store) ForkChat(source model.Thread, id, remote string, through int) er
 		if err != nil {
 			return nil, err
 		}
-		_, err = tx.Exec(`INSERT INTO turns(id,thread_id,turn_index,status,started_at,ended_at,usage_json)
- SELECT ?||id,?,turn_index,status,started_at,ended_at,usage_json FROM turns WHERE thread_id=? AND turn_index<=? AND status!='reverted'`, id, id, source.ID, through)
+		_, err = tx.Exec(`INSERT INTO turns(id,thread_id,turn_index,status,started_at,working_at,ended_at,usage_json)
+ SELECT ?||id,?,turn_index,status,started_at,working_at,ended_at,usage_json FROM turns WHERE thread_id=? AND turn_index<=? AND status!='reverted'`, id, id, source.ID, through)
 		if err != nil {
 			return nil, err
 		}

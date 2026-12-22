@@ -2,6 +2,7 @@ import * as React from "react";
 import * as DialogPrimitive from "radix-ui/dialog";
 import { XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { msg } from "../i18n/use-translate";
 import { usePortalContainer } from "./portal-container-context";
 
 function Sheet(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
@@ -78,7 +79,7 @@ function SheetContent({
             className="absolute top-3.5 right-3.5 rounded-sm p-1 text-muted-foreground opacity-75 transition-opacity hover:bg-accent hover:text-foreground hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <XIcon className="size-4" />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{msg("Close")}</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>

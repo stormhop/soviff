@@ -482,7 +482,7 @@ export function GlobalSections({
                     })}
                     {row("terminalLightTheme", {
                       options: [
-                        ["soviff", s.terminalTheme === "light" ? "Tango Light" : "Soviff"],
+                        ["soviff", s.terminalTheme === "light" && s.lightTheme === "light" ? "Tango Light" : "Soviff"],
                         ["solarized", "Solarized Light"],
                       ],
                     })}

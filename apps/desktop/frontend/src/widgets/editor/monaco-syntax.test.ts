@@ -9,6 +9,7 @@ import {
   mapScopesToTokenType,
 } from "./monaco-semantic-legend";
 import { detectMonacoLanguage, registerSemanticSyntaxOverlay, resolveShikiLanguage } from "./monaco-syntax";
+import { loadCodeTheme } from "../../shared/highlight/themes";
 import { buildMonacoThemeData, compileTextMateRules } from "./monaco-theme";
 import { editorTypography } from "./typography";
 
@@ -148,6 +149,16 @@ describe("monaco-theme", () => {
     }
     expect(dark.colors["diffEditor.insertedLineBackground"]).toBeTruthy();
     expect(mocha.colors["diffEditorOverview.removedForeground"]).toBe("#f38ba8aa");
+  });
+
+  it("builds other themes from their own surfaces", async () => {
+    const latte = buildMonacoThemeData("catppuccin-latte", surface, "light", await loadCodeTheme("catppuccin-latte"));
+    const nord = buildMonacoThemeData("nord", surface, "dark", await loadCodeTheme("nord"));
+    expect(latte.base).toBe("vs");
+    expect(nord.base).toBe("vs-dark");
+    expect(nord.colors["editor.selectionBackground"]).toBe(surface.accent);
+    expect(nord.colors["editorIndentGuide.background1"]).toBe(surface.border);
+    expect(nord.rules.find((rule) => rule.token === "string")?.foreground?.toLowerCase()).toBe("a3be8c");
   });
 
   it("uses the Mocha terminal palette for both early syntax and semantic highlights", () => {

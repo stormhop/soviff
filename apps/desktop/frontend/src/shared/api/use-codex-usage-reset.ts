@@ -58,14 +58,14 @@ export function useCodexUsageReset(data: UsageData | undefined, now: number, rep
         void settings.updateSettings({ skipCodexResetConfirmation: true }).catch((error) => report(String(error)));
       }
       const messages = {
-        reset: "Codex usage reset",
-        alreadyRedeemed: "Codex usage reset",
-        nothingToReset: "Codex has no usage limits eligible for reset",
-        noCredit: "No saved Codex resets are available",
-        offerChanged: "The available Codex resets changed. Review Usage and try again.",
+        reset: msg("Codex usage reset"),
+        alreadyRedeemed: msg("Codex usage reset"),
+        nothingToReset: msg("Codex has no usage limits eligible for reset"),
+        noCredit: msg("No saved Codex resets are available"),
+        offerChanged: msg("The available Codex resets changed. Review Usage and try again."),
       };
       useWorkspaceStore.getState().setToast(
-        refreshed ? msg(messages[outcome]) : msg(messages[outcome]) + ". " + msg("Refresh usage to check the latest limits."),
+        refreshed ? messages[outcome] : messages[outcome] + ". " + msg("Refresh usage to check the latest limits."),
       );
       return outcome === "reset" || outcome === "alreadyRedeemed";
     } catch (error) {

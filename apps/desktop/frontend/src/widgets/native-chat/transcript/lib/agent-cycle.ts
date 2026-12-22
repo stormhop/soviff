@@ -19,8 +19,13 @@ export function turnVerdict(status: string): TurnVerdict {
   return "success";
 }
 
-export function workedSeconds(startedAt?: string, endedAt?: string): number | null {
-  const start = startedAt ? Date.parse(startedAt) : NaN;
+export function workStart(turn?: { workingAt?: string }): string | undefined {
+  return turn?.workingAt && !turn.workingAt.startsWith("0001-") ? turn.workingAt : undefined;
+}
+
+export function workedSeconds(turn: { startedAt?: string; workingAt?: string; endedAt?: string }): number | null {
+  const { startedAt, endedAt } = turn;
+  const start = Date.parse(workStart(turn) || startedAt || "");
   const end = endedAt && !endedAt.startsWith("0001-") ? Date.parse(endedAt) : NaN;
   if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
   return Math.max(0, Math.floor((end - start) / 1000));
@@ -40,22 +45,26 @@ export function turnStatusLabel(worked: number | null, verdict?: TurnVerdict): s
 
 export type ActiveTurnLabel =
   | { source: "activity"; text: string }
-  | { source: "status"; key: "thinking" | "working" | "stopping" };
+  | { source: "status"; key: "thinking" | "working" | "stopping" }
+  | { source: "sending"; agent: string };
 
 export function activeTurnLabel(input: {
   activityText?: string | null;
   thinking: boolean;
   stopping?: boolean;
+  sendingTo?: string;
 }): ActiveTurnLabel {
   if (input.stopping) return { source: "status", key: "stopping" };
   const text = input.activityText?.trim();
   if (text) return { source: "activity", text };
   if (input.thinking) return { source: "status", key: "thinking" };
+  if (input.sendingTo) return { source: "sending", agent: input.sendingTo };
   return { source: "status", key: "working" };
 }
 
 export function activeTurnLabelText(label: ActiveTurnLabel): string {
   if (label.source === "activity") return label.text;
+  if (label.source === "sending") return msg("Sending to {{agent}}…", { agent: label.agent });
   if (label.key === "thinking") return msg("Thinking");
   if (label.key === "stopping") return msg("Stopping…");
   return msg("Working…");

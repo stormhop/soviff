@@ -1,8 +1,9 @@
 import type * as monaco from "monaco-editor";
-import { codeThemes } from "../../shared/highlight/themes";
+import type { AppTheme } from "../../shared/lib/app-themes";
+import { codeThemes, isBundledTheme, type CodeTheme } from "../../shared/highlight/themes";
 import { SEMANTIC_TOKEN_TYPES } from "./monaco-semantic-legend";
 
-export type ThemeVariant = keyof typeof codeThemes;
+export type ThemeVariant = AppTheme;
 
 export type ThemeSurface = {
   bg: string;
@@ -11,6 +12,8 @@ export type ThemeSurface = {
   card: string;
   border: string;
   accent: string;
+  hover?: string;
+  outline?: string;
 };
 
 export type TextMateTokenColor = {
@@ -167,10 +170,10 @@ export function compileTextMateRules(
 
 const COMPILED_RULES_CACHE = new Map<ThemeVariant, monaco.editor.ITokenThemeRule[]>();
 
-function getCompiledRules(variant: ThemeVariant): monaco.editor.ITokenThemeRule[] {
+function getCompiledRules(variant: ThemeVariant, codeTheme: CodeTheme): monaco.editor.ITokenThemeRule[] {
   const cached = COMPILED_RULES_CACHE.get(variant);
   if (cached) return cached;
-  const compiled = compileTextMateRules(codeThemes[variant].tokenColors ?? []);
+  const compiled = compileTextMateRules(codeTheme.tokenColors ?? []);
   COMPILED_RULES_CACHE.set(variant, compiled);
   return compiled;
 }
@@ -178,6 +181,8 @@ function getCompiledRules(variant: ThemeVariant): monaco.editor.ITokenThemeRule[
 export function buildMonacoThemeData(
   variant: ThemeVariant,
   surface: ThemeSurface,
+  scheme: "light" | "dark" = variant === "light" ? "light" : "dark",
+  codeTheme: CodeTheme = isBundledTheme(variant) ? codeThemes[variant] : codeThemes[scheme],
 ): monaco.editor.IStandaloneThemeData {
   const menuColors = {
     "menu.background": surface.card,
@@ -209,7 +214,7 @@ export function buildMonacoThemeData(
           "scrollbarSlider.hoverBackground": "#6c708688",
           "scrollbarSlider.activeBackground": "#7f849caa",
         }
-      : variant === "dark"
+      : scheme === "dark"
         ? {
             "editor.lineHighlightBackground": "#34312c",
             "editor.selectionBackground": "#40404088",
@@ -244,13 +249,28 @@ export function buildMonacoThemeData(
             "scrollbarSlider.activeBackground": "#8c8fa177",
           };
 
+  const paletteColors: monaco.editor.IColors =
+    variant === "light" || variant === "dark" || variant === "catppuccin-mocha"
+      ? {}
+      : {
+          "editor.lineHighlightBackground": (surface.hover ?? surface.card) + "66",
+          "editor.selectionBackground": surface.accent,
+          "editor.inactiveSelectionBackground": surface.accent + "80",
+          "editorCursor.foreground": surface.fg,
+          "editorIndentGuide.background1": surface.border,
+          "editorIndentGuide.activeBackground1": surface.hint,
+          "editorBracketMatch.background": surface.accent,
+          "editorBracketMatch.border": surface.outline ?? surface.hint,
+        };
+
   return {
-    base: variant === "light" ? "vs" : "vs-dark",
+    base: scheme === "light" ? "vs" : "vs-dark",
     inherit: true,
-    rules: getCompiledRules(variant),
+    rules: getCompiledRules(variant, codeTheme),
     colors: {
       ...menuColors,
       ...editorColors,
+      ...paletteColors,
       "editor.background": surface.bg,
       "editorGutter.background": surface.bg,
       "minimap.background": surface.bg,

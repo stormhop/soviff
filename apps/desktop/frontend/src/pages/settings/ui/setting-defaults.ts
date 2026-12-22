@@ -152,6 +152,7 @@ export function changedNames(settings: AppSettings) {
   }
   if (
     settings.themeMode !== DEFAULT_APP_SETTINGS.themeMode ||
+    settings.lightTheme !== DEFAULT_APP_SETTINGS.lightTheme ||
     settings.darkTheme !== DEFAULT_APP_SETTINGS.darkTheme
   )
     changed.add("Theme");

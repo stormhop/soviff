@@ -91,12 +91,12 @@ async function smoke() {
     await refreshed;
     await page.keyboard.press("Escape");
     const nav = page.locator(".ws-nav");
-    const shell = page.locator(".shell-header");
-    const actions = shell.getByRole("button", { name: "Workspace actions" });
+    const shell = page.locator(".cols");
+    const actions = shell.locator(".workspace-home");
     const toggle = shell.getByRole("button", { name: "Toggle right sidebar" });
     const dock = page.locator(".right-sidebar");
     const titlebar = await page.locator(".shell-titlebar").elementHandle();
-    const geometry = () => shell.locator(".workspace-project, .workspace-branch, .dock-toggle").evaluateAll((buttons) =>
+    const geometry = () => shell.locator(".workspace-home, .dock-toggle").evaluateAll((buttons) =>
       buttons.map((button) => {
         const { x, y, width, height } = button.getBoundingClientRect();
         return [x, y, width, height];
@@ -104,15 +104,16 @@ async function smoke() {
     );
     for (const width of [1440, 900, 690]) {
       await page.setViewportSize({ width, height: 800 });
-      await page.locator(".workspace-project").waitFor();
+      await actions.waitFor();
+      assert.equal(await shell.locator(".workspace-path").count(), 0);
       await page.evaluate(async () => {
         await document.fonts.ready;
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       });
       const bounds = await geometry();
       const expanded = await toggle.getAttribute("aria-expanded");
-      assert.equal(bounds.length, 3);
-      assert.equal((await shell.boundingBox()).height, 44);
+      assert.equal(bounds.length, 2);
+      assert.equal((await page.locator(".workspace-tab-bar").first().boundingBox()).height, 44);
       const projects = await page.locator(".ws-projects-heading").boundingBox();
       const quick = await page.locator(".ws-quick").boundingBox();
       assert.equal(quick.y, 44);
@@ -131,17 +132,14 @@ async function smoke() {
         const box = await section.boundingBox();
         assert.equal(box.y, 0, name);
         assert.equal(box.height, 44, name);
-        assert.equal(await shell.count(), 0, name);
+        assert.equal(await page.locator(".shell-header").count(), 0, name);
         assert.equal(await section.evaluate(el => getComputedStyle(el).getPropertyValue("--wails-draggable").trim()), "drag");
         assert.ok(await section.locator("button").evaluateAll(items =>
           items.every(el => getComputedStyle(el).getPropertyValue("--wails-draggable").trim() === "no-drag")
         ));
         assert.equal(await titlebar.evaluate((el) => el.isConnected), true);
         assert.equal(await shell.locator(".workspace-path").count(), 0, name);
-        assert.equal(await actions.count(), 0, name);
-        assert.equal(await shell.locator(".dock-toggle").count(), 0, name);
-        const controls = await geometry();
-        assert.equal(controls.length, 0, name);
+        assert.deepEqual(await geometry(), [], name);
         assert.equal(await shell.locator("[data-quota]").count(), 0);
         const status = await page.getByLabel("Status bar", { exact: true }).boundingBox();
         assert.equal(status.y + status.height, page.viewportSize().height);
@@ -165,8 +163,7 @@ async function smoke() {
     ]) {
       await nav.getByRole("button", { name, exact: true }).click();
       await page.locator(selector).waitFor();
-      assert.equal(await shell.locator(".dock-toggle").count(), 0, name);
-      assert.equal(await actions.count(), 0, name);
+      assert.equal(await actions.count(), name === "Workspace board" ? 1 : 0, name);
       await page.keyboard.press(shortcut);
       await nav.getByRole("button", { name: "Projects", exact: true }).click();
       await toggle.waitFor();

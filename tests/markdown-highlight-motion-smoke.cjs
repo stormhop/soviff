@@ -202,6 +202,7 @@ async function smoke() {
     await page.screenshot({ path: path.join(screensDir, "timeline-markdown-dark.png") });
     await post("settings/set", { patch: { darkTheme: "catppuccin-mocha" } });
     await page.locator('html[data-theme="catppuccin-mocha"]').waitFor();
+    await page.waitForFunction(el => getComputedStyle(el).color === "rgb(245, 194, 231)", await token.elementHandle());
     const mocha = await token.evaluate(el => getComputedStyle(el).color);
     assert.equal(mocha, "rgb(245, 194, 231)");
     assert.notEqual(mocha, color);

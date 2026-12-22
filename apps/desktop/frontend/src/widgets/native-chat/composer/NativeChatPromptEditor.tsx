@@ -80,7 +80,7 @@ export function NativeChatPromptEditor({ value, placeholder, onChange, disabled,
     editorProps: { attributes: {
       "data-native-chat-prompt-editor": "true", role: "textbox", "aria-multiline": "true",
       "aria-label": defaultPlaceholder, autocorrect: "off", autocapitalize: "off", spellcheck: "false",
-      class: "w-full bg-transparent px-2 py-1 text-sm outline-none min-h-12 max-h-[calc(8lh+0.5rem)] overflow-y-auto whitespace-pre-wrap break-words text-chat-foreground-strong [&_p]:m-0 select-text",
+      class: "w-full bg-transparent px-2 py-1 outline-none min-h-12 max-h-[calc(8lh+0.5rem)] overflow-y-auto whitespace-pre-wrap break-words text-chat-foreground-strong [&_p]:m-0 select-text",
     } },
     onUpdate: ({ editor }) => change.current(editor.getText({ blockSeparator: "\n" })),
   });
@@ -117,7 +117,7 @@ export function NativeChatPromptEditor({ value, placeholder, onChange, disabled,
     {!value && (
       <div
         dir="auto"
-        className="native-chat-prompt-hint pointer-events-none absolute inset-x-2 top-1 overflow-hidden whitespace-break-spaces break-words text-sm text-chat-foreground-faint"
+        className="native-chat-prompt-hint pointer-events-none absolute inset-x-2 top-1 overflow-hidden whitespace-break-spaces break-words text-chat-foreground-faint"
       >
         <span aria-hidden={activeSuggestion ? undefined : true}>
           {activeSuggestion || placeholder || (

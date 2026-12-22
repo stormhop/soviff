@@ -42,6 +42,12 @@ it("translates every literal interface string", () => {
       const key = JSON.parse(`"${match[1]}"`) as string;
       if (!(key in catalog) && !(`${key}_one` in catalog)) missing.add(`${file}: ${key}`);
     }
+    for (const match of text.matchAll(/\bmsg\(([^()"]*\?[^()]*)\)/g)) {
+      for (const [, source] of match[1].matchAll(/[?:]\s*"((?:[^"\\]|\\.)+)"/g)) {
+        const key = JSON.parse(`"${source}"`) as string;
+        if (!(key in catalog) && !(`${key}_one` in catalog)) missing.add(`${file}: ${key}`);
+      }
+    }
   }
   expect([...missing]).toEqual([]);
 });

@@ -1,5 +1,5 @@
 import { createHighlighterCore, type Grammar, type HighlighterCore } from "shiki/core";
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
+import { createSyntaxEngine } from "../../shared/highlight/regex-engine";
 import { LANG_LOADERS } from "../../shared/highlight/loaders";
 import { encodeSemanticTokens, mapScopesToTokenType } from "./monaco-semantic-legend";
 
@@ -53,7 +53,7 @@ function getHighlighter(): Promise<HighlighterCore> {
     highlighterPromise = createHighlighterCore({
       themes: [],
       langs: [],
-      engine: createJavaScriptRegexEngine({ forgiving: true }),
+      engine: createSyntaxEngine(),
     }).catch((error) => {
       highlighterPromise = null;
       throw error;
@@ -177,3 +177,7 @@ workerScope.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     workerScope.postMessage({ id: message.id, session: message.session, data: null });
   }
 };
+
+const COMMON_LANGUAGES = ["typescript", "tsx", "javascript", "go", "python", "rust", "java", "css", "html", "json", "jsonc", "yaml", "toml", "bash", "markdown", "ini", "docker", "make", "sql"];
+
+for (const lang of COMMON_LANGUAGES) void ensureLanguage(lang);

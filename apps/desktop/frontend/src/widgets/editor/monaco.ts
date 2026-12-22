@@ -10,7 +10,10 @@ import { nativeWindow } from "../../app/platform";
 import { installNativeClipboard } from "./monaco-clipboard";
 import { installWebKitWheelClassifier } from "./monaco-wheel-scroll";
 import { registerExtraLanguages, registerSemanticSyntaxOverlay } from "./monaco-syntax";
+import { keepSyntaxReady } from "./viewport-syntax";
 import { buildMonacoThemeData, type ThemeVariant } from "./monaco-theme";
+import { knownTheme } from "../../shared/lib/app-themes";
+import { codeThemes, loadCodeTheme, type CodeTheme } from "../../shared/highlight/themes";
 import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import JsonWorker from "monaco-editor/esm/vs/language/json/json.worker?worker";
 import CssWorker from "monaco-editor/esm/vs/language/css/css.worker?worker";
@@ -65,7 +68,8 @@ for (const defaults of [
   });
 }
 registerExtraLanguages(monaco);
-registerSemanticSyntaxOverlay(monaco);
+registerSemanticSyntaxOverlay(monaco)();
+monaco.editor.onDidCreateEditor((editor) => keepSyntaxReady(editor, () => activeTheme));
 function toHexColor(value: string, fallback: string) {
   const trimmed = value.trim();
   if (/^#[0-9a-f]{3}$/i.test(trimmed)) {
@@ -87,15 +91,24 @@ function toHexColor(value: string, fallback: string) {
 }
 
 let activeTheme: ThemeVariant | undefined;
+let requestedTheme: ThemeVariant | undefined;
+const loadedThemes = new Map<ThemeVariant, CodeTheme>(Object.entries(codeThemes) as [ThemeVariant, CodeTheme][]);
 function theme() {
   const root = document.documentElement;
-  const variant: ThemeVariant = !root.classList.contains("dark")
-    ? "light"
-    : root.dataset.theme === "catppuccin-mocha" ? "catppuccin-mocha" : "dark";
+  const light = !root.classList.contains("dark");
+  const variant = knownTheme(light ? "light" : "dark", root.dataset.theme);
+  requestedTheme = variant;
   if (variant === activeTheme) return;
+  const codeTheme = loadedThemes.get(variant);
+  if (!codeTheme) {
+    void loadCodeTheme(variant).catch(() => codeThemes[light ? "light" : "dark"]).then((loaded) => {
+      loadedThemes.set(variant, loaded);
+      if (requestedTheme === variant) theme();
+    });
+    return;
+  }
   const name = "soviff-" + variant;
   const styles = getComputedStyle(root);
-  const light = variant === "light";
   const color = (token: string, fallback: string) => toHexColor(styles.getPropertyValue(token), fallback);
   const bg = color("--editor-surface", light ? "#fdfdfe" : "#1d1c1a");
   const fg = color("--foreground", light ? "#252939" : "#ece8e1");
@@ -106,7 +119,9 @@ function theme() {
     card: color("--card", bg),
     border: color("--border", bg),
     accent: color("--accent", bg),
-  });
+    hover: color("--workspace-hover", bg),
+    outline: color("--workspace-outline", bg),
+  }, light ? "light" : "dark", codeTheme);
   const style = root.style;
   style.setProperty("--editor-diff-added", data.colors["diffEditor.insertedLineBackground"]);
   style.setProperty("--editor-diff-removed", data.colors["diffEditor.removedLineBackground"]);

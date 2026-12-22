@@ -307,6 +307,7 @@ type DashboardAgent struct {
 	Status          string          `json:"status"`
 	UpdatedAt       string          `json:"updatedAt"`
 	StartedAt       string          `json:"startedAt,omitempty"`
+	WorkingAt       string          `json:"workingAt,omitempty"`
 	Preview         string          `json:"preview"`
 	PreviewKind     string          `json:"previewKind,omitempty"`
 	ApprovalID      string          `json:"approvalId"`
@@ -317,7 +318,7 @@ type DashboardAgent struct {
 func (s *Store) DashboardAgents() ([]DashboardAgent, error) {
 	rows, err := s.db.Query(`
 SELECT t.id,t.workspace_id,t.title,t.provider,t.model,t.status,t.updated_at,
-  coalesce(a.created_at,turn.started_at,''),
+  coalesce(a.created_at,turn.started_at,''),coalesce(turn.working_at,''),
   coalesce(a.summary,substr(coalesce(
     json_extract(step.payload_json,'$.command'),json_extract(step.payload_json,'$.changes[0].path'),
     json_extract(step.payload_json,'$.query'),json_extract(step.payload_json,'$.path'),
@@ -359,7 +360,7 @@ WHERE t.archived=0 AND coalesce(w.is_archived,0)=0 ORDER BY t.updated_at DESC,t.
 		var a DashboardAgent
 		var children string
 		if err := rows.Scan(&a.ID, &a.WorkspaceID, &a.Title, &a.Provider, &a.Model, &a.Status, &a.UpdatedAt,
-			&a.StartedAt, &a.Preview, &a.PreviewKind, &a.ApprovalID, &a.ApprovalKind, &a.ApprovalCommand, &children); err != nil {
+			&a.StartedAt, &a.WorkingAt, &a.Preview, &a.PreviewKind, &a.ApprovalID, &a.ApprovalKind, &a.ApprovalCommand, &children); err != nil {
 			return nil, err
 		}
 		a.Children = json.RawMessage(children)

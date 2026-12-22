@@ -27,7 +27,7 @@ describe("highlight language detection", () => {
 });
 
 describe("shiki tokenization", () => {
-  it("prepares TypeScript colors for all three app themes in one pass", async () => {
+  it("prepares TypeScript colors for the picked light and dark themes in one pass", async () => {
     const lines = await tokenizeWithShiki('const msg: string = "hello";', "ts");
     expect(lines).toHaveLength(1);
     const joined = lines[0].map((tok) => tok.content).join("");
@@ -35,7 +35,11 @@ describe("shiki tokenization", () => {
     const kw = lines[0].find((tok) => tok.content === "const");
     expect(kw?.dark?.toLowerCase()).toBe("#569cd6");
     expect(kw?.light?.toLowerCase()).toBe("#0000ff");
-    expect(kw?.mocha?.toLowerCase()).toBe("#f5c2e7");
+
+    const picked = await tokenizeWithShiki('const msg: string = "hello";', "ts", { light: "github-light", dark: "catppuccin-mocha" });
+    const pickedKeyword = picked[0].find((tok) => tok.content === "const");
+    expect(pickedKeyword?.dark?.toLowerCase()).toBe("#f5c2e7");
+    expect(pickedKeyword?.light?.toLowerCase()).toBe("#cf222e");
   });
 
   it("preserves multiline grammar state across lines", async () => {
@@ -57,7 +61,7 @@ describe("intraline token slicing", () => {
   it("splits tokens cleanly across intraline highlight boundaries", () => {
     const tokens = [
       { content: "const ", dark: "#ff7b72", light: "#cf222e" },
-      { content: "enabled", dark: "#79c0ff", light: "#0550ae", mocha: "#9cdcfe" },
+      { content: "enabled", dark: "#79c0ff", light: "#0550ae" },
       { content: " = true;", dark: "#c9d1d9", light: "#24292f" },
     ];
     const html = renderToStaticMarkup(
@@ -65,7 +69,6 @@ describe("intraline token slicing", () => {
     );
     expect(html).toContain('<span class="x-add">');
     expect(html).toContain("--shiki-dark:#79c0ff");
-    expect(html).toContain("--shiki-mocha:#9cdcfe");
     expect(html).toContain("bled</span>");
     expect(html.replace(/<[^>]+>/g, "")).toBe("const enabled = true;");
   });

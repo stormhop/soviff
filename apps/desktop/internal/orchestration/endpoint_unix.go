@@ -4,10 +4,17 @@ package orchestration
 
 import (
 	"context"
+	"errors"
 	"net"
 	"os"
 	"path/filepath"
+	"syscall"
+	"time"
 )
+
+var ErrRunning = errors.New("Soviff is already running. Quit the other copy and open Soviff again.")
+
+var lockWait = 3 * time.Second
 
 func RuntimePath(state string) string { return filepath.Join(state, "runtime.sock") }
 
@@ -35,9 +42,18 @@ func listenRuntime(state string) (net.Listener, string, func(), error) {
 		cleanup()
 		return nil, "", nil, err
 	}
-	if err = lockFileExclusive(lock); err != nil {
+	for deadline := time.Now().Add(lockWait); ; time.Sleep(50 * time.Millisecond) {
+		err = lockFileExclusive(lock)
+		if !errors.Is(err, syscall.EWOULDBLOCK) || time.Now().After(deadline) {
+			break
+		}
+	}
+	if err != nil {
 		lock.Close()
 		cleanup()
+		if errors.Is(err, syscall.EWOULDBLOCK) {
+			err = ErrRunning
+		}
 		return nil, "", nil, err
 	}
 	if st, e := os.Lstat(path); e == nil && st.Mode()&os.ModeSocket != 0 {

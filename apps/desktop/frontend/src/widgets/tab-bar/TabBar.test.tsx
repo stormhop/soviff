@@ -68,8 +68,6 @@ function renderTabBar(tabs: Tab[], action = vi.fn(), client = new QueryClient())
   render(
     <QueryClientProvider client={client}><TooltipProvider><DndContext>
       <TabBar
-        topLeft={false}
-        topRight={false}
         group={group}
         groups={[group]}
         tabs={tabs}

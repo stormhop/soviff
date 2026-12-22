@@ -16,6 +16,7 @@ async function smoke() {
       assert.equal(response.status(), 200, await response.text());
       return response.json();
     };
+    await page.route("**/api/system/open-in-targets", route => route.fulfill({ json: ["terminal"] }));
     await post("settings/set", { patch: {
       onboarding: { done: true },
       uiLanguage: "en",
@@ -32,7 +33,7 @@ async function smoke() {
     await page.goto(preview.url + screens.main.route);
     await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
     const open = async () => {
-      await page.getByRole("button", { name: "Workspace actions" }).click();
+      await page.locator('[data-sidebar-chat="search"]').click({ button: "right" });
       await page.getByRole("menuitem", { name: "Edit Details…", exact: true }).click();
       return page.getByRole("dialog", { name: "Edit Workspace Details", exact: true });
     };
@@ -95,7 +96,7 @@ async function smoke() {
     await page.reload();
     await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
     await session.getByText("🚀", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "Действия с рабочим пространством" }).click();
+    await session.click({ button: "right" });
     await page.getByRole("menuitem", { name: "Изменить сведения…", exact: true }).click();
     const russian = page.getByRole("dialog", { name: "Изменить сведения о рабочем пространстве", exact: true });
     assert.equal(await russian.getByLabel("Имя", { exact: true }).inputValue(), "Pagination details");
@@ -119,7 +120,6 @@ async function smoke() {
       await session.click({ button: "right" });
       await menuItem("Закрыть сессию").waitFor();
     };
-    await page.route("**/api/system/open-in-targets", route => route.fulfill({ json: ["terminal"] }));
     await page.route("**/api/system/open-in", route =>
       route.fulfill({ status: 400, json: { error: "exit status 1" } }));
     await contextMenu();

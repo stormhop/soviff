@@ -82,8 +82,8 @@ async function smoke() {
     const tabs = page.locator(".workspace-tab-bar").first();
     const titlebarBounds = await titlebar.boundingBox();
     assert.equal(titlebarBounds.height, 44);
-    assert.equal((await tabs.boundingBox()).height, 36);
-    assert.equal(titlebarBounds.y + titlebarBounds.height, (await tabs.boundingBox()).y);
+    assert.equal((await tabs.boundingBox()).height, 44);
+    assert.equal((await tabs.boundingBox()).y, titlebarBounds.y);
     assert.equal(await titlebar.getByRole("button", {name: "Search"}).count(), 0);
     await nav.getByRole("button", { name: "Search", exact: true }).click();
     await page.getByRole("dialog", {name:"Jump to..."}).waitFor();
@@ -175,6 +175,9 @@ async function smoke() {
       const arrow = bar.querySelector('[aria-label="Go forward"]').getBoundingClientRect();
       const filter = document.querySelector(".ws-projects-heading .ws-filter").getBoundingClientRect();
       const toggle = bar.querySelector('[aria-label="Toggle sidebar"]').getBoundingClientRect();
+      const owl = bar.querySelector(".owl-mark svg").getBoundingClientRect();
+      if (getComputedStyle(bar.querySelector(".owl-mark svg")).visibility === "visible" &&
+          (owl.left < toggle.right || owl.right > bar.querySelector(".shell-history").getBoundingClientRect().left)) throw Error("Owl overlaps title bar controls");
       if (toggle.left < 72 || toggle.right > bar.querySelector(".shell-history").getBoundingClientRect().left || arrow.bottom >= filter.top)
           throw Error("Title bar controls overlap");
       return { top, center: arrow.top + arrow.height / 2, gutter: right - arrow.right };
@@ -189,10 +192,6 @@ async function smoke() {
     const sidebarBorder = await page.locator(".col-side").evaluate(el => parseFloat(getComputedStyle(el).borderRightWidth));
     assert.equal(narrowBar.width + sidebarBorder, 220);
     assert.equal((await tabs.boundingBox()).x, narrowBar.x + narrowBar.width + sidebarBorder);
-    const projectIcon = page.locator(".workspace-header .ws-project-badge");
-    const iconBounds = await projectIcon.boundingBox();
-    assert.equal(iconBounds.width, 17);
-    assert.equal(iconBounds.height, 17);
     if (process.env.REVIEW_SCREENSHOTS) {
       await page.screenshot({
         animations: "disabled",
@@ -201,8 +200,6 @@ async function smoke() {
       });
     }
     assert.deepEqual(await historyGeometry(), { top: 0, center: 22, gutter: 8 });
-    await projectIcon.hover();
-    await page.getByRole("tooltip", { name: "Switch project", exact: true }).waitFor();
     await page.mouse.move(narrowBar.width, 100);
     await page.mouse.down();
     await page.mouse.move(narrowBar.width + 90, 100);
@@ -224,11 +221,11 @@ async function smoke() {
           await new Promise(resolve => requestAnimationFrame(resolve));
           const bounds = bar.getBoundingClientRect();
           const side = column.getBoundingClientRect();
-          const project = document.querySelector(".workspace-header .workspace-project").getBoundingClientRect();
+          const home = document.querySelector(".workspace-home").getBoundingClientRect();
           samples.push({
             anchored: bar.isConnected && side.left === 0 && Math.abs(toggle.getBoundingClientRect().left - origin) < 1.5,
             width: Math.round(bounds.width),
-            fits: project.left >= bounds.right && tabBar.getBoundingClientRect().left === side.right,
+            fits: home.left >= bounds.right && tabBar.getBoundingClientRect().left === side.right,
             history: !!bar.querySelector(".shell-history"),
           });
         } while (performance.now() - started < 250);
@@ -239,6 +236,13 @@ async function smoke() {
     }
     await catalog.waitFor({state: "hidden"});
     await waitForInset("72px");
+    const projectIcon = page.locator(".workspace-path .ws-project-badge");
+    const iconBounds = await projectIcon.boundingBox();
+    assert.equal(iconBounds.width, 17);
+    assert.equal(iconBounds.height, 17);
+    await projectIcon.hover();
+    await page.getByRole("tooltip", { name: "Switch project", exact: true }).waitFor();
+    await page.mouse.move(600, 300);
     if (process.env.REVIEW_SCREENSHOTS) {
       await page.screenshot({ animations: "disabled", path: path.join(process.env.REVIEW_SCREENSHOTS, "sidebar-collapsed.png") });
     }

@@ -275,7 +275,7 @@ async function smoke() {
     await board.getByRole("heading", { name: "Workspace board", exact: true }).waitFor();
     assert.equal(new URL(page.url()).hash, workspaceHash);
     const boardTitle = await board.locator(".section-header").boundingBox();
-    assert.equal(boardTitle.y, 0);
+    assert.equal(boardTitle.y, 44);
     assert.equal(boardTitle.height, 44);
     assert.equal(await page.locator(".shell-header").count(), 0);
     assert.equal(await boardToggle.getAttribute("aria-pressed"), "true");
