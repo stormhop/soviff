@@ -1,0 +1,62 @@
+name: Bug report
+description: Something is broken or behaves unexpectedly in Soviff.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Soviff version
+      description: Find it in Settings, or give the commit hash if you built from source.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows 11 preview (x64)
+        - Windows 11 preview (ARM64)
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and its version
+      description: Leave empty if the bug has nothing to do with an agent.
+      placeholder: "Codex, Claude Code or Antigravity, and the version its CLI prints"
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a project
+        2. Start a chat
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Attach a screenshot if the bug is visual. Remove private code, paths and tokens first.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched existing issues and found no duplicate
+          required: true
+        - label: This is not a security issue. Those go to [security advisories](https://github.com/stormhop/soviff/security/advisories/new)
+          required: true
