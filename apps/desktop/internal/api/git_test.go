@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestSelectedWorktreeIgnoresInheritedCheckout(t *testing.T) {
@@ -305,7 +307,8 @@ func TestUntrackedEmptyAndTerminalNewlineFingerprints(t *testing.T) {
 func TestSpecialFilenamesAndBinary(t *testing.T) {
 	t.Parallel()
 	d := repo(t)
-	paths := []string{"space name.txt", "odd\nname.txt", ":(glob)*.txt", "binary.bin", "empty"}
+	literal := testcli.PortableName(":(glob)*.txt")
+	paths := []string{"space name.txt", testcli.PortableName("odd\nname.txt"), literal, "binary.bin", "empty"}
 	for _, p := range paths {
 		write(t, d, p, "hello\n")
 	}
@@ -325,8 +328,8 @@ func TestSpecialFilenamesAndBinary(t *testing.T) {
 	}
 	run(t, d, "add", ".")
 	run(t, d, "commit", "-m", "Files")
-	write(t, d, ":(glob)*.txt", "different\n")
-	v, e := ReadDiff(Query{Repo: d, Mode: "working", Path: ":(glob)*.txt"})
+	write(t, d, literal, "different\n")
+	v, e := ReadDiff(Query{Repo: d, Mode: "working", Path: literal})
 	if e != nil || v.Added != 1 {
 		t.Fatalf("%+v %v", v, e)
 	}

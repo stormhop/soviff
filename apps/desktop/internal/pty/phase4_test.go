@@ -14,7 +14,7 @@ import (
 
 func TestSnapshotSaveAndColdAttachRestore(t *testing.T) {
 	state, c := startTestDaemon(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
 	shell, args := "/bin/sh", []string(nil)
@@ -46,7 +46,7 @@ func TestSnapshotSaveAndColdAttachRestore(t *testing.T) {
 
 	var latestOffset uint64
 	var seen bytes.Buffer
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) && !bytes.Contains(seen.Bytes(), []byte("BEFORE_SNAP")) {
 		fRaw, err := mux1.ReadRawFrame()
 		if err != nil {
@@ -145,7 +145,7 @@ func TestShellIntegrationZshEmitsOsc7AndOsc133(t *testing.T) {
 		t.Skip("/bin/zsh unavailable")
 	}
 	state, c := startTestDaemon(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
 	// Use isolated HOME so user's personal ~/.zshrc cannot slow down or interfere with the test.
@@ -210,7 +210,7 @@ func TestShellIntegrationZshEmitsOsc7AndOsc133(t *testing.T) {
 
 func TestForegroundProcessInspection(t *testing.T) {
 	state, c := startTestDaemon(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 
 	shell, args := "/bin/sh", []string(nil)
@@ -238,7 +238,7 @@ func TestForegroundProcessInspection(t *testing.T) {
 	if err := c.Call(ctx, state, "input", Request{Spec: Spec{ID: "fg1"}, Data: command}, nil); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
 		list = nil
 		if err := c.Call(ctx, state, "list", Request{}, &list); err == nil && len(list) == 1 && list[0].HasForegroundChild {

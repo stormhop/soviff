@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestIndexHunksStageAndUnstageOneChange(t *testing.T) {
@@ -91,7 +93,7 @@ func TestIndexWholeFilePreservesOtherIndexAndWorkingTree(t *testing.T) {
 func TestIndexWholeFileHandlesAddsDeletesRenamesBinaryAndLiteralPaths(t *testing.T) {
 	t.Parallel()
 	dir := repo(t)
-	added := "- new\nfile"
+	added := testcli.PortableName("- new\nfile")
 	write(t, dir, added, "added\n")
 	binary := "binary.dat"
 	write(t, dir, binary, "\x00\x01\x02")
@@ -220,7 +222,7 @@ func TestIndexStageDeletedFileDoesNotStageReplacementDirectory(t *testing.T) {
 	if !strings.Contains(staged, "D\thello.go") || strings.Contains(staged, "child.txt") {
 		t.Fatalf("staging deleted file captured the replacement directory: %q", staged)
 	}
-	if got := run(t, dir, "ls-files", "--others", "--exclude-standard"); got != filepath.Join("hello.go", "child.txt") {
+	if got := run(t, dir, "ls-files", "--others", "--exclude-standard"); got != "hello.go/child.txt" {
 		t.Fatalf("replacement child is not still untracked: %q", got)
 	}
 }
