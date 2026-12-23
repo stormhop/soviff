@@ -48,7 +48,10 @@ async function smoke() {
         page.on("pageerror", (e) => errors.push(e.message));
         page.on("response", (r) => { if (r.status() >= 400) errors.push([new URL(r.url()).pathname, r.status()]); });
         await page.goto(preview.url + "/" + route);
-        await page.locator(selector).first().waitFor({ timeout: 10000 });
+        await page.locator(selector).first().waitFor({ timeout: 10000 }).catch(async (error) => {
+          const text = await page.locator("body").innerText();
+          throw new Error([lang + " " + name + " did not open at " + page.url(), JSON.stringify(errors), text.slice(0, 1500)].join("\n"), { cause: error });
+        });
         await page.waitForFunction((lang) => document.documentElement.lang === lang, lang);
         await page.evaluate(() => document.fonts.ready);
         assert.equal(await page.locator("html").getAttribute("data-os"), "win");
