@@ -70,6 +70,16 @@ async function smoke() {
     assert.equal(await spaceOf("beacon") !== await spaceOf("atlas"), true);
     await listed("Atlas", "Beacon", "Harbor");
     await side.getByRole("button", { name: /^No space/ }).waitFor();
+    const heading = side.locator(".ws-projects-heading");
+    await heading.locator(".ws-space-switcher").waitFor();
+    assert.equal(await side.getByRole("button", { name: "Projects", exact: true }).count(), 1);
+    assert.ok((await heading.boundingBox()).height <= 40, "the space switcher and list actions must share one row");
+    const switcherTop = (await switcher.boundingBox()).y;
+    await side.locator(".ws-rail").getByRole("button", { name: /^Chats/ }).click();
+    await side.getByRole("heading", { name: "Chats", exact: true }).waitFor();
+    assert.equal((await switcher.boundingBox()).y, switcherTop);
+    await side.locator(".ws-rail").getByRole("button", { name: "Projects", exact: true }).click();
+    await heading.waitFor();
     await shot("all");
 
     await choose(/^Study/);
@@ -269,7 +279,7 @@ async function smoke() {
     await switcher.waitFor();
     await shot("all-ru-light");
     await switcher.click();
-    await page.getByRole("menuitem", { name: "Управление пространствами…" }).click();
+    await page.getByRole("menuitem", { name: "Управление областями…" }).click();
     await dialog.waitFor();
     const overflow = await dialog.evaluate((el) => el.scrollWidth - el.clientWidth);
     assert.ok(overflow <= 0, "dialog overflows by " + overflow);

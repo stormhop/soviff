@@ -145,7 +145,7 @@ export function ProjectCreateMenu({ project, current, agents, expand, submenu, o
     );
   }
   return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+    <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
       <Hint label={label}>
         <DropdownMenuTrigger asChild>
           <button type="button" className="ws-project-new" aria-label={label} onPointerDown={(e) => e.stopPropagation()}>

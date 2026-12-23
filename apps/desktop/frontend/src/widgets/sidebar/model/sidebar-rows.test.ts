@@ -178,6 +178,30 @@ describe("open sessions sidebar", () => {
     expect(keys(false)).toEqual(["c", "group:team", "a", "b"]);
   });
 
+  it("tells group rows from section headers", () => {
+    const rows = buildSidebarRows(
+      [{ ...project, spaceId: "work", projectGroupId: "team", projectGroupName: "Team" }], [], [], defaultFilters,
+      {}, undefined, undefined, { pinned: new Set(), permissions: new Map(), branches: true },
+      [{ id: "work", name: "Work", color: "green", icon: "briefcase" }],
+    );
+    expect(rows.flatMap(row => row.type === "section-header" ? [[row.name, !!row.group]] : []))
+      .toEqual([["Work", false], ["Team", true]]);
+  });
+
+  it("marks only the rows inside a group", () => {
+    const projects = [
+      { ...project, projectGroupId: "team", projectGroupName: "Team" },
+      { ...project, id: "solo", sortOrder: 9 },
+    ];
+    const grouped = (sessions?: Parameters<typeof buildSidebarRows>[7]) => buildSidebarRows(
+      projects, [workspace("main", { isMain: true }), workspace("solo-main", { projectId: "solo", isMain: true })],
+      [], defaultFilters, {}, undefined, undefined, sessions,
+    ).filter(row => row.grouped).map(row => row.key);
+    expect(grouped()).toEqual(["a", "main"]);
+    expect(grouped({ pinned: new Set(), permissions: new Map(), branches: true })).toEqual(["a"]);
+    expect(grouped({ pinned: new Set(["a"]), permissions: new Map(), branches: true })).toEqual([]);
+  });
+
   const other = { ...project, id: "b", displayName: "Beacon", sortOrder: 1 };
   const chat = (id: string, workspaceId: string, updatedAt = "1") =>
     ({ id, workspaceId, status: "completed", title: id, provider: "codex", updatedAt }) as Thread;

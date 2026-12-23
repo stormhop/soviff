@@ -30,7 +30,7 @@ export type Filters = {
 export const defaultFilters: Filters = { query: "", hiddenProjects: [], hidden: [] };
 export type Collapse = Record<string, boolean>;
 export type Row = (
-  | { type: "section-header"; name: string; count?: number; space?: Space }
+  | { type: "section-header"; name: string; count?: number; space?: Space; group?: { id: string; spaceId: string } }
   | {
       type: "project";
       project: Project;
@@ -43,7 +43,7 @@ export type Row = (
   | { type: "permissions"; workspace: Workspace }
   | { type: "workspace"; workspace: Workspace; depth: number; threads: Thread[]; childCount: number }
   | { type: "empty"; name: string }
-) & { key: string };
+) & { key: string; grouped?: boolean };
 export const collapsedByDefault = (key: string) => key === "sleeping" || key.startsWith("found:");
 export const spaceKey = (id: string) => "space:" + id;
 export const projectGroupKey = (project: Project) =>
@@ -270,10 +270,18 @@ export function buildSidebarRows(
         if (collapse[key]) continue;
       }
       for (const [key, members] of groups) {
-        if (members[0].projectGroupId && !sessions?.pinned.has(members[0].id)) {
-          section(key, members[0].projectGroupName || members[0].projectGroupId, members.length);
+        const grouped = !!members[0].projectGroupId && !sessions?.pinned.has(members[0].id);
+        if (grouped) {
+          rows.push({
+            type: "section-header",
+            key,
+            name: members[0].projectGroupName || members[0].projectGroupId!,
+            count: members.length,
+            group: { id: members[0].projectGroupId!, spaceId: space?.id ?? "" },
+          });
           if (collapse[key]) continue;
         }
+        const start = rows.length;
         for (const project of members) {
           if (sessions) {
             const workspaces = (byProject.get(project.id) ?? []).sort(
@@ -320,6 +328,7 @@ export function buildSidebarRows(
           pushFound(project);
           tree(group);
         }
+        if (grouped) for (const row of rows.slice(start)) row.grouped = true;
       }
     }
   }

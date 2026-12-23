@@ -10,8 +10,6 @@ import {
   ExternalLink,
   EyeOff,
   FolderOpen,
-  FolderPlus,
-  Folders,
   FolderTree,
   GitBranchPlus,
   Network,
@@ -51,7 +49,6 @@ import {
   sleepWorkspaces,
   wakeWorkspaces,
   updateWorkspace,
-  updateProject,
 } from "../../../shared/api/workspaces";
 import { routedThreadId, useRouterStore } from "../../../shared/router/hash-router";
 import {
@@ -66,7 +63,6 @@ import {
   ContextMenuTrigger,
 } from "../../../shared/ui/context-menu";
 import { useProjectSettings } from "../../../entities/space/model/spaces";
-import { confirmProjectRemoval, ProjectGroupDialog, projectGroups } from "./ProjectGroupDialog";
 import { eligibleParents, WorkspaceParentDialog } from "./WorkspaceParentDialog";
 import { ChatRowDialog } from "./ChatRowDialog";
 import { hideFromSoviff } from "../model/worktree-visibility";
@@ -187,7 +183,7 @@ export function WorkspaceMenu({
   children: ReactElement;
 }) {
   const [open, setOpen] = useState(false);
-  const [dialog, setDialog] = useState<"group" | "parent" | "merge">();
+  const [dialog, setDialog] = useState<"parent" | "merge">();
   const [chatId, setChatId] = useState<string>();
   const contextChatId = useRef<string>(undefined);
   const contextOrigin = useRef<{ x: number; y: number } | null>(null);
@@ -224,7 +220,6 @@ export function WorkspaceMenu({
     : undefined;
   const projects = useProjectsStore.getState().byId;
   const project = projects[workspace.projectId];
-  const groups = open && single ? projectGroups(Object.values(projects)) : new Map<string, string>();
   const canCreateChild = !workspace.isSleeping && project?.kind === "git";
   const canSetParent = open && single && eligibleParents(workspace, catalog).length > 0;
   const removable = targets.filter((w) => w.kind === "worktree" && !w.isMain);
@@ -237,7 +232,7 @@ export function WorkspaceMenu({
         void Promise.resolve().then(run).catch(reportError);
       }}
     >
-      <Icon className="size-3.5" />
+      <Icon />
       {label}
     </Item>
   );
@@ -332,7 +327,7 @@ export function WorkspaceMenu({
         </ContextMenuTrigger>
         {open && (
           <ContextMenuContent
-            className="ws-context-menu min-w-52"
+            className="[--menu-list-height:100dvh]"
             onPointerUpCapture={(event) => {
               const point = contextOrigin.current;
               contextOrigin.current = null;
@@ -350,7 +345,7 @@ export function WorkspaceMenu({
                 {!!handoffTargets?.length && (
                   <ContextMenuSub>
                     <ContextMenuSubTrigger disabled={handingOff}>
-                      <Bot className="size-3.5" />{msg("Hand off to agent")}</ContextMenuSubTrigger>
+                      <Bot />{msg("Hand off to agent")}</ContextMenuSubTrigger>
                     <ContextMenuSubContent>
                       {handoffTargets.map((agent) => action(
                         agent.name, () => handoff(chat, agent.id), Bot, false, false, agent.id,
@@ -363,20 +358,20 @@ export function WorkspaceMenu({
                 <ContextMenuSeparator />
               </>
             )}
-            <ContextMenuLabel>{single ? msg("Workspace") : msg("{{count}} workspaces", { count: ids.length })}</ContextMenuLabel>
+            {(chat || !single) && (
+              <ContextMenuLabel>{single ? msg("Workspace") : msg("{{count}} workspaces", { count: ids.length })}</ContextMenuLabel>
+            )}
             {single && !chat && !workspace.isSleeping && action(msg("New chat"), async () => {
               const thread = await api<Thread>("chat/create", { workspaceId: workspace.id, title: "New chat", provider: settings.provider });
               await openSidebarTab(workspace.id, "agent-session", thread.id, thread.title);
             }, MessageSquare)}
-            {canCreateChild && single && !chat && action(msg("Create child workspace"), () =>
-              openNewWorkspace(workspace.projectId, "", "", "", workspace.id), GitBranchPlus)}
             {single && action(msg("Edit Details…"), edit, Pencil)}
             {single && (chat
               ? toggle("isPinned", msg("Unpin all workspace chats"), msg("Pin all workspace chats"))
               : toggle("isPinned", msg("Unpin workspace"), msg("Pin workspace")))}
             <ContextMenuSub>
               <ContextMenuSubTrigger>
-                <Kanban className="size-3.5" />{single ? msg("Move to Status") : msg("Move Statuses To")}
+                <Kanban />{single ? msg("Move to Status") : msg("Move Statuses To")}
               </ContextMenuSubTrigger>
               <ContextMenuSubContent>
                 {workspaceStatusDefinitions(settings, targets.map((w) => w.workspaceStatus))
@@ -388,7 +383,7 @@ export function WorkspaceMenu({
             {single && <>
               <OpenInMenu workspaceId={workspace.id} />
               <ContextMenuSub>
-                <ContextMenuSubTrigger><Copy className="size-3.5" />{msg("Copy")}</ContextMenuSubTrigger>
+                <ContextMenuSubTrigger><Copy />{msg("Copy")}</ContextMenuSubTrigger>
                 <ContextMenuSubContent>
                   {action(msg("Folder path"), () => copyText(workspace.path), Copy)}
                   {action(msg("Workspace name"), () => copyText(workspace.displayName), Copy)}
@@ -397,7 +392,7 @@ export function WorkspaceMenu({
               </ContextMenuSub>
               {(canCreateChild || canSetParent || parentId) && (
                 <ContextMenuSub>
-                  <ContextMenuSubTrigger><GitFork className="size-3.5" />{msg("Parent & Children")}</ContextMenuSubTrigger>
+                  <ContextMenuSubTrigger><GitFork />{msg("Parent & Children")}</ContextMenuSubTrigger>
                   <ContextMenuSubContent>
                     {canCreateChild && action(msg("Create child workspace"), () =>
                       openNewWorkspace(workspace.projectId, "", "", "", workspace.id), GitBranchPlus)}
@@ -415,7 +410,7 @@ export function WorkspaceMenu({
             </>}
             {subtree.length > 1 ? (
               <ContextMenuSub>
-                <ContextMenuSubTrigger><Moon className="size-3.5" />{msg("Sleep")}</ContextMenuSubTrigger>
+                <ContextMenuSubTrigger><Moon />{msg("Sleep")}</ContextMenuSubTrigger>
                 <ContextMenuSubContent>
                   {action(msg("This Workspace"), () => sleepWorkspaces(ids), Moon)}
                   {action(msg("With Descendants ({{count}})", { count: subtree.length - 1 }), () => sleepWorkspaces(subtree), Network)}
@@ -428,6 +423,8 @@ export function WorkspaceMenu({
               action(msg("Merge and finish…"), () => setDialog("merge"), GitMerge)}
             {!chat && removable.length > 0 && (
               <>
+                <ContextMenuSeparator />
+                {action(msg("Archive"), () => openCleanup("archive", removable.map((w) => w.id)), Archive)}
                 {action(msg("Hide from Soviff"), () => hideFromSoviff(removable), EyeOff)}
                 {action(
                   msg("Delete workspace…"),
@@ -435,45 +432,11 @@ export function WorkspaceMenu({
                   Trash2,
                   true,
                 )}
-                {action(msg("Archive"), () => openCleanup("archive", removable.map((w) => w.id)), Archive)}
-              </>
-            )}
-            {single && project && (
-              <>
-                <ContextMenuSeparator />
-                <ContextMenuLabel>{msg("Project")}</ContextMenuLabel>
-                <ContextMenuSub>
-                  <ContextMenuSubTrigger><Folders className="size-3.5" />{msg("Project Group")}</ContextMenuSubTrigger>
-                  <ContextMenuSubContent>
-                    {action(msg("New group from project…"), () => setDialog("group"), FolderPlus)}
-                    {project.projectGroupId && action(
-                      msg("Remove from group"),
-                      () => updateProject(project.id, { projectGroupId: "", projectGroupName: "" }),
-                      CircleX,
-                    )}
-                    {groups.size > 0 && <>
-                      <ContextMenuSeparator />
-                      <ContextMenuLabel>{msg("Move to group")}</ContextMenuLabel>
-                      {[...groups].map(([id, name]) => action(
-                        name,
-                        () => updateProject(project.id, { projectGroupId: id, projectGroupName: name }),
-                        Folders,
-                        false,
-                        project.projectGroupId === id,
-                        id,
-                      ))}
-                    </>}
-                  </ContextMenuSubContent>
-                </ContextMenuSub>
-                {!chat && workspace.isMain && action(
-                  msg("Remove Project from Soviff"), () => confirmProjectRemoval(project), Trash2, true,
-                )}
               </>
             )}
           </ContextMenuContent>
         )}
       </ContextMenu>
-      {dialog === "group" && project && <ProjectGroupDialog project={project} close={() => setDialog(undefined)} />}
       {dialog === "merge" && <WorkspaceMergeDialog workspace={workspace} close={() => setDialog(undefined)} />}
       {dialog === "parent" && <WorkspaceParentDialog workspace={workspace} close={() => setDialog(undefined)} />}
       {chatDialog && <ChatRowDialog

@@ -1,3 +1,4 @@
+import type { Project } from "../../../entities/workspace/model/generated-workspace";
 import type { Row } from "./sidebar-rows";
 
 export type ProjectDragPlacement = "before" | "after";
@@ -70,6 +71,67 @@ export function reorderProjectIds(
   return next;
 }
 
+export type ProjectDrop = {
+  targetProjectId: string;
+  placement: ProjectDragPlacement;
+  group?: { id: string; name: string };
+  headerKey?: string;
+};
+
+const ungrouped = { id: "", name: "" };
+
+export function projectGroupDrop({ activeId, target, placement, below, lastInGroup, pinned }: {
+  activeId: string;
+  target: Project;
+  placement: ProjectDragPlacement;
+  below: boolean;
+  lastInGroup: boolean;
+  pinned: ReadonlySet<string>;
+}): ProjectDrop | null {
+  const leaves = below && lastInGroup && !!target.projectGroupId;
+  if (target.id === activeId)
+    return leaves && !pinned.has(activeId) ? { targetProjectId: activeId, placement: "after", group: ungrouped } : null;
+  if (pinned.has(activeId)) return { targetProjectId: target.id, placement };
+  return {
+    targetProjectId: target.id,
+    placement,
+    group: target.projectGroupId && !leaves
+      ? { id: target.projectGroupId, name: target.projectGroupName ?? "" }
+      : ungrouped,
+  };
+}
+
+export function groupHeaderDrop({ activeId, headerKey, members, above, pinned }: {
+  activeId: string;
+  headerKey: string;
+  members: readonly Project[];
+  above: boolean;
+  pinned: ReadonlySet<string>;
+}): ProjectDrop | null {
+  if (!members.length || pinned.has(activeId)) return null;
+  const others = members.filter((project) => project.id !== activeId);
+  if (above) return { targetProjectId: (others[0] ?? members[0]).id, placement: "before", group: ungrouped, headerKey };
+  if (others.length < members.length) return null;
+  const last = others[others.length - 1];
+  return {
+    targetProjectId: last.id,
+    placement: "after",
+    group: { id: last.projectGroupId ?? "", name: last.projectGroupName ?? "" },
+    headerKey,
+  };
+}
+
+export function gatherGroups(projectIds: readonly string[], groupOf: (id: string) => string): string[] {
+  const members = new Map<string, string[]>();
+  for (const id of projectIds) {
+    const key = groupOf(id) || id;
+    const ids = members.get(key);
+    if (ids) ids.push(id);
+    else members.set(key, [id]);
+  }
+  return [...members.values()].flat();
+}
+
 export function projectDropBoundary(
   blocks: readonly ProjectBlock[],
   activeId: string,
@@ -90,7 +152,8 @@ export function projectDropBoundary(
 export type ProjectDragPreview = {
   rowOffsets: Map<string, number>;
   dimmedRowKeys: Set<string>;
-  indicator: { rowKey: string; edge: "top" | "bottom" } | null;
+  indicator: { rowKey: string; edge: "top" | "bottom"; outside?: boolean } | null;
+  intoGroup?: string;
 };
 
 export function computeProjectDragPreview(args: {
@@ -99,6 +162,8 @@ export function computeProjectDragPreview(args: {
   targetProjectId: string | null;
   placement: ProjectDragPlacement | null;
   blockHeights?: ReadonlyMap<string, number>;
+  headerKey?: string;
+  group?: ProjectDrop["group"];
 }): ProjectDragPreview {
   const rowOffsets = new Map<string, number>();
   const dimmedRowKeys = new Set<string>();
@@ -116,6 +181,13 @@ export function computeProjectDragPreview(args: {
   if (!args.targetProjectId || !args.placement) {
     return { rowOffsets, dimmedRowKeys, indicator: null };
   }
+  if (args.headerKey) {
+    return args.group?.id
+      ? { rowOffsets, dimmedRowKeys, indicator: null, intoGroup: args.headerKey }
+      : { rowOffsets, dimmedRowKeys, indicator: { rowKey: args.headerKey, edge: "top" } };
+  }
+  const activeRow = args.rows[activeBlock.startIndex];
+  const regroups = !!args.group && activeRow.type === "project" && args.group.id !== (activeRow.project.projectGroupId ?? "");
   const ids = blocks.map((b) => b.projectId);
   const nextIds = reorderProjectIds(
     ids,
@@ -125,7 +197,7 @@ export function computeProjectDragPreview(args: {
   );
   const unchanged =
     nextIds.length === ids.length && nextIds.every((id, i) => id === ids[i]);
-  if (unchanged) {
+  if (unchanged && !regroups) {
     return { rowOffsets, dimmedRowKeys, indicator: null };
   }
 
@@ -175,6 +247,7 @@ export function computeProjectDragPreview(args: {
       : {
           rowKey: targetBlock.rowKeys[targetBlock.rowKeys.length - 1],
           edge: "bottom" as const,
+          ...(args.group && !args.group.id && { outside: true }),
         }
     : null;
 

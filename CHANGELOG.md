@@ -20,6 +20,7 @@ The first public beta of Soviff. Features may change before 1.0.
 - Setup and archive scripts from `soviff.yaml`, plus sleep, archive, restore and automatic cleanup.
 - Merge and finish merges a worktree branch, then offers to archive or delete the workspace.
 - Spaces split projects into areas such as work and study, each with its own agent, permissions and accounts.
+- Project groups inside a space. Drag projects in and out, rename or ungroup from the menu, and undo.
 - A workspace board with status columns.
 
 ### Git and reviews
