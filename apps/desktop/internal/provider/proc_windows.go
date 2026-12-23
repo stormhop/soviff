@@ -5,6 +5,7 @@ package provider
 import (
 	"os"
 	"os/exec"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 
@@ -88,8 +89,10 @@ func StartCancellable(cmd *exec.Cmd) (func(), error) {
 		setProcessGroup(cmd)
 	}
 	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED
+	var cancelled atomic.Bool
 	if cmd.Cancel != nil {
 		cmd.Cancel = func() error {
+			cancelled.Store(true)
 			err := windows.TerminateJobObject(job, 1)
 			if killErr := cmd.Process.Kill(); killErr == nil {
 				err = nil
@@ -113,6 +116,9 @@ func StartCancellable(cmd *exec.Cmd) (func(), error) {
 	}
 	if err != nil {
 		_ = cmd.Process.Kill()
+		if cancelled.Load() {
+			return release, nil
+		}
 		_ = cmd.Wait()
 		release()
 		return nil, err

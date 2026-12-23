@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -81,7 +82,11 @@ func main() {
 	if len(os.Args) > 1 && !strings.HasPrefix(os.Args[1], "-") {
 		srv.Initial = os.Args[1]
 	}
-	app := application.New(application.Options{Name: "Soviff", Description: "Local Git diff and review", Assets: application.AssetOptions{Handler: appHandler(srv, assets)}, Services: []application.Service{application.NewService(notificationService)}})
+	var browserArgs []string
+	if port, err := strconv.ParseUint(os.Getenv("SOVIFF_WEBVIEW_DEBUG_PORT"), 10, 16); err == nil && port > 0 {
+		browserArgs = append(browserArgs, "--remote-debugging-port="+strconv.FormatUint(port, 10))
+	}
+	app := application.New(application.Options{Windows: application.WindowsOptions{AdditionalBrowserArgs: browserArgs}, Name: "Soviff", Description: "Local Git diff and review", Assets: application.AssetOptions{Handler: appHandler(srv, assets)}, Services: []application.Service{application.NewService(notificationService)}})
 	settings, settingsErr := srv.GetSettings()
 	customFrame := runtime.GOOS == "windows" && os.Getenv("SOVIFF_SYSTEM_FRAME") != "1" && settingsErr == nil && settings.FrameMode == "csd"
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
