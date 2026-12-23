@@ -586,13 +586,13 @@ func (h *Harness) discoverCodexModels(parent context.Context, p Provider, cwd st
 		return nil, io.EOF
 	}
 	if err := write(map[string]any{"id": 1, "method": "initialize", "params": map[string]any{"clientInfo": map[string]string{"name": "soviff", "title": "Soviff", "version": "1"}}}); err != nil {
-		return ProviderCheck{Detail: "Unable to initialize Codex model discovery.", Models: []string{}, Executable: path}, nil
+		return providerCLIResult(ctx, parent, p.Name, path, "Unable to initialize Codex model discovery.")
 	}
 	if _, err := readResponse(1); err != nil {
 		return providerCLIResult(ctx, parent, p.Name, path, "Codex app-server model discovery failed. Check your installed version and sign-in.")
 	}
 	if err := write(map[string]any{"method": "initialized", "params": map[string]any{}}); err != nil {
-		return ProviderCheck{Detail: "Unable to initialize Codex model discovery.", Models: []string{}, Executable: path}, nil
+		return providerCLIResult(ctx, parent, p.Name, path, "Unable to initialize Codex model discovery.")
 	}
 	models := []string{}
 	found := ProviderCheck{Executable: path, ModelOptions: map[string]modelOptions{}}
@@ -606,7 +606,7 @@ func (h *Harness) discoverCodexModels(parent context.Context, p Provider, cwd st
 		}
 		id := page + 2
 		if err := write(map[string]any{"id": id, "method": "model/list", "params": params}); err != nil {
-			return ProviderCheck{Detail: "Codex app-server model discovery failed.", Models: []string{}, Executable: path}, nil
+			return providerCLIResult(ctx, parent, p.Name, path, "Codex app-server model discovery failed.")
 		}
 		result, readErr := readResponse(id)
 		if readErr != nil {

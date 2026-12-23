@@ -19,6 +19,7 @@ import (
 )
 
 var createProcessW = windows.NewLazySystemDLL("kernel32.dll").NewProc("CreateProcessW")
+var setConsoleCtrlHandler = windows.NewLazySystemDLL("kernel32.dll").NewProc("SetConsoleCtrlHandler")
 var updateProcThreadAttribute = windows.NewLazySystemDLL("kernel32.dll").NewProc("UpdateProcThreadAttribute")
 
 func start(spec Spec, notify func(Event), stateDir ...string) (*session, error) {
@@ -141,6 +142,7 @@ func start(spec Spec, notify func(Event), stateDir ...string) (*session, error) 
 		cleanup()
 		return nil, err
 	}
+	_, _, _ = setConsoleCtrlHandler.Call(0, 0)
 	var proc windows.ProcessInformation
 	r, _, callErr = createProcessW.Call(uintptr(unsafe.Pointer(app)), uintptr(unsafe.Pointer(&cmdline[0])), 0, 0, 0, windows.EXTENDED_STARTUPINFO_PRESENT|windows.CREATE_UNICODE_ENVIRONMENT|windows.CREATE_SUSPENDED, uintptr(unsafe.Pointer(&env[0])), uintptr(unsafe.Pointer(cwdPtr)), uintptr(unsafe.Pointer(&startup)), uintptr(unsafe.Pointer(&proc)))
 	if r == 0 {
