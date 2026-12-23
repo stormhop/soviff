@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/stormhop/soviff/apps/desktop/internal/dirlink"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
@@ -233,7 +234,7 @@ func AgentPath(root, path string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if info.Mode()&os.ModeSymlink != 0 {
+		if dirlink.IsLink(current, info) {
 			return "", errors.New("Symbolic links are not available to API agents")
 		}
 	}
@@ -245,7 +246,7 @@ func CanonicalWorkspacePath(workspace, rawPath string) string {
 		return ""
 	}
 	root := workspace
-	if resolvedRoot, err := filepath.EvalSymlinks(workspace); err == nil {
+	if resolvedRoot, err := dirlink.Resolve(workspace); err == nil {
 		root = resolvedRoot
 	}
 	root, err := filepath.Abs(root)
@@ -260,10 +261,10 @@ func CanonicalWorkspacePath(workspace, rawPath string) string {
 	if err != nil {
 		return ""
 	}
-	if resolved, resolveErr := filepath.EvalSymlinks(full); resolveErr == nil {
+	if resolved, resolveErr := dirlink.Resolve(full); resolveErr == nil {
 		full = resolved
 	} else {
-		parent, parentErr := filepath.EvalSymlinks(filepath.Dir(full))
+		parent, parentErr := dirlink.Resolve(filepath.Dir(full))
 		if parentErr != nil {
 			return ""
 		}

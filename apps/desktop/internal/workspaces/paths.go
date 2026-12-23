@@ -131,7 +131,7 @@ func ApplyPaths(ctx context.Context, root, dest string, personal, shared []strin
 		} else if !os.IsNotExist(err) {
 			return err
 		}
-		resolved, err := filepath.EvalSymlinks(src)
+		resolved, err := dirlink.Resolve(src)
 		if os.IsNotExist(err) {
 			return nil
 		}
