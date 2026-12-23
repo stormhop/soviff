@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.1.0] - 2026-12-23
+## [0.1.0] - 2026-12-24
 
 The first public beta of Soviff. Features may change before 1.0.
 
