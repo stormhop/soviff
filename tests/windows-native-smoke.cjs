@@ -7,15 +7,66 @@ const { execFileSync, spawn } = require("node:child_process");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { setTimeout: delay } = require("node:timers/promises");
 
-async function agentsClosed(agent) {
-  const query = "$path = [Environment]::GetEnvironmentVariable('SOVIFF_TEST_AGENT'); Get-CimInstance Win32_Process -Filter \"Name='fakeagent.exe'\" | Where-Object { $_.ExecutablePath -and (Split-Path -Leaf (Split-Path $_.ExecutablePath)) -eq (Split-Path -Leaf (Split-Path $path)) } | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)\" }";
-  let running = "";
-  for (let i = 0; i < 10; i++) {
-    running = execFileSync("powershell.exe", ["-NoProfile", "-Command", query], { env: { ...process.env, SOVIFF_TEST_AGENT: agent }, encoding: "utf8" }).trim();
-    if (!running) return;
-    await delay(1000);
+const lockQuery = `
+$ErrorActionPreference = "Stop"
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class Locks {
+  [StructLayout(LayoutKind.Sequential)]
+  public struct Unique { public int Id; public System.Runtime.InteropServices.ComTypes.FILETIME Started; }
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+  public struct Info {
+    public Unique Process;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string App;
+    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string Service;
+    public int Type; public uint Status; public uint Session;
+    [MarshalAs(UnmanagedType.Bool)] public bool Restartable;
   }
-  console.error("Agent processes left after closing the app:\n" + running);
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmStartSession(out uint handle, int flags, System.Text.StringBuilder key);
+  [DllImport("rstrtmgr.dll")] static extern int RmEndSession(uint handle);
+  [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] static extern int RmRegisterResources(uint handle, uint files, string[] names, uint apps, IntPtr appList, uint services, IntPtr serviceList);
+  [DllImport("rstrtmgr.dll")] static extern int RmGetList(uint handle, out uint needed, ref uint count, [In, Out] Info[] list, ref uint reasons);
+  public static string Find(string path) {
+    uint handle; var key = new System.Text.StringBuilder(64);
+    int code = RmStartSession(out handle, 0, key);
+    if (code != 0) return "session " + code;
+    try {
+      code = RmRegisterResources(handle, 1, new[] { path }, 0, IntPtr.Zero, 0, IntPtr.Zero);
+      if (code != 0) return "register " + code;
+      uint needed, count = 32, reasons = 0; var list = new Info[32];
+      code = RmGetList(handle, out needed, ref count, list, ref reasons);
+      var text = "code " + code + ", holders " + count;
+      for (int i = 0; code == 0 && i < count; i++) text += "\\n" + list[i].Process.Id + " " + list[i].App;
+      return text;
+    } finally { RmEndSession(handle); }
+  }
+}
+"@
+$path = $env:SOVIFF_TEST_LOCKED
+[Locks]::Find($path)
+$folder = Split-Path -Leaf (Split-Path $path)
+Get-CimInstance Win32_Process | Where-Object { $_.Name -like "fakeagent*" -or $_.Name -like "soviff*" -or ($_.CommandLine -and $_.CommandLine.Contains($folder) -and $_.ProcessId -ne $PID) } | ForEach-Object { "$($_.ProcessId) parent $($_.ParentProcessId) threads $($_.ThreadCount) $($_.Name) $($_.ExecutablePath) $($_.CommandLine)" }
+(Get-Item -LiteralPath $path).Attributes
+(Get-Acl -LiteralPath $path).Sddl
+`;
+
+async function removeFolder(dir) {
+  try {
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
+  } catch (error) {
+    if (error.path) {
+      const script = path.join(os.tmpdir(), "soviff-locks-" + process.pid + ".ps1");
+      await fs.writeFile(script, "\ufeff" + lockQuery);
+      try {
+        console.error(execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script], { env: { ...process.env, SOVIFF_TEST_LOCKED: error.path }, encoding: "utf8" }));
+      } catch (failure) {
+        console.error(failure.stdout, failure.stderr);
+      }
+      await fs.rm(script, { force: true });
+    }
+    throw error;
+  }
 }
 
 async function smoke() {
@@ -88,8 +139,7 @@ async function smoke() {
       app.kill();
       await done;
     }
-    await agentsClosed(agent);
-    await fs.rm(dir,{recursive:true,force:true,maxRetries:10,retryDelay:300});
+    await removeFolder(dir);
   }
 }
 
