@@ -21,6 +21,7 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 type checkpointTestAdapter struct {
@@ -143,7 +144,7 @@ func TestThreadCheckpointsAndRevertLifecycle(t *testing.T) {
 	defer h.Close()
 	adapter := &checkpointTestAdapter{}
 	h.adapters["fake"] = adapter
-	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"}}}); err != nil {
+	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: os.Args[0]}}}); err != nil {
 		t.Fatal(err)
 	}
 	started, err := h.SendThread(ThreadSendRequest{Repo: repoPath, Provider: "fake", Prompt: "make a change"})
@@ -254,7 +255,7 @@ func TestCheckpointSaveFailureIsRecordedWithoutRetry(t *testing.T) {
 	enableTestCheckpoints(t, h)
 	defer h.Close()
 	h.adapters["fake"] = adapter
-	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"}}}); err != nil {
+	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: os.Args[0]}}}); err != nil {
 		t.Fatal(err)
 	}
 	started, err := h.SendThread(ThreadSendRequest{Repo: repoPath, Provider: "fake", Prompt: "make a change"})
@@ -322,7 +323,7 @@ func TestTurnCompletionFailureSkipsCheckpointAndQueuedLaunch(t *testing.T) {
 	enableTestCheckpoints(t, h)
 	defer h.Close()
 	h.adapters["fake"] = adapter
-	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"}}}); err != nil {
+	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: os.Args[0]}}}); err != nil {
 		t.Fatal(err)
 	}
 	h.commitTurnCompleteFn = func(string, string, orchestrator.Decision) (*model.QueuedMessage, error) {
@@ -383,8 +384,8 @@ func TestSessionKeepsProviderAndCanChangeModelPerTurn(t *testing.T) {
 		return nil
 	}}
 	providers := []Provider{
-		{ID: "first", Name: "First", Kind: "fake", Binary: "/bin/sh", Model: "first-default"},
-		{ID: "second", Name: "Second", Kind: "fake", Binary: "/bin/sh", Model: "second-default"},
+		{ID: "first", Name: "First", Kind: "fake", Binary: testcli.Placeholder(), Model: "first-default"},
+		{ID: "second", Name: "Second", Kind: "fake", Binary: testcli.Placeholder(), Model: "second-default"},
 	}
 	if err := h.Configure(AgentRequest{Providers: providers}); err != nil {
 		t.Fatal(err)
@@ -487,9 +488,7 @@ while IFS= read -r frame; do
 done
 `
 			}
-			if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
-				t.Fatal(err)
-			}
+			bin = testcli.Script(t, bin, script)
 			h := NewHarness(&Store{Dir: t.TempDir()})
 			trustTestProject(t, h, d)
 			defer h.Close()
@@ -566,10 +565,8 @@ func TestIsolatedTaskWorktreeAndResume(t *testing.T) {
 	}
 	base := run(t, source, "rev-parse", "HEAD")
 	bin := filepath.Join(t.TempDir(), "codex")
-	script := "#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\nprintf '%s\\n' \"$PWD\" >> working-directories.txt\nprintf '%s\\n' '{\"type\":\"thread.started\",\"thread_id\":\"worktree-session\"}' '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Done\"}}'\n"
-	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
+	script := "#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\n(pwd -W 2>/dev/null || pwd) >> working-directories.txt\nprintf '%s\\n' '{\"type\":\"thread.started\",\"thread_id\":\"worktree-session\"}' '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Done\"}}'\n"
+	bin = testcli.Script(t, bin, script)
 	store := &Store{Dir: t.TempDir()}
 	h := NewHarness(store)
 	trustTestProject(t, h, source)
@@ -595,7 +592,7 @@ func TestIsolatedTaskWorktreeAndResume(t *testing.T) {
 		t.Fatal("CLI wrote into the source repository")
 	}
 	workdirs, err := os.ReadFile(filepath.Join(started.Thread.Worktree, "working-directories.txt"))
-	if err != nil || !strings.Contains(string(workdirs), started.Thread.Worktree) {
+	if err != nil || !strings.Contains(string(workdirs), filepath.ToSlash(started.Thread.Worktree)) {
 		h.Close()
 		t.Fatalf("CLI did not run in task worktree: %q %v", workdirs, err)
 	}
@@ -617,7 +614,7 @@ func TestIsolatedTaskWorktreeAndResume(t *testing.T) {
 		t.Fatalf("second turn: %+v", done)
 	}
 	workdirs, err = os.ReadFile(filepath.Join(started.Thread.Worktree, "working-directories.txt"))
-	if err != nil || strings.Count(string(workdirs), started.Thread.Worktree) != 2 {
+	if err != nil || strings.Count(string(workdirs), filepath.ToSlash(started.Thread.Worktree)) != 2 {
 		t.Fatalf("resume did not reuse task worktree: %q %v", workdirs, err)
 	}
 }
@@ -640,9 +637,7 @@ func TestIsolatedTaskRejectsUnavailableWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(t.TempDir(), "codex")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\ntouch source-was-modified\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	bin = testcli.Script(t, bin, "#!/bin/sh\ntouch source-was-modified\n")
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
 		t.Fatal(err)
 	}
@@ -659,9 +654,7 @@ func TestIsolatedTaskUsesRepositoryWithCustomRemoteName(t *testing.T) {
 	run(t, source, "branch", "-m", "release/stable")
 	run(t, source, "remote", "add", "team-origin", "https://git.example.invalid/team/project.git")
 	bin := filepath.Join(t.TempDir(), "codex")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\nprintf '%s\\n' '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Done\"}}'\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	bin = testcli.Script(t, bin, "#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\nprintf '%s\\n' '{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"Done\"}}'\n")
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	trustTestProject(t, h, source)
 	defer h.Close()
@@ -690,9 +683,7 @@ func TestIsolatedTaskRejectsStoreSymlinkIntoSourceRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(t.TempDir(), "codex")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	bin = testcli.Script(t, bin, "#!/bin/sh\nexit 0\n")
 	h := NewHarness(&Store{Dir: storeDir})
 	trustTestProject(t, h, source)
 	defer h.Close()
@@ -720,9 +711,7 @@ func TestIsolatedTaskPreservesPostCheckoutHookChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(t.TempDir(), "codex")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	bin = testcli.Script(t, bin, "#!/bin/sh\nexit 0\n")
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	trustTestProject(t, h, source)
 	defer h.Close()
@@ -753,9 +742,7 @@ func TestIsolatedTaskPreservesCommitFromFailedPostCheckoutHook(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(t.TempDir(), "codex")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	bin = testcli.Script(t, bin, "#!/bin/sh\nexit 0\n")
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	trustTestProject(t, h, source)
 	defer h.Close()
@@ -786,14 +773,12 @@ func TestSlowWorktreePreparationDoesNotBlockHarnessAndCloseWaits(t *testing.T) {
 	storeDir := t.TempDir()
 	marker := filepath.Join(storeDir, "hook-started")
 	hookPath := filepath.Join(source, ".git", "hooks", "post-checkout")
-	hook := "#!/bin/sh\nprintf started > " + strconv.Quote(marker) + "\nsleep 10\n"
+	hook := "#!/bin/sh\nprintf started > " + strconv.Quote(filepath.ToSlash(marker)) + "\nsleep 10\n"
 	if err := os.WriteFile(hookPath, []byte(hook), 0700); err != nil {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(t.TempDir(), "codex")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	bin = testcli.Script(t, bin, "#!/bin/sh\nexit 0\n")
 	h := NewHarness(&Store{Dir: storeDir})
 	trustTestProject(t, h, source)
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
@@ -888,10 +873,7 @@ func TestCLIFileActivityPathsAreCanonicalAndPersisted(t *testing.T) {
 	}))
 	bin := filepath.Join(t.TempDir(), "codex")
 	script := "#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\ncat >/dev/null\nprintf '%s\\n' '" + codexEvent + "'\n"
-	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
-		h.Close()
-		t.Fatal(err)
-	}
+	bin = testcli.Script(t, bin, script)
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "codex", Name: "Codex", Kind: "codex", Binary: bin}}}); err != nil {
 		h.Close()
 		t.Fatal(err)
@@ -916,7 +898,7 @@ func TestCLIFileActivityPathsAreCanonicalAndPersisted(t *testing.T) {
 	paths := map[string]int{}
 	for _, it := range loaded.Items {
 		raw := string(it.Payload)
-		if strings.Contains(raw, outside) || strings.Contains(raw, ".git/config") {
+		if strings.Contains(raw, "outside.txt") || strings.Contains(raw, ".git/config") {
 			t.Fatalf("outside or metadata path was stored: %+v", it)
 		}
 		if it.Kind == model.ItemFileChange {
@@ -938,9 +920,7 @@ func TestCLIFileActivityPathsAreCanonicalAndPersisted(t *testing.T) {
 func TestCLICancelKillsProcessGroup(t *testing.T) {
 	d := repo(t)
 	bin := filepath.Join(t.TempDir(), "agent")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\ncat >/dev/null\nprintf '%s\\n' '{\"type\":\"thread.started\",\"thread_id\":\"waiting\"}'\nsleep 20\nprintf escaped > escaped.txt\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	bin = testcli.Script(t, bin, "#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\ncat >/dev/null\nprintf '%s\\n' '{\"type\":\"thread.started\",\"thread_id\":\"waiting\"}'\nsleep 20\nprintf escaped > escaped.txt\n")
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	trustTestProject(t, h, d)
 	defer h.Close()
@@ -988,7 +968,7 @@ func TestAgentAPIOriginAndErrors(t *testing.T) {
 		}
 	}
 	for _, kind := range []string{"openai", "openai-compatible", "anthropic"} {
-		if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "api", Name: "API", Kind: kind, Binary: "/bin/sh"}}}); err == nil || !strings.Contains(err.Error(), "Unknown provider kind") {
+		if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "api", Name: "API", Kind: kind, Binary: testcli.Placeholder()}}}); err == nil || !strings.Contains(err.Error(), "Unknown provider kind") {
 			t.Fatalf("%s provider was accepted: %v", kind, err)
 		}
 	}
@@ -1054,10 +1034,7 @@ func TestAgentRecoveryAndReportedFailure(t *testing.T) {
 		t.Fatalf("%+v %v", s, err)
 	}
 	bin := filepath.Join(t.TempDir(), "agent")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\nIFS= read -r frame\nprintf '%s\\n' '{\"type\":\"result\",\"is_error\":true,\"result\":\"Authentication failed\"}'\n"), 0700); err != nil {
-		h.Close()
-		t.Fatal(err)
-	}
+	bin = testcli.Script(t, bin, "#!/bin/sh\nIFS= read -r frame\nprintf '%s\\n' '{\"type\":\"result\",\"is_error\":true,\"result\":\"Authentication failed\"}'\n")
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "claude", Name: "Claude", Kind: "claude", Binary: bin}}}); err != nil {
 		h.Close()
 		t.Fatal(err)
@@ -1105,9 +1082,7 @@ IFS= read -r frame
 printf '%s\n' '{"type":"result","result":"ok","is_error":false}'
 `
 			}
-			if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
-				t.Fatal(err)
-			}
+			bin = testcli.Script(t, bin, script)
 			h := NewHarness(&Store{Dir: t.TempDir()})
 			trustTestProject(t, h, d)
 			defer h.Close()

@@ -11,6 +11,7 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 type mailTurn struct {
@@ -47,7 +48,7 @@ func (s *mailSession) SendTurn(ctx context.Context, in provider.TurnInput) error
 func (s *mailSession) Close() error { return nil }
 
 func TestOrchestrationMailboxAdmissionAndProcessExit(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testcli.SetHome(t, t.TempDir())
 	h, project := stageFourFixture(t)
 	a := API{Harness: h, Store: h.store}
 	if _, err := a.SetSettings(json.RawMessage(`{"orchestrationEnabled":true,"retry":false}`)); err != nil {
@@ -55,7 +56,7 @@ func TestOrchestrationMailboxAdmissionAndProcessExit(t *testing.T) {
 	}
 	fake := &mailAgent{turns: make(chan mailTurn, 8)}
 	h.adapters["fake"] = fake
-	if e := h.Configure(AgentRequest{Providers: []Provider{{ID: "test", Name: "Test", Kind: "fake", Binary: "/bin/sh"}}}); e != nil {
+	if e := h.Configure(AgentRequest{Providers: []Provider{{ID: "test", Name: "Test", Kind: "fake", Binary: testcli.Placeholder()}}}); e != nil {
 		t.Fatal(e)
 	}
 	if e := h.StartRuntime(); e != nil {
@@ -135,7 +136,7 @@ func TestOrchestrationMailboxAdmissionAndProcessExit(t *testing.T) {
 }
 
 func TestRuntimeWorktreeCommands(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testcli.SetHome(t, t.TempDir())
 	h, project := stageFourFixture(t)
 	if e := h.StartRuntime(); e != nil {
 		t.Fatal(e)
@@ -248,7 +249,7 @@ func TestLatestWorkerAction(t *testing.T) {
 }
 
 func TestOrchestrationWorkersIncludesStageAndAction(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testcli.SetHome(t, t.TempDir())
 	h, project := stageFourFixture(t)
 	a := API{Harness: h, Store: h.store}
 	if _, err := a.SetSettings(json.RawMessage(`{"orchestrationEnabled":true,"retry":false}`)); err != nil {
@@ -256,7 +257,7 @@ func TestOrchestrationWorkersIncludesStageAndAction(t *testing.T) {
 	}
 	fake := &mailAgent{turns: make(chan mailTurn, 8)}
 	h.adapters["fake"] = fake
-	if e := h.Configure(AgentRequest{Providers: []Provider{{ID: "test", Name: "Test", Kind: "fake", Binary: "/bin/sh"}}}); e != nil {
+	if e := h.Configure(AgentRequest{Providers: []Provider{{ID: "test", Name: "Test", Kind: "fake", Binary: testcli.Placeholder()}}}); e != nil {
 		t.Fatal(e)
 	}
 	if e := h.StartRuntime(); e != nil {

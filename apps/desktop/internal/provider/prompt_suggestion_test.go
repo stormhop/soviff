@@ -7,12 +7,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 type suggestionTestSink struct {
@@ -172,16 +172,11 @@ func TestCodexCancelsTheSampleWhenANewTurnStarts(t *testing.T) {
 }
 
 func TestClaudeGetsTheSuggestionFlagOnlyWhenEnabled(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("shell script")
-	}
 	for _, enabled := range []bool{true, false} {
 		dir := t.TempDir()
 		binary := filepath.Join(dir, "claude")
-		script := "#!/bin/sh\nif [ \"$1\" = \"--help\" ]; then echo '--prompt-suggestions'; exit 0; fi\nprintf '%s\\n' \"$@\" > \"" + dir + "/args\"\n"
-		if err := os.WriteFile(binary, []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		script := "#!/bin/sh\nif [ \"$1\" = \"--help\" ]; then echo '--prompt-suggestions'; exit 0; fi\nprintf '%s\\n' \"$@\" > \"" + filepath.ToSlash(dir) + "/args\"\n"
+		binary = testcli.Script(t, binary, script)
 		s := &claudeSession{cfg: SessionConfig{Binary: binary, Workspace: dir, PromptSuggestions: func() bool { return enabled }}, sink: &suggestionTestSink{}}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		_ = s.SendTurn(ctx, TurnInput{TurnID: "turn", Prompt: "Hello"})

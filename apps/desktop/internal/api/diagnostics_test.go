@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 )
@@ -18,6 +19,7 @@ func startTestLog(t *testing.T, dir string) {
 	}
 	t.Cleanup(func() {
 		log.SetOutput(os.Stderr)
+		_ = debug.SetCrashOutput(nil, debug.CrashOptions{})
 		closer.Close()
 	})
 }

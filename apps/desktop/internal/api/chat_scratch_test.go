@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func postJSON(t *testing.T, handler http.Handler, route string, body any) *httptest.ResponseRecorder {
@@ -60,7 +61,7 @@ func TestPerChatScratchDirLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := h.sessionConfigFor(snap.Thread, Provider{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"})
+	cfg, err := h.sessionConfigFor(snap.Thread, Provider{ID: "fake", Name: "Fake", Kind: "fake", Binary: testcli.Placeholder()})
 	if err != nil {
 		t.Fatal(err)
 	}

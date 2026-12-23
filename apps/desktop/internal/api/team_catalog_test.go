@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,7 +15,7 @@ func TestTeamCatalogCacheScopesAndRejectsPartialResults(t *testing.T) {
 	dir := t.TempDir()
 	h := NewHarness(&Store{Dir: dir})
 	defer h.Close()
-	p := Provider{ID: "codex", Kind: "codex", Binary: "/bin/sh", Env: map[string]string{"CODEX_HOME": "/account/one"}}
+	p := Provider{ID: "codex", Kind: "codex", Binary: testcli.Placeholder(), Env: map[string]string{"CODEX_HOME": "/account/one"}}
 	otherProfile := p
 	otherProfile.Env = map[string]string{"CODEX_HOME": "/account/two"}
 	h.accountSignInVersions.Store("codex:", "login-one")
@@ -63,7 +64,7 @@ func TestTeamCatalogCacheScopesAndRejectsPartialResults(t *testing.T) {
 
 func TestTeamCatalogParallelChecksReuseDiscoveryButRecheckSignIn(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("HOME", dir)
+	testcli.SetHome(t, dir)
 	binary := filepath.Join(dir, "fixture-agent")
 	script := `#!/bin/sh
 set -eu
@@ -83,9 +84,7 @@ printf '%s\n' '{"id":2,"result":{"data":[{"id":"core","isDefault":true},{"id":"e
 IFS= read -r config
 printf '%s\n' '{"id":22,"result":{"config":{}}}'
 `
-	if e := os.WriteFile(binary, []byte(script), 0700); e != nil {
-		t.Fatal(e)
-	}
+	binary = testcli.Script(t, binary, script)
 	h := NewHarness(&Store{Dir: dir})
 	defer h.Close()
 	agent := func(id, other string) Provider {

@@ -45,7 +45,7 @@ async function startTempPreview(prefix = "soviff-smoke-", env = process.env, opt
     });
     await fs.cp(path.join(desktop, "frontend", "dist"), assets, { recursive: true, mode: fs.constants.COPYFILE_FICLONE });
   } catch (error) {
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     throw error;
   }
   const proc = spawn(previewBin, ["-listen", address, "-state", state, "-assets", assets, ...(options.fixture ? ["-fixture", options.fixture] : []), ...(options.metrics ? ["-metrics"] : [])], { cwd: desktop, stdio: "pipe", env });
@@ -56,7 +56,7 @@ async function startTempPreview(prefix = "soviff-smoke-", env = process.env, opt
     await waitForServer(url, proc, () => log.includes("Preview listening at " + url + "\n"));
   } catch (error) {
     proc.kill("SIGTERM");
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     throw new Error(`${error.message}\n${log}`);
   }
   return {
@@ -78,7 +78,7 @@ async function startTempPreview(prefix = "soviff-smoke-", env = process.env, opt
           });
         });
       }
-      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     },
   };
 }

@@ -62,6 +62,15 @@ func TestHistoryTogglePreservesPrivateFiles(t *testing.T) {
 	}
 }
 
+func TestPrintEnvironment(t *testing.T) {
+	key := os.Getenv("SOVIFF_TEST_PRINT_ENV")
+	if key == "" {
+		return
+	}
+	_, _ = os.Stdout.WriteString(os.Getenv(key) + "\n")
+	os.Exit(0)
+}
+
 func TestSelectedHomeReachesChildProcess(t *testing.T) {
 	root := t.TempDir()
 	for _, kind := range []string{"codex", "claude", "antigravity"} {
@@ -76,8 +85,8 @@ func TestSelectedHomeReachesChildProcess(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cmd := exec.Command("/usr/bin/printenv", key)
-		cmd.Env = env
+		cmd := exec.Command(os.Args[0], "-test.run=^TestPrintEnvironment$")
+		cmd.Env = append(env, "SOVIFF_TEST_PRINT_ENV="+key)
 		out, err := cmd.Output()
 		if err != nil || string(out) != path+"\n" {
 			t.Fatal(string(out), err)

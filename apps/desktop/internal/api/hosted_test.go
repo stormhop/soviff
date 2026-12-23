@@ -2,7 +2,6 @@ package api
 
 import (
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
-	"os"
 	"strings"
 	"testing"
 )
@@ -26,7 +25,7 @@ func TestLinkedIssueCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	w = awaitSetup(t, h, w.ID, "ready")
-	log, err := os.ReadFile(w.SetupLog)
+	log, err := readSetupLog(w.SetupLog)
 	if err != nil || strings.TrimSpace(string(log)) != r.Source.Value {
 		t.Fatal(string(log), err)
 	}

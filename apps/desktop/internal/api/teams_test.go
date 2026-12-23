@@ -12,6 +12,7 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 	dbstore "github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 type teamProbe struct {
@@ -36,7 +37,7 @@ type testTeam struct {
 
 func fixtureTeam(t *testing.T, review bool) *testTeam {
 	t.Helper()
-	t.Setenv("HOME", t.TempDir())
+	testcli.SetHome(t, t.TempDir())
 	h, p := stageFourFixture(t)
 	api := &API{Harness: h, Store: h.store}
 	ws, e := h.db.Workspaces(p.ID)
@@ -46,9 +47,9 @@ func fixtureTeam(t *testing.T, review bool) *testTeam {
 	f := &testTeam{T: t, Harness: h, api: api, ws: ws[0], project: p, probe: &teamProbe{&mailAgent{turns: make(chan mailTurn, 32)}, make(chan provider.SessionConfig, 32)}}
 	h.adapters["fake"] = f.probe
 	f.check(h.Configure(AgentRequest{Providers: []Provider{
-		{ID: "neon", Name: "Coordinator", Kind: "fake", Binary: "/bin/sh"},
-		{ID: "astra", Name: "Worker", Kind: "fake", Binary: "/bin/sh"},
-		{ID: "reviewer", Name: "Reviewer", Kind: "fake", Binary: "/bin/sh"},
+		{ID: "neon", Name: "Coordinator", Kind: "fake", Binary: testcli.Placeholder()},
+		{ID: "astra", Name: "Worker", Kind: "fake", Binary: testcli.Placeholder()},
+		{ID: "reviewer", Name: "Reviewer", Kind: "fake", Binary: testcli.Placeholder()},
 	}}))
 	f.check(h.StartRuntime())
 	f.team = model.Team{ID: "dev", Name: "Development", MaxParallel: 1, Coordinator: model.TeamRole{Provider: "neon", Model: "gemini-4-neon", Effort: "high"}, Implementation: model.TeamRole{Provider: "astra", Model: "gpt-6.3-astra", Effort: "high"}}
@@ -827,12 +828,12 @@ func TestTeamReadOnlyWorkerPreservesProfileAndRejectsOtherAdapters(t *testing.T)
 	f := fixtureTeam(t, false)
 	f.team.ReadOnly = true
 	worker := model.Thread{ID: "test", Team: &f.team, TeamRole: "implementation", Repo: f.project.Path, WorkspacePath: f.ws.Path}
-	cfg, err := f.sessionConfigFor(worker, Provider{ID: "astra", Kind: "fake", Binary: "/bin/sh", Args: []string{"--profile", "audit team", "--sandbox", "danger-full-access"}})
+	cfg, err := f.sessionConfigFor(worker, Provider{ID: "astra", Kind: "fake", Binary: testcli.Placeholder(), Args: []string{"--profile", "audit team", "--sandbox", "danger-full-access"}})
 	f.check(err)
 	if got := strings.Join(cfg.Args, " "); got != "--profile audit team -c mcp_servers={}" {
 		t.Fatal(got)
 	}
-	if _, err = f.sessionConfigFor(worker, Provider{ID: "astra", Kind: "claude", Binary: "/bin/sh"}); err == nil {
+	if _, err = f.sessionConfigFor(worker, Provider{ID: "astra", Kind: "claude", Binary: testcli.Placeholder()}); err == nil {
 		t.Fatal("unsupported research adapter accepted")
 	}
 }

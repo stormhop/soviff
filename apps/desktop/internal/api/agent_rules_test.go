@@ -14,6 +14,7 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 	"github.com/stormhop/soviff/apps/desktop/internal/workspaces"
 )
@@ -56,7 +57,7 @@ func TestAgentRulesApplyInFullAccess(t *testing.T) {
 	defer h.Close()
 	adapter := &rulesAdapter{decisions: map[string]string{}}
 	h.adapters["fake"] = adapter
-	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"}}}); err != nil {
+	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: testcli.Placeholder()}}}); err != nil {
 		t.Fatal(err)
 	}
 	rules := []model.PermissionRule{
@@ -97,7 +98,7 @@ func TestAgentRulesKeepAntigravityAskingInFullAccess(t *testing.T) {
 		t.Helper()
 		h.mu.Lock()
 		defer h.mu.Unlock()
-		cfg, err := h.sessionConfigFor(thread, Provider{ID: "antigravity", Kind: "acp", Binary: "/bin/sh", Args: []string{"acp"}, ExtraArgs: extra})
+		cfg, err := h.sessionConfigFor(thread, Provider{ID: "antigravity", Kind: "acp", Binary: testcli.Placeholder(), Args: []string{"acp"}, ExtraArgs: extra})
 		if err != nil {
 			t.Fatal(err)
 		}

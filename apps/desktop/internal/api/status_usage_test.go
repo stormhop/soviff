@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 	"github.com/stormhop/soviff/apps/desktop/internal/usage"
 )
 
@@ -176,9 +177,7 @@ func TestAntigravityUsageKeepsAgentError(t *testing.T) {
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "agy")
 	refuse := "#!/bin/sh\nprintf '\\033[31mError: Eligibility check failed:\\033[0m not available in your location.\\n' >&2\nexit 1\n"
-	if err := os.WriteFile(binary, []byte(refuse), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	binary = testcli.Script(t, binary, refuse)
 	h := NewHarness(&Store{Dir: dir})
 	defer h.Close()
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "antigravity", Name: "Antigravity", Kind: "acp", Binary: binary}}}); err != nil {
@@ -201,9 +200,7 @@ func TestAntigravityUsageKeepsAgentError(t *testing.T) {
 		}
 	}
 	ready := "#!/bin/sh\nprintf '%s' '{\"groups\":[{\"name\":\"Gemini\",\"buckets\":[{\"name\":\"Weekly\",\"window\":\"weekly\",\"remaining_fraction\":0.5}]}]}'\n"
-	if err := os.WriteFile(binary, []byte(ready), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	binary = testcli.Script(t, binary, ready)
 	snapshot, err := read("refresh")
 	if err != nil || snapshot["failure"] != nil || len(snapshot["windows"].([]usage.Window)) != 1 {
 		t.Fatalf("recovered snapshot = %v, %v", snapshot, err)
@@ -224,9 +221,7 @@ func TestPlansWithoutWindowsStillReportBilling(t *testing.T) {
 func TestAntigravityAccountWithoutQuotaIsNotAnError(t *testing.T) {
 	dir := t.TempDir()
 	binary := filepath.Join(dir, "agy")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\necho 'Error: No quota summary is available for this account' >&2\nexit 1\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	binary = testcli.Script(t, binary, "#!/bin/sh\necho 'Error: No quota summary is available for this account' >&2\nexit 1\n")
 	h := NewHarness(&Store{Dir: dir})
 	defer h.Close()
 	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "antigravity", Name: "Antigravity", Kind: "acp", Binary: binary}}}); err != nil {
@@ -240,7 +235,7 @@ func TestAntigravityAccountWithoutQuotaIsNotAnError(t *testing.T) {
 }
 
 func TestUsageWithoutSubscriptionHasItsOwnError(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	testcli.SetHome(t, t.TempDir())
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
 	h := NewHarness(&Store{Dir: t.TempDir()})

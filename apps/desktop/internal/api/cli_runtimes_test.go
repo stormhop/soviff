@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/cliruntime"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func writeCLI(t *testing.T, path string) {
@@ -54,7 +55,7 @@ func writeRuntimePointer(t *testing.T, root, generation string) {
 
 func TestAgentExecutableFollowsManagedRuntimeOrder(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testcli.SetHome(t, home)
 	writeCLI(t, filepath.Join(home, "Library", "Application Support", "OtherApp", "agent-runtimes", "codex", "0.174.0", "bin", "codex"))
 	writeCLI(t, filepath.Join(home, "Library", "Application Support", "Claude", "claude-code", "2.1.0", "claude.app", "Contents", "MacOS", "claude"))
 

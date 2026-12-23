@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestAntigravityKeychainGrantWithoutIdentityToken(t *testing.T) {
@@ -47,7 +49,7 @@ func TestAntigravitySystemSignInWithOpaqueGrant(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root, home := t.TempDir(), t.TempDir()
-			t.Setenv("HOME", home)
+			testcli.SetHome(t, home)
 			t.Setenv("GEMINI_HOME", filepath.Join(home, ".gemini"))
 			t.Setenv("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "true")
 			path, err := systemAntigravityCredentialPath()
@@ -61,9 +63,7 @@ func TestAntigravitySystemSignInWithOpaqueGrant(t *testing.T) {
 				t.Fatal(err)
 			}
 			binary := filepath.Join(root, "agy")
-			if err = os.WriteFile(binary, []byte("#!/bin/sh\nprintf '%s' '{\"token\":{\"access_token\":\"new\"}}' > \"$GEMINI_HOME/antigravity-cli/antigravity-oauth-token\"\n"), 0700); err != nil {
-				t.Fatal(err)
-			}
+			binary = testcli.Script(t, binary, "#!/bin/sh\nprintf '%s' '{\"token\":{\"access_token\":\"new\"}}' > \"$GEMINI_HOME/antigravity-cli/antigravity-oauth-token\"\n")
 			h := NewHarness(&Store{Dir: root})
 			t.Cleanup(h.Close)
 			h.antigravityUserInfoTransport = antigravityRoundTrip(func(r *http.Request) (*http.Response, error) {

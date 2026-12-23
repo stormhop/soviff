@@ -21,7 +21,7 @@ func replayACP(t *testing.T, s *acpSession, name, workspace string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	scanner := bufio.NewScanner(bytes.NewReader(bytes.ReplaceAll(data, []byte("/fixture/repo"), []byte(workspace))))
+	scanner := bufio.NewScanner(bytes.NewReader(bytes.ReplaceAll(data, []byte("/fixture/repo"), []byte(filepath.ToSlash(workspace)))))
 	scanner.Buffer(make([]byte, 1<<20), 1<<20)
 	for scanner.Scan() {
 		var n acp.SessionNotification

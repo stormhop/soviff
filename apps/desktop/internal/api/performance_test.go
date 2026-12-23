@@ -10,11 +10,12 @@ import (
 	"testing"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestLargeExplorerMatchesGit(t *testing.T) {
 	dir := repo(t)
-	folder := "packages/[a]*"
+	folder := testcli.PortableName("packages/[a]*")
 	if err := os.MkdirAll(filepath.Join(dir, folder), 0755); err != nil {
 		t.Fatal(err)
 	}

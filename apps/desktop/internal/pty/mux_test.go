@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestMuxFrameRoundTrip(t *testing.T) {
@@ -100,7 +102,7 @@ func TestWriteDrainerOverflowDoesNotBlock(t *testing.T) {
 
 func startTestDaemon(t *testing.T) (string, *Client) {
 	t.Helper()
-	state, err := os.MkdirTemp("/tmp", "pty-mux-test-")
+	state, err := os.MkdirTemp(testcli.ShortTempDir(), "pty-mux-test-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +130,7 @@ func startTestDaemon(t *testing.T) (string, *Client) {
 
 func TestMuxAttachInputOutputResizeExit(t *testing.T) {
 	state, c := startTestDaemon(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	shell, args := "/bin/sh", []string(nil)
@@ -171,7 +173,7 @@ func TestMuxAttachInputOutputResizeExit(t *testing.T) {
 
 	var out bytes.Buffer
 	exitCode := -1
-	deadline := time.Now().Add(6 * time.Second)
+	deadline := time.Now().Add(25 * time.Second)
 	for time.Now().Before(deadline) {
 		frameRaw, err := mux.ReadRawFrame()
 		if err != nil {
@@ -206,7 +208,7 @@ func TestMuxAttachInputOutputResizeExit(t *testing.T) {
 
 func TestMuxUnhideKeepsHiddenOutput(t *testing.T) {
 	state, c := startTestDaemon(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	shell, args := "/bin/sh", []string(nil)

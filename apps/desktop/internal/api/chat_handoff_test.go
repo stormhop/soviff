@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestHandoffChatCarriesModelEffortAndContext(t *testing.T) {
@@ -14,8 +15,8 @@ func TestHandoffChatCarriesModelEffortAndContext(t *testing.T) {
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
 	if err := h.Configure(AgentRequest{Providers: []Provider{
-		{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"},
-		{ID: "other", Name: "Other", Kind: "fake", Binary: "/bin/sh"},
+		{ID: "fake", Name: "Fake", Kind: "fake", Binary: testcli.Placeholder()},
+		{ID: "other", Name: "Other", Kind: "fake", Binary: testcli.Placeholder()},
 	}}); err != nil {
 		t.Fatal(err)
 	}

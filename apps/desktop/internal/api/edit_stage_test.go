@@ -187,6 +187,24 @@ func TestStageEditedLinesMapsRepeatedLinesDirectlyWhenUnchanged(t *testing.T) {
 	}
 }
 
+func TestStageEditedLinesMatchesIndexWhenGitConvertsLineEndings(t *testing.T) {
+	for _, ending := range []string{"\n", "\r\n"} {
+		dir := repo(t)
+		run(t, dir, "config", "core.autocrlf", "true")
+		write(t, dir, "hello.go", strings.ReplaceAll("a\nb\nc\nd\n", "\n", ending))
+		run(t, dir, "add", "hello.go")
+		run(t, dir, "commit", "--amend", "--no-edit")
+		original := []byte(strings.ReplaceAll("a\nB_agent\nC_unrelated\nd\n", "\n", ending))
+		write(t, dir, "hello.go", string(original))
+		if err := stageLineEdit(t, dir, "hello.go", original, 2, 2, []byte("B_final"+ending)); err != nil {
+			t.Fatalf("%q: %v", ending, err)
+		}
+		if got := run(t, dir, "show", ":hello.go"); got != "a\nB_final\nc\nd" {
+			t.Fatalf("%q: staged content = %q", ending, got)
+		}
+	}
+}
+
 func TestStageEditedLinesWorksInUnbornRepository(t *testing.T) {
 	dir := t.TempDir()
 	run(t, dir, "init", "-b", "main")

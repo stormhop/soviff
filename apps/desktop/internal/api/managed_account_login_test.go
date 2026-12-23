@@ -9,6 +9,7 @@ import (
 
 	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestManagedLoginActivatesOnlyNewCodexAccount(t *testing.T) {
@@ -46,9 +47,7 @@ func TestManagedLoginActivatesOnlyNewCodexAccount(t *testing.T) {
 func TestManagedLoginCancelCleansStagedHomeAndPreservesSavedLogin(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "fixture-codex")
-	if err := os.WriteFile(path, []byte("#!/bin/sh\nrm -f \"$CODEX_HOME/auth.json\"\nprintf '%s\\n' 'https://auth.openai.com/oauth/authorize?state=fixture'\nread -r ignored\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	path = testcli.Script(t, path, "#!/bin/sh\nrm -f \"$CODEX_HOME/auth.json\"\nprintf '%s\\n' 'https://auth.openai.com/oauth/authorize?state=fixture'\nread -r ignored\n")
 	h := NewHarness(&Store{Dir: dir})
 	t.Cleanup(h.Close)
 	a := API{Store: h.store, Harness: h}

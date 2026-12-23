@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 )
 
@@ -271,7 +272,7 @@ func TestSelectAntigravityAccountRejectsIncompleteProfile(t *testing.T) {
 
 func TestForcedAntigravityFileStoreDoesNotReadHostKeychain(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testcli.SetHome(t, home)
 	t.Setenv("GEMINI_HOME", filepath.Join(home, ".gemini"))
 	t.Setenv("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "true")
 	got, err := (&systemAntigravityCredentialStore{}).Read(context.Background())

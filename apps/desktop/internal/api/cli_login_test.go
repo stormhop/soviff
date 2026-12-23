@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestTerminalSignIn(t *testing.T) {
@@ -97,9 +99,7 @@ func TestBrowserSignInChecksSavedCLI(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "test user's cli.exe")
-			if err := os.Link(executable, path); err != nil {
-				t.Fatal(err)
-			}
+			testcli.Copy(t, executable, path)
 			t.Setenv("SOVIFF_TEST_CLI_KIND", kind)
 			t.Setenv("SOVIFF_TEST_CLI_MARKER", filepath.Join(dir, "connected"))
 			h := NewHarness(&Store{Dir: dir})

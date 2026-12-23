@@ -1,6 +1,18 @@
 package model
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
+
+func absolutePath(t *testing.T, path string) string {
+	t.Helper()
+	path, err := filepath.Abs(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
 
 func TestUserRulesBlockCommandsAndPaths(t *testing.T) {
 	command := func(pattern string) []PermissionRule {
@@ -41,8 +53,13 @@ func TestUserRulesBlockCommandsAndPaths(t *testing.T) {
 		{"infra/*.tf", "/w/infra/prod/main.tf", false},
 		{"/etc/hosts", "/etc/hosts", true},
 	} {
-		rules := []PermissionRule{{Tool: "Write", Pattern: tc.pattern, Action: "deny", Scope: "all", Source: UserRule}}
-		if _, got := BlockedBy(rules, "/w", "", []string{"/w/ok.txt", tc.path}); got != tc.want {
+		workspace, path := absolutePath(t, "/w"), absolutePath(t, tc.path)
+		pattern := tc.pattern
+		if pattern[0] == '/' {
+			pattern = absolutePath(t, pattern)
+		}
+		rules := []PermissionRule{{Tool: "Write", Pattern: pattern, Action: "deny", Scope: "all", Source: UserRule}}
+		if _, got := BlockedBy(rules, workspace, "", []string{filepath.Join(workspace, "ok.txt"), path}); got != tc.want {
 			t.Errorf("%q against %q = %v, want %v", tc.pattern, tc.path, got, tc.want)
 		}
 	}
@@ -86,20 +103,22 @@ func TestCommandRulesSeeThroughWrappers(t *testing.T) {
 }
 
 func TestMatchAllNeedsEveryTarget(t *testing.T) {
+	workspace, other := absolutePath(t, "/w"), absolutePath(t, "/other")
+	first, second := filepath.Join(workspace, "a.go"), filepath.Join(workspace, "b.go")
 	allow := func(pattern string) PermissionRule {
-		return PermissionRule{Tool: "Write", Pattern: pattern, Action: "allow", Scope: "project", Project: "/w", Source: "always"}
+		return PermissionRule{Tool: "Write", Pattern: pattern, Action: "allow", Scope: "project", Project: workspace, Source: "always"}
 	}
 	settings := PermissionSettings{Rules: []PermissionRule{allow("a.go"), allow("b.go")}}
 	for _, tc := range []struct {
 		targets []string
 		want    string
-	}{{[]string{"/w/a.go"}, "allow"}, {[]string{"a.go", "/w/b.go"}, "allow"}, {[]string{"a.go", "c.go"}, ""}, {nil, ""}} {
-		if action, _, _ := settings.MatchAll("acp", "Write", tc.targets, "/other", "/w"); action != tc.want {
+	}{{[]string{first}, "allow"}, {[]string{"a.go", second}, "allow"}, {[]string{"a.go", "c.go"}, ""}, {nil, ""}} {
+		if action, _, _ := settings.MatchAll("acp", "Write", tc.targets, other, workspace); action != tc.want {
 			t.Errorf("%v = %q, want %q", tc.targets, action, tc.want)
 		}
 	}
 	settings.Rules = append(settings.Rules, PermissionRule{Tool: "Write", Pattern: "c.go", Action: "deny", Scope: "all"})
-	if action, _, _ := settings.MatchAll("acp", "Write", []string{"a.go", "c.go"}, "/w"); action != "deny" {
+	if action, _, _ := settings.MatchAll("acp", "Write", []string{"a.go", "c.go"}, workspace); action != "deny" {
 		t.Errorf("a denied file was not enforced: %q", action)
 	}
 }
