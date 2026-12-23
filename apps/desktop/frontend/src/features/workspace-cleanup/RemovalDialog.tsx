@@ -78,7 +78,7 @@ export function RemovalDialog({
     " " +
     (rows.length === 1
       ? rows[0].workspace.displayName
-      : (rows.length || ids.length) + msg(" workspaces")) +
+      : msg("{{count}} workspaces", { count: rows.length || ids.length })) +
     "?";
   const hookFailed = archive && error.includes("Archive script failed");
   const untrusted = archive
@@ -180,9 +180,9 @@ export function RemovalDialog({
                 <div>{msg("Submodules: ")}{r.submodules.join(", ")}</div>
               )}
               {r.blockers?.map((b) => (
-                <div key={b}>{b}</div>
+                <div key={b}>{msg(b)}</div>
               ))}
-              {r.unknown && <div>{r.unknown}</div>}
+              {r.unknown && <div>{msg(r.unknown)}</div>}
               {archive && r.archiveScript && !r.archiveTrusted && (
                 <div>{msg("Archive script from ")}{r.archiveFile || "soviff.yaml"}{msg(" is not approved")}
                   <pre>{r.archiveScript}</pre>

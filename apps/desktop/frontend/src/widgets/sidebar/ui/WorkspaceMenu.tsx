@@ -363,7 +363,7 @@ export function WorkspaceMenu({
                 <ContextMenuSeparator />
               </>
             )}
-            <ContextMenuLabel>{single ? msg("Workspace") : ids.length + msg(" workspaces")}</ContextMenuLabel>
+            <ContextMenuLabel>{single ? msg("Workspace") : msg("{{count}} workspaces", { count: ids.length })}</ContextMenuLabel>
             {single && !chat && !workspace.isSleeping && action(msg("New chat"), async () => {
               const thread = await api<Thread>("chat/create", { workspaceId: workspace.id, title: "New chat", provider: settings.provider });
               await openSidebarTab(workspace.id, "agent-session", thread.id, thread.title);

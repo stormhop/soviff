@@ -27,10 +27,6 @@ const compactReview = typeof window !== "undefined" && window.matchMedia
   ? window.matchMedia("(max-width: 1023px)")
   : null;
 
-function readStatusBar() {
-  return readStorage("soviff-status-bar-hidden") === "true" ? "hidden" as const : "pinned" as const;
-}
-
 function commitPanelKey() {
   return compactReview?.matches ? "hk-rv-commit-compact" : "hk-rv-commit";
 }
@@ -49,8 +45,6 @@ type WorkspaceState = {
   sidebarOpen: boolean;
   projectsListed: boolean;
   sidebarWidth: number;
-  statusBar: "hidden" | "pinned";
-  setStatusBar: (mode: WorkspaceState["statusBar"]) => void;
   workspaceBoardOpen: boolean;
   dockOpen: boolean;
   dockWidth: number;
@@ -105,11 +99,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   sidebarOpen: readStorage("hk-sidebar") !== "false",
   projectsListed: true,
   sidebarWidth: Number(readStorage("hk-sidebar-w")) || 272,
-  statusBar: readStatusBar(),
-  setStatusBar: (statusBar) => {
-    writeStorage("soviff-status-bar-hidden", String(statusBar === "hidden"));
-    set({ statusBar });
-  },
   workspaceBoardOpen: false,
   dockOpen: readInitialDockOpen(),
   dockWidth: Number(readStorage("hk-dock-w")) || 286,

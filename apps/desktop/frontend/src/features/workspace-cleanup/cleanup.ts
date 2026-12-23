@@ -36,6 +36,7 @@ export type Row = {
   archiveTrusted?: boolean;
 };
 export type Plan = { rows: Row[]; token: string };
+export const deletable = (r: Row) => !r.blockers?.length && !r.unknown;
 export const safe = (r: Row) =>
   !r.workspace.isArchived &&
   !r.unknown &&

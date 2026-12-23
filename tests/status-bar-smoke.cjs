@@ -245,10 +245,10 @@ if(command==="acp --login"){
     await page.locator(".workspace-header .workspace-usage").waitFor({ state: "detached" });
     assert.equal(await statusBar.locator(".resource-details-toggle").count(), 0);
     await statusBar.waitFor();
-    await statusBar.getByRole("button", { name: "Hide status bar", exact: true }).click();
-    await statusBar.waitFor({ state: "hidden" });
-    await page.getByRole("button", { name: "Pane actions", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Show status bar", exact: true }).click();
+    await page.evaluate(() => localStorage.setItem("soviff-status-bar-hidden", "true"));
+    await page.reload();
+    await statusBar.waitFor();
+    assert.equal(await page.getByRole("button", { name: /status bar/i }).count(), 0);
     await statusBar.waitFor();
     const awake = statusBar.getByRole("button", { name: /^Keep computer awake:/ });
     const resourceManager = statusBar.getByRole("button", { name: "Resource Manager", exact: true });

@@ -72,13 +72,3 @@ export function DetailsIcon() {
     </StatusIcon>
   );
 }
-
-export function DockStatusIcon({ pinned }: { pinned: boolean }) {
-  return (
-    <StatusIcon>
-      <rect x="1.25" y="2" width="13.5" height="12" rx="2.5" />
-      <path d="M1.5 10.5h13" />
-      <path d={pinned ? "m6 5.5 2 2 2-2" : "M5 12.25h6"} />
-    </StatusIcon>
-  );
-}

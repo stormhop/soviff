@@ -49,12 +49,7 @@ async function smoke() {
     ]) {
       await page.goto(preview.url + "/#screen=" + screen);
       await check(selector, false);
-      if (screen === "tasks") {
-        await page.locator(".resource-pin").click();
-        await page.locator(".shell-status").waitFor({ state: "hidden" });
-        await page.locator(".section-header .status-restore").click();
-        await page.locator(".shell-status").waitFor();
-      }
+      await page.locator(".shell-status").waitFor();
       await shot(screen);
       await toggle.click();
       await page.setViewportSize({ width: 940, height: 620 });
@@ -83,7 +78,7 @@ async function smoke() {
     await page.locator(".workspace-board").waitFor({ state: "hidden" });
     await page.locator(".workspace-tab-bar .workspace-path").waitFor();
     assert.deepEqual(errors, []);
-    console.log("Section title bars, collapsed macOS controls, status restore and board over chat passed");
+    console.log("Section title bars, collapsed macOS controls, permanent status bar and board over chat passed");
   } catch (error) {
     await shot("failure");
     throw error;

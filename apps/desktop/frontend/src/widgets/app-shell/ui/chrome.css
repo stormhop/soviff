@@ -126,19 +126,6 @@
 .cols .section-header :is(button, input, a, label, [role="combobox"], [role="group"]) {
   --wails-draggable: no-drag;
 }
-:is(.section-header, .shell-header) .status-restore {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-md);
-  color: var(--workspace-sub);
-}
-:is(.section-header, .shell-header) .status-restore:hover {
-  background: var(--workspace-hover);
-  color: var(--workspace-ink);
-}
 .hk-window .col-dock.overlay {
   @apply absolute;
   top: 0;
@@ -245,16 +232,6 @@
 }
 
 .shell-resources { flex: none; }
-.resource-pin {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 23px;
-  height: 23px;
-  border-radius: var(--radius-icon);
-  color: var(--workspace-sub);
-}
-.resource-pin:hover { background: var(--workspace-hover); }
 
 .workspace-header, .workspace-path {
   flex: 1;

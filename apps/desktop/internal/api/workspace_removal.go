@@ -133,7 +133,9 @@ func (h *Harness) removalPlan(ctx context.Context, req Request, all bool) (remov
 	}
 	if all {
 		for _, w := range ws {
-			add(w)
+			if w.Kind == "worktree" && !w.IsMain {
+				add(w)
+			}
 		}
 	} else {
 		if len(req.IDs) == 0 {
