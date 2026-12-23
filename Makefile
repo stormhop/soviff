@@ -1,4 +1,4 @@
-.PHONY: help dev types frontend package-dev build build-frontend test test-race test-perf run preview clean smoke smoke-vite-dev \
+.PHONY: help dev types frontend package-dev build build-frontend test test-race test-perf run preview clean windows-icon smoke smoke-vite-dev \
         install web-install web-dev web-build web-preview web-check web-scenes web-assets web-screenshots web-check-docs web-clean
 
 DESKTOP_DIR := apps/desktop
@@ -17,6 +17,7 @@ help:
 	@printf '  %-24s %s\n' 'make test' 'Run Go race tests, style checks, Vitest, tsc and Vite build'
 	@printf '  %-24s %s\n' 'make test-perf' 'Run startup, navigation, checkout, stream and memory checks'
 	@printf '  %-24s %s\n' 'make test-race' 'Run Go tests with the race detector'
+	@printf '  %-24s %s\n' 'make windows-icon' 'Regenerate icon.ico and Windows resources from icon.png'
 	@printf '  %-24s %s\n' 'make clean' 'Remove desktop build artifacts'
 	@printf '%s\n' ''
 	@printf '%s\n' 'Web (soviff.dev landing & docs) targets:'
@@ -93,6 +94,9 @@ smoke:
 
 smoke-vite-dev:
 	node tests/vite-dev-smoke.cjs
+
+windows-icon:
+	node scripts/gen-windows-icon.mjs
 
 web-install:
 	npm install --no-audit --no-fund

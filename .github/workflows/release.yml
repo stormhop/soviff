@@ -117,6 +117,8 @@ jobs:
           $ldflags = "-s -w -H=windowsgui -X $($env:GO_MODULE).appVersion=$($env:VERSION) -X $($env:GO_MODULE).githubRepo=$($env:UPDATE_REPOSITORY) -X $($env:GO_MODULE).updatePublicKey=$($env:UPDATE_PUBLIC_KEY)"
           go build -tags production -trimpath -ldflags $ldflags -o build\bin\soviff-desktop.exe .
           if ($LASTEXITCODE -ne 0) { throw "go build soviff-desktop.exe failed" }
+          go run ./packaging/windows/resources check build\bin\soviff-desktop.exe
+          if ($LASTEXITCODE -ne 0) { throw "soviff-desktop.exe has no application icon" }
           go build -tags production -trimpath -ldflags "-s -w -X main.cliVersion=$env:VERSION" -o build\bin\soviff.exe .\cmd\soviff
           if ($LASTEXITCODE -ne 0) { throw "go build soviff.exe failed" }
 
