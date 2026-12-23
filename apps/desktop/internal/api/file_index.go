@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 )
 
 func workspaceFiles(ctx context.Context, root *os.Root, folder, ignored bool, scope string) ([]string, error) {
@@ -72,9 +74,11 @@ func workspaceFiles(ctx context.Context, root *os.Root, folder, ignored bool, sc
 	if err != nil {
 		return nil, err
 	}
-	if err = cmd.Start(); err != nil {
+	release, err := provider.StartCancellable(cmd)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	reader := bufio.NewReader(out)
 	for len(paths) < limit {
 		path, e := reader.ReadString(0)

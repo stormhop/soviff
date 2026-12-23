@@ -450,7 +450,7 @@ func (a *API) handleGit(ctx context.Context, operation string, req Request) (any
 		return nil, err
 	}
 	selected, err = filepath.Abs(selected)
-	if err != nil || selected != repo {
+	if err != nil || !sameDirectory(selected, repo) {
 		return nil, errors.New("The selected checkout has moved. Reopen its Git repository")
 	}
 	req.Repo = repo

@@ -20,7 +20,7 @@ func privateCredential(path string, _ os.FileInfo) bool {
 		return false
 	}
 	owner, _, err := d.Owner()
-	if err != nil || owner == nil || !owner.Equals(user.User.Sid) {
+	if err != nil || owner == nil || !trustedCredentialSID(owner, user.User.Sid) {
 		return false
 	}
 	acl, _, err := d.DACL()
@@ -39,11 +39,15 @@ func privateCredential(path string, _ os.FileInfo) bool {
 			return false
 		}
 		sid := (*windows.SID)(unsafe.Pointer(&ace.SidStart))
-		if !sid.Equals(owner) && !sid.IsWellKnown(windows.WinLocalSystemSid) && !sid.IsWellKnown(windows.WinBuiltinAdministratorsSid) {
+		if !trustedCredentialSID(sid, user.User.Sid) {
 			return false
 		}
 	}
 	return true
+}
+
+func trustedCredentialSID(sid, user *windows.SID) bool {
+	return sid.Equals(user) || sid.IsWellKnown(windows.WinLocalSystemSid) || sid.IsWellKnown(windows.WinBuiltinAdministratorsSid)
 }
 
 func makeLoginBrowser(dir string) (string, error) {

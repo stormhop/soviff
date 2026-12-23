@@ -15,7 +15,7 @@ WITH chats(id,title,provider,model,status,meta) AS (VALUES
  ('cyc-agents','Audit the parser with subagents','claude','opus','waiting_approval','{}'),
  ('cyc-quota','Summarize the release notes','codex','gpt-5.5','failed','{"usageLimitResetAt":"__PAST__","usageLimitWindow":"session"}'))
 INSERT INTO threads(id,workspace_id,repo,worktree,branch,title,provider,model,status,settings_json,meta_json,created_at,updated_at)
-SELECT id,'harbor-main',root||'/Harbor',root||'/Harbor','main',title,provider,model,status,json_object('effort','high','mode','full-access'),
+SELECT id,'harbor-main',root||separator||'Harbor',root||separator||'Harbor','main',title,provider,model,status,json_object('effort','high','mode','full-access'),
  replace(replace(meta,'__RESET__',strftime('%Y-%m-%dT%H:%M:%SZ','now','+95 minutes')),'__PAST__',strftime('%Y-%m-%dT%H:%M:%SZ','now','-5 minutes')),stamp,stamp FROM chats CROSS JOIN fixture;
 
 WITH rows(id,thread,n,status,start,finish) AS (VALUES

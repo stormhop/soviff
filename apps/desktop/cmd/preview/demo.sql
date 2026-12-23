@@ -1,6 +1,6 @@
 WITH projects(id,name,color,n) AS (VALUES ('atlas','Atlas','#4285ef',0),('beacon','Beacon','#ef8742',1),('harbor','Harbor','#35ab80',2))
 INSERT INTO projects(id,data)
-SELECT id,json_object('id',id,'path',root||'/'||name,'kind','git','displayName',name,'badgeColor',color,'sortOrder',n,'addedAt',stamp) FROM projects CROSS JOIN fixture;
+SELECT id,json_object('id',id,'path',root||separator||name,'kind','git','displayName',name,'badgeColor',color,'sortOrder',n,'addedAt',stamp) FROM projects CROSS JOIN fixture;
 
 WITH rows(id,project,name,branch,folder,parent,pinned,sleeping) AS (VALUES
  ('atlas-main','atlas','Atlas','main','Atlas','',0,0),
@@ -10,7 +10,7 @@ WITH rows(id,project,name,branch,folder,parent,pinned,sleeping) AS (VALUES
  ('beacon-main','beacon','Beacon','main','Beacon','',0,0),
  ('harbor-main','harbor','Harbor','main','Harbor','',0,0))
 INSERT INTO workspaces(id,data)
-SELECT id,json_object('id',id,'projectId',project,'displayName',name,'branch',branch,'path',root||'/'||folder,
+SELECT id,json_object('id',id,'projectId',project,'displayName',name,'branch',branch,'path',root||separator||folder,
  'kind',iif(branch='main','primary','worktree'),'isMain',json(iif(branch='main','true','false')),
  'parentId',parent,'isPinned',json(iif(pinned,'true','false')),'isSleeping',json(iif(sleeping,'true','false')),
  'isArchived',json('false'),'baseRef','main','setupState','ready','lastActivityAt',stamp,'createdAt',stamp,
@@ -21,7 +21,7 @@ WITH chats(id,ws,title,provider,model,status) AS (VALUES
  ('search','pagination','Paginate search results','codex','gpt-5.5','running'),
  ('checks','retry-checks','Review retry policy','claude','opus','waiting_approval'))
 INSERT INTO threads(id,workspace_id,repo,worktree,branch,title,provider,model,status,settings_json,created_at,updated_at)
-SELECT id,ws,root||'/Atlas',root||'/'||ws,ws,title,provider,model,status,json_object('effort','high','mode',CASE WHEN id='checks' THEN 'ask' ELSE 'full-access' END),stamp,stamp FROM chats CROSS JOIN fixture;
+SELECT id,ws,root||separator||'Atlas',root||separator||ws,ws,title,provider,model,status,json_object('effort','high','mode',CASE WHEN id='checks' THEN 'ask' ELSE 'full-access' END),stamp,stamp FROM chats CROSS JOIN fixture;
 
 UPDATE threads SET usage_json='{"contextTokens":68000,"contextWindow":100000}' WHERE id='search';
 
@@ -37,7 +37,7 @@ INSERT INTO approvals(id,thread_id,turn_id,item_id,kind,summary,options_json,cre
 INSERT INTO queue(id,thread_id,prompt,created_at) SELECT 'follow-up','search','Also check the last page.',stamp FROM fixture;
 INSERT INTO activity(id,workspace_id,thread_id,kind,title,body,created_at,tab_id) SELECT 'approval:choice','retry-checks','checks','question','Review retry policy','Retry failed checks automatically?',stamp,'chat:checks' FROM fixture;
 
-INSERT INTO settings(key,value,updated_at) SELECT 'app','{"provider":"codex","agentDashboard":true,"themeMode":"system","hiddenStatusSegments":[],"terminalShell":"/bin/sh","terminalShellArgs":"-l","terminalCursorBlink":false,"onboarding":{"done":true,"step":4,"completed":[0,1,2,3,4]}}',stamp FROM fixture WHERE true ON CONFLICT(key) DO UPDATE SET value=excluded.value;
+INSERT INTO settings(key,value,updated_at) SELECT 'app',json_set('{"provider":"codex","agentDashboard":true,"themeMode":"system","hiddenStatusSegments":[],"terminalCursorBlink":false,"onboarding":{"done":true,"step":4,"completed":[0,1,2,3,4]}}','$.terminalShell',shell,'$.terminalShellArgs',iif(shell='','','-l')),stamp FROM fixture WHERE true ON CONFLICT(key) DO UPDATE SET value=excluded.value;
 
 WITH tabs(id,type,entity,label,n) AS (VALUES ('chat:search','agent-session','search','Paginate search results',0),('terminal','terminal','atlas-shell','Terminal',1),('file','editor','index.ts','index.ts',2))
 INSERT INTO workspace_layouts(workspace_id,layout_json,updated_at)

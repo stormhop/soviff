@@ -199,7 +199,7 @@ func validateTaskWorktreeContext(ctx context.Context, repo, path, branch, base s
 	}
 	root, err := gitWithContext(ctx, 2*time.Minute, resolved, "rev-parse", "--show-toplevel")
 	root = strings.TrimSpace(root)
-	if err != nil || root != resolved {
+	if err != nil || !sameDirectory(root, resolved) {
 		return errors.New("Task worktree path no longer points to its repository root")
 	}
 	originalCommon, err := gitWithContext(ctx, 2*time.Minute, repo, "rev-parse", "--git-common-dir")

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+	"time"
 )
 
 const openReadOnlyNoFollow = os.O_RDONLY | syscall.O_NOFOLLOW | syscall.O_NONBLOCK
@@ -31,3 +32,5 @@ func interruptProcessGroup(proc *os.Process) error {
 func terminateProcess(pid int) error {
 	return syscall.Kill(pid, syscall.SIGTERM)
 }
+
+func releaseInterruptedIndex(string, time.Time) {}

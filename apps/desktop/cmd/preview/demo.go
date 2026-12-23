@@ -152,10 +152,14 @@ func seedDemo(dir string, agentCycle bool) error {
 	if _, err = tx.Exec("PRAGMA busy_timeout=5000"); err != nil {
 		return err
 	}
-	if _, err = tx.Exec("CREATE TEMP TABLE fixture(root TEXT,stamp TEXT)"); err != nil {
+	if _, err = tx.Exec("CREATE TEMP TABLE fixture(root TEXT,stamp TEXT,separator TEXT,shell TEXT)"); err != nil {
 		return err
 	}
-	if _, err = tx.Exec("INSERT INTO fixture VALUES(?,?)", dir, fixtureTime); err != nil {
+	shell := "/bin/sh"
+	if runtime.GOOS == "windows" {
+		shell = ""
+	}
+	if _, err = tx.Exec("INSERT INTO fixture VALUES(?,?,?,?)", dir, fixtureTime, string(filepath.Separator), shell); err != nil {
 		return err
 	}
 	if _, err = tx.Exec(demoSQL); err != nil {

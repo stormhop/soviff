@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 )
 
 var errDiffTooLarge = errors.New("Diff exceeds 4 MB. Select a smaller comparison.")
@@ -236,13 +238,26 @@ func gitCommand(parent context.Context, timeout time.Duration, repo string, stdi
 
 const gitListLimit = 64 << 20
 
-func listsGitPaths(args []string) bool {
+func gitSubcommand(args []string) []string {
 	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
 		if args[0] == "-c" && len(args) > 1 {
 			args = args[1:]
 		}
 		args = args[1:]
 	}
+	return args
+}
+
+func locksGitIndex(args []string) bool {
+	args = gitSubcommand(args)
+	return len(args) > 0 && slices.Contains([]string{
+		"add", "am", "apply", "checkout", "cherry-pick", "clean", "commit", "merge", "mv", "pull", "read-tree",
+		"rebase", "reset", "restore", "revert", "rm", "stash", "submodule", "switch", "update-index",
+	}, args[0])
+}
+
+func listsGitPaths(args []string) bool {
+	args = gitSubcommand(args)
 	if len(args) == 0 {
 		return false
 	}
@@ -291,9 +306,17 @@ func gitCommandLimit(parent context.Context, timeout time.Duration, repo string,
 	var stderr bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &stderr
-	err := cmd.Run()
+	started := time.Now()
+	release, err := provider.StartCancellable(cmd)
+	if err == nil {
+		err = cmd.Wait()
+		release()
+	}
 	if ctx.Err() != nil {
 		_ = killProcessGroup(cmd.Process)
+		if err != nil && locksGitIndex(args) {
+			releaseInterruptedIndex(repo, started)
+		}
 	}
 	if err != nil {
 		if out.err != nil {

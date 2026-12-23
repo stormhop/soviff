@@ -503,9 +503,10 @@ type providerRPCMessage struct {
 }
 
 type providerCLIProcess struct {
-	cmd   *exec.Cmd
-	stdin io.WriteCloser
-	lines *bufio.Scanner
+	cmd     *exec.Cmd
+	stdin   io.WriteCloser
+	lines   *bufio.Scanner
+	release func()
 }
 
 func startModelCLI(ctx context.Context, path string, env []string, args ...string) (*providerCLIProcess, error) {
@@ -523,20 +524,22 @@ func startModelCLI(ctx context.Context, path string, env []string, args ...strin
 		stdin.Close()
 		return nil, err
 	}
-	if err := cmd.Start(); err != nil {
+	release, err := provider.StartCancellable(cmd)
+	if err != nil {
 		stdin.Close()
 		stdout.Close()
 		return nil, err
 	}
 	lines := bufio.NewScanner(stdout)
 	lines.Buffer(make([]byte, 64*1024), providerModelsLimit)
-	return &providerCLIProcess{cmd: cmd, stdin: stdin, lines: lines}, nil
+	return &providerCLIProcess{cmd: cmd, stdin: stdin, lines: lines, release: release}, nil
 }
 
 func (p *providerCLIProcess) stop() {
 	_ = p.stdin.Close()
 	_ = p.cmd.Cancel()
 	_ = p.cmd.Wait()
+	p.release()
 }
 
 func (h *Harness) discoverCodexModels(parent context.Context, p Provider, cwd string) (ProviderCheck, error) {

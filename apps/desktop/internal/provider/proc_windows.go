@@ -78,6 +78,48 @@ func startAgentProcess(cmd *exec.Cmd) error {
 	return nil
 }
 
+func StartCancellable(cmd *exec.Cmd) (func(), error) {
+	job, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	release := func() { windows.CloseHandle(job) }
+	if cmd.SysProcAttr == nil {
+		setProcessGroup(cmd)
+	}
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED
+	if cmd.Cancel != nil {
+		cmd.Cancel = func() error {
+			err := windows.TerminateJobObject(job, 1)
+			if killErr := cmd.Process.Kill(); killErr == nil {
+				err = nil
+			}
+			return err
+		}
+	}
+	if err = cmd.Start(); err != nil {
+		release()
+		return nil, err
+	}
+	var assignErr error
+	err = cmd.Process.WithHandle(func(h uintptr) {
+		assignErr = windows.AssignProcessToJobObject(job, windows.Handle(h))
+	})
+	if err == nil {
+		err = assignErr
+	}
+	if err == nil {
+		err = resumeAgentThread(uint32(cmd.Process.Pid))
+	}
+	if err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		release()
+		return nil, err
+	}
+	return release, nil
+}
+
 func resumeAgentThread(pid uint32) error {
 	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPTHREAD, 0)
 	if err != nil {

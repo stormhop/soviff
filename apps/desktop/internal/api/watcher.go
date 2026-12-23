@@ -51,6 +51,8 @@ type repoState struct {
 	head        string
 	status      string
 	index       string
+	files       map[string]string
+	truncated   bool
 }
 
 type platformWatch interface {
@@ -155,6 +157,7 @@ type repoWatcher struct {
 	pending     map[string]bool
 	refsChanged bool
 	fullCheck   bool
+	scanFiles   bool
 	paths       []string
 	previous    uint64
 	rawCh       chan struct{}
@@ -227,6 +230,7 @@ func newRepoWatcher(root string, onStop func()) (*repoWatcher, error) {
 			}
 			if len(eventPaths) == 0 {
 				w.fullCheck = true
+				w.scanFiles = true
 			}
 			for _, p := range eventPaths {
 				if isSubpath(w.watchGitDir, p) || w.watchCommon != "" && isSubpath(w.watchCommon, p) {
@@ -533,9 +537,11 @@ func (w *repoWatcher) checkAndNotify() {
 	pending := w.pending
 	refsChanged := w.refsChanged
 	fullCheck := w.fullCheck
+	scanFiles := w.scanFiles
 	w.pending = nil
 	w.refsChanged = false
 	w.fullCheck = false
+	w.scanFiles = false
 	w.mu.Unlock()
 	names := make([]string, 0, len(pending))
 	for name := range pending {
@@ -561,6 +567,9 @@ func (w *repoWatcher) checkAndNotify() {
 	w.paths = nil
 	for p := range pending {
 		w.paths = append(w.paths, p)
+	}
+	if scanFiles {
+		w.paths = append(w.paths, changedStateFiles(w.state, state)...)
 	}
 	w.previous = w.version
 	w.state = state
@@ -635,6 +644,24 @@ func (w *repoWatcher) wait(ctx context.Context, since uint64) (WatchResult, erro
 	}
 }
 
+func changedStateFiles(previous, next repoState) []string {
+	if previous.truncated || next.truncated {
+		return []string{"."}
+	}
+	var paths []string
+	for path, stamp := range next.files {
+		if previous.files[path] != stamp {
+			paths = append(paths, path)
+		}
+	}
+	for path := range previous.files {
+		if _, listed := next.files[path]; !listed {
+			paths = append(paths, path)
+		}
+	}
+	return paths
+}
+
 func readRepoState(root, gitDir, commonDir string) repoState {
 	var state repoState
 	h := sha256.New()
@@ -676,8 +703,8 @@ func readRepoState(root, gitDir, commonDir string) repoState {
 	h.Write([]byte{'\n'})
 
 	entries := strings.Split(status, "\x00")
-	statCount := 0
-	for i := 0; i < len(entries) && statCount < 500; i++ {
+	state.files = map[string]string{}
+	for i := 0; i < len(entries); i++ {
 		entry := entries[i]
 		if len(entry) < 4 || strings.HasPrefix(entry, "## ") {
 			continue
@@ -690,12 +717,16 @@ func readRepoState(root, gitDir, commonDir string) repoState {
 		if relPath == "" {
 			continue
 		}
-		statCount++
-		if info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(relPath))); err == nil {
-			fmt.Fprintf(h, "f:%s:%d:%d:%d\n", relPath, info.Size(), info.ModTime().UnixNano(), info.Mode())
-		} else {
-			fmt.Fprintf(h, "f:%s:missing\n", relPath)
+		if len(state.files) == 500 {
+			state.truncated = true
+			break
 		}
+		stamp := "missing"
+		if info, err := os.Lstat(filepath.Join(root, filepath.FromSlash(relPath))); err == nil {
+			stamp = fmt.Sprintf("%d:%d:%d", info.Size(), info.ModTime().UnixNano(), info.Mode())
+		}
+		state.files[relPath] = stamp
+		fmt.Fprintf(h, "f:%s:%s\n", relPath, stamp)
 	}
 	state.fingerprint = hex.EncodeToString(h.Sum(nil))
 	return state

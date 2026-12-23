@@ -20,3 +20,5 @@ func killProcessGroup(proc *os.Process) error {
 }
 
 func startAgentProcess(cmd *exec.Cmd) error { return cmd.Start() }
+
+func StartCancellable(cmd *exec.Cmd) (func(), error) { return func() {}, cmd.Start() }

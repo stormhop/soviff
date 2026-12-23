@@ -88,7 +88,7 @@ func Scan(sources []Source) Catalog {
 		}
 		source.Count = len(entries)
 		for _, entry := range entries {
-			real, err := filepath.EvalSymlinks(entry.dir)
+			real, err := resolveDir(entry.dir)
 			if err != nil {
 				continue
 			}
@@ -139,6 +139,20 @@ func merge(skill *Skill, source Source, entry found) {
 		skill.Path = filepath.Join(entry.dir, fileName)
 	}
 	skill.Managed = skill.Managed || entry.managed
+}
+
+func resolveDir(path string) (string, error) {
+	for range 32 {
+		target, err := os.Readlink(path)
+		if err != nil {
+			break
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(path), target)
+		}
+		path = target
+	}
+	return filepath.EvalSymlinks(path)
 }
 
 func linked(path string) bool {
