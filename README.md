@@ -2,7 +2,8 @@
 
 <img src=".github/assets/banner.png" alt="Soviff. One window for your coding agents." width="100%">
 
-[![Platform](https://img.shields.io/badge/macOS-15%2B-1f3a33)](#requirements)
+[![macOS](https://img.shields.io/badge/macOS-15%2B-1f3a33)](#requirements)
+[![Windows](https://img.shields.io/badge/Windows-11%20preview-1f3a33)](#requirements)
 [![License](https://img.shields.io/badge/license-Apache--2.0-1f3a33)](LICENSE)
 [![Status](https://img.shields.io/badge/status-pre--release-ffb400)](CHANGELOG.md)
 
@@ -10,8 +11,9 @@
 
 </div>
 
-Soviff is a desktop workspace for the coding agents installed on your computer. Give Codex, Claude Code and Antigravity
-their own Git worktrees, follow their work, then review the diff, fix it in place and open the pull request.
+Soviff is a desktop workspace for macOS and Windows that runs the coding agents installed on your computer.
+Give Codex, Claude Code and Antigravity their own Git worktrees, follow their work, then review the diff, fix it in
+place and open the pull request.
 There is no Soviff account or cloud. Agents use your own CLI sign-ins.
 
 <img src=".github/assets/chat.png" alt="A chat with an agent next to the project files and Git changes" width="100%">
@@ -21,24 +23,30 @@ There is no Soviff account or cloud. Agents use your own CLI sign-ins.
 - **Run agents in parallel.** Each workspace is a checkout or a Git worktree with its own chats, terminals and tabs.
 - **Answer the agent that needs you.** The Chats panel lists open questions, approvals, running work and failures.
 - **Review before you commit.** Edit the diff directly, leave line notes for the agent, then stage, commit and push.
+- **Undo a turn.** Restore the files an agent changed and get your message back to edit and resend.
 - **Work as a team.** A coordinator splits a task between agents and collects their reports and reviews.
 - **Watch your limits.** The status bar shows provider quotas, reset times and a forecast.
-- **Keep your data local.** Chats and settings live in SQLite. Integration tokens live in the macOS Keychain.
+- **Keep your data local.** Chats and settings live in SQLite. Integration tokens live in the macOS
+  Keychain or are encrypted for your Windows account.
 
 | Review and edit | Chats |
 |---|---|
-| <img src=".github/assets/review.png" alt="An editable diff with a changed line"> | <img src=".github/assets/agents.png" alt="Agents that ask a question or are working"> |
+| <img src=".github/assets/review.png" alt="An editable diff with a changed line"> | <img src=".github/assets/agents.png" alt="The Chats panel with chats that need you, are in progress or finished recently"> |
 
 ## Requirements
 
-- macOS 15 Sequoia or later. Windows 11 builds are [available for testing](docs/development.md#windows-preview).
+- **macOS** 15 Sequoia or later, on Apple silicon or Intel.
+- **Windows** 11 on x64 or ARM64. This is a preview: it builds from source, and testing on real devices is not finished.
+  See [Windows preview](docs/development.md#windows-preview).
 - [Codex](https://github.com/openai/codex), [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or
   Antigravity (`agy`). Soviff can also install its own copy from **Settings → Providers**.
 - Optional: `gh` and `glab` for GitHub and GitLab, `rg` for file search.
 
 ## Build from source
 
-There is no public release yet. You need Go 1.26.11, Node.js 22.12 and Xcode Command Line Tools.
+There is no public release yet. Both systems need Go 1.26.11 or later and Node.js 22.12 or later.
+
+**macOS**, with Xcode Command Line Tools:
 
 ```bash
 git clone https://github.com/stormhop/soviff
@@ -47,18 +55,33 @@ make build
 make run
 ```
 
-The app is written to `apps/desktop/build/bin/Soviff.app`. For hot reload, tests and Windows builds, see the
-[development guide](docs/development.md).
+The app is written to `apps/desktop/build/bin/Soviff.app`.
+
+**Windows**, in PowerShell, with the WebView2 Runtime and Git for Windows:
+
+```powershell
+git clone https://github.com/stormhop/soviff
+cd soviff
+./scripts/windows.ps1 -Action build
+```
+
+The programs are written to `apps/desktop/build/windows-amd64` or `apps/desktop/build/windows-arm64`. For hot reload,
+tests and installers, see the [development guide](docs/development.md).
 
 ## Features
+
+Shortcuts are shown for macOS. On Windows, use Ctrl instead of ⌘.
 
 <details>
 <summary><b>Agents and chat</b></summary>
 
 - One model picker for Codex, Claude Code and Antigravity with search, reasoning effort and speed modes.
-- Permission modes: Ask, Accept edits, Auto and Full access. Approvals, plans and agent questions appear above the
-  composer, and requests from background chats wait in the sidebar.
+- Permission modes: Ask for approval, Accept edits, Approve for me and Full access. Approvals, plans and
+  agent questions appear above the composer, and requests from background chats wait in the sidebar.
 - A message queue you can edit and reorder, history search, rewind, fork into a split pane and hand off to another agent.
+- Undo turn for Codex and Claude Code. Agent rules block chosen commands and file changes in every permission mode.
+- A Skills page to find, edit, create and install skills for all three agents.
+- Notes on images and videos: pin a spot or box an area and send it to the agent.
 - Subagents and background commands of Claude and Codex open from the timeline with live output and can be stopped.
 - `@` files, skills, attachments up to 50 MB, dictation and a context ring with the share of the window in use.
 
@@ -69,6 +92,9 @@ The app is written to `apps/desktop/build/bin/Soviff.app`. For hot reload, tests
 
 - New workspace (⌘N) in Smart, Branch or Name mode, with a base branch, parent, agent and first message.
 - Setup and archive scripts from `soviff.yaml`, `.worktreeinclude` and shared directories.
+- Spaces that split projects into areas such as work and study, each with its own agent, permissions and accounts.
+- Worktrees created outside Soviff can be shown and opened. Any worktree can be hidden without deleting its folder.
+- Merge and finish: merge a worktree branch, then archive or delete the workspace.
 - Sleep, archive, restore and delete with a check for local changes, plus daily automatic cleanup.
 - A workspace board with status columns, pins and drag and drop.
 
@@ -78,11 +104,11 @@ The app is written to `apps/desktop/build/bin/Soviff.app`. For hot reload, tests
 <summary><b>Git</b></summary>
 
 - Source Control with staged and unstaged changes, hunks, stage, discard, commit (⌘⏎), push, pull, fetch and rebase
-  with conflict recovery.
+  with conflict recovery. Discarded changes can be undone.
 - Diffs in Monaco with in-place editing and line notes, a list or tree of changes and a "View all" diff of a group.
 - Git Graph with filters, hash search and commit actions: diff, branch, checkout, cherry-pick and revert.
 - Pull requests and merge requests from GitHub and GitLab with discussions, checks and per-file diffs, and Jira boards
-  linked to workspaces.
+  linked to workspaces. Agents can read Jira issues with `soviff jira`.
 
 </details>
 
@@ -91,6 +117,7 @@ The app is written to `apps/desktop/build/bin/Soviff.app`. For hot reload, tests
 
 - Monaco editor with autosave and disk-conflict handling. Markdown, CSV, PDF, Mermaid and images have their own views.
 - Terminals run in a separate daemon and survive closing the window.
+- Eleven themes, with a light and a dark one that switch with the system.
 - Palettes for commands (⌘K), anything (⌘J) and files (⌘P), tabs with up to six split panes.
 
 </details>
