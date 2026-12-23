@@ -32,6 +32,8 @@ jobs:
             && '[{"os":"macos-latest","artifact":"macos"},{"os":"windows-latest","artifact":"windows","arch":"amd64"},{"os":"windows-11-arm","artifact":"windows-arm64","arch":"arm64"}]'
             || '[{"os":"macos-latest","artifact":"macos"}]') }}
     runs-on: ${{ matrix.os }}
+    env:
+      MSIX: ${{ secrets.MSIX_CERTIFICATE_BASE64 != '' }}
 
     steps:
       - name: Checkout
@@ -127,18 +129,14 @@ jobs:
         working-directory: apps/desktop
 
       - name: Build Windows MSIX
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && env.MSIX == 'true'
         shell: pwsh
         env:
           MSIX_CERTIFICATE_BASE64: ${{ secrets.MSIX_CERTIFICATE_BASE64 }}
           MSIX_CERTIFICATE_PASSWORD: ${{ secrets.MSIX_CERTIFICATE_PASSWORD }}
         run: |
-          if ([string]::IsNullOrWhiteSpace($env:MSIX_CERTIFICATE_BASE64)) { throw "Windows releases require an MSIX signing certificate" }
-          $certificatePath = ""
-          if (-not [string]::IsNullOrWhiteSpace($env:MSIX_CERTIFICATE_BASE64)) {
-            $certificatePath = Join-Path $env:RUNNER_TEMP "soviff-msix.pfx"
-            [System.IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:MSIX_CERTIFICATE_BASE64))
-          }
+          $certificatePath = Join-Path $env:RUNNER_TEMP "soviff-msix.pfx"
+          [System.IO.File]::WriteAllBytes($certificatePath, [Convert]::FromBase64String($env:MSIX_CERTIFICATE_BASE64))
 
           ./packaging/windows/package-msix.ps1 `
             -Version "$env:VERSION" `
@@ -164,9 +162,11 @@ jobs:
           if (-not $installer) { throw "NSIS installer not found in build\bin" }
           Copy-Item $installer.FullName "release\soviff-$env:VERSION-windows-${{ matrix.arch }}-installer.exe"
 
-          $msix = Get-ChildItem apps\desktop\build\bin\*.msix -ErrorAction SilentlyContinue | Select-Object -First 1
-          if (-not $msix) { throw "MSIX package not found in build\bin" }
-          Copy-Item $msix.FullName "release\soviff-$env:VERSION-windows-${{ matrix.arch }}.msix"
+          if ($env:MSIX -eq "true") {
+            $msix = Get-ChildItem apps\desktop\build\bin\*.msix -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $msix) { throw "MSIX package not found in build\bin" }
+            Copy-Item $msix.FullName "release\soviff-$env:VERSION-windows-${{ matrix.arch }}.msix"
+          }
 
           $raw = "apps\desktop\build\bin\soviff-desktop.exe"
           if (-not (Test-Path -LiteralPath $raw)) { throw "Raw Windows binary not found in build\bin" }
