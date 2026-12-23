@@ -15,9 +15,13 @@ require (
 	github.com/Masterminds/semver/v3 v3.5.0
 	github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51
 	github.com/minio/selfupdate v0.6.0
+	github.com/tc-hib/winres v0.3.1
 )
 
-require golang.org/x/crypto v0.57.0 // indirect
+require (
+	github.com/nfnt/resize v0.0.0-20180221191011-83c6a9932646 // indirect
+	golang.org/x/crypto v0.57.0 // indirect
+)
 
 require (
 	git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3 // indirect
