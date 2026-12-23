@@ -24,6 +24,17 @@ func TestCommandRulesMatchWindowsProgramNames(t *testing.T) {
 		{"git push", `bash -c "'C:\Program Files\Git\cmd\git.exe' push origin a/b"`, true},
 		{"git push", `bash -c "\"C:\Program Files\Git\cmd\git.exe\" push"`, true},
 		{"git push", `bash -c "cd /x && git push origin a/b"`, true},
+		{"git push", "cmd /c git push", true},
+		{"git push", "cmd.exe /d /s /c \"git push\"", true},
+		{"git push", "cmd //c git push", true},
+		{"git push", `cmd /c ""C:\Program Files\Git\cmd\git.exe" push"`, true},
+		{"git push", "powershell -Command git push", true},
+		{"git push", `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& 'C:\Program Files\Git\cmd\git.exe' push"`, true},
+		{"git push", `pwsh -c "git push"`, true},
+		{"git push", `git -C "C:\my repo" push`, true},
+		{"git push", `git -C "C:\my repo\" push`, true},
+		{"git push", "cmd /c echo git push", false},
+		{"git push", `powershell -Command "git commit -m 'git push later'"`, false},
 		{"npm publish", "npm.cmd publish", true},
 		{"*.exe push", "git.exe push", true},
 		{"*.exe push", "git push", false},
@@ -34,7 +45,7 @@ func TestCommandRulesMatchWindowsProgramNames(t *testing.T) {
 		{"git push", `git commit -m "docs/git push"`, false},
 	} {
 		rules := []PermissionRule{{Tool: "Bash", Pattern: tc.pattern, Action: "deny", Scope: "all", Source: UserRule}}
-		if _, got := blockedBy(rules, "/w", tc.command, nil, true); got != tc.want {
+		if _, got := blockedBy(rules, "/w", tc.command, nil, "windows"); got != tc.want {
 			t.Errorf("%q against %q = %v, want %v", tc.pattern, tc.command, got, tc.want)
 		}
 	}
@@ -49,24 +60,73 @@ func TestFileRulesIgnoreCaseOnWindows(t *testing.T) {
 		{".Env", "apps/api/.env", true},
 		{"migrations/", "Migrations/001.sql", true},
 		{"infra/**", "INFRA/prod/main.tf", true},
+		{".env", ".env.", true},
+		{".env", ".env ", true},
+		{".env", ".env::$DATA", true},
+		{".env", "apps/.env:notes", true},
+		{"migrations/", "migrations./001.sql", true},
+		{"C:/keys/**", "c:/keys/id", true},
+		{"secret", "../other/secret.", true},
 		{".env", ".environment", false},
+		{".env", ".env.example", false},
 	} {
 		rules := []PermissionRule{{Tool: "Write", Pattern: tc.pattern, Action: "deny", Scope: "all", Source: UserRule}}
-		if _, got := blockedBy(rules, "/w", "", []string{tc.path}, true); got != tc.want {
+		if _, got := blockedBy(rules, "/w", "", []string{tc.path}, "windows"); got != tc.want {
 			t.Errorf("%q against %q = %v, want %v", tc.pattern, tc.path, got, tc.want)
 		}
 	}
 }
 
-func TestRulesKeepCaseOutsideWindows(t *testing.T) {
+func TestRulesFollowPlatformCase(t *testing.T) {
 	command := []PermissionRule{{Tool: "Bash", Pattern: "git push", Action: "deny", Scope: "all", Source: UserRule}}
-	for _, value := range []string{"GIT push", "git.exe push", `"/opt/my tools/git" push`} {
-		if _, got := blockedBy(command, "/w", value, nil, false); got {
-			t.Errorf("%q was blocked", value)
+	file := []PermissionRule{{Tool: "Write", Pattern: ".env", Action: "deny", Scope: "all", Source: UserRule}}
+	for goos, want := range map[string]bool{"darwin": true, "linux": false} {
+		for _, value := range []string{"GIT push", "/usr/bin/Git push", "BASH -c 'git push'"} {
+			if _, got := blockedBy(command, "/w", value, nil, goos); got != want {
+				t.Errorf("%s: %q blocked = %v, want %v", goos, value, got, want)
+			}
+		}
+		if _, got := blockedBy(file, "/w", "", []string{"apps/.ENV"}, goos); got != want {
+			t.Errorf("%s: file rule = %v, want %v", goos, got, want)
+		}
+		for _, value := range []string{"git.exe push", "git PUSH"} {
+			if _, got := blockedBy(command, "/w", value, nil, goos); got {
+				t.Errorf("%s: %q was blocked", goos, value)
+			}
+		}
+		for _, value := range []string{".env.", ".env:notes"} {
+			if _, got := blockedBy(file, "/w", "", []string{value}, goos); got {
+				t.Errorf("%s: %q was blocked", goos, value)
+			}
 		}
 	}
-	file := []PermissionRule{{Tool: "Write", Pattern: ".env", Action: "deny", Scope: "all", Source: UserRule}}
-	if _, got := blockedBy(file, "/w", "", []string{".ENV"}, false); got {
-		t.Error("file rule ignored case")
+}
+
+func TestCommandRulesReadQuotedArguments(t *testing.T) {
+	rules := []PermissionRule{{Tool: "Bash", Pattern: "git push", Action: "deny", Scope: "all", Source: UserRule}}
+	for command, want := range map[string]bool{
+		`"/opt/my tools/git" push`:                     true,
+		`/opt/my\ tools/git push`:                      true,
+		`git -C "/my repo" push`:                       true,
+		`git -C '/my repo' -c "user.name=A B" push`:    true,
+		`git -C /my\ repo push`:                        true,
+		`cd /x && git -C "/my (old) repo" push`:        true,
+		`bash -c "git -C '/my repo' push"`:             true,
+		`bash -c "git -C \"/my repo\" push"`:           true,
+		`sudo "/opt/my tools/git" push`:                true,
+		`GIT_SSH_COMMAND="ssh -i key" git push`:        true,
+		`echo "$(git push)"`:                           true,
+		`git -C "/my repo" pull`:                       false,
+		`git commit -m "git push later"`:               false,
+		`git -C "/my repo" commit -m "git push later"`: false,
+		`bash -c "git commit -m 'git push later'"`:     false,
+		`echo "/opt/my tools/git" push`:                false,
+		`git log --grep "push" -- "docs/git push.md"`:  false,
+	} {
+		for _, goos := range []string{"darwin", "linux", "windows"} {
+			if _, got := blockedBy(rules, "/w", command, nil, goos); got != want {
+				t.Errorf("%s: %q blocked = %v, want %v", goos, command, got, want)
+			}
+		}
 	}
 }

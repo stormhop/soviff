@@ -1,6 +1,7 @@
 package model
 
 import (
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -13,14 +14,10 @@ const UserRule = "user"
 var commandSeparator = regexp.MustCompile("&&|\\|\\||[;|&\\n()`]|\\$\\(")
 var environmentAssignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 var lineContinuation = regexp.MustCompile(`\\\r?\n`)
-var quotedText = regexp.MustCompile(`"[^"]*"|'[^']*'`)
-var quotedProgramPath = regexp.MustCompile(`^[^"';|&<>\n]*[\\/][^\\/\s"']+$`)
-var programPathSeparator = regexp.MustCompile("[\\s;|&()`$]")
-var escapedPathCharacter = regexp.MustCompile(`\\[ ()]`)
 var programExtension = regexp.MustCompile(`\.(?:exe|com|bat|cmd|ps1)$`)
 var shellQuotes = strings.NewReplacer(`"`, "", "'", "")
 var shellKeywords = []string{"if", "then", "else", "elif", "do", "while", "until", "!", "{"}
-var commandWrappers = []string{"sudo", "doas", "command", "builtin", "env", "exec", "eval", "nohup", "time", "timeout", "gtimeout", "nice", "caffeinate", "stdbuf", "setsid", "xargs", "sh", "bash", "zsh", "dash"}
+var commandWrappers = []string{"sudo", "doas", "command", "builtin", "env", "exec", "eval", "nohup", "time", "timeout", "gtimeout", "nice", "caffeinate", "stdbuf", "setsid", "xargs", "sh", "bash", "zsh", "dash", "cmd", "powershell", "pwsh", "iex", "invoke-expression"}
 
 func (r PermissionRule) appliesTo(provider string, projects []string) bool {
 	if r.Source != UserRule || r.Action != "deny" || r.Pattern == "" || (r.Provider != "" && r.Provider != provider) {
@@ -42,19 +39,19 @@ func (p PermissionSettings) UserRules(provider string, projects ...string) []Per
 }
 
 func BlockedBy(rules []PermissionRule, workspace, command string, paths []string) (PermissionRule, bool) {
-	return blockedBy(rules, workspace, command, paths, runtime.GOOS == "windows")
+	return blockedBy(rules, workspace, command, paths, runtime.GOOS)
 }
 
-func blockedBy(rules []PermissionRule, workspace, command string, paths []string, windows bool) (PermissionRule, bool) {
+func blockedBy(rules []PermissionRule, workspace, command string, paths []string, goos string) (PermissionRule, bool) {
 	for _, rule := range rules {
 		if rule.Tool == "Bash" {
-			if command != "" && commandMatches(rule.Pattern, command, windows) {
+			if command != "" && commandMatches(rule.Pattern, command, goos) {
 				return rule, true
 			}
 			continue
 		}
 		for _, path := range paths {
-			if pathMatches(rule.Pattern, workspace, path, windows) {
+			if pathMatches(rule.Pattern, workspace, path, goos) {
 				return rule, true
 			}
 		}
@@ -66,46 +63,90 @@ func HasFileRule(rules []PermissionRule) bool {
 	return slices.ContainsFunc(rules, func(rule PermissionRule) bool { return rule.Tool != "Bash" })
 }
 
-func commandMatches(pattern, command string, windows bool) bool {
+func ignoresCase(goos string) bool { return goos == "darwin" || goos == "windows" }
+
+func commandMatches(pattern, command, goos string) bool {
 	words := strings.Fields(pattern)
 	if len(words) == 0 {
 		return false
 	}
-	command = lineContinuation.ReplaceAllString(command, " ")
-	commands := []string{command}
-	if windows {
+	if ignoresCase(goos) {
 		words[0] = strings.ToLower(words[0])
-		if !strings.Contains(words[0], "*") {
-			words[0] = programExtension.ReplaceAllString(words[0], "")
-		}
-		unescaped := strings.ReplaceAll(escapedPathCharacter.ReplaceAllString(command, "_"), `\"`, "'")
-		commands = append(commands, maskProgramPaths(command), unescaped, maskProgramPaths(unescaped))
 	}
-	for _, command := range commands {
-		for _, part := range commandSeparator.Split(command, -1) {
-			if fieldsMatch(words, strings.Fields(part), windows) {
-				return true
+	if goos == "windows" && !strings.Contains(words[0], "*") {
+		words[0] = programExtension.ReplaceAllString(words[0], "")
+	}
+	return commandWordsMatch(words, command, goos)
+}
+
+func commandWordsMatch(words []string, command, goos string) bool {
+	command = lineContinuation.ReplaceAllString(command, " ")
+	var parts [][]string
+	for _, part := range commandSeparator.Split(command, -1) {
+		parts = append(parts, strings.Fields(part))
+	}
+	parts = append(parts, shellFields(command, true)...)
+	if goos == "windows" {
+		parts = append(parts, shellFields(command, false)...)
+		if strings.Contains(command, `""`) {
+			parts = append(parts, shellFields(strings.ReplaceAll(command, `""`, `"`), false)...)
+		}
+	}
+	return slices.ContainsFunc(parts, func(fields []string) bool { return fieldsMatch(words, fields, goos) })
+}
+
+func shellFields(command string, escapes bool) [][]string {
+	var parts [][]string
+	var fields []string
+	var field strings.Builder
+	var quote byte
+	started := false
+	endField := func() {
+		if started {
+			fields = append(fields, field.String())
+			field.Reset()
+			started = false
+		}
+	}
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+		switch {
+		case escapes && c == '\\' && quote != '\'' && i+1 < len(command) && strings.IndexByte(" \t()\"'\\;&|$`", command[i+1]) >= 0:
+			i++
+			field.WriteByte(command[i])
+			started = true
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			} else {
+				field.WriteByte(c)
 			}
+		case c == '"' || c == '\'':
+			quote = c
+			started = true
+		case c == ' ' || c == '\t' || c == '\r':
+			endField()
+		case strings.IndexByte(";|&\n()`", c) >= 0:
+			endField()
+			parts = append(parts, fields)
+			fields = nil
+		default:
+			field.WriteByte(c)
+			started = true
 		}
 	}
-	return false
+	endField()
+	return append(parts, fields)
 }
 
-func maskProgramPaths(command string) string {
-	return quotedText.ReplaceAllStringFunc(command, func(text string) string {
-		quote, inner := text[:1], text[1:len(text)-1]
-		if quotedProgramPath.MatchString(inner) {
-			return quote + programPathSeparator.ReplaceAllString(inner, "_") + quote
-		}
-		return quote + maskProgramPaths(inner) + quote
-	})
-}
-
-func programNames(field string, windows bool) []string {
-	if !windows {
-		return []string{filepath.Base(field)}
+func programNames(field, goos string) []string {
+	if ignoresCase(goos) {
+		field = strings.ToLower(field)
 	}
-	name := strings.TrimRight(strings.ToLower(field), `\/`)
+	if goos != "windows" {
+		return []string{path.Base(field)}
+	}
+	name := strings.TrimRight(field, `\/`)
 	name = name[strings.LastIndexAny(name, `\/:`)+1:]
 	short := programExtension.ReplaceAllString(name, "")
 	if short == name {
@@ -114,8 +155,9 @@ func programNames(field string, windows bool) []string {
 	return []string{short, name}
 }
 
-func fieldsMatch(words, fields []string, windows bool) bool {
-	for i, field := range fields {
+func fieldsMatch(words, raw []string, goos string) bool {
+	fields := make([]string, len(raw))
+	for i, field := range raw {
 		fields[i] = strings.TrimLeft(shellQuotes.Replace(field), `$\`)
 	}
 	starts := []int{0}
@@ -130,7 +172,7 @@ func fieldsMatch(words, fields []string, windows bool) bool {
 			continue
 		}
 		seen[start] = true
-		names := programNames(fields[start], windows)
+		names := programNames(fields[start], goos)
 		name := names[0]
 		arguments := fields[start+1:]
 		if name == "git" {
@@ -149,10 +191,32 @@ func fieldsMatch(words, fields []string, windows bool) bool {
 			}
 		}
 		if slices.Contains(commandWrappers, name) {
-			starts = append(starts, wrappedStarts(fields, start+1)...)
+			wrapped := []int{}
+			if name == "cmd" {
+				if next := start + 1 + cmdOptions(fields[start+1:]); next < len(fields) {
+					wrapped = append(wrapped, next)
+				}
+			} else {
+				wrapped = wrappedStarts(fields, start+1)
+			}
+			for _, i := range wrapped {
+				if strings.ContainsAny(raw[i], " \t\n") && commandWordsMatch(words, raw[i], goos) {
+					return true
+				}
+			}
+			starts = append(starts, wrapped...)
 		}
 	}
 	return false
+}
+
+func cmdOptions(fields []string) int {
+	for i, field := range fields {
+		if !strings.HasPrefix(field, "/") {
+			return i
+		}
+	}
+	return len(fields)
 }
 
 func wrappedStarts(fields []string, start int) []int {
@@ -192,7 +256,7 @@ func wordsMatch(pattern, fields []string) bool {
 	return true
 }
 
-func pathMatches(pattern, workspace, path string, windows bool) bool {
+func pathMatches(pattern, workspace, path, goos string) bool {
 	pattern = strings.TrimPrefix(filepath.ToSlash(pattern), "./")
 	if filepath.IsAbs(path) {
 		if relative, err := filepath.Rel(workspace, path); err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
@@ -204,7 +268,22 @@ func pathMatches(pattern, workspace, path string, windows bool) bool {
 	if !strings.Contains(pattern, "/") {
 		pattern = "**/" + pattern
 	}
-	return globRegexp(pattern, false, windows).MatchString(path)
+	matcher := globRegexp(pattern, false, ignoresCase(goos))
+	return matcher.MatchString(path) || goos == "windows" && matcher.MatchString(windowsFilePath(path))
+}
+
+func windowsFilePath(path string) string {
+	parts := strings.Split(path, "/")
+	for i, part := range parts {
+		if i == 0 && len(part) == 2 && part[1] == ':' {
+			continue
+		}
+		name, _, _ := strings.Cut(part, ":")
+		if name = strings.TrimRight(name, ". "); name != "" {
+			parts[i] = name
+		}
+	}
+	return strings.Join(parts, "/")
 }
 
 func globRegexp(pattern string, anything, fold bool) *regexp.Regexp {
