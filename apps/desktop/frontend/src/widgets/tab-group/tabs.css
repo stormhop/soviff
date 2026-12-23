@@ -137,20 +137,19 @@
   flex: none;
   width: 28px;
   height: 28px;
-  color: var(--muted-foreground);
+  color: var(--workspace-sub);
   border-radius: var(--radius-md);
 }
 .workspace-tab-bar > button:where(:not(.dock-toggle)):hover {
-  color: var(--foreground);
-  background: color-mix(in srgb, var(--accent) 50%, transparent);
+  color: var(--workspace-ink);
+  background: var(--workspace-hover);
 }
 .workspace-tab-bar > .tab-scroll-button {
   width: 20px;
   height: 24px;
   margin-inline: 2px;
 }
-.workspace-tab-bar > .tab-split,
-.workspace-tab-bar:not(:has(.tab-split)) > .tab-pane-actions {
+.workspace-tab-bar > .tab-pane-actions {
   margin-left: auto;
 }
 .workspace-tab-bar[data-narrow] {
@@ -228,14 +227,8 @@
   color: var(--muted-foreground);
 }
 .workspace-tab[data-active="true"] {
-  background: var(--workspace-card);
+  background: var(--workspace-active);
   color: var(--workspace-ink);
-  border-color: var(--workspace-outline);
-}
-.workspace-pane[data-editor-active] .workspace-tab[data-active="true"] {
-  background: var(--tab-active);
-  border-color: transparent;
-  border-radius: var(--radius-lg);
 }
 .workspace-tab[data-kind="diff"] {
   max-width: 220px;
@@ -311,7 +304,7 @@
   text-overflow: ellipsis;
 }
 .workspace-tab[data-active="true"] .session-agent-icon [data-agent-state] {
-  background: var(--workspace-card);
+  background: var(--workspace-active);
 }
 .workspace-tab:not(:hover, :focus-within) .session-agent-icon :is([data-agent-state="done"], [data-agent-state="idle"]) {
   opacity: 0;

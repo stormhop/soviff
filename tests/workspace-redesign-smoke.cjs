@@ -128,7 +128,8 @@ async function smoke() {
     await page.setViewportSize({ width: 1440, height: 900 });
     await sidebarTitle.click();
     await composer.fill("Left draft");
-    await page.getByRole("button", { name: "Split right", exact: true }).first().click();
+    await page.getByRole("button", { name: "Pane actions", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
     await landing.getByText("New chat", { exact: true }).click();
     const panes = page.locator("[data-tab-pane]");
     const splitPrompt = panes.nth(1).locator("[data-native-chat-prompt-editor]:focus");

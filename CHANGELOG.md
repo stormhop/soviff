@@ -35,6 +35,7 @@
 
 ### Changed
 
+- The window header uses one button size and one highlight for active tabs and side panels. Split right and Show status bar are now in the pane menu. The owl and app name are gone from the macOS header, and Windows keeps a small owl on the left.
 - Worktrees without open chats stay in the project list as their own row, so a worktree you show or create no longer disappears from the sidebar. A worktree without a branch is labelled as a worktree, and one named like its project also shows the parent folder. Hover over a worktree to see its full path and its branch or commit. Clicking a project without open chats starts the chat in its main folder.
 - Text sizes, font weights and corner radii follow one scale on every screen. Secondary text on selected rows, worktree labels and project initials are easier to read in every theme.
 - Dialogs share one style for field labels, inputs and the button row. The GitHub and GitLab token dialog now matches the Jira one and has a Cancel button.

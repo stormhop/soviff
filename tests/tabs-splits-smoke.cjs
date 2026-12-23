@@ -97,7 +97,7 @@ async function smoke() {
       await page.getByRole("menuitem", { name: "Review changes", exact: true }).click();
     }
     await resizePane(0);
-    await bar.getByRole("button", { name: "Split right", exact: true }).waitFor();
+    await bar.locator(".workspace-tab").nth(1).waitFor();
     assert.equal(await bar.getByRole("tab").count(), 2);
     const shot = async (name, beforeCapture, afterCapture) => {
       if (!process.env.REVIEW_SCREENSHOTS) return;
@@ -407,7 +407,8 @@ async function smoke() {
     await page.keyboard.press("Meta+Shift+t");
     await hello.waitFor();
     await workspacePath.filter({ hasText: "another" }).waitFor();
-    await emptyWorkspace.getByRole("button", { name: "Split right", exact: true }).click();
+    await emptyWorkspace.getByRole("button", { name: "Pane actions" }).click();
+    await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
     await search.waitFor();
     await emptyWorkspace.getByRole("button", { name: "Close hello.md", exact: true }).click();
     await search.waitFor();

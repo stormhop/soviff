@@ -39,7 +39,7 @@ async function smoke() {
       const bar = await page.locator(".workspace-titlebar").boundingBox();
       const start = await row.locator(":scope > div").first().boundingBox();
       assert.ok(start.x >= bar.x + bar.width, JSON.stringify({ selector, bar, start }));
-      if (folded) assert.equal(bar.width, 105);
+      if (folded) assert.equal(bar.width, 108);
       assert.equal(await row.evaluate(el => getComputedStyle(el).getPropertyValue("--wails-draggable").trim()), "drag");
       await toggle.click({ trial: true });
     };

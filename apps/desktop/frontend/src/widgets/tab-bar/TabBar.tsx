@@ -19,7 +19,7 @@ import {
   GitGraph,
   MessageSquare,
   Plus,
-  ChevronDown,
+  Ellipsis,
   X,
   Archive, Trash2, Pencil, Copy, CopyX, Pin, Columns2, Rows2,
   Check,
@@ -464,22 +464,17 @@ export function TabBar({
       <DropdownMenu modal={false} open={showCreate} onOpenChange={onCreate}>
         <DropdownMenuTrigger asChild>
           <button aria-label={msg("New tab")}>
-            <Plus size={14} />
+            <Plus size={16} />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" onCloseAutoFocus={(event) => event.preventDefault()}>
           {createMenu}
         </DropdownMenuContent>
       </DropdownMenu>
-      {canSplit && !narrow && (
-        <button className="tab-split" aria-label={msg("Split right")} onClick={() => action("new-split")}>
-          <Columns2 size={14} />
-        </button>
-      )}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <button className="tab-pane-actions" aria-label={msg("Pane actions")}>
-            <ChevronDown size={14} />
+            <Ellipsis size={16} />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" side="bottom" sideOffset={4}>
@@ -492,7 +487,7 @@ export function TabBar({
               <DropdownMenuSeparator />
             </>
           )}
-          {narrow && canSplit && (
+          {canSplit && (
             <DropdownMenuItem onSelect={() => action("new-split")}>
               <Columns2 className="size-4" />
               {msg("Split right")}
