@@ -35,6 +35,7 @@ import { useLayout } from "../../entities/workspace-layout/model/tabs-store";
 import { registerStatusSegment } from "../app-shell/ui/registry";
 import { PortsSegment } from "./PortsSegment";
 import { CliUpdatesSegment } from "./CliUpdatesSegment";
+import { BetaSegment } from "./BetaSegment";
 import { ResourceManager } from "./ResourceManager";
 import "./status.css";
 
@@ -177,5 +178,6 @@ for (const [id, render, side, order] of [
   ["ports", () => <PortsSegment />, "right", 4],
   ["activity", () => <Counts />, "end", 5],
   ["cli-updates", () => <CliUpdatesSegment />, "end", 6],
+  ["beta", () => <BetaSegment />, "end", 7],
 ] as const)
   registerStatusSegment({ id, render, side, order });

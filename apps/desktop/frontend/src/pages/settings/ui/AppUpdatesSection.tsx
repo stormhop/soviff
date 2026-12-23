@@ -2,6 +2,7 @@ import { Button } from "../../../shared/ui/button";
 import { msg } from "../../../shared/i18n/use-translate";
 import { cleanReleaseNotes } from "../../../features/app-update/release-notes";
 import {
+  isBetaVersion,
   isDevVersion,
   useAppUpdateStore,
 } from "../../../features/app-update/update-store";
@@ -23,22 +24,23 @@ export function AppUpdatesSection() {
 
   const version = appInfo?.version || "dev";
   const devBuild = isDevVersion(version);
+  const installed = isBetaVersion(version) ? version + " Beta" : version;
   const manualInstall = Boolean(info?.manualInstallUrl);
   const notes = info?.releaseNotes ? cleanReleaseNotes(info.releaseNotes) : "";
 
   let statusDetail = devBuild
     ? msg("Development build — automatic updates are disabled")
-    : msg("Current version: v{{v0}}", { v0: version });
+    : msg("Current version: v{{v0}}", { v0: installed });
 
   if (!devBuild) {
     if (state === "checking") {
       statusDetail = msg("Checking for updates…");
     } else if (state === "up-to-date") {
-      statusDetail = msg("Soviff v{{v0}} is up to date", { v0: version });
+      statusDetail = msg("Soviff v{{v0}} is up to date", { v0: installed });
     } else if (state === "available" && info) {
       statusDetail = msg("Soviff v{{v0}} is available (installed v{{v1}})", {
         v0: info.version,
-        v1: version,
+        v1: installed,
       });
     } else if (state === "installing" && info) {
       statusDetail = msg("Downloading and installing Soviff v{{v0}}…", {
