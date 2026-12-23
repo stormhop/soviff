@@ -50,7 +50,7 @@ func init() {
 		write("{\"id\":3,\"result\":{\"models\":[{\"id\":\"gpt-b\",\"defaultReasoningEffort\":\"ultra\",\"supportedReasoningEfforts\":[{\"reasoningEffort\":\"ultra\",\"description\":\"Deepest\"},{\"reasoningEffort\":\"high\"}],\"serviceTiers\":[{\"id\":\"priority\",\"name\":\"Fast\",\"description\":\"1.5x speed\"}]}]}}")
 		read()
 		write("{\"id\":22,\"result\":{\"config\":{\"model\":\"gpt-b\",\"service_tier\":\"priority\",\"model_reasoning_effort\":\"high\"}}}")
-		select {}
+		time.Sleep(time.Hour)
 	case "codex-models-custom":
 		reader := bufio.NewReader(os.Stdin)
 		writer := bufio.NewWriter(os.Stdout)
@@ -70,7 +70,7 @@ func init() {
 		write("{\"id\":2,\"result\":{\"data\":" + os.Getenv("SOVIFF_PROVIDER_ENTRIES") + "}}")
 		read()
 		write("{\"id\":22,\"result\":{\"config\":{\"model\":\"hidden\",\"model_reasoning_effort\":\"high\"}}}")
-		select {}
+		time.Sleep(time.Hour)
 	case "claude-models":
 		reader := bufio.NewReader(os.Stdin)
 		writer := bufio.NewWriter(os.Stdout)
@@ -84,7 +84,7 @@ func init() {
 		}
 		_, _ = writer.WriteString("{\"type\":\"control_response\",\"response\":{\"subtype\":\"success\",\"request_id\":\"soviff-model-discovery\",\"response\":{\"models\":[{\"value\":\"claude-opus-current\"},{\"value\":\"claude-sonnet-current\"}]}}}\n")
 		_ = writer.Flush()
-		select {}
+		time.Sleep(time.Hour)
 	case "agy-models":
 		if len(os.Args) > 1 && os.Args[1] == "acp" {
 			os.Exit(1)
@@ -108,7 +108,7 @@ func init() {
 		_, _ = os.Stdout.WriteString("{\"groups\":[{\"name\":\"Models\",\"buckets\":[{\"name\":\"Weekly\",\"remaining_fraction\":0.76}]}]}\n")
 		os.Exit(0)
 	case "wait":
-		select {}
+		time.Sleep(time.Hour)
 	}
 	os.Exit(5)
 }

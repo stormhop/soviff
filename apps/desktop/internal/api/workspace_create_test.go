@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -9,13 +10,21 @@ import (
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/pty"
 )
 
 func stageFourFixture(t *testing.T) (*Harness, model.Project) {
 	t.Helper()
 	root := repo(t)
 	h := NewHarness(&Store{Dir: t.TempDir()})
-	t.Cleanup(h.Close)
+	t.Cleanup(func() {
+		h.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if running, err := pty.DaemonRunning(ctx, h.store.Dir); err == nil && running {
+			_ = (&pty.Client{}).Call(ctx, h.store.Dir, "shutdown", pty.Request{}, nil)
+		}
+	})
 	a := API{Harness: h, Store: h.store}
 	r := Request{}
 	r.Path = root

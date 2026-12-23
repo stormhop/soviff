@@ -163,7 +163,7 @@ func TestSidebarOneShotDefaultAgent(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	bin := filepath.Join(t.TempDir(), "fakeagent")
+	bin := filepath.Join(t.TempDir(), "fakeagent.exe")
 	if out, e := exec.Command("go", "build", "-o", bin, "../../cmd/fakeagent").CombinedOutput(); e != nil {
 		t.Fatal(e, string(out))
 	}

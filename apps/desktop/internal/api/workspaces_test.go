@@ -35,7 +35,7 @@ func TestWorkspaceSharedFakeAgent(t *testing.T) {
 	if _, err = h.CreateThread(ThreadCreateRequest{}); err == nil {
 		t.Fatal("missing workspace accepted")
 	}
-	bin := filepath.Join(t.TempDir(), "fakeagent")
+	bin := filepath.Join(t.TempDir(), "fakeagent.exe")
 	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/fakeagent").CombinedOutput(); err != nil {
 		t.Fatal(string(out), err)
 	}
