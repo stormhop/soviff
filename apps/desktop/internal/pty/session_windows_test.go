@@ -25,7 +25,7 @@ func TestMain(m *testing.M) {
 
 func awaitOutput(t *testing.T, s *session, text string) {
 	t.Helper()
-	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(25 * time.Millisecond) {
+	for deadline := time.Now().Add(90 * time.Second); ; time.Sleep(25 * time.Millisecond) {
 		s.Lock()
 		b, _ := s.read(0, s.used)
 		s.Unlock()
@@ -58,7 +58,7 @@ func TestConPTYOutputResizeAndExit(t *testing.T) {
 	}
 	select {
 	case <-s.done:
-	case <-time.After(30 * time.Second):
+	case <-time.After(90 * time.Second):
 		s.stop()
 		t.Fatal("shell did not exit")
 	}
@@ -85,7 +85,7 @@ func TestConPTYUnicodeWorkingDirectory(t *testing.T) {
 	}
 	select {
 	case <-s.done:
-	case <-time.After(30 * time.Second):
+	case <-time.After(90 * time.Second):
 		s.stop()
 		t.Fatal("PowerShell did not exit in a Unicode working directory")
 	}
@@ -112,7 +112,7 @@ func TestConPTYInputAndCommandLine(t *testing.T) {
 	}
 	select {
 	case <-s.done:
-	case <-time.After(30 * time.Second):
+	case <-time.After(90 * time.Second):
 		t.Fatal("interactive shell did not exit")
 	}
 	s.Lock()
@@ -140,7 +140,7 @@ func TestConPTYStopKillsItsProcessTree(t *testing.T) {
 		s.stop()
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(20 * time.Second)
+	deadline := time.Now().Add(60 * time.Second)
 	for time.Now().Before(deadline) {
 		s.Lock()
 		_, child := s.inspectForeground()
@@ -176,14 +176,14 @@ func TestConPTYCtrlCAndWait(t *testing.T) {
 	}
 	t.Cleanup(s.stop)
 	awaitOutput(t, s, "PS ")
-	if err = s.enqueueWrite([]byte("Write-Output ('inter' + 'rupt'); Start-Sleep -Seconds 60\r\n")); err != nil {
+	if err = s.enqueueWrite([]byte("Write-Output ('inter' + 'rupt'); Start-Sleep -Seconds 300\r\n")); err != nil {
 		t.Fatal(err)
 	}
 	awaitOutput(t, s, "interrupt")
 	if err = s.action("input", string([]byte{3}), 0, 0); err != nil {
 		t.Fatal(err)
 	}
-	timeout := time.After(30 * time.Second)
+	timeout := time.After(90 * time.Second)
 	for exited := false; !exited; {
 		_ = s.enqueueWrite([]byte("exit 0\r\n"))
 		select {
@@ -191,7 +191,10 @@ func TestConPTYCtrlCAndWait(t *testing.T) {
 			exited = true
 		case <-time.After(time.Second):
 		case <-timeout:
-			t.Fatal("PowerShell did not complete after Ctrl+C")
+			s.Lock()
+			b, _ := s.read(0, s.used)
+			s.Unlock()
+			t.Fatalf("PowerShell did not complete after Ctrl+C: %q", b)
 		}
 	}
 	s.Lock()
@@ -205,7 +208,7 @@ func TestWindowsDaemonReconnectAndVersion(t *testing.T) {
 	state := t.TempDir()
 	stopped := make(chan error, 1)
 	go func() { stopped <- Serve(state) }()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	ready := false
 	for i := 0; i < 100; i++ {

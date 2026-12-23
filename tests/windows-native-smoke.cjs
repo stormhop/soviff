@@ -7,6 +7,17 @@ const { execFileSync, spawn } = require("node:child_process");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { setTimeout: delay } = require("node:timers/promises");
 
+async function agentsClosed(agent) {
+  const query = "$path = [Environment]::GetEnvironmentVariable('SOVIFF_TEST_AGENT'); Get-CimInstance Win32_Process -Filter \"Name='fakeagent.exe'\" | Where-Object { $_.ExecutablePath -and (Split-Path -Leaf (Split-Path $_.ExecutablePath)) -eq (Split-Path -Leaf (Split-Path $path)) } | ForEach-Object { \"$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)\" }";
+  let running = "";
+  for (let i = 0; i < 10; i++) {
+    running = execFileSync("powershell.exe", ["-NoProfile", "-Command", query], { env: { ...process.env, SOVIFF_TEST_AGENT: agent }, encoding: "utf8" }).trim();
+    if (!running) return;
+    await delay(1000);
+  }
+  console.error("Agent processes left after closing the app:\n" + running);
+}
+
 async function smoke() {
   assert.equal(process.platform, "win32", "Requires an interactive Windows test desktop");
   const desktop = path.resolve("apps/desktop");
@@ -77,6 +88,7 @@ async function smoke() {
       app.kill();
       await done;
     }
+    await agentsClosed(agent);
     await fs.rm(dir,{recursive:true,force:true,maxRetries:10,retryDelay:300});
   }
 }
