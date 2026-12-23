@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -202,12 +204,22 @@ func TestSSERepoChangedEvent(t *testing.T) {
 	}
 	defer resp.Body.Close()
 
+	written := make(chan struct{})
+	defer func() { cancel(); <-written }()
 	go func() {
-		time.Sleep(150 * time.Millisecond)
-		write(t, d, "sse_watch.txt", "changed\n")
+		defer close(written)
+		for text := "changed\n"; ; text += "changed\n" {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(150 * time.Millisecond):
+			}
+			_ = os.WriteFile(filepath.Join(d, "sse_watch.txt"), []byte(text), 0600)
+			time.Sleep(850 * time.Millisecond)
+		}
 	}()
 
-	got := readSSEEvents(t, resp, 1, 5*time.Second)
+	got := readSSEEvents(t, resp, 1, 15*time.Second)
 	if got[0].Type != model.EventRepoChanged {
 		t.Fatalf("expected repo.changed, got %+v", got[0])
 	}

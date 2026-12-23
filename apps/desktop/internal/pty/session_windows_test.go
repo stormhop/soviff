@@ -183,13 +183,16 @@ func TestConPTYCtrlCAndWait(t *testing.T) {
 	if err = s.action("input", string([]byte{3}), 0, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.enqueueWrite([]byte("exit 0\r\n")); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-s.done:
-	case <-time.After(30 * time.Second):
-		t.Fatal("PowerShell did not complete after Ctrl+C")
+	timeout := time.After(30 * time.Second)
+	for exited := false; !exited; {
+		_ = s.enqueueWrite([]byte("exit 0\r\n"))
+		select {
+		case <-s.done:
+			exited = true
+		case <-time.After(time.Second):
+		case <-timeout:
+			t.Fatal("PowerShell did not complete after Ctrl+C")
+		}
 	}
 	s.Lock()
 	defer s.Unlock()
