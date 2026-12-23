@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-1f3a33)](LICENSE)
 [![Status](https://img.shields.io/badge/status-beta-ffb400)](CHANGELOG.md)
 
-**[Build from source](#build-from-source)** · [Features](#features) · [Docs](apps/web/src/content/docs/docs/) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/stormhop/soviff/discussions)
+**[Download](https://github.com/stormhop/soviff/releases/latest)** · [Build from source](#build-from-source) · [Features](#features) · [Docs](apps/web/src/content/docs/docs/) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/stormhop/soviff/discussions)
 
 </div>
 
@@ -17,8 +17,7 @@ place and open the pull request.
 There is no Soviff account or cloud. Agents use your own CLI sign-ins.
 
 > [!NOTE]
-> Soviff is in beta. Features may change before 1.0, and there is no website or ready-made installer yet, so you build it
-> from source. Please [report what breaks](https://github.com/stormhop/soviff/issues/new?template=bug_report.yml).
+> Soviff is in beta. Features may change before 1.0. Please [report what breaks](https://github.com/stormhop/soviff/issues/new?template=bug_report.yml).
 
 <img src=".github/assets/chat.png" alt="A chat with an agent next to the project files and Git changes" width="100%">
 
@@ -40,15 +39,24 @@ There is no Soviff account or cloud. Agents use your own CLI sign-ins.
 ## Requirements
 
 - **macOS** 15 Sequoia or later, on Apple silicon or Intel.
-- **Windows** 11 on x64 or ARM64. This is a preview: it builds from source, and testing on real devices is not finished.
-  See [Windows preview](docs/development.md#windows-preview).
+- **Windows** 11 on x64 or ARM64. This is an early preview: testing on real devices is not finished.
 - [Codex](https://github.com/openai/codex), [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or
   Antigravity (`agy`). Soviff can also install its own copy from **Settings → Providers**.
 - Optional: `gh` and `glab` for GitHub and GitLab, `rg` for file search.
 
+## Install
+
+Get the latest beta from the [releases page](https://github.com/stormhop/soviff/releases/latest).
+
+- **macOS**: open the `.dmg` and drag Soviff to **Applications**.
+- **Windows**: run the `amd64` installer on x64 or the `arm64` one on ARM64. It is not signed yet, so SmartScreen shows a
+  warning. A portable `.zip` is also available. Windows needs the WebView2 Runtime and Git for Windows.
+
+`SHA256SUMS.txt` lists the checksums of all files.
+
 ## Build from source
 
-There is no public release yet. Both systems need Go 1.26.11 or later and Node.js 22.12 or later.
+Both systems need Go 1.26.11 or later and Node.js 22.12 or later.
 
 **macOS**, with Xcode Command Line Tools:
 

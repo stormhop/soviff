@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.1.0] - 2026-12-23
 
 The first public beta of Soviff. Features may change before 1.0.
 
@@ -49,4 +49,4 @@ The first public beta of Soviff. Features may change before 1.0.
 ### Platforms
 
 - macOS 15 or later, on Apple silicon and Intel.
-- Windows 11 on x64 and ARM64 is a preview that you build from source. Testing on real devices is not finished.
+- Windows 11 on x64 and ARM64, as an early preview. The installer is not signed, so SmartScreen warns about it. Testing on real devices is not finished.
