@@ -133,9 +133,8 @@ async function smoke() {
     await page.locator('[data-chat-width="wide"]').waitFor();
     await chatActions.getByRole("button", { name: "Chat settings" }).click();
     await page.getByRole("menuitemradio", { name: "Comfortable" }).click();
-    await page.getByRole("button", { name: "Split right", exact: true }).first().waitFor();
-    assert.equal(await page.getByRole("button", { name: "Split right", exact: true }).count(), 1);
-    await page.locator(".workspace-tab-bar").getByRole("button", { name: "Split right", exact: true }).click();
+    await page.getByRole("button", { name: "Pane actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Split right", exact: true }).click();
     await page.getByRole("button", { name: "Close split pane" }).click();
     await chatActions.waitFor();
     for (const [width, height] of [[1440,900], [1180,800]]) {
@@ -176,9 +175,7 @@ async function smoke() {
       const arrow = bar.querySelector('[aria-label="Go forward"]').getBoundingClientRect();
       const filter = document.querySelector(".ws-projects-heading .ws-filter").getBoundingClientRect();
       const toggle = bar.querySelector('[aria-label="Toggle sidebar"]').getBoundingClientRect();
-      const owl = bar.querySelector(".owl-mark svg").getBoundingClientRect();
-      if (getComputedStyle(bar.querySelector(".owl-mark svg")).visibility === "visible" &&
-          (owl.left < toggle.right || owl.right > bar.querySelector(".shell-history").getBoundingClientRect().left)) throw Error("Owl overlaps title bar controls");
+      if (bar.querySelector(".owl-mark")) throw Error("Owl is visible on macOS");
       if (toggle.left < 72 || toggle.right > bar.querySelector(".shell-history").getBoundingClientRect().left || arrow.bottom >= filter.top)
           throw Error("Title bar controls overlap");
       return { top, center: arrow.top + arrow.height / 2, gutter: right - arrow.right };
@@ -208,7 +205,7 @@ async function smoke() {
     assert.equal((await nativeTitlebar.boundingBox()).width, narrowBar.width + 90);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     for (const expanded of [false, true, false]) {
-      const expectedWidth = expanded ? narrowBar.width + 90 : 105;
+      const expectedWidth = expanded ? narrowBar.width + 90 : 108;
       const frames = await nativeTitlebar.evaluate(async (bar) => {
         const toggle = bar.querySelector('[aria-label="Toggle sidebar"]');
         const origin = toggle.getBoundingClientRect().left;

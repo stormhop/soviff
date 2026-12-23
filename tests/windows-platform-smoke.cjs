@@ -56,6 +56,17 @@ async function smoke() {
         if (name !== "popout") {
           await page.locator(".windows-caption [data-caption=maximize]").waitFor();
           assert.equal(await page.locator(".windows-caption button").count(), 3);
+          if (name === "chat") {
+            const [owl, toggle] = await Promise.all([".owl-mark svg", '[aria-expanded] .lucide-panel-left'].map((item) => page.locator(".shell-titlebar " + item).first().boundingBox()));
+            assert.ok(owl.x + owl.width <= toggle.x);
+            const caption = await page.locator(".windows-caption").boundingBox();
+            const dock = await page.locator(".rs-bar[data-top]").count();
+            if (dock) {
+              const last = await page.locator(".rs-bar[data-top] .dock-toggle").boundingBox();
+              assert.ok(last.x + last.width <= caption.x);
+              assert.equal(await page.locator(".rs-bar[data-top]").evaluate((el) => el.scrollWidth > el.clientWidth), false);
+            }
+          }
         }
         if (name.startsWith("settings-")) {
           const content = await page.locator("[role=dialog]").first().innerText();

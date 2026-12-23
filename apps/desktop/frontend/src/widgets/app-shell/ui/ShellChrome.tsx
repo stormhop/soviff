@@ -21,6 +21,8 @@ import {
   ContextMenuTrigger,
 } from "../../../shared/ui/context-menu";
 import { Hint } from "../../../shared/ui/Hint";
+import { DropdownMenuItem } from "../../../shared/ui/dropdown-menu";
+import { osPlatform } from "../../../app/platform";
 import { OwlMark } from "./OwlMark";
 import { useStatusSegments } from "./registry";
 
@@ -30,6 +32,7 @@ export function ShellTitlebar({ children }: { children?: ReactNode }) {
   const end = useRouterStore((s) => s.historyEnd);
   return (
     <div className="shell-titlebar">
+      {sidebarOpen && osPlatform === "win" && <OwlMark />}
       <Hint label={msg("Toggle sidebar")} keys="mod,B">
         <button
           type="button"
@@ -40,16 +43,15 @@ export function ShellTitlebar({ children }: { children?: ReactNode }) {
           <PanelLeft size={16} />
         </button>
       </Hint>
-      {sidebarOpen && <OwlMark />}
       {sidebarOpen && <div className="shell-history">
         <Hint label={msg("Go back")}>
           <button type="button" aria-label={msg("Go back")} disabled={index === 0} onClick={() => window.history.back()}>
-            <ArrowLeft size={14} />
+            <ArrowLeft size={16} />
           </button>
         </Hint>
         <Hint label={msg("Go forward")}>
           <button type="button" aria-label={msg("Go forward")} disabled={index >= end} onClick={() => window.history.forward()}>
-            <ArrowRight size={14} />
+            <ArrowRight size={16} />
           </button>
         </Hint>
       </div>}
@@ -90,21 +92,31 @@ export function StatusBarRestore() {
   const label = msg("Show status bar");
   return <Hint label={label}>
     <button type="button" className="status-restore" aria-label={label} onClick={() => setMode("pinned")}>
-      <PanelBottom size={15} />
+      <PanelBottom size={16} />
     </button>
   </Hint>;
+}
+
+export function StatusBarRestoreItem() {
+  const hidden = useWorkspaceStore((s) => s.statusBar === "hidden");
+  const setMode = useWorkspaceStore((s) => s.setStatusBar);
+  if (!hidden) return null;
+  return <DropdownMenuItem onSelect={() => setMode("pinned")}>
+    <PanelBottom className="size-4" />
+    {msg("Show status bar")}
+  </DropdownMenuItem>;
 }
 
 export const DockBeside = createContext(false);
 
 export function TabBarActions({ dock = true }: { dock?: boolean }) {
   if (useContext(DockBeside)) return null;
-  return <div className="tab-bar-actions"><StatusBarRestore />{dock && <DockToggle />}</div>;
+  return <div className="tab-bar-actions">{dock && <DockToggle />}</div>;
 }
 
 export function DockActions() {
   if (!useContext(DockBeside)) return null;
-  return <div className="rs-window-actions"><StatusBarRestore /><DockToggle /></div>;
+  return <div className="rs-window-actions"><DockToggle /></div>;
 }
 
 function attachStatusScroll(strip: HTMLDivElement | null) {

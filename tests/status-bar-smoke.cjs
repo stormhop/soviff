@@ -247,7 +247,8 @@ if(command==="acp --login"){
     await statusBar.waitFor();
     await statusBar.getByRole("button", { name: "Hide status bar", exact: true }).click();
     await statusBar.waitFor({ state: "hidden" });
-    await page.getByRole("button", { name: "Show status bar", exact: true }).click();
+    await page.getByRole("button", { name: "Pane actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Show status bar", exact: true }).click();
     await statusBar.waitFor();
     const awake = statusBar.getByRole("button", { name: /^Keep computer awake:/ });
     const resourceManager = statusBar.getByRole("button", { name: "Resource Manager", exact: true });

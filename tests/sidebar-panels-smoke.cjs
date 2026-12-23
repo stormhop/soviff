@@ -66,7 +66,7 @@ async function smoke() {
     assert.equal(box.width, 44);
     await shot("folded");
     await page.addStyleTag({ content: '.hk-window[data-os] { --titlebar-inset: 72px; }' });
-    const clearsWindowButtons = async (locator) => assert.ok((await locator.boundingBox()).x >= 105);
+    const clearsWindowButtons = async (locator) => assert.ok((await locator.boundingBox()).x >= 108);
     await clearsWindowButtons(page.locator(".workspace-home").first());
     await railButton("Tasks").click();
     assert.equal(await railButton("Tasks").getAttribute("aria-current"), "page");

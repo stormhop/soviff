@@ -91,10 +91,9 @@
   flex: none;
   color: var(--workspace-sub);
   font-size: var(--text-xs);
-  font-weight: 500;
 }
 .rs-bar:not(.rs-bar-side) > button[data-panel] {
-  flex: 1 1 0;
+  flex: 0 1 auto;
   min-width: 0;
 }
 .rs-bar:not(.rs-bar-side) > button[data-panel] span {
@@ -107,7 +106,7 @@
   height: 14px;
 }
 .rs-bar > button:hover {
-  background: var(--muted);
+  background: var(--workspace-hover);
 }
 .rs-bar > button[aria-pressed="true"] {
   background: var(--workspace-active);
@@ -1272,10 +1271,13 @@ button.rs-chip:hover {
   flex: none;
   margin-left: 2px;
   padding: 0;
-  height: 26px;
-  width: 26px;
-  border-radius: var(--radius-md);
+  height: 28px;
+  width: 28px;
   margin-right: 0;
+}
+.rs-bar:not(.rs-bar-side) > .rs-split-toggle svg {
+  width: 16px;
+  height: 16px;
 }
 .right-sidebar svg { stroke-width: 1.65; }
 .right-sidebar .explorer-toolbar .scm-caption {
@@ -1764,6 +1766,9 @@ button.rs-chip:hover {
 @container dock (max-width: 230px) {
   .rs-bar:not(.rs-bar-side) > button[data-panel] span { display: none; }
 }
+@container dock (max-width: 380px) {
+  .hk-window[data-os="win"][data-frame="csd"] .rs-bar[data-top] > button[data-panel] span { display: none; }
+}
 
 .scm-history-menu {
   display: flex;
@@ -1902,7 +1907,7 @@ button.rs-chip:hover {
   flex: none;
   align-items: center;
   gap: 4px;
-  margin-inline-start: 4px;
+  margin-inline-start: auto;
 }
 .right-sidebar .rs-window-actions svg {
   width: 16px;

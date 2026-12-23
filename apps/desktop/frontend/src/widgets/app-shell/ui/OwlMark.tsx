@@ -10,7 +10,6 @@ export function OwlMark() {
         </g>
         <path className="owl-beak" d="M832 856L889 891Q905 901 892 921L859 986Q850 1007 831 997L772 957Q758 949 768 931L804 863Q812 845 832 856Z" />
       </svg>
-      <span>Soviff</span>
     </div>
   );
 }

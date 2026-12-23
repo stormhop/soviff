@@ -190,9 +190,10 @@ describe("TabBar inline rename", () => {
     expect(action).toHaveBeenCalledWith("rename", tab, "Updated chat");
   });
 
-  it("splits the pane from the tab bar", () => {
+  it("splits the pane from the pane menu", () => {
     const { action } = renderTabBar([makeChatTab()]);
-    fireEvent.click(screen.getByRole("button", { name: "Split right" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "Pane actions" }), { key: "Enter" });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Split right" }));
     expect(action).toHaveBeenCalledWith("new-split");
   });
 

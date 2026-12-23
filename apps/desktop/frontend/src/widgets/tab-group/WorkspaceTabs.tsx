@@ -44,7 +44,7 @@ import { api } from "../../shared/api/client";
 import { copyText } from "../../shared/lib/clipboard";
 import { useRouterStore } from "../../shared/router/hash-router";
 import { TabBar, tabIcons } from "../tab-bar/TabBar";
-import { TabBarActions } from "../app-shell/ui/ShellChrome";
+import { StatusBarRestoreItem, TabBarActions } from "../app-shell/ui/ShellChrome";
 import { WorkspaceLead } from "../app-shell/ui/WorkspaceHeader";
 import { PaneDropOverlay, SplitTree } from "./SplitTree";
 import { TabPointerSensor } from "./TabPointerSensor";
@@ -841,7 +841,7 @@ export function WorkspaceTabs({
                 openFile={(file) => open(group, "editor", file, file.split("/").pop() || file)}
               />
             );
-            const paneMenu = <QuickCommandMenu workspaceId={ws} tab={t} />;
+            const paneMenu = <><StatusBarRestoreItem /><QuickCommandMenu workspaceId={ws} tab={t} /></>;
             return (
               <section
                 key={group}
