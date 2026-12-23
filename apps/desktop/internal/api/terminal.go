@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/google/uuid"
 	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
+	"github.com/stormhop/soviff/apps/desktop/internal/dirlink"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 	"github.com/stormhop/soviff/apps/desktop/internal/pty"
 	"net/http"
@@ -93,8 +94,8 @@ func (a *API) terminalHTTP(w http.ResponseWriter, r *http.Request, op string) {
 				if !filepath.IsAbs(path) {
 					path = filepath.Join(ws.Path, path)
 				}
-				path, err := filepath.EvalSymlinks(path)
-				root, rootErr := filepath.EvalSymlinks(ws.Path)
+				path, err := dirlink.Resolve(path)
+				root, rootErr := dirlink.Resolve(ws.Path)
 				if err != nil || rootErr != nil || path != root && !strings.HasPrefix(path, root+string(filepath.Separator)) {
 					fail(errors.New("Invalid terminal directory"))
 					return

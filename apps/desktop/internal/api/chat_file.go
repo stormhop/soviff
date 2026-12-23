@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/chatmarkdown"
+	"github.com/stormhop/soviff/apps/desktop/internal/dirlink"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/yuin/goldmark/ast"
 )
@@ -56,11 +57,11 @@ func (a *API) chatFile(w model.Workspace, r Request, read bool) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	path, err = filepath.EvalSymlinks(path)
+	path, err = dirlink.Resolve(path)
 	if err != nil {
 		return nil, err
 	}
-	rootPath, err := filepath.EvalSymlinks(w.Path)
+	rootPath, err := dirlink.Resolve(w.Path)
 	if err != nil {
 		return nil, err
 	}
