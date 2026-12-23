@@ -34,6 +34,7 @@ import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-st
 import { useDirty } from "../../widgets/editor/buffers";
 import {
   closeCleanup,
+  deletable,
   openCleanup,
   safe,
   useCleanupDialog,
@@ -74,23 +75,23 @@ function values(r: Row, size?: number) {
     w.displayName,
     r.repository,
     w.review
-      ? (w.review.isDraft ? "Draft" : w.review.state) + " #" + w.review.number
+      ? msg(w.review.isDraft ? "Draft" : w.review.state) + " #" + w.review.number
       : "—",
     w.isArchived
-      ? "Archived"
+      ? msg("Archived")
       : r.unknown
-        ? "Git unknown"
+        ? msg("Git unknown")
         : r.changes?.length
-          ? "Uncommitted changes"
+          ? msg("Uncommitted changes")
           : r.ahead
-            ? "Unpushed commits: " + r.ahead
-            : "Clean",
+            ? msg("Unpushed commits: ") + r.ahead
+            : msg("Clean"),
     w.linkedItems
       ?.map((i) => i.identifier || i.title || "#" + i.number)
       .join(", ") || "—",
     w.lastActivityAt,
     size ?? -1,
-    r.blockers?.join(", ") || "—",
+    r.blockers?.map((b) => msg(b)).join(", ") || "—",
   ];
 }
 function matches(r: Row, filter: string, n: number, size: number) {
@@ -174,7 +175,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
       );
     });
   function groupOf(row: Row): WorkspaceCleanupGroup {
-    if (row.blockers?.length || row.unknown) return "cannot-delete";
+    if (!deletable(row)) return "cannot-delete";
     return row.workspace.isArchived || safe(row)
       ? "nothing-local"
       : "local-files";
@@ -198,7 +199,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
     const queue = [...all];
     let done = 0;
     setError("");
-    setScan("Scanning 0/" + all.length);
+    setScan(msg("Scanning ") + "0/" + all.length);
     async function worker() {
       for (let row = queue.shift(); row; row = queue.shift()) {
         const id = row.workspace.id;
@@ -208,7 +209,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
         } catch (e) {
           setError(String(e));
         }
-        setScan("Scanning " + ++done + "/" + all.length);
+        setScan(msg("Scanning ") + ++done + "/" + all.length);
       }
     }
     await Promise.all([worker(), worker()]);
@@ -341,7 +342,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
             <label
               htmlFor="cleanup-select-all"
               className="flex-1 text-xs font-medium"
-            >{msg("Select all ")}{rows.length}{msg(" workspaces")}</label>
+            >{msg("Select all ({{count}})", { count: rows.length })}</label>
             <SelectField
               aria-label={msg("Sort workspaces")}
               value={sort.column}
@@ -402,8 +403,14 @@ function CleanupTable({ rules }: { rules: boolean }) {
                       </span>
                     </div>
                     <p className="truncate text-xs text-muted-foreground">
-                      {r.unknown || r.blockers?.join(", ") || valuesForRow[3]} ·{" "}
-                      {r.workspace.branch}
+                      {[
+                        (r.unknown && msg(r.unknown)) ||
+                          r.blockers?.map((b) => msg(b)).join(", ") ||
+                          valuesForRow[3],
+                        r.workspace.branch,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </p>
                     {expanded === id && (
                       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
@@ -460,7 +467,11 @@ function CleanupTable({ rules }: { rules: boolean }) {
             <p className="px-4 py-8 text-center text-sm text-muted-foreground">
               {query.isFetching
                 ? <span className="loading-cue">{msg("Loading workspaces…")}</span>
-                : msg("No matching workspaces")}
+                : rules || term || Object.keys(active).length
+                  ? msg("No matching workspaces")
+                  : group === "cannot-delete" || all.some(deletable)
+                    ? msg("No worktrees in this group")
+                    : msg("There are no extra worktrees to delete")}
             </p>
           )}
         </div>
@@ -475,7 +486,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
             variant="destructive"
             disabled={query.isFetching || !ids.length}
             onClick={() => openCleanup("delete", ids)}
-          >{msg("Delete ")}{ids.length || ""}{msg(" selected")}</Button>
+          >{ids.length ? msg("Delete {{count}} selected", { count: ids.length }) : msg("Delete selected")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

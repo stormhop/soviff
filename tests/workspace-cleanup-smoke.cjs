@@ -231,6 +231,18 @@ async function smoke() {
       (await post("workspaces/list")).map((w) => w.id),
       [primary.id],
     );
+    await post("settings/set", { patch: { uiLanguage: "ru" } });
+    await page.goto(preview.url + "/#screen=workspaces&ws=" + primary.id);
+    await page.reload();
+    await page.getByRole("button", { name: /Диспетчер ресурсов/ }).first().click();
+    const resources = page.getByRole("dialog", { name: "Диспетчер ресурсов" });
+    await resources.getByRole("button", { name: "Сканировать", exact: true }).click();
+    await resources.getByText("удалять нечего").waitFor();
+    await shots("workspace-size-ru");
+    await resources.getByRole("button", { name: /Очистить рабочие пространства/ }).click();
+    dialog = page.getByRole("dialog", { name: "Очистить рабочие пространства" });
+    await dialog.getByText("Дополнительных worktree для удаления нет").waitFor();
+    await shots("cleanup-empty-ru");
     console.log("Workspace cleanup smoke passed");
   } finally {
     await browser.close();

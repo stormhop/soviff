@@ -1,7 +1,7 @@
 import { useBackgroundChecks } from "../../shared/api/use-background-checks";
 import { ResourcesIcon, TerminalIcon } from "./StatusIcons";
 import { msg } from "../../shared/i18n/use-translate";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   Activity,
@@ -15,13 +15,12 @@ import {
   Terminal,
   Trash2,
 } from "lucide-react";
-import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import {
   currentLayout,
   loadLayout,
 } from "../../entities/workspace-layout/model/tabs-store";
-import { openCleanup } from "../../features/workspace-cleanup/cleanup";
+import { deletable, openCleanup, type Plan } from "../../features/workspace-cleanup/cleanup";
 import { api } from "../../shared/api/client";
 import { usingKeyboard } from "../../shared/lib/last-input";
 import { useRouterStore } from "../../shared/router/hash-router";
@@ -88,6 +87,12 @@ function memory(bytes: number) {
   return megabytes < 1024
     ? megabytes + " MB"
     : (bytes / 2 ** 30).toFixed(1) + " GB";
+}
+
+function diskSize(bytes: number) {
+  return bytes > 0 && bytes < 2 ** 20
+    ? Math.round(bytes / 1024) + " KB"
+    : memory(bytes);
 }
 
 function cpu(percent: number) {
@@ -200,11 +205,7 @@ function ResourceMetrics({ values }: { values: Metrics }) {
 
 export function ResourceManager() {
   const panel = useRef<HTMLDivElement>(null);
-  const visible = useWorkspaceStore((s) => s.statusBar !== "hidden");
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!visible) setOpen(false);
-  }, [visible]);
   const [tab, setTab] = useState("resources");
   const [keyboardTabFocus, setKeyboardTabFocus] = useState(false);
   const [order, setOrder] = useState<Order>("rss");
@@ -213,7 +214,7 @@ export function ResourceManager() {
   const workspaces = useWorkspacesStore((store) => store.byId);
   const active = useBackgroundChecks();
   const resources = useQuery({
-    enabled: visible && (active || open),
+    enabled: active || open,
     queryKey: ["resources"],
     queryFn: ({ signal }) => api<Snapshot>("resources/read", {}, signal),
     refetchInterval: (query) =>
@@ -232,16 +233,28 @@ export function ResourceManager() {
       const active = Object.values(workspaces).filter(
         (workspace) => !workspace.isArchived && workspace.path,
       );
+      const removable = await api<Plan>("workspace/cleanup/list").then(
+        (plan) => new Set(plan.rows.filter(deletable).map((row) => row.workspace.id)),
+        () => undefined,
+      );
       let bytes = 0;
+      let removableBytes = 0;
       let failed = 0;
       for (const workspace of active) {
         try {
-          bytes += await api<number>("workspace/size", { id: workspace.id });
+          const size = await api<number>("workspace/size", { id: workspace.id });
+          bytes += size;
+          if (removable?.has(workspace.id)) removableBytes += size;
         } catch {
           failed++;
         }
       }
-      return { bytes, failed, count: active.length };
+      return {
+        bytes,
+        removableBytes: removable && removableBytes,
+        failed,
+        count: active.length,
+      };
     },
   });
   const snapshot = resources.data;
@@ -353,18 +366,23 @@ export function ResourceManager() {
   }
 
   const scanLabel = scan.isPending
-    ? "Scanning…"
+    ? msg("Scanning…")
     : !scan.data
       ? msg("Not scanned")
       : scan.data.count > 0 && scan.data.failed === scan.data.count
         ? msg("Scan failed")
-        : (scan.data.bytes > 0 && scan.data.bytes < 2 ** 20
-            ? Math.round(scan.data.bytes / 1024) + " KB"
-            : memory(scan.data.bytes)) + (scan.data.failed ? msg(" · Partial") : "");
+        : diskSize(scan.data.bytes) +
+          (scan.data.removableBytes === undefined
+            ? ""
+            : " · " +
+              (scan.data.removableBytes
+                ? msg("{{size}} can be deleted", { size: diskSize(scan.data.removableBytes) })
+                : msg("nothing to delete"))) +
+          (scan.data.failed ? msg(" · Partial") : "");
 
   return (
     <Popover
-      open={visible && open}
+      open={open}
       onOpenChange={(value) => {
         setOpen(value);
         setError("");
@@ -396,7 +414,7 @@ export function ResourceManager() {
           )}
         </TooltipContent>
       </Tooltip>
-      {visible && <PopoverContent
+      <PopoverContent
         ref={panel}
         side="top"
         align="end"
@@ -628,15 +646,14 @@ export function ResourceManager() {
               >
                 <Folder className="size-3 shrink-0" />{msg("Clean up workspaces")}<ChevronRight className="ml-auto size-3 shrink-0 text-muted-foreground" />
               </button>
-              <div className="flex min-h-7 items-center gap-1.5 px-2">
+              <div className="flex min-h-7 items-center gap-1.5 px-2 py-1">
                 <HardDrive className="size-3 shrink-0" />
-                <span className="truncate">{msg("Disk space")}</span>
-                <span
-                  className="min-w-0 flex-1 truncate text-2xs text-muted-foreground"
-                  role="status"
-                >
-                  {scanLabel}
-                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate">{msg("Workspace size")}</div>
+                  <div className="truncate text-2xs text-muted-foreground" role="status">
+                    {scanLabel}
+                  </div>
+                </div>
                 <button
                   type="button"
                   disabled={scan.isPending}
@@ -718,7 +735,7 @@ export function ResourceManager() {
             })}
           </TabsContent>
         </Tabs>
-      </PopoverContent>}
+      </PopoverContent>
     </Popover>
   );
 }

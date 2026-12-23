@@ -17,7 +17,7 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 import { Hint } from "../../../shared/ui/Hint";
 import { projectWorkspaces, recentWorkspace, WorkspaceChoices } from "../../sidebar/ui/WorkspaceChoices";
 import { openWorkspace } from "../../sidebar/ui/WorkspaceMenu";
-import { StatusBarRestore, TabBarActions } from "./ShellChrome";
+import { TabBarActions } from "./ShellChrome";
 
 function ProjectPicker({ project }: { project: Project }) {
   const [open, setOpen] = useState(false);
@@ -86,7 +86,6 @@ export function WorkspaceHeader({ workspace }: { workspace?: Workspace }) {
         {home && workspace && <span className="mr-auto flex items-center gap-2 px-2 text-ui font-medium"><House size={14} />{msg("Home")}</span>}
         {home && workspace && <HomeChanges workspace={workspace} />}
       </div>
-      <StatusBarRestore />
       <TabBarActions dock={home && !!workspace} />
     </>
   );

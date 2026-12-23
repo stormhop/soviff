@@ -1,6 +1,6 @@
 import { PortsIcon } from "./StatusIcons";
 import { msg } from "../../shared/i18n/use-translate";
-import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Copy, ExternalLink, FolderOpen, LoaderCircle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,7 +9,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../shared/ui/tooltip";
 import { api } from "../../shared/api/client";
 import { groupPorts, useWorkspacePorts, type PortGroup, type PortOwner, type WorkspacePort } from "../../shared/api/ports";
-import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useRouterStore } from "../../shared/router/hash-router";
 import { useStatusWorkspace } from "./workspace";
@@ -123,13 +122,9 @@ function GroupRows({ group, ws }: { group: PortGroup; ws: string }) {
 
 export function PortsSegment() {
   const ws = useStatusWorkspace();
-  const visible = useWorkspaceStore((s) => s.statusBar !== "hidden");
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!visible) setOpen(false);
-  }, [visible]);
   const [externalOpen, setExternalOpen] = useState(false);
-  const q = useWorkspacePorts(visible ? ws : "", open);
+  const q = useWorkspacePorts(ws, open);
   const byId = useWorkspacesStore((s) => s.byId);
   const owners = useMemo(
     () =>
@@ -143,7 +138,7 @@ export function PortsSegment() {
   if (!ws) return null;
   return (
     <Popover
-      open={visible && open}
+      open={open}
       onOpenChange={(next) => {
         setOpen(next);
         if (next) void q.refetch();
@@ -166,7 +161,7 @@ export function PortsSegment() {
           {msg("Ports — ") + workspaceCount + (workspaceCount === 1 ? msg(" workspace port") : msg(" workspace ports")) + (external.length ? " · " + external.length + msg(" external") : "")}
         </TooltipContent>
       </Tooltip>
-      {visible && <PopoverContent side="top" align="end" sideOffset={8} className="w-[24rem] max-w-[calc(100vw-2rem)] p-0" onOpenAutoFocus={(event) => event.preventDefault()}>
+      <PopoverContent side="top" align="end" sideOffset={8} className="w-[24rem] max-w-[calc(100vw-2rem)] p-0" onOpenAutoFocus={(event) => event.preventDefault()}>
         <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
           <div className="flex min-w-0 items-center gap-1.5 text-2xs font-medium text-foreground">
             <PortsIcon />
@@ -209,7 +204,7 @@ export function PortsSegment() {
             </section>
           </div>
         )}
-      </PopoverContent>}
+      </PopoverContent>
     </Popover>
   );
 }

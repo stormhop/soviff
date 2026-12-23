@@ -1,4 +1,3 @@
-import { DockStatusIcon } from "../../status-bar/StatusIcons";
 import { msg } from "../../../shared/i18n/use-translate";
 import "../../status-bar/StatusSegments";
 import {
@@ -7,10 +6,10 @@ import {
 } from "../../status-bar/UsageRoster";
 import { usageProviderNames } from "../../../shared/api/provider-usage";
 import { createContext, useContext, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, PanelBottom, PanelLeft, PanelRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, PanelLeft, PanelRight } from "lucide-react";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
-import { tasksWindow, useRouterStore } from "../../../shared/router/hash-router";
+import { useRouterStore } from "../../../shared/router/hash-router";
 import { runCommand } from "../../../shared/commands";
 import { useProvidersQuery } from "../../../shared/api/query-client";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
@@ -21,7 +20,6 @@ import {
   ContextMenuTrigger,
 } from "../../../shared/ui/context-menu";
 import { Hint } from "../../../shared/ui/Hint";
-import { DropdownMenuItem } from "../../../shared/ui/dropdown-menu";
 import { osPlatform } from "../../../app/platform";
 import { OwlMark } from "./OwlMark";
 import { useStatusSegments } from "./registry";
@@ -85,28 +83,6 @@ export function DockToggle() {
   );
 }
 
-export function StatusBarRestore() {
-  const hidden = useWorkspaceStore((s) => s.statusBar === "hidden");
-  const setMode = useWorkspaceStore((s) => s.setStatusBar);
-  if (!hidden || tasksWindow) return null;
-  const label = msg("Show status bar");
-  return <Hint label={label}>
-    <button type="button" className="status-restore" aria-label={label} onClick={() => setMode("pinned")}>
-      <PanelBottom size={16} />
-    </button>
-  </Hint>;
-}
-
-export function StatusBarRestoreItem() {
-  const hidden = useWorkspaceStore((s) => s.statusBar === "hidden");
-  const setMode = useWorkspaceStore((s) => s.setStatusBar);
-  if (!hidden) return null;
-  return <DropdownMenuItem onSelect={() => setMode("pinned")}>
-    <PanelBottom className="size-4" />
-    {msg("Show status bar")}
-  </DropdownMenuItem>;
-}
-
 export const DockBeside = createContext(false);
 
 export function TabBarActions({ dock = true }: { dock?: boolean }) {
@@ -137,8 +113,6 @@ function attachStatusScroll(strip: HTMLDivElement | null) {
 }
 
 export function ShellStatusBar() {
-  const setMode = useWorkspaceStore((s) => s.setStatusBar);
-  const pinLabel = msg("Hide status bar");
   const hidden = useSettingsStore((s) => s.settings.hiddenStatusSegments);
   const { data: providers } = useProvidersQuery();
   const usageEntries = Object.entries(usageProviderNames).filter(([id]) =>
@@ -184,16 +158,6 @@ export function ShellStatusBar() {
             </div>
             {renderSide("end")}
           </div>
-          <Hint label={pinLabel}>
-            <button
-              type="button"
-              className="resource-pin"
-              aria-label={pinLabel}
-              onClick={() => setMode("hidden")}
-            >
-              <DockStatusIcon pinned />
-            </button>
-          </Hint>
         </footer>
       </ContextMenuTrigger>
       {hasUsageEntries && (
@@ -220,9 +184,8 @@ export function ShellStatusBar() {
 }
 
 export function ShellResources() {
-  const hidden = useWorkspaceStore((s) => s.statusBar === "hidden");
   return (
-    <div className="shell-resources" hidden={hidden}>
+    <div className="shell-resources">
       <ShellStatusBar />
     </div>
   );

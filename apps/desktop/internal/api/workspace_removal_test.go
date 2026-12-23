@@ -225,6 +225,17 @@ func TestCleanupPreviewAndStartup(t *testing.T) {
 	}
 	blocked := makeCandidate("local-files")
 	write(t, blocked.Path, "notes", "local")
+	listed, err := h.removalRoute("workspace/cleanup/list", Request{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]bool{}
+	for _, row := range listed.(removalPlan).Rows {
+		ids[row.Workspace.ID] = true
+	}
+	if len(ids) != 3 || !ids[eligible.ID] || !ids[pinned.ID] || !ids[blocked.ID] {
+		t.Fatal(ids)
+	}
 	result, err := h.removalRoute("workspace/cleanup/preview", Request{})
 	if err != nil {
 		t.Fatal(err)
