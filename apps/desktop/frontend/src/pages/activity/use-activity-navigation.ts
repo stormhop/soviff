@@ -45,10 +45,7 @@ export function useActivityNavigation() {
     const pending = new AbortController();
     function pageHide() {
       leaving = true;
-      navigator.sendBeacon(
-        "/api/activity/presence",
-        new Blob([JSON.stringify({ workspaceId: "", always: false })], { type: "application/json" }),
-      );
+      void api<void>("activity/presence", { workspaceId: "", always: false }, undefined, true).catch(() => undefined);
     }
     function pageShow() {
       leaving = false;

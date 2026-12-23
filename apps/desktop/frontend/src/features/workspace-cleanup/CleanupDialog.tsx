@@ -568,12 +568,7 @@ export function CleanupDialogs() {
         });
     }
     const clear = () =>
-      navigator.sendBeacon(
-        "/api/workspace/editor-state",
-        new Blob([JSON.stringify({ id: client, ids: [] })], {
-          type: "application/json",
-        }),
-      );
+      void api<void>("workspace/editor-state", { id: client, ids: [] }, undefined, true).catch(() => undefined);
     const retry = window.setInterval(publish, 30000);
     publish();
     const unsub = useDirty.subscribe(publish);
