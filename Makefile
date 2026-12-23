@@ -66,8 +66,8 @@ build: build-frontend
 	touch "$(APP_BUNDLE)"
 
 test:
-	cd $(DESKTOP_DIR) && go test -race ./...
 	cd $(DESKTOP_DIR)/frontend && npm run check:styles && npm run test && npm run build
+	cd $(DESKTOP_DIR) && go test -race ./...
 
 test-perf:
 	cd $(DESKTOP_DIR)/frontend && npm run build

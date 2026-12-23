@@ -293,7 +293,7 @@ func gitPublishStateContext(ctx context.Context, v reviewInputs) (publishState, 
 				(s.UpstreamRemote == "" || s.UpstreamRemote == name) && v.remoteRefs[name+"/"+v.branch] {
 				s.TrackingRemotes = append(s.TrackingRemotes, name)
 			}
-			out, err := gitWithContext(ctx, 15*time.Second, v.root, "remote", "get-url", "--push", "--all", "--", name)
+			out, err := remoteURLs(ctx, v.root, name, "--push", "--all")
 			if err == nil {
 				s.RemoteURLs[name] = displayRemoteURLs(out)
 			} else {
@@ -795,7 +795,7 @@ func pushBranch(ctx context.Context, repo string, version checkoutVersion, remot
 		return nil
 	})
 	pre.Go(func() error {
-		targets, targetsErr = gitWithContext(ctx, 15*time.Second, repo, "remote", "get-url", "--push", "--all", "--", remote)
+		targets, targetsErr = remoteURLs(ctx, repo, remote, "--push", "--all")
 		return nil
 	})
 	pre.Go(func() error {
