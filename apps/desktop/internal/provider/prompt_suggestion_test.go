@@ -171,14 +171,31 @@ func TestCodexCancelsTheSampleWhenANewTurnStarts(t *testing.T) {
 	}
 }
 
+func TestClaudeHelpTimeoutIsNotRemembered(t *testing.T) {
+	previous := claudeHelpTimeout
+	t.Cleanup(func() { claudeHelpTimeout = previous })
+	binary := testcli.Script(t, filepath.Join(t.TempDir(), "claude"), "#!/bin/sh\necho '--prompt-suggestions'\n")
+	claudeHelpTimeout = time.Nanosecond
+	if claudeSupportsPromptSuggestions(binary) {
+		t.Fatal("the check did not time out")
+	}
+	claudeHelpTimeout = 30 * time.Second
+	if !claudeSupportsPromptSuggestions(binary) {
+		t.Fatal("a timed out check was remembered as unsupported")
+	}
+}
+
 func TestClaudeGetsTheSuggestionFlagOnlyWhenEnabled(t *testing.T) {
+	previous := claudeHelpTimeout
+	claudeHelpTimeout = 30 * time.Second
+	t.Cleanup(func() { claudeHelpTimeout = previous })
 	for _, enabled := range []bool{true, false} {
 		dir := t.TempDir()
 		binary := filepath.Join(dir, "claude")
 		script := "#!/bin/sh\nif [ \"$1\" = \"--help\" ]; then echo '--prompt-suggestions'; exit 0; fi\nprintf '%s\\n' \"$@\" > \"" + filepath.ToSlash(dir) + "/args\"\n"
 		binary = testcli.Script(t, binary, script)
 		s := &claudeSession{cfg: SessionConfig{Binary: binary, Workspace: dir, PromptSuggestions: func() bool { return enabled }}, sink: &suggestionTestSink{}}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		_ = s.SendTurn(ctx, TurnInput{TurnID: "turn", Prompt: "Hello"})
 		cancel()
 		args, err := os.ReadFile(filepath.Join(dir, "args"))
