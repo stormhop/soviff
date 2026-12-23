@@ -62,6 +62,7 @@ type SessionConfig struct {
 	EffortLevels       []string
 	CompactTurn        func() error
 	PermissionDecision func(tool, target string) string
+	PromptSuggestions  func() bool
 	Binary             string
 	Scenario           string
 	SessionEnvironment func() []string
@@ -71,6 +72,10 @@ type SessionConfig struct {
 	Env                []string
 	LoadMessages       func() ([]json.RawMessage, error)
 	SaveMessages       func([]json.RawMessage) error
+}
+
+func (c SessionConfig) suggestsPrompts() bool {
+	return c.PromptSuggestions != nil && c.PromptSuggestions()
 }
 
 type Sink interface {

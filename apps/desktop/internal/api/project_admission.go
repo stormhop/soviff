@@ -105,6 +105,7 @@ func (a *API) admission(ctx context.Context, route string, req Request) (any, er
 			p := workspaces.Project(root, "git", time.Now().UTC())
 			p.AgentTrust = "trusted"
 			p.Icon = detectLocalProjectIcon(root)
+			p.SpaceID = req.SpaceID
 			p.ProjectGroupID = group
 			p.ProjectGroupName = strings.TrimSpace(req.Name)
 			projects = append(projects, p)
@@ -132,6 +133,7 @@ func (a *API) admission(ctx context.Context, route string, req Request) (any, er
 		}
 		project := workspaces.Project(dest, req.Action, time.Now().UTC())
 		project.AgentTrust = "trusted"
+		project.SpaceID = req.SpaceID
 		if err := a.Harness.db.AddProject(project); err != nil {
 			return nil, err
 		}

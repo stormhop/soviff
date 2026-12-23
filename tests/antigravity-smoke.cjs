@@ -894,7 +894,7 @@ else if (process.argv[2] === "app-server") {
     await usage.click();
     const menu = page.getByRole("menu", { name: "Usage", exact: true });
     await menu.getByRole("menuitem", { name: "Antigravity usage" }).waitFor();
-    await menu.getByText("· Prolite", { exact: false }).waitFor();
+    await menu.getByText("· Pro Lite", { exact: false }).waitFor();
     await menu.screenshot({ path: path.join(shots, "usage.png") });
     const agyRow = menu.getByRole("menuitem", { name: "Antigravity usage" });
     const panel = page.getByRole("menu", {

@@ -2,6 +2,8 @@ package usage
 
 import (
 	"os"
+	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -11,7 +13,7 @@ func TestRecordedLimits(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		w := ParseCodex(data)
+		w := ParseCodex(data).Windows
 		switch name {
 		case "claude/rate-limit-example":
 			w = ParseClaude(data)
@@ -66,20 +68,21 @@ func TestParseClaudeOAuth(t *testing.T) {
 			"iguana_necktie": null,
 			"some_list": [1, 2, 3]
 		}`
-		got, err := ParseClaudeOAuth([]byte(payload), "team")
+		report, err := ParseClaudeOAuth([]byte(payload), "team")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+		got := report.Windows
 		if len(got) != 3 {
 			t.Fatalf("expected 3 windows (session, weekly, fable), got %+v", got)
 		}
-		if got[0] != (Window{Plan: "team", Used: 42.5, Minutes: 300, Reset: 1893474000}) {
+		if got[0] != (Window{Used: 42.5, Minutes: 300, Reset: 1893474000}) {
 			t.Fatalf("session = %+v", got[0])
 		}
-		if got[1] != (Window{Plan: "team", Used: 68, Minutes: 10080, Reset: 1893542400}) {
+		if got[1] != (Window{Used: 68, Minutes: 10080, Reset: 1893542400}) {
 			t.Fatalf("weekly = %+v", got[1])
 		}
-		if got[2] != (Window{Plan: "team", Label: "Fable", Used: 37, Minutes: 10080, Reset: 1893715200}) {
+		if got[2] != (Window{Label: "Fable", Used: 37, Minutes: 10080, Reset: 1893715200}) {
 			t.Fatalf("fable = %+v", got[2])
 		}
 	})
@@ -95,11 +98,12 @@ func TestParseClaudeOAuth(t *testing.T) {
 				"enabled": true
 			}
 		}`
-		got, err := ParseClaudeOAuth([]byte(payload), "team")
+		report, err := ParseClaudeOAuth([]byte(payload), "team")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if len(got) != 1 || got[0] != (Window{Plan: "team", Label: "Monthly", Used: 25, Minutes: 43200, Reset: 0}) {
+		got := report.Windows
+		if len(got) != 1 || got[0] != (Window{Label: "Monthly", Used: 25, Minutes: 43200, Reset: 0}) {
 			t.Fatalf("got = %+v", got)
 		}
 	})
@@ -114,11 +118,12 @@ func TestParseClaudeOAuth(t *testing.T) {
 				"used_credits": 1250
 			}
 		}`
-		got, err := ParseClaudeOAuth([]byte(payload), "team")
+		report, err := ParseClaudeOAuth([]byte(payload), "team")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if len(got) != 1 || got[0] != (Window{Plan: "team", Label: "Monthly", Used: 25, Minutes: 43200, Reset: 0}) {
+		got := report.Windows
+		if len(got) != 1 || got[0] != (Window{Label: "Monthly", Used: 25, Minutes: 43200, Reset: 0}) {
 			t.Fatalf("got = %+v", got)
 		}
 	})
@@ -128,10 +133,11 @@ func TestParseClaudeOAuth(t *testing.T) {
 			"five_hour": {"utilization": 135, "resets_at": null},
 			"seven_day": {"utilization": -5, "resets_at": "1893456000"}
 		}`
-		got, err := ParseClaudeOAuth([]byte(payload), "")
+		report, err := ParseClaudeOAuth([]byte(payload), "")
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
+		got := report.Windows
 		if len(got) != 2 || got[0].Used != 100 || got[0].Reset != 0 || got[1].Used != 0 || got[1].Reset != 1893456000 {
 			t.Fatalf("got = %+v", got)
 		}
@@ -151,4 +157,95 @@ func TestParseClaudeOAuth(t *testing.T) {
 			t.Fatalf("403 err = %v", err)
 		}
 	})
+}
+
+func amount(v float64) *float64 { return &v }
+
+func TestCodexWorkspacePlans(t *testing.T) {
+	for name, tc := range map[string]struct {
+		limits string
+		want   Report
+	}{
+		"team windows win over the seat cap": {
+			`{"planType":"team","primary":{"usedPercent":130,"windowDurationMins":299,"resetsAt":5},"secondary":{"usedPercent":7},"individualLimit":{"limit":"100","used":"90","remainingPercent":10,"resetsAt":9}}`,
+			Report{Plan: "team", Windows: []Window{{Used: 100, Minutes: 300, Reset: 5}, {Used: 7, Minutes: 10080}}},
+		},
+		"enterprise seat cap": {
+			`{"planType":"enterprise","primary":null,"secondary":null,"individualLimit":{"limit":"100","used":"90","remainingPercent":10,"resetsAt":9}}`,
+			Report{Plan: "enterprise", Windows: []Window{{Label: "Monthly", Used: 90, Minutes: 43200, Reset: 9}}},
+		},
+		"usage based credits": {
+			`{"planType":"enterprise_cbp_usage_based","credits":{"hasCredits":true,"unlimited":false,"balance":"1250.5"}}`,
+			Report{Plan: "enterprise_cbp_usage_based", Credits: &Credits{Unit: "credits", Balance: amount(1250.5)}},
+		},
+		"unlimited credits": {
+			`{"planType":"business","credits":{"hasCredits":false,"unlimited":true,"balance":null}}`,
+			Report{Plan: "business", Credits: &Credits{Unit: "credits", Unlimited: true}},
+		},
+		"no credits bought": {
+			`{"planType":"plus","credits":{"hasCredits":false,"unlimited":false,"balance":"0"}}`,
+			Report{Plan: "plus"},
+		},
+	} {
+		if got := ParseCodex([]byte(`{"rateLimits":` + tc.limits + `}`)); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+}
+
+func TestCodexLiveUpdatesKeepThePlanAndOtherWindows(t *testing.T) {
+	var c Cache
+	c.PutCodex("codex:", []byte(`{"rateLimits":{"planType":"team","primary":{"usedPercent":10,"windowDurationMins":300},"secondary":{"usedPercent":20,"windowDurationMins":10080},"credits":{"hasCredits":true,"unlimited":false,"balance":"5"}}}`), &CodexResetCredits{AvailableCount: 1})
+	if c.MergeCodex("codex:", []byte(`{"rateLimits":{"limitId":"codex_other","primary":{"usedPercent":99,"windowDurationMins":300}}}`)) {
+		t.Fatal("another model's quota replaced the main one")
+	}
+	c.MergeCodex("codex:", []byte(`{"rateLimits":{"limitId":"codex","primary":{"usedPercent":30,"windowDurationMins":300},"individualLimit":{"remainingPercent":50}}}`))
+	windows, _, resets, _ := c.Snapshot("codex:")
+	plan, credits := c.Billing("codex:")
+	if !slices.Equal(windows, []Window{{Used: 30, Minutes: 300}, {Used: 20, Minutes: 10080}}) || plan != "team" || credits == nil || *credits.Balance != 5 || resets == nil {
+		t.Fatalf("%+v %q %+v %+v", windows, plan, credits, resets)
+	}
+	c.MergeCodex("codex:seat", []byte(`{"rateLimits":{"individualLimit":{"remainingPercent":0,"resetsAt":77}}}`))
+	if c.Reset("codex:seat") != 77 {
+		t.Fatalf("exhausted seat cap has no reset: %+v", c.Get("codex:seat"))
+	}
+}
+
+func TestClaudeWorkspacePlans(t *testing.T) {
+	money := func(v string) string { return `{"amount_minor":` + v + `,"exponent":2,"currency":"EUR"}` }
+	for name, tc := range map[string]struct {
+		plan, body string
+		want       Report
+	}{
+		"enterprise cap": {"enterprise", `{"spend":{"enabled":true,"used":` + money("2500") + `,"limit":` + money("10000") + `}}`,
+			Report{Plan: "enterprise", Windows: []Window{{Label: "Monthly", Used: 25, Minutes: 43200}}, Credits: &Credits{Unit: "currency", Currency: "EUR", Spent: amount(25), Limit: amount(100)}}},
+		"enterprise without a cap": {"enterprise", `{"spend":{"enabled":true,"used":` + money("2500") + `,"limit":null,"cap":null,"balance":null,"percent":0}}`,
+			Report{Plan: "enterprise", Credits: &Credits{Unit: "currency", Currency: "EUR", Spent: amount(25)}}},
+		"team seat without extra usage": {"team", `{"five_hour":{"utilization":5},"spend":{"enabled":false,"used":` + money("0") + `,"limit":` + money("10000") + `}}`,
+			Report{Plan: "team", Windows: []Window{{Used: 5, Minutes: 300}}}},
+		"plan without any limits": {"enterprise", `{}`, Report{Plan: "enterprise"}},
+	} {
+		if got, err := ParseClaudeOAuth([]byte(tc.body), tc.plan); err != nil || !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %+v %v", name, got, err)
+		}
+	}
+}
+
+func TestClaudeLiveLimitKeepsThePlan(t *testing.T) {
+	var c Cache
+	c.PutReport("claude:", Report{Plan: "team", Windows: []Window{{Label: "Fable", Used: 5, Minutes: 10080}}})
+	c.MergeClaude("claude:", Window{Used: 50, Minutes: 10080})
+	if plan, _ := c.Billing("claude:"); plan != "team" || len(c.Get("claude:")) != 2 {
+		t.Fatalf("%q %+v", plan, c.Get("claude:"))
+	}
+}
+
+func TestAntigravityErrorAndUnscheduledReset(t *testing.T) {
+	if _, err := ParseAntigravity([]byte(`{"status":"ERROR","error":"Not entitled"}`)); err == nil || err.Error() != "Not entitled" {
+		t.Fatal(err)
+	}
+	got, err := ParseAntigravity([]byte(`{"groups":[{"name":"G","buckets":[{"name":"W","window":"weekly","remaining_fraction":1,"reset_time":"0001-01-01T00:00:00Z"}]}]}`))
+	if err != nil || len(got) != 1 || got[0].Reset != 0 {
+		t.Fatalf("%+v %v", got, err)
+	}
 }

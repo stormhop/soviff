@@ -196,12 +196,12 @@ export function HandoffDialog({
             <p className="text-xs text-muted-foreground">{msg("Slower, and uses more of your plan or API credits.")}</p>
           )}
         </div>
-        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
         <DialogFooter>
-          <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onCancel}>
+          <Button type="button" variant="outline" disabled={busy} onClick={onCancel}>
             {msg("Cancel")}
           </Button>
-          <Button type="button" size="sm" disabled={busy || !agent} onClick={() => void start()}>
+          <Button type="button" disabled={busy || !agent} onClick={() => void start()}>
             {busy && <LoaderCircle className="size-3.5 animate-spin" />}
             {busy ? msg("Starting…") : msg("Start session")}
           </Button>

@@ -168,7 +168,7 @@ function SessionHistoryDetails({
             </div>
           );
         })}
-        {preview.isLoading && <p>{msg("Loading…")}</p>}
+        {preview.isLoading && <p className="loading-cue">{msg("Loading…")}</p>}
         {preview.error && <p role="alert">{preview.error.message}</p>}
       </section>
       {preview.data?.files?.map((file) => (

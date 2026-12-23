@@ -35,6 +35,7 @@ type API struct {
 	termWS               terminalWSState
 	editorWrite          sync.Mutex
 	agentSessionImport   sync.Mutex
+	skillInstall         skillInstall
 	settingsMu           sync.Mutex
 	reviewReads          reviewReadCache
 	eventClients         sync.Map
@@ -80,10 +81,13 @@ func (a *API) rememberProject(repo string, navigation int64) error {
 }
 
 type Request struct {
-	Navigation    int64  `json:"navigation"`
-	TeamID        string `json:"teamId"`
-	ReplacementID string `json:"replacementId"`
-	TeamVersion   int    `json:"teamVersion"`
+	SpaceID       string   `json:"spaceId"`
+	ProjectIDs    []string `json:"projectIds"`
+	WorktreePaths []string `json:"worktreePaths"`
+	Navigation    int64    `json:"navigation"`
+	TeamID        string   `json:"teamId"`
+	ReplacementID string   `json:"replacementId"`
+	TeamVersion   int      `json:"teamVersion"`
 
 	ImportIntoCurrent bool                 `json:"importIntoCurrent"`
 	Days              int                  `json:"days"`
@@ -187,6 +191,9 @@ func (a *API) watchHub() *RepoWatchHub {
 func (a *API) Close() {
 	a.eventTransport.close()
 	a.closeTerminalWS()
+	a.skillInstall.mu.Lock()
+	a.skillInstall.clear()
+	a.skillInstall.mu.Unlock()
 	if a.Watcher != nil {
 		a.Watcher.Close()
 	}
@@ -341,8 +348,8 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, err = a.integrationsRoute(r.Context(), route, req)
 	case "jira/boards", "jira/sprints", "jira/rank", "jira/edit-fields", "jira/projects", "jira/filters", "jira/issues", "jira/issue", "jira/create", "jira/update", "jira/transitions", "jira/comments", "jira/comment/add", "jira/priorities", "jira/users", "jira/issue-types", "jira/create-fields", "jira/status-order":
 		result, err = a.jiraRoute(r.Context(), route, req)
-	case "hosted/inbox/issues", "hosted/inbox/comments", "hosted/inbox", "hosted/inbox/detail", "hosted/inbox/diff", "hosted/inbox/thread", "hosted/scope", "hosted/gitlab-status", "hosted/base", "hosted/link", "hosted/source", "hosted/tasks", "hosted/comments", "hosted/reviews", "hosted/create-issue", "hosted/create-pr", "hosted/budget", "hosted/thread", "hosted/log", "hosted/options", "hosted/account", "hosted/generate":
-		if req.ProjectID == "Jira" || route == "hosted/account" {
+	case "hosted/inbox/issues", "hosted/inbox/comments", "hosted/inbox", "hosted/inbox/detail", "hosted/inbox/diff", "hosted/inbox/thread", "hosted/base", "hosted/link", "hosted/source", "hosted/tasks", "hosted/comments", "hosted/reviews", "hosted/create-issue", "hosted/create-pr", "hosted/budget", "hosted/thread", "hosted/log", "hosted/options", "hosted/generate":
+		if req.ProjectID == "Jira" {
 			result, err = trackerRoute(r.Context(), route, req)
 		} else {
 			result, err = a.hostedRoute(r.Context(), route, req)
@@ -432,7 +439,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, err = a.Harness.DB().QuickCommands(route, req.ProjectID, req.QuickCommand)
 	case "commit-templates/list", "commit-templates/save", "commit-templates/delete":
 		result, err = a.Harness.DB().CommitTemplates(route, req.ProjectID, req.CommitTemplate)
-	case "diff/prepare", "diff/comments", "diff/comment", "diff/files", "diff/section", "fs/read", "fs/link-target", "fs/read-linked", "fs/chat-image", "fs/write", "sessions/search", "sessions/rebuild", "sessions/agents", "sessions/scan", "sessions/original-workspace", "sessions/preview", "sessions/transcript", "sessions/import", "sessions/delete", "ports/list", "ports/open", "ports/stop", "fs/index", "fs/line-counts", "fs/list", "fs/search", "fs/create", "fs/rename", "fs/duplicate", "fs/trash", "fs/reveal", "fs/open-default", "git/branches", "git/checkout", "git/pull", "git/fast-forward", "git/rebase", "git/sync", "git/amend", "git/operation/state", "git/operation/continue", "git/operation/abort", "git/graph", "git/history", "git/workspace-summary", "git/numstat-breakdown", "git/submodule-changes", "git/stage-all", "git/unstage-all", "git/force-with-lease", "git/conflict-deletion", "git/discard-selection", "git/discard-file", "git/agent-action", "git/cherry-pick", "git/revert":
+	case "diff/prepare", "diff/comments", "diff/comment", "diff/files", "diff/section", "fs/read", "fs/link-target", "fs/read-linked", "fs/chat-image", "fs/write", "sessions/search", "sessions/rebuild", "sessions/agents", "sessions/scan", "sessions/original-workspace", "sessions/preview", "sessions/transcript", "sessions/import", "sessions/delete", "ports/list", "ports/open", "ports/stop", "fs/index", "fs/line-counts", "fs/list", "fs/search", "fs/create", "fs/rename", "fs/duplicate", "fs/trash", "fs/reveal", "fs/open-default", "git/branches", "git/checkout", "git/pull", "git/fast-forward", "git/rebase", "git/sync", "git/amend", "git/operation/state", "git/operation/continue", "git/operation/abort", "git/operation/skip", "git/graph", "git/history", "git/path-commit", "git/workspace-summary", "git/numstat-breakdown", "git/submodule-changes", "git/stage-all", "git/unstage-all", "git/force-with-lease", "git/conflict-deletion", "git/discard-selection", "git/discard-file", "git/agent-action", "git/cherry-pick", "git/revert":
 		result, err = a.sidebarRoute(r.Context(), route, req)
 	case "fs/chat-save":
 		result, err = a.saveChatMedia(req)
@@ -494,7 +501,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		err = a.refreshCatalog(r.Context(), req.WorkspaceID)
 		result = err == nil
-	case "workspace/tabs/list", "workspace/layout/get", "workspace/layout/set", "projects/list", "projects/revision", "projects/reorder", "project/add", "project/locate", "project/defaults", "project/update", "project/remove", "workspaces/list", "workspace/update", "workspace/set-parent", "workspace/detach-parent", "workspace/sleep", "workspace/wake", "workspace/agent-trust":
+	case "workspace/tabs/list", "workspace/layout/get", "workspace/layout/set", "projects/list", "projects/revision", "projects/reorder", "project/add", "project/worktrees", "workspace/hide", "project/locate", "project/defaults", "project/update", "project/remove", "workspaces/list", "workspace/update", "workspace/set-parent", "workspace/detach-parent", "workspace/sleep", "workspace/wake", "workspace/agent-trust":
 		result, err = a.workspaceRoute(route, req)
 	case "project/icon-source", "project/refresh-icon":
 		result, err = a.projectIconRoute(r.Context(), route, req)
@@ -502,6 +509,8 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, err = a.projectInstructions(route, req)
 	case "project/skills":
 		result, err = a.composerSkills(req)
+	case "skills/list", "skills/read", "skills/save", "skills/create", "skills/delete", "skills/reveal", "skills/preview", "skills/preview/cancel", "skills/install":
+		result, err = a.skillsRoute(r.Context(), route, req)
 	case "project/files", "project/attachment":
 		result, err = a.composerPaths(r.Context(), req, route == "project/attachment")
 	case "chat/attachment/path":
@@ -557,8 +566,6 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		result, err = requestDeveloperPermission(r.Context(), req.ID)
 	case "settings/diagnostics":
 		result = a.diagnostics(r.Context())
-	case "settings/github":
-		result = githubStatus(r.Context())
 	case "settings/agents":
 		result = a.Harness.installedAgentVersions(r.Context())
 	case "settings/project-files":

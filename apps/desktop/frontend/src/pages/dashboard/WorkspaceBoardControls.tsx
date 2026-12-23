@@ -1,5 +1,5 @@
 import { msg } from "../../shared/i18n/use-translate";
-import { ArrowDown, ArrowUp, ListFilter, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { type statusColors, WorkspaceStatusIcon } from "../../entities/workspace/ui/WorkspaceStatusIcon";
 import type { Project } from "../../entities/workspace/model/generated-workspace";
@@ -18,6 +18,7 @@ import { Button } from "../../shared/ui/button";
 import { Hint } from "../../shared/ui/Hint";
 import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/popover";
 import { SelectField } from "../../shared/ui/select";
+import { RailPageFilterButton } from "../rail-page/RailPage";
 
 const iconOptions = () => [
   { value: "circle", label: msg("Circle") },
@@ -52,13 +53,12 @@ export function WorkspaceBoardFilter({ projects, filters, set }: {
 }) {
   return (
     <DropdownMenu modal={false}>
-      <Hint label={msg("Filter workspaces")}>
-        <DropdownMenuTrigger asChild>
-          <Button size="icon-toolbar" variant="ghost-muted" aria-label={msg("Filter workspaces")}>
-            <ListFilter />
-          </Button>
-        </DropdownMenuTrigger>
-      </Hint>
+      <DropdownMenuTrigger asChild>
+        <RailPageFilterButton
+          aria-label={msg("Filter workspaces")}
+          activeCount={filters.hiddenProjectIds.length + Number(filters.showPrimary) + Number(!filters.showSleeping)}
+        />
+      </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuLabel>{msg("Show")}</DropdownMenuLabel>
         <DropdownMenuCheckboxItem checked={filters.showPrimary} onCheckedChange={(showPrimary) => set({ ...filters, showPrimary })}>{msg("Default branch")}</DropdownMenuCheckboxItem>

@@ -117,6 +117,16 @@ export interface BoardStatus {
   icon: string;
   hidden?: boolean;
 }
+export interface Space {
+  id: string;
+  name: string;
+  color: string;
+  icon: string;
+  provider?: string;
+  permissionMode?: string;
+  notifications?: string;
+  accounts?: { [key: string]: string};
+}
 export interface OnboardingProgress {
   step: number;
   done: boolean;
@@ -195,6 +205,7 @@ export interface GlobalSettings {
   branchPrefix?: string;
   keepLocalMainUpToDate?: boolean;
   turnUndo: boolean;
+  promptSuggestions: boolean;
   automaticAgent: boolean;
   provider: string;
   retry: boolean;
@@ -232,6 +243,7 @@ export interface GlobalSettings {
   chatLinkClickBehavior: string;
   notificationSound: string;
   notificationVolume: number;
+  spaces: Space[];
   workspaceBoardStatuses?: BoardStatus[];
   workspaceBoardColumnWidth?: number;
   notifyApproval: boolean;

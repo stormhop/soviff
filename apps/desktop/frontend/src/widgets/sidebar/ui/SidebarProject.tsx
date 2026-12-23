@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import {
   ChevronRight,
   CircleHelp,
+  Eye,
   EyeOff,
   FolderTree,
   GitBranch,
@@ -19,6 +20,7 @@ import {
   ChevronsUpDown,
   FolderInput,
   FolderSearch,
+  Layers,
 } from "lucide-react";
 import type { Provider } from "../../../entities/provider/model/types";
 import { ProjectCreateMenu, projectWorkspaces, recentWorkspace, WorkspaceChoices } from "./WorkspaceChoices";
@@ -41,6 +43,9 @@ import { reportError } from "./WorkspaceMenu";
 import { Hint } from "../../../shared/ui/Hint";
 import { SidebarStatus } from "./SidebarStatus";
 import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
+import { projectSpaceId, useSpaces } from "../../../entities/space/model/spaces";
+import { SpaceIcon } from "../../../entities/space/ui/SpaceIcon";
+import { openSpacesDialog } from "../../../features/spaces/spaces-dialog";
 import { confirmProjectRemoval, ProjectGroupDialog, projectGroups } from "./ProjectGroupDialog";
 
 export function SidebarProject({
@@ -58,6 +63,7 @@ export function SidebarProject({
   agents,
   pinned,
   pin,
+  reviewWorktrees,
   expand,
   onStep,
   onEmpty,
@@ -76,6 +82,7 @@ export function SidebarProject({
   agents?: Provider[];
   pinned: boolean;
   pin: () => void;
+  reviewWorktrees: () => void;
   expand: (workspaceId: string) => void;
   onStep: (direction: -1 | 1) => void;
   onEmpty: (workspace: Workspace) => void;
@@ -88,13 +95,18 @@ export function SidebarProject({
   const [hovered, setHovered] = useState(false);
   const [menu, setMenu] = useState(false);
   const [groupForm, setGroupForm] = useState(false);
+  const spaces = useSpaces();
+  const spaceId = projectSpaceId(project, spaces);
+  const moveToSpace = (id: string) => void updateProject(project.id, { spaceId: id }).catch(reportError);
   const groups = menu ? projectGroups(projects) : new Map<string, string>();
   const workspaces = menu ? projectWorkspaces(project.id) : [];
+  const hiddenWorktrees = project.foundWorktrees?.filter((entry) => entry.hidden).length ?? 0;
   const canCreateWorktree = canCreate && project.kind === "git";
   const empty = compact && !count && !hasRequests;
   const needsYou = compact && (collapsed || empty) && (hasRequests || status === "needs" || status === "blocked");
   const open = () => {
-    const workspace = recentWorkspace(projectWorkspaces(project.id), current);
+    const all = projectWorkspaces(project.id);
+    const workspace = all.find((w) => w.isMain) ?? recentWorkspace(all, current);
     if (!workspace) return;
     expand(workspace.id);
     onEmpty(workspace);
@@ -192,6 +204,12 @@ export function SidebarProject({
             <GitBranch />
             {msg("Worktrees")}
           </DropdownMenuItem>
+          {hiddenWorktrees > 0 && (
+            <DropdownMenuItem onSelect={reviewWorktrees}>
+              <Eye />
+              {msg("Hidden worktrees ({{count}})", { count: hiddenWorktrees })}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onSelect={() => settings("scripts")}>
             <Workflow />
             {msg("Setup and archive")}
@@ -206,6 +224,26 @@ export function SidebarProject({
               {collapsed ? msg("Expand project") : msg("Collapse project")}
             </DropdownMenuItem>
           )}
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>
+              <Layers />
+              {msg("Move to space")}
+            </DropdownMenuSubTrigger>
+            <DropdownMenuSubContent className="max-w-72">
+              {spaces.map((space) => (
+                <DropdownMenuItem key={space.id} disabled={spaceId === space.id} onSelect={() => moveToSpace(space.id)}>
+                  <SpaceIcon space={space} />
+                  <span className="truncate">{space.name}</span>
+                </DropdownMenuItem>
+              ))}
+              {spaceId && <DropdownMenuItem onSelect={() => moveToSpace("")}>{msg("Remove from space")}</DropdownMenuItem>}
+              {spaces.length > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuItem onSelect={() => openSpacesDialog({ create: true, projectId: project.id })}>
+                <Plus />
+                {msg("New space…")}
+              </DropdownMenuItem>
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
           <DropdownMenuItem onSelect={() => setGroupForm(true)}>
             <FolderTree />
             {msg("New group from project…")}

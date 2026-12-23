@@ -150,6 +150,7 @@ export function GitHubTaskList({
   rows,
   mode,
   loading,
+  stale,
   error,
   multiRepo,
   repoNameById,
@@ -162,6 +163,7 @@ export function GitHubTaskList({
   rows: readonly Task[];
   mode: "issues" | "prs";
   loading: boolean;
+  stale: boolean;
   error?: string;
   multiRepo: boolean;
   repoNameById: Readonly<Record<string, string>>;
@@ -176,7 +178,7 @@ export function GitHubTaskList({
   const gridClass = showPRColumns ? GITHUB_PR_TASK_GRID_CLASS : GITHUB_TASK_GRID_CLASS;
 
   return (
-    <div className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+    <div className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background" data-stale={stale || undefined}>
       <RailPageScroll
         ref={setViewport}
         containerGutter
@@ -216,7 +218,7 @@ export function GitHubTaskList({
         ) : null}
 
         {loading && rows.length === 0 ? (
-          <div className="divide-y divide-border/40">
+          <div className="loading-cue divide-y divide-border/40">
             {Array.from({ length: 12 }).map((_, i) => (
               <div
                 key={i}

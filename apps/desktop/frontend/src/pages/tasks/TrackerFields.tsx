@@ -1,3 +1,5 @@
+import { Field } from "../../shared/ui/field";
+import { Input } from "../../shared/ui/input";
 import { msg } from "../../shared/i18n/use-translate";
 import { SelectField } from "@/components/ui/select";
 import { useEffect, useState } from "react";
@@ -67,8 +69,7 @@ export function TrackerFields({
   }, [values, fields.data, change]);
   function select(key: string, name: string, opts: Option[] = []) {
     return (
-      <label key={key}>
-        {msg(name)}
+      <Field key={key} label={msg(name)}>
         <SelectField
           value={values[key] ?? ""}
           onValueChange={(value) =>
@@ -84,13 +85,13 @@ export function TrackerFields({
             ...opts.map((o) => ({ value: o.id, label: o.name })),
           ]}
         />
-      </label>
+      </Field>
     );
   }
   const error = q.error || types.error || fields.error;
   return (
     <>
-      {error && <p role="alert">{String(error)}</p>}
+      {error && <p role="alert" className="text-xs text-destructive">{String(error)}</p>}
       {select("project", "Project", q.data?.values)}
       {select("issuetype", "Issue type", types.data?.values)}
       {fields.isFetching && <span>{msg("Loading required Jira fields…")}</span>}
@@ -113,16 +114,15 @@ export function TrackerFields({
               })),
             )
           ) : (
-            <label key={f.fieldId}>
-              {f.name}
-              <input
+            <Field key={f.fieldId} label={f.name}>
+              <Input
                 required
                 value={values[f.fieldId] ?? ""}
                 onChange={(e) =>
                   set((v) => ({ ...v, [f.fieldId]: e.target.value }))
                 }
               />
-            </label>
+            </Field>
           ),
         )}
     </>

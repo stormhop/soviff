@@ -643,7 +643,7 @@ func readRepoState(root, gitDir, commonDir string) repoState {
 	fmt.Fprintf(h, "head:%s\n", state.head)
 
 	if gitDir != "" {
-		for _, name := range []string{"HEAD", "index", "MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "FETCH_HEAD", "config", "config.worktree", "packed-refs"} {
+		for _, name := range []string{"HEAD", "index", "MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply", "sequencer", "FETCH_HEAD", "config", "config.worktree", "packed-refs"} {
 			if info, err := os.Stat(filepath.Join(gitDir, name)); err == nil {
 				stamp := fmt.Sprintf("%d:%d", info.Size(), info.ModTime().UnixNano())
 				if name == "index" {

@@ -200,6 +200,8 @@ export function Explorer({
     queryFn: ready
       ? ({ signal }) => api<FileSearchResult>("fs/search", request, signal)
       : skipToken,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === ws && previousQuery.queryKey[2] === scope ? previous : undefined,
   });
   const searchMatches = matches.data?.matches;
   const { searchRows, fileCount } = useMemo(() => {

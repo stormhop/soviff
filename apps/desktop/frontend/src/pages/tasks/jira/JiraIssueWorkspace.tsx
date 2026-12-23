@@ -5,7 +5,7 @@ import { ChevronDown, Clipboard, ExternalLink, GitBranch, LoaderCircle, Save, Se
 import { toast } from "sonner";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "../../../shared/ui/sheet";
 import { Button } from "../../../shared/ui/button";
-import { Input } from "../../../shared/ui/input";
+import { Input, Textarea } from "../../../shared/ui/input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -372,14 +372,14 @@ export function JiraIssueWorkspace({
         />
         <div className="flex-none border-t border-border/50 bg-background px-4 py-3">
           <div className="flex gap-2">
-            <textarea
+            <Textarea
               value={commentDraft}
               onChange={(event) => setCommentDraft(event.target.value)}
               placeholder={msg("Add a Jira comment...")}
               aria-label={msg("Comment")}
               rows={2}
               disabled={commentSubmitting}
-              className="min-h-10 min-w-0 flex-1 resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+              className="min-h-10 flex-1 resize-none"
             />
             <Button
               onClick={() => void submitComment()}
@@ -492,7 +492,7 @@ function JiraIssueComments({
           {error}
         </div>
       ) : loading && comments.length === 0 ? (
-        <div className="flex items-center justify-center py-8">
+        <div className="loading-cue flex items-center justify-center py-8">
           <LoaderCircle className="size-4 animate-spin text-muted-foreground" />
         </div>
       ) : comments.length === 0 ? (

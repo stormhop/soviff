@@ -233,7 +233,7 @@
 .native-chat-markdown code {
   padding: 1px 5px;
   border: 1px solid var(--chat-inline-code-border-color);
-  border-radius: 5px;
+  border-radius: var(--radius-icon);
   background: var(--chat-inline-code-surface);
   color: var(--chat-code-foreground);
   font-size: 0.86em;
@@ -245,7 +245,7 @@
 
 .native-chat-markdown pre:not([data-native-chat-code-content]) {
   border: 1px solid var(--chat-code-border);
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
   background: var(--chat-code-surface);
 }
 
@@ -366,7 +366,7 @@
   background: var(--agent-question);
   color: var(--primary-foreground);
   font-size: var(--text-2xs);
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
 }
 
@@ -445,4 +445,21 @@
 }
 [data-worker-dock-cramped] .native-chat-jump {
   visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .native-chat-markdown[data-live] [data-word] {
+    transition: color 300ms ease-out;
+  }
+  .native-chat-markdown[data-live] :is(a, :not(pre) > code, tr, hr, [data-native-chat-code-block]) {
+    transition: opacity 300ms ease-out;
+  }
+  @starting-style {
+    .native-chat-markdown[data-live] [data-word] {
+      color: transparent;
+    }
+    .native-chat-markdown[data-live] :is(a, :not(pre) > code, tr, hr, [data-native-chat-code-block]) {
+      opacity: 0;
+    }
+  }
 }

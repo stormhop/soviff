@@ -26,6 +26,14 @@ it("prefers visible title evidence to a workspace name, breaking ties by activit
   expect(results.map((r) => r.id)).toEqual(["new", "old", "scope"]);
   expect(results[0].ranges).toEqual([{ start: 0, end: 7 }]);
 });
+it("puts the current space first in search and recent sessions", () => {
+  const rows = [
+    { ...row("elsewhere", "Runtime", "", 9), outside: true, status: "waiting_approval" },
+    row("here", "Notes", "Runtime", 1),
+  ];
+  expect(rankTargets(rows, "runtime").map((r) => r.id)).toEqual(["here", "elsewhere"]);
+  expect(recentTargets(rows).map((r) => r.id)).toEqual(["here", "elsewhere"]);
+});
 it("keeps review sigils and numbers exact", () => {
   const rows = ["#123", "!123", "#1234"].map((id) => ({
     ...row(id, "Work"),

@@ -540,6 +540,13 @@ func (h *Harness) setPromptSuggestion(threadID, text string) {
 	}
 }
 
+func (h *Harness) clearPromptSuggestions() {
+	h.promptSuggestions.Range(func(id, _ any) bool {
+		h.setPromptSuggestion(id.(string), "")
+		return true
+	})
+}
+
 func (h *Harness) CreateThread(req ThreadCreateRequest) (Thread, error) {
 	return h.createThread(req, nil)
 }
@@ -578,7 +585,7 @@ func (h *Harness) createAssignedThread(req ThreadCreateRequest, history *dbstore
 		title = "New chat"
 	}
 	if req.Settings.Mode == "" {
-		cfg := h.appSettingsLocked()
+		cfg := h.appSettingsLocked().ForSpace(p.SpaceID)
 		req.Settings.Mode = chatPermissionDefault(cfg, req.Provider)
 	}
 	if entry, ok := h.findProviderLocked(req.Provider); ok {
@@ -956,80 +963,84 @@ func (h *Harness) persistApprovalRule(id string) error {
 	if tool == "" {
 		tool = approval.Kind
 	}
-	pattern := approval.Command
-	workspace := threadWorkspace(thread)
+	patterns := []string{approval.Command}
 	if len(approval.Paths) > 0 {
-		pattern = approval.Paths[0]
-		if filepath.IsAbs(pattern) {
-			relative, relErr := filepath.Rel(workspace, pattern)
-			if relErr != nil || relative == "." || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-				relative, relErr = filepath.Rel(thread.Repo, pattern)
+		patterns = nil
+		for _, path := range approval.Paths {
+			pattern, err := projectRulePath(thread, path)
+			if err != nil {
+				return err
 			}
-			if relErr != nil || relative == "." || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-				return errors.New("Always allow requires a path inside the project")
-			}
-			pattern = filepath.ToSlash(relative)
-		} else {
-			clean := filepath.Clean(pattern)
-			if clean == "." || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
-				return errors.New("Always allow requires a path inside the project")
-			}
-			pattern = filepath.ToSlash(clean)
+			patterns = append(patterns, pattern)
 		}
 	}
-	if tool == "" || strings.TrimSpace(pattern) == "" || strings.ContainsAny(tool+pattern, "\r\n") {
-		return errors.New("Always allow requires a specific tool command or path")
+	for _, pattern := range patterns {
+		if tool == "" || strings.TrimSpace(pattern) == "" || strings.ContainsAny(tool+pattern, "\r\n") {
+			return errors.New("Always allow requires a specific tool command or path")
+		}
+	}
+	rules := make([]model.PermissionRule, 0, len(patterns))
+	for _, pattern := range patterns {
+		rules = append(rules, model.PermissionRule{
+			Pattern:  pattern,
+			Tool:     tool,
+			Action:   "allow",
+			Scope:    "project",
+			Project:  thread.Repo,
+			Provider: thread.Provider,
+			Source:   "always",
+		})
 	}
 	h.mu.Lock()
 	settings := h.appSettingsLocked()
-	for _, rule := range settings.Permissions.Rules {
-		if rule.Tool == tool && rule.Pattern == pattern && rule.Project == thread.Repo && rule.Provider == thread.Provider && rule.Action == "allow" && rule.Source == "always" {
-			h.mu.Unlock()
-			return h.db.SetApprovalRule(id, rule)
+	added := slices.DeleteFunc(slices.Clone(rules), func(rule model.PermissionRule) bool {
+		return slices.Contains(settings.Permissions.Rules, rule)
+	})
+	if len(added) > 0 {
+		settings.Permissions.Rules = append(added, settings.Permissions.Rules...)
+		var raw []byte
+		raw, err = json.Marshal(sanitizeAppSettings(settings))
+		if err == nil {
+			err = validateAppSettings(settings)
 		}
-	}
-	rule := model.PermissionRule{
-		Pattern:  pattern,
-		Tool:     tool,
-		Action:   "allow",
-		Scope:    "project",
-		Project:  thread.Repo,
-		Provider: thread.Provider,
-		Source:   "always",
-	}
-	settings.Permissions.Rules = append([]model.PermissionRule{rule}, settings.Permissions.Rules...)
-	raw, err := json.Marshal(sanitizeAppSettings(settings))
-	if err == nil {
-		err = validateAppSettings(settings)
-	}
-	if err == nil {
-		err = h.db.SetSetting(appSettingsKey, string(raw))
+		if err == nil {
+			err = h.db.SetSetting(appSettingsKey, string(raw))
+		}
 	}
 	h.mu.Unlock()
 	if err != nil {
 		return err
 	}
-	return h.db.SetApprovalRule(id, rule)
+	return h.db.SetApprovalRule(id, rules[0])
+}
+
+func projectRulePath(thread model.Thread, path string) (string, error) {
+	outside := func(relative string) bool {
+		return relative == "." || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator))
+	}
+	relative := filepath.Clean(path)
+	if filepath.IsAbs(path) {
+		var err error
+		relative, err = filepath.Rel(threadWorkspace(thread), path)
+		if err != nil || outside(relative) {
+			relative, err = filepath.Rel(thread.Repo, path)
+		}
+		if err != nil {
+			relative = ".."
+		}
+	}
+	if outside(relative) {
+		return "", errors.New("Always allow requires a path inside the project")
+	}
+	return filepath.ToSlash(relative), nil
 }
 
 func (h *Harness) autoResolveApproval(a model.Approval) {
 	if h.db == nil {
 		return
 	}
-	snap, err := h.db.GetThreadState(a.ThreadID)
-	if err != nil {
-		return
-	}
-	target := a.Command
-	if len(a.Paths) > 0 {
-		target = a.Paths[0]
-	}
-	action := a.AutoDecision
-	if action == "" {
-		action = h.permissionDecision(snap.Thread, a.Tool, target)
-	}
-	if action == "allow" || action == "deny" {
-		_, _ = h.RespondApproval(a.ID, action)
+	if a.AutoDecision == "allow" || a.AutoDecision == "deny" {
+		_, _ = h.RespondApproval(a.ID, a.AutoDecision)
 	}
 }
 
@@ -1142,7 +1153,7 @@ func (h *Harness) RetryQueued(threadID, queueID string) error {
 		return err
 	}
 	_ = h.db.SetQueuePause(threadID, false, "")
-	_, sendErr := h.SendThread(ThreadSendRequest{
+	_, sendErr := h.sendThreadInternal(ThreadSendRequest{
 		Repo:        snap.Thread.Repo,
 		ID:          threadID,
 		Provider:    popped.Provider,
@@ -1150,7 +1161,7 @@ func (h *Harness) RetryQueued(threadID, queueID string) error {
 		Prompt:      popped.Prompt,
 		Attachments: popped.Attachments,
 		Settings:    popped.Settings,
-	})
+	}, "", popped.FromOrchestration, popped.FromSender)
 	if sendErr != nil {
 		popped.State = "returned"
 		popped.ReturnError = sendErr.Error()
@@ -1226,7 +1237,8 @@ func (h *Harness) SendAllQueued(threadID string) error {
 		}
 		return errors.New("Combined queued messages exceed the 64,000-byte turn limit")
 	}
-	_, sendErr := h.SendThread(ThreadSendRequest{
+	fromOrch := !slices.ContainsFunc(items, func(q model.QueuedMessage) bool { return !q.FromOrchestration })
+	_, sendErr := h.sendThreadInternal(ThreadSendRequest{
 		Repo:        snap.Thread.Repo,
 		ID:          threadID,
 		Provider:    first.Provider,
@@ -1234,7 +1246,7 @@ func (h *Harness) SendAllQueued(threadID string) error {
 		Prompt:      combined,
 		Attachments: attachments,
 		Settings:    first.Settings,
-	})
+	}, "", fromOrch, first.FromSender)
 	if sendErr != nil {
 		for _, q := range items {
 			q.State = "returned"
@@ -1484,15 +1496,17 @@ func (s *threadSink) ApprovalRequested(a model.Approval) {
 			workspace := threadWorkspace(snap.Thread)
 			userRules := settings.Permissions.UserRules(snap.Thread.Provider, snap.Thread.Repo, workspace)
 			rule, blocked := model.BlockedBy(userRules, workspace, a.Command, changedApprovalPaths(a))
-			if !blocked && len(userRules) > 0 && s.allowGuarded(snap.Thread.Settings.Mode, a) {
+			unknownFiles := a.Kind == "file_change" && len(a.Paths) == 0 && model.HasFileRule(userRules)
+			if !blocked && !unknownFiles && len(userRules) > 0 && s.allowGuarded(snap.Thread.Settings.Mode, a) {
 				return
 			}
 			action, matched := "deny", blocked
 			if !blocked {
-				action, rule, matched = settings.Permissions.Match(snap.Thread.Provider, a.Tool, target, workspace)
-			}
-			if !matched && workspace != snap.Thread.Repo {
-				action, rule, matched = settings.Permissions.Match(snap.Thread.Provider, a.Tool, target, snap.Thread.Repo)
+				targets := a.Paths
+				if len(targets) == 0 {
+					targets = []string{a.Command}
+				}
+				action, rule, matched = settings.Permissions.MatchAll(snap.Thread.Provider, a.Tool, targets, workspace, snap.Thread.Repo)
 			}
 			if matched && (action == "allow" || action == "deny") {
 				a.AutoDecision = action
@@ -1591,6 +1605,9 @@ func (s *threadSink) Error(turnID, msg, code, resetAt string) {
 }
 
 func (s *threadSink) PromptSuggestion(text string) {
+	if !s.h.currentAppSettings().PromptSuggestions {
+		return
+	}
 	s.h.setPromptSuggestion(s.threadID, text)
 }
 
@@ -1768,26 +1785,29 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 			}
 			return
 		}
-		h.cacheLimits(p.Kind+":"+account, usage.ParseCodex(raw))
+		if h.limits.MergeCodex(p.Kind+":"+account, raw) {
+			h.publishLimits(p.Kind + ":" + account)
+		}
 	},
-		Turns:          h.db,
-		ThreadID:       threadID,
-		PermissionMode: permissionMode,
-		TrustedProject: p.Kind == "codex",
-		Workspace:      threadWorkspace(thread),
-		ScratchDir:     scratchDir,
-		RemoteID:       thread.RemoteID,
-		ProviderID:     p.ID,
-		ProviderName:   p.Name,
-		Kind:           p.Kind,
-		Model:          p.Model,
-		ProjectRoot:    thread.Repo,
-		Permissions:    settings.Permissions,
-		Guarded:        guarded,
-		MCPServers:     mcpServers,
-		HelperBinary:   helperBinary,
-		EffortLevels:   efforts,
-		CompactTurn:    func() error { return h.compactClaudeThread(threadID) },
+		Turns:             h.db,
+		ThreadID:          threadID,
+		PermissionMode:    permissionMode,
+		TrustedProject:    p.Kind == "codex",
+		Workspace:         threadWorkspace(thread),
+		ScratchDir:        scratchDir,
+		RemoteID:          thread.RemoteID,
+		ProviderID:        p.ID,
+		ProviderName:      p.Name,
+		Kind:              p.Kind,
+		Model:             p.Model,
+		ProjectRoot:       thread.Repo,
+		Permissions:       settings.Permissions,
+		Guarded:           guarded,
+		MCPServers:        mcpServers,
+		HelperBinary:      helperBinary,
+		EffortLevels:      efforts,
+		CompactTurn:       func() error { return h.compactClaudeThread(threadID) },
+		PromptSuggestions: func() bool { return h.currentAppSettings().PromptSuggestions },
 		PermissionDecision: func(tool, target string) string {
 			return h.permissionDecision(thread, tool, target)
 		},
@@ -1916,14 +1936,7 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 	if err != nil {
 		return ThreadSnapshot{}, err
 	}
-	hasAttachment := false
-	for _, a := range req.Attachments {
-		if a.Kind == "image" || ((a.Kind == "file" || a.Kind == "folder") && a.Path != "") {
-			hasAttachment = true
-			break
-		}
-	}
-	if (strings.TrimSpace(req.Prompt) == "" && !hasAttachment) || model.TurnInputSize(req.Prompt, req.Attachments) > 64000 {
+	if (strings.TrimSpace(req.Prompt) == "" && !model.HasTurnAttachment(req.Attachments)) || model.TurnInputSize(req.Prompt, req.Attachments) > 64000 {
 		return ThreadSnapshot{}, orchestrator.ErrEmptyPrompt
 	}
 	h.mu.Lock()
@@ -2012,9 +2025,19 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 	}
 
 	appCfg := h.appSettingsLocked()
+	projectPath := req.Repo
+	if existing != nil {
+		projectPath = existing.Thread.Repo
+	}
+	if p, err := h.db.ProjectAtPath(projectPath); err == nil {
+		appCfg = appCfg.ForSpace(p.SpaceID)
+	}
 	if retryTurn != "" && (!appCfg.ChatAutoContinue || existing == nil || existing.Thread.Status != model.ThreadFailed || len(existing.Turns) == 0 || existing.Turns[len(existing.Turns)-1].ID != retryTurn) {
 		h.mu.Unlock()
 		return ThreadSnapshot{}, errors.New("Chat has already continued")
+	}
+	if retryTurn != "" {
+		req.Settings = existing.Thread.Settings
 	}
 	if strings.TrimSpace(req.Provider) == "" && appCfg.Provider != "" {
 		req.Provider = appCfg.Provider
@@ -2216,8 +2239,19 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 		if existing.Thread.QueuePaused {
 			_ = h.db.SetQueuePause(existing.Thread.ID, false, "")
 		}
-		if binding == nil && appCfg.GeneratedChatTitles && len(existing.Turns) == 0 && (existing.Thread.Title == "" || existing.Thread.Title == "New chat" || existing.Thread.Title == "New thread") {
-			if title := model.ChatTitle(req.Prompt); title != "" {
+		if binding == nil && appCfg.GeneratedChatTitles && model.IsDefaultChatTitle(existing.Thread.Title) {
+			prompt := req.Prompt
+			if len(existing.Turns) > 0 {
+				first, err := h.db.FirstPrompt(existing.Thread.ID)
+				if err != nil {
+					h.mu.Unlock()
+					return ThreadSnapshot{}, err
+				}
+				if first != "" {
+					prompt = first
+				}
+			}
+			if title := model.ChatTitle(prompt); title != "" {
 				existing.Thread.Title = title
 				if _, _, err := h.db.UpdateThread(existing.Thread.ID, func(t *model.Thread) error { t.Title = title; return nil }); err != nil {
 					h.mu.Unlock()
@@ -2232,7 +2266,7 @@ func (h *Harness) sendThreadInternal(req ThreadSendRequest, retryTurn string, fr
 	if binding != nil {
 		thread = *binding
 		thread.Provider, thread.Model, thread.Settings = selectedProvider.ID, selectedProvider.Model, req.Settings
-		if appCfg.GeneratedChatTitles && (thread.Title == "New chat" || thread.Title == "New thread" || thread.Title == "") && model.ChatTitle(req.Prompt) != "" {
+		if appCfg.GeneratedChatTitles && model.IsDefaultChatTitle(thread.Title) && model.ChatTitle(req.Prompt) != "" {
 			thread.Title = model.ChatTitle(req.Prompt)
 		}
 		binding = &thread
@@ -2401,13 +2435,6 @@ func (h *Harness) startAndLaunchLocked(
 	beginTeam bool,
 ) (ThreadSnapshot, error) {
 	enabled := h.appSettingsLocked().TurnUndo && !readOnlyWorker(thread)
-	var checkpoint model.Checkpoint
-	var err error
-	if enabled {
-		var checkpointErr error
-		checkpoint, checkpointErr = CreateCheckpoint(threadWorkspace(thread), thread.ID, turnID, "before")
-		enabled = checkpointErr == nil
-	}
 	displayPrompt := prompt
 	if thread.Team != nil && thread.TeamRole != "coordinator" && strings.HasPrefix(prompt, "You are working inside Soviff, a multi-agent IDE. You are a dispatched worker.") {
 		if _, task, found := strings.Cut(prompt, "\n=== TASK ===\n"); found {
@@ -2418,7 +2445,7 @@ func (h *Harness) startAndLaunchLocked(
 	userPayload, _ := json.Marshal(model.MessagePayload{Text: displayPrompt, Attachments: reqAttachments, TeamResult: internalResult})
 	chatSettings := settings
 	chatSettings.Plan = false
-	_, _, err = h.db.StartBoundTurn(
+	_, _, err := h.db.StartBoundTurn(
 		model.Turn{ID: turnID, ThreadID: thread.ID},
 		model.Item{ID: userItemID, TurnID: turnID, Kind: model.ItemUserMessage, Status: model.ItemCompleted, Payload: userPayload},
 		selectedProvider.ID,
@@ -2426,21 +2453,6 @@ func (h *Harness) startAndLaunchLocked(
 		chatSettings, binding,
 	)
 	if err != nil {
-		if enabled {
-			_, _ = git(threadWorkspace(thread), "update-ref", "-d", checkpoint.Ref, checkpoint.Commit)
-		}
-		h.mu.Unlock()
-		if preparing {
-			h.wg.Done()
-		}
-		return ThreadSnapshot{}, err
-	}
-	if enabled {
-		_, err = h.db.SaveCheckpoint(checkpoint)
-	}
-	if err != nil {
-		_, _ = git(threadWorkspace(thread), "update-ref", "-d", checkpoint.Ref, checkpoint.Commit)
-		_, _ = h.db.CompleteTurn(thread.ID, turnID, "failed", model.ThreadFailed, model.Usage{})
 		h.mu.Unlock()
 		if preparing {
 			h.wg.Done()
@@ -2474,6 +2486,9 @@ func (h *Harness) startAndLaunchLocked(
 
 	go func() {
 		defer h.wg.Done()
+		saved := make(chan bool, 1)
+		go func() { saved <- enabled && h.saveTurnStart(threadCopy, turnID) }()
+		checkpoints := sync.OnceValue(func() bool { return <-saved })
 		turnPrompt := prompt
 		if readOnlyWorker(threadCopy) {
 			turnPrompt = "Read-only research. Inspect the existing workspace without writing, requesting elevated access or starting other agents. Report any unavailable evidence.\n" + prompt
@@ -2549,6 +2564,11 @@ func (h *Harness) startAndLaunchLocked(
 				h.workerReady(threadCopy.ID, nil)
 			}
 			h.setPromptSuggestion(threadCopy.ID, "")
+			checkpoints()
+			if err := ctx.Err(); err != nil {
+				h.pool.Release(threadCopy.ID, true)
+				return err
+			}
 			err := sess.SendTurn(ctx, provider.TurnInput{
 				TurnID:      turnID,
 				Prompt:      turnPrompt,
@@ -2574,9 +2594,22 @@ func (h *Harness) startAndLaunchLocked(
 		sink.flushDeltas()
 		ctxCanceled := ctx.Err() != nil
 		cancel()
-		h.finishTurn(threadCopy, turnID, selectedProvider.Kind, cfg.Account, runErr, ctxCanceled, enabled)
+		h.finishTurn(threadCopy, turnID, selectedProvider.Kind, cfg.Account, runErr, ctxCanceled, checkpoints())
 	}()
 	return snap, nil
+}
+
+func (h *Harness) saveTurnStart(thread model.Thread, turnID string) bool {
+	workspace := threadWorkspace(thread)
+	checkpoint, err := CreateCheckpoint(workspace, thread.ID, turnID, "before")
+	if err != nil {
+		return false
+	}
+	if _, err := h.db.SaveCheckpoint(checkpoint); err != nil {
+		_, _ = git(workspace, "update-ref", "-d", checkpoint.Ref, checkpoint.Commit)
+		return false
+	}
+	return true
 }
 
 func (h *Harness) finishTurn(threadCopy model.Thread, turnID, providerKind, account string, runErr error, ctxCanceled, checkpoints bool) {
@@ -2631,6 +2664,11 @@ func (h *Harness) finishTurn(threadCopy model.Thread, turnID, providerKind, acco
 				}
 				break
 			}
+		}
+	}
+	if popped != nil && closed {
+		if _, err := h.db.EnqueueMessage(*popped); err == nil {
+			_ = h.db.SetQueuePause(threadCopy.ID, true, "restarted")
 		}
 	}
 	if commitErr != nil {

@@ -93,6 +93,7 @@ import {
   sendableAttachment,
   storeDraftAttachment,
 } from "../../../entities/session/model/draft-storage";
+import { useProjectSettings } from "../../../entities/space/model/spaces";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useTeamSelectionStore } from "../../../entities/session/model/team-selection-store";
 import {
@@ -356,6 +357,7 @@ export function NativeChatView({
         homeWorkspaceId || currentThread?.workspaceId || routeWorkspace || ""
       ],
   );
+  const chatDefaults = useProjectSettings(checkout?.projectId);
   const unavailableProjectId = useProjectsStore((s) =>
     checkout && s.byId[checkout.projectId]?.pathUnavailable
       ? checkout.projectId
@@ -498,7 +500,7 @@ export function NativeChatView({
   const providerID =
     assignedRole?.provider ||
     currentThread?.provider ||
-    (!id || currentThread ? settings.provider : "");
+    (!id || currentThread ? chatDefaults.provider : "");
   const configured = useProvidersQuery(true);
   const currentProvider =
     providers.find((p) => p.id === providerID) ??
@@ -580,8 +582,8 @@ export function NativeChatView({
       : currentProvider;
   const permissionMode = normalizeMode(
     turnSettings.mode ||
-      settings.agentPermissionOverrides[providerID] ||
-      settings.agentPermissionDefault,
+      chatDefaults.agentPermissionOverrides[providerID] ||
+      chatDefaults.agentPermissionDefault,
     permissionProvider,
   );
   const isAntigravityAgent = currentProvider && isAntigravity(currentProvider);
@@ -1513,7 +1515,7 @@ export function NativeChatView({
           source={currentProvider}
           session={currentThread?.title || ""}
           repo={repo}
-          defaultAgent={settings.provider}
+          defaultAgent={chatDefaults.provider}
           onCancel={() => setHandoff(false)}
           onStart={async (choice) => {
             if (!checkout) return;
@@ -1648,9 +1650,11 @@ export function NativeChatView({
               }
             >
               <ArrowLeft size={12} />
-              <span className="truncate" title={coordinatorThread?.title}>
-                {currentThread.team ? msg("Coordinator") : coordinatorThread?.title || msg("Coordinator")}
-              </span>
+              <Hint label={coordinatorThread?.title}>
+                <span className="truncate">
+                  {currentThread.team ? msg("Coordinator") : coordinatorThread?.title || msg("Coordinator")}
+                </span>
+              </Hint>
             </button>
             <span className="text-muted-foreground">/</span>
             <span className="truncate font-medium text-foreground">

@@ -4,7 +4,7 @@ import { cn } from "../lib/utils";
 import { focusRing, invalid } from "./overlay";
 
 const field = [
-  "w-full min-w-0 rounded-md border border-input bg-card px-3 text-ui shadow-xs transition-[color,box-shadow]",
+  "w-full min-w-0 rounded-md border border-input bg-card px-3 text-ui font-normal shadow-xs transition-[color,box-shadow]",
   "placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
   focusRing, invalid,
 ];

@@ -21,6 +21,7 @@ export type GitFile = {
 
 export type GitState = {
   deferredCounts?: boolean;
+  hiddenFiles?: number;
   repo: string;
   branch: string;
   head: string;

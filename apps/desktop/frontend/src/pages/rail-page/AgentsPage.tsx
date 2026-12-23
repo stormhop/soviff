@@ -1,3 +1,4 @@
+import { workspaceSettings } from "../../entities/space/model/spaces";
 import { relativeTime } from "../../shared/lib/relative-time";
 import { useLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
@@ -722,7 +723,7 @@ function SessionHistory({ ws }: { ws: string }) {
       await ensureOwner(workspaceId);
       const chat = await api<{ id: string; title: string }>("chat/create", {
         workspaceId,
-        provider: defaultProvider,
+        provider: workspaceSettings(workspaceId).provider,
         title: "New chat",
       });
       await openSidebarTab(workspaceId, "agent-session", chat.id, chat.title);
@@ -813,18 +814,6 @@ function SessionHistory({ ws }: { ws: string }) {
   return (
     <>
       <RailPageHeader title={msg("Agents")}>
-        <Hint label={msg("Refresh session history")}>
-          <Button
-            size="icon-toolbar"
-            variant="ghost-muted"
-            aria-label={msg("Refresh session history")}
-            aria-busy={refreshing}
-            disabled={refreshing}
-            onClick={() => void refresh()}
-          >
-            <RefreshIcon busy={refreshing} />
-          </Button>
-        </Hint>
         <Hint label={showPreview ? msg("Hide preview") : msg("Show preview")}>
           <Button
             className="agents-preview-toggle"
@@ -863,6 +852,18 @@ function SessionHistory({ ws }: { ws: string }) {
             </Button>
           </Hint>
         )}
+        <Hint label={msg("Refresh session history")}>
+          <Button
+            size="icon-toolbar"
+            variant="ghost-muted"
+            aria-label={msg("Refresh session history")}
+            aria-busy={refreshing}
+            disabled={refreshing}
+            onClick={() => void refresh()}
+          >
+            <RefreshIcon busy={refreshing} />
+          </Button>
+        </Hint>
       </RailPageHeader>
       <AgentFilters
         source={source}
@@ -886,9 +887,9 @@ function SessionHistory({ ws }: { ws: string }) {
         />
         <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
           <PopoverTrigger asChild>
-            <button aria-label={msg("Session history settings")}>
-              <SlidersHorizontal size={13} />
-            </button>
+            <Button size="icon-toolbar" variant="ghost-muted" aria-label={msg("Session history settings")}>
+              <SlidersHorizontal />
+            </Button>
           </PopoverTrigger>
           <PopoverContent className="w-72 p-2">
             <SessionSort
@@ -1049,7 +1050,7 @@ function SessionHistory({ ws }: { ws: string }) {
                 )}
               </div>
             )}
-          {loading && rows.length === 0 && <p>{msg("Scanning sessions…")}</p>}
+          {loading && rows.length === 0 && <p className="loading-cue">{msg("Scanning sessions…")}</p>}
           {(chats.error || agents.error) && (
             <p role="alert">
               {String(chats.error?.message ?? agents.error?.message)}

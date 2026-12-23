@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"strings"
 	"time"
 )
 
@@ -24,6 +25,7 @@ func ParseAntigravity(raw []byte) ([]Window, error) {
 	var reply struct {
 		antigravityUsage
 		Status  string
+		Error   string
 		Command struct {
 			Name string
 			Data antigravityUsage
@@ -35,6 +37,9 @@ func ParseAntigravity(raw []byte) ([]Window, error) {
 	data := reply.antigravityUsage
 	if reply.Status == "SUCCESS" && reply.Command.Name == "usage" {
 		data = reply.Command.Data
+	}
+	if reply.Status == "ERROR" && strings.TrimSpace(reply.Error) != "" {
+		return nil, errors.New(strings.TrimSpace(reply.Error))
 	}
 	if data.Groups == nil || reply.Status == "ERROR" {
 		return nil, errors.New("Antigravity did not return quota groups")
@@ -58,7 +63,7 @@ func ParseAntigravity(raw []byte) ([]Window, error) {
 			case "5h":
 				window.Minutes = 300
 			}
-			if reset, err := time.Parse(time.RFC3339, bucket.Reset); err == nil {
+			if reset, err := time.Parse(time.RFC3339, bucket.Reset); err == nil && reset.Unix() > 0 {
 				window.Reset = reset.Unix()
 			}
 			windows = append(windows, window)

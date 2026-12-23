@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -169,13 +170,28 @@ func RunArchiveHook(ctx context.Context, p model.Project, w model.Workspace, app
 	return approvedHash, nil
 }
 
+func ForgetWorktree(ctx context.Context, repo, path string, force bool, git GitCommand) error {
+	list, err := git(ctx, 30*time.Second, repo, "worktree", "list", "--porcelain", "-z")
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(strings.Split(list, "\x00"), "worktree "+filepath.ToSlash(path)) {
+		return nil
+	}
+	args := []string{"worktree", "remove"}
+	if force {
+		args = append(args, "--force", "--force")
+	}
+	_, err = git(ctx, 30*time.Second, repo, append(args, "--", path)...)
+	return err
+}
+
 func RemoveTree(ctx context.Context, p model.Project, w model.Workspace, force bool, git GitCommand) error {
 	if w.Kind != "worktree" || w.IsMain || filepath.Clean(w.Path) == filepath.Clean(p.Path) {
 		return errors.New("The main workspace cannot be deleted.")
 	}
 	if _, statErr := os.Lstat(w.Path); os.IsNotExist(statErr) {
-		_, _ = git(ctx, 30*time.Second, p.Path, "worktree", "prune")
-		return nil
+		return ForgetWorktree(ctx, p.Path, w.Path, force, git)
 	}
 	args := []string{"worktree", "remove"}
 	if force {

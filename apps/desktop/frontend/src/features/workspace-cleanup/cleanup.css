@@ -10,22 +10,19 @@
   padding: 12px 16px;
   border-bottom: 1px solid var(--border);
 }
-.hk-cleanup-tools label,
 .hk-filter {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  height: 28px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-icon);
-  padding: 4px 8px;
-}
-.hk-cleanup-tools input {
-  background: transparent;
-  min-width: 250px;
+  border-radius: var(--radius-md);
+  padding: 0 4px 0 8px;
+  font-size: var(--text-xs);
 }
 .hk-filter input {
-  min-width: 0;
-  width: 4em;
+  width: 5em;
+  height: 20px;
 }
 .hk-cleanup-scroll {
   overflow: auto;

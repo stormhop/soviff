@@ -1,3 +1,4 @@
+import { SettingsStatus } from "../settings/ui/SettingsItem";
 import { RefreshButton } from "@/components/ui/refresh-icon";
 import { msg } from "../../shared/i18n/use-translate";
 import { useEffect, useState } from "react";
@@ -116,8 +117,8 @@ export function OnboardingChecklist({ reset = false }: { reset?: boolean }) {
         return (
           <button key={msg(label)} onClick={() => void openOnboardingWizard(i)}>
             <span>{msg(label)}</span>
-            <small>{done ? msg("Complete") : msg("To do")}</small>
-            {done ? <Check size={16} /> : <ChevronRight size={16} />}
+            <SettingsStatus tone={done ? "connected" : "neutral"}>{done ? msg("Complete") : msg("To do")}</SettingsStatus>
+            <ChevronRight size={16} />
           </button>
         );
       })}

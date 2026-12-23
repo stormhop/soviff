@@ -55,6 +55,7 @@ type checkoutVersion struct {
 
 type publishState struct {
 	DeferredCounts bool                    `json:"deferredCounts,omitempty"`
+	HiddenFiles    int                     `json:"hiddenFiles,omitempty"`
 	ConflictFiles  map[string]conflictFile `json:"conflictFiles,omitempty"`
 	RewriteLease   string                  `json:"rewriteLease,omitempty"`
 	checkoutVersion
@@ -213,7 +214,7 @@ func gitPublishStateFromInputs(v reviewInputs) (publishState, error) {
 	return gitPublishStateContext(context.Background(), v)
 }
 func gitPublishStateContext(ctx context.Context, v reviewInputs) (publishState, error) {
-	s := publishState{Repo: v.root, ConflictFiles: v.conflicts, RemoteURLs: map[string][]string{}}
+	s := publishState{Repo: v.root, HiddenFiles: len(v.hidden), ConflictFiles: v.conflicts, RemoteURLs: map[string][]string{}}
 	s.Branch, s.Head = v.branch, v.head
 	s.FetchURLs = map[string]string{}
 	s.UpstreamRemote, s.UpstreamBranch, s.PreferredRemote = branchConfig(v.config, v.branch)
@@ -689,6 +690,9 @@ func classifyCommitError(err error) error {
 
 func commitStaged(ctx context.Context, repo string, expected checkoutVersion, action GitAction) (string, error) {
 	message := action.Message
+	if err := rejectDuringAm(repo, "committing"); err != nil {
+		return "", err
+	}
 	if expected.Conflicted {
 		return "", withErrorCode("git_conflict", errors.New("Resolve and stage the conflicting files before committing"))
 	}

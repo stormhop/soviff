@@ -66,6 +66,9 @@ export type EncodableSemanticLine = {
 const jsIdentifier = /^variable\.other\.(?:readwrite(?:\.alias)?|object|constant)\.[jt]sx?$/;
 
 export function mapScopesToTokenType(scopes: readonly string[], text?: string): number {
+  if (scopes.some((scope) => scope.startsWith("markup.heading")) && !scopes.some((scope) => scope.startsWith("markup.inline.raw"))) {
+    return TOKEN_TYPE_INDEX.get("markup.heading")!;
+  }
   for (let i = scopes.length - 1; i >= 0; i--) {
     let candidate = scopes[i];
     if (text && jsIdentifier.test(candidate)) {

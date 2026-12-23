@@ -534,21 +534,21 @@ func mergeTaskBranch(thread model.Thread, pending model.FinishCleanup) error {
 		return nil
 	}
 	fastForward := base == pending.TargetHead
-	_, ffErr := git(thread.Repo, "merge", "--ff-only", "--no-squash", "--commit", "--no-overwrite-ignore", pending.ExpectedHead)
+	_, ffErr := gitWithTimeout(gitWriteTimeout, thread.Repo, "merge", "--ff-only", "--no-squash", "--commit", "--no-overwrite-ignore", pending.ExpectedHead)
 	if ffErr == nil {
 		return nil
 	}
 	if fastForward || !strings.Contains(ffErr.Error(), "Not possible to fast-forward") {
 		return fmt.Errorf("Fast-forward merge failed: %w", ffErr)
 	}
-	_, err = git(thread.Repo, "merge", "--no-ff", "--no-squash", "--commit", "--no-edit", "--no-overwrite-ignore", pending.ExpectedHead)
+	_, err = gitWithTimeout(gitWriteTimeout, thread.Repo, "merge", "--no-ff", "--no-squash", "--commit", "--no-edit", "--no-overwrite-ignore", pending.ExpectedHead)
 	if err == nil {
 		return nil
 	}
 	conflicts, conflictErr := mergeConflictFiles(thread.Repo)
 	mergeHead, mergeHeadErr := git(thread.Repo, "rev-parse", "--verify", "--quiet", "MERGE_HEAD")
 	if mergeHeadErr == nil && strings.TrimSpace(mergeHead) == pending.ExpectedHead {
-		_, abortErr := git(thread.Repo, "merge", "--abort")
+		_, abortErr := gitWithTimeout(gitWriteTimeout, thread.Repo, "merge", "--abort")
 		if abortErr != nil {
 			return fmt.Errorf("Merge failed (%v), and abort failed (%v). Conflicting files: %s", err, abortErr, strings.Join(conflicts, ", "))
 		}

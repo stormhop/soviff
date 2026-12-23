@@ -18,14 +18,71 @@ func operationName(repo string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, candidate := range []struct{ name, file string }{{"rebase", "rebase-merge"}, {"rebase", "rebase-apply"}, {"merge", "MERGE_HEAD"}, {"cherry-pick", "CHERRY_PICK_HEAD"}, {"revert", "REVERT_HEAD"}} {
+	for _, candidate := range []struct{ name, file string }{{"am", "rebase-apply/applying"}, {"rebase", "rebase-merge"}, {"rebase", "rebase-apply"}, {"merge", "MERGE_HEAD"}, {"cherry-pick", "CHERRY_PICK_HEAD"}, {"revert", "REVERT_HEAD"}} {
 		if _, err := os.Stat(filepath.Join(dir, candidate.file)); err == nil {
 			return candidate.name, nil
 		} else if !os.IsNotExist(err) {
 			return "", err
 		}
 	}
+	todo, err := os.ReadFile(filepath.Join(dir, "sequencer", "todo"))
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	fields := strings.Fields(string(todo))
+	if len(fields) == 0 {
+		return "", nil
+	}
+	switch fields[0] {
+	case "pick", "p":
+		return "cherry-pick", nil
+	case "revert":
+		return "revert", nil
+	}
 	return "", nil
+}
+
+func checkSequencerStep(ctx context.Context, repo, op, action string) error {
+	if (op != "cherry-pick" && op != "revert") || action == "abort" {
+		return nil
+	}
+	dir, err := resolveGitDir(repo)
+	if err != nil {
+		return err
+	}
+	marker := map[string]string{"cherry-pick": "CHERRY_PICK_HEAD", "revert": "REVERT_HEAD"}[op]
+	if _, err := os.Stat(filepath.Join(dir, marker)); err == nil {
+		return nil
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	safety, err := os.ReadFile(filepath.Join(dir, "sequencer", "abort-safety"))
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	head, err := optionalGitWithContext(ctx, repo, "rev-parse", "--quiet", "--verify", "HEAD^{commit}")
+	if err != nil {
+		return err
+	}
+	unapplied := strings.TrimSpace(string(safety)) == head
+	if unapplied && action == "continue" {
+		return errors.New("The current commit was not applied. Skip it or abort the operation")
+	}
+	if !unapplied && action == "skip" {
+		return errors.New("The current commit is already done. Continue to the next one")
+	}
+	return nil
+}
+
+func rejectDuringAm(repo, action string) error {
+	op, err := operationName(repo)
+	if err == nil && op == "am" {
+		err = errors.New("Finish or abort git am before " + action)
+	}
+	return err
 }
 
 type conflictFile struct {
@@ -109,23 +166,29 @@ func fileBreakdown(files []File) map[string]lineCounts {
 	return counts
 }
 func rewrittenUpstream(repo string) string {
-	upstream, e := git(repo, "rev-parse", "--verify", "@{upstream}")
-	if e != nil {
+	branch, err := git(repo, "symbolic-ref", "--quiet", "HEAD")
+	if err != nil {
+		return ""
+	}
+	upstream, err := git(repo, "rev-parse", "--verify", "@{upstream}^{commit}")
+	if err != nil {
 		return ""
 	}
 	upstream = strings.TrimSpace(upstream)
-	old, e := git(repo, "rev-parse", "--verify", "@{1}")
-	if e != nil || strings.TrimSpace(old) != upstream {
+	history, err := git(repo, "reflog", "show", "--format=%H", "--max-count=1000", strings.TrimSpace(branch), "--")
+	if err != nil {
 		return ""
 	}
-	reason, e := git(repo, "reflog", "show", "-1", "--format=%gs", "HEAD")
-	if e != nil {
+	tips := uniquePaths(strings.Fields(history))
+	if len(tips) == 0 {
 		return ""
 	}
-	if strings.HasPrefix(reason, "commit (amend):") || strings.HasPrefix(reason, "rebase (finish)") {
-		return upstream
+	input := upstream + "\n^" + strings.Join(tips, "\n^") + "\n"
+	missing, err := gitCommand(context.Background(), 15*time.Second, repo, strings.NewReader(input), nil, "rev-list", "--max-count=1", "--ignore-missing", "--stdin")
+	if err != nil || strings.TrimSpace(missing) != "" {
+		return ""
 	}
-	return ""
+	return upstream
 }
 
 func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (any, error) {
@@ -180,6 +243,8 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		return workspaceGitSummary(ctx, repo, r.Base, run)
 	case "git/history":
 		return readGitHistory(run, r.Base)
+	case "git/path-commit":
+		return latestPathCommit(run, r.Base, r.Head, r.Path)
 	case "git/numstat-breakdown":
 		args, err := comparison(Query{Repo: repo, Mode: "working"})
 		if err != nil {
@@ -208,7 +273,7 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 	}
 	defer done()
 	ctx = withInteractiveGit(ctx)
-	run = func(args ...string) (string, error) { return gitWithContext(ctx, 30*time.Second, repo, args...) }
+	run = func(args ...string) (string, error) { return gitWithContext(ctx, gitWriteTimeout, repo, args...) }
 	if (route == "git/checkout" || route == "git/cherry-pick" || route == "git/revert") && (r.ExpectedBranch != nil || r.ExpectedHead != nil) {
 		current, err := readCheckoutWithContext(ctx, repo, false)
 		if err != nil {
@@ -276,7 +341,7 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		if err = verifyGitAction(r.GitAction, after, true); err != nil {
 			return nil, err
 		}
-		out, err := gitWithContext(ctx, 2*time.Minute, repo, "rebase", baseRef)
+		out, err := gitWithContext(ctx, gitWriteTimeout, repo, "rebase", baseRef)
 		return out, friendlyRemoteError(err)
 	case "git/pull", "git/fast-forward", "git/sync":
 		before, e := readCheckoutWithContext(ctx, repo, false)
@@ -285,6 +350,9 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		}
 		if before.Branch == "" {
 			return nil, errors.New("Check out a branch before pulling")
+		}
+		if e = rejectDuringAm(repo, "pulling"); e != nil {
+			return nil, e
 		}
 		if e = verifyGitAction(r.GitAction, before, false); e != nil {
 			return nil, e
@@ -302,16 +370,21 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		case "git/fast-forward":
 			pull = append(pull, "--ff-only")
 		case "git/sync":
-			pull = append(pull, "--rebase")
+			merges, err := run("rev-list", "--merges", "--max-count=1", "@{upstream}..HEAD", "--")
+			if err != nil || strings.TrimSpace(merges) != "" {
+				pull = append(pull, "--no-rebase", "--ff", "--no-edit", "--no-squash", "--commit")
+			} else {
+				pull = append(pull, "--rebase")
+			}
 		}
 		var target []string
 		if r.Remote != "" {
 			target = []string{"--", r.Remote, "refs/heads/" + r.Destination}
 		}
 		sshEnv := networkGitExtraEnv(ctx, repo)
-		out, e := gitCommand(ctx, 2*time.Minute, repo, nil, sshEnv, append(pull, target...)...)
+		out, e := gitCommand(ctx, gitWriteTimeout, repo, nil, sshEnv, append(pull, target...)...)
 		if route == "git/pull" && e != nil && strings.Contains(strings.ToLower(e.Error()), "how to reconcile") {
-			out, e = gitCommand(ctx, 2*time.Minute, repo, nil, sshEnv, append([]string{"pull", "--no-rebase"}, target...)...)
+			out, e = gitCommand(ctx, gitWriteTimeout, repo, nil, sshEnv, append([]string{"pull", "--no-rebase"}, target...)...)
 		}
 		if e != nil {
 			return nil, friendlyRemoteError(e)
@@ -382,7 +455,7 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		if v.Conflicted {
 			return nil, errors.New("Resolve conflicts before staging all files")
 		}
-		return run("add", "-A", "--", ".")
+		return stageAllFiles(ctx, repo)
 	case "git/discard-file":
 		v, e := readCheckout(repo, true)
 		if e != nil {
@@ -399,7 +472,7 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		if e = sidebarPath(root, r.Path, false); e != nil {
 			return nil, e
 		}
-		preview, _, _, e := indexPreview(Query{Repo: repo, Mode: "unstaged", Path: r.Path})
+		preview, file, _, e := indexPreview(Query{Repo: repo, Mode: "unstaged", Path: r.Path})
 		if e != nil || preview.Hash != r.Hash {
 			return nil, errors.New("File changed. Refresh and review it again")
 		}
@@ -410,22 +483,41 @@ func (a *API) sidebarGit(ctx context.Context, repo, route string, r Request) (an
 		if untracked == r.Path+"\x00" {
 			return undoableDiscard(repo, []string{r.Path}, func() error { return discardUntracked(ctx, root, r.Path) })
 		}
-		return undoableDiscard(repo, []string{r.Path}, func() error {
-			_, err := run("restore", "--worktree", "--", r.Path)
-			return err
-		})
-	case "git/operation/abort", "git/operation/continue":
+		paths := uniquePaths([]string{file.Path, file.PreviousPath})
+		for _, path := range paths {
+			if e := validateRestorePath(repo, path); e != nil {
+				return nil, e
+			}
+		}
+		return undoableDiscard(repo, paths, func() error { return discardWorktreeFile(repo, paths) })
+	case "git/operation/abort", "git/operation/continue", "git/operation/skip":
 		op, e := operationName(repo)
 		if e != nil || op == "" || op != r.Action {
 			return nil, errors.New("Git operation changed")
 		}
-		out, e := gitCommand(ctx, time.Minute, repo, nil, []string{"GIT_EDITOR=true"}, op, "--"+strings.TrimPrefix(route, "git/operation/"))
+		action := strings.TrimPrefix(route, "git/operation/")
+		if action == "skip" {
+			if op == "merge" {
+				return nil, errors.New("A merge cannot be skipped")
+			}
+			current, e := readCheckoutWithContext(ctx, repo, true)
+			if e != nil {
+				return nil, e
+			}
+			if e = verifyGitAction(r.GitAction, current, true); e != nil {
+				return nil, e
+			}
+		}
+		if e = checkSequencerStep(ctx, repo, op, action); e != nil {
+			return nil, e
+		}
+		out, e := gitCommand(ctx, gitWriteTimeout, repo, nil, []string{"GIT_EDITOR=true"}, op, "--"+action)
 		return out, friendlyRemoteError(e)
 	case "git/cherry-pick", "git/revert":
 		if !validCommitHash(r.Head) {
 			return nil, errors.New("Invalid commit")
 		}
-		out, e := gitCommand(ctx, time.Minute, repo, nil, []string{"GIT_EDITOR=true"}, strings.TrimPrefix(route, "git/"), r.Head)
+		out, e := gitCommand(ctx, gitWriteTimeout, repo, nil, []string{"GIT_EDITOR=true"}, strings.TrimPrefix(route, "git/"), r.Head)
 		return out, friendlyRemoteError(e)
 	}
 	return nil, errors.New("Unknown git action")
@@ -464,6 +556,11 @@ func (a *API) gitAgentAction(ctx context.Context, repo string, r Request) (strin
 			return "", errors.New("Choose a chat in this workspace")
 		}
 	} else {
+		if w, err := a.Harness.db.Workspace(r.WorkspaceID); err == nil {
+			if p, err := a.Harness.db.Project(w.ProjectID); err == nil {
+				cfg = cfg.ForSpace(p.SpaceID)
+			}
+		}
 		t, e = a.Harness.CreateThread(ThreadCreateRequest{WorkspaceID: r.WorkspaceID, Provider: cfg.Provider, Title: "Source Control"})
 	}
 	if e != nil {
@@ -578,7 +675,7 @@ func updateListedIndexPaths(ctx context.Context, repo string, unstage bool, path
 		}
 	}
 	command = append(command, "--pathspec-from-file=-", "--pathspec-file-nul")
-	return gitCommand(ctx, 30*time.Second, repo, strings.NewReader(strings.Join(selected, "\x00")+"\x00"), nil, command...)
+	return gitCommand(ctx, gitWriteTimeout, repo, strings.NewReader(strings.Join(selected, "\x00")+"\x00"), nil, command...)
 }
 
 type workspaceSummary struct {
@@ -696,6 +793,18 @@ func readGitHistory(run func(...string) (string, error), base string) (gitHistor
 		history.Items = append(history.Items, gitHistoryItem{ID: fields[0], Author: fields[1], Timestamp: at * 1000, Subject: fields[3]})
 	}
 	return history, nil
+}
+
+func latestPathCommit(run func(...string) (string, error), base, head, path string) (string, error) {
+	if !validCommitHash(head) || (base != "" && !validCommitHash(base)) || path == "" {
+		return "", errors.New("Choose a commit range and a file")
+	}
+	args := []string{"log", "--max-count=1", "--format=%H", head}
+	if base != "" {
+		args = append(args, "^"+base)
+	}
+	out, err := run(append(args, "--", path)...)
+	return strings.TrimSpace(out), err
 }
 
 func validCommitHash(hash string) bool {

@@ -4,8 +4,13 @@
 
 ### Added
 
+- The Skills page lists skills for Codex, Claude Code and Antigravity from your home folder, projects and plugins. Search and filter them, read and edit SKILL.md, create a skill for several agents at once, install skills from a GitHub or GitLab link, or move one to the Trash. Plugin and built-in skills are read-only.
+- Spaces split projects into areas such as work and study. The switcher above the sidebar filters projects, chats, activity, the workspace board and GitHub and GitLab tasks, puts matches from the space first in Jump to, returns to the last workspace you used there and shows when another space needs you. Move projects from their menu, by dragging in All projects, or several at once in Manage spaces. Press ⇧⌘S to switch. A space can have its own agent, agent permissions, notifications and GitHub and GitLab accounts for new chats, tasks and pull requests.
+- Worktrees created outside Soviff appear as a line under their project. Show and open one, show all of them or keep them hidden. Hidden worktrees can be brought back from the project menu.
+- Hide from Soviff in the workspace menu removes a worktree from Soviff and keeps its folder, chats and tabs. Undo it right away or bring it back from the project menu.
 - A single Codex subagent can be stopped from its panel or the list above the message field.
 - Subagents that have been silent for five minutes show how long there has been no activity.
+- Next message suggestions in Settings → Chat turns off prompts suggested by Codex and Claude Code. Sending a message now cancels a Codex suggestion that is still being generated.
 - Undo turn on the changed files card restores files, removes the turn from the chat and puts your message back in the message field. It works with Codex and Claude Code and can be turned off in Settings → Chat.
 - First-run setup installs Codex, Claude Code or Antigravity with one button and shows the download progress.
 - If the interface fails, Soviff shows a recovery screen with Reload, Open Home, Copy error and Report a problem.
@@ -30,12 +35,16 @@
 
 ### Changed
 
+- Worktrees without open chats stay in the project list as their own row, so a worktree you show or create no longer disappears from the sidebar. A worktree without a branch is labelled as a worktree, and one named like its project also shows the parent folder. Hover over a worktree to see its full path and its branch or commit. Clicking a project without open chats starts the chat in its main folder.
+- Text sizes, font weights and corner radii follow one scale on every screen. Secondary text on selected rows, worktree labels and project initials are easier to read in every theme.
+- Dialogs share one style for field labels, inputs and the button row. The GitHub and GitLab token dialog now matches the Jira one and has a Cancel button.
+- Every Settings section shares one layout: flat rows under a heading, controls of the same height, a dot with a label for status, and icon buttons for edit, copy and delete in lists.
 - File diffs and the combined diff share one layout, so changing it in Settings or in either view applies to both.
 - Settings → Git no longer has Mark file viewed collapses it, which had no effect. App updates are only in Settings → General.
 - All themes are calmer: selected rows and secondary buttons use neutral tones, and accents and status colors are less saturated.
 - The sidebar always has an icon strip that opens projects, chats or activity one at a time and stays in place when the sidebar is hidden.
 - The Activity page and Agent dashboard are gone. The Chats panel groups chats that need you, failed, are in progress or finished recently. You can answer permission requests and stop a turn there. The full list of sessions stays in Agents.
-- The Soviff owl sits on a branch next to the sidebar button and follows the theme color.
+- The Soviff owl and name sit next to the sidebar button. The owl follows the theme color.
 - Workspace tabs and the Files / Git switcher now sit in the window header, which frees a row for content. The project and branch appear there only when the sidebar does not list projects.
 - The workspace header no longer has a ••• menu. Its actions stay in the sidebar menus and the New tab menu.
 - Settings search finds the provider page by “default model”.
@@ -327,6 +336,47 @@
 
 ### Fixed
 
+- On Windows, Ctrl+C in a terminal copies the selected text and interrupts the program when nothing is selected. Ctrl+Shift+C copies, and Ctrl+V and Ctrl+Shift+V paste.
+- A terminal tab that prints a lot of output in the background keeps its history when you return to it. It used to keep only the last 128 KB.
+- In the Russian interface, terminals show Restart after the shell exits, and cloning a repository continues to the next step.
+- An open file diff follows its file when it is staged, unstaged or committed in Git, by an agent or in a terminal, instead of showing "No changes". After a commit the tab shows the same changes in the new commit.
+- Sending a message shows it right away. The restore point for Undo turn is saved in the background while the agent starts, and the agent begins once it is ready.
+- Text from the agent reaches the chat up to 60 ms sooner.
+- Chat answers appear evenly by whole words that fade in, and the feed glides to new lines instead of jumping. Bold text and inline code are formatted while they are still being written. Tables show up row by row, without their source flashing first.
+- Imported empty chats named "Codex Chat", "Claude Chat" or "Antigravity Chat" take their title from the first message.
+- Markdown headings, inline code and tables are highlighted correctly in the editor and diffs in every theme.
+- Selecting text no longer shifts the rest of the line by a pixel, and the selection uses the theme color.
+- The Create PR and Create MR dialog keeps its layout when opened from a workspace.
+- Selected filters in Clean up workspaces are translated.
+- Issue and Jira field dialogs open at their full height and no longer jump when comments or fields load.
+- Dates on workspace board cards line up on the right, and the dot next to the selected menu item is centered.
+- Refresh and Filters buttons look the same and sit in the same place in Tasks, Agents and Skills. The board uses the same Filters button.
+- Refreshing the model list in team settings shows progress.
+- Switching the provider or period in Stats & Usage keeps the current numbers on screen until the new ones load. Reviews, issues, the Git graph, file search and other lists do the same when you change a filter or search.
+- Loading messages appear only when loading takes longer than a moment, so they no longer flash.
+- Git recognizes a paused `git am` and can abort it. Skip moves past a commit that is empty or no longer needed during a rebase, cherry-pick, revert or `git am`.
+- A cherry-pick or revert of several commits stays visible until the last commit, even if you commit in the terminal partway through.
+- Files outside a conflict can be discarded and restored with Undo while the conflict is unresolved.
+- The Git panel opens in repositories with tens of thousands of new files. It shows 5,000 of them, starting with small folders, and says how many are hidden.
+- Force Push with Lease stays available after several amends, new commits or a squash. It is offered only if your branch already contained everything on the remote.
+- Sync keeps local merge commits. If the branch has any that are not on the remote, Soviff merges the remote changes instead of rebasing.
+- Discarding a file no longer deletes ignored files from a folder that took its place. Soviff asks you to move the folder first.
+- Discarding a new file marked with `git add -N` removes it instead of leaving it empty, and Undo brings it back.
+- Stage all no longer adds worktrees located inside the repository, and they no longer appear in Changes.
+- Removing a workspace whose folder is missing no longer makes Git forget worktrees on a disconnected disk.
+- An interrupted Git operation no longer leaves the repository locked. Checkout, pull, rebase and merge get up to five minutes on large repositories.
+- Team, Business and Enterprise plans show the limits they have. Codex shows the monthly seat cap and workspace credits, Claude shows spend for the month, and the plan name stays visible when there are no limit windows.
+- Live Codex updates no longer drop the other limit window or mix in another model's quota, and live Claude updates no longer clear the plan.
+- Accounts that share an email show the organization in the usage menu.
+- API key and cloud provider sign-ins get a clear message instead of a failed usage update.
+- Agent rules for files now apply to Codex edits, which previously went through in Full access. If an agent does not name the files it wants to change, Soviff asks first.
+- Agent rules for commands now see through `sudo`, `env`, `timeout`, `xargs`, `eval`, shell wrappers, conditions and line continuations.
+- Switching a Claude Code chat to narrower access while a background task is running no longer leaves the wider access in place. Soviff asks you to stop the task first.
+- Always allow on an edit of several files covers exactly those files. A later edit that adds another file asks again.
+- Switching accounts no longer continues chats whose usage limit reset more than a day ago, and automatic continuation keeps the chat's effort and speed.
+- Limit reset times given in milliseconds, days or several units are read correctly.
+- Messages with only a file attached can be sent.
+- Quitting no longer loses a worker report waiting in the queue. Retried reports keep their sender, and messages returned to the queue keep their order.
 - Codex subagents no longer stay in progress forever after the main agent finishes first or Codex exits. Cards that were already stuck close the next time Soviff starts.
 - Chats with many subagents no longer inflate the local database. Soviff stores only the latest progress update of each subagent.
 - Steps of subagents started by other Codex subagents appear in the parent subagent's card instead of piling up in memory.

@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { Search, Square, X } from "lucide-react";
-import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import { chatDisplayTitle } from "../../../entities/provider/model/types";
 import type { Thread } from "../../../entities/session/model/types";
+import type { Project } from "../../../entities/workspace/model/generated-workspace";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { reportError, type Activity } from "../../../shared/api/activity";
 import { api } from "../../../shared/api/client";
@@ -29,7 +29,8 @@ async function stopChat(thread: Thread) {
   if (confirmed) await api("thread/interrupt", { id: thread.id }).catch(reportError);
 }
 
-export function SidebarChats({ threads, now, workerIds, permissions, current }: {
+export function SidebarChats({ projects, threads, now, workerIds, permissions, current }: {
+  projects: Record<string, Project>;
   threads: Record<string, Thread>;
   now: number;
   workerIds: ReadonlySet<string>;
@@ -37,7 +38,6 @@ export function SidebarChats({ threads, now, workerIds, permissions, current }: 
   current: string;
 }) {
   const workspaces = useWorkspacesStore((s) => s.byId);
-  const projects = useProjectsStore((s) => s.byId);
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(pageSize);
   const groups = useMemo(

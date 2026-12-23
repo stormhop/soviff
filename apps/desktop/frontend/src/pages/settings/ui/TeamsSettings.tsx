@@ -6,12 +6,9 @@ import {
   ChevronDown,
   Copy,
   Ellipsis,
-  Info,
   LockKeyhole,
-  Minus,
   Pencil,
   Plus,
-  RefreshCw,
   Search,
   ShieldCheck,
   SquarePen,
@@ -40,7 +37,7 @@ import { AgentIcon } from "../../../shared/ui/agent-icon";
 import { Button } from "../../../shared/ui/button";
 import { confirmAction } from "../../../shared/ui/confirm-dialog";
 import { Input } from "../../../shared/ui/input";
-import { Switch } from "../../../shared/ui/switch";
+import { RefreshButton } from "../../../shared/ui/refresh-icon";
 import {
   Popover,
   PopoverTrigger,
@@ -54,6 +51,9 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "../../../shared/ui/dropdown-menu";
+import { SettingRow } from "./SettingRow";
+import { SettingsEmpty, SettingsGroup } from "./SettingsGroup";
+import { SettingsStatus } from "./SettingsItem";
 import "./teams-settings.css";
 
 function member(provider?: Provider): TeamRole {
@@ -201,15 +201,13 @@ function RoleEditor({
                 aria-label={msg("Search models")}
                 className="border-none bg-transparent shadow-none"
               />
-              <Button
+              <RefreshButton
                 size="icon-xs"
                 variant="ghost-muted"
-                disabled={catalog.isFetching}
-                onClick={() => void catalog.refetch()}
+                pending={catalog.isFetching}
+                onRefresh={() => catalog.refetch()}
                 aria-label={msg("Refresh")}
-              >
-                <RefreshCw />
-              </Button>
+              />
             </div>
             <div
               className="max-h-52 overflow-auto"
@@ -232,7 +230,7 @@ function RoleEditor({
               {!models.length && (
                 <p className="p-2 text-xs text-muted-foreground">
                   {catalog.isFetching
-                    ? msg("Loading models…")
+                    ? <span className="loading-cue">{msg("Loading models…")}</span>
                     : catalog.data?.cachedModels
                       ? msg("Could not load the model catalog.")
                       : msg("No matching models")}
@@ -437,7 +435,7 @@ export function TeamsSettings() {
     useRouterStore.getState().navigate({ screen: "welcome" });
   }
   const create = (
-    <Button size="sm" onClick={() => edit()}>
+    <Button size="sm" variant="outline" onClick={() => edit()}>
       <Plus className="size-4" />
       {msg("Create team")}
     </Button>
@@ -487,7 +485,7 @@ export function TeamsSettings() {
       {draft ? (
         <div className="team-editor">
           <label className="team-name-field">
-            <span>{msg("Team name")}</span>
+            <span className="settings-label">{msg("Team name")}</span>
             <Input
               autoFocus
               value={draft.name}
@@ -511,6 +509,7 @@ export function TeamsSettings() {
               </Button>
             </div>
           )}
+          <SettingsGroup title={msg("Roles")}>
           <div className="team-settings-grid team-columns">
             <span>{msg("Role")}</span>
             <span>{msg("Provider")}</span>
@@ -519,135 +518,88 @@ export function TeamsSettings() {
           </div>
           {editorRole("coordinator")}
           {editorRole("implementation")}
-          <div className="team-option-row">
-            <div>
-              <b>{msg("Require review")}</b>
-              <p>{msg("Independent reviews use the reviewer’s quota.")}</p>
-            </div>
-            <Switch
-              aria-label={msg("Require review")}
-              checked={!!draft.review}
-              onCheckedChange={(v) =>
-                change({
-                  finalReview:
-                    v &&
-                    !draft.readOnly &&
-                    !draft.separateWorktrees &&
-                    !draft.version,
-                  review: v
-                    ? editor?.original.review ||
-                      member(preferred(draft.readOnly ? "codex" : "claude"))
-                    : undefined,
-                })
-              }
-            />
-          </div>
+          <SettingRow
+            name="Require review"
+            detail={msg("Independent reviews use the reviewer’s quota.")}
+            value={!!draft.review}
+            onSave={async (next) => {
+              const v = next === "true";
+              change({
+                finalReview:
+                  v &&
+                  !draft.readOnly &&
+                  !draft.separateWorktrees &&
+                  !draft.version,
+                review: v
+                  ? editor?.original.review ||
+                    member(preferred(draft.readOnly ? "codex" : "claude"))
+                  : undefined,
+              });
+            }}
+          />
           {editorRole("review")}
           {draft.review && !draft.separateWorktrees && !draft.readOnly && (
-            <div className="team-option-row">
-              <div>
-                <b>{msg("Review timing")}</b>
-                <p>
-                  {draft.finalReview
-                    ? msg(
-                        "One integrated review after all stages. Fixes are reviewed again.",
-                      )
-                    : msg(
-                        "Each implementation must pass review before dependent tasks start.",
-                      )}
-                </p>
-              </div>
-              <SelectField
-                aria-label={msg("Review timing")}
-                value={draft.finalReview ? "final" : "each"}
-                options={[
-                  { value: "each", label: msg("After each task") },
-                  { value: "final", label: msg("At the end") },
-                ]}
-                onValueChange={(v) => change({ finalReview: v === "final" })}
-              />
-            </div>
+            <SettingRow
+              name="Review timing"
+              detail={
+                draft.finalReview
+                  ? msg("One integrated review after all stages. Fixes are reviewed again.")
+                  : msg("Each implementation must pass review before dependent tasks start.")
+              }
+              value={draft.finalReview ? "final" : "each"}
+              options={[
+                ["each", "After each task"],
+                ["final", "At the end"],
+              ]}
+              onSave={async (v) => change({ finalReview: v === "final" })}
+            />
           )}
-          <h3>{msg("Execution")}</h3>
-          <div className="team-option-row">
-            <div>
-              <b>{msg("Maximum parallel workers")}</b>
-              <p>
-                {msg(
-                  "Per run. The app allows up to {{limit}} workers in total.",
-                  { limit: settings.maximumParallelWorkers },
-                )}
-              </p>
-            </div>
-            <div className="team-stepper">
-              <Button
-                variant="ghost-muted"
-                size="icon-xs"
-                disabled={draft.maxParallel <= 1}
-                onClick={() => change({ maxParallel: draft.maxParallel - 1 })}
-                aria-label={msg("Decrease")}
-              >
-                <Minus />
-              </Button>
-              {draft.maxParallel}
-              <Button
-                variant="ghost-muted"
-                size="icon-xs"
-                disabled={draft.maxParallel >= settings.maximumParallelWorkers}
-                onClick={() => change({ maxParallel: draft.maxParallel + 1 })}
-                aria-label={msg("Increase")}
-              >
-                <Plus />
-              </Button>
-            </div>
-          </div>
-          <div className="team-option-row">
-            <div>
-              <b>{msg("Read-only research")}</b>
-              <p>
-                {msg(
-                  "Codex workers and reviewers can read the same folder in parallel. Coordinator permissions stay unchanged.",
-                )}
-              </p>
-            </div>
-            <Switch
-              aria-label={msg("Read-only research")}
-              checked={!!draft.readOnly}
-              onCheckedChange={(readOnly) =>
-                change({
-                  readOnly,
-                  separateWorktrees: false,
-                  finalReview: false,
-                })
+          </SettingsGroup>
+          <SettingsGroup title={msg("Execution")}>
+          <SettingRow
+            name="Maximum parallel workers"
+            detail={msg("Per run. The app allows up to {{limit}} workers in total.", {
+              limit: settings.maximumParallelWorkers,
+            })}
+            value={String(draft.maxParallel)}
+            resetValue={String(draft.maxParallel)}
+            number={{ min: 1, max: Math.max(1, settings.maximumParallelWorkers) }}
+            onSave={async (v) => change({ maxParallel: Number(v) })}
+          />
+          <SettingRow
+            name="Read-only research"
+            detail={msg(
+              "Codex workers and reviewers can read the same folder in parallel. Coordinator permissions stay unchanged.",
+            )}
+            value={!!draft.readOnly}
+            onSave={async (v) =>
+              change({
+                readOnly: v === "true",
+                separateWorktrees: false,
+                finalReview: false,
+              })
+            }
+          />
+          {!draft.readOnly && (
+            <SettingRow
+              name="Separate worktrees"
+              detail={
+                folder
+                  ? msg("Separate worktrees require a Git project")
+                  : draft.separateWorktrees
+                    ? msg("New branches start from the base revision without local changes.")
+                    : msg(
+                        "One writer keeps the chat across tasks. With extra slots, Codex can research in parallel without editing files.",
+                      )
+              }
+              disabled={folder && !draft.separateWorktrees}
+              value={draft.separateWorktrees}
+              onSave={async (v) =>
+                change({ separateWorktrees: v === "true", finalReview: false })
               }
             />
-          </div>
-          {!draft.readOnly && (
-            <div className="team-option-row">
-              <div>
-                <b>{msg("Separate worktrees")}</b>
-                <p>
-                  {folder
-                    ? msg("Separate worktrees require a Git project")
-                    : draft.separateWorktrees
-                      ? msg(
-                          "New branches start from the base revision without local changes.",
-                        )
-                      : msg(
-                          "One writer keeps the chat across tasks. With extra slots, Codex can research in parallel without editing files.",
-                        )}
-                </p>
-              </div>
-              <Switch
-                aria-label={msg("Separate worktrees")}
-                disabled={folder && !draft.separateWorktrees}
-                checked={draft.separateWorktrees}
-                onCheckedChange={(v) =>
-                  change({ separateWorktrees: v, finalReview: false })
-                }
-              />
-            </div>
           )}
+          </SettingsGroup>
           {error && (
             <p role="alert" className="mt-2 text-destructive">
               {error}
@@ -669,12 +621,10 @@ export function TeamsSettings() {
         </div>
       ) : teams.length ? (
         <>
-          <div className="team-list-head">
-            <h3>
-              {msg("My teams")} <span>{teams.length}</span>
-            </h3>
-            {create}
-          </div>
+          <SettingsGroup
+            title={<>{msg("My teams")} <span className="ml-1 text-xs font-normal text-muted-foreground">{teams.length}</span></>}
+            action={create}
+          >
           {teams.map((team) => {
             const available = roles(team).every((r) =>
               providers.some((p) => p.id === r.provider && p.ready),
@@ -709,8 +659,9 @@ export function TeamsSettings() {
                   </span>
                 </button>
                 <div className="team-availability">
-                  <span>
-                    <i data-ok={available && orchestrationEnabled} />
+                  <SettingsStatus
+                    tone={!orchestrationEnabled ? "neutral" : available ? "connected" : "attention"}
+                  >
                     {msg(
                       !orchestrationEnabled
                         ? "Disabled"
@@ -718,7 +669,7 @@ export function TeamsSettings() {
                           ? "Ready"
                           : "Check providers",
                     )}
-                  </span>
+                  </SettingsStatus>
                   <small>
                     {team.readOnly
                       ? msg("Read-only research")
@@ -730,7 +681,7 @@ export function TeamsSettings() {
                 </div>
                 <Button
                   variant="ghost-muted"
-                  size="icon-sm"
+                  size="icon-xs"
                   aria-label={msg("New chat with this team")}
                   disabled={!orchestrationEnabled || !available || saving}
                   onClick={() => start(team)}
@@ -741,7 +692,7 @@ export function TeamsSettings() {
                   <DropdownMenuTrigger asChild>
                     <Button
                       variant="ghost-muted"
-                      size="icon-sm"
+                      size="icon-xs"
                       aria-label={msg("Team actions")}
                       disabled={saving}
                     >
@@ -776,24 +727,27 @@ export function TeamsSettings() {
               </article>
             );
           })}
-          <p className="team-default-hint">
-            <Info className="size-4" />
+          <p className="py-3 text-xs text-muted-foreground">
             {msg(
               "The default team applies only in Teams mode. Regular chats keep their own agent.",
             )}
           </p>
+          </SettingsGroup>
         </>
       ) : (
-        <div className="teams-empty">
-          <UsersRound className="size-6" />
-          <h3>{msg("No teams yet")}</h3>
-          <p>
-            {msg(
-              "Create a team with a coordinator and an implementation agent, then choose it in a new chat.",
-            )}
-          </p>
-          {create}
-        </div>
+        <SettingsGroup title={msg("My teams")}>
+          <SettingsEmpty icon={<UsersRound className="size-5" />}>
+            <span className="grid gap-1">
+              <span className="font-medium text-foreground">{msg("No teams yet")}</span>
+              <span className="text-xs">
+                {msg(
+                  "Create a team with a coordinator and an implementation agent, then choose it in a new chat.",
+                )}
+              </span>
+            </span>
+            {create}
+          </SettingsEmpty>
+        </SettingsGroup>
       )}
       {!draft && error && (
         <p role="alert" className="text-destructive">

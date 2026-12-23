@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "../../shared/ui/tooltip";
@@ -36,13 +36,13 @@ function baseState(patch: Partial<GitState> = {}): GitState {
   };
 }
 
-function renderSourceControl(state: GitState) {
+function renderSourceControl(state: GitState, operation = "") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   apiMock.mockImplementation((route: string) => {
     if (route === "git/state") return Promise.resolve(state);
-    if (route === "git/operation/state") return Promise.resolve("");
+    if (route === "git/operation/state") return Promise.resolve(operation);
     if (route === "git/branches") return Promise.resolve({ refs: ["origin/main"], primary: "origin/main" });
     if (route === "git/numstat-breakdown") return Promise.resolve({ Source: { added: 1, deleted: 0 } });
     if (route === "diff/comments") return Promise.resolve([]);
@@ -244,6 +244,39 @@ describe("SourceControl error handling and edge cases", () => {
     expect(screen.getByRole("button", { name: "Pull" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Sync" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Fetch" })).toBeTruthy();
+  });
+
+  it("asks before skipping a commit and sends the reviewed checkout", async () => {
+    const state = baseState({ staged: [] });
+    renderSourceControl(state, "am");
+    await screen.findByText("git am in progress");
+    fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Skip" });
+    expect(apiMock.mock.calls.some(([route]) => route === "git/operation/skip")).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Skip" }));
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("git/operation/skip", expect.objectContaining({
+      action: "am",
+      expectedHead: state.head,
+      expectedBranch: state.branch,
+      expectedIndex: state.indexTree,
+    })));
+  });
+
+  it("reports hidden files and stages all of them", async () => {
+    renderSourceControl(baseState({ staged: [], unstaged: [{ path: "a.txt", status: "?" }], hiddenFiles: 45000 }));
+    await screen.findByText("45000 new files are not shown. Add generated folders to .gitignore.");
+    expect(screen.getByRole("button", { name: "Discard shown files" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Stage all" }));
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("git/stage-all", expect.anything()));
+    const call = apiMock.mock.calls.find(([route]) => route === "git/stage-all");
+    expect(call?.[1]).not.toHaveProperty("paths");
+  });
+
+  it("does not offer Skip for a merge", async () => {
+    renderSourceControl(baseState(), "merge");
+    await screen.findByText("Merge in progress");
+    expect(screen.queryByRole("button", { name: "Skip" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Abort" })).toBeTruthy();
   });
 
   it("shows a lock summary and the index path without offering Fix with AI", async () => {

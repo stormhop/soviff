@@ -2,12 +2,13 @@ import { RefreshButton } from "@/components/ui/refresh-icon";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Pencil, Trash2, X } from "lucide-react";
+import { Pencil, Trash2, X } from "lucide-react";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { isAntigravity } from "../../../entities/provider/model/types";
 import { openSettingsScreen } from "../../../entities/workspace/model/workspace-actions";
 import { api } from "../../../shared/api/client";
 import {
+  planLabel,
   formatUsageRefreshError,
   refreshProviderUsage,
   type UsageData,
@@ -33,6 +34,7 @@ import { AccountLoginButton, AccountLoginNotice } from "./ManagedLogin";
 import { AntigravityAccounts } from "./AntigravityAccounts";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingRow } from "./SettingRow";
+import { SettingsStatus } from "./SettingsItem";
 
 const providers = [
   { id: "codex", name: "Codex" },
@@ -106,7 +108,7 @@ export function ProviderAccounts({provider}: {provider?: string}) {
           />
         );
       })}
-      {provider !== "antigravity" && <SettingsGroup>
+      {provider !== "antigravity" && <SettingsGroup title={msg("Account settings")}>
         {provider !== "claude" && <SettingRow
           name="Share Codex history across accounts"
           detail={msg("Share Codex sessions between profiles added in Soviff.")}
@@ -207,10 +209,12 @@ function ProviderAccountGroup({
           {catalog && ready && (
             <RefreshButton
               aria-label={msg("{{v0}} rate limits", { v0: name }) + " · " + msg("Refresh")}
-              variant="outline"
-              size="icon-xs"
+              variant="ghost"
+              size="sm"
               onRefresh={refresh}
-            />
+            >
+              {msg("Refresh")}
+            </RefreshButton>
           )}
           <AccountLoginButton
             add
@@ -256,7 +260,7 @@ function ProviderAccountGroup({
         </SettingRow>
       )}
       {loading && !catalog && (
-        <p role="status" className="py-3 text-sm text-muted-foreground">
+        <p role="status" className="loading-cue py-3 text-sm text-muted-foreground">
           {msg("Loading accounts…")}
         </p>
       )}
@@ -295,7 +299,7 @@ function ProviderAccountGroup({
             />
           ))}
           {!accounts.length && (
-            <p className="rounded-lg border border-dashed border-border px-3 py-3 text-xs leading-relaxed text-muted-foreground">
+            <p className="py-3 text-xs text-muted-foreground">
               {msg("No saved ")}
               {name}
               {msg(
@@ -415,7 +419,7 @@ function AccountRow({
     identity?.plan && identity.plan !== "unknown" ? identity.plan : plan;
   const metadata = [
     identity?.organization,
-    displayedPlan?.replaceAll("_", " "),
+    planLabel(displayedPlan),
     identity?.method === "apiKey" || identity?.method === "api_key"
       ? "API key"
       : undefined,
@@ -443,7 +447,7 @@ function AccountRow({
   return (
     <div
       id={account.id || `${provider}-system-default`}
-      className="relative flex min-w-0 flex-wrap items-center justify-between gap-2.5 py-2.5"
+      className="relative flex min-w-0 flex-wrap items-center justify-between gap-3 py-3"
     >
       <span aria-hidden="true" className={`size-3.5 rounded-full ${active ? "border-4 border-primary" : "border border-input"}`} />
       <button
@@ -463,10 +467,7 @@ function AccountRow({
         <span className="flex min-w-0 max-w-full items-center gap-1.5">
           <span className="truncate text-sm font-medium">{title}</span>
           {active && (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <Check className="size-2.5" />
-              {msg("Active")}
-            </span>
+            <SettingsStatus tone="connected">{msg("Active")}</SettingsStatus>
           )}
         </span>
         {subtitle && subtitle !== account.name && (

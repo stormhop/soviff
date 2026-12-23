@@ -58,6 +58,7 @@ export function useReviewQueue(
   provider: string,
   accountId: string,
   projectId: string,
+  projectIds: string[] | undefined,
   search: string,
   scope: string,
   page: number,
@@ -66,6 +67,7 @@ export function useReviewQueue(
     provider,
     account: { siteId: accountId },
     projectId,
+    projectIds,
     query: search,
     action: scope,
     offset: page,
@@ -73,6 +75,11 @@ export function useReviewQueue(
   return useQuery({
     queryKey: ["review-inbox", "queue", params],
     queryFn: ({ signal }) => api<Entry[]>("hosted/inbox", params, signal),
+    placeholderData: (previous, previousQuery) => {
+      const last = previousQuery?.queryKey[2] as typeof params | undefined;
+      return last?.provider === provider && last.account.siteId === accountId &&
+        last.projectIds?.join() === projectIds?.join() ? previous : undefined;
+    },
     retry: false,
     enabled,
   });
@@ -120,7 +127,7 @@ export function ReviewInbox({
     );
   if (query.isPending)
     return (
-      <div role="status" className="grid flex-1 place-items-center text-muted-foreground">
+      <div role="status" className="loading-cue grid flex-1 place-items-center text-muted-foreground">
         <Loader2 aria-label={msg("Loading…")} className="size-5 animate-spin" />
       </div>
     );
@@ -166,7 +173,7 @@ export function ReviewInbox({
     );
   }
   return (
-    <div className="review-split" data-expanded={expanded}>
+    <div className="review-split" data-expanded={expanded} data-stale={query.isPlaceholderData || undefined}>
       <div
         ref={setViewport}
         className="review-queue scrollbar-sleek"
@@ -417,7 +424,7 @@ export function ReviewPanel({
         {q.error ? (
           <p role="alert">{formatHostedError(provider, q.error)}</p>
         ) : !review ? (
-          msg("Loading…")
+          <span className="loading-cue">{msg("Loading…")}</span>
         ) : (
           comments.map((c) => (
             <ReviewDiscussion
@@ -463,7 +470,7 @@ export function ReviewPanel({
           {q.error ? (
             <p role="alert">{formatHostedError(provider, q.error)}</p>
           ) : !review ? (
-            msg("Loading…")
+            <span className="loading-cue">{msg("Loading…")}</span>
           ) : review.checks?.length ? (
             review.checks.map((c, i) => (
               <button

@@ -68,3 +68,16 @@ func TestChatTitleLength(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestDefaultChatTitles(t *testing.T) {
+	for _, title := range []string{"", " ", "New chat", "New thread", "Codex Chat", "Claude Chat", "Antigravity Chat"} {
+		if !model.IsDefaultChatTitle(title) {
+			t.Errorf("%q is a default title", title)
+		}
+	}
+	for _, title := range []string{"Codex Chat export", "Chat", "Fix login"} {
+		if model.IsDefaultChatTitle(title) {
+			t.Errorf("%q is a user title", title)
+		}
+	}
+}

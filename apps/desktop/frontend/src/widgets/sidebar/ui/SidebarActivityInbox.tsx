@@ -22,7 +22,7 @@ import {
   useActivity,
   type Activity,
 } from "../../../shared/api/activity";
-import { useProjectsStore } from "../../../entities/project/model/projects-store";
+import type { Project } from "../../../entities/workspace/model/generated-workspace";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
 import { Button } from "../../../shared/ui/button";
@@ -250,11 +250,10 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
   );
 });
 
-export function SidebarActivityInbox() {
+export function SidebarActivityInbox({ projects, scoped }: { projects: Record<string, Project>; scoped: boolean }) {
   const language = useLanguage();
   const query = useActivity();
   const workspaces = useWorkspacesStore((s) => s.byId);
-  const projects = useProjectsStore((s) => s.byId);
   const [unreadsOnly, setUnreadsOnly] = useState(false);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
   const [searchOpen, setSearchOpen] = useState(false);
@@ -272,8 +271,10 @@ export function SidebarActivityInbox() {
   }, []);
 
   const allEntries = useMemo(
-    () => (query.data ?? []).map(activityCopy),
-    [query.data, language],
+    () => (query.data ?? [])
+      .filter((item) => !scoped || projects[workspaces[item.workspaceId]?.projectId])
+      .map(activityCopy),
+    [query.data, language, scoped, projects, workspaces],
   );
 
   const contextByWorkspace = useMemo(() => {
@@ -637,7 +638,7 @@ export function SidebarActivityInbox() {
             />
           </div>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-8 text-center text-xs text-muted-foreground">
+          <div className={"flex flex-1 flex-col items-center justify-center gap-2 px-4 py-8 text-center text-xs text-muted-foreground" + (query.isPending ? " loading-cue" : "")}>
             <Inbox className="size-6 opacity-60" />
             <p className="font-medium text-foreground/80">
               {query.isPending

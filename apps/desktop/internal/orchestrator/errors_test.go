@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
 
 func TestClassifyErrorUsageLimits(t *testing.T) {
@@ -160,5 +162,37 @@ func TestClassifyErrorCodexTryAgainAt(t *testing.T) {
 		if got.Code != "usage_limit" || got.ResetAt != want.UTC().Format(time.RFC3339) {
 			t.Errorf("%q: %+v, want reset %s", msg, got, want.UTC().Format(time.RFC3339))
 		}
+	}
+}
+
+func TestRelativeResetUnits(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for text, want := range map[string]time.Duration{
+		"248ms":                     time.Second,
+		"1.9s":                      2 * time.Second,
+		"90":                        90 * time.Second,
+		"6m0s":                      6 * time.Minute,
+		"1h2m3s":                    time.Hour + 2*time.Minute + 3*time.Second,
+		"5 minutes. Attempt 3":      5 * time.Minute,
+		"2 hours 30 minutes":        150 * time.Minute,
+		"4 days 20 hours 9 minutes": 116*time.Hour + 9*time.Minute,
+		"1 day, 2 hours and 5 min":  26*time.Hour + 5*time.Minute,
+	} {
+		got := ClassifyError(errors.New("usage limit: try again in "+text), now).ResetAt
+		if got != now.Add(want).Format(time.RFC3339) {
+			t.Errorf("%q resets at %s, want +%s", text, got, want)
+		}
+	}
+}
+
+func TestSendAcceptsFileWithoutText(t *testing.T) {
+	send := func(a model.Attachment) error {
+		return Decide(ThreadState{Thread: model.Thread{ID: "t", Status: model.ThreadIdle}}, CmdSend{TurnID: "x", Attachments: []model.Attachment{a}}).Err
+	}
+	if err := send(model.Attachment{Kind: "file", Path: "/a.txt"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := send(model.Attachment{Kind: "file"}); !errors.Is(err, ErrEmptyPrompt) {
+		t.Fatal(err)
 	}
 }

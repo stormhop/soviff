@@ -504,7 +504,7 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
     await page.setViewportSize({ width: 1060, height: 740 });
     await shot("06-restored-dark");
     await page.goto(url + "/#screen=settings&sec=orchestration");
-    await page.getByRole("tab", { name: "Teams", exact: true }).click();
+    await page.getByRole("radio", { name: "Teams", exact: true }).click();
     const item = page
       .locator(".team-item-content")
       .filter({ hasText: "Development" });
@@ -528,7 +528,7 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
       .waitFor();
     await shot("08-final-review");
     await name.fill("Export crew");
-    await editor.getByRole("button", { name: "Increase", exact: true }).click();
+    await editor.getByRole("button", { name: "Increase Maximum parallel workers", exact: true }).click();
     await editor
       .getByRole("switch", { name: "Separate worktrees", exact: true })
       .click();

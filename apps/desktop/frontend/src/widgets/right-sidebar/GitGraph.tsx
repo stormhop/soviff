@@ -1,3 +1,4 @@
+import { workspaceSettings } from "../../entities/space/model/spaces";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -18,6 +19,7 @@ import {
 import { relativeTime } from "../../shared/lib/relative-time";
 import { currentLanguage, useLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
+import { useSettled } from "../../shared/lib/use-settled";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { SelectField } from "@/components/ui/select";
 import { Hint } from "../../shared/ui/Hint";
@@ -305,6 +307,8 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
       ),
     getNextPageParam: (last, _pages, offset) =>
       last.hasMore && last.commits.length ? offset + last.commits.length : undefined,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === workspaceId ? previous : undefined,
     staleTime: 10_000,
   });
 
@@ -315,6 +319,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
     staleTime: 15_000,
   });
 
+  const searched = useSettled(Boolean(search), !graph.isPlaceholderData);
   const commits = useMemo(() => {
     const seen = new Set<string>();
     const list: GitGraphCommit[] = [];
@@ -333,8 +338,8 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
   const webBase = firstPage?.webBase;
 
   const { rows, maxLanes } = useMemo(
-    () => buildGitGraphRows(commits, headId, Boolean(search)),
-    [commits, headId, search],
+    () => buildGitGraphRows(commits, headId, searched),
+    [commits, headId, searched],
   );
 
   const selectedCommit = useMemo(
@@ -397,7 +402,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
       setBusy(true);
       setError("");
       try {
-        const provider = useSettingsStore.getState().settings.provider;
+        const provider = workspaceSettings(workspaceId).provider;
         const thread = await api<Thread>("chat/create", {
           workspaceId,
           title: "Explain " + hash.slice(0, 7),
@@ -630,12 +635,12 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
             className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:auto]"
           >
             {graph.isPending ? (
-              <p role="status" className="p-4 text-xs text-muted-foreground">
+              <p role="status" className="loading-cue p-4 text-xs text-muted-foreground">
                 {msg("Loading commits…")}
               </p>
             ) : graph.error && !rows.length ? null : rows.length === 0 ? (
               <p role="status" className="p-4 text-xs text-muted-foreground">
-                {search ? msg("No matching commits") : msg("No commits yet")}
+                {searched ? msg("No matching commits") : msg("No commits yet")}
               </p>
             ) : (
               <>
@@ -826,7 +831,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
 
               <div className="px-2 pb-2">
                 {files.isPending ? (
-                  <p className="px-2 py-2 text-xs text-muted-foreground">{msg("Loading files…")}</p>
+                  <p className="loading-cue px-2 py-2 text-xs text-muted-foreground">{msg("Loading files…")}</p>
                 ) : files.error ? (
                   <div className="git-graph-error">
                     <span role="alert">{errorText(files.error)}</span>

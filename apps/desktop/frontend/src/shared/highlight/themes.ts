@@ -10,9 +10,19 @@ const paint = (foreground: string, ...scope: string[]) => ({
   settings: { foreground, fontStyle: "" },
 });
 
+const headingScopes = [1, 2, 3, 4, 5, 6].flatMap((level) => [
+  `heading.${level}.markdown`,
+  `heading.${level}.markdown punctuation.definition.heading.markdown`,
+]);
+
 function mochaRules() {
   return [
     ...(catppuccinMocha.tokenColors ?? []),
+    { scope: ["markup.heading", ...headingScopes], settings: { foreground: "#569cd6", fontStyle: "bold" } },
+    { scope: ["markup.bold"], settings: { foreground: "#569cd6", fontStyle: "bold" } },
+    { scope: ["markup.italic"], settings: { foreground: palette.foreground, fontStyle: "italic" } },
+    paint("#ce9178", "markup.inline.raw", "markup.inline.raw.string.markdown"),
+    paint("#6a9955", "markup.quote"),
     paint(palette.magenta, "keyword", "keyword.control", "keyword.operator", "storage.type", "storage.modifier"),
     paint(palette.cyan, "constant.numeric", "constant.language", "constant.language.boolean"),
     paint(palette.blue, "entity.name.function", "support.function"),

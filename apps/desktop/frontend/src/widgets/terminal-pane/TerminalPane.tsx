@@ -6,6 +6,7 @@ import { TerminalAccountSwitch } from "./TerminalAccountSwitch";
 import TerminalSearch from "./TerminalSearch";
 import { handleGlobalCommandKey } from "../../shared/commands/app-commands";
 import { useEffect, useRef, useState } from "react";
+import { osPlatform } from "../../app/platform";
 import { api } from "../../shared/api/client";
 import { disposePane, getPane } from "./pane";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
@@ -36,6 +37,7 @@ export default function TerminalPane({
     field = useRef<HTMLInputElement>(null);
   const [search, showSearch] = useState(false),
     [status, setStatus] = useState(""),
+    [exited, setExited] = useState(false),
     [generation, reload] = useState(0),
     [selection, select] = useState("");
   const [linkMenu, setLinkMenu] = useState<LinkMenu | null>(null);
@@ -58,7 +60,9 @@ export default function TerminalPane({
   useEffect(() => {
     const pane = getPane(tab.entityId,tab.worktreeId);
     let live = true,
+      reported = false,
       detach = () => pane.park();
+    setExited(pane.exitCode !== undefined);
     (attached
       ? Promise.resolve()
       : api("pty/open", {
@@ -73,8 +77,10 @@ export default function TerminalPane({
         pane.showLinkMenu = setLinkMenu;
         pane.notify = () => {
           setStatus(pane.status);
-          const exit = /^Exited \((-?\d+)\)$/.exec(pane.status);
-          if (exit) exitRef.current?.(Number(exit[1]));
+          if (pane.exitCode === undefined || reported) return;
+          reported = true;
+          setExited(true);
+          exitRef.current?.(pane.exitCode);
         };
         setStatus(pane.status);
         const unmount = pane.mount(host.current);
@@ -156,7 +162,7 @@ export default function TerminalPane({
           .then(async (r) => {
             const path = await r.json();
             if (!r.ok) throw Error(path.error);
-            pane().term.paste("'" + path.replaceAll("'", "'\\''") + "'");
+            pane().term.paste(osPlatform === "win" ? `"${path}"` : "'" + path.replaceAll("'", "'\\''") + "'");
           })
           .catch((e) => setStatus(String(e)));
       }}
@@ -260,7 +266,7 @@ export default function TerminalPane({
       {status && (
         <div role="status" className="terminal-status">
           {status}{" "}
-          {!attached && status.startsWith("Exited") && (
+          {!attached && exited && (
             <button
               onClick={() =>
                 void api("pty/restart", { id: tab.entityId })

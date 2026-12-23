@@ -154,7 +154,7 @@ export function SessionTranscript({
             return <TranscriptPage key={i} messages={pages[i]} />;
           })}
           {messages.isLoading && (
-            <p className="session-transcript-state">
+            <p className="session-transcript-state loading-cue">
               {msg("Loading transcript…")}
             </p>
           )}

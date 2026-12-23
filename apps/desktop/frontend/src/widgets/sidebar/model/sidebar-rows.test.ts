@@ -205,7 +205,7 @@ describe("open sessions sidebar", () => {
   function sessions(filters = {}, collapsed: boolean | "agents" = false, branches = true, pending = false) {
     return buildSidebarRows(
       [project, other],
-      [...catalog, workspace("other", { projectId: "b" })],
+      [...catalog, workspace("other", { projectId: "b", isMain: true })],
       threads,
       { ...defaultFilters, ...filters },
       { a: collapsed === true, "agents:primary": collapsed === "agents", "children:first": true },
@@ -214,10 +214,10 @@ describe("open sessions sidebar", () => {
       { pinned: new Set(["b"]), permissions: pending ? new Map([["other", true]]) : new Map(), branches },
     );
   }
-  it("keeps pinned projects first and worktrees flat, showing only open sessions in their own project", () => {
+  it("keeps pinned projects first and worktrees flat, showing open sessions and worktrees without chats in their own project", () => {
     const rows = sessions();
     expect(rows.map((r) => r.key)).toEqual([
-      "b", "a", "agents:pin", "chat:pinned", "agents:primary", "chat:older", "chat:newer", "agents:child", "chat:fork", "agents:last", "chat:retry", "agents:sleep", "chat:suspended",
+      "b", "a", "agents:pin", "chat:pinned", "agents:primary", "chat:older", "chat:newer", "agents:first", "agents:child", "chat:fork", "agents:last", "chat:retry", "agents:sleep", "chat:suspended",
     ]);
     expect(rows[1]).toMatchObject({ type: "project", count: 6 });
     expect(rows[4]).toMatchObject({ type: "project-agents", workspace: { id: "primary" } });
@@ -282,5 +282,86 @@ describe("open sessions sidebar", () => {
     );
     expect(rows.filter((row) => row.type === "project-agents").map((row) => row.workspace?.id)).toEqual(["primary", "last"]);
     expect(rows.filter((row) => row.type === "session").map((row) => row.workspace.id)).toEqual(["primary", "last", "last", "last"]);
+  });
+});
+
+describe("worktrees without chats", () => {
+  const list = [
+    workspace("primary", { isMain: true }),
+    workspace("shown", { branch: "feature/shown", creationSource: "existing" }),
+    workspace("asleep", { isSleeping: true }),
+    workspace("worker", { creationSource: "orchestration" }),
+    workspace("archived", { isArchived: true }),
+  ];
+  const build = (filters = {}, collapse = {}) =>
+    buildSidebarRows([project], list, [], { ...defaultFilters, ...filters }, collapse, {}, undefined,
+      { pinned: new Set(), permissions: new Map(), branches: true }).map((row) => row.key);
+
+  it("keeps added worktrees in the session list but not the main folder or worker worktrees", () => {
+    expect(build()).toEqual(["a", "agents:asleep", "agents:shown"]);
+  });
+
+  it("respects search, filters and a collapsed project", () => {
+    expect(build({ query: "feature/shown" })).toEqual(["a", "agents:shown"]);
+    expect(build({ hidden: ["sleeping"] })).toEqual(["a", "agents:shown"]);
+    expect(build({}, { a: true })).toEqual(["a"]);
+    expect(build({ onlyOpen: true })).toEqual(["empty"]);
+  });
+});
+
+describe("found worktrees", () => {
+  const found = { ...project, foundWorktrees: [{ path: "/w/new" }, { path: "/w/old", hidden: true }] } as Project;
+  const sessions = { pinned: new Set<string>(), permissions: new Map(), branches: true };
+  const build = (item: Project, filters = {}, collapse = {}, compact = true) =>
+    buildSidebarRows([item], [workspace("primary", { isMain: true })], [], { ...defaultFilters, ...filters }, collapse, undefined, undefined, compact ? sessions : undefined);
+
+  it("lists only undecided worktrees right under the project in both views", () => {
+    for (const compact of [true, false]) {
+      const list = build(found, {}, {}, compact);
+      const at = list.findIndex((row) => row.type === "found-worktrees");
+      expect(list[at - 1].key).toBe("a");
+      expect(list[at]).toMatchObject({ worktrees: [{ path: "/w/new" }] });
+    }
+  });
+
+  it("stays out of the way of search, collapsed projects and finished decisions", () => {
+    const kept = { ...found, foundWorktrees: [{ path: "/w/old", hidden: true }] } as Project;
+    for (const list of [build(found, { query: "atlas" }), build(found, {}, { a: true }), build(kept)])
+      expect(list.some((row) => row.type === "found-worktrees")).toBe(false);
+  });
+});
+
+describe("spaces", () => {
+  const spaces = ["work", "study", "home"].map((id) => ({ id, name: id, color: "blue", icon: "layers" }));
+  const item = (id: string, sortOrder: number, patch: Partial<Project> = {}) =>
+    ({ id, displayName: id, addedAt: "", sortOrder, ...patch }) as Project;
+  const list = [
+    item("loose", 0),
+    item("thesis", 1, { spaceId: "study" }),
+    item("api", 2, { spaceId: "work", projectGroupId: "g", projectGroupName: "Group" }),
+    item("orphan", 3, { spaceId: "deleted" }),
+    item("infra", 4, { spaceId: "work" }),
+    item("web", 5, { projectGroupId: "g", projectGroupName: "Group" }),
+  ];
+  const catalog = list.map(({ id }) => workspace(id + "-main", { projectId: id, isMain: true }));
+  const build = (collapse = {}, sections = spaces, pinned: string[] = []) =>
+    buildSidebarRows(list, catalog, [], defaultFilters, collapse, undefined, undefined,
+      { pinned: new Set(pinned), permissions: new Map(), branches: true }, sections).map((row) => row.key);
+
+  it("lists projects under their space and leaves the rest at the end", () => {
+    expect(build()).toEqual([
+      "space:work", "group:g@work", "api", "infra",
+      "space:study", "thesis",
+      "space:", "loose", "orphan", "group:g", "web",
+    ]);
+  });
+
+  it("collapses one space and keeps pinned projects inside theirs", () => {
+    expect(build({ "space:work": true }).slice(0, 2)).toEqual(["space:work", "space:study"]);
+    expect(build({}, spaces, ["infra"]).slice(0, 4)).toEqual(["space:work", "infra", "group:g@work", "api"]);
+  });
+
+  it("keeps the plain list without spaces", () => {
+    expect(build({}, [])).toEqual(["loose", "thesis", "group:g@work", "api", "orphan", "infra", "group:g", "web"]);
   });
 });

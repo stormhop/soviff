@@ -177,7 +177,7 @@ function BranchChanges({
               {error || !workspace || workspace.pathUnavailable
                 ? msg("Workspace is unavailable")
                 : isFetching
-                  ? msg("Loading…")
+                  ? <span className="loading-cue">{msg("Loading…")}</span>
                   : msg("No changes")}
             </p>
           )}

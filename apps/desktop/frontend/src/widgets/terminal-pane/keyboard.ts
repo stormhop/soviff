@@ -104,6 +104,7 @@ export function attachImeGuard(target: HTMLElement | null) {
 export type TerminalKeyHandlerDeps = {
   term: Terminal;
   isMac: boolean;
+  isWindows?: boolean;
   isImeActive: () => boolean;
   getKittyFlags: () => number;
   getShortcutPolicy: () => string;
@@ -113,13 +114,35 @@ export type TerminalKeyHandlerDeps = {
 };
 
 export function createTerminalKeyHandler(deps: TerminalKeyHandlerDeps) {
+  let copyHeld = false;
   return (event: KeyboardEvent): boolean => {
     // Let native IME composition pass straight through to xterm's composition handler.
     if (event.isComposing || event.keyCode === 229 || deps.isImeActive()) {
       return false;
     }
+    if (event.type === "keyup" && (event.code === "KeyC" || event.key === "Control")) {
+      copyHeld = false;
+    }
     if (event.type !== "keydown") {
       return true;
+    }
+
+    if (deps.isWindows && event.ctrlKey && !event.altKey && !event.metaKey) {
+      if (event.code === "KeyV") return false;
+      if (event.code === "KeyC") {
+        if (deps.term.hasSelection()) {
+          event.preventDefault();
+          copyHeld = true;
+          deps.copy(deps.term.getSelection());
+          deps.term.clearSelection();
+          return false;
+        }
+        if (event.shiftKey || (event.repeat && copyHeld)) {
+          event.preventDefault();
+          return false;
+        }
+        copyHeld = false;
+      }
     }
 
     const kittyDisambiguate = (deps.getKittyFlags() & 1) !== 0;

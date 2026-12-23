@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { msg } from "../../../shared/i18n/use-translate";
-import { Input } from "../../../shared/ui/input";
+import { FieldLabel } from "../../../shared/ui/field";
+import { Input, Textarea } from "../../../shared/ui/input";
 import { Button } from "../../../shared/ui/button";
 import { SelectField } from "../../../shared/ui/select";
-import { Dialog, DialogContent, DialogTitle } from "../../../shared/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../../../shared/ui/dialog";
 import { jiraApi } from "./api";
 import type { JiraCreateField, JiraIssue } from "./types";
 import type { JiraMutate } from "./JiraIssueWorkspaceChrome";
@@ -63,6 +64,7 @@ export function JiraField({
     queryKey: ["jira-assignable", issue.siteId, issue.project.key, search],
     enabled: user,
     queryFn: ({ signal }) => jiraApi.listAssignableUsers(issue.project.key, search, issue.siteId, signal),
+    placeholderData: (previous) => previous,
   });
   const options: Value[] = user ? (users.data ?? []) : (field.allowedValues ?? []).filter(Boolean);
   const values: unknown[] = many && Array.isArray(value) ? value : empty(value) ? [] : [value];
@@ -84,10 +86,7 @@ export function JiraField({
     choices.unshift({ value: selected, label: label(value as Value) });
   return (
     <div className="jira-field grid min-w-0 grid-cols-1 content-start gap-1.5 text-xs">
-      <span className="font-medium text-muted-foreground">
-        {caption}
-        {field.required ? " *" : ""}
-      </span>
+      <FieldLabel required={field.required}>{caption}</FieldLabel>
       {field.multiline && field.current != null && value !== field.current && (
         <small>{msg("Changes may replace rich formatting.")}</small>
       )}
@@ -138,9 +137,8 @@ export function JiraField({
           {users.error && <span role="alert">{String(users.error)}</span>}
         </>
       ) : field.multiline || field.schema?.custom?.endsWith(":textarea") ? (
-        <textarea
+        <Textarea
           rows={7}
-          className="rounded-md border bg-background p-3 text-sm"
           aria-label={caption}
           value={String(value ?? "")}
           onChange={(e) => change(e.target.value || null)}
@@ -196,9 +194,9 @@ export function JiraField({
         />
       ) : (
         <>
-          <textarea
+          <Textarea
             rows={4}
-            className="rounded-md border p-2 font-mono"
+            variant="code"
             aria-label={caption}
             value={raw}
             aria-invalid={invalidJSON}
@@ -263,7 +261,7 @@ export function JiraFields({
         if (!busy && !v) close();
       }}
     >
-      <DialogContent className="flex max-h-[90vh] min-w-0 flex-col overflow-hidden sm:max-w-4xl">
+      <DialogContent className="flex h-[min(90vh,820px)] min-w-0 flex-col overflow-hidden sm:max-w-4xl">
         <DialogTitle>
           {issue.key} · {msg("Edit all fields")}
         </DialogTitle>
@@ -274,7 +272,7 @@ export function JiraFields({
           onChange={(e) => find(e.target.value)}
         />
         {q.isPending ? (
-          msg("Loading…")
+          <span className="loading-cue">{msg("Loading…")}</span>
         ) : q.error ? (
           <p role="alert">{String(q.error)}</p>
         ) : !keys.length ? (
@@ -282,7 +280,7 @@ export function JiraFields({
         ) : !keys.some(matches) ? (
           <p role="status">{msg("No matching results")}</p>
         ) : null}
-        <div className="jira-field-list scrollbar-sleek grid min-h-0 grid-cols-1 gap-4 overflow-y-auto sm:grid-cols-2">
+        <div className="jira-field-list scrollbar-sleek grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto sm:grid-cols-2">
           {keys.map((k) => (
             <div
               key={k}
@@ -308,12 +306,12 @@ export function JiraFields({
           ))}
         </div>
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">
             {error}
           </p>
         )}
-        <div className="flex items-center justify-end gap-2 border-t pt-3">
-          <Button variant="ghost" disabled={busy} onClick={close}>
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={busy} onClick={close}>
             {msg("Cancel")}
           </Button>
           <Button
@@ -326,7 +324,7 @@ export function JiraFields({
           >
             {msg("Save changes")} · {dirty.length}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

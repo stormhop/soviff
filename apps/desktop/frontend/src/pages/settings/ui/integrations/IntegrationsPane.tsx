@@ -4,7 +4,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
-  CheckCircle2,
   ExternalLink,
   Github,
   Gitlab,
@@ -19,11 +18,12 @@ import {HostedAccounts,useHostedAccounts,useAccountSwitch} from "../../../tasks/
 import { TaskSourceSettings } from "../../../tasks/TrackerSettings";
 import { SettingsGroup } from "../SettingsGroup";
 import {
-  IntegrationCardDetails,
-  IntegrationCardShell,
-  integrationCommand,
-  integrationRow,
-} from "./IntegrationCardShell";
+  SettingsItem,
+  SettingsItemDetails,
+  SettingsStatus,
+  settingsCommand,
+  settingsSubrow,
+} from "../SettingsItem";
 import { JiraIcon } from "./JiraIcon";
 import { JiraAgentAccess } from "./JiraAgentAccess";
 import { JiraConnectDialog } from "./JiraConnectDialog";
@@ -62,7 +62,7 @@ function ProviderRow({
   return (
     <div
       id={id}
-      className="scroll-mt-6 border-t border-border first:border-t-0 [&_.border-t]:border-t-0 [&>*]:px-0"
+      className="scroll-mt-6"
     >
       {children}
     </div>
@@ -154,7 +154,7 @@ function CLIIntegrationCard({
   const loginCommand = isGitHub ? "gh auth login" : "glab auth login";
 
   return (
-    <IntegrationCardShell
+    <SettingsItem
       icon={
         isGitHub ? (
           <Github className="size-5" />
@@ -168,9 +168,9 @@ function CLIIntegrationCard({
       statusTone={connected ? "connected" : "attention"}
       statusLabel={tokenActive?msg("Connected"):integrationStatusLabel(status)}
     >
- <IntegrationCardDetails><HostedAccounts provider={name} manage/></IntegrationCardDetails>
+ <SettingsItemDetails><HostedAccounts provider={name} manage/></SettingsItemDetails>
       {!initialChecking && !connected ? (
-        <IntegrationCardDetails>
+        <SettingsItemDetails>
           {status === "unavailable" ? (
             <>
               <p className="text-xs text-muted-foreground">
@@ -208,7 +208,7 @@ function CLIIntegrationCard({
                       "The GitLab CLI is installed but not authenticated. Run this command in a terminal:",
                     )}
               </p>
-              <div className={integrationCommand}>
+              <div className={settingsCommand}>
                 <Terminal className="size-3.5 shrink-0 text-muted-foreground" />
                 {loginCommand}
               </div>
@@ -239,9 +239,9 @@ function CLIIntegrationCard({
               </div>
             </>
           )}
-        </IntegrationCardDetails>
+        </SettingsItemDetails>
       ) : null}
-    </IntegrationCardShell>
+    </SettingsItem>
   );
 }
 
@@ -344,7 +344,7 @@ export function JiraIntegrationCard() {
   };
 
   return (
-    <IntegrationCardShell
+    <SettingsItem
       settingsSectionId="jira"
       icon={<JiraIcon className="size-5" />}
       name="Jira"
@@ -372,7 +372,7 @@ export function JiraIntegrationCard() {
         ) : null
       }
     >
-      <IntegrationCardDetails>
+      <SettingsItemDetails>
         {connected && sites.length > 0 ? (
           <div className="space-y-2">
             {sites.map((site) => {
@@ -380,7 +380,7 @@ export function JiraIntegrationCard() {
               const testing = testingSiteId === site.id;
               const disconnecting = disconnectingSiteId === site.id;
               return (
-                <div key={site.id} className={integrationRow}>
+                <div key={site.id} className={settingsSubrow}>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-foreground">
                       {site.displayName}
@@ -390,12 +390,9 @@ export function JiraIntegrationCard() {
                       {site.email ? ` · ${site.email}` : ""}
                     </p>
                   </div>
-                  {sites.length>1&&(query.data?.activeSiteId===site.id?<span className="text-xs text-status-success">{msg("Active")}</span>:<Button variant="outline" size="sm" disabled={busy} onClick={()=>void change("Jira","select",site.id)}>{msg("Switch account")}</Button>)}
+                  {sites.length>1&&(query.data?.activeSiteId===site.id?<SettingsStatus tone="connected">{msg("Active")}</SettingsStatus>:<Button variant="outline" size="sm" disabled={busy} onClick={()=>void change("Jira","select",site.id)}>{msg("Switch account")}</Button>)}
  {testResult?.state === "ok" ? (
-                    <span className="flex shrink-0 items-center gap-1 text-xs text-status-success">
-                      <CheckCircle2 className="size-3.5" />
-                      {msg("Verified")}
-                    </span>
+                    <SettingsStatus tone="connected">{msg("Verified")}</SettingsStatus>
                   ) : null}
                   {testResult?.state === "error" ? (
                     <span
@@ -421,21 +418,21 @@ export function JiraIntegrationCard() {
                       msg("Test")
                     )}
                   </Button>
-                  <button
-                    type="button"
+                  <Button
+                    size="icon-xs"
+                    variant="ghost-muted-destructive"
                     disabled={disconnecting}
                     onClick={() => void handleDisconnect(site.id)}
                     aria-label={msg("Disconnect {{name}}", {
                       name: site.displayName,
                     })}
-                    className="rounded-md p-1 text-muted-foreground/50 transition-colors hover:text-destructive disabled:opacity-50"
                   >
-                    <Unlink className="size-3.5" />
-                  </button>
+                    <Unlink />
+                  </Button>
                 </div>
               );
             })}
-            <p className="text-2xs text-muted-foreground/70">
+            <p className="text-xs text-muted-foreground">
               {msg(
                 osPlatform === "win" ? "Windows protects the token of each connected Jira site." : "Each connected Jira site has its token stored securely in macOS Keychain.",
               )}
@@ -470,7 +467,7 @@ export function JiraIntegrationCard() {
           </>
         ) : null}
         {connected && <JiraAgentAccess />}
-      </IntegrationCardDetails>
+      </SettingsItemDetails>
 
       <JiraConnectDialog
         open={dialogOpen}
@@ -480,14 +477,13 @@ export function JiraIntegrationCard() {
           void refreshJira();
         }}
       />
-    </IntegrationCardShell>
+    </SettingsItem>
   );
 }
 
 export function IntegrationsPane() {
   return (
-    <div className="@container">
-      <div className="space-y-8">
+    <>
         <SettingsGroup
           title={msg("Review providers")}
           description={msg(
@@ -520,7 +516,6 @@ export function IntegrationsPane() {
         >
           <TaskSourceSettings />
         </SettingsGroup>
-      </div>
-    </div>
+    </>
   );
 }

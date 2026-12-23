@@ -100,9 +100,40 @@ function holdOpenMath(text: string) {
   return text.slice(0, start);
 }
 
+const tableLine = /^[ \t]*\|/;
+const openMarker = /^[ \t]*(?:-+|=+|`{1,2}|~{1,2}|#{1,6}|[*+]|\d+[.)])[ \t]*$/;
+
+function holdOpenBlock(text: string) {
+  const lines = text.split("\n");
+  const last = lines[lines.length - 1];
+  let end = lines.length - 1;
+  if (last && !tableLine.test(last)) return openMarker.test(last) ? lines.slice(0, end).join("\n") : text;
+  if (tableLine.test(lines[end - 1] ?? "") && !tableLine.test(lines[end - 2] ?? "")) end--;
+  else if (!last) return text;
+  return lines.slice(0, end).join("\n");
+}
+
+function closeOpenInline(text: string) {
+  if (text.split("\n").filter((line) => /^[ \t>]*(?:```|~~~)/.test(line)).length % 2) return text;
+  const start = text.lastIndexOf("\n") + 1;
+  const line = text.slice(start).replace(/\[([^[\]]+)\]\([^()\s]*$/, "$1");
+  const outside = line.replace(/(`+)(?!`).*?[^`]\1(?!`)/g, (code) => " ".repeat(code.length));
+  const tick = outside.search(/(?<![`\\])`(?!`)/);
+  const prose = tick < 0 ? outside : outside.slice(0, tick);
+  const bold = [...prose.matchAll(/(?<![*\\])\*\*(?!\*)/g)];
+  let result = line;
+  const close = (mark: string, index: number) => {
+    const body = result.trimEnd();
+    result = body.length <= index + mark.length ? result.slice(0, index) : body + mark + result.slice(body.length);
+  };
+  if (tick >= 0) close("`", tick);
+  if (bold.length % 2) close("**", bold[bold.length - 1].index);
+  return text.slice(0, start) + result;
+}
+
 export function prepareChatMarkdown(text: string, streaming = false) {
   const converted = convertLatexMath(text, streaming);
-  return escapeTablePipes(streaming ? holdOpenMath(converted) : converted);
+  return escapeTablePipes(streaming ? closeOpenInline(holdOpenBlock(holdOpenMath(converted))) : converted);
 }
 
 function escapeTablePipes(text: string) {

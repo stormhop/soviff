@@ -1,12 +1,13 @@
 import { msg } from "../../shared/i18n/use-translate";
 import { Button } from "../../shared/ui/button";
+import { Hint } from "../../shared/ui/Hint";
 import { Input } from "../../shared/ui/input";
 import { Textarea } from "../../shared/ui/input";
 import { SettingsEmpty, SettingsGroup } from "../../pages/settings/ui/SettingsGroup";
 import { SettingRow } from "../../pages/settings/ui/SettingRow";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SelectField } from "@/components/ui/select";
-import { Play, Plus, Settings, SquareTerminal } from "lucide-react";
+import { Copy, Pencil, Play, Plus, Settings, SquareTerminal, Trash2 } from "lucide-react";
 import {useRouterStore} from "../../shared/router/hash-router";
 import { useEffect,useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -178,7 +179,7 @@ export function QuickCommandSettings() {
         action={!empty && addButton}
       >
         {list.isPending && (
-          <p role="status" className="py-3 text-sm text-muted-foreground">{msg("Loading commands…")}</p>
+          <p role="status" className="loading-cue py-3 text-sm text-muted-foreground">{msg("Loading commands…")}</p>
         )}
         {empty && (
           <SettingsEmpty icon={<SquareTerminal className="size-5" />}>
@@ -194,27 +195,35 @@ export function QuickCommandSettings() {
               q.scope === "global" ? msg("Global") : projects[q.scope]?.displayName
             }
           >
+            <Hint label={msg("Edit")}>
             <Button
-              size="sm"
-              variant="ghost"
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={msg("Edit")}
               disabled={saving}
               onClick={() => edit(q)}
             >
-              {msg("Edit")}
+              <Pencil />
             </Button>
+            </Hint>
+            <Hint label={msg("Copy")}>
             <Button
-              size="sm"
-              variant="ghost"
+              size="icon-xs"
+              variant="ghost-muted"
+              aria-label={msg("Copy")}
               onClick={() =>
                 void copyText(q.text)
                   .catch((e) => setError(String(e)))
               }
             >
-              {msg("Copy")}
+              <Copy />
             </Button>
+            </Hint>
+            <Hint label={msg("Delete")}>
             <Button
-              size="sm"
-              variant="ghost"
+              size="icon-xs"
+              variant="ghost-muted-destructive"
+              aria-label={msg("Delete")}
               disabled={saving}
               onClick={async () => {
                 if (
@@ -228,8 +237,9 @@ export function QuickCommandSettings() {
                 }
               }}
             >
-              {msg("Delete")}
+              <Trash2 />
             </Button>
+            </Hint>
           </SettingRow>
         ))}
       </SettingsGroup>
@@ -242,14 +252,14 @@ export function QuickCommandSettings() {
               void save("save", draft);
             }}
           >
-            <label className="grid gap-1 text-sm font-medium">{msg("Label")}<Input
+            <label className="grid gap-1 settings-label">{msg("Label")}<Input
                 autoFocus
                 required
                 value={draft.label}
                 onChange={(e) => field({ label: e.target.value })}
               />
             </label>
-            <label className="grid gap-1 text-sm font-medium">{msg("Scope")}<SelectField
+            <label className="grid gap-1 settings-label">{msg("Scope")}<SelectField
                 value={draft.scope}
                 onValueChange={(value) => field({ scope: value })}
                 aria-label={msg("Scope")}
@@ -263,7 +273,7 @@ export function QuickCommandSettings() {
                 ]}
               />
             </label>
-            <label className="grid gap-1 text-sm font-medium">{msg("Kind")}<SelectField
+            <label className="grid gap-1 settings-label">{msg("Kind")}<SelectField
                 value={draft.kind}
                 onValueChange={(value) => field({ kind: value })}
                 aria-label={msg("Kind")}
@@ -274,7 +284,7 @@ export function QuickCommandSettings() {
                 ]}
               />
             </label>
-            <label className="grid gap-1 text-sm font-medium">{msg("Text")}<Textarea
+            <label className="grid gap-1 settings-label">{msg("Text")}<Textarea
                 variant="code"
                 required
                 value={draft.text}

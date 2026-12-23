@@ -73,6 +73,7 @@ export function PaletteSurface({
   extra,
   kind,
   message,
+  pending,
   onTab,
   matchText,
 }: {
@@ -84,6 +85,7 @@ export function PaletteSurface({
   extra?: ReactNode;
   kind: "jump" | "quick" | "commands";
   message?: string;
+  pending?: boolean;
   matchText?: string;
   onTab?: () => void;
 }) {
@@ -233,7 +235,7 @@ export function PaletteSurface({
         />
         {message && (
           <p
-            className="px-3 py-6 text-center text-sm text-muted-foreground"
+            className={"px-3 py-6 text-center text-sm text-muted-foreground" + (pending ? " loading-cue" : "")}
             role="status"
           >
             {message}

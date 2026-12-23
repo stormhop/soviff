@@ -84,6 +84,7 @@ import {
 import { Hint } from "../../shared/ui/Hint";
 import { openSidebarTab } from "./tabs";
 import { fileDiffEntity } from "../diff/file-diff-entity";
+import { followCommittedFiles } from "../diff/follow-file-diff";
 import { CommitTemplatesPopover, CommitTemplateSlashMenu, type TemplatePopoverView } from "./CommitTemplates";
 import { applyCommitTemplate, filterCommitTemplates, isCommitMessageSaved, type CommitTemplate } from "./commit-templates";
 
@@ -188,6 +189,7 @@ function UntrackedCount({ ws, path, paths }: { ws: string; path: string; paths: 
   const { data } = useQuery({
     queryKey: ["scm", ws, "line-counts", paths],
     queryFn: ({ signal }) => api<Record<string, number>>("fs/line-counts", { workspaceId: ws, paths }, signal),
+    placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === ws ? previous : undefined,
     gcTime: 15000,
   });
   const added = data?.[path];
@@ -405,6 +407,8 @@ export function SourceControl({
     enabled: !!s && showStats && baseReady,
     queryFn: ({ signal }) =>
       api<Record<string, { added: number; deleted: number }>>("git/numstat-breakdown", { repo, workspaceId: ws, base }, signal),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === ws && previousQuery.queryKey[3] === base ? previous : undefined,
   });
   const reviewNotes = useQuery({
     queryKey: ["workspace-review-notes", ws],
@@ -473,6 +477,8 @@ export function SourceControl({
     queryKey: ["scm", ws, "history", s?.head, base],
     enabled: !!s && baseReady,
     queryFn: ({ signal }) => api<GitHistory>("git/history", { repo, workspaceId: ws, base }, signal),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === ws && previousQuery.queryKey[4] === base ? previous : undefined,
   });
   const branchEntity = base && history.data?.branch ? "diff:branch:" + base : "";
   const branchFiles = useQuery({
@@ -480,6 +486,8 @@ export function SourceControl({
     enabled: !!branchEntity,
     queryFn: ({ signal }) =>
       api<FileEntry[]>("diff/files", { workspaceId: ws, entityId: branchEntity }, signal),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === ws && previousQuery.queryKey[3] === branchEntity ? previous : undefined,
   });
   const commitEntity = scope.kind === "commit" ? "diff:commit:" + scope.commit.id : "";
   const commitFiles = useQuery({
@@ -529,12 +537,13 @@ export function SourceControl({
     const paths = new Set<string>();
     for (const file of s?.staged ?? []) paths.add(file.path);
     for (const file of s?.unstaged ?? []) paths.add(file.path);
-    const uncommittedFiles = paths.size;
+    const hiddenFiles = s?.hiddenFiles ?? 0;
+    const uncommittedFiles = paths.size + hiddenFiles;
     if (branchEntity) {
       for (const file of branchFiles.data ?? []) paths.add(file.path);
     }
-    return { uncommittedFiles, allFiles: paths.size };
-  }, [s?.staged, s?.unstaged, branchEntity, branchFiles.data]);
+    return { uncommittedFiles, allFiles: paths.size + hiddenFiles };
+  }, [s?.staged, s?.unstaged, s?.hiddenFiles, branchEntity, branchFiles.data]);
   const { canDiscard, onlyUntracked } = useMemo(() => {
     let canDiscard = false;
     for (const file of changes) {
@@ -731,6 +740,7 @@ export function SourceControl({
             },
           );
           committedHead = committed?.head ?? "";
+          if (committedHead) followCommittedFiles(ws, state, committedHead);
           if (submittedRevision === draftRevision.current) setMsg("");
           setIdentityPending(null);
           setAuthorName("");
@@ -865,6 +875,8 @@ export function SourceControl({
       }
       case "Abort":
         return ask({ action: "Abort", operation: operation.data });
+      case "Skip":
+        return ask({ action: "Skip", operation: operation.data, snapshot: expected() });
       case "Continue":
         return run(a, () => post("operation/continue", { action: operation.data }));
       case "Generate with AI":
@@ -921,6 +933,8 @@ export function SourceControl({
     if (action === "Abort") ask({ ...confirm, action: "Confirm abort" });
     if (action === "Confirm abort")
       await run("Abort", () => post("operation/abort", { action: confirm.operation }));
+    if (action === "Skip")
+      await run(action, () => post("operation/skip", { ...confirm.snapshot, action: confirm.operation }));
     if (action === "Force push with lease" && hash && confirm.snapshot)
       await run(action, () => post("force-with-lease", { ...confirm.snapshot, hash }));
   }
@@ -1564,14 +1578,19 @@ export function SourceControl({
           <div className="rs-banner warn" role="status">
             <b>
               {translate("{{operation}} in progress", {
-                operation: translate(operation.data.charAt(0).toUpperCase() + operation.data.slice(1)),
+                operation: operation.data === "am"
+                  ? "git am"
+                  : translate(operation.data.charAt(0).toUpperCase() + operation.data.slice(1)),
               })}
             </b>
             <div className="rs-line">
-              {(rebasing && state.remotes.length
-                ? ["Resolve", "Continue", "Abort", "Fetch"]
-                : ["Resolve", "Continue", "Abort"]
-              ).map((a) => (
+              {[
+                "Resolve",
+                "Continue",
+                ...(operation.data === "merge" ? [] : ["Skip"]),
+                "Abort",
+                ...(rebasing && state.remotes.length ? ["Fetch"] : []),
+              ].map((a) => (
                 <button
                   key={a}
                   className={"rs-btn" + (a === "Abort" ? " danger" : "")}
@@ -1607,12 +1626,14 @@ export function SourceControl({
                       ? translate("Rewrite the last commit?")
                       : confirm.action === "Force push with lease"
                         ? translate("Replace the remote branch with the rewritten history?")
+                        : confirm.action === "Skip"
+                          ? translate("Skip this commit? Its changes and your conflict resolution will be discarded.")
                         : confirm.action === "Confirm abort"
                           ? translate("Abort and discard the {{operation}} progress?", {
-                              operation: translate(confirm.operation || "operation"),
+                              operation: confirm.operation === "am" ? "git am" : translate(confirm.operation || "operation"),
                             })
                           : translate("Abort this {{operation}}?", {
-                              operation: translate(confirm.operation || "operation"),
+                              operation: confirm.operation === "am" ? "git am" : translate(confirm.operation || "operation"),
                             })}
             </b>
             {confirm.path && confirm.action !== "Rebase" && <span className="rs-dim">{confirm.path}</span>}
@@ -1635,6 +1656,8 @@ export function SourceControl({
                       ? translate("Amend")
                       : confirm.action === "Abort"
                         ? translate("Abort")
+                        : confirm.action === "Skip"
+                          ? translate("Skip")
                         : confirm.action === "Confirm abort"
                           ? translate("Confirm abort")
                           : translate("Force push")}
@@ -1769,7 +1792,7 @@ export function SourceControl({
                     }
                   }}
                 >
-                  {choices.isPending && <p role="status">{translate("Loading branches…")}</p>}
+                  {choices.isPending && <p role="status" className="loading-cue">{translate("Loading branches…")}</p>}
                   {!choices.isPending && !choices.error && (
                     <CommandEmpty>{translate("No matching branches")}</CommandEmpty>
                   )}
@@ -1898,35 +1921,29 @@ export function SourceControl({
           <>
             {groups.map((group) => {
               const staged = group === "Staged Changes";
+              const hiddenFiles = group === "Changes" ? state.hiddenFiles ?? 0 : 0;
+              const discardAllLabel = hiddenFiles
+                ? translate("Discard shown files")
+                : onlyUntracked ? translate("Delete all untracked") : translate("Discard all");
               const files = staged ? filtered.staged : group === "Conflicts" ? filtered.conflicts : filtered.changes;
               if (!files.length) return null;
               return (
                 <section key={group} aria-label={translate(group)}>
                   <SectionHeader
                     label={translate(staged && !showScopes ? "Staged" : group)}
-                    count={files.length}
+                    count={files.length + (filterQuery ? 0 : hiddenFiles)}
                     collapsed={collapsed.includes(group)}
                     onToggle={() => toggleSection(group)}
                     actions={
                       group === "Changes" ? (
                         <>
                           {!filterQuery && canDiscard && (
-                            <Hint
-                              label={
-                                onlyUntracked
-                                  ? translate("Delete all untracked")
-                                  : translate("Discard all")
-                              }
-                            >
+                            <Hint label={discardAllLabel}>
                               <Button
                                 variant="ghost"
                                 size="icon-xs"
                                 className="size-5"
-                                aria-label={
-                                  onlyUntracked
-                                    ? translate("Delete all untracked")
-                                    : translate("Discard all")
-                                }
+                                aria-label={discardAllLabel}
                                 disabled={!!busy}
                                 onClick={() => void prepareDiscard(changes)}
                               >
@@ -1946,7 +1963,7 @@ export function SourceControl({
                               aria-label={translate("Stage all")}
                               data-index-action=""
                               disabled={!!busy || !!filterQuery}
-                              onClick={() => void run("Stage all", () => changePaths(changes, false))}
+                              onClick={() => void (hiddenFiles ? act("Stage Files") : run("Stage all", () => changePaths(changes, false)))}
                             >
                               <Plus className="size-3.5" />
                             </Button>
@@ -1977,6 +1994,14 @@ export function SourceControl({
                       ) : undefined
                     }
                   />
+                  {!collapsed.includes(group) && hiddenFiles > 0 && (
+                    <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
+                      {t("{{count}} new files are not shown. Add generated folders to .gitignore.", "{{count}} new files are not shown. Add generated folders to .gitignore.", {
+                        count: hiddenFiles,
+                        defaultValue_one: "{{count}} new file is not shown. Add generated folders to .gitignore.",
+                      })}
+                    </p>
+                  )}
                   {!collapsed.includes(group) && (
                     <FileListing
                       key={ws + ":" + group}

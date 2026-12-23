@@ -8,13 +8,13 @@ import (
 	"io"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kballard/go-shellquote"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
@@ -154,6 +154,40 @@ func sanitizeAppSettings(s AppSettings) AppSettings {
 	return s
 }
 
+var permissionModes = []string{"ask", "accept-edits", "auto", "full-access"}
+
+func validateSpaces(spaces []model.Space) error {
+	if len(spaces) > 32 {
+		return errors.New("Create up to 32 spaces")
+	}
+	ids, names := map[string]bool{}, map[string]bool{}
+	for _, space := range spaces {
+		name := strings.ToLower(strings.TrimSpace(space.Name))
+		if space.ID == "" || ids[space.ID] {
+			return errors.New("Each space needs a unique ID")
+		}
+		if name == "" || utf8.RuneCountInString(space.Name) > 60 {
+			return errors.New("Space names must be 1 to 60 characters")
+		}
+		if names[name] {
+			return errors.New("Space names must be different")
+		}
+		if space.PermissionMode != "" && !slices.Contains(permissionModes, space.PermissionMode) {
+			return errors.New("Unknown agent permission mode")
+		}
+		if !slices.Contains([]string{"", "attention", "off"}, space.Notifications) {
+			return errors.New("Unknown notification option")
+		}
+		for provider, account := range space.Accounts {
+			if provider != "GitHub" && provider != "GitLab" || account == "" {
+				return errors.New("Invalid space account")
+			}
+		}
+		ids[space.ID], names[name] = true, true
+	}
+	return nil
+}
+
 func validateAppSettings(s AppSettings) error {
 	if !slices.Contains([]string{"actions", "open", "none"}, s.ChatLinkClickBehavior) || !slices.Contains([]string{"actions", "open", "none"}, s.TerminalMiddleClickBehavior) {
 		return errors.New("Unknown chat link click behavior")
@@ -183,12 +217,14 @@ func validateAppSettings(s AppSettings) error {
 		}
 	}
 
-	modes := []string{"ask", "accept-edits", "auto", "full-access"}
-	if !slices.Contains(modes, s.AgentPermissionDefault) {
+	if err := validateSpaces(s.Spaces); err != nil {
+		return err
+	}
+	if !slices.Contains(permissionModes, s.AgentPermissionDefault) {
 		return errors.New("Unknown agent permission mode")
 	}
 	for _, mode := range s.AgentPermissionOverrides {
-		if mode != "" && mode != "own" && !slices.Contains(modes, mode) {
+		if mode != "" && mode != "own" && !slices.Contains(permissionModes, mode) {
 			return errors.New("Unknown permission override")
 		}
 	}
@@ -271,6 +307,9 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 		if fields["shortcutOverrides"] != nil {
 			current.ShortcutOverrides = map[string][][]string{}
 		}
+		if fields["spaces"] != nil {
+			current.Spaces = nil
+		}
 		if fields["agentPermissionOverrides"] != nil {
 			current.AgentPermissionOverrides = map[string]string{}
 		}
@@ -324,6 +363,9 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 		a.Harness.awakeMode = current.KeepComputerAwake
 		a.Harness.syncAwakeLocked()
 		a.Harness.mu.Unlock()
+		if !current.PromptSuggestions {
+			a.Harness.clearPromptSuggestions()
+		}
 		if previousCLIUpdates != current.CheckAgentCliUpdates {
 			a.Harness.checkManagedCLIs()
 		}
@@ -335,32 +377,6 @@ func (a *API) SetSettings(patch json.RawMessage) (AppSettings, error) {
 		}
 	}
 	return current, nil
-}
-
-func githubStatus(ctx context.Context) string {
-	if s, err := loadHosted(ctx); err == nil {
-		if a := s.current("GitHub"); a.ID != "" {
-			return "Connected as " + a.Login
-		}
-	}
-	path, err := executable("gh")
-	if err != nil {
-		return "Not installed"
-	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if err := exec.CommandContext(ctx, path, "--version").Run(); err != nil {
-		return "GitHub CLI unavailable"
-	}
-	data, err := exec.CommandContext(ctx, path, "auth", "status", "--hostname", "github.com").CombinedOutput()
-	if err != nil {
-		return "Sign in with gh auth login"
-	}
-	login := regexp.MustCompile(`(?i)github.com (?:account |as )?([a-z0-9][a-z0-9-]*)`).FindStringSubmatch(string(data))
-	if len(login) > 1 {
-		return "Connected as " + login[1]
-	}
-	return "Authenticated"
 }
 
 func (h *Harness) installedAgentVersions(ctx context.Context) map[string]string {

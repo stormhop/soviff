@@ -152,7 +152,7 @@ export function ImportSessionDialog({
         <DialogFooter className="flex-wrap">
           <Button
             data-dialog-cancel
-            variant="ghost"
+            variant="outline"
             disabled={busy}
             onClick={onCancel}
           >

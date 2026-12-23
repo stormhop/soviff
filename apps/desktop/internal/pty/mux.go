@@ -51,10 +51,11 @@ func (m *muxConn) sendError(id, msg string) {
 	_ = m.sendFrame(FrameError, id, []byte(msg))
 }
 
-func (m *muxConn) sendReset(id string, offset int64, reason uint8) error {
-	var p [9]byte
+func (m *muxConn) sendReset(id string, offset, replayEnd int64, reason uint8) error {
+	var p [17]byte
 	binary.BigEndian.PutUint64(p[:8], uint64(offset))
 	p[8] = reason
+	binary.BigEndian.PutUint64(p[9:], uint64(replayEnd))
 	return m.sendFrame(FrameReset, id, p[:])
 }
 
@@ -115,11 +116,12 @@ func (m *muxConn) runSub(sub *muxSub) {
 		}
 
 		if off < earliest {
+			replayEnd := sub.sess.info.Offset
 			sub.consumer.sentOffset = earliest
 			sub.consumer.ackOffset = earliest
 			sub.consumer.lastAckAt = time.Now()
 			sub.sess.Unlock()
-			if err := m.sendReset(sub.id, earliest, ResetReasonGap); err != nil {
+			if err := m.sendReset(sub.id, earliest, replayEnd, ResetReasonGap); err != nil {
 				return
 			}
 			continue
@@ -229,6 +231,7 @@ func (m *muxConn) handleFrame(frame MuxFrame) error {
 		if since > s.info.Offset {
 			since = s.info.Offset
 		}
+		replayEnd := s.info.Offset
 		s.Unlock()
 
 		if sendSnap != nil {
@@ -242,7 +245,7 @@ func (m *muxConn) handleFrame(frame MuxFrame) error {
 				return err
 			}
 		} else if needReset {
-			if err := m.sendReset(frame.ID, since, ResetReasonGap); err != nil {
+			if err := m.sendReset(frame.ID, since, replayEnd, ResetReasonGap); err != nil {
 				return err
 			}
 		}
@@ -322,29 +325,13 @@ func (m *muxConn) handleFrame(frame MuxFrame) error {
 		if sub == nil {
 			return nil
 		}
-		var sendReset bool
-		var resetOffset int64
 		sub.sess.Lock()
 		wasVisible := sub.consumer.visible
 		sub.consumer.visible = visible
 		if visible && !wasVisible {
 			sub.consumer.lastAckAt = time.Now()
-			earliest := sub.sess.earliestOffsetLocked()
-			gap := sub.sess.info.Offset - sub.consumer.sentOffset
-			if sub.consumer.sentOffset < earliest || gap > HiddenDeltaLimit {
-				target := max(earliest, sub.sess.info.Offset-HiddenDeltaLimit)
-				sub.consumer.sentOffset = target
-				sub.consumer.ackOffset = target
-				sendReset = true
-				resetOffset = target
-			}
 		}
 		sub.sess.Unlock()
-		if sendReset {
-			if err := m.sendReset(frame.ID, resetOffset, ResetReasonUnhide); err != nil {
-				return err
-			}
-		}
 		sub.sess.signalFlow()
 		if visible {
 			sub.triggerWake()

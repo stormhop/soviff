@@ -280,7 +280,7 @@ export function ImageViewer({
         }}
       >
         {loading ? (
-          <div className="pointer-events-none absolute inset-0 grid place-items-center" role="status" aria-label={msg("Loading…")}>
+          <div className="loading-cue pointer-events-none absolute inset-0 grid place-items-center" role="status" aria-label={msg("Loading…")}>
             <Loader2 className="size-5 animate-spin" />
           </div>
         ) : hasError || !previewUrl ? (

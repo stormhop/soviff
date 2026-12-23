@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import Markdown from "react-markdown";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogTitle } from "../../../shared/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../../../shared/ui/dialog";
 import { Button } from "../../../shared/ui/button";
+import { Field } from "../../../shared/ui/field";
+import { Input } from "../../../shared/ui/input";
 import { SelectField } from "../../../shared/ui/select";
 import { msg } from "../../../shared/i18n/use-translate";
+import { TaskDescription } from "../TaskDescription";
 import { jiraApi } from "./api";
 import { allowedValueOptions } from "./helpers";
 import type { JiraCreateField, JiraProject } from "./types";
@@ -53,7 +55,6 @@ export function JiraCreateIssueDialog({
   const [issueTypeId, setIssueTypeId] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [previewDesc, setPreviewDesc] = useState(false);
   const [priorityId, setPriorityId] = useState("");
   const [assigneeAccountId, setAssigneeAccountId] = useState("");
   const [labelsInput, setLabelsInput] = useState("");
@@ -214,16 +215,14 @@ export function JiraCreateIssueDialog({
         if (!v && !submitting) onClose();
       }}
     >
-      <DialogContent className="jira-form scrollbar-sleek max-h-[86vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent scrollable className="max-w-xl" aria-describedby={undefined}>
         <DialogTitle>{msg("Create Jira issue")}</DialogTitle>
 
-        <div className="flex flex-col gap-3.5 pt-1 text-xs">
+        <div className="grid grid-cols-1 gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1">
-              <span className="font-medium text-muted-foreground">{msg("Project")}</span>
+            <Field label={msg("Project")}>
               <SelectField
-                size="sm"
-                className="h-8 w-full text-xs"
+                className="w-full min-w-0"
                 aria-label={msg("Project")}
                 value={selectedProject ? projectIdentity(selectedProject) : ""}
                 onValueChange={(value) => {
@@ -236,13 +235,11 @@ export function JiraCreateIssueDialog({
                 }}
                 options={projects.map((p) => ({ value: projectIdentity(p), label: [p.key + " — " + p.name, p.siteName].filter(Boolean).join(" · ") }))}
               />
-            </label>
+            </Field>
 
-            <label className="flex flex-col gap-1">
-              <span className="font-medium text-muted-foreground">{msg("Issue type")}</span>
+            <Field label={msg("Issue type")}>
               <SelectField
-                size="sm"
-                className="h-8 w-full text-xs"
+                className="w-full min-w-0"
                 aria-label={msg("Issue type")}
                 value={issueTypeId}
                 onValueChange={(value) => {
@@ -252,58 +249,28 @@ export function JiraCreateIssueDialog({
                 disabled={issueTypesQuery.isLoading || issueTypes.length === 0}
                 options={issueTypes.map((t) => ({ value: t.id, label: t.name }))}
               />
-            </label>
+            </Field>
           </div>
 
-          <label className="flex flex-col gap-1">
-            <span className="font-medium text-muted-foreground">
-              {msg("Title")} <span className="text-destructive">*</span>
-            </span>
-            <input
+          <Field label={msg("Title")} required>
+            <Input
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder={msg("Short summary of the issue")}
-              className="h-8 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
               autoFocus
             />
-          </label>
+          </Field>
 
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-muted-foreground">{msg("Description")}</span>
-              <button
-                type="button"
-                onClick={() => setPreviewDesc((v) => !v)}
-                className="text-2xs text-muted-foreground hover:text-foreground"
-              >
-                {previewDesc ? msg("Write") : msg("Preview")}
-              </button>
-            </div>
-            {previewDesc ? (
-              <div className="prose prose-sm dark:prose-invert min-h-[104px] max-w-none rounded-md border border-input bg-muted/20 p-2.5 text-xs">
-                {description.trim() ? (
-                  <Markdown>{description}</Markdown>
-                ) : (
-                  <span className="text-muted-foreground">{msg("Nothing to preview")}</span>
-                )}
-              </div>
-            ) : (
-              <textarea
-                rows={5}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder={msg("Describe the task, acceptance criteria, or context…")}
-                className="rounded-md border border-input bg-background p-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
-              />
-            )}
-          </div>
+          <TaskDescription
+            value={description}
+            change={setDescription}
+            placeholder={msg("Describe the task, acceptance criteria, or context…")}
+          />
 
           <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1">
-              <span className="font-medium text-muted-foreground">{msg("Priority")}</span>
+            <Field label={msg("Priority")}>
               <SelectField
-                size="sm"
-                className="h-8 w-full text-xs"
+                className="w-full min-w-0"
                 aria-label={msg("Priority")}
                 value={priorityId}
                 onValueChange={setPriorityId}
@@ -312,13 +279,11 @@ export function JiraCreateIssueDialog({
                   ...(prioritiesQuery.data ?? []).map((p) => ({ value: p.id, label: p.name })),
                 ]}
               />
-            </label>
+            </Field>
 
-            <label className="flex flex-col gap-1">
-              <span className="font-medium text-muted-foreground">{msg("Assignee")}</span>
+            <Field label={msg("Assignee")}>
               <SelectField
-                size="sm"
-                className="h-8 w-full text-xs"
+                className="w-full min-w-0"
                 aria-label={msg("Assignee")}
                 value={assigneeAccountId}
                 onValueChange={setAssigneeAccountId}
@@ -327,33 +292,27 @@ export function JiraCreateIssueDialog({
                   ...(usersQuery.data ?? []).map((u) => ({ value: u.accountId, label: u.displayName })),
                 ]}
               />
-            </label>
+            </Field>
           </div>
 
-          <label className="flex flex-col gap-1">
-            <span className="font-medium text-muted-foreground">{msg("Labels")}</span>
-            <input
+          <Field label={msg("Labels")}>
+            <Input
               value={labelsInput}
               onChange={(e) => setLabelsInput(e.target.value)}
               placeholder={msg("Comma-separated labels (e.g. frontend, bug)")}
-              className="h-8 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
             />
-          </label>
+          </Field>
 
           {requiredCustomFields.length > 0 && (
             <div className="flex flex-col gap-2.5 border-t border-border/60 pt-3">
-              <span className="text-2xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <span className="text-2xs font-semibold uppercase tracking-[0.05em] text-muted-foreground">
                 {msg("Required fields")}
               </span>
               {requiredCustomFields.map((field) => (
-                <label key={field.key} className="flex flex-col gap-1">
-                  <span className="font-medium text-foreground">
-                    {field.name} <span className="text-destructive">*</span>
-                  </span>
+                <Field key={field.key} label={field.name} required>
                   {field.allowedValues && field.allowedValues.length > 0 ? (
                     <SelectField
-                      size="sm"
-                      className="h-8 w-full text-xs"
+                      className="w-full min-w-0"
                       aria-label={field.name}
                       value={customValues[field.key] ?? ""}
                       onValueChange={(value) =>
@@ -365,39 +324,37 @@ export function JiraCreateIssueDialog({
                       ]}
                     />
                   ) : (
-                    <input
+                    <Input
                       value={customValues[field.key] ?? ""}
                       onChange={(e) =>
                         setCustomValues((prev) => ({ ...prev, [field.key]: e.target.value }))
                       }
-                      className="h-8 rounded-md border border-input bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
                     />
                   )}
-                </label>
+                </Field>
               ))}
             </div>
           )}
 
-          {(issueTypesQuery.error || createFieldsQuery.error) && <p role="alert" className="text-destructive">{String(issueTypesQuery.error || createFieldsQuery.error)}</p>}
+          {(issueTypesQuery.error || createFieldsQuery.error) && <p role="alert" className="text-xs text-destructive">{String(issueTypesQuery.error || createFieldsQuery.error)}</p>}
           {error && (
-            <p role="alert" className="rounded-md bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
+            <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">
               {error}
             </p>
           )}
 
-          <div className="flex justify-end gap-2 border-t border-border/60 pt-3">
-            <Button variant="ghost" size="sm" disabled={submitting} onClick={onClose}>
+          <DialogFooter>
+            <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
               {msg("Cancel")}
             </Button>
             <Button
-              size="sm"
               disabled={!selectedProject || !issueTypeId || !title.trim() || submitting || createFieldsQuery.isPending || requiredCustomFields.some((f) => !customValues[f.key]?.trim())}
               onClick={() => void handleSubmit()}
             >
-              {submitting && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}
+              {submitting && <Loader2 className="animate-spin" />}
               {msg("Create issue")}
             </Button>
-          </div>
+          </DialogFooter>
         </div>
       </DialogContent>
     </Dialog>

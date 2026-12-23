@@ -1,3 +1,4 @@
+import { Input } from "../../../shared/ui/input";
 import { useMemo, useState } from "react";
 import { Check, ChevronsUpDown, Search } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../shared/ui/popover";
@@ -69,11 +70,12 @@ export function JiraProjectPicker({
       <PopoverContent align="start" className="w-[290px] p-0">
         <div className="flex items-center gap-1.5 border-b border-border px-2.5 py-2">
           <Search className="size-3.5 shrink-0 text-muted-foreground" />
-          <input
+          <Input
+            surface="embedded"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={msg("Filter projects…")}
-            className="w-full bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+            className="text-xs"
             autoFocus
           />
         </div>

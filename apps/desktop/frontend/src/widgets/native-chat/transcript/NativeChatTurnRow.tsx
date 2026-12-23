@@ -88,7 +88,7 @@ function TurnDiffFileRow({
       </span>
     </>
   );
-  const rowClass = "flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md pl-1 pr-1.5 text-left text-detail text-[var(--tertiary-foreground)]";
+  const rowClass = "flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md pl-1 pr-1.5 text-left text-xs text-[var(--tertiary-foreground)]";
   return (
     <div>
       <div className="flex min-w-0 items-center gap-0.5">

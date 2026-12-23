@@ -39,7 +39,7 @@ type Activity struct {
 }
 
 func (s *Store) Activities() ([]Activity, error) {
-	rows, err := s.db.Query("SELECT id,workspace_id,thread_id,kind,title,body,created_at,read_at,resolved_at,tab_id,coalesce((SELECT provider FROM threads WHERE id=activity.thread_id),'') FROM activity WHERE cleared=0 AND workspace_id IN (SELECT w.id FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE p.hidden_at IS NULL) ORDER BY created_at DESC,id")
+	rows, err := s.db.Query("SELECT id,workspace_id,thread_id,kind,title,body,created_at,read_at,resolved_at,tab_id,coalesce((SELECT provider FROM threads WHERE id=activity.thread_id),'') FROM activity WHERE cleared=0 AND workspace_id IN (SELECT w.id FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE p.hidden_at IS NULL AND json_extract(w.data,'$.hiddenAt') IS NULL) ORDER BY created_at DESC,id")
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +57,7 @@ func (s *Store) Activities() ([]Activity, error) {
 
 func (s *Store) UnreadActivity() (int, error) {
 	var count int
-	err := s.db.QueryRow("SELECT count(*) FROM activity WHERE cleared=0 AND read_at='' AND workspace_id IN (SELECT w.id FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE p.hidden_at IS NULL)").Scan(&count)
+	err := s.db.QueryRow("SELECT count(*) FROM activity WHERE cleared=0 AND read_at='' AND workspace_id IN (SELECT w.id FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE p.hidden_at IS NULL AND json_extract(w.data,'$.hiddenAt') IS NULL)").Scan(&count)
 	return count, err
 }
 

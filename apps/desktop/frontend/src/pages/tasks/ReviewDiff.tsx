@@ -84,7 +84,7 @@ export function ReviewDiff({
       viewport.scrollTop += top - (viewport.clientHeight - target.offsetHeight) / 2;
     }
   }, [viewport, target, location, highlightIndex]);
-  if (query.isPending) return <p className="p-4 text-muted-foreground">{msg("Loading…")}</p>;
+  if (query.isPending) return <p className="loading-cue p-4 text-muted-foreground">{msg("Loading…")}</p>;
   if (query.error)
     return (
       <p className="p-4 text-destructive" role="alert">

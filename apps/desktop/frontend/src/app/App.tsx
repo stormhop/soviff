@@ -21,6 +21,7 @@ import type { ToastItem } from "../shared/ui/ToastNotifications";
 
 const WorkspaceBoard = lazy(() => import("../pages/dashboard/WorkspaceBoard").then(m => ({ default: m.WorkspaceBoard })));
 const AgentsPage = lazy(() => import("../pages/rail-page/AgentsPage").then(m => ({ default: m.AgentsPage })));
+const SkillsPage = lazy(() => import("../pages/skills/SkillsPage").then(m => ({ default: m.SkillsPage })));
 const Tasks = lazy(() => import("../pages/tasks/Tasks").then(m => ({ default: m.Tasks })));
 
 function dismissToast(id: string) {
@@ -46,6 +47,7 @@ function AppRoot() {
 
   const page = screen === "tasks" ? <Tasks />
     : screen === "agents" ? <AgentsPage />
+    : screen === "skills" ? <SkillsPage />
     : screen === "workspace-board" ? <WorkspaceBoard /> : null;
   const columns = page
     ? [...agentColumns, {

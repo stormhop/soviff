@@ -22,7 +22,7 @@ import { api } from "../../shared/api/client";
 import { formatHostedError } from "./hosted-error";
 import { Button } from "../../shared/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "../../shared/ui/dialog";
-import { useHostedAccounts } from "./HostedAccounts";
+import { Hint } from "../../shared/ui/Hint";
 import { browse, issueStateLabel, startTaskWorkspace, useTaskDialog, type Task } from "./data";
 import { formatRelativeDate } from "./jira/helpers";
 import { TaskCopyButton, TaskIconButton, TaskMarkdown } from "./TaskMarkdown";
@@ -44,9 +44,9 @@ function User({ login }: { login: string }) {
       >
         {login.slice(0, 2)}
       </span>
-      <span className="truncate" title={login}>
-        {login}
-      </span>
+      <Hint label={login}>
+        <span className="truncate">{login}</span>
+      </Hint>
     </span>
   );
 }
@@ -158,26 +158,27 @@ function IssueOutline({ scroll, count }: { scroll: RefObject<HTMLDivElement | nu
 
 export function IssueDialog({
   item,
+  accountId,
   workspace,
   openWorkspace,
 }: {
   item: Task;
+  accountId: string;
   workspace: AttachedWorkspaceInfo | null;
   openWorkspace: (id: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const discussion = useRef<HTMLElement>(null);
-  const active = useHostedAccounts().data?.active[item.provider];
   const comments = useQuery({
-    queryKey: ["task-comments", active, item.url],
+    queryKey: ["task-comments", accountId, item.url],
     queryFn: ({ signal }) =>
       api<IssueComment[]>(
         item.repo ? "hosted/inbox/comments" : "hosted/comments",
         {
           ...(item.repo
             ? {
-                account: { siteId: active ?? "" },
+                account: { siteId: accountId },
                 name: item.repo,
                 provider: item.provider,
                 offset: item.number,
@@ -208,7 +209,7 @@ export function IssueDialog({
         className={
           expanded
             ? "task-issue flex h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-[calc(100vw-2rem)]"
-            : "task-issue flex max-h-[min(86dvh,820px)] flex-col overflow-hidden sm:max-w-[min(1000px,calc(100vw-3rem))]"
+            : "task-issue flex h-[min(86dvh,820px)] flex-col overflow-hidden sm:max-w-[min(1000px,calc(100vw-3rem))]"
         }
         showCloseButton={false}
         aria-describedby={undefined}
@@ -219,9 +220,9 @@ export function IssueDialog({
       >
         <header className="task-issue-header flex h-11 shrink-0 items-center gap-2 border-b px-4 text-ui">
           <Provider aria-label={item.provider} className="size-4 shrink-0" />
-          <span className="truncate font-medium" title={item.repo}>
-            {item.repo || item.provider}
-          </span>
+          <Hint label={item.repo}>
+            <span className="truncate font-medium">{item.repo || item.provider}</span>
+          </Hint>
           <span className="shrink-0 font-mono text-xs text-muted-foreground">{item.id}</span>
           {item.state && (
             <span
@@ -267,14 +268,12 @@ export function IssueDialog({
               <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
                 {item.author && <User login={item.author} />}
                 {item.updated && (
-                  <time
-                    className="flex items-center gap-1.5"
-                    dateTime={item.updated}
-                    title={new Date(item.updated).toLocaleString()}
-                  >
-                    <Clock3 className="size-3.5" />
-                    {msg("Updated")} {formatRelativeDate(item.updated)}
-                  </time>
+                  <Hint label={new Date(item.updated).toLocaleString()}>
+                    <time className="flex items-center gap-1.5" dateTime={item.updated}>
+                      <Clock3 className="size-3.5" />
+                      {msg("Updated")} {formatRelativeDate(item.updated)}
+                    </time>
+                  </Hint>
                 )}
                 <button
                   className="inline-flex items-center gap-1.5 hover:text-foreground"
@@ -306,7 +305,7 @@ export function IssueDialog({
                   )}
                 </h3>
                 {comments.isPending && (
-                  <p role="status" className="mt-3 text-sm text-muted-foreground">
+                  <p role="status" className="loading-cue mt-3 text-sm text-muted-foreground">
                     {msg("Loading…")}
                   </p>
                 )}
@@ -327,13 +326,11 @@ export function IssueDialog({
                     <div className="flex flex-wrap items-center gap-2 border-b bg-muted/40 px-4 py-2.5 text-xs">
                       <User login={comment.user?.login || msg("Unknown")} />
                       {comment.created_at && (
-                        <time
-                          dateTime={comment.created_at}
-                          className="text-muted-foreground"
-                          title={new Date(comment.created_at).toLocaleString()}
-                        >
-                          {formatRelativeDate(comment.created_at)}
-                        </time>
+                        <Hint label={new Date(comment.created_at).toLocaleString()}>
+                          <time dateTime={comment.created_at} className="text-muted-foreground">
+                            {formatRelativeDate(comment.created_at)}
+                          </time>
+                        </Hint>
                       )}
                     </div>
                     <div className="px-4 py-3">

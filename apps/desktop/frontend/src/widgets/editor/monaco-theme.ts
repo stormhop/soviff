@@ -38,6 +38,8 @@ const EXPLICIT_FALLBACKS: Record<string, readonly string[]> = {
   ],
   "constant.language": ["constant.language.boolean", "constant.language.json", "constant.numeric"],
   "meta.decorator": ["entity.name.function", "support.function"],
+  "markup.heading": ["heading.1.markdown", "markup.heading.markdown", "markup.heading.setext.1.markdown", "entity.name.section", "keyword"],
+  "markup.inline.raw": ["markup.inline.raw.string.markdown", "markup.inline.raw.markdown", "string"],
   "markup.quote": ["punctuation.definition.quote.begin.markdown", "comment"],
   "markup.underline.link": ["string.other.link.title.markdown", "string"],
   "support.class.component": ["support.class", "entity.name.type"],
@@ -266,7 +268,10 @@ export function buildMonacoThemeData(
   return {
     base: scheme === "light" ? "vs" : "vs-dark",
     inherit: true,
-    rules: getCompiledRules(variant, codeTheme),
+    rules: [
+      ...getCompiledRules(variant, codeTheme),
+      { token: "keyword.table", foreground: surface.fg.replace(/^#/, "") },
+    ],
     colors: {
       ...menuColors,
       ...editorColors,

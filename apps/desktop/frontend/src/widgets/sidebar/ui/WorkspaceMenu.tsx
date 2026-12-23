@@ -8,6 +8,7 @@ import {
   Bot,
   Copy,
   ExternalLink,
+  EyeOff,
   FolderOpen,
   FolderPlus,
   Folders,
@@ -64,9 +65,11 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "../../../shared/ui/context-menu";
+import { useProjectSettings } from "../../../entities/space/model/spaces";
 import { confirmProjectRemoval, ProjectGroupDialog, projectGroups } from "./ProjectGroupDialog";
 import { eligibleParents, WorkspaceParentDialog } from "./WorkspaceParentDialog";
 import { ChatRowDialog } from "./ChatRowDialog";
+import { hideFromSoviff } from "../model/worktree-visibility";
 import { openSidebarTab } from "../../right-sidebar/tabs";
 import { confirmClosingPinnedTabs, syncWorkspaceTab } from "../../tab-group/tab-navigation";
 
@@ -149,7 +152,7 @@ function OpenInMenu({ workspaceId }: { workspaceId: string }) {
       <ContextMenuSubContent>
         {!apps.length && (
           <Item disabled>
-            {targets.isPending ? msg("Loading…") : targets.isError
+            {targets.isPending ? <span className="loading-cue">{msg("Loading…")}</span> : targets.isError
               ? msg("Could not load applications") : msg("No applications available")}
           </Item>
         )}
@@ -215,7 +218,7 @@ export function WorkspaceMenu({
       }
     }
   }
-  const settings = useSettingsStore((s) => s.settings);
+  const settings = useProjectSettings(workspace.projectId);
   const handoffTargets = chat && !workspace.isSleeping && !chat.outcome
     ? agents?.filter((agent) => agent.id !== (chat.provider || settings.provider))
     : undefined;
@@ -425,6 +428,7 @@ export function WorkspaceMenu({
               action(msg("Merge and finish…"), () => setDialog("merge"), GitMerge)}
             {!chat && removable.length > 0 && (
               <>
+                {action(msg("Hide from Soviff"), () => hideFromSoviff(removable), EyeOff)}
                 {action(
                   msg("Delete workspace…"),
                   () => openCleanup("delete", removable.map((w) => w.id)),

@@ -6,6 +6,7 @@ export interface Target {
   detail: string;
   section: string;
   project?: string;
+  outside?: boolean;
   workspace?: string;
   extra?: string;
   reviews?: string[];
@@ -27,6 +28,7 @@ function activityPriority(status?: string) {
   if (status === "running" || status === "starting") return 2;
   return 3;
 }
+export const spaceOrder = (a: Pick<Target, "outside">, b: Pick<Target, "outside">) => Number(!!a.outside) - Number(!!b.outside);
 export function recentTargets(targets: Target[]) {
   return targets
     .filter(
@@ -36,6 +38,7 @@ export function recentTargets(targets: Target[]) {
     )
     .sort(
       (a, b) =>
+        spaceOrder(a, b) ||
         activityPriority(a.status) - activityPriority(b.status) ||
         (b.time ?? 0) - (a.time ?? 0),
     );
@@ -93,6 +96,7 @@ export function rankTargets(rows: Target[], text: string) {
     })
     .sort(
       (a, b) =>
+        spaceOrder(a.row, b.row) ||
         b.match.score - a.match.score ||
         place(b.row) - place(a.row) ||
         (b.row.time ?? 0) - (a.row.time ?? 0) ||

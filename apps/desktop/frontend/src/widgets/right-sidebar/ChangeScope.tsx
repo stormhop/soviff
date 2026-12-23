@@ -245,7 +245,7 @@ function ChangeScopeMenuContent({
       ) : visible.length === 0 ? (
         <div className="px-2.5 py-1 text-xs text-muted-foreground">
           {!history
-            ? msg("Loading commits…")
+            ? <span className="loading-cue">{msg("Loading commits…")}</span>
             : query.trim()
               ? msg("No matching commits")
               : history.branch

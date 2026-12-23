@@ -30,8 +30,7 @@ const (
 	FramePing uint8 = 0x20
 	FramePong uint8 = 0x21
 
-	ResetReasonGap    uint8 = 1
-	ResetReasonUnhide uint8 = 2
+	ResetReasonGap uint8 = 1
 
 	MaxMuxFrameSize = 4 << 20 // 4 MiB max single mux frame (e.g. snapshot)
 )

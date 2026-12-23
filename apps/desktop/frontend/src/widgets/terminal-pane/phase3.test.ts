@@ -98,6 +98,69 @@ describe("KittyKeyboardTracker and terminal key handler", () => {
   });
 });
 
+describe("Windows terminal clipboard keys", () => {
+  function setup(isWindows = true) {
+    const state = { selection: "", copied: [] as string[] };
+    const handler = createTerminalKeyHandler({
+      term: {
+        hasSelection: () => state.selection !== "",
+        getSelection: () => state.selection,
+        clearSelection: () => {
+          state.selection = "";
+        },
+      } as unknown as Terminal,
+      isMac: !isWindows,
+      isWindows,
+      isImeActive: () => false,
+      getKittyFlags: () => 0,
+      getShortcutPolicy: () => "soviff-first",
+      getOptionAsMeta: () => false,
+      send: () => {},
+      copy: (text) => state.copied.push(text),
+    });
+    const press = (init: Partial<KeyboardEvent>) => {
+      const preventDefault = vi.fn();
+      const event = { type: "keydown", key: "", ctrlKey: true, ...init, preventDefault };
+      return { handled: !handler(event as unknown as KeyboardEvent), prevented: preventDefault.mock.calls.length > 0 };
+    };
+    return { state, press };
+  }
+
+  it("copies a selection and otherwise interrupts, in any layout", () => {
+    const { state, press } = setup();
+    expect(press({ code: "KeyC", key: "с" }).handled).toBe(false);
+    state.selection = "text";
+    expect(press({ code: "KeyC", key: "с" }).handled).toBe(true);
+    expect(state.copied).toEqual(["text"]);
+    expect(press({ code: "KeyC", repeat: true }).handled).toBe(true);
+    press({ type: "keyup", code: "KeyC" });
+    expect(press({ code: "KeyC" }).handled).toBe(false);
+  });
+
+  it("never interrupts on Ctrl+Shift+C", () => {
+    const { state, press } = setup();
+    expect(press({ code: "KeyC", shiftKey: true })).toEqual({ handled: true, prevented: true });
+    state.selection = "text";
+    press({ code: "KeyC", shiftKey: true });
+    expect(state.copied).toEqual(["text"]);
+  });
+
+  it("leaves paste to the browser and ignores AltGr", () => {
+    const { press } = setup();
+    expect(press({ code: "KeyV" })).toEqual({ handled: true, prevented: false });
+    expect(press({ code: "KeyV", shiftKey: true })).toEqual({ handled: true, prevented: false });
+    expect(press({ code: "KeyV", altKey: true }).handled).toBe(false);
+  });
+
+  it("keeps Ctrl+C and Ctrl+V for the shell on macOS", () => {
+    const { state, press } = setup(false);
+    state.selection = "text";
+    expect(press({ code: "KeyC" }).handled).toBe(false);
+    expect(press({ code: "KeyV" }).handled).toBe(false);
+    expect(state.copied).toEqual([]);
+  });
+});
+
 describe("terminal protocols (OSC 7/10/11/52/133 & DECSET 2031)", () => {
   it("parses OSC 7, OSC 133, formats X11 RGB, and tracks DECSET 2031 across chunks", () => {
     expect(parseOsc7Cwd("file://mac.local/Users/storm/my%20repo")).toBe(

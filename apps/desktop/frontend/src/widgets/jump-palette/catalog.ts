@@ -10,7 +10,8 @@ import {
   makeTab,
 } from "../../entities/workspace-layout/model/tabs-store";
 import { useRouterStore } from "../../shared/router/hash-router";
-import type { Target } from "./ranking";
+import { outsideActiveSpace } from "../../entities/space/model/spaces";
+import { spaceOrder, type Target } from "./ranking";
 const focusKey = "soviff.jump.workspaceFocus";
 function readFocus(): Record<string, number> {
   try {
@@ -33,6 +34,7 @@ export function catalog() {
   const tabs = useTabsStore.getState().tabsByWorktree;
   const threads = useThreadsStore.getState().threadsById;
   const route = useRouterStore.getState().route;
+  const outside = outsideActiveSpace();
   const targets: Target[] = [];
   const chatIds = new Set<string>();
   for (const w of Object.values(workspaces)) {
@@ -40,6 +42,7 @@ export function catalog() {
     if (!p || p.hiddenAt || w.isArchived) continue;
     const info = {
       project: p.id,
+      outside: outside(p.id),
       workspace: w.id,
       current: route.screen === "workspaces" && route.workspaceId === w.id,
     };
@@ -113,6 +116,7 @@ export function catalog() {
       agent: chat.provider,
       workspace: w.id,
       project: p.id,
+      outside: outside(p.id),
       section: "Chats",
       title: chat.title || msg("Chat"),
       detail: p.displayName + " / " + w.displayName,
@@ -122,7 +126,9 @@ export function catalog() {
     });
   }
   const groups = new Set<string>();
-  for (const p of Object.values(projects)) {
+  const ordered = Object.values(projects).sort((a, b) =>
+    spaceOrder({ outside: outside(a.id) }, { outside: outside(b.id) }));
+  for (const p of ordered) {
     if (p.hiddenAt) continue;
     const w =
       targets.find(
@@ -135,6 +141,7 @@ export function catalog() {
       targets.push({
         id: "project:" + p.id,
         project: p.id,
+        outside: outside(p.id),
         workspace: w.workspace,
         title: p.displayName,
         detail: msg("Project"),
@@ -145,6 +152,7 @@ export function catalog() {
         targets.push({
           id: "group:" + p.projectGroupId,
           project: p.id,
+          outside: outside(p.id),
           workspace: w.workspace,
           title: p.projectGroupName || p.projectGroupId,
           detail: msg("Project group"),

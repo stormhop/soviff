@@ -26,6 +26,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "../../shared/ui/dialog";
+import { Input } from "../../shared/ui/input";
 import { Button } from "../../shared/ui/button";
 import { VirtualizedList } from "../../shared/ui/virtualized-list";
 import { useRouterStore } from "../../shared/router/hash-router";
@@ -251,15 +252,17 @@ function CleanupTable({ rules }: { rules: boolean }) {
           </div>
         </header>
         <div className="hk-cleanup-tools">
-          <label>
-            <Search size={15} />
-            <input
+          <div className="relative w-70 max-w-full">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              density="compact"
+              inset="leadingIcon"
               aria-label={msg("Search workspaces")}
               placeholder={msg("Search name, repo, branch, path, host")}
               value={term}
               onChange={(e) => setTerm(e.target.value)}
             />
-          </label>
+          </div>
           <SelectField
             aria-label={msg("Add filter")}
             value=""
@@ -272,7 +275,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
           />
           <Button
             variant="outline"
-            size="sm"
+            size="toolbar"
             disabled={!!scan || query.isFetching || !all.length}
             onClick={() => void measure()}
           >
@@ -280,20 +283,24 @@ function CleanupTable({ rules }: { rules: boolean }) {
           </Button>
           {Object.keys(active).map((f) => (
             <span className="hk-filter" key={f}>
-              {f}
+              {msg(f)}
               {/[≥]|at least/.test(f) && (
-                <input
+                <Input
+                  density="compact"
                   type="number"
                   min={0}
-                  aria-label={f}
+                  aria-label={msg(f)}
                   value={active[f]}
                   onChange={(e) =>
                     setActive({ ...active, [f]: Math.max(0, +e.target.value) })
                   }
                 />
               )}
-              <button
-                aria-label={msg("Remove ") + f}
+              <Button
+                size="icon-xs"
+                variant="ghost-muted"
+                className="size-5"
+                aria-label={msg("Remove ") + msg(f)}
                 onClick={() =>
                   setActive((a) =>
                     Object.fromEntries(
@@ -302,8 +309,8 @@ function CleanupTable({ rules }: { rules: boolean }) {
                   )
                 }
               >
-                ×
-              </button>
+                <X />
+              </Button>
             </span>
           ))}
         </div>
@@ -452,7 +459,7 @@ function CleanupTable({ rules }: { rules: boolean }) {
           {!rows.length && (
             <p className="px-4 py-8 text-center text-sm text-muted-foreground">
               {query.isFetching
-                ? msg("Loading workspaces…")
+                ? <span className="loading-cue">{msg("Loading workspaces…")}</span>
                 : msg("No matching workspaces")}
             </p>
           )}

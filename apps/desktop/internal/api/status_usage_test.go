@@ -209,3 +209,44 @@ func TestAntigravityUsageKeepsAgentError(t *testing.T) {
 		t.Fatalf("recovered snapshot = %v, %v", snapshot, err)
 	}
 }
+
+func TestPlansWithoutWindowsStillReportBilling(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	h.limits.PutCodex("codex:", []byte(`{"rateLimits":{"planType":"enterprise_cbp_usage_based","credits":{"hasCredits":true,"unlimited":true}}}`), nil)
+	snapshot := h.usageSnapshot("codex", accounts.Catalog{Active: map[string]string{}})
+	credits, _ := snapshot["credits"].(*usage.Credits)
+	if snapshot["plan"] != "enterprise_cbp_usage_based" || credits == nil || !credits.Unlimited || snapshot["updatedAt"].(int64) == 0 {
+		t.Fatalf("snapshot = %v", snapshot)
+	}
+}
+
+func TestAntigravityAccountWithoutQuotaIsNotAnError(t *testing.T) {
+	dir := t.TempDir()
+	binary := filepath.Join(dir, "agy")
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\necho 'Error: No quota summary is available for this account' >&2\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	h := NewHarness(&Store{Dir: dir})
+	defer h.Close()
+	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "antigravity", Name: "Antigravity", Kind: "acp", Binary: binary}}}); err != nil {
+		t.Fatal(err)
+	}
+	value, err := (&API{Harness: h}).readUsage(t.Context(), Request{Provider: "antigravity", Action: "refresh"})
+	snapshot, _ := value.(map[string]any)
+	if err != nil || snapshot["failure"] != nil || snapshot["updatedAt"].(int64) == 0 {
+		t.Fatalf("%v %v", snapshot, err)
+	}
+}
+
+func TestUsageWithoutSubscriptionHasItsOwnError(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PATH", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	_, err := (&API{Harness: h}).readUsage(t.Context(), Request{Provider: "claude", Action: "refresh"})
+	if errorCode(err) != "usage_no_subscription" {
+		t.Fatalf("err = %v, code = %q", err, errorCode(err))
+	}
+}

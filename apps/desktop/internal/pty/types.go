@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-const Version = "4"
+const Version = "5"
 
 const (
 	AckStallTimeout        = 3 * time.Second

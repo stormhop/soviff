@@ -186,6 +186,7 @@ async function smoke() {
     });
     assert.equal(another.status(), 200, await another.text());
     await post("pty/kill-all");
+    await page.waitForURL((url) => url.hash === "#/welcome");
 
     await page.goto(preview.url + "/#screen=settings&sec=quick-commands");
     await page.getByRole("button", { name: "Add command", exact: true }).click();

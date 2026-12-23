@@ -34,11 +34,15 @@ import { chatRowGap, estimateChatRow, type ChatRow } from "./lib/chat-rows";
 import { NATIVE_CHAT_FOLLOW_REARM_PX, scrollOffsetOfElement } from "./lib/active-rail-item";
 import { useNativeChatMessageRail } from "./lib/use-native-chat-message-rail";
 import { shouldAdjustTranscriptScroll } from "./lib/scroll-adjust";
+import { glideAllowed, glideStep } from "./lib/follow-glide";
 import type { NativeChatRailItem } from "./lib/rail-ticks";
 
 function distanceToEnd(el: HTMLElement) {
   return el.scrollHeight - el.clientHeight - el.scrollTop;
 }
+
+const GLIDE_TAIL_MS = 700;
+const MAX_SLACK_PX = 48;
 
 function followEnd(el: HTMLElement) {
   if (Math.abs(distanceToEnd(el)) > 0.5) el.scrollTop = el.scrollHeight;
@@ -194,6 +198,18 @@ export function NativeChatTranscriptViewport({
   }, []);
   const content = useRef<HTMLDivElement>(null);
   const lastTop = useRef(0);
+  const gliding = useRef(0);
+  const streamed = useRef(running);
+  useLayoutEffect(() => {
+    if (running) {
+      streamed.current = true;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      streamed.current = false;
+    }, GLIDE_TAIL_MS);
+    return () => window.clearTimeout(timer);
+  }, [running]);
   const scrollbarPointer = useRef(false);
   const touchY = useRef<number | undefined>(undefined);
   const [targetKey, setTargetKey] = useState<string>();
@@ -474,10 +490,68 @@ export function NativeChatTranscriptViewport({
     const el = scroll.current;
     if (!el || !stack.current || !content.current) return;
     let pending = 0;
+    let width = 0;
+    let height = 0;
+    let painted = 0;
+    let slack = 0;
+    const setSlack = (value: number) => {
+      if (value === slack) return;
+      slack = value;
+      if (content.current) content.current.style.paddingBottom = value ? `${value}px` : "";
+    };
+    const stopGlide = () => {
+      cancelAnimationFrame(gliding.current);
+      gliding.current = 0;
+    };
+    const glide = () => {
+      if (gliding.current) return;
+      let position = el.scrollTop;
+      let previous = performance.now();
+      const step = (time: number) => {
+        gliding.current = 0;
+        if (!follow.current || expanding.current || !el.clientHeight) return;
+        if (Math.abs(el.scrollTop - position) > 1) position = el.scrollTop;
+        const distance = el.scrollHeight - el.clientHeight - position;
+        position += glideStep(distance, time - previous);
+        previous = time;
+        if (distance <= 1) followEnd(el);
+        else {
+          el.scrollTop = position;
+          gliding.current = requestAnimationFrame(step);
+        }
+        painted = el.scrollTop;
+        lastTop.current = painted;
+      };
+      gliding.current = requestAnimationFrame(step);
+    };
+    const pin = () => {
+      const resized = width !== el.clientWidth || height !== el.clientHeight;
+      width = el.clientWidth;
+      height = el.clientHeight;
+      if (!resized && streamed.current && !scrollbarPointer.current && glideAllowed()) {
+        const clamped = el.scrollTop < painted;
+        if (clamped) el.scrollTop = painted;
+        const missing = Math.ceil(painted - el.scrollTop);
+        if (missing > 0 && slack + missing <= MAX_SLACK_PX) {
+          setSlack(slack + missing);
+          el.scrollTop = painted;
+        } else if (slack) setSlack(Math.max(0, slack - Math.floor(distanceToEnd(el))));
+        const distance = distanceToEnd(el);
+        if (distance < height * 0.75 && (clamped || distance > 0.5)) {
+          glide();
+          return true;
+        }
+      }
+      stopGlide();
+      if (resized) setSlack(0);
+      const atEnd = followEnd(el);
+      painted = el.scrollTop;
+      return atEnd;
+    };
     const align = () => {
       if (!el.clientHeight) return;
       const atEnd = follow.current && !expanding.current
-        ? followEnd(el)
+        ? pin()
         : distanceToEnd(el) <= NATIVE_CHAT_FOLLOW_REARM_PX;
       if (atEnd) lastTop.current = el.scrollTop;
       if (!atEnd) leavingEnd.current = false;
@@ -516,6 +590,7 @@ export function NativeChatTranscriptViewport({
     return () => {
       observer.disconnect();
       cancelAnimationFrame(pending);
+      stopGlide();
       alignEnd.current = undefined;
       correctScroll.current = undefined;
       const position = el.clientHeight
@@ -849,7 +924,7 @@ export function NativeChatTranscriptViewport({
             if (!leavingEnd.current) follow.current = true;
           } else if (scrollbarPointer.current && el.scrollTop < lastTop.current - 1)
             follow.current = false;
-          else if (running && follow.current && !expanding.current && !scrollbarPointer.current) {
+          else if ((running || gliding.current) && follow.current && !expanding.current && !scrollbarPointer.current) {
             correctScroll.current?.();
             lastTop.current = el.scrollTop;
             return;

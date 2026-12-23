@@ -66,6 +66,11 @@ func (a *API) WatchActivity(ctx context.Context, focused func() bool) {
 				if err != nil {
 					continue
 				}
+				project, err := db.Project(workspace.ProjectID)
+				if err != nil {
+					continue
+				}
+				settings = settings.ForSpace(project.SpaceID)
 				muted := workspace.IsMuted
 				if row.ThreadID != "" {
 					muted, err = db.ThreadNotificationsMuted(row.ThreadID, muted)

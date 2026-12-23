@@ -8,8 +8,10 @@ import (
 	"io"
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/github"
 	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
@@ -34,30 +36,69 @@ func hostedTaskError(err error) error {
 	return err
 }
 
+var errHostedHost = errors.New("Account does not match project host")
+
+func (a *API) hostedProjectRepository(s hostedAccounts, provider, id string) (string, error) {
+	if a.Harness == nil {
+		return "", errors.New("Workspace store unavailable")
+	}
+	p, err := a.Harness.DB().Project(id)
+	if err != nil {
+		return "", err
+	}
+	host, path := remoteRepository(p.Path)
+	if s.remote(host) != provider {
+		return "", errHostedHost
+	}
+	return path, nil
+}
+
+func gitlabInbox(ctx context.Context, repos []string, r Request, page int, issues bool, filter github.IssueFilter) ([]github.Task, error) {
+	if len(repos) == 0 {
+		return gitlab.Inbox(ctx, "", r.Action, r.Search, page, issues, filter)
+	}
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	pages := make([][]github.Task, len(repos))
+	slots := make(chan struct{}, 6)
+	var wait sync.WaitGroup
+	for i, repo := range repos {
+		wait.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			rows, err := gitlab.Inbox(ctx, repo, r.Action, r.Search, page, issues, filter)
+			if err != nil {
+				cancel(err)
+			}
+			pages[i] = rows
+		})
+	}
+	wait.Wait()
+	if err := context.Cause(ctx); err != nil {
+		return nil, err
+	}
+	rows := slices.Concat(pages...)
+	slices.SortStableFunc(rows, func(a, b github.Task) int { return strings.Compare(b.Updated, a.Updated) })
+	return rows, nil
+}
+
 func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Request) (any, error) {
 	if r.Provider != "GitHub" && r.Provider != "GitLab" {
 		return nil, errors.New("Unknown provider")
 	}
-	account := s.current(r.Provider)
-	if account.ID != r.Account.SiteID {
-		return nil, errors.New("Active account has changed")
+	s, err := a.accountsForRequest(s, r.Provider, r.Account.SiteID)
+	if err != nil {
+		return nil, err
 	}
+	account := s.current(r.Provider)
 	ctx = tracker.WithHosted(ctx, account)
 	lab := r.Provider == "GitLab"
 	repo := r.Name
 	if r.ProjectID != "" {
-		if a.Harness == nil {
-			return nil, errors.New("Workspace store unavailable")
-		}
-		p, err := a.Harness.DB().Project(r.ProjectID)
-		if err != nil {
+		var err error
+		if repo, err = a.hostedProjectRepository(s, r.Provider, r.ProjectID); err != nil {
 			return nil, err
 		}
-		host, path := remoteRepository(p.Path)
-		if s.remote(host) != r.Provider {
-			return nil, errors.New("Account does not match project host")
-		}
-		repo = path
 	}
 	if repo != "" && (!hostedPath.MatchString(repo) || strings.Contains(repo, "..") || strings.Contains("/"+repo+"/", "/./")) {
 		return nil, errors.New("Invalid repository")
@@ -65,6 +106,28 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 	issues := route == "hosted/inbox/issues"
 	if route == "hosted/inbox" || issues {
 		page := max(1, r.Offset)
+		var repos []string
+		byRepo := map[string]string{}
+		if repo != "" {
+			repos = append(repos, repo)
+		} else {
+			for _, id := range r.ProjectIDs {
+				path, err := a.hostedProjectRepository(s, r.Provider, id)
+				if errors.Is(err, errHostedHost) {
+					continue
+				}
+				if err != nil {
+					return nil, err
+				}
+				if byRepo[path] == "" {
+					byRepo[path] = id
+					repos = append(repos, path)
+				}
+			}
+		}
+		if len(r.ProjectIDs) > 0 && len(repos) == 0 {
+			return []github.Task{}, nil
+		}
 		var rows []github.Task
 		var err error
 		filter := github.IssueFilter{State: "open"}
@@ -79,7 +142,7 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 			}
 		}
 		if lab {
-			rows, err = gitlab.Inbox(ctx, repo, r.Action, r.Search, page, issues, filter)
+			rows, err = gitlabInbox(ctx, repos, r, page, issues, filter)
 		} else {
 			query := "is:pr"
 			if issues {
@@ -94,7 +157,7 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 			if filter.Assignee != "" {
 				query += " assignee:" + strconv.Quote(filter.Assignee)
 			}
-			if repo != "" {
+			for _, repo := range repos {
 				query += " repo:" + repo
 			}
 			switch r.Action {
@@ -105,7 +168,7 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 			case "author":
 				query += " author:@me"
 			case "all":
-				if repo == "" {
+				if len(repos) == 0 {
 					query += " involves:@me"
 				}
 			}
@@ -126,10 +189,9 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 			if err != nil {
 				return nil, err
 			}
-			byRepo := map[string]string{}
 			for _, p := range projects {
 				host, path := remoteRepository(p.Path)
-				if s.remote(host) == r.Provider {
+				if s.remote(host) == r.Provider && byRepo[path] == "" {
 					byRepo[path] = p.ID
 				}
 			}
@@ -160,7 +222,6 @@ func (a *API) inbox(ctx context.Context, s hostedAccounts, route string, r Reque
 	}
 	key := ":" + strconv.Itoa(r.Offset)
 	var reviews map[string]github.Review
-	var err error
 	if lab {
 		reviews, err = a.gitlabClient.Reviews(ctx, "", repo, []string{key})
 	} else {

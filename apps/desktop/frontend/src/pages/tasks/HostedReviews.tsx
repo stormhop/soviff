@@ -10,8 +10,9 @@ import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-st
 import { underlyingRoute, useRouterStore } from "../../shared/router/hash-router";
 import { useGitStateQuery } from "../../shared/api/query-client";
 import { source, browse } from "./data";
-import { Dialog, DialogContent, DialogTitle } from "../../shared/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../../shared/ui/dialog";
 import { Button } from "../../shared/ui/button";
+import { Field } from "../../shared/ui/field";
 import { Input } from "../../shared/ui/input";
 import { TaskDescription } from "./TaskDescription";
 
@@ -153,13 +154,15 @@ function CreateReview({ id, kind }: ReviewDraft) {
         if (!v && !busy) close();
       }}
     >
-      <DialogContent className="task-dialog">
+      <DialogContent scrollable aria-describedby={undefined}>
         <DialogTitle>{msg("Create ")}{kind}</DialogTitle>
-        <div className="task-branches">
-          <label>{msg("Base")}<Input value={base} onChange={(e) => setBase(e.target.value)} />
-          </label>
-          <label>{msg("Head")}<Input readOnly value={git.data?.branch ?? ""} />
-          </label>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={msg("Base")}>
+            <Input value={base} onChange={(e) => setBase(e.target.value)} />
+          </Field>
+          <Field label={msg("Head")}>
+            <Input readOnly value={git.data?.branch ?? ""} />
+          </Field>
         </div>
         {baseReview.data && (
           <span>{msg("Stack this ")}{kind}{msg(" above ")}{kind === "MR" ? "!" : "#"}
@@ -167,8 +170,8 @@ function CreateReview({ id, kind }: ReviewDraft) {
           </span>
         )}
         <Button
-          size="sm"
           variant="outline"
+          className="justify-self-start"
           disabled={busy || !base}
           onClick={async () => {
             wait(true);
@@ -197,22 +200,20 @@ function CreateReview({ id, kind }: ReviewDraft) {
         >
           {msg("Generate with AI")}
         </Button>
-        <label>
-          {msg("Title")}
+        <Field label={msg("Title")}>
           <Input value={title} onChange={(e) => name(e.target.value)} />
-        </label>
+        </Field>
         <TaskDescription value={body} change={describe} />
-        <label className="task-draft">
+        <label className="flex items-center gap-2 justify-self-start text-xs font-medium">
           <Checkbox checked={draft} onCheckedChange={(checked) => asDraft(checked === true)} />
           {msg("Draft")}
         </label>
-        {error && <p role="alert" className="text-destructive">{error}</p>}
-        <footer>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={close}>
+        {error && <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">{error}</p>}
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={busy} onClick={close}>
             {msg("Cancel")}
           </Button>
           <Button
-            size="sm"
             disabled={
               !git.data?.branch ||
               git.data.branch === base ||
@@ -224,7 +225,7 @@ function CreateReview({ id, kind }: ReviewDraft) {
           >
             {msg("Push & Create ")}{kind}
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

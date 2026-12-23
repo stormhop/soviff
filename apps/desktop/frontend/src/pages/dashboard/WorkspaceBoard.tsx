@@ -2,6 +2,8 @@ import { msg } from "../../shared/i18n/use-translate";
 import { Pin, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
+import { useActiveSpace } from "../../entities/space/model/spaces";
+import { SpaceSelect } from "../../entities/space/ui/SpaceSelect";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { preloadTabs, useTabsStore } from "../../entities/workspace-layout/model/tabs-store";
@@ -135,7 +137,9 @@ export function WorkspaceBoard() {
       return defaultFilters;
     }
   });
+  const space = useActiveSpace()?.id;
   const projects = useMemo(() => Object.values(projectMap).filter((project) => !project.hiddenAt), [projectMap]);
+  useEffect(() => select([]), [space]);
   const visible = useMemo(() =>
     Object.values(catalog).filter((w) => !w.isArchived && projectMap[w.projectId] && !projectMap[w.projectId].hiddenAt),
     [catalog, projectMap],
@@ -177,6 +181,7 @@ export function WorkspaceBoard() {
   const compareName = (a: Workspace, b: Workspace) => workspaceBoardTitle(a, projectMap[a.projectId])
     .localeCompare(workspaceBoardTitle(b, projectMap[b.projectId]), undefined, { numeric: true });
   for (const w of visible) {
+    if (space && projectMap[w.projectId].spaceId !== space) continue;
     if (filters.hiddenProjectIds.includes(w.projectId) || (!filters.showPrimary && w.isMain && !agents.get(w.id)?.length) || (!filters.showSleeping && w.isSleeping)) continue;
     if (term && ![w.displayName, w.branch, w.comment, projectMap[w.projectId].displayName,
       ...(agents.get(w.id)?.map((agent) => agent.title) ?? []),
@@ -304,7 +309,8 @@ export function WorkspaceBoard() {
         start={selected.length > 1 ? <span className="board-selection-count self-center">{selected.length}{msg(" selected")}</span> : undefined}
         end={
           <>
-            <WorkspaceBoardFilter projects={projects} filters={filters} set={storeFilters} />
+            <SpaceSelect />
+            <WorkspaceBoardFilter projects={space ? projects.filter((project) => project.spaceId === space) : projects} filters={filters} set={storeFilters} />
             <RailPageSearchInput
               value={query}
               onChange={search}

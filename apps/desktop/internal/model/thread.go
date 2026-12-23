@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 )
@@ -13,6 +14,14 @@ func ChatTitle(prompt string) string {
 		return strings.TrimSpace(string(title[:69])) + "…"
 	}
 	return string(title)
+}
+
+func IsDefaultChatTitle(title string) bool {
+	switch strings.TrimSpace(title) {
+	case "", "New chat", "New thread", "Codex Chat", "Claude Chat", "Claude Code Chat", "Antigravity Chat":
+		return true
+	}
+	return false
 }
 
 type ThreadStatus string
@@ -126,6 +135,12 @@ func TurnInputSize(prompt string, input []Attachment) int {
 		size += len(a.Kind) + len(a.Content) + len(a.Path) + len(a.MimeType) + len(a.Label)
 	}
 	return size
+}
+
+func HasTurnAttachment(input []Attachment) bool {
+	return slices.ContainsFunc(input, func(a Attachment) bool {
+		return a.Kind == "image" || ((a.Kind == "file" || a.Kind == "folder") && a.Path != "")
+	})
 }
 
 type TurnSettings struct {
@@ -299,6 +314,7 @@ type QueuedMessage struct {
 	FromOrchestration bool         `json:"fromOrchestration,omitempty"`
 	FromSender        string       `json:"fromSender,omitempty"`
 	CreatedAt         time.Time    `json:"createdAt"`
+	Order             string       `json:"-"`
 }
 
 type Checkpoint struct {

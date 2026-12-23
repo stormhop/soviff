@@ -12,6 +12,12 @@ for (const file of files.filter(name => name.endsWith(".css") && path.basename(n
     if ((decl.prop === "font-size" || decl.prop === "font") && /(?:^|\s)[\d.]+(?:px|rem)\b/.test(decl.value)) {
       errors.push(decl.error("Use a font-size token").message);
     }
+    if (decl.parent.name !== "font-face" && (decl.prop === "font-weight" && /^\d+$/.test(decl.value) || decl.prop === "font" && /^\d{3}\s/.test(decl.value)) && !/^[456]00\b/.test(decl.value)) {
+      errors.push(decl.error("Use font weight 400, 500 or 600").message);
+    }
+    if (decl.prop === "border-radius" && /(?:^|\s)(?:[4-9]|1[0-2])px\b|\d(?:rem)\b/.test(decl.value)) {
+      errors.push(decl.error("Use a radius token").message);
+    }
     if (/#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})\b|\b(?:rgba?|hsla?)\(|^(?:black|white)$/i.test(decl.value)) {
       errors.push(decl.error("Use a theme color or shadow token").message);
     }
@@ -33,7 +39,7 @@ for (const file of files.filter(name => name.endsWith(".css") && path.basename(n
 }
 for (const file of files.filter(name => /\.[jt]sx?$/.test(name))) {
   const source = fs.readFileSync(new URL(file, dir), "utf8");
-  const literalStyle = /\btext-\[[\d.]+(?:px|rem)\]|\b(?:bg|text|border|ring|outline|fill|stroke|shadow|from|via|to)-(?:black|white|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b|\b(?:bg|text|border|shadow)-\[[^\]\s]*(?:#|rgba?\()/g;
+  const literalStyle = /\bfont-(?:bold|extrabold|black|light|thin|\[\d+\])(?![\w-])|\brounded-\[[\d.]+(?:px|rem)\]|\btext-\[[\d.]+(?:px|rem)\]|\b(?:bg|text|border|ring|outline|fill|stroke|shadow|from|via|to)-(?:black|white|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})\b|\b(?:bg|text|border|shadow)-\[[^\]\s]*(?:#|rgba?\()/g;
   for (const match of source.matchAll(literalStyle)) {
     const line = source.slice(0, match.index).split("\n").length;
     errors.push(file + ":" + line + ": Use a theme token instead of " + match[0]);

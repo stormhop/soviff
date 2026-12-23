@@ -26,6 +26,7 @@ import { TerminalSections } from "./TerminalSections";
 import { SettingRow } from "./SettingRow";
 import { SettingsFileButton } from "./SettingsFileButton";
 import { SettingsGroup } from "./SettingsGroup";
+import { SettingsSegmentedControl } from "./SettingsSegmentedControl";
 import { Shortcuts } from "./Shortcuts";
 import { NotificationPreferences } from "./NotificationPreferences";
 import { DeveloperPermissionsPane } from "./DeveloperPermissionsPane";
@@ -47,13 +48,6 @@ const ProviderAccounts = lazy(() =>
 const TerminalPreview = lazy(() =>
   import("./TerminalPreview").then((m) => ({ default: m.TerminalPreview })),
 );
-
-export const modes = [
-  ["ask", "Ask for approval"],
-  ["accept-edits", "Accept edits"],
-  ["auto", "Approve for me"],
-  ["full-access", "Full access"],
-];
 
 type CLI = { path: string; installed: boolean; inPath: boolean };
 type RowOptions = Pick<
@@ -228,7 +222,6 @@ export function GlobalSections({
                 ["off", "Off"],
               ],
             })}
-            {registerCLI.error && <p role="alert">{registerCLI.error.message}</p>}
             <SettingRow
               name="Soviff CLI"
               detail={
@@ -312,7 +305,6 @@ export function GlobalSections({
             </SettingRow>
           </SettingsGroup>
           {feedback}
-          <h2>{msg("Onboarding checklist")}</h2>
           <GlobalSections tab="onboarding" />
         </>
       );
@@ -419,6 +411,7 @@ export function GlobalSections({
             {row("chatQueueFollowups")}
             {row("chatSendWithModifier")}
             {row("chatAutoContinue")}
+            {row("promptSuggestions")}
             {row("turnUndo")}
             {row("skipCodexResetConfirmation")}
           </SettingsGroup>
@@ -610,27 +603,22 @@ export function GlobalSections({
       );
     case "orchestration":
       return (
-        <div className="space-y-4">
-          <div className="team-settings-tabs" role="tablist" aria-label={msg("Orchestration settings")}>
-            {["General", "Teams"].map((item) => {
-              const selected = (target === "teams") === (item === "Teams");
-              return (
-                <Button
-                  key={item}
-                  size="sm"
-                  variant={selected ? "secondary" : "ghost"}
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => useRouterStore.getState().navigate({
-                    screen: "settings",
-                    settingsSection: "orchestration",
-                    target: item === "Teams" ? "teams" : undefined,
-                  })}
-                >
-                  {msg(item)}
-                </Button>
-              );
-            })}
+        <>
+          <div className="mb-5">
+            <SettingsSegmentedControl
+              size="sm"
+              ariaLabel={msg("Orchestration settings")}
+              value={target === "teams" ? "teams" : "general"}
+              options={[
+                { value: "general", label: msg("General") },
+                { value: "teams", label: msg("Teams") },
+              ]}
+              onChange={(value) => useRouterStore.getState().navigate({
+                screen: "settings",
+                settingsSection: "orchestration",
+                target: value === "teams" ? "teams" : undefined,
+              })}
+            />
           </div>
           {target === "teams" ? <TeamsSettings /> : (
             <Suspense fallback={null}>
@@ -672,18 +660,16 @@ export function GlobalSections({
               </OrchestrationCoverage>
             </Suspense>
           )}
-        </div>
+        </>
       );
     case "onboarding":
       return (
-        <>
+        <SettingsGroup title={msg("Onboarding checklist")}>
           <OnboardingChecklist />
-          <SettingsGroup>
-            <SettingRow name="Reset onboarding">
-              <OnboardingChecklist reset />
-            </SettingRow>
-          </SettingsGroup>
-        </>
+          <SettingRow name="Reset onboarding">
+            <OnboardingChecklist reset />
+          </SettingRow>
+        </SettingsGroup>
       );
     case "accounts":
       return (

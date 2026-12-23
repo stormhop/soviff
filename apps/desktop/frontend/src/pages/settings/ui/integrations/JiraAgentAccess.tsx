@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import { useSettingsStore } from "../../../../entities/settings/model/settings-store";
 import { api } from "../../../../shared/api/client";
 import { msg } from "../../../../shared/i18n/use-translate";
 import { Button } from "../../../../shared/ui/button";
 import { Switch } from "../../../../shared/ui/switch";
+import { SettingsStatus } from "../SettingsItem";
 
 type Coverage = Record<string, string>;
 const key = ["jira-skill"];
@@ -30,10 +31,7 @@ export function JiraAgentAccess() {
           </p>
         </div>
         {ready ? (
-          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-            <Check className="size-4" />
-            {msg("Installed")}
-          </span>
+          <SettingsStatus tone="connected">{msg("Installed")}</SettingsStatus>
         ) : (
           <Button size="sm" variant="outline" disabled={!coverage.data || install.isPending} onClick={() => install.mutate()}>
             <Download />

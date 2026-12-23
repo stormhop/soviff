@@ -15,8 +15,8 @@
 .recent-chats-heading h2 {
   margin: 0;
   color: var(--workspace-ink);
-  font-size: var(--text-base);
-  font-weight: 550;
+  font-size: var(--text-heading);
+  font-weight: 600;
   letter-spacing: -0.2px;
 }
 
@@ -27,7 +27,7 @@
   padding: 2px;
   overflow: hidden;
   border: 1px solid var(--workspace-line);
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
   background: var(--workspace-side);
 }
 
@@ -35,9 +35,9 @@
   min-width: 0;
   overflow: hidden;
   padding: 3px 9px;
-  border-radius: 6px;
+  border-radius: var(--radius-md);
   color: var(--workspace-hint);
-  font-size: var(--text-detail);
+  font-size: var(--text-xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -73,7 +73,7 @@
   height: 29px;
   flex: 0 0 auto;
   place-items: center;
-  border-radius: 8px;
+  border-radius: var(--radius-panel);
   background: color-mix(in srgb, var(--workspace-accent) 15%, transparent);
   color: var(--workspace-accent);
   font-size: var(--text-ui);
@@ -97,12 +97,12 @@
 .recent-chat-name {
   color: var(--workspace-ink);
   font-size: var(--text-ui);
-  font-weight: 550;
+  font-weight: 500;
 }
 
 .recent-chat-context {
   color: var(--workspace-hint);
-  font-size: var(--text-detail);
+  font-size: var(--text-xs);
 }
 
 .recent-chat-row:hover .recent-chat-name,
@@ -116,7 +116,7 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 4px;
-  font-size: var(--text-detail);
+  font-size: var(--text-xs);
 }
 
 .recent-chat-status svg {
@@ -143,7 +143,7 @@
 .recent-chat-row time {
   min-width: 46px;
   color: var(--workspace-hint);
-  font-size: var(--text-detail);
+  font-size: var(--text-xs);
   text-align: right;
   white-space: nowrap;
 }
@@ -177,7 +177,7 @@
   }
 
   .recent-chat-row .recent-chat-name {
-    font-size: var(--text-detail);
+    font-size: var(--text-xs);
   }
 
   .recent-chat-context,

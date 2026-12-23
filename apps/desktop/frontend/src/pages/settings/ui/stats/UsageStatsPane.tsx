@@ -4,6 +4,7 @@ import { msg, t } from "../../../../shared/i18n/use-translate";
 import { Button } from "../../../../shared/ui/button";
 import { Hint } from "../../../../shared/ui/Hint";
 import { UsageMeter } from "../../../../widgets/status-bar/UsageMeter";
+import { useSettled } from "../../../../shared/lib/use-settled";
 import { useSettingsStore } from "../../../../entities/settings/model/settings-store";
 import { localizeQuotaLabel, quotaPeriodLabel } from "../../../../widgets/status-bar/usage-format";
 import {
@@ -326,7 +327,11 @@ export function UsageStatsPane() {
   const query = useQuery({
     queryKey: ["usage-stats", days, provider],
     queryFn: ({ signal }) => readStats(days, provider, signal),
+    placeholderData: (previous) => previous,
   });
+  const stale = query.isPlaceholderData;
+  const shownDays = useSettled(days, !stale);
+  const shownProvider = useSettled(provider, !stale);
   async function save() {
     if (!card.current || saving) return;
     setSaving(true);
@@ -396,7 +401,7 @@ export function UsageStatsPane() {
             variant="outline"
             aria-label={msg("Save summary as PNG")}
             aria-busy={saving}
-            disabled={saving || !query.data}
+            disabled={saving || !query.data || stale}
             onClick={save}
           >
             {saving ? (
@@ -408,16 +413,18 @@ export function UsageStatsPane() {
         </Hint>
       </div>
       {query.isError && <p role="alert">{query.error.message}</p>}
-      {query.isPending && <p role="status">{msg("Loading usage…")}</p>}
+      {query.isPending && <p role="status" className="loading-cue">{msg("Loading usage…")}</p>}
       {query.data && (
-        <StatsContent
-          key={provider + days}
-          data={query.data}
-          days={days}
-          provider={provider}
-          card={card}
-          error={shareError}
-        />
+        <div aria-busy={stale} data-stale={stale || undefined}>
+          <StatsContent
+            key={shownProvider + shownDays}
+            data={query.data}
+            days={shownDays}
+            provider={shownProvider}
+            card={card}
+            error={shareError}
+          />
+        </div>
       )}
     </div>
   );

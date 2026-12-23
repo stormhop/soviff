@@ -87,7 +87,7 @@ export function ProjectBadge({ project, className, compact, sidebar }: {
       )}
       style={image ? undefined : {
         backgroundColor: `color-mix(in srgb, ${color} 22%, var(--worktree-sidebar))`,
-        color: `color-mix(in srgb, ${color} ${sidebar ? 45 : 70}%, var(--foreground))`,
+        color: `color-mix(in srgb, ${color} ${sidebar ? 12 : 70}%, var(--foreground))`,
       }}
     >
       {image ? (

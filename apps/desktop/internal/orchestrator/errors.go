@@ -27,8 +27,8 @@ var (
 	reClaudeClock   = regexp.MustCompile(`(?i)\bresets (?:([A-Z][a-z]{2}) (\d{1,2}), (?:(\d{4}), )?)?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?`)
 	reTryAgainAt    = regexp.MustCompile(`(?i)\btry again at (?:([A-Z][a-z]{2})[a-z]* (\d{1,2})(?:st|nd|rd|th)?,? (?:(\d{4}),? )?)?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b()`)
 	reUTCClock      = regexp.MustCompile(`(?i)\bat (\d{1,2}):(\d{2})\s*UTC\b`)
-	reRetryCompound = regexp.MustCompile(`(?i)(?:retry[- ]after|try again in|reset(?:s)? in)\s*[:=]?\s*((?:\d+(?:\.\d+)?[hms]){2,})\b`)
-	reRetrySecs     = regexp.MustCompile(`(?i)(?:retry[- ]after|try again in|reset(?:s)? in)\s*[:=]?\s*(\d+)\s*(s|sec|secs|seconds|m|min|mins|minutes|h|hr|hrs|hours)?`)
+	reRetryAfter    = regexp.MustCompile(`(?i)(?:retry[- ]after|try again in|reset(?:s)? in)\s*[:=]?\s*(\d.*)`)
+	reDurationPart  = regexp.MustCompile(`(?i)^[\s,]*(?:and\s+)?(\d+(?:\.\d+)?)\s*(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w)?(?:[^a-z]|$|\d)`)
 	reHTTP429       = regexp.MustCompile(`(?i)(?:http|status|code|error|response)\s*[:=]?\s*429\b|\b429\s+too many`)
 	reHTTPTransient = regexp.MustCompile(`(?i)(?:http|status|code|error|response)\s*[:=]?\s*(?:408|500|502|503|504|529)\b|\b(?:408|500|502|503|504|529)\s+(?:request timeout|internal server error|bad gateway|service unavailable|gateway timeout|overloaded)`)
 	reHTTPAuth      = regexp.MustCompile(`(?i)(?:http|status|code|error|response)\s*[:=]?\s*(?:401|403)\b`)
@@ -241,27 +241,51 @@ func extractResetAt(msg string, now time.Time) string {
 			return validateResetTime(cand, now)
 		}
 	}
-	if sub := reRetryCompound.FindStringSubmatch(msg); len(sub) == 2 && !now.IsZero() {
-		if d, err := time.ParseDuration(strings.ToLower(sub[1])); err == nil && d > 0 {
-			return validateResetTime(now.UTC().Add(d), now)
-		}
-	}
-	if sub := reRetrySecs.FindStringSubmatch(msg); len(sub) >= 2 {
-		val, err := strconv.Atoi(sub[1])
-		if err == nil && val > 0 {
-			unit := strings.ToLower(strings.TrimSpace(sub[2]))
-			d := time.Duration(val) * time.Second
-			if strings.HasPrefix(unit, "m") {
-				d = time.Duration(val) * time.Minute
-			} else if strings.HasPrefix(unit, "h") {
-				d = time.Duration(val) * time.Hour
-			}
-			if !now.IsZero() {
-				return validateResetTime(now.UTC().Add(d), now)
-			}
+	if sub := reRetryAfter.FindStringSubmatch(msg); len(sub) == 2 && !now.IsZero() {
+		if wait := parseWait(sub[1]); wait > 0 {
+			return validateResetTime(now.UTC().Add(wait+time.Second-time.Nanosecond), now)
 		}
 	}
 	return ""
+}
+
+func parseWait(text string) time.Duration {
+	var total time.Duration
+	for {
+		part := reDurationPart.FindStringSubmatchIndex(text)
+		if part == nil {
+			return total
+		}
+		value, err := strconv.ParseFloat(text[part[2]:part[3]], 64)
+		if err != nil || value > maxResetWait.Seconds()*1000 {
+			return total
+		}
+		if part[4] < 0 {
+			if total == 0 {
+				total = time.Duration(value * float64(time.Second))
+			}
+			return total
+		}
+		total += time.Duration(value * float64(waitUnit(strings.ToLower(text[part[4]:part[5]]))))
+		text = text[part[5]:]
+	}
+}
+
+func waitUnit(name string) time.Duration {
+	switch {
+	case strings.HasPrefix(name, "ms") || strings.HasPrefix(name, "milli"):
+		return time.Millisecond
+	case strings.HasPrefix(name, "s"):
+		return time.Second
+	case strings.HasPrefix(name, "m"):
+		return time.Minute
+	case strings.HasPrefix(name, "h"):
+		return time.Hour
+	case strings.HasPrefix(name, "d"):
+		return 24 * time.Hour
+	default:
+		return 7 * 24 * time.Hour
+	}
 }
 
 func normalizeISO8601(raw string) string {

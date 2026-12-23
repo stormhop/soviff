@@ -409,7 +409,7 @@ func (s *Store) insertThread(tx *sql.Tx, t *model.Thread, legacy bool, turns []I
 	}
 	if t.WorkspaceID != "" {
 		var blocked bool
-		if err := tx.QueryRow("SELECT is_archived OR is_sleeping OR archived_checkout IS NOT NULL OR COALESCE(prunable,0) OR EXISTS(SELECT 1 FROM projects p WHERE p.id=w.project_id AND p.hidden_at IS NOT NULL) FROM workspaces w WHERE w.id=?", t.WorkspaceID).Scan(&blocked); err != nil {
+		if err := tx.QueryRow("SELECT json_extract(w.data,'$.hiddenAt') IS NOT NULL OR is_archived OR is_sleeping OR archived_checkout IS NOT NULL OR COALESCE(prunable,0) OR EXISTS(SELECT 1 FROM projects p WHERE p.id=w.project_id AND p.hidden_at IS NOT NULL) FROM workspaces w WHERE w.id=?", t.WorkspaceID).Scan(&blocked); err != nil {
 			return nil, err
 		}
 		if blocked {
@@ -1613,6 +1613,7 @@ type queueMeta struct {
 	ReturnError       string             `json:"returnError,omitempty"`
 	FromOrchestration bool               `json:"fromOrchestration,omitempty"`
 	FromSender        string             `json:"fromSender,omitempty"`
+	Order             string             `json:"order,omitempty"`
 }
 
 func (s *Store) EnqueueMessage(m model.QueuedMessage) (model.Event, error) {
@@ -1632,6 +1633,7 @@ func (s *Store) EnqueueMessage(m model.QueuedMessage) (model.Event, error) {
 		ReturnError:       m.ReturnError,
 		FromOrchestration: m.FromOrchestration,
 		FromSender:        m.FromSender,
+		Order:             m.Order,
 	}
 	var outEv model.Event
 	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
@@ -2034,6 +2036,7 @@ func loadQueueTx(tx *sql.Tx, threadID string) ([]model.QueuedMessage, error) {
 		m.ReturnError = meta.ReturnError
 		m.FromOrchestration = meta.FromOrchestration
 		m.FromSender = meta.FromSender
+		m.Order = meta.Order
 		m.CreatedAt = parseTime(createdAt)
 		list = append(list, m)
 	}
@@ -2051,7 +2054,7 @@ func (s *Store) ListThreads(repo string, includeArchived bool) (model.ThreadList
 	var seq uint64
 	_ = tx.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM events`).Scan(&seq)
 
-	query := `SELECT ` + threadReadColumns + ` FROM threads WHERE NOT EXISTS(SELECT 1 FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE w.id=threads.workspace_id AND p.hidden_at IS NOT NULL)`
+	query := `SELECT ` + threadReadColumns + ` FROM threads WHERE NOT EXISTS(SELECT 1 FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE w.id=threads.workspace_id AND (p.hidden_at IS NOT NULL OR json_extract(w.data,'$.hiddenAt') IS NOT NULL))`
 	var args []any
 	if repo != "" {
 		query += ` AND repo = ?`

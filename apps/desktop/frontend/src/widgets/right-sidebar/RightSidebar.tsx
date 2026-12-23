@@ -96,6 +96,7 @@ export function RightSidebar({
     ...(gitState.data?.staged ?? []).map((file) => file.path),
     ...(gitState.data?.unstaged ?? []).map((file) => file.path),
   ]), [gitState.data]);
+  const changedCount = changedPaths.size + (gitState.data?.hiddenFiles ?? 0);
   const move = (from: Panel, to?: Panel) => {
     if (!to || from === to || !order.includes(from)) return;
     const next = [...order];
@@ -139,8 +140,8 @@ export function RightSidebar({
                 >
                   <Icon />
                   {!vertical && <span>{panelTitle(p)}</span>}
-                  {!vertical && p === "Source Control" && changedPaths.size > 0 && (
-                    <small aria-hidden="true">{changedPaths.size}</small>
+                  {!vertical && p === "Source Control" && changedCount > 0 && (
+                    <small aria-hidden="true">{changedCount}</small>
                   )}
                 </button>
               </Hint>

@@ -224,11 +224,6 @@ func (h *Harness) publishProviderUsage(key string, authChanged bool) {
 	}
 	_ = h.db.TerminalEvent("usage.updated", map[string]any{"scope": "provider", "key": key, "authChanged": authChanged})
 }
-func (h *Harness) cacheLimits(key string, windows []usage.Window) {
-	if len(windows) > 0 && h.limits.Put(key, windows) {
-		h.publishLimits(key)
-	}
-}
 
 var (
 	antigravityUsageTimeout  = 20 * time.Second
@@ -310,6 +305,12 @@ func (h *Harness) readAntigravityUsage(ctx context.Context, c accounts.Catalog, 
 		if strings.Contains(detail, "sign in") || strings.Contains(detail, "authentication required") {
 			if h.limits.RequireSignIn(key) {
 				h.publishProviderUsage(key, true)
+			}
+			return nil
+		}
+		if strings.Contains(detail, "no quota summary is available for this account") {
+			if h.limits.Put(key, nil) {
+				h.publishLimits(key)
 			}
 			return nil
 		}
@@ -479,6 +480,9 @@ func (h *Harness) fetchUsage(ctx context.Context, kind string, c accounts.Catalo
 			if strings.Contains(err.Error(), "authentication required") && h.limits.PutCodex(key, nil, nil) {
 				h.publishLimits(key)
 			}
+			if strings.Contains(strings.ToLower(err.Error()), "chatgpt authentication required") {
+				return withErrorCode("usage_no_subscription", err)
+			}
 			return usageRefreshError("codex", ctx, err)
 		}
 	case "claude":
@@ -490,11 +494,16 @@ func (h *Harness) fetchUsage(ctx context.Context, kind string, c accounts.Catalo
 				return err
 			}
 		}
-		windows, err := usage.ClaudeOAuth(ctx, dir)
+		report, err := usage.ClaudeOAuth(ctx, dir)
+		if errors.Is(err, usage.ErrClaudeCredentials) {
+			return withErrorCode("usage_no_subscription", err)
+		}
 		if err != nil {
 			return usageRefreshError("claude", ctx, err)
 		}
-		h.cacheLimits(key, windows)
+		if h.limits.PutReport(key, report) {
+			h.publishLimits(key)
+		}
 	}
 	return nil
 }
@@ -502,10 +511,7 @@ func (h *Harness) fetchUsage(ctx context.Context, kind string, c accounts.Catalo
 func (h *Harness) usageSnapshot(kind string, c accounts.Catalog) map[string]any {
 	key := kind + ":" + c.Active[kind]
 	windows, updatedAt, credits, signInRequired := h.limits.Snapshot(key)
-	plan := ""
-	if len(windows) > 0 {
-		plan = windows[0].Plan
-	}
+	plan, balance := h.limits.Billing(key)
 	accountWindows := map[string][]usage.Window{"": h.limits.Get(kind + ":")}
 	for _, account := range c.Accounts {
 		if account.Provider == kind {
@@ -521,6 +527,9 @@ func (h *Harness) usageSnapshot(kind string, c accounts.Catalog) map[string]any 
 	}
 	if failure := h.limits.Failure(key); failure.Message != "" {
 		result["failure"] = failure
+	}
+	if balance != nil {
+		result["credits"] = balance
 	}
 	if credits != nil {
 		result["resetCredits"] = credits

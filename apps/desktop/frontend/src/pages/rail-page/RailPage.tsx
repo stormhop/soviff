@@ -63,12 +63,10 @@ export const RailPageScroll = forwardRef<
 
 export function RailPageHeader({
   title,
-  count,
   scope,
   children,
 }: {
   title: string;
-  count?: number;
   scope?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -79,11 +77,6 @@ export function RailPageHeader({
     >
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <h1 className="truncate">{title}</h1>
-        {count !== undefined && (
-          <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-muted px-1.5 text-2xs font-medium tabular-nums text-muted-foreground">
-            {count}
-          </span>
-        )}
         {scope && (
           <div className="flex min-w-0 max-w-max grow shrink-0 basis-[min(calc(var(--spacing)*64),70%)] items-center gap-1.5">
             {scope}

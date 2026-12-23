@@ -2,7 +2,7 @@ import { msg } from "../../shared/i18n/use-translate";
 import { QuotaWindows } from "./QuotaWindows";
 import { ArrowDownUp, Power } from "lucide-react";
 import type { ReactNode } from "react";
-import type { UsageData } from "../../shared/api/provider-usage";
+import { accountLabel, creditsLabel, type UsageData } from "../../shared/api/provider-usage";
 import { AgentIcon } from "../../shared/ui/agent-icon";
 import {
   DropdownMenuItem,
@@ -66,6 +66,8 @@ export function ProviderUsagePanel({
   const windows = data.windows ?? [];
   const updated = data.updatedAt ? updatedAgo(data.updatedAt, now) : null;
   const codex = id === "codex";
+  const account = data.accounts?.find((entry) => entry.id === data.account);
+  const credits = creditsLabel(data.credits);
   const toggle = <UsageDisplayToggle remaining={remaining} onToggle={onToggle} />;
   const windowsContent = (
     <>
@@ -75,9 +77,10 @@ export function ProviderUsagePanel({
           <p>{failure}</p>
         </div>
       )}
-      {(windows.length > 0 || !failure) && (
+      {(windows.length > 0 || (!failure && !credits)) && (
         <QuotaWindows id={id} windows={windows} remaining={remaining} now={now} updatedAt={data.updatedAt} message={message} />
       )}
+      {credits && <div className="text-muted-foreground">{credits}</div>}
     </>
   );
   return (
@@ -101,7 +104,7 @@ export function ProviderUsagePanel({
           <div className="space-y-3 rounded-xl bg-muted/50 p-2.5 dark:bg-background">
             <div className="flex items-center justify-between gap-2">
               <span className="min-w-0 truncate text-sm font-medium">
-                {data.accounts?.find((account) => account.id === data.account)?.name ?? msg("System default")}
+                {account ? accountLabel(account, data.accounts) : msg("System default")}
               </span>
               {toggle}
             </div>

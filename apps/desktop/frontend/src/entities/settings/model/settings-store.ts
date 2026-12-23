@@ -6,7 +6,7 @@ import { api } from "../../../shared/api/client";
 import type { ApprovalMode } from "../../harness/model/types";
 import { knownTheme } from "../../../shared/lib/app-themes";
 import type { DarkTheme, LightTheme, AppTheme, EditorTarget, FrameMode, ThemeMode } from "../../harness/model/ui-prefs";
-import type { Team } from "../../session/model/generated";
+import type { Space, Team } from "../../session/model/generated";
 
 export type AppSettings = {
   onboarding?: OnboardingProgress;
@@ -50,6 +50,7 @@ export type AppSettings = {
   terminalLightColors: string;
   orchestrationEnabled: boolean;
   teams: Team[];
+  spaces: Space[];
   teamsVersion: number;
   defaultTeamId: string;
   maximumParallelWorkers: number;
@@ -61,6 +62,7 @@ export type AppSettings = {
   chatSendWithModifier: boolean;
   chatAutoContinue: boolean;
   turnUndo: boolean;
+  promptSuggestions: boolean;
   skipCodexResetConfirmation: boolean;
   agentPermissionDefault: string;
   agentPermissionOverrides: Record<string, string>;
@@ -193,6 +195,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   terminalLightColors: "{}",
   orchestrationEnabled: false,
   teams: [],
+  spaces: [],
   teamsVersion: 0,
   defaultTeamId: "",
   maximumParallelWorkers: 4,
@@ -204,6 +207,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   chatSendWithModifier: false,
   chatAutoContinue: true,
   turnUndo: true,
+  promptSuggestions: true,
   skipCodexResetConfirmation: false,
   agentPermissionDefault: "full-access",
   agentPermissionOverrides: {},

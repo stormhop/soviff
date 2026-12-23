@@ -59,6 +59,8 @@ export function RemovalDialog({
         ? 1000
         : false,
     retry: false,
+    placeholderData: (previous, previousQuery) =>
+      JSON.stringify(previousQuery?.queryKey[1]) === JSON.stringify(ids) ? previous : undefined,
   });
   const rows = preview.data?.rows ?? [];
   const hasUnknown = rows.some((r) => Boolean(r.unknown));
@@ -91,7 +93,7 @@ export function RemovalDialog({
     hasBlocker ||
     ((archive || !force) && hasUnknown);
   async function submit() {
-    if (!preview.data || busy || unsaved) return;
+    if (!preview.data || preview.isPlaceholderData || busy || unsaved) return;
     setError("");
     setBusy(true);
     try {

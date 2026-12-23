@@ -18,6 +18,7 @@ import { headerQuotas } from "../../../widgets/status-bar/usage-format";
 import { UsageStrip } from "../../../widgets/status-bar/UsageFooter";
 import { editorTypography } from "../../../widgets/editor/typography";
 import { SettingRow } from "./SettingRow";
+import { SettingsGroup } from "./SettingsGroup";
 import { SettingsSegmentedControl } from "./SettingsSegmentedControl";
 
 const themeModes = [["system", "System"], ["light", "Light"], ["dark", "Dark"]] as const;
@@ -31,36 +32,39 @@ export function ThemeChoices() {
     void updateSettings(s.themeMode === "system" ? slot : { ...slot, themeMode: theme.scheme });
   }
   return (
-    <section id="theme" className="settings-group">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="!m-0">{msg("Theme")}</h2>
-        {changed && (
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            aria-label={msg("Reset {{name}}", { name: msg("Theme") })}
-            onClick={() =>
-              void updateSettings({ themeMode: "system", lightTheme: "light", darkTheme: "dark" })
-            }
-          >
-            <RotateCcw />
-          </Button>
-        )}
-      </div>
-      <SettingsSegmentedControl
-        ariaLabel={msg("Color mode")}
-        value={s.themeMode}
-        onChange={(themeMode) => void updateSettings({ themeMode })}
-        options={themeModes.map(([value, name]) => ({ value, label: msg(name) }))}
-      />
-      {s.themeMode === "system" && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          {msg("Soviff follows the system and switches between the two themes you pick below.")}
-        </p>
+    <SettingsGroup
+      id="theme"
+      title={msg("Theme")}
+      action={changed && (
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          className="settings-reset"
+          aria-label={msg("Reset {{name}}", { name: msg("Theme") })}
+          onClick={() =>
+            void updateSettings({ themeMode: "system", lightTheme: "light", darkTheme: "dark" })
+          }
+        >
+          <RotateCcw className="size-3.5" />
+        </Button>
       )}
+    >
+      <SettingRow
+        name="Color mode"
+        detail={s.themeMode === "system"
+          ? msg("Soviff follows the system and switches between the two themes you pick below.")
+          : undefined}
+      >
+        <SettingsSegmentedControl
+          ariaLabel={msg("Color mode")}
+          value={s.themeMode}
+          onChange={(themeMode) => void updateSettings({ themeMode })}
+          options={themeModes.map(([value, name]) => ({ value, label: msg(name) }))}
+        />
+      </SettingRow>
       {themeGroups.map(([scheme, title]) => (
-        <div key={scheme} id={scheme + "-theme"} role="group" aria-label={msg(title)}>
-          <h3 className="mt-4 mb-2 text-xs font-medium text-muted-foreground">{msg(title)}</h3>
+        <div key={scheme} id={scheme + "-theme"} role="group" aria-label={msg(title)} className="py-3">
+          <h3 className="settings-label mb-2">{msg(title)}</h3>
           <div className="theme-choices">
             {appThemes.filter((theme) => theme.scheme === scheme).map((theme) => {
               const selected = (scheme === "light" ? s.lightTheme : s.darkTheme) === theme.id;
@@ -82,7 +86,7 @@ export function ThemeChoices() {
           </div>
         </div>
       ))}
-    </section>
+    </SettingsGroup>
   );
 }
 
@@ -101,7 +105,7 @@ export function StatusBarProviders() {
           <Button
             key={id}
             type="button"
-            size="xs"
+            size="sm"
             variant={chosen ? "theme-accent" : "outline"}
             aria-label={name}
             aria-pressed={chosen}

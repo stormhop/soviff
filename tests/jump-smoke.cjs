@@ -241,6 +241,14 @@ async function smoke() {
     }
     const dialog = page.getByRole("dialog"),
       input = dialog.getByRole("combobox");
+    const visiblePanes = (count) =>
+      page.waitForFunction(
+        (expected) =>
+          [...document.querySelectorAll("[data-tab-pane]")].filter((pane) =>
+            pane.checkVisibility(),
+          ).length === expected,
+        count,
+      );
     async function shot(name) {
       if (!process.env.REVIEW_SCREENSHOTS) return;
       for (const [width, height] of [
@@ -320,9 +328,7 @@ async function smoke() {
         u.hash.includes(notebook.id) &&
         decodeURIComponent(u.hash).includes(target.id),
     );
-    await page.waitForFunction(
-      () => document.querySelectorAll("[data-tab-pane]").length === 2,
-    );
+    await visiblePanes(2);
     await page.keyboard.press("Meta+1");
     await page.waitForURL((u) => decodeURIComponent(u.hash).includes(needs.id));
     await open("j");
@@ -346,9 +352,7 @@ async function smoke() {
     await shot("quick-query");
     await input.press("Shift+Enter");
     await page.locator(".monaco-editor:visible").first().waitFor();
-    await page.waitForFunction(
-      () => document.querySelectorAll("[data-tab-pane]").length === 3,
-    );
+    await visiblePanes(3);
     await page.waitForFunction(async (id) => {
       const response = await fetch("/api/workspace/layout/get", {
         method: "POST",

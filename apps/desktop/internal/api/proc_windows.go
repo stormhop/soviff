@@ -24,6 +24,10 @@ func killProcessGroup(proc *os.Process) error {
 	return proc.Kill()
 }
 
+func interruptProcessGroup(proc *os.Process) error {
+	return killProcessGroup(proc)
+}
+
 func terminateProcess(pid int) error {
 	proc, err := os.FindProcess(pid)
 	if err != nil {

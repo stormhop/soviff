@@ -274,7 +274,7 @@ export default function CombinedDiff({
           <span className="min-w-0 truncate text-xs text-muted-foreground">
             {files.data
               ? msg("{{count}} changed files", { count: files.data.length, defaultValue_one: "{{count}} changed file" })
-              : msg("Loading…")}
+              : <span className="loading-cue">{msg("Loading…")}</span>}
           </span>
           {openNotes > 0 && (
             <DropdownMenu modal={false}>

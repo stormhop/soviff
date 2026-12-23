@@ -109,6 +109,8 @@ function Blame() {
     queryFn: ({ signal }) =>
       api<string>("status/blame", { workspaceId: ws, path, offset }, signal),
     enabled: !!ws && !!path,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === ws && previousQuery.queryKey[2] === path ? previous : undefined,
   });
   return path && q.data ? (
     <Tooltip>

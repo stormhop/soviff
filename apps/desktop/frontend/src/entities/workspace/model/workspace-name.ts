@@ -1,3 +1,4 @@
+import type { Workspace } from "./generated-workspace";
 import emojiRegex from "emoji-regex";
 import shortcodes from "emojibase-data/en/shortcodes/emojibase.json";
 
@@ -21,4 +22,11 @@ export function splitWorkspaceName(value: string) {
   const first = emojiRegex().exec(title);
   const emoji = first?.index === 0 && title !== first[0] ? first[0] : "";
   return { emoji, name: title.slice(emoji.length).trim() };
+}
+
+export function workspaceLabel(workspace: Pick<Workspace, "displayName" | "isMain" | "path">, projectName?: string) {
+  const name = displayName(workspace.displayName);
+  const [parent, folder] = (workspace.path ?? "").split(/[\\/]/).filter(Boolean).slice(-2);
+  const ambiguous = !workspace.isMain && name === folder && name.toLowerCase() === projectName?.toLowerCase();
+  return ambiguous ? parent + "/" + folder : name;
 }

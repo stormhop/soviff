@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { sections,type SettingsTab } from "../../pages/settings/ui/settings-navigation";
 
 export type Route =
-  | { screen: "tasks" | "workspace-board" }
+  | { screen: "tasks" | "skills" | "workspace-board" }
   | { screen: "agents"; workspaceId?: string }
   | { screen: "welcome"; homeWorkspaceId?: string }
   | { screen: "workspaces"; threadId?: string; workspaceId?: string; tabId?: string }
@@ -45,7 +45,7 @@ export function parseHash(hash: string): Route {
       const target = params.get("target");
       return { screen, ...(target && {target}), settingsSection: normalizeSettingsTab(params.get("sec") ?? undefined), ...(providerId && { providerId }) };
     }
-    if (screen === "tasks" || screen === "workspace-board") return { screen };
+    if (screen === "tasks" || screen === "skills" || screen === "workspace-board") return { screen };
     const workspaceId = params.get("ws");
     if (screen === "agents") return { screen, ...(workspaceId && { workspaceId }) };
     const tabId = params.get("tab");

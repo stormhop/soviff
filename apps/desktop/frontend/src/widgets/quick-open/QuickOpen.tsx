@@ -9,6 +9,16 @@ import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-st
 import { queryClient } from "../../shared/api/query-client";
 import { fileQuery } from "./search";
 
+function follows(path: string, text: string) {
+  const target = path.toLowerCase();
+  let from = 0;
+  for (const letter of text.toLowerCase().replace(/\s+/g, "")) {
+    from = target.indexOf(letter, from) + 1;
+    if (!from) return false;
+  }
+  return true;
+}
+
 export function QuickOpen({
   workspace,
   active,
@@ -102,8 +112,12 @@ export function QuickOpen({
     wasActive.current = active;
   }, [active]);
   if (!open) return null;
-  const found = result?.query === query ? result : null;
   const { text, line } = fileQuery(query);
+  const found = result?.query === query ? result : query && result?.query ? {
+    ...result,
+    matches: result.matches.filter((path) => follows(path, text)),
+    ignored: result.ignored.filter((path) => follows(path, text)),
+  } : null;
   const visibleFiles = queryClient.getQueryData<{ path: string; directory: boolean; ignored: boolean }[]>(["explorer", workspace, ""]);
   const paths = found ? [...found.matches, ...found.ignored] : query ? [] :
     [...new Set([
@@ -159,10 +173,11 @@ export function QuickOpen({
       change={change}
       close={close}
       rows={rows}
+      pending={!found && !error}
       message={
         error ||
         (found?.truncated ? msg("File index limit reached. Some files may be missing.") :
-          !rows.length ? found ? msg("No matching files.") : msg("Loading files…") : "")
+          !rows.length ? result?.query === query ? msg("No matching files.") : found ? "" : msg("Loading files…") : "")
       }
     />
   );

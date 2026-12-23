@@ -95,7 +95,7 @@ async function checkRail(nav) {
     };
   }));
   assert.ok(buttons.length >= 7);
-  assert.deepEqual(buttons.map(button => button.name), ["Search", "Projects", "Chats", "Activity", "Tasks", "Agents", "Workspace board", "Settings"]);
+  assert.deepEqual(buttons.map(button => button.name), ["Search", "Projects", "Chats", "Activity", "Tasks", "Agents", "Skills", "Workspace board", "Settings"]);
   assert.equal(buttons.filter(button => button.name === "Tasks").length, 1);
   assert.equal(buttons.some(button => button.name === "New chat"), false);
   assert.ok(buttons.some(button => button.name === "Activity"));

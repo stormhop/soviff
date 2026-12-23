@@ -10,7 +10,7 @@ const SidebarRow = memo(function SidebarRow({ row, render }: { row: Row; render:
 let savedAnchor: { key: string; offset: number } | undefined;
 
 const projectToggle = ".ws-project-title[aria-expanded]";
-const rowHeight = { workspace: 32, project: 36, "project-agents": 38, session: 30, permissions: 76, "section-header": 32, empty: 24 };
+const rowHeight = { workspace: 32, project: 36, "found-worktrees": 32, "project-agents": 38, session: 30, permissions: 76, "section-header": 32, empty: 24 };
 function sessionWorkspace(row?: Row) {
   return row?.type === "session" || row?.type === "project-agents" ? row.workspace.id : undefined;
 }
@@ -181,7 +181,7 @@ export function SidebarViewport({
     const element = ref.current;
     if (last.current === focus || active < 0 || !element?.clientHeight) return;
     const card = element.querySelector<HTMLElement>(
-      '[data-row="' + CSS.escape(focus.id) + '"] :is([data-card], [data-sidebar-chat], .ws-project-title)',
+      '[data-row="' + CSS.escape(focus.id) + '"] :is([data-card], [data-sidebar-chat], .ws-project-title, .ws-branch-heading)',
     );
     if (!card) return;
     last.current = focus;

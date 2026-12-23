@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "../../../shared/ui/dialog";
 import { SettingsGroup } from "./SettingsGroup";
+import { SettingsItem, SettingsItemDetails, SettingsStatus, settingsSubrow } from "./SettingsItem";
 
 const skill = "soviff-orchestration";
 const examples = [
@@ -73,18 +74,14 @@ export function OrchestrationCoverage({ children }: { children: ReactNode }) {
   return (
     <>
       <SettingsGroup id="orchestration-skill" title={msg("Orchestration skill")}>
-        <div className="space-y-4 py-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-1 basis-52 items-start gap-3">
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-background/50">
-                <Workflow className="size-5" />
-              </span>
-              <div className="min-w-0 space-y-1">
-                <div className="font-medium">{skill}</div>
-                <p className="text-xs text-muted-foreground">{msg("Gives agents the instructions for coordinating workers, handing off work and collecting results.")}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
+        <SettingsItem
+          icon={<Workflow className="size-5" />}
+          name={skill}
+          description={msg("Gives agents the instructions for coordinating workers, handing off work and collecting results.")}
+          statusLabel={installed ? msg("Installed") : undefined}
+          statusTone="connected"
+          actions={
+            <>
               <RefreshButton
                 size="icon-sm"
                 variant="ghost"
@@ -92,10 +89,7 @@ export function OrchestrationCoverage({ children }: { children: ReactNode }) {
                 pending={coverage.isFetching}
                 onRefresh={() => coverage.refetch()}
               />
-              {installed ? (
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <Check className="size-4" />{msg(" Installed")}</span>
-              ) : (
+              {!installed && (
                 <Button
                   size="sm"
                   variant="outline"
@@ -107,60 +101,54 @@ export function OrchestrationCoverage({ children }: { children: ReactNode }) {
                 >
                   <Download />{msg(" Install orchestration skill")}</Button>
               )}
+            </>
+          }
+        >
+          <SettingsItemDetails>
+            <div id="agent-coverage" role="group" aria-label={msg("Agent coverage")}>
+              {agents.map(({ id, name }) => {
+                const state = coverage.data?.[id];
+                return (
+                  <div key={id} className={settingsSubrow}>
+                    <AgentIcon agent={id} className="size-4" />
+                    <span className="flex-1 text-xs">{name}</span>
+                    <SettingsStatus tone={state === "Ready" ? "connected" : state === "Custom skill" ? "attention" : "neutral"}>
+                      {(state && msg(state)) ||
+                        (coverage.isError ? msg("Unavailable") : msg("Checking…"))}
+                    </SettingsStatus>
+                  </div>
+                );
+              })}
+              <div className={settingsSubrow}>
+                <AgentIcon agent="antigravity" className="size-4" />
+                <span className="flex-1 text-xs">{msg("Antigravity")}</span>
+                <SettingsStatus tone="connected">{msg("Orchestration guide is included with the Soviff CLI.")}</SettingsStatus>
+              </div>
             </div>
-          </div>
-          <div
-            id="agent-coverage"
-            className="flex flex-wrap gap-2"
-            role="group"
-            aria-label={msg("Agent coverage")}
-          >
-            {agents.map(({ id, name }) => (
-              <span
-                key={id}
-                className="inline-flex items-center gap-2 rounded-md border border-border bg-background/35 px-2.5 py-1 text-xs"
-              >
-                <AgentIcon agent={id} className="size-3.5" />
-                {name} ·{" "}
-                {(coverage.data?.[id] && msg(coverage.data[id])) ||
-                  (coverage.isError ? msg("Unavailable") : msg("Checking…"))}
-              </span>
-            ))}
-          </div>
-          <div className="flex items-center gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
-            <AgentIcon agent="antigravity" className="size-3.5" />
-            <span>{msg("Antigravity")}</span>
-            <span aria-hidden>·</span>
-            <span>{msg("Orchestration guide is included with the Soviff CLI.")}</span>
-          </div>
-          {conflict && (
-            <p role="status" className="text-xs text-muted-foreground">{msg("A custom skill already uses this name in one of the active profiles.")}</p>
-          )}
-          {coverage.error && (
-            <p role="alert" className="text-sm text-destructive">
-              {coverage.error.message}
-            </p>
-          )}
-        </div>
+            {conflict && (
+              <p role="status" className="text-xs text-muted-foreground">{msg("A custom skill already uses this name in one of the active profiles.")}</p>
+            )}
+            {coverage.error && <p role="alert">{coverage.error.message}</p>}
+          </SettingsItemDetails>
+        </SettingsItem>
       </SettingsGroup>
       {children}
       <SettingsGroup id="how-to-use-it" title={msg("How to use it")}>
-        <div className="space-y-2 py-4">
-          <p className="text-xs text-muted-foreground">{msg("Start a request with ")}<code>/{skill}</code>{msg(" in a Codex, Claude, or Antigravity chat. Antigravity loads the guide from the Soviff CLI.")}</p>
+          <p className="py-3 text-xs text-muted-foreground">{msg("Start a request with ")}<code>/{skill}</code>{msg(" in a Codex, Claude, or Antigravity chat. Antigravity loads the guide from the Soviff CLI.")}</p>
           {examples.map(({ title, prompt }) => (
             <div
               key={title}
-              className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/35 px-3 py-2.5"
+              className="flex items-center justify-between gap-4 py-2.5"
             >
               <div className="min-w-0 space-y-0.5">
-                <p className="text-sm font-medium">{title}</p>
-                <p className="text-xs leading-relaxed text-muted-foreground">
+                <p className="settings-label">{title}</p>
+                <p className="settings-detail text-muted-foreground">
                   {prompt}
                 </p>
               </div>
               <Button
-                size="icon-sm"
-                variant="ghost"
+                size="icon-xs"
+                variant="ghost-muted"
                 aria-label={msg("Copy example: {{v0}}", { v0: title })}
                 onClick={() => void copy(prompt)}
               >
@@ -173,7 +161,6 @@ export function OrchestrationCoverage({ children }: { children: ReactNode }) {
               {copyError}
             </p>
           )}
-        </div>
       </SettingsGroup>
       <Dialog
         open={dialog}

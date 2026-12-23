@@ -37,7 +37,7 @@ export function SessionSettings() {
   return (
     <div className="space-y-3 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">{msg("Review terminal sessions running on this computer.")}</p>
+        <p className="text-xs text-muted-foreground">{msg("Review terminal sessions running on this computer.")}</p>
         <Button
           size="sm"
           variant="outline"
@@ -50,7 +50,7 @@ export function SessionSettings() {
       {expanded && (
         <>
           {list.isPending && (
-            <p role="status" className="text-sm text-muted-foreground">{msg("Loading sessions…")}</p>
+            <p role="status" className="loading-cue text-sm text-muted-foreground">{msg("Loading sessions…")}</p>
           )}
           {list.data?.length === 0 && (
             <p className="text-sm text-muted-foreground">{msg("No sessions")}</p>
@@ -90,7 +90,8 @@ export function SessionSettings() {
               {list.data.some((s) => !s.exited) && (
                 <Button
                   size="sm"
-                  variant="destructive"
+                  variant="outline"
+                  className="text-destructive hover:text-destructive"
                   disabled={kill.isPending}
                   onClick={() => void stop()}
                 >

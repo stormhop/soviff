@@ -43,6 +43,24 @@ type removalPlan struct {
 	Token string                      `json:"token"`
 }
 
+func (h *Harness) runningTerminals(ctx context.Context) (map[string]bool, error) {
+	running := map[string]bool{}
+	available, err := pty.DaemonRunning(ctx, h.store.Dir)
+	if err != nil || !available {
+		return running, err
+	}
+	var terminals []pty.Info
+	if err := h.terminals.Call(ctx, h.store.Dir, "list", pty.Request{}, &terminals); err != nil {
+		return nil, err
+	}
+	for _, terminal := range terminals {
+		if !terminal.Exited {
+			running[terminal.WorkspaceID] = true
+		}
+	}
+	return running, nil
+}
+
 func (h *Harness) removalPlan(ctx context.Context, req Request, all bool) (removalPlan, error) {
 	ws, err := h.db.Workspaces("")
 	if err != nil {
@@ -60,21 +78,9 @@ func (h *Harness) removalPlan(ctx context.Context, req Request, all bool) (remov
 	for _, w := range ws {
 		byID[w.ID] = w
 	}
-	running := map[string]bool{}
-	available, err := pty.DaemonRunning(ctx, h.store.Dir)
+	running, err := h.runningTerminals(ctx)
 	if err != nil {
 		return removalPlan{}, err
-	}
-	if available {
-		var terms []pty.Info
-		if err = h.terminals.Call(ctx, h.store.Dir, "list", pty.Request{}, &terms); err != nil {
-			return removalPlan{}, err
-		}
-		for _, t := range terms {
-			if !t.Exited {
-				running[t.WorkspaceID] = true
-			}
-		}
 	}
 	plan := removalPlan{Rows: []workspaces.RemovalPreview{}}
 	visited := map[string]bool{}
@@ -241,7 +247,9 @@ func (h *Harness) removalRequest(ctx context.Context, route string, req Request)
 		checkout, exists := catalog[w.Path]
 		if !exists || checkout.prunable || checkout.branch != w.ArchivedCheckout.Branch {
 			if exists && checkout.prunable {
-				_, _ = git(p.Path, "worktree", "prune")
+				if err = workspaces.ForgetWorktree(h.ctx, p.Path, w.Path, false, gitWithContext); err != nil {
+					return nil, err
+				}
 			}
 			if _, err = git(p.Path, "worktree", "add", "--", w.Path, w.ArchivedCheckout.Branch); err != nil {
 				return nil, err

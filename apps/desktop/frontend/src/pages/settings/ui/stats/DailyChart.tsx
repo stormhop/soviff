@@ -79,7 +79,7 @@ export function DailyChart({
         </div>
       </header>
       {!providers.length ? (
-        <p className="rounded-lg border border-dashed border-border/60 px-4 py-5 text-xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           {msg("No usage in this period.")}
         </p>
       ) : (

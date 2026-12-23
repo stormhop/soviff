@@ -214,7 +214,7 @@
 
 .board-card-title {
   height: 24px;
-  font-size: calc((var(--text-xs) + var(--text-sm)) / 2);
+  font-size: var(--text-ui);
 }
 
 .board-card-state {

@@ -75,7 +75,10 @@ func (s *claudeSession) reusable(cfg SessionConfig) bool {
 	return maps.Equal(cfg.LaunchEnv, s.cfg.LaunchEnv) && cfg.Binary == s.cfg.Binary && slices.Equal(cfg.Args, s.cfg.Args) && cfg.Model == s.cfg.Model && slices.Equal(cfg.EffortLevels, s.cfg.EffortLevels) && reflect.DeepEqual(cfg.Permissions, s.cfg.Permissions) && reflect.DeepEqual(cfg.MCPServers, s.cfg.MCPServers)
 }
 
-type claudeProfile struct{ mode, model, effort, speed string }
+type claudeProfile struct {
+	mode, model, effort, speed string
+	suggestions                bool
+}
 
 type claudeProcess struct {
 	closing atomic.Bool
@@ -161,7 +164,7 @@ func claudeSupportsPromptSuggestions(bin string) bool {
 func (s *claudeSession) start(profile claudeProfile) (*claudeProcess, error) {
 	tools := "Read,Edit,Write,NotebookEdit,Glob,Grep,TodoWrite,Bash,WebSearch,WebFetch,AskUserQuestion,EnterPlanMode,ExitPlanMode,Skill,Agent,Task"
 	args := append(append([]string{}, s.cfg.Args...), "--print", "--verbose", "--input-format", "stream-json", "--output-format", "stream-json", "--include-partial-messages")
-	if claudeSupportsPromptSuggestions(s.cfg.Binary) && !slices.Contains(args, "--prompt-suggestions") {
+	if profile.suggestions && claudeSupportsPromptSuggestions(s.cfg.Binary) && !slices.Contains(args, "--prompt-suggestions") {
 		args = append(args, "--prompt-suggestions")
 	}
 	if profile.speed != "" {
@@ -351,7 +354,7 @@ func (s *claudeSession) SendTurn(ctx context.Context, in TurnInput) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	profile := claudeProfile{mode: in.Settings.Mode, model: in.Model}
+	profile := claudeProfile{mode: in.Settings.Mode, model: in.Model, suggestions: s.cfg.suggestsPrompts()}
 	if in.Settings.ServiceTier == "fast" || in.Settings.ServiceTier == "default" {
 		profile.speed = in.Settings.ServiceTier
 	}
@@ -372,6 +375,9 @@ func (s *claudeSession) SendTurn(ctx context.Context, in TurnInput) error {
 	}
 	if s.proc != nil && s.proc.profile != profile {
 		if s.BackgroundBusy() {
+			if !claudeModeCovers(profile.mode, s.proc.profile.mode) {
+				return errors.New("A background task is still running with wider access. Stop it, then send the message again to use the new access mode.")
+			}
 			profile = s.proc.profile
 		} else {
 			s.proc.close()
@@ -439,6 +445,16 @@ func (s *claudeSession) SendTurn(ctx context.Context, in TurnInput) error {
 		s.interruptRun(p, run)
 		return ctx.Err()
 	}
+}
+
+func claudeModeCovers(requested, running string) bool {
+	if requested == running {
+		return true
+	}
+	ranks := map[string]int{"plan": 1, "": 2, "default": 2, "ask": 2, "accept-edits": 3, "auto": 4, "full": 5, "full-access": 5}
+	want, known := ranks[requested]
+	have, knownRunning := ranks[running]
+	return known && knownRunning && have <= want
 }
 
 type claudeRun struct {

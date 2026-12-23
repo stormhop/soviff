@@ -181,3 +181,25 @@ func TestAppThemesSurviveReloadAndRejectUnknownIDs(t *testing.T) {
 		t.Fatalf("unknown themes: %v %q %q", err, s.LightTheme, s.DarkTheme)
 	}
 }
+
+func TestTurningOffPromptSuggestionsClearsAndBlocksThem(t *testing.T) {
+	st := &Store{Dir: t.TempDir()}
+	h := NewHarness(st)
+	defer h.Close()
+	a := &API{Store: st, Harness: h}
+	sink := &threadSink{h: h, threadID: "chat"}
+	sink.PromptSuggestion("Run the tests")
+	if got := h.promptSuggestion("chat"); got != "Run the tests" {
+		t.Fatalf("enabled by default: %q", got)
+	}
+	if _, err := a.SetSettings(json.RawMessage(`{"promptSuggestions":false}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.promptSuggestion("chat"); got != "" {
+		t.Fatalf("kept %q after turning off", got)
+	}
+	sink.PromptSuggestion("Open a pull request")
+	if got := h.promptSuggestion("chat"); got != "" {
+		t.Fatalf("accepted %q while off", got)
+	}
+}

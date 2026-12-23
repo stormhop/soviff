@@ -36,6 +36,7 @@ export const settingLabels = {
   chatSendWithModifier: "Send with Command or Ctrl + Enter",
   chatAutoContinue: "Continue when a usage limit resets",
   turnUndo: "Undo agent turns",
+  promptSuggestions: "Next message suggestions",
   skipCodexResetConfirmation: "Skip Codex reset confirmation",
   terminalShell: "Default shell",
   terminalShellArgs: "Shell arguments",

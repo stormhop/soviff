@@ -750,3 +750,34 @@ func TestBranchListsStartWithNewestCommits(t *testing.T) {
 		t.Fatal(result, err)
 	}
 }
+
+func TestSidebarPathCommit(t *testing.T) {
+	t.Parallel()
+	r := t.TempDir()
+	run(t, r, "init", "-b", "main")
+	run(t, r, "config", "user.name", "Test")
+	run(t, r, "config", "user.email", "test@example.invalid")
+	commit := func(path, body string) string {
+		write(t, r, path, body)
+		run(t, r, "add", "--all")
+		run(t, r, "commit", "-m", path)
+		return strings.TrimSpace(run(t, r, "rev-parse", "HEAD"))
+	}
+	first := commit("[a].txt", "one\n")
+	changed := commit("[a].txt", "two\n")
+	last := commit("a.txt", "other\n")
+	for _, test := range []struct{ name, base, head, path, want string }{
+		{"commit below head", first, last, "[a].txt", changed},
+		{"literal path", changed, last, "[a].txt", ""},
+		{"first commit", "", first, "[a].txt", first},
+		{"moved back", last, first, "[a].txt", ""},
+	} {
+		got, err := (&API{}).sidebarGit(t.Context(), r, "git/path-commit", Request{Query: Query{Base: test.base, Head: test.head, Path: test.path}})
+		if err != nil || got != test.want {
+			t.Errorf("%s: got %v, %v; want %q", test.name, got, err, test.want)
+		}
+	}
+	if _, err := (&API{}).sidebarGit(t.Context(), r, "git/path-commit", Request{Query: Query{Head: "--all", Path: "a.txt"}}); err == nil {
+		t.Error("accepted an invalid commit")
+	}
+}

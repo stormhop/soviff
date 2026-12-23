@@ -5,13 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/orchestration"
 	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
@@ -525,30 +523,9 @@ func (h *Harness) orchestrationUI(route string, req Request) (any, error) {
 		}
 		return res, err
 	}
-	home, e := os.UserHomeDir()
-	if e != nil {
-		return nil, e
-	}
-	catalog, err := h.accountCatalog()
+	roots, err := h.agentHomes()
 	if err != nil {
 		return nil, err
-	}
-	roots := map[string]string{}
-	for kind, key := range map[string]string{"codex": "CODEX_HOME", "claude": "CLAUDE_CONFIG_DIR"} {
-		root := os.Getenv(key)
-		if agent, err := h.accountProvider(kind); err == nil && agent.Env[key] != "" {
-			root = agent.Env[key]
-		}
-		if id := catalog.Active[kind]; id != "" {
-			root, _, err = accounts.Path(h.store.Dir, kind, id)
-			if err != nil {
-				return nil, err
-			}
-		}
-		if root == "" {
-			root = filepath.Join(home, "."+kind)
-		}
-		roots[kind] = root
 	}
 	if strings.HasPrefix(route, "jira-skill/") {
 		return orchestration.JiraCoverage(roots, route == "jira-skill/install")

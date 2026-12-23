@@ -31,7 +31,7 @@
   overscroll-behavior-x: none;
   scrollbar-width: none;
 }
-:is(.agents-sources button, .agents-controls > button) {
+.agents-sources button {
   display: inline-flex;
   align-items: center;
   white-space: nowrap;
@@ -39,8 +39,6 @@
   color: var(--muted-foreground);
   gap: 6px;
   cursor: pointer;
-}
-.agents-sources button {
   height: 40px;
   padding: 2px 8px 0;
   border-bottom: 2px solid transparent;
@@ -66,20 +64,9 @@
   padding: 4px 0;
   max-width: 100%;
 }
-.agents-controls > button {
-  height: 26px;
+.agents-scope {
   min-width: 0;
   max-width: clamp(106px, 14cqw, 164px);
-  padding: 0 8px;
-  border-radius: var(--radius-md);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  flex-shrink: 1;
-}
-.agents-controls > button:hover,
-.agents-controls > button[data-state="open"] {
-  background: var(--muted);
-  color: var(--foreground);
 }
 :is(.agents-controls svg, .agents-location svg, .agents-preview-file svg) {
   flex-shrink: 0;
@@ -144,6 +131,7 @@
   background: var(--workspace-hover);
 }
 .agents-row[data-selected="true"] {
+  --muted-foreground: var(--workspace-sub);
   background: var(--workspace-active);
 }
 .agents-name {
@@ -335,8 +323,7 @@
   display: none;
 }
 @container agents (width <= 920px) {
-  .agents-controls > button :is(.truncate, .lucide-chevron-down) { display: none; }
-  .agents-controls > button { padding: 0 6px; }
+  .agents-scope :is(.truncate, .lucide-chevron-down) { display: none; }
   .agents-sources button { padding-inline: 5px; }
 }
 @container agents (width <= 760px) {

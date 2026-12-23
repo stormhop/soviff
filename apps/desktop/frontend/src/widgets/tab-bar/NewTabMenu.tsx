@@ -147,7 +147,7 @@ export function AgentLaunchSubmenu({
       <div className="max-h-[min(200px,42vh)] overflow-y-auto scrollbar-sleek p-1">
         {saved && <div className="px-2.5 py-2 text-xs text-muted-foreground">{msg("Saved models")}</div>}
         {pending && !visibleModels.length && (
-          <div className="px-2.5 py-2 text-xs text-muted-foreground">
+          <div className="loading-cue px-2.5 py-2 text-xs text-muted-foreground">
             {msg("Loading models…")}
           </div>
         )}

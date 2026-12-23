@@ -27,7 +27,9 @@
 }
 .ob-form label:not(.ob-check) {
   display: grid;
-  gap: 8px;
+  gap: 6px;
+  font-size: var(--text-xs);
+  font-weight: 500;
 }
 .ob-form,
 .ob-form fieldset {
@@ -146,7 +148,7 @@
 .ob-notifications { max-width: 620px; }
 .ob-notifications section { background: var(--card); }
 .ob-examples { display: grid; gap: 8px; max-width: 420px; margin-bottom: 16px; }
-.ob-examples > div { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--card); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow-sm); }
+.ob-examples > div { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-sm); }
 .ob-examples img { width: 32px; height: 32px; }
 .ob-examples strong, .ob-examples span small { display: block; }
 .ob-examples > div > small { margin-left: auto; align-self: flex-start; }

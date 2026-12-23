@@ -2,13 +2,20 @@ package model
 
 import "time"
 
+type FoundWorktree struct {
+	Path   string `json:"path"`
+	Branch string `json:"branch,omitempty"`
+	Hidden bool   `json:"hidden,omitempty"`
+}
+
 type Project struct {
-	PathUnavailable         bool   `json:"pathUnavailable,omitempty"`
-	AgentTrust              string `json:"agentTrust,omitempty"`
-	LocalSetup              string `json:"localSetup,omitempty"`
-	LocalArchive            string `json:"localArchive,omitempty"`
-	CommandSourcePolicy     string `json:"commandSourcePolicy,omitempty"`
-	SetupAgentStartupPolicy string `json:"setupAgentStartupPolicy,omitempty"`
+	FoundWorktrees          []FoundWorktree `json:"foundWorktrees,omitempty"`
+	PathUnavailable         bool            `json:"pathUnavailable,omitempty"`
+	AgentTrust              string          `json:"agentTrust,omitempty"`
+	LocalSetup              string          `json:"localSetup,omitempty"`
+	LocalArchive            string          `json:"localArchive,omitempty"`
+	CommandSourcePolicy     string          `json:"commandSourcePolicy,omitempty"`
+	SetupAgentStartupPolicy string          `json:"setupAgentStartupPolicy,omitempty"`
 
 	SetupRunPolicy        string              `json:"setupRunPolicy,omitempty"`
 	TrustedSetupHash      string              `json:"trustedSetupHash,omitempty"`
@@ -30,6 +37,7 @@ type Project struct {
 	GitUsername       string       `json:"gitUsername,omitempty"`
 	ProjectGroupName  string       `json:"projectGroupName,omitempty"`
 	ProjectGroupID    string       `json:"projectGroupId,omitempty"`
+	SpaceID           string       `json:"spaceId,omitempty"`
 	SortOrder         int          `json:"sortOrder"`
 	HiddenAt          *time.Time   `json:"hiddenAt,omitempty"`
 	AddedAt           time.Time    `json:"addedAt"`
@@ -56,6 +64,7 @@ type HostedReview struct {
 	Checks    CheckSummary `json:"checks"`
 }
 type Workspace struct {
+	HiddenAt        *time.Time     `json:"hiddenAt,omitempty"`
 	PathUnavailable bool           `json:"pathUnavailable,omitempty"`
 	ReviewOverride  int            `json:"reviewOverride,omitempty"`
 	Review          *HostedReview  `json:"review,omitempty"`
