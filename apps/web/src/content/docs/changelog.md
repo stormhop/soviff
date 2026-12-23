@@ -9,11 +9,13 @@ Soviff is in pre-release ahead of its first public build. Full detailed commit h
 
 ### Highlights
 
-- **Agent crews (`/soviff-orchestration`)** — Coordinator chats break work into tasks, launch worker chats across Git worktrees via the `soviff` CLI, show live progress above the composer and inherit coordinator permissions.
-- **Three local agent CLIs** — Unified model picker, timeline cards, subagents, background commands, approvals and message queues for Codex (`codex app-server`), Claude Code (`stream-json`) and Antigravity (`agy acp`).
-- **Git worktrees & lifecycle** — `⌘N` creation in Smart, Branch or Name mode with live path preview, `soviff.yaml` setup and archive hooks, `.worktreeinclude`, Sleep, Archive, Restore and daily automatic cleanup.
-- **In-place diff review & Git Graph** — Editable Monaco inline diff, full-tab **View all** diff with virtualized rendering, line comments sent straight to the agent, hunk staging, `⌘⏎` commit with conflict recovery and full Git Graph.
-- **Agent dashboard & Activity** — Cross-project inbox for waiting approvals, active turns, errors and recent results, plus a unified Agents screen for open tabs, closed chats and local disk transcripts.
-- **Provider limits & Stats** — Five-hour and weekly quota meters in the workspace header or pinned status bar with spending pace and exhaustion forecasts, plus 7/30/90-day stats with PNG export.
-- **GitHub, GitLab & Jira** — PR and MR queues with inline threads and CI checks, GitHub/GitLab issues and Jira sprint boards linked directly to workspaces, authenticated via macOS Keychain or CLI.
-- **Editor, daemon terminals & localhost browser** — Monaco views for Markdown, CSV, PDF, Mermaid and images, persistent PTY daemon terminals and a localhost preview with Design Mode element picking.
+- **[Three agents in one window](/docs/guides/providers/).** Codex, Claude Code and Antigravity share one chat with approvals, plans, a message queue, subagents and background commands.
+- **[Undo a turn](/docs/guides/chat/history/).** Restore the files and get your message back. Rewind, fork and hand off to another agent.
+- **[Agent rules](/docs/guides/chat/agent-rules/).** Block commands and file changes in every permission mode.
+- **[Teams](/docs/guides/orchestration/).** A coordinator, a worker and an optional reviewer with separate models, run statistics and recovery.
+- **[Workspaces](/docs/guides/workspaces/).** Git worktrees with setup scripts, sleep, archive, automatic cleanup and spaces.
+- **[Review in place](/docs/guides/git-and-review/).** Editable diffs, notes for the agent, hunk staging, Git Graph, and merge and finish.
+- **[GitHub, GitLab and Jira](/docs/guides/integrations/).** Reviews with discussions and checks, issues, and Jira boards linked to workspaces.
+- **[Limits and stats](/docs/guides/providers/usage-limits/).** Usage meters with reset times and a forecast, and token stats for 7, 30 or 90 days.
+- **[Skills](/docs/guides/skills-and-mcp/).** Find, create and install skills for all agents in one place.
+- **[Eleven themes](/docs/guides/tools/editor/#themes).** Editors, diffs and terminals follow the theme you choose.

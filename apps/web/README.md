@@ -4,7 +4,7 @@ Astro Starlight project powering the public Soviff site (`soviff.dev`):
 
 - `/` — standalone marketing landing (`src/pages/index.astro`, styles in `src/styles/site.css`).
 - `/download/` — prerequisites and build-from-source instructions for macOS 15+.
-- `/docs/...` — documentation: getting started, orchestration, providers, workspaces, Git review, and reference.
+- `/docs/...` — documentation: getting started, agents, teams, workspaces and Git, reference and help. Every page is also served as Markdown (`/docs/faq.md`), and `/llms.txt` and `/llms-full.txt` list them for agents.
 - `/changelog/` — notable changes.
 - `/privacy/` — local storage, Keychain tokens, and privacy details.
 - `/404` — missing-page fallback.
@@ -33,6 +33,12 @@ Opens on `http://localhost:4321`. Use `WEB_PORT=4322 make web-dev` to run on ano
 make web-build
 make web-preview
 ```
+
+## Editing the documentation
+
+- Pages live in `src/content/docs/docs/`. Add a new page to `docs.sidebar.mjs`, or to `docs.topics.mjs` if it belongs to a guide.
+- `make web-check-docs` builds the site and fails on broken links, missing headings, pages outside the sidebar and unused screenshots.
+- `make web-screenshots` captures `src/assets/screenshots/` from the demo project. It needs `sqlite3` and Playwright with Chromium (`npm install` and `npx playwright install chromium`). To update only some images, pass their names: `node scripts/gen-docs-screenshots.mjs chat diff`.
 
 ## Regenerating visual assets
 

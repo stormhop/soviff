@@ -1,0 +1,287 @@
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+process.chdir(root);
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const sharp = require('sharp');
+const { startTempPreview } = require('../tests/lib/temp-preview.cjs');
+
+const out = resolve(process.env.SOVIFF_DOCS_SCREENSHOT_DIR || 'apps/web/src/assets/screenshots');
+const only = new Set(process.argv.slice(2));
+const viewport = { width: 1200, height: 780 };
+
+const search = `import { index } from "./index";
+
+export type Result = { id: string; title: string; score: number };
+
+export const pageSize = 20;
+
+export function normalize(query: string) {
+  return query.trim();
+}
+
+export async function search(query: string, page = 0): Promise<Result[]> {
+  const rows = await index.find(normalize(query));
+  const start = page * pageSize;
+  return rows.slice(start, start + pageSize);
+}
+`;
+const files = {
+  'README.md': '# Harbor\n\nSearch service for the Harbor catalog.\n\n## Start\n\n```bash\nnpm install\nnpm run dev\n```\n\n| Script | What it does |\n| --- | --- |\n| `npm test` | Unit tests |\n| `npm run dev` | Local server on port 5173 |\n',
+  'package.json': '{\n  "name": "harbor",\n  "scripts": {\n    "dev": "vite",\n    "test": "vitest run"\n  }\n}\n',
+  'soviff.yaml': 'scripts:\n  setup: npm ci\n  archive: npm run clean\n\nsetupAgentStartupPolicy: wait-for-setup\n\ndefaultTabs:\n  - title: Dev server\n    command: npm run dev\n    color: "#2f9e78"\n\nworktree:\n  sharedDirectories:\n    - node_modules\n',
+  'src/index.ts': 'export { search } from "./search";\n',
+  'src/search.ts': search,
+  'src/search.test.ts': 'import { expect, it } from "vitest";\nimport { pageSize } from "./search";\n\nit("returns one page", () => {\n  expect(pageSize).toBe(20);\n});\n',
+  'src/server.ts': 'import { search } from "./search";\n\nexport function handler(url: URL) {\n  const query = url.searchParams.get("q") ?? "";\n  return search(query);\n}\n',
+};
+const edits = {
+  'src/search.ts': search
+    .replace('pageSize = 20', 'pageSize = 50')
+    .replace('return query.trim();', 'return query.trim().toLowerCase();')
+    .replace('  const start = page * pageSize;\n', '  if (page < 0) return [];\n  const start = page * pageSize;\n'),
+  'src/search.test.ts': 'import { expect, it } from "vitest";\nimport { normalize, pageSize } from "./search";\n\nit("returns one page", () => {\n  expect(pageSize).toBe(50);\n});\n\nit("ignores case", () => {\n  expect(normalize(" Tea ")).toBe("tea");\n});\n',
+  'src/server.ts': 'import { search } from "./search";\n\nexport function handler(url: URL) {\n  const query = url.searchParams.get("q") ?? "";\n  const page = Number(url.searchParams.get("page") ?? 0);\n  return search(query, page);\n}\n',
+};
+const skills = {
+  'review-go': 'Review Go code before a pull request.',
+  'release-notes': 'Draft release notes from merged pull requests.',
+  'write-migration': 'Write a reversible SQL migration and its test.',
+};
+
+async function post(url, method, data = {}) {
+  const response = await fetch(`${url}/api/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  if (!response.ok) throw new Error(`${method}: ${await response.text()}`);
+  return response.json();
+}
+
+async function put(base, name, text) {
+  const file = join(base, name);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, text);
+}
+
+async function seed(url) {
+  await post(url, 'settings/set', { patch: { uiLanguage: 'en', themeMode: 'light', orchestrationEnabled: true, terminalGPU: false, permissions: { allowedTools: [], disallowedTools: [], rules: [
+    { tool: 'Bash', pattern: 'git push', action: 'deny', scope: 'all', source: 'user' },
+    { tool: 'Write', pattern: '.env', action: 'deny', scope: 'all', source: 'user' },
+  ] } } });
+  const rows = (await Promise.all(['atlas', 'beacon', 'harbor'].map(projectId => post(url, 'workspaces/list', { projectId })))).flat();
+  const repo = rows.find(row => row.id === 'harbor-main').path;
+  const home = dirname(repo);
+  const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=Alex', '-c', 'user.email=alex@example.test', ...args]);
+  const commit = async (message, changes) => {
+    for (const [name, text] of Object.entries(changes)) await put(repo, name, text);
+    git('add', '-A');
+    git('commit', '-qm', message);
+  };
+  const { 'src/server.ts': server, 'src/search.test.ts': test, ...base } = files;
+  await commit('Add the search module', base);
+  git('switch', '-qc', 'http-handler');
+  await commit('Add the HTTP handler', { 'src/server.ts': server });
+  git('switch', '-q', 'main');
+  await commit('Cover the page size with a test', { 'src/search.test.ts': test });
+  git('merge', '-q', '--no-edit', 'http-handler');
+  git('tag', 'v1.0.0');
+  for (const [name, text] of Object.entries(edits)) await put(repo, name, text);
+  git('add', 'src/search.test.ts');
+  for (const [name, description] of Object.entries(skills)) {
+    await put(join(home, '.agents/skills', name), 'SKILL.md', `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n`);
+  }
+}
+
+const kept = "'chat:cyc-done','chat:cyc-live','chat:cyc-approval','chat:cyc-plan'";
+
+async function seedStats(state) {
+  const values = [];
+  const now = Date.now();
+  for (let day = 0; day < 30; day++) {
+    for (const [i, [thread, provider, model]] of [['cyc-done', 'codex', 'gpt-5.5'], ['cyc-mail', 'claude', 'opus']].entries()) {
+      if ((day + i) % 6 === 0) continue;
+      const input = (1 + (day * 11 + i * 7) % 19) * (4210 + 900 * i);
+      const ended = new Date(now - day * 86400000 - i * 60000).toISOString().replace(/\.\d+Z/, 'Z');
+      values.push(`('docs-${i}-${day}','${thread}','${ended}','${provider}','${model}','${day % 3 ? 'harbor' : 'atlas'}',${input},${Math.round(input / 5)},${Math.round(input / 3)},${input / 90000},'pricing')`);
+    }
+  }
+  const [folder] = (await readdir(state)).filter(name => name.startsWith('demo-'));
+  execFileSync('sqlite3', [join(state, folder, 'soviff.db'), `PRAGMA busy_timeout=5000; INSERT INTO usage_turn VALUES ${values.join(',')};
+    UPDATE workspace_layouts SET layout_json=json_set(layout_json,
+      '$.tabs',(SELECT json_group_array(json(value)) FROM json_each(layout_json,'$.tabs') WHERE json_extract(value,'$.id') IN (${kept})),
+      '$.groups[0].tabOrder',json_array(${kept})) WHERE workspace_id='harbor-main';`]);
+}
+
+const project = { id: 'harbor', key: 'HAR', name: 'Harbor' };
+const issue = (number, title, type, [id, name, categoryKey], assignee, priority) => ({
+  key: `HAR-${number}`, id: String(number), project, siteId: 'demo', title, url: `https://jira.example.test/browse/HAR-${number}`,
+  labels: ['search'], issueType: { id: type, name: type }, status: { id, name, categoryKey },
+  assignee: { accountId: assignee, displayName: assignee }, priority: { id: priority, name: priority },
+  createdAt: '2026-12-01', updatedAt: '2026-12-22',
+});
+const todo = ['todo', 'To do', 'new'];
+const active = ['active', 'In progress', 'indeterminate'];
+const done = ['done', 'Done', 'done'];
+const issues = [
+  issue(42, 'Paginate search results', 'Story', active, 'Alex', 'High'),
+  issue(43, 'Retry failed uploads', 'Bug', active, 'Sam', 'Medium'),
+  issue(44, 'Cache repeated queries', 'Task', todo, 'Alex', 'Medium'),
+  issue(45, 'Document the search API', 'Task', todo, 'Kim', 'Low'),
+  issue(38, 'Ignore case in queries', 'Bug', done, 'Alex', 'High'),
+];
+async function mockJira(page) {
+  await page.route('**/api/integrations/jira/status', route => route.fulfill({ json: { connected: true, activeSiteId: 'demo', sites: [{ id: 'demo', displayName: 'Harbor Jira' }] } }));
+  await page.route('**/api/jira/**', route => {
+    const method = route.request().url().split('/api/jira/')[1];
+    return route.fulfill({ json: { projects: [project], issues, issue: issues[0] }[method] ?? [] });
+  });
+}
+
+const home = '/#screen=workspaces&ws=harbor-main';
+const chat = id => `${home}&tab=chat:${id}`;
+const settings = id => `/#screen=settings&sec=${id}`;
+const press = keys => page => page.keyboard.press(keys);
+const seen = text => page => page.getByText(text).first().waitFor();
+const cropDialog = page => page.getByRole('dialog').first();
+
+const shots = {
+  'chat': { to: chat('cyc-done'), act: seen(/merged the duplicated/) },
+  'chat-approval': { focus: true, to: chat('cyc-approval'), act: seen('npm install --save-dev vitest') },
+  'chat-question': { focus: true, to: chat('cyc-question'), act: seen(/How many retries/) },
+  'chat-plan': { focus: true, to: chat('cyc-plan'), act: seen(/Split the tokenizer/) },
+  'chat-queue': { focus: true, to: chat('cyc-queue'), act: seen(/Also mention the new page size/) },
+  'chat-limit': { focus: true, to: chat('cyc-limit'), act: seen('Claude limit hit') },
+  'chat-subagents': { focus: true, to: chat('cyc-agents'), act: seen(/split the audit/) },
+  'permissions': { focus: true, to: chat('cyc-done'), act: page => page.getByRole('button', { name: /^Permissions:/ }).click() },
+  'chats-panel': { to: chat('cyc-done'), act: page => page.getByRole('button', { name: /^Chats/ }).first().click() },
+  'source-control': { to: chat('cyc-done'), act: seen('search.test.ts') },
+  'diff': { to: chat('cyc-done'), act: async page => {
+    await page.getByText('server.ts').last().click();
+    await page.locator('.monaco-diff-editor').first().waitFor();
+    await page.waitForTimeout(1500);
+  } },
+  'git-graph': { to: chat('cyc-done'), act: async page => {
+    await page.getByRole('button', { name: 'More source control actions' }).click();
+    await page.getByRole('menuitem', { name: 'Open Git Graph' }).click();
+    await page.getByRole('region', { name: 'Git Graph' }).getByText('Add the HTTP handler').first().click();
+  } },
+  'editor': { to: chat('cyc-done'), act: async page => {
+    await page.keyboard.press('Meta+p');
+    await page.keyboard.type('server.ts');
+    await page.getByRole('option', { name: /server\.ts/ }).first().click();
+    await page.locator('.monaco-editor').first().waitFor();
+  } },
+  'terminal': { to: '/#screen=workspaces&ws=pagination&tab=terminal', act: async page => {
+    await page.locator('.xterm-screen').first().waitFor();
+    await page.waitForTimeout(2500);
+    await page.locator('.xterm-screen').first().click();
+    await page.keyboard.type('git status --short && git --no-pager log --oneline -3', { delay: 15 });
+    await page.keyboard.press('Enter');
+  } },
+  'new-workspace': { to: chat('cyc-done'), act: press('Meta+n'), crop: cropDialog },
+  'jump-palette': { to: chat('cyc-done'), act: press('Meta+j'), crop: cropDialog },
+  'command-palette': { to: chat('cyc-done'), act: press('Meta+k'), crop: cropDialog },
+  'workspace-menu': { to: chat('cyc-done'), act: page => page.locator('.ws-sidebar').getByText('retry-checks', { exact: true }).click({ button: 'right' }) },
+  'usage': { to: chat('cyc-done'), act: page => page.getByRole('button', { name: /usage/i }).first().click() },
+  'board': { to: chat('cyc-done'), act: page => page.getByRole('button', { name: 'Workspace board' }).first().click() },
+  'jira-board': { to: '/#screen=tasks', mock: mockJira, act: seen('Cache repeated queries') },
+  'stats': { to: settings('stats'), crop: cropDialog },
+  'skills': { to: '/#screen=skills', act: seen('review-go') },
+  'home': { to: chat('cyc-done'), act: page => page.getByRole('button', { name: 'Home', exact: true }).first().click() },
+  'onboarding': { to: '/#/welcome', fresh: true },
+  'settings-providers': { to: settings('agents'), crop: cropDialog },
+  'settings-agent-rules': { to: settings('agents'), crop: cropDialog, act: page => page.locator('#agent-rules').scrollIntoViewIfNeeded() },
+  'settings-orchestration': { to: settings('orchestration'), crop: cropDialog },
+  'settings-team': { to: settings('orchestration'), crop: cropDialog, act: async page => {
+    await page.getByRole('radio', { name: 'Teams', exact: true }).click();
+    await page.getByRole('button', { name: 'Create team' }).first().click();
+    await page.locator('.team-name-field input').first().fill('Development');
+  } },
+  'settings-appearance': { to: settings('appearance'), crop: cropDialog },
+  'settings-shortcuts': { to: settings('shortcuts'), crop: cropDialog },
+  'settings-workspaces': { to: settings('workspace-cleanup'), crop: cropDialog },
+  'settings-integrations': { to: settings('integrations'), crop: cropDialog },
+  'settings-notifications': { to: settings('notifications'), crop: cropDialog },
+};
+
+async function capture(browser, url, name, shot) {
+  const size = shot.focus ? { width: 900, height: 560 } : viewport;
+  const context = await browser.newContext({ viewport: size, deviceScaleFactor: 2, colorScheme: 'light', locale: 'en-US', reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  try {
+    await page.route('**/api/**', async route => {
+      if (/events|stream/.test(route.request().url())) return route.fallback();
+      const response = await route.fetch().catch(() => null);
+      if (!response) return route.abort().catch(() => {});
+      const body = await response.text();
+      await route.fulfill({ response, body: body.replaceAll('Fake Agent Model', 'GPT-5.5').replaceAll('1796385600', String(Math.floor(Date.now() / 1000) + 8100)) }).catch(() => {});
+    }, { times: 1e6 });
+    if (shot.mock) await shot.mock(page);
+    await page.goto(url + shot.to);
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(1800);
+    if (shot.focus) {
+      await page.keyboard.press('Meta+b');
+      if (await page.locator('.right-sidebar').isVisible()) await page.keyboard.press('Meta+Alt+b');
+      await page.waitForTimeout(400);
+    }
+    await shot.act?.(page);
+    await page.waitForTimeout(900);
+    await page.evaluate(() => {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) walker.currentNode.data = walker.currentNode.data.replace(/\/\S*\/soviff-docs-[^/]+\/state\/demo-\d+/g, '~/Library/Application Support/Soviff');
+    });
+    const box = shot.crop && await shot.crop(page).boundingBox();
+    const pad = 26;
+    const x = box && Math.max(0, box.x - pad);
+    const y = box && Math.max(0, box.y - pad);
+    const clip = box ? { x, y, width: Math.min(size.width, box.x + box.width + pad) - x, height: Math.min(size.height, box.y + box.height + pad) - y } : undefined;
+    const image = await page.screenshot({ clip, animations: 'disabled', caret: 'hide' });
+    await sharp(image).png({ palette: true, quality: 92 }).toFile(join(out, `${name}.png`));
+    console.log(`saved ${name}`);
+    return true;
+  } catch (error) {
+    console.error(`failed ${name}: ${error.message.split('\n')[0]}`);
+    if (process.env.SOVIFF_DOCS_DEBUG) await page.screenshot({ path: join(process.env.SOVIFF_DOCS_DEBUG, `${name}.png`) });
+    return false;
+  } finally {
+    await context.close();
+  }
+}
+
+await mkdir(out, { recursive: true });
+const selected = Object.entries(shots).filter(([name]) => !only.size || only.has(name));
+const cleanHome = await mkdtemp(join(tmpdir(), 'soviff-docs-home-'));
+const browser = await chromium.launch();
+let failed = 0;
+try {
+  for (const fresh of [false, true]) {
+    const group = selected.filter(([, shot]) => Boolean(shot.fresh) === fresh);
+    if (!group.length) continue;
+    const env = { ...process.env, HOME: cleanHome, GOPATH: execFileSync('go', ['env', 'GOPATH'], { encoding: 'utf8' }).trim(), GOCACHE: execFileSync('go', ['env', 'GOCACHE'], { encoding: 'utf8' }).trim() };
+    delete env.CODEX_HOME;
+    delete env.CLAUDE_CONFIG_DIR;
+    const preview = await startTempPreview('soviff-docs-', env, fresh ? {} : { fixture: 'agent-cycle' });
+    try {
+      if (fresh) await post(preview.url, 'settings/set', { patch: { uiLanguage: 'en', themeMode: 'light' } });
+      else {
+        await seed(preview.url);
+        await seedStats(preview.state);
+      }
+      await Promise.all(Array.from({ length: 6 }, async () => {
+        for (let next = group.shift(); next; next = group.shift()) if (!await capture(browser, preview.url, ...next)) failed++;
+      }));
+    } finally {
+      await preview.close();
+    }
+  }
+} finally {
+  await browser.close();
+  await rm(cleanHome, { recursive: true, force: true });
+}
+if (failed) process.exitCode = 1;

@@ -1,0 +1,48 @@
+---
+title: "Write a message"
+description: "Mention files, attach anything up to 50 MB, use skills and commands, and dictate."
+---
+
+Type in the field at the bottom of the chat and press `Enter`. `Shift+Enter` adds a line. If you prefer `⌘⏎` to send, turn on **Send with Command or Ctrl + Enter** in **Settings → Chat**.
+
+## Add context
+
+| Type or click | To add |
+| --- | --- |
+| `@` | A file from the project |
+| `/` | A command or a [skill](/docs/guides/skills-and-mcp/) |
+| **+** | A file, up to 50 MB per message |
+| Select text in the chat, then **Add to chat** | A quote from an earlier answer |
+| **+** on a diff line | A [review note](/docs/guides/git-and-review/review-notes/) |
+
+You can also paste a screenshot or drop files on the chat.
+
+## Commands
+
+Type `/` to see what the current agent supports. The most useful ones:
+
+| Command | What it does |
+| --- | --- |
+| `/plan` | Plan first and wait for your approval |
+| `/compact` | Shorten the conversation to free context |
+| `/clear` | Open a new conversation |
+| `/fork` | Continue from the last turn in a separate chat |
+| `/btw` | Ask a side question without disturbing the main chat |
+| `/init` | Create an instructions file for the project |
+| `/handoff` | Continue with another agent |
+
+## Choose a model and effort
+
+The model button next to the send button opens one list for the current agent, with search. The current and default models are marked. Below the list, choose the reasoning effort and, where the model supports it, a faster speed mode.
+
+## Watch the context
+
+The ring next to the model shows how full the context window is. Hover it to see the token count and choose **Compact context** when a long chat gets close to the limit.
+
+## Dictate
+
+Click the microphone and speak. Dictation needs microphone access and a connection, because the system speech service recognizes the text.
+
+## Next message suggestions
+
+After a turn, Codex and Claude Code can suggest your next message in the empty field. Press `Tab` or `→` to accept it. Each suggestion is an extra request to the agent. To turn them off, use **Next message suggestions** in **Settings → Chat**.

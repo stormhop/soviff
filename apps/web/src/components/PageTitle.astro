@@ -1,7 +1,8 @@
 ---
 import DocsHero from './DocsHero.astro';
+import DocsPageActions from './DocsPageActions.astro';
 import { Icon } from '@astrojs/starlight/components';
-import { DOCS_HOME, docsSectionForPath } from '../../docs.sidebar.mjs';
+import { DOCS_HOME, docsParentTopic, docsSectionForPath, isDocumentationPath } from '../../docs.sidebar.mjs';
 
 const route = Astro.locals.starlightRoute;
 const { title, description } = route.entry.data;
@@ -10,6 +11,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const section = docsSectionForPath(path);
 const hub = path === DOCS_HOME;
 const sectionHome = section?.link === path;
+const parent = docsParentTopic(path, section);
 ---
 
 {hub ? (
@@ -23,9 +25,16 @@ const sectionHome = section?.link === path;
         {sectionHome
           ? <span aria-current="page">{section.label}</span>
           : <a href={`${base}${section.link}`}>{section.label}</a>}
+        {parent && <>
+          <Icon name="right-caret" size="0.875rem" />
+          <a href={`${base}${parent.link}`}>{parent.label}</a>
+        </>}
       </nav>
     )}
-    <h1 id="_top">{title}</h1>
+    <div class="docs-page-heading">
+      <h1 id="_top">{title}</h1>
+      {isDocumentationPath(path) && <DocsPageActions />}
+    </div>
     {description && <p class="soviff-page-lead">{description}</p>}
   </>
 )}
@@ -37,7 +46,6 @@ const sectionHome = section?.link === path;
     gap: 0.3rem;
     color: var(--sl-color-gray-3);
     font-size: 0.82rem;
-    margin-bottom: 0.6rem;
   }
   .docs-crumbs a {
     color: var(--sl-color-accent-high);
@@ -45,6 +53,13 @@ const sectionHome = section?.link === path;
   }
   .docs-crumbs a:hover {
     text-decoration: underline;
+  }
+  .docs-page-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
   }
   h1 {
     margin: 0;

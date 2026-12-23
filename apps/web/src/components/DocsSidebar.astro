@@ -30,6 +30,29 @@ const section = docsSectionForPath(`/${id}/`);
   </>
 ) : <Default />}
 
+<script>
+  const sidebar = document.getElementById('starlight__sidebar');
+  const current = sidebar?.querySelector('a[aria-current="page"]');
+  if (sidebar && current) {
+    for (let group = current.closest('details'); group; group = group.parentElement?.closest('details') ?? null) {
+      group.open = true;
+    }
+
+    const reveal = () => {
+      if (!sidebar.clientHeight) return;
+      const bounds = sidebar.getBoundingClientRect();
+      const item = current.getBoundingClientRect();
+      if (item.top < bounds.top) sidebar.scrollTop += item.top - bounds.top;
+      if (item.bottom > bounds.bottom) sidebar.scrollTop += item.bottom - bounds.bottom;
+    };
+
+    reveal();
+    sidebar.addEventListener('toggle', event => {
+      if (event.target === sidebar && sidebar.matches(':popover-open')) reveal();
+    });
+  }
+</script>
+
 <style>
   .docs-sidebar-title {
     margin: 0.1rem 0.6rem 0.55rem;
@@ -49,5 +72,24 @@ const section = docsSectionForPath(`/${id}/`);
     font-weight: 600;
     letter-spacing: 0.07em;
     text-transform: uppercase;
+  }
+  .docs-sidebar-tree :global(summary) {
+    padding: 0.38rem 0.6rem;
+    border-radius: 7px;
+  }
+  .docs-sidebar-tree :global(summary:hover),
+  .docs-sidebar-tree :global(details[open] > summary) {
+    background: var(--soviff-surface);
+  }
+  .docs-sidebar-tree :global(details:has(a[aria-current='page']) > summary .large) {
+    color: var(--sl-color-accent-high);
+  }
+  .docs-sidebar-tree :global(details > ul) {
+    margin: 0.25rem 0 0.45rem 0.95rem;
+    padding-inline-start: 0.4rem;
+    border-inline-start: 1px solid var(--sl-color-hairline);
+  }
+  .docs-sidebar-tree :global(details:has(a[aria-current='page']) > ul) {
+    border-inline-start-color: var(--sl-color-accent);
   }
 </style>

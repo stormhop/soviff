@@ -22,7 +22,8 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     ))}
   </ul>
   <nav class="docs-help-links" aria-label="Quick links">
-    <a href={`${base}/download/`}>Build from source</a>
+    <a href={`${base}/docs/troubleshooting/`}>Troubleshooting</a>
+    <a href={`${base}/docs/faq/`}>FAQ</a>
     <a href={`${base}/changelog/`}>Changelog</a>
     <a href={`${base}/privacy/`}>Privacy & local storage</a>
   </nav>
@@ -38,7 +39,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   }
   .docs-directory-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.75rem;
     margin: 0;
     padding: 0;
@@ -111,6 +112,11 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     color: var(--sl-color-accent-high);
     text-decoration: underline;
     text-underline-offset: 0.2em;
+  }
+  @media (max-width: 58rem) {
+    .docs-directory-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
   @media (max-width: 40rem) {
     .docs-directory-grid {

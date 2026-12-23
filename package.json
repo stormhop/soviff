@@ -20,7 +20,9 @@
     "web:preview": "npm --workspace @soviff/web run preview",
     "web:check": "npm --workspace @soviff/web run check",
     "web:scenes": "node scripts/gen-scenes.mjs",
-    "web:assets": "node scripts/gen-web-assets.mjs"
+    "web:assets": "node scripts/gen-web-assets.mjs",
+    "web:screenshots": "node scripts/gen-docs-screenshots.mjs",
+    "web:check-docs": "node scripts/check-web-docs.mjs"
   },
   "devDependencies": {
     "playwright": "1.64.1"
