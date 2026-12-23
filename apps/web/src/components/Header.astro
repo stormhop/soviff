@@ -311,6 +311,18 @@ const links = [
     :global([data-has-sidebar]) .soviff-header-shell[data-docs] .soviff-header {
       padding-inline-end: calc(var(--sl-nav-pad-x) + var(--sl-menu-button-size) + 0.5rem);
     }
+    :global(html:has(.soviff-header-shell[data-docs]) .sl-menu-button) {
+      top: calc((var(--soviff-header-row-height) - var(--sl-menu-button-size)) / 2);
+      border: 1px solid var(--sl-color-hairline);
+      border-radius: 0.55rem;
+      background: var(--soviff-surface);
+      color: var(--sl-color-white);
+      box-shadow: none;
+    }
+    :global(html:has(.soviff-header-shell[data-docs]) .sl-menu-button:has(~ :popover-open)) {
+      background: var(--sl-color-accent-low);
+      color: var(--sl-color-accent-high);
+    }
     .soviff-header-search,
     .soviff-header-shell[data-docs] .soviff-header-search {
       justify-content: flex-end;

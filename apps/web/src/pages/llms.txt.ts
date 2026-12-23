@@ -1,30 +1,25 @@
 import type { APIRoute } from 'astro';
-import { SITE_NAME, SITE_TAGLINE } from '../../site.constants.mjs';
+import { absolute } from '../../site.config.mjs';
+import { llmsHeader, llmsPages, textResponse } from '../lib/llms';
 
-export const GET: APIRoute = ({ site }) => {
-  const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
-  const root = site ? new URL(base, site).href : base;
-  const lines = [
-    `# ${SITE_NAME}`,
-    '',
-    `> ${SITE_TAGLINE}`,
-    '',
-    '## Key pages',
-    '',
-    `- [Home](${root})`,
-    `- [Build from source](${root}download/)`,
-    `- [Documentation](${root}docs/)`,
-    `- [Agent crews & orchestration](${root}docs/guides/orchestration/)`,
-    `- [Providers, accounts & quotas](${root}docs/guides/providers/)`,
-    `- [Git worktrees & lifecycle](${root}docs/guides/workspaces/)`,
-    `- [Diffs, Git Graph & PR review](${root}docs/guides/git-and-review/)`,
-    `- [soviff.yaml reference](${root}docs/reference/soviff-yaml/)`,
-    `- [Keyboard shortcuts](${root}docs/reference/keyboard-shortcuts/)`,
-    `- [Changelog](${root}changelog/)`,
-    `- [Privacy & local storage](${root}privacy/)`,
-  ];
+const OPTIONAL_GROUPS = new Set(['Help']);
 
-  return new Response(`${lines.join('\n')}\n`, {
-    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-  });
+export const GET: APIRoute = async () => {
+  const pages = await llmsPages();
+  const groups = new Map<string, string[]>();
+  for (const page of pages) {
+    const group = OPTIONAL_GROUPS.has(page.group) ? 'Optional' : page.group;
+    const line = `- [${page.label}](${page.mdUrl})${page.description ? `: ${page.description}` : ''}`;
+    groups.set(group, [...(groups.get(group) ?? []), line]);
+  }
+  const optional = groups.get('Optional') ?? [];
+  groups.delete('Optional');
+  const sections = [...groups.entries(), ...(optional.length ? [['Optional', optional] as const] : [])];
+  const body = [
+    llmsHeader(),
+    `Each page below links to its plain Markdown version (replace a doc URL's trailing slash with \`.md\`). All of the documentation in one file: ${absolute('/llms-full.txt')}`,
+    '',
+    ...sections.flatMap(([group, lines]) => [`## ${group}`, '', ...lines, '']),
+  ].join('\n');
+  return textResponse(body);
 };

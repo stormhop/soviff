@@ -1,6 +1,6 @@
 ---
 title: Build Soviff from source
-description: Prerequisites and build commands for running Soviff on macOS 15+.
+description: Prerequisites and build commands for running Soviff on macOS 15+ and the Windows 11 preview.
 tableOfContents: false
 lastUpdated: false
 head:
@@ -8,7 +8,7 @@ head:
     content: Get Soviff — Build from source on macOS 15+
 ---
 
-Soviff is in active development ahead of its first public release, so there is no prebuilt DMG installer yet. You can run it locally in minutes from source.
+Soviff is in active development ahead of its first public release, so there are no ready-made installers yet. This page covers macOS. For Windows 11, see the [Windows preview](/docs/getting-started/installation/windows/).
 
 ## Requirements
 
@@ -18,6 +18,19 @@ Soviff is in active development ahead of its first public release, so there is n
 - **Xcode Command Line Tools** (`git`, `codesign`)
 - At least one local agent CLI: [Codex](https://github.com/openai/codex), [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or Antigravity (`agy`), or let Soviff install its own managed copy from **Settings → Providers**
 - Optional: `gh`, `glab` for GitHub and GitLab integration, `rg` for fast content search
+
+## Build and launch
+
+Build an ad hoc signed `Soviff.app` bundle and launch it:
+
+```bash
+git clone https://github.com/stormhop/soviff
+cd soviff
+make build
+make run
+```
+
+The built application lives at `apps/desktop/build/bin/Soviff.app`.
 
 ## Development mode
 
@@ -31,17 +44,6 @@ make dev
 ```
 
 Use `PORT=5177 make dev` to pick a different frontend port.
-
-## Production app bundle
-
-Build an ad hoc signed `Soviff.app` bundle and launch it:
-
-```bash
-make build
-make run
-```
-
-The built application lives at `apps/desktop/build/bin/Soviff.app`.
 
 ## Verify your checkout
 
@@ -59,3 +61,8 @@ Run the Soviff API without Wails on `http://127.0.0.1:7421` (with optional demo 
 make preview
 cd apps/desktop && go run ./cmd/preview -fixture demo
 ```
+
+## Next steps
+
+- [Install and sign in to agents](/docs/getting-started/installation/agents/)
+- [Open your first workspace](/docs/getting-started/first-workspace/)

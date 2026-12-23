@@ -41,6 +41,10 @@ jobs:
           SOVIFF_SITE_BASE: ${{ vars.SOVIFF_SITE_BASE }}
         run: npm run web:build
 
+      - name: Check documentation links
+        if: ${{ vars.SOVIFF_SITE_BASE == '' || vars.SOVIFF_SITE_BASE == '/' }}
+        run: npm run web:check-docs
+
       - name: Publish
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}

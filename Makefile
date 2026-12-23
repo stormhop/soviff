@@ -1,5 +1,5 @@
 .PHONY: help dev types frontend package-dev build build-frontend test test-race test-perf run preview clean smoke smoke-vite-dev \
-        install web-install web-dev web-build web-preview web-check web-scenes web-assets web-clean
+        install web-install web-dev web-build web-preview web-check web-scenes web-assets web-screenshots web-check-docs web-clean
 
 DESKTOP_DIR := apps/desktop
 WEB_DIR := apps/web
@@ -27,6 +27,8 @@ help:
 	@printf '  %-24s %s\n' 'make web-check' 'Run astro check on apps/web'
 	@printf '  %-24s %s\n' 'make web-scenes' 'Regenerate painterly hero/CTA WebP scenes'
 	@printf '  %-24s %s\n' 'make web-assets' 'Regenerate favicon, logo and OG image from icon.svg'
+	@printf '  %-24s %s\n' 'make web-screenshots' 'Capture documentation screenshots from the demo'
+	@printf '  %-24s %s\n' 'make web-check-docs' 'Check links and screenshots in the built docs'
 	@printf '  %-24s %s\n' 'make web-clean' 'Remove apps/web/dist and apps/web/.astro'
 	@printf '  %-24s %s\n' 'make install' 'Install dependencies for desktop frontend and apps/web'
 
@@ -112,6 +114,13 @@ web-scenes:
 
 web-assets:
 	npm run web:assets
+
+web-screenshots:
+	cd $(DESKTOP_DIR)/frontend && npm run build
+	npm run web:screenshots
+
+web-check-docs: web-build
+	npm run web:check-docs
 
 web-clean:
 	rm -rf $(WEB_DIR)/dist $(WEB_DIR)/.astro

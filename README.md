@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-1f3a33)](LICENSE)
 [![Status](https://img.shields.io/badge/status-pre--release-ffb400)](CHANGELOG.md)
 
-**[Build from source](#build-from-source)** · [Features](#features) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/stormhop/soviff/discussions)
+**[Build from source](#build-from-source)** · [Features](#features) · [Docs](apps/web/src/content/docs/docs/) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/stormhop/soviff/discussions)
 
 </div>
 
@@ -90,7 +90,7 @@ Shortcuts are shown for macOS. On Windows, use Ctrl instead of ⌘.
 <details>
 <summary><b>Workspaces</b></summary>
 
-- New workspace (⌘N) in Smart, Branch or Name mode, with a base branch, parent, agent and first message.
+- New workspace (⌘N) in Auto, Branch or Name mode, with a base branch, parent, agent and first message.
 - Setup and archive scripts from `soviff.yaml`, `.worktreeinclude` and shared directories.
 - Spaces that split projects into areas such as work and study, each with its own agent, permissions and accounts.
 - Worktrees created outside Soviff can be shown and opened. Any worktree can be hidden without deleting its folder.
@@ -136,9 +136,17 @@ Open **Run statistics** to inspect queue time, concurrency and token counts. The
 Use **Read-only research** to let Codex workers inspect one folder in parallel. Use **Separate worktrees** to edit independent branches in parallel. Review each branch before combining your work.
 
 For a one-off crew, start a regular chat with `/soviff-orchestration`.
-See [Teams and orchestration](apps/web/src/content/docs/docs/guides/orchestration.md) for setup and recovery.
+See [Teams and orchestration](apps/web/src/content/docs/docs/guides/orchestration.mdx) for setup and recovery.
 
 </details>
+
+## Documentation
+
+- [Installation](apps/web/src/content/docs/docs/getting-started/installation/macos.md) and [your first workspace](apps/web/src/content/docs/docs/getting-started/first-workspace.md)
+- [Tutorials](apps/web/src/content/docs/docs/getting-started/tutorials/): from a task to a commit, parallel agents, Jira to review, a team with a reviewer
+- [Approvals](apps/web/src/content/docs/docs/guides/chat/approvals.md) and [agent rules](apps/web/src/content/docs/docs/guides/chat/agent-rules.md)
+- [`soviff.yaml`](apps/web/src/content/docs/docs/reference/soviff-yaml.md), [shortcuts](apps/web/src/content/docs/docs/reference/keyboard-shortcuts.md) and [settings](apps/web/src/content/docs/docs/reference/settings/)
+- [Troubleshooting](apps/web/src/content/docs/docs/troubleshooting/) and [FAQ](apps/web/src/content/docs/docs/faq.md)
 
 ## Contributing
 

@@ -76,7 +76,7 @@ function rehypeBasePaths() {
 function rehypeShortcutKeys() {
   return () => (tree, file) => {
     const path = String(file?.path ?? file?.history?.[0] ?? '').replaceAll('\\', '/');
-    if (!path.includes('/keyboard-shortcuts/')) return tree;
+    if (!/\/keyboard-shortcuts[/.]/.test(path)) return tree;
     const text = node => (node.children ?? []).map(child => (child.type === 'text' ? child.value : text(child))).join('');
     const walk = (node, inCell) => {
       if (node.type !== 'element' && node.type !== 'root') return;
@@ -114,6 +114,7 @@ export default defineConfig({
         'astro:config:setup': ({ addWatchFile }) => {
           addWatchFile(new URL('./site.astro.mjs', import.meta.url));
           addWatchFile(new URL('./docs.sidebar.mjs', import.meta.url));
+          addWatchFile(new URL('./docs.topics.mjs', import.meta.url));
         },
       },
     },

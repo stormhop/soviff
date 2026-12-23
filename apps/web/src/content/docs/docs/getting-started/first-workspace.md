@@ -1,24 +1,51 @@
 ---
-title: First workspace
-description: Open a repository, spin up a Git worktree and start your first agent turn.
+title: "Your first workspace"
+description: "Add a project, give an agent a task in its own Git worktree and review the result."
 ---
 
-On first launch, Soviff walks through a five-step setup wizard covering theme and language, default coding agent and permission mode, notifications, GitHub/GitLab/Jira integrations and your first project.
+In ten minutes you will add a repository, create a separate worktree for a task and watch an agent work in it. Your main checkout stays untouched.
 
-## Opening a project
+You need [Soviff](/docs/getting-started/installation/macos/) and [one agent you are signed in to](/docs/getting-started/installation/agents/).
 
-Click **+** next to **Projects** in the left sidebar to open an existing folder, clone a repository or discover local Git repositories on disk. Ordinary non-Git folders stay plain folders without initializing Git.
+## 1. Add a project
 
-## Creating a worktree (`⌘N`)
+Click **+** next to **Projects** and choose one of these:
 
-Press `⌘N` to create an isolated Git worktree:
+- **Browse folder…** opens a folder. If you pick a subfolder of a repository, Soviff opens the repository root.
+- **Clone from URL…** clones a repository and opens it.
+- **Create new project…** makes a new folder, with Git if you want it.
 
-1. Pick **Smart**, **Branch** or **Name** mode.
-2. Choose the base branch and optional parent workspace.
-3. Select the agent provider and type your opening prompt.
+A folder without Git works too, but it has no worktrees, diffs or commits. Soviff does not create a repository in it without asking.
 
-Soviff previews the exact branch name (`soviff/<slug>-<id>`) and checkout folder before creation, then runs any trusted `soviff.yaml` setup scripts automatically.
+## 2. Create a workspace
 
-## Starting a chat
+Press `⌘N`. A workspace here is a [Git worktree](https://git-scm.com/docs/git-worktree): a second folder of the same repository, on its own branch.
 
-Type your task in the composer, reference files with `@`, attach files up to 50 MB or start with `/soviff-orchestration` to let a coordinator split the work across multiple worker chats.
+![New workspace dialog with a name, base branch, agent and setup commands](../../../../assets/screenshots/new-workspace.png)
+
+1. Type a name, such as `search-paging`. The line under the field shows the branch and the folder you will get.
+2. Check **Start from**. This is the branch the new one grows from.
+3. Pick an **Agent** and write the task in the message field. Leave **No agent** if you want an empty workspace.
+4. Click **Create** or press `⌘⏎`.
+
+If the project has a [`soviff.yaml`](/docs/reference/soviff-yaml/), the dialog lists its setup commands. Read them before you run them.
+
+## 3. Follow the agent
+
+The chat opens in the new workspace. You see each step the agent takes, and any question or approval appears above the message field.
+
+![A finished chat with a changed files card next to the project files and Git changes](../../../../assets/screenshots/chat.png)
+
+:::note
+New chats start in **Full access**: the agent edits files and runs commands without asking. To be asked first, click the shield in the message field and choose **Ask for approval**. See [Approvals and permissions](/docs/guides/chat/approvals/).
+:::
+
+## 4. Review and commit
+
+Changed files are listed under **Git** on the right. Click a file to see its diff, [edit it in place](/docs/guides/git-and-review/diffs/) if you want, then stage the files, write a message and press `⌘⏎`.
+
+## Next steps
+
+- [Get to know the window](/docs/getting-started/window/)
+- [Run two agents in parallel](/docs/getting-started/tutorials/parallel-agents/)
+- [Prepare every new worktree with a setup script](/docs/guides/workspaces/setup/)
