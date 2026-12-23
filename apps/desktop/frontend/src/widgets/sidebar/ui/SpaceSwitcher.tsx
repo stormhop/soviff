@@ -1,4 +1,4 @@
-import { ChevronsUpDown, Layers, Plus, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, Layers, Plus, SlidersHorizontal } from "lucide-react";
 import { selectSpace, useActiveSpace, useSpaces } from "../../../entities/space/model/spaces";
 import { SpaceIcon } from "../../../entities/space/ui/SpaceIcon";
 import { openSpacesDialog } from "../../../features/spaces/spaces-dialog";
@@ -40,7 +40,7 @@ export function SpaceSwitcher({ waiting }: { waiting: ReadonlyMap<string, number
             {active ? <SpaceIcon space={active} /> : <Layers className="size-3.5 shrink-0" />}
             <span className="truncate">{name}</span>
             {attention && <span className="ws-space-dot" />}
-            <ChevronsUpDown className="ws-space-chevron" size={13} />
+            <ChevronDown className="ws-space-chevron" size={13} />
           </button>
         </DropdownMenuTrigger>
       </Hint>

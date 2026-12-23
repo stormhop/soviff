@@ -79,7 +79,8 @@ export function SidebarViewport({
       const row = rows[i];
       const toggle = row.type === "project-agents" && row.threads.length > 1 ? 28 : 0;
       const bottom = isWorkspaceEnd(rows, i) ? 10 : 0;
-      return rowHeight[row.type] + toggle + bottom;
+      const height = row.type === "section-header" && row.group ? rowHeight.project : rowHeight[row.type];
+      return height + toggle + bottom;
     },
     measureElement: (el, entry, instance) => {
       const height = entry?.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height;
@@ -262,6 +263,7 @@ export function SidebarViewport({
                   ref={virtual.measureElement}
                   data-index={item.index}
                   data-row={row.key}
+                  data-grouped={row.grouped || undefined}
                   data-project-drag-source={dragSourceKeys?.has(row.key) || undefined}
                   data-workspace-part={cardPart(item.index)}
                   data-workspace-end={isWorkspaceEnd(rows, item.index) || undefined}
@@ -287,6 +289,7 @@ export function SidebarViewport({
               return (
                 <div
                   data-row={row.key}
+                  data-grouped={row.grouped || undefined}
                   data-project-drag-source={dragSourceKeys?.has(row.key) || undefined}
                   data-workspace-part={cardPart(index)}
                   data-workspace-end={isWorkspaceEnd(rows, index) || undefined}

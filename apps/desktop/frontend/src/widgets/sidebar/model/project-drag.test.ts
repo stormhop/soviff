@@ -4,6 +4,9 @@ import type { Row } from "./sidebar-rows";
 import {
   collectProjectBlocks,
   computeProjectDragPreview,
+  gatherGroups,
+  groupHeaderDrop,
+  projectGroupDrop,
   projectDropBoundary,
   reorderProjectIds,
 } from "./project-drag";
@@ -112,5 +115,59 @@ describe("project-drag", () => {
     expect(reorderProjectIds(ids, "p1", "p2", "after", pinned)).toEqual(["p2", "p3", "p1", "p4"]);
     expect(reorderProjectIds(ids, "p4", "p3", "before", pinned)).toEqual(["p1", "p4", "p2", "p3"]);
     expect(reorderProjectIds(ids, "p1", "p4", "after", pinned)).toEqual(ids);
+  });
+});
+
+describe("project groups", () => {
+  const member = (id: string, group = "") => ({ ...makeProject(id), projectGroupId: group, projectGroupName: group });
+  const none = { id: "", name: "" };
+  const pinned = new Set<string>();
+
+  it("joins the group of a neighbour and leaves it next to an ungrouped project", () => {
+    const drop = { activeId: "a", placement: "before" as const, below: false, lastInGroup: false, pinned };
+    expect(projectGroupDrop({ ...drop, target: member("b", "g") })?.group).toEqual({ id: "g", name: "g" });
+    expect(projectGroupDrop({ ...drop, target: member("b") })?.group).toEqual(none);
+  });
+
+  it("leaves a group at the end of the list by dropping below its last project", () => {
+    const drop = { placement: "after" as const, below: true, lastInGroup: true, pinned };
+    expect(projectGroupDrop({ ...drop, activeId: "a", target: member("b", "g") })?.group).toEqual(none);
+    expect(projectGroupDrop({ ...drop, activeId: "b", target: member("b", "g") })?.group).toEqual(none);
+    expect(projectGroupDrop({ ...drop, activeId: "b", target: member("b", "g"), below: false })).toBeNull();
+  });
+
+  it("keeps the group of a pinned project", () => {
+    const drop = { activeId: "a", placement: "after" as const, below: false, lastInGroup: true, pinned: new Set(["a"]) };
+    expect(projectGroupDrop({ ...drop, target: member("b") })).toEqual({ targetProjectId: "b", placement: "after" });
+  });
+
+  it("drops on a group header into its end or above it", () => {
+    const drop = { headerKey: "group:g", members: [member("b", "g"), member("c", "g")], pinned };
+    expect(groupHeaderDrop({ ...drop, activeId: "a", above: false })).toEqual({
+      targetProjectId: "c", placement: "after", group: { id: "g", name: "g" }, headerKey: "group:g",
+    });
+    expect(groupHeaderDrop({ ...drop, activeId: "b", above: false })).toBeNull();
+    expect(groupHeaderDrop({ ...drop, activeId: "b", above: true })).toEqual({
+      targetProjectId: "c", placement: "before", group: none, headerKey: "group:g",
+    });
+  });
+
+  it("gathers scattered members so that a group keeps its place", () => {
+    const groups: Record<string, string> = { a: "g", c: "g" };
+    expect(gatherGroups(["a", "b", "c"], (id) => groups[id] ?? "")).toEqual(["a", "c", "b"]);
+  });
+
+  it("marks the group that takes the project", () => {
+    const rows: Row[] = [
+      { type: "section-header", key: "group:g", name: "g", count: 1, group: { id: "g", spaceId: "" } },
+      { type: "project", key: "b", project: member("b", "g"), count: 0 },
+      { type: "project", key: "a", project: member("a"), count: 0 },
+    ];
+    const preview = (args: object) => computeProjectDragPreview({
+      rows, activeProjectId: "a", targetProjectId: "b", placement: "after", ...args,
+    });
+    expect(preview({ headerKey: "group:g", group: { id: "g", name: "g" } }).intoGroup).toBe("group:g");
+    expect(preview({ group: { id: "g", name: "g" } }).indicator).toEqual({ rowKey: "b", edge: "bottom" });
+    expect(preview({ group: none }).indicator).toBeNull();
   });
 });

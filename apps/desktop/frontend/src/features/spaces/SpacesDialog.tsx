@@ -108,7 +108,7 @@ function SpacesForm({ request }: { request: SpacesDialogRequest }) {
     const saved = useSettingsStore.getState().settings.spaces;
     const added = request.create || !saved.length ? newSpace(saved.length) : undefined;
     const assigned: Record<string, string> = {};
-    if (added && request.projectId) assigned[request.projectId] = added.id;
+    if (added) for (const id of request.projectIds ?? []) assigned[id] = added.id;
     return { spaces: added ? [...saved, added] : saved, assigned, focus: added?.id };
   });
   const [expanded, setExpanded] = useState("");

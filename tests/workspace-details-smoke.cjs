@@ -123,8 +123,8 @@ async function smoke() {
     await page.route("**/api/system/open-in", route =>
       route.fulfill({ status: 400, json: { error: "exit status 1" } }));
     await contextMenu();
-    assert.deepEqual(await page.locator(".ws-context-menu [data-slot=context-menu-label]").allTextContents(),
-      ["Чат", "Рабочее пространство", "Проект"]);
+    assert.deepEqual(await page.locator("[data-slot=context-menu-content] [data-slot=context-menu-label]").allTextContents(),
+      ["Чат", "Рабочее пространство"]);
     await menuItem("Открепить все чаты пространства").waitFor();
     await menuItem("Копировать").hover();
     await menuItem("Путь к папке").waitFor();

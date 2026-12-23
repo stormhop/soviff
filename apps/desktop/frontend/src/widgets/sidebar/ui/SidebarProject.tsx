@@ -5,22 +5,15 @@ import {
   CircleHelp,
   Eye,
   EyeOff,
-  FolderTree,
-  GitBranch,
   MoreHorizontal,
-  Workflow,
   Plus,
-  Shapes,
   SlidersHorizontal,
   Trash2,
   Pin,
   PinOff,
   FolderOpen,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  FolderInput,
+  Folders,
   FolderSearch,
-  Layers,
 } from "lucide-react";
 import type { Provider } from "../../../entities/provider/model/types";
 import { ProjectCreateMenu, projectWorkspaces, recentWorkspace, WorkspaceChoices } from "./WorkspaceChoices";
@@ -39,14 +32,15 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
 } from "../../../shared/ui/dropdown-menu";
+import { rowMenu } from "./row-menu";
 import { reportError } from "./WorkspaceMenu";
 import { Hint } from "../../../shared/ui/Hint";
 import { SidebarStatus } from "./SidebarStatus";
 import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import { projectSpaceId, useSpaces } from "../../../entities/space/model/spaces";
-import { SpaceIcon } from "../../../entities/space/ui/SpaceIcon";
-import { openSpacesDialog } from "../../../features/spaces/spaces-dialog";
-import { confirmProjectRemoval, ProjectGroupDialog, projectGroups } from "./ProjectGroupDialog";
+import { projectGroups } from "../model/project-groups";
+import { SpaceSubmenu } from "./SpaceSubmenu";
+import { confirmProjectRemoval, ProjectGroupDialog } from "./ProjectGroupDialog";
 
 export function SidebarProject({
   project,
@@ -111,12 +105,14 @@ export function SidebarProject({
     expand(workspace.id);
     onEmpty(workspace);
   };
-  const settings = (target?: string) =>
-    useRouterStore.getState().navigate({ screen: "settings", settingsSection: `repo-${project.id}`, target });
+  const settings = () =>
+    useRouterStore.getState().navigate({ screen: "settings", settingsSection: `repo-${project.id}` });
   const group = (id: string, name: string) =>
     updateProject(project.id, { projectGroupId: id, projectGroupName: name });
+  const props = rowMenu(".ws-project", project.id, menu);
   return (
     <div
+      {...props.row}
       className="ws-project"
       data-current={current || undefined}
       data-actions-visible={hovered || menu || undefined}
@@ -159,7 +155,7 @@ export function SidebarProject({
       </button>
       {!needsYou && (collapsed || empty || !compact) && status && status !== "idle" && <SidebarStatus state={status} />}
       {!compact && collapsed && count > 0 && <span className="ws-project-count">{count}</span>}
-      <DropdownMenu open={menu} onOpenChange={setMenu}>
+      <DropdownMenu modal={false} open={menu} onOpenChange={setMenu}>
         <DropdownMenuTrigger asChild>
           <button
             className="ws-project-more"
@@ -169,7 +165,7 @@ export function SidebarProject({
             <MoreHorizontal size={14} />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" side="right" onCloseAutoFocus={closeMenu}>
+        <DropdownMenuContent {...props.content} align="start" side="right" className="[--menu-list-height:100dvh]" onCloseAutoFocus={closeMenu}>
           {project.pathUnavailable && (
             <DropdownMenuItem onSelect={() => requestProjectLocate(project.id)}>
               <FolderSearch />
@@ -196,13 +192,9 @@ export function SidebarProject({
               {pinned ? msg("Unpin project") : msg("Pin project")}
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onSelect={() => settings()}>
+          <DropdownMenuItem onSelect={settings}>
             <SlidersHorizontal />
             {msg("Project settings")}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => settings("worktrees")}>
-            <GitBranch />
-            {msg("Worktrees")}
           </DropdownMenuItem>
           {hiddenWorktrees > 0 && (
             <DropdownMenuItem onSelect={reviewWorktrees}>
@@ -210,68 +202,34 @@ export function SidebarProject({
               {msg("Hidden worktrees ({{count}})", { count: hiddenWorktrees })}
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem onSelect={() => settings("scripts")}>
-            <Workflow />
-            {msg("Setup and archive")}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => settings("project-icon")}>
-            <Shapes />
-            {msg("Change project icon")}
-          </DropdownMenuItem>
-          {!empty && (
-            <DropdownMenuItem onSelect={toggle}>
-              {collapsed ? <ChevronsUpDown /> : <ChevronsDownUp />}
-              {collapsed ? msg("Expand project") : msg("Collapse project")}
-            </DropdownMenuItem>
-          )}
+          <SpaceSubmenu current={spaceId} move={moveToSpace} projectIds={[project.id]} />
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
-              <Layers />
-              {msg("Move to space")}
+              <Folders />
+              {msg("Project Group")}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent className="max-w-72">
-              {spaces.map((space) => (
-                <DropdownMenuItem key={space.id} disabled={spaceId === space.id} onSelect={() => moveToSpace(space.id)}>
-                  <SpaceIcon space={space} />
-                  <span className="truncate">{space.name}</span>
+              {[...groups].map(([id, name]) => (
+                <DropdownMenuItem
+                  key={id}
+                  disabled={project.projectGroupId === id}
+                  onSelect={() => void group(id, name).catch(reportError)}
+                >
+                  <span className="truncate">{name}</span>
                 </DropdownMenuItem>
               ))}
-              {spaceId && <DropdownMenuItem onSelect={() => moveToSpace("")}>{msg("Remove from space")}</DropdownMenuItem>}
-              {spaces.length > 0 && <DropdownMenuSeparator />}
-              <DropdownMenuItem onSelect={() => openSpacesDialog({ create: true, projectId: project.id })}>
+              {project.projectGroupId && (
+                <DropdownMenuItem onSelect={() => void group("", "").catch(reportError)}>
+                  {msg("Remove from group")}
+                </DropdownMenuItem>
+              )}
+              {groups.size > 0 && <DropdownMenuSeparator />}
+              <DropdownMenuItem onSelect={() => setGroupForm(true)}>
                 <Plus />
-                {msg("New space…")}
+                {msg("New group from project…")}
               </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
-          <DropdownMenuItem onSelect={() => setGroupForm(true)}>
-            <FolderTree />
-            {msg("New group from project…")}
-          </DropdownMenuItem>
-          {groups.size > 0 && (
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <FolderInput />
-                {msg("Move to group")}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                {[...groups].map(([id, name]) => (
-                  <DropdownMenuItem
-                    key={id}
-                    disabled={project.projectGroupId === id}
-                    onSelect={() => void group(id, name).catch(reportError)}
-                  >
-                    {name}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          )}
-          {project.projectGroupId && (
-            <DropdownMenuItem onSelect={() => void group("", "").catch(reportError)}>
-              {msg("Remove from group")}
-            </DropdownMenuItem>
-          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={hide}>
             <EyeOff />
@@ -301,7 +259,7 @@ export function SidebarProject({
       ) : compact && !project.pathUnavailable && (
         <ProjectCreateMenu project={project} current={current} agents={agents} expand={expand} onCloseAutoFocus={closeMenu} />
       )}
-      {groupForm && <ProjectGroupDialog project={project} close={() => setGroupForm(false)} />}
+      {groupForm && <ProjectGroupDialog project={project} spaceId={spaceId} close={() => setGroupForm(false)} />}
     </div>
   );
 }
