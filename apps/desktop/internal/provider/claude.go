@@ -145,6 +145,7 @@ func claudeFastModeArgs(args []string, cwd string, fast bool) ([]string, error) 
 }
 
 var claudePromptSuggestionsSupport sync.Map
+var claudeHelpTimeout = 2 * time.Second
 
 func claudeSupportsPromptSuggestions(bin string) bool {
 	if bin == "" {
@@ -153,11 +154,13 @@ func claudeSupportsPromptSuggestions(bin string) bool {
 	if cached, ok := claudePromptSuggestionsSupport.Load(bin); ok {
 		return cached.(bool)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), claudeHelpTimeout)
 	defer cancel()
 	out, _ := CommandContext(ctx, bin, "--help").CombinedOutput()
 	supported := strings.Contains(string(out), "--prompt-suggestions")
-	claudePromptSuggestionsSupport.Store(bin, supported)
+	if supported || ctx.Err() == nil {
+		claudePromptSuggestionsSupport.Store(bin, supported)
+	}
 	return supported
 }
 
