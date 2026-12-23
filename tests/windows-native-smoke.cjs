@@ -32,7 +32,7 @@ async function smoke() {
     await new Promise((resolve) => server.close(resolve));
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => /^(path|pathext|systemroot|windir|comspec|programfiles.*|temp|tmp|systemdrive|username|userdomain)$/i.test(k)));
     Object.assign(env, { USERPROFILE: dir, HOME: dir, APPDATA: dir, LOCALAPPDATA: dir, GIT_CONFIG_GLOBAL: "NUL",
-      WEBVIEW2_USER_DATA_FOLDER: path.join(dir, "profile"), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port });
+      SOVIFF_WEBVIEW_DEBUG_PORT: String(port) });
     app = spawn(binary, [], { env, stdio: "inherit" });
     for (let i=0; i<100 && !browser; i++) {
       if (app.exitCode !== null) throw new Error("Desktop exited before WebView2 started");
