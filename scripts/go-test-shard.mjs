@@ -8,7 +8,7 @@ if (!target || !Number.isInteger(shard) || !Number.isInteger(total) || shard < 1
   process.exit(2);
 }
 
-const listed = spawnSync("go", ["test", "-list", ".", target], { encoding: "utf8", maxBuffer: 16 << 20 });
+const listed = spawnSync("go", ["test", ...flags, "-list", ".", target], { encoding: "utf8", maxBuffer: 16 << 20 });
 if (listed.status !== 0) {
   process.stderr.write(listed.stdout + listed.stderr);
   process.exit(1);

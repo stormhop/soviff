@@ -30,6 +30,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: desktop-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.ref_type != 'tag' }}
+
 jobs:
   desktop:
     if: ${{ inputs.os || github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
@@ -44,7 +48,10 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: apps/desktop/go.mod
-          cache-dependency-path: apps/desktop/go.sum
+          cache-dependency-path: |
+            apps/desktop/go.sum
+            Makefile
+            scripts/windows.ps1
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -55,12 +62,12 @@ jobs:
       - run: npm ci --workspaces=false --no-audit --no-fund
       - run: npm ci --prefix apps/desktop/frontend --no-audit --no-fund
       - run: npx playwright install chromium
-      - name: macOS tests and packaged build
+      - name: Build macOS app and test frontend
         if: runner.os == 'macOS'
         run: |
           npx playwright install webkit
-          make test
-          (cd apps/desktop && go vet ./...)
+          npm --prefix apps/desktop/frontend run check:styles
+          npm --prefix apps/desktop/frontend run test
           make build
           codesign --verify --deep --strict apps/desktop/build/bin/Soviff.app
           REVIEW_BROWSER=webkit node tests/sse-transport-smoke.cjs
@@ -83,31 +90,35 @@ jobs:
         run: |
           node tests/sse-transport-smoke.cjs
           node tests/windows-platform-smoke.cjs
-      - name: Windows package tests
-        if: (success() || failure()) && runner.os == 'Windows'
-        working-directory: apps/desktop
-        shell: bash
-        env:
-          CGO_ENABLED: '0'
-        run: |
-          go vet ./...
-          go test -timeout 12m $(go list ./... | grep -v '/internal/api$')
       - name: Update manifest tests
         run: python -B scripts/test_make_latest_json.py
       - name: macOS signing tests
         if: runner.os == 'macOS'
         run: python3 -B scripts/test_macos_signing.py
 
-  windows-api:
-    name: API tests (${{ matrix.os }}, ${{ matrix.part }} of 4)
-    if: ${{ (inputs.os && contains(inputs.os, 'windows')) || (!inputs.os && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)) }}
+  go-tests:
+    name: Go tests (${{ matrix.os == 'macos-latest' && 'macos-26-intel' || matrix.os }}, ${{ matrix.part }})
+    if: ${{ inputs.os || github.event_name == 'workflow_dispatch' || !github.event.repository.private }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, windows-11-arm]
-        part: [1, 2, 3, 4]
-    runs-on: ${{ matrix.os }}
+        os: ${{ fromJSON(inputs.os || '["macos-latest","windows-latest","windows-11-arm"]') }}
+        part: [packages, api 1, api 2, api 3, api 4]
+        exclude:
+          - os: macos-latest
+            part: api 3
+          - os: macos-latest
+            part: api 4
+    runs-on: ${{ matrix.os == 'macos-latest' && 'macos-26-intel' || matrix.os }}
     timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/desktop
+    env:
+      CGO_ENABLED: ${{ startsWith(matrix.os, 'macos') && '1' || '0' }}
+      TEST_FLAGS: ${{ startsWith(matrix.os, 'macos') && '-race -count=1 -timeout 12m' || '-count=1 -timeout 12m' }}
+      API_PARTS: ${{ startsWith(matrix.os, 'macos') && '2' || '4' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -117,8 +128,16 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Windows API tests
-        working-directory: apps/desktop
+          package-manager-cache: false
+      - name: Vet and test packages
+        if: matrix.part == 'packages'
+        run: |
+          mkdir -p frontend/dist
+          echo '<!doctype html><title>Soviff</title>' > frontend/dist/index.html
+          go vet ./...
+          go test $TEST_FLAGS $(go list ./... | grep -v '/internal/api$')
+      - name: Test API
+        if: matrix.part != 'packages'
         env:
-          CGO_ENABLED: '0'
-        run: node ../../scripts/go-test-shard.mjs ./internal/api ${{ matrix.part }} 4 -timeout 12m
+          PART: ${{ matrix.part }}
+        run: node ../../scripts/go-test-shard.mjs ./internal/api "${PART#api }" "$API_PARTS" $TEST_FLAGS
