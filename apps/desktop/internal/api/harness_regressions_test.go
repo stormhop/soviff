@@ -13,6 +13,7 @@ import (
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func queuedPrompts(t *testing.T, h *Harness, id string) string {
@@ -36,7 +37,7 @@ n=0
 while IFS= read -r frame; do
   ` + claudeUUIDShell + `
   n=$((n+1))
-  echo "$frame" >> "` + log + `"
+  echo "$frame" >> "` + filepath.ToSlash(log) + `"
   if [ "$n" = 1 ]; then
     printf '%s\n' '{"type":"system","subtype":"init","session_id":"r"}'
     printf '%s\n' '{"type":"system","subtype":"task_started","task_id":"task-1","tool_use_id":"bash-1","task_type":"local_bash","is_backgrounded":true,"session_id":"r"}'
@@ -76,7 +77,7 @@ func TestFileRulesAskWhenChangedFilesAreUnknown(t *testing.T) {
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
 	h.adapters["fake"] = &rulesAdapter{decisions: map[string]string{}}
-	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"}}}); err != nil {
+	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: testcli.Placeholder()}}}); err != nil {
 		t.Fatal(err)
 	}
 	rules := []model.PermissionRule{{Tool: "Write", Pattern: ".env", Action: "deny", Scope: "all", Source: model.UserRule}}

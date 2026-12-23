@@ -10,11 +10,12 @@ import (
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestSessionLibraryPagingAndTrashGuards(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testcli.SetHome(t, home)
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	defer h.Close()
 	a := &API{Harness: h, Store: h.store}

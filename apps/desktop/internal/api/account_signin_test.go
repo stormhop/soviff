@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestSignInReadsOnlyCompleteProviderLinks(t *testing.T) {
@@ -40,15 +41,13 @@ func TestSignInReadsOnlyCompleteProviderLinks(t *testing.T) {
 func TestAccountSignInCanBeCancelledWithoutChangingSelection(t *testing.T) {
 	dir := t.TempDir()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testcli.SetHome(t, home)
 	t.Setenv("GEMINI_HOME", filepath.Join(home, ".gemini"))
 	t.Setenv("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "true")
 	binary := filepath.Join(dir, "agy")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\n"+
+	binary = testcli.Script(t, binary, "#!/bin/sh\n"+
 		"echo 'https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&state=unit-test'\n"+
-		"read -r answer\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
+		"read -r answer\n")
 	config := fmt.Sprintf(`[{"id":"antigravity","name":"Antigravity","kind":"acp","binary":%q,"args":["acp"]}]`, binary)
 	if err := os.WriteFile(filepath.Join(dir, "agent-providers.json"), []byte(config), 0600); err != nil {
 		t.Fatal(err)
@@ -133,7 +132,7 @@ func checkAntigravityReauthentication(t *testing.T, previous, refreshed []byte, 
 	t.Helper()
 	dir := t.TempDir()
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testcli.SetHome(t, home)
 	t.Setenv("GEMINI_HOME", filepath.Join(home, ".gemini"))
 	t.Setenv("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "true")
 	tokenLiteral := strings.ReplaceAll(string(refreshed), "'", "'\\''")
@@ -143,9 +142,7 @@ func checkAntigravityReauthentication(t *testing.T, previous, refreshed []byte, 
 		"read -r answer\n" +
 		"mkdir -p \"$GEMINI_HOME/antigravity-cli\"\n" +
 		"printf '%s' '" + tokenLiteral + "' > \"$GEMINI_HOME/antigravity-cli/antigravity-oauth-token\"\n"
-	if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
+	binary = testcli.Script(t, binary, script)
 	config := fmt.Sprintf(`[{"id":"antigravity","name":"Antigravity","kind":"acp","binary":%q,"args":["acp"]}]`, binary)
 	if err := os.WriteFile(filepath.Join(dir, "agent-providers.json"), []byte(config), 0600); err != nil {
 		t.Fatal(err)

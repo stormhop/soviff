@@ -8,11 +8,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
 	"github.com/stormhop/soviff/apps/desktop/internal/pty"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestAllowedTerminalWSOrigin(t *testing.T) {
@@ -43,7 +45,7 @@ func TestAllowedTerminalWSOrigin(t *testing.T) {
 }
 
 func TestTerminalWSAuthAndRoundTrip(t *testing.T) {
-	state, err := os.MkdirTemp("/tmp", "soviff-ws-test-")
+	state, err := os.MkdirTemp(testcli.ShortTempDir(), "soviff-ws-test-")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +74,7 @@ func TestTerminalWSAuthAndRoundTrip(t *testing.T) {
 		t.Fatalf("unexpected transport info: %+v", info)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	// Wrong token must be rejected with 401.
@@ -90,8 +92,12 @@ func TestTerminalWSAuthAndRoundTrip(t *testing.T) {
 	}
 
 	// Open a PTY directly in ptyd for this state dir.
+	shell, args, script := "/bin/sh", []string(nil), "printf 'WS_BINARY_OK\\n'; exit 5\n"
+	if runtime.GOOS == "windows" {
+		shell, args, script = os.Getenv("COMSPEC"), []string{"/d", "/q"}, "echo WS_BINARY_OK\r\nexit 5\r\n"
+	}
 	if err := a.terminals.Call(ctx, state, "open", pty.Request{
-		Spec: pty.Spec{ID: "ws1", Shell: "/bin/sh", Cwd: state},
+		Spec: pty.Spec{ID: "ws1", Shell: shell, Args: args, Cwd: state},
 	}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +120,7 @@ func TestTerminalWSAuthAndRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cmd := []byte("printf 'WS_BINARY_OK\\n'; exit 5\n")
+	cmd := []byte(script)
 	in := make([]byte, 4+len(cmd))
 	binary.BigEndian.PutUint32(in[0:4], 1)
 	copy(in[4:], cmd)

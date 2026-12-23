@@ -3,6 +3,7 @@ package api
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,14 @@ func awaitSetup(t *testing.T, h *Harness, id, state string) model.Workspace {
 	t.Fatal("Timed out waiting for " + state)
 	return model.Workspace{}
 }
+
+var terminalControl = regexp.MustCompile(`\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-?]*[ -/]*[@-~]`)
+
+func readSetupLog(path string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	return terminalControl.ReplaceAll(data, nil), err
+}
+
 func TestWorkspaceSetupTrustAndRetry(t *testing.T) {
 	h, p := stageFourFixture(t)
 	write(t, p.Path, "soviff.yaml", "scripts: {setup: 'echo one; exit 1'}\n")
@@ -74,7 +83,7 @@ func TestWorkspaceSetupTrustAndRetry(t *testing.T) {
 	if !strings.Contains(w.SetupError, "exit status 1") {
 		t.Fatal(w.SetupError)
 	}
-	b, err := os.ReadFile(w.SetupLog)
+	b, err := readSetupLog(w.SetupLog)
 	if err != nil || strings.TrimSpace(string(b)) != "two" {
 		t.Fatal(string(b), err)
 	}
@@ -237,7 +246,7 @@ func TestWorkspaceUsesConfigurationFromEachCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 	awaitSetup(t, h, w.ID, "ready")
-	b, err := os.ReadFile(w.SetupLog)
+	b, err := readSetupLog(w.SetupLog)
 	if err != nil || strings.TrimSpace(string(b)) != "feature" {
 		t.Fatal(string(b), err)
 	}

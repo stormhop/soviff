@@ -2,9 +2,12 @@ package api
 
 import (
 	"context"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestSubmoduleChangesAndEditor(t *testing.T) {
@@ -15,7 +18,7 @@ func TestSubmoduleChangesAndEditor(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws := workspaces[0]
-	const path = "deps/lib:core"
+	path := testcli.PortableName("deps/lib:core")
 	run(t, p.Path, "-c", "protocol.file.allow=always", "submodule", "add", repo(t), path)
 	run(t, p.Path, "commit", "-m", "Add library")
 	nested := filepath.Join(p.Path, path)
@@ -38,7 +41,7 @@ func TestSubmoduleChangesAndEditor(t *testing.T) {
 	if err != nil || len(changes) != 1 || changes[0].Scope != "diff:unstaged" {
 		t.Fatal(changes, err)
 	}
-	const prefix = "diff:submodule:deps%2Flib%3Acore:"
+	prefix := "diff:submodule:" + url.QueryEscape(path) + ":"
 	scope := prefix + changes[0].Scope
 	snapshot := read(scope, path+"/hello.go")
 	if snapshot["modified"].Content != "edited library\n" || snapshot["modified"].Mtime == "" || snapshot["original"].Content == snapshot["modified"].Content {

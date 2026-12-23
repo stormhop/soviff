@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestProjectSettingsValidation(t *testing.T) {
@@ -19,7 +20,7 @@ func TestProjectSettingsValidation(t *testing.T) {
 	write(t, p.Path, "cache/a", "file")
 	write(t, p.Path, "untracked", "file")
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testcli.SetHome(t, home)
 	patch := func(value string) error {
 		_, err := a.workspaceRoute("project/update", Request{ID: p.ID, Patch: json.RawMessage(value)})
 		return err

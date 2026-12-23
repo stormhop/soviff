@@ -7,6 +7,7 @@ import (
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/provider"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 type scriptTurn func(ctx context.Context, cfg provider.SessionConfig, in provider.TurnInput, sink provider.Sink) error
@@ -43,7 +44,7 @@ func (s *scriptSession) Close() error                                    { retur
 func installScriptAgent(t *testing.T, h *Harness, turn scriptTurn) Provider {
 	t.Helper()
 	h.adapters["fake"] = &scriptAgent{turn: turn}
-	p := Provider{ID: "script", Name: "Script", Kind: "fake", Binary: "/bin/sh", Model: "test-model"}
+	p := Provider{ID: "script", Name: "Script", Kind: "fake", Binary: testcli.Placeholder(), Model: "test-model"}
 	if err := h.Configure(AgentRequest{Providers: []Provider{p}}); err != nil {
 		t.Fatal(err)
 	}

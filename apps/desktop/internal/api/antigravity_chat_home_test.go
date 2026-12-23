@@ -8,6 +8,7 @@ import (
 
 	"github.com/stormhop/soviff/apps/desktop/internal/accounts"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestAntigravityMethodEnvironment(t *testing.T) {
@@ -26,7 +27,7 @@ func TestAntigravityMethodEnvironment(t *testing.T) {
 func TestAntigravityChatHomeAndAccountAfterSelectionChanges(t *testing.T) {
 	root := t.TempDir()
 	userHome := t.TempDir()
-	t.Setenv("HOME", userHome)
+	testcli.SetHome(t, userHome)
 	t.Setenv("GEMINI_HOME", filepath.Join(userHome, ".gemini"))
 	t.Setenv("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "true")
 	h := NewHarness(&Store{Dir: root})
@@ -43,7 +44,7 @@ func TestAntigravityChatHomeAndAccountAfterSelectionChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := Provider{ID: "custom-agy", Name: "Antigravity", Kind: "acp", Binary: "/usr/bin/true", Args: []string{"acp"}}
+	p := Provider{ID: "custom-agy", Name: "Antigravity", Kind: "acp", Binary: testcli.Placeholder(), Args: []string{"acp"}}
 	thread, _, err := h.db.CreateThread(model.Thread{ID: "google-chat", Repo: root, WorkspacePath: root, Provider: p.ID})
 	if err != nil {
 		t.Fatal(err)

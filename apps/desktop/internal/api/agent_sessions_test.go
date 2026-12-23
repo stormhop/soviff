@@ -5,17 +5,19 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/agentsessions"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestAgentSessionsListAndImport(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testcli.SetHome(t, home)
 	r := repo(t)
 	other := t.TempDir()
 	h := NewHarness(&Store{Dir: t.TempDir()})
@@ -40,7 +42,7 @@ func TestAgentSessionsListAndImport(t *testing.T) {
 			t.Fatal(err)
 		}
 		body := strings.Join([]string{
-			row("2026-12-04T10:00:00Z", "session_meta", `{"id":"`+id+`","cwd":"`+cwd+`","timestamp":"2026-12-04T10:00:00Z"}`),
+			row("2026-12-04T10:00:00Z", "session_meta", `{"id":"`+id+`","cwd":`+strconv.Quote(cwd)+`,"timestamp":"2026-12-04T10:00:00Z"}`),
 			row("2026-12-04T10:00:01Z", "response_item", `{"type":"message","role":"user","content":[{"type":"input_text","text":"`+prompt+`"}]}`),
 			row("2026-12-04T10:00:02Z", "response_item", `{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Done: `+prompt+`"}]}`),
 		}, "\n")

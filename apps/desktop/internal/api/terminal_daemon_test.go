@@ -3,6 +3,7 @@ package api
 import (
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/pty"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,7 +17,7 @@ func TestMain(m *testing.M) {
 		}
 		return
 	}
-	os.Exit(m.Run())
+	os.Exit(testcli.GitConfig(m))
 }
 
 func TestSetupPTYSurvivesHarnessRestart(t *testing.T) {

@@ -113,7 +113,7 @@ const { chromium, webkit } = require(
   } finally {
     await browser.close();
     await preview?.close();
-    await fs.rm(dir, { recursive: true, force: true });
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   }
 })().catch((e) => {
   console.error(e);

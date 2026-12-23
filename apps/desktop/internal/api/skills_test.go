@@ -9,11 +9,12 @@ import (
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/skills"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestSkillsRoutes(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testcli.SetHome(t, home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("CODEX_HOME", "")
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
@@ -78,7 +79,7 @@ func TestSkillsRoutes(t *testing.T) {
 
 func TestSkillsInstallUsesPreviewedFiles(t *testing.T) {
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testcli.SetHome(t, home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	previous := cloneSkills

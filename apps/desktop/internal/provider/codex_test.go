@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestCodexTurnStartPolicies(t *testing.T) {
@@ -125,9 +126,7 @@ func TestCodexExecFallbackRejectsInteractiveModesBeforeCommand(t *testing.T) {
 			marker := filepath.Join(dir, "exec-started")
 			binary := filepath.Join(dir, "codex")
 			script := "#!/bin/sh\nif [ \"$1\" = \"app-server\" ]; then exit 2; fi\nprintf started > exec-started\n"
-			if err := os.WriteFile(binary, []byte(script), 0700); err != nil {
-				t.Fatal(err)
-			}
+			binary = testcli.Script(t, binary, script)
 			session, err := NewCodexAdapter().Open(context.Background(), SessionConfig{Binary: binary, Workspace: dir}, newRecordingSink())
 			if err != nil {
 				t.Fatal(err)

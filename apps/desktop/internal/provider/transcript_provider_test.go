@@ -2,6 +2,7 @@ package provider
 
 import (
 	"encoding/json"
+	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -116,11 +117,16 @@ func TestClaudeStringAnswerPreservesMarkdown(t *testing.T) {
 
 func TestCodexGeneratedImages(t *testing.T) {
 	const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII="
+	saved, err := filepath.Abs("/tmp/Sketch [1].png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	href := strings.NewReplacer(`\`, "/", " ", "%20", "[", "%5B", "]", "%5D").Replace(saved)
 	for _, test := range []struct {
 		path, result, wantText string
 		wantImage              bool
 	}{
-		{"/tmp/Sketch [1].png", "", `![Sketch \[1\].png](</tmp/Sketch%20%5B1%5D.png>)`, false},
+		{saved, "", `![Sketch \[1\].png](<` + href + `>)`, false},
 		{"", png, "", true},
 		{"", "data:image/png;base64," + png, "", true},
 		{"", "data:image/jpeg;base64," + png, "", false},

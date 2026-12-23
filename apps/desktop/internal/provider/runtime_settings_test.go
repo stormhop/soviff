@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestClaudeBuildsPermissionAndMCPArguments(t *testing.T) {
@@ -25,9 +26,7 @@ func TestClaudeBuildsPermissionAndMCPArguments(t *testing.T) {
 		"  previous=\"$arg\"\n" +
 		"done\nIFS= read -r frame\n" +
 		"printf '%s\\n' '{\"type\":\"result\",\"result\":\"ok\"}'\n"
-	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	binary = testcli.Script(t, binary, script)
 	session := &claudeSession{
 		cfg: SessionConfig{
 			ThreadID:     "thread",
@@ -147,9 +146,7 @@ func TestClaudeSurvivesVeryLargeOutputLine(t *testing.T) {
 		"/usr/bin/head -c 9437184 /dev/zero | /usr/bin/tr '\\000' x\n" +
 		"printf '\"}}\\n'\n" +
 		"printf '%s\\n' '{\"type\":\"result\",\"result\":\"ok\"}'\n"
-	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	binary = testcli.Script(t, binary, script)
 	session := &claudeSession{
 		cfg:  SessionConfig{ThreadID: "thread", Workspace: workspace, ProviderID: "claude", ProviderName: "Claude", Kind: "claude", Binary: binary, HelperBinary: "/opt/soviff/soviff", Env: []string{"PATH=/usr/bin:/bin"}},
 		sink: newRecordingSink(),

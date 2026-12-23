@@ -4,20 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/github"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestRunReturnsDeadlineInsteadOfProcessError(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "glab"), []byte("#!/bin/sh\nexec sleep 5\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	testcli.Script(t, filepath.Join(dir, "glab"), "#!/bin/sh\nexec sleep 5\n")
+	testcli.PrependPath(t, dir)
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	if _, err := Run(ctx, "api", "issues"); !errors.Is(err, context.DeadlineExceeded) {
@@ -38,10 +36,8 @@ case "$1 $2" in
  *) exit 1;;
 esac
 `
-	if e = os.WriteFile(filepath.Join(dir, "glab"), []byte(script), 0700); e != nil {
-		t.Fatal(e)
-	}
-	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	testcli.Script(t, filepath.Join(dir, "glab"), script)
+	testcli.PrependPath(t, dir)
 	var client Client
 	rows, e := client.Reviews(context.Background(), dir, "example/sample", []string{"feat"})
 	if e != nil || len(rows["feat"].Checks) != 1 || rows["feat"].Checks[0].Status != "failed" {
@@ -61,11 +57,9 @@ case "$*" in
  *) echo "unexpected glab request: $*" >&2; exit 1;;
 esac
 `
-	if err = os.WriteFile(filepath.Join(dir, "glab"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
+	testcli.Script(t, filepath.Join(dir, "glab"), script)
 	t.Setenv("DISCUSSION_FIXTURE", fixture)
-	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	testcli.PrependPath(t, dir)
 	var review github.Review
 	review.Number = 42
 	if err = Details(context.Background(), dir, "example/sample", &review, ""); err != nil {

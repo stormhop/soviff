@@ -3,6 +3,7 @@ package api
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -52,7 +53,7 @@ func TestLineEditPreservesFileAndStage(t *testing.T) {
 		t.Fatal(msg)
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0755 {
+	if err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0755 {
 		t.Fatal(info, err)
 	}
 	data, err := os.ReadFile(path)

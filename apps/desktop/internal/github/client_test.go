@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func fixture(t *testing.T) {
@@ -15,15 +17,13 @@ func fixture(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = os.WriteFile(filepath.Join(dir, "gh"), script, 0700); e != nil {
-		t.Fatal(e)
-	}
+	testcli.Script(t, filepath.Join(dir, "gh"), string(script))
 	f, e := filepath.Abs("testdata")
 	if e != nil {
 		t.Fatal(e)
 	}
 	t.Setenv("FIXTURES", f)
-	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	testcli.PrependPath(t, dir)
 }
 func TestReviewsAndActions(t *testing.T) {
 	fixture(t)

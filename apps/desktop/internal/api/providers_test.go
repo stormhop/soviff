@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func init() {
@@ -122,24 +123,10 @@ func providerHelperBinary(t *testing.T, dir, name string) string {
 		name += ".exe"
 	}
 	target := filepath.Join(dir, name)
-	if err := os.Link(current, target); err != nil {
-		source, openErr := os.Open(current)
-		if openErr != nil {
-			t.Fatal(openErr)
-		}
-		defer source.Close()
-		output, createErr := os.Create(target)
-		if createErr != nil {
-			t.Fatal(createErr)
-		}
-		if _, err = io.Copy(output, source); err != nil {
-			output.Close()
-			t.Fatal(err)
-		}
-		if err := output.Close(); err != nil {
-			t.Fatal(err)
-		}
+	if runtime.GOOS != "windows" && os.Link(current, target) == nil {
+		return target
 	}
+	testcli.Copy(t, current, target)
 	return target
 }
 
@@ -318,7 +305,7 @@ func TestCheckCLIRunsWithDesktopSearchPath(t *testing.T) {
 	if err := os.MkdirAll(volta, 0700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("HOME", home)
+	testcli.SetHome(t, home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("PATH", "/usr/bin:/bin")
 	t.Setenv("SOVIFF_PROVIDER_HELPER", "status")
@@ -387,7 +374,7 @@ func TestAgentLaunchOptionsSurviveRestart(t *testing.T) {
 
 func TestCodexModelsIgnoreUnlistedConfigAndSeparateAccounts(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("HOME", dir)
+	testcli.SetHome(t, dir)
 	binary := providerHelperBinary(t, dir, "codex")
 	h := NewHarness(&Store{Dir: dir})
 	defer h.Close()

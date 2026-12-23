@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -258,6 +259,40 @@ func TestRepoWatchFetchWithoutUpstream(t *testing.T) {
 	})
 	if !res.Changed {
 		t.Fatal("did not notice the new remote branch for a local branch without upstream")
+	}
+}
+
+func TestRepoWatchReportsPathsWithoutFileEvents(t *testing.T) {
+	previousWatch := startRepoPlatformWatch
+	var emit func([]string)
+	startRepoPlatformWatch = func(_ []string, notify func([]string)) (platformWatch, error) {
+		emit = notify
+		return silentPlatformWatch{}, nil
+	}
+	defer func() { startRepoPlatformWatch = previousWatch }()
+
+	repo := filepath.Join(t.TempDir(), "repo")
+	runGit := newWatchTestRepo(t, repo)
+	hub := NewRepoWatchHub()
+	defer hub.Close()
+	initial, err := hub.Watch(t.Context(), repo, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	version := initial.Version
+	for _, action := range []func(){
+		func() { write(t, repo, "a.txt", "changed\n") },
+		func() { write(t, repo, "a.txt", "changed again\n") },
+		func() { runGit(repo, "checkout", "--", "a.txt") },
+	} {
+		res := watchChange(t, hub, repo, version, 5*time.Second, func() {
+			action()
+			emit(nil)
+		})
+		if !res.Changed || !slices.Equal(res.Paths, []string{"a.txt"}) {
+			t.Fatalf("changed paths = %+v", res)
+		}
+		version = res.Version
 	}
 }
 

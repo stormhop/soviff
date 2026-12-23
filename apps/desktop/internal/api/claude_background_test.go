@@ -9,15 +9,14 @@ import (
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func claudeScriptHarness(t *testing.T, script string) (*Harness, string) {
 	t.Helper()
 	d := repo(t)
 	bin := filepath.Join(t.TempDir(), "claude")
-	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
+	bin = testcli.Script(t, bin, script)
 	h := NewHarness(&Store{Dir: t.TempDir()})
 	trustTestProject(t, h, d)
 	t.Cleanup(h.Close)
@@ -73,7 +72,7 @@ while IFS= read -r frame; do
     printf '%s\n' '{"type":"user","session_id":"remote-bg","message":{"content":[{"type":"tool_result","tool_use_id":"bash-1","content":"Command running in background with ID: task-1"}]}}'
     printf '{"type":"result","result":"Started the build","is_error":false,"session_id":"remote-bg","user_message_uuid":"%s","user_message_uuids":["%s"]}\n' "$uuid" "$uuid"
     sleep 1
-    printf '{"type":"system","subtype":"task_notification","task_id":"task-1","tool_use_id":"bash-1","status":"completed","output_file":"%s","summary":"done","session_id":"remote-bg"}\n' "` + outputFile + `"
+    printf '{"type":"system","subtype":"task_notification","task_id":"task-1","tool_use_id":"bash-1","status":"completed","output_file":"%s","summary":"done","session_id":"remote-bg"}\n' "` + filepath.ToSlash(outputFile) + `"
     printf '%s\n' '{"type":"assistant","session_id":"remote-bg","message":{"id":"m2","content":[{"type":"text","text":"The build finished"}]}}'
     printf '%s\n' '{"type":"result","result":"The build finished","is_error":false,"session_id":"remote-bg"}'
   else

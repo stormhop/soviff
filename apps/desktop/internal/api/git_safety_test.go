@@ -228,7 +228,7 @@ func TestRemovingMissingWorktreeKeepsOthers(t *testing.T) {
 	}
 	run(t, unplugged, "status", "--short")
 	list := strings.Split(run(t, root, "worktree", "list", "--porcelain"), "\n")
-	if slices.Contains(list, "worktree "+gone) || !slices.Contains(list, "worktree "+unplugged) {
+	if slices.Contains(list, "worktree "+filepath.ToSlash(gone)) || !slices.Contains(list, "worktree "+filepath.ToSlash(unplugged)) {
 		t.Fatal(list)
 	}
 }
@@ -242,7 +242,7 @@ func TestInterruptedCheckoutReleasesIndexLock(t *testing.T) {
 	run(t, root, "commit", "-m", "Slow")
 	run(t, root, "switch", "main")
 	started := filepath.Join(t.TempDir(), "started")
-	run(t, root, "config", "filter.slow.smudge", "touch '"+started+"'; sleep 20; cat")
+	run(t, root, "config", "filter.slow.smudge", "touch '"+filepath.ToSlash(started)+"'; sleep 20; cat")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	result := make(chan error, 1)

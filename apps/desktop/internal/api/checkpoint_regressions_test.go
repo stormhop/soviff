@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func auditCheckpoint(t *testing.T, dir, phase string) Checkpoint {
@@ -108,7 +110,7 @@ func TestAuditRollbackRestoresSafetySnapshot(t *testing.T) {
 	enableTestCheckpoints(t, h)
 	adapter := &checkpointTestAdapter{}
 	h.adapters["fake"] = adapter
-	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"}}}); err != nil {
+	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: testcli.Placeholder()}}}); err != nil {
 		t.Fatal(err)
 	}
 	start, err := h.SendThread(ThreadSendRequest{Repo: dir, Provider: "fake", Prompt: "edit"})
@@ -152,7 +154,7 @@ func TestAuditCheckpointExpiryPreservesTurnStats(t *testing.T) {
 	defer h.Close()
 	enableTestCheckpoints(t, h)
 	h.adapters["fake"] = &checkpointTestAdapter{}
-	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: "/bin/sh"}}}); err != nil {
+	if err := h.Configure(AgentRequest{Providers: []Provider{{ID: "fake", Name: "Fake", Kind: "fake", Binary: testcli.Placeholder()}}}); err != nil {
 		t.Fatal(err)
 	}
 	start, err := h.SendThread(ThreadSendRequest{Repo: dir, Provider: "fake", Prompt: "edit"})

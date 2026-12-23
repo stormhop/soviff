@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -34,7 +37,11 @@ func TestAppHandlerKeepsAPIAndFrontendDevServerRoutesSeparate(t *testing.T) {
 	}
 
 	models := httptest.NewRecorder()
-	request = httptest.NewRequest(http.MethodPost, "/api/agent/models", strings.NewReader(`{"agent":{"providers":[{"id":"fixture","name":"Codex","kind":"codex","binary":"/nonexistent-soviff-fixture"}]}}`))
+	body, err := json.Marshal(map[string]any{"agent": map[string]any{"providers": []map[string]string{{"id": "fixture", "name": "Codex", "kind": "codex", "binary": filepath.Join(t.TempDir(), "missing")}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request = httptest.NewRequest(http.MethodPost, "/api/agent/models", bytes.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	handler.ServeHTTP(models, request)
 	if models.Code != http.StatusOK || !strings.Contains(models.Body.String(), `"ok":false`) || !strings.Contains(models.Body.String(), "not found") {

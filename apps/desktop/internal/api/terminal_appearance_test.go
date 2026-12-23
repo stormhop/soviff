@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 )
 
 func TestTerminalThemeImports(t *testing.T) {
@@ -13,7 +15,7 @@ func TestTerminalThemeImports(t *testing.T) {
 	}
 
 	home := t.TempDir()
-	t.Setenv("HOME", home)
+	testcli.SetHome(t, home)
 	dir := filepath.Join(home, "Library", "Application Support", "com.mitchellh.ghostty")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)

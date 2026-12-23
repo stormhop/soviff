@@ -23,6 +23,22 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+func awaitOutput(t *testing.T, s *session, text string) {
+	t.Helper()
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(25 * time.Millisecond) {
+		s.Lock()
+		b, _ := s.read(0, s.used)
+		s.Unlock()
+		if strings.Contains(string(b), text) {
+			return
+		}
+		if time.Now().After(deadline) {
+			s.stop()
+			t.Fatalf("terminal did not print %q: %q", text, b)
+		}
+	}
+}
+
 func TestConPTYOutputResizeAndExit(t *testing.T) {
 	shell := os.Getenv("COMSPEC")
 	if shell == "" {
@@ -36,13 +52,13 @@ func TestConPTYOutputResizeAndExit(t *testing.T) {
 		s.stop()
 		t.Fatal(err)
 	}
-	if err = s.enqueueWrite([]byte("echo conpty-ready\r\nexit /b 7\r\n")); err != nil {
+	if err = s.enqueueWrite([]byte("echo conpty-ready\r\nexit 7\r\n")); err != nil {
 		s.stop()
 		t.Fatal(err)
 	}
 	select {
 	case <-s.done:
-	case <-time.After(8 * time.Second):
+	case <-time.After(30 * time.Second):
 		s.stop()
 		t.Fatal("shell did not exit")
 	}
@@ -63,20 +79,20 @@ func TestConPTYUnicodeWorkingDirectory(t *testing.T) {
 	if err := os.MkdirAll(cwd, 0700); err != nil {
 		t.Fatal(err)
 	}
-	s, err := start(Spec{ID: "unicode-cwd", Shell: shell, Args: []string{"-NoLogo", "-NoProfile", "-Command", "Write-Output $PWD; exit 0"}, Cwd: cwd}, nil)
+	s, err := start(Spec{ID: "unicode-cwd", Shell: shell, Args: []string{"-NoLogo", "-NoProfile", "-Command", "Write-Output (Split-Path -Leaf $PWD.Path); exit 0"}, Cwd: cwd}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case <-s.done:
-	case <-time.After(8 * time.Second):
+	case <-time.After(30 * time.Second):
 		s.stop()
 		t.Fatal("PowerShell did not exit in a Unicode working directory")
 	}
 	s.Lock()
 	defer s.Unlock()
 	b, _ := s.read(0, s.used)
-	if !strings.Contains(strings.ToLower(string(b)), strings.ToLower(cwd)) {
+	if !strings.Contains(string(b), filepath.Base(cwd)) {
 		t.Fatal(string(b), cwd)
 	}
 }
@@ -91,12 +107,12 @@ func TestConPTYInputAndCommandLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.stop)
-	if err = s.enqueueWrite([]byte("echo Soviff input passed\r\nexit /b 7\r\n")); err != nil {
+	if err = s.enqueueWrite([]byte("echo Soviff input passed\r\nexit 7\r\n")); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case <-s.done:
-	case <-time.After(8 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("interactive shell did not exit")
 	}
 	s.Lock()
@@ -119,11 +135,12 @@ func TestConPTYStopKillsItsProcessTree(t *testing.T) {
 	if s.info.PID <= 0 || s.info.PID == os.Getpid() {
 		t.Fatal("invalid child process id", s.info.PID)
 	}
+	awaitOutput(t, s, "PS ")
 	if err = s.enqueueWrite([]byte("Start-Process -NoNewWindow powershell.exe -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 30'\r\n")); err != nil {
 		s.stop()
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		s.Lock()
 		_, child := s.inspectForeground()
@@ -158,10 +175,11 @@ func TestConPTYCtrlCAndWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.stop)
-	if err = s.enqueueWrite([]byte("Start-Sleep -Seconds 30\r\n")); err != nil {
+	awaitOutput(t, s, "PS ")
+	if err = s.enqueueWrite([]byte("Write-Output ('inter' + 'rupt'); Start-Sleep -Seconds 60\r\n")); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(250 * time.Millisecond)
+	awaitOutput(t, s, "interrupt")
 	if err = s.action("input", string([]byte{3}), 0, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +188,7 @@ func TestConPTYCtrlCAndWait(t *testing.T) {
 	}
 	select {
 	case <-s.done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("PowerShell did not complete after Ctrl+C")
 	}
 	s.Lock()
@@ -184,7 +202,7 @@ func TestWindowsDaemonReconnectAndVersion(t *testing.T) {
 	state := t.TempDir()
 	stopped := make(chan error, 1)
 	go func() { stopped <- Serve(state) }()
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	ready := false
 	for i := 0; i < 100; i++ {

@@ -155,6 +155,9 @@ func loadScenario(path string) [][]scenarioStep {
 
 func main() {
 	args := os.Args[1:]
+	if scriptCLI(args) {
+		return
+	}
 	name := strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe")
 	if parityCLI(name, args) {
 		return

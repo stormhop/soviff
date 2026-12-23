@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/testcli"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -267,14 +268,15 @@ func TestSidebarContentSearchFallback(t *testing.T) {
 }
 
 func TestSidebarSearchOptions(t *testing.T) {
+	name := testcli.PortableName("docs/sub/part:1.txt")
 	for _, root := range []string{repo(t), t.TempDir()} {
-		write(t, root, "docs/sub/part:1.txt", "Token_1 token2\nTOKEN42\ntoken42 suffix\n")
+		write(t, root, name, "Token_1 token2\nTOKEN42\ntoken42 suffix\n")
 		write(t, root, "docs/skip/part.txt", "token42\n")
 		write(t, root, "docs/note.md", "token42\n")
 		for _, search := range []func(context.Context, string, string, string, fileSearchOptions) ([]fileMatch, error){grepFiles, searchFiles} {
 			opts := fileSearchOptions{Include: "docs/**/*.txt", Exclude: "**/skip/**", Regex: true, WholeWord: true, CaseSensitive: true}
 			rows, err := search(t.Context(), root, ".", "token[0-9]{2}", opts)
-			if err != nil || len(rows) != 1 || rows[0].Path != "docs/sub/part:1.txt" || rows[0].Line != 3 {
+			if err != nil || len(rows) != 1 || rows[0].Path != name || rows[0].Line != 3 {
 				t.Fatalf("case-sensitive search: %+v %v", rows, err)
 			}
 			opts.CaseSensitive = false
