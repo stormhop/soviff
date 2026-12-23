@@ -1,6 +1,6 @@
 ---
 title: "Windows 11 preview"
-description: "Build the x64 or ARM64 preview and learn what differs from macOS."
+description: "Install the x64 or ARM64 preview and learn what differs from macOS."
 ---
 
 :::caution
@@ -9,13 +9,16 @@ Native validation on Windows is not finished. Use a separate test account and a 
 
 ## Prerequisites
 
-- Go 1.26.11 or later and Node.js 22.12 or later
 - WebView2 Runtime
 - Git for Windows, which also provides the Bash that runs setup and archive scripts
 
+## Install
+
+Download the installer from the [releases page](https://github.com/stormhop/soviff/releases/latest): `amd64` for x64 or `arm64` for ARM64. It is not signed yet, so SmartScreen shows a warning. A portable `.zip` is also available.
+
 ## Build
 
-Run this in PowerShell from the repository root:
+You need Go 1.26.11 or later and Node.js 22.12 or later. Run this in PowerShell from the repository root:
 
 ```powershell
 ./scripts/windows.ps1 -Action build

@@ -1,9 +1,11 @@
 ---
 title: "macOS"
-description: "Install the prerequisites, build Soviff.app and launch it."
+description: "Install Soviff from the disk image or build it from source."
 ---
 
-Soviff is written in Go and uses the system WebKit, so the build needs Go, Node.js and Apple's command line tools.
+Download the `.dmg` from the [releases page](https://github.com/stormhop/soviff/releases/latest), open it and drag Soviff to **Applications**.
+
+The rest of this page builds the app from source. Soviff is written in Go and uses the system WebKit, so the build needs Go, Node.js and Apple's command line tools.
 
 ## Prerequisites
 
@@ -35,7 +37,7 @@ The app is written to `apps/desktop/build/bin/Soviff.app` and signed ad hoc for 
 
 ## Update your build
 
-There are no published updates yet. Quit Soviff, pull the latest code and build again:
+If you built Soviff yourself, quit it, pull the latest code and build again:
 
 ```bash
 git pull
