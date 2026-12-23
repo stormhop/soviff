@@ -1,0 +1,27 @@
+name: Retry checks
+
+on:
+  workflow_run:
+    workflows: [Desktop checks]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  retry:
+    name: Retry jobs without a machine
+    if: ${{ github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 3 && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/retry-unassigned-jobs.sh
