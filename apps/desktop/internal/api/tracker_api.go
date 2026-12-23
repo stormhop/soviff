@@ -16,20 +16,6 @@ func trackerRoute(ctx context.Context, route string, r Request) (any, error) {
 	if provider != "Jira" {
 		return nil, errors.New("Unknown task source")
 	}
-	if route == "hosted/account" {
-		if r.Action == "connect" || r.Action == "disconnect" {
-			r.ID = r.Account.SiteID
-			result, err := (&API{}).integrationsRoute(ctx, "integrations/jira/"+r.Action, r)
-			if err != nil {
-				return false, err
-			}
-			if action, ok := result.(JiraActionResult); ok && !action.OK {
-				return false, errors.New(action.Error)
-			}
-			return true, nil
-		}
-		return nil, errors.New("Unknown account action")
-	}
 	if route == "hosted/source" {
 		if !tracker.HasJiraStore(ctx) {
 			return "", nil
@@ -54,11 +40,6 @@ func trackerRoute(ctx context.Context, route string, r Request) (any, error) {
 		AuthType:  account.AuthType,
 	}
 	switch route {
-	case "hosted/scope":
-		if account.Email != "" {
-			return account.Email + " · " + account.SiteURL, nil
-		}
-		return account.SiteURL, nil
 	case "hosted/tasks":
 		var rows []github.Task
 		rows, err = j.Tasks(ctx, r.Search, max(1, r.Offset))

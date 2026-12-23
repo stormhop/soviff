@@ -23,12 +23,14 @@ import (
 )
 
 var errDiffTooLarge = errors.New("Diff exceeds 4 MB. Select a smaller comparison.")
+var errGitListTooLarge = errors.New("Git returned more than 64 MB of file names. Add generated folders to .gitignore")
 var errUntrackedTooLarge = errors.New("File exceeds the 2 MB preview limit")
 
 type limitedBuffer struct {
-	limit int
-	data  bytes.Buffer
-	err   error
+	limit    int
+	overflow error
+	data     bytes.Buffer
+	err      error
 }
 
 type gitExecError struct {
@@ -73,7 +75,10 @@ func combineGitOutput(stderr, stdout string) string {
 
 func (b *limitedBuffer) Write(p []byte) (int, error) {
 	if b.data.Len()+len(p) > b.limit {
-		b.err = errDiffTooLarge
+		b.err = b.overflow
+		if b.err == nil {
+			b.err = errDiffTooLarge
+		}
 		return 0, b.err
 	}
 	return b.data.Write(p)
@@ -95,6 +100,8 @@ func repositoryEnvironment() []string {
 	}
 	return kept
 }
+
+const gitWriteTimeout = 5 * time.Minute
 
 func git(repo string, args ...string) (string, error) {
 	return gitWithTimeout(15*time.Second, repo, args...)
@@ -220,7 +227,43 @@ func acquireGitSlot(ctx context.Context, repo string) (func(), error) {
 }
 
 func gitCommand(parent context.Context, timeout time.Duration, repo string, stdin io.Reader, extraEnv []string, args ...string) (string, error) {
-	return gitCommandLimit(parent, timeout, repo, stdin, extraEnv, 4<<20, args...)
+	limit := 4 << 20
+	if listsGitPaths(args) {
+		limit = gitListLimit
+	}
+	return gitCommandLimit(parent, timeout, repo, stdin, extraEnv, limit, args...)
+}
+
+const gitListLimit = 64 << 20
+
+func listsGitPaths(args []string) bool {
+	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		if args[0] == "-c" && len(args) > 1 {
+			args = args[1:]
+		}
+		args = args[1:]
+	}
+	if len(args) == 0 {
+		return false
+	}
+	switch args[0] {
+	case "status", "ls-files", "ls-tree", "for-each-ref", "worktree":
+		return true
+	case "diff":
+		list := false
+		for _, arg := range args[1:] {
+			switch {
+			case arg == "--":
+				return list
+			case arg == "-p" || arg == "--patch" || strings.HasPrefix(arg, "--unified"):
+				return false
+			case arg == "--raw" || arg == "--numstat" || arg == "--name-only" || arg == "--name-status":
+				list = true
+			}
+		}
+		return list
+	}
+	return false
 }
 
 func gitCommandLimit(parent context.Context, timeout time.Duration, repo string, stdin io.Reader, extraEnv []string, limit int, args ...string) (string, error) {
@@ -238,14 +281,21 @@ func gitCommandLimit(parent context.Context, timeout time.Duration, repo string,
 	cmd.Stdin = stdin
 	setProcessGroup(cmd)
 	cmd.Cancel = func() error {
-		return killProcessGroup(cmd.Process)
+		return interruptProcessGroup(cmd.Process)
 	}
 	cmd.WaitDelay = 3 * time.Second
 	out := limitedBuffer{limit: limit}
+	if listsGitPaths(args) {
+		out.overflow = errGitListTooLarge
+	}
 	var stderr bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		_ = killProcessGroup(cmd.Process)
+	}
+	if err != nil {
 		if out.err != nil {
 			return "", out.err
 		}
@@ -386,9 +436,29 @@ func comparisonFilesWithContext(ctx context.Context, root string, args []string,
 		if err != nil {
 			return nil, err
 		}
-		untracked = strings.Split(out, "\x00")
+		commonDir := ""
+		for _, path := range strings.Split(out, "\x00") {
+			if strings.HasSuffix(path, "/") {
+				if commonDir == "" {
+					gitDir, err := resolveGitDir(root)
+					if err != nil {
+						return nil, err
+					}
+					commonDir = commonGitDir(gitDir)
+				}
+				if linkedWorktreeAt(commonDir, filepath.Join(root, path)) {
+					continue
+				}
+			}
+			untracked = append(untracked, path)
+		}
 	}
-	return comparisonFilesContext(ctx, root, args, untracked, nil)
+	_, hidden := limitUntracked(untracked, untrackedListLimit)
+	counts := make(map[string]File, len(hidden))
+	for _, path := range hidden {
+		counts[path] = File{Path: path, Status: "?"}
+	}
+	return comparisonFilesContext(ctx, root, args, untracked, counts)
 }
 
 func comparisonFilesContext(ctx context.Context, root string, args, untracked []string, counts map[string]File) ([]File, error) {

@@ -68,6 +68,7 @@ for (const defaults of [
   });
 }
 registerExtraLanguages(monaco);
+monaco.languages.setLanguageConfiguration("markdown", { colorizedBracketPairs: [] });
 registerSemanticSyntaxOverlay(monaco)();
 monaco.editor.onDidCreateEditor((editor) => keepSyntaxReady(editor, () => activeTheme));
 function toHexColor(value: string, fallback: string) {

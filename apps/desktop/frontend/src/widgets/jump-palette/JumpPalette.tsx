@@ -29,9 +29,11 @@ import {
   PaletteSurface,
   type PaletteRow,
 } from "../command-palette/ui/PaletteSurface";
+import { outsideActiveSpace, useActiveSpace } from "../../entities/space/model/spaces";
 import { catalog, activateTarget } from "./catalog";
 import {
   freezeRecent,
+  spaceOrder,
   visibleRecent,
   rankTargets,
   type Target,
@@ -67,6 +69,7 @@ export function JumpPalette({ close }: { close: () => void }) {
       }),
     [language],
   );
+  const space = useActiveSpace()?.id;
   const targets = useMemo(() => {
     const all = catalog();
     for (const c of commands)
@@ -84,7 +87,7 @@ export function JumpPalette({ close }: { close: () => void }) {
         section: "Actions & Settings",
       });
     return all;
-  }, [language, projects, workspaces, threads, tabs, commands]);
+  }, [language, projects, workspaces, threads, tabs, commands, space]);
   const filtered = useMemo(
     () =>
       targets.filter((t) => !scope || !t.project || scope.includes(t.project)),
@@ -110,7 +113,9 @@ export function JumpPalette({ close }: { close: () => void }) {
         .search(query, ctrl.signal, scope ?? [])
         .then((list) => {
           if (!ctrl.signal.aborted) {
-            setTasks(list);
+            const outside = outsideActiveSpace();
+            setTasks([...list].sort((a, b) =>
+              spaceOrder({ outside: outside(a.projectId) }, { outside: outside(b.projectId) })));
             setTaskState("");
           }
         })
@@ -272,7 +277,7 @@ export function JumpPalette({ close }: { close: () => void }) {
       "Recent Workspaces",
       filtered
         .filter((t) => t.section === "Workspaces")
-        .sort((a, b) => (b.time ?? 0) - (a.time ?? 0)),
+        .sort((a, b) => spaceOrder(a, b) || (b.time ?? 0) - (a.time ?? 0)),
       5,
     );
     append(
@@ -284,7 +289,7 @@ export function JumpPalette({ close }: { close: () => void }) {
       "Open Tabs",
       filtered
         .filter((t) => t.section === "Open Tabs")
-        .sort((a, b) => Number(b.current) - Number(a.current)),
+        .sort((a, b) => spaceOrder(a, b) || Number(b.current) - Number(a.current)),
       6,
     );
     append(

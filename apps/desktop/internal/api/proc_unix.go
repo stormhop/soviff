@@ -21,6 +21,13 @@ func killProcessGroup(proc *os.Process) error {
 	return syscall.Kill(-proc.Pid, syscall.SIGKILL)
 }
 
+func interruptProcessGroup(proc *os.Process) error {
+	if proc == nil {
+		return os.ErrProcessDone
+	}
+	return syscall.Kill(-proc.Pid, syscall.SIGTERM)
+}
+
 func terminateProcess(pid int) error {
 	return syscall.Kill(pid, syscall.SIGTERM)
 }

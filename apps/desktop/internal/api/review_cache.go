@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -120,6 +121,7 @@ type reviewInputs struct {
 	branches    []string
 	remoteRefs  map[string]bool
 	untracked   []string
+	hidden      []string
 	config      string
 	version     [32]byte
 	checkout    [32]byte
@@ -184,6 +186,7 @@ func readReviewInputsContext(ctx context.Context, repo string, publish bool) (re
 		}
 	}
 	tokens := strings.Split(state, "\x00")
+	commonDir := ""
 	for i := 0; i < len(tokens); i++ {
 		line := tokens[i]
 		var path string
@@ -200,6 +203,14 @@ func readReviewInputsContext(ctx context.Context, repo string, publish bool) (re
 			}
 		case strings.HasPrefix(line, "? "):
 			path = line[2:]
+			if strings.HasSuffix(path, "/") {
+				if commonDir == "" {
+					commonDir = commonGitDir(v.gitDir)
+				}
+				if linkedWorktreeAt(commonDir, filepath.Join(v.root, path)) {
+					continue
+				}
+			}
 			v.untracked = append(v.untracked, path)
 		case strings.HasPrefix(line, "1 "), strings.HasPrefix(line, "2 "), strings.HasPrefix(line, "u "):
 			fields := 9
@@ -227,6 +238,7 @@ func readReviewInputsContext(ctx context.Context, repo string, publish bool) (re
 			stamp(key, filepath.Join(v.root, path))
 		}
 	}
+	v.untracked, v.hidden = limitUntracked(v.untracked, untrackedListLimit)
 	fmt.Fprintln(checkout, v.head, v.branch)
 	copy(v.version[:], key.Sum(nil))
 	copy(v.checkout[:], checkout.Sum(nil))
@@ -455,6 +467,9 @@ func (v reviewInputs) reviewContext(ctx context.Context, route string, q Query, 
 		var untracked []string
 		if q.Mode == "" || q.Mode == "working" || q.Mode == "task" || q.Mode == "unstaged" {
 			untracked = v.untracked
+			if q.Path != "" && slices.Contains(v.hidden, q.Path) {
+				untracked = append(slices.Clone(untracked), q.Path)
+			}
 		}
 		if route == "diff" {
 			for _, path := range untracked {

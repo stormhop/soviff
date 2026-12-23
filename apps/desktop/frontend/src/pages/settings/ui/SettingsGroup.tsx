@@ -37,7 +37,7 @@ export function SettingsGroup({
             )}
           </div>
           {action && (
-            <div className={actionInline ? "shrink-0" : undefined}>
+            <div data-settings-group-action="" className={actionInline ? "shrink-0" : undefined}>
               {action}
             </div>
           )}

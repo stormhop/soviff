@@ -1,6 +1,6 @@
 import { msg } from "../../shared/i18n/use-translate";
 import { useState } from "react";
-import { ChevronDown, ListFilter } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Button } from "../../shared/ui/button";
 import { AgentIcon } from "../../shared/ui/agent-icon";
 import {
@@ -17,6 +17,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
 } from "../../shared/ui/dropdown-menu";
+import { RailPageFilterButton } from "./RailPage";
 
 const groupOptions = ["auto", "none", "workspace", "project", "folder", "agent"] as const;
 export type View = {
@@ -95,27 +96,7 @@ export function SessionOptions({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="xs"
-          className="relative"
-          aria-label={msg("Session History view options")}
-        >
-          <ListFilter className="size-3" />
-          <span className="truncate">
-            {view.agents?.length === 1
-              ? choices.find((choice) => choice.id === view.agents?.[0])?.label
-              : view.agents
-                ? msg("Agents")
-                : msg("Any agent")}
-          </span>
-          <ChevronDown className="size-3" />
-          {changed > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-primary px-1 text-4xs font-medium leading-none text-primary-foreground">
-              {changed}
-            </span>
-          )}
-        </Button>
+        <RailPageFilterButton aria-label={msg("Session History view options")} activeCount={changed} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <div className="flex items-center justify-between">

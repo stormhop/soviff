@@ -261,7 +261,7 @@ function JiraIssueTransitionControl({
               </RefreshButton>
             </>
           ) : loading && transitions.length === 0 ? (
-            <p className="text-xs text-muted-foreground" role="status">
+            <p className="loading-cue text-xs text-muted-foreground" role="status">
               {msg("Loading status changes…")}
             </p>
           ) : null}
@@ -359,6 +359,10 @@ function JiraIssueAssigneeControl({
     enabled: open,
     staleTime: 30_000,
     queryFn: ({ signal }) => jiraApi.listAssignableUsers(issue.project.key, debounced, issue.siteId, signal),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === (issue.siteId ?? "") && previousQuery.queryKey[2] === issue.project.key
+        ? previous
+        : undefined,
   });
   const users = [...(usersQuery.data ?? [])].sort((a, b) => {
     if ((a.accountId === self?.accountId) !== (b.accountId === self?.accountId)) {

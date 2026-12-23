@@ -341,7 +341,6 @@
   --owl-face: #fff5e7;
   --owl-pupil: #100c0c;
   --owl-beak: #e08a3c;
-  --owl-branch: #8a6248;
   --document-paper: #fff;
   --floating-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px rgb(0 0 0 / 10%);
   --dialog-shadow: 0 20px 60px rgb(0 0 0 / 24%);
@@ -390,7 +389,7 @@
 
   --agent-working: var(--hue-blue, #4674c3);
 
-  --agent-working-text: var(--agent-working);
+  --agent-working-text: color-mix(in srgb, var(--agent-working) 65%, var(--foreground));
 
   --agent-question-text: var(--agent-question);
 
@@ -628,7 +627,7 @@
   color: var(--workspace-ink);
   background: var(--workspace-card);
   border: 1px solid var(--workspace-outline);
-  border-radius: 9px;
+  border-radius: var(--radius-menu);
   box-shadow: 0 6px 20px rgb(0 0 0 / 16%);
   font-family: var(--app-font-family);
   font-size: var(--text-xs);
@@ -642,10 +641,10 @@
   place-items: center;
   flex: none;
   height: 24px;
-  border-radius: 5px;
+  border-radius: var(--radius-icon);
   cursor: pointer;
   color: var(--workspace-accent);
-  font-weight: 550;
+  font-weight: 500;
   padding-inline: 3px;
 }
 [data-sonner-toaster] .compact-undo-toast[data-sonner-toast] button[data-close-button] {

@@ -63,7 +63,7 @@ export function LinkedJiraIssue({
             />
           </div>
         ) : (
-          <p className="p-5">{q.error ? String(q.error) : msg("Loading…")}</p>
+          q.error ? <p className="p-5">{String(q.error)}</p> : <p className="loading-cue p-5">{msg("Loading…")}</p>
         )}
       </DialogContent>
     </Dialog>

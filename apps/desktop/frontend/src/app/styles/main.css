@@ -98,9 +98,6 @@
 @custom-variant focus-visible (&:focus-visible:where(:not(:root[data-pointer-focus] :is(button, [role='button'], [data-slot='button'], a[href]))));
 
 @theme {
-  --text-4xs: 0.5625rem;
-  --text-caption: 0.71875rem;
-  --text-detail: 0.78125rem;
   --text-ui: 0.8125rem;
   --text-heading: 0.9375rem;
   --text-display: 1.75rem;
@@ -108,7 +105,7 @@
   --text-2xs--line-height: calc(1 / 0.6875);
   --text-3xs: 0.625rem;
   --text-3xs--line-height: calc(0.875 / 0.625);
-  --text-settings-detail: var(--text-detail);
+  --text-settings-detail: var(--text-xs);
   --text-settings-detail--line-height: 1.35;
   --text-settings-heading: var(--text-heading);
   --text-settings-heading--line-height: 1.4;
@@ -212,6 +209,10 @@
 }
 
 @layer base {
+  small {
+    font-size: var(--text-2xs);
+  }
+
   *,
   *::before,
   *::after {
@@ -330,9 +331,8 @@
   pointer-events: none;
 }
 
-.native-chat-appearance::selection {
-  background-color: var(--chat-selection-surface);
-  color: var(--foreground);
+::selection {
+  background-color: color-mix(in srgb, var(--primary) 35%, var(--background));
 }
 
 .shell-titlebar {
@@ -394,6 +394,17 @@
 }
 @container main (width < 640px) {
   .rail-page { --rail-page-gutter: 12px; }
+}
+
+@utility loading-cue {
+  animation: loading-cue 150ms ease-out 250ms backwards;
+}
+@keyframes loading-cue {
+  from { opacity: 0; }
+}
+[data-stale] {
+  opacity: 0.6;
+  transition: opacity 150ms ease-out 250ms;
 }
 
 @utility rail-page-row-gutter {

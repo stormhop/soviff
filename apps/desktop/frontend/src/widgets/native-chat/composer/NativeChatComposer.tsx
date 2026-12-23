@@ -158,6 +158,10 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
     enabled: Boolean(repo && mention),
     queryFn: ({ signal }) =>
       api<string[]>("project/files", { repo, workspaceId, path: prefix }, signal),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === workspaceId && previousQuery?.queryKey[2] === repo
+        ? previous?.filter((path) => path.toLowerCase().includes(prefix.toLowerCase()))
+        : undefined,
   });
   const mentions = mention && dismissed !== value ? mentionQuery.data || [] : [];
   const files = new Map(
@@ -621,7 +625,7 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
                         #{i + 1}
                       </div>
                     )}
-                    <span className="pointer-events-none absolute bottom-0.5 left-0.5 rounded bg-scrim/65 px-1 text-4xs font-medium text-on-scrim">
+                    <span className="pointer-events-none absolute bottom-0.5 left-0.5 rounded bg-scrim/65 px-1 text-3xs font-medium text-on-scrim">
                       #{i + 1}
                     </span>
                     <button

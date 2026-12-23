@@ -79,7 +79,7 @@ func (s *Store) ArchivedChatPath(id string) (string, error) {
 func restoreChatWorkspace(tx *sql.Tx, t *model.Thread) error {
 	err := tx.QueryRow(`SELECT w.id,w.path FROM workspaces w JOIN projects p ON p.id=w.project_id
 		WHERE w.path=COALESCE((SELECT path FROM archived_thread_locations WHERE thread_id=?),NULLIF(?,''),?)
-		AND p.path=? AND p.hidden_at IS NULL AND NOT w.is_archived AND NOT w.is_sleeping
+		AND p.path=? AND p.hidden_at IS NULL AND json_extract(w.data,'$.hiddenAt') IS NULL AND NOT w.is_archived AND NOT w.is_sleeping
 		AND w.archived_checkout IS NULL AND NOT COALESCE(w.prunable,0) ORDER BY w.is_main DESC LIMIT 1`, t.ID, t.Worktree, t.Repo, t.Repo).Scan(&t.WorkspaceID, &t.WorkspacePath)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errors.New("The original workspace is unavailable")
@@ -104,11 +104,11 @@ func (s *Store) SearchChatsInScope(workspace, scope, query string) ([]ChatHit, e
 	args := []any{workspace, workspace}
 	switch scope {
 	case "project":
-		filter = `t.workspace_id IN (SELECT id FROM workspaces WHERE project_id=(SELECT project_id FROM workspaces WHERE id=?)) OR
+		filter = `t.workspace_id IN (SELECT id FROM workspaces WHERE project_id=(SELECT project_id FROM workspaces WHERE id=?) AND json_extract(data,'$.hiddenAt') IS NULL) OR
  (t.workspace_id='' AND t.repo=(SELECT path FROM projects WHERE id=(SELECT project_id FROM workspaces WHERE id=?)))`
 		args = []any{workspace, workspace}
 	case "all":
-		filter = `t.workspace_id IN (SELECT w.id FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE p.hidden_at IS NULL) OR
+		filter = `t.workspace_id IN (SELECT w.id FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE p.hidden_at IS NULL AND json_extract(w.data,'$.hiddenAt') IS NULL) OR
  (t.workspace_id='' AND t.repo IN (SELECT path FROM projects WHERE hidden_at IS NULL))`
 		args = nil
 	}
@@ -121,7 +121,7 @@ func (s *Store) SearchChatsInScope(workspace, scope, query string) ([]ChatHit, e
  COALESCE((SELECT CASE kind WHEN 'user_message' THEN 'User: ' ELSE 'Assistant: ' END || substr(json_extract(payload_json,'$.text'),1,240) FROM items
  WHERE thread_id=t.id AND ` + chatMessages + ` ORDER BY rowid DESC LIMIT 1),''),
  EXISTS(SELECT 1 FROM items WHERE thread_id=t.id AND ` + chatMessages + `),
- COALESCE(NULLIF(t.workspace_id,''),(SELECT w.id FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE w.path=` + detachedPath + ` AND p.path=t.repo AND p.hidden_at IS NULL ORDER BY w.is_archived,w.is_main DESC LIMIT 1),'')`
+ COALESCE(NULLIF(t.workspace_id,''),(SELECT w.id FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE w.path=` + detachedPath + ` AND p.path=t.repo AND p.hidden_at IS NULL AND json_extract(w.data,'$.hiddenAt') IS NULL ORDER BY w.is_archived,w.is_main DESC LIMIT 1),'')`
 	query = strings.ToLower(strings.TrimSpace(query))
 	words := strings.Fields(query)
 	stmt := columns + ",NULL,'' FROM threads t"

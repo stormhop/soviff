@@ -125,6 +125,38 @@ describe("NativeChatTranscriptViewport", () => {
     expect(el.scrollTop).toBe(1630);
   });
 
+  it("glides to streamed content and stops when the reader scrolls up", () => {
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false })));
+    const chat = (count: number) => (
+      <TooltipProvider>
+        <NativeChatTranscriptViewport
+          threadId="streaming-glide"
+          rows={rows(count)}
+          running
+          render={(i) => <div>Row {i}</div>}
+        />
+      </TooltipProvider>
+    );
+    const view = render(chat(8));
+    const el = view.container.querySelector<HTMLElement>("[data-native-chat-scroll]")!;
+    expect(el.scrollTop).toBe(600);
+    height = 860;
+    view.rerender(chat(9));
+    expect(el.scrollTop).toBe(600);
+    const step = vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0];
+    act(() => step(performance.now() + 16));
+    expect(el.scrollTop).toBeGreaterThan(600);
+    expect(el.scrollTop).toBeLessThan(620);
+    expect(view.container.querySelector('[data-native-chat-jump-latest][data-shown="true"]')).toBeNull();
+    const next = vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0];
+    act(() => {
+      el.dispatchEvent(new WheelEvent("wheel", { deltaY: -120, bubbles: true }));
+    });
+    const reading = el.scrollTop;
+    act(() => next(performance.now() + 32));
+    expect(el.scrollTop).toBe(reading);
+  });
+
   it("does not rearm on a previous bottom scroll event delivered after a wheel up", () => {
     const view = render(
       <TooltipProvider>

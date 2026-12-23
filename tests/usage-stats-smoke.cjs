@@ -97,7 +97,7 @@ db.commit()
         document.querySelectorAll(".usage-chart [data-usage-day]").length === 90,
     );
     const previousViewport = page.viewportSize();
-    await page.setViewportSize({ width: 981, height: 800 });
+    await page.setViewportSize({ width: 920, height: 800 });
     const datesScrollWithBars = await stats.locator(".usage-bars").evaluate(bars => {
       const timeline = bars.parentElement;
       const scroller = timeline.parentElement;

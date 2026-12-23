@@ -4,15 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/google/uuid"
 	"github.com/stormhop/soviff/apps/desktop/internal/github"
 	"github.com/stormhop/soviff/apps/desktop/internal/gitlab"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 )
 
+const cliAccount = "cli"
 const hostedService = "dev.soviff.app.hosted"
 
 var hostedMu sync.RWMutex
@@ -45,6 +49,43 @@ func (s hostedAccounts) current(provider string) tracker.HostedAccount {
 	}
 	return tracker.HostedAccount{}
 }
+func (s hostedAccounts) forSpace(space model.Space) hostedAccounts {
+	active := maps.Clone(s.Active)
+	for provider, id := range space.Accounts {
+		if id == cliAccount {
+			delete(active, provider)
+		} else if slices.ContainsFunc(s.Accounts, func(a tracker.HostedAccount) bool { return a.Provider == provider && a.ID == id }) {
+			active[provider] = id
+		}
+	}
+	s.Active = active
+	return s
+}
+
+func (a *API) accountsForProject(s hostedAccounts, p model.Project) (hostedAccounts, error) {
+	settings, err := a.GetSettings()
+	if err != nil {
+		return s, err
+	}
+	return s.forSpace(settings.Space(p.SpaceID)), nil
+}
+
+func (a *API) accountsForRequest(s hostedAccounts, provider, id string) (hostedAccounts, error) {
+	if s.current(provider).ID == id {
+		return s, nil
+	}
+	settings, err := a.GetSettings()
+	if err != nil {
+		return s, err
+	}
+	for _, space := range settings.Spaces {
+		if scoped := s.forSpace(space); scoped.current(provider).ID == id {
+			return scoped, nil
+		}
+	}
+	return s, errors.New("Active account has changed")
+}
+
 func (s hostedAccounts) summary() any {
 	rows := []map[string]string{}
 	for _, a := range s.Accounts {

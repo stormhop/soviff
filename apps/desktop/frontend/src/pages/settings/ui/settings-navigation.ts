@@ -36,7 +36,7 @@ const allSections = [
     "Agents",
     "chat-ui",
     "Chat",
-    "Chat width|Generated chat titles|Queue follow-ups|Send with Command or Ctrl + Enter|Continue when a usage limit resets|Undo agent turns|Skip Codex reset confirmation",
+    "Chat width|Generated chat titles|Queue follow-ups|Send with Command or Ctrl + Enter|Continue when a usage limit resets|Next message suggestions|Undo agent turns|Skip Codex reset confirmation",
   ],
   [
     "Agents",

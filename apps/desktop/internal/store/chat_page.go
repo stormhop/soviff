@@ -35,7 +35,7 @@ func (s *Store) RetryCandidates() ([]model.ThreadSnapshot, error) {
 	rows, err := s.db.Query(`SELECT t.id,t.repo,t.meta_json,r.id,r.started_at,i.id,i.payload_json
         FROM threads t JOIN turns r ON r.id=(SELECT id FROM turns WHERE thread_id=t.id ORDER BY turn_index DESC,rowid DESC LIMIT 1)
         JOIN items i ON i.id=(SELECT id FROM items WHERE turn_id=r.id AND kind='error' ORDER BY seq_order DESC,rowid DESC LIMIT 1)
-        WHERE t.status='failed' AND t.archived=0 AND NOT EXISTS(SELECT 1 FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE w.id=t.workspace_id AND p.hidden_at IS NOT NULL)`)
+        WHERE t.status='failed' AND t.archived=0 AND NOT EXISTS(SELECT 1 FROM workspaces w JOIN projects p ON p.id=w.project_id WHERE w.id=t.workspace_id AND (p.hidden_at IS NOT NULL OR json_extract(w.data,'$.hiddenAt') IS NOT NULL))`)
 	if err != nil {
 		return nil, err
 	}

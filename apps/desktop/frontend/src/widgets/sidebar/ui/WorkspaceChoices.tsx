@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Check, Folder, GitBranch, MessageSquarePlus, House, Moon, Plus, SquareTerminal } from "lucide-react";
+import { useProjectsStore } from "../../../entities/project/model/projects-store";
+import { workspaceLabel } from "../../../entities/workspace/model/workspace-name";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
 import type { Provider } from "../../../entities/provider/model/types";
@@ -50,7 +52,7 @@ export function WorkspaceChoices({ workspaces, current, onChoose }: {
 }) {
   return workspaces.map((w) => {
     const Icon = w.isSleeping ? Moon : w.kind === "folder" ? Folder : w.isMain ? House : GitBranch;
-    const label = w.branch || w.displayName;
+    const label = w.branch || workspaceLabel(w, useProjectsStore.getState().byId[w.projectId]?.displayName);
     return (
       <DropdownMenuItem
         key={w.id}
@@ -65,7 +67,7 @@ export function WorkspaceChoices({ workspaces, current, onChoose }: {
       >
         <Icon />
         <span className="min-w-0 flex-1 truncate">{label}</span>
-        {!w.isMain && label.toLowerCase() !== w.displayName.toLowerCase() && <small className="max-w-24 truncate text-muted-foreground">{w.displayName}</small>}
+        {!w.isMain && w.branch && label.toLowerCase() !== w.displayName.toLowerCase() && <small className="max-w-24 truncate text-muted-foreground">{w.displayName}</small>}
         {w.id === current && <Check className="ml-auto" />}
       </DropdownMenuItem>
     );

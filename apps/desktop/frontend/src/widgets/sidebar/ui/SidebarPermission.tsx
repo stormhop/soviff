@@ -46,10 +46,10 @@ export function useSidebarPermissions(workspaceId: string) {
   return useMemo(() => {
     const permissions = new Map<string, Activity[]>();
     const ids: string[] = [];
-    const waiting = new Set<string>();
+    const waiting = new Map<string, string>();
     for (const item of requests) {
       if (inChat.includes(item) || teamApprovalIds.has(item.id.slice("approval:".length))) continue;
-      waiting.add(item.threadId);
+      waiting.set(item.threadId, item.workspaceId);
       if (item.kind !== "approval") continue;
       ids.push(item.id);
       const group = permissions.get(item.workspaceId) ?? [];
@@ -60,6 +60,7 @@ export function useSidebarPermissions(workspaceId: string) {
       permissions,
       permissionKey: ids.join("\n"),
       waiting: waiting.size,
+      waitingWorkspaces: [...waiting.values()],
       visibleRequests: new Set(inChat.map((item) => item.threadId)),
     };
   }, [requests, inChat, teamApprovalIds]);

@@ -13,6 +13,7 @@ type ProjectPatch = Partial<
     | "agentTrust"
     | "projectGroupName"
     | "projectGroupId"
+    | "spaceId"
     | "sortOrder"
     | "comparisonBaseRef"
     | "worktreeBaseRef"
@@ -51,10 +52,16 @@ export async function locateProject(id: string, path: string): Promise<Project> 
   return detail.project;
 }
 export const reorderProjects = (ids: string[]) => api<boolean>("projects/reorder", { ids });
-export const addProject = (path: string) =>
-  api<Project>("project/add", { path });
+export const addProject = (path: string, spaceId: string) =>
+  api<Project>("project/add", { path, spaceId });
 export const updateProject = (id: string, patch: ProjectPatch) =>
   api<Project>("project/update", { id, patch });
+const foundWorktrees = (action: string, id: string, worktreePaths: string[] = []) =>
+  api<Workspace[]>("project/worktrees", { action, id, worktreePaths });
+export const hideWorkspaces = (ids: string[]) => api<boolean>("workspace/hide", { ids });
+export const showFoundWorktrees = (id: string, paths: string[]) => foundWorktrees("show", id, paths);
+export const hideFoundWorktrees = (id: string) => foundWorktrees("hide", id);
+export const reviewFoundWorktrees = (id: string) => foundWorktrees("review", id);
 export const removeProject = (id: string) =>
   api<boolean>("project/remove", { id });
 export const workspaceSnapshot = (workspaceId?: string) =>

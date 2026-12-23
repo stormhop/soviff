@@ -11,7 +11,7 @@ import {
   FRAME_RESIZE,
   FRAME_VISIBILITY,
   MUX_VERSION,
-  RESET_REASON_UNHIDE,
+  RESET_REASON_GAP,
   TerminalTransport,
 } from "./transport";
 
@@ -151,11 +151,12 @@ describe("terminal binary mux transport", () => {
     expect(Number(new DataView(ack2.payload.buffer, ack2.payload.byteOffset).getBigUint64(0, false))).toBe(40000);
 
     // Server -> Client RESET, OUTPUT, EXITED
-    const resetPayload = new Uint8Array(9);
+    const resetPayload = new Uint8Array(17);
     new DataView(resetPayload.buffer).setBigUint64(0, 500n, false);
-    resetPayload[8] = RESET_REASON_UNHIDE;
+    resetPayload[8] = RESET_REASON_GAP;
+    new DataView(resetPayload.buffer).setBigUint64(9, 900n, false);
     ws.receive(encodeMuxFrame(FRAME_RESET, "t1", resetPayload));
-    expect(onReset).toHaveBeenCalledWith(500, RESET_REASON_UNHIDE);
+    expect(onReset).toHaveBeenCalledWith(500, RESET_REASON_GAP, 900);
 
     const outPayload = new Uint8Array(8 + 2);
     new DataView(outPayload.buffer).setBigUint64(0, 502n, false);

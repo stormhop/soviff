@@ -275,7 +275,7 @@ export function SessionOptions({
               )}
               {olderModels.map(renderModel)}
               {pending && (
-                <CommandItem disabled>{msg("Loading models…")}</CommandItem>
+                <CommandItem disabled className="loading-cue">{msg("Loading models…")}</CommandItem>
               )}
               {!codex && !terms.length && provider && !needsSetup && !models.length && !loadingModels && (
                 <CommandItem value="Default model" onSelect={() => onSelectModel("")}>{msg("Default model")}</CommandItem>

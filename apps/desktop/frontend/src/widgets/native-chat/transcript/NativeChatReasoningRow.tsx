@@ -2,7 +2,7 @@ import { memo, useState } from "react";
 import { Brain, ChevronRight } from "lucide-react";
 import { msg } from "../../../shared/i18n/use-translate";
 import { AnimatedHeight } from "../../../shared/ui/AnimatedHeight";
-import { useSmoothStream } from "../../../shared/lib/smooth-stream";
+import { useFadeLength, useSmoothStream } from "../../../shared/lib/smooth-stream";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import type { MessagePayload, ReasoningPayload } from "../../../entities/session/model/types";
 import { MarkdownContent } from "./MarkdownContent";
@@ -17,8 +17,11 @@ export const StreamText = memo(function StreamText({ id, prefix, worker }: { id:
   const payload = useThreadsStore((s) => s.itemsById[id]?.payload) as (ReasoningPayload & MessagePayload) | undefined;
   const streaming = useThreadsStore((s) => s.itemsById[id]?.status === "in_progress");
   const text = payload?.text || payload?.summary || "";
-  const displayed = useSmoothStream(teamReportText(text, worker), streaming);
-  return <MarkdownContent text={displayed} itemId={id} prefix={prefix} streaming={streaming} memorySources={payload?.memorySources} />;
+  const full = teamReportText(text, worker);
+  const displayed = useSmoothStream(full, streaming);
+  const live = streaming || displayed.length < full.length;
+  const fading = useFadeLength(displayed, live);
+  return <MarkdownContent text={displayed} itemId={id} prefix={prefix} streaming={live} fading={fading} memorySources={payload?.memorySources} />;
 });
 
 export function reasoningHeadline(streaming: boolean | undefined, durationMs: number | undefined) {

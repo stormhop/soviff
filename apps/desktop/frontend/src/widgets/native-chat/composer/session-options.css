@@ -61,7 +61,7 @@
   padding: 0 4px;
   border-radius: var(--radius-row);
   font-size: var(--text-2xs);
-  font-weight: 450;
+  font-weight: 400;
   color: var(--muted-foreground);
 }
 .session-model-efforts button:hover {

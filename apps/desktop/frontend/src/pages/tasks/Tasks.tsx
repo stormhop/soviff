@@ -7,6 +7,7 @@ import { IssueDialog } from "./IssueDialog";
 import { Plus, MessagesSquare, UserRoundCheck } from "lucide-react";
 import { msg, t } from "../../shared/i18n/use-translate";
 import { Hint } from "../../shared/ui/Hint";
+import { useSettled } from "../../shared/lib/use-settled";
 import { useRefresh } from "@/components/ui/refresh-icon";
 import { SelectField } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
@@ -31,10 +32,12 @@ import { PaginationBar } from "./PaginationBar";
 import { GitHubTaskList, type AttachedWorkspaceInfo } from "./GitHubTaskList";
 import { GitLabTaskList } from "./GitLabTaskList";
 import { api } from "../../shared/api/client";
+import { selectSpace, spaceAccount, useActiveSpace, useSpaces } from "../../entities/space/model/spaces";
+import { SpaceSelect } from "../../entities/space/ui/SpaceSelect";
 import { useProjectsStore, useProjectIds } from "../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useRouterStore } from "../../shared/router/hash-router";
-import { Dialog, DialogContent, DialogTitle } from "../../shared/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../../shared/ui/dialog";
 import { LinkedJiraIssue } from "./LinkedJiraIssue";
 import { openItem, startTaskWorkspace as start, useTaskDialog, source, browse, type Task } from "./data";
 import { HostedAccounts, useHostedAccounts } from "./HostedAccounts";
@@ -42,6 +45,7 @@ import { TaskEmpty } from "./TaskEmpty";
 import { formatHostedError } from "./hosted-error";
 import { Button } from "../../shared/ui/button";
 import { ReviewInbox, useReviewQueue } from "./ReviewInbox";
+import { Field } from "../../shared/ui/field";
 import "./tasks.css";
 
 type GitHubTaskTab = "issues" | "prs";
@@ -119,9 +123,13 @@ function TasksView({
   active: Record<string, string>;
   accountsWithTokens: string[];
 }) {
-  const ids = useProjectIds();
+  const allIds = useProjectIds();
   const client = useQueryClient();
   const projects = useProjectsStore((s) => s.byId);
+  const activeSpace = useActiveSpace();
+  const spaces = useSpaces();
+  const space = activeSpace?.id ?? "";
+  const ids = space ? allIds.filter((id) => projects[id]?.spaceId === space) : allIds;
   const workspacesById = useWorkspacesStore((s) => s.byId);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -129,7 +137,8 @@ function TasksView({
   const [provider, choose] = useState(() => loadSavedProvider());
   const [queue, setQueue] = useState("");
   const [only, setOnly] = useState(false);
-  const [repo, scope] = useState("");
+  const [chosenRepo, scope] = useState("");
+  const repo = ids.includes(chosenRepo) ? chosenRepo : "";
   const [githubTab, setGithubTab] = useState<GitHubTaskTab>("prs");
   const [gitlabTab, setGitlabTab] = useState<GitLabTaskTab>("mrs");
   const [text, search] = useState("");
@@ -140,6 +149,11 @@ function TasksView({
   const [page, paginate] = useState(1);
   const [query, setQuery] = useState("");
   const [creating, create] = useState(false);
+  const [pagedSpace, setPagedSpace] = useState(space);
+  if (pagedSpace !== space) {
+    setPagedSpace(space);
+    paginate(1);
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -217,15 +231,26 @@ function TasksView({
 
   const inbox = !useJiraView && (isGitLab ? gitlabTab === "mrs" : githubTab === "prs");
   const reviewScope = queue || (isGitLab ? "assigned" : "review");
-  const accountId = active[activeProvider] ?? "";
-  const reviews = useReviewQueue(inbox, activeProvider, accountId, repo, query, reviewScope, page);
-  const globalIssues = !repo && !!accountId;
+  const accountSpace = activeSpace ?? spaces.find((item) => repo && item.id === projects[repo]?.spaceId);
+  const hosted = useHostedAccounts().data;
+  const accountFor = (name: string) => spaceAccount(hosted, accountSpace, name);
+  const accountId = accountFor(activeProvider);
+  const spaceTargets = space && !repo ? targets.map((s) => s.id) : undefined;
+  const spaceEmpty = !!spaceTargets && !spaceTargets.length;
+  const sourcesPending = sources.some((q) => q.isPending);
+  const reviews = useReviewQueue(inbox && !spaceEmpty && !(spaceTargets && sourcesPending), activeProvider, accountId, repo, spaceTargets, query, reviewScope, page);
+  const reviewsSettled = !reviews.isPlaceholderData;
+  const shownScope = useSettled(reviewScope, reviewsSettled);
+  const shownReviews = useSettled([space, activeProvider, repo, query, reviewScope, page].join(":"), reviewsSettled);
+  const reviewsFiltered = useSettled(!!query || !!repo || page > 1, reviewsSettled);
+  const globalIssues = !repo && !!accountId && !space;
   const results = useQueries({
-    queries: (inbox || useJiraView ? [] : globalIssues ? [""] : targets.map((s) => s.id)).map((projectId) => {
+    queries: (inbox || useJiraView ? [] : spaceTargets ? (spaceEmpty || sourcesPending ? [] : [""]) : globalIssues ? [""] : targets.map((s) => s.id)).map((projectId) => {
       const params = {
         provider: activeProvider,
         account: { siteId: accountId },
         projectId,
+        projectIds: spaceTargets,
         action: mine ? "assigned" : "all",
         issueFilter: { state: state || "all", assignee: person, label },
         offset: page,
@@ -245,11 +270,18 @@ function TasksView({
     ]),
   );
   const all = results.flatMap((r) => r.data ?? []);
-  const rows = [...all].sort((a, b) => b.updated.localeCompare(a.updated));
+  const loaded = [...all].sort((a, b) => b.updated.localeCompare(a.updated));
   const loadError =
     results.find((r) => r.error)?.error ?? (!results.length && sources.find((r) => r.error)?.error);
   const error = loadError ? formatHostedError(activeProvider, loadError) : undefined;
   const isLoading = results.some((r) => r.isPending) || (!results.length && sources.some((r) => r.isPending));
+  const issueSource = [activeProvider, accountId, space].join(":");
+  const lastIssues = useRef<{ source: string; rows: Task[] }>({ source: "", rows: [] });
+  useEffect(() => {
+    if (!inbox && !isLoading) lastIssues.current = { source: issueSource, rows: loaded };
+  });
+  const stale = isLoading && !loaded.length && lastIssues.current.source === issueSource && lastIssues.current.rows.length > 0;
+  const rows = stale ? lastIssues.current.rows : loaded;
   const hasNext = inbox
     ? (reviews.data?.length ?? 0) >= 30
     : results.some((r) => (r.data?.length ?? 0) >= 30);
@@ -371,6 +403,7 @@ function TasksView({
     <IssueDialog
       key={item.url}
       item={item}
+      accountId={accountFor(item.provider)}
       workspace={getAttachedWorkspace(item)}
       openWorkspace={openWorkspace}
     />
@@ -408,7 +441,8 @@ function TasksView({
         scope={
           <>
             {sourceToggle}
-            <HostedAccounts key={activeProvider} provider={activeProvider} />
+            <SpaceSelect />
+            <HostedAccounts key={activeProvider} provider={activeProvider} scope={accountSpace} />
             {available.some((s) => s.provider === activeProvider) && (
               <SelectField
                 aria-label={msg("Repository")}
@@ -474,7 +508,7 @@ function TasksView({
                     { value: "assigned", label: msg("Assigned to me") },
                     { value: "review", label: msg("Review requested") },
                     { value: "author", label: msg("Created by me") },
-                    { value: "all", label: !isGitLab && !repo ? msg("Involving me") : msg("All") },
+                    { value: "all", label: !isGitLab && !repo && !space ? msg("Involving me") : msg("All") },
                   ]}
                 />
                 {(only || reviews.data?.some((x) => x.openThreads != null)) && (
@@ -578,21 +612,37 @@ function TasksView({
       />
 
       <RailPageBody>
-        {inbox ? (
+        {spaceEmpty && !sourcesPending && error ? (
+          <TaskEmpty
+            kind="error"
+            title={msg("Could not load project repositories")}
+            description={error}
+            action={msg("Retry")}
+            onAction={() => void refresh()}
+          />
+        ) : spaceEmpty && !sourcesPending ? (
+          <TaskEmpty
+            kind="issues"
+            title={msg("No {{provider}} repositories in this space", { provider: activeProvider })}
+            description={msg("Choose another space or show tasks from all projects.")}
+            action={msg("All projects")}
+            onAction={() => selectSpace("")}
+          />
+        ) : inbox ? (
           <ReviewInbox
             openJira={jiraConnected ? link : undefined}
-            key={[activeProvider, repo, query, reviewScope, page].join(":")}
+            key={shownReviews}
             query={reviews}
             only={only}
-            filtered={!!query || !!repo || page > 1}
-            scope={reviewScope}
+            filtered={reviewsFiltered}
+            scope={shownScope}
             clear={() => {
               if (!query && !only && page === 1) scope("");
               resetFilters();
             }}
             broaden={() => changeQueue(reviewScope === "author" ? "review" : "author")}
             provider={activeProvider}
-            accountId={active[activeProvider] ?? ""}
+            accountId={accountId}
             start={start}
             attached={getAttachedWorkspace}
             openWorkspace={openWorkspace}
@@ -630,6 +680,7 @@ function TasksView({
           <GitLabTaskList
             rows={rows}
             loading={isLoading}
+            stale={stale}
             error={error}
             onOpenItem={openItem}
             onStartWorkspace={start}
@@ -640,6 +691,7 @@ function TasksView({
             rows={rows}
             mode={githubTab}
             loading={isLoading}
+            stale={stale}
             error={error}
             multiRepo={globalIssues || targets.length > 1}
             repoNameById={repoNameById}
@@ -734,44 +786,39 @@ function Issue({
         if (!v && !busy) close();
       }}
     >
-      <DialogContent className="task-dialog">
+      <DialogContent scrollable aria-describedby={undefined}>
         <DialogTitle>{t("tasks.hosted.new", "New issue")}</DialogTitle>
-        <label>
-          {msg("Repository")}
+        <Field label={msg("Repository")}>
           <SelectField
             value={id}
-            className="w-full"
+            className="w-full min-w-0"
             onValueChange={project}
             aria-label={msg("Repository")}
-            size="xs"
             options={projects.map((p) => ({ value: p.id, label: p.name }))}
           />
-        </label>
+        </Field>
         {id === "Jira" && <TrackerFields key={id} provider={id} change={setFields} />}
-        <label>
-          {msg("Title")}
+        <Field label={msg("Title")}>
           <Input value={title} onChange={(e) => name(e.target.value)} />
-        </label>
+        </Field>
         {id !== "Jira" && (
-          <label>
-            {msg("Labels")}
+          <Field label={msg("Labels")}>
             <Input value={labels} onChange={(e) => label(e.target.value)} />
-          </label>
+          </Field>
         )}
         <TaskDescription value={body} change={describe} />
-        {error && <p role="alert" className="text-destructive">{error}</p>}
-        <footer>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={close}>
+        {error && <p role="alert" className="text-xs text-destructive [overflow-wrap:anywhere]">{error}</p>}
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={busy} onClick={close}>
             {msg("Cancel")}
           </Button>
           <Button
-            size="sm"
             disabled={!title.trim() || busy || (id === "Jira" && (!fields.project || !fields.issuetype))}
             onClick={() => void save()}
           >
             {t("tasks.hosted.new", "Create issue")}
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

@@ -1,6 +1,12 @@
 
 
+export interface FoundWorktree {
+  path: string;
+  branch?: string;
+  hidden?: boolean;
+}
 export interface Project {
+  foundWorktrees?: FoundWorktree[];
   pathUnavailable?: boolean;
   agentTrust?: string;
   localSetup?: string;
@@ -26,6 +32,7 @@ export interface Project {
   gitUsername?: string;
   projectGroupName?: string;
   projectGroupId?: string;
+  spaceId?: string;
   sortOrder: number;
   hiddenAt?: string;
   addedAt: string;
@@ -50,6 +57,7 @@ export interface HostedReview {
   checks: CheckSummary;
 }
 export interface Workspace {
+  hiddenAt?: string;
   pathUnavailable?: boolean;
   reviewOverride?: number;
   review?: HostedReview;

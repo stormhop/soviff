@@ -1,3 +1,4 @@
+import { Input } from "../../../shared/ui/input";
 import { TasksWindowButton } from "../TasksWindowButton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -255,6 +256,8 @@ export function JiraTasksView({ headerScope, activeSite = "" }: JiraTasksViewPro
       ),
     getNextPageParam: (last) =>
       !Array.isArray(last) && Object.keys(last.next).length ? last.next : undefined,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[4] === siteId && previousQuery.queryKey[5] === projectKey ? previous : undefined,
   });
 
   const loadedIssues = useMemo(() => {
@@ -505,7 +508,7 @@ export function JiraTasksView({ headerScope, activeSite = "" }: JiraTasksViewPro
       </RailPageHeader>
 
       {statusQuery.isLoading ? (
-        <div className="mt-4 flex items-center justify-center py-14">
+        <div className="loading-cue mt-4 flex items-center justify-center py-14">
           <Loader2 className="size-5 animate-spin text-muted-foreground" />
         </div>
       ) : statusQuery.error ? (
@@ -627,7 +630,7 @@ export function JiraTasksView({ headerScope, activeSite = "" }: JiraTasksViewPro
                         </button>
                       ) : null}
                       {favouriteFiltersQuery.isLoading ? (
-                        <div className="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
+                        <div className="loading-cue flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
                           <Loader2 className="size-3.5 animate-spin" />
                           {msg("Loading…")}
                         </div>
@@ -689,12 +692,13 @@ export function JiraTasksView({ headerScope, activeSite = "" }: JiraTasksViewPro
                   </Tooltip>
                   <PopoverContent align="end" className="w-[260px] p-2">
                     <form onSubmit={handleSavePreset} className="mb-2 flex items-center gap-1.5">
-                      <input
+                      <Input
+                        density="compact"
                         value={presetName}
                         onChange={(e) => setPresetName(e.target.value)}
                         placeholder={msg("Filter name…")}
                         aria-label={msg("Filter name…")}
-                        className="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs outline-none placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
+                        className="flex-1"
                       />
                       <Button
                         type="submit"
@@ -743,7 +747,7 @@ export function JiraTasksView({ headerScope, activeSite = "" }: JiraTasksViewPro
                       <RailPageFilterButton activeCount={selectedStatuses.length} />
                     </PopoverTrigger>
                     <PopoverContent align="end" className="w-[220px] p-1">
-                      <div className="px-2 py-1 text-3xs font-semibold tracking-wider text-muted-foreground uppercase">
+                      <div className="px-2 py-1 text-3xs font-semibold tracking-[0.05em] text-muted-foreground uppercase">
                         {msg("Status")}
                       </div>
                       {selectedStatuses.length > 0 ? (
@@ -958,8 +962,8 @@ export function JiraTasksView({ headerScope, activeSite = "" }: JiraTasksViewPro
                   </div>
                 ) : null}
 
-                {issuesQuery.isLoading && issues.length === 0 ? (
-                  <div className="divide-y divide-border/50">
+                {(issuesQuery.isLoading || issuesQuery.isPlaceholderData) && issues.length === 0 ? (
+                  <div className="loading-cue divide-y divide-border/50">
                     {Array.from({ length: 6 }).map((_, i) => (
                       <div key={i} className="px-(--rail-page-gutter) py-3">
                         <div className="h-4 w-4/5 animate-pulse rounded bg-muted/70" />

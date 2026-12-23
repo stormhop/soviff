@@ -35,7 +35,7 @@ import { activateLink, webActions, type LinkMenu } from "../../shared/ui/LinkAct
 
 const HIBERNATE_RECLAIM_MS = 5 * 60_000;
 const MAX_LIVE_PANES = 12;
-const MAX_SNAPSHOT_SCROLLBACK = 5000;
+const MAX_SNAPSHOT_ROWS = 20_000;
 const MAX_COMMAND_MARKERS = 200;
 
 const utf8Decoder = new TextDecoder("utf-8", { fatal: false });
@@ -95,12 +95,14 @@ class Pane {
   status = "";
   cwd?: string;
   lastExitCode?: number;
+  exitCode?: number;
   notify = () => {};
   showLinkMenu = (_menu: LinkMenu) => {};
   private mounted = false;
   private connected = false;
   private visible = true;
   private replaying = false;
+  private replayEnd = 0;
   private offset = 0;
   renderedOffset = 0;
   private lastCols = 0;
@@ -144,6 +146,7 @@ class Pane {
       createTerminalKeyHandler({
         term: this.term,
         isMac: osPlatform === "mac",
+        isWindows: osPlatform === "win",
         isImeActive: () => this.imeGuard.isActive(),
         getKittyFlags: () => this.kitty.flags(),
         getShortcutPolicy: () => prefs().terminalShortcutPolicy,
@@ -212,13 +215,13 @@ class Pane {
   }
   persistSnapshot() {
     if (!this.mounted || this.disposed || this.renderedOffset <= 0) return;
+    if (this.term.buffer.normal.length > MAX_SNAPSHOT_ROWS) return;
     try {
       if (!this.serializeAddon) {
         this.serializeAddon = new SerializeAddon();
         this.term.loadAddon(this.serializeAddon);
       }
-      const scrollback = Math.min(prefs().terminalScrollback, MAX_SNAPSHOT_SCROLLBACK);
-      const text = this.serializeAddon.serialize({ scrollback });
+      const text = this.serializeAddon.serialize();
       if (!text) return;
       const bytes = utf8Encoder.encode(text);
       if (bytes.byteLength > 2 * 1024 * 1024) return;
@@ -300,6 +303,7 @@ class Pane {
         this.kitty.reset();
         this.colorScheme.reset();
         this.offset = offset;
+        this.replayEnd = offset;
         this.renderedOffset = offset;
         this.term.reset();
         const copy = data.slice();
@@ -308,8 +312,9 @@ class Pane {
           this.replaying = false;
         });
       },
-      onReset: (offset) => {
+      onReset: (offset, _reason, replayEnd) => {
         this.replaying = true;
+        this.replayEnd = replayEnd;
         this.kitty.reset();
         this.colorScheme.reset();
         this.offset = offset;
@@ -326,12 +331,13 @@ class Pane {
         this.colorScheme.scan(decoded);
         this.term.write(copy, () => {
           this.renderedOffset = endOffset;
-          if (wasReplaying) this.replaying = false;
+          if (wasReplaying && endOffset >= this.replayEnd) this.replaying = false;
           terminalTransport.ack(this.id, endOffset, delta);
         });
       },
       onExited: (code) => {
         this.running = false;
+        this.exitCode = code;
         this.connected = false;
         terminalTransport.detach(this.id);
         this.message(msg("Exited ({{code}})", { code }));

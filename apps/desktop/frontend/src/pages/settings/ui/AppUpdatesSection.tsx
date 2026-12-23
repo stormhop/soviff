@@ -105,12 +105,12 @@ export function AppUpdatesSection() {
         }}
       />
       {notes && (state === "available" || state === "installing" || state === "ready") && (
-        <div className="border-t border-border px-4 py-3 text-xs text-muted-foreground whitespace-pre-wrap">
+        <div className="py-3 text-xs text-muted-foreground whitespace-pre-wrap">
           {notes}
         </div>
       )}
       {error && state === "error" && (
-        <p role="alert" className="border-t border-border px-4 py-2.5 text-xs text-destructive">
+        <p role="alert" className="py-3 text-xs text-destructive">
           {error}
         </p>
       )}

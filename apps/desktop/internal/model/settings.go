@@ -43,6 +43,17 @@ type BoardStatus struct {
 	Hidden bool   `json:"hidden,omitempty"`
 }
 
+type Space struct {
+	ID             string            `json:"id"`
+	Name           string            `json:"name"`
+	Color          string            `json:"color"`
+	Icon           string            `json:"icon"`
+	Provider       string            `json:"provider,omitempty"`
+	PermissionMode string            `json:"permissionMode,omitempty"`
+	Notifications  string            `json:"notifications,omitempty"`
+	Accounts       map[string]string `json:"accounts,omitempty"`
+}
+
 type OnboardingProgress struct {
 	Step      int   `json:"step"`
 	Done      bool  `json:"done"`
@@ -124,6 +135,7 @@ type GlobalSettings struct {
 	KeepLocalMainUpToDate *bool  `json:"keepLocalMainUpToDate,omitempty"`
 
 	TurnUndo                            bool               `json:"turnUndo"`
+	PromptSuggestions                   bool               `json:"promptSuggestions"`
 	AutomaticAgent                      bool               `json:"automaticAgent"`
 	Provider                            string             `json:"provider"`
 	Retry                               bool               `json:"retry"`
@@ -161,6 +173,7 @@ type GlobalSettings struct {
 	ChatLinkClickBehavior               string             `json:"chatLinkClickBehavior"`
 	NotificationSound                   string             `json:"notificationSound"`
 	NotificationVolume                  int                `json:"notificationVolume"`
+	Spaces                              []Space            `json:"spaces"`
 	WorkspaceBoardStatuses              []BoardStatus      `json:"workspaceBoardStatuses,omitempty"`
 	WorkspaceBoardColumnWidth           int                `json:"workspaceBoardColumnWidth,omitempty"`
 	NotifyApproval                      bool               `json:"notifyApproval"`
@@ -215,6 +228,32 @@ func (p PermissionSettings) Decision(provider, tool, target, project string) str
 	return action
 }
 
+func (p PermissionSettings) MatchAll(provider, tool string, targets []string, projects ...string) (string, PermissionRule, bool) {
+	action, rule, matched := "", PermissionRule{}, len(targets) > 0
+	for _, target := range targets {
+		found := false
+		for _, project := range projects {
+			next, nextRule, ok := p.Match(provider, tool, target, project)
+			if !ok {
+				continue
+			}
+			if next == "deny" {
+				return next, nextRule, true
+			}
+			if action == "" {
+				action, rule = next, nextRule
+			}
+			found = true
+			break
+		}
+		matched = matched && found
+	}
+	if !matched {
+		return "", PermissionRule{}, false
+	}
+	return action, rule, true
+}
+
 func (p PermissionSettings) Match(provider, tool, target, project string) (string, PermissionRule, bool) {
 	if slices.Contains(p.DisallowedTools, tool) {
 		return "deny", PermissionRule{Tool: tool, Action: "deny", Scope: "all", Source: "disallowedTools"}, true
@@ -257,6 +296,33 @@ type MenuCommand struct {
 	Enabled     bool   `json:"enabled"`
 }
 
+func (s GlobalSettings) Space(id string) Space {
+	for _, space := range s.Spaces {
+		if id != "" && space.ID == id {
+			return space
+		}
+	}
+	return Space{}
+}
+
+func (s GlobalSettings) ForSpace(id string) GlobalSettings {
+	space := s.Space(id)
+	if space.Provider != "" && !slices.Contains(s.DisabledAgents, space.Provider) {
+		s.Provider = space.Provider
+	}
+	if space.PermissionMode != "" {
+		s.AgentPermissionDefault = space.PermissionMode
+		s.AgentPermissionOverrides = map[string]string{}
+	}
+	switch space.Notifications {
+	case "off":
+		s.NotificationsEnabled = false
+	case "attention":
+		s.NotifyDone, s.NotifyChecks, s.NotifyBell = false, false, false
+	}
+	return s
+}
+
 func DefaultAppSettings() AppSettings {
 	return DefaultGlobalSettings()
 }
@@ -267,8 +333,10 @@ func DefaultGlobalSettings() GlobalSettings {
 		args = ""
 	}
 	return GlobalSettings{
-		Teams: []Team{}, MaximumParallelWorkers: 4, NestedWorkerMaxDepth: 4, OrchestrationAutoCloseWorkers: true, WorkersInheritPermissions: true, ChatQueueFollowups: true, ChatAutoContinue: true, GeneratedChatTitles: true,
+		Spaces: []Space{},
+		Teams:  []Team{}, MaximumParallelWorkers: 4, NestedWorkerMaxDepth: 4, OrchestrationAutoCloseWorkers: true, WorkersInheritPermissions: true, ChatQueueFollowups: true, ChatAutoContinue: true, GeneratedChatTitles: true,
 		TurnUndo:                 true,
+		PromptSuggestions:        true,
 		AgentPermissionDefault:   "full-access",
 		AgentPermissionOverrides: map[string]string{},
 		AgentDefaultArgs:         map[string]string{},

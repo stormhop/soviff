@@ -11,6 +11,7 @@ import {
 } from "../../../shared/commands";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { SettingRow } from "./SettingRow";
+import { SettingsGroup } from "./SettingsGroup";
 
 export function shortcutConflicts(
   bindings: { id: string; keys: string[][] }[],
@@ -68,6 +69,7 @@ export function Shortcuts() {
   }
   return (
     <>
+      <SettingsGroup title={msg("Terminal")}>
       <SettingRow
         name="Shortcuts in terminal"
         value={settings.terminalShortcutPolicy}
@@ -78,20 +80,22 @@ export function Shortcuts() {
         segmented
         onSave={(terminalShortcutPolicy) => update({ terminalShortcutPolicy })}
       />
+      </SettingsGroup>
+      <SettingsGroup title={msg("Shortcuts")}>
       <div className="shortcut-layout">
         <aside id="search-command-or-keys" className="flex flex-col gap-5">
           <div className="space-y-2">
-            <label htmlFor="shortcut-filter-search" className="block text-xs font-medium">{msg("Find shortcuts")}</label>
+            <label htmlFor="shortcut-filter-search" className="settings-label">{msg("Find shortcuts")}</label>
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input id="shortcut-filter-search" className="h-8 pl-8 text-sm" aria-label={msg("Search command or keys")} placeholder={msg("Command or keys")} value={query} onChange={event => search(event.target.value)} />
+              <Input id="shortcut-filter-search" inset="leadingIcon" aria-label={msg("Search command or keys")} placeholder={msg("Command or keys")} value={query} onChange={event => search(event.target.value)} />
             </div>
           </div>
           <nav aria-label={msg("Shortcut status filters")} className="space-y-2">
             <p className="text-2xs font-semibold tracking-[0.05em] text-muted-foreground uppercase">{msg("Status")}</p>
             <div className="grid gap-1">{Object.entries(filters).map(([name, matches]) =>
               <button type="button" key={name} aria-pressed={filter === name} className={`flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs ${filter === name ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"}`} onClick={() => select(name)}>
-                {msg(name)}<span className="text-2xs tabular-nums opacity-80">{commands.filter(matches).length}</span>
+                {msg(name)}<span className="text-2xs tabular-nums">{commands.filter(matches).length}</span>
               </button>)}</div>
           </nav>
         </aside>
@@ -152,9 +156,10 @@ export function Shortcuts() {
             )}
           </SettingRow>
         ))}
-        {!visible.length && <p className="text-sm text-muted-foreground">{msg("No matching shortcuts")}</p>}
+        {!visible.length && <p className="py-3 text-xs text-muted-foreground">{msg("No matching shortcuts")}</p>}
         </div>
       </div>
+      </SettingsGroup>
     </>
   );
 }

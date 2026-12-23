@@ -3,6 +3,7 @@ import { WorkspaceKind } from "./WorkspaceKind";
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
 import { SidebarProject } from "./SidebarProject";
+import { FoundWorktrees } from "./FoundWorktrees";
 import { useProvidersQuery } from "../../../shared/api/query-client";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { AgentListToggle } from "./AgentListToggle";
@@ -32,6 +33,7 @@ import {
   House,
   Folder,
   Workflow,
+  GitCommitHorizontal,
   Moon,
   Search,
   X,
@@ -55,11 +57,11 @@ import type { HostedReview, Project, Workspace } from "../../../entities/workspa
 import { workspaceStatusDefinitions, workspaceStatusLabel } from "../../../entities/workspace/model/workspace-statuses";
 import { ShellTitlebar } from "../../app-shell/ui/ShellChrome";
 import { relativeTime } from "../../../shared/lib/relative-time";
-import { reorderProjects, updateWorkspace, wakeWorkspaces } from "../../../shared/api/workspaces";
+import { reorderProjects, reviewFoundWorktrees, updateProject, updateWorkspace, wakeWorkspaces } from "../../../shared/api/workspaces";
 import { commandRegistry } from "../../../shared/commands/app-commands";
 import { openNewWorkspace } from "../../../shared/commands/new-workspace";
 import { routedThreadId, useRouterStore } from "../../../shared/router/hash-router";
-import { changeActivity, useUnread } from "../../../shared/api/activity";
+import { changeActivity, useActivity, useUnread } from "../../../shared/api/activity";
 import { SidebarActivityInbox } from "./SidebarActivityInbox";
 import { Hint } from "../../../shared/ui/Hint";
 import { openCleanup } from "../../../features/workspace-cleanup/cleanup";
@@ -70,19 +72,36 @@ import { sidebarState, SidebarStatus, statusPriority } from "./SidebarStatus";
 import { selectSidebarPanel as setSidebarBody, useSidebarPanel } from "../../../entities/ui-layout/model/sidebar-panel";
 import { SidebarRail } from "./SidebarRail";
 import { SidebarChats } from "./SidebarChats";
+import { SpaceSwitcher } from "./SpaceSwitcher";
+import { SpaceIcon } from "../../../entities/space/ui/SpaceIcon";
+import {
+  projectSpaceId,
+  showSpace,
+  useActiveSpace,
+  useSpaces,
+  visitWorkspace,
+  workspaceSettings,
+} from "../../../entities/space/model/spaces";
+import { SpacesDialog } from "../../../features/spaces/SpacesDialog";
+import { openSpacesDialog } from "../../../features/spaces/spaces-dialog";
 import { AddProjectMenu } from "./AddProjectMenu";
 import { WorkspaceFilters, slotsDefault } from "./WorkspaceFilters";
 import {
   buildSidebarRows,
+  collapsedByDefault,
   compareWorkspaces,
   defaultFilters,
+  foundWorktreesKey,
+  listedWithoutChats,
+  projectGroupKey,
+  spaceKey,
   workspaceGroup,
   selectRange,
   type Collapse,
   type Filters,
   type Row,
 } from "../model/sidebar-rows";
-import { displayName } from "../../../entities/workspace/model/workspace-name";
+import { displayName, workspaceLabel } from "../../../entities/workspace/model/workspace-name";
 import { EditWorkspaceDetails } from "./EditWorkspaceDetails";
 import { WorkspaceMenu, openWorkspace, reportError } from "./WorkspaceMenu";
 import { SidebarViewport } from "./SidebarViewport";
@@ -260,7 +279,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
   const { data: agents } = useProvidersQuery();
   const cacheTtl = useSettingsStore((s) => (s.settings.promptCacheTimerEnabled ? s.settings.promptCacheTtlMs : 0));
   const defaultProvider = useSettingsStore((s) => s.settings.provider);
-  const unread = useUnread();
+  const totalUnread = useUnread();
+  const { data: activity } = useActivity();
   const workerIds = useMemo(() => new Set(workers.data), [workers.data]);
   const catalogLoaded = useProjectsStore((s) => s.loaded);
   const projectMap = useProjectsStore((s) => s.byId);
@@ -295,7 +315,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
         Object.values(catalog).find((w) => w.isMain && w.path === activeRepo)?.id ||
         ""
       : "";
-  const { permissions, permissionKey, visibleRequests, waiting } = useSidebarPermissions(current);
+  const { permissions, permissionKey, visibleRequests, waiting, waitingWorkspaces } = useSidebarPermissions(current);
   const lastWorkspace = useRef("");
   useEffect(() => {
     if (current) lastWorkspace.current = current;
@@ -310,7 +330,38 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
     Object.values(catalog).find((w) => !w.isArchived)?.id;
   const currentWorkspace = catalog[current];
   const currentProject = currentWorkspace && projectMap[currentWorkspace.projectId];
-  const projects = useMemo(() => Object.values(projectMap), [projectMap]);
+  const spaces = useSpaces();
+  const activeSpace = useActiveSpace();
+  const spaceProjects = useMemo(
+    () => activeSpace
+      ? Object.fromEntries(Object.entries(projectMap).filter(([, project]) => project.spaceId === activeSpace.id))
+      : projectMap,
+    [projectMap, activeSpace],
+  );
+  const projects = useMemo(() => Object.values(spaceProjects), [spaceProjects]);
+  const unreadIds = useMemo(
+    () => activeSpace && activity
+      ?.filter((item) => !item.readAt && spaceProjects[catalog[item.workspaceId]?.projectId])
+      .map((item) => item.id),
+    [activeSpace, activity, spaceProjects, catalog],
+  );
+  const unread = unreadIds ? unreadIds.length : totalUnread;
+  const waitingBySpace = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const id of waitingWorkspaces) {
+      const space = projectSpaceId(projectMap[catalog[id]?.projectId], spaces);
+      counts.set(space, (counts.get(space) ?? 0) + 1);
+    }
+    return counts;
+  }, [waitingWorkspaces, projectMap, catalog, spaces]);
+  const visited = useRef<string>(undefined);
+  const currentKnown = !!currentProject;
+  useEffect(() => {
+    if (!catalogLoaded || visited.current === current || (current && !currentKnown)) return;
+    const follow = visited.current !== undefined;
+    visited.current = current;
+    if (current) visitWorkspace(current, follow);
+  }, [catalogLoaded, current, currentKnown]);
   const boardStatuses = useSettingsStore((s) => s.settings.workspaceBoardStatuses);
   const statuses = useMemo(
     () =>
@@ -406,6 +457,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
             openChats,
             statuses,
             compact ? { pinned, permissions, branches: slots.includes("branch") } : undefined,
+            activeSpace ? [] : spaces,
           ).filter((r) => r.key !== "projects"),
     [
       projects,
@@ -420,6 +472,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
       pinned,
       permissions,
       slots,
+      activeSpace,
+      spaces,
     ],
   );
   const order = useMemo(
@@ -436,7 +490,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
       const index = rows.findIndex((r) => r.key === key);
       for (let i = index + direction; i >= 0 && i < rows.length; i += direction) {
         const row = rows[i];
-        if (row.type === "session" || row.type === "project" || row.type === "workspace") {
+        if (row.type === "session" || row.type === "project" || row.type === "workspace" || (row.type === "project-agents" && !row.threads.length)) {
           setFocus({ id: row.key });
           return;
         }
@@ -481,6 +535,9 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
     };
   }, [draggingProject]);
 
+  const sameSpace = (a: string, b: string) =>
+    projectSpaceId(projectMap[a], spaces) === projectSpaceId(projectMap[b], spaces);
+
   function resolveTargetProject(
     activeId: string,
     overId: string | null,
@@ -492,7 +549,9 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
     if (!targetProjectId) return { targetProjectId: null, placement: null };
     let midpoint = overRect ? overRect.top + overRect.height / 2 : null;
     if (compact) {
-      const boundary = projectDropBoundary(dragBlocks, activeId, targetProjectId, pinned);
+      const boundary = projectDropBoundary(
+        dragBlocks.filter((block) => sameSpace(block.projectId, targetProjectId)), activeId, targetProjectId, pinned,
+      );
       if (boundary) return boundary;
     }
     const block = dragBlocks.find((b) => b.projectId === targetProjectId);
@@ -545,7 +604,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
   }
   const toggle = useCallback(
     (key: string) => {
-      setCollapse((previous) => ({ ...previous, [key]: !(previous[key] ?? key === "sleeping") }));
+      setCollapse((previous) => ({ ...previous, [key]: !(previous[key] ?? collapsedByDefault(key)) }));
     },
     [setCollapse],
   );
@@ -557,7 +616,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
           "sleeping",
           ...projects.map((p) => p.id),
           ...Object.keys(catalog).map((id) => "agents:" + id),
-          ...projects.flatMap((p) => (p.projectGroupId ? ["group:" + p.projectGroupId] : [])),
+          ...projects.flatMap((p) => (p.projectGroupId ? [projectGroupKey(p)] : [])),
+          ...(activeSpace ? [] : ["", ...spaces.map((space) => space.id)].map(spaceKey)),
           ...Object.keys(catalog).flatMap((id) => ["children:" + id, "chats:" + id]),
           ...Object.values(catalog)
             .map((w) => workspaceGroup(w, filters.group, statuses).key)
@@ -578,6 +638,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
       const ids = useProjectsStore.getState().ids;
       const placement =
         activeProjectDrag?.placement ?? (ids.indexOf(a) < ids.indexOf(targetId) ? "after" : "before");
+      if (!sameSpace(a, targetId))
+        await updateProject(a, { spaceId: projectSpaceId(projectMap[targetId], spaces) });
       const next = reorderProjectIds(ids, a, targetId, placement, compact ? pinned : undefined);
       if (next.some((id, i) => ids[i] !== id)) await reorderProjects(next);
       return;
@@ -630,7 +692,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
             .then(async () => {
               const layout = currentLayout(w.id);
               if (!layout || layout.tabs.some((tab) => !compact || tab.contentType === "agent-session")) return;
-              const provider = useSettingsStore.getState().settings.provider;
+              const provider = workspaceSettings(w.id).provider;
               const created = await api<Thread>("chat/create", {
                 workspaceId: w.id,
                 title: "New chat",
@@ -678,16 +740,19 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
           return (
             <div className="ws-section flex h-10 pt-2 items-center justify-between gap-1.5 bg-worktree-sidebar px-2 text-xs font-semibold text-muted-foreground/80">
               <button
-                className="flex h-full flex-1 items-center gap-1 pl-1 text-left"
+                className="flex h-full min-w-0 flex-1 items-center gap-1 pl-1 text-left"
                 onClick={() => toggle(row.key)}
                 aria-expanded={!(collapse[row.key] ?? row.key === "sleeping")}
               >
-                {["pinned", "projects", "sleeping"].includes(row.key) ? msg(row.name) : row.name}
+                {row.space && <SpaceIcon space={row.space} className="mr-1" />}
+                <span className="truncate">
+                  {["pinned", "projects", "sleeping", spaceKey("")].includes(row.key) ? msg(row.name) : row.name}
+                </span>
                 <span className="pointer-events-none flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground">
                   <ChevronDown
                     className={
                       "size-3.5 transition-transform motion-reduce:transition-none" +
-                      ((collapse[row.key] ?? row.key === "sleeping") ? " -rotate-90" : "")
+                      ((collapse[row.key] ?? collapsedByDefault(row.key)) ? " -rotate-90" : "")
                     }
                   />
                 </span>
@@ -718,6 +783,10 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
                 current={currentProject?.id === p.id ? current : undefined}
                 agents={agents}
                 pinned={compact && pinned.has(p.id)}
+                reviewWorktrees={() => {
+                  setCollapse(previous => ({ ...previous, [p.id]: false, [foundWorktreesKey(p.id)]: false }));
+                  void reviewFoundWorktrees(p.id).catch(reportError);
+                }}
                 pin={() =>
                   setPinnedIds((previous) =>
                     previous.includes(p.id) ? previous.filter((id) => id !== p.id) : [...previous, p.id],
@@ -741,11 +810,22 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
             </SortRow>
           );
         }
+        case "found-worktrees":
+          return (
+            <FoundWorktrees
+              project={row.project}
+              worktrees={row.worktrees}
+              expanded={collapse[row.key] === false}
+              toggle={() => toggle(row.key)}
+              open={openWorkspace}
+            />
+          );
         case "project-agents": {
           const { workspace: w, threads: sessions } = row;
           const branch = w.kind !== "folder" && slots.includes("branch") && w.branch;
           const working = sessions.some((thread) => sidebarState(thread.status) === "working");
-          const name = branch || displayName(w.displayName);
+          const name = branch || workspaceLabel(w, row.project.displayName);
+          const detached = w.kind === "worktree" && !w.branch;
           const updated = sessions.reduce((last, chat) => chat.updatedAt > last ? chat.updatedAt : last, w.lastActivityAt);
           return (
             <WorkspaceMenu
@@ -757,13 +837,31 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
             >
               <div className="ws-project-agents" data-workspace-card={w.id}>
                 {dragPreview.indicator?.rowKey === row.key && <SidebarDropIndicator edge={dragPreview.indicator.edge} />}
-                <button type="button" className="ws-branch-heading" onClick={() => openWorkspace(w.id)}>
-                  {working ? <SidebarStatus state="working" /> : branch ? <GitBranch size={13} /> : <Folder size={13} />}
-                  <span className="ws-chat-branch">{name}</span>
-                  {w.isMain && <House size={12} role="img" aria-label={msg("main folder")} />}
-                  {slots.includes("links") && w.review && <SidebarReview review={w.review} compact />}
-                  <time dateTime={updated}>{relativeTime(updated, now)}</time>
-                </button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      className="ws-branch-heading"
+                      aria-current={(!sessions.length && current === w.id) || undefined}
+                      onClick={() => openWorkspace(w.id)}
+                      onKeyDown={(e) => {
+                        if (sessions.length) return;
+                        if (e.key === "ArrowDown" || e.key === "ArrowUp") step(row.key, e.key === "ArrowDown" ? 1 : -1);
+                        else if (e.key === "ArrowLeft") setFocus({ id: w.projectId });
+                        else return;
+                        e.preventDefault();
+                      }}
+                    >
+                      {working ? <SidebarStatus state="working" /> : !sessions.length && w.isSleeping ? <Moon size={13} role="img" aria-label={msg("Sleeping")} /> : branch ? <GitBranch size={13} /> : detached ? <GitCommitHorizontal size={13} /> : <Folder size={13} />}
+                      <span className="ws-chat-branch">{name}</span>
+                      {detached && <WorkspaceKind workspace={w} />}
+                      {w.isMain && <House size={12} role="img" aria-label={msg("main folder")} />}
+                      {slots.includes("links") && w.review && <SidebarReview review={w.review} compact />}
+                      <time dateTime={updated}>{relativeTime(updated, now)}</time>
+                    </button>
+                  </TooltipTrigger>
+                  {!w.isMain && <WorkspacePreview workspace={w} threads={sessions} name={name} />}
+                </Tooltip>
                 {sessions.length > 1 && (
                   <AgentListToggle
                     threads={sessions}
@@ -845,7 +943,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
             w.branch &&
             w.isMain &&
             w.displayName === projectMap[w.projectId]?.displayName;
-          const name = displayName(showBranchAsName ? w.branch! : w.displayName);
+          const name = showBranchAsName ? displayName(w.branch!) : workspaceLabel(w, projectMap[w.projectId]?.displayName);
           const boardStatus = slots.includes("status") && w.workspaceStatus && statuses.find((item) => item.id === w.workspaceStatus);
           const statusLabel = boardStatus ? workspaceStatusLabel(boardStatus) : w.workspaceStatus;
           return (
@@ -1106,6 +1204,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
     const owner = (thread && threads[thread]?.workspaceId) || current;
     const workspace = compact && current ? catalog[owner] : currentWorkspace;
     if (!workspace || workspace.isArchived || projectMap[workspace.projectId]?.hiddenAt) return;
+    const space = projectSpaceId(projectMap[workspace.projectId], spaces);
+    if (activeSpace && activeSpace.id !== space) showSpace(space);
     if (!sidebarOpen) useWorkspaceStore.getState().setSidebarOpen(true);
     setFiltering(false);
     const listKey = compact ? "agents:" + owner : "chats:" + current;
@@ -1131,7 +1231,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
       }));
       setSavedCollapse((previous) => {
         const expanded: Collapse = { ...previous, projects: false, [workspace.projectId]: false };
-        if (project?.projectGroupId) expanded["group:" + project.projectGroupId] = false;
+        if (project?.projectGroupId) expanded[projectGroupKey(project)] = false;
+        expanded[spaceKey(space)] = false;
         expanded[listKey] = false;
         if (workspace.isSleeping) expanded.sleeping = false;
         const group = workspaceGroup(workspace, filters.group, statuses).key;
@@ -1148,7 +1249,8 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
         return expanded;
       });
     }
-    const key = thread && openChats[owner]?.has(thread) ? "chat:" + thread : workspace.projectId;
+    const key = thread && openChats[owner]?.has(thread) ? "chat:" + thread
+      : !openChats[owner]?.size && listedWithoutChats(workspace) ? "agents:" + owner : workspace.projectId;
     setFocus({ id: compact ? key : current, reveal: true });
   }
   const activeFilters =
@@ -1159,6 +1261,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
   const activityOpen = sidebarBody === "activity";
   const expanded = rows.some(row =>
     (row.type === "project" && row.count > 0 && !collapse[row.key]) ||
+    (row.type === "project-agents" && !row.threads.length) ||
     (row.type === "section-header" && !(collapse[row.key] ?? row.key === "sleeping")) ||
     (row.type === "workspace" && ((row.childCount && !collapse["children:" + row.key]) ||
       (row.threads.length > 1 && !collapse["chats:" + row.key]))),
@@ -1175,8 +1278,10 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
 
   const catalogPanel = (
     <div className="ws-catalog">
+      <SpaceSwitcher waiting={waitingBySpace} />
       {sidebarBody === "chats" ? (
         <SidebarChats
+          projects={spaceProjects}
           threads={threads}
           now={now}
           workerIds={workerIds}
@@ -1191,13 +1296,13 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
               <button
                 aria-label={msg("Mark all read")}
                 disabled={unread === 0}
-                onClick={() => void changeActivity("read-all")}
+                onClick={() => void (unreadIds ? changeActivity("read", unreadIds) : changeActivity("read-all"))}
               >
                 <CheckCheck size={14} />
               </button>
             </Hint>
           </header>
-          <SidebarActivityInbox />
+          <SidebarActivityInbox projects={spaceProjects} scoped={!!activeSpace} />
         </>
       ) : (
         <>
@@ -1273,7 +1378,13 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
               </div>
             )
           )}
-          <DndContext
+          {activeSpace && catalogLoaded && !projects.length ? (
+            <div className="ws-space-empty">
+              <SpaceIcon space={activeSpace} className="size-6" />
+              <p>{msg("No projects in this space yet")}</p>
+              <button type="button" onClick={() => openSpacesDialog()}>{msg("Choose projects")}</button>
+            </div>
+          ) : <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
             onDragStart={handleDragStart}
@@ -1294,7 +1405,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
               />
             </SortableContext>
             <SidebarDragOverlay project={projectDrag ? projectMap[projectDrag.activeProjectId] : undefined} />
-          </DndContext>
+          </DndContext>}
         </>
       )}
     </div>
@@ -1329,6 +1440,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
       {catalog[details] && (
         <EditWorkspaceDetails key={details} workspace={catalog[details]} close={() => setDetails("")} />
       )}
+      <SpacesDialog />
     </aside>
   );
 });

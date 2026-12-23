@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FolderGit2, History, Inbox, LayoutDashboard, ListChecks, MessagesSquare, Search, Settings, type LucideIcon } from "lucide-react";
+import { BookOpen, FolderGit2, History, Inbox, LayoutDashboard, ListChecks, MessagesSquare, Search, Settings, type LucideIcon } from "lucide-react";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import type { SidebarPanel } from "../../../entities/ui-layout/model/sidebar-panel";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
@@ -63,6 +63,7 @@ export function SidebarRail({ unread, waiting, workspaceId, panel, open, select,
         <hr />
         <RailButton label={msg("Tasks")} icon={ListChecks} aria-current={page("tasks")} onClick={() => navigate({ screen: "tasks" })} />
         <RailButton label={msg("Agents")} hint={msg("Agents") + " · " + msg("Session history")} icon={History} aria-current={page("agents")} onClick={() => navigate({ screen: "agents", workspaceId })} />
+        <RailButton label={msg("Skills")} icon={BookOpen} aria-current={page("skills")} onClick={() => navigate({ screen: "skills" })} />
         <RailButton label={msg("Workspace board")} hint={boardOpen ? msg("Close workspace board") : undefined} icon={LayoutDashboard} aria-current={boardOpen ? "page" : undefined} onClick={() => runCommand("toggle-workspace-board")} />
         <RailButton className="ws-settings" label={msg("Settings")} keys={keys("open-settings")} icon={Settings} onPointerEnter={preloadSettings} onFocus={preloadSettings} onClick={() => openSettingsScreen("general")} />
       </div>

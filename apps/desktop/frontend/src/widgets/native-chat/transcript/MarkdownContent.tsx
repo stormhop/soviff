@@ -14,6 +14,7 @@ import "katex/dist/katex.min.css";
 import { providerMarkdown } from "./lib/provider-markdown";
 import { chatMarkdown, messageText, prepareChatMarkdown, type MarkdownPart } from "./lib/chat-markdown";
 import { splitMarkdown } from "./lib/markdown-chunks";
+import { fadeWords, FadeWords } from "./lib/word-fade";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { Check, Copy, WrapText } from "lucide-react";
 import { Hint } from "../../../shared/ui/Hint";
@@ -178,7 +179,8 @@ const CodeBlock = memo(function CodeBlock({
   );
 });
 
-const MARKDOWN_COMPONENTS: Components = {
+const MARKDOWN_COMPONENTS = {
+  "fade-words": FadeWords,
   pre({ children }) {
     if (isValidElement<{ className?: string; children?: ReactNode }>(children)) {
       const className = children.props.className || "";
@@ -253,7 +255,7 @@ const MARKDOWN_COMPONENTS: Components = {
       />
     );
   },
-};
+} as Components;
 
 function markdownUrl(url: string, key: string) {
   return (key === "href" || key === "src") && (/^file:\/\/\//i.test(url) || lineLink.test(url) || isWindowsAbsolute(url))
@@ -261,16 +263,18 @@ function markdownUrl(url: string, key: string) {
     : defaultUrlTransform(url);
 }
 
-const MarkdownChunk = memo(function MarkdownChunk({ text, sources }: { text: string; sources: MarkdownSource[] }) {
+const MarkdownChunk = memo(function MarkdownChunk({ text, sources, fadeFrom }: { text: string; sources: MarkdownSource[]; fadeFrom?: number }) {
+  const rehypePlugins = fadeFrom === undefined ? REHYPE_PLUGINS : [...REHYPE_PLUGINS, [fadeWords, { from: fadeFrom }] as [typeof fadeWords, { from: number }]];
   return (
     <MarkdownSources.Provider value={sources}>
-      <ReactMarkdown urlTransform={markdownUrl} remarkPlugins={REMARK_PLUGINS} rehypePlugins={REHYPE_PLUGINS} components={MARKDOWN_COMPONENTS}>
+      <ReactMarkdown urlTransform={markdownUrl} remarkPlugins={REMARK_PLUGINS} rehypePlugins={rehypePlugins} components={MARKDOWN_COMPONENTS}>
         {text}
       </ReactMarkdown>
     </MarkdownSources.Provider>
   );
 }, (prev, next) =>
   prev.text === next.text &&
+  prev.fadeFrom === next.fadeFrom &&
   prev.sources.length === next.sources.length &&
   prev.sources.every((source, i) => source.id === next.sources[i].id && source.offset === next.sources[i].offset),
 );
@@ -287,11 +291,12 @@ function usePreparedChunks(text: string, streaming = false) {
   return cache.current.map(chunk => chunk.text);
 }
 
-export const MarkdownContent = memo(function MarkdownContent({ text, itemId, prefix, streaming, memorySources }: {
+export const MarkdownContent = memo(function MarkdownContent({ text, itemId, prefix, streaming, fading = 0, memorySources }: {
   text: string;
   itemId?: string;
   prefix?: MarkdownPart[];
   streaming?: boolean;
+  fading?: number;
   memorySources?: MemorySource[];
 }) {
   const reply = providerMarkdown(messageText(prefix, text), streaming);
@@ -307,13 +312,17 @@ export const MarkdownContent = memo(function MarkdownContent({ text, itemId, pre
   }
   sources.push({ id: itemId ?? "", offset });
   sources.reverse();
+  const settled = chunks.reduce((sum, chunk) => sum + chunk.length, 0) - fading;
   let base = 0;
   return (
-    <div data-chat-link-item={itemId} className="native-chat-markdown space-y-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ul]:list-disc [&_li]:ml-5 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_a]:underline">
+    <div data-chat-link-item={itemId} data-live={streaming || fading > 0 || undefined} className="native-chat-markdown space-y-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ul]:list-disc [&_li]:ml-5 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_a]:underline">
       {chunks.map((chunk, i) => {
         const shifted = sources.map(source => ({ id: source.id, offset: source.offset - base }));
+        const fadeFrom = fading > 0 && base + chunk.length > settled || streaming && i === chunks.length - 1
+          ? Math.max(0, settled - base)
+          : undefined;
         base += chunk.length;
-        return <MarkdownChunk key={i} text={chunk} sources={shifted} />;
+        return <MarkdownChunk key={i} text={chunk} sources={shifted} fadeFrom={fadeFrom} />;
       })}
       {notes.length > 0 && (
         <details className="text-xs text-muted-foreground">

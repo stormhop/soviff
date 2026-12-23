@@ -1,3 +1,4 @@
+import { activeSpaceId, projectSettings } from "../../entities/space/model/spaces";
 import { portablePath } from "../../shared/lib/local-path";
 import { msg } from "../../shared/i18n/use-translate";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -17,7 +18,7 @@ import { addProject, listProjects } from "../../shared/api/workspaces";
 import type { Project } from "../../entities/workspace/model/generated-workspace";
 import { formatKeys, nativeWindow } from "../../app/platform";
 import { Button } from "../../shared/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "../../shared/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../../shared/ui/dialog";
 import { Input } from "../../shared/ui/input";
 import { VirtualizedList } from "../../shared/ui/virtualized-list";
 import { showAdmission, useAdmission, type Method } from "./admission";
@@ -84,7 +85,7 @@ export function AdmissionOptions({
     <div className="space-y-3 pt-2">
       {action(methods[0])}
       <div className="space-y-1.5">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{msg("Other options")}</p>
+        <p className="text-xs font-medium uppercase tracking-[0.05em] text-muted-foreground">{msg("Other options")}</p>
         <div className="overflow-hidden rounded-md border border-input bg-background">
           {methods.slice(1).map(action)}
         </div>
@@ -147,7 +148,7 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
   async function finishClone() {
     const folder = await api<{ repo: string }>("project/open", { repo: path + "/" + name });
     const project = (await listProjects()).find((p) => p.path === folder.repo);
-    await finish(project ?? await addProject(folder.repo));
+    await finish(project ?? await addProject(folder.repo, activeSpaceId()));
   }
   async function submit(selectedPath?: string) {
     if (method === "existing") {
@@ -164,7 +165,7 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
         setPlain(true);
         return;
       }
-      return finish(await addProject(folder.repo));
+      return finish(await addProject(folder.repo, activeSpaceId()));
     }
     if (method === "new")
       return finish(
@@ -172,6 +173,7 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
           dir: path,
           name,
           action: initialize ? "git" : "folder",
+          spaceId: activeSpaceId(),
         }),
       );
     if (method === "clone") {
@@ -206,6 +208,7 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
     const projects = await api<Project[]>("project/import", {
       repos: selected,
       name: grouped ? group.trim() : "",
+      spaceId: activeSpaceId(),
     });
     await finish(projects[0]);
   }
@@ -303,13 +306,21 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
             {plain ? (
               <>
                 <p>{msg("This folder has no Git repository.")}</p>
-                <div className="ob-line">
+                <DialogFooter>
+                  <Button
+                    disabled={busy}
+                    type="button"
+                    variant="ghost"
+                    onClick={() => showAdmission("import", added, path)}
+                  >
+                    {msg("Scan for repositories")}
+                  </Button>
                   <Button
                     disabled={busy}
                     type="button"
                     variant="outline"
                     onClick={() =>
-                      void perform(async () => finish(await addProject(path)))
+                      void perform(async () => finish(await addProject(path, activeSpaceId())))
                     }
                   >
                     {msg("Add as folder")}
@@ -320,21 +331,13 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
                     onClick={() =>
                       void perform(async () => {
                         await api("project/init", { repo: path });
-                        await finish(await addProject(path));
+                        await finish(await addProject(path, activeSpaceId()));
                       })
                     }
                   >
                     {msg("Initialize Git")}
                   </Button>
-                  <Button
-                    disabled={busy}
-                    type="button"
-                    variant="ghost"
-                    onClick={() => showAdmission("import", added, path)}
-                  >
-                    {msg("Scan for repositories")}
-                  </Button>
-                </div>
+                </DialogFooter>
               </>
             ) : found ? (
               <>
@@ -368,7 +371,7 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
                         onChange={(e) => setGroup(e.target.value)}
                       />
                     </label>
-                    <div className="ob-line">
+                    <DialogFooter>
                       <Button
                         type="button"
                         disabled={busy || !selected.length}
@@ -386,14 +389,17 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
                       >
                         {msg("Import as group")}
                       </Button>
-                    </div>
+                    </DialogFooter>
                   </>
                 ) : (
                   <p>{msg("No new repositories found within three levels.")}</p>
                 )}
               </>
             ) : (
-              <div className="ob-line">
+              <DialogFooter>
+                <Button type="button" variant="outline" disabled={busy || !!terminal} onClick={close}>
+                  {msg("Cancel")}
+                </Button>
                 {method === "import" && busy ? (
                   <Button type="button" onClick={() => scan.current?.abort()}>{msg("Stop scanning")}</Button>
                 ) : (
@@ -415,7 +421,7 @@ function AdmissionForm({ method, pickedPath }: { method: Method | "menu"; picked
                           : msg("Scan folder")}
                   </Button>
                 )}
-              </div>
+              </DialogFooter>
             )}
           </form>
         )}
@@ -459,7 +465,7 @@ export async function activateProject(project: Project) {
     await loadLayout(primary.id);
     const layout = currentLayout(primary.id);
     if (layout && layout.tabs.length === 0) {
-      const settings = useSettingsStore.getState().settings;
+      const settings = projectSettings(project.id);
       const providers = await queryClient.ensureQueryData({
         queryKey: queryKeys.providers(),
         queryFn: () => api<Provider[]>("agent/providers"),

@@ -34,6 +34,7 @@ export const descriptions: Record<string, string> = {
     "Model Context Protocol servers, arguments and environment",
   "Agent permissions":
     "Default mode for new chats. Existing chats keep their mode.",
+  "Next message suggestions": "After each turn, suggest your next message in the empty message field. Press Tab to accept it. Each suggestion is an extra Codex or Claude request.",
   "Generated chat titles": "Name chats from the first prompt.",
   "Trust the folder when Soviff starts an agent":
     "Automatically trust project settings and hooks. Turn off to let agents ask for unconfirmed folders.",
@@ -199,7 +200,7 @@ export function SettingRow({
         data-settings-row=""
         className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2"
       >
-        <div className="min-w-48 max-w-full flex-[1_1_12rem] space-y-1">
+        <div className="min-w-48 max-w-full flex-[1_1_12rem] space-y-0.5">
           {onSave && !segmented && children == null ? (
             <label htmlFor={controlId} className="settings-label">
               {msg(name)}

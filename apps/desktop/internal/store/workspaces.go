@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
@@ -44,7 +46,8 @@ func readRecords[T any](db catalogReader, query string, args ...any) ([]T, error
 	return list, rows.Err()
 }
 
-const workspaceSelect = `SELECT json_set(w.data,'$.status',CASE (SELECT max(CASE status WHEN 'waiting_approval' THEN 5 WHEN 'paused' THEN 5 WHEN 'failed' THEN 4 WHEN 'running' THEN 3 WHEN 'starting' THEN 3 WHEN 'completed' THEN 2 ELSE 1 END) FROM threads WHERE workspace_id=w.id AND archived=0) WHEN 5 THEN 'needs' WHEN 4 THEN 'failed' WHEN 3 THEN 'working' WHEN 2 THEN 'done' ELSE 'idle' END) FROM workspaces w JOIN projects owner ON owner.id=w.project_id AND owner.hidden_at IS NULL`
+const everyWorkspaceSelect = `SELECT json_set(w.data,'$.status',CASE (SELECT max(CASE status WHEN 'waiting_approval' THEN 5 WHEN 'paused' THEN 5 WHEN 'failed' THEN 4 WHEN 'running' THEN 3 WHEN 'starting' THEN 3 WHEN 'completed' THEN 2 ELSE 1 END) FROM threads WHERE workspace_id=w.id AND archived=0) WHEN 5 THEN 'needs' WHEN 4 THEN 'failed' WHEN 3 THEN 'working' WHEN 2 THEN 'done' ELSE 'idle' END) FROM workspaces w JOIN projects owner ON owner.id=w.project_id AND owner.hidden_at IS NULL`
+const workspaceSelect = everyWorkspaceSelect + ` AND json_extract(w.data,'$.hiddenAt') IS NULL`
 
 func (s *Store) Projects() ([]model.Project, error) {
 	return readRecords[model.Project](s.db, "SELECT data FROM projects WHERE hidden_at IS NULL ORDER BY sort_order,added_at,id")
@@ -63,7 +66,7 @@ func (s *Store) CatalogPaths() (int64, []string, error) {
 	}
 	rows, err := s.db.Query(`SELECT path FROM projects WHERE hidden_at IS NULL
 		UNION SELECT w.path FROM workspaces w JOIN projects p ON p.id=w.project_id
-		WHERE p.hidden_at IS NULL AND NOT w.is_main AND NOT w.is_archived AND w.setup_state IS NOT 'creating'
+		WHERE p.hidden_at IS NULL AND json_extract(w.data,'$.hiddenAt') IS NULL AND NOT w.is_main AND NOT w.is_archived AND w.setup_state IS NOT 'creating'
 		ORDER BY path`)
 	if err != nil {
 		return 0, nil, err
@@ -143,6 +146,9 @@ func (s *Store) addProjectTx(tx *sql.Tx, p *model.Project, importing bool) ([]mo
 		prior.HiddenAt = nil
 		if prior.AgentTrust == "" {
 			prior.AgentTrust = p.AgentTrust
+		}
+		if p.SpaceID != "" {
+			prior.SpaceID = p.SpaceID
 		}
 		if importing {
 			prior.ProjectGroupID = p.ProjectGroupID
@@ -466,6 +472,61 @@ func (s *Store) WorkspaceChatCount(id string) (int, error) {
 
 func (s *Store) WorkspaceAtPath(path string) (model.Workspace, error) {
 	return readRecord[model.Workspace](s.db.QueryRow(workspaceSelect+" WHERE w.path=? AND w.is_archived=0", path))
+}
+
+func (s *Store) HiddenWorkspaces(project string) ([]model.Workspace, error) {
+	return readRecords[model.Workspace](s.db, everyWorkspaceSelect+" WHERE w.project_id=? AND json_extract(w.data,'$.hiddenAt') IS NOT NULL", project)
+}
+
+func (s *Store) HideWorkspaces(ids []string) error {
+	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
+		var events []model.Event
+		for _, id := range ids {
+			w, err := readRecord[model.Workspace](tx.QueryRow(workspaceSelect+" WHERE w.id=?", id))
+			if err != nil {
+				return nil, err
+			}
+			p, err := readRecord[model.Project](tx.QueryRow("SELECT data FROM projects WHERE id=?", w.ProjectID))
+			if err != nil {
+				return nil, err
+			}
+			p.FoundWorktrees = slices.DeleteFunc(p.FoundWorktrees, func(found model.FoundWorktree) bool { return found.Path == w.Path })
+			p.FoundWorktrees = append(p.FoundWorktrees, model.FoundWorktree{Path: w.Path, Branch: w.Branch, Hidden: true})
+			slices.SortFunc(p.FoundWorktrees, func(a, b model.FoundWorktree) int { return strings.Compare(a.Path, b.Path) })
+			if _, err := tx.Exec("UPDATE projects SET data=? WHERE id=?", mustJSON(p), p.ID); err != nil {
+				return nil, err
+			}
+			if _, err := tx.Exec("UPDATE workspaces SET data=json_set(data,'$.hiddenAt',?) WHERE id=?", formatTime(time.Now().UTC()), id); err != nil {
+				return nil, err
+			}
+			removed, err := s.catalogEvent(tx, model.EventWorkspaceRemoved, w)
+			if err != nil {
+				return nil, err
+			}
+			updated, err := s.catalogEvent(tx, model.EventProjectUpdated, p)
+			if err != nil {
+				return nil, err
+			}
+			events = append(events, removed, updated)
+		}
+		return events, nil
+	})
+	return err
+}
+
+func (s *Store) ShowWorkspace(id string) (w model.Workspace, err error) {
+	_, err = s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
+		if _, err := tx.Exec("UPDATE workspaces SET data=json_remove(data,'$.hiddenAt') WHERE id=?", id); err != nil {
+			return nil, err
+		}
+		w, err = readRecord[model.Workspace](tx.QueryRow(workspaceSelect+" WHERE w.id=?", id))
+		if err != nil {
+			return nil, err
+		}
+		ev, err := s.catalogEvent(tx, model.EventWorkspaceCreated, w)
+		return []model.Event{ev}, err
+	})
+	return
 }
 
 func (s *Store) InsertWorkspace(w model.Workspace) error {

@@ -1,3 +1,4 @@
+import { useSpaceAccountsKey } from "../../entities/space/model/spaces";
 import { setLanguagePreference, useLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
 import { apply, currentLayout, loadLayout, refreshLayouts, useTabsStore } from "../../entities/workspace-layout/model/tabs-store";
@@ -178,6 +179,18 @@ function SettingsSync() {
   const automaticAgent = useSettingsStore(s=>s.settings.automaticAgent);
   const currentProvider = useSettingsStore((s) => s.settings.provider);
   const { data: providers } = useProvidersQuery();
+  const projectsLoaded = useProjectsStore((s) => s.loaded);
+  const spaceAccounts = useSpaceAccountsKey();
+  const knownSpaceAccounts = useRef<string>(undefined);
+
+  useEffect(() => {
+    if (!settingsLoaded || !projectsLoaded) return;
+    const changed = knownSpaceAccounts.current !== undefined && knownSpaceAccounts.current !== spaceAccounts;
+    knownSpaceAccounts.current = spaceAccounts;
+    if (changed) void queryClient.invalidateQueries({
+      predicate: ({ queryKey }) => /^(hosted-|tasks$|task-comments|review-inbox)/.test(String(queryKey[0])),
+    });
+  }, [settingsLoaded, projectsLoaded, spaceAccounts]);
 
   useEffect(() => {
     void useSettingsStore.getState().loadSettings();

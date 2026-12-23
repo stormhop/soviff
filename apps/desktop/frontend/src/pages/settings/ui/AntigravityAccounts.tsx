@@ -5,7 +5,7 @@ import type { UsageData } from "../../../shared/api/provider-usage";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Plus, Save, Trash2 } from "lucide-react";
+import { Plus, Save, Trash2 } from "lucide-react";
 import { useAccountLogin } from "../../../entities/provider/model/use-account-login";
 import { api } from "../../../shared/api/client";
 import { invalidateProviderModels } from "../../../shared/api/query-client";
@@ -23,6 +23,7 @@ import {
 import { AntigravitySignInInline } from "../../../widgets/provider-accounts/AntigravitySignInFlow";
 import { SettingsGroup } from "./SettingsGroup";
 import { SettingRow } from "./SettingRow";
+import { SettingsStatus } from "./SettingsItem";
 
 type Account = {
   id: string;
@@ -315,17 +316,19 @@ export function AntigravityAccounts({
       action={
         <div className="flex flex-wrap items-center gap-1.5">
           <RefreshButton
-            variant="outline"
-            size="icon-xs"
+            variant="ghost"
+            size="sm"
             aria-label={msg("Refresh accounts")}
             disabled={busy}
             pending={auth.isFetching}
             onRefresh={refresh}
-          />
+          >
+            {msg("Refresh")}
+          </RefreshButton>
           {state && googleMethod && system.data?.ok && (
             <Button
-              size="xs"
-              variant="default"
+              size="sm"
+              variant="outline"
               disabled={busy || login.busy || !methodReady}
               onClick={() => void login.start()}
             >
@@ -338,10 +341,10 @@ export function AntigravityAccounts({
     >
       <div
         id={auth.isError || (state && !googleMethod) ? "antigravity-rate-limits" : undefined}
-        className="space-y-0 py-2"
+        className="divide-y divide-border"
       >
         {auth.isPending && (
-          <p role="status" className="py-2 text-sm text-muted-foreground">
+          <p role="status" className="loading-cue py-2 text-sm text-muted-foreground">
             {msg("Loading sign-in settings…")}
           </p>
         )}
@@ -357,7 +360,6 @@ export function AntigravityAccounts({
               }}
             >
               <SelectTrigger
-                className="w-56 max-w-full"
                 aria-label={msg("Sign in with")}
               >
                 <SelectValue />
@@ -379,7 +381,7 @@ export function AntigravityAccounts({
         {state &&
           (selectedMethod === "oauth-business" ||
             selectedMethod === "agent-platform") && (
-            <div className="space-y-2 pb-3">
+            <div className="space-y-2 py-3">
               <div
                 className="cloud-fields"
                 onBlur={(event) => {
@@ -498,11 +500,11 @@ export function AntigravityAccounts({
           </SettingRow>
         )}
         {state && googleMethod && (
-          <div className="space-y-2 border-t border-border pt-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="divide-y divide-border">
+            <div className="flex flex-wrap items-center justify-between gap-3 py-2">
               <h3
                 id="antigravity-rate-limits"
-                className="text-sm font-semibold"
+                className="settings-label"
               >
                 {msg("Accounts")}
               </h3>
@@ -652,18 +654,16 @@ function SystemAccountRow({
         )
     : undefined;
   return (
-    <div className="space-y-2 rounded-lg border border-border px-3 py-3">
+    <div className="space-y-2 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
+        <span aria-hidden="true" className={`size-3.5 rounded-full ${active ? "border-4 border-primary" : "border border-input"}`} />
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="break-all text-sm font-medium">
               {loading && !health ? msg("Loading accounts…") : title}
             </p>
             {active && (
-              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                <Check className="size-3" />
-                {msg("Active")}
-              </span>
+              <SettingsStatus tone="connected">{msg("Active")}</SettingsStatus>
             )}
           </div>
           {detail && <p className="text-xs text-muted-foreground">{detail}</p>}
@@ -687,7 +687,7 @@ function SystemAccountRow({
             </Button>
           )}
           {!signedIn && (
-            <Button size="xs" disabled={busy} onClick={signIn}>
+            <Button size="sm" variant="outline" disabled={busy} onClick={signIn}>
               {msg("Sign in with Google")}
             </Button>
           )}
@@ -755,7 +755,7 @@ function SavedAccountRow({
     retry: false,
   });
   return (
-    <div className="space-y-2 rounded-lg border border-border px-3 py-3">
+    <div className="space-y-2 py-3">
       <div className="relative flex flex-wrap items-center justify-between gap-3">
         <span aria-hidden="true" className={`size-3.5 rounded-full ${active ? "border-4 border-primary" : "border border-input"}`} />
         <div className="min-w-0 flex-1 space-y-1">
@@ -763,7 +763,7 @@ function SavedAccountRow({
             onClick={() => { if (!active) activate(); }}
             className="flex max-w-full flex-wrap items-center gap-2 text-left after:absolute after:inset-0">
             <span className="break-all text-sm font-medium">{health.data?.identity?.email || account.name}</span>
-            {active && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Check className="size-3" />{msg("Active")}</span>}
+            {active && <SettingsStatus tone="connected">{msg("Active")}</SettingsStatus>}
           </button>
           {health.isFetching ? (
             <p className="text-xs text-muted-foreground">
@@ -792,14 +792,14 @@ function SavedAccountRow({
           </Button>
         ) : !active ? (
           <Button
-            size="icon-sm"
-            variant="ghost"
+            size="icon-xs"
+            variant="ghost-muted-destructive"
             aria-label={msg("Remove")}
             className="relative"
             disabled={busy}
             onClick={remove}
           >
-            <Trash2 className="size-4" />
+            <Trash2 />
           </Button>
         ) : null}
       </div>

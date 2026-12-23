@@ -85,6 +85,7 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 			if directoryUnavailable(path) {
 				fmt.Fprintf(missing, "%s\x00", path)
 			}
+			writeWorktreeStamp(missing, path)
 		}
 		return fmt.Sprintf("%d-%x", version, missing.Sum(nil)), nil
 	case "projects/list":
@@ -109,6 +110,11 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 			a.enrichProjectIcons(projects, false)
 		}
 		return projects, err
+	case "workspace/hide":
+		err := h.hideWorkspaces(h.ctx, req.IDs)
+		return err == nil, err
+	case "project/worktrees":
+		return h.foundWorktreesRoute(h.ctx, req)
 	case "project/locate":
 		return h.locateProject(req.ID, req.Path)
 	case "projects/reorder":
@@ -140,6 +146,7 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 		}
 		p := workspaces.Project(path, kind, time.Now().UTC())
 		p.AgentTrust = "trusted"
+		p.SpaceID = req.SpaceID
 		p.Icon = detectLocalProjectIcon(path)
 		if err := db.AddProject(p); err != nil {
 			return nil, err
@@ -158,7 +165,7 @@ func (a *API) workspaceRoute(route string, req Request) (any, error) {
 		return map[string]string{"displayName": defaults.DisplayName, "badgeColor": defaults.BadgeColor}, nil
 	case "project/update":
 		return db.UpdateProject(req.ID, func(p *model.Project) error {
-			return applyCatalogPatch(req.Patch, p, "displayName", "icon", "badgeColor", "sortOrder", "projectGroupId", "projectGroupName", "comparisonBaseRef", "worktreeBaseRef", "worktreeBasePath", "sharedPaths", "branchPrefix", "setupRunPolicy", "localSetup", "localArchive", "commandSourcePolicy", "setupAgentStartupPolicy", "agentTrust", "sparsePresets", "keepLocalMainUpToDate")
+			return applyCatalogPatch(req.Patch, p, "displayName", "icon", "badgeColor", "sortOrder", "projectGroupId", "projectGroupName", "spaceId", "comparisonBaseRef", "worktreeBaseRef", "worktreeBasePath", "sharedPaths", "branchPrefix", "setupRunPolicy", "localSetup", "localArchive", "commandSourcePolicy", "setupAgentStartupPolicy", "agentTrust", "sparsePresets", "keepLocalMainUpToDate")
 		})
 	case "project/remove":
 		h.mu.Lock()
@@ -372,6 +379,11 @@ func (h *Harness) scanWorkspacesContext(ctx context.Context, project, path strin
 			}
 			if !missing && p.Kind != "folder" {
 				catalog, _ = gitCatalogContext(ctx, p.Path)
+			}
+			if path == "" && catalog != nil {
+				if err := h.syncFoundWorktrees(p.ID, catalog); err != nil {
+					return nil, err
+				}
 			}
 			catalogs[w.ProjectID] = catalog
 		}

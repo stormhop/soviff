@@ -183,7 +183,7 @@ export function PortsSegment() {
               groups.map((group) => <GroupRows key={group.owner.id} group={group} ws={ws} />)
             ) : (
               <div className="px-3 py-4 text-center text-xs text-muted-foreground">
-                {q.isLoading ? msg("Scanning for workspace ports...") : msg("No workspace ports detected")}
+                {q.isLoading ? <span className="loading-cue">{msg("Scanning for workspace ports...")}</span> : msg("No workspace ports detected")}
               </div>
             )}
             <section className="border-t border-border/60">

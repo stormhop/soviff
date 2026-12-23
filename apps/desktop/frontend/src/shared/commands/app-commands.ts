@@ -23,6 +23,7 @@ import {
   showChangesScreen,
   startNewThread,
 } from "../../entities/workspace/model/workspace-actions";
+import { nextSpace } from "../../entities/space/model/spaces";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useRouterStore } from "../router/hash-router";
 import { createCommandRegistry } from "./registry";
@@ -138,6 +139,14 @@ const APP_COMMANDS: CommandDefinition[] = [
       window.dispatchEvent(new CustomEvent("workspace-sidebar-step", { detail: step }));
     },
   })),
+  {
+    id: "next-space",
+    title: "Switch to next space",
+    group: "Navigation",
+    shortcut: ["mod", "shift", "S"],
+    enabled: (ctx) => !ctx.dialogOpen && useSettingsStore.getState().settings.spaces.length > 0,
+    run: nextSpace,
+  },
   {
     id: "open-project",
     title: "Open project…",

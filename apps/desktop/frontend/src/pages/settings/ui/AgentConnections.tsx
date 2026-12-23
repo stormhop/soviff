@@ -61,7 +61,7 @@ import {
   useAgentRuntimeStatus,
   type RuntimeStatus,
 } from "./AgentRuntimeInstall";
-import { modes } from "./GlobalSections";
+import { modes } from "../../../entities/harness/model/permission-modes";
 import { rowId } from "./settings-navigation";
 
 type AgentProps = {
@@ -112,11 +112,11 @@ function Tokens({
   }
   return (
     <div className="space-y-1.5">
-      <label className="block text-xs text-muted-foreground" htmlFor={id}>
+      <label className="settings-label" htmlFor={id}>
         {label}
       </label>
       <div
-        className="flex min-h-8 flex-wrap items-center gap-1.5 rounded-md border border-border bg-muted/30 px-2.5 py-1 focus-within:ring-1 focus-within:ring-ring"
+        className="flex min-h-7 flex-wrap items-center gap-1.5 rounded-md border border-input bg-card px-2.5 py-1 focus-within:ring-1 focus-within:ring-ring"
         onClick={() => input.current?.focus()}
       >
         {chips.map(({ label: name, remove }, i) => (
@@ -195,7 +195,7 @@ function LaunchField({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center gap-1.5">
-        <label htmlFor={id} className="text-xs text-muted-foreground">
+        <label htmlFor={id} className="settings-label">
           {label}
         </label>
         {labelTooltip && (
@@ -219,7 +219,7 @@ function LaunchField({
         <Input
           id={id}
           variant="code"
-          className="h-8 flex-1 border-border text-foreground dark:bg-muted/30"
+          className="flex-1"
           value={draft}
           placeholder={placeholder}
           readOnly={pending}
@@ -274,12 +274,12 @@ function Choice({
   change: (v: string) => void;
 }) {
   return (
-    <div className="flex min-h-7 items-center justify-between gap-3 text-xs text-muted-foreground">
-      <span>{label}</span>
+    <div className="flex min-h-7 items-center justify-between gap-3">
+      <span className="settings-label">{label}</span>
       <SelectField
         aria-label={label}
-        size="xs"
-        className="h-7 max-w-[75%] border-border dark:bg-muted/30 text-xs text-foreground"
+        size="sm"
+        className="max-w-[75%]"
         value={value}
         options={options}
         onValueChange={change}
@@ -493,7 +493,7 @@ function AgentRow({
           label={msg("Model")}
           value={p.model || ""}
           options={[
-            field("", "Agent default"),
+            field("", msg("Agent default")),
             ...models.map((id) =>
               field(id, p.kind === "codex" && catalog.data &&
                 (catalog.data.cachedModels || !catalog.data.models.includes(id))
@@ -552,17 +552,12 @@ function AgentRow({
 
   return (
     <div
-      className={"p-2.5 " + (!p.ready ? "opacity-80" : "")}
+      className={!p.ready ? "opacity-80" : undefined}
       id={rowId("Enable " + p.name)}
       data-agent-row={p.id}
     >
       <div
-        className={
-          "flex cursor-pointer flex-wrap items-center gap-3 rounded-lg px-3 py-2 transition-colors " +
-          (open
-            ? "border border-border/60 bg-muted/40"
-            : "border border-transparent hover:bg-accent/60")
-        }
+        className="flex cursor-pointer flex-wrap items-center gap-3 py-3"
         onClick={(e) => {
           if (
             e.target instanceof Element &&
@@ -572,9 +567,7 @@ function AgentRow({
             toggle();
         }}
       >
-        <div className="grid size-8 shrink-0 place-items-center rounded-lg border border-border/50 bg-background/60">
-          <SquareTerminal aria-hidden className="size-4 text-muted-foreground" />
-        </div>
+        <SquareTerminal aria-hidden className="size-5 shrink-0 text-muted-foreground" />
         <div className={"min-w-32 flex-1 " + (!enabled ? "opacity-45" : "")}>
           <div className="flex items-center gap-2">
             <button
@@ -673,7 +666,7 @@ function AgentRow({
         </Button>
       </div>
       {open && (
-        <div className="space-y-3.5 px-4 pt-4 pb-2 pl-12">
+        <div className="space-y-3.5 pt-1 pb-4 pl-8">
           {runtime && (
             <AgentRuntimeInstall
               name={p.name}
@@ -823,7 +816,6 @@ export function AgentConnections(props: AgentProps) {
           <SelectField
             aria-label={msg("Default agent")}
             size="sm"
-            className="w-52 max-w-full"
             value={settings.automaticAgent ? "" : settings.provider}
             options={[
               { value: "", label: msg("Auto") },
@@ -862,7 +854,7 @@ export function AgentConnections(props: AgentProps) {
       {props.providersLoading && (
         <p
           role="status"
-          className="rounded-md border border-dashed py-6 text-center text-sm text-muted-foreground"
+          className="loading-cue py-3 text-xs text-muted-foreground"
         >
           {msg("Detecting installed agents…")}
         </p>
@@ -870,7 +862,7 @@ export function AgentConnections(props: AgentProps) {
       {!props.providersLoading &&
         !props.providerError &&
         !props.providers.some((p) => p.ready) && (
-          <div className="flex items-center justify-between gap-3 rounded-md border border-dashed p-3 text-sm text-muted-foreground">{msg("No agents detected. If one is installed, the probe may have timed out.")}<Button
+          <div className="flex items-center justify-between gap-3 py-3 text-xs text-muted-foreground">{msg("No agents detected. If one is installed, the probe may have timed out.")}<Button
               size="xs"
               variant="ghost"
               aria-busy={refreshing}

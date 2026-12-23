@@ -409,7 +409,7 @@
   border-radius: var(--radius-sm);
   background: var(--background);
   color: var(--foreground);
-  font-size: var(--text-detail);
+  font-size: var(--text-xs);
   box-shadow: var(--shadow-sm);
 }
 .workspace-drop-layer {

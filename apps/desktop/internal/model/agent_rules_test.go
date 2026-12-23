@@ -51,3 +51,55 @@ func TestUserRulesBlockCommandsAndPaths(t *testing.T) {
 		t.Error("project scope was not applied")
 	}
 }
+
+func TestCommandRulesSeeThroughWrappers(t *testing.T) {
+	rules := []PermissionRule{{Tool: "Bash", Pattern: "git push", Action: "deny", Scope: "all", Source: UserRule}}
+	for command, want := range map[string]bool{
+		"sudo -u me git push":               true,
+		"env -i git push":                   true,
+		"env A=1 git push":                  true,
+		"timeout -s KILL 5 git push":        true,
+		"sudo timeout 5 git push":           true,
+		"xargs -n 1 git push":               true,
+		"git \\\n push":                     true,
+		"if true; then git push; fi":        true,
+		"{ git push; }":                     true,
+		"! git push":                        true,
+		"eval 'git push'":                   true,
+		"bash -c $'git push'":               true,
+		"/bin/bash --norc -c 'git push'":    true,
+		"bash -c \"bash -c 'git push'\"":    true,
+		"bash -lc 'cd app && git push'":     true,
+		"g\"i\"t push":                      true,
+		"\\git push":                        true,
+		"find . -name x -exec git push \\;": true,
+		"echo git push":                     false,
+		"git commit -m 'git push'":          false,
+		"sudo apt install git push":         false,
+		"grep -r 'git push' .":              false,
+		"sudo":                              false,
+	} {
+		if _, got := BlockedBy(rules, "/w", command, nil); got != want {
+			t.Errorf("%q blocked = %v, want %v", command, got, want)
+		}
+	}
+}
+
+func TestMatchAllNeedsEveryTarget(t *testing.T) {
+	allow := func(pattern string) PermissionRule {
+		return PermissionRule{Tool: "Write", Pattern: pattern, Action: "allow", Scope: "project", Project: "/w", Source: "always"}
+	}
+	settings := PermissionSettings{Rules: []PermissionRule{allow("a.go"), allow("b.go")}}
+	for _, tc := range []struct {
+		targets []string
+		want    string
+	}{{[]string{"/w/a.go"}, "allow"}, {[]string{"a.go", "/w/b.go"}, "allow"}, {[]string{"a.go", "c.go"}, ""}, {nil, ""}} {
+		if action, _, _ := settings.MatchAll("acp", "Write", tc.targets, "/other", "/w"); action != tc.want {
+			t.Errorf("%v = %q, want %q", tc.targets, action, tc.want)
+		}
+	}
+	settings.Rules = append(settings.Rules, PermissionRule{Tool: "Write", Pattern: "c.go", Action: "deny", Scope: "all"})
+	if action, _, _ := settings.MatchAll("acp", "Write", []string{"a.go", "c.go"}, "/w"); action != "deny" {
+		t.Errorf("a denied file was not enforced: %q", action)
+	}
+}

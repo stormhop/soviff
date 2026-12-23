@@ -237,6 +237,11 @@ func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.
 	if err != nil {
 		return w, err
 	}
+	hidden, err := h.db.HiddenWorkspaces(p.ID)
+	if err != nil {
+		return w, err
+	}
+	rows = append(rows, hidden...)
 	reserved := map[string]bool{}
 	used := map[string]bool{}
 	for _, row := range rows {

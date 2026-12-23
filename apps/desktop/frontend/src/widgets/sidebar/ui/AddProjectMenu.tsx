@@ -1,5 +1,5 @@
 import { msg } from "../../../shared/i18n/use-translate";
-import { ChevronRight, FolderOpen, GitBranchPlus, Globe, Plus } from "lucide-react";
+import { ChevronRight, FolderOpen, GitBranchPlus, Globe, Layers, Plus } from "lucide-react";
 import { nativeWindow } from "../../../app/platform";
 import { showAdmission } from "../../../pages/onboarding/admission";
 import { api } from "../../../shared/api/client";
@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "../../../shared/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../../shared/ui/tooltip";
+import { openSpacesDialog } from "../../../features/spaces/spaces-dialog";
 import { reportError } from "./WorkspaceMenu";
 
 async function browseFolder() {
@@ -69,6 +70,9 @@ export function AddProjectMenu({ create }: { create?: () => void }) {
           <Globe />{msg("Clone from URL…")}</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => showAdmission("new")}>
           <Plus />{msg("Create new project…")}</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => openSpacesDialog({ create: true })}>
+          <Layers />{msg("New space…")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -1,6 +1,7 @@
 package provider
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -33,5 +34,41 @@ func TestAgentRulesReachProviders(t *testing.T) {
 	}
 	if len(denied) != 4 {
 		t.Errorf("unexpected rules: %v", denied)
+	}
+}
+
+func TestCodexFileApprovalNamesChangedFiles(t *testing.T) {
+	root := t.TempDir()
+	for _, tc := range []struct{ method, thread string }{{"item/started", "thread"}, {"item/fileChange/patchUpdated", "thread"}, {"item/started", "child"}} {
+		sink := newRecordingSink()
+		s := codexTerminalSession(sink)
+		s.cfg.Workspace = root
+		changes := []any{
+			map[string]any{"path": filepath.Join(root, "main.go"), "diff": "", "kind": map[string]any{"type": "update", "move_path": filepath.Join(root, ".env")}},
+			map[string]any{"path": "/outside/secret", "diff": "", "kind": map[string]any{"type": "add"}},
+		}
+		params := map[string]any{"threadId": tc.thread, "turnId": "remote-turn", "itemId": "patch", "changes": changes}
+		if tc.method == "item/started" {
+			params = map[string]any{"threadId": tc.thread, "turnId": "remote-turn", "item": map[string]any{"type": "fileChange", "id": "patch", "status": "inProgress", "changes": changes}}
+		}
+		s.handleNotification(codexNote(tc.method, params))
+		s.handleServerRequest(rpcEnvelope{ID: rawJSON(7), Method: "item/fileChange/requestApproval", Params: rawJSON(map[string]any{"threadId": tc.thread, "turnId": "remote-turn", "itemId": "patch"})})
+		sink.mu.Lock()
+		approvals := slices.Clone(sink.approvals)
+		sink.mu.Unlock()
+		if len(approvals) != 1 || !slices.Equal(approvals[0].Paths, []string{"main.go", ".env", "/outside/secret"}) || slices.Contains(approvals[0].Options, "always") {
+			t.Fatalf("%s in %s: %+v", tc.method, tc.thread, approvals)
+		}
+	}
+}
+
+func TestClaudeModeCovers(t *testing.T) {
+	for _, tc := range []struct {
+		requested, running string
+		want               bool
+	}{{"ask", "full-access", false}, {"plan", "ask", false}, {"accept-edits", "auto", false}, {"own", "full-access", false}, {"ask", "own", false}, {"own", "own", true}, {"full-access", "ask", true}, {"ask", "plan", true}, {"ask", "", true}} {
+		if got := claudeModeCovers(tc.requested, tc.running); got != tc.want {
+			t.Errorf("%s over %s = %v", tc.requested, tc.running, got)
+		}
 	}
 }

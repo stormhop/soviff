@@ -71,19 +71,5 @@ func (h *Harness) originalSessionWorkspace(cwd string) (model.Workspace, error) 
 	if projectPath == checkout {
 		return h.db.WorkspaceAtPath(checkout)
 	}
-	displayName := entry.branch
-	if displayName == "" {
-		displayName = filepath.Base(checkout)
-	}
-	w := workspaces.Checkout(p, model.Thread{Worktree: checkout, Branch: entry.branch, Title: displayName, CreatedAt: now, UpdatedAt: now})
-	if !w.IsMain {
-		w.Head, w.PreserveBranchOnDelete, w.CreationSource = entry.head, true, "existing"
-		if err := h.db.InsertWorkspace(w); err != nil {
-			if existing, getErr := h.db.Workspace(w.ID); getErr == nil {
-				return existing, nil
-			}
-			return zero, err
-		}
-	}
-	return h.db.Workspace(w.ID)
+	return h.adoptCheckout(p, checkout, entry)
 }

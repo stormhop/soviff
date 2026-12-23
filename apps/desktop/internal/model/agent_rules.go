@@ -11,7 +11,10 @@ const UserRule = "user"
 
 var commandSeparator = regexp.MustCompile("&&|\\|\\||[;|&\\n()`]|\\$\\(")
 var environmentAssignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
-var nestedShell = regexp.MustCompile(`(?s)\b(?:ba|z|da)?sh\s+-[a-z]*c\s+(?:"((?:[^"\\]|\\.)*)"|'([^']*)')`)
+var lineContinuation = regexp.MustCompile(`\\\r?\n`)
+var shellQuotes = strings.NewReplacer(`"`, "", "'", "")
+var shellKeywords = []string{"if", "then", "else", "elif", "do", "while", "until", "!", "{"}
+var commandWrappers = []string{"sudo", "doas", "command", "builtin", "env", "exec", "eval", "nohup", "time", "timeout", "gtimeout", "nice", "caffeinate", "stdbuf", "setsid", "xargs", "sh", "bash", "zsh", "dash"}
 
 func (r PermissionRule) appliesTo(provider string, projects []string) bool {
 	if r.Source != UserRule || r.Action != "deny" || r.Pattern == "" || (r.Provider != "" && r.Provider != provider) {
@@ -49,36 +52,74 @@ func BlockedBy(rules []PermissionRule, workspace, command string, paths []string
 	return PermissionRule{}, false
 }
 
+func HasFileRule(rules []PermissionRule) bool {
+	return slices.ContainsFunc(rules, func(rule PermissionRule) bool { return rule.Tool != "Bash" })
+}
+
 func commandMatches(pattern, command string) bool {
 	words := strings.Fields(pattern)
 	if len(words) == 0 {
 		return false
 	}
-	for _, nested := range nestedShell.FindAllStringSubmatch(command, -1) {
-		if commandMatches(pattern, nested[1]+nested[2]) {
-			return true
-		}
-	}
+	command = lineContinuation.ReplaceAllString(command, " ")
 	for _, part := range commandSeparator.Split(command, -1) {
-		fields := strings.Fields(part)
-		for i, field := range fields {
-			fields[i] = strings.Trim(field, `"'`)
-		}
-		for len(fields) > 0 && (environmentAssignment.MatchString(fields[0]) || slices.Contains([]string{"sudo", "command", "env", "exec", "nohup", "time"}, fields[0])) {
-			fields = fields[1:]
-		}
-		if len(fields) == 0 {
-			continue
-		}
-		fields[0] = filepath.Base(fields[0])
-		if fields[0] == "git" {
-			fields = withoutGitOptions(fields)
-		}
-		if wordsMatch(words, fields) {
+		if fieldsMatch(words, strings.Fields(part)) {
 			return true
 		}
 	}
 	return false
+}
+
+func fieldsMatch(words, fields []string) bool {
+	for i, field := range fields {
+		fields[i] = strings.TrimLeft(shellQuotes.Replace(field), `$\`)
+	}
+	starts := []int{0}
+	seen := make([]bool, len(fields))
+	for len(starts) > 0 {
+		start := starts[len(starts)-1]
+		starts = starts[:len(starts)-1]
+		for start < len(fields) && (fields[start] == "" || environmentAssignment.MatchString(fields[start]) || slices.Contains(shellKeywords, fields[start])) {
+			start++
+		}
+		if start >= len(fields) || seen[start] {
+			continue
+		}
+		seen[start] = true
+		name := filepath.Base(fields[start])
+		candidate := append([]string{name}, fields[start+1:]...)
+		if name == "git" {
+			candidate = withoutGitOptions(candidate)
+		}
+		if wordsMatch(words, candidate) {
+			return true
+		}
+		if name == "find" {
+			for i := start + 1; i < len(fields); i++ {
+				if slices.Contains([]string{"-exec", "-execdir", "-ok", "-okdir"}, fields[i]) {
+					starts = append(starts, i+1)
+				}
+			}
+		}
+		if slices.Contains(commandWrappers, name) {
+			starts = append(starts, wrappedStarts(fields, start+1)...)
+		}
+	}
+	return false
+}
+
+func wrappedStarts(fields []string, start int) []int {
+	var starts []int
+	for i := start; i < len(fields); i++ {
+		starts = append(starts, i)
+		option := strings.HasPrefix(fields[i], "-")
+		optionValue := i > start && strings.HasPrefix(fields[i-1], "-")
+		number := fields[i] != "" && fields[i][0] >= '0' && fields[i][0] <= '9'
+		if !option && !optionValue && !number && fields[i] != "" && !environmentAssignment.MatchString(fields[i]) {
+			break
+		}
+	}
+	return starts
 }
 
 func withoutGitOptions(fields []string) []string {

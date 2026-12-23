@@ -1,3 +1,4 @@
+import { workspaceSettings } from "../../entities/space/model/spaces";
 import { msg } from "../../shared/i18n/use-translate";
 import { chatNameError } from "../../entities/session/model/chat-name";
 import type { Provider } from "../../entities/provider/model/types";
@@ -299,7 +300,7 @@ export function WorkspaceTabs({
   }
   async function chat(
     group: string,
-    provider = useSettingsStore.getState().settings.provider,
+    provider = workspaceSettings(ws).provider,
     options?: NewChatOptions,
   ) {
     try {
@@ -901,7 +902,7 @@ export function WorkspaceTabs({
                             },
                           })
                         ) : tab.contentType === "editor" ? (
-                          <Suspense fallback={<div className="flex h-full w-full items-center justify-center bg-editor-surface text-xs text-muted-foreground" role="status" aria-live="polite"><span>{msg("Loading...")}</span></div>}>
+                          <Suspense fallback={<div className="loading-cue flex h-full w-full items-center justify-center bg-editor-surface text-xs text-muted-foreground" role="status" aria-live="polite"><span>{msg("Loading...")}</span></div>}>
                             <Editor tab={tab} />
                           </Suspense>
                         ) : tab.contentType === "diff" && parseFileDiffEntity(tab.entityId) ? (
@@ -930,6 +931,7 @@ export function WorkspaceTabs({
                   {!t && !creatingDefaultChat && (
                     <SplitPaneLanding
                       path={path}
+                      agent={workspaceSettings(ws).provider}
                       agents={agents}
                       focused={focused}
                       newChat={(agent) => void chat(group, agent)}

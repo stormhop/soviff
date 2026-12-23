@@ -299,8 +299,8 @@ async function smoke() {
     const install = page.getByRole("dialog", { name: "Install soviff-orchestration" });
     await capture("skill-install");
     await install.getByRole("button", { name: "Install skill", exact: true }).click();
-    await page.getByText("Codex · Ready").waitFor();
-    await page.getByText("Claude · Ready").waitFor();
+    await page.locator("#agent-coverage > div").filter({ hasText: "Codex" }).getByText("Ready", { exact: true }).waitFor();
+    await page.locator("#agent-coverage > div").filter({ hasText: "Claude" }).getByText("Ready", { exact: true }).waitFor();
     for (const agent of ["claude", "codex"])
       assert.match(
         await fs.readFile(

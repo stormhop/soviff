@@ -1,5 +1,5 @@
 import { createContext, useContext, type ComponentProps } from "react";
-import { Check, ChevronRight, Dot } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import type * as Dropdown from "radix-ui/dropdown-menu";
 import { cn } from "../lib/utils";
 import { escapeOutsideIme } from "../lib/ime";
@@ -93,7 +93,7 @@ export function createMenuKit(name: "dropdown-menu" | "context-menu", kit: Kit) 
   function RadioItem({ className, children, indicator, ...props }: ComponentProps<typeof Dropdown.RadioItem> & { indicator?: "dot" | "check" }) {
     return (
       <kit.RadioItem data-slot={slot("radio-item")} className={cn(useRow(), "pl-8", className)} {...props}>
-        {mark(indicator === "check" ? <Check className="size-3.5" /> : <Dot className="size-6 stroke-[3]" />)}
+        {mark(indicator === "check" ? <Check className="size-3.5" /> : <span className="block size-1.5 rounded-full bg-muted-foreground" />)}
         {children}
       </kit.RadioItem>
     );

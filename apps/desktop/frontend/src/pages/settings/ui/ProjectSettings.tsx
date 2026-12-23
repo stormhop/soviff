@@ -203,7 +203,7 @@ export function ProjectSettings({
               onSave={(badgeColor) => save({ badgeColor })}
             />
           </SettingsGroup>
-          <SettingsGroup>
+          <SettingsGroup title={msg("Agents")}>
             <SettingRow
               name="Agent Folder Trust"
               detail={
@@ -429,7 +429,7 @@ export function ProjectSettings({
                   </span>
                 )}
                 {files.isPending ? (
-                  <span>{msg("Loading…")}</span>
+                  <span className="loading-cue">{msg("Loading…")}</span>
                 ) : files.isError ? null : files.data?.filename ? (
                   <pre>{files.data.yaml}</pre>
                 ) : (
@@ -456,8 +456,9 @@ export function ProjectSettings({
         <SettingsGroup title={msg("Danger zone")}>
           <SettingRow name="Remove project" detail={p.path}>
             <Button
-              variant="destructive"
+              variant="outline"
               size="sm"
+              className="text-destructive hover:text-destructive"
               disabled={removing}
               onClick={async () => {
                 if (

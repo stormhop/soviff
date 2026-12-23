@@ -10,7 +10,10 @@ import (
 	"github.com/stormhop/soviff/apps/desktop/internal/orchestrator"
 )
 
-const usageLimitContinueBuffer = 15 * time.Second
+const (
+	usageLimitContinueBuffer = 15 * time.Second
+	maxChatRetryAge          = 24 * time.Hour
+)
 
 func chatRetryTime(snap ThreadSnapshot, now time.Time) (string, time.Time, bool) {
 	id, at, _, ok := chatRetryDetails(snap, now)
@@ -35,7 +38,7 @@ func chatRetryDetails(snap ThreadSnapshot, now time.Time) (string, time.Time, mo
 			continue
 		}
 		at, err := time.Parse(time.RFC3339, e.ResetAt)
-		if err == nil && at.After(last.StartedAt) && now.Sub(at) <= 24*time.Hour {
+		if err == nil && at.After(last.StartedAt) && now.Sub(at) <= maxChatRetryAge {
 			return last.ID, at, e, true
 		}
 	}
@@ -175,6 +178,9 @@ func (h *Harness) retriggerAccountRetries(providerKind string) {
 	}
 	for _, t := range list.Threads {
 		if t.Status != model.ThreadFailed || t.UsageLimitResetAt == "" {
+			continue
+		}
+		if at, err := time.Parse(time.RFC3339, t.UsageLimitResetAt); err == nil && time.Since(at) > maxChatRetryAge {
 			continue
 		}
 		h.mu.Lock()

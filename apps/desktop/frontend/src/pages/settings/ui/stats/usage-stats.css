@@ -4,21 +4,19 @@
   font-variant-numeric: tabular-nums;
   color: var(--foreground);
 }
-.set-inner .usage-stats h2 {
+.set-inner .usage-stats h2:not([data-empty-state] h2) {
   font-size: var(--text-settings-heading);
   font-weight: 600;
-  margin: 0 0 10px;
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
 }
 .usage-stats small {
   color: var(--muted-foreground);
   font-size: var(--text-xs);
 }
 .usage-stats section {
-  margin-top: 16px;
-  padding: 12px 14px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  border-radius: var(--radius-lg);
+  margin-top: 28px;
   min-width: 0;
 }
 .usage-stats :is(header, .usage-filters, .usage-window) {
@@ -29,10 +27,13 @@
 .usage-stats header {
   justify-content: space-between;
   margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
   flex-wrap: wrap;
 }
-.set-inner .usage-stats header h2 {
-  margin: 0;
+.set-inner .usage-stats header h2:not([data-empty-state] h2) {
+  padding: 0;
+  border: 0;
 }
 .usage-filters {
   flex-wrap: wrap;
@@ -59,7 +60,7 @@
 .usage-breakdowns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  gap: 28px;
 }
 .usage-ranking,
 .usage-history {
@@ -102,6 +103,7 @@
   color: var(--muted-foreground);
   font-weight: 500;
 }
+.usage-table :is(th, td):first-child { padding-inline-start: 0; }
 .usage-table td small {
   display: block;
 }
@@ -132,10 +134,8 @@
 .usage-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--card);
-  margin: 16px 0 6px;
+  border-block: 1px solid var(--border);
+  margin: 20px 0 8px;
 }
 .usage-bars {
   display: grid;
@@ -162,7 +162,10 @@
 .usage-metrics p { font-size: var(--settings-title); }
 .usage-stats .usage-filters #share-png { width: 28px; height: 28px; }
 .usage-stats .usage-chart header button { font-size: var(--text-xs); max-width: 13rem; }
-.usage-stats .usage-sources { display:block; padding-inline: 2px; }
+.usage-breakdowns .usage-ranking { padding-top: 12px; }
+.usage-stats .usage-sources { display:block; }
+.usage-metrics > div:first-child { padding-inline-start: 0; }
+.usage-table > p { padding-block: 12px; color: var(--muted-foreground); }
 .usage-table tbody tr:last-child td { border-bottom: 0; }
 .usage-table tbody tr:hover { background:var(--accent); }
 .usage-stats .usage-window { display:grid; grid-template-columns: minmax(70px,1fr) minmax(84px,1.2fr) auto minmax(140px,1fr); gap: 12px; padding-block: 4px; font-size: var(--text-xs); }

@@ -1,0 +1,289 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stormhop/soviff/apps/desktop/internal/github"
+	"github.com/stormhop/soviff/apps/desktop/internal/model"
+	"github.com/stormhop/soviff/apps/desktop/internal/store"
+	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
+)
+
+func TestSpacesSettings(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := API{Harness: h, Store: h.store}
+	save := func(spaces ...model.Space) error {
+		raw, err := json.Marshal(map[string]any{"spaces": spaces})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = a.SetSettings(raw)
+		return err
+	}
+	work := model.Space{ID: "work", Name: "Work", Color: "blue", Icon: "briefcase"}
+	study := model.Space{ID: "study", Name: "Study", Color: "green", Icon: "study", Provider: "claude", PermissionMode: "ask", Notifications: "attention", Accounts: map[string]string{"GitHub": "cli"}}
+	if err := save(study, work); err != nil {
+		t.Fatal(err)
+	}
+	for name, invalid := range map[string][]model.Space{
+		"blank name":        {{ID: "a", Name: "  "}},
+		"missing id":        {{Name: "A"}},
+		"bad permissions":   {{ID: "a", Name: "A", PermissionMode: "root"}},
+		"bad notifications": {{ID: "a", Name: "A", Notifications: "sometimes"}},
+		"bad account":       {{ID: "a", Name: "A", Accounts: map[string]string{"Jira": "one"}}},
+		"duplicate id":      {work, {ID: "work", Name: "Other"}},
+		"duplicate name":    {work, {ID: "other", Name: "work "}},
+	} {
+		if err := save(invalid...); err == nil {
+			t.Errorf("Accepted spaces with %s", name)
+		}
+	}
+	settings, err := a.GetSettings()
+	if err != nil || len(settings.Spaces) != 2 || !reflect.DeepEqual(settings.Spaces, []model.Space{study, work}) {
+		t.Fatal(settings.Spaces, err)
+	}
+	if err := save(); err != nil {
+		t.Fatal(err)
+	}
+	if settings, err = a.GetSettings(); err != nil || len(settings.Spaces) != 0 {
+		t.Fatal(settings.Spaces, err)
+	}
+}
+
+func TestProjectSpace(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := API{Harness: h, Store: h.store}
+	add := func(path, space string) model.Project {
+		t.Helper()
+		req := Request{SpaceID: space}
+		req.Path = path
+		result, err := a.workspaceRoute("project/add", req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.(model.Project)
+	}
+	path := repo(t)
+	p := add(path, "work")
+	if p.SpaceID != "work" {
+		t.Fatal(p.SpaceID)
+	}
+	result, err := a.workspaceRoute("project/update", Request{ID: p.ID, Patch: json.RawMessage(`{"spaceId":"study"}`)})
+	if err != nil || result.(model.Project).SpaceID != "study" {
+		t.Fatal(result, err)
+	}
+	for _, step := range []struct{ space, want string }{{"", "study"}, {"home", "home"}} {
+		if _, err := a.workspaceRoute("project/remove", Request{ID: p.ID}); err != nil {
+			t.Fatal(err)
+		}
+		if p = add(path, step.space); p.SpaceID != step.want {
+			t.Fatalf("Space after adding again with %q = %q, want %q", step.space, p.SpaceID, step.want)
+		}
+	}
+	created, err := a.admission(t.Context(), "project/create", Request{Dir: t.TempDir(), Name: "fresh", Action: "folder", SpaceID: "work"})
+	if err != nil || created.(model.Project).SpaceID != "work" {
+		t.Fatal(created, err)
+	}
+	imported, err := a.admission(t.Context(), "project/import", Request{Repos: []string{repo(t)}, SpaceID: "work"})
+	if err != nil || imported.([]model.Project)[0].SpaceID != "work" {
+		t.Fatal(imported, err)
+	}
+}
+
+func TestSpaceInbox(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := API{Harness: h, Store: h.store}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v3/search/issues":
+			if q := r.URL.Query().Get("q"); q != "is:issue is:open repo:team/api repo:team/web" {
+				t.Error(q)
+			}
+			fmt.Fprint(w, `{"items":[{"number":7,"html_url":"https://example.test/team/web/issues/7"}]}`)
+		case "/api/v4/projects/team/api/issues":
+			fmt.Fprint(w, `[{"iid":1,"updated_at":"2026-12-01","references":{"full":"team/api#1"}}]`)
+		case "/api/v4/projects/team/web/issues":
+			fmt.Fprint(w, `[{"iid":2,"updated_at":"2026-12-02","references":{"full":"team/web#2"}}]`)
+		default:
+			t.Error(r.URL)
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	old := integrationHTTPClient
+	integrationHTTPClient = server.Client()
+	defer func() { integrationHTTPClient = old }()
+	host := strings.TrimPrefix(server.URL, "https://")
+	ids := map[string]string{}
+	for name, remote := range map[string]string{"api": server.URL + "/team/api.git", "web": server.URL + "/team/web.git", "other": "https://elsewhere.test/team/other.git"} {
+		path := repo(t)
+		if _, err := git(path, "remote", "add", "origin", remote); err != nil {
+			t.Fatal(err)
+		}
+		req := Request{}
+		req.Path = path
+		added, err := a.workspaceRoute("project/add", req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[name] = added.(model.Project).ID
+	}
+	for provider, want := range map[string][]string{"GitHub": {"web"}, "GitLab": {"web", "api"}} {
+		account := tracker.HostedAccount{Provider: provider, ID: "one", Host: host, Token: "example"}
+		s := hostedAccounts{Accounts: []tracker.HostedAccount{account}, Active: map[string]string{provider: "one"}}
+		r := Request{Provider: provider, Account: tracker.Account{SiteID: "one"}, Action: "all", ProjectIDs: []string{ids["api"], ids["other"], ids["web"]}}
+		result, err := a.inbox(t.Context(), s, "hosted/inbox/issues", r)
+		if err != nil {
+			t.Fatal(provider, err)
+		}
+		var got []string
+		for _, task := range result.([]github.Task) {
+			for name, id := range ids {
+				if id == task.ProjectID {
+					got = append(got, name)
+				}
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("%s tasks from %v, want %v", provider, got, want)
+		}
+		r.ProjectIDs = []string{ids["other"]}
+		if result, err = a.inbox(t.Context(), s, "hosted/inbox/issues", r); err != nil || len(result.([]github.Task)) != 0 {
+			t.Fatal(provider, result, err)
+		}
+	}
+}
+
+func saveSpaces(t *testing.T, a *API, spaces ...model.Space) {
+	t.Helper()
+	raw, err := json.Marshal(map[string]any{"spaces": spaces})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = a.SetSettings(raw); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSpaceAgentDefaults(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Harness: h, Store: h.store}
+	if _, err := a.SetSettings(json.RawMessage(`{"provider":"codex","agentPermissionOverrides":{"claude":"full-access"},"disabledAgents":["antigravity"]}`)); err != nil {
+		t.Fatal(err)
+	}
+	saveSpaces(t, a, model.Space{ID: "work", Name: "Work", Provider: "claude", PermissionMode: "ask"}, model.Space{ID: "home", Name: "Home", Provider: "antigravity"})
+	for space, want := range map[string][2]string{"work": {"claude", "ask"}, "home": {"codex", "full-access"}, "": {"codex", "full-access"}, "deleted": {"codex", "full-access"}} {
+		req := Request{SpaceID: space}
+		req.Path = repo(t)
+		added, err := a.workspaceRoute("project/add", req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := added.(model.Project)
+		rows, err := h.db.Workspaces(p.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		thread, err := h.CreateThread(ThreadCreateRequest{WorkspaceID: rows[0].ID, Provider: "claude"})
+		if err != nil || thread.Settings.Mode != want[1] {
+			t.Fatalf("%q: mode %q, want %q: %v", space, thread.Settings.Mode, want[1], err)
+		}
+		if got := h.currentAppSettings().ForSpace(p.SpaceID).Provider; got != want[0] {
+			t.Fatalf("%q: provider %q, want %q", space, got, want[0])
+		}
+	}
+}
+
+func TestSpaceNotifications(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Harness: h, Store: h.store}
+	saveSpaces(t, a, model.Space{ID: "quiet", Name: "Quiet", Notifications: "off"}, model.Space{ID: "work", Name: "Work", Notifications: "attention"})
+	for id, space := range map[string]string{"quiet": "quiet", "work": "work", "plain": ""} {
+		if err := h.db.AddProject(model.Project{ID: id, Path: "/" + id, DisplayName: id, SpaceID: space}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	notices := make(chan store.Activity, 8)
+	a.DeliverActivity = func(row store.Activity, _ AppSettings) error { notices <- row; return nil }
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	a.WatchActivity(ctx, func() bool { return false })
+	for _, id := range []string{"quiet", "work", "plain"} {
+		rows, err := h.db.Workspaces(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = h.db.RecordCheckFailure(rows[0].ID, "run", "Build", "Tests failed"); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err = h.db.CreateThread(model.Thread{ID: id, WorkspaceID: rows[0].ID, Repo: "/" + id}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err = h.db.RequestApproval(model.Approval{ID: id, ThreadID: id, Kind: "command", Summary: "Test"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []string
+	for len(got) < 3 {
+		select {
+		case row := <-notices:
+			got = append(got, row.ThreadID+":"+row.Kind)
+		case <-time.After(3 * time.Second):
+			t.Fatal("missing notification", got)
+		}
+	}
+	if !slices.Equal(got, []string{"work:approval", ":checks.failed", "plain:approval"}) {
+		t.Fatal(got)
+	}
+}
+
+func TestSpaceAccount(t *testing.T) {
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Harness: h, Store: h.store}
+	accounts := hostedAccounts{
+		Accounts: []tracker.HostedAccount{
+			{Provider: "GitHub", ID: "personal", Host: "github.com"},
+			{Provider: "GitHub", ID: "company", Host: "github.company.test"},
+			{Provider: "GitHub", ID: "spare", Host: "github.com"},
+		},
+		Active: map[string]string{"GitHub": "personal"},
+	}
+	saveSpaces(t, a,
+		model.Space{ID: "work", Name: "Work", Accounts: map[string]string{"GitHub": "company"}},
+		model.Space{ID: "cli", Name: "CLI", Accounts: map[string]string{"GitHub": "cli"}},
+		model.Space{ID: "gone", Name: "Gone", Accounts: map[string]string{"GitHub": "removed"}},
+	)
+	for space, want := range map[string]string{"work": "company", "cli": "", "gone": "personal", "": "personal"} {
+		scoped, err := a.accountsForProject(accounts, model.Project{SpaceID: space})
+		if err != nil || scoped.current("GitHub").ID != want {
+			t.Fatalf("%q: account %q, want %q: %v", space, scoped.current("GitHub").ID, want, err)
+		}
+		if space == "work" && scoped.remote("github.company.test") != "GitHub" {
+			t.Fatal("company host is not recognized")
+		}
+	}
+	if accounts.Active["GitHub"] != "personal" {
+		t.Fatal("space changed the active account")
+	}
+	for id, allowed := range map[string]bool{"personal": true, "company": true, "": true, "spare": false} {
+		scoped, err := a.accountsForRequest(accounts, "GitHub", id)
+		if (err == nil) != allowed || allowed && scoped.current("GitHub").ID != id {
+			t.Fatal(id, scoped.current("GitHub").ID, err)
+		}
+	}
+}

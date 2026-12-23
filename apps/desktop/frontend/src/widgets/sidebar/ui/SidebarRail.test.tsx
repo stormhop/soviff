@@ -25,7 +25,7 @@ describe("Sidebar panels", () => {
     const select = vi.fn();
     render(rail(true, select));
     expect(screen.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
-      "Search", "Projects", "Chats", "Activity", "Tasks", "Agents", "Workspace board", "Settings",
+      "Search", "Projects", "Chats", "Activity", "Tasks", "Agents", "Skills", "Workspace board", "Settings",
     ]);
     expect(screen.getByRole("button", { name: "Chats" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(screen.getByRole("button", { name: "Projects" }));

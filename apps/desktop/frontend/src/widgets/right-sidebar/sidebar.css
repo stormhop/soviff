@@ -312,7 +312,7 @@
   display: none;
 }
 .rs-num .add {
-  color: var(--status-success);
+  color: var(--status-success-text);
 }
 .rs-num .del {
   color: var(--destructive);
@@ -862,7 +862,7 @@ button.rs-chip:hover {
 .right-sidebar .explorer-toolbar b {
   color: var(--foreground);
   font-size: var(--text-xs);
-  font-weight: 550;
+  font-weight: 600;
 }
 .explorer-queries {
   display: flex;
@@ -1311,8 +1311,8 @@ button.rs-chip:hover {
   justify-content: center;
   align-items: center;
   flex: none;
-  font: 600 var(--text-4xs)/1 var(--font-mono);
-  color: var(--agent-working);
+  font: 600 var(--text-3xs)/1 var(--font-mono);
+  color: var(--agent-working-text);
 }
 .rs-explorer-row .scm-file-type { margin-right: 2px; }
 .scm-file-type[data-ext="js"], .rs-row .scm-file-icon[data-ext="json"] { color: var(--status-warning-foreground); }
@@ -1498,7 +1498,7 @@ button.rs-chip:hover {
   color: var(--workspace-hint);
   font-size: var(--text-3xs);
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 .scm-tpl-item {
@@ -1541,7 +1541,7 @@ button.rs-chip:hover {
   border-radius: var(--radius-row);
   background: var(--workspace-side);
   color: var(--workspace-hint);
-  font-size: var(--text-4xs);
+  font-size: var(--text-3xs);
   font-weight: 500;
 }
 .scm-tpl-item-text {

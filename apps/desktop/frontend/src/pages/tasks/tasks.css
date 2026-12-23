@@ -1,41 +1,4 @@
-:is(.task-dialog footer, .task-branches) {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.task-dialog footer {
-  justify-content: flex-end;
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
-}
-.task-dialog {
-  max-height: 85vh;
-  overflow: auto;
-  overscroll-behavior: none;
-  scrollbar-gutter: stable;
-  overflow-wrap: anywhere;
-}
-.task-dialog label {
-  display: grid;
-  gap: 5px;
-  min-width: 0;
-}
-.task-dialog .task-draft {
-  display: flex;
-  align-items: center;
-}
-.task-dialog input:not([data-slot]) {
-  display: block;
-  width: 100%;
-  padding: 6px 9px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-}
-.task-branches > * {
-  flex: 1;
-}
-.tasks-page button:disabled,
-.task-dialog button:disabled {
+.tasks-page button:disabled {
   opacity: 0.5;
 }
 .tasks-page [data-rail-page-header] h1 {
@@ -102,11 +65,11 @@
   background: var(--workspace-active);
   color: var(--workspace-ink);
 }
-:is(.task-dialog, .jira-form, .jira-field) [data-slot="select-trigger"] {
+.jira-field [data-slot="select-trigger"] {
   min-width: 0;
   max-width: 100%;
 }
-:is(.task-dialog, .jira-form, .jira-field) [data-slot="select-value"] {
+.jira-field [data-slot="select-value"] {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -117,11 +80,10 @@
   scrollbar-gutter: stable;
   overscroll-behavior: none;
 }
-.jira-form,
 .jira-field {
   overflow-wrap: anywhere;
 }
-:is(.jira-form, .jira-field, .task-dialog) textarea {
+.jira-field textarea {
   min-width: 0;
   resize: vertical;
 }

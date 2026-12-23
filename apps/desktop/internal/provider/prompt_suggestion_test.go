@@ -1,8 +1,16 @@
 package provider
 
 import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
@@ -37,5 +45,153 @@ func TestNormalizeAndEmitPromptSuggestion(t *testing.T) {
 	EmitPromptSuggestion(sink, "  Add tests for delete  ")
 	if len(sink.suggestions) != 1 || sink.suggestions[0] != "Add tests for delete" {
 		t.Fatalf("unexpected suggestions %+v", sink.suggestions)
+	}
+}
+
+type sampleRequest struct {
+	ID     int64  `json:"id"`
+	Method string `json:"method"`
+	Params struct {
+		RequestID int64 `json:"requestId"`
+	} `json:"params"`
+}
+
+func sampleSession(t *testing.T, enabled bool) (*codexAppSession, chan sampleRequest, chan string) {
+	t.Helper()
+	reader, writer := io.Pipe()
+	requests := make(chan sampleRequest, 8)
+	suggestions := make(chan string, 8)
+	go func() {
+		scanner := bufio.NewScanner(reader)
+		for scanner.Scan() {
+			var request sampleRequest
+			if json.Unmarshal(scanner.Bytes(), &request) == nil {
+				requests <- request
+			}
+		}
+	}()
+	s := &codexAppSession{
+		sink:           &channelSuggestionSink{suggestions: suggestions},
+		cfg:            SessionConfig{PromptSuggestions: func() bool { return enabled }},
+		stdin:          writer,
+		pending:        map[int64]pendingRPC{},
+		approvals:      map[string]pendingApproval{},
+		turns:          map[string]string{},
+		readerDone:     make(chan struct{}),
+		remoteThreadID: "thread",
+		activeTurnID:   "local",
+		turnDone:       make(chan error, 1),
+	}
+	t.Cleanup(func() { writer.Close() })
+	return s, requests, suggestions
+}
+
+type channelSuggestionSink struct {
+	suggestionTestSink
+	suggestions chan string
+}
+
+func (s *channelSuggestionSink) PromptSuggestion(text string) { s.suggestions <- text }
+
+func nextSampleRequest(t *testing.T, requests <-chan sampleRequest, method string) sampleRequest {
+	t.Helper()
+	select {
+	case request := <-requests:
+		if request.Method != method {
+			t.Fatalf("got %s, want %s", request.Method, method)
+		}
+		return request
+	case <-time.After(3 * time.Second):
+		t.Fatalf("no %s request", method)
+		return sampleRequest{}
+	}
+}
+
+func answerSample(t *testing.T, s *codexAppSession, id int64, text string) {
+	t.Helper()
+	s.mu.Lock()
+	pending, ok := s.pending[id]
+	s.mu.Unlock()
+	if !ok {
+		t.Fatalf("request %d is not pending", id)
+	}
+	result, _ := json.Marshal(map[string]string{"text": text})
+	pending.ch <- rpcEnvelope{Result: result}
+}
+
+func TestCodexSuggestsTheNextPromptAfterATurn(t *testing.T) {
+	s, requests, suggestions := sampleSession(t, true)
+	finishTurn(s, "thread", "completed")
+	answerSample(t, s, nextSampleRequest(t, requests, "thread/sample").ID, "Run the tests")
+	select {
+	case got := <-suggestions:
+		if got != "Run the tests" {
+			t.Fatalf("got %q", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no suggestion")
+	}
+}
+
+func TestCodexDoesNotSampleWhenSuggestionsAreOff(t *testing.T) {
+	s, requests, _ := sampleSession(t, false)
+	finishTurn(s, "thread", "completed")
+	select {
+	case request := <-requests:
+		t.Fatalf("unexpected request %+v", request)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestCodexCancelsTheSampleWhenANewTurnStarts(t *testing.T) {
+	s, requests, suggestions := sampleSession(t, true)
+	finishTurn(s, "thread", "completed")
+	sample := nextSampleRequest(t, requests, "thread/sample")
+	ctx, cancel := context.WithCancel(context.Background())
+	turn := make(chan error, 1)
+	go func() { turn <- s.SendTurn(ctx, TurnInput{TurnID: "next", Prompt: "Go on"}) }()
+	seen := map[string]sampleRequest{}
+	for len(seen) < 2 {
+		select {
+		case request := <-requests:
+			seen[request.Method] = request
+		case <-time.After(3 * time.Second):
+			t.Fatalf("requests: %+v", seen)
+		}
+	}
+	if _, ok := seen["turn/start"]; !ok || seen["thread/sample/cancel"].Params.RequestID != sample.ID {
+		t.Fatalf("requests: %+v", seen)
+	}
+	cancel()
+	<-turn
+	select {
+	case got := <-suggestions:
+		t.Fatalf("stale suggestion %q", got)
+	default:
+	}
+}
+
+func TestClaudeGetsTheSuggestionFlagOnlyWhenEnabled(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell script")
+	}
+	for _, enabled := range []bool{true, false} {
+		dir := t.TempDir()
+		binary := filepath.Join(dir, "claude")
+		script := "#!/bin/sh\nif [ \"$1\" = \"--help\" ]; then echo '--prompt-suggestions'; exit 0; fi\nprintf '%s\\n' \"$@\" > \"" + dir + "/args\"\n"
+		if err := os.WriteFile(binary, []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		s := &claudeSession{cfg: SessionConfig{Binary: binary, Workspace: dir, PromptSuggestions: func() bool { return enabled }}, sink: &suggestionTestSink{}}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_ = s.SendTurn(ctx, TurnInput{TurnID: "turn", Prompt: "Hello"})
+		cancel()
+		args, err := os.ReadFile(filepath.Join(dir, "args"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(args), "--prompt-suggestions") != enabled {
+			t.Fatalf("enabled=%v args=%s", enabled, args)
+		}
 	}
 }

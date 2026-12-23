@@ -41,7 +41,7 @@ function PreviewDetails({ workspace: w, name, threads }: PreviewProps) {
   ].filter(Boolean).join(" · ");
   const rows = [
     ["Folder", w.path],
-    ["Branch", w.branch],
+    ["Branch", w.branch || (w.kind === "worktree" && w.head ? msg("None, at commit {{commit}}", { commit: w.head.slice(0, 7) }) : "")],
     ["Base", w.baseRef],
     ["Comparison", [comparison, divergence || (stats && comparison ? msg("Unavailable") : "")].filter(Boolean).join(" · ")],
     [w.review?.provider === "GitLab" ? "MR" : "PR", review],

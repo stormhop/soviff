@@ -286,7 +286,7 @@ type projectIconOrigin struct {
 	account  tracker.HostedAccount
 }
 
-func resolveProjectIconOrigin(ctx context.Context, p model.Project) projectIconOrigin {
+func (a *API) resolveProjectIconOrigin(ctx context.Context, p model.Project) projectIconOrigin {
 	if p.Kind != "git" {
 		return projectIconOrigin{}
 	}
@@ -299,6 +299,9 @@ func resolveProjectIconOrigin(ctx context.Context, p model.Project) projectIconO
 	}
 	accounts, err := loadHosted(ctx)
 	if err != nil {
+		return projectIconOrigin{}
+	}
+	if accounts, err = a.accountsForProject(accounts, p); err != nil {
 		return projectIconOrigin{}
 	}
 	account := accounts.current("GitLab")
@@ -320,7 +323,7 @@ func (a *API) projectIconRoute(ctx context.Context, route string, req Request) (
 	if err != nil {
 		return nil, err
 	}
-	origin := resolveProjectIconOrigin(ctx, p)
+	origin := a.resolveProjectIconOrigin(ctx, p)
 	if route == "project/icon-source" {
 		label := origin.repo
 		if origin.provider == "GitHub" {
@@ -413,7 +416,7 @@ func (a *API) enrichProjectIcons(projects []model.Project, added bool) {
 					return
 				}
 				ctx := context.Background()
-				origin := resolveProjectIconOrigin(ctx, project)
+				origin := a.resolveProjectIconOrigin(ctx, project)
 				_, _ = a.refreshProjectIcon(ctx, project, origin, expected)
 			}(p)
 		}

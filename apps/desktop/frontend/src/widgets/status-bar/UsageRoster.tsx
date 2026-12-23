@@ -10,7 +10,10 @@ import { BarChart3, Check, ChevronRight, Loader2, SlidersHorizontal, TriangleAle
 import { api } from "../../shared/api/client";
 import { useRouterStore } from "../../shared/router/hash-router";
 import {
+  accountLabel,
+  creditsLabel,
   formatUsageRefreshError,
+  planLabel,
   refreshProviderUsage,
   usageProviderNames,
   useProviderUsage,
@@ -152,7 +155,9 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
         ? msg("Sign in required")
         : failure
           ? msg("Could not update")
-          : msg("No usage data yet");
+          : data.updatedAt
+            ? creditsLabel(data.credits) || msg("No usage limits reported")
+            : msg("No usage data yet");
     return [{ id, data, windows, top, choice, nextReset, message, failure }];
   });
   const missingAntigravity = rows.some(
@@ -364,8 +369,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
                             {" "}
                             ·{" "}
                             {data.plan
-                              ? data.plan.charAt(0).toUpperCase() +
-                                data.plan.slice(1)
+                              ? planLabel(data.plan)
                               : data.accounts?.find(
                                   (a) => a.id === data.account,
                                 )?.name}
@@ -433,7 +437,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
                     }).catch(report)
                   }
                 >
-                  {!top && (
+                  {!top && (failure || data.signInRequired || !data.updatedAt) && (
                     <DropdownMenuItem
                       onSelect={() =>
                         data.signInRequired
@@ -471,7 +475,7 @@ export function UsageRoster({ providers }: { providers: Provider[] | undefined }
                             .catch(report)
                         }
                       >
-                        {a.name}
+                        {accountLabel({ ...a, provider: id }, data.accounts)}
                         {a.id === data.account && (
                           <Check className="ml-auto size-3" />
                         )}

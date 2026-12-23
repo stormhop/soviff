@@ -21,7 +21,8 @@ import {
   DropdownMenuTrigger,
 } from "../../shared/ui/dropdown-menu";
 import { DiffSurface } from "../editor/DiffSurface";
-import { useDiffNotes } from "./use-diff-notes";
+import { createNoteDrafts, useDiffNotes } from "./use-diff-notes";
+import { followFile } from "./follow-file-diff";
 import { tabFileDocument } from "../editor/document";
 import { apply } from "../../entities/workspace-layout/model/tabs-store";
 import type { monaco } from "../editor/monaco";
@@ -56,7 +57,8 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
     queryFn: () => api<Note[]>("diff/comments", { workspaceId: ws, entityId: scope }),
   });
   const notes = useMemo(() => (notesQuery.data ?? []).filter((n) => n.path === path), [notesQuery.data, path]);
-  const review = useDiffNotes(ws, scope, path, notes, split, fail);
+  const drafts = useMemo(createNoteDrafts, [ws, path]);
+  const review = useDiffNotes(ws, scope, path, notes, split, fail, drafts);
   const files = useQuery(diffFilesQuery(ws, scope));
   const file = files.data?.find((f) => f.path === path);
   const read = useQuery(fileSectionQuery(ws,scope,path,file?.previousPath));
@@ -64,6 +66,13 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
   const editable = isEditableFileDiffScope(scope) && !gitlink && file?.status !== "D";
   const mutable = scope === "diff:working" || scope === "diff:staged" || scope === "diff:unstaged";
   const git = useGitStateQuery(repo, mutable);
+  const missing = !!files.data && !file && !files.isFetching;
+  useEffect(() => {
+    if (!git.data || git.isFetching) return;
+    let cancelled = false;
+    void followFile(tab, repo, git.data, missing, () => cancelled);
+    return () => { cancelled = true; };
+  }, [tab, repo, missing, git.data, git.isFetching, document.dirty]);
   const staged = scope === "diff:staged" || (mutable && getFileStageState(git.data, path) === "full");
   const hunks = useQuery({
     queryKey: ["diff-hunks", repo, scope, path, git.data?.indexTree, read.data?.modified.mtime, git.data?.head],

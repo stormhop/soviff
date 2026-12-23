@@ -419,25 +419,24 @@ async function smoke() {
     await live.evaluate(el => {
       const jump = el.parentElement.querySelector("[data-native-chat-jump-latest]");
       const heights = new Set();
-      let frame, missed = 0, consecutive = 0, arrow = false;
+      let frame, lag = 0, arrow = false;
       function sample() {
         heights.add(el.scrollHeight);
         const gap = el.scrollHeight - el.scrollTop - el.clientHeight;
-        consecutive = gap > 16 ? consecutive + 1 : 0;
-        missed = Math.max(missed, consecutive);
+        lag = Math.max(lag, gap);
         arrow ||= jump.dataset.shown === "true";
         frame = requestAnimationFrame(sample);
       }
       window.stopFollowTrace = () => {
         cancelAnimationFrame(frame);
-        return { heights: heights.size, missed, arrow };
+        return { heights: heights.size, lag, arrow };
       };
       sample();
       el.scrollTop -= 48;
     });
     await update(5);
     const followStats = await page.evaluate(() => window.stopFollowTrace());
-    assert.ok(followStats.heights >= 3 && followStats.missed <= 1 && !followStats.arrow, JSON.stringify(followStats));
+    assert.ok(followStats.heights >= 3 && followStats.lag <= 120 && !followStats.arrow, JSON.stringify(followStats));
     assert.ok(await composer.first().evaluate(el => el.contains(document.activeElement)));
     const region = await live.boundingBox();
     await page.mouse.move(region.x + region.width / 2, region.y + region.height / 2);

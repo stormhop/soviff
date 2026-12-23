@@ -1,3 +1,4 @@
+import { useProjectSettings } from "../../entities/space/model/spaces";
 import { osPlatform } from "../../app/platform";
 import { msg } from "../../shared/i18n/use-translate";
 import { Switch } from "@/components/ui/switch";
@@ -177,8 +178,10 @@ function Composer({
   const [config, setConfig] = useState<WorkspaceHooks>();
   const [branches, setBranches] = useState<string[]>([]);
   const { data: agents = [] } = useProvidersQuery();
-  const defaults = useSettingsStore((s) => s.settings);
-  const [provider, setProvider] = useState(defaults.newWorkspaceAgent || "");
+  const appSettings = useSettingsStore((s) => s.settings);
+  const defaults = useProjectSettings(project?.id);
+  const [chosenProvider, setProvider] = useState<string>();
+  const provider = chosenProvider ?? defaults.newWorkspaceAgent ?? "";
   const [chosenPermission, setPermission] = useState<string>();
   const permission =
     chosenPermission ||
@@ -258,8 +261,11 @@ function Composer({
     retry: false,
     gcTime: 0,
     refetchOnWindowFocus: false,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === project?.id && previousQuery?.queryKey[2] === activeSource ? previous : undefined,
   });
-  const preview = previewReady ? destination.data : undefined;
+  const preview = previewReady && !destination.isPlaceholderData ? destination.data : undefined;
+  const shownDestination = (destination.isEnabled || !previewReady) && (!external || linked) ? destination.data : undefined;
   const fixedBase = preview?.existing || (activeSource === "Branch" && branches.includes(value));
   const previewError = previewReady && destination.error
     ? msg(destination.error.message)
@@ -275,6 +281,7 @@ function Composer({
       ),
     enabled: external && !linked && Boolean(sourceId),
     staleTime: 30000,
+    placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === sourceId ? previous : undefined,
   });
   const agent = agents.find((a) => a.id === provider);
   const nameInput = useRef<HTMLInputElement>(null);
@@ -427,18 +434,18 @@ function Composer({
                   }
                 />
               )}
-              {preview ? (
-                <p className="nw-destination" aria-live="polite">
-                  {preview.existing
+              {shownDestination ? (
+                <p className="nw-destination" aria-live="polite" data-stale={!preview || undefined}>
+                  {shownDestination.existing
                     ? msg("Use existing branch")
                     : msg("Create branch")}{" "}
-                  <code>{preview.branch}</code> {msg("in folder")}{" "}
-                  <code>{preview.path.replace(/^\/Users\/[^/]+/, "~")}</code>
+                  <code>{shownDestination.branch}</code> {msg("in folder")}{" "}
+                  <code>{shownDestination.path.replace(/^\/Users\/[^/]+/, "~")}</code>
                 </p>
               ) : null}
               {external && !linked && (
                 <div className="max-h-40 overflow-auto">
-                  {items.isFetching && <small>{msg("Searching…")}</small>}
+                  {items.isFetching && <small className="loading-cue">{msg("Searching…")}</small>}
                   {items.error && <p role="alert">{items.error.message}</p>}
                   {items.data?.map((item) => (
                     <button
@@ -506,7 +513,7 @@ function Composer({
             </div>
             <div className={agent ? "nw-grid" : "nw-group"}>
               <div className="nw-group">
-                {msg("Agent")} <small>{msg("(optional)")}</small>
+                <span>{msg("Agent")} <small>{msg("(optional)")}</small></span>
                 <Select
                   value={agent?.id || "none"}
                   onValueChange={(value) =>
@@ -549,7 +556,7 @@ function Composer({
                 </label>
               )}
             </div>
-            {(provider !== (defaults.newWorkspaceAgent || "") ||
+            {defaults === appSettings && (provider !== (defaults.newWorkspaceAgent || "") ||
               (agent &&
                 permission !==
                   (defaults.newWorkspaceMode ||
@@ -682,12 +689,10 @@ function Composer({
               </span>
             </button>
 
-            <Button type="button" size="sm" variant="outline" onClick={close}>
+            <Button type="button" variant="outline" onClick={close}>
               {msg("Cancel")}
             </Button>
             <Button
-              className="text-xs"
-              size="sm"
               aria-label={msg("Create workspace")}
               disabled={busy || !project || (external && !linked) || !!previewError}
             >

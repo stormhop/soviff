@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 )
 
 func discardSelection(ctx context.Context, repo string, r Request) (string, error) {
@@ -35,7 +34,7 @@ func discardSelection(ctx context.Context, repo string, r Request) (string, erro
 	}
 	defer root.Close()
 	digest := sha256.New()
-	var tracked, untracked []string
+	var tracked, untracked, intended []string
 	untrackedHashes := make(map[string]string)
 	for _, path := range r.Paths {
 		f, ok := available[path]
@@ -51,7 +50,10 @@ func discardSelection(ctx context.Context, repo string, r Request) (string, erro
 			return "", err
 		}
 		fmt.Fprintf(digest, "%s\x00%s\x00%s\x00", path, f.Status, hash)
-		if f.Status == "?" {
+		if f.Status == "?" || f.Status == "A" {
+			if f.Status == "A" {
+				intended = append(intended, path)
+			}
 			untracked = append(untracked, path)
 			untrackedHashes[path] = hash
 		} else {
@@ -66,6 +68,12 @@ func discardSelection(ctx context.Context, repo string, r Request) (string, erro
 		return "", errors.New("Files changed. Review the selection again")
 	}
 	return undoableDiscard(repo, r.Paths, func() error {
+		if len(intended) > 0 {
+			paths := strings.NewReader(strings.Join(intended, "\x00") + "\x00")
+			if _, err := gitCommand(ctx, gitWriteTimeout, repo, paths, nil, "rm", "--cached", "-q", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
+				return err
+			}
+		}
 		return discardFiles(ctx, repo, root, tracked, untracked, untrackedHashes)
 	})
 }
@@ -73,7 +81,7 @@ func discardSelection(ctx context.Context, repo string, r Request) (string, erro
 func discardFiles(ctx context.Context, repo string, root *os.Root, tracked, untracked []string, untrackedHashes map[string]string) error {
 	if len(tracked) > 0 {
 		paths := strings.NewReader(strings.Join(tracked, "\x00") + "\x00")
-		if _, err := gitCommand(ctx, 30*time.Second, repo, paths, nil, "restore", "--worktree", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
+		if _, err := gitCommand(ctx, gitWriteTimeout, repo, paths, nil, "restore", "--worktree", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
 			return err
 		}
 	}

@@ -160,7 +160,7 @@ export function MCPServers({ target }: { target?: string }) {
               {error}
             </p>
           )}
-          <div className="flex justify-end gap-2 border-t border-border py-3">
+          <div className="flex justify-end gap-2 py-3">
             {i === servers.length ? (
               <>
                 <Button
@@ -185,6 +185,7 @@ export function MCPServers({ target }: { target?: string }) {
               <Button
                 size="sm"
                 variant="outline"
+                className="text-destructive hover:text-destructive"
                 onClick={() => void change(i, null)}
               >
                 {msg("Remove server")}

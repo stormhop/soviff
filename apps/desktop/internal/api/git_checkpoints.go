@@ -6,12 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -358,6 +361,18 @@ func undoableDiscard(repo string, paths []string, discard func() error) (string,
 	if err != nil {
 		return "", err
 	}
+	conflicts, _, err := unmergedPaths(repo)
+	if err != nil {
+		return "", err
+	}
+	for _, path := range paths {
+		if slices.Contains(conflicts, path) {
+			return "", fmt.Errorf("Resolve the conflict in %s before discarding it", path)
+		}
+	}
+	if err = checkRestoreObstacles(repo, paths); err != nil {
+		return "", err
+	}
 	commit, err := discardSnapshotCommit(repo, paths)
 	if err != nil {
 		return "", err
@@ -369,6 +384,10 @@ func undoableDiscard(repo string, paths []string, discard func() error) (string,
 	ref := "refs/soviff/discard/" + fmt.Sprintf("%d-%s", time.Now().UTC().UnixNano(), token)
 	if _, err = git(repo, "update-ref", ref, commit); err != nil {
 		return "", err
+	}
+	if err = checkRestoreObstacles(repo, paths); err != nil {
+		_, cleanupErr := git(repo, "update-ref", "-d", ref, commit)
+		return "", errors.Join(err, cleanupErr)
 	}
 	if err = discard(); err != nil {
 		return "", rollbackDiscard(repo, commit, ref, paths, err)
@@ -412,6 +431,60 @@ func discardToHead(repo string, paths []string) error {
 	return nil
 }
 
+func unmergedPaths(repo string) ([]string, int, error) {
+	out, err := git(repo, "ls-files", "--unmerged", "-z")
+	if err != nil {
+		return nil, 0, err
+	}
+	var paths []string
+	length := 0
+	for _, entry := range strings.Split(out, "\x00") {
+		meta, path, ok := strings.Cut(entry, "\t")
+		fields := strings.Fields(meta)
+		if ok && len(fields) == 3 {
+			length = len(fields[1])
+			paths = append(paths, path)
+		}
+	}
+	return uniquePaths(paths), length, nil
+}
+
+func discardIndexTree(repo string) (string, error) {
+	conflicts, length, err := unmergedPaths(repo)
+	if err != nil {
+		return "", err
+	}
+	if len(conflicts) == 0 {
+		return stagedTree(repo)
+	}
+	name, err := git(repo, "rev-parse", "--path-format=absolute", "--git-path", "index")
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(strings.TrimSuffix(name, "\n"))
+	if err != nil {
+		return "", err
+	}
+	dir, err := os.MkdirTemp("", "soviff-discard-index-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	index := filepath.Join(dir, "index")
+	if err = os.WriteFile(index, data, 0600); err != nil {
+		return "", err
+	}
+	env := []string{"GIT_INDEX_FILE=" + index}
+	var input strings.Builder
+	for _, path := range conflicts {
+		input.WriteString("0 " + strings.Repeat("0", length) + "\t" + path + "\x00")
+	}
+	if _, err = gitCommand(context.Background(), 15*time.Second, repo, strings.NewReader(input.String()), env, "update-index", "-z", "--index-info"); err != nil {
+		return "", err
+	}
+	return gitCommand(context.Background(), 15*time.Second, repo, nil, env, "write-tree")
+}
+
 func discardSnapshotCommit(repo string, paths []string) (string, error) {
 	worktreeCommit, err := snapshotCommit(repo, "Soviff discard working tree")
 	if err != nil {
@@ -421,7 +494,7 @@ func discardSnapshotCommit(repo string, paths []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	indexTree, err := stagedTree(repo)
+	indexTree, err := discardIndexTree(repo)
 	if err != nil {
 		return "", err
 	}
@@ -467,7 +540,7 @@ func discardCommit(repo string, entries []treeEntry, message string) (string, er
 }
 
 func finalizeDiscardSnapshot(repo, beforeCommit string) (string, error) {
-	indexTree, err := stagedTree(repo)
+	indexTree, err := discardIndexTree(repo)
 	if err != nil {
 		return "", err
 	}
@@ -549,10 +622,55 @@ func applyWorktreeReversePatch(repo, patch string) error {
 	return err
 }
 
+func intentToAdd(repo, path string) (bool, error) {
+	out, err := git(repo, "diff", "--no-ext-diff", "--no-renames", "--name-only", "--diff-filter=A", "-z", "--", path)
+	return out == path+"\x00", err
+}
+
+func checkRestoreObstacles(repo string, paths []string) error {
+	for _, path := range paths {
+		for dir := filepath.Dir(path); dir != "."; dir = filepath.Dir(dir) {
+			info, err := os.Lstat(filepath.Join(repo, dir))
+			if err == nil && !info.IsDir() {
+				return fmt.Errorf("Move or delete %s first. It is in the way of the file being restored: %s", dir, path)
+			}
+			if err != nil && !os.IsNotExist(err) && !errors.Is(err, syscall.ENOTDIR) {
+				return err
+			}
+		}
+		info, err := os.Lstat(filepath.Join(repo, path))
+		if err != nil || !info.IsDir() || gitlinkOID(repo, "", path) != "" || gitlinkOID(repo, "HEAD", path) != "" {
+			continue
+		}
+		err = filepath.WalkDir(filepath.Join(repo, path), func(_ string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			if !entry.IsDir() {
+				return fmt.Errorf("Move or delete %s first. It is in the way of the file being restored: %s", path, path)
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func discardWorktreeFile(repo string, paths []string) error {
 	for _, path := range paths {
+		added, err := intentToAdd(repo, path)
+		if err != nil {
+			return err
+		}
+		if added {
+			if _, err = git(repo, "rm", "--cached", "-q", "-f", "--", path); err != nil {
+				return err
+			}
+		}
 		if _, err := git(repo, "cat-file", "-e", ":"+path); err == nil {
-			if _, err = git(repo, "restore", "--worktree", "--", path); err != nil {
+			if _, err = gitWithTimeout(gitWriteTimeout, repo, "restore", "--worktree", "--", path); err != nil {
 				return err
 			}
 		} else if err = removeRepoPath(repo, path); err != nil && !os.IsNotExist(err) {
@@ -618,7 +736,7 @@ func UndoDiscard(repo, token string) error {
 	if err != nil {
 		return err
 	}
-	currentIndex, err := stagedTree(root)
+	currentIndex, err := discardIndexTree(root)
 	if err != nil {
 		return err
 	}

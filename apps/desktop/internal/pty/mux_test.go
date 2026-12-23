@@ -1,10 +1,12 @@
 package pty
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -202,12 +204,11 @@ func TestMuxAttachInputOutputResizeExit(t *testing.T) {
 	}
 }
 
-func TestMuxHiddenDeliveryGateAndUnhideReset(t *testing.T) {
+func TestMuxUnhideKeepsHiddenOutput(t *testing.T) {
 	state, c := startTestDaemon(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 
-	// Produce > HiddenDeltaLimit (128 KiB) while the client is hidden.
 	shell, args := "/bin/sh", []string(nil)
 	if runtime.GOOS == "windows" {
 		shell = filepath.Join(os.Getenv("WINDIR"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
@@ -231,9 +232,9 @@ func TestMuxHiddenDeliveryGateAndUnhideReset(t *testing.T) {
 	}
 
 	// Trigger ~200 KiB of output and exit via HTTP input while mux subscriber is hidden.
-	data := "head -c 200000 /dev/zero | tr '\\0' 'A'; printf '\\nTAIL_MARKER\\n'; exit 0\n"
+	data := "echo HEAD_MARKER; head -c 200000 /dev/zero | tr '\\0' 'A'; printf '\\nTAIL_MARKER\\n'; exit 0\n"
 	if runtime.GOOS == "windows" {
-		data = "Write-Output ('A' * 200000); Write-Output TAIL_MARKER; exit 0\r\n"
+		data = "Write-Output HEAD_MARKER; Write-Output ('A' * 200000); Write-Output TAIL_MARKER; exit 0\r\n"
 	}
 	if err := c.Call(ctx, state, "input", Request{
 		Spec: Spec{ID: "h1"},
@@ -246,14 +247,12 @@ func TestMuxHiddenDeliveryGateAndUnhideReset(t *testing.T) {
 		t.Fatalf("wait failed: err=%v code=%d", err, code)
 	}
 
-	// Unhide: server must emit FrameReset (ResetReasonUnhide) followed by bounded tail containing TAIL_MARKER.
 	visRaw, _ := EncodeMuxFrame(FrameVisibility, "h1", []byte{1})
 	if err := mux.WriteRawFrame(visRaw); err != nil {
 		t.Fatal(err)
 	}
 
-	sawReset := false
-	var tail bytes.Buffer
+	var output bytes.Buffer
 	for {
 		frameRaw, err := mux.ReadRawFrame()
 		if err != nil {
@@ -265,23 +264,76 @@ func TestMuxHiddenDeliveryGateAndUnhideReset(t *testing.T) {
 		}
 		switch f.Type {
 		case FrameReset:
-			if f.Payload[8] == ResetReasonUnhide {
-				sawReset = true
-			}
+			t.Fatal("unhiding must not reset a terminal whose output is still buffered")
 		case FrameOutput:
-			tail.Write(f.Payload[8:])
+			output.Write(f.Payload[8:])
 		case FrameExited:
-			if !sawReset {
-				t.Fatal("expected ResetReasonUnhide when unhiding after >128KiB hidden output")
+			for _, marker := range []string{"HEAD_MARKER", "TAIL_MARKER"} {
+				if !bytes.Contains(output.Bytes(), []byte(marker)) {
+					t.Fatalf("missing %s in %d bytes", marker, output.Len())
+				}
 			}
-			if !bytes.Contains(tail.Bytes(), []byte("TAIL_MARKER")) {
-				t.Fatalf("expected TAIL_MARKER in tail replay, got %d bytes", tail.Len())
-			}
-			if int64(tail.Len()) > HiddenDeltaLimit+1024 {
-				t.Fatalf("tail replay too large: %d bytes", tail.Len())
+			if output.Len() < 200000 {
+				t.Fatalf("hidden output was truncated to %d bytes", output.Len())
 			}
 			return
 		}
+	}
+}
+
+func TestMuxUnhideReplaysWholeBufferAfterOverflow(t *testing.T) {
+	d := &daemon{sessions: map[string]*session{}}
+	s := &session{history: make([]byte, 300000), change: make(chan struct{}), done: make(chan struct{})}
+	d.sessions["h2"] = s
+	server, client := net.Pipe()
+	defer client.Close()
+	_ = client.SetDeadline(time.Now().Add(5 * time.Second))
+	go d.serveMuxConn(server, bufio.NewReader(server))
+	mux := &MuxConn{conn: client, br: bufio.NewReader(client)}
+	send := func(typ uint8, payload []byte) {
+		raw, err := EncodeMuxFrame(typ, "h2", payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := mux.WriteRawFrame(raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	send(FrameAttach, make([]byte, 13))
+	send(FramePing, nil)
+	if _, err := mux.ReadRawFrame(); err != nil {
+		t.Fatal(err)
+	}
+	s.Lock()
+	s.append(bytes.Repeat([]byte("x"), 400000))
+	s.signal()
+	s.Unlock()
+	send(FrameVisibility, []byte{1})
+	received, reset := 0, false
+	for received < 300000 {
+		raw, err := mux.ReadRawFrame()
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := DecodeMuxFrame(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch f.Type {
+		case FrameReset:
+			reset = true
+			if start := binary.BigEndian.Uint64(f.Payload[:8]); start != 100000 {
+				t.Fatalf("replay starts at %d", start)
+			}
+			if end := binary.BigEndian.Uint64(f.Payload[9:]); end != 400000 {
+				t.Fatalf("replay ends at %d", end)
+			}
+		case FrameOutput:
+			received += len(f.Payload) - 8
+		}
+	}
+	if !reset {
+		t.Fatal("expected a reset when hidden output overflowed the buffer")
 	}
 }
 

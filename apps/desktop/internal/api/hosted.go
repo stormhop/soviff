@@ -60,12 +60,6 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 		result, err := a.inbox(ctx, accounts, route, r)
 		return result, hostedTaskError(err)
 	}
-	if route == "hosted/gitlab-status" {
-		if accounts.current("GitLab").ID != "" {
-			return true, nil
-		}
-		return gitlab.Connected(ctx, ""), nil
-	}
 	if route == "hosted/budget" {
 		data, err := github.Run(tracker.WithHosted(ctx, accounts.current("GitHub")), "", "api", "rate_limit")
 		return json.RawMessage(data), err
@@ -85,6 +79,9 @@ func (a *API) hostedRoute(ctx context.Context, route string, r Request) (any, er
 	}
 	p, err := db.Project(r.ProjectID)
 	if err != nil {
+		return nil, err
+	}
+	if accounts, err = a.accountsForProject(accounts, p); err != nil {
 		return nil, err
 	}
 	host, repo := remoteRepository(p.Path)

@@ -39,9 +39,8 @@ export function AccountLoginButton({
   return (
     <div className="inline-flex items-stretch">
       <Button
-        variant={add ? "default" : "ghost-muted"}
-        size={add ? "xs" : "icon-xs"}
-        title={add ? undefined : msg("Sign in again")}
+        variant={add ? "outline" : "ghost-muted"}
+        size={add ? "sm" : "icon-xs"}
         aria-label={add ? undefined : msg("Sign in again")}
         className={copyMenu ? "rounded-r-none" : undefined}
         disabled={busy}
@@ -60,8 +59,8 @@ export function AccountLoginButton({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
-              size="icon-xs"
-              variant={add ? "default" : "ghost-muted"}
+              size={add ? "icon-sm" : "icon-xs"}
+              variant={add ? "outline" : "ghost-muted"}
               className="rounded-l-none border-l-0"
               disabled={busy}
               aria-label={msg("Sign-in options")}

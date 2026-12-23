@@ -21,7 +21,6 @@ export const FRAME_PING = 0x20;
 export const FRAME_PONG = 0x21;
 
 export const RESET_REASON_GAP = 1;
-export const RESET_REASON_UNHIDE = 2;
 
 const ACK_BYTE_THRESHOLD = 32 * 1024;
 const ACK_FLUSH_DELAY_MS = 16;
@@ -82,7 +81,7 @@ export type TransportListener = {
   onReconnecting: () => void;
   onOutput: (endOffset: number, data: Uint8Array) => void;
   onSnapshot?: (offset: number, cols: number, rows: number, data: Uint8Array) => void;
-  onReset: (offset: number, reason: number) => void;
+  onReset: (offset: number, reason: number, replayEnd: number) => void;
   onExited: (code: number) => void;
   onError: (message: string) => void;
 };
@@ -370,7 +369,8 @@ export class TerminalTransport {
         if (frame.payload.byteLength < 9) return;
         const offset = readUint64BE(view, 0);
         const reason = frame.payload[8];
-        listener.onReset(offset, reason);
+        const replayEnd = frame.payload.byteLength >= 17 ? readUint64BE(view, 9) : offset;
+        listener.onReset(offset, reason, replayEnd);
         break;
       }
       case FRAME_EXITED: {

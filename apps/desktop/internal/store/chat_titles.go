@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 )
@@ -52,4 +53,18 @@ func migrateChatTitles(db *sql.DB) error {
 		}
 	}
 	return tx.Commit()
+}
+
+func (s *Store) FirstPrompt(threadID string) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var prompt string
+	err := s.db.QueryRow(`SELECT json_extract(i.payload_json,'$.text') FROM turns t JOIN items i ON i.turn_id=t.id
+  WHERE t.thread_id=? AND t.status!='reverted' AND i.kind='user_message'
+  AND trim(json_extract(i.payload_json,'$.text'))!=''
+  ORDER BY t.turn_index, i.seq_order, i.rowid LIMIT 1`, threadID).Scan(&prompt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return prompt, err
 }

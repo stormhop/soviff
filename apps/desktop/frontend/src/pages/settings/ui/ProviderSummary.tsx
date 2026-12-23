@@ -7,11 +7,12 @@ import {
 } from "../../../entities/provider/model/types";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { api } from "../../../shared/api/client";
-import type { UsageData } from "../../../shared/api/provider-usage";
+import { planLabel, type UsageData } from "../../../shared/api/provider-usage";
 import { useAgentHealth } from "../../../shared/api/query-client";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
+import { SettingsStatus, type StatusTone } from "./SettingsItem";
 import { UsageMeter } from "../../../widgets/status-bar/UsageMeter";
 import {
   availableWindows,
@@ -47,6 +48,8 @@ export function ProviderSummary({ provider }: { provider: Provider }) {
         : health.data?.ok || quota
           ? "Ready"
           : "Installed";
+  const tone: StatusTone =
+    status === "Ready" ? "connected" : status === "Sign in" ? "attention" : "neutral";
   const name = providerDisplayName(provider.name);
   return (
     <button
@@ -63,15 +66,13 @@ export function ProviderSummary({ provider }: { provider: Provider }) {
           })
       }
     >
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-card">
-        <AgentIcon agent={provider.id} className="size-5" />
-      </span>
+      <AgentIcon agent={provider.id} className="size-5 shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{name}</span>
         <span className="block truncate text-xs text-muted-foreground">
           {provider.ready
             ? account?.name ||
-              data?.plan ||
+              planLabel(data?.plan) ||
               (supported ? msg("System default") : provider.binary)
             : provider.binary}
         </span>
@@ -88,19 +89,7 @@ export function ProviderSummary({ provider }: { provider: Provider }) {
           {quotaPeriodLabel(quota, true)}
         </span>
       )}
-      <span className="flex min-w-20 items-center gap-2 text-xs">
-        <span
-          className={
-            "size-1.5 rounded-full " +
-            (disabled || !provider.ready
-              ? "bg-muted-foreground"
-              : signIn
-                ? "bg-status-warning"
-                : "bg-primary")
-          }
-        />
-        {msg(status)}
-      </span>
+      <SettingsStatus tone={tone}>{msg(status)}</SettingsStatus>
       <ChevronRight className="size-4 text-muted-foreground" />
     </button>
   );

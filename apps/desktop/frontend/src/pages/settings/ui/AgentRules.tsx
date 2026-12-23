@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FileLock, Plus, ShieldBan, Terminal, X } from "lucide-react";
+import { FileLock, Plus, ShieldBan, Terminal, Trash2 } from "lucide-react";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { useSettingsStore, type PermissionRule } from "../../../entities/settings/model/settings-store";
 import { msg } from "../../../shared/i18n/use-translate";
@@ -73,7 +73,7 @@ export function AgentRules() {
         <Input
           aria-label={msg("Rule pattern")}
           aria-invalid={invalid || undefined}
-          className="h-8 min-w-40 flex-1 font-mono text-xs"
+          className="min-w-40 flex-1 font-mono text-xs"
           placeholder={tool === "Bash" ? "git push" : ".env"}
           value={pattern}
           onChange={(event) => setPattern(event.target.value)}
@@ -110,12 +110,12 @@ export function AgentRules() {
               </span>
               <Button
                 size="icon-xs"
-                variant="ghost"
+                variant="ghost-muted-destructive"
                 disabled={busy}
                 aria-label={msg("Remove rule {{pattern}}", { pattern: rule.pattern })}
                 onClick={() => void save((current) => current.filter((item) => item !== rule && JSON.stringify(item) !== JSON.stringify(rule)))}
               >
-                <X />
+                <Trash2 />
               </Button>
             </li>
           ))}

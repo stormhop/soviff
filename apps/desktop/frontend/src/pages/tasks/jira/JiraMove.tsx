@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { msg } from "../../../shared/i18n/use-translate";
-import { Dialog, DialogContent, DialogTitle } from "../../../shared/ui/dialog";
+import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../../../shared/ui/dialog";
 import { SelectField } from "../../../shared/ui/select";
 import { Button } from "../../../shared/ui/button";
 import { jiraApi } from "./api";
@@ -74,7 +74,7 @@ export function useJiraMove(refresh: () => void, rank?: number) {
           if (!v && !busy) setPending(undefined);
         }}
       >
-        <DialogContent className="jira-form scrollbar-sleek max-h-[85vh] overflow-y-auto">
+        <DialogContent size="form" aria-describedby={undefined}>
           <DialogTitle>
             {pending.issue.key} · {selected.to.name}
           </DialogTitle>
@@ -97,6 +97,10 @@ export function useJiraMove(refresh: () => void, rank?: number) {
               change={(v) => setValues((prev) => ({ ...prev, [f.key]: v }))}
             />
           ))}
+          <DialogFooter>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => setPending(undefined)}>
+            {msg("Cancel")}
+          </Button>
           <Button
             disabled={
               busy ||
@@ -107,6 +111,7 @@ export function useJiraMove(refresh: () => void, rank?: number) {
           >
             {msg("Move issue")}
           </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     ),

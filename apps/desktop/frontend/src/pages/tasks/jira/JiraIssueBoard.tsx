@@ -172,7 +172,7 @@ export function JiraIssueBoard({
                                   className="size-4 shrink-0 rounded-full object-cover"
                                 />
                               ) : (
-                                <span className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-4xs font-medium text-muted-foreground">
+                                <span className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-3xs font-medium text-muted-foreground">
                                   {initials(issue.assignee.displayName)}
                                 </span>
                               )}

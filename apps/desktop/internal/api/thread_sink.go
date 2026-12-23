@@ -22,6 +22,7 @@ type threadSink struct {
 	deltaMu  sync.Mutex
 	pending  []dbstore.ItemDelta
 	timer    *time.Timer
+	flushed  time.Time
 }
 
 type backgroundTurn struct {
@@ -67,7 +68,7 @@ func (s *threadSink) ItemDelta(turnID, itemID, delta string) {
 		s.pending = append(s.pending, dbstore.ItemDelta{TurnID: turnID, ItemID: itemID, Delta: delta})
 	}
 	if s.timer == nil {
-		s.timer = time.AfterFunc(deltaFlushInterval, s.flushDeltas)
+		s.timer = time.AfterFunc(max(0, deltaFlushInterval-time.Since(s.flushed)), s.flushDeltas)
 	}
 }
 
@@ -77,6 +78,9 @@ func (s *threadSink) flushDeltas() {
 	s.deltaMu.Lock()
 	pending := s.pending
 	s.pending = nil
+	if len(pending) > 0 {
+		s.flushed = time.Now()
+	}
 	if s.timer != nil {
 		s.timer.Stop()
 		s.timer = nil

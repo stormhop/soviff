@@ -36,7 +36,7 @@ func (s *Store) RelocateProject(id, previous, next string) (model.Project, error
 		if taken {
 			return nil, errors.New("This folder already belongs to a project or workspace")
 		}
-		workspaces, err := readRecords[model.Workspace](tx, workspaceSelect+" WHERE w.project_id=?", id)
+		workspaces, err := readRecords[model.Workspace](tx, everyWorkspaceSelect+" WHERE w.project_id=?", id)
 		if err != nil {
 			return nil, err
 		}
@@ -78,6 +78,9 @@ func (s *Store) RelocateProject(id, previous, next string) (model.Project, error
 					AND thread_id IN (SELECT id FROM threads WHERE repo=?)`, w.Path, old, previous); err != nil {
 					return nil, err
 				}
+			}
+			if w.HiddenAt != nil {
+				continue
 			}
 			ev, err := s.catalogEvent(tx, model.EventWorkspaceUpdated, w)
 			if err != nil {

@@ -617,7 +617,7 @@ export function ResourceManager() {
               </>
             ) : (
               <div className="flex-1 px-3 py-2 text-xs text-muted-foreground">
-                {resources.isPending ? msg("Loading…") : ""}
+                {resources.isPending && <span className="loading-cue">{msg("Loading…")}</span>}
               </div>
             )}
             <div className="shrink-0 border-t border-border p-1 text-xs">
@@ -665,7 +665,7 @@ export function ResourceManager() {
               </p>
             )}
             {ptys.isPending && (
-              <p className="p-3 text-xs text-muted-foreground">{msg("Loading terminals…")}</p>
+              <p className="loading-cue p-3 text-xs text-muted-foreground">{msg("Loading terminals…")}</p>
             )}
             {ptys.isSuccess && !ptys.data?.length && (
               <p className="p-3 text-xs text-muted-foreground">{msg("No local PTYs")}</p>

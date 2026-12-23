@@ -115,7 +115,7 @@
   font-variant-numeric: tabular-nums;
 }
 .hk-window .add {
-  @apply text-status-success;
+  @apply text-status-success-text;
 }
 .hk-window .deletions {
   @apply text-destructive;

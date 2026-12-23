@@ -59,14 +59,7 @@ func normalizeTime(t time.Time) time.Time {
 func decideSend(state ThreadState, cmd CmdSend) Decision {
 	now := normalizeTime(cmd.Now)
 	trimmed := strings.TrimSpace(cmd.Prompt)
-	hasImage := false
-	for _, a := range cmd.Attachments {
-		if a.Kind == "image" {
-			hasImage = true
-			break
-		}
-	}
-	if (trimmed == "" && !hasImage) || model.TurnInputSize(cmd.Prompt, cmd.Attachments) > 64000 {
+	if (trimmed == "" && !model.HasTurnAttachment(cmd.Attachments)) || model.TurnInputSize(cmd.Prompt, cmd.Attachments) > 64000 {
 		return Decision{Next: state, Err: ErrEmptyPrompt}
 	}
 

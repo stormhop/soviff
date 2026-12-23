@@ -19,7 +19,7 @@ export function AccountWindows({
   const current = availableWindows(windows ?? null, Date.now());
   if (!current.length)
     return (
-      <small className="account-no-usage text-muted-foreground">
+      <small className="account-no-usage text-xs text-muted-foreground">
         {msg("No usage data yet")}
       </small>
     );

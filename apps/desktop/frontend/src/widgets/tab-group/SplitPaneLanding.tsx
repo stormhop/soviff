@@ -7,9 +7,9 @@ import { AgentIcon } from "../../shared/ui/agent-icon";
 import { api } from "../../shared/api/client";
 import { formatKeys } from "../../app/platform";
 import { getCommandShortcut } from "../../shared/commands/app-commands";
-import { useSettingsStore } from "../../entities/settings/model/settings-store";
 
 type LandingActions = {
+  agent: string;
   agents: { id: string; name: string }[];
   newChat: (agent?: string) => void;
   run: (command: string) => void;
@@ -31,7 +31,6 @@ export function SplitPaneLanding(props: Props) {
   const [chooseAgent, setChooseAgent] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const focused = !filesOnly && props.focused;
-  const provider = useSettingsStore(s => s.settings.provider);
   useEffect(() => {
     if (!filesOnly && !query.trim()) return;
     let live = true;
@@ -84,7 +83,7 @@ export function SplitPaneLanding(props: Props) {
         <CommandEmpty>{error || msg("No matches")}</CommandEmpty>
         {!filesOnly && <CommandGroup>
           {!query && <CommandItem onSelect={() => props.newChat()}>
-            <AgentIcon agent={provider} /><span className="min-w-0 truncate">{msg("New chat")}</span>
+            <AgentIcon agent={props.agent} /><span className="min-w-0 truncate">{msg("New chat")}</span>
             {props.agents.length > 0 && <DropdownMenu open={chooseAgent} onOpenChange={setChooseAgent}>
               <DropdownMenuTrigger asChild><button type="button" className="-ml-1 grid size-6 place-items-center rounded text-muted-foreground hover:bg-foreground/10" aria-label={msg("Choose chat agent")} onClick={event => event.stopPropagation()}><ChevronDown size={14} /></button></DropdownMenuTrigger>
               <DropdownMenuContent align="start" sideOffset={6} onClick={event => event.stopPropagation()}>

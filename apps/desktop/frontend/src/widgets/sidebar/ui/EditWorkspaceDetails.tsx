@@ -78,7 +78,7 @@ export function EditWorkspaceDetails({ workspace, close }: { workspace: Workspac
           }}
         >
           <div className="grid min-w-0 gap-1.5">
-            <label htmlFor={nameId} className="font-medium">{msg("Name")}</label>
+            <label htmlFor={nameId} className="text-xs font-medium">{msg("Name")}</label>
             <div className="flex items-center gap-2">
               <WorkspaceEmojiPicker emoji={emoji} onChange={setEmoji} disabled={busy} />
               <Input id={nameId} value={name} onChange={(e) => setName(e.target.value)}
@@ -86,7 +86,7 @@ export function EditWorkspaceDetails({ workspace, close }: { workspace: Workspac
             </div>
           </div>
           <label className="grid min-w-0 gap-1.5">
-            <span className="font-medium">{msg("Workspace status")}</span>
+            <span className="text-xs font-medium">{msg("Workspace status")}</span>
             <SelectField
               aria-label={msg("Workspace status")}
               className="w-full min-w-0 [&_[data-slot=select-value]]:min-w-0"
@@ -100,7 +100,7 @@ export function EditWorkspaceDetails({ workspace, close }: { workspace: Workspac
             />
           </label>
           <label className="grid gap-1.5">
-            <span className="font-medium">{t("workspaceDetails.comment", "Comment")}</span>
+            <span className="text-xs font-medium">{t("workspaceDetails.comment", "Comment")}</span>
             <Textarea value={comment} onChange={(event) => setComment(event.target.value)}
               disabled={busy} className="resize-y text-ui" rows={2} placeholder={msg("Add a comment…")} />
           </label>
@@ -133,8 +133,8 @@ export function EditWorkspaceDetails({ workspace, close }: { workspace: Workspac
         </form>
         {error && <div role="alert" className="max-h-20 overflow-y-auto wrap-anywhere text-destructive">{error}</div>}
         <DialogFooter className="mt-0 shrink-0">
-          <Button type="button" variant="outline" size="sm" onClick={close} disabled={busy}>{msg("Cancel")}</Button>
-          <Button type="submit" form={formId} size="sm" disabled={!canSave}>{busy ? msg("Saving…") : msg("Save")}</Button>
+          <Button type="button" variant="outline" onClick={close} disabled={busy}>{msg("Cancel")}</Button>
+          <Button type="submit" form={formId} disabled={!canSave}>{busy ? msg("Saving…") : msg("Save")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

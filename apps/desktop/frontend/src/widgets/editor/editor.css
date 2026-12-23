@@ -43,6 +43,7 @@
   overflow: hidden;
 }
 .editor-loading {
+  animation: loading-cue 150ms ease-out 250ms backwards;
   flex: 1;
   min-height: 0;
   min-width: 0;

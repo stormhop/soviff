@@ -1,5 +1,6 @@
 import { ChevronDown, Folder } from "lucide-react";
 import { RailPageSearchInput } from "./RailPage";
+import { Button } from "../../shared/ui/button";
 import { useFindInput } from "../../shared/ui/use-find-input";
 import { msg } from "../../shared/i18n/use-translate";
 import {
@@ -64,13 +65,13 @@ export function AgentFilters({
       <div className="agents-controls">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button aria-label={msg("Session scope")}>
-              <Folder size={13} />
+            <Button size="toolbar" variant="ghost-muted" className="agents-scope" aria-label={msg("Session scope")}>
+              <Folder className="size-3.5" />
               <span className="truncate">
                 {scopes.find((item) => item.id === scope)?.label}
               </span>
-              <ChevronDown size={12} />
-            </button>
+              <ChevronDown className="size-3" />
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="max-w-80">
             <DropdownMenuRadioGroup value={scope} onValueChange={onScope}>

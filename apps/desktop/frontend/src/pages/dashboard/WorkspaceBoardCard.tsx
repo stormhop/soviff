@@ -69,7 +69,7 @@ export function WorkspaceBoardCard({
           <span className="truncate">{title}</span>
           {workspace.isMain && <Home size={12} className="shrink-0 text-muted-foreground" aria-label={msg("Primary workspace")} />}
           {workspace.isPinned && <Pin size={11} className="ml-auto shrink-0 text-muted-foreground" aria-label={msg("Pinned")} />}
-          <time className="board-card-age" dateTime={workspace.lastActivityAt}>{relativeTime(workspace.lastActivityAt, now)}</time>
+          <time className={workspace.isPinned ? "board-card-age" : "board-card-age ml-auto"} dateTime={workspace.lastActivityAt}>{relativeTime(workspace.lastActivityAt, now)}</time>
         </button>
         {workspace.comment && <p className="board-card-comment">{workspace.comment}</p>}
         {agents.length > 1 && (

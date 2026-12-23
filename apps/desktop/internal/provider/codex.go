@@ -122,7 +122,7 @@ type codexAppSession struct {
 	mu                sync.Mutex
 	pending           map[int64]pendingRPC
 	approvals         map[string]pendingApproval
-	quotaReset        [2]int64
+	quotaReset        [3]int64
 	remoteThreadID    string
 	activeTurnID      string
 	remoteTurnID      string
@@ -137,13 +137,14 @@ type codexAppSession struct {
 	closed            bool
 	retries           retryNotice
 	sampleUnsupported atomic.Bool
-	sampleSeq         atomic.Int64
+	sampleCancel      context.CancelFunc
 	children          map[string]*codexChild
 	nested            map[string]*codexChild
 	orphans           map[string][]rpcEnvelope
 	orphanBytes       int
 	emitMu            sync.Mutex
 	itemTurns         map[string]string
+	patchPaths        map[string][]string
 	terminals         map[string]*codexTerminal
 }
 
@@ -184,16 +185,32 @@ func codexTurnFailure(final codexTurnError, events []codexTurnError, reset int64
 
 const codexPromptSuggestionPrompt = "Do not call any tools and do not continue the task. Write the message the user is most likely to send you next, worded the way they write to you: a short, direct request of at most 20 words. Prefer a concrete next step that follows from your last reply. Reply with only that message, no quotes or preamble. Reply NO_PREDICTION only if the user has said they are done."
 
-func (s *codexAppSession) samplePromptSuggestion(threadID, remoteTurnID string, seq int64) {
-	if threadID == "" || remoteTurnID == "" || s.sampleUnsupported.Load() || s.sink == nil {
-		return
+func (s *codexAppSession) beginPromptSuggestion(threadID, remoteTurnID string) func() {
+	if threadID == "" || remoteTurnID == "" || s.sampleUnsupported.Load() || !s.cfg.suggestsPrompts() {
+		return nil
 	}
 	if _, ok := s.sink.(PromptSuggestionSink); !ok {
-		return
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	raw, err := s.call(ctx, "thread/sample", map[string]any{
+	s.mu.Lock()
+	if s.sampleCancel != nil {
+		s.sampleCancel()
+	}
+	s.sampleCancel = cancel
+	s.mu.Unlock()
+	return func() {
+		defer cancel()
+		s.samplePromptSuggestion(ctx, threadID, remoteTurnID)
+	}
+}
+
+func (s *codexAppSession) samplePromptSuggestion(ctx context.Context, threadID, remoteTurnID string) {
+	if ctx.Err() != nil {
+		return
+	}
+	requestID := s.nextID.Add(1)
+	raw, err := s.callWithID(ctx, requestID, "thread/sample", map[string]any{
 		"threadId":                   threadID,
 		"expectedTurnId":             remoteTurnID,
 		"prompt":                     codexPromptSuggestionPrompt,
@@ -202,9 +219,15 @@ func (s *codexAppSession) samplePromptSuggestion(threadID, remoteTurnID string, 
 		"turnTrigger":                "composer_predictions",
 		"responsesapiClientMetadata": map[string]string{"generation_trigger": "composer_prediction"},
 	})
+	if ctx.Err() != nil {
+		cancelCtx, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		_, _ = s.call(cancelCtx, "thread/sample/cancel", map[string]any{"requestId": requestID})
+		return
+	}
 	if err != nil {
 		low := strings.ToLower(err.Error())
-		if strings.Contains(low, "method not found") || strings.Contains(low, "unknown method") || strings.Contains(low, "unsupported") {
+		if errors.Is(err, ErrUnsupported) || strings.Contains(low, "method not found") || strings.Contains(low, "unknown method") || strings.Contains(low, "unsupported") {
 			s.sampleUnsupported.Store(true)
 		}
 		return
@@ -216,9 +239,9 @@ func (s *codexAppSession) samplePromptSuggestion(threadID, remoteTurnID string, 
 		return
 	}
 	s.mu.Lock()
-	active := s.closed || s.activeTurnID != "" || s.sampleSeq.Load() != seq
+	stale := s.closed || ctx.Err() != nil
 	s.mu.Unlock()
-	if active {
+	if stale {
 		return
 	}
 	EmitPromptSuggestion(s.sink, resp.Text)
@@ -404,7 +427,10 @@ func (s *codexAppSession) notify(method string, params any) error {
 }
 
 func (s *codexAppSession) call(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	id := s.nextID.Add(1)
+	return s.callWithID(ctx, s.nextID.Add(1), method, params)
+}
+
+func (s *codexAppSession) callWithID(ctx context.Context, id int64, method string, params any) (json.RawMessage, error) {
 	ch := make(chan rpcEnvelope, 1)
 	s.mu.Lock()
 	if s.closed {
@@ -793,6 +819,7 @@ func (s *codexAppSession) asyncQuestion(item model.Item, raw json.RawMessage) (m
 }
 
 func (s *codexAppSession) handleNotification(env rpcEnvelope) {
+	s.trackPatchPaths(env)
 	if thread := codexParamsThread(env.Params); s.isChildThread(thread) {
 		s.handleChildNotification(thread, env)
 		return
@@ -808,9 +835,22 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 			ResetsAt    int64
 		}
 		var p struct {
-			RateLimits struct{ Primary, Secondary *window }
+			RateLimits struct {
+				LimitID            string
+				Primary, Secondary *window
+				IndividualLimit    *struct {
+					RemainingPercent *float64
+					ResetsAt         int64
+				}
+			}
 		}
-		if json.Unmarshal(env.Params, &p) == nil {
+		if json.Unmarshal(env.Params, &p) == nil && (p.RateLimits.LimitID == "" || p.RateLimits.LimitID == "codex") {
+			if limit := p.RateLimits.IndividualLimit; limit != nil && limit.RemainingPercent != nil {
+				s.quotaReset[2] = 0
+				if *limit.RemainingPercent <= 0 {
+					s.quotaReset[2] = limit.ResetsAt
+				}
+			}
 			for i, w := range []*window{p.RateLimits.Primary, p.RateLimits.Secondary} {
 				if w != nil {
 					s.quotaReset[i] = 0
@@ -999,7 +1039,7 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 				final.message = p.Turn.Error.Message
 				final.code = strings.Trim(string(p.Turn.Error.CodexErrorInfo), `"`)
 			}
-			turnErr = codexTurnFailure(final, reports, max(s.quotaReset[0], s.quotaReset[1]))
+			turnErr = codexTurnFailure(final, reports, max(s.quotaReset[0], s.quotaReset[1], s.quotaReset[2]))
 		} else {
 			if strings.EqualFold(p.Turn.Status, "interrupted") {
 				turnErr = context.Canceled
@@ -1018,15 +1058,16 @@ func (s *codexAppSession) handleNotification(env rpcEnvelope) {
 		} else {
 			s.detachChildren()
 		}
+		if strings.EqualFold(p.Turn.Status, "completed") && turnErr == nil {
+			if suggest := s.beginPromptSuggestion(threadID, completedTurnID); suggest != nil {
+				go suggest()
+			}
+		}
 		if ch != nil {
 			select {
 			case ch <- turnErr:
 			default:
 			}
-		}
-		if strings.ToLower(p.Turn.Status) == "completed" && turnErr == nil && !s.sampleUnsupported.Load() {
-			seq := s.sampleSeq.Add(1)
-			go s.samplePromptSuggestion(threadID, completedTurnID, seq)
 		}
 
 	case "error":
@@ -1201,13 +1242,21 @@ func (s *codexAppSession) handleServerRequest(env rpcEnvelope) {
 				paths = []string{p.GrantRoot}
 			}
 		}
+		canAlways := len(paths) > 0
+		s.mu.Lock()
+		for _, path := range s.patchPaths[p.ItemID] {
+			if !slices.Contains(paths, path) {
+				paths = append(paths, path)
+			}
+		}
+		s.mu.Unlock()
 		summary := p.Reason
 		if summary == "" {
 			summary = "Apply file changes"
 		}
 		opts := []string{"allow", "deny"}
 		structured := []model.ApprovalOption{{ID: "allow", Label: "Allow", Intent: "allow_once"}}
-		if len(paths) > 0 {
+		if canAlways {
 			opts = append(opts, "always")
 			structured = append(structured, model.ApprovalOption{ID: "always", Label: "Always allow", Intent: "allow_always"})
 		}
@@ -1415,6 +1464,65 @@ func applyCodexPolicy(params map[string]any, mode string, guarded, turn bool) {
 	}
 }
 
+func (s *codexAppSession) trackPatchPaths(env rpcEnvelope) {
+	if env.Method != "item/started" && env.Method != "item/completed" && env.Method != "item/fileChange/patchUpdated" {
+		return
+	}
+	type change struct {
+		Path string          `json:"path"`
+		Kind json.RawMessage `json:"kind"`
+	}
+	var p struct {
+		ItemID  string   `json:"itemId"`
+		Changes []change `json:"changes"`
+		Item    struct {
+			ID      string   `json:"id"`
+			Type    string   `json:"type"`
+			Changes []change `json:"changes"`
+		} `json:"item"`
+	}
+	if json.Unmarshal(env.Params, &p) != nil {
+		return
+	}
+	id, changes := p.ItemID, p.Changes
+	if env.Method != "item/fileChange/patchUpdated" {
+		if p.Item.Type != "fileChange" {
+			return
+		}
+		id, changes = p.Item.ID, p.Item.Changes
+	}
+	if id == "" {
+		return
+	}
+	var paths []string
+	add := func(path string) {
+		if canon := CanonicalWorkspacePath(s.cfg.Workspace, path); canon != "" {
+			path = canon
+		}
+		if path != "" && !slices.Contains(paths, path) {
+			paths = append(paths, path)
+		}
+	}
+	for _, entry := range changes {
+		add(entry.Path)
+		var kind struct {
+			MovePath string `json:"move_path"`
+		}
+		_ = json.Unmarshal(entry.Kind, &kind)
+		add(kind.MovePath)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if env.Method == "item/completed" {
+		delete(s.patchPaths, id)
+		return
+	}
+	if s.patchPaths == nil {
+		s.patchPaths = map[string][]string{}
+	}
+	s.patchPaths[id] = paths
+}
+
 func codexPermissionPaths(raw json.RawMessage) []string {
 	var permissions struct {
 		FileSystem struct {
@@ -1460,12 +1568,15 @@ func codexPermissionPaths(raw json.RawMessage) []string {
 }
 
 func (s *codexAppSession) SendTurn(ctx context.Context, in TurnInput) error {
-	s.sampleSeq.Add(1)
 	doneCh := make(chan error, 1)
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		return errors.New("Session is closed")
+	}
+	if s.sampleCancel != nil {
+		s.sampleCancel()
+		s.sampleCancel = nil
 	}
 	s.activeTurnID = in.TurnID
 	s.remoteTurnID = ""
