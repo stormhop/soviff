@@ -1,9 +1,7 @@
 import { msg } from "../../../shared/i18n/use-translate";
 import { FolderPlus, GitBranchPlus, Star } from "lucide-react";
-import { nativeWindow } from "../../../app/platform";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
-import { api } from "../../../shared/api/client";
 import { runCommand } from "../../../shared/commands";
 import { repositoryUrl } from "../../../shared/lib/problem-report";
 import { Button } from "../../../shared/ui/button";
@@ -45,13 +43,6 @@ export function WelcomeHome() {
           href={repositoryUrl}
           target="_blank"
           rel="noreferrer"
-          onClick={(event) => {
-            if (!nativeWindow) return;
-            event.preventDefault();
-            void api("terminal/open-link", { text: repositoryUrl }).catch((error) =>
-              useWorkspaceStore.getState().setToast(String(error)),
-            );
-          }}
         >
           <Star aria-hidden="true" />{msg("Star on GitHub")}</a>
       </Button>}

@@ -5,7 +5,7 @@
 [![macOS](https://img.shields.io/badge/macOS-15%2B-1f3a33)](#requirements)
 [![Windows](https://img.shields.io/badge/Windows-11%20preview-1f3a33)](#requirements)
 [![License](https://img.shields.io/badge/license-Apache--2.0-1f3a33)](LICENSE)
-[![Status](https://img.shields.io/badge/status-pre--release-ffb400)](CHANGELOG.md)
+[![Status](https://img.shields.io/badge/status-beta-ffb400)](CHANGELOG.md)
 
 **[Build from source](#build-from-source)** · [Features](#features) · [Docs](apps/web/src/content/docs/docs/) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/stormhop/soviff/discussions)
 
@@ -15,6 +15,10 @@ Soviff is a desktop workspace for macOS and Windows that runs the coding agents 
 Give Codex, Claude Code and Antigravity their own Git worktrees, follow their work, then review the diff, fix it in
 place and open the pull request.
 There is no Soviff account or cloud. Agents use your own CLI sign-ins.
+
+> [!NOTE]
+> Soviff is in beta. Features may change before 1.0, and there is no website or ready-made installer yet, so you build it
+> from source. Please [report what breaks](https://github.com/stormhop/soviff/issues/new?template=bug_report.yml).
 
 <img src=".github/assets/chat.png" alt="A chat with an agent next to the project files and Git changes" width="100%">
 

@@ -5,10 +5,12 @@ import "./shared/ui/controls.css";
 import { initPlatform } from "./app/platform";
 import { App } from "./app/App";
 import { AppErrorBoundary } from "./app/AppErrorBoundary";
+import { initExternalLinks } from "./shared/lib/external-links";
 import { initErrorLog } from "./shared/lib/problem-report";
 
 initPlatform();
 initErrorLog();
+initExternalLinks();
 document.addEventListener(
   "focusin",
   (e) => {

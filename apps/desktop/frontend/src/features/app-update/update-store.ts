@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { version as sourceVersion } from "../../../package.json";
 import { api } from "../../shared/api/client";
 import { friendlyUpdateError } from "./update-errors";
 import {
@@ -62,6 +63,14 @@ interface AppUpdateStore {
 export function isDevVersion(version?: string): boolean {
   const trimmed = (version || "").trim();
   return !trimmed || trimmed === "dev";
+}
+
+export function isBetaVersion(version?: string): boolean {
+  return /^v?0\./.test((version || "").trim());
+}
+
+export function displayVersion(version?: string): string {
+  return isDevVersion(version) ? sourceVersion + "-dev" : version!.trim();
 }
 
 export const useAppUpdateStore = create<AppUpdateStore>((set, get) => ({
