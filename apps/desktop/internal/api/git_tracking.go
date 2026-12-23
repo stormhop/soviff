@@ -29,8 +29,23 @@ func branchConfig(raw, branch string) (remote, merge, preferred string) {
 	return
 }
 
+func remoteURLs(ctx context.Context, repo, remote string, options ...string) (string, error) {
+	args := append([]string{"remote", "get-url"}, options...)
+	out, err := gitWithContext(ctx, 15*time.Second, repo, append(args, "--", remote)...)
+	if err != nil || strings.TrimSuffix(out, "\n") != remote {
+		return out, err
+	}
+	for _, key := range []string{"url", "pushurl"} {
+		configured, _ := gitWithContext(ctx, 15*time.Second, repo, "config", "--get-all", "remote."+remote+"."+key)
+		if strings.TrimSpace(configured) != "" {
+			return out, nil
+		}
+	}
+	return "", nil
+}
+
 func remoteFetchURL(ctx context.Context, repo, remote string) (string, error) {
-	out, err := gitWithContext(ctx, 15*time.Second, repo, "remote", "get-url", "--", remote)
+	out, err := remoteURLs(ctx, repo, remote)
 	if err != nil {
 		return "", err
 	}
@@ -80,7 +95,7 @@ func verifyBranchTarget(ctx context.Context, repo string, before checkoutVersion
 		}
 	}
 	if action.ExpectedRemoteURLs != nil {
-		targets, err := gitWithContext(ctx, 15*time.Second, repo, "remote", "get-url", "--push", "--all", "--", action.Remote)
+		targets, err := remoteURLs(ctx, repo, action.Remote, "--push", "--all")
 		if err != nil || !slices.Equal(displayRemoteURLs(targets), action.ExpectedRemoteURLs) {
 			return errors.New("The remote destination has changed. Refresh before pushing")
 		}
