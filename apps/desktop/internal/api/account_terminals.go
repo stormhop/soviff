@@ -27,12 +27,16 @@ func (a *API) moveAccountTerminals(ctx context.Context, kind, from, to string) {
 	if err != nil {
 		return
 	}
-	change := pty.AccountSwitch{Provider: kind, Binary: binary, From: from, To: to, HomeKey: "HOME", SystemHome: os.Getenv("HOME"), Policy: "ask"}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return
+	}
+	change := pty.AccountSwitch{Provider: kind, Binary: binary, From: from, To: to, HomeKey: "HOME", SystemHome: home, Policy: "ask"}
 	if kind == "claude" {
 		change.HomeKey = "CLAUDE_CONFIG_DIR"
 		change.SystemHome = os.Getenv("CLAUDE_CONFIG_DIR")
 		if change.SystemHome == "" {
-			change.SystemHome = filepath.Join(os.Getenv("HOME"), ".claude")
+			change.SystemHome = filepath.Join(home, ".claude")
 		}
 		change.NewHome = change.SystemHome
 		if to != "" {

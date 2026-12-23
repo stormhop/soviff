@@ -50,7 +50,7 @@ func stageEditedLines(repo, path string, original []byte, start, end int, replac
 	}
 	defer tx.close()
 	env := tx.env()
-	indexContent, indexMode, err := stagedText(repo, path, env)
+	indexContent, indexMode, err := stagedText(repo, path, env, bytes.Contains(original, []byte("\r\n")))
 	if err != nil {
 		return err
 	}
@@ -165,7 +165,7 @@ func rejectCustomFilter(repo, path string) error {
 	return nil
 }
 
-func stagedText(repo, path string, env []string) ([]byte, string, error) {
+func stagedText(repo, path string, env []string, crlf bool) ([]byte, string, error) {
 	output, err := gitCommand(context.Background(), 15*time.Second, repo, nil, env, "ls-files", "--stage", "-z", "--", path)
 	if err != nil {
 		return nil, "", err
@@ -188,6 +188,15 @@ func stagedText(repo, path string, env []string) ([]byte, string, error) {
 	content, err := gitCommand(context.Background(), 15*time.Second, repo, nil, env, "cat-file", "--filters", "--path="+path, blob)
 	if err != nil {
 		return nil, "", err
+	}
+	if !crlf && strings.Contains(content, "\r\n") {
+		stored, err := gitCommand(context.Background(), 15*time.Second, repo, nil, env, "cat-file", "blob", blob)
+		if err != nil {
+			return nil, "", err
+		}
+		if !strings.Contains(stored, "\r\n") {
+			content = stored
+		}
 	}
 	roundTrip, err := gitCommand(context.Background(), 15*time.Second, repo, strings.NewReader(content), nil, "hash-object", "--path="+path, "--stdin")
 	if err != nil {

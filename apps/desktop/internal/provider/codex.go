@@ -657,7 +657,7 @@ func (s *codexAppSession) mapCodexItemWith(turnID string, raw json.RawMessage, s
 		}
 		payload := model.MessagePayload{ProviderName: s.cfg.ProviderName}
 		if filepath.IsAbs(image.SavedPath) {
-			href := (&url.URL{Path: image.SavedPath}).EscapedPath()
+			href := (&url.URL{Path: filepath.ToSlash(image.SavedPath)}).EscapedPath()
 			payload.Text = "![" + markdownLabel.Replace(filepath.Base(image.SavedPath)) + "](<" + href + ">)"
 		} else {
 			data, mime := image.Result, ""

@@ -126,7 +126,7 @@ func start(spec Spec, notify func(Event), stateDir ...string) (*session, error) 
 		}
 		return nil, errors.New("Could not attach the pseudoconsole")
 	}
-	startup := windows.StartupInfoEx{StartupInfo: windows.StartupInfo{Cb: uint32(unsafe.Sizeof(windows.StartupInfoEx{}))}, ProcThreadAttributeList: attrs.List()}
+	startup := windows.StartupInfoEx{StartupInfo: windows.StartupInfo{Cb: uint32(unsafe.Sizeof(windows.StartupInfoEx{})), Flags: windows.STARTF_USESTDHANDLES}, ProcThreadAttributeList: attrs.List()}
 	job, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		windows.ClosePseudoConsole(pseudo)

@@ -290,7 +290,7 @@ func gitCatalogContext(ctx context.Context, path string) (map[string]catalogChec
 			key, value, _ := strings.Cut(field, " ")
 			switch key {
 			case "worktree":
-				path = value
+				path = filepath.FromSlash(value)
 			case "branch":
 				c.branch = strings.TrimPrefix(value, "refs/heads/")
 			case "HEAD":

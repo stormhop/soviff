@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"golang.org/x/text/encoding/unicode"
@@ -230,10 +231,22 @@ func (a *API) writeEditorFile(root *os.Root, r Request) (editorFile, error) {
 	if closeErr != nil {
 		return editorFile{}, closeErr
 	}
+	if info, statErr := root.Lstat(tmp); statErr == nil {
+		if next, changed := nextFileVersion(info, prev.Mtime); changed {
+			_ = root.Chtimes(tmp, next, next)
+		}
+	}
 	if err = root.Rename(tmp, r.Path); err != nil {
 		return editorFile{}, err
 	}
 	return readEditorFile(root, r.Path)
+}
+
+func nextFileVersion(info os.FileInfo, previous string) (time.Time, bool) {
+	if strconv.FormatInt(info.ModTime().UnixNano(), 10) != previous {
+		return time.Time{}, false
+	}
+	return info.ModTime().Add(time.Millisecond), true
 }
 
 func readEditorFilePath(fullPath string) (editorFile, error) {
@@ -348,6 +361,11 @@ func (a *API) writeEditorFilePath(fullPath string, r Request) (editorFile, error
 	}
 	if closeErr != nil {
 		return editorFile{}, closeErr
+	}
+	if info, statErr := os.Lstat(tmp); statErr == nil {
+		if next, changed := nextFileVersion(info, prev.Mtime); changed {
+			_ = os.Chtimes(tmp, next, next)
+		}
 	}
 	if err = os.Rename(tmp, resolved); err != nil {
 		return editorFile{}, err

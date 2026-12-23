@@ -162,6 +162,7 @@ func readReviewInputsContext(ctx context.Context, repo string, publish bool) (re
 		}
 		v.root, v.gitDir = root, strings.TrimPrefix(paths, root+"\n")
 	}
+	v.root, v.gitDir = filepath.FromSlash(v.root), filepath.FromSlash(v.gitDir)
 	key, checkout := sha256.New(), sha256.New()
 	both := io.MultiWriter(key, checkout)
 
@@ -327,7 +328,7 @@ func (a *API) readReviewContext(ctx context.Context, route string, q Query) (any
 			return nil, err
 		}
 		selected, err = filepath.Abs(selected)
-		if err != nil || v.root != selected {
+		if err != nil || !sameDirectory(v.root, selected) {
 			return nil, errors.New("The selected checkout has moved. Reopen its Git repository")
 		}
 	}

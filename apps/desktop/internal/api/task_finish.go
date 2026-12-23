@@ -91,6 +91,7 @@ func registeredTaskWorktree(t Thread, removingBranch bool) (bool, error) {
 		if !ok {
 			continue
 		}
+		path = filepath.FromSlash(path)
 		onBranch := slices.Contains(fields[1:], "branch refs/heads/"+t.Branch)
 		if path == t.Worktree {
 			if !onBranch {

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
 	"github.com/stormhop/soviff/apps/desktop/internal/ports"
+	"github.com/stormhop/soviff/apps/desktop/internal/provider"
 	"github.com/stormhop/soviff/apps/desktop/internal/store"
 	"io"
 	"io/fs"
@@ -350,9 +351,11 @@ func grepFiles(ctx context.Context, root, dir, query string, opts fileSearchOpti
 	if err != nil {
 		return nil, err
 	}
-	if err = cmd.Start(); err != nil {
+	release, err := provider.StartCancellable(cmd)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	scanner := bufio.NewScanner(out)
 	scanner.Buffer(make([]byte, 8192), 8<<20)
 	rows := []fileMatch{}
@@ -453,9 +456,11 @@ func searchFiles(ctx context.Context, root, dir, query string, opts fileSearchOp
 	if err != nil {
 		return nil, err
 	}
-	if err = cmd.Start(); err != nil {
+	release, err := provider.StartCancellable(cmd)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	lines := bufio.NewScanner(out)
 	lines.Buffer(make([]byte, 8192), 8<<20)
 	for lines.Scan() {
