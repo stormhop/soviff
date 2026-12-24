@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DOCS_SECTIONS, docsSectionPages } from '../apps/web/docs.sidebar.mjs';
+import { SITE_BASE_PATH } from '../apps/web/site.config.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const web = join(root, 'apps/web');
@@ -39,7 +40,8 @@ for (const file of pages) {
 for (const file of walk(dist).filter(path => path.endsWith('.html'))) {
   const page = relative(dist, file);
   for (const [, path, hash] of read(file).matchAll(/\bhref="(\/(?!\/)[^"#?]*)(?:\?[^"#]*)?(?:#([^"]*))?"/g)) {
-    const target = built(path);
+    const inside = path === SITE_BASE_PATH || path.startsWith(`${SITE_BASE_PATH}/`);
+    const target = inside && built(path.slice(SITE_BASE_PATH.length));
     if (!target) errors.push(`${page} links to a missing page: ${path}`);
     else if (hash && target.endsWith('.html') && !idsOf(target).has(decodeURIComponent(hash))) errors.push(`${page} links to a missing heading: ${path}#${hash}`);
   }
