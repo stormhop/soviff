@@ -6,10 +6,10 @@ const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL :
 const href = (path: string) => `${base}${path.replace(/^\//, '')}`;
 
 const title = 'Page not found — Soviff';
-const description = 'This page does not exist. The Soviff docs, build instructions and home page are one click away.';
+const description = 'This page does not exist. The Soviff docs, downloads and home page are one click away.';
 const places = [
   { label: 'Home', path: '' },
-  { label: 'Build from source', path: 'download/' },
+  { label: 'Download', path: 'download/' },
   { label: 'Docs', path: 'docs/' },
   { label: 'Agent crews guide', path: 'docs/guides/orchestration/' },
   { label: 'Changelog', path: 'changelog/' },

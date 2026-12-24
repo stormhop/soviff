@@ -8,7 +8,7 @@ const path = `/${Astro.locals.starlightRoute.id}/`;
 const docsHome = path === DOCS_HOME;
 const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
 const columns = [
-  { title: 'Soviff', links: [['Home', base], ['Build from source', `${base}download/`], ['Changelog', `${base}changelog/`], ['Privacy', `${base}privacy/`]] },
+  { title: 'Soviff', links: [['Home', base], ['Download', `${base}download/`], ['Changelog', `${base}changelog/`], ['Privacy', `${base}privacy/`]] },
   { title: 'Guides', links: [['Chat', `${base}docs/guides/chat/`], ['Teams', `${base}docs/guides/orchestration/`], ['Workspaces', `${base}docs/guides/workspaces/`], ['Git and review', `${base}docs/guides/git-and-review/`]] },
   { title: 'Reference', links: [['Tutorials', `${base}docs/getting-started/tutorials/`], ['soviff.yaml', `${base}docs/reference/soviff-yaml/`], ['Keyboard shortcuts', `${base}docs/reference/keyboard-shortcuts/`], ['Troubleshooting', `${base}docs/troubleshooting/`]] },
   { title: 'Stormhop', links: [['GitHub', GITHUB_SOURCE], ['Issues', `${GITHUB_SOURCE}/issues`], ['Kurlo', 'https://kurlo.dev']] },

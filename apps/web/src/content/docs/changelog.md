@@ -1,11 +1,11 @@
 ---
 title: Changelog
-description: Notable pre-release milestones in Soviff.
+description: Notable changes in Soviff.
 ---
 
 ## 0.1.0
 
-Soviff is in pre-release ahead of its first public build. Full detailed commit history lives in `CHANGELOG.md` in the [GitHub repository](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
+The first public beta. [Download it](/download/) for macOS or Windows. Full detailed commit history lives in `CHANGELOG.md` in the [GitHub repository](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
 
 ### Highlights
 

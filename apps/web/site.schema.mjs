@@ -35,7 +35,7 @@ export function structuredData({ siteRoot, description, screenshot = '', page = 
     description,
     applicationCategory: 'DeveloperApplication',
     applicationSubCategory: 'Agentic IDE',
-    operatingSystem: 'macOS 15+',
+    operatingSystem: 'macOS 15+, Windows 11',
     ...(SOFTWARE_VERSION && { softwareVersion: SOFTWARE_VERSION }),
     releaseNotes: `${root}changelog/`,
     url: root,

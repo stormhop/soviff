@@ -12,7 +12,7 @@ export const LLMS_SUMMARY =
 
 export const LLMS_DETAILS = [
   'Each workspace is a checkout or a Git worktree with its own chats, terminals and tabs. Agents are local CLIs that use your own sign-ins. Soviff adds approvals, agent rules, turn undo, teams with a coordinator and a reviewer, usage limits, an editable diff, Git Graph and GitHub, GitLab and Jira.',
-  'Soviff is in pre-release. It runs on macOS 15 or later and is built from source. Windows 11 builds are available for testing.',
+  'Soviff is in beta. Ready-made builds for macOS 15 or later and an early Windows 11 preview are at https://github.com/stormhop/soviff/releases/latest.',
 ];
 
 export function markdownPath(link: string): string {

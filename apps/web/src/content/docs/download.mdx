@@ -1,16 +1,28 @@
 ---
-title: Build Soviff from source
-description: Prerequisites and build commands for running Soviff on macOS 15+ and the Windows 11 preview.
+title: Download Soviff
+description: Download the Soviff beta for macOS 15+ and Windows 11, or build it from source.
 tableOfContents: false
 lastUpdated: false
 head:
   - tag: title
-    content: Get Soviff — Build from source on macOS 15+
+    content: Download Soviff for macOS and Windows
 ---
 
-Soviff is in beta. Ready-made builds are on the [releases page](https://github.com/stormhop/soviff/releases/latest). This page covers building on macOS. For Windows 11, see the [Windows preview](/docs/getting-started/installation/windows/).
+Soviff is in beta. Features may change before 1.0.
 
-## Requirements
+| System | Download |
+| --- | --- |
+| macOS 15 or later, Apple silicon and Intel | [Disk image (.dmg)](https://github.com/stormhop/soviff/releases/download/v0.1.0/soviff-0.1.0-darwin-universal.dmg) |
+| Windows 11, x64 | [Installer](https://github.com/stormhop/soviff/releases/download/v0.1.0/soviff-0.1.0-windows-amd64-installer.exe) or [portable .zip](https://github.com/stormhop/soviff/releases/download/v0.1.0/soviff-0.1.0-windows-amd64-portable.zip) |
+| Windows 11, ARM64 | [Installer](https://github.com/stormhop/soviff/releases/download/v0.1.0/soviff-0.1.0-windows-arm64-installer.exe) or [portable .zip](https://github.com/stormhop/soviff/releases/download/v0.1.0/soviff-0.1.0-windows-arm64-portable.zip) |
+
+On macOS, open the disk image and drag Soviff to **Applications**. Windows is an early preview. Its installer is not signed yet, so SmartScreen shows a warning. Read about the [Windows preview](/docs/getting-started/installation/windows/) first.
+
+Checksums and earlier versions are on the [releases page](https://github.com/stormhop/soviff/releases).
+
+## Build from source
+
+You need the following on macOS:
 
 - **macOS 15 Sequoia** or later
 - **Go 1.26.11+** (pinned by `toolchain` in `go.work`)
@@ -19,7 +31,7 @@ Soviff is in beta. Ready-made builds are on the [releases page](https://github.c
 - At least one local agent CLI: [Codex](https://github.com/openai/codex), [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or Antigravity (`agy`), or let Soviff install its own managed copy from **Settings → Providers**
 - Optional: `gh`, `glab` for GitHub and GitLab integration, `rg` for fast content search
 
-## Build and launch
+### Build and launch
 
 Build an ad hoc signed `Soviff.app` bundle and launch it:
 
@@ -32,7 +44,7 @@ make run
 
 The built application lives at `apps/desktop/build/bin/Soviff.app`.
 
-## Development mode
+### Development mode
 
 Run Soviff with Vite hot reload and background Go rebuilds (changes to Go code apply when you quit the dev app with `⌘Q`):
 
@@ -45,7 +57,7 @@ make dev
 
 Use `PORT=5177 make dev` to pick a different frontend port.
 
-## Verify your checkout
+### Verify your checkout
 
 Run Go tests with the race detector, CSS checks, Vitest, TypeScript checks and the production Vite build:
 
@@ -53,7 +65,7 @@ Run Go tests with the race detector, CSS checks, Vitest, TypeScript checks and t
 make test
 ```
 
-## Browser preview
+### Browser preview
 
 Run the Soviff API without Wails on `http://127.0.0.1:7421` (with optional demo projects):
 
