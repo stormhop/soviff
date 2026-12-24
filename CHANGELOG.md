@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Next message suggestions from Codex and Claude Code appear in the message field as soon as they are ready. Press Tab to accept one.
 - The answer field in an agent question grows with your text on macOS versions where it stayed one line high.
 - Worker reports, tasks and questions in Teams show formatted Markdown. A long reviewer report scrolls in the issue card instead of being cut to two lines.
 - Review task names in Teams follow the interface language, and worker details show the provider name and start with the report.

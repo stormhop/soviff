@@ -328,6 +328,16 @@ func main() {
 			srv.mu.Unlock()
 			srv.notify("thread/compacted", map[string]any{"threadId": tid})
 			srv.reply(msg.ID, map[string]any{})
+		case "thread/sample":
+			text := ""
+			if len(srv.turns) > 0 && srv.turnCount > 0 {
+				for _, step := range srv.turns[min(srv.turnCount, len(srv.turns))-1] {
+					if step.Op == "suggestion" {
+						text = step.Text
+					}
+				}
+			}
+			srv.reply(msg.ID, map[string]any{"text": text})
 		case "turn/steer":
 			var p struct {
 				ExpectedTurnID string                  `json:"expectedTurnId"`

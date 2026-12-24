@@ -209,7 +209,7 @@ func (a *API) streamEvents(w http.ResponseWriter, r *http.Request) {
 				}
 				continue
 			}
-			if ev.Seq <= lastSeq {
+			if ev.Seq > 0 && ev.Seq <= lastSeq {
 				continue
 			}
 			if threadFilter != "" && ev.ThreadID != threadFilter {
@@ -218,7 +218,7 @@ func (a *API) streamEvents(w http.ResponseWriter, r *http.Request) {
 			if err := writeSSEEvent(w, flusher, ev.Seq, string(ev.Type), ev); err != nil {
 				return
 			}
-			lastSeq = ev.Seq
+			lastSeq = max(lastSeq, ev.Seq)
 		case repos := <-updates:
 			setRepos(repos)
 		case ev := <-repoCh:
