@@ -33,9 +33,9 @@ import { Hint } from "../../../shared/ui/Hint";
 import { confirmAction } from "../../../shared/ui/confirm-dialog";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogTitle,
 } from "../../../shared/ui/dialog";
 import {
@@ -45,6 +45,8 @@ import {
   DropdownMenuItem,
 } from "../../../shared/ui/dropdown-menu";
 import { TeamStatsDialog } from "./TeamStatsDialog";
+import { shortTaskTitle } from "./model/task-title";
+import { WorkerReport } from "./WorkerReport";
 import { openSidebarTab } from "../../right-sidebar/tabs";
 
 type Props = {
@@ -134,7 +136,7 @@ function BranchChanges({
             {worker.branch || worker.workspaceName}
           </span>
           <span className="ml-auto truncate text-xs text-muted-foreground">
-            {worker.title}
+            {shortTaskTitle(worker.title)}
           </span>
           {data && (
             <span className="text-xs text-status-success-text">
@@ -196,10 +198,6 @@ export function latestTeamWork(workers: Worker[]) {
     (w) =>
       ids.has(w.id) && !w.superseded && (!w.reviewOf || ids.has(w.reviewOf)),
   );
-}
-
-export function shortTaskTitle(title?: string) {
-  return (title || "").replace(/^\s*#\s*Task:\s*/i, "").trim();
 }
 
 export function TeamWorkers(props: Props) {
@@ -320,7 +318,7 @@ export function TeamWorkers(props: Props) {
       return;
     if (kind === "replace" && (!w || !replacement || !(await confirmAction({
       title: msg("Use this completed replacement?"),
-      description: msg("{{from}} → {{to}}. Pending dependencies will move to the replacement. Duplicate pending stages will be retired. The failed attempt stays in history.", { from: w.title, to: replacement.title }),
+      description: msg("{{from}} → {{to}}. Pending dependencies will move to the replacement. Duplicate pending stages will be retired. The failed attempt stays in history.", { from: shortTaskTitle(w.title), to: shortTaskTitle(replacement.title) }),
       confirmLabel: msg("Link replacement"),
     })))) return;
     setBusy(true);
@@ -555,7 +553,7 @@ export function TeamWorkers(props: Props) {
                     <Button
                       variant="ghost-muted"
                       size="icon-xs"
-                      aria-label={msg("Actions for {{v0}}", { v0: w.title })}
+                      aria-label={msg("Actions for {{v0}}", { v0: shortTaskTitle(w.title) })}
                       disabled={locked}
                     >
                       <MoreHorizontal />
@@ -642,14 +640,12 @@ export function TeamWorkers(props: Props) {
                   : workerLabel(issue, props)}
           </strong>
           <span className="min-w-0 flex-1 truncate">{shortTaskTitle(issue.title)}</span>
-          <ChevronDown className="size-3.5 shrink-0" />
+          {collapsedIssue === issue.id
+            ? <ChevronUp className="size-3.5 shrink-0" />
+            : <ChevronDown className="size-3.5 shrink-0" />}
           </button>
           {collapsedIssue !== issue.id && <>
-          {(issue.result || issue.reason) && (
-            <p className="line-clamp-2 break-words">
-              {issue.result || issue.reason}
-            </p>
-          )}
+          <WorkerReport worker={issue} className="team-worker-issue-report scrollbar-sleek mt-1" />
           {(issue.startFailures ?? 0) >= 3 && (
             <p>
               {msg(
@@ -698,21 +694,21 @@ export function TeamWorkers(props: Props) {
       )}
       {replaceSource && (
         <Dialog open onOpenChange={v => {if (!v) setReplacementFor(undefined);}}>
-          <DialogContent size="form">
-            <DialogTitle>{msg("Link replacement")}</DialogTitle>
-            <DialogDescription>{msg("Choose a completed task that covers the remaining work for {{title}}.", {title: replaceSource.title})}</DialogDescription>
-            <div className="max-h-[50vh] space-y-2 overflow-auto">
+          <DialogContent size="form" scrollable="body" showCloseButton>
+            <DialogTitle className="pr-8">{msg("Link replacement")}</DialogTitle>
+            <DialogDescription>{msg("Choose a completed task that covers the remaining work for {{title}}.", { title: shortTaskTitle(replaceSource.title) })}</DialogDescription>
+            <DialogBody className="space-y-2">
             {candidates(replaceSource).map(candidate => (
               <div key={candidate.id} className="rounded-lg border border-border p-3 text-ui">
-                <strong>{candidate.title}</strong>
-                <p className="my-1 line-clamp-3 break-words">{candidate.result}</p>
+                <strong>{shortTaskTitle(candidate.title)}</strong>
+                <WorkerReport worker={candidate} className="my-1 max-h-24 overflow-hidden" />
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button size="xs" variant="outline" onClick={() => details(candidate)}>{msg("Worker details")}</Button>
                   <Button size="xs" disabled={locked} onClick={() => void perform("replace",replaceSource,candidate)}>{msg("Link replacement")}</Button>
                 </div>
               </div>
             ))}
-            </div>
+            </DialogBody>
             {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
           </DialogContent>
         </Dialog>
@@ -732,15 +728,15 @@ export function TeamWorkers(props: Props) {
       )}
       {reviewOpen && (
         <Dialog open onOpenChange={setReviewOpen}>
-          <DialogContent size="form">
-            <DialogTitle>{msg("Review results")}</DialogTitle>
+          <DialogContent size="form" scrollable="body" showCloseButton>
+            <DialogTitle className="pr-8">{msg("Review results")}</DialogTitle>
             <DialogDescription>
               {msg("{{done}} of {{total}} reviews passed", {
                 done: passedReviews,
                 total: reviewTotal,
               })}
             </DialogDescription>
-            <div className="max-h-[55vh] space-y-2 overflow-auto">
+            <DialogBody className="space-y-2">
               {(team.finalReview
                 ? implementations.slice(-1)
                 : implementations
@@ -773,11 +769,10 @@ export function TeamWorkers(props: Props) {
                           : msg("Waiting for review")}
                       </span>
                     </div>
-                    {(review?.result || implementation.result) && (
-                      <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-muted-foreground">
-                        {review?.result || implementation.result}
-                      </p>
-                    )}
+                    <WorkerReport
+                      worker={review?.result ? review : implementation}
+                      className="mt-1 text-muted-foreground"
+                    />
                     <div className="mt-2 flex justify-end gap-2">
                       {implementation.threadId && (
                         <Button
@@ -826,23 +821,18 @@ export function TeamWorkers(props: Props) {
                   </p>
                 </section>
               ))}
-            </div>
-            <DialogFooter>
-              <Button size="sm" onClick={() => setReviewOpen(false)}>
-                {msg("Close")}
-              </Button>
-            </DialogFooter>
+            </DialogBody>
           </DialogContent>
         </Dialog>
       )}
       {branches && (
         <Dialog open onOpenChange={showBranches}>
-          <DialogContent size="form">
-            <DialogTitle>{msg("Changes by branch")}</DialogTitle>
+          <DialogContent size="form" scrollable="body" showCloseButton>
+            <DialogTitle className="pr-8">{msg("Changes by branch")}</DialogTitle>
             <DialogDescription>
               {msg("Open the working changes in each worker workspace.")}
             </DialogDescription>
-            <div className="max-h-80 overflow-auto">
+            <DialogBody>
               {spaces.map((w) => (
                 <BranchChanges
                   key={w.workspaceId}
@@ -850,12 +840,7 @@ export function TeamWorkers(props: Props) {
                   close={() => showBranches(false)}
                 />
               ))}
-            </div>
-            <DialogFooter>
-              <Button size="sm" onClick={() => showBranches(false)}>
-                {msg("Close")}
-              </Button>
-            </DialogFooter>
+            </DialogBody>
           </DialogContent>
         </Dialog>
       )}

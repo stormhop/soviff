@@ -39,6 +39,8 @@ import { useProvidersQuery } from "../../../shared/api/query-client";
 import { relativeTime } from "../../../shared/lib/relative-time";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../../shared/ui/dropdown-menu";
 import { WorkerDetailsDialog } from "./WorkerDetailsDialog";
+import { WorkerText } from "./WorkerReport";
+import { shortTaskTitle } from "./model/task-title";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
 import { Button } from "../../../shared/ui/button";
 import { Hint } from "../../../shared/ui/Hint";
@@ -450,7 +452,7 @@ export function Workers({
       ref={dockRef}
       data-native-chat-background-tasks="true"
       data-team-dock={team ? "true" : undefined}
-      className="native-chat-composer-gutter flex flex-col items-center gap-1.5 pb-1"
+      className="native-chat-composer-gutter [--composer-atomic-width:calc(var(--spacing)*64)] flex flex-col items-center gap-1.5 pb-1"
     >
       {team && (
         <TeamWorkers
@@ -480,7 +482,7 @@ export function Workers({
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
             <div className="flex min-w-0 flex-1 items-center gap-1.5 font-medium text-chat-foreground-strong">
               <Shield className="size-3.5 shrink-0 text-status-warning-text" />
-              <span className="truncate">{msg("Worker · {{title}} · Waiting on you", { title: activeApproval.worker.title })}</span>
+              <span className="truncate">{msg("Worker · {{title}} · Waiting on you", { title: shortTaskTitle(activeApproval.worker.title) })}</span>
             </div>
             {nextApproval && (
               <Button size="xs" variant="outline" aria-label={msg("Next request")}
@@ -490,7 +492,11 @@ export function Workers({
             )}
           </div>
           <div className="worker-request-body">
-            <div className="whitespace-pre-wrap break-words text-chat-foreground">{approvalSummary}</div>
+            {activeApproval.approval.kind === "question" || activeApproval.approval.kind === "plan" ? (
+              <WorkerText worker={activeApproval.worker} text={approvalSummary || ""} className="text-chat-foreground" />
+            ) : (
+              <div className="whitespace-pre-wrap break-words text-chat-foreground">{approvalSummary}</div>
+            )}
             {!!(activeApproval.approval.command || activeApproval.approval.paths?.length) && (
               <pre className="mt-1 whitespace-pre-wrap break-words rounded-md bg-chat-code-surface p-1.5 font-mono text-2xs">
                 {activeApproval.approval.command || activeApproval.approval.paths?.join("\n")}
@@ -711,6 +717,7 @@ export function Workers({
         <WorkerDetailsDialog
           key={details.id}
           worker={details}
+          agent={agentName(details.agent)}
           status={workerDisplayState(details).label}
           action={formatWorkerAction(details.currentAction)}
           tokens={formatWorkerTokens(details.totalTokens)}

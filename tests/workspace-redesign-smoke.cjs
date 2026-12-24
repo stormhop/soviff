@@ -121,8 +121,8 @@ async function smoke() {
           answer: document.querySelector(".msg-assistant") && getComputedStyle(document.querySelector(".msg-assistant")).fontSize,
         }));
         assert.equal(layout.overflow, false, theme + " " + width + "px overflow");
-        if (layout.composer) assert.equal(layout.composer, "14px");
-        if (layout.answer) assert.equal(layout.answer, "14px");
+        if (layout.composer) assert.equal(layout.composer, "13px");
+        if (layout.answer) assert.equal(layout.answer, "13px");
       }
     }
     await page.setViewportSize({ width: 1440, height: 900 });

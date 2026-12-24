@@ -3,11 +3,14 @@ import { api } from "../../../shared/api/client";
 import { msg } from "../../../shared/i18n/use-translate";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogTitle,
 } from "../../../shared/ui/dialog";
 import { formatDurationMs } from "../transcript/lib/activity-summary";
+import { MarkdownContent } from "../transcript/MarkdownContent";
+import { shortTaskTitle } from "./model/task-title";
 import { shortTokens } from "./model/context-usage";
 
 type Step = {
@@ -61,6 +64,7 @@ export function TeamStatsDialog({
     shortTokens(
       data?.steps.reduce((total, step) => total + step[field], 0) ?? 0,
     );
+  if (!data && !error) return null;
   return (
     <Dialog
       open
@@ -68,8 +72,8 @@ export function TeamStatsDialog({
         if (!open) close();
       }}
     >
-      <DialogContent size="form">
-        <DialogTitle>{msg("Run statistics")}</DialogTitle>
+      <DialogContent size="form" scrollable="body" showCloseButton>
+        <DialogTitle className="pr-8">{msg("Run statistics")}</DialogTitle>
         <DialogDescription>
           {msg(
             "Queue time adds up across tasks. Concurrency counts active workers. Tokens include completed turns only.",
@@ -77,7 +81,7 @@ export function TeamStatsDialog({
         </DialogDescription>
         {error && <p role="alert">{msg("Could not load team activity.")}</p>}
         {data && (
-          <div className="max-h-[60vh] space-y-3 overflow-auto text-ui tabular-nums">
+          <DialogBody className="space-y-3 text-ui tabular-nums">
             <dl className="grid grid-cols-2 gap-3">
               {[
                 [msg("Elapsed time"), duration(data.elapsedMs)],
@@ -104,7 +108,7 @@ export function TeamStatsDialog({
             {data.checks && (
               <div>
                 <strong>{msg("Verification plan")}</strong>
-                <p className="whitespace-pre-wrap break-words">{data.checks}</p>
+                <MarkdownContent text={data.checks} />
               </div>
             )}
             {data.steps.map((step) => (
@@ -114,9 +118,7 @@ export function TeamStatsDialog({
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="min-w-0 break-words">
-                    {step.role === "review" && step.title === "Final review"
-                      ? msg("Final review")
-                      : step.title || msg(roles[step.role])}
+                    {shortTaskTitle(step.title) || msg(roles[step.role])}
                   </span>
                   <span className="shrink-0">{duration(step.durationMs)}</span>
                 </div>
@@ -138,7 +140,7 @@ export function TeamStatsDialog({
                 </div>
               </div>
             ))}
-          </div>
+          </DialogBody>
         )}
       </DialogContent>
     </Dialog>

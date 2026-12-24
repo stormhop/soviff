@@ -22,6 +22,7 @@ import { Button } from "../../../shared/ui/button";
 import { Hint } from "../../../shared/ui/Hint";
 import { ButtonKeyHint } from "../../../shared/ui/ButtonKeyHint";
 import { MarkdownContent } from "./MarkdownContent";
+import { markdownPreview } from "./lib/markdown-preview";
 import { NativeChatQuestionOption } from "./NativeChatQuestionOption";
 import { NativeChatQuestionConfirmButton } from "./NativeChatQuestionConfirmButton";
 import { useSubagentPanelStore } from "../model/subagent-panel-store";
@@ -320,7 +321,7 @@ export function NativeChatPromptCard({
             )}
             <span className="min-w-0 flex-1 truncate font-medium">
               {approval.agent ? `${msg("Subagent · ")}${approval.agent}: ` : ""}
-              {approval.summary}
+              {isQuestion ? markdownPreview(approval.summary) : approval.summary}
             </span>
             {approvals.length > 1 && (
               <span className="shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-3xs font-medium text-primary">
@@ -495,35 +496,40 @@ export function NativeChatPromptCard({
                 >
                   {currentOther.trim() ? <Check className="size-3" /> : <Pencil className="size-3" />}
                 </span>
-                <textarea
-                  ref={otherRef}
-                  rows={1}
-                  aria-label={msg("Your answer")}
-                  placeholder={currentQ.placeholder || msg("Type your answer")}
-                  className="min-w-0 flex-1 resize-none bg-transparent text-sm outline-none [field-sizing:content] max-h-32"
-                  value={currentOther}
-                  disabled={sending}
-                  onFocus={() => {
-                    window.clearTimeout(autoAdvanceTimer.current);
-                    if (!currentQ.multiSelect && currentOther) {
-                      setSelectedByQ((prev) => ({ ...prev, [currentQ.id]: [] }));
-                    }
-                  }}
-                  onChange={(e) => {
-                    window.clearTimeout(autoAdvanceTimer.current);
-                    const val = e.target.value;
-                    setOtherByQ((prev) => ({ ...prev, [currentQ.id]: val }));
-                    if (!currentQ.multiSelect && val.trim()) {
-                      setSelectedByQ((prev) => ({ ...prev, [currentQ.id]: [] }));
-                    }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                      e.preventDefault();
-                      if (currentAnswered) handleConfirmStep();
-                    }
-                  }}
-                />
+                <div
+                  data-value={`${currentOther} `}
+                  className="grid min-w-0 flex-1 text-sm after:invisible after:col-start-1 after:row-start-1 after:max-h-32 after:min-w-0 after:overflow-hidden after:whitespace-pre-wrap after:wrap-anywhere after:content-[attr(data-value)]"
+                >
+                  <textarea
+                    ref={otherRef}
+                    rows={1}
+                    aria-label={msg("Your answer")}
+                    placeholder={currentQ.placeholder || msg("Type your answer")}
+                    className="col-start-1 row-start-1 max-h-32 min-w-0 resize-none bg-transparent text-sm outline-none"
+                    value={currentOther}
+                    disabled={sending}
+                    onFocus={() => {
+                      window.clearTimeout(autoAdvanceTimer.current);
+                      if (!currentQ.multiSelect && currentOther) {
+                        setSelectedByQ((prev) => ({ ...prev, [currentQ.id]: [] }));
+                      }
+                    }}
+                    onChange={(e) => {
+                      window.clearTimeout(autoAdvanceTimer.current);
+                      const val = e.target.value;
+                      setOtherByQ((prev) => ({ ...prev, [currentQ.id]: val }));
+                      if (!currentQ.multiSelect && val.trim()) {
+                        setSelectedByQ((prev) => ({ ...prev, [currentQ.id]: [] }));
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        if (currentAnswered) handleConfirmStep();
+                      }
+                    }}
+                  />
+                </div>
               </div>
             </div>
 

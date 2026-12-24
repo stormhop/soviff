@@ -156,7 +156,7 @@ async function smoke() {
     await branch.waitFor();
     assert.ok((await branches.boundingBox()).width < (await side.boundingBox()).width);
     assert.ok((await branch.boundingBox()).height <= 26);
-    assert.equal(await branch.evaluate(el => getComputedStyle(el).fontSize), "12px");
+    assert.equal(await branch.evaluate(el => getComputedStyle(el).fontSize), "11px");
     await shot("git-branches");
     await branch.click();
     await branches.waitFor({ state: "hidden" });
@@ -462,6 +462,23 @@ async function smoke() {
     await baseSearch.fill("174");
     await lastOption.waitFor();
     await page.keyboard.press("Escape");
+    const longBranch = "18.0.x/EFA-3702-validate-nested-context";
+    execFileSync("git", ["-C", child.path, "checkout", "-qb", longBranch]);
+    await button("More source control actions").click();
+    await page.getByRole("menuitemcheckbox", { name: "Git details" }).click();
+    for (const width of [286, 420]) {
+      await page.evaluate((value) => localStorage.setItem("hk-dock-w", String(value)), width);
+      await page.reload();
+      const current = side.getByRole("button", { name: "Switch branch: " + longBranch, exact: true });
+      await current.waitFor();
+      const label = await current.locator("span").evaluate((el) => ({ shown: el.clientWidth, full: el.scrollWidth }));
+      console.log("Branch label", width, JSON.stringify(label));
+      if (width === 420) assert.ok(label.full <= label.shown, JSON.stringify(label));
+      await current.hover();
+      await page.getByRole("tooltip").filter({ hasText: longBranch }).waitFor();
+      await shot("git-long-branch-" + width);
+      await page.mouse.move(0, 0);
+    }
     assert.deepEqual(errors, []);
   } finally {
     server?.kill();

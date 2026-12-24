@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useThreadWorker } from "../../../shared/api/orchestration";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import { ChevronRight, Mail } from "lucide-react";
@@ -6,6 +6,8 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { cn } from "../../../shared/lib/utils";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
 import { MarkdownContent } from "./MarkdownContent";
+import { markdownPreview } from "./lib/markdown-preview";
+import { shortTaskTitle } from "../composer/model/task-title";
 import { agentMailLead, type AgentMail } from "./lib/agent-cycle";
 
 export function NativeChatAgentMailRow({
@@ -24,9 +26,12 @@ export function NativeChatAgentMailRow({
   const sender = useThreadWorker(mail.from);
   const title = useThreadsStore((s) => s.threadsById[mail.from]?.title);
   const provider = useThreadsStore((s) => s.threadsById[mail.from]?.provider);
-  const name = sender?.title || title || msg("an agent");
+  const name = shortTaskTitle(sender?.title) || title || msg("an agent");
   const senderAgent = sender?.agent || provider;
-  const preview = mail.subject || mail.body.split("\n").find((line) => line.trim()) || "";
+  const preview = useMemo(
+    () => markdownPreview(mail.subject || mail.body.split("\n").find((line) => line.trim()) || ""),
+    [mail.subject, mail.body],
+  );
   const expandable = Boolean(mail.body);
   return (
     <div className="@container/agent-row w-full" data-native-chat-agent-mail={mail.kind}>

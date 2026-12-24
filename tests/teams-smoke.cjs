@@ -305,11 +305,25 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
       "false",
     );
     await shot("04-approved");
+    await page.evaluate(() => {
+      window.dialogHeights = [];
+      new MutationObserver(() => {
+        const el = document.querySelector("[data-slot=dialog-content]");
+        if (el) window.dialogHeights.push(el.offsetHeight);
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await page.route("**/api/orchestration/team-stats", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await route.continue();
+    });
     await dock.getByRole("button", { name: "Run statistics" }).click();
     const metrics = page
       .getByRole("dialog")
       .filter({ hasText: "Run statistics" });
     await metrics.getByText("Combined queue time").waitFor();
+    const heights = await page.evaluate(() => window.dialogHeights);
+    assert.equal(new Set(heights).size, 1, "Statistics dialog resized: " + heights);
+    await page.unroute("**/api/orchestration/team-stats");
     const stats = await post(url, "orchestration/team-stats", {
       threadId: thread.id,
     });
@@ -320,7 +334,7 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
       ["coordinator", "implementation", "review"],
     );
     await shot("04-stats");
-    await page.keyboard.press("Escape");
+    await metrics.getByRole("button", { name: "Close", exact: true }).click();
     await metrics.waitFor({ state: "detached" });
     await dock.getByRole("button", { name: "Review results" }).click();
     const results = page
@@ -459,9 +473,40 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
     await page.reload();
     await dock.getByText("Review passed 1/1").waitFor();
     const reviewScenario = path.join(dir, "auditor.jsonl");
+    const finding =
+      "**Verdict: changes_requested.** The export order is not covered.\n\n### Finding\n\n**P2. `export.ts`** loses the order:\n\n- `first` and `second` can swap\n- Add an ordering test\n\n" +
+      "Check the complete export before approval. ".repeat(30);
+    const verifyReport = async (scope) => {
+      const report = scope.locator(".worker-report").filter({ hasText: "Verdict: changes_requested." }).last();
+      await report.waitFor();
+      assert.equal(await report.locator("strong").first().innerText(), "Verdict: changes_requested.");
+      assert.equal(await report.locator("h3").innerText(), "Finding");
+      assert.equal(await report.locator("li").count(), 2);
+      assert.equal(await report.locator("li code").first().innerText(), "first");
+      assert.doesNotMatch(await report.innerText(), /\*\*|###|`/);
+      const scroll = await report.evaluate((el) => {
+        const body = el.closest("[data-slot=dialog-body]");
+        const scroller = body ?? el;
+        const nested = body
+          ? [...body.querySelectorAll("*")].filter(
+              (node) => /auto|scroll/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 1,
+            ).length
+          : 0;
+        scroller.scrollTo(0, scroller.scrollHeight);
+        const result = {
+          nested,
+          moved: scroller.scrollTop > 0 || scroller.scrollHeight <= scroller.clientHeight,
+          fits: scroller.scrollWidth <= scroller.clientWidth,
+          gutter: parseFloat(getComputedStyle(scroller).paddingRight),
+        };
+        scroller.scrollTo(0, 0);
+        return result;
+      });
+      assert.ok(scroll.moved && scroll.fits && !scroll.nested && scroll.gutter >= 11, JSON.stringify(scroll));
+    };
     await fs.writeFile(
       reviewScenario,
-      [finish("Add an ordering test", "changes_requested"), {op:"turn_separator"}, finish("Verified order", "approved")].map(step=>JSON.stringify(step)).join("\n")+"\n",
+      [finish(finding, "changes_requested"), {op:"turn_separator"}, finish("Verified order", "approved")].map(step=>JSON.stringify(step)).join("\n")+"\n",
     );
     await input.waitFor();
     await input.fill("Export one more conversation.");
@@ -478,7 +523,49 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
       (await post(url, "thread/get", { id: thread.id })).turns.length,
       3,
     );
+    const issueCard = dock.locator("[data-team-issue]");
+    await verifyReport(issueCard);
     await shot("05b-changes");
+    await issueCard.getByRole("button", { name: "Worker details" }).click();
+    const reportDialog = page.getByRole("dialog").filter({ hasText: "Worker report" });
+    await verifyReport(reportDialog);
+    await reportDialog.getByText("Claude", { exact: true }).waitFor();
+    await shot("05b-details");
+    await reportDialog.getByRole("button", { name: "Close", exact: true }).click();
+    await reportDialog.waitFor({ state: "detached" });
+    await dock.getByRole("button", { name: "Review results" }).click();
+    await verifyReport(results);
+    await shot("05b-results");
+    await results.getByRole("button", { name: "Close", exact: true }).click();
+    await results.waitFor({ state: "detached" });
+    await post(url, "settings/set", { patch: { uiLanguage: "ru" } });
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.reload();
+    await verifyReport(issueCard);
+    await issueCard.getByText(/^Ревью · /).waitFor();
+    const edges = await issueCard.evaluate((el) => {
+      const chat = el.closest("[data-chat-thread]");
+      const card = el.getBoundingClientRect();
+      const field = chat.querySelector(".native-chat-composer-card").getBoundingClientRect();
+      return [card.left - field.left, card.right - field.right];
+    });
+    assert.ok(edges.every((gap) => Math.abs(gap) <= 1), "Team dock is not aligned: " + edges);
+    await shot("05b-changes-ru-dark");
+    await issueCard.getByRole("button", { name: "Сведения об исполнителе" }).click();
+    const ruDialog = page.getByRole("dialog").filter({ hasText: "Отчёт исполнителя" });
+    await ruDialog.getByText(/Ревьюер не изменяет файлы/).waitFor();
+    assert.equal(await ruDialog.getByText(/Review this task in its/).isVisible(), false);
+    await shot("05b-details-ru-dark");
+    await ruDialog.getByRole("button", { name: "Закрыть", exact: true }).click();
+    await ruDialog.waitFor({ state: "detached" });
+    const issueToggle = issueCard.locator("button[aria-expanded]");
+    await issueToggle.click();
+    assert.equal(await issueCard.locator(".worker-report").count(), 0);
+    await issueToggle.click();
+    await post(url, "settings/set", { patch: { uiLanguage: "en" } });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.reload();
+    await verifyReport(issueCard);
     await fs.writeFile(
       reviewScenario,
       JSON.stringify(finish("Verified order", "approved")) + "\n",
@@ -744,7 +831,17 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
     await page
       .getByText("Run the integrated checks", { exact: true })
       .waitFor();
+    await page.setViewportSize({ width: 1440, height: 560 });
+    const body = page.locator("[data-slot=dialog-body]");
+    assert.ok(
+      await body.evaluate((el) => {
+        el.scrollTo(0, el.scrollHeight);
+        return el.scrollTop > 0 && parseFloat(getComputedStyle(el).paddingRight) >= 11;
+      }),
+    );
+    await page.getByRole("dialog").getByRole("button", { name: "Закрыть", exact: true }).waitFor();
     await shot("13-flow-stats-ru");
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.keyboard.press("Escape");
     await flowPanel.getByRole("button", { name: "Результаты ревью" }).click();
     await page.getByText("Итоговое ревью", { exact: true }).last().waitFor();

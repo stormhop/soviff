@@ -1231,16 +1231,18 @@ export function SourceControl({
         branchName("");
       }}
     >
-      <PopoverTrigger asChild>
-        <button
-          className="scm-branch"
-          aria-label={translate("Switch branch: ") + (state.branch || translate("Detached HEAD"))}
-        >
-          <GitBranch />
-          <span>{state.branch || translate("Detached HEAD")}</span>
-          <ChevronDown />
-        </button>
-      </PopoverTrigger>
+      <Hint label={state.branch || undefined}>
+        <PopoverTrigger asChild>
+          <button
+            className="scm-branch"
+            aria-label={translate("Switch branch: ") + (state.branch || translate("Detached HEAD"))}
+          >
+            <GitBranch />
+            <span>{state.branch || translate("Detached HEAD")}</span>
+            <ChevronDown />
+          </button>
+        </PopoverTrigger>
+      </Hint>
       <PopoverContent align="start" collisionPadding={8} tone="menu" className="scm-branches p-0" style={{ width: branchMenuWidth }}>
         <Command density="menu" shouldFilter={false}>
           <CommandInput

@@ -11,10 +11,10 @@
   --chat-composer-border: var(--workspace-outline);
   --text-sm: var(--chat-font-size);
   --text-sm--line-height: var(--chat-line-height);
-  --text-xs: calc(var(--chat-font-size) * 0.857);
-  --text-2xs: calc(var(--chat-font-size) * 0.786);
-  --text-3xs: max(9px, calc(var(--chat-font-size) * 0.714));
-  --spacing: calc(var(--chat-font-size) / 3.5);
+  --text-xs: calc(var(--chat-font-size) * 11 / 13);
+  --text-2xs: calc(var(--chat-font-size) * 10 / 13);
+  --text-3xs: calc(var(--chat-font-size) * 10 / 13);
+  --spacing: calc(var(--chat-font-size) / 3.25);
   --ring: var(--chat-focus-ring);
   font-family: var(--chat-font-family, var(--font-sans));
 }
@@ -36,7 +36,7 @@
 }
 
 .native-chat-appearance :is(.native-chat-markdown, [data-native-chat-message-author="agent"], [data-native-chat-user-message]) {
-  line-height: calc(var(--chat-font-size) * 10 / 7);
+  line-height: calc(var(--chat-font-size) * 20 / 13);
 }
 
 .native-chat-markdown :where(p, ul, ol) {

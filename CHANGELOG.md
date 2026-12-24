@@ -1,5 +1,20 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Interface and chat text is 1 px smaller. Code and terminal font sizes stay under your control in Settings.
+
+### Fixed
+
+- The answer field in an agent question grows with your text on macOS versions where it stayed one line high.
+- Worker reports, tasks and questions in Teams show formatted Markdown. A long reviewer report scrolls in the issue card instead of being cut to two lines.
+- Review task names in Teams follow the interface language, and worker details show the provider name and start with the report.
+- Run statistics, worker details, review results and branch changes in Teams have a close button and a single scrollbar that no longer covers text. Run statistics opens at its final size.
+- The Git panel uses all available width for the branch name and shows the full name on hover.
+- The Teams panel lines up with the message field in a split chat.
+
 ## [0.1.0] - 2026-12-24
 
 The first public beta of Soviff. Features may change before 1.0.
