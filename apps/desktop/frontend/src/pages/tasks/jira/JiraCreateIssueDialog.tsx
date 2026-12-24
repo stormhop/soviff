@@ -247,6 +247,7 @@ export function JiraCreateIssueDialog({
                   setCustomValues({});
                 }}
                 disabled={issueTypesQuery.isLoading || issueTypes.length === 0}
+                placeholder={issueTypesQuery.isLoading ? msg("Loading…") : undefined}
                 options={issueTypes.map((t) => ({ value: t.id, label: t.name }))}
               />
             </Field>
@@ -351,7 +352,7 @@ export function JiraCreateIssueDialog({
               disabled={!selectedProject || !issueTypeId || !title.trim() || submitting || createFieldsQuery.isPending || requiredCustomFields.some((f) => !customValues[f.key]?.trim())}
               onClick={() => void handleSubmit()}
             >
-              {submitting && <Loader2 className="animate-spin" />}
+              {(submitting || (createFieldsQuery.isLoading && !!title.trim())) && <Loader2 className="animate-spin" />}
               {msg("Create issue")}
             </Button>
           </DialogFooter>

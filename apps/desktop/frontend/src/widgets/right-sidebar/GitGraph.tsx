@@ -1,3 +1,5 @@
+import { createChat } from "../../entities/session/model/create-chat";
+import { SkeletonRows } from "../../shared/ui/skeleton";
 import { workspaceSettings } from "../../entities/space/model/spaces";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -403,7 +405,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
       setError("");
       try {
         const provider = workspaceSettings(workspaceId).provider;
-        const thread = await api<Thread>("chat/create", {
+        const thread = await createChat({
           workspaceId,
           title: "Explain " + hash.slice(0, 7),
           provider,
@@ -635,9 +637,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
             className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:auto]"
           >
             {graph.isPending ? (
-              <p role="status" className="loading-cue p-4 text-xs text-muted-foreground">
-                {msg("Loading commits…")}
-              </p>
+              <SkeletonRows label={msg("Loading commits…")} rows={12} icon trailing className="px-4" rowClassName="h-7 py-0" />
             ) : graph.error && !rows.length ? null : rows.length === 0 ? (
               <p role="status" className="p-4 text-xs text-muted-foreground">
                 {searched ? msg("No matching commits") : msg("No commits yet")}
@@ -831,7 +831,7 @@ export function GitGraph({ workspaceId }: { workspaceId: string }) {
 
               <div className="px-2 pb-2">
                 {files.isPending ? (
-                  <p className="loading-cue px-2 py-2 text-xs text-muted-foreground">{msg("Loading files…")}</p>
+                  <SkeletonRows label={msg("Loading files…")} rows={4} className="px-2" rowClassName="py-1.5" />
                 ) : files.error ? (
                   <div className="git-graph-error">
                     <span role="alert">{errorText(files.error)}</span>

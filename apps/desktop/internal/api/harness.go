@@ -593,7 +593,10 @@ func (h *Harness) createAssignedThread(req ThreadCreateRequest, history *dbstore
 			return Thread{}, err
 		}
 	}
-	t := Thread{Team: team, TeamRole: role, TeamParentID: parent, ID: id, WorkspaceID: w.ID, WorkspacePath: w.Path, Repo: p.Path, Title: title, Provider: req.Provider, Model: req.Model, Settings: req.Settings}
+	if req.Issue != nil && !jiraKey.MatchString(req.Issue.Key) {
+		return Thread{}, errors.New("Invalid issue key")
+	}
+	t := Thread{Issue: req.Issue, Team: team, TeamRole: role, TeamParentID: parent, ID: id, WorkspaceID: w.ID, WorkspacePath: w.Path, Repo: p.Path, Title: title, Provider: req.Provider, Model: req.Model, Settings: req.Settings}
 	if history != nil {
 		created, _, err := h.db.ImportThread(t, *history)
 		return created, err
@@ -1819,7 +1822,11 @@ func (h *Harness) sessionConfigFor(thread model.Thread, p Provider) (provider.Se
 			if h.db == nil {
 				return nil, nil
 			}
-			return h.db.LoadThreadMessages(threadID)
+			saved, err := h.db.LoadThreadMessages(threadID)
+			if err != nil || len(saved) > 0 {
+				return saved, err
+			}
+			return h.db.ChatReplay(threadID)
 		},
 		SaveMessages: func(msgs []json.RawMessage) error {
 			if h.db == nil {

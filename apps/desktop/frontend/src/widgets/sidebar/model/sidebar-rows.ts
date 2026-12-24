@@ -4,7 +4,7 @@ import { compareIds, compareNames } from "./text-order";
 import type { FoundWorktree, Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
 import type { Thread } from "../../../entities/session/model/types";
 import { splitWorkspaceName } from "../../../entities/workspace/model/workspace-name";
-import { workspaceStatusDefinitions, workspaceStatusId, type WorkspaceBoardStatus } from "../../../entities/workspace/model/workspace-statuses";
+import { workspaceStatusDefinitions, workspaceStatusId, type WorkspaceStatus } from "../../../entities/workspace/model/workspace-statuses";
 
 export const visibilityOptions = {
   sleeping: "Sleeping",
@@ -63,7 +63,7 @@ export function selectRange(order: string[], anchor: string, target: string) {
     b = order.indexOf(target);
   return a < 0 || b < 0 ? [target] : order.slice(Math.min(a, b), Math.max(a, b) + 1);
 }
-const defaultStatuses = workspaceStatusDefinitions({});
+const defaultStatuses = workspaceStatusDefinitions();
 
 export function workspaceGroup(w: Workspace, mode: Filters["group"], statuses = defaultStatuses) {
   if (mode === "status") {
@@ -92,7 +92,7 @@ export function buildSidebarRows(
   filters: Filters,
   collapse: Collapse,
   openChats?: Record<string, ReadonlySet<string>>,
-  statuses: WorkspaceBoardStatus[] = defaultStatuses,
+  statuses: WorkspaceStatus[] = defaultStatuses,
   sessions?: {
     pinned: ReadonlySet<string>;
     permissions: ReadonlyMap<string, unknown>;

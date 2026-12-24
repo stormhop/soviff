@@ -213,3 +213,18 @@ describe("TabBar inline rename", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 });
+
+it("scrolls the strip along one axis and stops at its edges", () => {
+  renderTabBar([makeChatTab(), makeChatTab({ id: "tab-2" })]);
+  const strip = screen.getByRole("tablist");
+  Object.defineProperties(strip, { scrollWidth: { value: 500 }, clientWidth: { value: 200 } });
+  const wheel = (deltaX: number, deltaY: number) => fireEvent.wheel(strip, { deltaX, deltaY });
+  expect(wheel(40, 12)).toBe(false);
+  expect(strip.scrollLeft).toBe(40);
+  wheel(0, 30);
+  expect(strip.scrollLeft).toBe(70);
+  wheel(900, 0);
+  expect(strip.scrollLeft).toBe(300);
+  wheel(-900, 5);
+  expect(strip.scrollLeft).toBe(0);
+});

@@ -1,20 +1,20 @@
-import type { ReactNode } from "react";
-import { BookOpen, FolderGit2, History, Inbox, LayoutDashboard, ListChecks, MessagesSquare, Search, Settings, type LucideIcon } from "lucide-react";
+import type { ComponentType, ReactNode } from "react";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
-import type { SidebarPanel } from "../../../entities/ui-layout/model/sidebar-panel";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
+import type { SidebarPanel } from "../../../entities/ui-layout/model/sidebar-panel";
 import { openSettingsScreen } from "../../../entities/workspace/model/workspace-actions";
 import { preloadSettings } from "../../../pages/settings/ui/SettingsOverlay";
 import { getCommandShortcut, runCommand } from "../../../shared/commands";
 import { msg } from "../../../shared/i18n/use-translate";
-import { useRouterStore } from "../../../shared/router/hash-router";
+import { underlyingRoute, useRouterStore } from "../../../shared/router/hash-router";
 import { Hint } from "../../../shared/ui/Hint";
+import { ActivityIcon, ProjectsIcon, SearchIcon, SettingsIcon, TasksIcon } from "../../../shared/ui/rail-icons";
 
 function RailButton({ label, hint = label, keys, icon: Icon, badge, ...props }: {
   label: string;
   hint?: string;
   keys?: string[];
-  icon: LucideIcon;
+  icon: ComponentType;
   badge?: string;
 } & React.ComponentProps<"button">) {
   return (
@@ -27,45 +27,42 @@ function RailButton({ label, hint = label, keys, icon: Icon, badge, ...props }: 
   );
 }
 
-export function SidebarRail({ unread, waiting, workspaceId, panel, open, select, children }: {
+export function SidebarRail({ unread, waiting, panel, open, showProjects, toggleActivity, children }: {
   unread: number;
   waiting: number;
-  workspaceId?: string;
   panel: SidebarPanel;
   open: boolean;
-  select: (panel: SidebarPanel) => void;
+  showProjects: () => void;
+  toggleActivity: () => void;
   children: ReactNode;
 }) {
-  const screen = useRouterStore((s) => s.route.screen);
+  const screen = useRouterStore((s) => underlyingRoute(s).screen);
+  const projectsHidden = useWorkspaceStore((s) => !s.sidebarOpen);
   const navigate = useRouterStore((s) => s.navigate);
   const shortcuts = useSettingsStore((s) => s.settings.shortcutOverrides);
-  const boardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen) || screen === "workspace-board";
   const keys = (id: string) => id in shortcuts ? shortcuts[id][0] : getCommandShortcut(id);
-  const page = (id: string) => !boardOpen && screen === id ? "page" as const : undefined;
-  const needsYou = waiting > 0 ? msg("{{count}} needs you", { count: waiting }) : undefined;
-  const panelButton = (id: SidebarPanel, label: string, icon: LucideIcon, badge?: string) => (
-    <RailButton
-      label={label}
-      hint={badge ? label + " · " + badge : label}
-      icon={icon}
-      badge={badge}
-      aria-pressed={open && panel === id}
-      onClick={() => select(id)}
-    />
-  );
+  const page = (id: string) => screen === id ? "page" as const : undefined;
+  const badge = [
+    waiting > 0 && msg("{{count}} needs you", { count: waiting }),
+    unread > 0 && msg("Unread") + ": " + unread,
+  ].filter(Boolean).join(" · ");
   return (
     <nav aria-label={msg("App navigation")} className="ws-panels">
       <div className="ws-rail">
-        <RailButton label={msg("Search")} hint={msg("Jump to anything")} keys={keys("jump-palette")} icon={Search} onClick={() => runCommand("jump-palette")} />
-        {panelButton("workspaces", msg("Projects"), FolderGit2)}
-        {panelButton("chats", msg("Chats"), MessagesSquare, needsYou)}
-        {panelButton("activity", msg("Activity"), Inbox, unread > 0 ? msg("Unread") + ": " + unread : undefined)}
+        <RailButton label={msg("Projects")} icon={ProjectsIcon} aria-pressed={open && panel === "workspaces"} onClick={showProjects} />
         <hr />
-        <RailButton label={msg("Tasks")} icon={ListChecks} aria-current={page("tasks")} onClick={() => navigate({ screen: "tasks" })} />
-        <RailButton label={msg("Agents")} hint={msg("Agents") + " · " + msg("Session history")} icon={History} aria-current={page("agents")} onClick={() => navigate({ screen: "agents", workspaceId })} />
-        <RailButton label={msg("Skills")} icon={BookOpen} aria-current={page("skills")} onClick={() => navigate({ screen: "skills" })} />
-        <RailButton label={msg("Workspace board")} hint={boardOpen ? msg("Close workspace board") : undefined} icon={LayoutDashboard} aria-current={boardOpen ? "page" : undefined} onClick={() => runCommand("toggle-workspace-board")} />
-        <RailButton className="ws-settings" label={msg("Settings")} keys={keys("open-settings")} icon={Settings} onPointerEnter={preloadSettings} onFocus={preloadSettings} onClick={() => openSettingsScreen("general")} />
+        <RailButton label={msg("Tasks")} icon={TasksIcon} aria-current={page("tasks")} onClick={() => navigate({ screen: "tasks" })} />
+        {!open && projectsHidden && <RailButton label={msg("Search")} hint={msg("Jump to anything")} keys={keys("jump-palette")} icon={SearchIcon} onClick={() => runCommand("jump-palette")} />}
+        <RailButton
+          className="ws-activity"
+          label={msg("Activity")}
+          hint={[msg("Activity"), badge].filter(Boolean).join(" · ")}
+          icon={ActivityIcon}
+          badge={badge}
+          aria-pressed={open && panel === "activity"}
+          onClick={toggleActivity}
+        />
+        <RailButton className="ws-settings" label={msg("Settings")} keys={keys("open-settings")} icon={SettingsIcon} onPointerEnter={preloadSettings} onFocus={preloadSettings} onClick={() => openSettingsScreen("general")} />
       </div>
       {open && children}
     </nav>

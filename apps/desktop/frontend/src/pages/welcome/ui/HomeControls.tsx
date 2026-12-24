@@ -16,6 +16,7 @@ import { useProjectsStore } from "../../../entities/project/model/projects-store
 import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { type Project, type Workspace } from "../../../entities/workspace/model/generated-workspace";
+import { useActiveSpace } from "../../../entities/space/model/spaces";
 import { openNewWorkspace } from "../../../shared/commands/new-workspace";
 import { msg } from "../../../shared/i18n/use-translate";
 import { Button } from "../../../shared/ui/button";
@@ -23,6 +24,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../../../shared/ui/dropdown-menu";
 import { showAdmission } from "../../onboarding/admission";
@@ -76,6 +78,7 @@ export function HomeContext({
   const projects = useProjectsStore((state) => state.byId);
   const allWorkspaces = useWorkspacesStore((state) => state.byId);
   const idsByProject = useWorkspacesStore((state) => state.idsByProject);
+  const space = useActiveSpace();
   const workspace = allWorkspaces[workspaceId];
   const project = workspace ? projects[workspace.projectId] : undefined;
   if (!project || !workspace) return null;
@@ -97,6 +100,7 @@ export function HomeContext({
         <DropdownMenuContent align="start" className="[--menu-min-width:13rem]">
           {projectIds.map((id) => {
             const item = projects[id];
+            if (space && id !== project.id && item?.spaceId !== space.id) return null;
             const target = recentWorkspace(available(id), workspaceId);
             if (!target) return null;
             return (
@@ -134,6 +138,15 @@ export function HomeContext({
                   {item.id === workspace.id && <Check />}
                 </DropdownMenuItem>
               ))}
+              {project.kind === "git" && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => openNewWorkspace(project.id)}>
+                    <GitBranchPlus />
+                    {msg("New worktree…")}
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </>
@@ -196,21 +209,13 @@ export function HomeActions({ workspaceId, onPrompt }: { workspaceId: string; on
   );
 }
 
-export function HomeFooter({ workspaceId }: { workspaceId: string }) {
-  const workspace = useWorkspacesStore((state) => state.byId[workspaceId]);
-  const project = useProjectsStore((state) => (workspace ? state.byId[workspace.projectId] : undefined));
+export function HomeFooter() {
   return (
     <div className="home-footer">
       <Button type="button" variant="ghost" size="sm" onClick={() => showAdmission()}>
         <FolderPlus />
         {msg("Add project")}
       </Button>
-      {project?.kind === "git" && (
-        <Button type="button" variant="ghost" size="sm" onClick={() => openNewWorkspace(project.id)}>
-          <GitBranchPlus />
-          {msg("New workspace")}
-        </Button>
-      )}
     </div>
   );
 }

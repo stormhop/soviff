@@ -80,7 +80,7 @@ async function smoke() {
     await page.getByRole("button", { name: "Filter workspace visibility" }).click();
     await page.getByRole("menuitemcheckbox", { name: "Workspace details" }).click();
     const dialog = page.getByRole("dialog", {
-      name: "New workspace",
+      name: "New worktree",
       exact: true,
     });
     const shots = process.env.REVIEW_SCREENSHOTS;
@@ -129,7 +129,7 @@ async function smoke() {
             document.documentElement.classList.contains("dark") === dark,
           theme === "dark",
         );
-        await page.keyboard.press("Meta+n");
+        await page.keyboard.press("Meta+Shift+n");
         await dialog.waitFor();
         await dialog.getByText("soviff.yaml", { exact: true }).waitFor();
         for (const tab of [
@@ -152,7 +152,7 @@ async function smoke() {
         await dialog.waitFor({ state: "detached" });
       }
     }
-    await page.keyboard.press("Meta+n");
+    await page.keyboard.press("Meta+Shift+n");
     await page.evaluate(
       () =>
         new Promise((resolve, reject) => {

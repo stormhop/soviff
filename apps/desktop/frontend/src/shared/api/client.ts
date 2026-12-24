@@ -42,7 +42,7 @@ export async function api<T>(
     throw new Error(text || msg("HTTP {{v0}}", { v0: response.status }));
   }
   if (!response.ok) {
-    const error = new Error(data.error || msg("Request failed"));
+    const error = new Error(data.error ? msg(data.error) : msg("Request failed"));
     throw typeof data.code === "string" ? Object.assign(error, { code: data.code }) : error;
   }
   return data;

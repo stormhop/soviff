@@ -45,7 +45,7 @@ export function ChatStart({
           <>
             {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
             <RecentChats workspaceId={workspaceId} />
-            <HomeFooter workspaceId={workspaceId} />
+            <HomeFooter />
           </>
         )}
       </div>

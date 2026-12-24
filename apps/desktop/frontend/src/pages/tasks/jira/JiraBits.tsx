@@ -1,0 +1,49 @@
+import { Bookmark, Bug, Check, ChevronsUp, CircleHelp, GitFork, Zap } from "lucide-react";
+import { useState } from "react";
+import { cn } from "@/lib/utils";
+import { jiraIssueKind, jiraPriorityTone } from "./helpers";
+import type { JiraIssue, JiraStatus, JiraUser } from "./types";
+import "./jira.css";
+
+const kindIcons = { story: Bookmark, bug: Bug, task: Check, subtask: GitFork, epic: Zap, question: CircleHelp };
+
+export function IssueTypeIcon({ name = "", subtask }: { name?: string; subtask?: boolean }) {
+  const kind = jiraIssueKind(name, subtask);
+  const Icon = kindIcons[kind];
+  return (
+    <span className="jira-kind" data-kind={kind} role="img" aria-label={name || kind}>
+      <Icon />
+    </span>
+  );
+}
+
+export function PriorityIcon({ name }: { name?: string }) {
+  if (!name) return null;
+  return <ChevronsUp role="img" aria-label={name} className={cn("size-3.5 shrink-0", jiraPriorityTone(name))} />;
+}
+
+export function initials(name = "") {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase() || "?";
+}
+
+export function Person({ user, siteId = "", compact }: { user: Pick<JiraUser, "displayName" | "avatarUrl">; siteId?: string; compact?: boolean }) {
+  const name = user.displayName;
+  const source = user.avatarUrl && "/api/jira/avatar?" + new URLSearchParams({ site: siteId, url: user.avatarUrl });
+  const [failed, setFailed] = useState("");
+  const avatar = (
+    <span className="jira-avatar" role={compact ? "img" : undefined} aria-label={compact ? name : undefined} aria-hidden={compact ? undefined : true}>
+      {source && source !== failed ? <img src={source} alt="" loading="lazy" draggable={false} onError={() => setFailed(source)} /> : initials(name)}
+    </span>
+  );
+  if (compact) return avatar;
+  return <span className="flex min-w-0 items-center gap-1.5">{avatar}<span className="truncate">{name}</span></span>;
+}
+
+export function StatusPill({ status }: { status: Pick<JiraStatus, "name" | "categoryKey"> }) {
+  return <span className="jira-status" data-category={status.categoryKey}><span className="truncate">{status.name}</span></span>;
+}
+
+export function EpicChip({ epic }: { epic: NonNullable<JiraIssue["epic"]> }) {
+  return <span className="jira-epic">{epic.title || epic.key}</span>;
+}

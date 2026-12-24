@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -75,6 +76,18 @@ func (e *HTTPStatusError) Error() string {
 	if detail := extractTrackerErrorDetail(e.Body); detail != "" {
 		return detail
 	}
+	switch {
+	case e.StatusCode == http.StatusUnauthorized:
+		return "Jira rejected the saved sign-in. Update the token in Settings → Integrations."
+	case e.StatusCode == http.StatusForbidden:
+		return "Jira denied access. Check your permissions or sign in to Jira in a browser."
+	case e.StatusCode == http.StatusTooManyRequests:
+		return "Jira is limiting requests. Try again in a minute."
+	case e.StatusCode >= 500:
+		return "Jira is temporarily unavailable. Try again later."
+	case e.StatusCode/100 == 3:
+		return "Jira redirected the request. Check the VPN and the site URL."
+	}
 	return fmt.Sprintf("Tracker returned HTTP %d", e.StatusCode)
 }
 
@@ -114,8 +127,25 @@ type InvalidJSONError struct {
 }
 
 func (e *InvalidJSONError) Error() string {
-	return e.Err.Error()
+	return "Jira returned an unexpected page instead of data. Check the VPN and the site URL."
 }
+
+func (e *InvalidJSONError) Unwrap() error { return e.Err }
+
+type NetworkError struct {
+	Endpoint string
+	Err      error
+}
+
+func (e *NetworkError) Error() string {
+	var network net.Error
+	if errors.Is(e.Err, context.DeadlineExceeded) || (errors.As(e.Err, &network) && network.Timeout()) {
+		return "Jira did not respond in time. Check the connection or VPN."
+	}
+	return "Could not reach Jira. Check the connection or VPN."
+}
+
+func (e *NetworkError) Unwrap() error { return e.Err }
 
 type Client struct {
 	URL, Email, Token string
@@ -152,7 +182,10 @@ func (c Client) Request(ctx context.Context, method, path string, body, out any)
 	}
 	res, err := client.Do(req)
 	if err != nil {
-		return err
+		if errors.Is(err, context.Canceled) {
+			return err
+		}
+		return &NetworkError{Endpoint: endpoint, Err: err}
 	}
 	defer res.Body.Close()
 	if res.StatusCode/100 != 2 {
@@ -171,6 +204,9 @@ func (c Client) Request(ctx context.Context, method, path string, body, out any)
 		return nil
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(out); err != nil {
+		if ctx.Err() != nil {
+			return &NetworkError{Endpoint: endpoint, Err: ctx.Err()}
+		}
 		return &InvalidJSONError{StatusCode: res.StatusCode, Endpoint: endpoint, Err: err}
 	}
 	return nil

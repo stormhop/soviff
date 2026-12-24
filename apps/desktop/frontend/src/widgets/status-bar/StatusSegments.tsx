@@ -150,16 +150,16 @@ function Counts() {
     </>
   );
   const badgeClass = "inline-flex h-5 items-center gap-3 rounded px-1 text-2xs tabular-nums text-muted-foreground";
-  const command = commandRegistry.get("show-chats");
+  const command = commandRegistry.get("show-activity");
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         {command?.enabled?.(readCommandContext()) ? (
           <button
             type="button"
-            aria-label={msg("Chats, {{v0}}", { v0: label })}
+            aria-label={msg("Activity, {{v0}}", { v0: label })}
             className={`${badgeClass} cursor-pointer transition-colors hover:bg-foreground/10 hover:text-foreground`}
-            onClick={() => runCommand("show-chats")}
+            onClick={() => runCommand("show-activity")}
           >
             {badge}
           </button>

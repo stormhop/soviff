@@ -110,13 +110,6 @@ export interface Team {
   separateWorktrees: boolean;
 }
 export type AppSettings = GlobalSettings;
-export interface BoardStatus {
-  id: string;
-  label: string;
-  color: string;
-  icon: string;
-  hidden?: boolean;
-}
 export interface Space {
   id: string;
   name: string;
@@ -244,14 +237,14 @@ export interface GlobalSettings {
   notificationSound: string;
   notificationVolume: number;
   spaces: Space[];
-  workspaceBoardStatuses?: BoardStatus[];
-  workspaceBoardColumnWidth?: number;
   notifyApproval: boolean;
   notifyDone: boolean;
   defaultEditor: string;
   permissions: PermissionSettings;
   mcpServers: MCPServer[];
   agentJiraWrites: boolean;
+  agentGitHubWrites: boolean;
+  agentGitLabWrites: boolean;
 }
 export interface PermissionSettings {
   allowedTools: string[];
@@ -384,10 +377,18 @@ export interface Usage {
   costUSD?: number;
   costKnown?: boolean;
 }
+export interface LinkedIssue {
+  siteId?: string;
+  key: string;
+  title: string;
+  url?: string;
+  type?: string;
+}
 export interface Thread {
   team?: Team;
   teamRole?: string;
   teamParentId?: string;
+  issue?: LinkedIssue;
   lastTurnEndedAt?: string;
   workspacePath?: string;
   workspaceId?: string;
@@ -730,6 +731,7 @@ export interface RepoChangedEventData {
   version: number;
 }
 export interface ThreadCreateRequest {
+  issue?: LinkedIssue;
   workspaceId: string;
   title?: string;
   provider?: string;

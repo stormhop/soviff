@@ -51,6 +51,7 @@ export const DOCS_TOPICS = {
   ],
   '/docs/guides/integrations/': [
     ['github-gitlab', 'GitHub and GitLab'],
+    ['github-gitlab-for-agents', 'GitHub and GitLab for agents'],
     ['jira', 'Jira'],
     ['jira-for-agents', 'Jira for agents'],
   ],

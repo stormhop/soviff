@@ -22,7 +22,6 @@ import { useThreadsStore } from "../../entities/session/model/threads-store";
 import { useTabsStore } from "../../entities/workspace-layout/model/tabs-store";
 import { useRouterStore } from "../../shared/router/hash-router";
 import { commandRegistry, readCommandContext } from "../../shared/commands";
-import { openNewWorkspace } from "../../shared/commands/new-workspace";
 import { sections } from "../../pages/settings/ui/settings-navigation";
 import { formatKeys } from "../../app/platform";
 import {
@@ -30,7 +29,11 @@ import {
   type PaletteRow,
 } from "../command-palette/ui/PaletteSurface";
 import { outsideActiveSpace, useActiveSpace } from "../../entities/space/model/spaces";
-import { catalog, activateTarget } from "./catalog";
+import { openHistory, usableWorkspace } from "../session-history/history-panel";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../shared/api/client";
+import type { AgentSession } from "../session-history/session-library";
+import { catalog, activateTarget, sessionTargets } from "./catalog";
 import {
   freezeRecent,
   spaceOrder,
@@ -70,8 +73,13 @@ export function JumpPalette({ close }: { close: () => void }) {
     [language],
   );
   const space = useActiveSpace()?.id;
+  const sessions = useQuery({
+    queryKey: ["agent-sessions", "", "all", ""],
+    queryFn: ({ signal }) => api<AgentSession[]>("sessions/agents", { action: "all" }, signal),
+    staleTime: 0,
+  });
   const targets = useMemo(() => {
-    const all = catalog();
+    const all = [...catalog(), ...sessionTargets(sessions.data ?? [])];
     for (const c of commands)
       all.push({
         id: "cmd:" + c.id,
@@ -87,13 +95,13 @@ export function JumpPalette({ close }: { close: () => void }) {
         section: "Actions & Settings",
       });
     return all;
-  }, [language, projects, workspaces, threads, tabs, commands, space]);
+  }, [language, projects, workspaces, threads, tabs, commands, space, sessions.data]);
   const filtered = useMemo(
     () =>
       targets.filter((t) => !scope || !t.project || scope.includes(t.project)),
     [scope, targets],
   );
-  const [frozen] = useState(() => freezeRecent(targets));
+  const [frozen] = useState(() => freezeRecent(catalog()));
   const byId = useMemo(
     () => new Map(filtered.map((t) => [t.id, t])),
     [filtered],
@@ -265,7 +273,7 @@ export function JumpPalette({ close }: { close: () => void }) {
       rows.push({
         id: "more:" + label,
         title: msg("See more"),
-        detail: items.length - limit + msg(" more"),
+        detail: msg("{{count}} more", { count: items.length - limit }),
         keep: true,
         run: () => setLimits({ ...limits, [label]: limit + 20 }),
       });
@@ -273,6 +281,13 @@ export function JumpPalette({ close }: { close: () => void }) {
   const matches = new Map(hits.map((h) => [h.id, h]));
   if (!query.trim()) {
     append("Recent Chats & Terminals", recent, 6);
+    append(
+      "Agent Sessions",
+      filtered
+        .filter((t) => t.section === "Agent Sessions")
+        .sort((a, b) => spaceOrder(a, b) || (b.time ?? 0) - (a.time ?? 0)),
+      4,
+    );
     append(
       "Recent Workspaces",
       filtered
@@ -313,21 +328,14 @@ export function JumpPalette({ close }: { close: () => void }) {
         run: t.open,
       }),
     );
-    if (
-      !searching &&
-      !ranked.some((t) => t.section === "Workspaces") &&
-      Object.values(projects).some((p) => p.kind === "git")
-    ) {
-      const url = /^https?:\/\//i.test(query);
+    if (!searching && Object.values(workspaces).some(usableWorkspace))
       rows.push({
-        id: "create",
-        title: url
-          ? msg("Create workspace")
-          : msg("Create worktree “") + query + "”",
-        detail: url ? query : "",
-        run: () => openNewWorkspace(scope?.[0], query.trim()),
+        id: "history",
+        title: msg("Search all chats for “{{query}}”", { query: query.trim() }),
+        detail: msg("Chat history"),
+        icon: "message",
+        run: () => openHistory({ projectId: scope?.length === 1 ? scope[0] : undefined, query: query.trim() }),
       });
-    }
   }
   return (
     <PaletteSurface

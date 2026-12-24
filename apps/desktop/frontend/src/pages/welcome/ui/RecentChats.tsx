@@ -3,6 +3,7 @@ import { useThreadList } from "../../../entities/session/model/thread-list";
 import type { Thread } from "../../../entities/session/model/types";
 import type { Workspace, Project } from "../../../entities/workspace/model/generated-workspace";
 import { ChevronRight, CircleHelp, CircleX } from "lucide-react";
+import { useActiveSpace } from "../../../entities/space/model/spaces";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { chatDisplayTitle } from "../../../entities/provider/model/types";
@@ -19,6 +20,7 @@ export function selectRecentThreads(
   projects: Record<string, Project>,
   excludeThreadId?: string,
   projectId?: string,
+  spaceId?: string,
 ) {
   return threads
     .filter((thread) => {
@@ -27,6 +29,7 @@ export function selectRecentThreads(
       return (
         thread.id !== excludeThreadId &&
         (!projectId || workspace?.projectId === projectId) &&
+        (!spaceId || project?.spaceId === spaceId) &&
         thread.workspaceId &&
         workspace &&
         project &&
@@ -46,6 +49,7 @@ export function selectRecentThreads(
 
 export function RecentChats({ workspaceId, excludeThreadId }: { workspaceId: string; excludeThreadId?: string }) {
   const [projectOnly, setProjectOnly] = useState(false);
+  const space = useActiveSpace();
   const { threads, now } = useThreadList();
   const workspaces = useWorkspacesStore((state) => state.byId);
   const projects = useProjectsStore((state) => state.byId);
@@ -58,8 +62,9 @@ export function RecentChats({ workspaceId, excludeThreadId }: { workspaceId: str
         projects,
         excludeThreadId,
         projectOnly ? currentWorkspace?.projectId : undefined,
+        projectOnly ? undefined : space?.id,
       ),
-    [threads, workspaces, projects, excludeThreadId, projectOnly, currentWorkspace?.projectId],
+    [threads, workspaces, projects, excludeThreadId, projectOnly, currentWorkspace?.projectId, space?.id],
   );
 
   if (!projectOnly && rows.length === 0) return null;
@@ -70,7 +75,7 @@ export function RecentChats({ workspaceId, excludeThreadId }: { workspaceId: str
         <h2>{msg("Continue working")}</h2>
         <div className="recent-chats-filter" role="group" aria-label={msg("Filter recent chats")}>
           <button type="button" aria-pressed={!projectOnly} onClick={() => setProjectOnly(false)}>
-            {msg("All projects")}
+            {space?.name ?? msg("All projects")}
           </button>
           <button type="button" aria-pressed={projectOnly} onClick={() => setProjectOnly(true)}>
             {currentWorkspace

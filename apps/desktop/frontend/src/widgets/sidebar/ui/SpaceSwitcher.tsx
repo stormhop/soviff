@@ -1,4 +1,4 @@
-import { ChevronDown, Layers, Plus, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, Folders, Layers, Plus, SlidersHorizontal } from "lucide-react";
 import { selectSpace, useActiveSpace, useSpaces } from "../../../entities/space/model/spaces";
 import { SpaceIcon } from "../../../entities/space/ui/SpaceIcon";
 import { openSpacesDialog } from "../../../features/spaces/spaces-dialog";
@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "../../../shared/ui/dropdown-menu";
 
-export function SpaceSwitcher({ waiting }: { waiting: ReadonlyMap<string, number> }) {
+export function SpaceSwitcher({ waiting, createGroup }: { waiting: ReadonlyMap<string, number>; createGroup?: () => void }) {
   const spaces = useSpaces();
   const active = useActiveSpace();
   if (!spaces.length) return null;
@@ -59,6 +59,12 @@ export function SpaceSwitcher({ waiting }: { waiting: ReadonlyMap<string, number
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
+        {createGroup && (
+          <DropdownMenuItem onSelect={createGroup}>
+            <Folders />
+            {msg("New group…")}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => openSpacesDialog({ create: true })}>
           <Plus />
           {msg("New space…")}

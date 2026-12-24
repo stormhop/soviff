@@ -13,7 +13,6 @@ type LandingActions = {
   agents: { id: string; name: string }[];
   newChat: (agent?: string) => void;
   run: (command: string) => void;
-  newWorkspace?: () => void;
   closePane?: () => void;
   focused: boolean;
   filesOnly?: false;
@@ -65,7 +64,6 @@ export function SplitPaneLanding(props: Props) {
     { label: msg("Open file…"), icon: FolderOpen, command: "quick-open", select: () => props.run("quick-open") },
     { label: msg("New tab"), icon: Plus, command: "tab-create", select: () => props.run("create") },
     { label: msg("Reopen closed tab"), icon: RotateCcw, command: "tab-reopen", select: () => props.run("reopen") },
-    ...(props.newWorkspace ? [{ label: msg("New workspace"), icon: Plus, command: "new-workspace", select: props.newWorkspace }] : []),
   ];
   return <div className={filesOnly ? "workspace-file-picker" : "workspace-landing"} role={filesOnly ? "dialog" : undefined} aria-label={filesOnly ? msg("Open file") : undefined}>
     {!filesOnly && props.closePane && <button className="landing-close" aria-label={msg("Close split pane")} onClick={props.closePane}><X size={12}/></button>}

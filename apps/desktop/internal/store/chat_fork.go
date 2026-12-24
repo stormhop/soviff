@@ -9,8 +9,8 @@ import (
 func (s *Store) ForkChat(source model.Thread, id, remote string, through int) error {
 	now := time.Now().UTC()
 	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
-		_, err := tx.Exec(`INSERT INTO threads(id,workspace_id,repo,title,provider,model,settings_json,status,created_at,updated_at,remote_id)
- SELECT ?,workspace_id,repo,title || ' (fork)',provider,model,settings_json,'idle',?,?,? FROM threads WHERE id=?`, id, formatTime(now), formatTime(now), remote, source.ID)
+		_, err := tx.Exec(`INSERT INTO threads(id,workspace_id,repo,title,provider,model,settings_json,status,created_at,updated_at,remote_id,meta_json)
+ SELECT ?,workspace_id,repo,title || ' (fork)',provider,model,settings_json,'idle',?,?,?,CASE WHEN json_extract(meta_json,'$.issue') IS NULL THEN '{}' ELSE json_object('issue',json_extract(meta_json,'$.issue')) END FROM threads WHERE id=?`, id, formatTime(now), formatTime(now), remote, source.ID)
 		if err != nil {
 			return nil, err
 		}

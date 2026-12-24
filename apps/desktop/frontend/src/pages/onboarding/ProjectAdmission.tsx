@@ -1,3 +1,4 @@
+import { createChat } from "../../entities/session/model/create-chat";
 import { activeSpaceId, projectSettings } from "../../entities/space/model/spaces";
 import { portablePath } from "../../shared/lib/local-path";
 import { msg } from "../../shared/i18n/use-translate";
@@ -477,7 +478,7 @@ export async function activateProject(project: Project) {
         ready.find((p) => p.kind === "codex" || p.id === "codex") ??
         ready[0];
       if (preferred) {
-        const thread = await api<Thread>("chat/create", {
+        const thread = await createChat({
           workspaceId: primary.id,
           title: "New chat",
           provider: preferred.id,

@@ -115,12 +115,13 @@ async function smoke() {
       assert.equal(bounds.length, 2);
       assert.equal((await page.locator(".workspace-tab-bar").first().boundingBox()).height, 44);
       const projects = await page.locator(".ws-projects-heading").boundingBox();
-      assert.equal(projects.y, 44);
+      const search = await page.locator(".ws-search").boundingBox();
+      assert.equal(search.y, 52);
+      assert.equal(search.height, 28);
+      assert.equal(projects.y, 82);
       assert.equal(projects.height, 36);
       for (const [name, selector] of [
-        ["Agents", ".agents-page"],
         ["Tasks", ".tasks-page"],
-        ["Workspace board", ".workspace-board"],
       ]) {
         await nav.getByRole("button", { name, exact: true }).click();
         const section = page.locator(selector + " .section-header");
@@ -154,12 +155,12 @@ async function smoke() {
     }
     await dock.waitFor({ state: "hidden" });
     for (const [name, selector, shortcut] of [
-      ["Agents", ".agents-page", "Control+Shift+d"],
-      ["Workspace board", ".workspace-board", "Control+Alt+b"],
+      ["Tasks", ".tasks-page", "Control+Shift+d"],
+      ["Tasks", ".tasks-page", "Control+Alt+b"],
     ]) {
       await nav.getByRole("button", { name, exact: true }).click();
       await page.locator(selector).waitFor();
-      assert.equal(await actions.count(), name === "Workspace board" ? 1 : 0, name);
+      assert.equal(await actions.count(), 0, name);
       await page.keyboard.press(shortcut);
       await nav.getByRole("button", { name: "Projects", exact: true }).click();
       await toggle.waitFor();

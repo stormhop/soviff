@@ -161,7 +161,7 @@ const features = [
   },
   {
     title: 'Know what every agent is doing.',
-    text: 'The Chats panel puts chats that need you first, then the ones that failed, are still running or finished recently, across every project. Answer a permission request or stop a turn right in the list.',
+    text: 'The Activity inbox collects questions, approvals, failed checks and finished turns from every project. Answer a permission request right in the list.',
     link: 'docs/getting-started/window/',
     linkLabel: 'Tour of the window',
     plate: 'd',
@@ -201,7 +201,6 @@ const also = [
   { title: 'Palettes for everything', text: 'Commands (⌘K), jump anywhere across workspaces, chats and PRs (⌘J), and quick-open files with :line support (⌘P).', link: 'docs/reference/keyboard-shortcuts/' },
   { title: 'Up to six split panes', text: 'Compact tab pills with pin, color stripe, unread dot, preview italics and drag-to-split across nested panes.' },
   { title: 'Stats and PNG export', text: 'Track tokens, chats, turns and daily provider usage over 7, 30 or 90 days—and export a clean summary PNG.' },
-  { title: 'Workspace board', text: 'Organize active worktrees across status columns with pins, drag-and-drop and a filter for quiet main branches.' },
   { title: 'Dictation and 50 MB files', text: 'Speak prompts directly into the composer or drop logs, screenshots, PDFs and patches up to 50 MB.' },
   { title: 'SQLite and macOS Keychain', text: 'Conversations, settings and usage live in local SQLite; GitHub, GitLab and Jira tokens stay in macOS Keychain.', link: 'privacy/' },
   { title: 'English and Russian UI', text: 'Follows your macOS system language by default or switches cleanly in Settings → General.' },
@@ -424,14 +423,14 @@ const ldJson = structuredData({
           )}
           {feature.visual === 'dashboard' && (
             <figure class="s-card">
-              <figcaption><span>Chats · 4 projects</span><span class="s-live-dot">Live</span></figcaption>
+              <figcaption><span>Activity · 4 projects</span><span class="s-live-dot">Live</span></figcaption>
               <ul class="s-dash-list">
                 <li><span class="s-dash-pill s-dp-ask">Needs you</span><span>Claude Code · run migration check</span><span class="s-dash-meta">Allow / Deny</span></li>
-                <li><span class="s-dash-pill s-dp-run">Working</span><span>Codex · refactor PKCE verifier</span><span class="s-dash-meta">1m 14s</span></li>
-                <li><span class="s-dash-pill s-dp-run">Working</span><span>Antigravity · add race tests</span><span class="s-dash-meta">42s</span></li>
+                <li><span class="s-dash-pill s-dp-ask">Needs you</span><span>Codex · which token format?</span><span class="s-dash-meta">Answer</span></li>
+                <li><span class="s-dash-pill s-dp-done">Done</span><span>Antigravity · add race tests</span><span class="s-dash-meta">1m ago</span></li>
                 <li><span class="s-dash-pill s-dp-done">Done</span><span>Claude Code · fix sidebar focus</span><span class="s-dash-meta">4m ago</span></li>
               </ul>
-              <div class="s-out"><span class="dim">Needs you · Failed · In progress · Recent</span><span class="w">1 needs answer</span></div>
+              <div class="s-out"><span class="dim">Questions · Approvals · Checks · Finished turns</span><span class="w">2 need answers</span></div>
             </figure>
           )}
           {feature.visual === 'quotas' && (

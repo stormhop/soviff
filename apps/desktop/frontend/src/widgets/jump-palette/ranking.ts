@@ -1,3 +1,4 @@
+import type { AgentSession } from "../session-history/session-library";
 import { joinRanges, matchTerm, queryTerms, type TextRange } from "./fuzzy";
 
 export interface Target {
@@ -18,6 +19,8 @@ export interface Target {
   entity?: string;
   kind?: string;
   agent?: string;
+  session?: AgentSession;
+  empty?: boolean;
 }
 function activityPriority(status?: string) {
   if (
@@ -34,6 +37,7 @@ export function recentTargets(targets: Target[]) {
     .filter(
       (t) =>
         (t.kind === "agent-session" || t.kind === "terminal") &&
+        !t.empty &&
         !(t.active && activityPriority(t.status) === 3),
     )
     .sort(

@@ -1,3 +1,4 @@
+import { SkeletonPage } from "../shared/ui/skeleton";
 import { lazy, Suspense, useEffect } from "react";
 import { NewWorkspaceDialogs } from "../features/new-workspace/NewWorkspaceDialogs";
 import { useWorkspaceStore } from "../entities/ui-layout/model/ui-layout-store";
@@ -20,7 +21,7 @@ export function TasksWindow() {
   }, [route]);
   return (
     <div className="tasks-window">
-      <Suspense fallback={null}><Tasks /></Suspense>
+      <Suspense fallback={<SkeletonPage />}><Tasks /></Suspense>
       <SettingsOverlay />
       <NewWorkspaceDialogs />
       <HostedReviews />

@@ -12,4 +12,4 @@ These controls are on the right side of the status bar. Hide the ones you do not
 | **Keep awake** | Keeps the computer awake always or only while agents work |
 | **Git blame** | Shows who last changed the current line |
 | **Updates** | Lists new versions of agent CLIs |
-| **Working / Needs you** | Counts chats and opens the **Chats** panel |
+| **Working / Needs you** | Counts chats and opens **Activity** |

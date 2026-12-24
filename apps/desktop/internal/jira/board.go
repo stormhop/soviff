@@ -15,8 +15,11 @@ type BoardOption struct {
 	State string `json:"state"`
 }
 
-func (c Client) BoardOptions(ctx context.Context, project string, board int) ([]BoardOption, error) {
+func (c Client) BoardOptions(ctx context.Context, project, name string, board int) ([]BoardOption, error) {
 	path := "/rest/agile/1.0/board?projectKeyOrId=" + url.QueryEscape(project)
+	if project == "" {
+		path = "/rest/agile/1.0/board?name=" + url.QueryEscape(name)
+	}
 	if board > 0 {
 		path = "/rest/agile/1.0/board/" + strconv.Itoa(board) + "/sprint?state=active,future"
 	}
@@ -31,6 +34,9 @@ func (c Client) BoardOptions(ctx context.Context, project string, board int) ([]
 			return nil, err
 		}
 		out = append(out, res.Values...)
+		if project == "" && board == 0 {
+			return out, nil
+		}
 		if res.IsLast || len(res.Values) == 0 || res.Total > 0 && len(out) >= res.Total || res.Total == 0 && len(res.Values) < 50 {
 			return out, nil
 		}

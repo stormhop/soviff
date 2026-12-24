@@ -17,7 +17,6 @@ function makeContext(overrides: Partial<CommandContext> = {}): CommandContext {
     hasDiff: true,
     hasReviewContext: true,
     sidebarOpen: true,
-    workspaceBoardOpen: false,
     dockOpen: true,
     paletteOpen: false,
     dialogOpen: false,
@@ -28,11 +27,15 @@ function makeContext(overrides: Partial<CommandContext> = {}): CommandContext {
 
 describe("command registry", () => {
   it("only enables right sidebar commands in the visible workspace", () => {
-    for (const id of ["toggle-dock", "panel-e", "panel-g", "open-review", "open-commit"]) {
+    for (const id of ["toggle-dock", "panel-e", "panel-g", "panel-h", "open-review", "open-commit"]) {
       expect(commandRegistry.isEnabled(id, makeContext()), id).toBe(true);
-      expect(commandRegistry.isEnabled(id, makeContext({ screen: "agents" })), id).toBe(false);
-      expect(commandRegistry.isEnabled(id, makeContext({ workspaceBoardOpen: true })), id).toBe(false);
+      expect(commandRegistry.isEnabled(id, makeContext({ screen: "tasks" })), id).toBe(false);
     }
+  });
+
+  it("disables the sidebar toggle on full-width pages", () => {
+    expect(commandRegistry.isEnabled("toggle-sidebar", makeContext())).toBe(true);
+    expect(commandRegistry.isEnabled("toggle-sidebar", makeContext({ screen: "tasks" }))).toBe(false);
   });
 
   it("formats shortcuts per platform and converts to Wails accelerators", () => {

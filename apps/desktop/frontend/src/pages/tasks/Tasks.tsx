@@ -1,3 +1,4 @@
+import { SkeletonRows } from "../../shared/ui/skeleton";
 import { TasksWindowButton } from "./TasksWindowButton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -26,6 +27,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../shared/ui/popover
 import { useReviewPreferences } from "./preferences";
 import { TrackerFields } from "./TrackerFields";
 import { JiraTasksView } from "./jira/JiraTasksView";
+import { useJiraTarget } from "./jira/jira-target";
 import { jiraApi } from "./jira/api";
 import { TaskSourceBar } from "./TaskSourceBar";
 import { PaginationBar } from "./PaginationBar";
@@ -93,6 +95,7 @@ export function Tasks() {
     return (
       <RailPage>
         <RailPageHeader title={msg("Tasks")}>{null}</RailPageHeader>
+        <SkeletonRows rows={10} detail trailing className="px-(--rail-page-gutter) py-2" />
       </RailPage>
     );
   if (accounts.error)
@@ -135,6 +138,10 @@ function TasksView({
 
   const [linked, link] = useState("");
   const [provider, choose] = useState(() => loadSavedProvider());
+  const jiraTarget = useJiraTarget((s) => s.target);
+  useEffect(() => {
+    if (jiraTarget) choose("Jira");
+  }, [jiraTarget]);
   const [queue, setQueue] = useState("");
   const [only, setOnly] = useState(false);
   const [chosenRepo, scope] = useState("");
@@ -380,6 +387,7 @@ function TasksView({
     return (
       <RailPage>
         <RailPageHeader title={msg("Tasks")}>{null}</RailPageHeader>
+        <SkeletonRows rows={10} detail trailing className="px-(--rail-page-gutter) py-2" />
       </RailPage>
     );
   }

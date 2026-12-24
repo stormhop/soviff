@@ -1,3 +1,4 @@
+import { SkeletonRows } from "../../shared/ui/skeleton";
 import { msg } from "../../shared/i18n/use-translate";
 import { Button } from "../../shared/ui/button";
 import { Hint } from "../../shared/ui/Hint";
@@ -179,7 +180,7 @@ export function QuickCommandSettings() {
         action={!empty && addButton}
       >
         {list.isPending && (
-          <p role="status" className="loading-cue py-3 text-sm text-muted-foreground">{msg("Loading commands…")}</p>
+          <SkeletonRows label={msg("Loading commands…")} rows={3} detail />
         )}
         {empty && (
           <SettingsEmpty icon={<SquareTerminal className="size-5" />}>

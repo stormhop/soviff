@@ -1,6 +1,8 @@
 import { msg } from "../../shared/i18n/use-translate";
 import { useProjectsStore } from "../../entities/project/model/projects-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
+import { isUntouchedChat } from "../../entities/session/model/create-chat";
+import { chatDisplayTitle } from "../../entities/provider/model/types";
 import { useThreadsStore } from "../../entities/session/model/threads-store";
 import {
   useTabsStore,
@@ -11,6 +13,8 @@ import {
 } from "../../entities/workspace-layout/model/tabs-store";
 import { useRouterStore } from "../../shared/router/hash-router";
 import { outsideActiveSpace } from "../../entities/space/model/spaces";
+import { openAgentSession } from "../session-history/open-session";
+import type { AgentSession } from "../session-history/session-library";
 import { spaceOrder, type Target } from "./ranking";
 const focusKey = "soviff.jump.workspaceFocus";
 function readFocus(): Record<string, number> {
@@ -84,7 +88,8 @@ export function catalog() {
         kind: t.contentType,
         agent: chat?.provider,
         section: "Open Tabs",
-        title: t.customLabel || chat?.title || t.generatedLabel || t.label,
+        title: t.customLabel || (chat ? chatDisplayTitle(chat.title) : t.generatedLabel || t.label),
+        empty: isUntouchedChat(chat),
         detail,
         extra: [t.contentType, w.branch, chat?.provider].join(" "),
         time: Math.max(
@@ -118,7 +123,8 @@ export function catalog() {
       project: p.id,
       outside: outside(p.id),
       section: "Chats",
-      title: chat.title || msg("Chat"),
+      title: chatDisplayTitle(chat.title),
+      empty: isUntouchedChat(chat),
       detail: p.displayName + " / " + w.displayName,
       extra: [w.branch, chat.provider].join(" "),
       time: Date.parse(chat.updatedAt),
@@ -163,7 +169,33 @@ export function catalog() {
   }
   return targets;
 }
+export function sessionTargets(sessions: AgentSession[]) {
+  const projects = useProjectsStore.getState().byId;
+  const workspaces = useWorkspacesStore.getState().byId;
+  const outside = outsideActiveSpace();
+  return sessions.flatMap((session): Target[] => {
+    if (session.chatId || !session.messages) return [];
+    const workspace = workspaces[session.workspaceId ?? ""];
+    const project = workspace && projects[workspace.projectId];
+    if (!project || project.hiddenAt) return [];
+    return [{
+      id: "session:" + session.path,
+      kind: "agent-session",
+      agent: session.agent,
+      workspace: workspace.id,
+      project: project.id,
+      outside: outside(project.id),
+      section: "Agent Sessions",
+      title: session.title || msg("Untitled session"),
+      detail: [project.displayName, session.branch].filter(Boolean).join(" / "),
+      extra: [session.preview, session.agent, session.id].join(" "),
+      time: Date.parse(session.updatedAt) || 0,
+      session,
+    }];
+  });
+}
 export async function activateTarget(row: Target, split = false) {
+  if (row.session) return openAgentSession(row.session);
   const ws = row.workspace;
   if (!ws) return;
   await loadLayout(ws);

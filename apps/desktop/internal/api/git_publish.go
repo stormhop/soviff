@@ -431,7 +431,25 @@ func friendlyRemoteError(err error) error {
 	return err
 }
 
+func gitFolderError(path string, err error) error {
+	if err == nil || path == "" {
+		return err
+	}
+	if directoryUnavailable(path) {
+		return errors.New("Workspace directory is unavailable")
+	}
+	if strings.Contains(err.Error(), "not a git repository") {
+		return errors.New("This folder is no longer a Git repository")
+	}
+	return err
+}
+
 func (a *API) handleGit(ctx context.Context, operation string, req Request) (any, error) {
+	result, err := a.runGitOperation(ctx, operation, req)
+	return result, gitFolderError(req.Repo, err)
+}
+
+func (a *API) runGitOperation(ctx context.Context, operation string, req Request) (any, error) {
 	if operation == "state" {
 		route := "git/state"
 		if req.Action == "summary" {

@@ -5,15 +5,12 @@ description: "Search every chat, reopen a closed one and import sessions started
 
 Closing a tab does not delete the chat. Press `⌘⇧T` to reopen the last closed tab.
 
-**Agents** in the icon strip lists all sessions. Press `⌘F` to search messages, and filter by project or agent.
+**History** in the right panel lists the chats of the current project by day. Open it with `⌘⇧H`, or choose **Chat history** in a project's menu.
 
-| Tab | Shows |
-| --- | --- |
-| **All** | Every session |
-| **Opened** | Chats with an open tab |
-| **Closed** | Chats you can reopen in their old place |
-| **From disk** | Sessions the agent CLIs saved on this computer, including ones you started in a terminal |
+- Select a chat to open it in a tab next to what you are doing.
+- Use the search field to find text in messages, and the project name above it to switch to another project or to all of them.
+- Sessions the agent CLIs saved on this computer are in the list too, including ones you started in a terminal or in Orca. Turn off **Sessions from disk** in the filter to hide them. Selecting one shows its log, and **Import** continues it in Soviff.
 
-Select a session to preview it, or open its full log. You can continue a session from disk in Soviff.
+`⌘J` finds chats and agent sessions by title. Its last row searches the text of all chats in History.
 
 You can delete a chat from Soviff and move the agent's own session file to the Trash. These are separate actions.

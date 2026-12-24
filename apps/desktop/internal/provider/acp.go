@@ -146,15 +146,19 @@ func (ACPAdapter) Open(parent context.Context, cfg SessionConfig, sink Sink) (Se
 		}
 	}
 	var options []acp.SessionConfigOption
+	loaded := false
 	if cfg.RemoteID != "" && s.info.AgentCapabilities.LoadSession {
 		id := acp.SessionId(cfg.RemoteID)
 		res, loadErr := s.conn.LoadSession(ctx, acp.LoadSessionRequest{SessionId: id, Cwd: cfg.Workspace, McpServers: servers})
-		if loadErr != nil {
+		if loadErr != nil && !canReplayACPSession(cfg, loadErr) {
 			s.Close()
 			return nil, normalizeACPAuthError(loadErr)
 		}
-		s.id, options = id, res.ConfigOptions
-	} else {
+		if loadErr == nil {
+			s.id, options, loaded = id, res.ConfigOptions, true
+		}
+	}
+	if !loaded {
 		res, newErr := s.conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cfg.Workspace, McpServers: servers})
 		if newErr != nil {
 			s.Close()
@@ -290,7 +294,7 @@ func (s *acpSession) SendTurn(ctx context.Context, in TurnInput) error {
 	prompt := FormatTurnPrompt(in.Prompt, in.Attachments)
 	var history []json.RawMessage
 	var err error
-	if !s.info.AgentCapabilities.LoadSession && s.cfg.LoadMessages != nil {
+	if s.cfg.LoadMessages != nil && (s.replay || !s.info.AgentCapabilities.LoadSession) {
 		history, err = s.cfg.LoadMessages()
 		if err != nil {
 			return err
@@ -387,6 +391,15 @@ func acpSessionBusy(err error) bool {
 		Reason string `json:"reason"`
 	}
 	return json.Unmarshal(reqErr.Data, &data) == nil && data.Reason == "session_busy"
+}
+
+func canReplayACPSession(cfg SessionConfig, err error) bool {
+	var rejected *acp.RequestError
+	if cfg.LoadMessages == nil || !errors.As(err, &rejected) || rejected.Code == -32000 {
+		return false
+	}
+	history, historyErr := cfg.LoadMessages()
+	return historyErr == nil && len(history) > 0
 }
 
 func normalizeACPAuthError(err error) error {

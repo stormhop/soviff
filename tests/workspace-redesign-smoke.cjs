@@ -55,8 +55,8 @@ async function smoke() {
     assert.equal(primary.path, await fs.realpath(repo));
     await page.goto(preview.url + "/#screen=workspaces&ws=" + primary.id);
     await page.locator(".workspace-landing").getByText("New chat", { exact: true }).waitFor();
-    await page.keyboard.press("Meta+n");
-    const dialog = page.getByRole("dialog", { name: "New workspace", exact: true });
+    await page.keyboard.press("Meta+Shift+n");
+    const dialog = page.getByRole("dialog", { name: "New worktree", exact: true });
     await dialog.waitFor();
     await dialog.getByRole("tab", { name: "Name", exact: true }).click();
     await dialog.getByLabel("Workspace source").fill("Enable line wrapping");

@@ -21,7 +21,8 @@ On Windows, use `Ctrl` instead of `⌘` and `Alt` instead of `⌥`.
 
 | Action | Shortcut |
 | --- | --- |
-| New workspace | `⌘ N` |
+| New chat | `⌘ N` |
+| New worktree | `⇧ ⌘ N` |
 | Previous workspace | `⇧ ⌘ ↑` |
 | Next workspace | `⇧ ⌘ ↓` |
 | Next space | `⇧ ⌘ S` |

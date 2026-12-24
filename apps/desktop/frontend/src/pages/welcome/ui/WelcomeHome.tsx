@@ -1,17 +1,13 @@
 import { msg } from "../../../shared/i18n/use-translate";
-import { FolderPlus, GitBranchPlus, Star } from "lucide-react";
+import { FolderPlus, Star } from "lucide-react";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
-import { runCommand } from "../../../shared/commands";
 import { repositoryUrl } from "../../../shared/lib/problem-report";
 import { Button } from "../../../shared/ui/button";
 import { showAdmission } from "../../onboarding/admission";
 
 export function WelcomeHome() {
   const hasProjects = useProjectsStore((s) => s.ids.length > 0);
-  const hasGitProjects = useProjectsStore((s) =>
-    Object.values(s.byId).some((project) => project.kind === "git" && !project.pathUnavailable && !project.hiddenAt),
-  );
   const sidebarOpen = useWorkspaceStore((s) => s.sidebarOpen);
   const welcomeError = useWorkspaceStore((s) => s.welcomeError);
   return (
@@ -30,11 +26,6 @@ export function WelcomeHome() {
           <Button size="lg" onClick={() => showAdmission()}>
             <FolderPlus aria-hidden="true" className="size-3.5" />{msg("Add project")}
           </Button>
-          {hasGitProjects && (
-            <Button variant="outline" size="lg" onClick={() => runCommand("new-workspace")}>
-              <GitBranchPlus aria-hidden="true" className="size-3.5" />{msg("New workspace")}
-            </Button>
-          )}
         </div>
         {welcomeError && <p role="alert" className="mt-2 text-sm text-destructive">{welcomeError}</p>}
       </div>

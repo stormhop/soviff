@@ -2,8 +2,7 @@ import type { CommandDefinition } from "./types";
 
 const titles = {
   "delete-worktree": "Delete Worktree",
-  "show-chats": "Show Chats",
-  "toggle-workspace-board": "Toggle Workspace Board",
+  "show-activity": "Show Activity",
 };
 type Action = keyof typeof titles;
 type Handler = Pick<CommandDefinition, "enabled" | "run">;

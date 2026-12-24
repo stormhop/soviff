@@ -1,3 +1,4 @@
+import { createChat, isUntouchedChat } from "../../../entities/session/model/create-chat";
 import { usingKeyboard } from "../../../shared/lib/last-input";
 import { isAbsoluteFilePath } from "../../../shared/lib/local-path";
 import { useLanguage } from "../../../shared/i18n/language";
@@ -130,6 +131,9 @@ import { requestProjectLocate } from "../../../features/project-location/Project
 import { latestActiveTurnId } from "./history";
 import { parseReply, replyExcerpt, replyPrompt } from "../composer/model/reply";
 
+const JiraChatBar = lazy(() =>
+  import("../../../pages/tasks/jira/JiraChatBar").then((module) => ({ default: module.JiraChatBar })),
+);
 const Workers = lazy(() =>
   import("../composer/Workers").then((m) => ({ default: m.Workers })),
 );
@@ -186,13 +190,15 @@ export function NativeChatView({
     homeWorkspaceId ? "" : (threadId ?? s.activeThreadId),
   );
   const draftId = homeWorkspaceId ? `home-${homeWorkspaceId}` : id;
-  const loading = useThreadsStore((s) =>
+  const untouched = useThreadsStore((s) => isUntouchedChat(s.threadsById[id]));
+  const historyLoading = useThreadsStore((s) =>
     threadId
       ? s.historyBefore[threadId] === undefined &&
         !s.loadErrorByThread[threadId] &&
         !s.agentErrorByThread[threadId]
       : !homeWorkspaceId && s.activeThreadLoading,
   );
+  const loading = historyLoading && !untouched;
   const error = useThreadsStore((s) =>
     homeWorkspaceId
       ? s.agentErrorByThread[draftId]
@@ -860,7 +866,7 @@ export function NativeChatView({
       currentThread?.workspaceId || homeWorkspaceId || checkout?.id;
     if (!workspaceId) return;
     try {
-      const thread = await api<Thread>("chat/create", {
+      const thread = await createChat({
         workspaceId,
         provider: team.coordinator.provider,
         model: team.coordinator.model,
@@ -1040,7 +1046,7 @@ export function NativeChatView({
       let sent = false;
       try {
         if (!id && checkout && !activeTeam) {
-          created = await api<Thread>("chat/create", {
+          created = await createChat({
             workspaceId: checkout.id,
             provider: providerID,
             title: "New chat",
@@ -1382,7 +1388,7 @@ export function NativeChatView({
     checkout?.isSleeping && hydrated && !hasMessages && !loading && !loadError;
   const emptyChat =
     !!homeWorkspaceId ||
-    (currentThread?.status === "idle" && hydrated && !hasMessages && !readOnly);
+    (currentThread?.status === "idle" && (hydrated || untouched) && !hasMessages && !readOnly);
   const startWorkspace =
     emptyChat && !pathUnavailable && !loadError && !workerSelf
       ? checkout?.id
@@ -1543,6 +1549,11 @@ export function NativeChatView({
         className="native-chat-appearance relative flex h-full min-h-0 w-full flex-col bg-chat-canvas focus:outline-none [container-type:size]"
         {...dropTargetProps}
       >
+        {currentThread?.issue && (
+          <Suspense fallback={null}>
+            <JiraChatBar issue={currentThread.issue} />
+          </Suspense>
+        )}
         {paneActions && (
           <div
             className="chat-pane-actions"
@@ -2003,7 +2014,7 @@ export function NativeChatView({
                 }
                 if (!checkout) return;
                 try {
-                  const t = await api<Thread>("chat/create", {
+                  const t = await createChat({
                     workspaceId: checkout.id,
                     provider: providerID,
                     model: selectedModel,
@@ -2030,7 +2041,7 @@ export function NativeChatView({
               running={running}
               stopping={stopping}
               disabled={composerDisabled}
-              hasMessages={hasMessages || (!!id && !hydrated)}
+              hasMessages={hasMessages || (!!id && !hydrated && !untouched)}
               hasHandoffTarget={providers.some(
                 (p) => p.id !== providerID && p.ready,
               )}

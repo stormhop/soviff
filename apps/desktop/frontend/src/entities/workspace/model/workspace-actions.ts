@@ -325,7 +325,6 @@ export function showRightPanel(panel: string) {
       (w) => w.path === useWorkspaceStore.getState().activeRepo,
     )?.id ||
     "";
-  localStorage.setItem("soviff.right.combined", "false");
   localStorage.setItem("soviff.right.panel", JSON.stringify(panel));
   localStorage.setItem("soviff.right.panel." + ws, JSON.stringify(panel));
   useWorkspaceStore.getState().setDockOpen(true);

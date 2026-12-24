@@ -45,16 +45,18 @@ func (s *Store) ChangeThreadAttention(id, action string) (model.Event, error) {
 			return nil, err
 		}
 		events := []model.Event{event}
-		switch action {
-		case "unread":
-			_, err = tx.Exec("INSERT INTO thread_attention(thread_id,seq) VALUES (?,?) ON CONFLICT(thread_id) DO UPDATE SET seq=excluded.seq", id, event.Seq)
-		case "read":
-			if _, err := tx.Exec("INSERT INTO thread_reads(thread_id,seq) VALUES (?,?) ON CONFLICT(thread_id) DO UPDATE SET seq=excluded.seq", id, event.Seq); err != nil {
-				return nil, err
+		return s.withWorkspaceStatus(tx, id, func() ([]model.Event, error) {
+			switch action {
+			case "unread":
+				_, err = tx.Exec("INSERT INTO thread_attention(thread_id,seq) VALUES (?,?) ON CONFLICT(thread_id) DO UPDATE SET seq=excluded.seq", id, event.Seq)
+			case "read":
+				if _, err := tx.Exec("INSERT INTO thread_reads(thread_id,seq) VALUES (?,?) ON CONFLICT(thread_id) DO UPDATE SET seq=excluded.seq", id, event.Seq); err != nil {
+					return nil, err
+				}
+				return s.updateActivity(tx, events, "read", "UPDATE activity SET read_at=? WHERE thread_id=? AND cleared=0 AND read_at=''", formatTime(event.Time), id)
 			}
-			return s.updateActivity(tx, events, "read", "UPDATE activity SET read_at=? WHERE thread_id=? AND cleared=0 AND read_at=''", formatTime(event.Time), id)
-		}
-		return events, err
+			return events, err
+		})
 	})
 	return event, err
 }

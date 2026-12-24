@@ -39,8 +39,7 @@ export type SkillCandidate = { id: string; name: string; description: string; co
 export type SkillPreview = { id: string; skills: SkillCandidate[] };
 export type SkillInstallResult = { installed: string[]; failed: Record<string, string> };
 
-export type SkillView = "all" | SkillKind;
-export type SkillFilter = { view: SkillView; agent: string; project: string; search: string };
+export type SkillFilter = { agent: string; project: string; search: string };
 
 export const skillAgents = [
   { id: "claude", name: "Claude Code" },
@@ -71,7 +70,7 @@ export async function refreshSkills() {
   await queryClient.invalidateQueries({ queryKey: skillsQuery.queryKey });
 }
 
-export function matchSkills(skills: Skill[], { agent, project, search }: Omit<SkillFilter, "view">) {
+export function matchSkills(skills: Skill[], { agent, project, search }: SkillFilter) {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   return skills.filter((skill) => {
     if (agent && !skill.agents.includes(agent)) return false;

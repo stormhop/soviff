@@ -1,3 +1,4 @@
+import { PaneErrorBoundary } from "../../../shared/ui/pane-error-boundary";
 import {
   useLayoutEffect,
   useRef,
@@ -15,7 +16,7 @@ import { WorkspaceHeader } from "./WorkspaceHeader";
 import { nativeWindow, osPlatform } from "../../../app/platform";
 import { MenuBoundary } from "../../../shared/ui/menu-surface";
 import { DockBeside, ShellResources } from "./ShellChrome";
-import { underlyingRoute, useRouterStore } from "../../../shared/router/hash-router";
+import { isPageScreen, underlyingRoute, useRouterStore } from "../../../shared/router/hash-router";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import "./chrome.css";
 import {
@@ -43,8 +44,6 @@ type AppShellProps = {
   codeFontSize?: number;
   toasts?: ToastItem[];
   onDismissToast?: (id: string) => void;
-  mainOverlay?: ReactNode;
-  dismissMainOverlay?: () => void;
   overlays?: ReactNode;
 };
 
@@ -52,14 +51,12 @@ function ShellColumnView({
   col,
   colW,
   isOverlay,
-  covered,
   header,
   onStartResize,
 }: {
   col: ShellColumn;
   colW?: number;
   isOverlay: boolean;
-  covered: boolean;
   header?: ReactNode;
   onStartResize: (col: ShellColumn, event: ReactPointerEvent<HTMLDivElement>) => void;
 }) {
@@ -82,11 +79,9 @@ function ShellColumnView({
       className={cls}
       data-folded={(col.open === false && !col.foldedWidth) || undefined}
       style={{ width }}
-      aria-hidden={covered || undefined}
-      inert={covered || undefined}
     >
       {header}
-      {col.body}
+      <PaneErrorBoundary>{col.body}</PaneErrorBoundary>
       {col.onResize && col.open !== false && (
         <div
           className="resizer"
@@ -109,8 +104,6 @@ export function AppShell({
   codeFontSize = 14,
   toasts = [],
   onDismissToast,
-  mainOverlay,
-  dismissMainOverlay,
   overlays,
 }: AppShellProps) {
   const [cols, setCols] = useState<HTMLDivElement | null>(null);
@@ -249,16 +242,13 @@ export function AppShell({
           ref={setCols}
           className="cols"
           data-workspace-main={workspaceMain || undefined}
+          data-page={(mainCol && isPageScreen(mainCol.id)) || undefined}
           data-header-tabs={headerTabs || undefined}
           style={{
             ["--section-inset" as string]: workspaceSidebar && !sideOpen ? `calc(var(--titlebar-collapsed-width) - ${foldedSideW}px)` : "0px",
             ["--workspace-titlebar-width" as string]: sideOpen
               ? sideWidth
               : "var(--titlebar-collapsed-width)",
-          }}
-          onClickCapture={(event) => {
-            if (mainOverlay && event.target instanceof Element && event.target.closest("[data-dismiss-main-overlay]"))
-              dismissMainOverlay?.();
           }}
         >
           <DockBeside value={Boolean(workspaceMain) && dockOpen && !dockOverlay}>
@@ -277,8 +267,7 @@ export function AppShell({
                 col={col}
                 colW={colW}
                 isOverlay={isOverlay}
-                covered={Boolean(mainOverlay) && col.kind === "main" && col.id !== "workspace-main"}
-                header={workspaceMain && !headerTabs && !mainOverlay && col.kind === "main" && (
+                header={workspaceMain && !headerTabs && col.kind === "main" && (
                   <header className="shell-header">
                     <WorkspaceHeader key={workspace?.id} workspace={workspace} />
                   </header>
@@ -288,11 +277,6 @@ export function AppShell({
             );
           })}
           </DockBeside>
-          {mainOverlay && (
-            <div className="shell-main-overlay" style={{ insetInlineStart: sideWidth }}>
-              {mainOverlay}
-            </div>
-          )}
         </div>
         {workspaceSidebar && (
           <StatusWorkspace value={workspace?.id ?? ""}>

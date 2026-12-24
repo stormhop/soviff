@@ -1,16 +1,22 @@
-import { Hourglass, Loader2 } from "lucide-react";
 import { msg } from "../../../shared/i18n/use-translate";
+import { Bone } from "../../../shared/ui/skeleton";
 
-export function NativeChatLoadingCue() {
+export function NativeChatLoadingCue({ label = msg("Loading chat") }: { label?: string }) {
   return (
     <div
       role="status"
-      aria-label={msg("Loading chat")}
+      aria-label={label}
       data-native-chat-loading-cue="true"
-      className="flex h-full min-h-0 w-full flex-1 items-center justify-center bg-chat-pane animate-in fade-in delay-250 [--tw-animation-fill-mode:backwards]"
+      className="flex h-full min-h-0 w-full flex-1 justify-center overflow-hidden bg-chat-pane px-6 pt-16 animate-in fade-in delay-250 [--tw-animation-fill-mode:backwards]"
     >
-      <Loader2 aria-hidden="true" className="size-5 animate-spin text-chat-foreground-faint motion-reduce:hidden" />
-      <Hourglass aria-hidden="true" className="size-5 text-chat-foreground-faint motion-safe:hidden" />
+      <div className="grid w-full max-w-3xl content-start gap-8" aria-hidden="true">
+        {[0, 1].map((turn) => (
+          <div key={turn} className="grid gap-8">
+            <Bone className="h-11 w-2/5 justify-self-end rounded-xl" />
+            <div className="grid gap-2.5"><Bone className="h-3 w-full" /><Bone className="h-3 w-11/12" /><Bone className="h-3 w-3/5" /></div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

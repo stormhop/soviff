@@ -1,0 +1,135 @@
+.session-history {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+.history-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: 6px 8px 4px;
+}
+.history-toolbar .history-scope {
+  min-width: 0;
+  color: var(--foreground);
+}
+.history-search {
+  flex: none;
+  padding: 0 8px 6px;
+}
+.history-search > div {
+  width: 100%;
+}
+.history-list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overflow-anchor: none;
+  overscroll-behavior-y: none;
+  padding: 0 6px 12px;
+}
+.history-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  height: 28px;
+  padding: 4px 6px 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+}
+.history-group:hover {
+  color: var(--foreground);
+}
+.history-group > svg {
+  width: 12px;
+  height: 12px;
+}
+.history-group > svg[data-open] {
+  transform: rotate(90deg);
+}
+.history-group small {
+  font-variant-numeric: tabular-nums;
+}
+.history-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  height: 45px;
+  padding: 0 6px 0 8px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.history-row:hover,
+.history-row:focus-within {
+  background: var(--workspace-hover);
+}
+.history-row[data-selected="true"] {
+  background: var(--workspace-active);
+}
+.history-name {
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  height: 100%;
+  min-width: 0;
+  text-align: left;
+}
+:is(.history-name b, .history-name small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-name b {
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+.history-name small {
+  line-height: 14px;
+}
+:is(.history-state, .history-row-actions) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  grid-area: 1 / 3;
+}
+.history-state {
+  gap: 6px;
+  color: var(--muted-foreground);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.history-cli {
+  padding: 1px 5px;
+  border-radius: var(--radius-row);
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font-family: var(--font-mono);
+}
+.history-row-actions {
+  gap: 1px;
+  opacity: 0;
+}
+.history-row:is(:hover, :focus-within, :has([aria-expanded="true"])) .history-row-actions {
+  opacity: 1;
+}
+.history-row:is(:hover, :focus-within, :has([aria-expanded="true"])) .history-state {
+  visibility: hidden;
+}
+.history-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 18px;
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}

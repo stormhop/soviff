@@ -29,7 +29,7 @@ A request appears right above the message field with the exact command or change
 
 ![Request to run npm install with Allow and Deny buttons](../../../../../assets/screenshots/chat-approval.png)
 
-**Allow** lets this one go ahead and **Deny** refuses it. Requests from other chats wait in the sidebar and in **Chats**, where you can answer without opening the chat.
+**Allow** lets this one go ahead and **Deny** refuses it. Requests from other chats wait in the sidebar and in **Activity**, where you can answer without opening the chat.
 
 ## Answer a question
 

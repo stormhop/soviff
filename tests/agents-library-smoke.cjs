@@ -87,10 +87,12 @@ async function smoke(engine) {
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.setDefaultTimeout(9000);
-    await page.goto(preview.url + "/#screen=agents&ws=" + ws.id);
-    const history = page.locator(".agents-page");
+    await page.goto(preview.url + "/#screen=workspaces&ws=" + ws.id);
+    await page.locator('[data-workspace-layout="' + ws.id + '"]').waitFor();
+    await page.keyboard.press("ControlOrMeta+Shift+h");
+    const history = page.locator(".session-history");
     const button = (name) => history.getByRole("button", { name, exact: true });
-    const list = history.locator(".agents-list");
+    const list = history.locator(".history-list");
     const checkScroll = async (target) => {
       await target.waitFor();
       assert.equal(
@@ -100,19 +102,10 @@ async function smoke(engine) {
     };
     const first = button("Session 0");
     await first.waitFor();
-    await history
-      .locator(".agents-sources")
-      .getByText(String(count), { exact: true })
-      .first()
-      .waitFor();
-    assert.ok((await list.locator(".agents-row").count()) < 35);
+    assert.ok((await list.locator(".history-row").count()) < 35);
     await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
     await button("Session 359").waitFor();
-    await button("Session 359").click();
-    const details = history.locator(".agents-preview");
-    await details.getByText("Result 359", { exact: true }).waitFor();
     await checkScroll(list);
-    await checkScroll(details.locator(".agents-preview-scroll"));
     const navigate = (name) =>
       page
         .getByRole("navigation", { name: "App navigation" })
@@ -120,19 +113,20 @@ async function smoke(engine) {
         .click();
     await navigate("Tasks");
     await history.waitFor({ state: "detached" });
-    await navigate("Agents");
-    await details.getByText("Result 359", { exact: true }).waitFor();
+    await navigate("Projects");
+    await button("Session 359").waitFor();
     await page.waitForFunction(() => {
-      const el = document.querySelector(".agents-list");
+      const el = document.querySelector(".history-list");
       return el && el.scrollTop > el.scrollHeight / 2;
     });
+    await button("Session scope").focus();
     await page.keyboard.press("Meta+f");
     const search = history.getByRole("searchbox");
     assert.ok(await search.evaluate((el) => el === document.activeElement));
     await search.fill("Answer 74");
     await button("Session 1").waitFor();
-    await details.getByText("Answer 75", { exact: true }).waitFor();
-    await details.getByRole("button", { name: "View Log" }).click();
+    await button("Session 0").waitFor({ state: "detached" });
+    await button("Session 1").click();
     const log = page.getByRole("log");
     await log.getByText("Answer 75", { exact: true }).waitFor();
     await checkScroll(log);
@@ -157,13 +151,11 @@ async function smoke(engine) {
     await page.keyboard.press("Escape");
     await button("Clear session search").click();
     await first.waitFor();
-    await button("Session 2").click();
-    await page.keyboard.press("ArrowDown");
-    await details.getByText("Result 3", { exact: true }).waitFor();
-    await page.setViewportSize({ width: 885, height: 660 });
-    await button("Back to sessions").click();
-    await button("Session 1").waitFor();
-    await page.setViewportSize({ width: 1360, height: 800 });
+    await search.focus();
+    for (const name of ["Session 1", "Session 0", "Session 2"]) {
+      await page.keyboard.press("ArrowDown");
+      await history.locator('.history-row[data-selected="true"]').getByText(name, { exact: true }).waitFor();
+    }
     const openTrash = async () => {
       await button("Actions for Session 1").click();
       await page
@@ -187,12 +179,11 @@ async function smoke(engine) {
       (await post("thread/get", { id: linked.thread.id })).thread.id,
       linked.thread.id,
     );
-    await button("Session 1").dblclick();
-    await page.waitForURL(/screen=workspaces/);
+    await button("Reopen tab: Session 1").click();
+    await page.locator('.workspace-tab[data-active="true"]').getByRole("tab", { name: "Session 1", exact: true }).waitFor();
     const restored = await post("thread/get", { id: linked.thread.id });
     assert.ok(!restored.thread.archived);
     assert.equal(restored.thread.workspaceId, ws.id);
-    await navigate("Agents");
     await button("Actions for Session 1").click();
     await page.getByRole("menuitem", { name: "Delete chat" }).click();
     await dialog.getByRole("button", { name: "Delete", exact: true }).click();
@@ -205,7 +196,7 @@ async function smoke(engine) {
     console.log(
       "PASS",
       engine.name(),
-      "virtualized list, scroll restoration, search, transcript paging, narrow layout, archive restoration, trash and chat deletion",
+      "virtualized list, scroll restoration, search, transcript paging, keyboard selection, archive restoration, trash and chat deletion",
     );
   } finally {
     await browser?.close();

@@ -19,10 +19,13 @@ import {
 } from "../entities/workspace/model/workspace-actions";
 import { useWorkspaceStore } from "../entities/ui-layout/model/ui-layout-store";
 import { RightSidebar } from "../widgets/right-sidebar/RightSidebar";
+import { useSidebarPanel } from "../entities/ui-layout/model/sidebar-panel";
 import { buildSidebarColumn } from "../widgets/sidebar/ui/Sidebar";
 import type { ShellColumn } from "../widgets/app-shell/ui/AppShell";
+import { NativeChatLoadingCue } from "../widgets/native-chat/transcript/NativeChatLoadingCue";
 import { NativeChatView } from "../widgets/native-chat/view/NativeChatView";
 import { useSettingsStore } from "../entities/settings/model/settings-store";
+import { useActiveSpace } from "../entities/space/model/spaces";
 import { canStartChat } from "../pages/welcome/ui/HomeControls";
 import { WelcomeHome } from "../pages/welcome/ui/WelcomeHome";
 
@@ -134,7 +137,7 @@ export function useWorkspaceColumns() {
   const onboarding = useSettingsStore(s => s.settings.onboarding);
   const projects = useProjectsStore(s => s.byId);
   const activeRepo = useWorkspaceStore((s) => s.activeRepo);
-  const sidebarOpen = useWorkspaceStore((s) => s.sidebarOpen);
+  const { open: sidebarOpen } = useSidebarPanel();
   const sidebarWidth = useWorkspaceStore((s) => s.sidebarWidth);
   const setSidebarWidth = useWorkspaceStore((s) => s.setSidebarWidth);
   const dockWidth = useWorkspaceStore((s) => s.dockWidth);
@@ -144,14 +147,18 @@ export function useWorkspaceColumns() {
   const { data: providers } = useProvidersQuery();
   const providersList = useMemo(() => providers || [], [providers]);
 
+  const space = useActiveSpace();
   const lastWorkspace = useRef<string | undefined>(undefined);
   const workspace = useWorkspacesStore(({ byId }) => {
     if (route.screen === "welcome") {
       if (initializing || (onboarding && !onboarding.done)) return undefined;
       const preferred = route.homeWorkspaceId || localStorage.getItem("soviff.focusedWorkspaceId");
       const saved = preferred && byId[preferred];
-      if (saved && canStartChat(saved, projects[saved.projectId])) return saved;
-      const available = Object.values(byId).filter(w => canStartChat(w, projects[w.projectId]));
+      const inSpace = (w: Workspace) => !space || projects[w.projectId]?.spaceId === space.id;
+      if (saved && canStartChat(saved, projects[saved.projectId]) && (route.homeWorkspaceId || inSpace(saved))) return saved;
+      const usable = Object.values(byId).filter(w => canStartChat(w, projects[w.projectId]));
+      const local = usable.filter(inSpace);
+      const available = local.length ? local : usable;
       return available.find(w => w.isMain && w.path === activeRepo) ?? available.find(w => w.isMain) ?? available[0];
     }
     if (route.screen === "workspaces") {
@@ -160,8 +167,6 @@ export function useWorkspaceColumns() {
     const id = lastWorkspace.current || localStorage.getItem("soviff.focusedWorkspaceId");
     const saved = id && byId[id];
     if (saved && !saved.isArchived) return saved;
-    const routed = "workspaceId" in route && route.workspaceId && byId[route.workspaceId];
-    if (routed && !routed.isArchived) return routed;
     return Object.values(byId).find(w => w.path === activeRepo && !w.isArchived);
   });
   useLayoutEffect(() => {
@@ -200,7 +205,7 @@ export function useWorkspaceColumns() {
     kind: "main",
     minWidth: 420,
     body: initializing ? (
-      <div className="workspace-fill workspace-opening" role="status" aria-label={msg("Opening workspace")} />
+      <div className="workspace-fill workspace-opening"><NativeChatLoadingCue label={msg("Opening workspace")} /></div>
     ) : home ? renderChat() : (
       workspace ? <WorkspaceViews workspace={workspace} providers={providersList} /> : route.screen === "workspaces" && route.workspaceId ? <WelcomeHome /> : renderChat()
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/jira"
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
@@ -60,9 +61,38 @@ func jiraClientsForSite(ctx context.Context, siteID string) ([]struct {
 	return out, nil
 }
 
+func (a *API) jiraChatTime(r Request) (any, error) {
+	var body struct{ From, To string }
+	if err := json.Unmarshal(r.Jira, &body); err != nil {
+		return nil, errors.New("Invalid Jira request payload")
+	}
+	from, err := time.ParseInLocation(time.DateOnly, body.From, time.Local)
+	if err != nil {
+		return nil, errors.New("Invalid date")
+	}
+	to, err := time.ParseInLocation(time.DateOnly, body.To, time.Local)
+	if err != nil || to.Before(from) || to.Sub(from) > 62*24*time.Hour {
+		return nil, errors.New("Invalid date")
+	}
+	db := a.Harness.DB()
+	if db == nil {
+		return nil, errors.New("Thread store is unavailable")
+	}
+	return db.IssueChatTime(from, to.AddDate(0, 0, 1))
+}
+
 func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, error) {
+	if route == "jira/chat-time" {
+		return a.jiraChatTime(r)
+	}
 	var body struct {
-		Cursors                 map[string]string `json:"cursors"`
+		Scope                   jira.BoardScope    `json:"scope"`
+		Worklog                 jira.WorklogChange `json:"worklog"`
+		Name                    string             `json:"name"`
+		Pick                    string             `json:"pick"`
+		From                    string             `json:"from"`
+		To                      string             `json:"to"`
+		Cursors                 map[string]string  `json:"cursors"`
 		Blocked                 bool
 		BoardID, SprintID, Rank int
 		Before, After           string
@@ -96,19 +126,40 @@ func (a *API) jiraRoute(ctx context.Context, route string, r Request) (any, erro
 	}
 
 	switch route {
-	case "jira/boards", "jira/sprints", "jira/rank", "jira/edit-fields":
+	case "jira/boards", "jira/sprints", "jira/rank", "jira/edit-fields", "jira/board/config", "jira/board/issues", "jira/board/totals", "jira/board/times", "jira/myself", "jira/pick", "jira/worklogs", "jira/issue-worklogs", "jira/worklog/save", "jira/worklog/delete":
 		entries, err := jiraClientsForSite(ctx, body.SiteID)
 		if err != nil {
 			return nil, err
 		}
 		client := entries[0].client
 		switch route {
+		case "jira/board/config":
+			return client.BoardConfig(ctx, body.BoardID)
+		case "jira/board/issues":
+			return client.BoardView(ctx, body.Scope, entries[0].account.ID, entries[0].account.DisplayName)
+		case "jira/board/totals":
+			return client.BoardTotals(ctx, body.Scope)
+		case "jira/board/times":
+			return client.BoardStatusTimes(ctx, body.BoardID), nil
+		case "jira/myself":
+			user, _, err := client.Myself(ctx)
+			return user, err
+		case "jira/pick":
+			return client.PickIssues(ctx, body.Query, body.Pick)
+		case "jira/worklogs":
+			return client.Worklogs(ctx, body.From, body.To)
+		case "jira/issue-worklogs":
+			return client.IssueWorklogs(ctx, body.Key)
+		case "jira/worklog/save":
+			return client.SaveWorklog(ctx, body.Worklog, time.Now()), nil
+		case "jira/worklog/delete":
+			return true, client.DeleteWorklog(ctx, body.Worklog.Key, body.Worklog.ID)
 		case "jira/rank":
 			return true, client.Rank(ctx, body.Key, body.Before, body.After, body.Rank)
 		case "jira/edit-fields":
 			return client.EditFields(ctx, body.Key)
 		}
-		return client.BoardOptions(ctx, body.ProjectKey, body.BoardID)
+		return client.BoardOptions(ctx, body.ProjectKey, body.Name, body.BoardID)
 	case "jira/projects":
 		entries, err := jiraClientsForSite(ctx, body.SiteID)
 		if err != nil {

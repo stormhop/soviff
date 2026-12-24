@@ -4,11 +4,13 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { FieldLabel } from "../../../shared/ui/field";
 import { Input, Textarea } from "../../../shared/ui/input";
 import { Button } from "../../../shared/ui/button";
+import { RefreshButton } from "../../../shared/ui/refresh-icon";
 import { SelectField } from "../../../shared/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "../../../shared/ui/dialog";
 import { jiraApi } from "./api";
+import { BusyIcon } from "./JiraLoading";
 import type { JiraCreateField, JiraIssue } from "./types";
-import type { JiraMutate } from "./JiraIssueWorkspaceChrome";
+import { errorText, type JiraMutate } from "./issue-data";
 
 type Value = {
   id?: string;
@@ -274,7 +276,10 @@ export function JiraFields({
         {q.isPending ? (
           <span className="loading-cue">{msg("Loading…")}</span>
         ) : q.error ? (
-          <p role="alert">{String(q.error)}</p>
+          <div role="alert" className="grid justify-items-start gap-2 text-ui text-destructive">
+            <p>{errorText(q.error)}</p>
+            <RefreshButton variant="outline" size="xs" onRefresh={() => q.refetch()}>{msg("Retry")}</RefreshButton>
+          </div>
         ) : !keys.length ? (
           msg("No editable fields")
         ) : !keys.some(matches) ? (
@@ -322,6 +327,7 @@ export function JiraFields({
               else fail(result.error ?? msg("Failed to update Jira issue."));
             }}
           >
+            {busy && <BusyIcon />}
             {msg("Save changes")} · {dirty.length}
           </Button>
         </DialogFooter>

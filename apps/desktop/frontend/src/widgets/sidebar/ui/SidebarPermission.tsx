@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useShallow } from "zustand/react/shallow";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import type { ThreadSnapshot } from "../../../entities/session/model/types";
-import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useLayout } from "../../../entities/workspace-layout/model/tabs-store";
 import { ApprovalButtons } from "./ApprovalButtons";
 import { useActivity, type Activity } from "../../../shared/api/activity";
@@ -26,11 +25,10 @@ export function collectVisibleTeamApprovalIds(
 export function useSidebarPermissions(workspaceId: string) {
   const { data } = useActivity();
   const visibleByCoordinator = useTeamApprovalVisibilityStore((state) => state.visibleByCoordinator);
-  const board = useWorkspaceStore((s) => s.workspaceBoardOpen);
   const requests = useMemo(() => data?.filter((item) =>
     (item.kind === "approval" || item.kind === "question") && !item.resolvedAt,
   ) ?? [], [data]);
-  const layout = useLayout(board || !requests.length ? "" : workspaceId);
+  const layout = useLayout(!requests.length ? "" : workspaceId);
   const visible = useMemo(() => {
     const ids = new Set(layout?.groups.map((group) => group.activeTabId));
     return layout?.tabs.filter((tab) => tab.contentType === "agent-session" && ids.has(tab.id)) ?? [];

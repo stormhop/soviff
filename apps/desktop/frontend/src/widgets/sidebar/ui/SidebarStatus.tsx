@@ -1,7 +1,7 @@
 import { agentState, anchorAgentSpinner } from "../../../shared/ui/agent-state-dot";
 import { msg } from "../../../shared/i18n/use-translate";
 
-const states = ["idle", "unread", "working", "failed", "blocked", "needs"];
+const states = ["idle", "unread", "failed", "working", "blocked", "needs"];
 
 export function statusPriority(state?: string) {
   return states.indexOf(state ?? "idle");

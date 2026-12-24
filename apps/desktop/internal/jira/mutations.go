@@ -42,6 +42,20 @@ func (c Client) mapIssue(raw map[string]any, siteID, siteName string) Issue {
 		}
 	}
 
+	var epic *ParentRef
+	if em := asMap(fields["epic"]); asStr(em["key"]) != "" {
+		title := asStr(em["name"])
+		if title == "" {
+			title = asStr(em["summary"])
+		}
+		epic = &ParentRef{Key: asStr(em["key"]), Title: title}
+	}
+	watchers := 0
+	if n := asIntPtr(asMap(fields["watches"])["watchCount"]); n != nil {
+		watchers = *n
+	}
+	flagged, _ := fields["flagged"].(bool)
+
 	tt := asMap(fields["timetracking"])
 	storyPoints := asFloatPtr(fields["customfield_10016"])
 	if storyPoints == nil {
@@ -54,7 +68,7 @@ func (c Client) mapIssue(raw map[string]any, siteID, siteName string) Issue {
 		SiteID:      siteID,
 		SiteName:    siteName,
 		Title:       asStr(fields["summary"]),
-		Description: parseDescription(fields["description"]),
+		Description: c.renderBody(fields["description"]),
 		URL:         c.browseBase() + "/browse/" + url.PathEscape(key),
 		Project: Project{
 			ID:       asStr(projMap["id"]),
@@ -78,11 +92,31 @@ func (c Client) mapIssue(raw map[string]any, siteID, siteName string) Issue {
 		Parent:                   parent,
 		Sprint:                   extractSprintName(fields["customfield_10020"]),
 		StoryPoints:              storyPoints,
+		Epic:                     epic,
+		Components:               namesOf(fields["components"]),
+		FixVersions:              namesOf(fields["fixVersions"]),
+		AffectsVersions:          namesOf(fields["versions"]),
+		Resolution:               asStr(asMap(fields["resolution"])["name"]),
+		Watchers:                 watchers,
+		Flagged:                  flagged,
+		StatusSince:              asStr(fields["statuscategorychangedate"]),
+		TimeSpentSeconds:         asIntPtr(tt["timeSpentSeconds"]),
 		OriginalEstimateSeconds:  asIntPtr(tt["originalEstimateSeconds"]),
 		RemainingEstimateSeconds: asIntPtr(tt["remainingEstimateSeconds"]),
 		UpdatedAt:                asStr(fields["updated"]),
 		CreatedAt:                asStr(fields["created"]),
 	}
+}
+
+func namesOf(raw any) []string {
+	items, _ := raw.([]any)
+	var names []string
+	for _, item := range items {
+		if name := asStr(asMap(item)["name"]); name != "" {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 func extractSprintName(raw any) string {
@@ -389,7 +423,7 @@ func (c Client) AddIssueComment(ctx context.Context, key, body string) (Comment,
 	}
 	return Comment{
 		ID:        asStr(raw["id"]),
-		Body:      parseDescription(raw["body"]),
+		Body:      c.renderBody(raw["body"]),
 		CreatedAt: asStr(raw["created"]),
 		UpdatedAt: asStr(raw["updated"]),
 		User:      mapUser(raw["author"]),

@@ -19,7 +19,7 @@ A folder without Git works too, but it has no worktrees, diffs or commits. Sovif
 
 ## 2. Create a workspace
 
-Press `⌘N`. A workspace here is a [Git worktree](https://git-scm.com/docs/git-worktree): a second folder of the same repository, on its own branch.
+Press `⇧⌘N`. A workspace here is a [Git worktree](https://git-scm.com/docs/git-worktree): a second folder of the same repository, on its own branch.
 
 ![New workspace dialog with a name, base branch, agent and setup commands](../../../../assets/screenshots/new-workspace.png)
 

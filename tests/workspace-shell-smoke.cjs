@@ -94,8 +94,8 @@ async function checkRail(nav) {
       dy: icon ? icon.y + icon.height / 2 - box.y - box.height / 2 : 0,
     };
   }));
-  assert.ok(buttons.length >= 7);
-  assert.deepEqual(buttons.map(button => button.name), ["Search", "Projects", "Chats", "Activity", "Tasks", "Agents", "Skills", "Workspace board", "Settings"]);
+  assert.ok(buttons.length >= 4);
+  assert.deepEqual(buttons.map(button => button.name), ["Projects", "Tasks", "Activity", "Settings"]);
   assert.equal(buttons.filter(button => button.name === "Tasks").length, 1);
   assert.equal(buttons.some(button => button.name === "New chat"), false);
   assert.ok(buttons.some(button => button.name === "Activity"));
@@ -196,7 +196,10 @@ async function smoke(engine) {
     const list = await nav.locator(".ws-catalog").boundingBox();
     assert.ok(rail.x + rail.width <= list.x);
     const dock = page.locator(".right-sidebar");
-    const split = btn(dock, "Files and Git");
+    const panels = await dock.getByRole("navigation", { name: "Workspace panels" }).locator("[data-panel]").evaluateAll(items =>
+      items.map(item => [item.getAttribute("aria-label"), item.textContent]));
+    assert.deepEqual(panels, [["Files", ""], ["Git", ""], ["History", ""]]);
+    await btn(dock, "Git").click();
     await dock.locator(".scm-scroll").waitFor();
     assert.ok(gitAttempts >= 2);
     await page.unroute("**/api/git/state");
@@ -256,10 +259,7 @@ async function smoke(engine) {
       buttons.every((button) => button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight),
     );
     assert.ok(fits, "Source control actions must fit inside their buttons");
-    assert.equal(await split.getAttribute("aria-pressed"), "true");
-    await split.click();
     assert.equal(await btn(dock, "Git").getAttribute("aria-pressed"), "true");
-    await split.click();
     assert.deepEqual(layouts, ["pagination"]);
     assert.equal(await side.locator("[data-sidebar-chat]").count(), 5);
     assert.equal(await chat("history").count(), 0);
@@ -385,7 +385,7 @@ async function smoke(engine) {
     }
     await page.mouse.move(900, 400);
     const tab = engine === webkit && process.platform === "darwin" ? "Alt+Tab" : "Tab";
-    await key(btn(side, "Create worktree in Beacon"), tab);
+    await key(btn(side, "New chat in Beacon"), tab);
     assert.ok(await side.locator('[data-row="agents:beacon-main"] .ws-branch-heading').evaluate(el => el === document.activeElement));
     await key(beaconToggle, "ArrowLeft");
     await chat("import").waitFor({ state: "detached" });
@@ -478,13 +478,13 @@ async function smoke(engine) {
     await page.waitForURL(active);
     await checkExpanded();
     assert.deepEqual(await page.locator('.workspace-tab-bar [role="tab"]').allTextContents(), beforeClose);
-    await btn(nav, "Agents").click();
-    await page.locator(".agents-page").waitFor();
+    await btn(nav, "Tasks").click();
+    await page.locator(".tasks-page").waitFor();
     await page.setViewportSize({ width: 1360, height: 610 });
     await waitFrame();
     await checkRail(nav);
     await page.setViewportSize({ width: 1360, height: 844 });
-    await btn(page, "Back to workspace").click();
+    await btn(nav, "Projects").click();
     await page.waitForURL(active);
     await checkExpanded();
     await patch.getByRole("button", { expanded: true }).click();
@@ -538,15 +538,16 @@ async function smoke(engine) {
     await project("atlas").hover();
     assert.deepEqual(await opacity(), ["1", "1"]);
     await btn(side, "Actions for Atlas").click();
-    await page.getByRole("menuitem", { name: "New chat or terminal" }).waitFor();
+    await page.getByRole("menuitem", { name: "Project settings" }).waitFor();
     await page.mouse.move(900, 400);
     await page.keyboard.press("Escape");
     await page.getByRole("menu").waitFor({ state: "hidden" });
     await waitFrame();
     assert.deepEqual(await opacity(), ["0", "0"]);
     await project("atlas").hover();
-    await btn(side, "Create worktree in Atlas").click();
-    const newWorkspace = page.getByRole("dialog", { name: "New workspace" });
+    await btn(side, "New chat in Atlas").click();
+    await page.getByRole("menuitem", { name: "New worktree…" }).click();
+    const newWorkspace = page.getByRole("dialog", { name: "New worktree" });
     await newWorkspace.waitFor();
     await page.mouse.move(900, 400);
     await page.keyboard.press("Escape");
@@ -584,30 +585,17 @@ async function smoke(engine) {
     await chat("import").click({ button: "middle" });
     await chat("import").waitFor({ state: "detached" });
     await page.waitForURL(/ws=beacon-main.*tab=chat(%3A|:)notes/);
-    await btn(nav, "Agents").click();
-    const library = page.locator(".agents-page");
-    await btn(library, "Import requests").dblclick();
+    await btn(dock, "History").click();
+    const library = page.locator(".session-history");
+    await btn(library, "Import requests").click();
     await chat("import").waitFor();
     await page.waitForURL(/ws=beacon-main.*tab=chat(%3A|:)import/);
     await page.getByText("Session closed", { exact: true }).waitFor({ state: "hidden", timeout: 1600 });
     await close("import");
     await chat("import").waitFor({ state: "detached" });
     await page.waitForURL(/ws=beacon-main.*tab=chat(%3A|:)notes/);
-    await btn(nav, "Agents").click();
-    await library.locator(".agents-sources").getByRole("button", { name: /^Closed / }).click();
-    const restoreChat = btn(library, "Reopen tab: Import requests");
-    await restoreChat.waitFor();
-    assert.equal(await library.locator("[data-history-group]").count(), 0);
-    assert.equal(await library.locator(".agents-preview").count(), 0);
-    assert.match(await btn(library, "Import requests").innerText(), /Beacon · main · /);
     await shot("closed-sessions");
     await btn(library, "Import requests").click();
-    await library.locator(".agents-preview").waitFor();
-    await btn(library, "Hide preview").click();
-    await btn(library, "Back to workspace").click();
-    await page.waitForURL(/ws=beacon-main/);
-    await btn(nav, "Agents").click();
-    await restoreChat.click();
     await chat("import").waitFor();
     await page.waitForURL(/ws=beacon-main.*tab=chat(%3A|:)import/);
     await page.getByText("Session closed", { exact: true }).waitFor({ state: "hidden", timeout: 1600 });
@@ -659,48 +647,32 @@ async function smoke(engine) {
     await page.locator('[data-workspace-layout="harbor-main"] .terminal-pane:visible').first().waitFor();
     await chat("search").click();
     await page.waitForURL(active);
-    await split.waitFor();
-    assert.equal(await split.getAttribute("aria-pressed"), "true");
-    const divider = dock.getByRole("separator", { name: "Resize Files and Git" });
-    await divider.waitFor();
-    const ratio = async () => Number(await divider.getAttribute("aria-valuenow"));
-    assert.equal(await ratio(), 56);
     const files = dock.locator(".rs-files");
     const git = dock.locator(".rs-git");
-    const fileHeight = (await files.boundingBox()).height;
-    await key(divider, "ArrowUp");
-    assert.equal(await ratio(), 51);
-    assert.ok((await files.boundingBox()).height < fileHeight);
-    const handle = await divider.boundingBox();
-    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 + 80, { steps: 10 });
-    assert.equal(await page.evaluate(() => localStorage.getItem("soviff.right.split")), "51");
-    await page.mouse.up();
-    const afterDrag = await ratio();
-    assert.ok(afterDrag > 58 && afterDrag < 64);
     const fileList = files.locator(".rs-scroll");
     const gitList = git.locator(".scm-scroll");
-    const checkPanels = async () => {
-      await page.waitForFunction(() =>
-        document.querySelector(".rs-files .rs-scroll")?.scrollTop === 1222 &&
-        document.querySelector(".rs-git .scm-scroll")?.scrollTop === 1948);
-      for (const list of [fileList, gitList]) {
-        const rendered = await list.locator("[data-index]").count();
-        assert.ok(rendered > 0 && rendered < 80, String(rendered));
-      }
+    const checkPanel = async (name, list, top) => {
+      await btn(dock, name).click();
+      await list.waitFor();
+      await page.waitForFunction(([selector, value]) => document.querySelector(selector)?.scrollTop === value,
+        [name === "Files" ? ".rs-files .rs-scroll" : ".rs-git .scm-scroll", top]);
+      const rendered = await list.locator("[data-index]").count();
+      assert.ok(rendered > 0 && rendered < 80, String(rendered));
     };
-    await page.waitForFunction(() =>
-      document.querySelector(".rs-files .rs-scroll")?.scrollHeight > 2800 &&
-      document.querySelector(".rs-git .scm-scroll")?.scrollHeight > 2800);
-    await fileList.evaluate((el) => { el.scrollTop = 1222; });
-    await gitList.evaluate((el) => { el.scrollTop = 1948; });
-    await waitFrame();
-    await btn(dock, "Files").click();
-    await git.waitFor({ state: "hidden" });
-    await btn(dock, "Git").click();
-    await files.waitFor({ state: "hidden" });
-    await split.click();
+    const checkPanels = async () => {
+      await checkPanel("Files", fileList, 1222);
+      await git.waitFor({ state: "hidden" });
+      await checkPanel("Git", gitList, 1948);
+      await files.waitFor({ state: "hidden" });
+    };
+    for (const [name, list, top] of [["Files", fileList, 1222], ["Git", gitList, 1948]]) {
+      await btn(dock, name).click();
+      await list.waitFor();
+      await page.waitForFunction((selector) => document.querySelector(selector)?.scrollHeight > 2800,
+        name === "Files" ? ".rs-files .rs-scroll" : ".rs-git .scm-scroll");
+      await list.evaluate((el, value) => { el.scrollTop = value; }, top);
+      await waitFrame();
+    }
     await checkPanels();
     await btn(page, "Toggle right sidebar").click();
     await dock.waitFor({ state: "hidden" });
@@ -713,15 +685,10 @@ async function smoke(engine) {
     await checkPanels();
     await page.evaluate(() => localStorage.removeItem("split-diff-open"));
     await page.reload();
-    await divider.waitFor();
-    await files.waitFor();
     await git.waitFor();
-    assert.equal(await ratio(), afterDrag);
-    await key(divider, "Enter");
-    assert.equal(await ratio(), 56);
+    assert.equal(await btn(dock, "Git").getAttribute("aria-pressed"), "true");
     await project("atlas").click();
-    await side.locator('[data-row="atlas"] .ws-project-more').click();
-    await page.getByRole("menuitem", { name: "New chat or terminal", exact: true }).hover();
+    await side.locator('[data-row="atlas"] .ws-project-new').click();
     await page.getByRole("menuitem", { name: "pagination", exact: true }).hover();
     await page.getByRole("menuitem", { name: "main", exact: true }).click();
     const [creation] = await Promise.all([

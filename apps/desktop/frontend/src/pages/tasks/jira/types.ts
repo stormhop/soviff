@@ -122,6 +122,15 @@ export type JiraIssue = {
   parent?: JiraParentRef;
   sprint?: string;
   storyPoints?: number;
+  epic?: JiraParentRef;
+  components?: string[];
+  fixVersions?: string[];
+  affectsVersions?: string[];
+  resolution?: string;
+  watchers?: number;
+  flagged?: boolean;
+  statusSince?: string;
+  timeSpentSeconds?: number;
   originalEstimateSeconds?: number;
   remainingEstimateSeconds?: number;
   updatedAt: string;
@@ -138,7 +147,67 @@ export type JiraComment = {
 
 export type JiraIssueFilter = "assigned" | "reported" | "all" | "done";
 
-export type JiraViewMode = "list" | "board";
+export type JiraViewMode = "list" | "board" | "time";
+
+export type JiraBoardFilter = { id: string; name: string; jql: string };
+
+export type JiraBoardConfig = {
+  id: number;
+  name: string;
+  type: string;
+  rank?: number;
+  columns: JiraBoardColumn[];
+  quickFilters: JiraBoardFilter[];
+  laneStrategy: string;
+  lanes: JiraBoardFilter[];
+  subQuery?: string;
+};
+
+export type JiraBoardScope = {
+  board: number;
+  sprint: number;
+  type: string;
+  subQuery?: string;
+  columns: JiraBoardColumn[];
+  filters: string[];
+  query: string;
+  lanes: JiraBoardFilter[];
+};
+
+export type JiraBoardIssues = {
+  issues: JiraIssue[];
+  total: number;
+  laneByKey?: Record<string, string>;
+};
+
+export type JiraIssueRef = { key: string; title: string; type?: string };
+
+export type JiraWorklog = {
+  id: string;
+  key: string;
+  title: string;
+  date: string;
+  started: string;
+  seconds: number;
+  comment?: string;
+};
+
+export type JiraWorklogPeriod = { worklogs: JiraWorklog[]; hoursPerDay: number };
+
+export type JiraWorklogChange = {
+  id?: string;
+  fromKey?: string;
+  key: string;
+  dates: string[];
+  started?: string;
+  seconds: number;
+  comment: string;
+  remaining?: number;
+};
+
+export type JiraWorklogResult = { ok: boolean; saved: string[]; error?: string };
+
+export type JiraChatTime = { siteId: string; key: string; title: string; date: string; seconds: number };
 
 export type JiraSortColumn =
   | "key"

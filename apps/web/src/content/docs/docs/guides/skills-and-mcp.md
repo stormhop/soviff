@@ -5,9 +5,9 @@ description: "Give agents reusable instructions and connect them to other tools.
 
 ## Skills
 
-A skill is a folder with a `SKILL.md` file that an agent loads when a task needs it. **Skills** in the icon strip lists the skills of Codex, Claude Code and Antigravity from your home folder, your projects and installed plugins.
+A skill is a folder with a `SKILL.md` file that an agent loads when a task needs it. **Settings → Agents → Skills** lists the skills of Codex, Claude Code and Antigravity from your home folder, your projects and installed plugins.
 
-![Skills page with three personal skills](../../../../assets/screenshots/skills.png)
+![Skills settings with three personal skills](../../../../assets/screenshots/skills.png)
 
 - **New skill** creates one for several agents at once. Describe when to use it in one clear sentence, because the agent reads that line to decide.
 - **Install from link** installs skills from a GitHub or GitLab repository. You pick which ones.
@@ -17,7 +17,7 @@ A skill is a folder with a `SKILL.md` file that an agent loads when a task needs
 Agents follow the instructions and scripts in a skill. Install skills only from authors you trust.
 :::
 
-To use a skill, describe a task it fits or pick it from the `/` menu in a chat.
+To use a skill, describe a task it fits or pick it from the `/` menu in a chat. **Manage skills** at the end of that menu opens the list.
 
 ## MCP servers
 

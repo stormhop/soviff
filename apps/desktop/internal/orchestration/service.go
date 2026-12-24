@@ -120,6 +120,7 @@ type Host struct {
 	Approve     func(string, string, string) error
 	Worktree    func(context.Context, string, string, Flags) (any, error)
 	Jira        func(context.Context, string, Flags) (any, error)
+	Hosted      func(ctx context.Context, caller, provider, command string, change bool, f Flags) (any, error)
 	Changed     func()
 }
 type Service struct {
@@ -272,6 +273,18 @@ func (s *Service) Run(ctx context.Context, caller, method string, f Flags) (any,
 			return nil, "", Fail("read_only", "Read-only research cannot change Jira issues")
 		}
 		r, e := s.host.Jira(ctx, command, f)
+		return r, "", e
+	}
+	if service, command, _ := strings.Cut(method, "."); service == "github" || service == "gitlab" {
+		provider := map[string]string{"github": "GitHub", "gitlab": "GitLab"}[service]
+		if caller == "" {
+			return nil, "", Fail("invalid_caller", "Run "+provider+" commands from a Soviff chat")
+		}
+		change := changesHosted(command)
+		if change && team != nil && (team.ReadOnly || teamRole == "research") {
+			return nil, "", Fail("read_only", "Read-only research cannot change anything on "+provider)
+		}
+		r, e := s.host.Hosted(ctx, caller, provider, command, change, f)
 		return r, "", e
 	}
 	if !strings.HasPrefix(method, "orchestration.") || caller == "" {

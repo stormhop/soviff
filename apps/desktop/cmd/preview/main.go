@@ -41,7 +41,7 @@ func main() {
 	metrics := flag.Bool("metrics", false, "Expose Go runtime metrics for performance tests")
 	flag.Parse()
 	if *fixture != "" {
-		if *fixture != "demo" && *fixture != "agent-cycle" {
+		if *fixture != "demo" && *fixture != "agent-cycle" && *fixture != "jira" {
 			log.Fatalf("Unknown fixture %q", *fixture)
 		}
 		state, err := prepareDemo(*dir)
@@ -52,6 +52,11 @@ func main() {
 			defer os.RemoveAll(state)
 		}
 		*dir = state
+	}
+	if *fixture == "jira" {
+		if err := startFakeJira(); err != nil {
+			log.Fatal(err)
+		}
 	}
 	var e error
 	store := &api.Store{Dir: *dir}

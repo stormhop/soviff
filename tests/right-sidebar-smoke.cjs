@@ -374,8 +374,8 @@ async function smoke() {
     await portGroup.getByText(w.displayName, { exact: true }).waitFor();
     await shot("ports");
     await page.keyboard.press("Escape");
-    await page.getByRole("navigation", { name: "App navigation" }).getByRole("button", { name: "Agents", exact: true }).click();
-    const history = page.locator(".agents-page");
+    await page.getByRole("navigation", { name: "Workspace panels" }).getByRole("button", { name: "History", exact: true }).click();
+    const history = page.locator(".session-history");
     await history.getByRole("button", { name: /^Review notebook/ }).waitFor();
     await page.getByRole("button", { name: "Session scope" }).click();
     await page.getByRole("menuitemradio", { name: "All projects" }).click();
@@ -392,7 +392,7 @@ async function smoke() {
     await page.getByRole("menuitem", { name: "Resume in Folder", exact: true }).click();
     await page.waitForURL(new RegExp("ws=" + otherWorkspace.id));
     await page.locator('.workspace-tab[data-kind="agent-session"][data-active="true"]').getByRole("tab", { name: "Other project chat" }).waitFor();
-    await page.locator('.workspace-tab[data-active="true"] .tab-close').click();
+    await page.locator('.workspace-tab[data-active="true"]:visible .tab-close').click();
     await page.waitForURL(/#\/welcome$/);
     assert.equal(await page.locator("[data-workspace-layout]").count(), 0);
     await page.keyboard.press("Meta+Shift+t");

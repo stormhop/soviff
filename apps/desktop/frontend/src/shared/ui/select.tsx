@@ -85,8 +85,9 @@ export function SelectField({
   disabled?: boolean;
 }) {
   const encode = (value: string | number) => required ? String(value) : "/" + value;
+  const blank = value === "" && !options.some((option) => option.value === "");
   return (
-    <Select value={encode(value)} required={required} disabled={disabled}
+    <Select value={blank ? "" : encode(value)} required={required} disabled={disabled}
       onValueChange={(next) => onValueChange(required ? next : next.slice(1))}>
       <SelectTrigger {...trigger}><SelectValue placeholder={placeholder} /></SelectTrigger>
       <SelectContent>

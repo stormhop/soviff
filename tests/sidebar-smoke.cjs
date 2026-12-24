@@ -302,7 +302,7 @@ async function smoke() {
     };
     await projectAction("Notebook");
     await option("Project Group").hover();
-    await option("New group from project…").click();
+    await option("New group…").click();
     const groupDialog = page.getByRole("dialog", { name: "New project group" });
     await groupDialog.getByLabel("Group name").fill("Product");
     const createGroup = page.waitForResponse(response => response.url().endsWith("/api/project/update"));
@@ -330,7 +330,8 @@ async function smoke() {
     await page.getByText("Project icon", { exact: true }).first().waitFor();
     await page.getByRole("button", { name: "Close settings" }).click();
     await projectRow.hover();
-    await projectRow.getByLabel("Create worktree in Notebook").click();
+    await projectRow.getByLabel("New chat in Notebook").click();
+    await option("New worktree…").click();
     const createDialog = page.getByRole("dialog");
     await createDialog.waitFor();
     assert.match(await createDialog.getByRole("button", { name: "Project", exact: true }).innerText(), /Notebook/);

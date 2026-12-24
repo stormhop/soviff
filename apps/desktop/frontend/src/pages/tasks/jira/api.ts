@@ -1,5 +1,14 @@
 import { api } from "../../../shared/api/client";
 import type {
+  JiraBoardConfig,
+  JiraBoardIssues,
+  JiraBoardScope,
+  JiraChatTime,
+  JiraIssueRef,
+  JiraWorklog,
+  JiraWorklogChange,
+  JiraWorklogPeriod,
+  JiraWorklogResult,
   JiraComment,
   JiraCommentResult,
   JiraConnectionStatus,
@@ -31,8 +40,30 @@ export const jiraApi = {
       { key: issue.key, siteId: issue.siteId },
       signal,
     ),
-  boards: (siteId: string, projectKey: string, signal: AbortSignal) =>
-    jiraCall<Option[]>("jira/boards", { siteId, projectKey }, signal),
+  boards: (siteId: string, name: string, signal?: AbortSignal) =>
+    jiraCall<Option[]>("jira/boards", { siteId, name }, signal),
+  boardConfig: (siteId: string, boardId: number, signal?: AbortSignal) =>
+    jiraCall<JiraBoardConfig>("jira/board/config", { siteId, boardId }, signal),
+  boardIssues: (siteId: string, scope: JiraBoardScope, signal?: AbortSignal) =>
+    jiraCall<JiraBoardIssues>("jira/board/issues", { siteId, scope }, signal),
+  boardTotals: (siteId: string, scope: JiraBoardScope, signal?: AbortSignal) =>
+    jiraCall<number[]>("jira/board/totals", { siteId, scope }, signal),
+  boardTimes: (siteId: string, boardId: number, signal?: AbortSignal) =>
+    jiraCall<Record<string, string>>("jira/board/times", { siteId, boardId }, signal),
+  myself: (siteId?: string, signal?: AbortSignal) =>
+    jiraCall<JiraUser>("jira/myself", { siteId: siteId ?? "" }, signal),
+  pick: (siteId: string, query: string, pick: string, signal?: AbortSignal) =>
+    jiraCall<JiraIssueRef[]>("jira/pick", { siteId, query, pick }, signal),
+  worklogs: (siteId: string, from: string, to: string, signal?: AbortSignal) =>
+    jiraCall<JiraWorklogPeriod>("jira/worklogs", { siteId, from, to }, signal),
+  issueWorklogs: (siteId: string, key: string, signal?: AbortSignal) =>
+    jiraCall<JiraWorklog[]>("jira/issue-worklogs", { siteId, key }, signal),
+  saveWorklog: (siteId: string, worklog: JiraWorklogChange) =>
+    jiraCall<JiraWorklogResult>("jira/worklog/save", { siteId, worklog }),
+  deleteWorklog: (siteId: string, key: string, id: string) =>
+    jiraCall<boolean>("jira/worklog/delete", { siteId, worklog: { key, id } }),
+  chatTime: (from: string, to: string, signal?: AbortSignal) =>
+    jiraCall<JiraChatTime[]>("jira/chat-time", { from, to }, signal),
   sprints: (siteId: string, boardId: number, signal: AbortSignal) =>
     jiraCall<Option[]>("jira/sprints", { siteId, boardId }, signal),
   rank: (issue: JiraIssue, rank: number, before?: string, after?: string) =>

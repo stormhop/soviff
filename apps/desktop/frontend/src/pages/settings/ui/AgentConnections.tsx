@@ -1,3 +1,4 @@
+import { SkeletonRows } from "../../../shared/ui/skeleton";
 import { AgentRules } from "./AgentRules";
 import { ProviderSummary } from "./ProviderSummary";
 import { msg } from "../../../shared/i18n/use-translate";
@@ -852,12 +853,7 @@ export function AgentConnections(props: AgentProps) {
       <AgentRules />
       {props.providerError && <p role="alert">{props.providerError}</p>}
       {props.providersLoading && (
-        <p
-          role="status"
-          className="loading-cue py-3 text-xs text-muted-foreground"
-        >
-          {msg("Detecting installed agents…")}
-        </p>
+        <SkeletonRows label={msg("Detecting installed agents…")} rows={3} icon detail trailing />
       )}
       {!props.providersLoading &&
         !props.providerError &&

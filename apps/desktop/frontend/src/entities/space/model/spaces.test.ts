@@ -4,7 +4,6 @@ import { DEFAULT_APP_SETTINGS, useSettingsStore } from "../../settings/model/set
 import { useProjectsStore } from "../../project/model/projects-store";
 import { useWorkspacesStore } from "../../workspace/model/workspaces-store";
 import type { Project, Workspace } from "../../workspace/model/generated-workspace";
-import { useWorkspaceStore } from "../../ui-layout/model/ui-layout-store";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { activeSpaceId, nextSpace, projectSettings, selectSpace, spaceAccount, useSpaceState, visitWorkspace } from "./spaces";
 
@@ -26,7 +25,6 @@ describe("spaces", () => {
     useWorkspacesStore.setState({
       byId: { "api-main": workspace("api-main", "api"), "thesis-main": workspace("thesis-main", "thesis"), "loose-main": workspace("loose-main", "loose") },
     });
-    useWorkspaceStore.setState({ workspaceBoardOpen: false });
     useSpaceState.setState({ selected: "", lastWorkspace: {} });
   });
 
@@ -39,10 +37,17 @@ describe("spaces", () => {
     expect(opened()).toBe("api-main");
   });
 
-  it("keeps the open workspace when the space has no history", () => {
+  it("opens the home screen of a space that was not visited yet", () => {
     open("api-main");
     selectSpace("study");
     expect(activeSpaceId()).toBe("study");
+    expect(useRouterStore.getState().route).toEqual({ screen: "welcome", homeWorkspaceId: "thesis-main" });
+  });
+
+  it("keeps the open workspace when the space is empty", () => {
+    useProjectsStore.setState({ byId: { api: project("api", "work") } });
+    open("api-main");
+    selectSpace("study");
     expect(opened()).toBe("api-main");
   });
 

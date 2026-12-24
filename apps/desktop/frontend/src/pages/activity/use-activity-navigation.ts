@@ -1,7 +1,7 @@
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { useEffect } from "react";
-import { openSidebarPanel } from "../../entities/ui-layout/model/sidebar-panel";
+import { openActivity } from "../../entities/ui-layout/model/sidebar-panel";
 import { tasksWindow, useRouterStore } from "../../shared/router/hash-router";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { api } from "../../shared/api/client";
@@ -23,20 +23,9 @@ export function playNotificationSound() {
 export function useActivityNavigation() {
   useEffect(() => {
     const stops = [
-      registerWorkspaceAction("show-chats", {
+      registerWorkspaceAction("show-activity", {
         enabled: () => !tasksWindow,
-        run: () => openSidebarPanel("chats"),
-      }),
-      registerWorkspaceAction("toggle-workspace-board", {
-        enabled: () => !tasksWindow,
-        run: () => {
-          const router = useRouterStore.getState();
-          const workspace = useWorkspaceStore.getState();
-          if (router.route.screen === "workspace-board") router.goBack();
-          else if (router.route.screen === "settings" || !workspace.sidebarOpen)
-            router.navigate({ screen: "workspace-board" });
-          else workspace.setWorkspaceBoardOpen(!workspace.workspaceBoardOpen);
-        },
+        run: openActivity,
       }),
     ];
     if (tasksWindow) return () => stops.forEach((stop) => stop());
@@ -80,10 +69,7 @@ export function useActivityNavigation() {
         });
     }
     presence();
-    const unsub = useRouterStore.subscribe((state, prior) => {
-      if (state.route !== prior.route) useWorkspaceStore.getState().setWorkspaceBoardOpen(false);
-      presence();
-    });
+    const unsub = useRouterStore.subscribe(presence);
     const stopRepo = useWorkspaceStore.subscribe((s, prior) => {
       if (s.activeRepo !== prior.activeRepo) presence();
     });

@@ -754,7 +754,6 @@ function CommandSync() {
   const themeMode = useSettingsStore((s) => s.settings.themeMode);
   const systemLight = useSettingsStore((s) => s.systemLight);
   const revisionsOpen = useWorkspaceStore((s) => s.revisionsOpen);
-  const workspaceBoardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -796,7 +795,7 @@ function CommandSync() {
     void api("menu/sync", { menu, language }).catch(() => {
       if (lastMenu.current === signature) lastMenu.current = "";
     });
-  }, [screen, activeRepo, themeMode, systemLight, revisionsOpen, workspaceBoardOpen, shortcuts, language]);
+  }, [screen, activeRepo, themeMode, systemLight, revisionsOpen, shortcuts, language]);
 
   return null;
 }

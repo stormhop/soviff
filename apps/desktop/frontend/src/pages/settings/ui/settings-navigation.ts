@@ -44,6 +44,7 @@ const allSections = [
     "Orchestration",
     "Teams|Agent orchestration|Maximum parallel workers|Maximum nested worker depth|Auto-close finished workers|Workers inherit permissions|Let coordinators approve worker permission prompts|Orchestration skill|Agent coverage|How to use it",
   ],
+  ["Agents", "skills", "Skills", "New skill|Install from link"],
   [
     "Agents",
     "mcp-servers",
@@ -115,6 +116,7 @@ export const sections = allSections.filter(([, id]) =>
 export const sectionDescriptions: Record<string, string> = {
   agents: osPlatform === "win" ? "Accounts, usage limits, and launch options on this PC." : "Accounts, usage limits, and launch options on this Mac.",
   maintenance: "Search index, diagnostics, and onboarding.",
+  skills: "Instructions your agents load when a task needs them.",
   "mcp-servers": "Servers your agents can use. Changes apply to new sessions.",
   accounts:
     "Use system logins or add separate profiles for Codex, Claude and Antigravity.",
@@ -163,6 +165,7 @@ const sectionKeywords: Record<string, string> = {
   general: "path command line shell language",
   maintenance: "diagnostics support export session search index onboarding",
   git: "git push commit branch",
+  skills: "skill SKILL.md plugin slash command навык навыки плагин",
   "mcp-servers": "model context protocol command arguments environment stdio",
   integrations: "gh glab authentication status github gitlab jira tasks",
   "developer-permissions":

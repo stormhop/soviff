@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/tracker"
 )
@@ -28,6 +29,14 @@ var jiraSearchFields = []string{
 	"customfield_10016",
 	"customfield_10020",
 	"customfield_10026",
+	"components",
+	"fixVersions",
+	"versions",
+	"resolution",
+	"watches",
+	"epic",
+	"flagged",
+	"statuscategorychangedate",
 }
 
 func (c Client) ListProjects(ctx context.Context, siteID, siteName string) ([]Project, error) {
@@ -155,11 +164,19 @@ func buildIssuesJQL(projectKey, filter, query string, statuses []string, current
 }
 
 func (c Client) ListIssuePage(ctx context.Context, projectKey, filter, query string, statuses []string, currentSprint bool, filterID, siteID, siteName, cursor string) ([]Issue, string, error) {
-	body := map[string]any{
-		"jql":        buildIssuesJQL(projectKey, filter, query, statuses, currentSprint, filterID),
-		"maxResults": 100,
-		"fields":     jiraSearchFields,
+	rows, next, err := c.search(ctx, buildIssuesJQL(projectKey, filter, query, statuses, currentSprint, filterID), jiraSearchFields, 100, cursor)
+	if err != nil {
+		return nil, "", err
 	}
+	out := make([]Issue, 0, len(rows))
+	for _, raw := range rows {
+		out = append(out, c.mapIssue(raw, siteID, siteName))
+	}
+	return out, next, nil
+}
+
+func (c Client) search(ctx context.Context, jql string, fields []string, limit int, cursor string) ([]map[string]any, string, error) {
+	body := map[string]any{"jql": jql, "maxResults": limit, "fields": fields}
 	path := "/rest/api/3/search/jql"
 	start := 0
 	if c.AuthType == "server" {
@@ -184,28 +201,39 @@ func (c Client) ListIssuePage(ctx context.Context, projectKey, filter, query str
 	if err := c.Request(ctx, "POST", path, body, &res); err != nil {
 		return nil, "", err
 	}
-	out := make([]Issue, 0, len(res.Issues))
-	for _, raw := range res.Issues {
-		out = append(out, c.mapIssue(raw, siteID, siteName))
-	}
 	next := res.NextPageToken
-	if c.AuthType == "server" && len(out) > 0 && start+len(out) < res.Total {
-		next = strconv.Itoa(start + len(out))
+	if c.AuthType == "server" && len(res.Issues) > 0 && start+len(res.Issues) < res.Total {
+		next = strconv.Itoa(start + len(res.Issues))
 	}
 	if res.IsLast || next == cursor {
 		next = ""
 	}
-	return out, next, nil
+	return res.Issues, next, nil
 }
 
 func (c Client) GetIssue(ctx context.Context, key, siteID, siteName string) (Issue, error) {
 	if strings.TrimSpace(key) == "" {
 		return Issue{}, errors.New("Issue key is required")
 	}
+	epic := make(chan map[string]any, 1)
+	go func() {
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		var res struct{ Fields map[string]any }
+		if c.Request(ctx, "GET", "/rest/agile/1.0/issue/"+url.PathEscape(key)+"?fields=epic", nil, &res) != nil {
+			res.Fields = nil
+		}
+		epic <- res.Fields
+	}()
 	var raw map[string]any
 	path := c.apiPrefix() + "/issue/" + url.PathEscape(key) + "?fields=" + url.QueryEscape(strings.Join(jiraSearchFields, ","))
 	if err := c.Request(ctx, "GET", path, nil, &raw); err != nil {
 		return Issue{}, err
+	}
+	if extra := <-epic; extra["epic"] != nil {
+		if fields, ok := raw["fields"].(map[string]any); ok && fields["epic"] == nil {
+			fields["epic"] = extra["epic"]
+		}
 	}
 	return c.mapIssue(raw, siteID, siteName), nil
 }
@@ -256,7 +284,7 @@ func (c Client) ListIssueComments(ctx context.Context, key string) ([]Comment, e
 	for _, item := range res.Comments {
 		out = append(out, Comment{
 			ID:        asStr(item["id"]),
-			Body:      parseDescription(item["body"]),
+			Body:      c.renderBody(item["body"]),
 			CreatedAt: asStr(item["created"]),
 			UpdatedAt: asStr(item["updated"]),
 			User:      mapUser(item["author"]),
@@ -397,6 +425,10 @@ func (c Client) BoardOrder(ctx context.Context, boardID string) ProjectStatusOrd
 	if err := c.Request(ctx, "GET", "/rest/agile/1.0/board/"+url.PathEscape(boardID)+"/configuration", nil, &cfg); err != nil {
 		return ProjectStatusOrder{StatusIDsByColumn: [][]string{}}
 	}
+	return parseBoardOrder(cfg)
+}
+
+func parseBoardOrder(cfg map[string]any) ProjectStatusOrder {
 	rawCols, _ := asMap(cfg["columnConfig"])["columns"].([]any)
 	seen := map[string]bool{}
 	statusIDsByCol := [][]string{}

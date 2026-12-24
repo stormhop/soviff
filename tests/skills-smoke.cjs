@@ -51,13 +51,19 @@ async function smoke(engine) {
       await page.waitForTimeout(350);
       await page.screenshot({ path: path.join(screenshots, engine.name() + "-" + name + ".png") });
     };
-    await page.goto(preview.url + "/#screen=skills");
-    const main = page.locator(".rail-page");
+    await page.goto(preview.url + "/#screen=settings&sec=skills");
+    const main = page.locator("[data-skills-settings]");
     const row = (name) => main.getByRole("button", { name, exact: true });
-    const dialog = page.getByRole("dialog");
+    const dialog = page.getByRole("dialog").filter({ hasNot: page.locator(".settings-layout") });
     await row("review-go").waitFor();
     await shot("list");
-    assert.ok((await main.getByRole("button", { name: /^template-/ }).count()) < 60);
+    assert.equal(await main.getByRole("button", { name: /^template-/ }).count(), 0);
+    const plugins = main.getByRole("button", { name: /^Built in and from plugins/ });
+    await plugins.click();
+    assert.ok((await main.getByRole("button", { name: /^template-/ }).count()) >= 70);
+    await plugins.click();
+    await main.getByRole("heading", { name: "Projects" }).waitFor();
+    await row("release").waitFor();
 
     await main.getByRole("button", { name: /^Sources/ }).click();
     await page.getByRole("list", { name: "Skill folders" }).getByText("Folder not found").first().waitFor();
@@ -113,13 +119,9 @@ async function smoke(engine) {
     await row("linked").waitFor({ state: "detached" });
     await fs.access(path.join(outside, "linked", "SKILL.md"));
 
-    await main.getByRole("radio", { name: /^Projects/ }).or(main.getByRole("button", { name: /^Projects/ })).click();
-    await row("release").waitFor();
-    assert.equal(await row("review-go").count(), 0);
-
     await post("settings/set", { patch: { uiLanguage: "ru", themeMode: "light" } });
     await page.reload();
-    await main.getByRole("heading", { name: "Навыки" }).waitFor();
+    await page.getByRole("heading", { name: "Навыки", exact: true }).waitFor();
     await row("review-go").waitFor();
     await shot("ru-list");
     await main.getByRole("button", { name: "Новый навык" }).click();

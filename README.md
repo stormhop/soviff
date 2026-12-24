@@ -24,7 +24,7 @@ There is no Soviff account or cloud. Agents use your own CLI sign-ins.
 ## What you can do
 
 - **Run agents in parallel.** Each workspace is a checkout or a Git worktree with its own chats, terminals and tabs.
-- **Answer the agent that needs you.** The Chats panel lists open questions, approvals, running work and failures.
+- **Answer the agent that needs you.** The Activity inbox lists open questions, approvals, failures and finished turns.
 - **Review before you commit.** Edit the diff directly, leave line notes for the agent, then stage, commit and push.
 - **Undo a turn.** Restore the files an agent changed and get your message back to edit and resend.
 - **Work as a team.** A coordinator splits a task between agents and collects their reports and reviews.
@@ -32,9 +32,9 @@ There is no Soviff account or cloud. Agents use your own CLI sign-ins.
 - **Keep your data local.** Chats and settings live in SQLite. Integration tokens live in the macOS
   Keychain or are encrypted for your Windows account.
 
-| Review and edit | Chats |
+| Review and edit | Activity |
 |---|---|
-| <img src=".github/assets/review.png" alt="An editable diff with a changed line"> | <img src=".github/assets/agents.png" alt="The Chats panel with chats that need you, are in progress or finished recently"> |
+| <img src=".github/assets/review.png" alt="An editable diff with a changed line"> | <img src=".github/assets/agents.png" alt="The Activity inbox with questions, approvals and finished turns"> |
 
 ## Requirements
 
@@ -92,7 +92,7 @@ Shortcuts are shown for macOS. On Windows, use Ctrl instead of ⌘.
   agent questions appear above the composer, and requests from background chats wait in the sidebar.
 - A message queue you can edit and reorder, history search, rewind, fork into a split pane and hand off to another agent.
 - Undo turn for Codex and Claude Code. Agent rules block chosen commands and file changes in every permission mode.
-- A Skills page to find, edit, create and install skills for all three agents.
+- A Skills section in Settings to find, edit, create and install skills for all three agents.
 - Notes on images and videos: pin a spot or box an area and send it to the agent.
 - Subagents and background commands of Claude and Codex open from the timeline with live output and can be stopped.
 - `@` files, skills, attachments up to 50 MB, dictation and a context ring with the share of the window in use.
@@ -102,13 +102,12 @@ Shortcuts are shown for macOS. On Windows, use Ctrl instead of ⌘.
 <details>
 <summary><b>Workspaces</b></summary>
 
-- New workspace (⌘N) in Auto, Branch or Name mode, with a base branch, parent, agent and first message.
+- New worktree (⇧⌘N) in Auto, Branch or Name mode, with a base branch, parent, agent and first message.
 - Setup and archive scripts from `soviff.yaml`, `.worktreeinclude` and shared directories.
 - Spaces that split projects into areas such as work and study, each with its own agent, permissions and accounts.
 - Worktrees created outside Soviff can be shown and opened. Any worktree can be hidden without deleting its folder.
 - Merge and finish: merge a worktree branch, then archive or delete the workspace.
 - Sleep, archive, restore and delete with a check for local changes, plus daily automatic cleanup.
-- A workspace board with status columns, pins and drag and drop.
 
 </details>
 
@@ -120,7 +119,8 @@ Shortcuts are shown for macOS. On Windows, use Ctrl instead of ⌘.
 - Diffs in Monaco with in-place editing and line notes, a list or tree of changes and a "View all" diff of a group.
 - Git Graph with filters, hash search and commit actions: diff, branch, checkout, cherry-pick and revert.
 - Pull requests and merge requests from GitHub and GitLab with discussions, checks and per-file diffs, and Jira boards
-  linked to workspaces. Agents can read Jira issues with `soviff jira`.
+  linked to workspaces. Agents can read them with
+  `soviff github`, `soviff gitlab` and `soviff jira` without seeing your tokens.
 
 </details>
 

@@ -1,3 +1,4 @@
+import { SkeletonCode } from "../../shared/ui/skeleton";
 import { useLayoutEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, MessagesSquare, WrapText } from "lucide-react";
@@ -84,7 +85,7 @@ export function ReviewDiff({
       viewport.scrollTop += top - (viewport.clientHeight - target.offsetHeight) / 2;
     }
   }, [viewport, target, location, highlightIndex]);
-  if (query.isPending) return <p className="loading-cue p-4 text-muted-foreground">{msg("Loading…")}</p>;
+  if (query.isPending) return <SkeletonCode />;
   if (query.error)
     return (
       <p className="p-4 text-destructive" role="alert">

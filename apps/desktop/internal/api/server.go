@@ -102,6 +102,7 @@ type Request struct {
 	Draft             bool                 `json:"draft"`
 	Account           tracker.Account      `json:"account"`
 	Jira              json.RawMessage      `json:"jira"`
+	Issue             *model.LinkedIssue   `json:"issue"`
 	TrackerFields     map[string]any       `json:"trackerFields"`
 	Comment           store.DiffComment    `json:"comment"`
 	QuickCommand      store.QuickCommand   `json:"quickCommand"`
@@ -118,17 +119,16 @@ type Request struct {
 		Kind  string `json:"kind"`
 		Value string `json:"value"`
 	} `json:"source"`
-	BaseRef         string             `json:"baseRef"`
-	BranchName      string             `json:"branchName"`
-	SparsePresetID  string             `json:"sparsePresetId"`
-	ParentID        string             `json:"parentId"`
-	Note            string             `json:"note"`
-	RunSetup        string             `json:"runSetup"`
-	WorkspaceStatus string             `json:"workspaceStatus"`
-	Always          bool               `json:"always"`
-	Search          string             `json:"query"`
-	IncludeCounts   bool               `json:"includeCounts"`
-	IssueFilter     github.IssueFilter `json:"issueFilter"`
+	BaseRef        string             `json:"baseRef"`
+	BranchName     string             `json:"branchName"`
+	SparsePresetID string             `json:"sparsePresetId"`
+	ParentID       string             `json:"parentId"`
+	Note           string             `json:"note"`
+	RunSetup       string             `json:"runSetup"`
+	Always         bool               `json:"always"`
+	Search         string             `json:"query"`
+	IncludeCounts  bool               `json:"includeCounts"`
+	IssueFilter    github.IssueFilter `json:"issueFilter"`
 
 	WorkspaceID string                     `json:"workspaceId"`
 	ProjectID   string                     `json:"projectId"`
@@ -200,6 +200,7 @@ func (a *API) Close() {
 }
 
 func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	defer recoverRequest(w, r)
 	route := strings.TrimPrefix(r.URL.Path, "/api/")
 	if r.Method == "GET" && route == "events" {
 		a.handleEventsSSE(w, r)
@@ -217,6 +218,11 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if route == "fs/sound" {
 		w.Header().Del("Content-Type")
 		a.notificationSound(w, r)
+		return
+	}
+	if route == "jira/avatar" && r.Method == "GET" {
+		w.Header().Del("Content-Type")
+		serveJiraAvatar(w, r)
 		return
 	}
 	if route == "fs/raw" && (r.Method == "GET" || r.Method == "HEAD") {
@@ -340,13 +346,13 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				err = errors.New("macOS Dictation is unavailable or the focused field cannot receive dictation")
 			}
 		}
-	case "orchestration/team-clarify", "orchestration/team-replace", "orchestration/team-stats", "orchestration/team-action", "orchestration/team-stop", "orchestration/workers", "orchestration/queue", "orchestration/worker-index", "jira-skill/coverage", "jira-skill/install", "orchestration/coverage", "orchestration/install", "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open", "orchestration/worker-clear-failed", "orchestration/worker-approve":
+	case "orchestration/team-clarify", "orchestration/team-replace", "orchestration/team-stats", "orchestration/team-action", "orchestration/team-stop", "orchestration/workers", "orchestration/queue", "orchestration/worker-index", "jira-skill/coverage", "jira-skill/install", "github-skill/coverage", "github-skill/install", "gitlab-skill/coverage", "gitlab-skill/install", "orchestration/coverage", "orchestration/install", "orchestration/worker-stop", "orchestration/worker-release", "orchestration/worker-keep-open", "orchestration/worker-clear-failed", "orchestration/worker-approve":
 		result, err = a.Harness.orchestrationUI(route, req)
 	case "integrations/accounts":
 		result, err = a.hostedAccountsRoute(r.Context(), req)
 	case "integrations/jira/select", "integrations/status", "integrations/cli-status", "integrations/cli-login", "integrations/jira/status", "integrations/jira/connect", "integrations/jira/test", "integrations/jira/disconnect":
 		result, err = a.integrationsRoute(r.Context(), route, req)
-	case "jira/boards", "jira/sprints", "jira/rank", "jira/edit-fields", "jira/projects", "jira/filters", "jira/issues", "jira/issue", "jira/create", "jira/update", "jira/transitions", "jira/comments", "jira/comment/add", "jira/priorities", "jira/users", "jira/issue-types", "jira/create-fields", "jira/status-order":
+	case "jira/board/config", "jira/board/issues", "jira/board/totals", "jira/board/times", "jira/myself", "jira/pick", "jira/worklogs", "jira/issue-worklogs", "jira/worklog/save", "jira/worklog/delete", "jira/chat-time", "jira/boards", "jira/sprints", "jira/rank", "jira/edit-fields", "jira/projects", "jira/filters", "jira/issues", "jira/issue", "jira/create", "jira/update", "jira/transitions", "jira/comments", "jira/comment/add", "jira/priorities", "jira/users", "jira/issue-types", "jira/create-fields", "jira/status-order":
 		result, err = a.jiraRoute(r.Context(), route, req)
 	case "hosted/inbox/issues", "hosted/inbox/comments", "hosted/inbox", "hosted/inbox/detail", "hosted/inbox/diff", "hosted/inbox/thread", "hosted/base", "hosted/link", "hosted/source", "hosted/tasks", "hosted/comments", "hosted/reviews", "hosted/create-issue", "hosted/create-pr", "hosted/budget", "hosted/thread", "hosted/log", "hosted/options", "hosted/generate":
 		if req.ProjectID == "Jira" {
@@ -677,6 +683,7 @@ func (a *API) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 			result, err = a.Harness.CreateThread(ThreadCreateRequest{
 				WorkspaceID: req.WorkspaceID,
+				Issue:       req.Issue,
 				Title:       req.Title,
 				Provider:    req.Provider,
 				Model:       modelName,

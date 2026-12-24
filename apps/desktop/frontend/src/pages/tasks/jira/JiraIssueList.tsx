@@ -2,7 +2,6 @@ import { VirtualizedList } from "../../../shared/ui/virtualized-list";
 import { useMemo, useState } from "react";
 import {
   ArrowDown,
-  ArrowRight,
   ArrowUp,
   ChevronDown,
   ChevronRight,
@@ -10,8 +9,8 @@ import {
   Copy,
   ExternalLink,
   FileText,
-  Layers,
   Link2,
+  MessageSquare,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "../../../shared/ui/button";
@@ -53,6 +52,10 @@ import type {
   JiraSortDirection,
 } from "./types";
 
+import type { Thread } from "../../../entities/session/model/types";
+import type { JiraIssueTarget } from "./issue-data";
+import { Person } from "./JiraBits";
+import { ChatBadge } from "./JiraBoard";
 import { JiraWorkspaceLinks, type JiraLinkedWorkspace } from "./JiraWorkspaceLinks";
 
 const issueKey = (issue: JiraIssue) => `${issue.siteId ?? "site"}:${issue.id || issue.key}`;
@@ -65,12 +68,12 @@ interface JiraIssueListProps {
   sortDirection: JiraSortDirection;
   onToggleSort: (column: JiraSortColumn) => void;
   onSelectIssue: (issue: JiraIssue) => void;
-  onStartWorkspace: (issue: JiraIssue) => void;
-  onOpenWorkspace?: (workspaceId: string) => void;
+  onStartChat: (issue: JiraIssue) => void;
+  chatsFor: (issue: JiraIssueTarget) => readonly Thread[];
   getIssueWorkspaces?: (issue: JiraIssue) => readonly JiraLinkedWorkspace[];
   statusOrder?: JiraProjectStatusOrder;
   showSiteContext?: boolean;
-  selectedIssue?: JiraIssue | null;
+  selectedIssue?: JiraIssueTarget | null;
 }
 
 const SORTABLE_COLUMNS = new Set<JiraListColumnId>([
@@ -165,18 +168,7 @@ function JiraIssueCell({
     case "assignee":
       return (
         <div className="flex min-w-0 items-center gap-2 text-xs leading-tight text-muted-foreground">
-          {issue.assignee?.avatarUrl ? (
-            <img
-              src={issue.assignee.avatarUrl}
-              alt={issue.assignee.displayName}
-              className="size-5 shrink-0 rounded-full object-cover"
-            />
-          ) : (
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border/50 bg-muted/40 text-3xs leading-tight">
-              {issue.assignee?.displayName?.slice(0, 1) ?? "-"}
-            </span>
-          )}
-          <span className="truncate">{issue.assignee?.displayName ?? msg("Unassigned")}</span>
+          {issue.assignee ? <Person user={issue.assignee} siteId={issue.siteId} /> : <span className="truncate">{msg("Unassigned")}</span>}
         </div>
       );
     case "parent":
@@ -244,8 +236,8 @@ function JiraIssueRow({
   showSiteContext,
   workspaces,
   onSelectIssue,
-  onStartWorkspace,
-  onOpenWorkspace,
+  onStartChat,
+  chats,
 }: {
   issue: JiraIssue;
   columns: readonly JiraListColumn[];
@@ -253,8 +245,8 @@ function JiraIssueRow({
   showSiteContext: boolean;
   workspaces: readonly JiraLinkedWorkspace[];
   onSelectIssue: (issue: JiraIssue) => void;
-  onStartWorkspace: (issue: JiraIssue) => void;
-  onOpenWorkspace?: (workspaceId: string) => void;
+  onStartChat: (issue: JiraIssue) => void;
+  chats: readonly Thread[];
 }) {
   const labels = issue.labels.slice(0, 3);
   const tone = jiraStatusTone(issue.status);
@@ -298,6 +290,7 @@ function JiraIssueRow({
               </h3>
             </div>
             <JiraWorkspaceLinks workspaces={workspaces} />
+            {chats.length > 0 && <span className="text-2xs text-muted-foreground"><ChatBadge chats={chats} /></span>}
             <div className="mt-1 flex min-w-0 items-center gap-1.5 @3xl:!hidden">
               <span
                 className={cn(
@@ -371,55 +364,24 @@ function JiraIssueRow({
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {onOpenWorkspace && workspaces.length > 0 ? (
-              <DropdownMenu modal={false}>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    aria-label={msg("Linked workspaces")}
-                    onClick={(event) => event.stopPropagation()}
-                  >
-                    <Layers className="size-3.5" />
-                    <span>{workspaces.length}</span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
-                  {workspaces.map((ws) => (
-                    <DropdownMenuItem key={ws.id} onSelect={() => onOpenWorkspace(ws.id)}>
-                      <Layers className="size-3.5" />
-                      <span className="min-w-0 truncate">
-                        {ws.displayName || ws.branch || ws.path}
-                      </span>
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => onStartWorkspace(issue)}>
-                    <ArrowRight className="size-3.5" />
-                    {msg("Start new workspace")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onStartWorkspace(issue);
-                    }}
-                    aria-label={msg("Start workspace")}
-                  >
-                    <ArrowRight className="size-3.5" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="bottom" sideOffset={6}>
-                  {msg("Start workspace")}
-                </TooltipContent>
-              </Tooltip>
-            )}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={msg("Start chat")}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onStartChat(issue);
+                  }}
+                >
+                  <MessageSquare className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                {msg("Start chat")}
+              </TooltipContent>
+            </Tooltip>
 
             <Tooltip>
               <TooltipTrigger asChild>
@@ -462,7 +424,7 @@ export function JiraIssueSortHeader({
 }) {
   return (
     <>
-      <div className="sticky top-0 z-10 grid h-8 flex-none grid-cols-(--jira-cols-md) @3xl:min-w-(--jira-min-md) items-center gap-3 border-b border-border/50 bg-background rail-page-row-gutter text-2xs leading-tight font-medium uppercase tracking-[0.05em] text-muted-foreground @max-3xl:!hidden @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-(--jira-min-lg) @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-(--jira-min-xl)">
+      <div className="sticky top-0 z-10 grid h-8 flex-none grid-cols-(--jira-cols-md) @3xl:min-w-[calc(var(--jira-min-md)+30px)] items-center gap-3 border-b border-border/50 bg-background jira-list-head text-2xs leading-tight font-medium uppercase tracking-[0.05em] text-muted-foreground @max-3xl:!hidden @5xl:grid-cols-(--jira-cols-lg) @5xl:min-w-[calc(var(--jira-min-lg)+30px)] @7xl:grid-cols-(--jira-cols-xl) @7xl:min-w-[calc(var(--jira-min-xl)+30px)]">
         {columns.map((col) => {
           const sortable = SORTABLE_COLUMNS.has(col.id);
           const isRightAligned =
@@ -552,8 +514,8 @@ export function JiraIssueList({
   sortColumn,
   sortDirection,
   onSelectIssue,
-  onStartWorkspace,
-  onOpenWorkspace,
+  onStartChat,
+  chatsFor,
   getIssueWorkspaces,
   statusOrder,
   showSiteContext = false,
@@ -628,8 +590,8 @@ export function JiraIssueList({
                       showSiteContext={showSiteContext}
                       workspaces={getIssueWorkspaces?.(issue) ?? []}
                       onSelectIssue={onSelectIssue}
-                      onStartWorkspace={onStartWorkspace}
-                      onOpenWorkspace={onOpenWorkspace}
+                      onStartChat={onStartChat}
+                      chats={chatsFor(issue)}
                     />
                   )}
                 />

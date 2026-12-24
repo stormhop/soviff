@@ -246,16 +246,6 @@ async function smoke() {
     await check(menu);
     await close(menu);
     await page.getByRole("button", { name: "Toggle sidebar", exact: true }).click();
-    await page
-      .getByRole("button", { name: "Workspace board", exact: true })
-      .click();
-    await page
-      .getByRole("button", { name: "Filter workspaces", exact: true })
-      .click();
-    await check(menu);
-    await snapshot("04-board-filter");
-    await close(menu);
-
     await page.goto(url + "/#screen=settings&sec=general");
     const scope = page.getByRole("combobox", { name: "Settings scope" });
     const scopeWidth = (await scope.boundingBox()).width;

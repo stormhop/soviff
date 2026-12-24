@@ -4,6 +4,8 @@ package tracker
 
 import (
 	"context"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os/exec"
 	"strings"
@@ -29,7 +31,15 @@ func (macOSKeychain) Load(ctx context.Context, service, account string) (string,
 	if err != nil {
 		return "", errors.New("Account is unavailable in Keychain")
 	}
-	return strings.TrimRight(string(out), "\r\n"), nil
+	return decodeKeychainSecret(strings.TrimRight(string(out), "\r\n")), nil
+}
+
+func decodeKeychainSecret(secret string) string {
+	decoded, err := hex.DecodeString(secret)
+	if err != nil || len(decoded) == 0 || decoded[0] != '{' || !json.Valid(decoded) {
+		return secret
+	}
+	return string(decoded)
 }
 
 func (macOSKeychain) Has(ctx context.Context, service, account string) bool {

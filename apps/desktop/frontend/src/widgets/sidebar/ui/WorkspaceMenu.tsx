@@ -1,3 +1,4 @@
+import { createChat } from "../../../entities/session/model/create-chat";
 import { WorkspaceMergeDialog } from "./WorkspaceMergeDialog";
 import { useQuery } from "@tanstack/react-query";
 import { msg } from "../../../shared/i18n/use-translate";
@@ -39,7 +40,6 @@ import type { Workspace } from "../../../entities/workspace/model/generated-work
 import { workspaceStatusLabel, workspaceStatusDefinitions } from "../../../entities/workspace/model/workspace-statuses";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
-import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { apply, chatLayoutWorkspace, closedSessionToastId, currentLayout, loadLayout } from "../../../entities/workspace-layout/model/tabs-store";
@@ -70,7 +70,6 @@ import { openSidebarTab } from "../../right-sidebar/tabs";
 import { confirmClosingPinnedTabs, syncWorkspaceTab } from "../../tab-group/tab-navigation";
 
 export function openWorkspace(id: string, chat?: string) {
-  useWorkspaceStore.getState().setWorkspaceBoardOpen(false);
   const workspace = useWorkspacesStore.getState().byId[id];
   const project =
     workspace && useProjectsStore.getState().byId[workspace.projectId];
@@ -362,7 +361,7 @@ export function WorkspaceMenu({
               <ContextMenuLabel>{single ? msg("Workspace") : msg("{{count}} workspaces", { count: ids.length })}</ContextMenuLabel>
             )}
             {single && !chat && !workspace.isSleeping && action(msg("New chat"), async () => {
-              const thread = await api<Thread>("chat/create", { workspaceId: workspace.id, title: "New chat", provider: settings.provider });
+              const thread = await createChat({ workspaceId: workspace.id, title: "New chat", provider: settings.provider });
               await openSidebarTab(workspace.id, "agent-session", thread.id, thread.title);
             }, MessageSquare)}
             {single && action(msg("Edit Details…"), edit, Pencil)}
@@ -374,8 +373,7 @@ export function WorkspaceMenu({
                 <Kanban />{single ? msg("Move to Status") : msg("Move Statuses To")}
               </ContextMenuSubTrigger>
               <ContextMenuSubContent>
-                {workspaceStatusDefinitions(settings, targets.map((w) => w.workspaceStatus))
-                  .filter((status) => !status.hidden)
+                {workspaceStatusDefinitions(targets.map((w) => w.workspaceStatus))
                   .map((status) => action(workspaceStatusLabel(status), () => Promise.all(ids.map((id) =>
                     updateWorkspace(id, { workspaceStatus: status.id }))), Kanban, false, false, status.id))}
               </ContextMenuSubContent>

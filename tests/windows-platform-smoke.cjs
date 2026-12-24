@@ -17,13 +17,11 @@ async function smoke() {
       ["editor", "#screen=workspaces&ws=pagination&tab=file", ".monaco-editor"],
       ["review", "#/review?repo=" + encodeURIComponent(repo) + "&mode=working&path=index.ts", ".monaco-editor"],
       ["tasks", "#screen=tasks", ".tasks-page"],
-      ["agents", "#screen=agents&ws=pagination", ".agents-page"],
-      ["board", "#screen=workspace-board", ".workspace-board-lane"],
       ["popout", "?popout=tasks#screen=tasks", ".tasks-page"],
     ];
     for (const section of [
       "general", "appearance", "notifications", "shortcuts", "agents", "chat-ui",
-      "orchestration", "mcp-servers", "input", "terminal", "git", "workspace-cleanup",
+      "orchestration", "skills", "mcp-servers", "input", "terminal", "git", "workspace-cleanup",
       "integrations", "developer-permissions", "maintenance", "accounts", "quick-commands",
       "onboarding", "stats", "teams", "repo-atlas",
     ]) {
