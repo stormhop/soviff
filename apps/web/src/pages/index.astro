@@ -221,9 +221,8 @@ const parts = [
   { part: 'GitHub, GitLab & Jira', details: 'PR/MR queues, inline discussions, CI checks, issues and Jira sprint boards linked to workspaces.', status: 'Yes', tone: 'yes' },
   { part: 'Account & Cloud', details: 'No Soviff server, login or sync. Agents send what they need to their own providers.', status: 'None', tone: 'yes' },
   { part: 'Telemetry', details: 'Zero analytics or usage tracking.', status: 'None', tone: 'yes' },
-  { part: 'macOS 15+', details: 'Build locally with Go 1.26.11+, Node.js 22.12+ and Xcode Command Line Tools.', status: 'Pre-release', tone: 'part' },
-  { part: 'Windows 11', details: 'x64 and ARM64 builds from source. Testing on real devices is not finished.', status: 'Preview', tone: 'part' },
-  { part: 'Signed releases', details: 'Public prebuilt installers are not published yet while Soviff prepares for v0.1.0.', status: 'Soon', tone: 'part' },
+  { part: 'macOS 15+', details: 'One app for Apple silicon and Intel, signed and notarized by Apple.', status: 'Beta', tone: 'yes' },
+  { part: 'Windows 11', details: 'x64 and ARM64 installers, not signed yet. Testing on real devices is not finished.', status: 'Preview', tone: 'part' },
 ];
 
 const faq = [
@@ -252,7 +251,7 @@ const faq = [
   },
   {
     q: 'How do I install Soviff right now?',
-    a: 'There is no public prebuilt DMG yet. Clone the repository and run make dev for hot-reload development or make build && make run for a production Soviff.app bundle on macOS 15+. Windows 11 builds are available for testing.',
+    a: 'On macOS 15 or later, download the DMG and drag Soviff to Applications. On Windows 11, run the installer for x64 or ARM64. It is an early preview and is not signed yet, so SmartScreen shows a warning. You can also build Soviff from source.',
     link: 'download/',
   },
   {
@@ -284,7 +283,7 @@ const ldJson = structuredData({
     <Scene variant="dusk" owl />
     <p class="s-hint" data-hint aria-hidden="true">Click the sky <svg width="38" height="22" viewBox="0 0 38 22" fill="none"><path d="M2 4c10 0 22 2 32 14m0 0-1-8m1 8-8-2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></p>
     <div class="s-hero-copy">
-      <a class="s-pill" href="#crews"><b>Pre-release</b><span>Codex, Claude Code and Antigravity in one macOS window</span><i aria-hidden="true">→</i></a>
+      <a class="s-pill" href="#crews"><b>Beta</b><span>Codex, Claude Code and Antigravity in one window</span><i aria-hidden="true">→</i></a>
       <h1 id="hero-title"><span>One</span><span>window.</span></h1>
       <p class="s-lead">The agentic IDE for local coding agents. Run Codex, Claude Code and Antigravity side by side in Git worktrees, split tasks with a coordinator, edit every diff in place and ship commits and pull requests without switching apps.</p>
       <div class="s-cta">
@@ -362,7 +361,7 @@ const ldJson = structuredData({
 
       <div class="s-crews-cta">
         <a class="s-crews-btn" href={href('docs/guides/orchestration/')}><b>Read orchestration guide</b><i aria-hidden="true">→</i></a>
-        <a class="s-source" href={href('download/')}>Build Soviff from source</a>
+        <a class="s-source" href={href('download/')}>Download Soviff</a>
       </div>
     </div>
   </section>
@@ -507,7 +506,7 @@ const ldJson = structuredData({
   <section class="s-parts" id="parts" aria-labelledby="parts-title">
     <p class="s-label">Under the hood</p>
     <h2 class="s-display" id="parts-title">What’s in the box.</h2>
-    <p class="s-sub">And what is still ahead of our first public build. Every row is checkable in the repository.</p>
+    <p class="s-sub">And what is still in progress. Every row is checkable in the repository.</p>
     <table class="s-table">
       <thead><tr><th>Part</th><th>Details</th><th>Status</th></tr></thead>
       <tbody>

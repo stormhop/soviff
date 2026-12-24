@@ -24,9 +24,9 @@ const base = import.meta.env.BASE_URL.endsWith('/') ? import.meta.env.BASE_URL :
     <h2 class="s-display" id="end-title">{title}</h2>
     <p class="s-lead">{lead}</p>
     <div class="s-cta">
-      <DownloadButton label={`Build v${SOFTWARE_VERSION}`} tag="From source" />
+      <DownloadButton label={`Download v${SOFTWARE_VERSION}`} />
       <a class="s-source" href={`${base}changelog/`}>Read the changelog</a>
     </div>
-    <p class="s-req">macOS 15 Sequoia+ · Go 1.26.11+ · Node.js 22.12+ · Codex, Claude Code or Antigravity</p>
+    <p class="s-req">macOS 15 Sequoia+ · Windows 11 preview · Codex, Claude Code or Antigravity</p>
   </div>
 </section>
