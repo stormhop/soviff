@@ -383,3 +383,43 @@ func TestSSESurvivesBurstLargerThanItsBuffer(t *testing.T) {
 		t.Fatal("stream outlived the event hub")
 	}
 }
+
+func TestSSEDeliversPromptSuggestionsWithoutLosingPosition(t *testing.T) {
+	d := repo(t)
+	h := NewHarness(&Store{Dir: t.TempDir()})
+	defer h.Close()
+	a := &API{Store: h.store, Harness: h}
+	defer a.Close()
+	th, err := h.createLegacyTestThread(legacyThreadFixture{Repo: d, Title: "First"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(a)
+	defer srv.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, "GET", srv.URL+"/api/events", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+
+	latest, err := h.DB().LatestSeq()
+	if err != nil {
+		t.Fatal(err)
+	}
+	(&threadSink{h: h, threadID: th.ID}).PromptSuggestion("Run the tests")
+	h.DB().Hub().Publish(model.Event{Seq: latest, Type: model.EventThreadUpdated, ThreadID: th.ID})
+	if _, err := h.RenameThread(th.ID, "Second"); err != nil {
+		t.Fatal(err)
+	}
+
+	got := readSSEEvents(t, resp, 2, 3*time.Second)
+	if got[0].Type != model.EventPromptSuggestion || got[0].ThreadID != th.ID || string(got[0].Data) != `{"suggestion":"Run the tests"}` {
+		t.Fatalf("expected the suggestion, got %+v", got[0])
+	}
+	if got[1].Type != model.EventThreadUpdated || got[1].Seq <= latest {
+		t.Fatalf("an old event was delivered after the suggestion: %+v", got[1])
+	}
+}

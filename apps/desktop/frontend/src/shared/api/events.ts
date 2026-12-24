@@ -27,6 +27,7 @@ const EVENT_TYPES: EventType[] = [
   "thread.deleted",
   "turn.started",
   "turn.completed",
+  "prompt.suggestion",
   "item.started",
   "item.delta",
   "item.completed",

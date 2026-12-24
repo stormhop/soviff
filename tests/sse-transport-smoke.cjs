@@ -24,7 +24,10 @@ const { chromium, webkit } = require(
   const binary = path.join(dir, process.platform === "win32" ? "fakeagent.exe" : "fakeagent");
   const scenario = path.join(dir, "scenario.jsonl");
   execFileSync("go", ["build", "-o", binary, "./cmd/fakeagent"], { cwd: "apps/desktop" });
-  await fs.writeFile(scenario, JSON.stringify({ op: "text_delta", text: "Pushed live over SSE." }) + "\n");
+  await fs.writeFile(scenario, [
+    { op: "text_delta", text: "Pushed live over SSE." },
+    { op: "suggestion", text: "Run the unit tests" },
+  ].map((step) => JSON.stringify(step) + "\n").join(""));
   const preview = process.env.REVIEW_URL ? null : await startTempPreview("soviff-sse-");
 
   const browser = await (
@@ -88,6 +91,18 @@ const { chromium, webkit } = require(
 
     await page.getByText("Pushed live over SSE.", { exact: true }).waitFor();
 
+    const suggestion = page.locator(".native-chat-prompt-hint:visible").getByText("Run the unit tests", { exact: true });
+    await suggestion.waitFor();
+    if (process.env.REVIEW_SCREENSHOTS) {
+      await fs.mkdir(process.env.REVIEW_SCREENSHOTS, { recursive: true });
+      await page.screenshot({ animations: "disabled", path: path.join(process.env.REVIEW_SCREENSHOTS, "prompt-suggestion.png") });
+    }
+    const editor = page.locator("[data-native-chat-prompt-editor]:visible");
+    await editor.press("Tab");
+    await suggestion.waitFor({ state: "hidden" });
+    assert.equal((await editor.innerText()).trim(), "Run the unit tests");
+    await editor.fill("");
+
     const seqBeforeReload = await page.evaluate(() => Number(sessionStorage.getItem("hk-event-seq") || "0"));
     assert.ok(seqBeforeReload > 0, `Expected positive stored event seq, got ${seqBeforeReload}`);
 
@@ -109,7 +124,7 @@ const { chromium, webkit } = require(
     );
     assert.deepEqual(forbiddenAfter, []);
     assert.deepEqual(errors, []);
-    console.log("PASS: SSE chat live push, zero polling, and reload catch-up via since verified.");
+    console.log("PASS: SSE chat live push, prompt suggestion, zero polling, and reload catch-up via since verified.");
   } finally {
     await browser.close();
     await preview?.close();
