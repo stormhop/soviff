@@ -34,7 +34,7 @@ export function DialogContent({
   overlayClassName?: string;
   size?: keyof typeof widths;
   surface?: keyof typeof surfaces;
-  scrollable?: boolean;
+  scrollable?: boolean | "body";
   busy?: boolean;
   showCloseButton?: boolean;
   initialFocus?: "cancel";
@@ -51,7 +51,9 @@ export function DialogContent({
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] -translate-1/2 grid-cols-[minmax(0,1fr)] gap-3 rounded-lg border border-floating-border bg-dialog-surface p-5 text-ui text-foreground shadow-dialog outline-none",
           dialogMotion,
-          (scrollable || size === "confirm" || size === "form") && "max-h-[calc(100vh-3rem)] overflow-y-auto scrollbar-sleek",
+          scrollable === "body"
+            ? "flex max-h-[min(80vh,calc(100vh-3rem))] flex-col"
+            : (scrollable || size === "confirm" || size === "form") && "max-h-[calc(100vh-3rem)] overflow-y-auto scrollbar-sleek",
           widths[size],
           surfaces[surface],
           className,
@@ -86,6 +88,10 @@ export function DialogContent({
 
 export function DialogHeader({ className, ...props }: ComponentProps<"div">) {
   return <div data-slot="dialog-header" className={cn("flex flex-col gap-1 pr-8", className)} {...props} />;
+}
+
+export function DialogBody({ className, ...props }: ComponentProps<"div">) {
+  return <div data-slot="dialog-body" className={cn("scrollbar-sleek -mx-5 min-h-0 overflow-y-auto px-5", className)} {...props} />;
 }
 
 export function DialogFooter({ className, start, variant, children, ...props }: ComponentProps<"div"> & { start?: ReactNode; variant?: "bar" }) {

@@ -1294,7 +1294,6 @@ button.rs-chip:hover {
   height: 24px;
   border-radius: var(--radius-icon);
   padding-inline: 4px;
-  max-width: 74%;
 }
 .rs-files .rs-scroll { padding-top: 4px; }
 .rs-directory-change {

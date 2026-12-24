@@ -57,6 +57,7 @@ import {
 import { isAntigravity } from "../../../entities/provider/model/types";
 import { api } from "../../../shared/api/client";
 import { useThreadWorker } from "../../../shared/api/orchestration";
+import { shortTaskTitle } from "../composer/model/task-title";
 import { invalidateRepoQueries,
   useAgentHealth,
   modelControls,
@@ -1658,7 +1659,7 @@ export function NativeChatView({
             </button>
             <span className="text-muted-foreground">/</span>
             <span className="truncate font-medium text-foreground">
-              {currentThread.team ? workerSelf.title.replace(/^\s*#\s*Task:\s*/i, "") : workerSelf.title}
+              {currentThread.team ? shortTaskTitle(workerSelf.title) : workerSelf.title}
             </span>
           </div>
         )}

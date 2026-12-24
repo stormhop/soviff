@@ -404,7 +404,7 @@
 [data-slot="dialog-content"].settings-dialog {
   --text-sm: var(--text-ui);
   --text-base: var(--text-settings-heading);
-  --text-settings-heading: .875rem;
+  --text-settings-heading: .8125rem;
   --settings-title: var(--text-lg);
   font-size: var(--text-sm);
   line-height: 1.4;

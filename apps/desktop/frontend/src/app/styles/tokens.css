@@ -348,7 +348,7 @@
   --dock-shadow: -24px 0 60px rgb(0 0 0 / 35%);
   --status-merged: var(--hue-purple, #6b4ea5);
   --status-success-text: var(--hue-green, #366b4f);
-  --chat-default-size: 0.875rem;
+  --chat-default-size: 0.8125rem;
   --editor-zoom-step: 0.0625rem;
   --provider-claude: #d97757;
   --provider-antigravity: #a589e4;

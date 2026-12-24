@@ -2,10 +2,14 @@ import { msg } from "../../../shared/i18n/use-translate";
 import { useState } from "react";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
 import type { Worker } from "../../../shared/api/orchestration";
+import { effortLabel } from "../../../entities/harness/model/types";
+import { shortTaskTitle } from "./model/task-title";
+import { WorkerReport, WorkerText } from "./WorkerReport";
 import { copyText } from "../../../shared/lib/clipboard";
 import { Button } from "../../../shared/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -14,6 +18,7 @@ import {
 
 export function WorkerDetailsDialog({
   worker,
+  agent,
   status,
   action,
   tokens,
@@ -21,6 +26,7 @@ export function WorkerDetailsDialog({
   open,
 }: {
   worker: Worker;
+  agent: string;
   status: string;
   action?: string;
   tokens?: string;
@@ -31,13 +37,13 @@ export function WorkerDetailsDialog({
   const [error, setError] = useState("");
   const rows = [
     ["Status", status],
-    ["Workflow stage", worker.stage],
+    ["Workflow stage", worker.stage !== worker.role && worker.stage],
     ["Last action", action],
     [
       "Agent",
       worker.role
-        ? worker.agent
-        : [worker.agent, worker.model].filter(Boolean).join(" · "),
+        ? agent
+        : [agent, worker.model].filter(Boolean).join(" · "),
     ],
     [
       "Role",
@@ -47,7 +53,7 @@ export function WorkerDetailsDialog({
     [
       "Assigned model",
       worker.role &&
-        [worker.requestedModel || worker.model, worker.effort]
+        [worker.requestedModel || worker.model, worker.effort && effortLabel(worker.effort)]
           .filter(Boolean)
           .join(" · "),
     ],
@@ -76,18 +82,34 @@ export function WorkerDetailsDialog({
         if (!value) close();
       }}
     >
-      <DialogContent size="form">
-        <DialogTitle>{worker.title}</DialogTitle>
+      <DialogContent size="form" scrollable="body" showCloseButton>
+        <DialogTitle className="pr-8">{shortTaskTitle(worker.title)}</DialogTitle>
         <DialogDescription>{msg("Worker details")}</DialogDescription>
-        <div className="max-h-[58vh] space-y-3 overflow-y-auto">
+        <DialogBody className="space-y-3">
+          {worker.role && (worker.result || worker.reason) && (
+            <section>
+              <h3 className="text-xs font-medium text-muted-foreground">
+                {msg("Worker report")}
+              </h3>
+              <WorkerReport worker={worker} className="text-sm" />
+            </section>
+          )}
           {worker.spec && (
             <section>
               <h3 className="text-xs font-medium text-muted-foreground">
                 {msg("Task")}
               </h3>
-              <p className="max-h-36 overflow-auto whitespace-pre-wrap break-words select-text text-sm">
-                {worker.spec}
-              </p>
+              {worker.role === "review" && (
+                <p className="text-sm">
+                  {msg("Check the result against the task and report any defects. The reviewer does not edit files.")}
+                </p>
+              )}
+              <details open={worker.role !== "review" && !worker.result && !worker.reason}>
+                <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">
+                  {msg("Full instructions for the agent")}
+                </summary>
+                <WorkerText worker={worker} text={worker.spec} className="mt-2 text-sm" />
+              </details>
             </section>
           )}
           <dl
@@ -117,17 +139,7 @@ export function WorkerDetailsDialog({
                 {msg("The provider reported a different model.")}
               </p>
             )}
-          {worker.role && (worker.result || worker.reason) && (
-            <section>
-              <h3 className="text-xs font-medium text-muted-foreground">
-                {msg("Worker report")}
-              </h3>
-              <p className="max-h-44 overflow-auto whitespace-pre-wrap break-words select-text text-sm">
-                {worker.result || worker.reason}
-              </p>
-            </section>
-          )}
-        </div>
+        </DialogBody>
         {!!worker.pendingApprovals?.length && (
           <p className="text-xs text-status-warning-text">
             {msg("Open the worker chat to review its pending requests.")}

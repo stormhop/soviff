@@ -169,7 +169,7 @@
   background: var(--status-warning-background);
   color: var(--workspace-sub);
 }
-.team-worker-issue strong {
+.team-worker-issue > button strong {
   color: var(--status-warning-text);
 }
 @container team-workers (max-width: 560px) {
@@ -271,4 +271,16 @@
 }
 [data-team-dock]:has(.worker-request) .team-worker-scroll {
   max-height: min(12cqh, 104px);
+}
+.worker-report {
+  overflow-wrap: anywhere;
+}
+.team-worker-issue-report {
+  overflow-y: auto;
+  overscroll-behavior: none;
+  padding-inline-end: 12px;
+  max-height: min(20cqh, 160px);
+}
+:is(.worker-request, .team-worker-issue) .native-chat-markdown button {
+  min-height: 0;
 }

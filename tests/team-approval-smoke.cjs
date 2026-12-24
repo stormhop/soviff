@@ -232,6 +232,31 @@ async function main() {
       await page.locator("[data-native-chat-question-options]").count(),
       1,
     );
+    await page.addStyleTag({
+      content: "textarea { field-sizing: fixed !important; }",
+    });
+    const reply = card.getByRole("textbox", { name: "Your answer" });
+    const measure = () =>
+      reply.evaluate((node) => ({
+        height: node.clientHeight,
+        content: node.scrollHeight,
+      }));
+    const emptyReply = await measure();
+    await reply.fill("Keep both mechanisms for now. ".repeat(10).trim());
+    const wrappedReply = await measure();
+    assert.ok(wrappedReply.height >= emptyReply.height * 2);
+    assert.ok(wrappedReply.content <= wrappedReply.height + 1);
+    await shot("00-worker-long-answer");
+    await reply.fill("First line\nSecond line\n");
+    const multilineReply = await measure();
+    assert.ok(multilineReply.height >= emptyReply.height * 2.9);
+    assert.ok(multilineReply.content <= multilineReply.height + 1);
+    await reply.fill("Keep both mechanisms for now. ".repeat(80).trim());
+    const longReply = await measure();
+    assert.equal(longReply.height, 128);
+    assert.ok(longReply.content > longReply.height);
+    await reply.fill("");
+    assert.equal((await measure()).height, emptyReply.height);
     await card.getByText(answer, { exact: true }).click();
     await shot("00-worker-question");
     await card.getByRole("button", { name: "Submit" }).click();

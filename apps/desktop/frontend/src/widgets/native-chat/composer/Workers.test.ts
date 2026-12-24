@@ -1,5 +1,6 @@
 import type { Worker } from "../../../shared/api/orchestration";
-import { latestTeamWork, shortTaskTitle } from "./TeamWorkers";
+import { latestTeamWork } from "./TeamWorkers";
+import { shortTaskTitle } from "./model/task-title";
 import { describe, expect, it } from "vitest";
 import { formatWorkerAction, formatWorkerTokens } from "./Workers";
 
@@ -68,6 +69,7 @@ describe("short team task titles", () => {
   it("removes the legacy task prefix while keeping current titles intact", () => {
     expect(shortTaskTitle("# Task: Audit the repository")).toBe("Audit the repository");
     expect(shortTaskTitle("Review the findings")).toBe("Review the findings");
+    expect(shortTaskTitle("Review · # Task: Audit the repository")).toBe("Review · Audit the repository");
     expect(shortTaskTitle(undefined)).toBe("");
   });
 });

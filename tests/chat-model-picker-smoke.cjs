@@ -202,7 +202,7 @@ else require("node:readline").createInterface({input: process.stdin}).on("line",
     const panel = page.locator(".session-model-picker");
     await panel.getByText("Codex", { exact: true }).waitFor();
     assert.ok(await panel.evaluate((el) => el.offsetWidth <= 304));
-    assert.equal(await option("GPT-6.1 Terra").evaluate((el) => getComputedStyle(el).fontSize), "12px");
+    assert.equal(await option("GPT-6.1 Terra").evaluate((el) => getComputedStyle(el).fontSize), "11px");
     const beforeSearch = await panel.evaluate((el) => el.offsetHeight);
     await picker.fill("does-not-exist");
     await panel.getByText("No models match your search.").waitFor();
