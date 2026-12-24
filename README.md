@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-1f3a33)](LICENSE)
 [![Status](https://img.shields.io/badge/status-beta-ffb400)](CHANGELOG.md)
 
-**[Download](https://github.com/stormhop/soviff/releases/latest)** · [Build from source](#build-from-source) · [Features](#features) · [Docs](apps/web/src/content/docs/docs/) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/stormhop/soviff/discussions)
+**[Download](https://github.com/stormhop/soviff/releases/latest)** · [Build from source](#build-from-source) · [Features](#features) · [Docs](https://stormhop.github.io/soviff/docs/) · [Changelog](CHANGELOG.md) · [Discussions](https://github.com/stormhop/soviff/discussions)
 
 </div>
 
@@ -153,6 +153,8 @@ See [Teams and orchestration](apps/web/src/content/docs/docs/guides/orchestratio
 </details>
 
 ## Documentation
+
+Read the docs at [stormhop.github.io/soviff/docs](https://stormhop.github.io/soviff/docs/).
 
 - [Installation](apps/web/src/content/docs/docs/getting-started/installation/macos.md) and [your first workspace](apps/web/src/content/docs/docs/getting-started/first-workspace.md)
 - [Tutorials](apps/web/src/content/docs/docs/getting-started/tutorials/): from a task to a commit, parallel agents, Jira to review, a team with a reviewer

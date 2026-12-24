@@ -53,3 +53,7 @@ make web-scenes
 ## Domain configuration
 
 `site.config.mjs` reads `PRIMARY_DOMAIN` from `site.constants.mjs` (`soviff.dev`) and supports `SOVIFF_SITE_URL` and `SOVIFF_SITE_BASE` overrides at build time.
+
+## Deployment
+
+`.github/workflows/pages.yml` builds the site for `https://stormhop.github.io/soviff/`, checks its links and publishes it to GitHub Pages on every push to `main` that changes the site. `web-deploy.yml` publishes to `soviff.dev` and stays off until the `SITE_DEPLOY_ENABLED` variable is `true`.
