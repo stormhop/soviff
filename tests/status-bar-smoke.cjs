@@ -839,11 +839,11 @@ if(command==="acp --login"){
     await activityPage.route("**/api/dashboard/list", (route) => route.fulfill({ json: agents }));
     await activityPage.goto(url + "/#screen=workspaces&ws=" + ws);
     await activityPage.getByLabel("Status bar", { exact: true }).waitFor();
-    const activity = activityPage.getByRole("button", { name: "Chats, 1 working · 1 needs you" });
+    const activity = activityPage.getByRole("button", { name: "Activity, 1 working · 1 needs you" });
     await activity.getByText("Working", { exact: true }).waitFor();
     assert.equal(await activity.getByText("1", { exact: true }).count(), 2);
     await activity.click();
-    await activityPage.getByLabel("Search chats").waitFor();
+    await activityPage.getByText("Activity inbox", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

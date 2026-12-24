@@ -27,58 +27,46 @@ async function smoke() {
     });
     await page.route("**/wails/runtime.js", route => route.fulfill({ contentType: "application/javascript", body: "" }));
     await post(preview.url, "settings/set", { patch: { uiLanguage: "ru", agentDashboard: true, themeMode: "dark" } });
-    const toggle = page.locator(".shell-titlebar button").first();
-    const check = async (selector, folded, top = 0) => {
+    const check = async (selector) => {
       const row = page.locator(selector + " .section-header");
       await row.waitFor();
       const bounds = await row.boundingBox();
-      assert.equal(bounds.y, top, selector);
+      assert.equal(bounds.y, 0, selector);
       assert.equal(bounds.height, 44, selector);
       assert.equal(await page.locator(".shell-header").count(), 0);
       assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
       const bar = await page.locator(".workspace-titlebar").boundingBox();
       const start = await row.locator(":scope > div").first().boundingBox();
       assert.ok(start.x >= bar.x + bar.width, JSON.stringify({ selector, bar, start }));
-      if (folded) assert.equal(bar.width, 108);
+      assert.equal(bar.width, 138);
+      const buttons = await page.locator(".shell-titlebar button").evaluateAll(items => items.map(el => el.getBoundingClientRect().toJSON()));
+      assert.equal(buttons.length, 2);
+      assert.ok(buttons.every(item => item.left >= 72 && item.right <= bar.x + bar.width), JSON.stringify(buttons));
       assert.equal(await row.evaluate(el => getComputedStyle(el).getPropertyValue("--wails-draggable").trim()), "drag");
-      await toggle.click({ trial: true });
     };
     for (const [screen, selector] of [
-      ["tasks", ".tasks-page"], ["agents", ".agents-page"],
-      ["workspace-board", ".workspace-board"],
+      ["tasks", ".tasks-page"],
     ]) {
       await page.goto(preview.url + "/#screen=" + screen);
-      await check(selector, false);
+      await check(selector);
       await page.locator(".shell-status").waitFor();
       await shot(screen);
-      await toggle.click();
       await page.setViewportSize({ width: 940, height: 620 });
-      await check(selector, true);
-      await shot(screen + "-folded");
-      await toggle.click();
+      await check(selector);
+      await shot(screen + "-narrow");
       await page.setViewportSize({ width: 1360, height: 840 });
     }
     await page.goto(preview.url + "/#screen=workspaces&ws=pagination&tab=chat:search");
     const tabs = page.locator(".workspace-tab-bar").first();
     await tabs.waitFor();
     assert.equal((await tabs.boundingBox()).y, 0);
-    await page.locator(".ws-rail .lucide-layout-dashboard").click();
-    await check(".workspace-board", false, 44);
-    assert.equal((await tabs.boundingBox()).y, 0);
-    const toolbar = await page.locator(".workspace-board [data-rail-page-toolbar]").boundingBox();
-    assert.equal(toolbar.y, 88);
-    await shot("board-over-chat");
-    await tabs.locator('[role="tab"]').first().click();
-    await page.locator(".workspace-board").waitFor({ state: "hidden" });
     assert.equal(await page.locator(".workspace-path").count(), 0);
     await shot("chat");
-    await page.locator(".ws-rail .lucide-layout-dashboard").click();
-    await check(".workspace-board", false, 44);
-    await toggle.click();
-    await page.locator(".workspace-board").waitFor({ state: "hidden" });
+    await page.locator(".shell-titlebar button").first().click();
     await page.locator(".workspace-tab-bar .workspace-path").waitFor();
+    assert.equal((await page.locator(".workspace-titlebar").boundingBox()).width, 108);
     assert.deepEqual(errors, []);
-    console.log("Section title bars, collapsed macOS controls, permanent status bar and board over chat passed");
+    console.log("Section title bars, page history buttons, collapsed macOS controls and permanent status bar passed");
   } catch (error) {
     await shot("failure");
     throw error;

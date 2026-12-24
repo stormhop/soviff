@@ -1,26 +1,25 @@
 import { describe, expect, it } from "vitest";
 import {
   allowedValueOptions,
-  buildJiraBranchName,
   buildJiraIssuePrompt,
-  classifyJiraTransition,
   findIssueWorkspaces,
   formatJiraEstimate,
   formatRelativeDate,
+  groupIssuesByLane,
   groupIssuesForBoard,
+  jiraIssueKind,
+  needsTransitionForm,
   groupJiraIssuesByStatus,
   issueMatchesWorkspace,
   JIRA_LIST_COLUMNS,
   jiraListGridStyle,
   jiraListMinWidth,
   jiraPriorityTone,
-  jiraSelfUser,
   jiraStatusTone,
-  jiraTransitionFieldValue,
   loadSavedJiraPresets,
-  parseJiraLabels,
   saveSavedJiraPresets,
   sortJiraIssues,
+  withStatusTimes,
 } from "./helpers";
 import type { JiraIssue } from "./types";
 
@@ -51,6 +50,14 @@ describe("Jira helpers", () => {
     expect(formatJiraEstimate(1800)).toBe("30m");
     expect(formatJiraEstimate(3600)).toBe("1h");
     expect(formatJiraEstimate(5400)).toBe("1h 30m");
+  });
+
+  it("uses the latest known status date", () => {
+    const since = (statusSince: string | undefined, at: string) =>
+      withStatusTimes([makeIssue({ key: "ENG-1", statusSince })], { "ENG-1": at })[0].statusSince;
+    expect(since(undefined, "2026-12-03T00:00:00Z")).toBe("2026-12-03T00:00:00Z");
+    expect(since("2026-12-01T00:00:00.000+0300", "2026-12-03T00:00:00Z")).toBe("2026-12-03T00:00:00Z");
+    expect(since("2026-12-05T00:00:00Z", "2026-12-03T00:00:00Z")).toBe("2026-12-05T00:00:00Z");
   });
 
   it("maps status categories to semantic tones", () => {
@@ -183,58 +190,14 @@ describe("saved Jira presets", () => {
     }
   });
 
-  it("builds the suggested branch name and prompt from an issue", () => {
+  it("builds a prompt from an issue", () => {
     const issue = makeIssue({ key: "ENG-42", title: "Fix login: SSO redirect loop!", description: "  Steps  " });
-    expect(buildJiraBranchName(issue)).toBe("eng-42-fix-login-sso-redirect-loop");
-    expect(buildJiraBranchName({ key: "ENG-1", title: "Привет" })).toBe("eng-1");
     expect(buildJiraIssuePrompt(issue)).toBe(
       "Complete Jira issue ENG-42: Fix login: SSO redirect loop!\n\nhttps://acme.atlassian.net/browse/ENG-42\n\nSteps",
     );
     expect(buildJiraIssuePrompt({ ...issue, description: "" })).toBe(
       "Complete Jira issue ENG-42: Fix login: SSO redirect loop!\n\nhttps://acme.atlassian.net/browse/ENG-42",
     );
-  });
-
-  it("parses comma-separated labels", () => {
-    expect(parseJiraLabels(" backend, bug ,, ")).toEqual(["backend", "bug"]);
-    expect(parseJiraLabels("")).toEqual([]);
-  });
-
-  it("finds the signed-in user for the issue site", () => {
-    const status = {
-      connected: true,
-      activeSiteId: "a",
-      sites: [
-        { id: "a", siteUrl: "", email: "a@x", displayName: "Ann", accountId: "acc-a" },
-        { id: "b", siteUrl: "", email: "b@x", displayName: "", accountId: "acc-b" },
-      ],
-    };
-    expect(jiraSelfUser(status, "b")).toEqual({ accountId: "acc-b", displayName: "b@x" });
-    expect(jiraSelfUser(status)).toEqual({ accountId: "acc-a", displayName: "Ann" });
-    expect(jiraSelfUser({ ...status, connected: false }, "a")).toBeNull();
-    expect(jiraSelfUser(undefined)).toBeNull();
-  });
-
-  it("classifies transitions by their required fields", () => {
-    const to = { id: "3", name: "Done", categoryKey: "done", categoryName: "Done" };
-    const resolution = {
-      key: "resolution",
-      name: "Resolution",
-      required: true,
-      allowedValues: [{ id: "10", name: "Fixed" }],
-    };
-    expect(classifyJiraTransition({ id: "1", name: "Done", to })).toEqual({ kind: "none" });
-    expect(classifyJiraTransition({ id: "1", name: "Done", to, fields: [resolution] })).toEqual({
-      kind: "form",
-      fields: [resolution],
-    });
-    const free = { key: "customfield_1", name: "Root cause", required: true };
-    expect(classifyJiraTransition({ id: "1", name: "Done", to, fields: [resolution, free] })).toEqual({
-      kind: "unsupported",
-      fields: [free],
-    });
-    expect(jiraTransitionFieldValue(resolution, "10")).toEqual({ id: "10" });
-    expect(jiraTransitionFieldValue(resolution, "nope")).toBeNull();
   });
 
   it("sizes the list to its fixed columns so long titles truncate instead of scrolling sideways", () => {
@@ -289,5 +252,37 @@ describe("saved Jira presets", () => {
       { id: "w3", linkedItems: [{ identifier: "ENG-7" }], isArchived: false },
     ]);
     expect(matches.map((w) => w.id)).toEqual(["w1", "w3"]);
+  });
+});
+
+describe("Jira board lanes", () => {
+  const issues = [
+    makeIssue({ key: "OPS-1", project: { id: "2", key: "OPS", name: "Operations" } }),
+    makeIssue({ key: "APP-1", project: { id: "1", key: "APP", name: "Atlas" }, epic: { key: "APP-9", title: "Refactoring" } }),
+    makeIssue({ key: "APP-2", project: { id: "1", key: "APP", name: "Atlas" } }),
+  ];
+  const names = (strategy: string, lanes = [] as { id: string; name: string; jql: string }[], byKey = {}) =>
+    groupIssuesByLane(issues, { laneStrategy: strategy, lanes }, byKey).map((lane) => [lane.name, lane.issues.map((i) => i.key)]);
+
+  it("follows the swimlanes configured on the board", () => {
+    expect(names("project")).toEqual([["Operations", ["OPS-1"]], ["Atlas", ["APP-1", "APP-2"]]]);
+    expect(names("epic")).toEqual([["Refactoring", ["APP-1"]], ["", ["OPS-1", "APP-2"]]]);
+    expect(names("none")).toEqual([["", ["OPS-1", "APP-1", "APP-2"]]]);
+    const lanes = [{ id: "1", name: "Urgent", jql: "x" }, { id: "2", name: "Empty", jql: "y" }, { id: "3", name: "Other", jql: "" }];
+    expect(names("custom", lanes, { "APP-2": "1", "APP-1": "3", "OPS-1": "3" })).toEqual([["Urgent", ["APP-2"]], ["Other", ["OPS-1", "APP-1"]]]);
+  });
+
+  it("recognises issue types in English and Russian", () => {
+    expect(["Bug", "Ошибка", "История", "Задача", "Epic", "Запрос"].map((name) => jiraIssueKind(name))).toEqual(["bug", "bug", "story", "task", "epic", "question"]);
+    expect(jiraIssueKind("Task", true)).toBe("subtask");
+  });
+
+  it("asks for details only when a transition needs them", () => {
+    const to = { id: "3", name: "Done", categoryKey: "done", categoryName: "Done" };
+    const field = (key: string, required: boolean) => ({ key, name: key, required });
+    expect(needsTransitionForm({ id: "1", name: "Done", to })).toBe(false);
+    expect(needsTransitionForm({ id: "1", name: "Done", to, fields: [field("comment", false)] })).toBe(false);
+    expect(needsTransitionForm({ id: "1", name: "Done", to, fields: [field("resolution", false)] })).toBe(true);
+    expect(needsTransitionForm({ id: "1", name: "Done", to, fields: [field("cause", true)] })).toBe(true);
   });
 });

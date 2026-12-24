@@ -105,17 +105,8 @@
 .hk-window .cols {
   @apply flex-1 min-h-0 flex relative;
 }
-.shell-main-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 31;
-  display: flex;
-  container: main / inline-size;
-}
-.cols[data-header-tabs] > .shell-main-overlay {
-  --section-inset: 0px;
-  --reserve-r: 0px;
-  top: var(--app-header-height);
+.hk-window .cols[data-page] {
+  --titlebar-collapsed-width: calc(var(--titlebar-inset) + 66px);
 }
 .cols .section-header {
   min-height: var(--app-header-height);

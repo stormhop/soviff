@@ -5,6 +5,7 @@ import {
   CircleHelp,
   Eye,
   EyeOff,
+  History,
   MoreHorizontal,
   Plus,
   SlidersHorizontal,
@@ -21,7 +22,6 @@ import { requestProjectLocate } from "../../../features/project-location/Project
 import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { updateProject } from "../../../shared/api/workspaces";
-import { openNewWorkspace } from "../../../shared/commands/new-workspace";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -34,11 +34,11 @@ import {
 } from "../../../shared/ui/dropdown-menu";
 import { rowMenu } from "./row-menu";
 import { reportError } from "./WorkspaceMenu";
-import { Hint } from "../../../shared/ui/Hint";
 import { SidebarStatus } from "./SidebarStatus";
 import { ProjectBadge } from "../../../entities/project/ui/ProjectBadge";
 import { projectSpaceId, useSpaces } from "../../../entities/space/model/spaces";
 import { projectGroups } from "../model/project-groups";
+import { openHistory } from "../../session-history/history-panel";
 import { SpaceSubmenu } from "./SpaceSubmenu";
 import { confirmProjectRemoval, ProjectGroupDialog } from "./ProjectGroupDialog";
 
@@ -51,7 +51,6 @@ export function SidebarProject({
   status,
   toggle,
   hide,
-  canCreate,
   compact,
   current,
   agents,
@@ -70,7 +69,6 @@ export function SidebarProject({
   status?: string;
   toggle: () => void;
   hide: () => void;
-  canCreate: boolean;
   compact: boolean;
   current?: string;
   agents?: Provider[];
@@ -95,7 +93,6 @@ export function SidebarProject({
   const groups = menu ? projectGroups(projects) : new Map<string, string>();
   const workspaces = menu ? projectWorkspaces(project.id) : [];
   const hiddenWorktrees = project.foundWorktrees?.filter((entry) => entry.hidden).length ?? 0;
-  const canCreateWorktree = canCreate && project.kind === "git";
   const empty = compact && !count && !hasRequests;
   const needsYou = compact && (collapsed || empty) && (hasRequests || status === "needs" || status === "blocked");
   const open = () => {
@@ -172,9 +169,6 @@ export function SidebarProject({
               {msg("Locate project folder")}
             </DropdownMenuItem>
           )}
-          {compact && canCreateWorktree && !project.pathUnavailable && (
-            <ProjectCreateMenu project={project} current={current} agents={agents} expand={expand} submenu />
-          )}
           {workspaces.length > 0 && (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
@@ -186,6 +180,10 @@ export function SidebarProject({
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           )}
+          <DropdownMenuItem onSelect={() => openHistory({ projectId: project.id })}>
+            <History />
+            {msg("Chat history")}
+          </DropdownMenuItem>
           {compact && (
             <DropdownMenuItem onSelect={pin}>
               {pinned ? <PinOff /> : <Pin />}
@@ -226,7 +224,7 @@ export function SidebarProject({
               {groups.size > 0 && <DropdownMenuSeparator />}
               <DropdownMenuItem onSelect={() => setGroupForm(true)}>
                 <Plus />
-                {msg("New group from project…")}
+                {msg("New group…")}
               </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
@@ -244,19 +242,7 @@ export function SidebarProject({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {canCreateWorktree && !project.pathUnavailable ? (
-        <Hint label={msg("Create worktree")}>
-          <button
-            type="button"
-            className="ws-project-new"
-            aria-label={msg("Create worktree in {{project}}", { project: project.displayName })}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => openNewWorkspace(project.id)}
-          >
-            <Plus size={15} />
-          </button>
-        </Hint>
-      ) : compact && !project.pathUnavailable && (
+      {!project.pathUnavailable && (
         <ProjectCreateMenu project={project} current={current} agents={agents} expand={expand} onCloseAutoFocus={closeMenu} />
       )}
       {groupForm && <ProjectGroupDialog project={project} spaceId={spaceId} close={() => setGroupForm(false)} />}

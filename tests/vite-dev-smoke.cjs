@@ -123,11 +123,11 @@ async function smoke() {
       assert.equal(await terminalPid(), pid);
       await page.getByRole("tab", { name: "Terminal 1", exact: true, selected: true }).waitFor();
     }
-    await page.goto(server.resolvedUrls.local[0] + screens["right-history"].route);
-    await screens["right-history"].show(page);
-    await page.locator(".agents-name").filter({ hasText: "Paginate search results" }).click();
-    await page.locator(".agents-preview").getByText("Paginate the search results and check the default page size.", { exact: true }).waitFor();
-    await page.locator(".agents-preview-file").getByText("index.ts", { exact: true }).waitFor();
+    await page.goto(server.resolvedUrls.local[0] + screens.main.route);
+    await page.getByRole("navigation", { name: "Workspace panels" }).getByRole("button", { name: "History", exact: true }).click();
+    await page.locator(".session-history").getByRole("button", { name: "Actions for Paginate search results", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Open Log" }).click();
+    await page.getByRole("log").getByText("Paginate the search results and check the default page size.", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
     console.log("PASS Vite dev workspace, transcript, composer, Git preview worker, live terminal theme and console");
   } finally {

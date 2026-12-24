@@ -36,7 +36,7 @@ await banner({
   crop: { left: 400, top: 160, width: 2160, height: 1080 },
   bird: { size: 260, left: 930, top: 184 },
 });
-for (const [source, file] of [['chat', 'chat'], ['diff', 'review'], ['chats-panel', 'agents']]) {
+for (const [source, file] of [['chat', 'chat'], ['diff', 'review'], ['activity', 'agents']]) {
   const input = process.argv[2] && join(process.argv[2], `${source}.png`);
   if (input) await sharp(input).resize(1800).png({ palette: true, quality: 90 }).toFile(join(out, `${file}.png`));
 }

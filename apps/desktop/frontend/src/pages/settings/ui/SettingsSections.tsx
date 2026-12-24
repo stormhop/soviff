@@ -4,6 +4,8 @@ import { UsageStatsPane } from "./stats/UsageStatsPane";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps } from "react";
 import { AgentConnections } from "./AgentConnections";
+import { SkillsSettings } from "../../skills/SkillsSettings";
+import { SkillsIcon } from "../../../shared/ui/rail-icons";
 import { MCPServers } from "./PolicyEditors";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import {
@@ -79,6 +81,7 @@ import "./settings.css";
 const sectionIcons = {
   agents: Bot,
   maintenance: Wrench,
+  skills: SkillsIcon,
   "mcp-servers": Plug,
   accounts: UserCog,
   orchestration: Network,
@@ -834,6 +837,7 @@ export function SettingsSections(props: SettingsProps) {
                   />
                 )}
                 {tab === "stats" && <UsageStatsPane />}
+                {tab === "skills" && <SkillsSettings />}
                 {tab === "mcp-servers" && <MCPServers target={target} />}
                 {tab === "agents" || tab === "accounts" ? (
                   <>

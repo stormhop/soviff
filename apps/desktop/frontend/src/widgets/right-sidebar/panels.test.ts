@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { primaryAction } from "./SourceControl";
-import { relativeTime, resumeCommand } from "../../pages/rail-page/AgentsPage";
+import { relativeTime } from "../../shared/lib/relative-time";
+import { resumeCommand } from "../session-history/SessionHistory";
 
 const file = { path: "a.ts", status: "M" };
 

@@ -1,5 +1,5 @@
 import { Circle, CircleCheck, CircleDot, CirclePause, GitPullRequest } from "lucide-react";
-import type { WorkspaceBoardStatus } from "../model/workspace-statuses";
+import type { WorkspaceStatus } from "../model/workspace-statuses";
 
 const icons = { circle: Circle, dot: CircleDot, progress: CirclePause, review: CircleCheck, done: CircleCheck, pull: GitPullRequest };
 export const statusColors = {
@@ -12,11 +12,11 @@ export const statusColors = {
   rose: "var(--board-rose)",
 };
 
-export function statusColor(status: WorkspaceBoardStatus) {
+function statusColor(status: WorkspaceStatus) {
   return statusColors[status.color as keyof typeof statusColors] ?? statusColors.neutral;
 }
 
-export function WorkspaceStatusIcon({ status }: { status: WorkspaceBoardStatus }) {
+export function WorkspaceStatusIcon({ status }: { status: WorkspaceStatus }) {
   const Icon = icons[status.icon as keyof typeof icons] ?? CircleDot;
   return <Icon className="size-3.5 shrink-0" style={{ color: statusColor(status) }} />;
 }

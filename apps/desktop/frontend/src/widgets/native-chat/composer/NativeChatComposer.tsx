@@ -1,3 +1,4 @@
+import { openSettingsScreen } from "../../../entities/workspace/model/workspace-actions";
 import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -497,6 +498,15 @@ export function NativeChatComposer(props: NativeChatComposerProps) {
         detail: command.desc,
         select: () => applySlash(command.cmd),
       }));
+  if (!mentions.length && slashPrefix && entries.length)
+    entries.push({
+      label: msg("Manage skills"),
+      detail: msg("Settings"),
+      select: () => {
+        onChange(value.slice(0, value.length - slashPrefix.length));
+        openSettingsScreen("skills");
+      },
+    });
 
   const replyLabel = reply?.author === "user"
     ? msg("Replying to your message")

@@ -8,11 +8,6 @@
   inherits: false;
 }
 
-@property --workspace-board-right-edge {
-  syntax: "*";
-  inherits: false;
-}
-
 @property --app-layout-modal-blur {
   syntax: "*";
   inherits: false;

@@ -319,8 +319,6 @@ function Composer({
     try {
       const workspace = await createWorkspace({
         projectId: project.id,
-        workspaceStatus:
-          useNewWorkspaceDialog.getState().workspaceStatus || undefined,
         name: value.trim() ? value : preview?.name || value,
         source: { kind: activeSource.toLowerCase(), value },
         note,
@@ -370,7 +368,7 @@ function Composer({
       >
         <header className="nw-header">
           <DialogTitle className="text-base font-semibold">
-            {t("newWorkspace.title", "New workspace")}
+            {t("newWorkspace.title", "New worktree")}
           </DialogTitle>
           <ProjectPicker
             projects={projects}

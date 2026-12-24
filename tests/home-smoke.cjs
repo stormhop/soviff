@@ -56,6 +56,10 @@ async function smoke() {
     await home.locator("[data-native-chat-prompt-editor]:focus").waitFor();
     await button("Review changes").click();
     assert.match(await input.textContent(), /regressions/);
+    await page.keyboard.press("ControlOrMeta+Shift+h");
+    await page.locator(".session-history").waitFor();
+    await page.keyboard.press("ControlOrMeta+Shift+e");
+    await page.locator(".session-history").waitFor({ state: "detached" });
     await choose("Notes");
     assert.equal(await home.getAttribute("data-welcome-workspace"), notes.id);
     assert.equal(await input.textContent(), "");
@@ -91,12 +95,7 @@ async function smoke() {
     const start = async (project) => {
       const row = page.locator(".ws-sidebar [data-row]").filter({ has: page.getByRole("button", { name: "Actions for " + project, exact: true }) }).first();
       await row.hover();
-      if (project === "Notes") {
-        await row.getByRole("button", { name: "New chat in Notes", exact: true }).click();
-      } else {
-        await row.getByRole("button", { name: "Actions for " + project, exact: true }).click();
-        await page.getByRole("menuitem", { name: "New chat or terminal", exact: true }).hover();
-      }
+      await row.getByRole("button", { name: "New chat in " + project, exact: true }).click();
       const [response] = await Promise.all([
         page.waitForResponse("**/api/chat/create"),
         page.getByRole("menuitem", { name: "Test", exact: true }).click(),

@@ -24,7 +24,7 @@ Commit both files. See [Setup scripts and shared files](/docs/guides/workspaces/
 
 ## 2. Create two workspaces
 
-1. Press `⌘N`, name the first one `search-paging`, pick an agent and write its task.
+1. Press `⇧⌘N`, name the first one `search-paging`, pick an agent and write its task.
 2. Turn on **Create more** before you click **Create**. The dialog stays open.
 3. Name the second one `upload-retry`, pick another agent if you like, and write its task.
 
@@ -32,9 +32,9 @@ Soviff asks you to approve the setup commands the first time it meets them.
 
 ## 3. Work while they run
 
-Both workspaces appear under the project, with the state of each chat. Keep working in your main checkout or open **Chats** to see who needs you.
+Both workspaces appear under the project, with the state of each chat. Keep working in your main checkout or open **Activity** to see who needs you.
 
-![Chats panel with sessions grouped by state](../../../../../assets/screenshots/chats-panel.png)
+![Activity inbox with questions, approvals and finished turns](../../../../../assets/screenshots/activity.png)
 
 If you leave the computer, turn on notifications in **Settings → Notifications** and set **Keep computer awake** to **While agents work**.
 

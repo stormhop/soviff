@@ -1,3 +1,4 @@
+import { SkeletonRows } from "../../shared/ui/skeleton";
 import { msg } from "../../shared/i18n/use-translate";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -50,7 +51,7 @@ export function SessionSettings() {
       {expanded && (
         <>
           {list.isPending && (
-            <p role="status" className="loading-cue text-sm text-muted-foreground">{msg("Loading sessions…")}</p>
+            <SkeletonRows label={msg("Loading sessions…")} rows={3} detail />
           )}
           {list.data?.length === 0 && (
             <p className="text-sm text-muted-foreground">{msg("No sessions")}</p>

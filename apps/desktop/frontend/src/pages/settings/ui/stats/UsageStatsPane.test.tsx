@@ -26,14 +26,14 @@ it("keeps the previous numbers and period until the next period loads", async ()
       <TooltipProvider><UsageStatsPane /></TooltipProvider>
     </QueryClientProvider>,
   );
-  expect(screen.getByRole("status").textContent).toBe("Loading usage…");
+  expect(screen.getByRole("status", { name: "Loading usage…" })).toBeTruthy();
   await act(async () => finish[30](stats(41)));
   expect(await screen.findByText("41")).toBeTruthy();
 
   fireEvent.click(screen.getByText("7 d"));
   await act(async () => {});
   expect(api).toHaveBeenCalledWith("stats/read", { days: 7, provider: "" }, expect.anything());
-  expect(screen.queryByText("Loading usage…")).toBeNull();
+  expect(screen.queryByRole("status", { name: "Loading usage…" })).toBeNull();
   expect(screen.getByText("41")).toBeTruthy();
   expect(screen.getByText("All providers · Last 30 days")).toBeTruthy();
   expect((screen.getByRole("button", { name: "Save summary as PNG" }) as HTMLButtonElement).disabled).toBe(true);

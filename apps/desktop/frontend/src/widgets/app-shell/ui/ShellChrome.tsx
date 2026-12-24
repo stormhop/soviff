@@ -8,6 +8,7 @@ import { usageProviderNames } from "../../../shared/api/provider-usage";
 import { createContext, useContext, type ReactNode } from "react";
 import { ArrowLeft, ArrowRight, PanelLeft, PanelRight } from "lucide-react";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
+import { useSidebarPanel } from "../../../entities/ui-layout/model/sidebar-panel";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { useRouterStore } from "../../../shared/router/hash-router";
 import { runCommand } from "../../../shared/commands";
@@ -25,13 +26,13 @@ import { OwlMark } from "./OwlMark";
 import { useStatusSegments } from "./registry";
 
 export function ShellTitlebar({ children }: { children?: ReactNode }) {
-  const sidebarOpen = useWorkspaceStore((s) => s.sidebarOpen);
+  const { page, open: sidebarOpen } = useSidebarPanel();
   const index = useRouterStore((s) => s.historyIndex);
   const end = useRouterStore((s) => s.historyEnd);
   return (
     <div className="shell-titlebar">
       {sidebarOpen && osPlatform === "win" && <OwlMark />}
-      <Hint label={msg("Toggle sidebar")} keys="mod,B">
+      {!page && <Hint label={msg("Toggle sidebar")} keys="mod,B">
         <button
           type="button"
           aria-label={msg("Toggle sidebar")}
@@ -40,8 +41,8 @@ export function ShellTitlebar({ children }: { children?: ReactNode }) {
         >
           <PanelLeft size={16} />
         </button>
-      </Hint>
-      {sidebarOpen && <div className="shell-history">
+      </Hint>}
+      {(page || sidebarOpen) && <div className="shell-history">
         <Hint label={msg("Go back")}>
           <button type="button" aria-label={msg("Go back")} disabled={index === 0} onClick={() => window.history.back()}>
             <ArrowLeft size={16} />

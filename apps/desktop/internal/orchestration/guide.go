@@ -50,8 +50,8 @@ func Guide(f Flags) (string, error) {
 	}
 	return string(b), nil
 }
-func JiraGuide() (string, error) {
-	b, err := guides.ReadFile("guide/jira.md")
+func ServiceGuide(service string) (string, error) {
+	b, err := guides.ReadFile("guide/" + service + ".md")
 	return string(b), err
 }
 
@@ -59,8 +59,8 @@ func Coverage(roots map[string]string, install bool) (map[string]string, error) 
 	return skillCoverage(roots, "soviff-orchestration", "guide/stub.md", install)
 }
 
-func JiraCoverage(roots map[string]string, install bool) (map[string]string, error) {
-	return skillCoverage(roots, "soviff-jira", "guide/jira.md", install)
+func ServiceCoverage(roots map[string]string, service string, install bool) (map[string]string, error) {
+	return skillCoverage(roots, "soviff-"+service, "guide/"+service+".md", install)
 }
 
 func skillCoverage(roots map[string]string, name, source string, install bool) (map[string]string, error) {

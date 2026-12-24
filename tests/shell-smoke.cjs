@@ -29,9 +29,10 @@ async function smoke() {
     await addProject.click();
     const projectMenu = await menu.boundingBox();
     assert.ok(projectMenu.x >= plus.x + plus.width && projectMenu.x + projectMenu.width <= 1440);
-    const newWorkspace = page.getByRole("menuitem", { name: "New workspace", exact: true });
-    await newWorkspace.focus();
-    await newWorkspace.press("Enter");
+    assert.equal(await page.getByRole("menuitem", { name: /workspace|worktree/i }).count(), 0);
+    const newSpace = page.getByRole("menuitem", { name: "New space…", exact: true });
+    await newSpace.focus();
+    await newSpace.press("Enter");
     await page.getByRole("dialog").waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("dialog").waitFor({ state: "hidden" });
@@ -41,7 +42,7 @@ async function smoke() {
     await page.keyboard.press("Meta+b");
     const catalog = side.locator(".ws-catalog");
     await catalog.waitFor({ state: "hidden" });
-    await side.getByRole("button", { name: "Agents", exact: true }).waitFor();
+    await side.getByRole("button", { name: "Tasks", exact: true }).waitFor();
     assert.equal(await page.locator(".col-side").evaluate(el => el.offsetWidth), 44);
     await side.getByRole("button", { name: "Toggle sidebar" }).waitFor();
     await page.keyboard.press("Meta+b");
@@ -92,8 +93,9 @@ async function smoke() {
     await nav.getByRole("button", { name: /^Activity/ }).click();
     await page.locator(".ws-catalog").getByText("Activity inbox", { exact: true }).waitFor();
     await nav.getByRole("button", { name: "Projects", exact: true }).click();
-    await nav.getByRole("button", { name: "Agents", exact: true }).click();
-    await page.getByRole("heading", { name: "Agents" }).waitFor();
+    await nav.getByRole("button", { name: "Tasks", exact: true }).click();
+    await page.getByRole("heading", { name: "Tasks" }).waitFor();
+    await nav.getByRole("button", { name: "Projects", exact: true }).click();
     await side.getByRole("button", { name: "Filter workspace visibility" }).click();
     await page.getByRole("menuitemcheckbox", { name: "Workspace details" }).click();
     const primary = side.locator('[data-card="atlas-main"]');
@@ -111,7 +113,7 @@ async function smoke() {
     await nav.getByRole("button", { name: "Tasks" }).click();
     await page.waitForURL(/screen=tasks/);
     await page.getByRole("button", {name:"Go back"}).click();
-    await page.waitForURL(/screen=agents/);
+    await page.waitForURL(/screen=workspaces/);
     await page.getByRole("button", {name:"Go forward"}).click();
     await page.waitForURL(/screen=tasks/);
     await side.getByRole("button", { name: "Settings", exact: true }).click();
@@ -124,6 +126,7 @@ async function smoke() {
     await side.waitFor();
     await titlebar.getByRole("button", { name: "Go back" }).waitFor();
     await titlebar.getByRole("button", { name: "Go forward" }).waitFor();
+    await nav.getByRole("button", { name: "Projects", exact: true }).click();
     await side.locator(".ws-chat", { hasText: "Paginate search results" }).click();
     const chatActions = page.getByRole("toolbar", { name: "Chat actions" });
     await chatActions.getByRole("button", { name: "Chat settings" }).click();

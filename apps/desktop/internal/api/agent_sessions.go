@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/stormhop/soviff/apps/desktop/internal/agentsessions"
 	"github.com/stormhop/soviff/apps/desktop/internal/model"
@@ -20,7 +21,7 @@ func (a *API) sessionScanner() (*agentsessions.Scanner, error) {
 	if err != nil {
 		return nil, err
 	}
-	var codexDir, claudeDir, antigravityDir string
+	var codexDir, claudeDir, antigravityDir, accountsDir string
 	if a != nil && a.Harness != nil {
 		a.Harness.mu.Lock()
 		for _, p := range a.Harness.providers {
@@ -33,14 +34,31 @@ func (a *API) sessionScanner() (*agentsessions.Scanner, error) {
 			}
 		}
 		a.Harness.mu.Unlock()
+		if a.Harness.store != nil {
+			accountsDir = a.Harness.store.Dir
+		}
 	}
-	key := home + "\x00" + codexDir + "\x00" + claudeDir + "\x00" + antigravityDir
+	key := home + "\x00" + codexDir + "\x00" + claudeDir + "\x00" + antigravityDir + "\x00" + accountsDir
 	scanner := agentsessions.NewScanner(home)
 	scanner.CodexDir = codexDir
 	scanner.ClaudeDir = claudeDir
 	scanner.AntigravityDir = antigravityDir
+	scanner.AccountsDir = accountsDir
 	s, _ := sessionScanners.LoadOrStore(key, scanner)
 	return s.(*agentsessions.Scanner), nil
+}
+
+func (a *API) WarmSessions(ctx context.Context) {
+	go func() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(3 * time.Second):
+		}
+		if scanner, err := a.sessionScanner(); err == nil {
+			scanner.SearchContext(ctx, "")
+		}
+	}()
 }
 
 func (a *API) agentSessions(ctx context.Context, w model.Workspace, scope, query string) ([]agentsessions.Session, error) {

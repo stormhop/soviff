@@ -1,5 +1,5 @@
+import { SkeletonRows } from "../../shared/ui/skeleton";
 import { msg } from "../../shared/i18n/use-translate";
-import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
 import { useFileIntent } from "./useFileIntent";
 import {
   ContextMenu,
@@ -225,7 +225,6 @@ export function Explorer({
     }
     return { searchRows, fileCount };
   }, [searchMatches, collapsedSearchFiles]);
-  const { refresh, refreshing } = useRefresh(() => client.invalidateQueries({ queryKey: ["explorer", ws] }));
   const filtering = !search && !!normalizedName;
   usePanelScroll(scroll, filtering || search ? "" : "files:" + ws, !lists.pending);
   const files = names[0].data;
@@ -400,9 +399,6 @@ export function Explorer({
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => start("file")}><FilePlus />{msg("New File")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => start("folder")}><FolderPlus />{msg("New Folder")}</DropdownMenuItem>
-            <DropdownMenuItem disabled={refreshing} onSelect={() => void refresh()}>
-              <RefreshIcon busy={refreshing} />{msg("Refresh Explorer")}
-            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
@@ -556,7 +552,9 @@ export function Explorer({
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => void drop(e, "")}
           >
-            {search && !query ? (
+            {!search && !filtering && !lists.entries[0] && !lists.error ? (
+              <SkeletonRows rows={8} icon className="px-4" rowClassName="h-7 py-0" />
+            ) : search && !query ? (
               <div className="flex h-32 items-center justify-center text-xs text-muted-foreground">{msg("Type to search in files")}</div>
             ) : search && matches.isSuccess && !searchMatches?.length ? (
               <p>{msg("No matches")}</p>

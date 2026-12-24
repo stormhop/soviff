@@ -1,10 +1,9 @@
 import { useMemo } from "react";
 import { create } from "zustand";
 import type { Space } from "../../session/model/generated";
-import type { Project } from "../../workspace/model/generated-workspace";
+import type { Project, Workspace } from "../../workspace/model/generated-workspace";
 import { useProjectsStore } from "../../project/model/projects-store";
 import { useSettingsStore, type AppSettings } from "../../settings/model/settings-store";
-import { useWorkspaceStore } from "../../ui-layout/model/ui-layout-store";
 import { useWorkspacesStore } from "../../workspace/model/workspaces-store";
 import { api } from "../../../shared/api/client";
 import { useRouterStore } from "../../../shared/router/hash-router";
@@ -137,15 +136,28 @@ export function visitWorkspace(workspaceId: string, follow: boolean) {
   if (follow && activeSpaceId() && activeSpaceId() !== id) showSpace(id);
 }
 
+function spaceWorkspace(id: string) {
+  const { byId } = useWorkspacesStore.getState();
+  const last = byId[useSpaceState.getState().lastWorkspace[id]];
+  const usable = (workspace: Workspace | undefined) =>
+    !!workspace && !workspace.isArchived && workspaceSpaceId(workspace.id) === id;
+  if (usable(last)) return { workspace: last, visited: true };
+  const workspace = Object.values(byId)
+    .filter((item) => usable(item) && !item.isSleeping && !item.pathUnavailable && !item.prunable)
+    .sort((a, b) => (b.lastActivityAt ?? "").localeCompare(a.lastActivityAt ?? ""))[0];
+  return { workspace, visited: false };
+}
+
 export function selectSpace(id: string) {
   showSpace(id);
-  const route = useRouterStore.getState().route;
-  if (!id || route.screen !== "workspaces" || useWorkspaceStore.getState().workspaceBoardOpen) return;
-  if (route.workspaceId && workspaceSpaceId(route.workspaceId) === id) return;
-  const last = useSpaceState.getState().lastWorkspace[id];
-  const workspace = last && useWorkspacesStore.getState().byId[last];
-  if (!workspace || workspace.isArchived || workspaceSpaceId(last) !== id) return;
-  useRouterStore.getState().navigate({ screen: "workspaces", workspaceId: last });
+  const { route, navigate } = useRouterStore.getState();
+  if (!id || (route.screen !== "workspaces" && route.screen !== "welcome")) return;
+  const current = route.screen === "workspaces" ? route.workspaceId : route.homeWorkspaceId;
+  if (current && workspaceSpaceId(current) === id) return;
+  const { workspace, visited } = spaceWorkspace(id);
+  if (!workspace) return;
+  if (visited) navigate({ screen: "workspaces", workspaceId: workspace.id });
+  else navigate({ screen: "welcome", homeWorkspaceId: workspace.id });
 }
 
 export function nextSpace() {

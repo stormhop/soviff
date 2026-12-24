@@ -1,3 +1,4 @@
+import { SkeletonPage } from "../shared/ui/skeleton";
 import { lazy, Suspense } from "react";
 import { useLanguage } from "../shared/i18n/language";
 import {useProjectsStore} from "../entities/project/model/projects-store";
@@ -19,9 +20,6 @@ import { CommandPalette } from "../widgets/command-palette/ui/CommandPalette";
 import { AppShell } from "../widgets/app-shell/ui/AppShell";
 import type { ToastItem } from "../shared/ui/ToastNotifications";
 
-const WorkspaceBoard = lazy(() => import("../pages/dashboard/WorkspaceBoard").then(m => ({ default: m.WorkspaceBoard })));
-const AgentsPage = lazy(() => import("../pages/rail-page/AgentsPage").then(m => ({ default: m.AgentsPage })));
-const SkillsPage = lazy(() => import("../pages/skills/SkillsPage").then(m => ({ default: m.SkillsPage })));
 const Tasks = lazy(() => import("../pages/tasks/Tasks").then(m => ({ default: m.Tasks })));
 
 function dismissToast(id: string) {
@@ -37,7 +35,6 @@ function AppRoot() {
   const codeFontSize = useSettingsStore((s) => s.settings.codeFontSize);
   const undoToasts = useWorkspaceStore((s) => s.undoToasts);
   const toast = useWorkspaceStore((s) => s.toast);
-  const workspaceBoardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen);
 
   useActivityNavigation();
   useAppUpdateInit();
@@ -45,15 +42,12 @@ function AppRoot() {
   const { columns: agentColumns, workspace } = useWorkspaceColumns();
   const welcomeColumns = useWelcomeColumns(agentColumns[0]);
 
-  const page = screen === "tasks" ? <Tasks />
-    : screen === "agents" ? <AgentsPage />
-    : screen === "skills" ? <SkillsPage />
-    : screen === "workspace-board" ? <WorkspaceBoard /> : null;
+  const page = screen === "tasks" ? <Tasks /> : null;
   const columns = page
     ? [...agentColumns, {
         id: screen,
         kind: "main" as const,
-        body: <Suspense fallback={null}>{page}</Suspense>,
+        body: <Suspense fallback={<SkeletonPage />}>{page}</Suspense>,
       }]
     : (screen === "welcome" && !workspace) || (screen === "workspaces" && emptyCatalog) ? welcomeColumns
     : agentColumns;
@@ -69,8 +63,6 @@ function AppRoot() {
       codeFontSize={codeFontSize}
       toasts={[...undoToasts, ...toastItems]}
       onDismissToast={dismissToast}
-      mainOverlay={workspaceBoardOpen && <Suspense fallback={null}><WorkspaceBoard /></Suspense>}
-      dismissMainOverlay={() => useWorkspaceStore.getState().setWorkspaceBoardOpen(false)}
       overlays={
         <>
           <SettingsOverlay />

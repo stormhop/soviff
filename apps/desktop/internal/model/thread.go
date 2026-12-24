@@ -160,11 +160,20 @@ type Usage struct {
 	CostKnown     bool    `json:"costKnown,omitempty"`
 }
 
+type LinkedIssue struct {
+	SiteID string `json:"siteId,omitempty"`
+	Key    string `json:"key"`
+	Title  string `json:"title"`
+	URL    string `json:"url,omitempty"`
+	Type   string `json:"type,omitempty"`
+}
+
 type Thread struct {
 	Team         *Team  `json:"team,omitempty"`
 	TeamRole     string `json:"teamRole,omitempty"`
 	TeamParentID string `json:"teamParentId,omitempty"`
 
+	Issue                     *LinkedIssue   `json:"issue,omitempty"`
 	LastTurnEndedAt           string         `json:"lastTurnEndedAt,omitempty"`
 	WorkspacePath             string         `json:"workspacePath,omitempty"`
 	WorkspaceID               string         `json:"workspaceId,omitempty"`
@@ -546,6 +555,7 @@ type RepoChangedEventData struct {
 }
 
 type ThreadCreateRequest struct {
+	Issue       *LinkedIssue `json:"issue,omitempty"`
 	WorkspaceID string       `json:"workspaceId"`
 	Title       string       `json:"title,omitempty"`
 	Provider    string       `json:"provider,omitempty"`

@@ -1,7 +1,6 @@
 import type { CSSProperties } from "react";
 import type {
-  JiraConnectionStatus,
-  JiraCreateField,
+  JiraBoardConfig,
   JiraCreateFieldAllowedValue,
   JiraIssue,
   JiraProjectStatusOrder,
@@ -9,7 +8,7 @@ import type {
   JiraSortDirection,
   JiraStatus,
   JiraTransition,
-  JiraUser,
+  JiraViewMode,
 } from "./types";
 
 export type JiraListColumnId =
@@ -45,7 +44,7 @@ export const JIRA_LIST_COLUMNS: readonly JiraListColumn[] = [
   { id: "storyPoints", label: "Points", defaultVisible: false, width: "68px", widths: [60, 60, 60] },
   { id: "originalEstimate", label: "Estimate", defaultVisible: false, width: "86px", widths: [88, 88, 88] },
   { id: "remainingEstimate", label: "Remaining", defaultVisible: false, width: "86px", widths: [88, 88, 88] },
-  { id: "updated", label: "Updated", defaultVisible: true, width: "100px", widths: [80, 96, 128] },
+  { id: "updated", label: "Updated", defaultVisible: true, width: "100px", widths: [92, 108, 128] },
 ];
 
 const COLUMNS_STORAGE_KEY = "soviff.jira.list-columns.v1";
@@ -135,17 +134,35 @@ export function saveSelectedProjectKey(key: string,site="") {
   }
 }
 
-export function loadSavedViewMode(): "list" | "board" {
+export function loadSavedViewMode(): JiraViewMode {
   try {
-    return localStorage.getItem(VIEW_MODE_STORAGE_KEY) === "list" ? "list" : "board";
+    const saved = localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+    return saved === "list" || saved === "time" ? saved : "board";
   } catch {
-    return "list";
+    return "board";
   }
 }
 
-export function saveViewMode(mode: "list" | "board") {
+export function saveViewMode(mode: JiraViewMode) {
   try {
     localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode);
+  } catch {
+    return;
+  }
+}
+
+export function loadJiraState<T>(name: string, site: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem("soviff.jira." + name + "." + site);
+    return raw === null ? fallback : (JSON.parse(raw) as T);
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveJiraState(name: string, site: string, value: unknown) {
+  try {
+    localStorage.setItem("soviff.jira." + name + "." + site, JSON.stringify(value));
   } catch {
     return;
   }
@@ -311,6 +328,8 @@ export type JiraBoardGroup = {
   issues: JiraIssue[];
 };
 
+export type JiraBoardLane = { id: string; name: string; issues: JiraIssue[] };
+
 export function groupIssuesForBoard(
   issues: readonly JiraIssue[],
   statusOrder?: JiraProjectStatusOrder,
@@ -385,65 +404,63 @@ export function allowedValueOptions(values: readonly JiraCreateFieldAllowedValue
   return options;
 }
 
-export function buildJiraBranchName(issue: Pick<JiraIssue, "key" | "title">): string {
-  const slug = issue.title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 52)
-    .replace(/-+$/, "");
-  return `${issue.key.toLowerCase()}${slug ? `-${slug}` : ""}`;
-}
-
 export function buildJiraIssuePrompt(issue: Pick<JiraIssue, "key" | "title" | "url" | "description">): string {
   const description = issue.description?.trim();
   return `Complete Jira issue ${issue.key}: ${issue.title}\n\n${issue.url}${description ? `\n\n${description}` : ""}`;
 }
 
-export function parseJiraLabels(draft: string): string[] {
-  return draft
-    .split(",")
-    .map((label) => label.trim())
-    .filter(Boolean);
+export function jiraIssueKind(name = "", subtask = false) {
+  if (/epic|эпик/i.test(name)) return "epic";
+  if (/bug|defect|ошибк|дефект|баг/i.test(name)) return "bug";
+  if (/story|improvement|feature|истори|улучшен|функци/i.test(name)) return "story";
+  if (/question|support|incident|request|вопрос|запрос|обращен|инцидент/i.test(name)) return "question";
+  return subtask || /sub-?task|подзадач/i.test(name) ? "subtask" : "task";
 }
 
-export function jiraSelfUser(
-  status: JiraConnectionStatus | undefined,
-  siteId?: string,
-): JiraUser | null {
-  if (!status?.connected) return null;
-  const site =
-    status.sites.find((s) => s.id === (siteId || status.activeSiteId)) ??
-    (status.sites.length === 1 ? status.sites[0] : undefined);
-  if (!site?.accountId) return null;
-  return { accountId: site.accountId, displayName: site.displayName || site.email };
+export function groupIssuesByLane(
+  issues: readonly JiraIssue[],
+  config?: Pick<JiraBoardConfig, "laneStrategy" | "lanes">,
+  laneByKey?: Record<string, string>,
+): JiraBoardLane[] {
+  const strategy = (config?.laneStrategy ?? "").toLowerCase();
+  const pick = (issue: JiraIssue): [string, string] => {
+    if (strategy === "custom") {
+      const id = laneByKey?.[issue.key] ?? "";
+      return [id, config?.lanes.find((lane) => lane.id === id)?.name ?? ""];
+    }
+    if (strategy.startsWith("project")) return [issue.project.key, issue.project.name || issue.project.key];
+    if (strategy.startsWith("assignee")) return [issue.assignee?.accountId ?? "", issue.assignee?.displayName ?? ""];
+    if (strategy.startsWith("epic")) return [issue.epic?.key ?? "", issue.epic?.title || issue.epic?.key || ""];
+    if (strategy.startsWith("parent") || strategy.startsWith("story"))
+      return [issue.parent?.key ?? "", issue.parent ? issue.parent.key + " " + issue.parent.title : ""];
+    return ["", ""];
+  };
+  const lanes = new Map<string, JiraBoardLane>();
+  if (strategy === "custom") for (const lane of config?.lanes ?? []) lanes.set(lane.id, { id: lane.id, name: lane.name, issues: [] });
+  for (const issue of issues) {
+    const [id, name] = pick(issue);
+    let lane = lanes.get(id);
+    if (!lane) lanes.set(id, (lane = { id, name, issues: [] }));
+    lane.issues.push(issue);
+  }
+  const shown = [...lanes.values()].filter((lane) => lane.issues.length);
+  return strategy === "custom" ? shown : [...shown.filter((lane) => lane.id), ...shown.filter((lane) => !lane.id)];
 }
 
-export type JiraTransitionRequirement =
-  | { kind: "none" }
-  | { kind: "form"; fields: JiraCreateField[] }
-  | { kind: "unsupported"; fields: JiraCreateField[] };
+export const needsTransitionForm = (transition: JiraTransition) =>
+  (transition.fields ?? []).some((field) => field.required || field.key === "resolution");
 
-export function classifyJiraTransition(transition: JiraTransition): JiraTransitionRequirement {
-  const required = (transition.fields ?? []).filter((f) => f.required);
-  if (required.length === 0) return { kind: "none" };
-  const unsupported = required.filter((f) => !f.allowedValues || f.allowedValues.length === 0);
-  if (unsupported.length > 0) return { kind: "unsupported", fields: unsupported };
-  return { kind: "form", fields: required };
+export function withStatusTimes(issues: readonly JiraIssue[], times: Readonly<Record<string, string>> = {}): JiraIssue[] {
+  return issues.map((issue) => {
+    const at = times[issue.key];
+    return at && !(Date.parse(issue.statusSince ?? "") >= Date.parse(at)) ? { ...issue, statusSince: at } : issue;
+  });
 }
 
-export function jiraTransitionFieldValue(
-  field: JiraCreateField,
-  selected: string,
-): Record<string, string> | null {
-  const match = (field.allowedValues ?? []).find(
-    (av) => av.id === selected || av.value === selected || av.name === selected,
-  );
-  if (!match) return null;
-  if (match.id) return { id: match.id };
-  if (match.value) return { value: match.value };
-  return match.name ? { name: match.name } : null;
-}
+export const daysSince = (iso?: string, now = Date.now()) => {
+  const at = Date.parse(iso ?? "");
+  return Number.isNaN(at) ? 0 : Math.max(0, Math.floor((now - at) / 86_400_000));
+};
 
 const LIST_GRID_GAP_PX = 12;
 const LIST_ROW_PADDING_PX = 32;
@@ -458,9 +475,9 @@ export function jiraListMinWidth(columns: readonly Pick<JiraListColumn, "width">
 }
 
 const priorityTones: [RegExp, string][] = [
-  [/^(highest|high|blocker|critical|major)$/i, "text-jira-priority-high"],
-  [/^(medium|normal)$/i, "text-jira-priority-medium"],
-  [/^(lowest|low|minor|trivial)$/i, "text-jira-priority-low"],
+  [/^(highest|high|blocker|critical|major|высочайший|высокий|блокирующий|критический|важный|срочный)$/i, "text-jira-priority-high"],
+  [/^(medium|normal|средний|обычный|нормальный)$/i, "text-jira-priority-medium"],
+  [/^(lowest|low|minor|trivial|низший|низкий|незначительный|тривиальный)$/i, "text-jira-priority-low"],
 ];
 
 export function jiraPriorityTone(name = "") {

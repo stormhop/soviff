@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -172,6 +173,49 @@ func (s *Store) SearchChatsInScope(workspace, scope, query string) ([]ChatHit, e
 type ChatPreviewMessage struct {
 	Role string `json:"role"`
 	Text string `json:"text"`
+}
+
+const (
+	replayTurns = 20
+	replayRunes = 8_000
+)
+
+func (s *Store) ChatReplay(threadID string) ([]json.RawMessage, error) {
+	rows, err := s.db.Query(`SELECT user,assistant FROM (
+		SELECT t.turn_index AS position,
+			COALESCE((SELECT group_concat(text, char(10)||char(10)) FROM (SELECT json_extract(i.payload_json,'$.text') AS text FROM items i WHERE i.turn_id=t.id AND i.kind='user_message' ORDER BY i.seq_order,i.rowid)),'') AS user,
+			COALESCE((SELECT group_concat(text, char(10)||char(10)) FROM (SELECT json_extract(i.payload_json,'$.text') AS text FROM items i WHERE i.turn_id=t.id AND i.kind='assistant_message' ORDER BY i.seq_order,i.rowid)),'') AS assistant
+		FROM turns t WHERE t.thread_id=? AND t.status NOT IN ('reverted','running') ORDER BY t.turn_index DESC LIMIT ?
+	) WHERE user!='' OR assistant!='' ORDER BY position`, threadID, replayTurns)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	history := []json.RawMessage{}
+	for rows.Next() {
+		var entry struct {
+			User      string `json:"user"`
+			Assistant string `json:"assistant"`
+		}
+		if err := rows.Scan(&entry.User, &entry.Assistant); err != nil {
+			return nil, err
+		}
+		entry.User, entry.Assistant = clipReplay(entry.User), clipReplay(entry.Assistant)
+		raw, err := json.Marshal(entry)
+		if err != nil {
+			return nil, err
+		}
+		history = append(history, raw)
+	}
+	return history, rows.Err()
+}
+
+func clipReplay(text string) string {
+	runes := []rune(text)
+	if len(runes) <= replayRunes {
+		return text
+	}
+	return "…" + string(runes[len(runes)-replayRunes:])
 }
 
 func (s *Store) ChatFirstPrompt(threadID string) (string, error) {

@@ -41,6 +41,21 @@ func TestAntigravityACPAuthenticatesBeforeUsingSession(t *testing.T) {
 				}
 				session.Close()
 			}
+			cfg.RemoteID = "foreign-session"
+			if _, err := (ACPAdapter{}).Open(context.Background(), cfg, newRecordingSink()); err == nil {
+				t.Fatal("a missing session without history must fail")
+			}
+			cfg.LoadMessages = func() ([]json.RawMessage, error) {
+				return []json.RawMessage{json.RawMessage(`{"user":"Question","assistant":"Answer"}`)}, nil
+			}
+			replayed, err := (ACPAdapter{}).Open(context.Background(), cfg, newRecordingSink())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !replayed.(*acpSession).replay {
+				t.Fatal("a session from another app must be replayed")
+			}
+			replayed.Close()
 			cfg.AuthMethod = "unavailable"
 			if _, err := (ACPAdapter{}).Open(context.Background(), cfg, newRecordingSink()); err == nil || !strings.Contains(err.Error(), "does not advertise") {
 				t.Fatal(err)
@@ -57,7 +72,7 @@ func serveAuthFixture(method string) {
 		var req struct {
 			ID     json.RawMessage
 			Method string
-			Params struct{ MethodID string }
+			Params struct{ MethodID, SessionID string }
 		}
 		if json.Unmarshal(scanner.Bytes(), &req) != nil || req.ID == nil {
 			continue
@@ -74,6 +89,11 @@ func serveAuthFixture(method string) {
 		case "session/list", "session/load", "session/new":
 			if !signedIn {
 				reply["error"] = map[string]any{"code": -32000, "message": "Authentication required"}
+				_ = encoder.Encode(reply)
+				continue
+			}
+			if req.Method == "session/load" && req.Params.SessionID == "foreign-session" {
+				reply["error"] = map[string]any{"code": -32603, "message": "Session not found"}
 				_ = encoder.Encode(reply)
 				continue
 			}

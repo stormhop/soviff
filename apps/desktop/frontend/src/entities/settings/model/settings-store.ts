@@ -121,13 +121,13 @@ export type AppSettings = {
   chatLinkClickBehavior: string;
   notificationSound: string;
   notificationVolume: number;
-  workspaceBoardStatuses?: import("../../workspace/model/workspace-statuses").WorkspaceBoardStatus[];
-  workspaceBoardColumnWidth?: number;
   notifyApproval: boolean;
   notifyDone: boolean;
   defaultEditor: EditorTarget;
   permissions: PermissionsSettings;
   agentJiraWrites: boolean;
+  agentGitHubWrites: boolean;
+  agentGitLabWrites: boolean;
   mcpServers: MCPServer[];
 };
 
@@ -256,6 +256,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   notifyDone: true,
   defaultEditor: "goland",
   agentJiraWrites: false,
+  agentGitHubWrites: false,
+  agentGitLabWrites: false,
   permissions: { allowedTools: [], disallowedTools: [], rules: [] },
   mcpServers: [],
 };

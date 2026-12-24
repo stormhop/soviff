@@ -137,7 +137,7 @@ async function mockJira(page) {
   await page.route('**/api/integrations/jira/status', route => route.fulfill({ json: { connected: true, activeSiteId: 'demo', sites: [{ id: 'demo', displayName: 'Harbor Jira' }] } }));
   await page.route('**/api/jira/**', route => {
     const method = route.request().url().split('/api/jira/')[1];
-    return route.fulfill({ json: { projects: [project], issues, issue: issues[0] }[method] ?? [] });
+    return route.fulfill({ json: { projects: [project], issues, issue: issues[0], worklogs: { worklogs: [], hoursPerDay: 8 } }[method] ?? [] });
   });
 }
 
@@ -157,7 +157,7 @@ const shots = {
   'chat-limit': { focus: true, to: chat('cyc-limit'), act: seen('Claude limit hit') },
   'chat-subagents': { focus: true, to: chat('cyc-agents'), act: seen(/split the audit/) },
   'permissions': { focus: true, to: chat('cyc-done'), act: page => page.getByRole('button', { name: /^Permissions:/ }).click() },
-  'chats-panel': { to: chat('cyc-done'), act: page => page.getByRole('button', { name: /^Chats/ }).first().click() },
+  'activity': { to: chat('cyc-done'), act: page => page.getByRole('button', { name: 'Activity', exact: true }).first().click() },
   'source-control': { to: chat('cyc-done'), act: seen('search.test.ts') },
   'diff': { to: chat('cyc-done'), act: async page => {
     await page.getByText('server.ts').last().click();
@@ -182,15 +182,14 @@ const shots = {
     await page.keyboard.type('git status --short && git --no-pager log --oneline -3', { delay: 15 });
     await page.keyboard.press('Enter');
   } },
-  'new-workspace': { to: chat('cyc-done'), act: press('Meta+n'), crop: cropDialog },
+  'new-workspace': { to: chat('cyc-done'), act: press('Meta+Shift+n'), crop: cropDialog },
   'jump-palette': { to: chat('cyc-done'), act: press('Meta+j'), crop: cropDialog },
   'command-palette': { to: chat('cyc-done'), act: press('Meta+k'), crop: cropDialog },
   'workspace-menu': { to: chat('cyc-done'), act: page => page.locator('.ws-sidebar').getByText('retry-checks', { exact: true }).click({ button: 'right' }) },
   'usage': { to: chat('cyc-done'), act: page => page.getByRole('button', { name: /usage/i }).first().click() },
-  'board': { to: chat('cyc-done'), act: page => page.getByRole('button', { name: 'Workspace board' }).first().click() },
   'jira-board': { to: '/#screen=tasks', mock: mockJira, act: seen('Cache repeated queries') },
   'stats': { to: settings('stats'), crop: cropDialog },
-  'skills': { to: '/#screen=skills', act: seen('review-go') },
+  'skills': { to: settings('skills'), crop: cropDialog, act: seen('review-go') },
   'home': { to: chat('cyc-done'), act: page => page.getByRole('button', { name: 'Home', exact: true }).first().click() },
   'onboarding': { to: '/#/welcome', fresh: true },
   'settings-providers': { to: settings('agents'), crop: cropDialog },

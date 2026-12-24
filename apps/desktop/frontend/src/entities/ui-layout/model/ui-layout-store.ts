@@ -45,7 +45,6 @@ type WorkspaceState = {
   sidebarOpen: boolean;
   projectsListed: boolean;
   sidebarWidth: number;
-  workspaceBoardOpen: boolean;
   dockOpen: boolean;
   dockWidth: number;
   treeWidth: number;
@@ -72,7 +71,6 @@ type WorkspaceState = {
   setSidebarOpen: (v: boolean) => void;
   toggleSidebar: () => void;
   setSidebarWidth: (w: number) => void;
-  setWorkspaceBoardOpen: (open: boolean) => void;
   setDockOpen: (v: boolean) => void;
   toggleDock: () => void;
   setDockWidth: (w: number) => void;
@@ -99,7 +97,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   sidebarOpen: readStorage("hk-sidebar") !== "false",
   projectsListed: true,
   sidebarWidth: Number(readStorage("hk-sidebar-w")) || 272,
-  workspaceBoardOpen: false,
   dockOpen: readInitialDockOpen(),
   dockWidth: Number(readStorage("hk-dock-w")) || 286,
   treeWidth: Number(readStorage("hk-tree-w")) || 280,
@@ -133,14 +130,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setSourceBranch: (sourceBranch) => set({ sourceBranch }),
   setSidebarOpen: (sidebarOpen) => {
     writeStorage("hk-sidebar", String(sidebarOpen));
-    set((state) => ({ sidebarOpen, workspaceBoardOpen: sidebarOpen && state.workspaceBoardOpen }));
+    set({ sidebarOpen });
   },
   toggleSidebar: () => get().setSidebarOpen(!get().sidebarOpen),
   setSidebarWidth: (sidebarWidth) => {
     writeStorage("hk-sidebar-w", String(sidebarWidth));
     set({ sidebarWidth });
   },
-  setWorkspaceBoardOpen: (workspaceBoardOpen) => set({ workspaceBoardOpen }),
   setDockOpen: (dockOpen) => {
     writeStorage("split-diff-open", String(dockOpen));
     set({ dockOpen });
@@ -172,7 +168,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
   togglePalette: () => set((state) => ({ paletteOpen: !state.paletteOpen })),
   setRevisionsOpen: (revisionsOpen) => set({ revisionsOpen }),
-  setToast: (toast) => set({ toast }),
+  setToast: (toast) => set({ toast: toast.replace(/^(?:Type)?Error: /, "") }),
   setWelcomePath: (welcomePath) => set({ welcomePath }),
   setInitFolder: (initFolder) => set({ initFolder }),
   setWelcomeBusy: (welcomeBusy) => set({ welcomeBusy }),

@@ -77,8 +77,8 @@ func run(args []string) orchestration.Receipt {
 		}
 		return orchestration.Receipt{OK: true, Result: s}
 	}
-	if method == "skills.get.jira" {
-		s, err := orchestration.JiraGuide()
+	if service := strings.TrimPrefix(method, "skills.get."); service != method {
+		s, err := orchestration.ServiceGuide(service)
 		if err != nil {
 			return orchestration.Failed(err)
 		}

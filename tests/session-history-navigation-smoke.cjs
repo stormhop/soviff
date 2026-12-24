@@ -132,25 +132,17 @@ async function smoke() {
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(preview.url + "/#screen=workspaces&ws=" + workspaceA.id + "&tab=chat:" + chatA.id);
     await page.locator('[data-workspace-layout="' + workspaceA.id + '"]').waitFor();
-    const sidebar = page.locator(".agents-page");
+    const sidebar = page.locator(".session-history");
     const openAgents = async () => {
-      await page.getByRole("navigation", { name: "App navigation" }).getByRole("button", { name: "Agents", exact: true }).click();
+      await page.keyboard.press("ControlOrMeta+Shift+h");
       await sidebar.waitFor();
     };
     await openAgents();
     await page.getByRole("button", { name: "Session scope" }).click();
     await page.getByRole("menuitemradio", { name: "All projects" }).click();
     await sidebar.getByRole("button", { name: "Project B chat", exact: true }).waitFor();
-    const bucket = name => sidebar.locator(".agents-filters").getByRole("button", { name: new RegExp("^" + name + " ") });
-    await bucket("Opened").click();
     await sidebar.getByRole("button", { name: "Project A chat", exact: true }).waitFor();
-    assert.equal(await sidebar.getByRole("button", { name: "Project B chat", exact: true }).count(), 0);
-    await bucket("Closed").click();
-    await sidebar.getByRole("button", { name: "Project B chat", exact: true }).waitFor();
-    await bucket("From disk").click();
     await sidebar.getByRole("button", { name: "External source project task", exact: true }).waitFor();
-    assert.equal(await sidebar.getByRole("button", { name: "Project A chat", exact: true }).count(), 0);
-    await bucket("All").click();
     await sidebar.getByRole("button", { name: "Actions for Project B chat", exact: true }).click();
     await page.getByRole("menuitem", { name: "Resume in Worktree", exact: true }).click();
     await page.waitForURL(new RegExp("ws=" + workspaceB.id));
@@ -179,6 +171,7 @@ async function smoke() {
     await page.locator('.workspace-tab[data-kind="agent-session"][data-active="true"]').getByRole("tab", { name: "Project B chat", exact: true }).waitFor();
     assert.equal((await post("workspaces/list", {})).find(workspace => workspace.id === workspaceB.id).isSleeping, false);
     await page.getByRole("tab", { name: /Project B chat.*fork/ }).click();
+    await page.waitForTimeout(700);
     const layout = await post("workspace/layout/get", { workspaceId: workspaceB.id });
     assert.equal(layout.tabs.filter(tab => tab.contentType === "agent-session" && tab.entityId === chatB.id).length, 1);
     assert.equal(layout.tabs.filter(tab => tab.contentType === "agent-session" && tab.entityId === forkSnapshot.thread.id).length, 1);
@@ -239,30 +232,24 @@ async function smoke() {
     const externalSearch = page.waitForResponse(response =>
       response.url().endsWith("/api/sessions/agents") && response.request().postDataJSON().query === "External task complete",
     );
-    await page.getByRole("searchbox", {name:"Search sessions"}).fill("External task complete");
+    await page.getByRole("searchbox", {name:"Search chats"}).fill("External task complete");
     assert.ok((await externalSearch).ok());
     await page.getByRole("button", {name:"External source project task", exact:true}).waitFor();
     await page.locator('[aria-label="Refresh session history"][aria-busy="false"]').waitFor();
     await page.getByRole("button", { name: "External source project task", exact: true }).click();
-    const details=page.getByRole("region",{name:"Session details"});
-    await details.getByText("External task complete", {exact:true}).waitFor();
-    await page.getByRole("button", {name: "Actions for External source project task",exact:true}).click();
-    await page.getByRole("menuitem", {name:"Open Log",exact:true}).click();
     const transcriptBeforeImport=page.getByRole("log",{name:"Session transcript"});
     await transcriptBeforeImport.getByText("External task complete",{exact:true}).waitFor();
     assert.equal((await post("workspaces/list",{projectId:projectB.id})).length,1);
     await page.keyboard.press("Escape");
     await page.getByRole("button",{name:"Clear session search"}).click();
     await page.locator("[data-history-group]").first().waitFor();
-    await details.getByRole("region", {name:"Latest turns"}).waitFor();
     if(process.env.REVIEW_SCREENSHOTS){
       await fs.mkdir(process.env.REVIEW_SCREENSHOTS,{recursive:true});
-      await details.scrollIntoViewIfNeeded();
       await page.mouse.move(2,2);
       await page.screenshot({path:path.join(process.env.REVIEW_SCREENSHOTS,"history-session-details.png"),animations:"disabled"});
     }
-    await details.getByRole("button", { name: "Import", exact: true }).click();
-    await page.waitForURL(/screen=workspaces/);
+    await sidebar.getByRole("button", { name: "Import: External source project task", exact: true }).click();
+    await page.locator('.workspace-tab[data-active="true"]').getByRole("tab", { name: "External source project task", exact: true }).waitFor();
     const externalWorkspaces = await post("workspaces/list", { projectId: projectB.id });
     assert.equal((await post("projects/list", {})).length, 2);
     assert.equal(externalWorkspaces.length, 2);
@@ -274,20 +261,14 @@ async function smoke() {
     await openAgents();
     const linkedChatRow = page.getByRole("button", { name: "External source project task", exact: true });
     await linkedChatRow.waitFor();
-    await linkedChatRow.click();
-    await page.getByRole("region", {name:"Latest turns"}).waitFor();
-    await page.getByText("External source project task", { exact: true }).last().waitFor();
     await page.getByRole("button", { name: "Actions for External source project task", exact: true }).click();
     await page.getByRole("menuitem", { name: "Open Log", exact: true }).click();
     const rawTranscript = page.getByRole("log", { name: "Session transcript" });
     await rawTranscript.getByText("External source project task", { exact: true }).waitFor();
     await rawTranscript.getByText("External task complete", { exact: true }).waitFor();
     await page.keyboard.press("Escape");
-    const openOriginalLinked = page.getByRole("button", { name: "Open original External source project task", exact: true });
-    await openOriginalLinked.click();
-    await page.waitForURL(/screen=workspaces/);
-    await openAgents();
-    await openOriginalLinked.click();
+    await linkedChatRow.click();
+    await linkedChatRow.click();
     await page.waitForTimeout(700);
     const linkedLayout = await post("workspace/layout/get", { workspaceId: linkedWorkspace.id });
     const importedChatId = linkedLayout.tabs.find(tab => tab.contentType === "agent-session" && tab.label === "External source project task")?.entityId;
@@ -298,7 +279,7 @@ async function smoke() {
     await openAgents();
     const [restoreResponse] = await Promise.all([
       page.waitForResponse(response => response.url().endsWith("/api/workspace/restore")),
-      page.getByRole("button", { name: "Open original External source project task", exact: true }).click(),
+      page.getByRole("button", { name: "Reopen tab: External source project task", exact: true }).click(),
     ]);
     assert.equal(restoreResponse.status(), 200, await restoreResponse.text());
     await page.waitForURL(new RegExp("ws=" + linkedWorkspace.id));
@@ -306,8 +287,7 @@ async function smoke() {
     assert.equal((await post("workspaces/list", {})).find(workspace => workspace.id === linkedWorkspace.id).isArchived, false);
     await fs.stat(externalRoot);
     await openAgents();
-    await page.getByRole("button", { name: "Unavailable external task", exact: true }).click();
-    await details.getByRole("button", { name: "Import", exact: true }).click();
+    await page.getByRole("button", { name: "Import: Unavailable external task", exact: true }).click();
     const importDialog = page.getByRole("alertdialog", { name: "Import session into this workspace" });
     await importDialog.getByText(unavailablePath, { exact: false }).first().waitFor();
     await importDialog.getByRole("button", { name: "Import into this workspace", exact: true }).click();

@@ -108,6 +108,15 @@ type Issue struct {
 	Parent                   *ParentRef `json:"parent,omitempty"`
 	Sprint                   string     `json:"sprint,omitempty"`
 	StoryPoints              *float64   `json:"storyPoints,omitempty"`
+	Epic                     *ParentRef `json:"epic,omitempty"`
+	Components               []string   `json:"components,omitempty"`
+	FixVersions              []string   `json:"fixVersions,omitempty"`
+	AffectsVersions          []string   `json:"affectsVersions,omitempty"`
+	Resolution               string     `json:"resolution,omitempty"`
+	Watchers                 int        `json:"watchers,omitempty"`
+	Flagged                  bool       `json:"flagged,omitempty"`
+	StatusSince              string     `json:"statusSince,omitempty"`
+	TimeSpentSeconds         *int       `json:"timeSpentSeconds,omitempty"`
 	OriginalEstimateSeconds  *int       `json:"originalEstimateSeconds,omitempty"`
 	RemainingEstimateSeconds *int       `json:"remainingEstimateSeconds,omitempty"`
 	UpdatedAt                string     `json:"updatedAt"`

@@ -35,14 +35,6 @@ type Team struct {
 
 type AppSettings = GlobalSettings
 
-type BoardStatus struct {
-	ID     string `json:"id"`
-	Label  string `json:"label"`
-	Color  string `json:"color"`
-	Icon   string `json:"icon"`
-	Hidden bool   `json:"hidden,omitempty"`
-}
-
 type Space struct {
 	ID             string            `json:"id"`
 	Name           string            `json:"name"`
@@ -174,14 +166,14 @@ type GlobalSettings struct {
 	NotificationSound                   string             `json:"notificationSound"`
 	NotificationVolume                  int                `json:"notificationVolume"`
 	Spaces                              []Space            `json:"spaces"`
-	WorkspaceBoardStatuses              []BoardStatus      `json:"workspaceBoardStatuses,omitempty"`
-	WorkspaceBoardColumnWidth           int                `json:"workspaceBoardColumnWidth,omitempty"`
 	NotifyApproval                      bool               `json:"notifyApproval"`
 	NotifyDone                          bool               `json:"notifyDone"`
 	DefaultEditor                       string             `json:"defaultEditor"`
 	Permissions                         PermissionSettings `json:"permissions"`
 	MCPServers                          []MCPServer        `json:"mcpServers"`
 	AgentJiraWrites                     bool               `json:"agentJiraWrites"`
+	AgentGitHubWrites                   bool               `json:"agentGitHubWrites"`
+	AgentGitLabWrites                   bool               `json:"agentGitLabWrites"`
 }
 
 type PermissionSettings struct {

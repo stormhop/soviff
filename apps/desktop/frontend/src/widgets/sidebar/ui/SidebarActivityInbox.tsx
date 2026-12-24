@@ -1,3 +1,4 @@
+import { SkeletonRows } from "../../../shared/ui/skeleton";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
@@ -637,13 +638,13 @@ export function SidebarActivityInbox({ projects, scoped }: { projects: Record<st
               )}
             />
           </div>
+        ) : query.isPending ? (
+          <SkeletonRows label={msg("Loading activity…")} rows={6} icon detail className="px-4" />
         ) : (
-          <div className={"flex flex-1 flex-col items-center justify-center gap-2 px-4 py-8 text-center text-xs text-muted-foreground" + (query.isPending ? " loading-cue" : "")}>
+          <div className="flex flex-1 flex-col items-center justify-center gap-2 px-4 py-8 text-center text-xs text-muted-foreground">
             <Inbox className="size-6 opacity-60" />
             <p className="font-medium text-foreground/80">
-              {query.isPending
-                ? msg("Loading activity…")
-                : hasFilters
+              {hasFilters
                   ? msg("No matching activity")
                   : unreadsOnly && allEntries.length > 0
                     ? msg("You’re all caught up")

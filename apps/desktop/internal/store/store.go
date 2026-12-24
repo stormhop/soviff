@@ -421,11 +421,11 @@ func (s *Store) insertThread(tx *sql.Tx, t *model.Thread, legacy bool, turns []I
 		archived = 1
 	}
 	_, err := tx.Exec(
-		`INSERT INTO threads (workspace_id, id, repo, worktree, branch, base_commit, target_branch, outcome, finish_cleanup, title, provider, model, status, settings_json, usage_json, created_at, updated_at, archived, remote_id, messages_json)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')`,
+		`INSERT INTO threads (workspace_id, id, repo, worktree, branch, base_commit, target_branch, outcome, finish_cleanup, title, provider, model, status, settings_json, usage_json, created_at, updated_at, archived, remote_id, meta_json, messages_json)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]')`,
 		t.WorkspaceID, t.ID, t.Repo, t.Worktree, t.Branch, t.BaseCommit, t.TargetBranch, t.Outcome, mustJSON(t.FinishCleanup), t.Title, t.Provider, t.Model,
 		string(t.Status), mustJSON(t.Settings), mustJSON(t.Usage),
-		formatTime(t.CreatedAt), formatTime(t.UpdatedAt), archived, t.RemoteID,
+		formatTime(t.CreatedAt), formatTime(t.UpdatedAt), archived, t.RemoteID, encodeThreadMeta(*t),
 	)
 	if err != nil {
 		return nil, err
@@ -453,18 +453,20 @@ func (s *Store) insertThread(tx *sql.Tx, t *model.Thread, legacy bool, turns []I
 }
 
 type threadMeta struct {
-	NotificationsMuted        *bool  `json:"notificationsMuted,omitempty"`
-	QueuePaused               bool   `json:"queuePaused,omitempty"`
-	QueuePauseReason          string `json:"queuePauseReason,omitempty"`
-	UsageLimitResetAt         string `json:"usageLimitResetAt,omitempty"`
-	UsageLimitWindow          string `json:"usageLimitWindow,omitempty"`
-	UsageLimitAccount         string `json:"usageLimitAccount,omitempty"`
-	UsageLimitAutoAt          string `json:"usageLimitAutoAt,omitempty"`
-	UsageLimitCancelledTurnID string `json:"usageLimitCancelledTurnId,omitempty"`
+	Issue                     *model.LinkedIssue `json:"issue,omitempty"`
+	NotificationsMuted        *bool              `json:"notificationsMuted,omitempty"`
+	QueuePaused               bool               `json:"queuePaused,omitempty"`
+	QueuePauseReason          string             `json:"queuePauseReason,omitempty"`
+	UsageLimitResetAt         string             `json:"usageLimitResetAt,omitempty"`
+	UsageLimitWindow          string             `json:"usageLimitWindow,omitempty"`
+	UsageLimitAccount         string             `json:"usageLimitAccount,omitempty"`
+	UsageLimitAutoAt          string             `json:"usageLimitAutoAt,omitempty"`
+	UsageLimitCancelledTurnID string             `json:"usageLimitCancelledTurnId,omitempty"`
 }
 
 func encodeThreadMeta(t model.Thread) string {
 	return mustJSON(threadMeta{
+		Issue:                     t.Issue,
 		NotificationsMuted:        t.NotificationsMuted,
 		QueuePaused:               t.QueuePaused,
 		QueuePauseReason:          t.QueuePauseReason,
@@ -484,6 +486,7 @@ func applyThreadMeta(t *model.Thread, raw string) {
 	if json.Unmarshal([]byte(raw), &m) != nil {
 		return
 	}
+	t.Issue = m.Issue
 	t.NotificationsMuted = m.NotificationsMuted
 	t.QueuePaused = m.QueuePaused
 	t.QueuePauseReason = m.QueuePauseReason
@@ -595,10 +598,13 @@ const threadReadColumns = `COALESCE((SELECT path FROM workspaces WHERE id=thread
 	), ''), COALESCE((SELECT ended_at FROM turns WHERE thread_id=threads.id ORDER BY turn_index DESC LIMIT 1),'')`
 
 func (s *Store) MarkThreadRead(id string, seq uint64) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, err := s.db.Exec(`INSERT INTO thread_reads(thread_id,seq) VALUES (?,min(?,(SELECT COALESCE(max(seq),0) FROM events)))
+	_, err := s.withTx(func(tx *sql.Tx) ([]model.Event, error) {
+		return s.withWorkspaceStatus(tx, id, func() ([]model.Event, error) {
+			_, err := tx.Exec(`INSERT INTO thread_reads(thread_id,seq) VALUES (?,min(?,(SELECT COALESCE(max(seq),0) FROM events)))
         ON CONFLICT(thread_id) DO UPDATE SET seq=max(thread_reads.seq,excluded.seq)`, id, seq)
+			return nil, err
+		})
+	})
 	return err
 }
 

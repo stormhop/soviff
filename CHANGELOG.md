@@ -2,12 +2,57 @@
 
 ## [Unreleased]
 
+### Added
+
+- Agents can read GitHub and GitLab issues, reviews, diffs and failed job logs with `soviff github` and `soviff gitlab`, using the account connected in Soviff and never seeing the token. Install the skill in Settings → Integrations. Comments, review replies, new issues and new pull or merge requests are off until you allow them.
+- The Jira board shows the columns, quick filters and swimlanes of your board, with days in status, epic and version on each card. While you drag a card, each column shows the statuses it can move to. A change can be undone, and a card returns to its place if Jira refuses it.
+- Open a Jira issue as a full page with details, description, comments, people, time tracking and dates.
+- Start a chat from a Jira issue in the repository you choose, on its current branch. Pick which parts of the issue the agent gets, and send the message or open it as a draft. The chat keeps the issue at the top, where you can change its status and log time.
+- My work shows the time you logged in Jira by week. Log time to an issue for a day or a period, edit or delete entries, and add time suggested from your chats.
+
+- Jump to (⌘J) finds agent sessions started outside Soviff, such as in a terminal or in Orca, and opens them as chats.
+- Create a project group from the + button above the project list or from the space switcher.
+
 ### Changed
 
+- The + button next to a project starts a chat or a terminal in every project. New worktree is the last item of the menu, and the start screen, empty tabs and Jump to no longer suggest one. ⌘N starts a chat, and ⇧⌘N creates a worktree.
+- Chat history shows sessions from disk by default, updates while it is open, and can be limited to the current space.
+- Choosing a space opens its last workspace, or a new chat in one of its projects. Recent chats and project pickers follow the space.
+- Tasks opens across the whole window, without the project list. Projects or Go back returns you to your workspace.
+- Chat history moved from the Agents page to the right panel, next to Files and Git, so the current chat stays in view. It starts with the current project, groups chats by day and opens one with a single click. Open it with ⌘⇧H, from a project's menu, or from Jump to with your search text.
+- Skills moved to Settings → Agents. Your own and project skills come first, and built-in and plugin skills are in a collapsed group. Manage skills in the `/` menu opens the section.
+- The right panel shows Files, Git or History one at a time, with icons instead of labels.
+- Activity moved to the bottom of the icon strip, above Settings, and has a bell icon. Its dot also shows that a background chat needs you. The icon strip has a new set of icons.
+- Search is a field at the top of the sidebar, above the space switcher. It opens the same Jump to window as before. When you hide the project list, Search moves to the icon strip.
+- Lists, chats, files, Git, settings and issues show their outline while they load, instead of a spinner or a blank screen.
+- Starting a chat from a Jira issue picks the repository from a searchable list and remembers your last choice for the Jira project.
+- Issues in the Jira list and on the board start a chat instead of a new workspace.
+- The Jira section shows when it is loading. Switching a filter, board, week or site dims the old data and shows a progress line, and a card being saved has its own indicator. Filters on the board wait only for the cards, while column totals and days in status load separately.
 - Interface and chat text is 1 px smaller. Code and terminal font sizes stay under your control in Settings.
+
+### Removed
+
+- The Chats panel. Questions and approvals are in Activity, and all sessions are in History.
+- The workspace board and its custom statuses. Workspaces keep the four built-in statuses in their menu, details and the Status grouping.
 
 ### Fixed
 
+- A failure in one tab, panel or page no longer replaces the whole window. The rest keeps working, and the failed part has a Retry button.
+- An internal error while handling a request no longer closes the app. It is written to the log and shown as a message.
+- When a project folder is deleted or moved, its empty workspace offers to locate the folder or remove the project. The Git panel explains a missing folder or repository instead of showing raw Git output.
+- Jira explains an unreachable site, a timeout, an expired token and a VPN sign-in page in plain words.
+- Creating a chat no longer flashes an empty message field at the bottom of the window.
+- Tabs scroll smoothly with a trackpad and no longer jump at the ends of the strip.
+- Antigravity sessions from Orca and sessions of additional Codex, Claude and Antigravity accounts appear in Chat history. A session that Antigravity cannot load continues in a new one with its recent messages.
+- Shortcuts for Files, Git and History work on the start screen.
+- Jump to skips empty chats in the recent list and shows their name in your language.
+- Jira cards, issues, comments and assignee lists show profile pictures from Jira.
+- The Jira board no longer shows the backlog column that Jira itself keeps off a Kanban board.
+- A new Jira comment appears right away even if you close the issue while it is being sent.
+- Descriptions and comments from self-hosted Jira show headings, lists, tables and code instead of raw markup.
+- Assigning an issue to yourself works on self-hosted Jira.
+- Column headings in the Jira list line up with the rows, and errors in the Jira section have a Retry button.
+- Self-hosted Jira sites connect and stay available on macOS. A site that failed with "invalid character 'b' after top-level value" works without entering the token again.
 - Next message suggestions from Codex and Claude Code appear in the message field as soon as they are ready. Press Tab to accept one.
 - The answer field in an agent question grows with your text on macOS versions where it stayed one line high.
 - Worker reports, tasks and questions in Teams show formatted Markdown. A long reviewer report scrolls in the issue card instead of being cut to two lines.
@@ -15,6 +60,7 @@
 - Run statistics, worker details, review results and branch changes in Teams have a close button and a single scrollbar that no longer covers text. Run statistics opens at its final size.
 - The Git panel uses all available width for the branch name and shows the full name on hover.
 - The Teams panel lines up with the message field in a split chat.
+- A project no longer keeps its error dot after you have read the failed chat, and a running chat shows ahead of an older failure.
 
 ## [0.1.0] - 2026-12-24
 

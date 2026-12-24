@@ -16,6 +16,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "../../../shared/ui/popo
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator } from "../../../shared/ui/dropdown-menu";
 import { Hint } from "../../../shared/ui/Hint";
 import { projectWorkspaces, recentWorkspace, WorkspaceChoices } from "../../sidebar/ui/WorkspaceChoices";
+import { useActiveSpace } from "../../../entities/space/model/spaces";
 import { openWorkspace } from "../../sidebar/ui/WorkspaceMenu";
 import { TabBarActions } from "./ShellChrome";
 
@@ -23,6 +24,7 @@ function ProjectPicker({ project }: { project: Project }) {
   const [open, setOpen] = useState(false);
   const projects = useProjectsStore((s) => s.byId);
   const ids = useProjectsStore((s) => s.ids);
+  const space = useActiveSpace();
   const label = msg("Switch project");
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -41,7 +43,7 @@ function ProjectPicker({ project }: { project: Project }) {
             <CommandEmpty>{msg("No matching projects")}</CommandEmpty>
             {ids.map(id => {
               const item = projects[id];
-              if (!item || item.hiddenAt) return null;
+              if (!item || item.hiddenAt || (space && id !== project.id && item.spaceId !== space.id)) return null;
               const workspace = recentWorkspace(projectWorkspaces(id));
               return <CommandItem
                 key={id}
@@ -116,7 +118,7 @@ function WorkspacePath({ workspace, project }: { workspace: Workspace; project: 
             {project.kind === "git" && <>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => openNewWorkspace(project.id)}>
-                <GitBranchPlus />{msg("New workspace")}
+                <GitBranchPlus />{msg("New worktree…")}
               </DropdownMenuItem>
             </>}
           </DropdownMenuContent>}

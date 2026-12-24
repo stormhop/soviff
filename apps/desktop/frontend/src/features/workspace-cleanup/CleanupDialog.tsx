@@ -1,3 +1,4 @@
+import { SkeletonRows } from "../../shared/ui/skeleton";
 import { currentLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
 import { RefreshIcon, useRefresh } from "@/components/ui/refresh-icon";
@@ -463,11 +464,10 @@ function CleanupTable({ rules }: { rules: boolean }) {
               );
             }}
           />
-          {!rows.length && (
+          {!rows.length && query.isFetching && <SkeletonRows label={msg("Loading workspaces…")} rows={6} detail trailing className="px-4" />}
+          {!rows.length && !query.isFetching && (
             <p className="px-4 py-8 text-center text-sm text-muted-foreground">
-              {query.isFetching
-                ? <span className="loading-cue">{msg("Loading workspaces…")}</span>
-                : rules || term || Object.keys(active).length
+              {rules || term || Object.keys(active).length
                   ? msg("No matching workspaces")
                   : group === "cannot-delete" || all.some(deletable)
                     ? msg("No worktrees in this group")

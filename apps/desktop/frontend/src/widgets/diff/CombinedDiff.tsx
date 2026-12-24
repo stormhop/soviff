@@ -1,3 +1,4 @@
+import { createChat } from "../../entities/session/model/create-chat";
 import { msg } from "../../shared/i18n/use-translate";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -232,7 +233,7 @@ export default function CombinedDiff({
       let id = target;
       let projectPath = useThreadsStore.getState().threadsById[target]?.repo;
       if (target.startsWith("new:")) {
-        const t = await api<Thread>("chat/create", {
+        const t = await createChat({
           workspaceId: ws,
           title: msg("Review notes"),
           provider: target.slice(4),

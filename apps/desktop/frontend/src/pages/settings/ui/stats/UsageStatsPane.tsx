@@ -1,3 +1,4 @@
+import { Bone, Skeleton } from "../../../../shared/ui/skeleton";
 import { SettingsSegmentedControl } from "../SettingsSegmentedControl";
 import { currentLanguage } from "../../../../shared/i18n/language";
 import { msg, t } from "../../../../shared/i18n/use-translate";
@@ -413,7 +414,12 @@ export function UsageStatsPane() {
         </Hint>
       </div>
       {query.isError && <p role="alert">{query.error.message}</p>}
-      {query.isPending && <p role="status" className="loading-cue">{msg("Loading usage…")}</p>}
+      {query.isPending && (
+        <Skeleton label={msg("Loading usage…")} className="grid gap-4">
+          <div className="grid grid-cols-4 gap-3">{Array.from({ length: 4 }, (_, index) => <Bone key={index} className="h-16 rounded-lg" />)}</div>
+          <Bone className="h-44 w-full rounded-lg" />
+        </Skeleton>
+      )}
       {query.data && (
         <div aria-busy={stale} data-stale={stale || undefined}>
           <StatsContent

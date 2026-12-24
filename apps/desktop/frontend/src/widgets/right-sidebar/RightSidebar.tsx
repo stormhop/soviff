@@ -1,10 +1,9 @@
 import { msg } from "../../shared/i18n/use-translate";
 import { useHostedConnection } from "../../pages/tasks/HostedReviews";
 import { Hint } from "../../shared/ui/Hint";
-import { Activity, useContext, useEffect, useMemo, useState } from "react";
-import { Check, Folder, GitBranch, Rows2 } from "lucide-react";
+import { Activity, lazy, Suspense, useContext, useEffect, useMemo, useState } from "react";
+import { Check, Folder, GitBranch, History } from "lucide-react";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
-import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
 import { useGitStateQuery } from "../../shared/api/query-client";
 import {
   ContextMenu,
@@ -15,17 +14,18 @@ import {
   ContextMenuTrigger,
 } from "../../shared/ui/context-menu";
 import { DockActions, DockBeside } from "../app-shell/ui/ShellChrome";
-import { PanelDivider } from "./PanelDivider";
 import { Explorer } from "./Explorer";
 import { SourceControl } from "./SourceControl";
+import { SkeletonRows } from "../../shared/ui/skeleton";
 import "./sidebar.css";
 
-const panels = ["Explorer", "Source Control"] as const;
+const SessionHistory = lazy(() => import("../session-history/SessionHistory").then((m) => ({ default: m.SessionHistory })));
+
+const panels = ["Explorer", "Source Control", "History"] as const;
 type Panel = (typeof panels)[number];
-type Layout = Panel | "Split";
-const icons = { Explorer: Folder, "Source Control": GitBranch };
-const panelTitle = (panel: Layout) => panel === "Explorer" ? msg("Files")
-  : panel === "Source Control" ? msg("Git") : msg("Files and Git");
+const icons = { Explorer: Folder, "Source Control": GitBranch, History };
+const panelTitle = (panel: Panel) => panel === "Explorer" ? msg("Files")
+  : panel === "Source Control" ? msg("Git") : msg("History");
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -49,15 +49,13 @@ export function RightSidebar({
   repo: string;
   base: string;
 }) {
-  const workspaceBoardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen);
   const beside = useContext(DockBeside);
   const [position, setPosition] = useState<"top" | "side">(() => read("soviff.right.position", "top"));
   const [target, setTarget] = useState<Panel>();
-  const [lastSingle, setLastSingle] = useState<Panel>(() => {
-    const saved = read<Layout>("soviff.right.panel", read("soviff.right.panel." + ws, "Explorer"));
-    return saved === "Source Control" ? saved : "Explorer";
+  const [chosen, setChosen] = useState<Panel>(() => {
+    const saved = read<Panel>("soviff.right.panel", read("soviff.right.panel." + ws, "Explorer"));
+    return panels.includes(saved) ? saved : "Explorer";
   });
-  const [combined, setCombined] = useState(() => read("soviff.right.combined", true));
   const [order, reorder] = useState<Panel[]>(() => {
     const saved = read<Panel[]>("soviff.right.order", [...panels]);
     const valid = Array.isArray(saved) ? saved.filter((p) => panels.includes(p)) : [];
@@ -68,20 +66,13 @@ export function RightSidebar({
   const creating = workspace?.setupState === "creating" && !workspace.head;
   const creationError = workspace?.setupState === "failed" && !workspace.head ? workspace.setupError : "";
   const gitState = useGitStateQuery(repo, gitWorkspace && !workspace.pathUnavailable && !creating && !creationError);
-  const visible = gitWorkspace ? order : order.filter((p) => p === "Explorer");
-  const panel = gitWorkspace ? (combined ? "Split" : lastSingle) : "Explorer";
-  const split = panel === "Split";
+  const visible = gitWorkspace ? order : order.filter((p) => p !== "Source Control");
+  const panel = visible.includes(chosen) ? chosen : "Explorer";
   const connection = useHostedConnection(workspace?.pathUnavailable ? "" : ws);
   const [reveal, setReveal] = useState<{ path: string }>();
-  function choose(p: Layout) {
-    useWorkspaceStore.getState().setWorkspaceBoardOpen(false);
-    if (!gitWorkspace) return;
-    if (p !== "Split") {
-      setLastSingle(p);
-      store("soviff.right.panel", p);
-    }
-    store("soviff.right.combined", p === "Split");
-    setCombined(p === "Split");
+  function choose(p: Panel) {
+    setChosen(p);
+    store("soviff.right.panel", p);
   }
   useEffect(() => {
     const handle = (e: Event) => {
@@ -90,7 +81,7 @@ export function RightSidebar({
     };
     window.addEventListener("workspace-right-panel", handle);
     return () => window.removeEventListener("workspace-right-panel", handle);
-  }, [gitWorkspace]);
+  }, []);
   const vertical = position === "side";
   const changedPaths = useMemo(() => new Set([
     ...(gitState.data?.staged ?? []).map((file) => file.path),
@@ -111,7 +102,6 @@ export function RightSidebar({
         <nav
           className={vertical ? "rs-bar rs-bar-side" : "rs-bar"}
           data-top={(beside && !vertical) || undefined}
-          data-dismiss-main-overlay=""
           aria-label={msg("Workspace panels")}
           onContextMenu={(event) =>
             setTarget(
@@ -123,7 +113,7 @@ export function RightSidebar({
           {visible.map((p) => {
             const Icon = icons[p];
             return (
-              <Hint key={p} label={panelTitle(p)}>
+              <Hint key={p} label={p === "Source Control" && changedCount > 0 ? panelTitle(p) + " · " + changedCount : panelTitle(p)}>
                 <button
                   data-panel={p}
                   draggable
@@ -139,21 +129,10 @@ export function RightSidebar({
                   onClick={() => choose(p)}
                 >
                   <Icon />
-                  {!vertical && <span>{panelTitle(p)}</span>}
-                  {!vertical && p === "Source Control" && changedCount > 0 && (
-                    <small aria-hidden="true">{changedCount}</small>
-                  )}
                 </button>
               </Hint>
             );
           })}
-          {gitWorkspace && <Hint label={panelTitle("Split")}>
-            <button type="button" className="rs-split-toggle"
-              aria-label={panelTitle("Split")} aria-pressed={split}
-              onClick={() => choose(split ? lastSingle : "Split")}>
-              <Rows2 />
-            </button>
-          </Hint>}
           {!vertical && <DockActions />}
         </nav>
       </ContextMenuTrigger>
@@ -206,16 +185,20 @@ export function RightSidebar({
     </ContextMenu>
   );
   return (
-    <aside className="right-sidebar" data-position={position} data-layout={panel} aria-label={msg("Right sidebar")}>
+    <aside className="right-sidebar" data-position={position} aria-label={msg("Right sidebar")}>
       {!vertical && navBar}
       {vertical && (
-        <div className="rs-side-title" data-top={beside || undefined} data-dismiss-main-overlay="">
+        <div className="rs-side-title" data-top={beside || undefined}>
           <span>{panelTitle(panel)}</span>
           <DockActions />
         </div>
       )}
-      <div className="rs-panels" inert={workspaceBoardOpen || undefined}>
-        {!ws ? (
+      <div className="rs-panels">
+        {ws && panel === "History" ? (
+          <Suspense fallback={<SkeletonRows rows={9} icon detail trailing className="px-3" />}>
+            <SessionHistory ws={ws} />
+          </Suspense>
+        ) : !ws ? (
           <p>{msg("Select a workspace to view ")}{panelTitle(panel).toLowerCase()}.</p>
         ) : workspace?.pathUnavailable ? (
           <p role="status">{msg("Folder unavailable")}</p>
@@ -225,13 +208,12 @@ export function RightSidebar({
           <p role="alert">{creationError}</p>
         ) : (
           <>
-            <Activity mode={panel === "Source Control" ? "hidden" : "visible"}>
+            <Activity mode={panel === "Explorer" ? "visible" : "hidden"}>
               <div className="rs-files">
                 <Explorer ws={ws} repo={repo} reveal={reveal} gitWorkspace={gitWorkspace} />
               </div>
             </Activity>
-            {split && <PanelDivider />}
-            {gitWorkspace && <Activity mode={panel === "Explorer" ? "hidden" : "visible"}>
+            {gitWorkspace && <Activity mode={panel === "Source Control" ? "visible" : "hidden"}>
               <div className="rs-git">
                 <SourceControl
                   key={ws}
@@ -242,7 +224,7 @@ export function RightSidebar({
                   base={base}
                   onReveal={(path) => {
                     setReveal({ path });
-                    if (!split) choose("Explorer");
+                    choose("Explorer");
                   }}
                 />
               </div>

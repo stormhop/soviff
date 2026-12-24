@@ -1,3 +1,4 @@
+import { SkeletonRows } from "../../../shared/ui/skeleton";
 import { RefreshButton } from "@/components/ui/refresh-icon";
 import { msg } from "../../../shared/i18n/use-translate";
 import { useState } from "react";
@@ -260,9 +261,7 @@ function ProviderAccountGroup({
         </SettingRow>
       )}
       {loading && !catalog && (
-        <p role="status" className="loading-cue py-3 text-sm text-muted-foreground">
-          {msg("Loading accounts…")}
-        </p>
+        <SkeletonRows label={msg("Loading accounts…")} rows={2} icon detail trailing />
       )}
       {catalog && (
         <div id={id + "-rate-limits"} className="divide-y divide-border">

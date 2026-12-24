@@ -20,10 +20,6 @@ async function smoke() {
     await post("settings/set", { patch: {
       onboarding: { done: true },
       uiLanguage: "en",
-      workspaceBoardStatuses: [
-        { id: "qa", label: "QA verified", icon: "dot", color: "green" },
-        { id: "todo", label: "Todo", icon: "circle", color: "neutral", hidden: true },
-      ],
     } });
     await post("workspace/update", { id: "pagination", patch: { linkedItems: [
       { provider: "Linear", type: "issue", number: 42, identifier: "ATL-42", title: "Paginate search results" },
@@ -65,8 +61,7 @@ async function smoke() {
     const comment = dialog.getByLabel("Comment", { exact: true });
     await comment.fill("Details persisted from the dialog");
     await dialog.getByRole("combobox", { name: "Workspace status", exact: true }).click();
-    await page.getByRole("option", { name: "QA verified", exact: true }).waitFor();
-    assert.equal(await page.getByRole("option", { name: "Todo", exact: true }).count(), 0);
+    await page.getByRole("option", { name: "Todo", exact: true }).waitFor();
     await page.getByRole("option", { name: "In review", exact: true }).click();
     await dialog.getByRole("button", { name: "Remove Improve search speed", exact: true }).click();
     const save = dialog.getByRole("button", { name: "Save", exact: true });

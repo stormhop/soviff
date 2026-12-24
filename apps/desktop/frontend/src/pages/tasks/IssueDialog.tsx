@@ -1,3 +1,4 @@
+import { SkeletonRows } from "../../shared/ui/skeleton";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -305,9 +306,7 @@ export function IssueDialog({
                   )}
                 </h3>
                 {comments.isPending && (
-                  <p role="status" className="loading-cue mt-3 text-sm text-muted-foreground">
-                    {msg("Loading…")}
-                  </p>
+                  <SkeletonRows rows={2} icon detail className="mt-3" />
                 )}
                 {count === 0 && <p className="mt-3 text-sm text-muted-foreground">{msg("No comments")}</p>}
                 {comments.error && (

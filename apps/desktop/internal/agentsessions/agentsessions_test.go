@@ -417,3 +417,52 @@ func TestScannerReadsBothAntigravityStores(t *testing.T) {
 		t.Fatal("antigravity ide dir still exists")
 	}
 }
+
+func TestScannerReadsOtherAppsAndAccountStores(t *testing.T) {
+	home := t.TempDir()
+	accounts := filepath.Join(home, "state [1]")
+	turn := []string{
+		`{"type":"USER_INPUT","created_at":"2026-12-24T10:00:00Z","content":"<USER_REQUEST>Continue the parser</USER_REQUEST>"}`,
+		`{"type":"PLANNER_RESPONSE","created_at":"2026-12-24T10:01:00Z","content":"Done."}`,
+	}
+	orca := filepath.Join(home, "Library", "Application Support", "orca", "agy-sessions", "chat-1")
+	transcript := filepath.Join(orca, "brain", "orca-1", ".system_generated", "logs", "transcript.jsonl")
+	write(t, transcript, turn...)
+	write(t, filepath.Join(accounts, "antigravity-homes", "a", ".gemini", "antigravity-cli", "brain", "acct-1", ".system_generated", "logs", "transcript.jsonl"), turn...)
+	db, err := sql.Open("sqlite", filepath.Join(orca, "conversation_summaries.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`CREATE TABLE conversation_summaries(conversation_id TEXT,title TEXT,preview TEXT,last_modified_time TEXT,workspace_uris TEXT,parent_conversation_id TEXT);
+		INSERT INTO conversation_summaries VALUES('orca-1','Parser','','2026-12-24 10:01:00+00:00','["file:///work/app"]',''),('acct-1','Account chat','','2026-12-24 09:00:00+00:00','["file:///work/app"]','')`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	meta := func(id string) string {
+		return `{"timestamp":"2026-12-24T08:00:00Z","type":"session_meta","payload":{"id":"` + id + `","cwd":"/work/app","timestamp":"2026-12-24T08:00:00Z"}}`
+	}
+	write(t, filepath.Join(home, ".codex", "sessions", "rollout-a.jsonl"), meta("shared"))
+	write(t, filepath.Join(accounts, "codex-homes", "b", "sessions", "rollout-a.jsonl"), meta("shared"))
+	write(t, filepath.Join(accounts, "codex-homes", "b", "sessions", "rollout-b.jsonl"), meta("account-codex"))
+	s := NewScanner(home)
+	s.AccountsDir = accounts
+	got := map[string]bool{}
+	for _, session := range s.List() {
+		if _, duplicate := got[session.ID]; duplicate {
+			t.Fatalf("%s listed twice", session.ID)
+		}
+		got[session.ID] = session.Foreign
+	}
+	want := map[string]bool{"orca-1": true, "acct-1": true, "shared": false, "account-codex": true}
+	if len(got) != len(want) {
+		t.Fatalf("sessions %v", got)
+	}
+	for id, foreign := range want {
+		if value, ok := got[id]; !ok || value != foreign {
+			t.Fatalf("%s: found %v foreign %v", id, ok, value)
+		}
+	}
+	if _, exchanges, ok := s.Load(transcript); !ok || len(exchanges) != 1 || exchanges[0].Prompt != "Continue the parser" {
+		t.Fatalf("transcript %v %+v", ok, exchanges)
+	}
+}

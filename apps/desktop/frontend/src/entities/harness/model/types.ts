@@ -9,7 +9,7 @@ export type ApprovalMode =
 
 export type AttachmentChip = {
   id: string;
-  kind: "file" | "folder" | "diff" | "comments" | "image";
+  kind: "file" | "folder" | "diff" | "comments" | "image" | "issue";
   icon: IconName;
   label: string;
   path?: string;

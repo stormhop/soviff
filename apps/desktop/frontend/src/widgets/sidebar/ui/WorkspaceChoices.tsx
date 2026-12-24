@@ -1,16 +1,15 @@
+import { openNewWorkspace } from "../../../shared/commands/new-workspace";
+import { createChat } from "../../../entities/session/model/create-chat";
 import { useState } from "react";
-import { Check, Folder, GitBranch, MessageSquarePlus, House, Moon, Plus, SquareTerminal } from "lucide-react";
+import { Check, Folder, GitBranch, GitBranchPlus, House, Moon, Plus, SquareTerminal } from "lucide-react";
 import { useProjectsStore } from "../../../entities/project/model/projects-store";
 import { workspaceLabel } from "../../../entities/workspace/model/workspace-name";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import type { Project, Workspace } from "../../../entities/workspace/model/generated-workspace";
 import type { Provider } from "../../../entities/provider/model/types";
-import type { Thread } from "../../../entities/session/model/types";
-import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
 import { Hint } from "../../../shared/ui/Hint";
 import { msg } from "../../../shared/i18n/use-translate";
-import { api } from "../../../shared/api/client";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -78,17 +77,16 @@ export async function createWorkspaceTab(workspaceId: string, provider?: string)
   const workspace = useWorkspacesStore.getState().byId[workspaceId];
   if (!workspace || workspace.pathUnavailable) return;
   if (provider !== undefined) {
-    const thread = await api<Thread>("chat/create", { workspaceId, title: "New chat", provider });
+    const thread = await createChat({ workspaceId, title: "New chat", provider });
     await openSidebarTab(workspaceId, "agent-session", thread.id, thread.title);
   } else await openSidebarTab(workspaceId, "terminal", crypto.randomUUID(), "Terminal");
 }
 
-export function ProjectCreateMenu({ project, current, agents, expand, submenu, onCloseAutoFocus }: {
+export function ProjectCreateMenu({ project, current, agents, expand, onCloseAutoFocus }: {
   project: Project;
   current?: string;
   agents?: Provider[];
   expand: (workspaceId: string) => void;
-  submenu?: boolean;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -101,7 +99,6 @@ export function ProjectCreateMenu({ project, current, agents, expand, submenu, o
   async function create(provider?: string) {
     if (disabled) return;
     await createWorkspaceTab(workspace.id, provider);
-    useWorkspaceStore.getState().setWorkspaceBoardOpen(false);
     expand(workspace.id);
   }
   const onOpenChange = (next: boolean) => {
@@ -134,16 +131,6 @@ export function ProjectCreateMenu({ project, current, agents, expand, submenu, o
       </DropdownMenuItem>
     </>
   );
-  if (submenu) {
-    return (
-      <DropdownMenuSub open={open} onOpenChange={onOpenChange}>
-        <DropdownMenuSubTrigger>
-          <MessageSquarePlus />{msg("New chat or terminal")}
-        </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent className="[--menu-min-width:12rem] [--menu-max-width:18rem]">{items}</DropdownMenuSubContent>
-      </DropdownMenuSub>
-    );
-  }
   return (
     <DropdownMenu modal={false} open={open} onOpenChange={onOpenChange}>
       <Hint label={label}>
@@ -159,6 +146,12 @@ export function ProjectCreateMenu({ project, current, agents, expand, submenu, o
         {workspace && <DropdownMenuItem onSelect={() => openWorkspace(workspace.id)}>
           <Folder />{msg("Open workspace")}
         </DropdownMenuItem>}
+        {project.kind === "git" && <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => openNewWorkspace(project.id)}>
+            <GitBranchPlus />{msg("New worktree…")}
+          </DropdownMenuItem>
+        </>}
       </DropdownMenuContent>
     </DropdownMenu>
   );

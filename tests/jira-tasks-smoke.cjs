@@ -38,7 +38,7 @@ async function run() {
         return route.fulfill({ json: { ok: true } });
       }
       const responses = {
-        projects: [project], issues: [issue], issue, comments,
+        projects: [project], issues: [issue], issue, comments, worklogs: { worklogs: [], hoursPerDay: 8 },
         users: Array.from({ length: 15 }, (_, i) => ({ accountId: "user-" + i, displayName: "User " + i })),
         transitions: [{
           id: "review", name: "Send for review", to: { id: "review", name: "Review" },
@@ -89,14 +89,16 @@ async function run() {
     await page.reload();
     await page.getByText("Board", { exact: true }).click();
     const card = page.locator(".jira-card").filter({ hasText: issue.key });
-    await card.getByRole("img", { name: "Working", exact: true }).waitFor();
+    await card.waitFor();
     await card.focus();
     await page.keyboard.press("Enter");
     const panel = page.getByRole("complementary", { name: "Jira issue" });
+    await panel.getByRole("radio", { name: /^Comments/ }).click();
     await panel.getByLabel("Comment", { exact: true }).fill("Ready for review");
     await panel.getByRole("button", { name: "Comment", exact: true }).click();
     await panel.getByText("Ready for review", { exact: true }).waitFor();
     await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "detached" });
     assert.equal(await card.evaluate((element) => element === document.activeElement), true);
     await page.getByText("List", { exact: true }).click();
     const row = page.getByRole("button").filter({ has: page.getByRole("heading", { name: issue.title }) }).first();
@@ -116,12 +118,13 @@ async function run() {
       assert.ok(geometry.scrolls && geometry.count > 0 && geometry.overflow <= 1 && geometry.right >= 16, JSON.stringify(geometry));
     };
     await page.getByRole("button", { name: /Change status: In progress/ }).click();
-    await page.getByRole("button", { name: "Send for review" }).click();
+    await page.getByRole("menuitem", { name: /Send for review/ }).click();
     const transition = page.getByRole("combobox", { name: "Reviewer 0", exact: true });
     await transition.waitFor();
-    await assertGutter(transition.locator("xpath=ancestor::form/.."));
+    await assertGutter(page.getByRole("dialog", { name: "ATL-42 · Review" }));
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Edit all fields", exact: true }).click();
+    await panel.getByRole("button", { name: "Open ATL-42", exact: true }).click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
     const fieldsDialog = page.getByRole("dialog", { name: "ATL-42 · Edit all fields" });
     const fieldGrid = fieldsDialog.locator(".jira-field-list");
     const organizations = fieldsDialog.getByLabel("Organizations", { exact: true });
@@ -155,10 +158,14 @@ async function run() {
     assert.equal(await fieldsDialog.getByLabel("Project 14", { exact: true }).inputValue(), "Changed");
     await page.keyboard.press("Escape");
     await fieldsDialog.waitFor({ state: "hidden" });
-    await page.setViewportSize({ width: 900, height: 820 });
-    await page.getByRole("dialog").getByRole("button", { name: "Open workspace", exact: true }).click();
-    await page.waitForURL(/ws=pagination/);
-    console.log("Jira board, list, workspace status, preview and comments passed");
+    for (const width of [1440, 900, 640]) {
+      await page.setViewportSize({ width, height: 820 });
+      const overflow = await page.locator(".jira-full").evaluate((element) => element.scrollWidth - element.clientWidth);
+      assert.ok(overflow <= 1, "issue page overflow at " + width);
+    }
+    await page.getByRole("button", { name: "List", exact: true }).click();
+    await row.waitFor();
+    console.log("Jira board without boards, list, preview, comments and fields passed");
   } finally {
     await browser?.close();
     await preview.close();

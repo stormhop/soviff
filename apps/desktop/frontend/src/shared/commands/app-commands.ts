@@ -25,7 +25,7 @@ import {
 } from "../../entities/workspace/model/workspace-actions";
 import { nextSpace } from "../../entities/space/model/spaces";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
-import { useRouterStore } from "../router/hash-router";
+import { isPageScreen, useRouterStore } from "../router/hash-router";
 import { createCommandRegistry } from "./registry";
 import type { CommandContext, CommandDefinition } from "./types";
 
@@ -58,7 +58,6 @@ export function readCommandContext(): CommandContext {
     hasDiff: Boolean(rev.diff),
     hasReviewContext: Boolean(rev.snapshot && rev.diff && rev.selected),
     sidebarOpen: ws.sidebarOpen,
-    workspaceBoardOpen: ws.workspaceBoardOpen,
     dockOpen: ws.dockOpen,
     paletteOpen: ws.paletteOpen,
     dialogOpen,
@@ -67,7 +66,12 @@ export function readCommandContext(): CommandContext {
 }
 
 function canUseRightSidebar(ctx: CommandContext) {
-  return ctx.screen === "workspaces" && !ctx.workspaceBoardOpen && !ctx.dialogOpen;
+  return ctx.screen === "workspaces" && !ctx.dialogOpen;
+}
+
+function canUseDock(ctx: CommandContext) {
+  return canUseRightSidebar(ctx) || (ctx.screen === "welcome" && !ctx.dialogOpen &&
+    typeof document !== "undefined" && !!document.querySelector("[data-welcome-workspace]"));
 }
 
 const APP_COMMANDS: CommandDefinition[] = [
@@ -76,12 +80,13 @@ const APP_COMMANDS: CommandDefinition[] = [
   ...[
     ["Explorer", "E"],
     ["Source Control", "G"],
+    ["History", "H"],
   ].map(([title, key]): CommandDefinition => ({
     id: "panel-" + key.toLowerCase(),
     title,
     group: "View",
     shortcut: ["mod", "shift", key],
-    enabled: canUseRightSidebar,
+    enabled: canUseDock,
     run: () => showRightPanel(title),
   })),
   {
@@ -104,7 +109,7 @@ const APP_COMMANDS: CommandDefinition[] = [
     group: "Actions",
     menu: "File",
     icon: "compose",
-    shortcut: ["mod", "N"],
+    shortcut: ["mod", "shift", "N"],
     enabled: (ctx) => !ctx.dialogOpen,
     run: () => openNewWorkspace(),
   },
@@ -112,8 +117,9 @@ const APP_COMMANDS: CommandDefinition[] = [
     id: "new-thread",
     title: "New chat",
     group: "Actions",
+    menu: "File",
     icon: "compose",
-    showInPalette: false,
+    shortcut: ["mod", "N"],
     enabled: (ctx) => !ctx.dialogOpen,
     run: () => {
       if (document.querySelector("[data-workspace-layout]"))
@@ -232,7 +238,7 @@ const APP_COMMANDS: CommandDefinition[] = [
     menu: "View",
     icon: "panelLeft",
     shortcut: ["mod", "B"],
-    enabled: (ctx) => !ctx.dialogOpen,
+    enabled: (ctx) => !ctx.dialogOpen && !isPageScreen(ctx.screen),
     run: () => useWorkspaceStore.getState().toggleSidebar(),
   },
   {
@@ -242,8 +248,7 @@ const APP_COMMANDS: CommandDefinition[] = [
     menu: "View",
     icon: "panelRight",
     shortcut: ["mod", "alt", "B"],
-    enabled: (ctx) => canUseRightSidebar(ctx) || (ctx.screen === "welcome" && !ctx.workspaceBoardOpen && !ctx.dialogOpen &&
-      typeof document !== "undefined" && !!document.querySelector("[data-welcome-workspace]")),
+    enabled: canUseDock,
     run: () => useWorkspaceStore.getState().toggleDock(),
   },
   {

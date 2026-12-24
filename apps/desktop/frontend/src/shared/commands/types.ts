@@ -10,7 +10,6 @@ export type CommandContext = {
   hasDiff: boolean;
   hasReviewContext: boolean;
   sidebarOpen: boolean;
-  workspaceBoardOpen: boolean;
   dockOpen: boolean;
   paletteOpen: boolean;
   dialogOpen: boolean;

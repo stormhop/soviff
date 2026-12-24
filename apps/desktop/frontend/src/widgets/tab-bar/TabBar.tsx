@@ -365,6 +365,22 @@ export function TabBar({
   const lead = !!leading;
   const arrows = !narrow && tabs.length > 1 && overflow;
   const drop = useDroppable({ id: "strip:" + group.id });
+  useEffect(() => {
+    const el = strip.current;
+    if (!el) return;
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return;
+      const limit = el.scrollWidth - el.clientWidth;
+      if (limit <= 0) return;
+      const horizontal = Math.abs(event.deltaX) >= Math.abs(event.deltaY);
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientWidth : 1;
+      const delta = (horizontal ? event.deltaX : event.deltaY) * unit;
+      event.preventDefault();
+      el.scrollLeft = Math.max(0, Math.min(limit, el.scrollLeft + delta));
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
   useLayoutEffect(() => {
     const bar = strip.current?.closest<HTMLElement>(".workspace-tab-bar");
     if (!bar) return;
@@ -413,7 +429,6 @@ export function TabBar({
   return (
     <div
       className="workspace-tab-bar"
-      data-dismiss-main-overlay=""
       data-split={canClosePane}
       data-top={top || undefined}
       data-lead={lead || undefined}
@@ -436,9 +451,6 @@ export function TabBar({
         className="workspace-tab-strip"
         role="tablist"
         ref={strip}
-        onWheel={(e) => {
-          if (strip.current) strip.current.scrollLeft += e.deltaY;
-        }}
       >
         {tabs.map((t) => (
           <TabButton

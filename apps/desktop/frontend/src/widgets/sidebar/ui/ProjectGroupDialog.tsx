@@ -1,5 +1,5 @@
 import { msg } from "../../../shared/i18n/use-translate";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { Project } from "../../../entities/workspace/model/generated-workspace";
 import { useWorkspacesStore } from "../../../entities/workspace/model/workspaces-store";
 import { useThreadsStore } from "../../../entities/session/model/threads-store";
@@ -15,6 +15,7 @@ import { Checkbox } from "../../../shared/ui/checkbox";
 import { confirmAction } from "../../../shared/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogTitle, DialogFooter } from "../../../shared/ui/dialog";
 import { Input } from "../../../shared/ui/input";
+import { SelectField } from "../../../shared/ui/select";
 
 export async function confirmProjectRemoval(project: Project) {
   if (await confirmAction({
@@ -38,10 +39,10 @@ export async function confirmProjectRemoval(project: Project) {
   }
 }
 
-export function ProjectGroupDialog({ group, project, spaceId, close }: {
+export function ProjectGroupDialog({ group, project, spaceId: fixedSpace, close }: {
   group?: ProjectGroup;
   project?: Project;
-  spaceId: string;
+  spaceId?: string;
   close: () => void;
 }) {
   const projects = useProjectsStore((s) => s.byId);
@@ -50,10 +51,20 @@ export function ProjectGroupDialog({ group, project, spaceId, close }: {
   const [name, setName] = useState(group?.name ?? "");
   const [members, setMembers] = useState<ReadonlySet<string>>(() =>
     new Set(group ? groupMembers(group.id).map((item) => item.id) : project ? [project.id] : []));
-  const [listed] = useState(() => order.filter((id) => {
+  const [initial] = useState(members);
+  const choices = useMemo(() => [
+    ...spaces.map((space) => ({ value: space.id, label: space.name })),
+    { value: "", label: msg("Without a space") },
+  ].filter((choice) => order.some((id) => {
     const item = projects[id];
-    return item && !item.hiddenAt && (members.has(id) || projectSpaceId(item, spaces) === spaceId);
-  }));
+    return item && !item.hiddenAt && projectSpaceId(item, spaces) === choice.value;
+  })), [spaces, order, projects]);
+  const [picked, setPicked] = useState<string>();
+  const spaceId = fixedSpace ?? picked ?? choices[0]?.value ?? "";
+  const listed = order.filter((id) => {
+    const item = projects[id];
+    return item && !item.hiddenAt && (initial.has(id) || projectSpaceId(item, spaces) === spaceId);
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const ready = !!name.trim() && members.size > 0;
@@ -78,6 +89,17 @@ export function ProjectGroupDialog({ group, project, spaceId, close }: {
           }
         }}>
           <Input autoFocus aria-label={msg("Group name")} placeholder={msg("Group name")} value={name} onChange={(event) => setName(event.target.value)} maxLength={200} required />
+          {fixedSpace === undefined && choices.length > 1 && (
+            <SelectField
+              aria-label={msg("Space")}
+              value={spaceId}
+              onValueChange={(value) => {
+                setPicked(value);
+                setMembers(new Set());
+              }}
+              options={choices}
+            />
+          )}
           <div
             role="group"
             aria-label={msg("Projects in the group")}

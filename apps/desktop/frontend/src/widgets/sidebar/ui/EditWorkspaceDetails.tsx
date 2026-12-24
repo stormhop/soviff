@@ -1,6 +1,5 @@
 import { useId, useState } from "react";
 import { CircleDashed, CircleDot, GitPullRequest, X } from "lucide-react";
-import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { displayName, splitWorkspaceName } from "../../../entities/workspace/model/workspace-name";
 import type { Workspace } from "../../../entities/workspace/model/generated-workspace";
 import { workspaceStatusDefinitions, workspaceStatusLabel } from "../../../entities/workspace/model/workspace-statuses";
@@ -27,7 +26,6 @@ function initialDetails(workspace: Workspace) {
 export function EditWorkspaceDetails({ workspace, close }: { workspace: Workspace; close: () => void }) {
   const formId = useId();
   const nameId = useId();
-  const settings = useSettingsStore((s) => s.settings);
   const [initial] = useState(() => initialDetails(workspace));
   const [emoji, setEmoji] = useState(initial.emoji);
   const [name, setName] = useState(initial.name);
@@ -36,8 +34,7 @@ export function EditWorkspaceDetails({ workspace, close }: { workspace: Workspac
   const [links, setLinks] = useState(initial.links);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const statuses = workspaceStatusDefinitions(settings, [initial.status]);
-  const statusOptions = statuses.filter((item) => !item.hidden || item.id === initial.status).map((item) => ({
+  const statusOptions = workspaceStatusDefinitions([initial.status]).map((item) => ({
     value: item.id,
     label: <><WorkspaceStatusIcon status={item} /><span className="truncate">{workspaceStatusLabel(item)}</span></>,
   }));

@@ -32,27 +32,36 @@ async function smoke() {
     const railButton = (name) => rail.getByRole("button", { name, exact: true });
     await shot("projects");
 
-    await railButton("Chats").click();
-    const chats = side.locator("[data-panel-chat]");
-    await chats.first().waitFor();
-    const total = await chats.count();
-    await shot("chats");
-    const title = await chats.first().locator(".ws-panel-chat-text > span").innerText();
-    await side.getByLabel("Search chats").fill(title);
-    assert.ok(await chats.count() <= total && await chats.count() > 0);
-    await chats.first().locator(".ws-panel-chat-open").click();
-    await side.locator("[data-panel-chat][aria-current]").waitFor();
-    await side.getByLabel("Search chats").press("Escape");
-    assert.equal(await chats.count(), total);
-
-    const working = side.locator("[data-panel-chat][data-stoppable]").first();
-    await working.hover();
-    await shot("chat-stop");
-    await working.getByRole("button", { name: "Stop the agent" }).click();
-    const confirm = page.getByRole("dialog");
-    await confirm.getByText("Stop this agent?").waitFor();
-    await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
-    await confirm.waitFor({ state: "detached" });
+    assert.equal(await railButton("Chats").count(), 0);
+    assert.equal(await railButton("Workspace board").count(), 0);
+    const edge = async (name) => (await railButton(name).boundingBox()).y;
+    assert.equal(await edge("Settings") - await edge("Activity"), 36);
+    assert.ok(await edge("Activity") - await edge("Tasks") > 200);
+    const width = async () => (await page.locator(".col-side").boundingBox()).width;
+    const catalog = side.locator(".ws-catalog");
+    const open = await width();
+    for (const [name, selector] of [["Tasks", ".tasks-page"]]) {
+      await railButton(name).click();
+      await page.locator(selector).first().waitFor();
+      assert.equal(await railButton(name).getAttribute("aria-current"), "page");
+      assert.equal(await catalog.count(), 0, name);
+      assert.equal(await width(), 44, name);
+      assert.equal(await page.getByRole("button", { name: "Toggle sidebar", exact: true }).count(), 0, name);
+      await page.keyboard.press("ControlOrMeta+b");
+      assert.equal(await catalog.count(), 0, name);
+      await shot("page-" + name.toLowerCase());
+    }
+    await railButton("Activity").click();
+    await side.getByText("Activity inbox", { exact: true }).waitFor();
+    assert.equal(await side.locator(".ws-projects-heading").count(), 0);
+    await shot("page-activity");
+    await railButton("Activity").click();
+    await catalog.waitFor({ state: "detached" });
+    assert.equal(await railButton("Agents").count(), 0);
+    assert.equal(await railButton("Skills").count(), 0);
+    await railButton("Projects").click();
+    await side.locator(".ws-projects-heading").waitFor();
+    assert.equal(await width(), open);
 
     await railButton("Activity").click();
     await side.getByText("Activity inbox", { exact: true }).waitFor();
@@ -75,19 +84,19 @@ async function smoke() {
     await clearsWindowButtons(heading);
     await shot("folded-tasks");
     await railButton("Projects").click();
-    await side.locator(".ws-catalog").waitFor();
+    await side.locator(".ws-projects-heading").waitFor();
 
     await set({ uiLanguage: "ru", themeMode: "light" });
     await page.setViewportSize({ width: 900, height: 560 });
     await page.reload();
     await rail.waitFor();
-    await rail.getByRole("button", { name: "Чаты", exact: true }).click();
-    await chats.first().waitFor();
+    await rail.getByRole("button", { name: "Активность", exact: true }).click();
+    await side.getByText("Входящие", { exact: true }).waitFor();
     const overflow = await side.evaluate((el) => el.scrollWidth - el.clientWidth);
     assert.ok(overflow <= 0, "sidebar overflows by " + overflow);
-    await shot("chats-ru-light-small");
+    await shot("activity-ru-light-small");
     assert.deepEqual(errors, []);
-    console.log("Sidebar panels, chat search and folded strip passed");
+    console.log("Sidebar panels, full-width pages and folded strip passed");
   } finally {
     await browser?.close();
     await preview.close();

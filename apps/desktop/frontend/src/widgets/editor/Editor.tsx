@@ -1,3 +1,4 @@
+import { SkeletonCode } from "../../shared/ui/skeleton";
 import { portablePath } from "../../shared/lib/local-path";
 import { msg } from "../../shared/i18n/use-translate";
 import {
@@ -26,7 +27,7 @@ import {
 import { requiresMarkdownSource } from "./markdown-mode";
 import { CodeView } from "./CodeView";
 import { DiffSurface } from "./DiffSurface";
-import { Code, Eye, LoaderCircle, Pencil, Save } from "lucide-react";
+import { Code, Eye, Pencil, Save } from "lucide-react";
 import { Hint } from "../../shared/ui/Hint";
 import { Button } from "../../shared/ui/button";
 import "./editor.css";
@@ -116,10 +117,7 @@ export default function Editor({ tab }: { tab: Tab }) {
     doc.schedule();
   }, [settings.editorAutoSave, settings.editorAutoSaveDelayMs, doc]);
   const loadingView = (
-    <div className="editor-loading" role="status" aria-live="polite">
-      <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />
-      <span>{msg("Loading...")}</span>
-    </div>
+    <SkeletonCode className="h-full" />
   );
   return (
     <section

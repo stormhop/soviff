@@ -2,8 +2,7 @@ import { create } from "zustand";
 import { sections,type SettingsTab } from "../../pages/settings/ui/settings-navigation";
 
 export type Route =
-  | { screen: "tasks" | "skills" | "workspace-board" }
-  | { screen: "agents"; workspaceId?: string }
+  | { screen: "tasks" }
   | { screen: "welcome"; homeWorkspaceId?: string }
   | { screen: "workspaces"; threadId?: string; workspaceId?: string; tabId?: string }
   | { screen: "review"; mode?: string; repo?: string; base?: string; head?: string; path?: string; sourceRepo?: string }
@@ -45,9 +44,9 @@ export function parseHash(hash: string): Route {
       const target = params.get("target");
       return { screen, ...(target && {target}), settingsSection: normalizeSettingsTab(params.get("sec") ?? undefined), ...(providerId && { providerId }) };
     }
-    if (screen === "tasks" || screen === "skills" || screen === "workspace-board") return { screen };
+    if (screen === "tasks") return { screen };
+    if (screen === "skills") return { screen: "settings", settingsSection: "skills" };
     const workspaceId = params.get("ws");
-    if (screen === "agents") return { screen, ...(workspaceId && { workspaceId }) };
     const tabId = params.get("tab");
     const threadId = params.get("thread");
     return { screen: "workspaces", ...(workspaceId && { workspaceId }), ...(tabId && { tabId }), ...(threadId && { threadId }) };
@@ -196,6 +195,10 @@ type RouterState = {
   goBack: (fallback?: Route) => void;
   syncFromLocation: () => void;
 };
+
+export function isPageScreen(screen: string) {
+  return screen === "tasks";
+}
 
 export function underlyingRoute(state: RouterState): Route {
   return state.route.screen === "settings" ? state.previousRoute : state.route;

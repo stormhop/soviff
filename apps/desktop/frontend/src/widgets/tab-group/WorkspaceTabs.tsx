@@ -1,8 +1,11 @@
+import { PaneErrorBoundary } from "../../shared/ui/pane-error-boundary";
+import { UnavailableFolder } from "./UnavailableFolder";
+import { createChat } from "../../entities/session/model/create-chat";
+import { SkeletonCode } from "../../shared/ui/skeleton";
 import { workspaceSettings } from "../../entities/space/model/spaces";
 import { msg } from "../../shared/i18n/use-translate";
 import { chatNameError } from "../../entities/session/model/chat-name";
 import type { Provider } from "../../entities/provider/model/types";
-import { openNewWorkspace } from "../../shared/commands/new-workspace";
 import { useWorkspacesStore } from "../../entities/workspace/model/workspaces-store";
 import { QuickCommandMenu } from "../terminal-pane/QuickCommands";
 import { lazy, memo, startTransition, Suspense } from "react";
@@ -35,7 +38,6 @@ import {
 } from "../../entities/workspace-layout/model/tabs-store";
 import { maxIdleChats, readChat, useThreadsStore } from "../../entities/session/model/threads-store";
 import type {
-  Thread,
   ThreadSnapshot,
 } from "../../entities/session/model/types";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
@@ -60,7 +62,7 @@ const TabActivity = memo(function TabActivity({ selected, warm, children }: { se
   const [visited, setVisited] = useState(selected);
   if (!visited && !selected && !warm) return null;
   if (!visited) setVisited(true);
-  return <Activity mode={selected ? "visible" : "hidden"}>{children}</Activity>;
+  return <Activity mode={selected ? "visible" : "hidden"}><PaneErrorBoundary>{children}</PaneErrorBoundary></Activity>;
 }, (prev, next) => !prev.selected && !next.selected && prev.warm === next.warm);
 
 export type ChatPaneActions = {
@@ -81,7 +83,6 @@ export function WorkspaceTabs({
   renderChat,
   isTerminalRunning,
 }: Props) {
-  const workspaceBoardOpen = useWorkspaceStore((s) => s.workspaceBoardOpen);
   const creatingDefaultChat = useWorkspaceStore((s) => s.creatingDefaultChat.includes(ws));
   const responding = useThreadsStore(s => {
     const status = s.threadsById[s.activeThreadId]?.status;
@@ -132,13 +133,6 @@ export function WorkspaceTabs({
     window.addEventListener("pty.title", onTitle);
     return () => window.removeEventListener("pty.title", onTitle);
   }, [ws]);
-  const primaryOnly = useWorkspacesStore(
-    (s) =>
-      workspace?.kind === "primary" &&
-      !s.idsByProject[workspace.projectId]?.some(
-        (id) => !s.byId[id].isMain && !s.byId[id].isArchived,
-      ),
-  );
   const loaded = !!layout;
   useEffect(() => {
     if (
@@ -311,7 +305,7 @@ export function WorkspaceTabs({
               ...(options.serviceTier ? { serviceTier: options.serviceTier } : {}),
             }
           : undefined;
-      const t = await api<Thread>("chat/create", {
+      const t = await createChat({
         workspaceId: ws,
         title: "New chat",
         provider,
@@ -353,7 +347,7 @@ export function WorkspaceTabs({
               ...(options.serviceTier ? { serviceTier: options.serviceTier } : {}),
             }
           : undefined;
-      const t = await api<Thread>("chat/create", {
+      const t = await createChat({
         workspaceId: ws,
         title: agent.name,
         provider: agent.id,
@@ -872,7 +866,6 @@ export function WorkspaceTabs({
                 />
                 <div
                   className="workspace-pane-body"
-                  inert={workspaceBoardOpen || undefined}
                   onFocusCapture={() => {
                     if (!focused) dispatch({ type: "focus", group });
                   }}
@@ -902,15 +895,15 @@ export function WorkspaceTabs({
                             },
                           })
                         ) : tab.contentType === "editor" ? (
-                          <Suspense fallback={<div className="loading-cue flex h-full w-full items-center justify-center bg-editor-surface text-xs text-muted-foreground" role="status" aria-live="polite"><span>{msg("Loading...")}</span></div>}>
+                          <Suspense fallback={<SkeletonCode className="h-full bg-editor-surface" />}>
                             <Editor tab={tab} />
                           </Suspense>
                         ) : tab.contentType === "diff" && parseFileDiffEntity(tab.entityId) ? (
-                          <Suspense fallback={<div className="editor-loading" role="status">{msg("Loading...")}</div>}>
+                          <Suspense fallback={<SkeletonCode className="h-full bg-editor-surface" />}>
                             <FileDiff tab={tab} repo={path} />
                           </Suspense>
                         ) : tab.contentType === "diff" ? (
-                          <Suspense fallback={null}>
+                          <Suspense fallback={<SkeletonCode className="h-full bg-editor-surface" />}>
                             <CombinedDiff
                               tab={tab}
                               repo={path}
@@ -928,7 +921,8 @@ export function WorkspaceTabs({
                       </TabActivity>
                     );
                   })}
-                  {!t && !creatingDefaultChat && (
+                  {!t && workspace?.pathUnavailable && <UnavailableFolder projectId={workspace.projectId} path={workspace.path} />}
+                  {!t && !creatingDefaultChat && !workspace?.pathUnavailable && (
                     <SplitPaneLanding
                       path={path}
                       agent={workspaceSettings(ws).provider}
@@ -936,11 +930,6 @@ export function WorkspaceTabs({
                       focused={focused}
                       newChat={(agent) => void chat(group, agent)}
                       openFile={(file) => openFile(group, file)}
-                      newWorkspace={
-                        primaryOnly && workspace
-                          ? () => openNewWorkspace(workspace.projectId)
-                          : undefined
-                      }
                       closePane={
                         layout.groups.length > 1
                           ? () => action(group, "close-pane")

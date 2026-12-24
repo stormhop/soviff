@@ -13,7 +13,6 @@ async function run() {
     let active = "work",
       resolved = false,
       updated = [],
-      ranked = false,
       created;
     const language = process.env.TASK_LANGUAGE || "en";
     const project = { key: "ATL", name: "Atlas", id: "21" };
@@ -86,7 +85,6 @@ async function run() {
         });
       }
       if (op === "update") updated.push(body.update);
-      if (op === "rank") ranked = body.key === "ATL-41" && body.before === "ATL-42";
       const res = {
         projects:
           body.siteId === "all"
@@ -101,6 +99,13 @@ async function run() {
         issue: issues[1],
         boards: [{ name: "Factory", type: "scrum", id: 12 }],
         sprints: [{ id: 14, name: "Sprint 24" }],
+        "board/config": {
+          id: 12, name: "Factory", type: "scrum", rank: 1002, laneStrategy: "none", lanes: [], quickFilters: [],
+          columns: states.map((name, i) => ({ name, statusIds: [String(i)] })),
+        },
+        "board/issues": { issues: body.scope?.query === "missing" ? [] : issues, total: issues.length },
+        worklogs: { worklogs: [], hoursPerDay: 8 },
+        myself: { accountId: "alex", displayName: "Алексей Смирнов" },
         "status-order": { rank: 1002, columns: states.map((name, i) => ({ name, statusIds: [String(i)] })) },
         transitions: [{ id: "start", name: "Start", to: issues[1].status }],
         update: { ok: true },
@@ -354,25 +359,25 @@ async function run() {
     assert.equal(await search.inputValue(), "");
     if (!process.env.WEBKIT) {
       await card(41).dragTo(card(42), { targetPosition: { x: 20, y: 10 } });
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(500);
       assert.equal(updated[0]?.transitionId, "start");
-      assert.equal(ranked, true);
     }
     await card(42).click();
     for (const width of [1080, 940, 1440]) {
       await page.setViewportSize({ width, height: 740 });
-      const preview = page.locator(".jira-preview");
-      await preview.locator("footer").waitFor();
+      const preview = page.locator(".jira-panel");
+      await preview.waitFor();
       await page.waitForFunction(() => {
-        const panel = document.querySelector(".jira-preview");
-        const compact = document.querySelector(".jira-page").clientWidth < 730;
-        return panel && Boolean(panel.closest('[role="dialog"]')) === compact;
+        const panel = document.querySelector(".jira-panel");
+        const compact = document.querySelector(".jira-page").clientWidth < 760;
+        return panel && (panel.clientWidth === panel.parentElement.clientWidth) === compact;
       });
-      assert.ok(await preview.locator("footer").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+      assert.ok(await preview.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
       if (width === 940) await shot("preview-narrow");
     }
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.getByText(language === "ru" ? "Все поля" : "Edit all fields", { exact: true }).click();
+    await page.locator(".jira-panel .jira-key").click();
+    await page.getByRole("button", { name: /^Edit$|^Изменить$/ }).click();
     const points = page.getByLabel("Story points", { exact: true });
     const saveFields = page.getByRole("dialog").getByRole("button", { name: /Save changes|Сохранить/ });
     await points.fill("8");

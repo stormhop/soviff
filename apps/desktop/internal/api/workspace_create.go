@@ -288,7 +288,6 @@ func (h *Harness) newWorkspace(p model.Project, r Request, preview bool) (model.
 		w.LinkedItems = []model.WorkspaceAttachment{*linked}
 	}
 	w.Status = "idle"
-	w.WorkspaceStatus = strings.TrimSpace(r.WorkspaceStatus)
 	w.BaseRef = r.BaseRef
 	w.ParentID = r.ParentID
 	w.CreatedWithAgent = r.Agent.Provider

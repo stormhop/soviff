@@ -1,3 +1,4 @@
+import { SkeletonRows } from "../../shared/ui/skeleton";
 import { offerDiscardUndo } from "../../features/git-index/model/discard-undo";
 import { currentLanguage } from "../../shared/i18n/language";
 import { msg as translate, t } from "../../shared/i18n/use-translate";
@@ -574,7 +575,7 @@ export function SourceControl({
         </div>
       </div>
     ) : (
-      <div aria-busy="true" aria-label={translate("Source Control")} />
+      <div aria-busy="true" aria-label={translate("Source Control")}><SkeletonRows rows={6} icon trailing className="px-4" rowClassName="h-7 py-0" /></div>
     );
   const state = s;
   const hiddenStaged = stagedChanges.length - filtered.staged.length;
@@ -1374,7 +1375,6 @@ export function SourceControl({
     >
       <header className="explorer-toolbar">
         {detailed ? <b>{translate("Source Control")}</b> : <>
-          <b className="scm-caption">{translate("Git")}</b>
           {!operation.data && branchPicker}
           <span className="grow" />
           {!showScopes && scopeBar}

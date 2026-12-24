@@ -1,3 +1,4 @@
+import { SkeletonRows } from "../../shared/ui/skeleton";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { VirtualizedList } from "../../shared/ui/virtualized-list";
 import { useQuery } from "@tanstack/react-query";
@@ -7,7 +8,6 @@ import {
   GitPullRequest,
   ExternalLink,
   MessagesSquare,
-  Loader2,
   CheckCircle2,
   CircleAlert,
   Clock3,
@@ -127,9 +127,7 @@ export function ReviewInbox({
     );
   if (query.isPending)
     return (
-      <div role="status" className="loading-cue grid flex-1 place-items-center text-muted-foreground">
-        <Loader2 aria-label={msg("Loading…")} className="size-5 animate-spin" />
-      </div>
+      <SkeletonRows rows={10} detail trailing className="flex-1 overflow-hidden px-(--rail-page-gutter) py-2" />
     );
   if (!item) {
     if (filtered || only)
@@ -424,7 +422,7 @@ export function ReviewPanel({
         {q.error ? (
           <p role="alert">{formatHostedError(provider, q.error)}</p>
         ) : !review ? (
-          <span className="loading-cue">{msg("Loading…")}</span>
+          <SkeletonRows rows={4} icon detail />
         ) : (
           comments.map((c) => (
             <ReviewDiscussion
@@ -470,7 +468,7 @@ export function ReviewPanel({
           {q.error ? (
             <p role="alert">{formatHostedError(provider, q.error)}</p>
           ) : !review ? (
-            <span className="loading-cue">{msg("Loading…")}</span>
+            <SkeletonRows rows={4} icon detail />
           ) : review.checks?.length ? (
             review.checks.map((c, i) => (
               <button

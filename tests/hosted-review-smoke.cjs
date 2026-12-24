@@ -155,7 +155,7 @@ async function run() {
     await repository.click();
     await page.getByRole("option", { name: "All repositories", exact: true }).click();
     await shot("tasks");
-    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await page.keyboard.press("ControlOrMeta+J");
     await page
       .getByRole("dialog")
       .getByRole("combobox")

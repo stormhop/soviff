@@ -199,48 +199,50 @@ async function smoke(engine) {
         animations: "disabled",
       });
     }
-    await page.getByRole("navigation", { name: "App navigation" }).getByRole("button", { name: "Agents", exact: true }).click();
-    const history = page.locator(".agents-page");
+    await page.getByRole("navigation", { name: "Workspace panels" }).getByRole("button", { name: "History", exact: true }).click();
+    const history = page.locator(".session-history");
     const historyButton = name => history.getByRole("button", {name, exact: true});
     const options = historyButton("Session History view options");
     const chat = historyButton("Review changes");
+    const pick = async (menu, name) => {
+      await options.click();
+      await page.getByRole("menuitem", { name: menu, exact: true }).press("ArrowRight");
+      await page.getByRole("menuitemradio", { name, exact: true }).click();
+      await page.getByRole("menu").first().waitFor({ state: "detached" });
+    };
+    const checkSort = async (name) => {
+      await options.click();
+      await page.getByRole("menuitem", { name: "Sort", exact: true }).press("ArrowRight");
+      await page.getByRole("menuitemradio", { name, exact: true, checked: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await page.getByRole("menu").first().waitFor({ state: "detached" });
+    };
     await chat.waitFor();
+    assert.match(await history.locator("[data-history-group]").first().innerText(), /^Today/);
     await options.click();
     await page.getByRole("menuitemcheckbox", { name: "Hide empty sessions" }).click();
     await chat.waitFor({ state: "detached" });
-    await options.click();
     await page.getByRole("menuitem", { name: "Reset view", exact: true }).click();
     await chat.waitFor();
-    await options.click();
-    await page.getByRole("menuitemradio", { name: "Agent", exact: true }).click();
+    await pick("Group", "Agent");
     const grouping = history.locator("[data-history-group]").first();
     await grouping.click();
     await chat.waitFor({ state: "detached" });
     await grouping.click();
     await chat.waitFor();
-    await historyButton("Session history settings").click();
-    await page.getByRole("button", {name: "Sort sessions: Last updated"}).click();
-    await page.getByRole("menuitemradio", { name: "Created", exact: true }).click();
+    await pick("Sort", "Created");
     await page.reload();
-    await historyButton("Session history settings").click();
-    await page.getByRole("button", {name: "Sort sessions: Created"}).waitFor();
-    await page.keyboard.press("Escape");
-    await history.getByRole("searchbox", { name: "Search sessions" }).fill("review chan");
-    await historyButton("Session history settings").click();
-    await page.getByRole("button", {name: "Sort results: Most relevant"}).waitFor();
-    await page.keyboard.press("Escape");
+    await chat.waitFor();
+    await checkSort("Created");
+    await history.getByRole("searchbox", { name: "Search chats" }).fill("review chan");
+    await checkSort("Most relevant");
     await chat.waitFor();
     await historyButton("Clear session search").click();
-    await historyButton("Session history settings").click();
-    await page.getByRole("button", {name: "Sort sessions: Created"}).waitFor();
-    await page.keyboard.press("Escape");
-    await chat.click();
-    const card = history.getByRole("region", { name: "Session details" });
-    await card.getByText("No conversation preview available").waitFor();
+    await checkSort("Created");
     await chat.click({ button: "right" });
     await page.getByRole("menuitem", { name: "Copy Session ID" }).waitFor();
     await page.keyboard.press("Escape");
-    assert.equal(await chat.getAttribute("aria-expanded"), "true");
     if (process.env.REVIEW_SCREENSHOTS)
       await page.screenshot({
         path: path.join(process.env.REVIEW_SCREENSHOTS, "history-groups-" + engine.name() + ".png"),

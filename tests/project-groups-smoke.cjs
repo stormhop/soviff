@@ -48,7 +48,7 @@ async function smoke() {
 
     await project("Beacon").click({ button: "right" });
     await option("Project Group").click();
-    await option("New group from project…").click();
+    await option("New group…").click();
     await dialog.getByLabel("Group name").fill("Backend");
     assert.equal(await dialog.getByRole("checkbox", { name: "Beacon" }).getAttribute("aria-checked"), "true");
     await dialog.getByRole("button", { name: "Create group" }).click();

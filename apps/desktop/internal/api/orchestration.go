@@ -68,7 +68,7 @@ func (h *Harness) orchestrationHost() orchestration.Host {
 			s := h.currentAppSettings()
 			return orchestration.Options{Enabled: s.OrchestrationEnabled, Approve: s.CoordinatorApprovals, Maximum: s.MaximumParallelWorkers, NestedDepth: s.NestedWorkerMaxDepth, AutoClose: s.OrchestrationAutoCloseWorkers}
 		},
-		Delivered: h.db.MailInChat, Launch: h.launchWorker, Create: h.createWorker, Deliver: h.deliverWorkerMail, Worktree: h.cliWorktree, Jira: h.cliJira,
+		Delivered: h.db.MailInChat, Launch: h.launchWorker, Create: h.createWorker, Deliver: h.deliverWorkerMail, Worktree: h.cliWorktree, Jira: h.cliJira, Hosted: h.cliHosted,
 		Inspect: func(thread string, limit int) (any, error) {
 			snap, e := h.GetThread(thread)
 			if e != nil {
@@ -527,8 +527,8 @@ func (h *Harness) orchestrationUI(route string, req Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if strings.HasPrefix(route, "jira-skill/") {
-		return orchestration.JiraCoverage(roots, route == "jira-skill/install")
+	if service, action, ok := strings.Cut(route, "-skill/"); ok {
+		return orchestration.ServiceCoverage(roots, service, action == "install")
 	}
 	return orchestration.Coverage(roots, route == "orchestration/install")
 }

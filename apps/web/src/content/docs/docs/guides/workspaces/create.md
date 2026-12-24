@@ -3,9 +3,9 @@ title: "Create a workspace"
 description: "Start from a name, an existing branch or a link to an issue."
 ---
 
-Press `⌘N`, or click **+** next to a Git project.
+Press `⇧⌘N`, or click **+** next to a Git project and choose **New worktree…**. You do not need one to start working: `⌘N` opens a chat in the current folder.
 
-![New workspace dialog](../../../../../assets/screenshots/new-workspace.png)
+![New worktree dialog](../../../../../assets/screenshots/new-workspace.png)
 
 | Source | Use it to |
 | --- | --- |

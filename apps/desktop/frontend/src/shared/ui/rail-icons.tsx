@@ -1,98 +1,64 @@
-import type { SVGProps } from "react";
+import type { ReactNode, SVGProps } from "react";
 
 type IconProps = SVGProps<SVGSVGElement>;
 
-function RailIcon({ children, ...props }: IconProps) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width={24}
-      height={24}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.65}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      {...props}
-    >
-      {children}
-    </svg>
-  );
+function icon(shape: ReactNode) {
+  return function RailIcon(props: IconProps) {
+    return (
+      <svg
+        viewBox="0 0 20 20"
+        width={20}
+        height={20}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        {...props}
+      >
+        {shape}
+      </svg>
+    );
+  };
 }
 
-export function ProjectsIcon(props: IconProps) {
-  return (
-    <RailIcon {...props}>
-      <path d="M7 4.5h11a2 2 0 0 1 2 2v1.5" />
-      <path d="M3.5 10a2 2 0 0 1 2-2h3.7l1.6 1.8h7.7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
-      <circle cx="8.5" cy="14.5" r="1.3" fill="currentColor" stroke="none" />
-      <path d="M10.3 14.5h3.4" />
-      <circle cx="15.6" cy="14.5" r="1.3" />
-    </RailIcon>
-  );
-}
+export const SearchIcon = icon(
+  <>
+    <circle className="rail-fill" cx="9" cy="9" r="5.75" />
+    <path d="m13.25 13.25 4 4" />
+  </>,
+);
 
-export function JumpIcon(props: IconProps) {
-  return (
-    <RailIcon {...props}>
-      <circle cx="10" cy="10" r="5.75" />
-      <path d="M14.3 14.3 19.5 19.5" />
-      <path d="M19.5 15.2v4.3h-4.3" />
-      <circle cx="10" cy="10" r="1.4" fill="currentColor" stroke="none" />
-    </RailIcon>
-  );
-}
+export const ProjectsIcon = icon(
+  <path className="rail-fill" d="M2.75 5.75c0-.97.78-1.75 1.75-1.75h2.9c.5 0 .97.21 1.3.58l1.13 1.24c.33.37.8.58 1.3.58h4.37c.97 0 1.75.78 1.75 1.75v6.1c0 .97-.78 1.75-1.75 1.75h-11c-.97 0-1.75-.78-1.75-1.75z" />,
+);
 
-export function AgentsIcon(props: IconProps) {
-  return (
-    <RailIcon {...props}>
-      <path d="M5.5 4.75h13a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H11l-4.25 3v-3H5.5a2 2 0 0 1-2-2v-8.5a2 2 0 0 1 2-2z" />
-      <path
-        d="M12 7.6c.35 1.75 1.4 2.8 3.15 3.15-1.75.35-2.8 1.4-3.15 3.15-.35-1.75-1.4-2.8-3.15-3.15 1.75-.35 2.8-1.4 3.15-3.15z"
-        fill="currentColor"
-        strokeWidth={1}
-      />
-    </RailIcon>
-  );
-}
+export const TasksIcon = icon(
+  <>
+    <circle className="rail-fill" cx="10" cy="10" r="7.25" />
+    <path d="m6.9 10.3 2.1 2.1 4.1-4.5" />
+  </>,
+);
 
-export function TasksIcon(props: IconProps) {
-  return (
-    <RailIcon {...props}>
-      <path d="M3.5 7a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v2.2a2.8 2.8 0 0 0 0 5.6V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-2.2a2.8 2.8 0 0 0 0-5.6z" />
-      <path d="m8.75 12 2.1 2.1 4.4-4.4" />
-    </RailIcon>
-  );
-}
+export const SkillsIcon = icon(
+  <>
+    <path className="rail-fill" d="M15.75 13.5H6c-.97 0-1.75.78-1.75 1.75V4.75c0-1.1.9-2 2-2h8.5a1 1 0 0 1 1 1z" />
+    <path d="M15.75 13.5v3.75H6.1c-1.02 0-1.85-.83-1.85-1.85" />
+    <path d="M7.75 6.25h4.5" />
+  </>,
+);
 
-export function BoardIcon(props: IconProps) {
-  return (
-    <RailIcon {...props}>
-      <rect x="3.5" y="4" width="4.6" height="11.5" rx="1.6" />
-      <rect x="9.7" y="4" width="4.6" height="7.5" rx="1.6" />
-      <rect x="9.7" y="14" width="4.6" height="5.5" rx="1.6" fill="currentColor" />
-      <rect x="15.9" y="4" width="4.6" height="15.5" rx="1.6" />
-    </RailIcon>
-  );
-}
+export const ActivityIcon = icon(
+  <>
+    <path className="rail-fill" d="M10 2.75a4.7 4.7 0 0 0-4.7 4.7c0 3.3-1.05 4.45-1.6 5.2-.33.45-.02 1.1.55 1.1h11.5c.57 0 .88-.65.55-1.1-.55-.75-1.6-1.9-1.6-5.2a4.7 4.7 0 0 0-4.7-4.7z" />
+    <path d="M8.2 16.4a2 2 0 0 0 3.6 0" />
+  </>,
+);
 
-export function DashboardIcon(props: IconProps) {
-  return (
-    <RailIcon {...props}>
-      <circle cx="12" cy="12" r="2.3" fill="currentColor" stroke="none" />
-      <path d="M8.6 8.6a4.8 4.8 0 0 0 0 6.8M15.4 8.6a4.8 4.8 0 0 1 0 6.8" />
-      <path d="M5.75 5.75a8.85 8.85 0 0 0 0 12.5M18.25 5.75a8.85 8.85 0 0 1 0 12.5" />
-    </RailIcon>
-  );
-}
-
-export function ActivityIcon(props: IconProps) {
-  return (
-    <RailIcon {...props}>
-      <path d="M3.5 13.5 5.9 6.3a2 2 0 0 1 1.9-1.3h8.4a2 2 0 0 1 1.9 1.3l2.4 7.2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
-      <path d="M3.5 13.5h4.2l1.4 2h5.8l1.4-2h4.2" />
-      <path d="M8.2 10.3h1.9l1.1-2.3 1.7 4 1.1-1.7h1.8" />
-    </RailIcon>
-  );
-}
+export const SettingsIcon = icon(
+  <>
+    <path className="rail-fill" d="M8.6 3.35 8.2 5.1a5.3 5.3 0 0 0-1.5.87l-1.72-.53-1.4 2.42 1.32 1.23a5.4 5.4 0 0 0 0 1.82l-1.32 1.23 1.4 2.42 1.72-.53c.45.37.95.67 1.5.87l.4 1.75h2.8l.4-1.75a5.3 5.3 0 0 0 1.5-.87l1.72.53 1.4-2.42-1.32-1.23a5.4 5.4 0 0 0 0-1.82l1.32-1.23-1.4-2.42-1.72.53a5.3 5.3 0 0 0-1.5-.87l-.4-1.75z" />
+    <circle cx="10" cy="10" r="2.1" />
+  </>,
+);

@@ -117,6 +117,7 @@ export const ChatRow = memo(function ChatRow({
           )}
           {workspaceEmoji && <span aria-hidden="true" className="shrink-0 text-ui">{workspaceEmoji}</span>}
           <span className="ws-chat-title">{title}</span>
+          {thread.issue && <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">{thread.issue.key}</span>}
           {thread.unread && state !== "unread" && <SidebarStatus state="unread" />}
           {muted && <BellOff size={12} aria-label={msg("Notifications muted")} />}
           {sleeping && <Moon size={11} aria-label={msg("Sleeping")} />}

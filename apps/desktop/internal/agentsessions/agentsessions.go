@@ -8,10 +8,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -42,6 +44,7 @@ type Session struct {
 	UpdatedAt     time.Time `json:"updatedAt"`
 	ChatID        string    `json:"chatId,omitempty"`
 	WorkspaceID   string    `json:"workspaceId,omitempty"`
+	Foreign       bool      `json:"foreign,omitempty"`
 }
 
 type Exchange struct {
@@ -88,6 +91,7 @@ type Scanner struct {
 	CodexDir       string
 	ClaudeDir      string
 	AntigravityDir string
+	AccountsDir    string
 	last           ScanStatus
 	mu             sync.Mutex
 	cache          map[string]cacheEntry
@@ -113,6 +117,34 @@ func (s *Scanner) antigravityDirs() []string {
 		filepath.Join(s.Home, ".gemini", "antigravity-cli"),
 		filepath.Join(s.Home, ".gemini", "antigravity"),
 	}
+}
+
+func (s *Scanner) accountDirs(pattern ...string) []string {
+	if s.AccountsDir == "" {
+		return nil
+	}
+	dirs, _ := filepath.Glob(filepath.Join(append([]string{globEscape(s.AccountsDir)}, pattern...)...))
+	return dirs
+}
+
+func (s *Scanner) foreignAntigravityDirs() []string {
+	dirs := s.accountDirs("antigravity-homes", "*", ".gemini", "antigravity-cli")
+	for _, base := range []string{
+		filepath.Join(s.Home, "Library", "Application Support"),
+		filepath.Join(s.Home, "AppData", "Roaming"),
+		filepath.Join(s.Home, ".config"),
+	} {
+		orca, _ := filepath.Glob(filepath.Join(globEscape(base), "orca", "agy-sessions", "*"))
+		dirs = append(dirs, orca...)
+	}
+	return dirs
+}
+
+func globEscape(path string) string {
+	if filepath.Separator == '\\' {
+		return path
+	}
+	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace(path)
 }
 
 func expandDir(home, override, fallback string) string {
@@ -180,7 +212,7 @@ func (s *Scanner) SearchContext(ctx context.Context, query string) []Session {
 				if ctx.Err() != nil {
 					return
 				}
-				results[i], oks[i] = s.parse(files[i].path, files[i].agent)
+				results[i], oks[i] = s.parseSafely(files[i])
 			}
 		}()
 	}
@@ -220,6 +252,7 @@ func (s *Scanner) SearchContext(ctx context.Context, query string) []Session {
 		if p.session.Agent == "antigravity" {
 			applyAntigravitySummary(&p, agySummaries[p.session.ID])
 		}
+		p.session.Foreign = files[i].foreign
 		if p.hidden || p.session.ID == "" || p.session.Cwd == "" {
 			continue
 		}
@@ -246,8 +279,14 @@ func (s *Scanner) SearchContext(ctx context.Context, query string) []Session {
 		}
 		out = append(out, p.session)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })
-	return out
+	sort.SliceStable(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })
+	seen := make(map[string]struct{}, len(out))
+	return slices.DeleteFunc(out, func(session Session) bool {
+		key := session.Agent + ":" + session.ID
+		_, duplicate := seen[key]
+		seen[key] = struct{}{}
+		return duplicate
+	})
 }
 
 func (s *Scanner) lookup(path string) (parsed, bool) {
@@ -307,7 +346,7 @@ func (s *Scanner) Delete(path string, remove func(string) error) error {
 			dir := filepath.Dir(filepath.Dir(filepath.Dir(f.path)))
 			parentDir := filepath.Clean(filepath.Dir(dir))
 			allowed := false
-			for _, root := range s.antigravityDirs() {
+			for _, root := range append(s.antigravityDirs(), s.foreignAntigravityDirs()...) {
 				if parentDir == filepath.Clean(filepath.Join(root, "brain")) {
 					allowed = true
 					break
@@ -340,31 +379,38 @@ func (s *Scanner) Delete(path string, remove func(string) error) error {
 	return errors.New("The original session is unavailable")
 }
 
-type file struct{ path, agent string }
+type file struct {
+	path, agent string
+	foreign     bool
+}
 
 func (s *Scanner) files() []file {
 	var out []file
-	codexRoot := filepath.Join(s.codexDir(), "sessions")
-	_ = filepath.WalkDir(codexRoot, func(path string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && (strings.HasSuffix(path, ".jsonl") || strings.HasSuffix(path, ".jsonl.zst")) {
-			out = append(out, file{path, "codex"})
+	for i, root := range append([]string{s.codexDir()}, s.accountDirs("codex-homes", "*")...) {
+		_ = filepath.WalkDir(filepath.Join(root, "sessions"), func(path string, d os.DirEntry, err error) error {
+			if err == nil && !d.IsDir() && (strings.HasSuffix(path, ".jsonl") || strings.HasSuffix(path, ".jsonl.zst")) {
+				out = append(out, file{path, "codex", i > 0})
+			}
+			return nil
+		})
+	}
+	for i, root := range append([]string{s.claudeDir()}, s.accountDirs("claude-profiles", "*")...) {
+		claude, _ := filepath.Glob(filepath.Join(globEscape(root), "projects", "*", "*.jsonl"))
+		for _, path := range claude {
+			out = append(out, file{path, "claude", i > 0})
 		}
-		return nil
-	})
-	claude, _ := filepath.Glob(filepath.Join(s.claudeDir(), "projects", "*", "*.jsonl"))
-	for _, path := range claude {
-		out = append(out, file{path, "claude"})
 	}
 	seenAgy := map[string]struct{}{}
-	for _, root := range s.antigravityDirs() {
-		agy, _ := filepath.Glob(filepath.Join(root, "brain", "*", ".system_generated", "logs", "transcript.jsonl"))
+	own := s.antigravityDirs()
+	for i, root := range append(own, s.foreignAntigravityDirs()...) {
+		agy, _ := filepath.Glob(filepath.Join(globEscape(root), "brain", "*", ".system_generated", "logs", "transcript.jsonl"))
 		for _, path := range agy {
 			id := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(path))))
 			if _, dup := seenAgy[id]; dup {
 				continue
 			}
 			seenAgy[id] = struct{}{}
-			out = append(out, file{path, "antigravity"})
+			out = append(out, file{path, "antigravity", i >= len(own)})
 		}
 	}
 	return out
@@ -372,13 +418,23 @@ func (s *Scanner) files() []file {
 
 func (s *Scanner) antigravitySummaries() map[string]agySummary {
 	merged := map[string]agySummary{}
-	dirs := s.antigravityDirs()
+	dirs := append(s.antigravityDirs(), s.foreignAntigravityDirs()...)
 	for i := len(dirs) - 1; i >= 0; i-- {
 		for id, summary := range antigravitySummaries(filepath.Join(dirs[i], "conversation_summaries.db")) {
 			merged[id] = summary
 		}
 	}
 	return merged
+}
+
+func (s *Scanner) parseSafely(f file) (p parsed, ok bool) {
+	defer func() {
+		if reason := recover(); reason != nil {
+			log.Printf("session %s could not be read: %v", f.path, reason)
+			p, ok = parsed{}, false
+		}
+	}()
+	return s.parse(f.path, f.agent)
 }
 
 func (s *Scanner) parse(path, agent string) (parsed, bool) {

@@ -25,7 +25,7 @@ import {
   settingsSubrow,
 } from "../SettingsItem";
 import { JiraIcon } from "./JiraIcon";
-import { JiraAgentAccess } from "./JiraAgentAccess";
+import { AgentAccess } from "./AgentAccess";
 import { JiraConnectDialog } from "./JiraConnectDialog";
 import type {
   IntegrationCLIState,
@@ -168,7 +168,7 @@ function CLIIntegrationCard({
       statusTone={connected ? "connected" : "attention"}
       statusLabel={tokenActive?msg("Connected"):integrationStatusLabel(status)}
     >
- <SettingsItemDetails><HostedAccounts provider={name} manage/></SettingsItemDetails>
+ <SettingsItemDetails><HostedAccounts provider={name} manage/>{connected && <AgentAccess service={name} />}</SettingsItemDetails>
       {!initialChecking && !connected ? (
         <SettingsItemDetails>
           {status === "unavailable" ? (
@@ -466,7 +466,7 @@ export function JiraIntegrationCard() {
             {recheck}
           </>
         ) : null}
-        {connected && <JiraAgentAccess />}
+        {connected && <AgentAccess service="Jira" />}
       </SettingsItemDetails>
 
       <JiraConnectDialog

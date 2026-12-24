@@ -75,6 +75,15 @@ async function smoke() {
     }));
     await page.reload();
     await button("Tasks").first().click();
+    const failedPane = page.getByRole("alert").filter({ hasText: "This part of the window failed" });
+    await failedPane.getByText("Broken tasks view").waitFor();
+    await shot("pane-error", ["light"]);
+    await button("Projects").first().click();
+    await failedPane.waitFor({ state: "detached" });
+    await page.route("**/assets/SettingsPage-*.js", (route) => route.fulfill({
+      contentType: "text/javascript", headers: { "Cache-Control": "no-store" }, body: "throw new Error('Broken settings view')",
+    }));
+    await button("Settings").first().click();
     await page.getByRole("heading", { name: "Soviff ran into a problem" }).waitFor();
     assert.match(await page.getByRole("link", { name: "Report a problem" }).getAttribute("href"), /issues\/new\?template=bug_report\.yml&version=/);
     await shot("error", ["light"]);
@@ -84,12 +93,15 @@ async function smoke() {
     await page.locator("[data-welcome-workspace]").waitFor();
     await page.emulateMedia({ colorScheme: "dark" });
     await page.waitForFunction(() => document.documentElement.classList.contains("dark"));
-    await button("Задачи").first().click();
+    await button("Настройки").first().click();
     await page.getByRole("heading", { name: "В Soviff произошла ошибка" }).waitFor();
     await shot("error-ru", ["dark"]);
     await Promise.all([page.waitForEvent("load"), button("Перезагрузить").click()]);
     await page.getByRole("heading", { name: "В Soviff произошла ошибка" }).waitFor();
     await button("Открыть главный экран").click();
+    await page.locator("[data-welcome-workspace]").waitFor();
+    await page.unrouteAll({ behavior: "wait" });
+    await page.reload();
     await page.locator("[data-welcome-workspace]").waitFor();
     const report = await post(preview.url, "settings/diagnostics", {});
     assert.ok(report.osVersion);

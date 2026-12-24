@@ -13,3 +13,4 @@ build/
 update-signing-key
 update-signing-key.pub
 apps/desktop/packaging/windows/installer/tmp/
+*.tsbuildinfo

@@ -360,10 +360,11 @@ async function smoke() {
     const welcome = page.getByRole("main");
     await sidebar().waitFor();
     assert.equal(await welcome.getByRole("link", { name: "Star on GitHub" }).count(), 0);
-    await welcome.getByRole("button", { name: "New workspace" }).click();
-    await page.getByRole("dialog", { name: "New workspace" }).waitFor();
+    assert.equal(await welcome.getByRole("button", { name: "New workspace" }).count(), 0);
+    await page.keyboard.press("Meta+Shift+n");
+    await page.getByRole("dialog", { name: "New worktree" }).waitFor();
     await page.keyboard.press("Escape");
-    await page.getByRole("dialog", { name: "New workspace" }).waitFor({ state: "hidden" });
+    await page.getByRole("dialog", { name: "New worktree" }).waitFor({ state: "hidden" });
     await page.keyboard.press("Meta+Shift+ArrowDown");
     await page.waitForURL(/screen=workspaces&ws=/);
     const firstWorkspace = new URLSearchParams(new URL(page.url()).hash.slice(1)).get("ws");
