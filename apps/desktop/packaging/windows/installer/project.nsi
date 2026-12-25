@@ -1,7 +1,7 @@
 Unicode true
 
 !ifndef PRODUCT_VERSION
-  !define PRODUCT_VERSION "0.1.1"
+  !define PRODUCT_VERSION "0.1.2"
 !endif
 !ifndef ARCH
   !define ARCH "amd64"
