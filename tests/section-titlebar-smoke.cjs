@@ -38,9 +38,9 @@ async function smoke() {
       const bar = await page.locator(".workspace-titlebar").boundingBox();
       const start = await row.locator(":scope > div").first().boundingBox();
       assert.ok(start.x >= bar.x + bar.width, JSON.stringify({ selector, bar, start }));
-      assert.equal(bar.width, 138);
+      assert.equal(bar.width, 168);
       const buttons = await page.locator(".shell-titlebar button").evaluateAll(items => items.map(el => el.getBoundingClientRect().toJSON()));
-      assert.equal(buttons.length, 2);
+      assert.equal(buttons.length, 3);
       assert.ok(buttons.every(item => item.left >= 72 && item.right <= bar.x + bar.width), JSON.stringify(buttons));
       assert.equal(await row.evaluate(el => getComputedStyle(el).getPropertyValue("--wails-draggable").trim()), "drag");
     };
@@ -48,6 +48,9 @@ async function smoke() {
       ["tasks", ".tasks-page"],
     ]) {
       await page.goto(preview.url + "/#screen=" + screen);
+      await page.locator(".ws-projects-heading").waitFor();
+      await page.locator(".shell-titlebar button").first().click();
+      await page.locator(".ws-catalog").waitFor({ state: "detached" });
       await check(selector);
       await page.locator(".shell-status").waitFor();
       await shot(screen);
@@ -60,6 +63,8 @@ async function smoke() {
     const tabs = page.locator(".workspace-tab-bar").first();
     await tabs.waitFor();
     assert.equal((await tabs.boundingBox()).y, 0);
+    await page.locator(".shell-titlebar button").first().click();
+    await page.locator(".ws-projects-heading").waitFor();
     assert.equal(await page.locator(".workspace-path").count(), 0);
     await shot("chat");
     await page.locator(".shell-titlebar button").first().click();

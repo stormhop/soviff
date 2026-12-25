@@ -6,6 +6,11 @@ const { execFileSync } = require("node:child_process");
 const { chromium, webkit } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { startTempPreview } = require("./lib/temp-preview.cjs");
 
+async function revealCurrent(page) {
+  await page.getByRole("button", { name: "Filter workspace visibility", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Show current session", exact: true }).click();
+}
+
 async function smoke() {
   const launcher = await fs.mkdtemp(path.join(os.tmpdir(), "soviff-sidebar-launcher-"));
   const launchLog = path.join(launcher, "launch.log");
@@ -622,7 +627,6 @@ async function smoke() {
     await filter.fill("notebook");
     await page.keyboard.press("Escape");
     await card("layout").waitFor({ state: "hidden" });
-    const reveal = side.locator(".ws-rail").getByRole("button", { name: "Projects", exact: true });
     const layoutRevealed = () => {
       const card = document.querySelector('[data-card="layout"]');
       const sidebar = card?.closest(".ws-scroll");
@@ -633,7 +637,7 @@ async function smoke() {
       return bounds.top >= viewport.top && bounds.bottom <= viewport.bottom &&
         surface.getAnimations().some((animation) => animation.id === "reveal-current-workspace");
     };
-    await reveal.click();
+    await revealCurrent(page);
     await card("layout").waitFor();
     await page.waitForFunction(layoutRevealed);
     const pinned = side.getByRole("button", { name: "Pinned", exact: true });
@@ -644,7 +648,7 @@ async function smoke() {
     assert.equal(await pinned.getAttribute("aria-expanded"), "false");
     assert.equal(await side.getByRole("button", { name: "Reveal current workspace", exact: true }).count(), 0);
     if (shots) await side.screenshot({ path: path.join(shots, "pinned-collapsed.png") });
-    await reveal.click();
+    await revealCurrent(page);
     await page.waitForFunction(layoutRevealed);
     assert.equal(await pinned.getAttribute("aria-expanded"), "true");
     await post("workspace/update", { id: "layout", patch: { isPinned: false } });
@@ -659,7 +663,7 @@ async function smoke() {
     await side.locator("[data-index]").first().waitFor();
     await side.locator(".ws-scroll").evaluate((el) => { el.scrollTop = el.scrollHeight; });
     await card("layout").waitFor({ state: "hidden" });
-    await reveal.click();
+    await revealCurrent(page);
     await page.waitForFunction(layoutRevealed);
     if (shots) await side.screenshot({ path: path.join(shots, "reveal-current.png") });
     const counts = [];

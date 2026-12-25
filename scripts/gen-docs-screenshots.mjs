@@ -157,7 +157,7 @@ const shots = {
   'chat-limit': { focus: true, to: chat('cyc-limit'), act: seen('Claude limit hit') },
   'chat-subagents': { focus: true, to: chat('cyc-agents'), act: seen(/split the audit/) },
   'permissions': { focus: true, to: chat('cyc-done'), act: page => page.getByRole('button', { name: /^Permissions:/ }).click() },
-  'activity': { to: chat('cyc-done'), act: page => page.getByRole('button', { name: 'Activity', exact: true }).first().click() },
+  'activity': { to: chat('cyc-done'), act: page => page.getByRole('button', { name: 'Activity inbox', exact: true }).first().click() },
   'source-control': { to: chat('cyc-done'), act: seen('search.test.ts') },
   'diff': { to: chat('cyc-done'), act: async page => {
     await page.getByText('server.ts').last().click();

@@ -70,7 +70,7 @@ import { Tooltip, TooltipTrigger } from "../../../shared/ui/tooltip";
 import { WorkspacePreview } from "./WorkspacePreview";
 import { sidebarState, SidebarStatus, statusPriority } from "./SidebarStatus";
 import { selectSidebarPanel as setSidebarBody, toggleActivity, useSidebarPanel } from "../../../entities/ui-layout/model/sidebar-panel";
-import { SidebarRail } from "./SidebarRail";
+import { SidebarFooter, SidebarNav } from "./SidebarNav";
 import { SidebarSearch } from "./SidebarSearch";
 import { SpaceSwitcher } from "./SpaceSwitcher";
 import { SidebarGroup } from "./SidebarGroup";
@@ -395,8 +395,6 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
   const anchor = useRef("");
   const [rename, setRename] = useState("");
   const [details, setDetails] = useState("");
-  const projectsListed = sidebarOpen && sidebarBody === "workspaces";
-  useLayoutEffect(() => useWorkspaceStore.setState({ projectsListed }), [projectsListed]);
   useEffect(() => {
     if (route.screen === "welcome") {
       setSelection([]);
@@ -1309,21 +1307,16 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
   );
   const foldLabel = expanded ? msg("Collapse all") : msg("Expand all");
 
-  function showProjects() {
-    if (projectsListed) reveal();
-    else {
-      setSidebarBody("workspaces");
-      useWorkspaceStore.getState().setSidebarOpen(true);
-    }
-    if (route.screen !== "workspaces" && route.screen !== "welcome") {
-      useRouterStore.getState().navigate({ screen: "workspaces", workspaceId: sessionWorkspaceId });
-    }
+  function showCurrentSession() {
+    if (route.screen === "workspaces") reveal();
+    else useRouterStore.getState().navigate({ screen: "workspaces", workspaceId: sessionWorkspaceId });
   }
 
   const catalogPanel = (
     <div className="ws-catalog">
       {groupForm && <ProjectGroupDialog spaceId={spaces.length ? activeSpace?.id : ""} close={() => setGroupForm(false)} />}
       <SidebarSearch />
+      <SidebarNav unread={unread} waiting={waiting} activityOpen={activityOpen} toggleActivity={toggleActivity} />
       {activityOpen ? (
         <>
           <SpaceSwitcher waiting={waitingBySpace} />
@@ -1336,6 +1329,11 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
                 onClick={() => void (unreadIds ? changeActivity("read", unreadIds) : changeActivity("read-all"))}
               >
                 <CheckCheck size={14} />
+              </button>
+            </Hint>
+            <Hint label={msg("Close")}>
+              <button type="button" aria-label={msg("Close")} onClick={toggleActivity}>
+                <X size={14} />
               </button>
             </Hint>
           </header>
@@ -1357,6 +1355,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
               filtered={activeFilters > 0}
               foldAll={foldAll}
               search={openSearch}
+              reveal={showCurrentSession}
             />
             <Hint label={foldLabel}>
               <button type="button" aria-label={foldLabel} onClick={() => foldAll(expanded)}>
@@ -1447,6 +1446,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
           </DndContext>}
         </>
       )}
+      <SidebarFooter />
     </div>
   );
 
@@ -1462,16 +1462,7 @@ export const WorkspaceSidebar = memo(function WorkspaceSidebar({ homeWorkspaceId
       <div className="workspace-titlebar" data-floating={!sidebarOpen}>
         <ShellTitlebar />
       </div>
-      <SidebarRail
-          unread={unread}
-          waiting={waiting}
-          panel={sidebarBody}
-          open={sidebarOpen}
-          toggleActivity={toggleActivity}
-          showProjects={showProjects}
-        >
-          {catalogPanel}
-      </SidebarRail>
+      {sidebarOpen && catalogPanel}
       {catalog[details] && (
         <EditWorkspaceDetails key={details} workspace={catalog[details]} close={() => setDetails("")} />
       )}

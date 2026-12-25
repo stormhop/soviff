@@ -108,12 +108,12 @@ async function smoke(engine) {
     await checkScroll(list);
     const navigate = (name) =>
       page
-        .getByRole("navigation", { name: "App navigation" })
+        .locator(".ws-sidebar")
         .getByRole("button", { name, exact: true })
         .click();
     await navigate("Tasks");
     await history.waitFor({ state: "detached" });
-    await navigate("Projects");
+    await navigate("Go back");
     await button("Session 359").waitFor();
     await page.waitForFunction(() => {
       const el = document.querySelector(".history-list");

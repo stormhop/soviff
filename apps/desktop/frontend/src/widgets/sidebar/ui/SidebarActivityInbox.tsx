@@ -131,7 +131,7 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
             className={
               "mt-0.5 inline-flex size-4 shrink-0 items-center justify-center " +
               (read ? "opacity-60 " : "") +
-              (picking || picked ? "invisible" : "group-hover/inbox-row:invisible")
+              (picking || picked ? "invisible" : "group-has-[[data-inbox-pick]:hover]/inbox-row:invisible group-has-[[data-inbox-pick]_:focus-visible]/inbox-row:invisible")
             }
           >
             {item.threadId ? (
@@ -199,11 +199,12 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
         </div>
       </div>
       <span
+        data-inbox-pick=""
         className={
           "absolute top-[9px] left-[7px] inline-flex size-4 items-center justify-center " +
           (picking || picked
-            ? "visible"
-            : "invisible group-hover/inbox-row:visible")
+            ? ""
+            : "opacity-0 hover:opacity-100 has-[:focus-visible]:opacity-100")
         }
       >
         <Checkbox

@@ -843,7 +843,7 @@ if(command==="acp --login"){
     await activity.getByText("Working", { exact: true }).waitFor();
     assert.equal(await activity.getByText("1", { exact: true }).count(), 2);
     await activity.click();
-    await activityPage.getByText("Activity inbox", { exact: true }).waitFor();
+    await activityPage.locator(".ws-heading-title", { hasText: "Activity inbox" }).waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

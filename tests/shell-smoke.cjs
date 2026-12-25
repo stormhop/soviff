@@ -23,7 +23,7 @@ async function smoke() {
     await menu.waitFor({ state: "hidden" });
     const projects = page.locator(".ws-catalog header");
     await projects.getByRole("heading", { name: "Projects", exact: true }).waitFor();
-    assert.equal(await page.locator(".ws-rail").getByRole("button", { name: "Add project" }).count(), 0);
+    assert.equal(await page.locator(".shell-titlebar").getByRole("button", { name: "Add project" }).count(), 0);
     const addProject = projects.getByRole("button", { name: "Add project", exact: true });
     const plus = await addProject.boundingBox();
     await addProject.click();
@@ -42,8 +42,8 @@ async function smoke() {
     await page.keyboard.press("Meta+b");
     const catalog = side.locator(".ws-catalog");
     await catalog.waitFor({ state: "hidden" });
-    await side.getByRole("button", { name: "Tasks", exact: true }).waitFor();
-    assert.equal(await page.locator(".col-side").evaluate(el => el.offsetWidth), 44);
+    await side.getByRole("button", { name: "Settings", exact: true }).waitFor({ state: "detached" });
+    assert.equal(await page.locator(".col-side").evaluate(el => el.offsetWidth), 0);
     await side.getByRole("button", { name: "Toggle sidebar" }).waitFor();
     await page.keyboard.press("Meta+b");
     await catalog.waitFor();
@@ -77,7 +77,7 @@ async function smoke() {
     await page.mouse.down();
     await page.mouse.move(dividerX, divider.y + 100);
     await page.mouse.up();
-    const nav = side.getByRole("navigation", { name: "App navigation" });
+    const nav = side;
     const titlebar = page.locator(".shell-titlebar").first();
     assert.equal(await titlebar.evaluate(bar => getComputedStyle(bar).boxShadow), "none");
     const tabs = page.locator(".workspace-tab-bar").first();
@@ -90,12 +90,12 @@ async function smoke() {
     await page.getByRole("dialog", {name:"Jump to..."}).waitFor();
     await page.keyboard.press("Escape");
     assert.equal(await nav.getByRole("button", { name: "Automations" }).count(), 0);
-    await nav.getByRole("button", { name: /^Activity/ }).click();
-    await page.locator(".ws-catalog").getByText("Activity inbox", { exact: true }).waitFor();
-    await nav.getByRole("button", { name: "Projects", exact: true }).click();
+    await nav.getByRole("button", { name: "Activity inbox", exact: true }).click();
+    await page.locator(".ws-heading-title", { hasText: "Activity inbox" }).waitFor();
+    await nav.getByRole("button", { name: "Activity inbox", exact: true }).click();
     await nav.getByRole("button", { name: "Tasks", exact: true }).click();
     await page.getByRole("heading", { name: "Tasks" }).waitFor();
-    await nav.getByRole("button", { name: "Projects", exact: true }).click();
+    await nav.getByRole("button", { name: "Go back", exact: true }).click();
     await side.getByRole("button", { name: "Filter workspace visibility" }).click();
     await page.getByRole("menuitemcheckbox", { name: "Workspace details" }).click();
     const primary = side.locator('[data-card="atlas-main"]');
@@ -123,10 +123,8 @@ async function smoke() {
     assert.ok(await page.locator(".col-side").isVisible());
     await titlebar.waitFor();
     await page.getByRole("button", { name: "Close settings" }).click();
-    await side.waitFor();
     await titlebar.getByRole("button", { name: "Go back" }).waitFor();
     await titlebar.getByRole("button", { name: "Go forward" }).waitFor();
-    await nav.getByRole("button", { name: "Projects", exact: true }).click();
     await side.locator(".ws-chat", { hasText: "Paginate search results" }).click();
     const chatActions = page.getByRole("toolbar", { name: "Chat actions" });
     await chatActions.getByRole("button", { name: "Chat settings" }).click();
@@ -191,7 +189,7 @@ async function smoke() {
     await page.mouse.up();
     const narrowBar = await nativeTitlebar.boundingBox();
     const sidebarBorder = await page.locator(".col-side").evaluate(el => parseFloat(getComputedStyle(el).borderRightWidth));
-    assert.equal(narrowBar.width + sidebarBorder, 264);
+    assert.equal(narrowBar.width + sidebarBorder, 220);
     assert.equal((await tabs.boundingBox()).x, narrowBar.x + narrowBar.width + sidebarBorder);
     if (process.env.REVIEW_SCREENSHOTS) {
       await page.screenshot({
