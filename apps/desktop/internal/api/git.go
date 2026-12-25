@@ -403,6 +403,11 @@ func comparison(q Query) ([]string, error) {
 			return nil, errors.New("Choose a valid base commit")
 		}
 		base = strings.TrimSpace(base)
+		if q.Mode == "turn" {
+			if record, err := readCheckpointRecord(q.Repo, head); err == nil && record.Turn != nil && record.Turn.Before == base {
+				return []string{record.Turn.Base, record.Turn.Head}, nil
+			}
+		}
 		return []string{base, head}, nil
 	default:
 		return nil, errors.New("Unknown comparison")

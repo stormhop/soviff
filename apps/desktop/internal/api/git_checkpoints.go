@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,16 +29,24 @@ func CreateCheckpoint(repo, threadID, turnID, phase string) (Checkpoint, error) 
 	if !checkpointPart.MatchString(threadID) || !checkpointPart.MatchString(turnID) || (phase != "before" && phase != "after") {
 		return Checkpoint{}, errors.New("Invalid checkpoint identity")
 	}
-	cp, err := captureCheckpoint(root)
+	prefix := fmt.Sprintf("refs/soviff/checkpoints/%s/%s-", threadID, turnID)
+	beforeRef := ""
+	if phase == "after" {
+		beforeRef = prefix + "before"
+	}
+	cp, comparison, err := captureCheckpoint(root, beforeRef)
 	if err != nil {
 		return Checkpoint{}, err
 	}
 	cp.ID = threadID + "-" + turnID + "-" + phase
 	cp.ThreadID, cp.TurnID, cp.Phase = threadID, turnID, phase
-	prefix := fmt.Sprintf("refs/soviff/checkpoints/%s/%s-", threadID, turnID)
 	cp.Ref = prefix + phase
 	if phase == "after" {
-		cp.Files, err = turnChanges(root, prefix+"before", cp.Commit)
+		if comparison != nil {
+			cp.Files, err = comparisonFiles(root, []string{comparison.Base, comparison.Head}, "turn")
+		} else {
+			cp.Files, err = turnChanges(root, beforeRef, cp.Commit)
+		}
 		if err != nil {
 			return Checkpoint{}, err
 		}
@@ -46,17 +55,28 @@ func CreateCheckpoint(repo, threadID, turnID, phase string) (Checkpoint, error) 
 	return cp, err
 }
 
-func captureCheckpoint(repo string) (Checkpoint, error) {
+func captureCheckpoint(repo, beforeRef string) (Checkpoint, *turnComparison, error) {
 	checkout, err := readCheckout(repo, true)
 	if err != nil {
-		return Checkpoint{}, err
+		return Checkpoint{}, nil, err
 	}
 	if checkout.Conflicted {
-		return Checkpoint{}, errors.New("Resolve index conflicts before creating a checkpoint")
+		return Checkpoint{}, nil, errors.New("Resolve index conflicts before creating a checkpoint")
 	}
-	tree, err := snapshotTree(repo)
+	clean, tree, err := snapshotTrees(repo)
 	if err != nil {
-		return Checkpoint{}, err
+		return Checkpoint{}, nil, err
+	}
+	record := checkpointRecord{checkoutVersion: checkout, CleanTree: clean}
+	if beforeRef != "" {
+		record.Turn, err = switchedTurnComparison(repo, beforeRef, record)
+		if err != nil {
+			log.Printf("turn comparison after a branch switch failed: %v", err)
+		}
+	} else if checkout.Head != "" {
+		if moves, err := headMoves(repo); err == nil {
+			record.HeadMoves = len(moves)
+		}
 	}
 	var parents []string
 	if checkout.Head != "" {
@@ -64,26 +84,23 @@ func captureCheckpoint(repo string) (Checkpoint, error) {
 	}
 	indexCommit, err := writeCommit(repo, checkout.IndexTree, parents, "Soviff checkpoint index")
 	if err != nil {
-		return Checkpoint{}, err
+		return Checkpoint{}, nil, err
 	}
-	data, err := json.Marshal(checkout)
+	data, err := json.Marshal(record)
 	if err != nil {
-		return Checkpoint{}, err
+		return Checkpoint{}, nil, err
 	}
-	commit, err := writeCommit(repo, tree, []string{indexCommit}, "Soviff checkpoint\n\n"+string(data))
-	return Checkpoint{Head: checkout.Head, Branch: checkout.Branch, IndexTree: checkout.IndexTree, Commit: commit, CreatedAt: time.Now().UTC()}, err
+	parents = []string{indexCommit}
+	if record.Turn != nil {
+		parents = append(parents, record.Turn.Base, record.Turn.Head)
+	}
+	commit, err := writeCommit(repo, tree, parents, "Soviff checkpoint\n\n"+string(data))
+	return Checkpoint{Head: checkout.Head, Branch: checkout.Branch, IndexTree: checkout.IndexTree, Commit: commit, CreatedAt: time.Now().UTC()}, record.Turn, err
 }
 
 func checkpointVersion(repo, ref string) (checkoutVersion, error) {
-	var checkout checkoutVersion
-	out, err := git(repo, "show", "-s", "--format=%b", "--end-of-options", ref, "--")
-	if err != nil {
-		return checkout, err
-	}
-	if json.Unmarshal([]byte(out), &checkout) != nil || checkout.IndexTree == "" {
-		return checkout, errors.New("Checkpoint has no saved index or checkout identity")
-	}
-	return checkout, nil
+	record, err := readCheckpointRecord(repo, ref)
+	return record.checkoutVersion, err
 }
 
 func turnChanges(repo, before, after string) ([]File, error) {
@@ -134,23 +151,28 @@ func snapshotParents(repo string) []string {
 }
 
 func snapshotTree(repo string) (string, error) {
+	_, tree, err := snapshotTrees(repo)
+	return tree, err
+}
+
+func snapshotTrees(repo string) (string, string, error) {
 	index, err := os.CreateTemp("", "soviff-index-")
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	indexPath := index.Name()
 	if err = index.Close(); err != nil {
 		os.Remove(indexPath)
-		return "", err
+		return "", "", err
 	}
 	defer os.Remove(indexPath)
 	env := []string{"GIT_INDEX_FILE=" + indexPath}
 	if _, err = gitWithExtraEnv(repo, env, "read-tree", "--empty"); err != nil {
-		return "", err
+		return "", "", err
 	}
 	list, err := git(repo, "ls-files", "-t", "--stage", "-z")
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	var entries, sparse strings.Builder
 	for _, row := range strings.Split(list, "\x00") {
@@ -163,7 +185,7 @@ func snapshotTree(repo string) (string, error) {
 		if tag == "S" {
 			_, path, ok := strings.Cut(entry, "\t")
 			if !ok {
-				return "", errors.New("Invalid sparse index entry")
+				return "", "", errors.New("Invalid sparse index entry")
 			}
 			sparse.WriteString(path)
 			sparse.WriteByte(0)
@@ -171,22 +193,26 @@ func snapshotTree(repo string) (string, error) {
 	}
 	if entries.Len() > 0 {
 		if _, err = gitCommand(context.Background(), 15*time.Second, repo, strings.NewReader(entries.String()), env, "update-index", "-z", "--index-info"); err != nil {
-			return "", fmt.Errorf("Initialize checkpoint index: %w", err)
+			return "", "", fmt.Errorf("Initialize checkpoint index: %w", err)
 		}
 	}
 	if sparse.Len() > 0 {
 		if _, err = gitCommand(context.Background(), 15*time.Second, repo, strings.NewReader(sparse.String()), env, "update-index", "--skip-worktree", "-z", "--stdin"); err != nil {
-			return "", err
+			return "", "", err
 		}
 	}
 	if _, err = gitWithExtraEnv(repo, env, "add", "-A", "--", "."); err != nil {
-		return "", err
+		return "", "", err
+	}
+	clean, err := gitWithExtraEnv(repo, env, "write-tree")
+	if err != nil {
+		return "", "", err
 	}
 	if err = recordWorktreeBytes(repo, env); err != nil {
-		return "", err
+		return "", "", err
 	}
 	tree, err := gitWithExtraEnv(repo, env, "write-tree")
-	return strings.TrimSpace(tree), err
+	return strings.TrimSpace(clean), strings.TrimSpace(tree), err
 }
 
 type worktreeEntry struct{ path, mode, oid string }

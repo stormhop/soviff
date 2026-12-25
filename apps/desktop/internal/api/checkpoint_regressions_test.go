@@ -67,7 +67,7 @@ func TestAuditCheckpointRegression(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if action == "stage-only" {
+			if action == "stage-only" || action == "switch" {
 				paths = []string{"hello.go"}
 			}
 			var shown []string

@@ -37,6 +37,7 @@
 
 ### Fixed
 
+- When an agent switches branches during a turn, the changed files card and its diffs show only the agent's edits on the new branch, not every difference between the two branches.
 - A failure in one tab, panel or page no longer replaces the whole window. The rest keeps working, and the failed part has a Retry button.
 - An internal error while handling a request no longer closes the app. It is written to the log and shown as a message.
 - When a project folder is deleted or moved, its empty workspace offers to locate the folder or remove the project. The Git panel explains a missing folder or repository instead of showing raw Git output.

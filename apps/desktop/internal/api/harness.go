@@ -1390,7 +1390,7 @@ func (h *Harness) UndoTurn(threadID, turnID, latestTurnID string) (int, error) {
 		}
 		rollback = func() error { return rollbackSession.Rollback(ctx, turnID) }
 	}
-	safety, err := captureCheckpoint(workspace)
+	safety, _, err := captureCheckpoint(workspace, "")
 	if err != nil {
 		return 0, err
 	}
