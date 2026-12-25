@@ -68,7 +68,7 @@ function PortRow({ port, owner, ws, external }: { port: WorkspacePort; owner?: P
               onClick={() =>
                 void navigator.clipboard
                   .writeText(address(port))
-                  .then(() => toast.success("Copied " + address(port)))
+                  .then(() => toast.success(msg("Copied {{text}}", { text: address(port) })))
                   .catch((e) => toast.error(String(e)))
               }
             >
@@ -80,7 +80,7 @@ function PortRow({ port, owner, ws, external }: { port: WorkspacePort; owner?: P
               onClick={() =>
                 void api("ports/stop", { workspaceId: owner!.id, text: port.pid, offset: port.port })
                   .then(() => {
-                    toast.success("Stopped process on " + port.port);
+                    toast.success(msg("Process on port {{port}} stopped", { port: port.port }));
                     return qc.invalidateQueries({ queryKey: ["ports"] });
                   })
                   .catch((e) => toast.error(e instanceof Error ? e.message : String(e)))

@@ -28,6 +28,16 @@ it("keeps all interpolation parameters in the Russian catalog", () => {
   }
 });
 
+it("translates every toast", () => {
+  const sources = import.meta.glob(["../../**/*.{ts,tsx}", "!../../**/*.test.{ts,tsx}"], {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  }) as Record<string, string>;
+  const plain = Object.entries(sources).filter(([, text]) => /\btoast(\.\w+)?\(\s*["`]/.test(text)).map(([file]) => file);
+  expect(plain).toEqual([]);
+});
+
 it("translates every literal interface string", () => {
   const sources = import.meta.glob(["../../**/*.{ts,tsx}", "!../../**/*.test.{ts,tsx}"], {
     query: "?raw",
