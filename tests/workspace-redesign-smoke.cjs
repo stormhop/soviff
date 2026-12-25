@@ -74,11 +74,11 @@ async function smoke() {
     const chatResponse = page.waitForResponse((response) => response.url().endsWith("/api/chat/create"));
     await createChat.click();
     const thread = await (await chatResponse).json();
-    await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
+    await page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible").waitFor();
     const route = new URLSearchParams(new URL(page.url()).hash.slice(1));
     assert.equal(route.get("ws"), workspace.id);
     assert.equal(route.get("tab"), "chat:" + thread.id);
-    const composer = page.locator("[data-native-chat-prompt-editor]:visible");
+    const composer = page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
     const sidebarTitle = page.locator(`[data-sidebar-chat="${thread.id}"] .ws-chat-title`);
     await sidebarTitle.filter({ hasText: /^New chat$/ }).waitFor();
     await page.locator("[data-native-chat-prompt-editor]:focus").waitFor({ timeout: 3000 });
@@ -136,7 +136,7 @@ async function smoke() {
     await splitPrompt.waitFor({ timeout: 3000 });
     await page.keyboard.type("In the right pane");
     assert.equal(await splitPrompt.innerText(), "In the right pane");
-    assert.equal((await panes.first().locator("[data-native-chat-prompt-editor]:visible").innerText()).trim(), "Left draft");
+    assert.equal((await panes.first().locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible").innerText()).trim(), "Left draft");
     await page.keyboard.press("Meta+t");
     await page.getByRole("menuitem", { name: /Local agent$/ }).click();
     await splitPrompt.waitFor({ timeout: 3000 });

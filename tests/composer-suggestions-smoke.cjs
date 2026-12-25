@@ -24,7 +24,7 @@ async function smoke() {
     await fs.mkdir(folder);
     await Promise.all(Array.from({ length: 30 }, (_, j) => fs.writeFile(path.join(folder, "chapter-" + j + ".tex"), "text")));
     await post(preview.url, "settings/set", { patch: { uiLanguage: "ru", themeMode: "dark", onboarding: { done: true } } });
-    const input = page.locator("[data-native-chat-prompt-editor][contenteditable=true]:visible");
+    const input = page.locator("[data-native-chat-prompt-editor][contenteditable=true]:not([data-parked] *, .chat-layer[inert] *):visible");
     const list = page.getByRole("listbox").filter({ has: page.getByRole("option", { name: /chapter-/ }) });
     const check = async (popup, below) => {
       await popup.waitFor();
@@ -75,7 +75,7 @@ async function smoke() {
     await input.locator("[data-native-chat-file-reference]").waitFor();
     await list.waitFor({ state: "hidden" });
     await page.goto(preview.url + "/#screen=workspaces&ws=pagination&tab=chat:search");
-    await page.locator('[data-chat-thread="search"]:visible').waitFor();
+    await page.locator('[data-chat-thread="search"]:not([data-parked] *, .chat-layer[inert] *):visible').waitFor();
     await input.fill("@");
     await check(list, false);
     await shot("conversation");

@@ -45,7 +45,7 @@ async function smoke() {
       if (r.url().endsWith("/api/chat/create")) created.push(r.postDataJSON().workspaceId);
     });
     const button = name => page.getByRole("button", { name, exact: true });
-    const input = page.locator("[data-native-chat-prompt-editor]:visible");
+    const input = page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
     const home = page.locator("[data-welcome-workspace]");
     const choose = async (name) => {
       await button("Choose project for new chat").click();
@@ -78,7 +78,7 @@ async function smoke() {
     assert.equal(thread.workspaceId, git.id);
     await page.locator('[data-chat-thread="' + thread.id + '"]').getByText("Home test reply").waitFor();
     assert.deepEqual(created, [git.id]);
-    assert.equal(await page.locator(".chat-start:visible").count(), 0);
+    assert.equal(await page.locator(".chat-start:not([data-parked] *, .chat-layer[inert] *):visible").count(), 0);
     await button("Home").click();
     await home.locator(".recent-chat-row").first().waitFor();
     assert.equal(await home.locator(".home-context-trigger").count(), 2);

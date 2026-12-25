@@ -119,7 +119,7 @@ async function smoke() {
     const route = "#screen=workspaces&ws=" + ws.id + "&tab=chat:" + thread.id;
     await page.evaluate((route) => { location.hash = route; }, route);
     await page.reload();
-    const composer = page.locator("[data-native-chat-prompt-editor]:visible");
+    const composer = page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
     await composer.fill("WebView2 event delivery");
     await composer.press("Enter");
     await page.getByText("First live fragment.", {exact:true}).waitFor();

@@ -37,7 +37,7 @@ async function smoke() {
       if (request.url().endsWith("/api/thread/send")) sends.push(request.postDataJSON());
     });
     const { composer } = await openChat(page, url, repo, { provider: "fake" });
-    const feed = page.locator("[data-native-chat-scroll]:visible");
+    const feed = page.locator("[data-native-chat-scroll]:not([data-parked] *, .chat-layer[inert] *):visible");
 
     await composer.fill("First prompt");
     await composer.press("Enter");
@@ -66,7 +66,7 @@ async function smoke() {
     });
     await composer.fill("Keep the first line");
     await page.reload();
-    const restoredComposer = page.locator("[data-native-chat-prompt-editor]:visible");
+    const restoredComposer = page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
     const replyStrip = page.locator("[data-native-chat-reply-strip]");
     await replyStrip.getByText("Long response line 1", { exact: false }).waitFor();
     await restoredComposer.fill("Keep the first line");

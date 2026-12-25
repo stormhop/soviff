@@ -490,16 +490,16 @@ async function smoke() {
     const transferred = side.locator('[data-sidebar-chat="' + target.thread.id + '"]');
     await transferred.waitFor();
     await page.waitForURL(url => new URLSearchParams(url.hash.slice(1)).get("tab") === "chat:" + target.thread.id);
-    const composer = page.locator("[data-native-chat-prompt-editor]:visible");
+    const composer = page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
     await composer.fill("Continue from the sidebar");
     await composer.press("Enter");
     await page.getByText("Echo: Continue from the sidebar", { exact: true }).waitFor();
     await transferred.click({ button: "right" });
     await option("Hand off to agent").hover();
     await option("Fake agent").click();
-    await page.locator("[data-native-chat-message-author='user']:visible")
+    await page.locator("[data-native-chat-message-author='user']:not([data-parked] *, .chat-layer[inert] *):visible")
       .filter({ hasText: /Recent saved chat context:[\s\S]*## User\s+Continue from the sidebar/ }).first().waitFor();
-    await page.locator('[data-native-chat-root][data-native-chat-working="false"]:visible').waitFor();
+    await page.locator('[data-native-chat-root][data-native-chat-working="false"]:not([data-parked] *, .chat-layer[inert] *):visible').waitFor();
     await emptyChat.click();
     await chatMenu();
     await page.getByRole("menuitem", { name: "Rename chat" }).click();

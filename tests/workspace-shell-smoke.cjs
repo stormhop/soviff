@@ -108,7 +108,7 @@ async function checkRail(nav) {
 }
 
 async function checkPrompt(page, prompt) {
-  const hint = page.locator(".native-chat-prompt-hint:visible > span").first();
+  const hint = page.locator(".native-chat-prompt-hint:not([data-parked] *, .chat-layer[inert] *):visible > span").first();
   await prompt.blur();
   const { x } = await hint.boundingBox();
   await prompt.click();
@@ -126,9 +126,9 @@ async function checkPrompt(page, prompt) {
   assert.ok(caret.editing && !caret.extra && caret.color !== "rgba(0, 0, 0, 0)" && caret.gap >= 3, JSON.stringify(caret));
   await page.keyboard.type("draft");
   assert.equal(await prompt.innerText(), "draft");
-  assert.equal(await page.locator(".native-chat-prompt-hint:visible").count(), 0);
+  assert.equal(await page.locator(".native-chat-prompt-hint:not([data-parked] *, .chat-layer[inert] *):visible").count(), 0);
   await prompt.fill("");
-  const context = page.locator("[data-native-chat-context-usage]:visible");
+  const context = page.locator("[data-native-chat-context-usage]:not([data-parked] *, .chat-layer[inert] *):visible");
   const filled = await context.getAttribute("data-native-chat-context-usage");
   assert.ok((await context.innerText()).includes(filled + "%"));
 }
@@ -179,7 +179,7 @@ async function smoke(engine) {
       await chat(id).hover();
       await side.locator('[data-row="chat:' + id + '"] .ws-chat-close').click();
     };
-    const prompt = page.locator("[data-native-chat-prompt-editor]:visible");
+    const prompt = page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
     const waitFrame = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     const key = async (selector, shortcut) => {
       await selector.press(shortcut);
@@ -429,7 +429,7 @@ async function smoke(engine) {
     assert.deepEqual(orders.at(-1), ["atlas", "beacon", "harbor"]);
     await setPinned("atlas", false);
     assert.equal(page.url(), active);
-    const turn = page.locator('button[data-native-chat-turn-status="settled"]:visible').first();
+    const turn = page.locator('button[data-native-chat-turn-status="settled"]:not([data-parked] *, .chat-layer[inert] *):visible').first();
     await turn.click();
     const patch = page.locator('[data-native-chat-diff-card="index.ts"]');
     const patchToggle = patch.getByRole("button", { expanded: false });
@@ -632,7 +632,7 @@ async function smoke(engine) {
     assert.equal(defaultChat.provider, "codex");
     await chat(defaultChat.id).waitFor();
     await page.waitForURL(/ws=harbor-main.*tab=chat/);
-    await page.locator('[data-workspace-layout="harbor-main"] [data-native-chat-prompt-editor]:visible').waitFor();
+    await page.locator('[data-workspace-layout="harbor-main"] [data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible').waitFor();
     await project("harbor").click();
     await page.mouse.move(900, 400);
     await chat(defaultChat.id).waitFor({ state: "detached" });
@@ -819,7 +819,7 @@ async function smoke(engine) {
     assert.equal(await page.evaluate((key) => localStorage.getItem(key), pendingKey), null);
     assert.ok((await readMain()).tabs.some((tab) => tab.entityId === "history"));
     await chat("notes").click();
-    const timeline = page.locator("[data-native-chat-scroll]:visible");
+    const timeline = page.locator("[data-native-chat-scroll]:not([data-parked] *, .chat-layer[inert] *):visible");
     await timeline.getByText(/^Message 0800/).waitFor();
     const earlierPage = page.waitForResponse((response) =>
       response.url().endsWith("/chat/page") && response.request().postDataJSON().id === "notes" &&

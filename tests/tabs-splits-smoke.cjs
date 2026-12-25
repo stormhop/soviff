@@ -461,7 +461,7 @@ async function smoke() {
     const savedTab = page.getByRole("tab", { name: "Keep this chat", selected: true });
     await savedTab.waitFor();
     const savedPane = panes.filter({ has: savedTab });
-    const editor = savedPane.locator("[data-native-chat-prompt-editor]:visible");
+    const editor = savedPane.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
     await editor.fill("keep this draft");
     const moved = path.join(preview.dir, "renamed notebook");
     const focus = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));

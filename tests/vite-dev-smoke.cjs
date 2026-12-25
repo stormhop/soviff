@@ -48,9 +48,9 @@ async function smoke() {
     await page.getByText("I updated the page size to 50. I am checking the pagination tests.", { exact: true }).waitFor().catch(error => {
       throw Error([error.message, ...errors].join("\n"));
     });
-    await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
+    await page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible").waitFor();
     await page.getByLabel("Queued messages", { exact: true }).waitFor();
-    const composer = await page.locator("[data-native-chat-prompt-editor]:visible").elementHandle();
+    const composer = await page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible").elementHandle();
     await page.locator("button[data-native-chat-tool-run-state]").first().click();
     const patch = page.locator('[data-native-chat-diff-card="index.ts"]');
     await patch.locator('button[aria-expanded="false"]').click();

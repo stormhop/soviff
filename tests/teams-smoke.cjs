@@ -163,7 +163,7 @@ require(${JSON.stringify(path.resolve("tests/lib/acp-fixture.cjs"))});
       page.getByRole("button", { name, exact: true }).first();
     await page.goto(url + "/#/welcome?ws=" + main.id);
     const input = page
-      .locator("[data-native-chat-prompt-editor][contenteditable=true]:visible")
+      .locator("[data-native-chat-prompt-editor][contenteditable=true]:not([data-parked] *, .chat-layer[inert] *):visible")
       .first();
     await input.waitFor();
     const modelControl = page.locator('[data-composer-control="model"]');

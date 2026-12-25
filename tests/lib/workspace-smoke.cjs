@@ -28,7 +28,7 @@ async function openWorkspaceChat(page, url, workspace, options) {
   const route = url + "/#screen=workspaces&ws=" + workspace.id + "&tab=chat:" + thread.id;
   await page.goto(route);
   await page.getByRole("tab", { name: thread.title, exact: true, selected: true }).waitFor();
-  const composer = page.locator("[data-native-chat-prompt-editor]:visible");
+  const composer = page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
   await composer.waitFor();
   return { workspace, thread, composer, route };
 }

@@ -313,7 +313,7 @@ else require("node:readline").createInterface({input: process.stdin}).on("line",
     await post(preview.url,"settings/set",{patch:{uiLanguage:"en",themeMode:"dark"}});
     await page.reload();
     await notice.waitFor();
-    await page.locator('[data-native-chat-prompt-editor][contenteditable="true"]:visible').waitFor();
+    await page.locator('[data-native-chat-prompt-editor][contenteditable="true"]:not([data-parked] *, .chat-layer[inert] *):visible').waitFor();
     await codexChat.composer.fill("Retry with an available model");
     await codexChat.composer.press("Enter");
     await picker.waitFor();

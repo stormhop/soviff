@@ -168,7 +168,8 @@ export function NativeChatView({
   homeWorkspaceId,
   focused = true,
   paneActions,
-  visible,
+  visible: shown,
+  parked = false,
   onReview,
   providers,
   onSetup,
@@ -176,6 +177,7 @@ export function NativeChatView({
 }: {
   repo: string;
   visible: boolean;
+  parked?: boolean;
   threadId?: string;
   homeWorkspaceId?: string;
   focused?: boolean;
@@ -185,6 +187,7 @@ export function NativeChatView({
   onSetup: (id?: string) => void;
   onOpenFile?: (path: string) => void;
 }) {
+  const visible = shown && !parked;
   const language = useLanguage();
   const id = useThreadsStore((s) =>
     homeWorkspaceId ? "" : (threadId ?? s.activeThreadId),
@@ -1514,7 +1517,7 @@ export function NativeChatView({
     <div
       className="relative flex h-full min-h-0 min-w-0 w-full"
       data-chat-thread={id}
-      hidden={!visible}
+      hidden={!shown}
     >
       {handoff && !readOnly && (
         <HandoffDialog

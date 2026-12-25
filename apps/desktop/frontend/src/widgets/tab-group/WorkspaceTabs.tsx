@@ -1,3 +1,4 @@
+import { ChatLayer, type RenderChatLayer } from "./ChatLayer";
 import { PaneErrorBoundary } from "../../shared/ui/pane-error-boundary";
 import { UnavailableFolder } from "./UnavailableFolder";
 import { createChat } from "../../entities/session/model/create-chat";
@@ -14,7 +15,7 @@ import { dirtyTabPaths, useDirty, parkWorkspaceEditors } from "../editor/buffers
 import { confirmAction } from "../../shared/ui/confirm-dialog";
 import { SelectionQuote } from "../../widgets/native-chat/composer/SelectionQuote";
 import { GitGraph } from "../right-sidebar/GitGraph";
-import { Activity, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Activity, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   DndContext,
@@ -58,12 +59,12 @@ import { parseFileDiffEntity } from "../diff/file-diff-entity";
 import { NewTabMenu, type NewChatOptions } from "../tab-bar/NewTabMenu";
 const TerminalPane = lazy(() => import("../terminal-pane/TerminalPane"));
 
-const TabActivity = memo(function TabActivity({ selected, warm, children }: { selected: boolean; warm: boolean; children: ReactNode }) {
+const TabActivity = memo(function TabActivity({ selected, children }: { selected: boolean; children: ReactNode }) {
   const [visited, setVisited] = useState(selected);
-  if (!visited && !selected && !warm) return null;
+  if (!visited && !selected) return null;
   if (!visited) setVisited(true);
   return <Activity mode={selected ? "visible" : "hidden"}><PaneErrorBoundary>{children}</PaneErrorBoundary></Activity>;
-}, (prev, next) => !prev.selected && !next.selected && prev.warm === next.warm);
+}, (prev, next) => !prev.selected && !next.selected);
 
 export type ChatPaneActions = {
   linkedWorkspaceId?: string;
@@ -74,8 +75,29 @@ type Props = {
   path: string;
   agents: Provider[];
   isTerminalRunning?: (ptyId: string) => boolean;
-  renderChat: (id: string, focused: boolean, actions: ChatPaneActions) => ReactNode;
+  renderChat: (id: string, focused: boolean, actions: ChatPaneActions, visible: boolean) => ReactNode;
 };
+const ChatTab = memo(function ChatTab({ group, linkedWorkspaceId, renderChat, forkTerminal, ...layer }: {
+  group: string;
+  threadId: string;
+  linkedWorkspaceId?: string;
+  selected: boolean;
+  focused: boolean;
+  warm: boolean;
+  renderChat: Props["renderChat"];
+  forkTerminal: (group: string, threadId: string) => Promise<void>;
+}) {
+  const { threadId } = layer;
+  const render = useCallback<RenderChatLayer>(
+    (id, visible, focused) => renderChat(id, focused, {
+      linkedWorkspaceId,
+      forkTerminal: () => forkTerminal(group, threadId),
+    }, visible),
+    [renderChat, linkedWorkspaceId, forkTerminal, group, threadId],
+  );
+  return <ChatLayer {...layer} render={render} />;
+});
+
 export function WorkspaceTabs({
   workspaceId: ws,
   path,
@@ -199,6 +221,7 @@ export function WorkspaceTabs({
     return thread ? thread.workspaceId || "" : undefined;
   });
   const [warmTab, setWarmTab] = useState("");
+  useLayoutEffect(() => () => setWarmTab(""), []);
   const [menu, setMenu] = useState(""),
     [draggedTab, setDraggedTab] = useState<ReactNode>(null),
     [error, setError] = useState(""),
@@ -292,6 +315,15 @@ export function WorkspaceTabs({
       },
     });
   }
+  const openTab = useRef(open);
+  useLayoutEffect(() => {
+    openTab.current = open;
+  });
+  const forkTerminal = useCallback(async (group: string, threadId: string) => {
+    const id = crypto.randomUUID();
+    await api("pty/open", { workspaceId: ws, id, forkChatId: threadId });
+    openTab.current(group, "terminal", id, "Terminal");
+  }, [ws]);
   async function chat(
     group: string,
     provider = workspaceSettings(ws).provider,
@@ -874,9 +906,22 @@ export function WorkspaceTabs({
                     const selected = tab.id === t?.id;
                     if (!selected && tab.contentType === "agent-session" &&
                         recentChats.size > maxIdleChats && !recentChats.has(tab.id) && warmTab !== tab.id) return null;
+                    if (tab.contentType === "agent-session") return (
+                      <ChatTab
+                        key={tab.id}
+                        group={group}
+                        threadId={tab.entityId}
+                        linkedWorkspaceId={tab.location?.linkedWorkspaceId}
+                        selected={selected}
+                        focused={focused}
+                        warm={warmTab === tab.id}
+                        renderChat={renderChat}
+                        forkTerminal={forkTerminal}
+                      />
+                    );
                     const Icon = tabIcons[tab.contentType];
                     return (
-                      <TabActivity key={tab.id} selected={selected} warm={warmTab === tab.id}>
+                      <TabActivity key={tab.id} selected={selected}>
                         {tab.contentType === "terminal" ? (
                           <Suspense fallback={null}>
                             <TerminalPane
@@ -885,15 +930,6 @@ export function WorkspaceTabs({
                               visible={selected}
                             />
                           </Suspense>
-                        ) : tab.contentType === "agent-session" ? (
-                          renderChat(tab.entityId, focused && selected, {
-                            linkedWorkspaceId: tab.location?.linkedWorkspaceId,
-                            forkTerminal: async () => {
-                              const id = crypto.randomUUID();
-                              await api("pty/open", { workspaceId: ws, id, forkChatId: tab.entityId });
-                              open(group, "terminal", id, "Terminal");
-                            },
-                          })
                         ) : tab.contentType === "editor" ? (
                           <Suspense fallback={<SkeletonCode className="h-full bg-editor-surface" />}>
                             <Editor tab={tab} />

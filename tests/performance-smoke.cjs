@@ -448,7 +448,7 @@ async function main() {
         .locator(
           '[data-chat-thread="' +
             first +
-            '"] [data-native-chat-prompt-editor]:visible',
+            '"] [data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible',
         )
         .waitFor();
       i++;

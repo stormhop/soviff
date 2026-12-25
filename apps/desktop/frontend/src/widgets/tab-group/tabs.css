@@ -34,9 +34,15 @@
   overflow: hidden;
   display: flex;
 }
-.workspace-pane-body > .agent-stage {
-  width: 100%;
+.chat-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
   min-width: 0;
+}
+.chat-layer[data-parked] {
+  transform: translateX(-200%);
+  contain: strict;
 }
 .workspace-divider {
   position: relative;

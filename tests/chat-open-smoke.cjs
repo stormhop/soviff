@@ -53,11 +53,11 @@ async function smoke() {
     const gaps = {};
     for (const title of ["Long", "Several", "Single"]) {
       if (title !== "Long") await tab(title).getByRole("tab").click();
-      await page.locator("[data-native-chat-scroll]:visible [data-index]").first().waitFor();
+      await page.locator("[data-native-chat-scroll]:not([data-parked] *, .chat-layer[inert] *):visible [data-index]").first().waitFor();
       await composerFocused();
       await page.waitForTimeout(400);
       gaps[title] = await page.evaluate(() => {
-        const feed = [...document.querySelectorAll("[data-native-chat-scroll]")].find((el) => el.checkVisibility());
+        const feed = [...document.querySelectorAll("[data-native-chat-scroll]")].find((el) => el.checkVisibility() && !el.closest("[data-parked]"));
         const rows = [...feed.querySelectorAll("[data-index]")];
         const box = feed.getBoundingClientRect();
         return {
@@ -77,11 +77,11 @@ async function smoke() {
       if (gap.overflows) assert.equal(gap.bottom, 32, title + " leaves space below the last answer: " + JSON.stringify(gaps));
       else assert.equal(gap.top, 40, title + " does not start at the top: " + JSON.stringify(gaps));
     }
-    assert.equal(await page.locator(".native-chat-prompt:visible").evaluate((el) => getComputedStyle(el).willChange), "transform");
+    assert.equal(await page.locator(".native-chat-prompt:not([data-parked] *, .chat-layer[inert] *):visible").evaluate((el) => getComputedStyle(el).willChange), "transform");
 
     async function checkHint(name) {
       const box = () => page.evaluate(() => {
-        const prompt = [...document.querySelectorAll(".native-chat-prompt")].find((el) => el.checkVisibility());
+        const prompt = [...document.querySelectorAll(".native-chat-prompt")].find((el) => el.checkVisibility() && !el.closest("[data-parked]"));
         const measure = (el) => {
           const range = document.createRange();
           range.selectNodeContents(el);
@@ -93,39 +93,39 @@ async function smoke() {
       });
       const hint = await box();
       await page.keyboard.type("a");
-      await page.locator(".native-chat-prompt-hint:visible").waitFor({ state: "hidden" });
+      await page.locator(".native-chat-prompt-hint:not([data-parked] *, .chat-layer[inert] *):visible").waitFor({ state: "hidden" });
       assert.deepEqual(await box(), hint, name + ": typed text does not match the placeholder");
       await page.keyboard.press("Backspace");
     }
     await checkHint("Chat");
     await tab("Empty").getByRole("tab").click();
-    await page.locator(".chat-start:visible").waitFor();
+    await page.locator(".chat-start:not([data-parked] *, .chat-layer[inert] *):visible").waitFor();
     await composerFocused();
     await checkHint("New chat");
     await page.keyboard.type("First message");
     await page.keyboard.press("Enter");
-    const sent = page.locator("[data-native-chat-scroll]:visible");
+    const sent = page.locator("[data-native-chat-scroll]:not([data-parked] *, .chat-layer[inert] *):visible");
     await sent.getByText("Short answer.", { exact: true }).waitFor();
     await page.waitForTimeout(400);
     await composerFocused();
     assert.equal(await sent.evaluate((el) => Math.round(el.querySelector("[data-index]").getBoundingClientRect().top - el.getBoundingClientRect().top)), 40);
 
     await page.reload();
-    await page.locator("[data-native-chat-scroll]:visible [data-index]").first().waitFor();
+    await page.locator("[data-native-chat-scroll]:not([data-parked] *, .chat-layer[inert] *):visible [data-index]").first().waitFor();
     await page.mouse.move(600, 500);
     await tab("Empty").hover();
     const next = page.locator("[data-native-chat-scroll]").filter({ hasText: "Short answer." });
     await next.first().waitFor({ state: "attached" });
-    assert.equal(await next.first().isVisible(), false);
+    assert.ok(await next.first().evaluate((el) => !!el.closest("[data-parked]")));
     await page.evaluate(() => {
       document.addEventListener("click", () => {
         const started = performance.now();
         const placeholders = new Set();
         const check = () => {
-          const hint = [...document.querySelectorAll(".native-chat-prompt-hint")].find((el) => el.checkVisibility());
+          const hint = [...document.querySelectorAll(".native-chat-prompt-hint")].find((el) => el.checkVisibility() && !el.closest("[data-parked]"));
           if (hint) placeholders.add(hint.innerText);
           const ready = document.querySelectorAll(".workspace-tab").length === 3 &&
-            [...document.querySelectorAll("[data-native-chat-scroll] [data-index]")].some((el) => el.checkVisibility());
+            [...document.querySelectorAll("[data-native-chat-scroll] [data-index]")].some((el) => el.checkVisibility() && !el.closest("[data-parked]"));
           if (ready) window.closeResult = { ms: Math.round(performance.now() - started), placeholders: [...placeholders] };
           else requestAnimationFrame(check);
         };
@@ -144,7 +144,7 @@ async function smoke() {
     await page.reload();
     const search = page.getByRole("button", { name: "Search", exact: true }).first();
     await search.focus();
-    await page.locator("[data-native-chat-scroll]:visible [data-index]").first().waitFor();
+    await page.locator("[data-native-chat-scroll]:not([data-parked] *, .chat-layer[inert] *):visible [data-index]").first().waitFor();
     await page.waitForTimeout(300);
     assert.equal(await search.evaluate((el) => el === document.activeElement), true, "Opening a chat took focus from another control");
     assert.deepEqual(errors, []);

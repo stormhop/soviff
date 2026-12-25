@@ -59,11 +59,11 @@ async function post(url, method, data) {
     page.setDefaultTimeout(8000);
     page.on("pageerror", (err) => errors.push(err.message));
     await page.addInitScript(() => localStorage.setItem("soviff.right.panel.harbor-main", JSON.stringify("")));
-    const view = () => page.locator("[data-native-chat-root]:visible");
+    const view = () => page.locator("[data-native-chat-root]:not([data-parked] *, .chat-layer[inert] *):visible");
     const open = async (chat) => {
       await page.goto(preview.url + "/#screen=workspaces&ws=harbor-main&tab=chat:" + chat);
       await page.waitForFunction((id) => {
-        const root = [...document.querySelectorAll("[data-native-chat-root]")].find((node) => node.getBoundingClientRect().width > 0);
+        const root = [...document.querySelectorAll("[data-native-chat-root]")].find((node) => node.getBoundingClientRect().width > 0 && !node.closest("[data-parked]"));
         return root?.querySelector(`[data-native-chat-message-id^="${id}"]`);
       }, { cyc_live: "l1", cyc_think: "t1", cyc_approval: "a1", cyc_question: "q1", cyc_retry: "r1", cyc_errors: "e1", cyc_limit: "u1", cyc_done: "d1", cyc_queue: "k1", cyc_mail: "m", cyc_long: "g0", cyc_plan: "p0", cyc_quota: "qa1" }[chat.replace("-", "_")]);
       await page.evaluate(() => document.fonts.ready);
@@ -269,7 +269,7 @@ async function post(url, method, data) {
     await plan.getByRole("button", { name: "Keep planning" }).waitFor();
     assert.equal(await plan.getByRole("textbox").count(), 0);
     await page.waitForTimeout(250);
-    await page.locator("[data-native-chat-root]:visible").screenshot({ path: path.join(out, "9-plan.png"), animations: "disabled", caret: "hide" });
+    await page.locator("[data-native-chat-root]:not([data-parked] *, .chat-layer[inert] *):visible").screenshot({ path: path.join(out, "9-plan.png"), animations: "disabled", caret: "hide" });
 
     assert.deepEqual(errors, []);
     await page.close();

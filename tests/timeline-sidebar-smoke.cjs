@@ -98,10 +98,10 @@ async function smoke() {
     const openChat = async (workspaceId, threadId, title) => {
       await page.goto(chatRoute(workspaceId, threadId));
       await page.getByRole("tab", { name: title, exact: true, selected: true }).waitFor();
-      await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
+      await page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible").waitFor();
     };
     const send = async (prompt) => {
-      const composer = page.locator('[data-native-chat-prompt-editor][contenteditable="true"]:visible');
+      const composer = page.locator('[data-native-chat-prompt-editor][contenteditable="true"]:not([data-parked] *, .chat-layer[inert] *):visible');
       await composer.fill(prompt);
       const button = page.getByRole("button", { name: "Send", exact: true });
       await button.waitFor();

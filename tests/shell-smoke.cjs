@@ -145,7 +145,7 @@ async function smoke() {
       for (const theme of ["dark", "light"]) {
         await page.request.post(preview.url + "/api/settings/set", { data: { patch: { themeMode: theme } } });
         await page.reload();
-        await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
+        await page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible").waitFor();
         await side.locator(".ws-chat", { hasText: "Paginate search results" }).waitFor();
         await page.locator(".workspace-tab-bar").first().waitFor();
         if (!await dock.isVisible()) await page.keyboard.press("Meta+Alt+b");
