@@ -30,6 +30,7 @@ def main() -> int:
     parser.add_argument("--tag", required=True, help="release tag, e.g. v0.1.0")
     parser.add_argument("--repo", required=True, help="owner/repo that hosts the releases")
     parser.add_argument("--notes-file", type=Path, default=None)
+    parser.add_argument("--localized-notes-dir", type=Path, default=None, help="folder with <version>.<language>.md files")
     parser.add_argument(
         "--platforms",
         default=None,
@@ -56,6 +57,16 @@ def main() -> int:
         if loaded:
             notes = loaded
 
+    localized = {}
+    if args.localized_notes_dir:
+        for path in sorted(args.localized_notes_dir.glob(f"{version}.*.md")):
+            language = path.name[len(version) + 1 : -3]
+            if language != "en":
+                localized[language] = path.read_text(encoding="utf-8").strip()
+        if not all(localized.values()) or not localized:
+            print(f"error: no localized notes for {version} in {args.localized_notes_dir}", file=sys.stderr)
+            return 1
+
     if args.platforms:
         requested = [p.strip() for p in args.platforms.split(",") if p.strip()]
         for platform in requested:
@@ -70,6 +81,7 @@ def main() -> int:
     manifest: dict = {
         "version": version,
         "notes": notes,
+        **({"localized_notes": localized} if localized else {}),
         "published_at": datetime.now(timezone.utc)
         .isoformat(timespec="seconds")
         .replace("+00:00", "Z"),

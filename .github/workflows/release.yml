@@ -344,6 +344,7 @@ jobs:
             --tag "$GITHUB_REF_NAME"
             --repo "$UPDATE_REPOSITORY"
             --notes-file release-notes.md
+            --localized-notes-dir apps/desktop/frontend/src/features/app-update/whats-new
             --platforms "$platforms"
             --require-signature
           )

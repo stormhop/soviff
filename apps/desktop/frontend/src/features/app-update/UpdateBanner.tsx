@@ -14,11 +14,12 @@ export function UpdateBanner() {
   const info = useAppUpdateStore((s) => s.info);
   const state = useAppUpdateStore((s) => s.state);
   const dismissed = useAppUpdateStore((s) => s.dismissed);
+  const inSettings = useRouterStore((s) => s.route.screen === "settings" && s.route.settingsSection === "general");
   const dismissBanner = useAppUpdateStore((s) => s.dismissBanner);
   const restartForUpdate = useAppUpdateStore((s) => s.restartForUpdate);
   const openManualDownload = useAppUpdateStore((s) => s.openManualDownload);
 
-  if (dismissed || !info) return null;
+  if (dismissed || !info || inSettings) return null;
   if (state !== "available" && state !== "installing" && state !== "ready") {
     return null;
   }
@@ -39,7 +40,7 @@ export function UpdateBanner() {
       ? msg("Restart")
       : manualInstall
         ? msg("Download")
-        : msg("View");
+        : msg("Learn more");
 
   function handleAction() {
     if (ready) {
@@ -50,7 +51,7 @@ export function UpdateBanner() {
       void openManualDownload(info?.manualInstallUrl);
       return;
     }
-    useRouterStore.getState().navigate({ screen: "settings", settingsSection: "general" });
+    useRouterStore.getState().navigate({ screen: "settings", settingsSection: "general", target: "updates" });
   }
 
   return (

@@ -16,13 +16,15 @@ export const useWhatsNew = create<{ open: boolean }>(() => ({ open: false }));
 export const setWhatsNewOpen = (open: boolean) => useWhatsNew.setState({ open });
 
 export function announceVersion(version: string, returning: boolean) {
-  if (version !== sourceVersion) return;
+  if (version !== sourceVersion) return false;
   try {
     const seen = localStorage.getItem(WHATS_NEW_KEY);
-    if (seen === version) return;
+    if (seen === version) return false;
     localStorage.setItem(WHATS_NEW_KEY, version);
-    if (seen || returning) setWhatsNewOpen(true);
+    if (!seen && !returning) return false;
+    setWhatsNewOpen(true);
+    return true;
   } catch {
-    return;
+    return false;
   }
 }

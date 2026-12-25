@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { version } from "../../../package.json";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
+import { useRouterStore } from "../../shared/router/hash-router";
 import { useAppUpdateStore } from "./update-store";
 import { loadWhatsNew, setWhatsNewOpen, WHATS_NEW_KEY } from "./whats-new";
 import { WhatsNewDialog } from "./WhatsNewDialog";
@@ -43,6 +44,16 @@ it("opens when an earlier version was seen", () => {
   localStorage.setItem(WHATS_NEW_KEY, "0.0.9");
   start(version, false);
   expect(screen.getByRole("dialog")).toBeTruthy();
+});
+
+it("closes settings that reopened after an update", () => {
+  useRouterStore.setState({ route: { screen: "settings", settingsSection: "general" }, previousRoute: { screen: "workspaces", workspaceId: "w" } });
+  start(version, true);
+  expect(useRouterStore.getState().route).toEqual({ screen: "workspaces", workspaceId: "w" });
+  cleanup();
+  useRouterStore.setState({ route: { screen: "settings", settingsSection: "general" } });
+  start(version, true);
+  expect(useRouterStore.getState().route.screen).toBe("settings");
 });
 
 it("stays closed on a first launch and in a build from source", () => {

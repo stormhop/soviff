@@ -50,6 +50,22 @@ class ManifestTests(unittest.TestCase):
             manifest = json.loads((root / "latest.json").read_text())
             self.assertEqual(set(manifest["platforms"]), set(MODULE.DEFAULT_ASSETS))
 
+    def test_localized_notes_come_from_the_released_version(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "soviff-darwin-universal").write_bytes(b"binary")
+            notes = root / "whats-new"
+            notes.mkdir()
+            args = ("--platforms", "darwin-universal", "--localized-notes-dir", str(notes))
+            (notes / "9.8.6.ru.md").write_text("Старое", encoding="utf-8")
+            self.assertNotEqual(self.generate(root, *args).returncode, 0)
+            (notes / "9.8.7.en.md").write_text("New", encoding="utf-8")
+            (notes / "9.8.7.ru.md").write_text("Новое\n", encoding="utf-8")
+            result = self.generate(root, *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            manifest = json.loads((root / "latest.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["localized_notes"], {"ru": "Новое"})
+
     def test_explicit_platform_requires_its_signature_when_requested(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

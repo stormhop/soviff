@@ -4,6 +4,7 @@ import { useSettingsStore } from "../../entities/settings/model/settings-store";
 import { useLanguage } from "../../shared/i18n/language";
 import { msg } from "../../shared/i18n/use-translate";
 import { releasesUrl } from "../../shared/lib/problem-report";
+import { useRouterStore } from "../../shared/router/hash-router";
 import { Button } from "../../shared/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../../shared/ui/dialog";
 import { SkeletonRows } from "../../shared/ui/skeleton";
@@ -34,7 +35,10 @@ export function WhatsNewDialog() {
   const installed = useAppUpdateStore((s) => s.appInfo?.version);
   const settingsLoaded = useSettingsStore((s) => s.loaded);
   useEffect(() => {
-    if (installed && settingsLoaded) announceVersion(installed, !!useSettingsStore.getState().settings.onboarding?.done);
+    if (!installed || !settingsLoaded) return;
+    if (!announceVersion(installed, !!useSettingsStore.getState().settings.onboarding?.done)) return;
+    const router = useRouterStore.getState();
+    if (router.route.screen === "settings") router.navigate(router.previousRoute, { replace: true });
   }, [installed, settingsLoaded]);
   return (
     <Dialog open={open} onOpenChange={setWhatsNewOpen}>
