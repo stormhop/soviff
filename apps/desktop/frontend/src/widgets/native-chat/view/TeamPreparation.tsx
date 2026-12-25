@@ -1,3 +1,4 @@
+import { trackTranscriptWidth } from "../../../shared/lib/pane-size";
 import { useState } from "react";
 import { Pencil, RotateCw } from "lucide-react";
 import type { TeamStart } from "../../../entities/session/model/team-selection-store";
@@ -28,6 +29,7 @@ export function TeamPreparation({
   return (
     <div
       data-team-preparation={start.error ? "failed" : "pending"}
+      ref={trackTranscriptWidth}
       data-native-chat-scroll
       className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable_both-edges]"
     >
