@@ -8,7 +8,7 @@ body:
     attributes:
       label: Soviff version
       description: Find it in Settings, or give the commit hash if you built from source.
-      placeholder: "0.1.0"
+      placeholder: "0.1.1"
     validations:
       required: true
   - type: dropdown
