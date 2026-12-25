@@ -88,6 +88,7 @@ type Request struct {
 	TeamID        string   `json:"teamId"`
 	ReplacementID string   `json:"replacementId"`
 	TeamVersion   int      `json:"teamVersion"`
+	Encoding      string   `json:"encoding"`
 
 	ImportIntoCurrent bool                 `json:"importIntoCurrent"`
 	Days              int                  `json:"days"`

@@ -21,6 +21,8 @@ import {
   DropdownMenuTrigger,
 } from "../../shared/ui/dropdown-menu";
 import { DiffSurface } from "../editor/DiffSurface";
+import { DeletedFile, MissingFileBanner } from "../editor/MissingFile";
+import { Button } from "../../shared/ui/button";
 import { createNoteDrafts, useDiffNotes } from "./use-diff-notes";
 import { followFile } from "./follow-file-diff";
 import { tabFileDocument } from "../editor/document";
@@ -73,6 +75,15 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
     void followFile(tab, repo, git.data, missing, () => cancelled);
     return () => { cancelled = true; };
   }, [tab, repo, missing, git.data, git.isFetching, document.dirty]);
+  const unsaved = editable && document.dirty;
+  const deletedFromDisk = mutable && !unsaved && !!git.data?.staged.some((f) => f.path === path && f.status !== "D") &&
+    git.data.unstaged.some((f) => f.path === path && f.status === "D");
+  const gone = useQuery({
+    queryKey: ["combined-diff", ws, "missing", path],
+    enabled: missing && mutable && !unsaved,
+    queryFn: ({ signal }) => api("fs/read", { workspaceId: ws, path, mode: "prefetch" }, signal)
+      .then(() => false, (e) => (e as { code?: string }).code === "file_missing"),
+  });
   const staged = scope === "diff:staged" || (mutable && getFileStageState(git.data, path) === "full");
   const hunks = useQuery({
     queryKey: ["diff-hunks", repo, scope, path, git.data?.indexTree, read.data?.modified.mtime, git.data?.head],
@@ -87,7 +98,7 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
         expectedIndex: git.data?.indexTree,
       }),
   });
-  async function act(action: "stage" | "discard" | "hunk", index?: number, hash?: string) {
+  async function act(action: "stage" | "unstage" | "discard" | "restore" | "hunk", index?: number, hash?: string) {
     const state = git.data;
     if (!state || applying) return;
     fail("");
@@ -100,9 +111,13 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
           return;
         const token = await api<string>("git/discard-file", { ...expected, workspaceId: ws, hash: preview.hash });
         offerDiscardUndo(repo, ws, token);
+      } else if (action === "restore") {
+        const expected = { repo, path, expectedIndex: state.indexTree, expectedHead: state.head, expectedBranch: state.branch };
+        const preview = await api<Diff>("git/preview", { ...expected, mode: "unstaged" });
+        await api<string>("git/discard-file", { ...expected, workspaceId: ws, hash: preview.hash });
       } else if (action === "hunk")
         await stageOrUnstageHunk({ repo, path, hunkIndex: index!, hash, mode: staged ? "staged" : "unstaged", gitState: state });
-      else await stageOrUnstageFile({ repo, path, unstage: staged, gitState: state });
+      else await stageOrUnstageFile({ repo, path, unstage: staged || action === "unstage", gitState: state });
       void invalidateRepoQueries(repo);
       await qc.invalidateQueries({ queryKey: ["combined-diff", ws] });
     } catch (e) {
@@ -231,6 +246,14 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
         )}
       </header>
       {editable && document.error && <div role="alert" className="editor-toolbar">{document.error}</div>}
+      {unsaved && <MissingFileBanner doc={document} tab={tab} onSave={() => void save()} />}
+      {deletedFromDisk && (
+        <div className="editor-toolbar" role="status">
+          <span className="min-w-0 flex-1">{msg("File deleted from disk but still staged. A commit will include it.")}</span>
+          <Button size="xs" variant="outline" disabled={applying} onClick={() => void act("unstage")}>{msg("Unstage")}</Button>
+          <Button size="xs" variant="outline" disabled={applying} onClick={() => void act("restore")}>{msg("Restore file")}</Button>
+        </div>
+      )}
       {editable && document.external && (
         <div className="editor-toolbar" role="alert">
           <strong>{msg("File changed on disk")}</strong>
@@ -247,7 +270,9 @@ export default function FileDiff({ tab, repo }: { tab: Tab; repo: string }) {
         <p role="alert" className="p-3 text-xs text-muted-foreground">
           {(files.error || read.error)!.message}
         </p>
-      ) : files.data && !file ? (
+      ) : files.data && !file && !unsaved ? (
+        mutable && (files.isFetching || gone.isPending) ? <div aria-busy="true" className="p-3" /> :
+        gone.data ? <DeletedFile tab={tab} /> :
         <p className="p-3 text-xs text-muted-foreground">{msg("No changes in ")}{path}.</p>
       ) : !content || (editable && document.loading && !content.modified.binary) ? (
         <div aria-busy="true" className="p-3" />

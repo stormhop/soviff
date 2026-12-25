@@ -64,6 +64,7 @@
 - Resizing a split with several chats open is smooth.
 - Switching between recent chats in a workspace is about three times faster on macOS.
 - The + button for a comment in a diff stays at one place next to the line, wherever the pointer is in the row, and also works on removed lines in the inline view.
+- When an open file is deleted from disk, its tab says so instead of showing a raw error. If the file is still staged, the tab warns that a commit will include it and offers to unstage or restore it. Unsaved changes are kept and can be saved as the file again.
 - The commit message field is locked until at least one file is staged and tells you why. Your draft is kept, and the field opens when you amend the last commit.
 - Task lists in chat show the checkbox next to its text instead of on a separate line.
 - On macOS, lists and chats have a thin scroll bar that no longer widens into a gray track under the pointer. Panel headers no longer leave an empty strip on the right when a mouse is connected.

@@ -53,6 +53,31 @@ func TestEditorFileFormatsAndConflict(t *testing.T) {
 		})
 	}
 }
+func TestEditorRecreatesDeletedFile(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	a := &API{}
+	r := Request{Query: Query{Path: "docs/ru/note.md"}, Encoding: "utf-16le", Content: "draft"}
+	saved, err := a.recreateEditorFile(root, r)
+	if err != nil || saved.Content != "draft" || saved.Encoding != "utf-16le" || saved.Mtime == "" {
+		t.Fatal(saved, err)
+	}
+	if _, err = a.recreateEditorFile(root, r); err != errEditorConflict {
+		t.Fatal(err)
+	}
+	r.Path = "../outside.md"
+	if _, err = a.recreateEditorFile(root, r); err == nil {
+		t.Fatal("wrote outside the workspace")
+	}
+	if _, err = readEditorFile(root, "missing.md"); errorCode(missingFileCode(err)) != "file_missing" {
+		t.Fatal(err)
+	}
+}
+
 func TestEditorDiffSections(t *testing.T) {
 	r := repo(t)
 	h := NewHarness(&Store{Dir: t.TempDir()})
