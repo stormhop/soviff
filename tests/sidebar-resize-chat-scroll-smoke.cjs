@@ -39,7 +39,7 @@ async function smoke() {
       };
     });
     await page.goto(preview.url);
-    const transcript = page.locator("[data-native-chat-scroll]:visible");
+    const transcript = page.locator("[data-native-chat-scroll]:not([data-parked] *, .chat-layer[inert] *):visible");
     const region = transcript.getByRole("table").locator("..");
     await region.waitFor();
     const dock = page.locator(".col-dock");

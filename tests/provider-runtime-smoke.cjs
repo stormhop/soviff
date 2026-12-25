@@ -191,8 +191,8 @@ async function stopPreview(proc) {
     await composer.fill("Create hello.txt with approval");
     await composer.press("Enter");
 
-    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "Streaming part one." }).waitFor({ timeout: 5000 });
-    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "effort=ultra model=fake-pro tier=priority" }).waitFor();
+    await page.locator("[data-native-chat-message-author='agent']:not([data-parked] *, .chat-layer[inert] *):visible", { hasText: "Streaming part one." }).waitFor({ timeout: 5000 });
+    await page.locator("[data-native-chat-message-author='agent']:not([data-parked] *, .chat-layer[inert] *):visible", { hasText: "effort=ultra model=fake-pro tier=priority" }).waitFor();
     const approvalCard = page.getByRole("region", { name: "Approval request" });
     await approvalCard.waitFor({ timeout: 5000 });
 
@@ -202,7 +202,7 @@ async function stopPreview(proc) {
     await page.evaluate(() => document.documentElement.classList.add("dark"));
 
     await approvalCard.getByRole("button", { name: /Allow/i }).first().click();
-    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "File hello.txt created after approval." }).waitFor({ timeout: 5000 });
+    await page.locator("[data-native-chat-message-author='agent']:not([data-parked] *, .chat-layer[inert] *):visible", { hasText: "File hello.txt created after approval." }).waitFor({ timeout: 5000 });
 
     const written = await fs.readFile(path.join(repo, "hello.txt"), "utf8");
     assert.equal(written, "approved-content\n");
@@ -221,13 +221,13 @@ async function stopPreview(proc) {
     await composer.press("Enter");
     await approvalCard.waitFor({ timeout: 5000 });
     await approvalCard.getByRole("button", { name: "Deny", exact: true }).click();
-    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "Understood, blocked.txt was not created." }).waitFor({ timeout: 5000 });
+    await page.locator("[data-native-chat-message-author='agent']:not([data-parked] *, .chat-layer[inert] *):visible", { hasText: "Understood, blocked.txt was not created." }).waitFor({ timeout: 5000 });
     await assert.rejects(() => fs.stat(path.join(repo, "blocked.txt")));
 
     await page.getByRole("button", { name: "Stop", exact: true }).waitFor({ state: "hidden" });
     await composer.fill("Start long task");
     await composer.press("Enter");
-    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "Starting interruptible task..." }).waitFor({ timeout: 5000 });
+    await page.locator("[data-native-chat-message-author='agent']:not([data-parked] *, .chat-layer[inert] *):visible", { hasText: "Starting interruptible task..." }).waitFor({ timeout: 5000 });
     const interrupt = page.waitForResponse((response) => response.url().endsWith("/api/thread/interrupt"));
     await page.getByRole("button", { name: "Stop" }).click();
     const stopped = await interrupt;
@@ -242,7 +242,7 @@ async function stopPreview(proc) {
     await page.keyboard.press("Escape");
     await composer.fill("Follow up after stop");
     await composer.press("Enter");
-    const resumedTurn = page.locator("[data-native-chat-message-author='agent']:visible", {
+    const resumedTurn = page.locator("[data-native-chat-message-author='agent']:not([data-parked] *, .chat-layer[inert] *):visible", {
       hasText: "effort=ultra model=fake-pro tier=priority resumed=true turn=1 prompt=Follow up after stop",
     });
     await resumedTurn.waitFor({ timeout: 5000 });
@@ -280,7 +280,7 @@ async function stopPreview(proc) {
     await page.keyboard.press("Escape");
     await composer.fill("After restart resume");
     await composer.press("Enter");
-    await page.locator("[data-native-chat-message-author='agent']:visible", { hasText: "effort=ultra model=fake-pro tier=default resumed=true" }).waitFor({ timeout: 5000 });
+    await page.locator("[data-native-chat-message-author='agent']:not([data-parked] *, .chat-layer[inert] *):visible", { hasText: "effort=ultra model=fake-pro tier=default resumed=true" }).waitFor({ timeout: 5000 });
     await page.getByRole("button", { name: /26% used/ }).waitFor();
 
     assert.deepEqual(errors, [], `Unexpected page errors: ${errors.join("; ")}`);

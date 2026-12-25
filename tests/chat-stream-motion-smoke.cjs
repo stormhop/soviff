@@ -81,7 +81,7 @@ async function smoke() {
     await page.getByText("MOTION_END").waitFor();
     await page.waitForTimeout(900);
     const frames = await page.evaluate(() => window.motion);
-    const end = await page.locator("[data-native-chat-scroll]:visible").last()
+    const end = await page.locator("[data-native-chat-scroll]:not([data-parked] *, .chat-layer[inert] *):visible").last()
       .evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
     const wordsLeft = await page.locator("[data-word]").count();
     const report = {

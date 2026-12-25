@@ -209,7 +209,7 @@ async function smoke() {
     await railFilter.fill("release item 1899");
     await railFilter.press("Enter");
     await page.locator("[data-native-chat-scroll]").getByText("Inspect release item 1899", { exact: true }).waitFor();
-    const composer = page.locator("[data-native-chat-prompt-editor]:visible");
+    const composer = page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
     const dictationRequests = [];
     page.on("request", request => {
       if (request.url().endsWith("/api/thread/send")) dictationRequests.push(request);
@@ -351,7 +351,7 @@ async function smoke() {
     await question.getByRole("button", { name: /^1\s*Yes$/ }).click();
     await question.getByRole("button", { name: "Submit" }).click();
     const response = page
-      .locator("[data-native-chat-message-author='agent']:visible")
+      .locator("[data-native-chat-message-author='agent']:not([data-parked] *, .chat-layer[inert] *):visible")
       .filter({ hasText: "Release checks complete." });
     await response.waitFor();
     const fileLink = response.getByRole("button", { name: "Release note" });
@@ -414,7 +414,7 @@ async function smoke() {
     await shot("activity");
     await page.getByRole("button", { name: /^Worked for/ }).click();
     const collapsedTools = page.locator(
-      "[data-index] button[data-native-chat-disclosure][aria-expanded=false]:visible"
+      "[data-index] button[data-native-chat-disclosure][aria-expanded=false]:not([data-parked] *, .chat-layer[inert] *):visible"
     );
     const count = await collapsedTools.count();
     for (let i = 0; i < count; i++) await collapsedTools.first().click();
@@ -444,7 +444,7 @@ async function smoke() {
     await page.getByRole("tab", { name: /Release checks.*fork/ }).waitFor();
     assert.ok((await page.locator("[data-tab-pane]").count()) >= 2);
     const original = page
-      .locator("[data-chat-thread]:visible")
+      .locator("[data-chat-thread]:not([data-parked] *, .chat-layer[inert] *):visible")
       .filter({
         has: page
           .locator("[data-native-chat-message-author='user']")
@@ -493,7 +493,7 @@ async function smoke() {
     await page.goto(
       preview.url + "/#screen=workspaces&ws=" + w.id + "&tab=chat:" + failure.id
     );
-    await page.locator("[data-native-chat-usage-card]:visible").getByText(/limit hit$/).waitFor();
+    await page.locator("[data-native-chat-usage-card]:not([data-parked] *, .chat-layer[inert] *):visible").getByText(/limit hit$/).waitFor();
     assert.equal(await page.getByText("The hourly usage limit was reached.").count(), 0);
     await shot("handoff-limit");
     const handoffComposer = page.locator(`[data-chat-thread="${failure.id}"] [data-native-chat-prompt-editor]`);
@@ -508,7 +508,7 @@ async function smoke() {
       .getByRole("tab", { name: "Release handoff (handoff)", exact: true })
       .waitFor();
     await page
-      .locator("[data-native-chat-message-author='user']:visible")
+      .locator("[data-native-chat-message-author='user']:not([data-parked] *, .chat-layer[inert] *):visible")
       .filter({ hasText: "Prepare the release handoff." })
       .waitFor();
     assert.equal((await post("thread/get", { id: failure.id })).thread.provider, "fake");

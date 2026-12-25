@@ -168,7 +168,7 @@ async function smoke() {
     }
     for (const provider of ["claude", "antigravity"]) {
       await page.goto(preview.url + "/#screen=workspaces&ws=pagination&tab=chat:" + provider);
-      const response = page.locator(`[data-native-chat-message-id="${provider}continuation"]:visible`);
+      const response = page.locator(`[data-native-chat-message-id="${provider}continuation"]:not([data-parked] *, .chat-layer[inert] *):visible`);
       await response.getByText("Total", { exact: true }).waitFor();
       assert.equal(await response.getByRole("table").count(), 3);
       assert.equal(await response.locator("table").first().locator("tbody tr").count(), 2);

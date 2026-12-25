@@ -782,7 +782,7 @@ if(command==="acp --login"){
     await post("project/update", { id: project.id, patch: { agentTrust: "denied" } });
     const chat = await post("chat/create", { workspaceId: ws, provider: "antigravity" });
     await page.goto(url + "/#screen=workspaces&ws=" + ws + "&tab=chat:" + chat.id);
-    const composer = page.locator("[data-native-chat-prompt-editor]:visible");
+    const composer = page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
     await composer.and(page.locator('[contenteditable="true"]')).waitFor();
     await composer.fill("Review the workspace");
     await composer.press("Enter");
@@ -800,8 +800,8 @@ if(command==="acp --login"){
       page.waitForResponse((response) => response.url().endsWith("/api/thread/send") && response.ok()),
       trustDialog.getByRole("button", { name: "Trust folder" }).click(),
     ]);
-    const userMessages = page.locator('[data-native-chat-message-author="user"]:visible');
-    const agyReply = page.locator('[data-native-chat-message-author="agent"]:visible')
+    const userMessages = page.locator('[data-native-chat-message-author="user"]:not([data-parked] *, .chat-layer[inert] *):visible');
+    const agyReply = page.locator('[data-native-chat-message-author="agent"]:not([data-parked] *, .chat-layer[inert] *):visible')
       .getByText("Workspace reviewed by Antigravity", { exact: true });
     await userMessages.getByText("Review the workspace", { exact: true }).waitFor();
     await agyReply.waitFor();

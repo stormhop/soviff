@@ -72,7 +72,7 @@ const { chromium, webkit } = require(
     const [workspace] = await apiPost("workspaces/list", { projectId: project.id });
     const thread = await apiPost("chat/create", { workspaceId: workspace.id, title: "SSE transport smoke", provider: "mock-sse" });
     await page.goto(url + "/#screen=workspaces&ws=" + workspace.id + "&tab=chat:" + thread.id);
-    await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
+    await page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible").waitFor();
 
     await new Promise((r) => setTimeout(r, 1500));
     const forbidden = requests.filter(
@@ -83,7 +83,7 @@ const { chromium, webkit } = require(
     const sseRequests = requests.filter((r) => r.startsWith("GET /api/events"));
     assert.ok(sseRequests.length >= 1, "Expected SSE /api/events subscription");
 
-    await page.locator("[data-native-chat-prompt-editor]:visible").fill("Verify live SSE push");
+    await page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible").fill("Verify live SSE push");
     const sendPromise = page.waitForResponse((r) => r.url().endsWith("/api/thread/send"));
     await page.getByRole("button", { name: "Send", exact: true }).click();
     const sent = await (await sendPromise).json();
@@ -91,13 +91,13 @@ const { chromium, webkit } = require(
 
     await page.getByText("Pushed live over SSE.", { exact: true }).waitFor();
 
-    const suggestion = page.locator(".native-chat-prompt-hint:visible").getByText("Run the unit tests", { exact: true });
+    const suggestion = page.locator(".native-chat-prompt-hint:not([data-parked] *, .chat-layer[inert] *):visible").getByText("Run the unit tests", { exact: true });
     await suggestion.waitFor();
     if (process.env.REVIEW_SCREENSHOTS) {
       await fs.mkdir(process.env.REVIEW_SCREENSHOTS, { recursive: true });
       await page.screenshot({ animations: "disabled", path: path.join(process.env.REVIEW_SCREENSHOTS, "prompt-suggestion.png") });
     }
-    const editor = page.locator("[data-native-chat-prompt-editor]:visible");
+    const editor = page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
     await editor.press("Tab");
     await suggestion.waitFor({ state: "hidden" });
     assert.equal((await editor.innerText()).trim(), "Run the unit tests");

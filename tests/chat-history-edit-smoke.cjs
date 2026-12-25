@@ -38,7 +38,7 @@ async function smoke() {
       if (request.url().endsWith("/api/thread/send")) sends.push(request.postDataJSON());
     });
     const { thread, composer } = await openChat(page, url, repo, { provider: "fake" });
-    const feed = page.locator("[data-native-chat-scroll]:visible");
+    const feed = page.locator("[data-native-chat-scroll]:not([data-parked] *, .chat-layer[inert] *):visible");
     for (const [index, response] of ["First response", "Second response", "Third response"].entries()) {
       await composer.fill(`Request ${index + 1}`);
       await composer.press("Enter");
@@ -66,7 +66,7 @@ async function smoke() {
     assert.equal(forkResponse.status(), 200, await forkResponse.text());
     const newThread = await forkResponse.json();
     assert.equal(newThread.turns.length, 1);
-    const pane = page.locator(`[data-chat-thread="${newThread.thread.id}"]:visible`);
+    const pane = page.locator(`[data-chat-thread="${newThread.thread.id}"]:not([data-parked] *, .chat-layer[inert] *):visible`);
     await pane.waitFor();
     await page.reload();
     await pane.waitFor();
@@ -89,7 +89,7 @@ async function smoke() {
       await chooser.setFiles({ name, mimeType: "image/png", buffer: image });
       await page.getByRole("button", { name: `Preview ${name}` }).waitFor();
     };
-    const activeComposer = pane.locator("[data-native-chat-prompt-editor]:visible");
+    const activeComposer = pane.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
     await attach("original.png");
     await activeComposer.fill("Explain original image");
     await Promise.all([page.waitForResponse("**/api/thread/send"), activeComposer.press("Enter")]);

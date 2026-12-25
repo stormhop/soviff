@@ -226,7 +226,7 @@ async function smoke() {
     await roster.click();
     const menu = page.getByRole("region", { name: "Orchestration workers" }).first();
     await menu.locator("[data-worker-dock-row] button").first().waitFor();
-    assert.equal(await page.locator("[data-native-chat-agent-mail]:visible").count(), 2);
+    assert.equal(await page.locator("[data-native-chat-agent-mail]:not([data-parked] *, .chat-layer[inert] *):visible").count(), 2);
     await capture("coordinator");
     await menu.getByRole("button", { name: "Actions for Build verification" }).click();
     await page.getByRole("menuitem", { name: "Worker details…" }).click();
@@ -249,7 +249,7 @@ async function smoke() {
       await verifyBranch.waitFor();
       assert.equal(await panes.count(), 2);
       assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get("ws"), main.id);
-      assert.equal(await page.locator("[data-native-chat-root]:visible").count(), 2);
+      assert.equal(await page.locator("[data-native-chat-root]:not([data-parked] *, .chat-layer[inert] *):visible").count(), 2);
     };
     await checkSplit();
     const split = await until(

@@ -27,7 +27,7 @@ async function smoke() {
     ] } });
     const { screens } = await import("./lib/screens.mjs");
     await page.goto(preview.url + screens.main.route);
-    await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
+    await page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible").waitFor();
     const open = async () => {
       await page.locator('[data-sidebar-chat="search"]').click({ button: "right" });
       await page.getByRole("menuitem", { name: "Edit Details…", exact: true }).click();
@@ -89,7 +89,7 @@ async function smoke() {
     await dialog.waitFor({ state: "detached" });
     await post("settings/set", { patch: { uiLanguage: "ru" } });
     await page.reload();
-    await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
+    await page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible").waitFor();
     await session.getByText("🚀", { exact: true }).waitFor();
     await session.click({ button: "right" });
     await page.getByRole("menuitem", { name: "Изменить сведения…", exact: true }).click();
@@ -130,7 +130,7 @@ async function smoke() {
     await page.getByText(/Не удалось открыть папку в приложении «Терминал»/).first().waitFor();
     assert.equal(await page.getByText(/exit status/).count(), 0);
 
-    const editor = page.locator("[data-native-chat-prompt-editor]:visible");
+    const editor = page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
     await editor.fill("Продолжить после пробуждения");
     await contextMenu();
     await menuItem("Сон").hover();

@@ -133,10 +133,10 @@ async function smoke() {
     const prompt = () =>
       page
         .locator(
-          "[data-native-chat-prompt-editor][contenteditable=true]:visible",
+          "[data-native-chat-prompt-editor][contenteditable=true]:not([data-parked] *, .chat-layer[inert] *):visible",
         )
         .first();
-    const preparation = () => page.locator("[data-team-preparation]");
+    const preparation = () => page.locator("[data-team-preparation]:not([data-parked] *, .chat-layer[inert] *)");
     const sends = [];
     let release;
     await page.route("**/api/thread/send", async (route) => {
@@ -150,7 +150,7 @@ async function smoke() {
     });
     const checkMessage = async (label) => {
       const row = page
-        .locator('[data-native-chat-message-author="user"]:visible')
+        .locator('[data-native-chat-message-author="user"]:not([data-parked] *, .chat-layer[inert] *):visible')
         .filter({ hasText: label });
       await row.first().waitFor();
       assert.equal(await row.count(), 1);
@@ -189,7 +189,7 @@ async function smoke() {
         })
         .waitFor();
       await checkMessage(label);
-      assert.equal(await page.locator(".chat-start:visible").count(), 0);
+      assert.equal(await page.locator(".chat-start:not([data-parked] *, .chat-layer[inert] *):visible").count(), 0);
       assert.equal(await prompt().count(), 0);
       await page.keyboard.press("Enter");
       await capture(prefix + "-preparing");

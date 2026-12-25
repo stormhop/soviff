@@ -71,7 +71,7 @@ async function smoke() {
     const { composer, workspace, thread } = await openChat(page, url, repo, {
       provider: "fake",
     });
-    const feed = page.locator("[data-native-chat-scroll]:visible").last();
+    const feed = page.locator("[data-native-chat-scroll]:not([data-parked] *, .chat-layer[inert] *):visible").last();
     const metrics = () =>
       feed.evaluate((el) => ({
         top: el.scrollTop,

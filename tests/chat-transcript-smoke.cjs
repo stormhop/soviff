@@ -29,8 +29,8 @@ async function smoke() {
     page.setDefaultTimeout(10000);
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    const feed = page.locator("[data-native-chat-scroll]:visible");
-    const composer = page.locator("[data-native-chat-prompt-editor]:visible");
+    const feed = page.locator("[data-native-chat-scroll]:not([data-parked] *, .chat-layer[inert] *):visible");
+    const composer = page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible");
     const open = async (title, turns) => {
       const thread = await post(url, "chat/create", { title, workspaceId: workspace.id, provider: "fake" });
       const sql = ["PRAGMA trusted_schema=ON; BEGIN;"];
@@ -203,7 +203,7 @@ async function smoke() {
     await search("ёлочкапроект");
     await find.press("Escape");
     await feed.locator('[data-native-chat-message-id="Archive309"] [aria-label="Edit & resend"]').click();
-    await page.waitForFunction((text) => document.querySelector("[data-native-chat-prompt-editor]").textContent === text, old);
+    await page.waitForFunction((text) => document.querySelector("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *)").textContent === text, old);
     await page.setViewportSize({ width: 1660, height: 854 });
     await open("Layout", [[user("A long message to check the available width. ".repeat(5)), agent("Ready")]]);
     for (const width of [420, 720, 1024]) {

@@ -33,7 +33,7 @@ const setupAgent = (id?: string) => openSettingsScreen("agents", id);
 const lockedReview = () => {};
 
 function WorkspaceChat({
-  threadId, focused, paneActions, homeWorkspaceId, workspaceId, workspacePath, repo, providers, visible,
+  threadId, focused, paneActions, homeWorkspaceId, workspaceId, workspacePath, repo, providers, visible, parked,
 }: {
   threadId?: string;
   focused: boolean;
@@ -44,6 +44,7 @@ function WorkspaceChat({
   repo: string;
   providers: Provider[];
   visible: boolean;
+  parked?: boolean;
 }) {
   const thread = useThreadsStore(useShallow(s => {
     if (homeWorkspaceId) return;
@@ -70,6 +71,7 @@ function WorkspaceChat({
       paneActions={paneActions}
       repo={thread?.repo || repo}
       visible={visible}
+      parked={parked}
       providers={providers}
       onSetup={setupAgent}
       onOpenFile={thread?.outcome ? undefined : openFile}
@@ -86,7 +88,7 @@ const WorkspacePane = memo(function WorkspacePane({ workspace, repo, providers }
   providers: Provider[];
 }) {
   const { id, path } = workspace;
-  const renderChat = useCallback((threadId: string, focused: boolean, paneActions: ChatPaneActions) => (
+  const renderChat = useCallback((threadId: string, focused: boolean, paneActions: ChatPaneActions, visible: boolean) => (
     <WorkspaceChat
       threadId={threadId}
       workspaceId={id}
@@ -95,6 +97,7 @@ const WorkspacePane = memo(function WorkspacePane({ workspace, repo, providers }
       paneActions={paneActions}
       repo={repo}
       visible
+      parked={!visible}
       providers={providers}
     />
   ), [id, path, repo, providers]);

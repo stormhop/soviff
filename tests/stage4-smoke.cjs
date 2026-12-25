@@ -96,7 +96,7 @@ async function stopPreview(proc, signal = "SIGTERM") {
     const [workspace] = await post("workspaces/list", { projectId: project.id });
     const queuedChat = await post("chat/create", { workspaceId: workspace.id, title: "Queue auto-drain", provider: "fake" });
     await page.goto(url + "/#screen=workspaces&ws=" + workspace.id + "&tab=chat:" + queuedChat.id);
-    await page.locator("[data-native-chat-prompt-editor]:visible").waitFor();
+    await page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible").waitFor();
 
     const first = await post("thread/send", {
       repo,
@@ -118,7 +118,7 @@ async function stopPreview(proc, signal = "SIGTERM") {
     await page.getByRole("list", { name: "Queued messages" }).getByText("Run the queued step", { exact: true }).waitFor();
     await page.getByText("Queued turn completed.").waitFor();
     await waitFor(async () => (await getThread(threadId)).thread.status === "completed", "Queued turn did not finish");
-    await page.locator("[data-native-chat-prompt-editor]:visible").fill("Run a third turn");
+    await page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible").fill("Run a third turn");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await page.getByText("Third turn completed.").waitFor();
     await waitFor(async () => {
@@ -131,7 +131,7 @@ async function stopPreview(proc, signal = "SIGTERM") {
     });
     const crashChat = await post("chat/create", { workspaceId: workspace.id, title: "Crash recovery", provider: "fake" });
     await page.goto(url + "/#screen=workspaces&ws=" + workspace.id + "&tab=chat:" + crashChat.id);
-    await page.locator("[data-native-chat-prompt-editor]:visible").fill("Crash recovery run");
+    await page.locator("[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible").fill("Crash recovery run");
     await page.getByRole("button", { name: "Send", exact: true }).click();
     await page.getByText("Crash run active.").waitFor();
     const threads = await post("threads/list", { repo });

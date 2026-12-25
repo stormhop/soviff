@@ -188,7 +188,7 @@ async function main() {
     page.setDefaultTimeout(15000);
     await page.goto(`${preview.url}/#/welcome?ws=${workspace.id}`);
     const input = page
-      .locator("[data-native-chat-prompt-editor][contenteditable=true]:visible")
+      .locator("[data-native-chat-prompt-editor][contenteditable=true]:not([data-parked] *, .chat-layer[inert] *):visible")
       .first();
     await input.waitFor();
     await input.fill("Run the requested checks.");

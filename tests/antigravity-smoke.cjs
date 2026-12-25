@@ -793,7 +793,7 @@ else if (process.argv[2] === "app-server") {
       .getByRole("button", { name: /^Allow(?:\s|$)/ })
       .click();
     await page
-      .locator("[data-native-chat-message-author='agent']:visible", {
+      .locator("[data-native-chat-message-author='agent']:not([data-parked] *, .chat-layer[inert] *):visible", {
         hasText: "Permission granted for large",
       })
       .waitFor();
@@ -822,7 +822,7 @@ else if (process.argv[2] === "app-server") {
       .getByRole("button", { name: /^Allow(?:\s|$)/ })
       .click();
     await page
-      .locator("[data-native-chat-message-author='agent']:visible", {
+      .locator("[data-native-chat-message-author='agent']:not([data-parked] *, .chat-layer[inert] *):visible", {
         hasText: "Permission granted for large",
       })
       .nth(1)
@@ -877,7 +877,7 @@ else if (process.argv[2] === "app-server") {
       .getByRole("button", { name: /^Allow(?:\s|$)/ })
       .click();
     await page
-      .locator("[data-native-chat-message-author='agent']:visible", {
+      .locator("[data-native-chat-message-author='agent']:not([data-parked] *, .chat-layer[inert] *):visible", {
         hasText: "Permission granted for sonnet:xhigh",
       })
       .waitFor();
@@ -1143,7 +1143,7 @@ else if (process.argv[2] === "app-server") {
       .waitFor();
     await page
       .locator(
-        '[data-native-chat-prompt-editor][contenteditable="true"]:visible',
+        '[data-native-chat-prompt-editor][contenteditable="true"]:not([data-parked] *, .chat-layer[inert] *):visible',
       )
       .waitFor();
     await composer.fill("Continue the original conversation");
@@ -1212,7 +1212,7 @@ else if (process.argv[2] === "app-server") {
     });
     await page.keyboard.press("Escape");
     const localizedComposer = page.locator(
-      "[data-native-chat-prompt-editor]:visible",
+      "[data-native-chat-prompt-editor]:not([data-parked] *, .chat-layer[inert] *):visible",
     );
     await localizedComposer.fill("Hit the quota");
     await localizedComposer.press("Enter");
@@ -1223,7 +1223,7 @@ else if (process.argv[2] === "app-server") {
     await page.getByText(/^Авто(?: в|: [а-я]{2},?) \d{1,2}:\d{2}$/i).waitFor();
     assert.equal(
       await page
-        .locator("[data-native-chat-message-author='agent']:visible", {
+        .locator("[data-native-chat-message-author='agent']:not([data-parked] *, .chat-layer[inert] *):visible", {
           hasText: "Individual quota reached",
         })
         .count(),
