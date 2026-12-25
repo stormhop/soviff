@@ -3,6 +3,17 @@ title: Changelog
 description: Notable changes in Soviff.
 ---
 
+## 0.1.2
+
+[Download it](/download/) or update in Settings → General. The full list is in [`CHANGELOG.md`](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
+
+### Fixed
+
+- **Smooth scrolling is back** in files and diffs on macOS. It could drop to about six frames per second, most of all with several chats open.
+- Words, table rows and code that are already on screen no longer flicker while an answer is being written.
+- Release notes of an available update are shown in your language, and the update notice opens them directly.
+- After an update, Soviff opens your workspace instead of Settings.
+
 ## 0.1.1
 
 [Download it](/download/) or update in Settings → General. The full list is in [`CHANGELOG.md`](https://github.com/stormhop/soviff/blob/main/CHANGELOG.md).
