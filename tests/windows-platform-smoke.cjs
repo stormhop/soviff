@@ -43,8 +43,9 @@ async function smoke() {
       for (const [name, route, selector] of pages) {
         const page = await ctx.newPage();
         const errors = [];
+        const failed = [];
         page.on("pageerror", (e) => errors.push(e.message));
-        page.on("response", (r) => { if (r.status() >= 400) errors.push([new URL(r.url()).pathname, r.status()]); });
+        page.on("response", (r) => { if (r.status() >= 400) { errors.push([new URL(r.url()).pathname, r.status()]); failed.push(r.text().catch(() => "")); } });
         await page.goto(preview.url + "/" + route);
         await page.locator(selector).first().waitFor({ timeout: 10000 }).catch(async (error) => {
           const text = await page.locator("body").innerText();
@@ -76,7 +77,7 @@ async function smoke() {
           if (name === "settings-developer-permissions") assert.match(content, /General|Общие/);
         }
         if (shots) await page.screenshot({path: path.join(shots, lang + "-" + name + ".png"), animations: "disabled"});
-        assert.deepEqual(errors, [], lang + " " + name + " " + JSON.stringify(errors));
+        assert.deepEqual(errors, [], lang + " " + name + " " + JSON.stringify(errors) + " " + (await Promise.all(failed)).join(" | "));
         await page.close();
       }
       console.log(lang, colorScheme, pages.length, "Windows UI states passed");
