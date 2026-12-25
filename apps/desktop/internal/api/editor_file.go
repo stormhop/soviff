@@ -177,6 +177,62 @@ func readEditorFile(root *os.Root, path string) (editorFile, error) {
 	f.Mtime = strconv.FormatInt(info.ModTime().UnixNano(), 10)
 	return f, nil
 }
+func encodeEditorFile(content, encoding string) ([]byte, error) {
+	data := []byte(content)
+	switch encoding {
+	case "utf-8-bom":
+		data = append([]byte("\uFEFF"), data...)
+	case "utf-16be", "utf-16le":
+		order := unicode.BigEndian
+		if encoding == "utf-16le" {
+			order = unicode.LittleEndian
+		}
+		encoded, err := unicode.UTF16(order, unicode.UseBOM).NewEncoder().Bytes(data)
+		if err != nil {
+			return nil, err
+		}
+		data = encoded
+	}
+	if len(data) > 64<<20 {
+		return nil, errors.New("File exceeds 64 MiB")
+	}
+	return data, nil
+}
+
+func (a *API) recreateEditorFile(root *os.Root, r Request) (editorFile, error) {
+	a.editorWrite.Lock()
+	defer a.editorWrite.Unlock()
+	data, err := encodeEditorFile(r.Content, r.Encoding)
+	if err != nil {
+		return editorFile{}, err
+	}
+	if err = root.MkdirAll(filepath.Dir(r.Path), 0755); err != nil {
+		return editorFile{}, err
+	}
+	if err = sidebarPath(root, r.Path, false); err != nil {
+		return editorFile{}, err
+	}
+	file, err := root.OpenFile(r.Path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+	if os.IsExist(err) {
+		return editorFile{}, errEditorConflict
+	}
+	if err != nil {
+		return editorFile{}, err
+	}
+	_, err = file.Write(data)
+	if err = errors.Join(err, file.Close()); err != nil {
+		return editorFile{}, err
+	}
+	return readEditorFile(root, r.Path)
+}
+
+func missingFileCode(err error) error {
+	if os.IsNotExist(err) {
+		return withErrorCode("file_missing", err)
+	}
+	return err
+}
+
 func (a *API) writeEditorFile(root *os.Root, r Request) (editorFile, error) {
 	a.editorWrite.Lock()
 	defer a.editorWrite.Unlock()
@@ -190,22 +246,9 @@ func (a *API) writeEditorFile(root *os.Root, r Request) (editorFile, error) {
 	if prev.Binary {
 		return editorFile{}, errors.New("Cannot edit binary file")
 	}
-	data := []byte(r.Content)
-	switch prev.Encoding {
-	case "utf-8-bom":
-		data = append([]byte("\uFEFF"), data...)
-	case "utf-16be", "utf-16le":
-		order := unicode.BigEndian
-		if prev.Encoding == "utf-16le" {
-			order = unicode.LittleEndian
-		}
-		data, err = unicode.UTF16(order, unicode.UseBOM).NewEncoder().Bytes(data)
-		if err != nil {
-			return editorFile{}, err
-		}
-	}
-	if len(data) > 64<<20 {
-		return editorFile{}, errors.New("File exceeds 64 MiB")
+	data, err := encodeEditorFile(r.Content, prev.Encoding)
+	if err != nil {
+		return editorFile{}, err
 	}
 	tmp := filepath.Join(filepath.Dir(r.Path), ".soviff-edit-"+rand.Text())
 	file, err := root.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
@@ -321,22 +364,9 @@ func (a *API) writeEditorFilePath(fullPath string, r Request) (editorFile, error
 	if prev.Binary {
 		return editorFile{}, errors.New("Cannot edit binary file")
 	}
-	data := []byte(r.Content)
-	switch prev.Encoding {
-	case "utf-8-bom":
-		data = append([]byte("\uFEFF"), data...)
-	case "utf-16be", "utf-16le":
-		order := unicode.BigEndian
-		if prev.Encoding == "utf-16le" {
-			order = unicode.LittleEndian
-		}
-		data, err = unicode.UTF16(order, unicode.UseBOM).NewEncoder().Bytes(data)
-		if err != nil {
-			return editorFile{}, err
-		}
-	}
-	if len(data) > 64<<20 {
-		return editorFile{}, errors.New("File exceeds 64 MiB")
+	data, err := encodeEditorFile(r.Content, prev.Encoding)
+	if err != nil {
+		return editorFile{}, err
 	}
 	tmp := filepath.Join(filepath.Dir(resolved), ".soviff-edit-"+rand.Text())
 	file, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)

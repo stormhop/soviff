@@ -27,6 +27,7 @@ export class FileDocument {
   disk?: DiskFile;
   external?: DiskFile;
   error = "";
+  missing = false;
   loading = true;
   revision = 0;
   listeners = new Set<() => void>();
@@ -72,7 +73,7 @@ export class FileDocument {
   schedule() {
     clearTimeout(this.timer);
     const settings = useSettingsStore.getState().settings;
-    if (settings.editorAutoSave && this.dirty && !this.external)
+    if (settings.editorAutoSave && this.dirty && !this.external && !this.missing)
       this.timer = setTimeout(
         () => void this.save(),
         Math.max(100, settings.editorAutoSaveDelayMs || 1000),
@@ -87,14 +88,16 @@ export class FileDocument {
         const origin = isAbsoluteFilePath(this.path) && useTabsStore.getState().tabsByWorktree[this.workspaceId]?.find(tab => tab.entityId === this.path)?.location?.linkedFile;
         const file = await api<DiskFile | null>(origin ? "fs/read-linked" : "fs/read", {
           ...(origin || {}),
-          expectedMtime: !origin && !this.external && !this.error ? this.disk?.mtime : undefined,
+          expectedMtime: !origin && !this.external && !this.error && !this.missing ? this.disk?.mtime : undefined,
           workspaceId: this.workspaceId,
           path: this.path,
         });
         if (this.disposed || ticket !== this.reading || this.writing) return;
         if (file === null) return;
+        const returned = this.missing;
+        this.missing = false;
         if (file.mtime === this.disk?.mtime && !this.error && !this.external) {
-          if (this.loading) {
+          if (this.loading || returned) {
             this.loading = false;
             this.changed();
           }
@@ -106,7 +109,7 @@ export class FileDocument {
         } else this.accept(file);
       } catch (e) {
         if (!this.disposed && ticket === this.reading) {
-          this.error = String(e);
+          this.fail(e);
           this.loading = false;
           this.changed();
         }
@@ -117,6 +120,11 @@ export class FileDocument {
     pending.promise = promise;
     this.refreshing = { ticket, promise };
     return promise;
+  }
+  private fail(e: unknown) {
+    this.missing = (e as { code?: string }).code === "file_missing";
+    this.error = this.missing ? "" : String(e);
+    if (this.missing) this.external = undefined;
   }
   accept(file: DiskFile) {
     this.applying = true;
@@ -130,6 +138,7 @@ export class FileDocument {
     this.disk = file;
     this.external = undefined;
     this.error = "";
+    this.missing = false;
     this.loading = false;
     this.changed();
   }
@@ -148,7 +157,7 @@ export class FileDocument {
   async save() {
     if (this.writing) {
       await this.writing;
-      if (this.dirty && !this.error && !this.external) await this.save();
+      if (this.dirty && !this.error && !this.external && !this.missing) await this.save();
       return;
     }
     if (!this.dirty || !this.disk || this.external) return;
@@ -177,15 +186,15 @@ export class FileDocument {
       path: this.path,
       content,
       expectedMtime: this.disk.mtime,
+      ...(this.missing ? { action: "recreate", encoding: this.disk.encoding } : {}),
     })
       .then((file) => {
         this.disk = file;
+        this.missing = false;
         this.savedVersion = version;
         this.dirty = this.model.getAlternativeVersionId() !== version;
       })
-      .catch((e) => {
-        this.error = String(e);
-      })
+      .catch((e) => this.fail(e))
       .finally(() => {
         this.writing = undefined;
         this.changed();

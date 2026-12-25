@@ -1,3 +1,4 @@
+import { MissingFileBanner } from "./MissingFile";
 import { SkeletonCode } from "../../shared/ui/skeleton";
 import { portablePath } from "../../shared/lib/local-path";
 import { msg } from "../../shared/i18n/use-translate";
@@ -153,7 +154,8 @@ export default function Editor({ tab }: { tab: Tab }) {
           {msg("Rich editing is unavailable to preserve this file’s markup.")}
         </div>
       )}
-      {doc.error && <div role="alert">{doc.error}</div>}
+      {doc.error && <div role="alert" className="editor-toolbar">{doc.error}</div>}
+      <MissingFileBanner doc={doc} tab={tab} onSave={() => void doc.save()} />
       {doc.external && (
         <div className="editor-toolbar" role="alert">
           <strong>{msg("File changed on disk")}</strong>

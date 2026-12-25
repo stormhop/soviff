@@ -521,7 +521,7 @@ type sessionPreview struct {
 	Messages    []store.ChatPreviewMessage `json:"messages"`
 }
 
-func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, error) {
+func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (result any, err error) {
 	if a.Harness == nil || a.Harness.DB() == nil {
 		return nil, errors.New("Workspace store unavailable")
 	}
@@ -530,7 +530,6 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		return true, db.RebuildChatSearch()
 	}
 	var w model.Workspace
-	var err error
 	switch route {
 	case "sessions/search", "sessions/agents":
 		if r.Action != "all" {
@@ -788,6 +787,7 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 		if err = workspaceRelativePath(r.Path, false); err != nil {
 			return nil, err
 		}
+		defer func() { err = missingFileCode(err) }()
 		fullPath := filepath.Join(w.Path, r.Path)
 		switch route {
 		case "fs/read":
@@ -822,6 +822,9 @@ func (a *API) sidebarRoute(ctx context.Context, route string, r Request) (any, e
 			}
 			return readEditorFilePath(fullPath)
 		case "fs/write":
+			if r.Action == "recreate" {
+				return a.recreateEditorFile(root, r)
+			}
 			if runtime.GOOS == "windows" {
 				return a.writeEditorFile(root, r)
 			}

@@ -22,6 +22,7 @@ export async function followFile(tab: Tab, repo: string, git: GitSnapshot, missi
   const contains = (files: { path: string }[]) => files.some((item) => item.path === path);
   const staged = contains(git.staged);
   const unstaged = contains(git.unstaged);
+  if (missing && staged && unstaged && scope === "diff:working") return moveTab(tab, "diff:staged", path);
   if ((staged && scope !== "diff:unstaged") || (unstaged && scope !== "diff:staged")) {
     lastSeen.set(tab.id, { path, branch: git.branch, head: git.head });
     return;

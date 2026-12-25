@@ -95,6 +95,12 @@ describe("diff tab after a change outside the Git panel", () => {
     expect(entityOf(tab.id)).toBe(fileDiffEntity("diff:commit:c1", "a.ts"));
   });
 
+  it("shows the staged version when the file is gone from the working tree", async () => {
+    const tab = openTab(fileDiffEntity("diff:working", "a.ts"));
+    await follow(tab, snapshot("h1", ["a.ts"], ["a.ts"]));
+    expect(entityOf(tab.id)).toBe(fileDiffEntity("diff:staged", "a.ts"));
+  });
+
   it("shows the committed part when unstaged edits remain", async () => {
     const tab = openTab(fileDiffEntity("diff:staged", "a.ts"));
     await follow(tab, snapshot("h1", ["a.ts"], ["a.ts"]));
