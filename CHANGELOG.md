@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-25
+
 ### Added
 
 - Agents can read GitHub and GitLab issues, reviews, diffs and failed job logs with `soviff github` and `soviff gitlab`, using the account connected in Soviff and never seeing the token. Install the skill in Settings → Integrations. Comments, review replies, new issues and new pull or merge requests are off until you allow them.
@@ -9,7 +11,6 @@
 - Open a Jira issue as a full page with details, description, comments, people, time tracking and dates.
 - Start a chat from a Jira issue in the repository you choose, on its current branch. Pick which parts of the issue the agent gets, and send the message or open it as a draft. The chat keeps the issue at the top, where you can change its status and log time.
 - My work shows the time you logged in Jira by week. Log time to an issue for a day or a period, edit or delete entries, and add time suggested from your chats.
-
 - Jump to (⌘J) finds agent sessions started outside Soviff, such as in a terminal or in Orca, and opens them as chats.
 - Create a project group from the + button above the project list or from the space switcher.
 
@@ -33,7 +34,7 @@
 
 ### Removed
 
-- The Chats panel. Questions and approvals are in Activity, and all sessions are in History.
+- The Chats panel. Questions and approvals are in Activity inbox, and all sessions are in History.
 - The workspace board and its custom statuses. Workspaces keep the four built-in statuses in their menu, details and the Status grouping.
 
 ### Fixed
