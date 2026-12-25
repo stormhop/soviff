@@ -30,10 +30,6 @@ export const SearchIcon = icon(
   </>,
 );
 
-export const ProjectsIcon = icon(
-  <path className="rail-fill" d="M2.75 5.75c0-.97.78-1.75 1.75-1.75h2.9c.5 0 .97.21 1.3.58l1.13 1.24c.33.37.8.58 1.3.58h4.37c.97 0 1.75.78 1.75 1.75v6.1c0 .97-.78 1.75-1.75 1.75h-11c-.97 0-1.75-.78-1.75-1.75z" />,
-);
-
 export const TasksIcon = icon(
   <>
     <circle className="rail-fill" cx="10" cy="10" r="7.25" />

@@ -7,8 +7,8 @@ description: "Find projects, chats, files and limits, and learn what each part o
 
 | Part | What is there |
 | --- | --- |
-| Icon strip, far left | Projects at the top. Below the line, Tasks, which opens across the whole window. Activity and Settings at the bottom |
-| Sidebar | Your projects or Activity. `⌘B` hides it and keeps the strip |
+| Title bar, left | Show or hide the sidebar, Go back and Go forward |
+| Sidebar | Search, Tasks and Activity inbox at the top, your projects below, Settings at the bottom. `⌘B` hides it |
 | Middle | Tabs of the current workspace: chats, files, diffs and terminals, in up to six panes |
 | Right panel | **Files**, **Git** and chat **History**. `⌘⌥B` hides it |
 | Status bar | Usage limits on the left. Ports, resources, agent activity and updates on the right |
@@ -21,7 +21,7 @@ The house icon opens Home. Pick a project and a branch, write a task and send it
 
 ## Activity
 
-**Activity**, the bell above Settings, is an inbox of events: finished turns, failed checks, questions and approvals. Answer a question or a permission request right in the list. Unanswered ones stay visible after you read them. A dot on the bell means something is unread or a background chat is asking for you.
+**Activity inbox**, the row with a bell above your projects, is an inbox of events: finished turns, failed checks, questions and approvals. Answer a question or a permission request right in the list. Unanswered ones stay visible after you read them. The number on the row counts chats that are asking for you, or unread events when there are none.
 
 ![Activity inbox with questions, approvals and finished turns](../../../../assets/screenshots/activity.png)
 

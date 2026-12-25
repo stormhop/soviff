@@ -36,6 +36,7 @@ export function WorkspaceFilters({
   filtered,
   foldAll,
   search,
+  reveal,
 }: {
   compact: boolean;
   filters: Filters;
@@ -46,6 +47,7 @@ export function WorkspaceFilters({
   filtered: boolean;
   foldAll: (collapse: boolean) => void;
   search: (open: boolean) => void;
+  reveal: () => void;
 }) {
   const openingSearch = useRef(false);
   const label = msg("Filter workspace visibility");
@@ -184,6 +186,7 @@ export function WorkspaceFilters({
           setFilters({ ...filters, ...defaultFilters, onlyOpen: false });
         }}>{msg("Clear")}</Item>}
         <DropdownMenuSeparator />
+        <Item onSelect={reveal}>{msg("Show current session")}</Item>
         <Item onSelect={() => foldAll(true)}>{msg("Collapse all")}</Item>
         <Item onSelect={() => foldAll(false)}>{msg("Expand all")}</Item>
       </DropdownMenuContent>

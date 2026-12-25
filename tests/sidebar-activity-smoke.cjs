@@ -58,11 +58,11 @@ async function run() {
             animations: "disabled",
           });
       };
-      const rail = page.locator(".ws-rail");
+      const rail = page.locator(".ws-sidebar");
       const panel = (name) => rail.getByRole("button", { name, exact: true });
       async function openInbox() {
-        await panel(ru ? "Активность" : "Activity").click();
-        await page.getByText(ru ? "Входящие" : "Activity inbox", { exact: true }).waitFor();
+        await panel(ru ? "Входящие" : "Activity inbox").click();
+        await page.locator(".ws-heading-title", { hasText: ru ? "Входящие" : "Activity inbox" }).waitFor();
         await inbox.getByText("Activity event 1", { exact: true }).waitFor();
         await page.evaluate(() => document.fonts.ready);
       }
@@ -90,6 +90,15 @@ async function run() {
         const row = inbox.locator('[data-activity-inbox-key="' + id + '"]');
         await row.hover();
         await row.getByRole("button", { name: ru ? "Очистить" : "Clear", exact: true }).waitFor();
+        const pick = row.locator("[data-inbox-pick]");
+        const icon = row.locator("[role=button] svg, [role=button] img").first();
+        const pickOpacity = () => pick.evaluate((el) => getComputedStyle(el).opacity);
+        assert.equal(await pickOpacity(), "0");
+        assert.ok(await icon.isVisible());
+        await pick.hover();
+        assert.equal(await pickOpacity(), "1");
+        assert.ok(!(await icon.isVisible()));
+        await row.locator("time").locator("..").hover();
         const covered = await row.evaluate((root) => {
           const actions = [...root.querySelectorAll(":scope > span button")].map((el) => el.getBoundingClientRect());
           const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -127,12 +136,12 @@ async function run() {
       );
       await fits();
       await bar.getByRole("textbox").press("Escape");
-      await panel(ru ? "Проекты" : "Projects").click();
+      await panel(ru ? "Входящие" : "Activity inbox").click();
       await page.locator(".ws-filter").waitFor();
       await openInbox();
       await toggle.click();
       await page.locator(".ws-catalog").waitFor({ state: "detached" });
-      assert.equal((await page.locator(".col-side").boundingBox()).width, 44);
+      assert.equal((await page.locator(".col-side").boundingBox()).width, 0);
       await toggle.click();
       await inbox.waitFor();
       assert.deepEqual(errors, []);

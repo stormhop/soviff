@@ -2660,6 +2660,7 @@
   "Show a countdown in the sidebar after a Claude agent becomes idle.": "Показывать обратный отсчёт в боковой панели после перехода агента Claude в неактивное состояние.",
   "Show all changes": "Показать все изменения",
   "Show child workspaces": "Показать дочерние рабочие пространства",
+  "Show current session": "Показать текущую сессию",
   "Show details": "Показать подробности",
   "Show diff: {{path}}": "Показать diff: {{path}}",
   "Show full details": "Показать все сведения",

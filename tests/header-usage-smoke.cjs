@@ -90,7 +90,7 @@ async function smoke() {
     await refresh.click();
     await refreshed;
     await page.keyboard.press("Escape");
-    const nav = page.locator(".ws-rail");
+    const nav = page.locator(".ws-sidebar");
     const shell = page.locator(".cols");
     const actions = shell.locator(".workspace-home");
     const toggle = shell.getByRole("button", { name: "Toggle right sidebar" });
@@ -118,7 +118,7 @@ async function smoke() {
       const search = await page.locator(".ws-search").boundingBox();
       assert.equal(search.y, 52);
       assert.equal(search.height, 28);
-      assert.equal(projects.y, 82);
+      assert.equal(projects.y, 147);
       assert.equal(projects.height, 36);
       for (const [name, selector] of [
         ["Tasks", ".tasks-page"],
@@ -147,7 +147,7 @@ async function smoke() {
         await page.getByRole("menu", { name: "Usage", exact: true }).getByRole("menuitem", { name: "Refresh rate limits" }).waitFor();
         await page.keyboard.press("Escape");
       }
-      await nav.getByRole("button", { name: "Projects", exact: true }).click();
+      await nav.getByRole("button", { name: "Go back", exact: true }).click();
       await page.locator(".workspace-tab-bar").first().waitFor();
       await actions.waitFor();
       assert.equal(await toggle.getAttribute("aria-expanded"), expanded);
@@ -162,7 +162,7 @@ async function smoke() {
       await page.locator(selector).waitFor();
       assert.equal(await actions.count(), 0, name);
       await page.keyboard.press(shortcut);
-      await nav.getByRole("button", { name: "Projects", exact: true }).click();
+      await nav.getByRole("button", { name: "Go back", exact: true }).click();
       await toggle.waitFor();
       assert.equal(await toggle.getAttribute("aria-expanded"), "false", name);
     }

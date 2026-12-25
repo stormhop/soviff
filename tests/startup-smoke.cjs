@@ -35,7 +35,7 @@ async function smoke() {
     await page.waitForFunction(() => location.hash.includes("&tab="));
     const workspaceHash = new URL(page.url()).hash;
     const tabName = await selectedTab().innerText();
-    const nav = () => page.getByRole("navigation", { name: "App navigation" });
+    const nav = () => page.locator(".ws-sidebar");
     const heading = name => page.getByRole("heading", { name, exact: true });
     await nav().getByRole("button", { name: "Tasks", exact: true }).click();
     await heading("Tasks").waitFor();

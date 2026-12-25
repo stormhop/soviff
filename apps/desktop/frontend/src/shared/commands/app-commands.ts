@@ -25,7 +25,7 @@ import {
 } from "../../entities/workspace/model/workspace-actions";
 import { nextSpace } from "../../entities/space/model/spaces";
 import { useWorkspaceStore } from "../../entities/ui-layout/model/ui-layout-store";
-import { isPageScreen, useRouterStore } from "../router/hash-router";
+import { useRouterStore } from "../router/hash-router";
 import { createCommandRegistry } from "./registry";
 import type { CommandContext, CommandDefinition } from "./types";
 
@@ -238,7 +238,7 @@ const APP_COMMANDS: CommandDefinition[] = [
     menu: "View",
     icon: "panelLeft",
     shortcut: ["mod", "B"],
-    enabled: (ctx) => !ctx.dialogOpen && !isPageScreen(ctx.screen),
+    enabled: (ctx) => !ctx.dialogOpen,
     run: () => useWorkspaceStore.getState().toggleSidebar(),
   },
   {
@@ -260,6 +260,16 @@ const APP_COMMANDS: CommandDefinition[] = [
     showInPalette: false,
     enabled: (ctx) => !ctx.dialogOpen && Boolean(ctx.activeRepo),
     run: () => useRouterStore.getState().navigate({ screen: "workspaces" }),
+  },
+  {
+    id: "open-tasks",
+    title: "Tasks",
+    group: "Navigation",
+    menu: "View",
+    icon: "check",
+    shortcut: ["mod", "shift", "J"],
+    enabled: (ctx) => !ctx.dialogOpen,
+    run: () => useRouterStore.getState().navigate({ screen: "tasks" }),
   },
   {
     id: "open-review",

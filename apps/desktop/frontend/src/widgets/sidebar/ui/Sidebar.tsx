@@ -8,17 +8,14 @@ type SidebarProps = {
   onResize: (width: number) => void;
 };
 
-const railWidth = 44;
-
 export function buildSidebarColumn(props: SidebarProps): ShellColumn {
   return {
     id: "sidebar",
     kind: "side",
-    width: props.width + railWidth,
-    minWidth: 220 + railWidth,
-    maxWidth: 500 + railWidth,
-    foldedWidth: railWidth,
-    onResize: (width) => props.onResize(width - railWidth),
+    width: props.width,
+    minWidth: 220,
+    maxWidth: 500,
+    onResize: props.onResize,
     body: <WorkspaceSidebar homeWorkspaceId={props.homeWorkspaceId} />,
   };
 }

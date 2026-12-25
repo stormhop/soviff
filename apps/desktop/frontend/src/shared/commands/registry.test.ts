@@ -33,9 +33,9 @@ describe("command registry", () => {
     }
   });
 
-  it("disables the sidebar toggle on full-width pages", () => {
+  it("keeps the sidebar toggle available on tasks", () => {
     expect(commandRegistry.isEnabled("toggle-sidebar", makeContext())).toBe(true);
-    expect(commandRegistry.isEnabled("toggle-sidebar", makeContext({ screen: "tasks" }))).toBe(false);
+    expect(commandRegistry.isEnabled("toggle-sidebar", makeContext({ screen: "tasks" }))).toBe(true);
   });
 
   it("formats shortcuts per platform and converts to Wails accelerators", () => {

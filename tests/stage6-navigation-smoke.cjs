@@ -108,7 +108,7 @@ async function stopPreview(proc) {
     await post("project/open", { repo: alpha });
 
     await page.goto(url);
-    await page.getByRole("navigation", { name: "App navigation" }).getByRole("button", { name: "Search", exact: true }).waitFor();
+    await page.locator(".ws-sidebar").getByRole("button", { name: "Search", exact: true }).waitFor();
 
     await page.evaluate((id) => { window.location.hash = `#/agent/${encodeURIComponent(id)}`; }, alphaThread.id);
     await page.getByText("Alpha thread body.").waitFor();
@@ -146,7 +146,7 @@ async function stopPreview(proc) {
     await page.unrouteAll();
 
     await page.evaluate(() => { window.location.hash = "#/agent/%E0%A4%A"; });
-    await page.getByRole("navigation", { name: "App navigation" }).getByRole("button", { name: "Search", exact: true }).waitFor();
+    await page.locator(".ws-sidebar").getByRole("button", { name: "Search", exact: true }).waitFor();
     assert.deepEqual(errors, [], `Unexpected page errors: ${errors.join("; ")}`);
 
     assert.deepEqual(errors, [], `Unexpected page errors: ${errors.join("; ")}`);

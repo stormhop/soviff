@@ -72,13 +72,13 @@ async function smoke() {
     await side.getByRole("button", { name: /^No space/ }).waitFor();
     const heading = side.locator(".ws-projects-heading");
     await heading.locator(".ws-space-switcher").waitFor();
-    assert.equal(await side.getByRole("button", { name: "Projects", exact: true }).count(), 1);
+    assert.equal(await side.getByRole("button", { name: "Projects", exact: true }).count(), 0);
     assert.ok((await heading.boundingBox()).height <= 40, "the space switcher and list actions must share one row");
     const switcherTop = (await switcher.boundingBox()).y;
-    await side.locator(".ws-rail").getByRole("button", { name: "Activity", exact: true }).click();
-    await side.getByText("Activity inbox", { exact: true }).waitFor();
+    await side.getByRole("button", { name: "Activity inbox", exact: true }).click();
+    await side.locator(".ws-heading-title", { hasText: "Activity inbox" }).waitFor();
     assert.equal((await switcher.boundingBox()).y, switcherTop);
-    await side.locator(".ws-rail").getByRole("button", { name: "Projects", exact: true }).click();
+    await side.getByRole("button", { name: "Activity inbox", exact: true }).click();
     await heading.waitFor();
     await shot("all");
 
@@ -88,12 +88,12 @@ async function smoke() {
     await switcher.click();
     await shot("switcher");
     await page.keyboard.press("Escape");
-    const rail = side.locator(".ws-rail");
-    await rail.getByRole("button", { name: "Activity", exact: true }).click();
+    const rail = side;
+    await rail.getByRole("button", { name: "Activity inbox", exact: true }).click();
     await side.getByText("No activity yet.").waitFor();
     await choose(/^Work/);
     await side.locator("[data-activity-inbox-key]").first().waitFor();
-    await rail.getByRole("button", { name: "Projects", exact: true }).click();
+    await rail.getByRole("button", { name: "Activity inbox", exact: true }).click();
     await listed("Atlas");
     await shot("work");
 

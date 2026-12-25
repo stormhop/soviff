@@ -18,12 +18,13 @@
 - The + button next to a project starts a chat or a terminal in every project. New worktree is the last item of the menu, and the start screen, empty tabs and Jump to no longer suggest one. ⌘N starts a chat, and ⇧⌘N creates a worktree.
 - Chat history shows sessions from disk by default, updates while it is open, and can be limited to the current space.
 - Choosing a space opens its last workspace, or a new chat in one of its projects. Recent chats and project pickers follow the space.
-- Tasks opens across the whole window, without the project list. Projects or Go back returns you to your workspace.
+- Activity inbox keeps the agent icon when you point at an event. Point at the icon itself to select the event.
+- Tasks opens next to the sidebar, so your projects and chats stay one click away. Hide the sidebar with ⌘B to give a wide board the whole window.
 - Chat history moved from the Agents page to the right panel, next to Files and Git, so the current chat stays in view. It starts with the current project, groups chats by day and opens one with a single click. Open it with ⌘⇧H, from a project's menu, or from Jump to with your search text.
 - Skills moved to Settings → Agents. Your own and project skills come first, and built-in and plugin skills are in a collapsed group. Manage skills in the `/` menu opens the section.
 - The right panel shows Files, Git or History one at a time, with icons instead of labels.
-- Activity moved to the bottom of the icon strip, above Settings, and has a bell icon. Its dot also shows that a background chat needs you. The icon strip has a new set of icons.
-- Search is a field at the top of the sidebar, above the space switcher. It opens the same Jump to window as before. When you hide the project list, Search moves to the icon strip.
+- The icon strip on the left is gone, which leaves more room for chats and files. Tasks (⇧⌘J) and Activity inbox are rows at the top of the sidebar, and Settings is at the bottom. Activity inbox shows how many chats need you, or how many events are unread, and a second click returns to your projects. Show current session is in the project filter menu.
+- Search is a field at the top of the sidebar, above the space switcher. It opens the same Jump to window as before.
 - Lists, chats, files, Git, settings and issues show their outline while they load, instead of a spinner or a blank screen.
 - Starting a chat from a Jira issue picks the repository from a searchable list and remembers your last choice for the Jira project.
 - Issues in the Jira list and on the board start a chat instead of a new workspace.

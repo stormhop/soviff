@@ -131,7 +131,7 @@ function WorkspacePath({ workspace, project }: { workspace: Workspace; project: 
 export function WorkspaceLead({ workspace }: { workspace: Workspace }) {
   const project = useProjectsStore(s => s.byId[workspace.projectId]);
   const navigate = useRouterStore(s => s.navigate);
-  const listed = useWorkspaceStore(s => s.projectsListed);
+  const sidebarOpen = useWorkspaceStore(s => s.sidebarOpen);
   return <>
     <Hint label={msg("Home")}>
       <button type="button" className="workspace-home" aria-label={msg("Home")}
@@ -139,6 +139,6 @@ export function WorkspaceLead({ workspace }: { workspace: Workspace }) {
         <House size={16} />
       </button>
     </Hint>
-    {!listed && project && <WorkspacePath workspace={workspace} project={project} />}
+    {!sidebarOpen && project && <WorkspacePath workspace={workspace} project={project} />}
   </>;
 }

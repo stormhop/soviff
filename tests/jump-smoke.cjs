@@ -294,7 +294,7 @@ async function smoke() {
     await dialog.getByRole("option", { name: /Search all chats/ }).waitFor();
     assert.equal(await dialog.getByRole("option", { name: /Create worktree/ }).count(), 0);
     await page.keyboard.press("Escape");
-    await page.getByRole("navigation", { name: "App navigation" }).getByRole("button", { name: "Search", exact: true }).click();
+    await page.locator(".ws-sidebar").getByRole("button", { name: "Search", exact: true }).click();
     await input.waitFor();
     await post("thread/rename", {
       id: target.id,

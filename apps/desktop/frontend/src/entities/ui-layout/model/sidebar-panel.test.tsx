@@ -16,34 +16,29 @@ beforeEach(() => {
   });
 });
 
-it("hides the project list on pages and restores it afterwards", () => {
+it("keeps the sidebar and its panel when tasks open", () => {
   const { result } = renderHook(() => useSidebarPanel());
-  expect(result.current).toEqual({ page: false, panel: "workspaces", open: true });
   go("tasks");
-  expect(result.current.open).toBe(false);
-  go("workspaces");
-  expect(result.current).toEqual({ page: false, panel: "workspaces", open: true });
-});
-
-it("keeps a page full width when activity was open beside a workspace", () => {
-  const { result } = renderHook(() => useSidebarPanel());
+  expect(result.current).toEqual({ panel: "workspaces", open: true });
   act(openActivity);
-  expect(result.current).toEqual({ page: false, panel: "activity", open: true });
-  go("tasks");
-  expect(result.current.open).toBe(false);
+  go("workspaces");
+  expect(result.current).toEqual({ panel: "activity", open: true });
 });
 
-it("toggles activity over a page and closes it on navigation", () => {
+it("toggles between activity and the project list", () => {
   const { result } = renderHook(() => useSidebarPanel());
-  go("tasks");
   act(toggleActivity);
-  expect(result.current).toEqual({ page: true, panel: "activity", open: true });
+  expect(result.current).toEqual({ panel: "activity", open: true });
   act(toggleActivity);
-  expect(result.current.open).toBe(false);
+  expect(result.current).toEqual({ panel: "workspaces", open: true });
+});
+
+it("opens a hidden sidebar on activity", () => {
+  const { result } = renderHook(() => useSidebarPanel());
+  act(() => {
+    selectSidebarPanel("activity");
+    useWorkspaceStore.getState().setSidebarOpen(false);
+  });
   act(toggleActivity);
-  go("workspaces");
-  go("tasks");
-  expect(result.current.open).toBe(false);
-  go("workspaces");
-  expect(result.current.panel).toBe("workspaces");
+  expect(result.current).toEqual({ panel: "activity", open: true });
 });

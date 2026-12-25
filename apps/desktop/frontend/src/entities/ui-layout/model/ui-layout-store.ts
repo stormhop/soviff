@@ -43,7 +43,6 @@ type WorkspaceState = {
   taskSourceRepo: string;
   sourceBranch: string;
   sidebarOpen: boolean;
-  projectsListed: boolean;
   sidebarWidth: number;
   dockOpen: boolean;
   dockWidth: number;
@@ -95,7 +94,6 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   taskSourceRepo: "",
   sourceBranch: "",
   sidebarOpen: readStorage("hk-sidebar") !== "false",
-  projectsListed: true,
   sidebarWidth: Number(readStorage("hk-sidebar-w")) || 272,
   dockOpen: readInitialDockOpen(),
   dockWidth: Number(readStorage("hk-dock-w")) || 286,

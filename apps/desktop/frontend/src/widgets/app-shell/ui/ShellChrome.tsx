@@ -10,7 +10,7 @@ import { ArrowLeft, ArrowRight, PanelLeft, PanelRight } from "lucide-react";
 import { useSettingsStore } from "../../../entities/settings/model/settings-store";
 import { useSidebarPanel } from "../../../entities/ui-layout/model/sidebar-panel";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
-import { useRouterStore } from "../../../shared/router/hash-router";
+import { isPageScreen, underlyingRoute, useRouterStore } from "../../../shared/router/hash-router";
 import { runCommand } from "../../../shared/commands";
 import { useProvidersQuery } from "../../../shared/api/query-client";
 import { AgentIcon } from "../../../shared/ui/agent-icon";
@@ -25,14 +25,15 @@ import { osPlatform } from "../../../app/platform";
 import { OwlMark } from "./OwlMark";
 import { useStatusSegments } from "./registry";
 
-export function ShellTitlebar({ children }: { children?: ReactNode }) {
-  const { page, open: sidebarOpen } = useSidebarPanel();
+export function ShellTitlebar() {
+  const page = useRouterStore((s) => isPageScreen(underlyingRoute(s).screen));
+  const { open: sidebarOpen } = useSidebarPanel();
   const index = useRouterStore((s) => s.historyIndex);
   const end = useRouterStore((s) => s.historyEnd);
   return (
     <div className="shell-titlebar">
       {sidebarOpen && osPlatform === "win" && <OwlMark />}
-      {!page && <Hint label={msg("Toggle sidebar")} keys="mod,B">
+      <Hint label={msg("Toggle sidebar")} keys="mod,B">
         <button
           type="button"
           aria-label={msg("Toggle sidebar")}
@@ -41,7 +42,7 @@ export function ShellTitlebar({ children }: { children?: ReactNode }) {
         >
           <PanelLeft size={16} />
         </button>
-      </Hint>}
+      </Hint>
       {(page || sidebarOpen) && <div className="shell-history">
         <Hint label={msg("Go back")}>
           <button type="button" aria-label={msg("Go back")} disabled={index === 0} onClick={() => window.history.back()}>
@@ -54,7 +55,6 @@ export function ShellTitlebar({ children }: { children?: ReactNode }) {
           </button>
         </Hint>
       </div>}
-      {sidebarOpen && children}
     </div>
   );
 }

@@ -78,7 +78,7 @@ async function smoke() {
     const failedPane = page.getByRole("alert").filter({ hasText: "This part of the window failed" });
     await failedPane.getByText("Broken tasks view").waitFor();
     await shot("pane-error", ["light"]);
-    await button("Projects").first().click();
+    await button("Go back").first().click();
     await failedPane.waitFor({ state: "detached" });
     await page.route("**/assets/SettingsPage-*.js", (route) => route.fulfill({
       contentType: "text/javascript", headers: { "Cache-Control": "no-store" }, body: "throw new Error('Broken settings view')",

@@ -14,6 +14,7 @@ On Windows, use `Ctrl` instead of `⌘` and `Alt` instead of `⌥`.
 | Go to file | `⌘ P` |
 | Open recent session 1 to 6 | `⌘ 1` |
 | Open project | `⌘ O` |
+| Tasks | `⇧ ⌘ J` |
 | Settings | `⌘ ,` |
 | Search in the current page, chat or Settings | `⌘ F` |
 
