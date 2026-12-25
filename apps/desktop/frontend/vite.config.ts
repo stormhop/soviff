@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from "vite";
 import tailwindcss from "@tailwindcss/vite";
+import { slowHasSelectors } from "./scripts/slow-has-selectors.ts";
 
 const chunkBudget = 500_000;
 const lazyVendorAsset =
@@ -35,6 +36,24 @@ function checkChunkBudget(): Plugin {
           )
             continue;
           this.error(`${file} is ${size} bytes (limit ${chunkBudget})`);
+        }
+      },
+    },
+  };
+}
+
+function checkHasSelectors(): Plugin {
+  return {
+    name: "check-has-selectors",
+    apply: "build",
+    generateBundle: {
+      order: "post",
+      handler(_, bundle) {
+        for (const asset of Object.values(bundle)) {
+          if (asset.type !== "asset" || !asset.fileName.endsWith(".css")) continue;
+          const [selector] = slowHasSelectors(String(asset.source));
+          if (selector)
+            this.error(`${asset.fileName}: a descendant selector inside :is(), :where() or :not() within :has() makes WebKit restyle the whole page on every DOM change: ${selector}`);
         }
       },
     },
@@ -78,7 +97,7 @@ function monacoDiff() {
 }
 
 export default defineConfig({
-  plugins: [tailwindcss(), pdfSelectionLifetime(), monacoDiff(), checkChunkBudget()],
+  plugins: [tailwindcss(), pdfSelectionLifetime(), monacoDiff(), checkChunkBudget(), checkHasSelectors()],
   optimizeDeps: {
     rolldownOptions: { plugins: [monacoDiff()] },
     entries: [
