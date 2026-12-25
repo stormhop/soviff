@@ -1,7 +1,8 @@
 import { Bug, ScrollText } from "lucide-react";
 import { displayVersion, isBetaVersion, useAppUpdateStore } from "../../features/app-update/update-store";
+import { setWhatsNewOpen } from "../../features/app-update/whats-new";
 import { msg } from "../../shared/i18n/use-translate";
-import { problemReportUrl, releasesUrl } from "../../shared/lib/problem-report";
+import { problemReportUrl } from "../../shared/lib/problem-report";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,11 +42,9 @@ export function BetaSegment() {
             {msg("Report a problem")}
           </a>
         </DropdownMenuItem>
-        <DropdownMenuItem asChild>
-          <a href={releasesUrl} target="_blank" rel="noreferrer">
-            <ScrollText className="size-4" />
-            {msg("What's new")}
-          </a>
+        <DropdownMenuItem onSelect={() => setWhatsNewOpen(true)}>
+          <ScrollText className="size-4" />
+          {msg("What's new")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -7,6 +7,7 @@ const api = vi.hoisted(() => vi.fn().mockResolvedValue(true));
 vi.mock("../../shared/api/client", () => ({ api }));
 
 import { useAppUpdateStore } from "../../features/app-update/update-store";
+import { setWhatsNewOpen, useWhatsNew } from "../../features/app-update/whats-new";
 import { openExternalLinks } from "../../shared/lib/external-links";
 import { BetaSegment } from "./BetaSegment";
 
@@ -18,19 +19,20 @@ const show = (version: string) => {
 afterEach(() => {
   cleanup();
   api.mockClear();
+  setWhatsNewOpen(false);
   useAppUpdateStore.setState({ appInfo: null });
 });
 
-it("links the beta mark to the bug form and the releases", async () => {
+it("links the beta mark to the bug form and opens the release notes", async () => {
   show("0.1.0");
   await userEvent.click(screen.getByRole("button", { name: "Beta version 0.1.0" }));
   expect(screen.getByRole("menuitem", { name: "Report a problem" }).getAttribute("href")).toContain("version=0.1.0");
-  expect(screen.getByRole("menuitem", { name: "What's new" }).getAttribute("href")).toBe("https://github.com/stormhop/soviff/releases");
+  await userEvent.click(screen.getByRole("menuitem", { name: "What's new" }));
+  expect(useWhatsNew.getState().open).toBe(true);
 });
 
 it.each([
   ["Report a problem", "/issues/new?template=bug_report.yml"],
-  ["What's new", "/releases"],
 ])("opens %s in the system browser from the app window", async (name, path) => {
   window.addEventListener("click", openExternalLinks);
   try {
