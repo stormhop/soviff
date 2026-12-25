@@ -344,6 +344,19 @@ describe("SourceControl error handling and edge cases", () => {
     expect(commitAndPushItem.getAttribute("aria-disabled")).toBe("true");
   });
 
+  it("locks the commit message until a file is staged, except while amending", async () => {
+    renderSourceControl(baseState({ staged: [], unstaged: [{ path: "app.ts", status: "M", added: 1, deleted: 0 }], head: "a".repeat(40) }));
+    const composer = (await screen.findByLabelText("Commit message")) as HTMLTextAreaElement;
+    expect(composer.disabled).toBe(true);
+    expect(composer.placeholder).toBe("Stage at least one file to commit");
+
+    fireEvent.pointerDown(screen.getByRole("button", { name: "More Git actions" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Amend Last Commit" }));
+    await screen.findByRole("alertdialog", { name: "Amend" });
+    expect(composer.disabled).toBe(false);
+    expect(composer.placeholder).toBe("Commit message");
+  });
+
   it("auto-grows the commit message textarea for wrapped text and scrolls past max-height", async () => {
     renderSourceControl(baseState());
     const composer = (await screen.findByLabelText("Commit message")) as HTMLTextAreaElement;
