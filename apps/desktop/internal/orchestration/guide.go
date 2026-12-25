@@ -1,6 +1,7 @@
 package orchestration
 
 import (
+	"bytes"
 	"embed"
 	"errors"
 	"io/fs"
@@ -11,6 +12,15 @@ import (
 
 //go:embed guide
 var guides embed.FS
+
+func readGuide(path string) ([]byte, error) {
+	data, err := guides.ReadFile(path)
+	return unixLines(data), err
+}
+
+func unixLines(data []byte) []byte {
+	return bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))
+}
 
 func Guide(f Flags) (string, error) {
 	if f["references"] == "true" {
@@ -31,7 +41,7 @@ func Guide(f Flags) (string, error) {
 	if file == "" {
 		file = "orchestration.md"
 	}
-	b, e := guides.ReadFile("guide/" + file)
+	b, e := readGuide("guide/" + file)
 	if e != nil {
 		return "", e
 	}
@@ -41,7 +51,7 @@ func Guide(f Flags) (string, error) {
 			return "", e
 		}
 		for _, entry := range entries {
-			v, e := guides.ReadFile("guide/references/" + entry.Name())
+			v, e := readGuide("guide/references/" + entry.Name())
 			if e != nil {
 				return "", e
 			}
@@ -51,7 +61,7 @@ func Guide(f Flags) (string, error) {
 	return string(b), nil
 }
 func ServiceGuide(service string) (string, error) {
-	b, err := guides.ReadFile("guide/" + service + ".md")
+	b, err := readGuide("guide/" + service + ".md")
 	return string(b), err
 }
 
@@ -65,7 +75,7 @@ func ServiceCoverage(roots map[string]string, service string, install bool) (map
 
 func skillCoverage(roots map[string]string, name, source string, install bool) (map[string]string, error) {
 	result := map[string]string{}
-	stub, err := guides.ReadFile(source)
+	stub, err := readGuide(source)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +84,7 @@ func skillCoverage(roots map[string]string, name, source string, install bool) (
 		path := filepath.Join(roots[agent], "skills", name, "SKILL.md")
 		data, err := os.ReadFile(path)
 		switch {
-		case err == nil && string(data) == string(stub):
+		case err == nil && bytes.Equal(unixLines(data), stub):
 			result[agent] = "Ready"
 		case err == nil:
 			result[agent] = "Custom skill"
@@ -114,7 +124,7 @@ func installSkill(path string, contents []byte) error {
 		return err
 	}
 	if err = os.Link(file.Name(), path); errors.Is(err, os.ErrExist) {
-		if current, readErr := os.ReadFile(path); readErr == nil && string(current) == string(contents) {
+		if current, readErr := os.ReadFile(path); readErr == nil && bytes.Equal(unixLines(current), contents) {
 			return nil
 		}
 	}

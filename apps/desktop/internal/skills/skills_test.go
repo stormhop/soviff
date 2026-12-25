@@ -66,7 +66,7 @@ func TestScanFindsNestedAndManagedSkills(t *testing.T) {
 
 func TestScanReadsInstalledPlugins(t *testing.T) {
 	root := t.TempDir()
-	codex := filepath.Join(root, "codex")
+	codex := filepath.Join(root, "codex [1]")
 	old := filepath.Join(codex, "market", "charts", "1.0.0")
 	write(t, filepath.Join(old, "skills", "plot", fileName), document("plot-old", "Old"))
 	write(t, filepath.Join(codex, "market", "charts", "1.1.0", "skills", "plot", fileName), document("plot", "Current"))

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -197,8 +198,9 @@ func pluginSkills(root, plugin string) []found {
 
 func codexPlugins(root string) []found {
 	var result []found
-	plugins, _ := filepath.Glob(filepath.Join(escapeGlob(root), "*", "*"))
-	for _, plugin := range plugins {
+	plugins, _ := fs.Glob(os.DirFS(root), "*/*")
+	for _, match := range plugins {
+		plugin := filepath.Join(root, filepath.FromSlash(match))
 		versions, err := os.ReadDir(plugin)
 		if err != nil {
 			continue
@@ -219,13 +221,6 @@ func codexPlugins(root string) []found {
 		}
 	}
 	return result
-}
-
-func escapeGlob(path string) string {
-	if os.PathSeparator == '\\' {
-		return path
-	}
-	return strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`).Replace(path)
 }
 
 func claudePlugins(root string) []found {

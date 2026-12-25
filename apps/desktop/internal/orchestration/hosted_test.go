@@ -2,6 +2,8 @@ package orchestration
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -51,5 +53,25 @@ func TestServiceSkills(t *testing.T) {
 		if state, err := ServiceCoverage(roots, service, true); err != nil || state["claude"] != "Ready" || state["codex"] != "Ready" {
 			t.Fatal(state, err)
 		}
+	}
+}
+
+func TestSkillWithWindowsLineEndingsIsReady(t *testing.T) {
+	roots := map[string]string{"claude": t.TempDir(), "codex": t.TempDir()}
+	text, err := ServiceGuide("jira")
+	if err != nil || strings.Contains(text, "\r") {
+		t.Fatalf("guide %q %v", text, err)
+	}
+	for _, root := range roots {
+		path := filepath.Join(root, "skills", "soviff-jira", "SKILL.md")
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(strings.ReplaceAll(text, "\n", "\r\n")), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if state, err := ServiceCoverage(roots, "jira", true); err != nil || state["claude"] != "Ready" || state["codex"] != "Ready" {
+		t.Fatal(state, err)
 	}
 }
