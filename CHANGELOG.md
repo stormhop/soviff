@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Files and diffs scroll smoothly again on macOS. Scrolling could drop to about six frames per second, most of all with several chats open.
+
 ## [0.1.1] - 2026-12-25
 
 ### Added

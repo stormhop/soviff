@@ -98,6 +98,12 @@ async function run() {
         await pick.hover();
         assert.equal(await pickOpacity(), "1");
         assert.ok(!(await icon.isVisible()));
+        await page.mouse.move(0, 0);
+        await page.keyboard.press("Tab");
+        await pick.getByRole("checkbox").focus();
+        assert.equal(await pickOpacity(), "1");
+        assert.ok(!(await icon.isVisible()));
+        await pick.getByRole("checkbox").evaluate((el) => el.blur());
         await row.locator("time").locator("..").hover();
         const covered = await row.evaluate((root) => {
           const actions = [...root.querySelectorAll(":scope > span button")].map((el) => el.getBoundingClientRect());

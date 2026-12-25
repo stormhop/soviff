@@ -131,7 +131,7 @@ const SidebarActivityRow = memo(function SidebarActivityRow({
             className={
               "mt-0.5 inline-flex size-4 shrink-0 items-center justify-center " +
               (read ? "opacity-60 " : "") +
-              (picking || picked ? "invisible" : "group-has-[[data-inbox-pick]:hover]/inbox-row:invisible group-has-[[data-inbox-pick]_:focus-visible]/inbox-row:invisible")
+              (picking || picked ? "invisible" : "group-has-[[data-inbox-pick]:hover]/inbox-row:invisible group-has-[[data-slot=checkbox]:focus-visible]/inbox-row:invisible")
             }
           >
             {item.threadId ? (
