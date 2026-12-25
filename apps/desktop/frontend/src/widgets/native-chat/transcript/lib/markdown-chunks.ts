@@ -5,7 +5,7 @@ const mathStart = new RegExp("^([ \\t]*)" + listMarkers + "(\\${2,})[^$]*$");
 const sharedSyntax = /^[ \t>]*(?:\[[^\]\n]+\]:|<(?:!|\?|(?:pre|script|style|textarea)\b))/im;
 
 export function splitMarkdown(text: string) {
-  if (text.length < minChunk * 2 || sharedSyntax.test(text)) return [text];
+  if (text.length < minChunk || sharedSyntax.test(text)) return [text];
   const chunks: string[] = [];
   let start = 0;
   let offset = 0;

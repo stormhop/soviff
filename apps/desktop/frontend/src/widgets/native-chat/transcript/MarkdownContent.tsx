@@ -14,7 +14,7 @@ import "katex/dist/katex.min.css";
 import { providerMarkdown } from "./lib/provider-markdown";
 import { chatMarkdown, messageText, prepareChatMarkdown, type MarkdownPart } from "./lib/chat-markdown";
 import { splitMarkdown } from "./lib/markdown-chunks";
-import { wrapItemText } from "./lib/item-text";
+import { wrapItemParagraphs, wrapItemText } from "./lib/item-text";
 import { fadeWords, FadeWords } from "./lib/word-fade";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { Check, Copy, WrapText } from "lucide-react";
@@ -24,6 +24,7 @@ import { renderHighlightTokens } from "../../../shared/highlight/render";
 
 const REMARK_PLUGINS = [remarkGfm, remarkMath, chatMarkdown];
 const REHYPE_PLUGINS = [rehypeKatex, wrapItemText];
+const LIVE_REHYPE_PLUGINS = [rehypeKatex, wrapItemParagraphs];
 type MarkdownSource = { id: string; offset: number };
 const MarkdownSources = createContext<MarkdownSource[]>([]);
 
@@ -264,8 +265,10 @@ function markdownUrl(url: string, key: string) {
     : defaultUrlTransform(url);
 }
 
-const MarkdownChunk = memo(function MarkdownChunk({ text, sources, fadeFrom }: { text: string; sources: MarkdownSource[]; fadeFrom?: number }) {
-  const rehypePlugins = fadeFrom === undefined ? REHYPE_PLUGINS : [rehypeKatex, [fadeWords, { from: fadeFrom }] as [typeof fadeWords, { from: number }], wrapItemText];
+const MarkdownChunk = memo(function MarkdownChunk({ text, sources, live, fadeFrom }: { text: string; sources: MarkdownSource[]; live: boolean; fadeFrom?: number }) {
+  const rehypePlugins = fadeFrom === undefined
+    ? live ? LIVE_REHYPE_PLUGINS : REHYPE_PLUGINS
+    : [rehypeKatex, [fadeWords, { from: fadeFrom }] as [typeof fadeWords, { from: number }], wrapItemParagraphs];
   return (
     <MarkdownSources.Provider value={sources}>
       <ReactMarkdown urlTransform={markdownUrl} remarkPlugins={REMARK_PLUGINS} rehypePlugins={rehypePlugins} components={MARKDOWN_COMPONENTS}>
@@ -275,10 +278,19 @@ const MarkdownChunk = memo(function MarkdownChunk({ text, sources, fadeFrom }: {
   );
 }, (prev, next) =>
   prev.text === next.text &&
+  prev.live === next.live &&
   prev.fadeFrom === next.fadeFrom &&
   prev.sources.length === next.sources.length &&
   prev.sources.every((source, i) => source.id === next.sources[i].id && source.offset === next.sources[i].offset),
 );
+
+function useSettledLength(text: string, fading: number) {
+  const previous = useRef({ text: "", length: 0 });
+  const length = Math.max(0, text.length - fading);
+  const continued = text.startsWith(previous.current.text) || previous.current.text.startsWith(text);
+  previous.current = { text, length: continued ? Math.max(previous.current.length, length) : length };
+  return previous.current.length;
+}
 
 function usePreparedChunks(text: string, streaming = false) {
   const cache = useRef<Array<{ raw: string; live: boolean; text: string }>>([]);
@@ -289,7 +301,7 @@ function usePreparedChunks(text: string, streaming = false) {
     if (previous?.raw === part && previous.live === live) return previous;
     return { raw: part, live, text: prepareChatMarkdown(part, live) };
   });
-  return cache.current.map(chunk => chunk.text);
+  return cache.current;
 }
 
 export const MarkdownContent = memo(function MarkdownContent({ text, itemId, prefix, streaming, fading = 0, memorySources }: {
@@ -303,7 +315,7 @@ export const MarkdownContent = memo(function MarkdownContent({ text, itemId, pre
   const reply = providerMarkdown(messageText(prefix, text), streaming);
   const notes = memorySources?.length ? memorySources : reply.sources;
   const chunks = usePreparedChunks(reply.text, streaming);
-  const markdown = prefix?.length ? chunks.join("") : "";
+  const markdown = prefix?.length ? chunks.map(chunk => chunk.text).join("") : "";
   const sources: MarkdownSource[] = [];
   let offset = 0;
   for (const part of prefix ?? []) {
@@ -313,17 +325,20 @@ export const MarkdownContent = memo(function MarkdownContent({ text, itemId, pre
   }
   sources.push({ id: itemId ?? "", offset });
   sources.reverse();
-  const settled = chunks.reduce((sum, chunk) => sum + chunk.length, 0) - fading;
+  const settled = useSettledLength(reply.text, fading);
+  const live = streaming || fading > 0;
   let base = 0;
+  let rawBase = 0;
   return (
-    <div data-chat-link-item={itemId} data-live={streaming || fading > 0 || undefined} className="native-chat-markdown space-y-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ul]:list-disc [&_li]:ml-5 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_a]:underline">
+    <div data-chat-link-item={itemId} data-live={live || undefined} className="native-chat-markdown space-y-3 [&_h1]:font-semibold [&_h2]:font-semibold [&_h3]:font-semibold [&_ol]:list-decimal [&_ul]:list-disc [&_li]:ml-5 [&_blockquote]:border-l-2 [&_blockquote]:pl-3 [&_a]:underline">
       {chunks.map((chunk, i) => {
         const shifted = sources.map(source => ({ id: source.id, offset: source.offset - base }));
-        const fadeFrom = fading > 0 && base + chunk.length > settled || streaming && i === chunks.length - 1
-          ? Math.max(0, settled - base)
+        const fadeFrom = fading > 0 && rawBase + chunk.raw.length > settled || streaming && i === chunks.length - 1
+          ? Math.max(0, settled - rawBase)
           : undefined;
-        base += chunk.length;
-        return <MarkdownChunk key={i} text={chunk} sources={shifted} fadeFrom={fadeFrom} />;
+        base += chunk.text.length;
+        rawBase += chunk.raw.length;
+        return <MarkdownChunk key={i} text={chunk.text} sources={shifted} live={live} fadeFrom={fadeFrom} />;
       })}
       {notes.length > 0 && (
         <details className="text-xs text-muted-foreground">

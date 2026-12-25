@@ -22,3 +22,30 @@ export function wrapItemText() {
     visit(tree);
   };
 }
+
+export function wrapItemParagraphs() {
+  return (tree: Root) => {
+    const visit = (parent: Root | Element) => {
+      if (parent.type === "element" && parent.tagName === "li") {
+        const children: ElementContent[] = [];
+        let paragraph: Element | undefined;
+        for (const node of parent.children) {
+          if (node.type === "element" && BLOCKS.has(node.tagName)) {
+            paragraph = undefined;
+            children.push(node);
+          } else if (paragraph) {
+            paragraph.children.push(node);
+          } else if (node.type === "text" && !node.value.trim()) {
+            children.push(node);
+          } else {
+            paragraph = { type: "element", tagName: "p", properties: {}, children: [node] };
+            children.push(paragraph);
+          }
+        }
+        parent.children = children;
+      }
+      for (const node of parent.children) if (node.type === "element") visit(node);
+    };
+    visit(tree);
+  };
+}
