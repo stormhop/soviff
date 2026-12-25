@@ -13,6 +13,7 @@ const rows = Array.from({ length: 14 }, (_, i) =>
 const answer = [
   ...Array.from({ length: 5 }, (_, i) => `Paragraph ${i + 1}. ${paragraph}`),
   "The list follows:\n- first item\n- second item",
+  "1. `loose` item one\n\n2. loose item two\n\n3. loose item three",
   ["| Field | Header | Source |", "| --- | --- | --- |", ...rows].join("\n"),
   ...Array.from({ length: 3 }, (_, i) => `Closing ${i + 1}. ${paragraph}`),
   "MOTION_END",
@@ -47,6 +48,31 @@ async function smoke() {
     await page.evaluate(() => {
       window.motion = [];
       let previous;
+      const shown = new Map();
+      const alphaOf = (el, root) => {
+        const color = getComputedStyle(el).color.match(/(?:rgba\(.*,|\/)\s*([\d.]+)\)$/);
+        let alpha = color ? Number(color[1]) : 1;
+        for (; el && el !== root; el = el.parentElement) alpha *= Number(getComputedStyle(el).opacity);
+        return alpha;
+      };
+      const dimmedAgain = (root) => {
+        const dimmed = [];
+        if (!root) return dimmed;
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let offset = 0;
+        while (walker.nextNode()) {
+          const text = walker.currentNode.textContent.replace(/\s+/g, "");
+          if (!text) continue;
+          const alpha = alphaOf(walker.currentNode.parentElement, root);
+          const last = offset + text.length - 1;
+          for (const at of [offset, last]) {
+            if (alpha < (shown.get(at) ?? 0) - 0.3) dimmed.push(text.slice(0, 24));
+            shown.set(at, Math.max(alpha, shown.get(at) ?? 0));
+          }
+          offset += text.length;
+        }
+        return dimmed;
+      };
       const tick = () => {
         const feed = [...document.querySelectorAll("[data-native-chat-scroll]")].find((el) => el.clientHeight);
         const blocks = feed?.querySelectorAll(".native-chat-markdown p");
@@ -62,6 +88,7 @@ async function smoke() {
                 const alpha = getComputedStyle(el).color.match(/(?:rgba\(.*,|\/)\s*([\d.]+)\)$/);
                 return alpha && Number(alpha[1]) > 0 && Number(alpha[1]) < 1;
               }).length,
+              dimmed: dimmedAgain([...feed.querySelectorAll(".native-chat-markdown")].at(-1)),
               at: performance.now(),
               jump: !!document.querySelector('[data-native-chat-jump-latest][data-shown="true"]'),
             });
@@ -97,6 +124,7 @@ async function smoke() {
       fading: frames.filter((frame) => frame.fading).length,
       mostFading: Math.max(...frames.map((frame) => frame.fading)),
       slowest: Math.round(Math.max(...frames.slice(1).map((frame, i) => frame.at - frames[i].at))),
+      dimmedAgain: [...new Set(frames.flatMap((frame) => frame.dimmed))].slice(0, 12),
       wordsLeft,
       end: Math.round(end),
     };
@@ -108,6 +136,7 @@ async function smoke() {
     assert.equal(report.headings, 0, "a list marker flashed as a heading");
     assert.equal(report.jumpShown, 0, "the jump button flashed");
     assert.ok(report.fading > report.frames / 4, "new words did not fade in");
+    assert.deepEqual(report.dimmedAgain, [], "text that was already shown faded in again");
     assert.equal(report.wordsLeft, 0, "word wrappers stayed after the answer");
     assert.ok(report.end <= 1);
     assert.deepEqual(errors, []);
