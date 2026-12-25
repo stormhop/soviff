@@ -118,6 +118,28 @@ async function smoke() {
     await post("settings/set", { patch: { darkTheme: "dark" } });
     await expectSyntax("rgb(220, 220, 170)");
     assert.deepEqual(reads, ["diff/section"]);
+    const surface = await file.locator(".editor-surface").boundingBox();
+    const steady = async (text, side) => {
+      const row = await line(file, text).boundingBox();
+      const seen = new Set();
+      for (let x = surface.x + 4; x < surface.x + 160; x += 4) {
+        await page.mouse.move(x, row.y + row.height / 2);
+        const shown = await file.locator(".diff-add-note-btn:visible").evaluateAll(buttons => buttons.map(button => {
+          const { left, top } = button.getBoundingClientRect();
+          return [button.closest(".editor.original") ? "original" : "modified", Math.round(left), Math.round(top)].join();
+        }));
+        assert.equal(shown.length, 1, text + " at " + (x - surface.x));
+        seen.add(shown[0]);
+      }
+      assert.equal(seen.size, 1, [...seen].join(" "));
+      const [found, left, top] = [...seen][0].split(",");
+      assert.equal(found, side);
+      assert.ok(Math.abs(Number(top) + 9 - row.y - row.height / 2) <= 2, text);
+      return left;
+    };
+    const left = await steady("entry3 =", "modified");
+    assert.equal(await steady("randomBytes(32)", "modified"), left);
+    assert.equal(await steady("randomBytes(16)", "original"), left);
     await (await plus(file, "randomBytes(32)")).click();
     await aligned(file, "randomBytes(32)");
     const draft = input(file);

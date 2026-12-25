@@ -3,12 +3,14 @@ import "./app/styles/main.css";
 import "./app/styles/base.css";
 import "./shared/ui/controls.css";
 import { initPlatform } from "./app/platform";
+import { initWebKit } from "./app/webkit";
 import { App } from "./app/App";
 import { AppErrorBoundary } from "./app/AppErrorBoundary";
 import { initExternalLinks } from "./shared/lib/external-links";
 import { initErrorLog } from "./shared/lib/problem-report";
 
 initPlatform();
+initWebKit();
 initErrorLog();
 initExternalLinks();
 document.addEventListener(

@@ -7,7 +7,7 @@
   padding-bottom: 15px;
   padding-inline: clamp(
     0px,
-    calc((100cqi - var(--composer-atomic-width) - 2px - var(--spacing) * 3) / 2),
+    calc((100% - var(--composer-atomic-width) - 2px - var(--spacing) * 3) / 2),
     var(--composer-gutter)
   );
 }

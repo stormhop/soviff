@@ -19,14 +19,10 @@
   font-family: var(--chat-font-family, var(--font-sans));
 }
 
-[data-native-chat-scroll] {
-  container: native-chat-scroll / inline-size;
-}
-
 .native-chat-transcript-inset {
   padding-inline: clamp(
     calc(var(--spacing) * 4),
-    calc(var(--spacing) * 6.5 + (100cqi - 512px) / 4),
+    calc(var(--spacing) * 6.5 + (100% - 512px) / 4),
     calc(var(--spacing) * 9)
   );
 }
@@ -65,26 +61,20 @@
 .native-chat-fold-toggle :is(.fold-compact, .fold-icon) {
   display: none;
 }
-@container native-chat-scroll (width < 380px) {
-  .native-chat-fold-toggle .fold-label {
-    display: none;
-  }
-  .native-chat-fold-toggle .fold-compact {
-    display: inline;
-  }
+[data-native-chat-scroll][data-narrow~="380"] .native-chat-fold-toggle .fold-label {
+  display: none;
 }
-@container native-chat-scroll (width < 260px) {
-  .native-chat-appearance [data-native-chat-user-message] {
-    max-width: 100%;
-  }
+[data-native-chat-scroll][data-narrow~="380"] .native-chat-fold-toggle .fold-compact {
+  display: inline;
 }
-@container native-chat-scroll (width < 160px) {
-  .native-chat-fold-toggle .fold-compact {
-    display: none;
-  }
-  .native-chat-fold-toggle .fold-icon {
-    display: block;
-  }
+.native-chat-appearance [data-native-chat-scroll][data-narrow~="260"] [data-native-chat-user-message] {
+  max-width: 100%;
+}
+[data-native-chat-scroll][data-narrow~="160"] .native-chat-fold-toggle .fold-compact {
+  display: none;
+}
+[data-native-chat-scroll][data-narrow~="160"] .native-chat-fold-toggle .fold-icon {
+  display: block;
 }
 
 [data-native-chat-user-message-folded] {
@@ -151,6 +141,13 @@
 .native-chat-markdown li.task-list-item {
   list-style: none;
   margin-inline-start: 0;
+  padding-inline-start: calc(var(--spacing) * 6);
+}
+
+.native-chat-markdown li.task-list-item > [data-slot="checkbox"],
+.native-chat-markdown li.task-list-item > p:first-child > [data-slot="checkbox"]:first-child {
+  margin-inline: calc(var(--spacing) * -6) var(--spacing);
+  vertical-align: -0.2em;
 }
 
 .native-chat-markdown blockquote {
@@ -281,12 +278,10 @@
   height: calc(var(--spacing) * 5);
 }
 
-@container native-chat-scroll (width < 240px) {
-  [data-native-chat-message-author] > .native-chat-row-actions {
-    flex-wrap: wrap;
-    height: auto;
-    gap: 2px;
-  }
+[data-native-chat-scroll][data-narrow~="240"] [data-native-chat-message-author] > .native-chat-row-actions {
+  flex-wrap: wrap;
+  height: auto;
+  gap: 2px;
 }
 
 .native-chat-row-actions button {
@@ -327,6 +322,18 @@
 [data-native-chat-scroll] [data-match="true"] * {
   -webkit-user-select: text;
   user-select: text;
+}
+
+.text-selection [data-native-chat-scroll] :not(input, textarea)::selection {
+  background-color: transparent;
+}
+
+::highlight(chat-selection) {
+  background-color: color-mix(in srgb, var(--primary) 35%, var(--background));
+}
+
+:is(.select-none, .select-none *, button, button *)::highlight(chat-selection) {
+  background-color: transparent;
 }
 
 ::highlight(chat-match) {

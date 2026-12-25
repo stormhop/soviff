@@ -1,7 +1,8 @@
+import { trackChatHeight } from "../../../shared/lib/pane-size";
 import type { Team } from "../../../entities/session/model/generated";
 import { TeamWorkers, latestTeamWork } from "./TeamWorkers";
 import { msg } from "../../../shared/i18n/use-translate";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -256,6 +257,14 @@ export function Workers({
   const [busyId, setBusyId] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const dockRef = useRef<HTMLDivElement>(null);
+  const attachDock = useCallback((node: HTMLDivElement) => {
+    dockRef.current = node;
+    const stop = trackChatHeight(node);
+    return () => {
+      dockRef.current = null;
+      stop?.();
+    };
+  }, []);
   const queryClient = useQueryClient();
   const query = useWorkers(threadId);
   const queueQuery = useQueuedTasks(threadId);
@@ -449,7 +458,7 @@ export function Workers({
 
   return (
     <div
-      ref={dockRef}
+      ref={attachDock}
       data-native-chat-background-tasks="true"
       data-team-dock={team ? "true" : undefined}
       className="native-chat-composer-gutter [--composer-atomic-width:calc(var(--spacing)*64)] flex flex-col items-center gap-1.5 pb-1"

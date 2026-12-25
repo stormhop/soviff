@@ -36,6 +36,7 @@ import { useNativeChatMessageRail } from "./lib/use-native-chat-message-rail";
 import { shouldAdjustTranscriptScroll } from "./lib/scroll-adjust";
 import { glideAllowed, glideStep } from "./lib/follow-glide";
 import type { NativeChatRailItem } from "./lib/rail-ticks";
+import { trackTranscriptWidth } from "../../../shared/lib/pane-size";
 
 function distanceToEnd(el: HTMLElement) {
   return el.scrollHeight - el.clientHeight - el.scrollTop;
@@ -263,6 +264,7 @@ export function NativeChatTranscriptViewport({
     () => rows.length <= 50 && rows.every(row => row.text.length <= 120) ? rows.length : 6,
     [rows],
   );
+  useLayoutEffect(() => trackTranscriptWidth(scroll.current), []);
   const list = useVirtualizer({
     useFlushSync: false,
     initialRect: { width: 640, height: 1 },

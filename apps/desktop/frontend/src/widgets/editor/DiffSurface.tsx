@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { msg } from "../../shared/i18n/use-translate";
 import { chrome, monaco, observeLayout } from "./monaco";
 import { editorTypography } from "./typography";
-import { attachDiffCommentGutter } from "./diff-comment-gutter";
+import { attachDiffCommentGutter, trackDiffCommentGutters, type DiffCommentGutter } from "./diff-comment-gutter";
 import { detectMonacoLanguage, setModelFilePath } from "./monaco-syntax";
 import { disposeAfterScroll, fitDiffViewport } from "./diff-viewport";
 import { useSettingsStore } from "../../entities/settings/model/settings-store";
@@ -212,6 +212,7 @@ export function DiffSurface({
     });
     const diffUpdate = ed.onDidUpdateDiff(reveal);
     const actions: monaco.IDisposable[] = [];
+    const gutters: Partial<Record<"original" | "modified", DiffCommentGutter>> = {};
     const noteBySide = new Map<"original" | "modified", () => void>();
     for (const [side, child] of [
       ["original", ed.getOriginalEditor()],
@@ -276,14 +277,14 @@ export function DiffSurface({
           monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyA,
           () => note(),
         );
-        actions.push(
-          attachDiffCommentGutter({
-            editor: child,
-            label: msg("Add review note"),
-            onCommit: (range) => note(range),
-            onExistingPinClick: focusExistingThread,
-          }),
-        );
+        const gutter = attachDiffCommentGutter({
+          editor: child,
+          label: msg("Add review note"),
+          onCommit: (range) => note(range),
+          onExistingPinClick: focusExistingThread,
+        });
+        gutters[side] = gutter;
+        actions.push(gutter);
         actions.push(
           child.onMouseDown((e) => {
             if (
@@ -304,6 +305,10 @@ export function DiffSurface({
           }),
         );
       }
+    }
+    if (gutters.original && gutters.modified) {
+      const { original, modified } = gutters;
+      actions.push(trackDiffCommentGutters(node, { original, modified }, () => sideBySide.current));
     }
     const reviewShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey)) return;

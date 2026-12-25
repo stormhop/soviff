@@ -4,6 +4,47 @@ const BUTTON_SIZE = 18;
 const AUTO_SCROLL_EDGE = 28;
 const AUTO_SCROLL_STEP = 12;
 
+export type DiffCommentGutter = monaco.IDisposable & {
+  lineAt: (clientY: number) => number | null;
+  show: (line: number | null) => void;
+};
+
+export function trackDiffCommentGutters(
+  node: HTMLElement,
+  gutters: { original: DiffCommentGutter; modified: DiffCommentGutter },
+  isSplit: () => boolean,
+): monaco.IDisposable {
+  const show = (side: "original" | "modified" | null, line: number | null) => {
+    gutters.original.show(side === "original" ? line : null);
+    gutters.modified.show(side === "modified" ? line : null);
+  };
+  const onMove = (event: MouseEvent) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest(".diff-add-note-btn")) return;
+    if (!target || target.closest(".diff-note-zone, .find-widget")) {
+      show(null, null);
+      return;
+    }
+    if (isSplit()) {
+      const side = target.closest(".editor.original") ? "original" : "modified";
+      show(side, gutters[side].lineAt(event.clientY));
+      return;
+    }
+    const line = gutters.modified.lineAt(event.clientY);
+    if (line !== null) show("modified", line);
+    else show("original", gutters.original.lineAt(event.clientY));
+  };
+  const onLeave = () => show(null, null);
+  node.addEventListener("mousemove", onMove);
+  node.addEventListener("mouseleave", onLeave);
+  return {
+    dispose() {
+      node.removeEventListener("mousemove", onMove);
+      node.removeEventListener("mouseleave", onLeave);
+    },
+  };
+}
+
 export function attachDiffCommentGutter({
   editor,
   label,
@@ -14,9 +55,9 @@ export function attachDiffCommentGutter({
   label: string;
   onCommit: (range: { start: number; end: number }) => void;
   onExistingPinClick: (line: number, shiftKey: boolean) => boolean;
-}): monaco.IDisposable {
+}): DiffCommentGutter {
   const editorDomNode = editor.getDomNode();
-  if (!editorDomNode) return { dispose: () => {} };
+  if (!editorDomNode) return { lineAt: () => null, show: () => {}, dispose: () => {} };
 
   const scroll = editorDomNode.closest<HTMLElement>(".diff-scroll");
   const header = editorDomNode.closest("article")?.querySelector<HTMLElement>(".diff-section-header");
@@ -46,6 +87,12 @@ export function attachDiffCommentGutter({
   const lineHeight = () => {
     const value = editor.getOption(monaco.editor.EditorOption.lineHeight);
     return typeof value === "number" && value > 0 ? value : 19;
+  };
+
+  const probeX = () => {
+    const { contentLeft } = editor.getLayoutInfo();
+    const { left, width } = editorDomNode.getBoundingClientRect();
+    return left + Math.max(1, Math.min(contentLeft + 4, width - 2));
   };
 
   const clampLine = (line: number) => {
@@ -105,8 +152,7 @@ export function attachDiffCommentGutter({
   const resolveLineAtY = (clientY: number, rect = dragBounds()) => {
     if (!editor.getModel()) return null;
     const clampedY = Math.max(rect.top + 1, Math.min(rect.bottom - 1, clientY));
-    const x = rect.left + editor.getLayoutInfo().contentLeft + 4;
-    const line = editor.getTargetAtClientPoint(x, clampedY)?.position?.lineNumber;
+    const line = editor.getTargetAtClientPoint(probeX(), clampedY)?.position?.lineNumber;
     return line ? clampLine(line) : null;
   };
 
@@ -270,25 +316,6 @@ export function attachDiffCommentGutter({
   button.addEventListener("click", onButtonClick);
 
   const subscriptions = [
-    editor.onMouseMove((event) => {
-      if (drag || disposed) return;
-      const rawTarget = event.event?.browserEvent?.target;
-      if (rawTarget instanceof Node && button.contains(rawTarget)) return;
-      const inNote = rawTarget instanceof Element && rawTarget.closest(".diff-note-zone");
-      const line = inNote ? null : event.target.position?.lineNumber;
-      if (!line) {
-        hoverLine = null;
-        setDisplay(false);
-        return;
-      }
-      hoverLine = clampLine(line);
-      positionAt(hoverLine);
-    }),
-    editor.onMouseLeave(() => {
-      if (drag || disposed) return;
-      hoverLine = null;
-      setDisplay(false);
-    }),
     editor.onDidScrollChange(() => {
       if (!drag && !disposed && hoverLine !== null) positionAt(hoverLine);
     }),
@@ -298,6 +325,19 @@ export function attachDiffCommentGutter({
   ];
 
   return {
+    lineAt(clientY) {
+      if (disposed || !editor.getModel()) return null;
+      const target = editor.getTargetAtClientPoint(probeX(), clientY);
+      const { CONTENT_VIEW_ZONE, GUTTER_VIEW_ZONE } = monaco.editor.MouseTargetType;
+      if (!target?.position || target.type === CONTENT_VIEW_ZONE || target.type === GUTTER_VIEW_ZONE) return null;
+      return clampLine(target.position.lineNumber);
+    },
+    show(line) {
+      if (drag || disposed) return;
+      hoverLine = line;
+      if (line === null) setDisplay(false);
+      else positionAt(line);
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

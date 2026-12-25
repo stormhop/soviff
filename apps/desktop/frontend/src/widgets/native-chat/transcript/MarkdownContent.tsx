@@ -14,6 +14,7 @@ import "katex/dist/katex.min.css";
 import { providerMarkdown } from "./lib/provider-markdown";
 import { chatMarkdown, messageText, prepareChatMarkdown, type MarkdownPart } from "./lib/chat-markdown";
 import { splitMarkdown } from "./lib/markdown-chunks";
+import { wrapItemText } from "./lib/item-text";
 import { fadeWords, FadeWords } from "./lib/word-fade";
 import { useWorkspaceStore } from "../../../entities/ui-layout/model/ui-layout-store";
 import { Check, Copy, WrapText } from "lucide-react";
@@ -22,7 +23,7 @@ import { normalizeLanguage, useHighlightedLines } from "../../../shared/highligh
 import { renderHighlightTokens } from "../../../shared/highlight/render";
 
 const REMARK_PLUGINS = [remarkGfm, remarkMath, chatMarkdown];
-const REHYPE_PLUGINS = [rehypeKatex];
+const REHYPE_PLUGINS = [rehypeKatex, wrapItemText];
 type MarkdownSource = { id: string; offset: number };
 const MarkdownSources = createContext<MarkdownSource[]>([]);
 
@@ -247,7 +248,7 @@ const MARKDOWN_COMPONENTS = {
     if (type !== "checkbox") return null;
     return (
       <Checkbox
-        className="mr-1 align-middle"
+        className="inline-grid"
         checked={Boolean(checked)}
         disabled
         tabIndex={-1}
@@ -264,7 +265,7 @@ function markdownUrl(url: string, key: string) {
 }
 
 const MarkdownChunk = memo(function MarkdownChunk({ text, sources, fadeFrom }: { text: string; sources: MarkdownSource[]; fadeFrom?: number }) {
-  const rehypePlugins = fadeFrom === undefined ? REHYPE_PLUGINS : [...REHYPE_PLUGINS, [fadeWords, { from: fadeFrom }] as [typeof fadeWords, { from: number }]];
+  const rehypePlugins = fadeFrom === undefined ? REHYPE_PLUGINS : [rehypeKatex, [fadeWords, { from: fadeFrom }] as [typeof fadeWords, { from: number }], wrapItemText];
   return (
     <MarkdownSources.Provider value={sources}>
       <ReactMarkdown urlTransform={markdownUrl} remarkPlugins={REMARK_PLUGINS} rehypePlugins={rehypePlugins} components={MARKDOWN_COMPONENTS}>

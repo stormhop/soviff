@@ -1546,7 +1546,7 @@ export function NativeChatView({
         data-native-chat-working={running}
         data-chat-width={settings.chatWidth}
         tabIndex={-1}
-        className="native-chat-appearance relative flex h-full min-h-0 w-full flex-col bg-chat-canvas focus:outline-none [container-type:size]"
+        className="native-chat-appearance relative flex h-full min-h-0 w-full flex-col bg-chat-canvas focus:outline-none [contain:size]"
         {...dropTargetProps}
       >
         {currentThread?.issue && (

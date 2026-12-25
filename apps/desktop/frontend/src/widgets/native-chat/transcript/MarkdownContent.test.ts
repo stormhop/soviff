@@ -6,6 +6,13 @@ import { MarkdownContent } from "./MarkdownContent";
 import { continuesTable } from "./lib/chat-markdown";
 
 describe("MarkdownContent", () => {
+  it("keeps a task checkbox on the line of its text and wraps text next to a nested list", () => {
+    const html = renderToStaticMarkup(createElement(TooltipProvider, null, createElement(MarkdownContent, { text: "- [ ] Parent\n  - Child" })));
+    expect(html).toMatch(/data-slot="checkbox"[^>]*class="[^"]*\binline-grid\b/);
+    expect(html).toContain("<span>Parent</span>");
+    expect(html).toContain("<li>Child</li>");
+  });
+
   it("renders headings, lists, blockquotes, links, tables, and code blocks with copy button", () => {
     const md = [
       "# Heading One",

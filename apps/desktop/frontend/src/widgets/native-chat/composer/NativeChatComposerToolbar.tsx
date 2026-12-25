@@ -45,21 +45,41 @@ export function NativeChatComposerToolbar({ left, right, primary, focusComposer 
         control.hidden = hidden.includes(control.dataset.composerControl!);
       if (more.current) more.current.hidden = !hidden.length;
     };
-    const fit = () => {
-      if (!node.clientWidth || node.querySelector("[aria-expanded=true]")) return;
-      let next = 0;
-      for (; next <= ids.length + 1; next++) {
-        apply(next);
-        if (node.scrollWidth <= node.clientWidth) break;
+    let widths: number[] = [];
+    let timer: number | undefined;
+    const widthOf = (level: number) => {
+      if (widths[level] === undefined) {
+        const { width } = node.style;
+        node.style.width = "0";
+        apply(level);
+        widths[level] = node.scrollWidth;
+        node.style.width = width;
       }
-      setLevel(Math.min(next, ids.length + 1));
+      return widths[level];
     };
-    const sizes = new ResizeObserver(fit);
+    const fit = () => {
+      const available = node.clientWidth;
+      if (!available || node.querySelector("[aria-expanded=true]")) return;
+      let next = 0;
+      while (next <= ids.length && widthOf(next) > available) next++;
+      apply(next);
+      setLevel(next);
+    };
+    const refit = () => {
+      widths = [];
+      fit();
+    };
+    const sizes = new ResizeObserver(() => {
+      fit();
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refit, 150);
+    });
     sizes.observe(node);
-    const content = new MutationObserver(fit);
+    const content = new MutationObserver(refit);
     content.observe(node, { childList: true, characterData: true, subtree: true, attributeFilter: ["aria-expanded"] });
     fit();
     return () => {
+      window.clearTimeout(timer);
       sizes.disconnect();
       content.disconnect();
     };

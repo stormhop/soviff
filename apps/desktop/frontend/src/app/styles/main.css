@@ -283,8 +283,10 @@
   }
 }
 
-:where(.hk-window *) {
-  scrollbar-gutter: stable;
+@layer base {
+  :where(.hk-window .scrollbar-sleek) {
+    scrollbar-gutter: stable;
+  }
 }
 
 .scrollbar-sleek {
@@ -315,7 +317,18 @@
 .scrollbar-sleek::-webkit-scrollbar-thumb {
   min-height: 32px;
   border: 3px solid transparent;
+  border-radius: 999px;
   background: var(--thumb) padding-box;
+}
+
+@supports (font: -apple-system-body) {
+  .scrollbar-sleek.scrollbar-sleek {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  .scrollbar-sleek:not(:hover)::-webkit-scrollbar-thumb:horizontal {
+    background: transparent;
+  }
 }
 
 @layer components {
