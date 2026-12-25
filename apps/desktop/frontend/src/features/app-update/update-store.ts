@@ -21,6 +21,7 @@ export interface AppInfo {
 export interface UpdateInfo {
   version: string;
   releaseNotes: string;
+  localizedNotes?: Record<string, string>;
   publishedAt: string;
   downloadUrl: string;
   assetName: string;

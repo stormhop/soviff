@@ -120,7 +120,7 @@ async function waitForServer(url, timeoutMs = 15000) {
       if (request.url().endsWith("/api/settings/cli")) cliRequests++;
     });
     await page.goto(url + "/#screen=workspaces");
-    const settingsButton = page.locator(".ws-settings").first();
+    const settingsButton = page.locator(".ws-footer .ws-nav-row").first();
     await settingsButton.waitFor();
     assert.equal(settingsLoads, 0);
     const [prepared] = await Promise.all([

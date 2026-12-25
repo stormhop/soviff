@@ -106,6 +106,7 @@ func isTrustedReleaseURL(u *url.URL) bool {
 type updateManifest struct {
 	Version     string                    `json:"version"`
 	Notes       string                    `json:"notes"`
+	Localized   map[string]string         `json:"localized_notes,omitempty"`
 	PublishedAt string                    `json:"published_at"`
 	Platforms   map[string]updatePlatform `json:"platforms"`
 }
@@ -230,13 +231,14 @@ func updateInfoFromManifestFor(manifest *updateManifest, keys []string) (*model.
 		return nil, errors.New("update metadata missing version")
 	}
 	return &model.UpdateInfo{
-		Version:      version,
-		ReleaseNotes: manifest.Notes,
-		PublishedAt:  manifest.PublishedAt,
-		DownloadURL:  downloadURL,
-		AssetName:    assetNameFromURL(downloadURL, target),
-		SHA256:       checksum,
-		SignatureURL: signatureURL,
+		Version:        version,
+		ReleaseNotes:   manifest.Notes,
+		LocalizedNotes: manifest.Localized,
+		PublishedAt:    manifest.PublishedAt,
+		DownloadURL:    downloadURL,
+		AssetName:      assetNameFromURL(downloadURL, target),
+		SHA256:         checksum,
+		SignatureURL:   signatureURL,
 	}, nil
 }
 

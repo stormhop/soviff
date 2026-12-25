@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Button } from "../../../shared/ui/button";
+import { useLanguage } from "../../../shared/i18n/language";
 import { msg } from "../../../shared/i18n/use-translate";
 import { cleanReleaseNotes } from "../../../features/app-update/release-notes";
 import {
@@ -29,7 +30,8 @@ export function AppUpdatesSection() {
   const devBuild = isDevVersion(version);
   const installed = isBetaVersion(version) ? version + " Beta" : version;
   const manualInstall = Boolean(info?.manualInstallUrl);
-  const notes = info?.releaseNotes ? cleanReleaseNotes(info.releaseNotes) : "";
+  const language = useLanguage();
+  const notes = cleanReleaseNotes(info?.localizedNotes?.[language] || info?.releaseNotes || "");
 
   let statusDetail = devBuild
     ? msg("Development build — automatic updates are disabled")
@@ -57,7 +59,7 @@ export function AppUpdatesSection() {
   }
 
   return (
-    <SettingsGroup title={msg("Updates")}>
+    <SettingsGroup id="updates" title={msg("Updates")}>
       <SettingRow
         name="App updates"
         detail={statusDetail}

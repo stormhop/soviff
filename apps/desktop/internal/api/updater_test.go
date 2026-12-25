@@ -96,6 +96,7 @@ func TestFetchUpdateManifestParsesLatestJSON(t *testing.T) {
 		fmt.Fprint(w, `{
 			"version": "0.1.26",
 			"notes": "Bug fixes",
+			"localized_notes": {"ru": "Исправления"},
 			"published_at": "2026-05-14T10:00:00Z",
 			"platforms": {
 				"darwin-universal": {
@@ -111,7 +112,7 @@ func TestFetchUpdateManifestParsesLatestJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("fetchUpdateManifest failed: %v", err)
 	}
-	if manifest.Version != "0.1.26" || manifest.Notes != "Bug fixes" || manifest.PublishedAt == "" {
+	if manifest.Version != "0.1.26" || manifest.Notes != "Bug fixes" || manifest.Localized["ru"] != "Исправления" || manifest.PublishedAt == "" {
 		t.Fatalf("unexpected manifest: %+v", manifest)
 	}
 	if got := manifest.Platforms["darwin-universal"].SHA256; got != "abc123" {
@@ -124,6 +125,7 @@ func TestUpdateInfoFromManifestUsesPlatformKey(t *testing.T) {
 	manifest := &updateManifest{
 		Version:     "v0.1.26",
 		Notes:       "Bug fixes",
+		Localized:   map[string]string{"ru": "Исправления"},
 		PublishedAt: "2026-05-14T10:00:00Z",
 		Platforms: map[string]updatePlatform{
 			target: {
@@ -136,7 +138,7 @@ func TestUpdateInfoFromManifestUsesPlatformKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("updateInfoFromManifest failed: %v", err)
 	}
-	if info.Version != "0.1.26" || info.DownloadURL != manifest.Platforms[target].URL || info.SHA256 != "abc123" {
+	if info.Version != "0.1.26" || info.DownloadURL != manifest.Platforms[target].URL || info.SHA256 != "abc123" || info.LocalizedNotes["ru"] != "Исправления" {
 		t.Fatalf("unexpected update info: %+v", info)
 	}
 	if info.AssetName != "soviff-binary" {
