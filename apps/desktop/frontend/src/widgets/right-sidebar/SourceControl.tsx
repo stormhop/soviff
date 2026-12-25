@@ -134,6 +134,7 @@ function CommitMessageTextarea({
   placeholder,
   ariaLabel,
   textareaRef,
+  disabled,
   onChange,
   onKeyDown,
 }: {
@@ -141,6 +142,7 @@ function CommitMessageTextarea({
   placeholder: string;
   ariaLabel: string;
   textareaRef?: RefObject<HTMLTextAreaElement | null>;
+  disabled?: boolean;
   onChange: (value: string) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
 }) {
@@ -175,8 +177,9 @@ function CommitMessageTextarea({
   return (
     <textarea
       ref={ref}
-      className="w-full resize-none appearance-none rounded-md border border-input bg-card px-2 py-1.5 pr-8 text-xs text-foreground shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring"
+      className="w-full resize-none appearance-none rounded-md border border-input bg-card px-2 py-1.5 pr-8 text-xs text-foreground shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
       placeholder={placeholder}
+      disabled={disabled}
       aria-label={ariaLabel}
       rows={3}
       value={value}
@@ -995,6 +998,7 @@ export function SourceControl({
         : commitFiles.data?.length;
   const showComposer =
     scope.kind !== "all" || !history.data || !!allFiles || (branchEntity && !branchFiles.data);
+  const canWriteMessage = state.staged.length > 0 || confirm?.action === "Amend";
   const showScopes = detailed || filterOpen || scope.kind !== "all";
   function toggleTree() {
     setTree(!tree);
@@ -2077,14 +2081,15 @@ export function SourceControl({
           {showComposer && (
             <div className="rs-msg">
               <CommitTemplateSlashMenu
-                items={slashMatches}
+                items={canWriteMessage ? slashMatches : []}
                 selectedIndex={activeSlashIndex}
                 projectName={project?.displayName ?? ""}
                 onSelect={selectCommitTemplate}
               />
               <CommitMessageTextarea
                 textareaRef={commitInputRef}
-                placeholder={translate("Commit message")}
+                placeholder={translate(canWriteMessage ? "Commit message" : "Stage at least one file to commit")}
+                disabled={!canWriteMessage}
                 ariaLabel={translate("Commit message")}
                 value={msg}
                 onChange={(next) => {
@@ -2169,7 +2174,7 @@ export function SourceControl({
                 projectName={project?.displayName ?? ""}
                 currentMessage={msg}
                 ctx={templateCtx}
-                disabled={!!busy}
+                disabled={!!busy || !canWriteMessage}
                 menuWidth={branchMenuWidth}
                 onApply={selectCommitTemplate}
               />
