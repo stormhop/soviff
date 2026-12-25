@@ -61,6 +61,7 @@
 - The Git panel uses all available width for the branch name and shows the full name on hover.
 - The Teams panel lines up with the message field in a split chat.
 - A project no longer keeps its error dot after you have read the failed chat, and a running chat shows ahead of an older failure.
+- On Windows, sessions and plugin skills are found when the path to their folder contains square brackets.
 
 ## [0.1.0] - 2026-12-24
 

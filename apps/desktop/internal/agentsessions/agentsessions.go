@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log"
 	"net/url"
 	"os"
@@ -123,8 +124,7 @@ func (s *Scanner) accountDirs(pattern ...string) []string {
 	if s.AccountsDir == "" {
 		return nil
 	}
-	dirs, _ := filepath.Glob(filepath.Join(append([]string{globEscape(s.AccountsDir)}, pattern...)...))
-	return dirs
+	return globIn(s.AccountsDir, pattern...)
 }
 
 func (s *Scanner) foreignAntigravityDirs() []string {
@@ -134,17 +134,17 @@ func (s *Scanner) foreignAntigravityDirs() []string {
 		filepath.Join(s.Home, "AppData", "Roaming"),
 		filepath.Join(s.Home, ".config"),
 	} {
-		orca, _ := filepath.Glob(filepath.Join(globEscape(base), "orca", "agy-sessions", "*"))
-		dirs = append(dirs, orca...)
+		dirs = append(dirs, globIn(base, "orca", "agy-sessions", "*")...)
 	}
 	return dirs
 }
 
-func globEscape(path string) string {
-	if filepath.Separator == '\\' {
-		return path
+func globIn(root string, pattern ...string) []string {
+	matches, _ := fs.Glob(os.DirFS(root), strings.Join(pattern, "/"))
+	for i, match := range matches {
+		matches[i] = filepath.Join(root, filepath.FromSlash(match))
 	}
-	return strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace(path)
+	return matches
 }
 
 func expandDir(home, override, fallback string) string {
@@ -395,16 +395,14 @@ func (s *Scanner) files() []file {
 		})
 	}
 	for i, root := range append([]string{s.claudeDir()}, s.accountDirs("claude-profiles", "*")...) {
-		claude, _ := filepath.Glob(filepath.Join(globEscape(root), "projects", "*", "*.jsonl"))
-		for _, path := range claude {
+		for _, path := range globIn(root, "projects", "*", "*.jsonl") {
 			out = append(out, file{path, "claude", i > 0})
 		}
 	}
 	seenAgy := map[string]struct{}{}
 	own := s.antigravityDirs()
 	for i, root := range append(own, s.foreignAntigravityDirs()...) {
-		agy, _ := filepath.Glob(filepath.Join(globEscape(root), "brain", "*", ".system_generated", "logs", "transcript.jsonl"))
-		for _, path := range agy {
+		for _, path := range globIn(root, "brain", "*", ".system_generated", "logs", "transcript.jsonl") {
 			id := filepath.Base(filepath.Dir(filepath.Dir(filepath.Dir(path))))
 			if _, dup := seenAgy[id]; dup {
 				continue
