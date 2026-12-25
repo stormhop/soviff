@@ -7,6 +7,11 @@
 ### Fixed
 
 - Files and diffs scroll smoothly again on macOS. Scrolling could drop to about six frames per second, most of all with several chats open.
+- Words, table rows and code that are already on screen no longer flicker while an answer is being written.
+- The update notice opens the Updates section with the release notes, not the top of Settings, and no longer covers them.
+- Release notes of an available update are shown in your language.
+- After an update, Soviff opens your workspace instead of Settings.
+- Messages about stopping a process on a port and copying its address follow the interface language.
 
 ## [0.1.1] - 2026-12-25
 
