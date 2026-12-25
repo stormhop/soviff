@@ -9,6 +9,7 @@ import { HostedReviews } from "../pages/tasks/HostedReviews";
 import { NewWorkspaceDialogs } from "../features/new-workspace/NewWorkspaceDialogs";
 import { SettingsOverlay } from "../pages/settings/ui/SettingsOverlay";
 import { UpdateBanner, useAppUpdateInit } from "../features/app-update/UpdateBanner";
+import { WhatsNewDialog } from "../features/app-update/WhatsNewDialog";
 import { TasksWindow } from "./TasksWindow";
 import { AppProviders } from "./providers/AppProviders";
 import { tasksWindow, underlyingRoute, useRouterStore } from "../shared/router/hash-router";
@@ -69,6 +70,7 @@ function AppRoot() {
           <CommandPalette />
           <ProjectAdmission/><CleanupDialogs /><NewWorkspaceDialogs /><HostedReviews/>
           <UpdateBanner />
+          <WhatsNewDialog />
         </>
       }
     />

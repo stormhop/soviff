@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { Button } from "../../../shared/ui/button";
 import { msg } from "../../../shared/i18n/use-translate";
 import { cleanReleaseNotes } from "../../../features/app-update/release-notes";
@@ -9,6 +10,8 @@ import {
 import type { UpdateMode } from "../../../features/app-update/update-mode";
 import { SettingRow } from "./SettingRow";
 import { SettingsGroup } from "./SettingsGroup";
+
+const ReleaseNotes = lazy(() => import("../../../features/app-update/ReleaseNotes"));
 
 export function AppUpdatesSection() {
   const appInfo = useAppUpdateStore((s) => s.appInfo);
@@ -107,8 +110,8 @@ export function AppUpdatesSection() {
         }}
       />
       {notes && (state === "available" || state === "installing" || state === "ready") && (
-        <div className="py-3 text-xs text-muted-foreground whitespace-pre-wrap">
-          {notes}
+        <div className="py-3">
+          <Suspense fallback={null}><ReleaseNotes content={notes} /></Suspense>
         </div>
       )}
       {error && state === "error" && (

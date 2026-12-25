@@ -12,6 +12,7 @@
 - Start a chat from a Jira issue in the repository you choose, on its current branch. Pick which parts of the issue the agent gets, and send the message or open it as a draft. The chat keeps the issue at the top, where you can change its status and log time.
 - My work shows the time you logged in Jira by week. Log time to an issue for a day or a period, edit or delete entries, and add time suggested from your chats.
 - Jump to (⌘J) finds agent sessions started outside Soviff, such as in a terminal or in Orca, and opens them as chats.
+- After an update, a What's new window lists the main changes. Open it again from the Beta menu in the status bar. Release notes in Settings are formatted.
 - Create a project group from the + button above the project list or from the space switcher.
 
 ### Changed
